@@ -47,10 +47,7 @@ struct MXLReaderTests {
         try scoreXML.data(using: .utf8)!.write(to: baseURL.appending(path: "score.xml"))
 
         let mxlURL = baseURL.appending(path: "fixture.mxl")
-        guard let archive = Archive(url: mxlURL, accessMode: .create) else {
-            Issue.record("Failed to create zip archive")
-            return
-        }
+        let archive = try Archive(url: mxlURL, accessMode: .create)
 
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: baseURL, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: baseURL, compressionMethod: .deflate)
@@ -76,10 +73,7 @@ struct MXLReaderTests {
         try scoreXML.data(using: .utf8)!.write(to: baseURL.appending(path: "score.xml"))
 
         let mxlURL = baseURL.appending(path: "fixture.mxl")
-        guard let archive = Archive(url: mxlURL, accessMode: .create) else {
-            Issue.record("Failed to create zip archive")
-            return
-        }
+        let archive = try Archive(url: mxlURL, accessMode: .create)
         try archive.addEntry(with: "score.xml", relativeTo: baseURL, compressionMethod: .deflate)
 
         let reader = MXLReader()
@@ -88,4 +82,3 @@ struct MXLReaderTests {
         }
     }
 }
-
