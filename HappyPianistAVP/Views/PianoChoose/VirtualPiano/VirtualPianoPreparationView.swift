@@ -49,7 +49,7 @@ struct VirtualPianoPreparationView: View {
             let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
             await viewModel.enterVirtualPianoPlacement(openImmersiveSpace: openHandler)
         }
-        .onChange(of: viewModel.isVirtualPianoPlaced) {
+        .onChange(of: viewModel.isVirtualPianoPlaced, initial: true) {
             pianoSetupCoordinator.practiceSetupState.isVirtualPianoPlaced = viewModel.isVirtualPianoPlaced
         }
         .onDisappear {
