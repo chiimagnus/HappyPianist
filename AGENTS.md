@@ -10,7 +10,8 @@
 - 计划与知识库：`.github/features/`、`docs/`
 - visionOS 增量规范：`HappyPianistAVP/AGENTS.md`
 
-当前 Xcode 工程只有 `HappyPianistAVP` 与 `HappyPianistAVPTests` 两个 target，部署目标为 visionOS 26.0，Swift 版本为 6.0。
+当前 Xcode 工程只有 `HappyPianistAVP` 与 `HappyPianistAVPTests` 两个 target，
+部署目标为 visionOS 26.0，Swift 版本为 6.0。
 
 ## 技术与架构基线
 
@@ -37,12 +38,15 @@ SwiftUI / RealityKit -> ViewModel -> Services -> Models
 ## 项目特定边界
 
 - 当前正式曲谱来源是 MusicXML（`.musicxml` / `.xml` / `.mxl`）。
-- 可进入练习的 `PreparedPractice` 必须同时具备可演奏 steps 与小节结构。不要为尚未支持的“有 steps、无小节”来源增加 legacy/fallback 模式。
+- 可进入练习的 `PreparedPractice` 必须同时具备可演奏 steps 与小节结构。
+  不要为尚未支持的“有 steps、无小节”来源增加 legacy/fallback 模式。
 - 新增 MIDI 文件、AI 序列或其他曲谱来源前，先定义明确的数据契约与产品模式，再扩展 preparation 管线。
 - 练习事实以小节为持久化单位，`PracticeStep` 只负责即时判定。
 - cue、summary、恢复地图、RealityKit 点亮效果等派生表现不得写入进度 JSON。
-- alignment、逐音 assessment evidence、target profile、`MusicalIssue`、coaching decision 与复测关联只存在于运行期；进度仅保存批准的小节级聚合事实。
-- 未观察、证据不足、低置信度与 degraded capability 不得改写成错误；指导每次最多选择一个有范围和完成条件的可复测动作。
+- alignment、逐音 assessment evidence、target profile、`MusicalIssue`、
+  coaching decision 与复测关联只存在于运行期；进度仅保存批准的小节级聚合事实。
+- 未观察、证据不足、低置信度与 degraded capability 不得改写成错误；
+  指导每次最多选择一个有范围和完成条件的可复测动作。
 - AI 后端严格使用用户选择；失败时提示并停止该次生成，不自动切换后端。
 - 新实现替换旧实现时，在同一 task 删除旧 API、旧状态、旧测试入口和双轨分支。
 - 不为不确定的未来需求预埋兼容层。遵循 KISS、YAGNI；重复达到 2–3 次后再考虑抽象。
@@ -72,7 +76,8 @@ make test:simulator
 - 不把 `build-for-testing` 当作测试通过证据。
 - 没有实际运行 `xcodebuild test`、Simulator 或真机时，不得声称对应验证已通过。
 - 纯 Swift 逻辑可在 Linux 临时 harness 中验证，但不能替代 Apple target 的完整类型检查与集成测试。
-- 业务代码通过统一的 `DiagnosticsReporting` 记录结构化事件；不要同时直接调用 `os.Logger` 和文件日志。
+- 业务代码通过统一的 `DiagnosticsReporting` 记录结构化事件；
+  不要同时直接调用 `os.Logger` 和文件日志。
 - 统一诊断入口内部将事件写入 `os.Logger`，仅将明确标记为 exportable 的低频事件写入七天诊断文件。
 - 可导出日志不得包含绝对路径、原始曲谱、逐音 MIDI/音频/手部数据、AI 正文、密钥或认证信息。
 
@@ -80,7 +85,8 @@ make test:simulator
 
 - 不使用旧式 GCD；需要调度时使用 Swift Concurrency。
 - 不使用 `nonisolated(unsafe)` 逃避并发约束，除非有明确、可证明的隔离理由。
-- 优先使用 Swift 原生与现代 Foundation API，例如 `replacing(_:with:)`、`URL.documentsDirectory`、`appending(path:)`。
+- 优先使用 Swift 原生与现代 Foundation API，例如 `replacing(_:with:)`、`URL.documentsDirectory`、
+  `appending(path:)`。
 - 避免强制解包与 `try!`，除非状态确实不可恢复。
 - 数字格式化使用 FormatStyle，不使用 C 风格 `String(format:)`。
 - 用户输入过滤使用 `localizedStandardContains()`。
@@ -90,7 +96,8 @@ make test:simulator
 
 - 使用 `foregroundStyle()`，不要使用 `foregroundColor()`。
 - 使用 `clipShape(.rect(cornerRadius:))`，不要使用 `cornerRadius()`。
-- 使用 Observation；不要新增 `ObservableObject`、`@Published`、`@StateObject`、`@ObservedObject` 或 `@EnvironmentObject`。
+- 使用 Observation；不要新增 `ObservableObject`、`@Published`、`@StateObject`、
+  `@ObservedObject` 或 `@EnvironmentObject`。
 - 普通点击使用 `Button`，只有需要位置或点击次数时才使用 `onTapGesture()`。
 - 使用 `Task.sleep(for:)`，不要使用 `Task.sleep(nanoseconds:)`。
 - 复杂视图拆成新的 `View` struct，不用 computed property 堆叠视图片段。
