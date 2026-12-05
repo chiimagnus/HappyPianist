@@ -8,7 +8,7 @@ class PrototypeErrorBoundary extends Component<{ children: ReactNode }, { failed
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     return this.state.failed
-      ? <div id="load-error" className="load-error" role="alert">原型未能运行。请确认浏览器支持 GPU 渲染，再重新加载；本原型未操作正式 App 数据。</div>
+      ? <div id="load-error" className="load-error" role="alert"><strong>音乐室暂时无法打开</strong><p>请确认浏览器已开启硬件加速，然后重试。</p><button onClick={() => location.reload()}>重新加载</button></div>
       : this.props.children;
   }
 }

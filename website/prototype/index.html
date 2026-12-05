@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>空间书册 · HappyPianist 设计原型</title>
+  <meta name="color-scheme" content="dark">
+  <title>HappyPianist · 空间音乐室</title>
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -14,7 +14,7 @@
     import('./src/main.tsx').catch(() => {
       const error = document.querySelector('#startup-error');
       error.hidden = false;
-      error.textContent = '原型未能启动。请通过设计说明中的本地 Vite 地址打开，不要直接双击 HTML。';
+      error.textContent = '原型未能启动。请在 website/prototype 运行 npm run dev，并打开终端显示的本地地址。';
     });
   </script>
 </body>

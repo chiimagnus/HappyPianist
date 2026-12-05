@@ -1,160 +1,176 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  type RefObject,
-} from 'react';
-import {
-  ACESFilmicToneMapping,
-  PCFShadowMap,
-  SRGBColorSpace,
-  type Camera,
-} from 'three';
-import { WebGPURenderer } from 'three/webgpu';
-import { output, rangeFogFactor, vec4 } from 'three/tsl';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { ReviewView } from '../reviewFixtures.ts';
-import type { PrototypeEvent, PrototypeState } from '../model.ts';
-import { BookFlow } from './BookFlow.tsx';
-import { SpatialOperations } from './SpatialOperations.tsx';
-import type { BookHandle } from './ScoreBook.tsx';
+import type { Mode, PerformanceClock, Piece } from '../music.ts';
 import { PianoScene } from './PianoScene.tsx';
+import { Room, type Atmosphere } from './Room.tsx';
+import { PerformanceGuide } from './PerformanceGuide.tsx';
 
-const viewPositions: Readonly<Record<ReviewView, readonly [number, number, number]>> = {
-  front: [0, 1.46, 1.75],
-  oblique: [0.85, 1.58, 1.45],
-  side: [1.55, 1.47, 0.56],
-  top: [0.06, 2.45, 0.95],
+export type CameraView = 'oblique' | 'front' | 'top' | 'close';
+export const views: ReadonlyArray<{ id: CameraView; label: string }> = [
+  { id: 'oblique', label: '侧前方' },
+  { id: 'front', label: '正前方' },
+  { id: 'top', label: '俯视' },
+  { id: 'close', label: '近景' },
+];
+const positions: Record<CameraView, [number, number, number]> = {
+  oblique: [3.35, 2.65, 4.5],
+  front: [0, 2.3, 4.7],
+  top: [0.01, 5.4, 0.75],
+  close: [0.65, 1.65, 2.25],
+};
+const targets: Record<CameraView, [number, number, number]> = {
+  oblique: [-0.24, 0.65, -0.25],
+  front: [0, 0.65, -0.25],
+  top: [0, 0.2, -0.25],
+  close: [0, 0.82, 0.12],
 };
 
-export interface SpatialSceneHandle {
-  setView: (view: ReviewView) => void;
-}
-
-interface SpatialSceneProps {
-  view: ReviewView;
-  state: PrototypeState;
-  dispatch: (event: PrototypeEvent) => void;
-  operationsElement: HTMLDivElement;
-}
-
-function applyView(camera: Camera, controls: OrbitControls | null, view: ReviewView) {
-  if (controls) {
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
-  }
-  camera.position.set(...viewPositions[view]);
-  controls?.target.set(0, 1.25, 0);
-  controls?.update();
-}
-
-function OrbitRig({ view, controlsRef }: Pick<SpatialSceneProps, 'view'> & {
-  controlsRef: RefObject<OrbitControls | null>;
+function CameraRig({ view, revision, reducedMotion }: {
+  view: CameraView; revision: number; reducedMotion: boolean;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
+  const controls = useRef<OrbitControls | null>(null);
+  const transition = useRef<{
+    from: Vector3; to: Vector3; fromTarget: Vector3; toTarget: Vector3; elapsed: number;
+  } | null>(null);
+  const lower = useMemo(() => new Vector3(-0.85, 0.2, -0.8), []);
+  const upper = useMemo(() => new Vector3(0.85, 1.2, 0.8), []);
 
   useEffect(() => {
-    const controls = new OrbitControls(camera, gl.domElement);
-    controls.enableDamping = true;
-    controls.enablePan = false;
-    controls.minDistance = 0.8;
-    controls.maxDistance = 3.5;
-    controls.minPolarAngle = 0.15;
-    controls.maxPolarAngle = Math.PI * 0.65;
-    controls.target.set(0, 1.25, 0);
-    controlsRef.current = controls;
-
+    const orbit = new OrbitControls(camera, gl.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.065;
+    orbit.enablePan = true;
+    orbit.screenSpacePanning = false;
+    orbit.panSpeed = 0.5;
+    orbit.rotateSpeed = 0.55;
+    orbit.zoomSpeed = 0.65;
+    orbit.minPolarAngle = 0.05;
+    orbit.maxPolarAngle = Math.PI * 0.47;
+    orbit.minAzimuthAngle = -Math.PI * 0.47;
+    orbit.maxAzimuthAngle = Math.PI * 0.47;
+    orbit.minDistance = 1.6;
+    orbit.maxDistance = 8;
+    orbit.target.set(...targets.oblique);
+    const takeOver = () => { transition.current = null; };
+    orbit.addEventListener('start', takeOver);
+    controls.current = orbit;
     return () => {
-      controls.dispose();
-      controlsRef.current = null;
+      orbit.removeEventListener('start', takeOver);
+      orbit.dispose();
+      controls.current = null;
     };
-  }, [camera, gl, controlsRef]);
+  }, [camera, gl]);
 
   useEffect(() => {
-    applyView(camera, controlsRef.current, view);
-  }, [camera, view, controlsRef]);
+    const target = new Vector3(...targets[view]);
+    const to = new Vector3(...positions[view]);
+    const aspect = size.width / size.height;
+    if (aspect < 1.15) {
+      to.sub(target).multiplyScalar(Math.min(2.6, 1.15 / aspect)).add(target);
+      target.y += 0.1;
+    }
+    const orbit = controls.current;
+    if (!orbit) return;
+    orbit.enableDamping = false;
+    orbit.update();
+    orbit.enableDamping = true;
+    if (reducedMotion) {
+      camera.position.copy(to);
+      orbit.target.copy(target);
+      orbit.update();
+      transition.current = null;
+    } else {
+      transition.current = {
+        from: camera.position.clone(), to,
+        fromTarget: orbit.target.clone(), toTarget: target, elapsed: 0,
+      };
+    }
+  }, [view, revision, reducedMotion, size.width, size.height, camera]);
 
-  useFrame(() => {
-    controlsRef.current?.update();
+  useFrame((_, delta) => {
+    const orbit = controls.current;
+    if (!orbit) return;
+    const current = transition.current;
+    if (current) {
+      current.elapsed += Math.min(delta, 0.05);
+      const t = Math.min(1, current.elapsed / 1.35);
+      const ease = t * t * (3 - 2 * t);
+      camera.position.lerpVectors(current.from, current.to, ease);
+      orbit.target.lerpVectors(current.fromTarget, current.toTarget, ease);
+      if (t === 1) transition.current = null;
+    }
+    orbit.target.clamp(lower, upper);
+    orbit.update();
   });
-
   return null;
 }
 
-export const SpatialScene = forwardRef<SpatialSceneHandle, SpatialSceneProps>(
-  function SpatialScene({ view, state, dispatch, operationsElement }, ref) {
-    const cameraRef = useRef<Camera | null>(null);
-    const booksRef = useRef(new Map<number, BookHandle>());
-    const controlsRef = useRef<OrbitControls | null>(null);
+function Lifecycle({ onLost, onReady }: { onLost: () => void; onReady: () => void }) {
+  const { gl, setFrameloop } = useThree();
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const lost = (event: Event) => { event.preventDefault(); onLost(); };
+    const visibility = () => setFrameloop(document.hidden ? 'never' : 'always');
+    canvas.addEventListener('webglcontextlost', lost);
+    document.addEventListener('visibilitychange', visibility);
+    onReady();
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lost);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [gl, onLost, onReady, setFrameloop]);
+  return null;
+}
 
-    useImperativeHandle(ref, () => ({
-      setView: (requestedView) => {
-        if (cameraRef.current) applyView(cameraRef.current, controlsRef.current, requestedView);
-      },
-    }), []);
+interface SpatialSceneProps {
+  piece: Piece;
+  mode: Mode;
+  clock: RefObject<PerformanceClock>;
+  view: CameraView;
+  viewRevision: number;
+  atmosphere: Atmosphere;
+  reducedMotion: boolean;
+  onNote: (midi: number) => void;
+  onSuspend: () => void;
+}
 
-    return (
+export function SpatialScene(props: SpatialSceneProps) {
+  const [lost, setLost] = useState(false);
+  const [ready, setReady] = useState(false);
+  const onLost = useMemo(() => () => { props.onSuspend(); setLost(true); }, [props.onSuspend]);
+  const onReady = useMemo(() => () => setReady(true), []);
+  return (
+    <div className="spatial-viewport" data-ready={ready} aria-label="可旋转和缩放的三维钢琴空间">
       <Canvas
-        dpr={[1, 2]}
+        camera={{ position: positions.oblique, fov: 38, near: 0.05, far: 65 }}
         shadows={{ type: PCFShadowMap }}
-        camera={{
-          fov: 43,
-          near: 0.02,
-          far: 12,
-          position: viewPositions.front,
-        }}
-        gl={async (defaults) => {
-          const renderer = new WebGPURenderer({
-            canvas: defaults.canvas as HTMLCanvasElement,
-            antialias: true,
-            alpha: true,
-            powerPreference: 'high-performance',
-          });
-          await renderer.init();
-          return renderer;
-        }}
-        onCreated={({ camera, gl, scene }) => {
-          cameraRef.current = camera;
-          gl.shadowMap.enabled = true;
-          gl.shadowMap.type = PCFShadowMap;
+        dpr={[1, 1.75]}
+        gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
           gl.outputColorSpace = SRGBColorSpace;
           gl.toneMapping = ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.12;
-          scene.fogNode = vec4(output.rgb, output.a.mul(rangeFogFactor(4, 9).oneMinus()));
+          gl.toneMappingExposure = 1.05;
         }}
+        fallback={<div className="render-error">浏览器无法建立 3D 场景。请开启硬件加速后重新加载。</div>}
       >
-        <hemisphereLight args={['#ffffff', '#ada994', 2.2]} />
-        <directionalLight
-          color="#fff5e2"
-          intensity={3}
-          position={[-2, 4, 3]}
-          castShadow
-          shadow-mapSize-width={2048}
-          shadow-mapSize-height={2048}
-          shadow-camera-left={-2}
-          shadow-camera-right={2}
-          shadow-camera-top={3}
-          shadow-camera-bottom={-1}
-          shadow-bias={-0.0002}
-        />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[20, 20]} />
-          <meshStandardMaterial color="#dedbd2" roughness={1} transparent />
-        </mesh>
-        <gridHelper
-          args={[8, 32, '#c4c8be', '#d2d5cb']}
-          position={[0, 0.001, 0]}
-          material-transparent
-          material-opacity={0.2}
-        />
-        <OrbitRig view={view} controlsRef={controlsRef} />
-        <BookFlow state={state} dispatch={dispatch} books={booksRef.current} />
-        <PianoScene state={state} />
-        <SpatialOperations state={state} element={operationsElement} books={booksRef.current} />
+        <color attach="background" args={['#292b29']} />
+        <fog attach="fog" args={['#292b29', 10, 27]} />
+        <Lifecycle onLost={onLost} onReady={onReady} />
+        <CameraRig view={props.view} revision={props.viewRevision} reducedMotion={props.reducedMotion} />
+        <Room atmosphere={props.atmosphere} mode={props.mode} clock={props.clock}
+          reducedMotion={props.reducedMotion} />
+        <PianoScene piece={props.piece} mode={props.mode} clock={props.clock} onNote={props.onNote} />
+        <PerformanceGuide piece={props.piece} mode={props.mode} clock={props.clock}
+          reducedMotion={props.reducedMotion} />
       </Canvas>
-    );
-  },
-);
+      {!ready && <div className="scene-loading" role="status"><span />正在点亮音乐室</div>}
+      {lost && <div className="render-error" role="alert">
+        <strong>场景连接已中断</strong><p>重新加载可恢复音乐室。</p>
+        <button onClick={() => location.reload()}>重新加载</button>
+      </div>}
+    </div>
+  );
+}
