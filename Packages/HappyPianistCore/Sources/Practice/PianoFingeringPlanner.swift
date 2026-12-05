@@ -391,15 +391,15 @@ public struct PianoFingeringPlanner: Sendable {
             let blackThumbCost = item.element.contact.key.kind == .black && item.element.finger == 1 ? 0.12 : 0
             return cost + orderCost + blackThumbCost
         }
-        // ponytail: 20 mm 沿用指偏移启发式；成对伸展是软偏好，不代表人体或网格可达上限。
+        // ponytail: 20 mm 沿用指偏移启发式；压拢与伸展同为软偏好，不代表人体或网格可达上限。
         // 包含仍持键的所有指对，并保留间距方向，避免把反向跨指误算成自然展开。
         for (index, low) in assignments.enumerated() {
             for high in assignments.dropFirst(index + 1) {
                 let keySpan = high.contact.key.localX - low.contact.key.localX
                 let neutralSpan = fingerOffset(for: high.finger, hand: hand)
                     - fingerOffset(for: low.finger, hand: hand)
-                let extensionUnits = max(0, keySpan - neutralSpan) / Self.neutralFingerSpacingMeters
-                cost += extensionUnits * extensionUnits * Self.fingerPreferenceCost
+                let deviationUnits = (keySpan - neutralSpan) / Self.neutralFingerSpacingMeters
+                cost += deviationUnits * deviationUnits * Self.fingerPreferenceCost
             }
         }
         return cost
