@@ -826,3 +826,53 @@ for(const field of ['performer','performance','geometry'] as const)test('identit
   const clip=fixture();clip.preparationFailures=[failure];clip.hashes[field]='0'.repeat(64);
   await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),(error:unknown)=>error instanceof Error&&!(error instanceof module.RecitalMotionQualityError));
 });
+
+/** These contact fixtures exercise key-axis transport only; actual skin/path acceptance is reviewed independently. */
+function transportFixture(midis:number[],fingers:number[],times:number[]=midis.map(()=>1)) {
+  const notes=midis.map((midi,index)=>({id:'transport-'+index,occurrenceID:'transport-'+index,hand:'left' as const,
+    midi,finger:fingers[index],time:times[index],duration:1,release:times[index]+1,
+    attackStart:times[index]-.035,releaseEnd:times[index]+1.045,velocity:.6}));
+  const gates=module.prepareKeyMotion(notes);
+  const previous={parameters:[.1,.8,.24,.1,-.15,.03,...Array.from({length:25},(_,i)=>i*.001)],
+    fingers:midis.map((midi,index)=>{
+      const key=module.keys.get(midi)!,point=new Vector3(key.x+.001,key.top+.01,key.black?.06:.12),target=new Vector3(),rest=new Vector3();
+      assert.equal(actualCaps.keySurfaceContact(midi,point,0,target,rest),true);
+      return {number:fingers[index],rotations:[],contactRest:rest,residualMM:0};
+    })};
+  return {notes,gates,previous,at:(time:number)=>contact.mechanicalContacts(notes,time,gates)};
+}
+test('same-contact transport follows the actual white and black key axes and preserves every rotation parameter',()=>{
+  for(const midi of [43,61,78]) {
+    const fixture=transportFixture([midi],[5]),original=structuredClone(fixture.previous.parameters);
+    for(const [from,to]of [[.965,1],[2,2.045]]) {
+      const a=fixture.at(from),b=fixture.at(to),key=module.keys.get(midi)!,rest=fixture.previous.fingers[0].contactRest;
+      const surface={...key,x:rest.x,contactRest:rest.toArray() as [number,number,number]};
+      const delta=module.keyContact(surface,b[0].depth).sub(module.keyContact(surface,a[0].depth));
+      const result=contact.transportedContactParameters(fixture.previous,a,b)!;
+      assert.ok(result,'a common measured key displacement must be retained');
+      assert.ok(new Vector3().fromArray(result).distanceTo(new Vector3().fromArray(original).add(delta))<1e-12);
+      assert.deepEqual(result.slice(3),original.slice(3));
+      assert.deepEqual(fixture.previous.parameters,original);
+    }
+  }
+});
+test('unchanged mixed-colour chord contact preserves the complete measured pose',()=>{
+  const fixture=transportFixture([59,62,66],[5,3,1]);
+  assert.deepEqual(contact.transportedContactParameters(fixture.previous,fixture.at(1),fixture.at(1.5)),fixture.previous.parameters);
+  assert.equal(contact.transportedContactParameters(fixture.previous,fixture.at(.965),fixture.at(1)),undefined,
+    'different actual white/black key displacements cannot rigidly move the entire hand');
+});
+test('mixed held/new contact rejects whole-hand transport without discarding the held identity',()=>{
+  const fixture=transportFixture([78,81],[4,5],[1,1.5]),a=fixture.at(1.465),b=fixture.at(1.5);
+  assert.equal(a.length,2);assert.equal(b.length,2);
+  assert.equal(a[0].depth,1);assert.equal(b[0].depth,1);
+  assert.equal(a[1].depth,0);assert.equal(b[1].depth,1);
+  assert.equal(contact.transportedContactParameters(fixture.previous,a,b),undefined);
+});
+test('transport requires the same complete finger key and occurrence groups',()=>{
+  const fixture=transportFixture([60],[1]),a=fixture.at(.965),b=fixture.at(1);
+  for(const changed of [[{...b[0],finger:2}],[{...b[0],midi:62}],[{...b[0],ids:['different-occurrence']}],[]])
+    assert.equal(contact.transportedContactParameters(fixture.previous,a,changed),undefined);
+  assert.equal(contact.transportedContactParameters(fixture.previous,[],[]),undefined);
+  assert.equal(contact.transportedContactParameters({...fixture.previous,fingers:[]},a,b),undefined);
+});
