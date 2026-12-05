@@ -6,6 +6,8 @@ public enum MusicXMLGlissandoPitchPolicy: String, Codable, Equatable, Sendable {
 }
 
 public struct MusicXMLInterpretationProfile: Equatable, Sendable {
+    public static let r1PhysicalOwnershipID = "r1-piano-physical-ownership-v4"
+
     public static let generic = MusicXMLInterpretationProfile(
         id: "generic-score-v1",
         staccatissimoDurationMultiplier: 0.25,
