@@ -68,7 +68,7 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    // ponytail: 按同手松键后的静默分段并限制 DP 规模；有可靠谱面乐句事实后再替换该启发式。
+    // ponytail: 每手最多 5 个活动接触、120 个候选；48 组分窗锁定前窗仍持键的末态，未覆盖更远的全局最优。
     private static let maximumContacts = 512
     private static let maximumGroupsPerPhrase = 48
     private static let phraseBreakSeconds: TimeInterval = 0.8
@@ -94,7 +94,8 @@ public struct PianoFingeringPlanner: Sendable {
 
         for contact in contactTimeline.contacts {
             try Task.checkCancellation()
-            guard let onsetSeconds = contact.onsetSeconds, let releaseSeconds = contact.releaseSeconds else {
+            guard let onsetSeconds = contact.onsetSeconds, let releaseSeconds = contact.releaseSeconds,
+                  onsetSeconds.isFinite, releaseSeconds.isFinite, releaseSeconds >= onsetSeconds else {
                 resolutionByOccurrenceID[contact.occurrenceID] = .unplanned(.missingTiming)
                 continue
             }
@@ -160,8 +161,23 @@ public struct PianoFingeringPlanner: Sendable {
         into resolutionByOccurrenceID: inout [String: Resolution]
     ) throws {
         let groups = grouped(contacts)
+        var activeContacts: [ResolvedContact] = []
         var pendingGroups: [CandidateGroup] = []
         var pendingReleaseSeconds = -Double.infinity
+        var precedingShape: Shape?
+
+        func isUnplanned(_ contact: ResolvedContact) -> Bool {
+            if case .some(.unplanned(_)) = resolutionByOccurrenceID[contact.contact.occurrenceID] {
+                return true
+            }
+            return false
+        }
+
+        func recordUnplanned(_ contacts: [ResolvedContact], reason: UnplannedReason) {
+            for contact in contacts where isUnplanned(contact) == false {
+                resolutionByOccurrenceID[contact.contact.occurrenceID] = .unplanned(reason)
+            }
+        }
 
         func resolvePendingGroups() throws {
             guard pendingGroups.isEmpty == false else { return }
@@ -170,16 +186,15 @@ public struct PianoFingeringPlanner: Sendable {
                 pendingReleaseSeconds = -Double.infinity
             }
             try Task.checkCancellation()
-            guard let shapes = bestShapes(for: pendingGroups, hand: hand) else {
+            guard let shapes = try bestShapes(for: pendingGroups, hand: hand, precedingShape: precedingShape) else {
                 for group in pendingGroups {
-                    for contact in group.candidates.first?.assignments ?? [] {
-                        resolutionByOccurrenceID[contact.contact.contact.occurrenceID] = .unplanned(.noSolution)
-                    }
+                    recordUnplanned(group.candidates.first?.assignments.map(\.contact) ?? [], reason: .noSolution)
                 }
+                precedingShape = nil
                 return
             }
             for shape in shapes {
-                for assignment in shape.assignments {
+                for assignment in shape.assignments where assignment.contact.onsetSeconds == shape.onsetSeconds {
                     let source: Source = assignment.contact.manualFinger == nil ? .planned : .score
                     resolutionByOccurrenceID[assignment.contact.contact.occurrenceID] = .planned(
                         hand: hand,
@@ -188,27 +203,36 @@ public struct PianoFingeringPlanner: Sendable {
                     )
                 }
             }
+            precedingShape = shapes.last
         }
 
-        for group in groups {
+        for attackGroup in groups {
             try Task.checkCancellation()
+            activeContacts.removeAll { $0.releaseSeconds <= attackGroup.onsetSeconds }
+            activeContacts.append(contentsOf: attackGroup.contacts)
+            let group = ContactGroup(onsetSeconds: attackGroup.onsetSeconds, contacts: activeContacts)
+            if pendingGroups.isEmpty == false,
+               attackGroup.contacts.contains(where: { $0.contact.carriedIn }) ||
+                group.onsetSeconds > pendingReleaseSeconds + Self.phraseBreakSeconds ||
+                pendingGroups.count == Self.maximumGroupsPerPhrase
+            {
+                try resolvePendingGroups()
+            }
+            if group.contacts.contains(where: isUnplanned) {
+                try resolvePendingGroups()
+                recordUnplanned(group.contacts, reason: .noSolution)
+                precedingShape = nil
+                continue
+            }
             switch candidateGroup(from: group, hand: hand) {
             case let .candidate(candidateGroup):
-                if pendingGroups.isEmpty == false,
-                   group.contacts.contains(where: { $0.contact.carriedIn }) ||
-                    group.onsetSeconds > pendingReleaseSeconds + Self.phraseBreakSeconds ||
-                    pendingGroups.count == Self.maximumGroupsPerPhrase
-                {
-                    try resolvePendingGroups()
-                }
                 pendingGroups.append(candidateGroup)
                 pendingReleaseSeconds = max(pendingReleaseSeconds,
                     group.contacts.map(\.releaseSeconds).max() ?? group.onsetSeconds)
             case let .unplanned(reason):
                 try resolvePendingGroups()
-                for contact in group.contacts {
-                    resolutionByOccurrenceID[contact.contact.occurrenceID] = .unplanned(reason)
-                }
+                recordUnplanned(group.contacts, reason: reason)
+                precedingShape = nil
             }
         }
         try resolvePendingGroups()
@@ -251,14 +275,16 @@ public struct PianoFingeringPlanner: Sendable {
         }
 
         var partials = [FingerVector(fingers: [], usedFingers: [])]
-        for contact in sortedContacts {
+        for (index, contact) in sortedContacts.enumerated() {
+            let previousChordIndex = sortedContacts[..<index].lastIndex { $0.onsetSeconds == contact.onsetSeconds }
             let availableFingers = contact.manualFinger.map { [$0] } ?? Array(1 ... 5)
             var next: [FingerVector] = []
             for partial in partials {
                 for finger in availableFingers where partial.usedFingers.contains(finger) == false {
-                    // Simultaneous chord fingers must not cross; sequential crossovers remain valid.
-                    if let previous = partial.fingers.last,
-                       hand == .right ? finger <= previous : finger >= previous
+                    // Only notes with the same original attack form an ordered chord.
+                    if let previousChordIndex,
+                       hand == .right ? finger <= partial.fingers[previousChordIndex]
+                        : finger >= partial.fingers[previousChordIndex]
                     {
                         continue
                     }
@@ -283,22 +309,42 @@ public struct PianoFingeringPlanner: Sendable {
                 anchorX: assignments.map { assignment in
                     assignment.contact.key.localX - fingerOffset(for: assignment.finger, hand: hand)
                 }.reduce(0, +) / Double(assignments.count),
-                staticCost: staticCost(assignments: assignments, hand: hand)
+                staticCost: staticCost(assignments: assignments.filter { $0.contact.onsetSeconds == group.onsetSeconds }, hand: hand)
             )
         }
         return .candidate(CandidateGroup(onsetSeconds: group.onsetSeconds, candidates: candidates))
     }
 
-    private func bestShapes(for phrase: [CandidateGroup], hand: ScoreHand) -> [Shape]? {
+    private func bestShapes(
+        for phrase: [CandidateGroup],
+        hand: ScoreHand,
+        precedingShape: Shape?
+    ) throws -> [Shape]? {
         guard let first = phrase.first else { return [] }
-        var states = first.candidates.map { State(cost: $0.staticCost, previousIndex: nil) }
+        let predecessor = precedingShape.flatMap { shape in
+            shape.assignments.contains { $0.contact.releaseSeconds > first.onsetSeconds } ? shape : nil
+        }
+        var states: [State] = []
+        for candidate in first.candidates {
+            try Task.checkCancellation()
+            let entryCost: Double?
+            if let predecessor {
+                entryCost = transitionCost(from: predecessor, to: candidate, hand: hand)
+            } else {
+                entryCost = 0
+            }
+            states.append(State(cost: entryCost.map { candidate.staticCost + $0 } ?? .infinity, previousIndex: nil))
+        }
+        guard states.contains(where: { $0.cost.isFinite }) else { return nil }
         var stateRows = [states]
 
         for groupIndex in phrase.indices.dropFirst() {
+            try Task.checkCancellation()
             let group = phrase[groupIndex]
             let previousGroup = phrase[groupIndex - 1]
             var nextStates: [State] = []
             for candidate in group.candidates {
+                try Task.checkCancellation()
                 var bestState: State?
                 for (previousIndex, previousState) in states.enumerated() {
                     guard previousState.cost.isFinite else { continue }
@@ -357,14 +403,20 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     private func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
-        // The hand begins preparing after the previous attack, not only after its note-off.
-        // Held-target feasibility is checked later by the clip builder with the full pose.
+        for held in previous.assignments where held.contact.releaseSeconds > current.onsetSeconds {
+            guard let continuation = current.assignments.first(where: {
+                $0.contact.contact.occurrenceID == held.contact.contact.occurrenceID
+            }), continuation.finger == held.finger else { return nil }
+        }
+        // Occupancy is enforced here; continuous skin reach remains a clip-validation responsibility.
         let availableSeconds = max(0.01, current.onsetSeconds - previous.onsetSeconds)
         let travel = abs(current.anchorX - previous.anchorX)
         guard travel / availableSeconds <= motionLimits.maximumHandTravelMetersPerSecond else { return nil }
         var cost = travel / availableSeconds * 0.02
 
-        for currentAssignment in current.assignments {
+        let previousAttacks = previous.assignments.filter { $0.contact.onsetSeconds == previous.onsetSeconds }
+        let currentAttacks = current.assignments.filter { $0.contact.onsetSeconds == current.onsetSeconds }
+        for currentAssignment in currentAttacks {
             guard let previousAssignment = previous.assignments.first(where: {
                 $0.contact.contact.midiNote == currentAssignment.contact.contact.midiNote
             }) else {
@@ -373,9 +425,9 @@ public struct PianoFingeringPlanner: Sendable {
             cost += previousAssignment.finger == currentAssignment.finger ? -0.12 : 0.08
         }
 
-        guard previous.assignments.count == 1, current.assignments.count == 1,
-              let previousAssignment = previous.assignments.first,
-              let currentAssignment = current.assignments.first
+        guard previousAttacks.count == 1, currentAttacks.count == 1,
+              let previousAssignment = previousAttacks.first,
+              let currentAssignment = currentAttacks.first
         else {
             return cost
         }
