@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { loadReviewGLB } from '../../tools/r1-assets/glb-for-review.ts';
 import { createServer, type ViteDevServer } from 'vite';
-import { Euler, Matrix4, Quaternion, Vector3, Object3D, Triangle } from 'three';
+import { BoxGeometry, Euler, Matrix4, Mesh, Quaternion, Raycaster, Vector3, Object3D, Triangle } from 'three';
 import { pieces } from '../music.ts';
 import type { PreparedRecital } from './motion.ts';
 
@@ -128,7 +128,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
   let calls=0;
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone()}),
-    piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),
+    piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
       penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=()=>contact.contactProblem(targets,new Quaternion(),true,1,{skinSupport:true,domain},fingers);
@@ -294,6 +294,59 @@ test('all 88 actual finite cap projections stay on the moving GLB top and retain
     }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
   }
 });
+test('an actual vertical contact cannot use a nearby point outside the finite key front',async()=>{
+  // A closed finite cap isolates contact coverage from either production piano's bevel size.
+  const {PianoCollision}=await server.ssrLoadModule('/src/scene/pianoCollision.ts') as typeof import('./pianoCollision.ts');
+  const key=module.keys.get(61)!,piano=new Object3D(),node=new Object3D(),mesh=new Mesh(new BoxGeometry(key.width,.012,key.front));
+  node.name=key.node;node.position.fromArray(key.pivot);
+  mesh.position.set(0,key.top-key.pivot[1]-.006,key.front*.5-key.pivot[2]);node.add(mesh);piano.add(node);
+  const caps=new PianoCollision(piano,[key]),outside=new Vector3(key.x,key.top+.00001,key.front+.00001),target=new Vector3();
+  assert.ok(Math.sqrt(caps.closestKeyTop(key.midi,outside,0,target))<.0004,'reproduces a close Euclidean approach');
+  assert.equal(caps.keySurfaceContact(key.midi,outside,0,target),false,'no finite face lies below the witness');
+  const inside=new Vector3(key.x,key.top+.00036,key.front-.003);
+  assert.equal(caps.keySurfaceContact(key.midi,inside,0,target),true);
+  assert.ok(Math.abs(inside.y-target.y-.00036)<1e-6);
+  const candidates=[outside,inside].map((local,index)=>({index,local,normal:new Vector3(0,-1,0)}));
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,caps)?.index,1,
+    'an actual covered volar witness takes precedence over a closer outside approach');
+});
+test('finite contact requires a downward world normal in addition to the existing key-normal condition',()=>{
+  const key=module.keys.get(61)!,depth=1,angle=key.maxAngle*depth,up=new Vector3(0,Math.cos(angle),Math.sin(angle));
+  const normal=new Vector3(0,-.199,-Math.sign(Math.sin(angle))*Math.sqrt(1-.199**2));
+  assert.ok(normal.dot(up)<-.2,'the old key-normal gate alone accepts this direction');
+  const point=module.keyContact({...key,x:key.x,contactRest:[key.x,key.top,.06]},depth);
+  const candidates=[
+    {index:0,local:point.clone().add(new Vector3(0,.00001,0)),normal},
+    {index:1,local:point.clone().add(new Vector3(0,.0003,0)),normal:new Vector3(0,-1,0)},
+  ];
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,depth,actualCaps)?.index,1);
+});
+test('all real-key contact queries match independent downward GLB rays and preserve actual undeformed coordinates',()=>{
+  const target=new Vector3(),rest=new Vector3(),ray=new Raycaster();
+  for(const key of module.keys.values()) {
+    const node=actualCapPiano.getObjectByName(key.node)!;
+    node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);const bind=node.matrixWorld.clone();
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;actualCapPiano.updateMatrixWorld(true);
+      for(const dx of [-1.2,-.75,0,.75,1.2])for(const z of [-.01,.01,.05,.089,.09,.091,.14,.17])for(const dy of [-.005,.002,.035]) {
+        const point=new Vector3(key.x+dx*key.width*.5,key.top+dy,z),original=point.toArray(),local=node.worldToLocal(point.clone());
+        const nominal=Math.abs(local.x)<=key.width*.5&&local.z>=-key.pivot[2]&&local.z<=key.front-key.pivot[2];
+        ray.set(point.clone().add(new Vector3(0,.08,0)),new Vector3(0,-1,0));ray.near=0;ray.far=.14;
+        const expected=nominal?ray.intersectObject(node,true)[0]:undefined;
+        const actual=actualCaps.keySurfaceContact(key.midi,point,depth,target,rest);
+        assert.equal(actual,Boolean(expected),'coverage mismatch '+key.midi+' '+depth+' '+original.join(','));
+        if(expected) {
+          assert.ok(target.distanceTo(expected.point)<1e-10,'contact differs from actual GLB ray '+key.midi);
+          const undeformed=node.worldToLocal(expected.point.clone()).applyMatrix4(bind);
+          assert.ok(rest.distanceTo(undeformed)<1e-10,'rest stores a deformed-world hit '+key.midi);
+          const replay=module.keyContact({...key,x:rest.x,contactRest:rest.toArray()},depth);
+          assert.ok(replay.distanceTo(target)<1e-6,'contact leaves the existing one-micrometre FK agreement '+key.midi);
+        }
+        assert.deepEqual(point.toArray(),original);
+      }
+    }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
+  }
+});
 /** Acceptance-only fixtures use metrics from the actual v36 cold rejection and warm control;
  * they do not replace replaying skin, contacts, or the complete performance. */
 function postureGateFixture(forearmAngle:number,fingerPostureCost:number,y:number,maxResidualMM:number):import('./handContact.ts').ContactSolution {
@@ -309,7 +362,7 @@ test('a recorded natural pose still requires every existing geometric and motion
   const natural=postureGateFixture(.45026421946739004,.003993384333041184,.7882250696968479,.020557692931153303);
   assert.equal(contact.contactPoseAccepted(natural),true);
   for(const change of [{maxResidualMM:.4},{wholeCollisionMM:.05},{armReachMM:.05},{jointAngularSpeed:12.01},{motionValid:false},
-    {fingers:[{...natural.fingers[0],normalDot:-.19}]}])assert.equal(contact.contactPoseAccepted({...natural,...change}),false);
+    {fingers:[{...natural.fingers[0],normalDot:-.19}]},{fingers:[{...natural.fingers[0],capContactValid:false}]}])assert.equal(contact.contactPoseAccepted({...natural,...change}),false);
   const surfaceCheck:NonNullable<import('./handContact.ts').ContactSolution['surfaceCheck']>={hand:'left',phase:1,time:0,mesh:'acceptance-fixture',
     passed:false,crossingPairs:1,maximumSampledUpwardExitMM:.6,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
   assert.equal(contact.contactPoseAccepted({...natural,surfaceCheck}),false);
