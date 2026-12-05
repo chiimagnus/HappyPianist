@@ -7,14 +7,119 @@ import { renderToString } from 'react-dom/server';
 import { createServer } from 'vite';
 import { usePerformance } from './runtime/usePerformance.ts';
 import {
-  activeNotesAt, measureAt, noteName, noteRelease, noteSoundOff, pedalAt,
-  PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, tempoAt, type NoteEvent, type Piece,
+  activeNotesAt, assertPerformanceFacts, measureAt, noteName, noteRelease, noteSoundOff, pedalAt,
+  PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, tempoAt, type LogicalNoteEvent, type NoteEvent, type Piece,
 } from './music.ts';
 import { PianoAudio, samplePlaybackRatio, selectPianoSample } from './runtime/PianoAudio.ts';
 import bank from '../public/assets/audio/salamander/manifest.json' with { type: 'json' };
 
 const piece = pieces[0];
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8);
+
+function physicalOwnershipFixture(): Piece {
+  // A synthetic wire-contract example, not a score or actual motion acceptance fixture.
+  const ids = ['P1:1:1:1:1:0@0', 'P1:1:1:2:5:1@0', 'P1:2:2:2:5:0@1'];
+  const logicalNotes: LogicalNoteEvent[] = [[0, 10000, 60], [2000, 3500, 80], [5000, 6500, 85]].map(([on, off, velocity], index) => ({
+    id: ids[index], sourceNoteID: ids[index].split('@')[0], performedNoteID: ids[index],
+    contributingSourceNoteIDs: [ids[index].split('@')[0]], contributingPerformedNoteIDs: [ids[index]],
+    purpose: 'source', writtenOnTick: on, writtenOffTick: off, performedOnTick: on, performedOffTick: off,
+    writtenPitch: { step: 'F', octave: 4, alter: 1 }, midiNote: 66,
+    velocityResolution: { baseVelocity: velocity, articulationDelta: 0, unclampedVelocity: velocity,
+      velocity, usesGenericDynamicBaseline: false }, staff: index ? 2 : 1, voice: index ? 5 : 1,
+    handAssignment: { hand: 'unknown', provenance: 'unresolved' }, fingerings: [], timingProvenance: [],
+  }));
+  const notes: NoteEvent[] = logicalNotes.map((event, index) => {
+    const offTick = [1920, 4920, 10000][index], time = 1 + event.performedOnTick / 1000, release = 1 + offTick / 1000;
+    return { id: event.id, occurrenceID: event.id, attackEventID: event.id, sourceID: event.sourceNoteID,
+      midi: 66, time, nativeTime: time - 1, release, physicalRelease: release, nativeRelease: release - 1,
+      duration: release - time, soundOff: index ? 11.5 : 5, velocity: event.velocityResolution.velocity / 127,
+      tick: event.performedOnTick, offTick, hand: 'right', finger: 3, measure: index === 2 ? 2 : 1,
+      staff: event.staff, voice: event.voice, attackStart: time - .035, releaseEnd: release + .045,
+      handSourceEventID: ids[0], rearmForEventID: ids[index + 1], physicalProvenance: [],
+      owners: logicalNotes.filter(owner => Math.max(owner.performedOnTick, event.performedOnTick) < Math.min(owner.performedOffTick, offTick))
+        .map(owner => ({ noteEventID: owner.id, startTick: Math.max(owner.performedOnTick, event.performedOnTick),
+          endTick: Math.min(owner.performedOffTick, offTick) })),
+    };
+  });
+  return { ...piece, performanceSchemaVersion: 2, logicalNotes, notes, leadInSeconds: 1, duration: 12,
+    pedals: [{ time: .9, value: 1 }, { time: 5, value: 0 }, { time: 5.05, value: 1 }, { time: 11.5, value: 0 }],
+    source: { ...piece.source, interpretationProfile: 'r1-piano-physical-ownership-v4', physicalKeyPlanSchemaVersion: 1 } };
+}
+
+test('physical strokes preserve logical owner ends and drive the existing audio and key chain', async () => {
+  const candidate = physicalOwnershipFixture(), [first, second, last] = candidate.notes;
+  const before = JSON.stringify(candidate);
+  assert.doesNotThrow(() => assertPerformanceFacts(candidate));
+  assert.equal(JSON.stringify(candidate), before, 'mapping validation must not rewrite source or physical facts');
+  assert.deepEqual(candidate.logicalNotes!.map(note => note.performedOffTick), [10000, 3500, 6500]);
+  assert.deepEqual(activeNotesAt(candidate.notes, 4.75).map(note => note.id), [second.id]);
+  close(noteRelease(second), 5.92);
+  assert.deepEqual(soundingNotesAt(candidate.notes, 5).map(note => note.id), [second.id]);
+  const resumed = scheduledNote(second, 4.75, 10, 1)!;
+  close(resumed.when, 10); close(resumed.age, 1.75); close(resumed.duration, 6.75);
+  assert.deepEqual(candidate.notes.map(note => scheduledNote(note, 0, 20, 1)!.when), [21, 23, 26]);
+  const server = await createServer({ logLevel: 'silent', server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' });
+  try {
+    const { keyDepression, prepareKeyMotion, handMechanicalEvents } = await server.ssrLoadModule('/src/scene/motion.ts');
+    const gates = prepareKeyMotion(candidate.notes);
+    close(keyDepression(second, 4.75, gates.get(second.id)), 1);
+    const rearm = gates.get(last.id).pressStart;
+    close(keyDepression(second, rearm, gates.get(second.id)), 0);
+    close(keyDepression(last, rearm, gates.get(last.id)), 0);
+    const events = handMechanicalEvents(candidate.notes, 'right', gates);
+    assert.equal(events.filter((event: { events: { kind: string }[] }) => event.events.some(entry => entry.kind === 'attack-end')).length, 3);
+    assert.deepEqual(handMechanicalEvents(candidate.notes, 'left', gates), []);
+    assert.ok(events.some((event: { events: { kind: string; occurrenceID: string }[] }) =>
+      event.events.some(entry => entry.kind === 'release-start' && entry.occurrenceID === first.id)));
+  } finally { await server.close(); }
+});
+
+test('canonical physical mappings fail closed on stale schema, attacks, owners and rearm identities', () => {
+  const cases: [string, (value: any) => void][] = [
+    ['schema/profile', value => delete value.performanceSchemaVersion],
+    ['schema/profile', value => value.performanceSchemaVersion = 1],
+    ['schema/profile', value => value.source.physicalKeyPlanSchemaVersion = 2],
+    ['schema/profile', value => value.source.interpretationProfile = 'generic-score-v1'],
+    ['logical event coverage', value => value.logicalNotes.pop()],
+    ['logical event facts', value => value.logicalNotes[1].id = value.logicalNotes[0].id],
+    ['logical event facts', value => value.logicalNotes[0].performedOffTick = true],
+    ['physical attack/release facts', value => value.notes[1].attackEventID = value.notes[0].id],
+    ['physical attack/release facts', value => value.notes[1].tick += 1],
+    ['physical attack/release facts', value => value.notes[1].sourceID = 'wrong-source'],
+    ['physical attack/release facts', value => value.notes[1].velocity = .5],
+    ['physical attack/release facts', value => value.notes[1].nativeRelease += .01],
+    ['physical attack/release facts', value => value.notes[1].duration += .01],
+    ['physical attack/release facts', value => value.notes[1].offTick = value.notes[1].tick],
+    ['physical attack/release facts', value => value.notes[1].releaseEnd = value.notes[1].release],
+    ['owner coverage', value => value.notes[1].owners = value.notes[1].owners.slice(1)],
+    ['owner coverage', value => value.notes[1].owners[1] = value.notes[1].owners[0]],
+    ['owner intersection', value => value.notes[1].owners[1].endTick += 1],
+    ['owner intersection', value => value.notes[1].owners[0].noteEventID = 'missing'],
+    ['unowned physical tail', value => {
+      const note = value.notes[2];
+      note.offTick += 100; note.release += .1; note.physicalRelease += .1; note.nativeRelease += .1;
+      note.duration += .1; note.releaseEnd += .1;
+    }],
+    ['overlapping physical key', value => {
+      const note = value.notes[0], next = value.notes[1], delta = next.tick - note.offTick;
+      note.offTick = next.tick; note.release += delta / 1000; note.physicalRelease = note.release;
+      note.nativeRelease += delta / 1000; note.duration += delta / 1000; note.releaseEnd += delta / 1000;
+      note.owners[0].endTick = next.tick; delete note.rearmForEventID;
+    }],
+    ['hand source owner', value => value.notes[2].handSourceEventID = value.notes[1].id],
+    ['rearm identity', value => value.notes[0].rearmForEventID = value.notes[2].id],
+    ['rearm identity', value => value.notes[2].rearmForEventID = value.notes[0].id],
+    ['unexplained owner gap', value => delete value.notes[0].rearmForEventID],
+    ['logical owner endpoints', value => value.logicalNotes[0].performedOffTick += 1],
+  ];
+  for (const [reason, change] of cases) {
+    const candidate = structuredClone(physicalOwnershipFixture());
+    change(candidate);
+    assert.throws(() => assertPerformanceFacts(candidate), error => error instanceof Error
+      && error.message === 'Invalid canonical physical performance: ' + reason, reason);
+  }
+  assert.doesNotThrow(() => assertPerformanceFacts(piece), 'historical data remains available to explicit diagnostics');
+});
 
 test('the complete native plan preserves real score identity, voices and chronological events', () => {
   assert.equal(pieces.length, 1);
