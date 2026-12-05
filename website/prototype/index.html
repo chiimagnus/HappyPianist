@@ -11,10 +11,11 @@
   <div id="app"></div>
   <div id="startup-error" class="load-error" role="alert" hidden></div>
   <script type="module">
-    import('./src/main.tsx').catch(() => {
+    import('./src/main.tsx').catch((cause) => {
+      console.error('HappyPianist startup failed', cause);
       const error = document.querySelector('#startup-error');
       error.hidden = false;
-      error.textContent = '原型未能启动。请在 website/prototype 运行 npm run dev，并打开终端显示的本地地址。';
+      error.innerHTML = '<strong>音乐厅资源未能载入</strong><p>请检查连接，然后重新加载。</p><button onclick="location.reload()">重新加载</button>';
     });
   </script>
 </body>
