@@ -64,13 +64,14 @@ test('transported self direction preserves raw wrist calculation '+JSON.stringif
       influences:[{finger:0,joint:0,local:p.clone(),weight:1}]}));
     const fingers=Array.from({length:5},(_,index):import('./handContact.ts').FingerKinematics=>({number:index+1,
       positions:[new Vector3((index-2)*.02,.08,0),new Vector3(0,.035,0),new Vector3(0,.025,0)],
-      rotations:[new Quaternion(),new Quaternion(),new Quaternion()],hingeMax:[1,1] as [number,number],
+      rotations:[new Quaternion(),new Quaternion(),new Quaternion()],scales:[new Vector3(1,1,1),new Vector3(1,1,1),new Vector3(1,1,1)],hingeMax:[1,1] as [number,number],
       pad:new Vector3(0,.02,0),normal:new Vector3(0,0,-1)}));
     const parameters=[0,.795,.24,0,0,0,...Array.from({length:5},()=>[.2,0,0,0,0]).flat()];
     const domain={skin:[],piano:{} as import('./pianoCollision.ts').PianoCollision,depths:()=>new Map<number,number>(),
       selfPatches:[{id:'synthetic-near-unit-axis',fingers:[3,4] as [number,number],axisLocal,
         pairs:[{a:vertices.slice(0,3),b:vertices.slice(3),triangles:[0,1] as [number,number]}]}],
-      forearm:(position:Vector3,rotation:Quaternion)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,0,.1)),rotation,new Vector3(1,1,1)),actualWrist:position.clone()})};
+      forearm:(position:Vector3,rotation:Quaternion)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,0,.1)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
+        wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()})};
     const pose=contact.contactProblem([],rotation,left,1,{skinSupport:true,collisionWeight:0,domain},fingers).forward(parameters);
     const baseline=contact.contactProblem([],rotation,left,1,{},fingers).forward(parameters);
     assert.deepEqual(pose.rotation.toArray(),baseline.rotation.toArray(),'normalise only the transported direction, never the bone pose');

@@ -1,4 +1,4 @@
-import { Euler, MathUtils, Matrix3, Matrix4, Quaternion, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
+import { Euler, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { readHandBindings, poseUpperBody, solveTwoLink, prepareKeyMotion, handMechanicalEvents, keyDepression, keyContact, keys, noteIdentity, rotationDistance, interpolatedAngularTravel, wristMotionContract, fingerAngularSpeed, type Key, type KeyMotionPlan, type HandMechanicalEvent, type ContactNote, type Digit, type PreparedRecital } from './motion.ts';
 import type { Hand, Piece } from '../music.ts';
 import { ExpressionMotion } from './expression.ts';
@@ -10,6 +10,7 @@ export interface FingerKinematics {
   number: number;
   positions: [Vector3, Vector3, Vector3];
   rotations: [Quaternion, Quaternion, Quaternion];
+  scales: [Vector3, Vector3, Vector3];
   pad: Vector3;
   normal: Vector3;
   hingeMax: [number, number];
@@ -38,7 +39,7 @@ export interface ContactSurfaceCheck {
 }
 interface ContactDomain {
   skin:SkinSample[];piano:PianoCollision;selfPatches?:SelfSkinPatch[];
-  forearm:(position:Vector3,rotation:Quaternion,phase:number)=>{matrix:Matrix4;actualWrist:Vector3};
+  forearm:(position:Vector3,rotation:Quaternion,phase:number)=>{matrix:Matrix4;wristMatrix:Matrix4;skinMatrix:Matrix4;actualWrist:Vector3};
   depths:(phase:number)=>ReadonlyMap<number,number>;
   inspect?:(pose:ContactSolution,phase:number)=>ContactSurfaceCheck;
 }
@@ -145,18 +146,17 @@ const rotationZ = (angle: number) => new Quaternion().setFromAxisAngle(Z, angle)
 const clamp = MathUtils.clamp;
 const SCALE = new Vector3(1, 1, 1);
 
-function fingerFrames(finger: FingerKinematics, wrist: Vector3, rotation: Quaternion, local: Quaternion[]) {
-  const q=rotation.clone(), point=finger.positions[0].clone().applyQuaternion(q).add(wrist);
-  const matrices: Matrix4[]=[];
+function fingerFrames(finger: FingerKinematics, wrist: Matrix4, local: Quaternion[]) {
+  const matrix=wrist.clone(),matrices:Matrix4[]=[];
   for(let joint=0;joint<3;joint++) {
-    q.multiply(local[joint]);matrices[joint]=new Matrix4().compose(point,q,SCALE);
-    if(joint<2)point.add(finger.positions[joint+1].clone().applyQuaternion(q));
+    matrix.multiply(new Matrix4().compose(finger.positions[joint],local[joint],finger.scales[joint]));
+    matrices.push(matrix.clone());
   }
-  matrices[3]=new Matrix4().compose(wrist,rotation,SCALE);
-  return {q,point,matrices};
+  matrices[3]=wrist;
+  return matrices;
 }
 
-function skinPoint(sample: Pick<SkinSample,'influences'>, frames: Map<number, Matrix4[]>, output: Vector3) {
+function skinPoint(sample: Pick<SkinSample,'influences'>, frames: Map<number, Matrix4[]>, output: Vector3, skinMatrix:Matrix4) {
   let x=0,y=0,z=0;
   for(const {finger,joint,local:p,weight:w} of sample.influences) {
     const e=frames.get(finger)![joint].elements;
@@ -164,7 +164,7 @@ function skinPoint(sample: Pick<SkinSample,'influences'>, frames: Map<number, Ma
     y+=(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])*w;
     z+=(e[2]*p.x+e[6]*p.y+e[10]*p.z+e[14])*w;
   }
-  return output.set(x,y,z);
+  return output.set(x,y,z).applyMatrix4(skinMatrix);
 }
 
 /** Small damped least-squares solve. This prepares keyframes once; playback never calls it. */
@@ -213,17 +213,18 @@ export function fingerLocalRotations(number:number,left:boolean,bind:readonly Qu
 }
 
 type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
-export function finiteKeySupport(candidates:readonly SkinSupport[],origin:Vector3,rotation:Quaternion,key:Key,depth:number,piano:PianoCollision) {
+export function finiteKeySupport(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision) {
   const c=Math.cos(key.maxAngle*depth),s=Math.sin(key.maxAngle*depth);
-  const direction=new Vector3(0,c,s).applyQuaternion(rotation.clone().invert()),point=new Vector3(),target=new Vector3();
+  const direction=new Vector3(0,c,s),point=new Vector3(),target=new Vector3();
+  const normalMatrix=new Matrix3().getNormalMatrix(matrix),normal=new Vector3();
   let nearest:SkinSupport|undefined,approach:SkinSupport|undefined,unchecked:SkinSupport|undefined;
   let nearestDistance=Infinity,approachDistance=Infinity,uncheckedDistance=Infinity;
-  const worldUp=Y.clone().applyQuaternion(rotation.clone().invert());
   for(const candidate of candidates) {
-    point.copy(candidate.local).applyQuaternion(rotation).add(origin);
+    point.copy(candidate.local).applyMatrix4(matrix);
     const distance=piano.closestKeyTop(key.midi,point,depth,target);
     if(distance<uncheckedDistance){uncheckedDistance=distance;unchecked=candidate;}
-    if(candidate.normal.dot(direction)>-.2||candidate.normal.dot(worldUp)>-.2)continue;
+    normal.copy(candidate.normal).applyNormalMatrix(normalMatrix);
+    if(normal.dot(direction)>-.2||normal.y>-.2)continue;
     if(distance<approachDistance){approachDistance=distance;approach=candidate;}
     if(!piano.keySurfaceContact(key.midi,point,depth,target))continue;
     const gap=(point.y-target.y)**2;
@@ -304,6 +305,8 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
     if(bounds[i][0]>bounds[i][1])throw new Error('Wrist search neighbourhood lies outside the existing pose domain.');
   }
   for(const finger of handFingers) {
+    if(!finger.scales||finger.scales.length!==3||finger.scales.some(scale=>!scale.toArray().every(value=>Number.isFinite(value)&&value!==0)))
+      throw new Error('Finger geometry requires three explicit finite nonzero local scales.');
     const outward=finger.number===1?[-.5,.4]:finger.number===2?[-.45,.22]:finger.number===5?[-.22,.45]:[-.22,.22];
     bounds.push([finger.number===1?-.4:-.6,.25],left?outward:[-outward[1],-outward[0]],
       finger.number===1?[-.2,.2]:[-.1,.1],[finger.number===1?-.65:-.9,finger.hingeMax[0]],
@@ -325,14 +328,19 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
   const forward=(parameters:number[],differential=false)=>{
     const wrist=new Vector3(parameters[0],parameters[1],parameters[2]);
     const rotation=rotationY(parameters[3]).multiply(rotationX(parameters[4])).multiply(rotationZ(parameters[5])).multiply(handRotation);
-    const residual:number[]=[],feasibilityResidual:number[]=[],frameMap=new Map<number,Matrix4[]>([[0,[new Matrix4().compose(wrist,rotation,SCALE)]]]);
-    const posed=new Map<number,{local:Quaternion[];q:Quaternion;point:Vector3}>();
+    if(search.domain&&(!forearmParameters||forearmParameters.some((value,index)=>value!==parameters[index]))) {
+      forearmResult=search.domain.forearm(wrist,rotation,depth);forearmParameters=parameters.slice(0,6);
+    }
+    const wristMatrix=search.domain?forearmResult!.wristMatrix:new Matrix4().compose(wrist,rotation,SCALE);
+    const skinMatrix=search.domain?forearmResult!.skinMatrix:new Matrix4();
+    const residual:number[]=[],feasibilityResidual:number[]=[],frameMap=new Map<number,Matrix4[]>([[0,[wristMatrix]]]);
+    const posed=new Map<number,{local:Quaternion[];matrix:Matrix4}>();
     const fingerFlexions:number[][]=[];let fingerPostureCost=0;
     const anglesFor=(finger:FingerKinematics)=>parameters.slice(6+(finger.number-1)*5,11+(finger.number-1)*5);
     for(const finger of handFingers) {
       const local=fingerLocalRotations(finger.number,left,finger.rotations,anglesFor(finger));
-      const pose=fingerFrames(finger,wrist,rotation,local);
-      frameMap.set(finger.number,pose.matrices);posed.set(finger.number,{...pose,local});
+      const matrices=fingerFrames(finger,wristMatrix,local);
+      frameMap.set(finger.number,matrices);posed.set(finger.number,{local,matrix:skinMatrix.clone().multiply(matrices[2])});
       const posture=fingerPosture(finger,local,relaxedFlexions.get(finger.number));
       fingerFlexions.push(posture.flexion);fingerPostureCost=Math.max(fingerPostureCost,posture.cost);
       residual.push(...posture.residual,anglesFor(finger)[1]*.001,anglesFor(finger)[2]*.001);
@@ -340,13 +348,13 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
     }
     const fingers=targets.map(targetDescriptor=>{
       const {finger,key}=targetDescriptor,contactDepth=targetDepth(targetDescriptor);
-      const {q,local,point:origin}=posed.get(finger.number)!;
+      const {matrix,local}=posed.get(finger.number)!;
       let support={local:finger.pad,normal:finger.normal,index:undefined as number|undefined};
-      const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth)).applyQuaternion(q.clone().invert());
+      const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth));
       if(search.skinSupport&&finger.surface?.contact.length)
-        support=finiteKeySupport(finger.surface.contact,origin,q,key,contactDepth,search.domain!.piano)??support;
-      const point=origin.clone().add(support.local.clone().applyQuaternion(q)),target=new Vector3(),contactRest=new Vector3();
-      const worldNormal=support.normal.clone().applyQuaternion(q).y;
+        support=finiteKeySupport(finger.surface.contact,matrix,key,contactDepth,search.domain!.piano)??support;
+      const point=support.local.clone().applyMatrix4(matrix),target=new Vector3(),contactRest=new Vector3();
+      const normal=support.normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(matrix)),worldNormal=normal.y;
       let capContactValid=true;
       if(search.domain) {
         const hit=search.domain.piano.keySurfaceContact(key.midi,point,contactDepth,target,contactRest);
@@ -363,7 +371,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       residual.push(...difference.toArray());
       // Covered contacts retain the existing fit reserve; an outside approach must first reach the real footprint.
       feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-(capContactValid ? .000399 : 0)/distance):0).toArray());
-      const normalDot=support.normal.dot(direction),restoringNormal=search.skinSupport?Math.max(normalDot,worldNormal):normalDot;
+      const normalDot=normal.dot(direction),restoringNormal=search.skinSupport?Math.max(normalDot,worldNormal):normalDot;
       const normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
       residual.push(normalResidual);feasibilityResidual.push(normalResidual);
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
@@ -372,9 +380,6 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
     let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,selfConstraintMM=0,forearmAngle:number|undefined;
     if(search.skinSupport) {
       if(!search.domain)throw new Error('Actual whole-hand and piano collision domain is required.');
-      if(!forearmParameters||forearmParameters.some((value,index)=>value!==parameters[index])) {
-        forearmResult=search.domain.forearm(wrist,rotation,depth);forearmParameters=parameters.slice(0,6);
-      }
       const forearm=forearmResult!;
       frameMap.set(-1,[forearm.matrix]);
       armReachMM=forearm.actualWrist.distanceTo(wrist)*1000;residual.push(armReachMM/1000);
@@ -401,7 +406,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         const sparse=differential&&sameWrist;
         const generation=++probeGeneration,changedOwners=Array(6).fill(!sparse) as boolean[];
         const measure=(index:number)=>{
-          skinPoint(skin[index],frameMap,point);
+          skinPoint(skin[index],frameMap,point,skinMatrix);
           return search.domain!.piano.penetration(point,pressedDepths,true);
         };
         if(sparse) {
@@ -446,7 +451,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       // A patch's row count and oriented axis are fixed between inspect() calls, including every finite difference.
       // Its original six vertices use the same unnormalised four-weight FK as the piano skin domain.
       const selfPoints=new Map<number,Vector3>();
-      const selfPoint=(sample:SkinSample)=>{let point=selfPoints.get(sample.index);if(!point){point=skinPoint(sample,frameMap,new Vector3());selfPoints.set(sample.index,point);}return point;};
+      const selfPoint=(sample:SkinSample)=>{let point=selfPoints.get(sample.index);if(!point){point=skinPoint(sample,frameMap,new Vector3(),skinMatrix);selfPoints.set(sample.index,point);}return point;};
       for(const patch of search.domain.selfPatches??[]) {
         const axis=patch.axisLocal.clone().applyQuaternion(rotation).normalize(),values=patch.pairs.map(pair=>
           selfSeparationResidual(pair.a.map(selfPoint),pair.b.map(selfPoint),axis));
@@ -748,8 +753,10 @@ function calibratePad(digit: Digit) {
       mesh.getVertexPosition(ic, c).applyMatrix4(mesh.matrixWorld);
       normal.add(b.sub(a).cross(c.sub(a)));
     }
-    if (normal.lengthSq() > 1e-15) digit.normalLocal.copy(normal.normalize())
-      .applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion()).invert());
+    if (normal.lengthSq() > 1e-15) {
+      const frame=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(digit.bones[2].matrixWorld);
+      digit.normalLocal.copy(normal).applyMatrix3(new Matrix3().setFromMatrix4(frame).transpose()).normalize();
+    }
   }
   digit.padNormalDistance = digit.padLocal.dot(digit.normalLocal);
   digit.tangentLocal.copy(digit.padLocal).addScaledVector(digit.normalLocal, -digit.padNormalDistance);
@@ -773,7 +780,7 @@ function readDistalSurface(digit: Digit, handDigits: Digit[]): FingerKinematics[
   const mesh=digit.surface.mesh, attrs=mesh.geometry.attributes;
   const distal=mesh.skeleton.bones.findIndex((bone)=>bone===digit.bones[2]);
   const points:{local:Vector3;normal:Vector3;index:number}[]=[], unique=new Set<string>();
-  const normalMatrix=new Matrix3().getNormalMatrix(mesh.matrixWorld), inverseDistal=digit.bones[2].getWorldQuaternion(new Quaternion()).invert();
+  const normalMatrix=new Matrix3().getNormalMatrix(mesh.skeleton.boneInverses[distal].clone().multiply(mesh.bindMatrix));
   const skin:NonNullable<FingerKinematics['surface']>['skin']=[], skinUnique=new Set<string>();
   const wrist=digit.bones[0].parent!, boneIndices=digit.bones.map((bone)=>mesh.skeleton.bones.findIndex((entry)=>entry===bone));
   const wristIndex=mesh.skeleton.bones.findIndex((entry)=>entry===wrist), padWorld=digit.pad.getWorldPosition(new Vector3());
@@ -783,6 +790,7 @@ function readDistalSurface(digit: Digit, handDigits: Digit[]): FingerKinematics[
   for(let index=0;index<attrs.position.count;index++) {
     let weight=0,influence=0;
     const world=mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld);
+    const bind=Mesh.prototype.getVertexPosition.call(mesh,index,new Vector3()).applyMatrix4(mesh.bindMatrix);
     const influences:NonNullable<FingerKinematics['surface']>['skin'][number]['influences']=[];
     let supported=0;
     for(let i=0;i<4;i++) {
@@ -794,7 +802,7 @@ function readDistalSurface(digit: Digit, handDigits: Digit[]): FingerKinematics[
       const known=knownBones.get(bone);
       if(known) {
         supported+=w;
-        influences.push({finger:known.finger,joint:known.joint,local:known.node.worldToLocal(world.clone()),weight:w});
+        influences.push({finger:known.finger,joint:known.joint,local:bind.clone().applyMatrix4(mesh.skeleton.boneInverses[bone]),weight:w});
       }
     }
     if(influence>.2 && world.distanceTo(padWorld)<.065) {
@@ -803,10 +811,12 @@ function readDistalSurface(digit: Digit, handDigits: Digit[]): FingerKinematics[
       if(!skinUnique.has(identity)){skinUnique.add(identity);skin.push({index,influences});}
     }
     if(weight<.99999) continue;
-    const local=digit.bones[2].worldToLocal(world);
+    if(weight!==1||[0,1,2,3].some(channel=>attrs.skinWeight.getComponent(index,channel)>0&&attrs.skinIndex.getComponent(index,channel)!==distal))
+      throw new Error('A rigid contact witness contains blended bone weights: '+mesh.name+' '+index);
+    const local=bind.clone().applyMatrix4(mesh.skeleton.boneInverses[distal]);
     const identity=local.toArray().map((value)=>Math.round(value*100000)).join(',');
     if(unique.has(identity))continue;unique.add(identity);
-    const normal=new Vector3().fromBufferAttribute(attrs.normal,index).applyNormalMatrix(normalMatrix).applyQuaternion(inverseDistal);
+    const normal=new Vector3().fromBufferAttribute(attrs.normal,index).applyNormalMatrix(normalMatrix);
     points.push({local,normal,index});
   }
   // Volar pad or rounded fingertip only: exclude dorsal/nail and lateral wall supports.
@@ -951,12 +961,13 @@ function readHandSkin(hand:ReturnType<typeof readHandBindings>['hands'][number],
   const samples:SkinSample[]=[],unique=new Set<string>();
   for(let index=0;index<attrs.position.count;index++) {
     const world=mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld),influences:SkinSample['influences']=[];
+    const bind=Mesh.prototype.getVertexPosition.call(mesh,index,new Vector3()).applyMatrix4(mesh.bindMatrix);
     const ownership=[0,0,0,0,0,0];
     for(let channel=0;channel<4;channel++) {
       const weight=attrs.skinWeight.getComponent(index,channel);if(weight<=0)continue;
       const bone=attrs.skinIndex.getComponent(index,channel),owner=known.get(bone);
       if(!owner)throw new Error('Unsupported whole-hand influence: '+mesh.skeleton.bones[bone]?.name);
-      influences.push({finger:owner.finger,joint:owner.joint,weight,local:owner.node.worldToLocal(world.clone())});
+      influences.push({finger:owner.finger,joint:owner.joint,weight,local:bind.clone().applyMatrix4(mesh.skeleton.boneInverses[bone])});
       ownership[Math.max(0,owner.finger)]+=weight;
     }
     const id=world.toArray().map(value=>Math.round(value*1e7)).join(',')+';'+influences.map(influence=>influence.finger+':'+influence.joint+':'+influence.weight).join(',');
@@ -1074,6 +1085,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       digit.kinematics={number:digit.number,hingeMax:[straighten(proximal,middle,digit.bones[1]),straighten(middle,distal,digit.bones[2])],
         positions:digit.bones.map(bone=>bone.position.clone()) as [Vector3,Vector3,Vector3],
         rotations:digit.bones.map(bone=>bone.quaternion.clone()) as [Quaternion,Quaternion,Quaternion],
+        scales:digit.bones.map(bone=>bone.scale.clone()) as [Vector3,Vector3,Vector3],
         pad:digit.padLocal.clone(),normal:digit.normalLocal.clone(),surface:readDistalSurface(digit,hand.digits)};
       if(!digit.kinematics.surface?.contact.length)throw new Error('Missing actual volar contact patch.');
     }
@@ -1090,7 +1102,8 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       forearm:(position,rotation,phase)=>{
         const moment=time+span*phase,wrists=referenceAt(moment).map((wrist,index)=>hands[index]===hand?{position,rotation}:wrist);
         poseUpperBody(root,hands,wrists,rest,expression,moment);
-        return {matrix:hand.forearm.matrixWorld.clone(),actualWrist:hand.wrist.getWorldPosition(new Vector3())};
+        return {matrix:hand.forearm.matrixWorld.clone(),wristMatrix:hand.wrist.matrixWorld.clone(),
+          skinMatrix:mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse),actualWrist:hand.wrist.getWorldPosition(new Vector3())};
       },
       inspect:(pose,phase)=>{
         const moment=time+span*phase;
@@ -1101,6 +1114,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         const depths=domain.depths(phase);for(const {key,node}of keyNodes)node.rotation.x=key.maxAngle*(depths.get(key.midi)??0);
         piano.updateMatrixWorld(true);
         const inspection=pianoSurface.inspect(mesh,point=>collision.penetration(point,depths),true);
+        const skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
         const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld]],[-1,[hand.forearm.matrixWorld]]]);
         hand.digits.forEach(digit=>frames.set(digit.number,digit.bones.map(bone=>bone.matrixWorld)));
         const actualPoint=(index:number)=>mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld);
@@ -1120,7 +1134,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         }
         for(const sample of skin.slice(baseCount)) {
           const witness=sample.surfaceWitness!,interpolated=witness.vertices.reduce((p,index,i)=>p.addScaledVector(actualPoint(index),witness.barycentric[i]),new Vector3());
-          const error=skinPoint(sample,frames,new Vector3()).distanceTo(interpolated)*1000;witnessFKResidualMM=Math.max(witnessFKResidualMM,error);
+          const error=skinPoint(sample,frames,new Vector3(),skinMatrix).distanceTo(interpolated)*1000;witnessFKResidualMM=Math.max(witnessFKResidualMM,error);
           if(!Number.isFinite(error)||error>.001)throw new Error('Barycentric FK disagrees with actual skin triangle: '+error+'mm');
         }
         const hits:FingerSurfaceIntersection[]=[],self=actualFingerIntersections(mesh,hit=>hits.push(hit));
@@ -1135,7 +1149,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         const selfIndices=new Set(nextPatches.flatMap(patch=>patch.pairs.flatMap(pair=>[...pair.a,...pair.b].map(sample=>sample.index))));
         let selfWitnessFKResidualMM=0;
         for(const index of selfIndices) {
-          const error=skinPoint(all[index],frames,new Vector3()).distanceTo(actualPoint(index))*1000;
+          const error=skinPoint(all[index],frames,new Vector3(),skinMatrix).distanceTo(actualPoint(index))*1000;
           selfWitnessFKResidualMM=Math.max(selfWitnessFKResidualMM,error);
           if(!Number.isFinite(error)||error>.001)throw new Error('Self-contact FK disagrees with actual skin triangle: '+error+'mm');
         }
@@ -1367,12 +1381,12 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     domain.forearm(pose.position,pose.rotation,1);
     hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(pose.allRotations![digit.number-1][joint])));
     root.updateMatrixWorld(true);const mesh=hand.digits[0].surface!.mesh;mesh.skeleton.update();
-    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),actualRotation=hand.wrist.getWorldQuaternion(new Quaternion());
+    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
     const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld.clone()]],[-1,[hand.forearm.matrixWorld.clone()]]]);
-    for(const digit of hand.digits)frames.set(digit.number,fingerFrames(digit.kinematics!,actualPosition,actualRotation,pose.allRotations![digit.number-1]).matrices);
+    for(const digit of hand.digits)frames.set(digit.number,fingerFrames(digit.kinematics!,hand.wrist.matrixWorld,pose.allRotations![digit.number-1]));
     let maximum=0;const predicted=new Vector3(),actual=new Vector3();
     for(const sample of skins.get(hand)!) {
-      skinPoint(sample,frames,predicted);mesh.getVertexPosition(sample.index,actual).applyMatrix4(mesh.matrixWorld);
+      skinPoint(sample,frames,predicted,skinMatrix);mesh.getVertexPosition(sample.index,actual).applyMatrix4(mesh.matrixWorld);
       maximum=Math.max(maximum,predicted.distanceTo(actual)*1000);
     }
     if(maximum>.001)throw new Error('Whole-hand FK disagrees with actual GLB skin: '+hand.side+' '+event.time+' '+maximum+'mm');

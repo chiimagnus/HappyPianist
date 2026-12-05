@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { loadReviewGLB } from '../../tools/r1-assets/glb-for-review.ts';
 import { createServer, type ViteDevServer } from 'vite';
-import { BoxGeometry, Euler, Matrix4, Mesh, Quaternion, Raycaster, Vector3, Object3D, Triangle } from 'three';
+import { BoxGeometry, Euler, Matrix3, Matrix4, Mesh, Quaternion, Raycaster, Vector3, Object3D, Triangle } from 'three';
 import { pieces } from '../music.ts';
 import type { PreparedRecital } from './motion.ts';
 
@@ -14,7 +14,7 @@ const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value))
 const piece={...pieces[0],duration:1,notes:[]};
 const performerSHA='a'.repeat(64);
 before(async()=>{
-  server=await createServer({logLevel:'silent',server:{middlewareMode:true,ws:false,hmr:false,watch:null},appType:'custom'});
+  server=await createServer({logLevel:'silent',plugins:[{name:'geometry-reader-test-exports',enforce:'pre',transform(code,id){if(id.split('?')[0].endsWith('/src/scene/handContact.ts'))return code+'\nexport { readHandSkin as __readHandSkin, readDistalSurface as __readDistalSurface };';}}],server:{middlewareMode:true,ws:false,hmr:false,watch:null},appType:'custom'});
   module=await server.ssrLoadModule('/src/scene/motion.ts') as typeof import('./motion.ts');
   contact=await server.ssrLoadModule('/src/scene/handContact.ts') as typeof import('./handContact.ts');
   const {PianoCollision}=await server.ssrLoadModule('/src/scene/pianoCollision.ts') as typeof import('./pianoCollision.ts');
@@ -151,7 +151,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
   // Synthetic collision field checks dependency reuse, not actual skin-contact acceptance.
   const fingers:import('./handContact.ts').FingerKinematics[]=Array.from({length:5},(_,index)=>({number:index+1,
     positions:[new Vector3(index*.02,.02,0),new Vector3(0,.04,0),new Vector3(0,.03,0)],
-    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],pad:new Vector3(0,.02,-.005),normal:new Vector3(0,0,-1),hingeMax:[.5,.5]}));
+    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],scales:[new Vector3(1,1,1),new Vector3(1,1,1),new Vector3(1,1,1)],pad:new Vector3(0,.02,-.005),normal:new Vector3(0,0,-1),hingeMax:[.5,.5]}));
   const sample=(index:number,owner:number,influences:[number,number,number][]):import('./handContact.ts').SkinSample=>({index,owner,
     influences:influences.map(([finger,joint,weight])=>({finger,joint,weight,local:new Vector3(.003,.02,.005)}))});
   const skin=[sample(0,0,[[0,0,1]]),sample(1,1,[[1,1,1]]),sample(2,2,[[2,1,1]]),
@@ -159,7 +159,8 @@ test('sparse contact differences recheck every dependent skin point and preserve
     sample(6,4,[[4,1,1]]),sample(7,5,[[5,2,1]])];
   let calls=0;
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
-    forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone()}),
+    forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
+      wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
       penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
@@ -205,6 +206,7 @@ test('actual bind shafts supply mirror-consistent flexion for all ten fingers',a
       const finger:import('./handContact.ts').FingerKinematics={number:digit.number,
         positions:digit.bones.map(bone=>bone.position.clone()) as [Vector3,Vector3,Vector3],
         rotations:digit.bones.map(bone=>bone.quaternion.clone()) as [Quaternion,Quaternion,Quaternion],
+        scales:digit.bones.map(bone=>bone.scale.clone()) as [Vector3,Vector3,Vector3],
         pad:digit.padLocal,normal:digit.normalLocal,hingeMax:[1,1]};
       const posture=contact.fingerPosture(finger,finger.rotations),bend=contact.fingerJointFlexions(finger,finger.rotations);
       rows.push(bend);assert.ok(bend.every(Number.isFinite));
@@ -230,7 +232,7 @@ test('a distributed real-shaft arch costs less than the observed near-flat MCP a
     new Vector3(.0017503228737041354,.09083867818117142,.00271721463650465),
     new Vector3(9.77063763230035e-9,.04259908199310303,2.3283064365386963e-9),
     new Vector3(5.587935447692871e-9,.03479380160570145,2.7008354663848877e-8)],
-    rotations,pad:new Vector3(0,.02,-.006),normal:new Vector3(0,0,-1),hingeMax:[.2,.2]};
+    rotations,scales:[new Vector3(1,1,1),new Vector3(1,1,1),new Vector3(1,1,1)],pad:new Vector3(0,.02,-.006),normal:new Vector3(0,0,-1),hingeMax:[.2,.2]};
   const hooked=[[-.026536999653492932,.07642613356099182,.015316102176827683,.9966043741658934],
     [-.5045299260041991,-.01610219110870318,.025451772677303874,.862868784037208],
     [-.3204968545018531,-.0007042907907842124,.00578753384385228,.9472316371424312]].map(values=>new Quaternion().fromArray(values));
@@ -249,7 +251,7 @@ test('finite support can use a real white-key neck behind the former front band'
     {index:0,local:new Vector3(key.x,key.top+.00005,.05),normal:new Vector3(0,-1,0)},
     {index:1,local:new Vector3(key.x,key.top+.0005,.11),normal:new Vector3(0,-1,0)},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,actualCaps)?.index,0);
+  assert.equal(contact.finiteKeySupport(candidates,new Matrix4(),key,0,actualCaps)?.index,0);
 });
 test('finite support uses the moving key and hand frames while excluding dorsal and distant points',()=>{
   const key=module.keys.get(61)!,depth=.7,rotation=new Quaternion().setFromEuler(new Euler(.17,-.29,.08)),origin=new Vector3(.1,.2,-.07);
@@ -261,7 +263,7 @@ test('finite support uses the moving key and hand frames while excluding dorsal 
     {index:1,local:point(0,.0002),normal:down.clone()},
     {index:2,local:point(0,0),normal:down.clone().negate()},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,origin,rotation,key,depth,actualCaps)?.index,1);
+  assert.equal(contact.finiteKeySupport(candidates,new Matrix4().compose(origin,rotation,new Vector3(1,1,1)),key,depth,actualCaps)?.index,1);
 });
 test('a real concave key neck rejects the neighbouring black-key space and retains lateral restoration',()=>{
   const key=module.keys.get(62)!,notch=new Vector3(module.keys.get(63)!.x,key.top,.05),edge=new Vector3();
@@ -272,7 +274,7 @@ test('a real concave key neck rejects the neighbouring black-key space and retai
     {index:1,local:new Vector3(key.x,key.top+.002,.05),normal:new Vector3(0,-1,0)},
   ];
   for(const x of [-8e-8,0,8e-8]) {
-    const support=contact.finiteKeySupport(candidates,new Vector3(x,0,0),new Quaternion(),key,0,actualCaps)!;
+    const support=contact.finiteKeySupport(candidates,new Matrix4().makeTranslation(x,0,0),key,0,actualCaps)!;
     assert.equal(support.index,0);
     const world=support.local.clone().add(new Vector3(x,0,0)),target=new Vector3();
     actualCaps.closestKeyTop(key.midi,world,0,target);
@@ -285,7 +287,7 @@ test('an approaching contact selects the nearest actual volar surface before any
     {index:0,local:new Vector3(key.x,key.top-.02,.3),normal:new Vector3(0,-1,0)},
     {index:1,local:new Vector3(key.x,key.top+.001,.14),normal:new Vector3(0,-1,0)},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,actualCaps)?.index,1);
+  assert.equal(contact.finiteKeySupport(candidates,new Matrix4(),key,0,actualCaps)?.index,1);
 });
 test('all 88 actual finite cap projections stay on the moving GLB top and retain undeformed contact coordinates',()=>{
   assert.equal(module.keys.size,88);
@@ -339,7 +341,7 @@ test('an actual vertical contact cannot use a nearby point outside the finite ke
   assert.equal(caps.keySurfaceContact(key.midi,inside,0,target),true);
   assert.ok(Math.abs(inside.y-target.y-.00036)<1e-6);
   const candidates=[outside,inside].map((local,index)=>({index,local,normal:new Vector3(0,-1,0)}));
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,caps)?.index,1,
+  assert.equal(contact.finiteKeySupport(candidates,new Matrix4(),key,0,caps)?.index,1,
     'an actual covered volar witness takes precedence over a closer outside approach');
 });
 test('finite contact requires a downward world normal in addition to the existing key-normal condition',()=>{
@@ -351,7 +353,7 @@ test('finite contact requires a downward world normal in addition to the existin
     {index:0,local:point.clone().add(new Vector3(0,.00001,0)),normal},
     {index:1,local:point.clone().add(new Vector3(0,.0003,0)),normal:new Vector3(0,-1,0)},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,depth,actualCaps)?.index,1);
+  assert.equal(contact.finiteKeySupport(candidates,new Matrix4(),key,depth,actualCaps)?.index,1);
 });
 test('all real-key contact queries match independent downward GLB rays and preserve actual undeformed coordinates',()=>{
   const target=new Vector3(),rest=new Vector3(),ray=new Raycaster();
@@ -655,7 +657,8 @@ test('newly added interior witnesses are queried even when the independent face 
   const parameters=[0,.79,.25,0,0,0],skin:import('./handContact.ts').SkinSample[]=[],seed={parameters,position:new Vector3().fromArray(parameters),rotation:new Quaternion(),yaw:0,fingers:[],allRotations:[],maxResidualMM:0};
   let inspections=0,queries=0;
   const domain={skin,piano:{penetration(){queries++;return {depth:.001,midi:-1,surfacePenalty:.001};}} as any,depths:()=>new Map<number,number>(),
-    forearm:(position:Vector3)=>({matrix:new Matrix4().makeTranslation(0,.59,.25),actualWrist:position.clone()}),
+    forearm:(position:Vector3,rotation:Quaternion)=>({matrix:new Matrix4().makeTranslation(0,.59,.25),actualWrist:position.clone(),
+      wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     inspect:()=>{const addedWitnesses=inspections++===0?1:0;if(addedWitnesses)skin.push({index:0,owner:0,influences:[{finger:0,joint:0,weight:1,local:new Vector3()}]});
       return {hand:'right' as const,phase:1,time:0,mesh:'contract-fixture',passed:true,crossingPairs:0,maximumSampledUpwardExitMM:0,unresolvedTriangles:[],addedWitnesses,witnessFKResidualMM:0,witnesses:[]};}};
   const result=contact.solveContactPose([],new Quaternion(),false,1,seed,{skinSupport:true,domain,continuation:true},seed,[]);
@@ -881,7 +884,7 @@ test('transport requires the same complete finger key and occurrence groups',()=
 function futureBudgetFixture(left:boolean) {
   const fingers:import('./handContact.ts').FingerKinematics[]=Array.from({length:5},(_,index)=>({
     number:index+1,positions:[new Vector3((index-2)*.02,.08,0),new Vector3(0,.035,0),new Vector3(0,.025,0)],
-    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],hingeMax:[1,1],pad:new Vector3(0,.02,0),normal:new Vector3(0,0,-1),
+    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],scales:[new Vector3(1,1,1),new Vector3(1,1,1),new Vector3(1,1,1)],hingeMax:[1,1],pad:new Vector3(0,.02,0),normal:new Vector3(0,0,-1),
   }));
   const rotation=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-Math.PI/2);
   const parameters=[0,.795,.24,0,0,0,...Array.from({length:5},()=>[.2,0,0,0,0]).flat()];
@@ -1011,7 +1014,7 @@ test('component-wise budget cannot admit a preferred multi-axis finger rotation'
 test('planned-pose preservation still requires an actual surface inspection',()=>{
   const f=futureBudgetFixture(true);let inspections=0;
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],piano:actualCaps,depths:()=>new Map(),
-    forearm:(position,rotation)=>({actualWrist:position.clone(),matrix:new Matrix4().setPosition(position.clone()
+    forearm:(position,rotation)=>({actualWrist:position.clone(),wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4(),matrix:new Matrix4().setPosition(position.clone()
       .addScaledVector(new Vector3(0,1,0).applyQuaternion(rotation),-.1))}),
     inspect:(pose,phase)=>{
       inspections++;
@@ -1120,4 +1123,132 @@ test('wrist angular derivative retains rejection when previous and next neighbou
     assert.ok(peak>6+1e-8);assert.equal(result.motionValid,false);assert.equal(contact.contactPoseAccepted(result),false);
     assert.deepEqual(prior.parameters,before);assert.deepEqual(next.parameters,after);
   }
+});
+
+// Geometry tests use Three's actual skin as an independent oracle; they do not approve a performance pose.
+for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin FK retains complete affine bind geometry ${nonuniform?'nonuniform':'imported'} q${sign}`,async(t)=>{
+  const {scene}=await loadReviewGLB(await readFile('public/assets/r1/performer.glb'));
+  for(const side of ['l','r'])for(const name of ['hand','thumb_1','thumb_2','thumb_3','index_1','index_2','index_3','middle_1','middle_2','middle_3','ring_1','ring_2','ring_3','little_1','little_2','little_3']){
+    const bone=scene.getObjectByName(name+'_'+side)!;
+    bone.quaternion.set(...bone.quaternion.toArray().map(value=>value*(1+sign*2e-7)) as [number,number,number,number]);
+    if(nonuniform)bone.scale.multiply(new Vector3(.93,1.07,1.02));
+  }
+  scene.updateMatrixWorld(true);
+  const {hands,missing}=module.readHandBindings(scene,[]);assert.deepEqual(missing,[]);contact.calibrateHandSurfaces(scene,hands);
+  const readers=await server.ssrLoadModule('/src/scene/handContact.ts') as {
+    __readHandSkin:(hand:typeof hands[number],all:import('./handContact.ts').SkinSample[])=>import('./handContact.ts').SkinSample[];
+    __readDistalSurface:(digit:typeof hands[number]['digits'][number],digits:typeof hands[number]['digits'])=>NonNullable<import('./handContact.ts').FingerKinematics['surface']>;
+  };
+  const rest=new Map<Object3D,{q:Quaternion;p:Vector3}>();scene.traverse(node=>rest.set(node,{q:node.quaternion.clone(),p:node.position.clone()}));
+  const {ExpressionMotion}=await server.ssrLoadModule('/src/scene/expression.ts') as typeof import('./expression.ts');
+  const expression=new ExpressionMotion(scene,piece),wristTargets=hands.map(hand=>({position:hand.wrist.getWorldPosition(new Vector3()),rotation:hand.rotation.clone()}));
+  assert.deepEqual(hands.map(hand=>hand.side).sort(),['left','right'],'cover both actual hand meshes');
+  const fixtures=hands.map(hand=>{
+    const mesh=hand.digits[0].surface!.mesh,vertexCount=mesh.geometry.attributes.position.count;
+    const skin:import('./handContact.ts').SkinSample[]=[];readers.__readHandSkin(hand,skin);
+    assert.ok(vertexCount>0,'the actual hand mesh is nonempty');
+    assert.deepEqual(skin.map(sample=>sample.index),Array.from({length:vertexCount},(_,index)=>index),'cover every actual vertex once, including UV splits');
+    const mixedVertices=skin.filter(sample=>new Set(sample.influences.map(influence=>influence.finger+':'+influence.joint)).size>1).length;
+    assert.ok(mixedVertices>0,'retain actual blended bone influences in the independent LBS oracle');
+    const fingers:import('./handContact.ts').FingerKinematics[]=hand.digits.map(digit=>({number:digit.number,
+      positions:digit.bones.map(bone=>bone.position.clone()) as [Vector3,Vector3,Vector3],
+      rotations:digit.bones.map(bone=>bone.quaternion.clone()) as [Quaternion,Quaternion,Quaternion],
+      scales:digit.bones.map(bone=>bone.scale.clone()) as [Vector3,Vector3,Vector3],
+      pad:digit.padLocal.clone(),normal:digit.normalLocal.clone(),hingeMax:[1,1],surface:readers.__readDistalSurface(digit,hand.digits)}));
+    assert.deepEqual(fingers.map(finger=>finger.number).sort(),[1,2,3,4,5],'cover all five digits on each hand');
+    return {hand,skin,fingers,vertexCount,mixedVertices};
+  });
+  const expectedPoints=fixtures.reduce((sum,fixture)=>sum+fixture.vertexCount*2,0);
+  let maximumSkinError=0,maximumContactError=0,maximumNormalError=0,maximumFaceNormalError=0,points=0,contacts=0;
+  for(const {hand,skin,fingers}of fixtures)for(const phase of [0,1]){
+    const mesh=hand.digits[0].surface!.mesh,measured:Vector3[]=[],contactPoints=new Map<number,Vector3>(),depth=phase as 0|1;
+    if(nonuniform&&phase===1){
+      mesh.bindMode='detached';mesh.position.add(new Vector3(.011,-.007,.013));
+      mesh.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.13));
+      mesh.scale.multiply(new Vector3(1.03,.97,1.01));rest.set(mesh,{q:mesh.quaternion.clone(),p:mesh.position.clone()});scene.updateMatrixWorld(true);
+    }
+    const intendedMesh={position:mesh.position.toArray(),quaternion:mesh.quaternion.toArray(),scale:mesh.scale.toArray()};
+    const targets=fingers.map((finger,index)=>{const key=module.keys.get(60+index)!;return {finger,key,x:key.x,depth};});
+    const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(targets.map(t=>[t.key.midi,depth])),
+      forearm:(position,rotation)=>{
+        module.poseUpperBody(scene,hands,wristTargets.map((target,i)=>hands[i]===hand?{position,rotation}:target),rest,expression,phase);
+        const skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
+        if(nonuniform&&phase===1){
+          assert.deepEqual(mesh.position.toArray(),intendedMesh.position);
+          assert.deepEqual(mesh.quaternion.toArray(),intendedMesh.quaternion);
+          assert.deepEqual(mesh.scale.toArray(),intendedMesh.scale);
+          assert.ok(new Vector3().setFromMatrixPosition(skinMatrix).length()>.001,'detached translation survives the shared body replay');
+          assert.ok(Math.abs(skinMatrix.elements[8])>.01,'detached rotation survives the shared body replay');
+          t.diagnostic(JSON.stringify({hand:hand.side,phase,skinMatrix:skinMatrix.toArray(),mesh:intendedMesh}));
+        }
+        return {matrix:hand.forearm.matrixWorld.clone(),actualWrist:hand.wrist.getWorldPosition(new Vector3()),
+          wristMatrix:hand.wrist.matrixWorld.clone(),skinMatrix};
+      },
+      piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
+        contactPoints.set(midi,point.clone());return actualCaps.keySurfaceContact(midi,point,d,target,rest);},
+        penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+    const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
+      ...fingers.flatMap(finger=>[.03*phase,-.02*phase*(finger.number-3),.01*phase,-.04*phase,.02*phase])];
+    const result=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(parameters);
+    hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(result.allRotations[digit.number-1][joint])));
+    scene.updateMatrixWorld(true);mesh.skeleton.update();assert.equal(measured.length,skin.length);
+    for(let i=0;i<skin.length;i++){
+      const actual=mesh.getVertexPosition(skin[i].index,new Vector3()).applyMatrix4(mesh.matrixWorld);
+      maximumSkinError=Math.max(maximumSkinError,actual.distanceTo(measured[i]));points++;
+    }
+    for(const target of targets){
+      const digit=hand.digits.find(d=>d.number===target.finger.number)!,support=result.fingers.find(d=>d.number===digit.number)!;
+      assert.notEqual(support.surfaceIndex,undefined);
+      const index=support.surfaceIndex!,actual=mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld);
+      maximumContactError=Math.max(maximumContactError,actual.distanceTo(contactPoints.get(target.key.midi)!));contacts++;
+      const distal=mesh.skeleton.bones.findIndex(bone=>bone===digit.bones[2]),attrs=mesh.geometry.attributes;
+      const weight=(index:number)=>[0,1,2,3].reduce((sum,channel)=>sum+(attrs.skinIndex.getComponent(index,channel)===distal?attrs.skinWeight.getComponent(index,channel):0),0);
+      assert.equal(weight(index),1,'the exact rigid contact oracle requires an actual one-bone support');
+      const full=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(digit.bones[2].matrixWorld)
+        .multiply(mesh.skeleton.boneInverses[distal]).multiply(mesh.bindMatrix);
+      const normalMatrix=new Matrix3().getNormalMatrix(full),normal=new Vector3().fromBufferAttribute(attrs.normal,index).applyNormalMatrix(normalMatrix);
+      const angle=target.key.maxAngle*depth,expectedDot=normal.dot(new Vector3(0,Math.cos(angle),Math.sin(angle)));
+      maximumNormalError=Math.max(maximumNormalError,Math.abs(expectedDot-support.normalDot!));
+      const indices=mesh.geometry.index!;let faceChecked=false;
+      for(let i=0;i<indices.count&&!faceChecked;i+=3){
+        const ids=[indices.getX(i),indices.getX(i+1),indices.getX(i+2)];if(!ids.every(v=>weight(v)===1))continue;
+        const original=ids.map(v=>new Vector3().fromBufferAttribute(attrs.position,v)) as [Vector3,Vector3,Vector3];
+        const before=new Triangle(...original).getNormal(new Vector3());if(before.lengthSq()<.5)continue;
+        const actualFace=ids.map(v=>mesh.getVertexPosition(v,new Vector3()).applyMatrix4(mesh.matrixWorld)) as [Vector3,Vector3,Vector3];
+        const actualNormal=new Triangle(...actualFace).getNormal(new Vector3());
+        maximumFaceNormalError=Math.max(maximumFaceNormalError,before.applyNormalMatrix(normalMatrix).distanceTo(actualNormal));faceChecked=true;
+      }
+      assert.ok(faceChecked,'independent rigid triangle cross-product witness');
+    }
+  }
+  t.diagnostic(JSON.stringify({nonuniform,sign,points,expectedPoints,meshes:fixtures.map(({hand,vertexCount,mixedVertices})=>({hand:hand.side,vertexCount,mixedVertices})),contacts,maximumSkinError,maximumContactError,maximumNormalError,maximumFaceNormalError}));
+  assert.equal(contacts,20);assert.equal(points,expectedPoints,'replay every actual vertex in both controlled poses');
+  assert.ok(maximumSkinError<1e-12,`actual all-vertex LBS mismatch ${maximumSkinError} m`);
+  assert.ok(maximumContactError<1e-12,`actual finite-support point mismatch ${maximumContactError} m`);
+  assert.ok(maximumNormalError<1e-11,`geometric contact covector mismatch ${maximumNormalError}`);
+  assert.ok(maximumFaceNormalError<1e-9,`actual triangle cross normal mismatch ${maximumFaceNormalError}`);
+});
+
+test('hand geometry rejects missing or singular local scales without an implicit unit fallback',()=>{
+  for(const scales of [undefined,[],[new Vector3(1,1,1),new Vector3(0,1,1),new Vector3(1,1,1)],
+    [new Vector3(1,NaN,1),new Vector3(1,1,1),new Vector3(1,1,1)]]) {
+    const fixture=futureBudgetFixture(true),finger={...fixture.fingers[0],scales};
+    assert.throws(()=>contact.contactProblem([],fixture.rotation,true,1,{},[finger] as import('./handContact.ts').FingerKinematics[]),
+      /explicit finite nonzero local scales/);
+  }
+});
+for(const reader of ['producer','reviewer'] as const)test('rigid '+reader+' contact rejects near-unit blended support explicitly',async()=>{
+  const {scene}=await loadReviewGLB(await readFile('public/assets/r1/performer.glb'));
+  const {hands}=module.readHandBindings(scene,[]);contact.calibrateHandSurfaces(scene,hands);
+  const readers=await server.ssrLoadModule('/src/scene/handContact.ts');
+  const {HandFrameReviewer}=await server.ssrLoadModule('/tools/r1-assets/hand-frame-review.ts');
+  const hand=hands[0],digit=hand.digits[0],mesh=digit.surface!.mesh,attrs=mesh.geometry.attributes;
+  const support=readers.__readDistalSurface(digit,hand.digits).contact[0],index=support.index;
+  const channel=[0,1,2,3].find(c=>attrs.skinWeight.getComponent(index,c)===1)!;
+  const other=(channel+1)%4,wrist=mesh.skeleton.bones.findIndex(bone=>bone===hand.wrist);
+  attrs.skinWeight.setComponent(index,channel,.999995);attrs.skinWeight.setComponent(index,other,.000005);
+  attrs.skinIndex.setComponent(index,other,wrist);
+  const rest=new Map<Object3D,{q:Quaternion;p:Vector3}>();scene.traverse(node=>rest.set(node,{q:node.quaternion.clone(),p:node.position.clone()}));
+  assert.throws(()=>reader==='producer'?readers.__readDistalSurface(digit,hand.digits):
+    new HandFrameReviewer({piano:actualCapPiano,geometry:module.pianoGeometry,hands,rest}),/rigid contact witness contains blended bone weights/);
 });
