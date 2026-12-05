@@ -200,7 +200,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let fermataTimeline = expressivityOptions.fermataEnabled
             ? MusicXMLFermataTimeline(
                 fermataEvents: practiceScore.fermataEvents,
-                notes: practiceScore.notes
+                notes: practiceScore.notes,
+                interpretationProfile: options.interpretationProfile
             )
             : nil
         let attributeTimeline = MusicXMLAttributeTimeline(
@@ -213,7 +214,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
             graceEnabled: expressivityOptions.graceEnabled,
             logicalInstruments: practiceScore.logicalInstruments,
-            arpeggiateEnabled: expressivityOptions.arpeggiateEnabled
+            arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
+            interpretationProfile: options.interpretationProfile
         )
         let velocityResolver = MusicXMLVelocityResolver(
             dynamicEvents: practiceScore.dynamicEvents,
@@ -239,7 +241,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             tempoMap: tempoMap,
             pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics?.tempoAnnotations ?? [],
-            fermataTimeline: fermataTimeline
+            fermataTimeline: fermataTimeline,
+            interpretationProfile: options.interpretationProfile
         )
         let planBuildDuration = planBuildStarted.duration(to: planBuildClock.now)
         let buildResult = stepBuilder.buildSteps(from: performancePlan)
