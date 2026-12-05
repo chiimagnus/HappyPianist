@@ -4,7 +4,7 @@ import MusicXML
 import Testing
 
 @Test
-func plannerUsesDeterministicDPForScaleCrossoverAndPhraseContinuity() throws {
+func plannerUsesWholeShortPhraseWithoutUnnecessaryCrossovers() throws {
     let contacts = PianoKeyContactTimeline(contacts: [
         contact(id: "c", midi: 60, onset: 0),
         contact(id: "d", midi: 62, onset: 0.20),
@@ -23,15 +23,70 @@ func plannerUsesDeterministicDPForScaleCrossoverAndPhraseContinuity() throws {
     let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: layout)
 
     #expect(plan.results.map(\.occurrenceID) == ["c", "d", "e", "f", "g"])
-    #expect(plan.results.map(finger) == [1, 2, 3, 1, 2])
+    #expect(plan.results.map(finger) == [1, 2, 3, 4, 5])
     #expect(plan.results.map(\.resolution) == [
         .planned(hand: .right, finger: 1, source: .planned),
         .planned(hand: .right, finger: 2, source: .planned),
         .planned(hand: .right, finger: 3, source: .planned),
-        .planned(hand: .right, finger: 1, source: .planned),
-        .planned(hand: .right, finger: 2, source: .planned),
+        .planned(hand: .right, finger: 4, source: .planned),
+        .planned(hand: .right, finger: 5, source: .planned),
     ])
 }
+
+@Test
+func plannerUsesAdjacentChordContextForFirstAndLastSingleAttacks() throws {
+    let keyboard = layout([(48, .white, -0.1645), (60, .white, 0),
+                           (64, .white, 0.047), (67, .white, 0.094), (79, .white, 0.2585)])
+    let provenances: [MusicXMLFingeringProvenance] = [.score, .teacher, .user]
+    let choices: [MusicXMLFingering?] = [nil] + provenances.flatMap { provenance in
+        (1 ... 5).map { MusicXMLFingering(text: String($0), provenance: provenance) }
+    }
+    for hand in [ScoreHand.left, .right] {
+        for singleFirst in [false, true] {
+            for below in [false, true] {
+                for explicit in choices {
+                    let singleOnset = singleFirst ? 0.0 : 0.8
+                    let chordOnset = singleFirst ? 0.8 : 0.0
+                    let values = [contact(id: "single", midi: below ? 48 : 79, hand: hand,
+                                          onset: singleOnset, release: singleOnset + 0.2,
+                                          fingerings: explicit.map { [$0] } ?? [])]
+                        + [60, 64, 67].map { midi in
+                            contact(id: "chord-\(midi)", midi: midi, hand: hand,
+                                    onset: chordOnset, release: chordOnset + 0.3)
+                        }
+                    let contacts = PianoKeyContactTimeline(contacts: values)
+                    let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+                    let selected = try #require(plan.result(forOccurrenceID: "single"))
+                    let contextFinger = (hand == .left) == below ? 5 : 1
+                    let expected = explicit.flatMap { Int($0.text) } ?? contextFinger
+                    #expect(selected.resolution == .planned(
+                        hand: hand, finger: expected, source: explicit == nil ? .planned : .score
+                    ))
+                    try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+                }
+            }
+        }
+    }
+}
+
+@Test
+func plannerKeepsDeterministicSingleKeyTieBreaksWithoutPhraseContext() throws {
+    for hand in [ScoreHand.left, .right] {
+        for black in [false, true] {
+            let midi = black ? 61 : 60
+            let contacts = PianoKeyContactTimeline(contacts: [
+                contact(id: "single", midi: midi, hand: hand, onset: 0),
+            ])
+            let keyboard = layout([(midi, black ? .black : .white, 0)])
+            let planner = PianoFingeringPlanner()
+            let plan = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
+            let selected = try #require(plan.result(forOccurrenceID: "single"))
+            #expect(selected.resolution == .planned(hand: hand, finger: black ? 2 : 1, source: .planned))
+            #expect(try planner.plan(contacts: contacts, keyboardLayout: keyboard) == plan)
+        }
+    }
+}
+
 
 
 @Test

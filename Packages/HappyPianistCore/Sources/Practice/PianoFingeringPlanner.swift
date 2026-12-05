@@ -387,7 +387,7 @@ public struct PianoFingeringPlanner: Sendable {
         let attacks = assignments.filter { $0.contact.onsetSeconds == onsetSeconds }
         var cost = attacks.enumerated().reduce(0.0) { cost, item in
             let preferredFinger = hand == .right ? item.offset + 1 : attacks.count - item.offset
-            let orderCost = Double(abs(item.element.finger - preferredFinger)) * Self.fingerPreferenceCost
+            let orderCost = attacks.count == 1 ? 0 : Double(abs(item.element.finger - preferredFinger)) * Self.fingerPreferenceCost
             let blackThumbCost = item.element.contact.key.kind == .black && item.element.finger == 1 ? 0.12 : 0
             return cost + orderCost + blackThumbCost
         }
