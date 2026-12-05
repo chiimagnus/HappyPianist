@@ -953,6 +953,139 @@ func plannerRejectsNonFiniteAndReversedPhysicalContactTimes() throws {
     #expect(plan.results.allSatisfy { $0.resolution == .unplanned(.missingTiming) })
 }
 
+@Test
+func plannerPrefersLessCompressedHeldPairsInTheirPhraseContext() throws {
+    // 同一持音下的回转和后续重奏保留前后文；所有指号都交给规划，未添加终点指号锁。
+    let phrase: [(midi: Int, onset: Double, release: Double)] = [
+        (81, 12.631666666666666, 13.545),
+        (79, 13.465, 14.378333333333334),
+        (78, 14.298333333333334, 15.211666666666666),
+        (73, 15.131666666666666, 16.045),
+        (71, 15.965, 16.878333333333337),
+        (73, 16.798333333333336, 17.71166666666667),
+        (74, 17.631666666666668, 18.545),
+        (69, 18.465, 21.116428571428575),
+        (66, 21.036428571428573, 21.869683779761907),
+        (66, 21.869761904761905, 24.369683779761907),
+        (66, 24.369761904761905, 26.869683779761907),
+        (66, 26.869761904761905, 29.41858849789916),
+        (66, 29.418781512605044, 31.263487394957988),
+        (78, 32.01682072829132, 32.930154061624656),
+        (79, 33.68348739495799, 34.59682072829132),
+        (78, 34.51682072829132, 35.430154061624656),
+        (73, 35.35015406162466, 36.26348739495799),
+        (73, 37.01682072829132, 37.930154061624656),
+        (74, 37.85015406162466, 38.76348739495799),
+        (69, 38.68348739495799, 41.26348739495799),
+        (73, 41.18348739495799, 43.76348739495799),
+        (78, 43.68348739495799, 46.26348739495799),
+        (64, 46.18348739495799, 53.910546218487404),
+    ]
+    let keyboard = layout([
+        (63, .black, -0.02068),
+        (64, .white, -0.01175),
+        (65, .white, 0.01175),
+        (66, .black, 0.01942),
+        (67, .white, 0.03525),
+        (68, .black, 0.047),
+        (69, .white, 0.05875),
+        (70, .black, 0.07458),
+        (71, .white, 0.08225),
+        (72, .white, 0.10575),
+        (73, .black, 0.11468),
+        (74, .white, 0.12925),
+        (75, .black, 0.14382),
+        (76, .white, 0.15275),
+        (77, .white, 0.17625),
+        (78, .black, 0.18392),
+        (79, .white, 0.19975),
+        (80, .black, 0.2115),
+        (81, .white, 0.22325),
+        (82, .black, 0.23908),
+        (83, .white, 0.24675),
+        (84, .white, 0.27025),
+        (85, .black, 0.27918),
+    ])
+    for hand in [ScoreHand.left, .right] {
+        // 原黑白邻键、半音移调后的白黑邻键，以及白白邻键对照。
+        for pitchCase in 0 ... 2 {
+            func makeContacts(heldRelease: Double?) -> PianoKeyContactTimeline {
+                .init(contacts: phrase.enumerated().map { index, note in
+                    let pitch = pitchCase == 1 ? note.midi - 1
+                        : (pitchCase == 2 && note.midi == 73 ? 72 : note.midi)
+                    return contact(id: "phrase-\(index)", midi: hand == .right ? pitch : 148 - pitch, hand: hand,
+                                   onset: note.onset, release: index == 5 ? heldRelease ?? note.release : note.release)
+                })
+            }
+            let planner = PianoFingeringPlanner()
+            let exactRelease = try planner.plan(
+                contacts: makeContacts(heldRelease: phrase[6].onset), keyboardLayout: keyboard
+            )
+            let earlierRelease = try planner.plan(
+                contacts: makeContacts(heldRelease: phrase[6].onset - 0.000001), keyboardLayout: keyboard
+            )
+            #expect(exactRelease == earlierRelease)
+            let contacts = makeContacts(heldRelease: nil)
+            let heldPlan = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
+            let heldFinger = try plannedFinger(heldPlan, id: "phrase-5")
+            let nearFinger = try plannedFinger(heldPlan, id: "phrase-6")
+            let freeHeldFinger = try plannedFinger(exactRelease, id: "phrase-5")
+            let freeNearFinger = try plannedFinger(exactRelease, id: "phrase-6")
+            #expect(heldFinger == 2 && freeHeldFinger == heldFinger)
+            if pitchCase == 1 {
+                #expect(abs(nearFinger - heldFinger) == 1)
+            } else {
+                #expect(abs(nearFinger - heldFinger) < abs(freeNearFinger - freeHeldFinger))
+            }
+            #expect(heldPlan.results.allSatisfy {
+                if case .planned(_, _, .planned) = $0.resolution { return true }
+                return false
+            })
+            #expect(try planner.plan(contacts: contacts, keyboardLayout: keyboard) == heldPlan)
+            try expectUniqueActiveFingers(contacts: contacts, plan: heldPlan)
+        }
+    }
+}
+
+@Test
+func plannerCompressionPreferencePreservesExplicitCloseKeyFingerings() throws {
+    let provenances: [MusicXMLFingeringProvenance] = [.score, .teacher, .user]
+    for hand in [ScoreHand.left, .right] {
+        for keyPair in 0 ... 2 {
+            let direction = hand == .right ? 1.0 : -1.0
+            let heldBlack = keyPair == 2
+            let heldPitch = hand == .right ? (heldBlack ? 63 : 60) : (heldBlack ? 61 : 64)
+            let step = keyPair == 0 ? 2 : 1
+            let nearPitch = heldPitch + (hand == .right ? step : -step)
+            let nearBlack = keyPair == 1
+            let span = keyPair == 0 ? 0.0235 : 0.00893
+            let keyboard = layout([
+                (heldPitch, heldBlack ? .black : .white, 0),
+                (nearPitch, nearBlack ? .black : .white, direction * span),
+            ])
+            for provenance in provenances {
+                for requestedFinger in 1 ... 5 {
+                    let contacts = PianoKeyContactTimeline(contacts: [
+                        contact(id: "held", midi: heldPitch, hand: hand, onset: 0, release: 2,
+                                fingerings: [fingering("1")]),
+                        contact(id: "near", midi: nearPitch, hand: hand, onset: 1, release: 1.5,
+                                fingerings: [.init(text: String(requestedFinger), provenance: provenance)]),
+                    ])
+                    let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+                    let near = try #require(plan.result(forOccurrenceID: "near"))
+                    if requestedFinger == 1 {
+                        #expect(near.resolution == .unplanned(.fingeringConflict))
+                    } else {
+                        #expect(near.resolution == .planned(hand: hand, finger: requestedFinger, source: .score))
+                        #expect(plan.result(forOccurrenceID: "held")?.resolution == .planned(hand: hand, finger: 1, source: .score))
+                        try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private func plannedFinger(_ plan: PianoFingeringPlanner.Plan, id: String) throws -> Int {
     let result = try #require(plan.result(forOccurrenceID: id))
     return try #require(finger(result))
