@@ -85,6 +85,38 @@ test('same-key rearm is half-open while the shared event retains both actual rel
   for(const invalid of [{attackStart:1},{releaseEnd:1.05},{release:0.99},{attackStart:NaN},{releaseEnd:Infinity}])
     assert.throws(()=>module.prepareKeyMotion([{...first,...invalid}]),/Invalid mechanical event timing/);
 });
+test('runtime contact targets retain exact node witnesses without inventing a continuous material point',()=>{
+  // This frame-only fixture exercises the actual sampler, not physical motion acceptance.
+  const from=1.8267708333333335,to=1.8289583333333335,mid=from+(to-from)*.5;
+  assert.ok((mid-from)/(to-from)>.5);
+  assert.ok((mid-Number.EPSILON-from)/(to-from)<.5);
+  for(const side of ['left','right'] as const) {
+    const note={id:'source',occurrenceID:'played-'+side,hand:side,finger:1,midi:60,time:from,release:to,duration:to-from,velocity:.6};
+    const first={ids:[note.occurrenceID],midi:60,rest:[-.01,.74,.12],surfaceIndex:4};
+    const last={...first,rest:[.01,.74,.14],surfaceIndex:9};
+    const frames=[{time:from,contacts:[first,null,null,null,null]},{time:to,contacts:[last,null,null,null,null]}];
+    const motion=Object.assign(Object.create(module.RecitalMotion.prototype),{hands:[{side,frames}]}) as InstanceType<typeof module.RecitalMotion>;
+    assert.deepEqual(motion.witnessAt(note,from),first);
+    assert.deepEqual(motion.witnessAt(note,to),last);
+    for(const time of [from+Number.EPSILON,from+(to-from)*.25,mid-Number.EPSILON,mid,mid+Number.EPSILON,from+(to-from)*.75,to-Number.EPSILON]) {
+      const sample=motion.witnessAt(note,time),u=(time-from)/(to-from);
+      assert.equal(sample.surfaceIndex,undefined,'an interior target is not paired with either endpoint vertex');
+      assert.deepEqual(sample.ids,first.ids);
+      sample.rest.forEach((value,index)=>assert.ok(Math.abs(value-(first.rest[index]*(1-u)+last.rest[index]*u))<1e-15));
+      const expected=module.keyContact({...module.keys.get(60)!,x:sample.rest[0],contactRest:sample.rest},.4);
+      assert.ok(motion.contactAt(note,.4,time).distanceTo(expected)<1e-15);
+    }
+    // Keeping the same vertex number does not turn an interpolated key target into measured contact.
+    last.surfaceIndex=first.surfaceIndex;
+    assert.equal(motion.witnessAt(note,mid).surfaceIndex,undefined);
+    const other={...note,id:'next',occurrenceID:'next-'+side};
+    last.ids=[note.occurrenceID,other.occurrenceID];
+    assert.deepEqual(motion.witnessAt(other,to),last);
+    assert.equal(motion.witnessAt(other,mid).surfaceIndex,undefined);
+    assert.deepEqual(motion.witnessAt(other,mid).rest,last.rest);
+    assert.throws(()=>motion.witnessAt({...note,occurrenceID:'missing'},mid),/遗漏当前接触/);
+  }
+});
 test('barycentric skin witnesses preserve mixed-weight LBS and original vertex identity',()=>{
   const vertices:import('./handContact.ts').SkinSample[]=[
     {index:91,owner:2,influences:[{finger:2,joint:1,weight:.7,local:new Vector3(.01,.02,.03)},{finger:0,joint:0,weight:.30000001,local:new Vector3(.04,.05,.06)}]},

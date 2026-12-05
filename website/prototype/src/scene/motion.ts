@@ -150,6 +150,7 @@ export interface Digit {
   kinematics?: FingerKinematics;
 }
 export interface WristPose { time:number; position:Vector3; rotation:Quaternion; yaw:number; }
+/** A target and skin-vertex witness measured together at one baked node. */
 export interface FrameContact { ids:string[]; midi:number; rest:number[]; surfaceIndex:number; }
 export interface HandFrame { time:number; position:Vector3; rotation:Quaternion; fingers:Quaternion[][]; contacts:(FrameContact|null)[]; }
 export interface HandRig {
@@ -163,18 +164,6 @@ export interface HandRig {
   track: WristPose[];
   frames: HandFrame[];
 }
-export interface ContactMeasurement {
-  occurrenceID: string;
-  hand: Hand;
-  finger: number;
-  midi: number;
-  residualMM: number;
-  surfaceResidualMM: number | null;
-  penetrationMM: number | null;
-  target: number[];
-  pad: number[];
-}
-
 
 export interface PreparedRecital {
   version: 3;
@@ -500,6 +489,7 @@ export class RecitalMotion {
       contacts:u<.5?left.contacts:right.contacts};
   }
 
+  /** Interpolate the planned target; a discrete skin witness belongs only to its exact baked node. */
   witnessAt(note:ContactNote,time=this.lastTime) {
     const hand=this.hands.find(entry=>entry.side===note.hand)!;
     const {left,right,u}=this.frameInterval(hand,time),identity=noteIdentity(note),index=note.finger!-1;
@@ -507,7 +497,10 @@ export class RecitalMotion {
     const b=right.contacts[index]?.ids.includes(identity)?right.contacts[index]:null;
     const contact=u<.5?(a??b):(b??a);
     if(!contact)throw new Error('时间轨道遗漏当前接触：'+identity+' at '+time);
-    return {...contact,rest:a&&b?a.rest.map((value,i)=>MathUtils.lerp(value,b.rest[i],u)):contact.rest};
+    const witness=time===left.time?a:time===right.time?b:null;
+    return {ids:contact.ids,midi:contact.midi,
+      rest:a&&b?a.rest.map((value,i)=>MathUtils.lerp(value,b.rest[i],u)):contact.rest,
+      ...(witness?{surfaceIndex:witness.surfaceIndex}:{})};
   }
 
   contactAt(note:ContactNote,depth:number,time=this.lastTime) {
@@ -527,18 +520,4 @@ export class RecitalMotion {
     this.root.updateMatrixWorld(true);
   }
 
-  measureContacts(time=this.lastTime):ContactMeasurement[] {
-    const output:ContactMeasurement[]=[];this.root.updateMatrixWorld(true);
-    for(const hand of this.hands)for(const digit of hand.digits)for(const note of digit.notes) {
-      const gate=this.gates.get(noteIdentity(note))!;
-      if(time<gate.pressStart||time>gate.releaseEnd)continue;
-      const target=this.contactAt(note,keyDepression(note,time,gate),time),pad=worldPosition(digit.pad),witness=this.witnessAt(note,time);
-      const mesh=digit.surface!.mesh;mesh.skeleton.update();
-      const surface=mesh.getVertexPosition(witness.surfaceIndex,new Vector3()).applyMatrix4(mesh.matrixWorld);
-      output.push({occurrenceID:noteIdentity(note),hand:hand.side,finger:digit.number,midi:note.midi,
-        residualMM:pad.distanceTo(target)*1000,surfaceResidualMM:surface.distanceTo(target)*1000,
-        penetrationMM:Math.max(0,target.y-surface.y)*1000,target:target.toArray(),pad:pad.toArray()});
-    }
-    return output;
-  }
 }

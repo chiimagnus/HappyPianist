@@ -309,7 +309,7 @@ try {
           if(!before.contactIDs.includes(id)||!after.contactIDs.includes(id))throw new Error('Missing intermediate mechanical witness: '+id);
           const from=before.pose.contacts.find((value:any)=>value.finger===note.finger),to=after.pose.contacts.find((value:any)=>value.finger===note.finger);
           if(!from||!to)throw new Error('Missing intermediate finger surface: '+id);
-          if(!contacts.some(contact=>contact.finger===note.finger))contacts.push({...((u<.5)?from:to),
+          if(!contacts.some(contact=>contact.finger===note.finger))contacts.push({finger:note.finger,
             rest:from.rest.map((value:number,index:number)=>value+(to.rest[index]-value)*u)});
         }
         pose={parameters:sample.parameters,position:sample.position.toArray(),rotation:sample.rotation.toArray(),

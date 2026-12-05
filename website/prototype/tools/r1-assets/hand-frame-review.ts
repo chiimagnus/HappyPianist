@@ -81,7 +81,7 @@ export function actualFingerIntersections(mesh:SkinnedMesh) {
 export const measurementDefinitions={
   finiteCapVolarGapMM:'Signed vertical separation from a rigid distal volar-skin vertex to an actual finite key-cap triangle; positive is air. Minimum absolute witness among classified volar vertices with a downward world normal. Not the global Euclidean distance between surfaces.',
   targetToSurfaceMM:'Euclidean distance from the planned contact target to actual skinned distal triangles; a target-fit diagnostic, not by itself valid volar contact.',
-  targetToPickedSkinMM:'Euclidean residual of the particular exported skin vertex witness against the planned target; the contact witness may roll between frames.',
+  targetToPickedSkinMM:'Euclidean residual of an explicitly supplied skin vertex against the planned target; null without a discrete witness for this frame. Actual rolling contact is measured separately by finiteCapVolarGapMM.',
   maximumPositivePenetrationMM:'Maximum upward exit depth of every actual hand-skin vertex inside the complete closed piano mesh domain, including depths below 0.5 mm. No palm, MCP, wrist, height or target-key proximity exclusion. This point test alone does not prove that skin edges or faces are outside.',
   fullHandCollisionCount:'Number of actual hand-skin vertices whose deepest piano intersection exceeds 0.5 mm. A zero count does not mean geometric penetration is exactly zero.',
   selfIntersections:'Noncoplanar crossing lines between nonadjacent triangles assigned to different fingers; line length is not penetration depth.',
@@ -160,9 +160,9 @@ export class HandFrameReviewer {
           triangle.set(a,b,c).closestPointToPoint(target,point);
           surfaceMM = Math.min(surfaceMM!, point.distanceTo(target)*1000);
         }
-        const supportIndex=surfaceIndex??digit.surface!.index;
-        const support=mesh.getVertexPosition(supportIndex,new Vector3()).applyMatrix4(mesh.matrixWorld);
-        const sourceSupportNormal=new Vector3().fromBufferAttribute(attrs.normal,supportIndex)
+        const supportIndex=surfaceIndex??null;
+        const support=supportIndex===null?null:mesh.getVertexPosition(supportIndex,new Vector3()).applyMatrix4(mesh.matrixWorld);
+        const sourceSupportNormal=supportIndex===null?null:new Vector3().fromBufferAttribute(attrs.normal,supportIndex)
           .applyNormalMatrix(new Matrix3().getNormalMatrix(mesh.matrixWorld))
           .applyQuaternion(this.restBoneRotations.get(digit.bones[2])!.clone().invert());
         const ownRay=new Raycaster(),ownKey=this.keyByMidi.get(entry.midi)!,ownNode=this.keyNodes.get(entry.midi)!;
@@ -181,10 +181,10 @@ export class HandFrameReviewer {
             point:actual.toArray(),cap:hit.point.toArray(),normal:normal.toArray()};
         }
         return { id:entry.occurrenceID??entry.id,midi:entry.midi,finger:entry.finger,target:target?.toArray()??null,supportIndex,realCapContact:contact,active,depth:entryDepth,
-          supportResidualMM:target?support.distanceTo(target)*1000:null,
-          supportPosition:support.toArray(),
-          supportLocalNormal:sourceSupportNormal.toArray(),
-          supportWorldNormal:sourceSupportNormal.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion())).toArray(),
+          supportResidualMM:target&&support?support.distanceTo(target)*1000:null,
+          supportPosition:support?.toArray()??null,
+          supportLocalNormal:sourceSupportNormal?.toArray()??null,
+          supportWorldNormal:sourceSupportNormal?.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion())).toArray()??null,
           joints:digit.bones.map((bone:Object3D)=>bone.getWorldPosition(new Vector3()).toArray()),
           sourcePadResidualMM:target?pad.distanceTo(target)*1000:null,actualSurfaceMM:surfaceMM,
           lengthsMM:digit.lengths.map((value:number)=>value*1000),
