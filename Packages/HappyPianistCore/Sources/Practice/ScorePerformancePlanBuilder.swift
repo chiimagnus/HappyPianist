@@ -175,9 +175,10 @@ private extension ScorePerformancePlanBuilder {
         guard let preferredGap = profile.repeatedKeyRearmSeconds else { return }
         let eligible = Set(notes.enumerated().compactMap { index, note -> MusicXMLPerformedNoteID? in
             guard !note.isRest, !note.isGrace, !note.startsTie, !note.stopsTie,
-                  note.articulations.isEmpty, note.slurs.isEmpty, note.releaseTicks == nil,
+                  note.articulations.isEmpty, note.releaseTicks == nil,
                   note.performanceNotations.isEmpty,
-                  timingByNoteIndex[index]?.releasePolicy == .writtenDuration else { return nil }
+                  let releasePolicy = timingByNoteIndex[index]?.releasePolicy,
+                  releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { return nil }
             return note.performedID
         })
         let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
