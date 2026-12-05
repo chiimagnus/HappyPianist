@@ -608,6 +608,44 @@ test('small held event displacement has no lift or duplicate mechanical release 
   const epsilon=1e-6,middle=1.015,speed=sample(middle-epsilon).position.distanceTo(sample(middle+epsilon).position)/(2*epsilon)*1.25;
   assert.ok(Math.abs(speed-.390625)<1e-6);assert.equal(sample(middle).position.y,.79);
 });
+test('free transfer establishes lift before lateral travel and keeps clearance before landing',()=>{
+  for(const side of ['left','right'] as const)for(const direction of [-1,1])for(const dy of [-.02,0,.02]) {
+    const from=eventPose(new Vector3(0,.8,.25)),to=eventPose(new Vector3(direction*.12,.8+dy,.33),
+      new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.03),.05);
+    const seconds=.5,freeEvents=[trajectoryEvent(0,from,[]),trajectoryEvent(seconds,to)],
+      heldEvents=[trajectoryEvent(0,from),trajectoryEvent(seconds,to)];
+    const free=contact.handTrajectory({side,rotation:new Quaternion()},freeEvents),
+      held=contact.handTrajectory({side,rotation:new Quaternion()},heldEvents),height=freeEvents[1].intervalMotion!.liftHeight;
+    assert.ok(height>0);
+    for(const fraction of [.25,.75]) {
+      const lifted=free(seconds*fraction),reference=held(seconds*fraction);
+      assert.ok(lifted.position.y-reference.position.y>height/4,'clearance must lead the slow lateral departure and remain during landing');
+      assert.equal(lifted.position.x,reference.position.x);assert.equal(lifted.position.z,reference.position.z);
+      assert.deepEqual(lifted.rotation.toArray(),reference.rotation.toArray());
+      assert.deepEqual(lifted.parameters.filter((_,index)=>index!==1),reference.parameters.filter((_,index)=>index!==1));
+    }
+    assert.deepEqual(free(0).parameters,from.parameters);assert.deepEqual(free(seconds).parameters,to.parameters);
+    assert.ok(Math.abs(free(seconds/2).position.y-held(seconds/2).position.y-height)<1e-12);
+  }
+});
+
+test('the existing conservative wrist budget covers mixed lift and translation phases in either direction',()=>{
+  const displacements=[new Vector3(),new Vector3(0,.02,0)];
+  for(const x of [-.18,.18])for(const y of [-.025,.025])for(const z of [-.08,.08])displacements.push(new Vector3(x,y,z));
+  for(const side of ['left','right'] as const)for(const displacement of displacements) {
+    const from=eventPose(new Vector3(0,.8,.25)),to=eventPose(from.position.clone().add(displacement));
+    const minimum=contact.measureEventMotion(from,to,side==='left',1,true).requiredSeconds,seconds=Math.max(.05,minimum);
+    const events=[trajectoryEvent(0,from,[]),trajectoryEvent(seconds,to)],sample=contact.handTrajectory({side,rotation:new Quaternion()},events);
+    const budget=events[1].intervalMotion!.peakMetersPerWallSecond;
+    let previous=sample(0).position;
+    for(let index=1;index<=400;index++) {
+      const current=sample(seconds*index/400).position,speed=current.distanceTo(previous)*400/seconds*module.wristMotionContract.maximumPlaybackRate;
+      assert.ok(speed<=budget+1e-8);previous=current;
+    }
+    assert.ok(budget<=module.wristMotionContract.maximumLinearMetersPerSecond+1e-8);
+  }
+});
+
 test('an empty event interval alone receives the complete sinusoidal lift and its speed bound',()=>{
   const from=eventPose(new Vector3(0,.79,.26)),to=eventPose(new Vector3(.6,.81,.26));
   const seconds=contact.measureEventMotion(from,to,false,1,true).requiredSeconds;
