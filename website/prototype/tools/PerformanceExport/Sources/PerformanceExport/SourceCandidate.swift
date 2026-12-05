@@ -1,0 +1,146 @@
+import Foundation
+import MusicXML
+import Practice
+
+/// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.
+enum SourceCandidate {
+    static func run(_ arguments: [String]) async throws {
+        guard arguments.count == 4, arguments[2] == "--interpretation-profile" else {
+            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|r1-piano-rearticulation-v1")
+        }
+        let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
+        let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
+        let resolvedOutput = output.resolvingSymlinksInPath().path
+        let prototypePath = exportPrototypeRoot.resolvingSymlinksInPath().path
+        guard !PerformancePreparation.sameFile(input, output),
+              !FileManager.default.fileExists(atPath: output.path),
+              resolvedOutput != prototypePath, !resolvedOutput.hasPrefix(prototypePath + "/") else {
+            throw PerformancePreparation.failure("Use a new private candidate path outside the prototype; no source or production file may be replaced")
+        }
+        let sourceBytes = try Data(contentsOf: input)
+        let keyboardBytes = try Data(contentsOf: exportKeyboardGeometryURL)
+        let prepared = try await prepareExportSource(at: input, interpretationProfileID: arguments[3])
+        let plan = prepared.performancePlan, leadIn = 1.0
+        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
+            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+        let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
+        guard !plan.noteEvents.isEmpty, nativeContacts.count == plan.noteEvents.count else {
+            throw PerformancePreparation.failure("The source does not have one complete native contact per performed occurrence")
+        }
+        let pedals = timeline.events.compactMap { event -> ExportPedal? in
+            guard case let .controlChange(controller, value) = event.kind, controller == 64,
+                  let time = schedule.timeSeconds(forEventID: event.id) else { return nil }
+            return .init(time: time + leadIn, value: Double(value) / 127, sourceID: event.sourceEventID)
+        }
+        let lastNativeRelease = native.contacts.compactMap(\.releaseSeconds).max() ?? 0
+        var notes = try plan.noteEvents.map { event -> ExportNote in
+            guard let contact = nativeContacts[event.id.description], let onset = contact.onsetSeconds,
+                  let release = contact.releaseSeconds, release > onset else {
+                throw PerformancePreparation.failure("Missing positive native timing for \(event.id.description)")
+            }
+            let physicalRelease = release + leadIn
+            let pedal = pedals.last { $0.time <= physicalRelease }?.value ?? 0
+            let soundOff = pedal >= 0.5
+                ? pedals.first { $0.time > physicalRelease && $0.value < 0.5 }?.time ?? lastNativeRelease + leadIn
+                : physicalRelease
+            return ExportNote(id: event.id.description, occurrenceID: event.id.description,
+                sourceID: event.sourceNoteID.description, midi: event.midiNote, time: onset + leadIn,
+                nativeTime: onset, duration: release - onset, nativeRelease: release, release: physicalRelease,
+                physicalRelease: physicalRelease, releaseSource: "native-transport", soundOff: soundOff,
+                velocity: Double(event.velocity) / 127, hand: event.handAssignment.hand.rawValue,
+                measure: event.sourceNoteID.sourceMeasureNumberToken.flatMap(Int.init) ?? event.sourceNoteID.sourceMeasureIndex,
+                staff: event.staff, voice: event.voice, tick: event.performedOnTick, offTick: event.performedOffTick,
+                writtenOnTick: event.writtenOnTick, writtenOffTick: event.writtenOffTick,
+                writtenPitch: event.writtenPitch, timingProvenance: event.timingProvenance,
+                velocityResolution: event.velocityResolution, sourceHandAssignment: event.handAssignment)
+        }.sorted { $0.time != $1.time ? $0.time < $1.time : $0.id < $1.id }
+        try initializeMechanicalGates(&notes)
+        let layout = try exportKeyboardLayout(from: keyboardBytes)
+        let fingers = try PerformancePreparation.planFingers(notes, nativeContacts: nativeContacts,
+            layout: layout, resolvedHands: false)
+        for index in notes.indices {
+            let id = notes[index].id
+            guard case let .planned(hand, finger, source) = fingers.result(forOccurrenceID: id)?.resolution else {
+                throw PerformancePreparation.failure("Native planner cannot satisfy the complete mechanical occupancy: \(id)")
+            }
+            notes[index].hand = hand.rawValue
+            notes[index].finger = finger
+            notes[index].fingeringSource = source.rawValue
+        }
+        let tempos = plan.tempoEvents.map { event in
+            ExportTempo(time: (schedule.timeSeconds(atTick: event.tick) ?? tempo.timeSeconds(atTick: event.tick)) + leadIn,
+                bpm: event.quarterBPM,
+                endTime: event.endTick.map { (schedule.timeSeconds(atTick: $0) ?? tempo.timeSeconds(atTick: $0)) + leadIn },
+                endBPM: event.endQuarterBPM)
+        }
+        let measures = try prepared.measureSpans.enumerated().map { index, span -> ExportMeasure in
+            guard let meter = prepared.attributeTimeline?.timeSignature(atTick: span.startTick, partID: span.partID),
+                  meter.beats > 0, meter.beatType > 0 else {
+                throw PerformancePreparation.failure("Source candidate needs an explicit supported meter for every measure")
+            }
+            return .init(number: span.sourceMeasureNumberToken.flatMap(Int.init) ?? span.sourceMeasureIndex,
+                index: index, occurrence: span.occurrenceIndex,
+                time: (schedule.timeSeconds(atTick: span.startTick) ?? tempo.timeSeconds(atTick: span.startTick)) + leadIn,
+                end: (schedule.timeSeconds(atTick: span.endTick) ?? tempo.timeSeconds(atTick: span.endTick)) + leadIn,
+                beats: meter.beats, beatType: meter.beatType)
+        }
+        let lastTime = (notes.flatMap { [$0.soundOff, $0.releaseEnd!] } + measures.map(\.end)).max() ?? leadIn
+        let title = input.deletingPathExtension().lastPathComponent
+        let piece = ExportPiece(id: "local-" + String(prepared.identity.scoreRevision.prefix(16)), title: title,
+            subtitle: "Local R1 candidate · performance acceptance pending", composer: "",
+            bpm: plan.tempoEvents.first?.quarterBPM ?? 120, key: "", leadInSeconds: leadIn,
+            duration: lastTime + 1, notes: notes, pedals: pedals, tempos: tempos, measures: measures,
+            source: .init(url: input.absoluteString, scoreURL: input.absoluteString,
+                license: "Local score; redistribution permission not recorded", edition: "Local source",
+                changes: "Native profile \(arguments[3]); written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
+                sha256: prepared.identity.scoreRevision, nativePlanID: plan.id.rawValue, order: plan.order.applied.rawValue,
+                approximations: plan.approximations.map(\.reason), unplannedFingerings: [:],
+                presentationIssues: [:], releaseIssues: [:], interpretationProfile: arguments[3]))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let checked = try await PerformancePreparation.prepare(sourceURL: input, sourceBytes: sourceBytes,
+            inputBytes: encoder.encode(piece), keyboardBytes: keyboardBytes, policy: PerformancePreparation.nativePolicy)
+        guard checked.valid else {
+            throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(checked.report.issues.map(\.reason).joined(separator: ", "))")
+        }
+        guard try Data(contentsOf: input) == sourceBytes,
+              try Data(contentsOf: exportKeyboardGeometryURL) == keyboardBytes else {
+            throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
+        }
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(checked.piece).write(to: output, options: .withoutOverwriting)
+        print("Wrote private native candidate: \(notes.count) notes, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
+    }
+
+    static func initializeMechanicalGates(_ notes: inout [ExportNote]) throws {
+        let attack = 0.035, release = 0.045
+        for index in notes.indices {
+            notes[index].attackStart = notes[index].time - attack
+            notes[index].releaseEnd = notes[index].release + release
+        }
+        let keys = Dictionary(grouping: notes.indices, by: { notes[$0].midi })
+        for midi in keys.keys.sorted() {
+            let ordered = keys[midi]!.sorted { notes[$0].time < notes[$1].time }
+            for (previous, next) in zip(ordered, ordered.dropFirst()) {
+                let gap = notes[next].time - notes[previous].release
+                guard gap > 0 else {
+                    throw PerformancePreparation.failure("Same-key reattack has no positive native rearm window: \(notes[previous].id) → \(notes[next].id); resolve source interpretation before motion")
+                }
+                if gap < attack + release {
+                    // A single shared boundary avoids an artificial floating-point overlap.
+                    let boundary = notes[previous].release + gap * release / (attack + release)
+                    notes[previous].releaseEnd = min(notes[previous].releaseEnd!, boundary)
+                    notes[next].attackStart = max(notes[next].attackStart!, boundary)
+                }
+            }
+        }
+        guard notes.allSatisfy(\.validMechanicalGates) else {
+            throw PerformancePreparation.failure("Mechanical gates must retain strictly positive attack, hold and release intervals")
+        }
+    }
+}
