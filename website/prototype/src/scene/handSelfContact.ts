@@ -129,7 +129,7 @@ export function selfSeparationResidual(a:readonly Vector3[],b:readonly Vector3[]
 /** Intersecting pairs form a patch only when both participating surfaces are welded neighbours.
  * Every pair remains represented in one stable residual row. No hand, time, finger-pair, or active-note exception exists.
  */
-export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIntersection[]) {
+export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIntersection[],known:readonly FingerSelfPatch[] = []) {
   const attrs=mesh.geometry.attributes,index=mesh.geometry.index!;
   const weld=Array.from({length:attrs.position.count},(_,i)=>[attrs.position.getX(i),attrs.position.getY(i),attrs.position.getZ(i)]
     .map(value=>Math.round(value*1e6)).join(','));
@@ -137,13 +137,17 @@ export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIn
   for(let i=0;i<index.count;i+=3)triangleIDs.set([index.getX(i),index.getX(i+1),index.getX(i+2)].join(','),i/3);
   const points=new Map<number,Vector3>();
   const point=(i:number)=>{let value=points.get(i);if(!value){value=mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld);points.set(i,value);}return value;};
-  const ordered=hits.map(hit=>{
+  const discovered=[...known.flatMap(patch=>patch.pairs.map(pair=>({...pair,fingers:patch.fingers}))),...hits];
+  const unique=new Map<string,ReturnType<typeof normalize>>();
+  function normalize(hit:Pick<FingerSurfaceIntersection,'a'|'b'|'fingers'|'lineMM'>) {
     const reversed=hit.fingers[0]>hit.fingers[1],a=reversed?hit.b:hit.a,b=reversed?hit.a:hit.b;
     const fingers=(reversed?[hit.fingers[1],hit.fingers[0]]:[...hit.fingers]) as [number,number];
     const triangles=[triangleIDs.get(a.join(',')),triangleIDs.get(b.join(','))];
     if(triangles.some(value=>value===undefined))throw new Error('Self-contact triangle identity is missing.');
     return {a,b,fingers,triangles:triangles as [number,number],lineMM:hit.lineMM,wa:a.map(i=>weld[i]),wb:b.map(i=>weld[i])};
-  }).sort((a,b)=>a.fingers[0]-b.fingers[0]||a.fingers[1]-b.fingers[1]||a.triangles[0]-b.triangles[0]||a.triangles[1]-b.triangles[1]);
+  }
+  for(const hit of discovered){const pair=normalize(hit);unique.set(pair.fingers.join(':')+':'+pair.triangles.join('/'),pair);}
+  const ordered=[...unique.values()].sort((a,b)=>a.fingers[0]-b.fingers[0]||a.fingers[1]-b.fingers[1]||a.triangles[0]-b.triangles[0]||a.triangles[1]-b.triangles[1]);
   const parent=ordered.map((_,i)=>i),root=(i:number):number=>parent[i]===i?i:(parent[i]=root(parent[i]));
   for(let i=0;i<ordered.length;i++)for(let j=0;j<i;j++) {
     const a=ordered[i],b=ordered[j];

@@ -169,3 +169,34 @@ test('patch refresh preserves every actual pair exactly once with deterministic 
     }
   }
 });
+
+test('self witnesses survive migration and re-entry without retaining a fixed separation direction',()=>{
+  for(let a=1;a<=5;a++)for(let b=a+1;b<=5;b++)for(const mirror of [1,-1]) {
+    const transform=(p:Vector3)=>new Vector3(p.x*mirror,p.y,p.z);
+    const far=first.map(p=>p.clone().add(new Vector3(.05,0,0)));
+    const mesh=meshFor([first.map(transform),far.map(transform),second.map(transform)],[a,a,b]);
+    let known:ReturnType<typeof fingerSelfPatches>=[];
+    const observe=(x:number)=>{
+      mesh.skeleton.bones[b-1].position.x=x*mirror;mesh.updateMatrixWorld(true);mesh.skeleton.update();
+      const hits:FingerSurfaceIntersection[]=[];const actual=actualFingerIntersections(mesh,hit=>hits.push(hit));
+      known=fingerSelfPatches(mesh,hits,known);return {actual,hits};
+    };
+    const initial=observe(0);assert.equal(initial.actual.pairs,1);assert.equal(known.flatMap(p=>p.pairs).length,1);
+    const migrated=observe(.05);assert.equal(migrated.actual.pairs,1);assert.equal(known.flatMap(p=>p.pairs).length,2,'current detector does not erase an earlier material pair');
+    const current=(pair:typeof known[number]['pairs'][number])=>selfSeparationResidual(pair.a.map(i=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld)),pair.b.map(i=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld)));
+    let values=known.flatMap(p=>p.pairs.map(current));assert.equal(values.filter(v=>v===0).length,1);assert.equal(values.filter(v=>v>0).length,1);
+    const returned=observe(0);assert.equal(returned.actual.pairs,1);assert.equal(known.flatMap(p=>p.pairs).length,2,'re-entry reuses the same identity instead of duplicating its weight');
+    values=known.flatMap(p=>p.pairs.map(current));assert.equal(values.filter(v=>v===0).length,1);assert.equal(values.filter(v=>v>0).length,1,'the previously separated pair reactivates from current skin geometry');
+    observe(.1);assert.equal(known.flatMap(p=>p.pairs.map(current)).every(v=>v===0),true,'separation along any current axis releases every retained witness');
+    assert.equal(fingerSelfPatches(mesh,[]).length,0,'a new domain without a supplied history starts empty');
+  }
+});
+
+test('retained pair grouping is canonical and deduplicated under reversed observations',()=>{
+  const mesh=meshFor([first,second],[3,4]),hits:FingerSurfaceIntersection[]=[];
+  actualFingerIntersections(mesh,hit=>hits.push(hit));assert.equal(hits.length,1);
+  const initial=fingerSelfPatches(mesh,hits),hit=hits[0],reversed={...hit,a:hit.b,b:hit.a,fingers:[hit.fingers[1],hit.fingers[0]] as [number,number]};
+  const repeated=fingerSelfPatches(mesh,[...Array.from({length:7},()=>hit),reversed],initial);
+  assert.deepEqual(repeated,initial,'duplicate discoveries neither add residual rows nor duplicate RMS membership');
+  const retained=fingerSelfPatches(mesh,[],initial);assert.deepEqual(retained,initial,'an empty current crossing set does not discard the domain witnesses');
+});
