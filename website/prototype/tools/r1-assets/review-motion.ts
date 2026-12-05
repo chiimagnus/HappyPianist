@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 import { createServer } from 'vite';
 import { loadReviewGLB } from './glb-for-review.ts';
 import { Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three';
-import { HandFrameReviewer, measurementDefinitions } from './hand-frame-review.ts';
+import { HandFrameReviewer, measurementDefinitions, assessmentFailures } from './hand-frame-review.ts';
 import { createReviewArray, writeReviewJSON, type ReviewArray } from './stream-review.ts';
 
 function saveCheckpoint(file:string,value:unknown) {
@@ -146,18 +146,6 @@ function endpointValidationFrom(rows:EndpointEvidence[],scope:string,contract:an
     failureCount:rows.filter(endpointFailed).length+eventMotionFailures.length,eventMotionFailures,rows};
 }
 
-function assessmentFailures(row:FrameAssessment) {
-  const active=row.digits.filter(digit=>digit.active),surface=row.pianoSurfaceIntersections;
-  return [
-    ...(active.some(digit=>!digit.realCapContact)?['missing-volar-contact']:[]),
-    ...(active.some(digit=>digit.realCapContact&&(!Number.isFinite(digit.realCapContact.gapMM)||Math.abs(digit.realCapContact.gapMM)>.5))?['volar-gap']:[]),
-    ...(active.some(digit=>digit.actualSurfaceMM===null||!Number.isFinite(digit.actualSurfaceMM)||digit.actualSurfaceMM>.5)?['target-surface-gap']:[]),
-    ...(row.maximumPositivePenetrationMM>.5?['skin-vertex-inside-piano']:[]),
-    ...(surface.maximumSampledInteriorDepthMM>.5?['skin-face-inside-piano']:[]),
-    ...(surface.unresolvedSkinTriangles.length?['unresolved-surface-crossing']:[]),
-    ...(row.selfIntersections.pairs?['finger-surface-intersection']:[]),
-  ];
-}
 
 const cwd = process.cwd();
 const path = (file: string) => resolve(cwd, file);

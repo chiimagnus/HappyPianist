@@ -230,3 +230,16 @@ export class HandFrameReviewer {
           .multiply(hand.rotation.clone().invert()),'YXZ').toArray(), digits};
   }
 }
+
+export function assessmentFailures(row:ReturnType<HandFrameReviewer['evaluate']>) {
+  const active=row.digits.filter(digit=>digit.active),surface=row.pianoSurfaceIntersections;
+  return [
+    ...(active.some(digit=>!digit.realCapContact)?['missing-volar-contact']:[]),
+    ...(active.some(digit=>digit.realCapContact&&(!Number.isFinite(digit.realCapContact.gapMM)||Math.abs(digit.realCapContact.gapMM)>.5))?['volar-gap']:[]),
+    ...(active.some(digit=>digit.actualSurfaceMM===null||!Number.isFinite(digit.actualSurfaceMM)||digit.actualSurfaceMM>.5)?['target-surface-gap']:[]),
+    ...(row.maximumPositivePenetrationMM>.5?['skin-vertex-inside-piano']:[]),
+    ...(surface.maximumSampledInteriorDepthMM>.5?['skin-face-inside-piano']:[]),
+    ...(surface.unresolvedSkinTriangles.length?['unresolved-surface-crossing']:[]),
+    ...(row.selfIntersections.pairs?['finger-surface-intersection']:[]),
+  ];
+}
