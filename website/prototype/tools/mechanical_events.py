@@ -122,6 +122,121 @@ def event_pairs(events):
     return set(pairs)
 
 
+def validate_performance_schema(piece):
+    """Check the wire identity; musical interpretation remains owned by the native plan."""
+    source = piece.get('source', {})
+    version = piece.get('performanceSchemaVersion')
+    fields = ('attackEventID', 'owners', 'handSourceEventID', 'rearmForEventID', 'physicalProvenance')
+    legacy = ('writtenOnTick', 'writtenOffTick', 'writtenPitch', 'timingProvenance', 'velocityResolution')
+    notes = piece.get('notes')
+    if not isinstance(notes, list) or not notes or any(not isinstance(n, dict) for n in notes):
+        raise ValueError('Performance must contain complete note objects')
+    if version is None:
+        if ('performanceSchemaVersion' in piece or 'logicalNotes' in piece
+                or 'physicalKeyPlanSchemaVersion' in source
+                or source.get('interpretationProfile') not in (None, 'generic-score-v1')
+                or any(any(key in n for key in fields) for n in notes)):
+            raise ValueError('Legacy performance cannot consume canonical physical ownership')
+        return
+    logical = piece.get('logicalNotes')
+    if (type(version) is not int or version != 2
+            or type(source.get('physicalKeyPlanSchemaVersion')) is not int
+            or source['physicalKeyPlanSchemaVersion'] != 1
+            or source.get('interpretationProfile') != 'r1-piano-physical-ownership-v4'
+            or not isinstance(logical, list) or not logical or len(logical) != len(notes)):
+        raise ValueError('Performance schema 2 requires the complete canonical physical plan and logical notes')
+    by_id, logical_keys = {}, {}
+    for event in logical:
+        required = ('id', 'sourceNoteID', 'performedNoteID', 'contributingSourceNoteIDs',
+                    'contributingPerformedNoteIDs', 'purpose', 'writtenOnTick', 'writtenOffTick',
+                    'performedOnTick', 'performedOffTick', 'midiNote', 'velocityResolution',
+                    'staff', 'voice', 'handAssignment', 'fingerings', 'timingProvenance')
+        if (not isinstance(event, dict) or not set(required).issubset(event)
+                or any(not isinstance(event[k], str) or not event[k] for k in ('id', 'sourceNoteID', 'performedNoteID'))
+                or event['id'] in by_id or event['purpose'] not in ('source', 'ornament', 'tremolo', 'glissando')
+                or any(type(event[k]) is not int for k in ('writtenOnTick', 'writtenOffTick', 'performedOnTick',
+                                                           'performedOffTick', 'midiNote', 'staff', 'voice'))
+                or not 0 <= event['writtenOnTick'] <= event['writtenOffTick']
+                or not 0 <= event['performedOnTick'] < event['performedOffTick']
+                or not 21 <= event['midiNote'] <= 108
+                or not isinstance(event['velocityResolution'], dict)
+                or type(event['velocityResolution'].get('velocity')) is not int
+                or not 1 <= event['velocityResolution']['velocity'] <= 127
+                or not isinstance(event['handAssignment'], dict)
+                or not isinstance(event['fingerings'], list) or not isinstance(event['timingProvenance'], list)):
+            raise ValueError('Canonical logical note facts are missing, duplicated or malformed')
+        for key in ('contributingSourceNoteIDs', 'contributingPerformedNoteIDs'):
+            values = event[key]
+            if not isinstance(values, list) or not values or any(not isinstance(v, str) or not v for v in values):
+                raise ValueError('Logical note contributors must retain complete source identities')
+        by_id[event['id']] = event
+        logical_keys.setdefault(event['midiNote'], []).append(event)
+    if len({n.get('id') for n in notes}) != len(notes) or {n.get('id') for n in notes} != set(by_id):
+        raise ValueError('Every logical attack must have exactly one canonical physical stroke')
+    lead = piece.get('leadInSeconds')
+    if not finite(lead) or lead < 0:
+        raise ValueError('Canonical physical timing needs a finite nonnegative lead-in')
+    keys, owned = {}, {}
+    for note in notes:
+        event = by_id[note['id']]
+        values = ('time', 'release', 'nativeTime', 'nativeRelease', 'physicalRelease', 'duration', 'soundOff', 'velocity')
+        if (note.get('attackEventID') != note['id'] or note.get('occurrenceID') != note['id']
+                or note.get('sourceID') != event['sourceNoteID'] or note.get('midi') != event['midiNote']
+                or note.get('staff') != event['staff'] or note.get('voice') != event['voice']
+                or any(type(note.get(key)) is not int for key in ('tick', 'offTick', 'midi', 'staff', 'voice'))
+                or note['tick'] != event['performedOnTick'] or not note['tick'] < note['offTick']
+                or any(key in note for key in legacy) or not isinstance(note.get('physicalProvenance'), list)
+                or not all(finite(note.get(key)) for key in values)
+                or not 0 <= note['nativeTime'] < note['nativeRelease']
+                or abs(note['time']-(note['nativeTime']+lead)) > 1e-8
+                or abs(note['release']-(note['nativeRelease']+lead)) > 1e-8
+                or abs(note['physicalRelease']-note['release']) > 1e-8
+                or abs(note['duration']-(note['release']-note['time'])) > 1e-8
+                or abs(note['velocity']-event['velocityResolution']['velocity']/127) > 1e-8
+                or note['soundOff'] < note['release'] or note.get('releaseSource') != 'native-physical-key-plan'):
+            raise ValueError('Canonical physical stroke differs from its logical attack or native timing')
+        assignment = note.get('sourceHandAssignment')
+        if (not isinstance(assignment, dict) or assignment.get('hand') != note.get('hand')
+                or note.get('hand') not in ('left', 'right')
+                or note.get('performanceHandAssignment', assignment) != assignment):
+            raise ValueError('Canonical physical hand ownership cannot be changed outside the native plan')
+        expected = {owner['id']: (max(note['tick'], owner['performedOnTick']), min(note['offTick'], owner['performedOffTick']))
+                    for owner in logical_keys[note['midi']]
+                    if max(note['tick'], owner['performedOnTick']) < min(note['offTick'], owner['performedOffTick'])}
+        owners = note.get('owners')
+        if (not isinstance(owners, list) or not owners or any(not isinstance(o, dict)
+                or set(o) != {'noteEventID', 'startTick', 'endTick'}
+                or not isinstance(o['noteEventID'], str) or type(o['startTick']) is not int
+                or type(o['endTick']) is not int for o in owners)):
+            raise ValueError('Canonical physical owners must name exact logical intervals')
+        actual = {o['noteEventID']: (o['startTick'], o['endTick']) for o in owners}
+        hand_source = note.get('handSourceEventID')
+        if (len(actual) != len(owners) or actual != expected or max(o['endTick'] for o in owners) != note['offTick']
+                or not isinstance(hand_source, str) or hand_source not in actual
+                or not actual[hand_source][0] <= note['tick'] < actual[hand_source][1]):
+            raise ValueError('Canonical physical owner intersections or active hand source differ')
+        for owner in owners:
+            owned.setdefault(owner['noteEventID'], []).append((note, owner))
+        keys.setdefault(note['midi'], []).append(note)
+    for members in keys.values():
+        ordered = sorted(members, key=lambda n: (n['tick'], n['id']))
+        for index, note in enumerate(ordered):
+            following = ordered[index+1] if index+1 < len(ordered) else None
+            if following and note['offTick'] >= following['tick']:
+                raise ValueError('Canonical same-key strokes need a positive native rearm interval')
+            if 'rearmForEventID' in note and (following is None or note['rearmForEventID'] != following['id']):
+                raise ValueError('Canonical rearm must name the immediately following same-key attack')
+    for event in logical:
+        spans = sorted(owned.get(event['id'], []), key=lambda pair: pair[1]['startTick'])
+        if (not spans or spans[0][1]['startTick'] != event['performedOnTick']
+                or spans[-1][1]['endTick'] != event['performedOffTick']):
+            raise ValueError('Canonical logical owner endpoints are incomplete')
+        for (before, first), (after, second) in zip(spans, spans[1:]):
+            if (first['endTick'] > second['startTick'] or first['endTick'] < second['startTick']
+                    and before.get('rearmForEventID') != after['id']):
+                raise ValueError('Canonical logical ownership has an unexplained gap or overlap')
+
+
 def expected_events(notes):
     for note in notes.values():
         if (note.get('occurrenceID') != note.get('id') or note.get('hand') not in ('left', 'right')

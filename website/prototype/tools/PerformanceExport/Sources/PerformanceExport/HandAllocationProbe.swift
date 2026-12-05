@@ -100,8 +100,15 @@ enum PerformancePreparation {
         guard let inputObject, let roundTrip, inputObject.isEqual(roundTrip) else {
             throw failure("Frozen performance has unsupported fields; refusing to silently discard facts")
         }
-        let prepared = try await prepareExportSource(at: sourceURL, interpretationProfileID: original.source.interpretationProfile)
+        let prepared = try await prepareExportSource(at: sourceURL, interpretationProfileID: original.source.interpretationProfile,
+            requireMechanicalSourceSupport: original.performanceSchemaVersion == 2 || initializeMechanicalGates
+                || original.notes.contains(where: \.hasExplicitMechanicalGates))
         let plan = prepared.performancePlan
+        try validatePerformanceSchema(original, plan: plan)
+        let canonical = original.performanceSchemaVersion == 2
+        guard !canonical || (policy == nativePolicy && !initializeReleases) else {
+            throw failure("Canonical physical ownership requires native-source/v1; legacy hand allocation or release rewriting needs a new Core plan")
+        }
         guard original.source.sha256 == prepared.identity.scoreRevision,
               original.source.nativePlanID == plan.id.rawValue,
               original.source.order == plan.order.applied.rawValue,
@@ -115,7 +122,7 @@ enum PerformancePreparation {
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
             stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
-        if initializeMechanicalGates || original.notes.contains(where: \.hasExplicitMechanicalGates) {
+        if canonical || initializeMechanicalGates || original.notes.contains(where: \.hasExplicitMechanicalGates) {
             try validateMechanicalSourceTiming(prepared, timeline: timeline)
         }
         let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
@@ -123,6 +130,7 @@ enum PerformancePreparation {
         let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
             guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
         let sourceEvents = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id.description, $0) })
+        let strokes = Dictionary(uniqueKeysWithValues: (plan.physicalKeyPlan?.strokes ?? []).map { ($0.id.description, $0) })
         let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
         guard !original.notes.isEmpty, original.notes.count == nativeContacts.count,
               Set(original.notes.map(\.id)).count == original.notes.count,
@@ -157,16 +165,19 @@ enum PerformancePreparation {
         }
         let lastNativeRelease = native.contacts.compactMap(\.releaseSeconds).max() ?? 0
         for note in original.notes {
+            let stroke = strokes[note.id]
             guard let event = sourceEvents[note.id], let contact = nativeContacts[note.id],
                   let onset = contact.onsetSeconds, let release = contact.releaseSeconds,
                   note.occurrenceID == note.id, note.sourceID == event.sourceNoteID.description,
                   note.midi == event.midiNote, note.staff == event.staff, note.voice == event.voice,
                   note.measure == (event.sourceNoteID.sourceMeasureNumberToken.flatMap(Int.init) ?? event.sourceNoteID.sourceMeasureIndex),
-                  note.sourceHandAssignment == nil || note.sourceHandAssignment == event.handAssignment,
-                  note.tick == event.performedOnTick, note.offTick == event.performedOffTick,
-                  note.writtenOnTick == event.writtenOnTick, note.writtenOffTick == event.writtenOffTick,
-                  note.writtenPitch == event.writtenPitch, note.timingProvenance == event.timingProvenance,
-                  note.velocityResolution == event.velocityResolution, near(note.velocity, Double(event.velocity) / 127),
+                  note.sourceHandAssignment == nil || note.sourceHandAssignment == contact.handAssignment,
+                  note.tick == (stroke?.onTick ?? event.performedOnTick),
+                  note.offTick == (stroke?.physicalReleaseTick ?? event.performedOffTick),
+                  canonical || (note.writtenOnTick == event.writtenOnTick && note.writtenOffTick == event.writtenOffTick
+                    && note.writtenPitch == event.writtenPitch && note.timingProvenance == event.timingProvenance
+                    && note.velocityResolution == event.velocityResolution),
+                  near(note.velocity, Double(event.velocity) / 127),
                   near(note.nativeTime, onset), near(note.nativeRelease, release),
                   near(note.time, onset + original.leadInSeconds),
                   note.release.isFinite, note.release > note.time, note.validMechanicalGates,
@@ -176,6 +187,21 @@ enum PerformancePreparation {
                   layout.key(forMIDINote: note.midi) != nil else {
                 throw failure("Frozen note facts differ from the native source: \(note.id)")
             }
+            if let stroke {
+                let owners = stroke.owners.map { ExportPhysicalOwner(noteEventID: $0.noteEventID.description,
+                    startTick: $0.startTick, endTick: $0.endTick) }
+                guard note.attackEventID == stroke.id.description, note.owners == owners,
+                      note.handSourceEventID == stroke.handSourceEventID.description,
+                      note.rearmForEventID == stroke.rearmForEventID?.description,
+                      note.physicalProvenance == stroke.provenance,
+                      note.sourceHandAssignment == contact.handAssignment,
+                      note.hand == contact.handAssignment.hand.rawValue,
+                      note.performanceHandAssignment == nil || note.performanceHandAssignment == contact.handAssignment,
+                      note.releaseSource == "native-physical-key-plan",
+                      near(note.release, release + original.leadInSeconds) else {
+                    throw failure("Frozen canonical physical stroke differs from the native ownership plan: \(note.id)")
+                }
+            }
             if let assignment = note.performanceHandAssignment {
                 guard assignment.hand.rawValue == note.hand else {
                     throw failure("Actual-hand metadata disagrees with the note: \(note.id)")
@@ -183,16 +209,14 @@ enum PerformancePreparation {
             }
             if let assignment = note.performanceHandAssignment, isExplicit(assignment) {
                 guard assignment.hand != .unknown,
-                      !isExplicit(event.handAssignment) || event.handAssignment.hand == assignment.hand,
-                      assignment.provenance != .score || event.handAssignment == assignment || event.fingerings.contains(where: {
+                      !isExplicit(contact.handAssignment) || contact.handAssignment.hand == assignment.hand,
+                      assignment.provenance != .score || contact.handAssignment == assignment || contact.fingerings.contains(where: {
                           ($0.hand == .left && assignment.hand == .left) || ($0.hand == .right && assignment.hand == .right)
                       }) else { throw failure("Explicit hand assignment conflicts with its source: \(note.id)") }
             }
             let nativeRelease = release + original.leadInSeconds
-            let pedal = pedals.last { $0.time <= nativeRelease }?.value ?? 0
-            let soundOff = pedal >= 0.5
-                ? pedals.first { $0.time > nativeRelease && $0.value < 0.5 }?.time ?? lastNativeRelease + original.leadInSeconds
-                : nativeRelease
+            let soundOff = pedalSoundOff(release: nativeRelease, pedals: pedals,
+                finalRelease: lastNativeRelease + original.leadInSeconds)
             guard near(note.soundOff, soundOff), note.soundOff >= note.release,
                   original.duration >= note.soundOff else {
                 throw failure("Frozen sound-off differs from native pedal interpretation: \(note.id)")
@@ -256,8 +280,8 @@ enum PerformancePreparation {
             guard chord.count >= 3, let low = chord.first, let high = chord.last, high.midi - low.midi > 12 else { continue }
             var reasons: [String] = []
             if chord.contains(where: { note in
-                let event = sourceEvents[note.id]!
-                return !event.fingerings.isEmpty || isExplicit(event.handAssignment)
+                let contact = nativeContacts[note.id]!
+                return !contact.fingerings.isEmpty || isExplicit(contact.handAssignment)
                     || note.performanceHandAssignment.map(isExplicit) == true
             }) { reasons.append("explicit-hand-or-source-fingering") }
             if chord.filter({ $0.midi == high.midi }).count != 1 { reasons.append("highest-pitch-not-unique") }
@@ -280,20 +304,23 @@ enum PerformancePreparation {
         }
         for index in candidate.notes.indices {
             let id = candidate.notes[index].id
-            let event = sourceEvents[id]!
+            let contact = nativeContacts[id]!
             let hand = candidate.notes[index].hand == "left" ? ScoreHand.left : .right
-            candidate.notes[index].sourceHandAssignment = event.handAssignment
-            if moved.contains(id) {
+            candidate.notes[index].sourceHandAssignment = contact.handAssignment
+            if canonical {
+                candidate.notes[index].performanceHandAssignment = contact.handAssignment
+                candidate.notes[index].handAssignmentReason = "native-physical-hand-ownership"
+            } else if moved.contains(id) {
                 candidate.notes[index].performanceHandAssignment = .init(hand: hand, provenance: .heuristic)
                 candidate.notes[index].handAssignmentReason = widePolicy
             } else if let assignment = original.notes[index].performanceHandAssignment, isExplicit(assignment) {
                 candidate.notes[index].performanceHandAssignment = assignment
                 candidate.notes[index].handAssignmentReason = "retained-\(assignment.provenance.rawValue)-assignment"
-            } else if event.handAssignment.hand != .unknown {
-                candidate.notes[index].performanceHandAssignment = event.handAssignment
+            } else if contact.handAssignment.hand != .unknown {
+                candidate.notes[index].performanceHandAssignment = contact.handAssignment
                 candidate.notes[index].handAssignmentReason = "native-hand-assignment"
             } else {
-                let explicitHand = event.fingerings.contains {
+                let explicitHand = contact.fingerings.contains {
                     ($0.hand == .left && hand == .left) || ($0.hand == .right && hand == .right)
                 }
                 candidate.notes[index].performanceHandAssignment = .init(hand: hand,
@@ -370,6 +397,9 @@ enum PerformancePreparation {
     static func preparePhysicalReleases(_ piece: inout ExportPiece,
                                         layout: PianoFingeringKeyboardLayout,
                                         evidence: ReleaseEvidence) throws {
+        guard piece.performanceSchemaVersion == nil else {
+            throw failure("Canonical physical strokes must not be rewritten by legacy release preparation")
+        }
         guard piece.notes.allSatisfy({ $0.attackStart == nil && $0.releaseEnd == nil }) else {
             throw failure("Explicit per-note mechanical gates must not be rewritten by legacy release preparation")
         }
@@ -390,7 +420,7 @@ enum PerformancePreparation {
             piece.notes[index].release = piece.notes[index].nativeRelease + piece.leadInSeconds
             piece.notes[index].physicalRelease = piece.notes[index].release
             piece.notes[index].duration = piece.notes[index].release - piece.notes[index].time
-            piece.notes[index].releaseSource = piece.notes[index].timingProvenance.contains { $0.kind == .performanceOffset }
+            piece.notes[index].releaseSource = piece.notes[index].timingProvenance?.contains { $0.kind == .performanceOffset } == true
                 ? "musicxml-performance-offset" : "native-transport"
             piece.notes[index].releaseIssue = nil
             piece.notes[index].presentationIssue = nil
@@ -518,6 +548,41 @@ enum PerformancePreparation {
         }
     }
 
+    static func pedalSoundOff(release: Double, pedals: [ExportPedal], finalRelease: Double) -> Double {
+        // Native transport emits note-off before CC64 at an equal tick.
+        let sustained = (pedals.last { $0.time < release }?.value ?? 0) >= 0.5
+        return sustained ? pedals.first { $0.time >= release && $0.value < 0.5 }?.time ?? finalRelease : release
+    }
+
+    static func validatePerformanceSchema(_ piece: ExportPiece, plan: ScorePerformancePlan) throws {
+        guard Set(plan.noteEvents.map { $0.id.description }).count == plan.noteEvents.count else {
+            throw failure("Native note identities cannot be represented uniquely in the performance wire")
+        }
+        if piece.performanceSchemaVersion == nil {
+            guard plan.physicalKeyPlan == nil, piece.logicalNotes == nil,
+                  piece.source.physicalKeyPlanSchemaVersion == nil,
+                  piece.source.interpretationProfile == nil || piece.source.interpretationProfile == MusicXMLInterpretationProfile.generic.id,
+                  piece.notes.allSatisfy({ $0.attackEventID == nil && $0.owners == nil
+                    && $0.handSourceEventID == nil && $0.rearmForEventID == nil && $0.physicalProvenance == nil
+                    && $0.writtenOnTick != nil && $0.writtenOffTick != nil
+                    && $0.timingProvenance != nil && $0.velocityResolution != nil }) else {
+                throw failure("Legacy performance must retain its logical note facts and cannot consume a canonical physical plan")
+            }
+            return
+        }
+        guard piece.performanceSchemaVersion == 2, let physical = plan.physicalKeyPlan,
+              physical.schemaVersion == 1, piece.source.physicalKeyPlanSchemaVersion == physical.schemaVersion,
+              physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
+              piece.source.interpretationProfile == physical.interpretationProfileID,
+              physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty,
+              piece.logicalNotes == plan.noteEvents.map(ExportLogicalNote.init),
+              piece.notes.allSatisfy({ $0.hasExplicitMechanicalGates && $0.validMechanicalGates
+                && $0.writtenOnTick == nil && $0.writtenOffTick == nil && $0.writtenPitch == nil
+                && $0.timingProvenance == nil && $0.velocityResolution == nil }) else {
+            throw failure("Performance schema 2 requires the complete canonical physical plan and unchanged logical notes")
+        }
+    }
+
     static func validateMechanicalSourceTiming(_ prepared: PreparedPractice,
                                                timeline: AutoplayPerformanceTimeline) throws {
         if MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
@@ -527,23 +592,35 @@ enum PerformancePreparation {
             throw failure("R1 mechanical candidate has conflicting source timing: explicit release on a tie-start \(conflict.performedID?.description ?? "unknown occurrence"); resolve the intended performance before export")
         }
         let plan = prepared.performancePlan
+        if let physical = plan.physicalKeyPlan {
+            guard physical.schemaVersion == 1,
+                  physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
+                  physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty else {
+                throw failure("Native physical ownership plan has unresolved validation issues")
+            }
+        }
+        let expected = plan.physicalKeyPlan?.strokes.map {
+            (id: $0.id.description, midi: $0.midiNote, velocity: $0.velocity, on: $0.onTick, off: $0.physicalReleaseTick)
+        } ?? plan.noteEvents.map {
+            (id: $0.id.description, midi: $0.midiNote, velocity: $0.velocity, on: $0.performedOnTick, off: $0.performedOffTick)
+        }
         let commands = Dictionary(grouping: timeline.events.filter { event in
             switch event.kind {
             case .noteOn, .noteOff: return true
             default: return false
             }
         }, by: { $0.sourceEventID ?? "" })
-        guard commands.count == plan.noteEvents.count else {
+        guard commands.count == expected.count else {
             throw failure("Native transport changed the ScorePerformancePlan occurrence set; resolve source interpretation before mechanical motion")
         }
-        for note in plan.noteEvents {
-            let own = commands[note.id.description] ?? []
+        for note in expected {
+            let own = commands[note.id] ?? []
             guard own.count == 2,
-                  own.contains(where: { $0.tick == note.performedOnTick
-                      && $0.kind == .noteOn(midi: note.midiNote, velocity: note.velocity) }),
-                  own.contains(where: { $0.tick == note.performedOffTick
-                      && $0.kind == .noteOff(midi: note.midiNote) }) else {
-                throw failure("Native transport changed ScorePerformancePlan onset/release: \(note.id.description); resolve source interpretation before mechanical motion")
+                  own.contains(where: { $0.tick == note.on
+                      && $0.kind == .noteOn(midi: note.midi, velocity: note.velocity) }),
+                  own.contains(where: { $0.tick == note.off
+                      && $0.kind == .noteOff(midi: note.midi) }) else {
+                throw failure("Native transport changed ScorePerformancePlan onset/release: \(note.id); resolve source interpretation before mechanical motion")
             }
         }
     }
@@ -713,6 +790,7 @@ enum HandAllocationProbe {
         guard [outputURL, reportURL].allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) }) else {
             throw PerformancePreparation.failure("Use new candidate/report paths; existing experiment evidence is not overwritten")
         }
+        try validateMusicXMLImportCandidate(at: sourceURL)
         let snapshots = try Dictionary(uniqueKeysWithValues: urls.prefix(3).map { ($0, try Data(contentsOf: $0)) })
         let prepared = try await PerformancePreparation.prepare(sourceURL: sourceURL,
             sourceBytes: snapshots[sourceURL]!, inputBytes: snapshots[inputURL]!,
