@@ -251,6 +251,12 @@ public struct PianoFingeringPlanner: Sendable {
             var next: [FingerVector] = []
             for partial in partials {
                 for finger in availableFingers where partial.usedFingers.contains(finger) == false {
+                    // Simultaneous chord fingers must not cross; sequential crossovers remain valid.
+                    if let previous = partial.fingers.last,
+                       hand == .right ? finger <= previous : finger >= previous
+                    {
+                        continue
+                    }
                     next.append(FingerVector(
                         fingers: partial.fingers + [finger],
                         usedFingers: partial.usedFingers.union([finger])
@@ -290,6 +296,7 @@ public struct PianoFingeringPlanner: Sendable {
             for candidate in group.candidates {
                 var bestState: State?
                 for (previousIndex, previousState) in states.enumerated() {
+                    guard previousState.cost.isFinite else { continue }
                     guard let transitionCost = transitionCost(
                         from: previousGroup.candidates[previousIndex],
                         to: candidate,
@@ -305,14 +312,16 @@ public struct PianoFingeringPlanner: Sendable {
                         bestState = state
                     }
                 }
-                guard let bestState else { return nil }
-                nextStates.append(bestState)
+                // Preserve candidate indices while discarding only unreachable paths.
+                nextStates.append(bestState ?? State(cost: .infinity, previousIndex: nil))
             }
+            guard nextStates.contains(where: { $0.cost.isFinite }) else { return nil }
             states = nextStates
             stateRows.append(states)
         }
 
-        guard let finalIndex = states.indices.min(by: { states[$0].cost < states[$1].cost }) else { return nil }
+        guard let finalIndex = states.indices.min(by: { states[$0].cost < states[$1].cost }),
+              states[finalIndex].cost.isFinite else { return nil }
         var shapes = Array(repeating: first.candidates[0], count: phrase.count)
         var candidateIndex = finalIndex
         for groupIndex in phrase.indices.reversed() {
@@ -325,12 +334,21 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     private func staticCost(assignments: [Assignment], hand: ScoreHand) -> Double {
-        assignments.enumerated().reduce(0) { cost, item in
+        let baseCost = assignments.enumerated().reduce(0.0) { cost, item in
             let preferredFinger = hand == .right ? item.offset + 1 : assignments.count - item.offset
             let orderCost = Double(abs(item.element.finger - preferredFinger)) * 0.04
             let blackThumbCost = item.element.contact.key.kind == .black && item.element.finger == 1 ? 0.12 : 0
             return cost + orderCost + blackThumbCost
         }
+        guard assignments.count > 1, let low = assignments.first, let high = assignments.last,
+              high.contact.key.localX - low.contact.key.localX > motionLimits.maximumHandSpanMeters * 0.6
+        else { return baseCost }
+        // Wide chords need the outer fingers, not merely an ordered subset of the hand.
+        // This is a preference so valid, explicit score fingerings remain authoritative.
+        let unusedOuterFingers = hand == .left
+            ? (5 - low.finger) + (high.finger - 1)
+            : (low.finger - 1) + (5 - high.finger)
+        return baseCost + Double(unusedOuterFingers) * 0.24
     }
 
     private func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
