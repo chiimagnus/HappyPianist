@@ -503,7 +503,7 @@ export function minimise<T extends { parameters: number[]; residual: number[]; f
         ||isComfortable===wasComfortable&&(error<bestComfortError||error===bestComfortError&&merit<bestComfort))) {
         comfortable=current;bestComfort=merit;bestComfortError=error;
       }
-      if(error<(restoring?1e-24:1e-11))break;
+      if(!restoring&&error<1e-11)break;
       const jacobian=parameters.map((_,column)=>{
         if(bounds[column][0]===bounds[column][1])return residual.map(()=>0);
         const candidate=[...parameters],epsilon=units[column]*.000001;
