@@ -756,11 +756,11 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
   }
   const comfort=(pose:ContactSolution)=>feasible(pose)?(pressed?pose.fingerPostureCost??0:postureCost(pose,arm)):undefined;
   let result:ContactSolution=minimise(forward,problem.bounds,problem.units,seeds,comfort,search.continuation);
-  if(search.skinSupport&&search.domain?.inspect)for(let round=0;round<=3;round++) {
+  if(search.skinSupport&&search.domain?.inspect)for(let round=0;;round++) {
     const inspection=search.domain.inspect(result,depth);
     if(witnessesChanged(inspection))result=forward(result.parameters);
     result.surfaceCheck=inspection;
-    if(feasible(result)||!witnessesChanged(inspection)||round===3)break;
+    if(feasible(result)||!witnessesChanged(inspection)||round>=3&&(inspection.selfIntersections?.addedPairs??0)===0)break;
     result=minimise(forward,problem.bounds,problem.units,[result.parameters],comfort,true);
   }
   return result;
