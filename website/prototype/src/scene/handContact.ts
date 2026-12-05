@@ -452,7 +452,10 @@ export function minimise<T extends { parameters: number[]; residual: number[]; f
       const restoring=merit===undefined&&current.feasibilityResidual!==undefined;
       const values=(pose:T)=>restoring?(pose.feasibilityResidual??pose.residual):pose.residual;
       const residual=values(current),error=squaredError(residual);
-      if(merit!==undefined && (merit<bestComfort||merit===bestComfort&&error<bestComfortError)) {
+      const isComfortable=merit!==undefined&&merit<2,wasComfortable=comfortable!==undefined&&bestComfort<2;
+      // Within the same comfort tier, retain descent in the complete contact objective.
+      if(merit!==undefined && (!comfortable||isComfortable&&!wasComfortable
+        ||isComfortable===wasComfortable&&(error<bestComfortError||error===bestComfortError&&merit<bestComfort))) {
         comfortable=current;bestComfort=merit;bestComfortError=error;
       }
       if(error<(restoring?1e-24:1e-11))break;

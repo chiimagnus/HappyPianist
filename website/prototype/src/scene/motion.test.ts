@@ -256,6 +256,27 @@ test('a feasible wrist does not short-circuit the remaining hand-posture descent
   const result=contact.minimise(forward,[[0,2]],[1],[[0]],()=>0,true);
   assert.ok(Math.abs(result.parameters[0]-1)<1e-6,'the first feasible pose is not the finished posture');
 });
+test('feasible contact tracking retains descent in the full objective when posture costs differ',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x-1,.01*x],feasibilityResidual:[0]});
+  const merit=(pose:ReturnType<typeof forward>)=>1+.0001*pose.parameters[0]**2;
+  const result=contact.minimise(forward,[[-2,2]],[1],[[0]],merit,true);
+  assert.ok(result.residual.reduce((sum,value)=>sum+value*value,0)<.001);
+  assert.ok(merit(result)<2);
+});
+test('full objective ranking preserves the preferred comfort tier',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x-1],feasibilityResidual:[0]});
+  const merit=(pose:ReturnType<typeof forward>)=>1+1.2*pose.parameters[0];
+  const result=contact.minimise(forward,[[-2,2]],[1],[[.5]],merit,true);
+  assert.ok(result.parameters[0]>.5,'retain an improved preferred pose');
+  assert.ok(merit(result)<2,'a lower residual cannot discard the preferred naturalness tier');
+});
+test('full objective ranking retains complete feasibility',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x-1,.01*x],feasibilityResidual:[Math.max(0,x-.7)]});
+  const result=contact.minimise(forward,[[-2,2]],[1],[[0]],
+    pose=>pose.parameters[0]<=.7?1+.0001*pose.parameters[0]**2:undefined,true);
+  assert.ok(result.parameters[0]<=.7);
+  assert.ok(result.residual.reduce((sum,value)=>sum+value*value,0)<.1);
+});
 test('smaller normal equations preserve overdetermined, underdetermined and bound-active DLS solutions',()=>{
   const over=contact.minimise(([x,y]:number[])=>({parameters:[x,y],residual:[x-.4,2*y+1.4,x+y+.3]}),
     [[-2,2],[-2,2]],[1,1],[[0,0]],()=>0,true);
