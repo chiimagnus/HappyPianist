@@ -1,9 +1,10 @@
 import { Euler, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
-import { readHandBindings, poseUpperBody, solveTwoLink, prepareKeyMotion, handMechanicalEvents, keyDepression, keyContact, keys, noteIdentity, rotationDistance, interpolatedAngularTravel, wristMotionContract, fingerAngularSpeed, type Key, type KeyMotionPlan, type HandMechanicalEvent, type ContactNote, type Digit, type PreparedRecital } from './motion.ts';
+import { readHandBindings, poseUpperBody, solveTwoLink, prepareKeyMotion, handMechanicalEvents, keyDepression, keyContact, keys, noteIdentity, rotationDistance, interpolatedAngularTravel, wristMotionContract, fingerAngularSpeed, handFrameInterval, interpolateHandFrame, frameContactWitness, type HandFrame, type HandFrameInterval, type Key, type KeyMotionPlan, type HandMechanicalEvent, type ContactNote, type Digit, type PreparedRecital } from './motion.ts';
 import type { Hand, Piece } from '../music.ts';
 import { ExpressionMotion } from './expression.ts';
 import { PianoCollision } from './pianoCollision.ts';
 import { PianoSurfaceReviewer } from '../../tools/r1-assets/piano-surface-review.ts';
+import { HandFrameReviewer, assessmentFailures } from '../../tools/r1-assets/hand-frame-review.ts';
 import { actualFingerIntersections, fingerSelfPatches, selfSeparationResidual, type FingerSurfaceIntersection } from './handSelfContact.ts';
 
 export interface FingerKinematics {
@@ -86,7 +87,7 @@ interface EventPoseDomain {
   residualMM:number;wholeCollisionMM:number;armReachMM:number;jointAngularSpeed:number;surfaceCheck?:ContactSurfaceCheck;
   naturalCost:number;forearmAngle?:number;fingerFlexions?:number[][];fingerPostureCost?:number;
 }
-type ContinuityDomain=ParameterContinuityDomain|NextParameterContinuityDomain|WristContinuityDomain|EventMotionDomain|ContactBoundaryDomain|EventPoseDomain;
+type ContinuityDomain=ParameterContinuityDomain|NextParameterContinuityDomain|WristContinuityDomain|EventMotionDomain|ContactBoundaryDomain|EventPoseDomain|BakedFrameDomain;
 
 type WristPose=Pick<ContactSolution,'position'|'rotation'|'actualPosition'|'actualRotation'>;
 
@@ -122,7 +123,7 @@ export function wristContinuityViolation(from:WristPose,to:WristPose,seconds:num
 }
 export class ContactContinuityError extends Error {
   details:ContinuityDomain;
-  context?:{hand:Hand;time:number;previousTime:number;ids:string[];previousParameters:number[];plannedParameters:number[]};
+  context?:{hand:Hand;time:number;previousTime:number;ids:string[];previousParameters:number[];plannedParameters:number[];recovery?:{from:number;to:number;attempts:number[];rejection:unknown}};
   constructor(details:ContinuityDomain) {
     super('No continuous motion neighbourhood: '+(details.kind==='parameter'?details.dimension:details.kind)+' '+('seconds' in details?details.seconds:details.time));
     this.name='ContactContinuityError';this.details=details;
@@ -515,7 +516,7 @@ const squaredError = (values: number[]) => values.reduce((sum,value)=>sum+value*
 const witnessesChanged=(check:ContactSurfaceCheck)=>check.addedWitnesses>0||check.selfIntersections?.constraintsChanged===true;
 const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<.4&&(pose.wholeCollisionMM??0)<.05&&(pose.armReachMM??0)<.05
   &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=-.2+1e-8)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+1e-8&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
-function postureCost(pose: ContactSolution, arm?: { origin: Vector3; lengths: [number,number] }) {
+function postureCost(pose: Pick<ContactSolution,'position'|'rotation'|'forearmAngle'|'fingerPostureCost'>, arm?: { origin: Vector3; lengths: [number,number] }) {
   const forwardAxis=Y.clone().applyQuaternion(pose.rotation);
   const elbow=arm?solveTwoLink(arm.origin,pose.position,
     pose.position.clone().addScaledVector(forwardAxis,-arm.lengths[1]),...arm.lengths):undefined;
@@ -938,65 +939,209 @@ export function frameTimes(notes:ContactNote[],events:WristTrajectoryEvent[],dur
   return [...times].sort((a,b)=>a-b);
 }
 
+interface BakedFrameInspection {
+  failures:string[];naturalCost:number;wristResidualMM:number;fingerFlexions:number[][];
+  actualPosition:Vector3;actualRotation:Quaternion;
+  assessment:ReturnType<HandFrameReviewer['evaluate']>;
+}
+interface BakedIntervalInspection {
+  from:number;to:number;failures:string[];motionFailures:string[];time?:number;inspection?:BakedFrameInspection;
+  linearSpeed:number;angularSpeed:number;fingerSpeeds:number[][];
+  actualSamples:number;actualLinearSpeed?:number;actualAngularSpeed?:number;
+}
+interface BakedFrameDomain {
+  kind:'baked-frame';hand:Hand;time:number;previousTime:number;ids:string[];
+  stage:'projection'|'actual-node'|'interval'|'paired-runtime';pose?:DiagnosticPose;
+  frame?:PreparedRecital['hands'][number]['frames'][number];inspection?:BakedFrameInspection;interval?:BakedIntervalInspection;
+  motion?:{valid?:boolean;fingerSpeed?:number;linearSpeed?:number;angularSpeed?:number};
+}
+interface BakedNode {time:number;pose:ContactSolution;frame:HandFrame;}
+type InspectBakedFrame=(frame:HandFrame,interval:HandFrameInterval)=>BakedFrameInspection;
+const storedHandFrame=(frame:HandFrame):PreparedRecital['hands'][number]['frames'][number]=>({
+  time:frame.time,position:frame.position.toArray(),rotation:frame.rotation.toArray(),
+  fingers:frame.fingers.map(digit=>digit.map(rotation=>rotation.toArray())),contacts:frame.contacts});
+
+/** Check the exact runtime interpolation, including every omitted preferred knot. */
+function inspectBakedInterval(left:HandFrame,right:HandFrame,inspectFrame:InspectBakedFrame,preferredTimes:readonly number[]):BakedIntervalInspection {
+  const span=right.time-left.time;if(!(span>0))throw new Error('A baked interval requires increasing time.');
+  const factor=wristMotionContract.maximumPlaybackRate/span;
+  const linearSpeed=left.position.distanceTo(right.position)*factor,angularSpeed=interpolatedAngularTravel(left.rotation,right.rotation)*factor;
+  const fingerSpeeds=left.fingers.map((digit,finger)=>digit.map((rotation,joint)=>interpolatedAngularTravel(rotation,right.fingers[finger][joint])*factor));
+  const motionFailures:string[]=[];
+  if(!Number.isFinite(linearSpeed)||linearSpeed>wristMotionContract.maximumLinearMetersPerSecond+1e-8)motionFailures.push('baked wrist linear speed');
+  if(!Number.isFinite(angularSpeed)||angularSpeed>wristMotionContract.maximumAngularRadiansPerSecond+1e-8)motionFailures.push('baked wrist angular speed');
+  if(fingerSpeeds.some(digit=>digit.some(speed=>!Number.isFinite(speed)||speed>fingerAngularSpeed+1e-8)))motionFailures.push('baked finger angular speed');
+  const result:BakedIntervalInspection={from:left.time,to:right.time,failures:[...motionFailures],motionFailures,linearSpeed,angularSpeed,fingerSpeeds,actualSamples:0};
+  if(motionFailures.length)return result;
+  const steps=Math.max(1,Math.ceil(span*120/wristMotionContract.maximumPlaybackRate));
+  const times=new Set([left.time,right.time,...[.25,.5,.75].map(u=>left.time+span*u)]);
+  for(let i=1;i<steps;i++)times.add(left.time+span*i/steps);
+  for(const time of preferredTimes)if(time>left.time&&time<right.time)times.add(time);
+  let previous:{time:number;position:Vector3;rotation:Quaternion}|undefined;
+  for(const time of [...times].sort((a,b)=>a-b)) {
+    const interval={left,right,u:(time-left.time)/span},inspection=inspectFrame(interpolateHandFrame(interval,time),interval);
+    const position=inspection.actualPosition,rotation=inspection.actualRotation;
+    const actualNorm=rotation?.lengthSq();
+    if(!position?.toArray().every(Number.isFinite)||!rotation?.toArray().every(Number.isFinite)||!Number.isFinite(actualNorm)||actualNorm===0)
+      throw new Error('Finite actual wrist measurements are required for every baked sample.');
+    result.actualSamples++;
+    if(previous) {
+      const actualFactor=wristMotionContract.maximumPlaybackRate/(time-previous.time);
+      const actualLinearSpeed=previous.position.distanceTo(position)*actualFactor;
+      const actualAngularSpeed=interpolatedAngularTravel(previous.rotation,rotation)*actualFactor;
+      result.actualLinearSpeed=Math.max(result.actualLinearSpeed??0,actualLinearSpeed);
+      result.actualAngularSpeed=Math.max(result.actualAngularSpeed??0,actualAngularSpeed);
+      if(!Number.isFinite(actualLinearSpeed)||actualLinearSpeed>wristMotionContract.maximumLinearMetersPerSecond+1e-8)motionFailures.push('actual baked wrist linear speed');
+      if(!Number.isFinite(actualAngularSpeed)||actualAngularSpeed>wristMotionContract.maximumAngularRadiansPerSecond+1e-8)motionFailures.push('actual baked wrist angular speed');
+    }
+    if(inspection.failures.length||motionFailures.length)
+      return {...result,time,inspection,failures:[...motionFailures,...inspection.failures]};
+    previous={time,position:position.clone(),rotation:rotation.clone()};
+  }
+  return result;
+}
+
+
 function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number],notes:ContactNote[],
-  events:ContactEvent[],duration:number,search:ContactSearch,domainAt:(time:number)=>ContactDomain,gates:KeyMotionPlan,pairedTimes:readonly number[]) {
-  const fingerKinematics=hand.digits.map(digit=>digit.kinematics!);
-  const arm={origin:hand.upper.getWorldPosition(new Vector3()),lengths:hand.lengths};
-  const planned=handTrajectory(hand,events),ordered=frameTimes(notes,events,duration,gates,pairedTimes),eventAt=new Map(events.map(event=>[event.time,event]));
-  const frames:PreparedRecital['hands'][number]['frames']=[],failures:any[]=[];
-  let previous:ContactSolution|undefined,previousPlan:number[]|undefined,previousTime=0;
-  for(const time of ordered) {
+  events:ContactEvent[],duration:number,search:ContactSearch,domainAt:(time:number)=>ContactDomain,gates:KeyMotionPlan,pairedTimes:readonly number[],inspectFrame:InspectBakedFrame) {
+  const fingerKinematics=hand.digits.map(digit=>digit.kinematics!),arm={origin:hand.upper.getWorldPosition(new Vector3()),lengths:hand.lengths};
+  const planned=handTrajectory(hand,events),preferredTimes=frameTimes(notes,events,duration,gates,pairedTimes),ordered=[...preferredTimes];
+  const eventAt=new Map(events.map(event=>[event.time,event])),nodes:BakedNode[]=[];
+  const refinements:{from:number;to:number;time:number;direction:'forward'|'backward';reasons:string[]}[]=[];
+  const recoveries:{from:number;to:number;kind:'direct-event-edge'|'backward-suffix';joinedAt:number;replaced:number;added:number}[]=[];
+  const frameOf=(pose:ContactSolution,time:number):HandFrame=>{
+    const active=mechanicalContacts(notes,time,gates);
+    const contacts=hand.digits.map(digit=>{
+      const contact=active.find(value=>value.finger===digit.number);if(!contact)return null;
+      const support=pose.fingers.find(finger=>finger.number===digit.number)!;
+      if(support.surfaceIndex===undefined)throw new Error('Missing frame skin witness.');
+      return {ids:contact.ids,midi:contact.midi,rest:support.contactRest.toArray(),surfaceIndex:support.surfaceIndex};
+    });
+    return {time,position:pose.position.clone(),rotation:pose.rotation.clone(),fingers:pose.allRotations!.map(digit=>digit.map(q=>q.clone())),contacts};
+  };
+  const reject=(node:BakedNode,previous:BakedNode|undefined,stage:BakedFrameDomain['stage'],inspection?:BakedFrameInspection,interval?:BakedIntervalInspection):never=>{
+    const error=new ContactContinuityError({kind:'baked-frame',hand:hand.side,time:node.time,previousTime:previous?.time??node.time,
+      ids:mechanicalContacts(notes,node.time,gates).flatMap(contact=>contact.ids),stage,pose:diagnosticPose(node.pose),inspection,interval,
+      motion:{valid:node.pose.motionValid,fingerSpeed:node.pose.jointAngularSpeed,linearSpeed:node.pose.wristLinearSpeed,angularSpeed:node.pose.wristAngularSpeed}});
+    error.context={hand:hand.side,time:node.time,previousTime:previous?.time??node.time,ids:mechanicalContacts(notes,node.time,gates).flatMap(contact=>contact.ids),
+      previousParameters:[...(previous?.pose.parameters??[])],plannedParameters:[...planned(node.time).parameters]};
+    throw error;
+  };
+  const project=(time:number,previous?:BakedNode,next?:BakedNode,backwardSeed?:number[]):BakedNode=>{
     const active=mechanicalContacts(notes,time,gates),target=planned(time),event=eventAt.get(time);
     const targets=active.map(contact=>({finger:fingerKinematics.find(finger=>finger.number===contact.finger)!,
       key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
-    const nextEvent=event?undefined:events.find(candidate=>candidate.time>time);
-    const scope={...search,domain:domainAt(time),continuation:true,preferredParameters:event?undefined:target.parameters,
-      next:nextEvent?{seconds:nextEvent.time-time,parameters:nextEvent.pose.parameters,position:nextEvent.pose.position,rotation:nextEvent.pose.rotation,actualPosition:nextEvent.pose.actualPosition,actualRotation:nextEvent.pose.actualRotation,fingers:nextEvent.pose.allRotations!}:undefined,
-      previous:previous?{parameters:previous.parameters,seconds:time-previousTime,planned:target.parameters,actualPosition:previous.actualPosition,actualRotation:previous.actualRotation,fingers:previous.allRotations}:undefined};
-    const problem=contactProblem(targets,hand.rotation,hand.side==='left',1,scope,fingerKinematics);
-    const seed=event?event.pose.parameters:target.parameters.map((value,index)=>{
-      if(index<6||!previous||!previousPlan)return value;
-      const activeFinger=active.some(contact=>contact.finger===Math.floor((index-6)/5)+1);
-      return previous.parameters[index]+(activeFinger?0:value-previousPlan[index]);
-    });
-    let pose:ContactSolution=problem.forward(seed);
+    // An event is immutable. Its static domain is checked here; the complete incoming runtime edge owns its motion budget.
+    const scope:ContactSearch={...search,domain:domainAt(time),continuation:true,preferredParameters:event?undefined:backwardSeed??target.parameters,
+      next:!event&&next?{seconds:next.time-time,parameters:next.pose.parameters,position:next.pose.position,rotation:next.pose.rotation,
+        actualPosition:next.pose.actualPosition,actualRotation:next.pose.actualRotation,fingers:next.pose.allRotations!}:undefined,
+      previous:!event&&previous?{parameters:previous.pose.parameters,seconds:time-previous.time,planned:target.parameters,fingers:previous.pose.allRotations,
+        actualPosition:previous.pose.actualPosition,actualRotation:previous.pose.actualRotation}:undefined};
     try {
+      const problem=contactProblem(targets,hand.rotation,hand.side==='left',1,scope,fingerKinematics);
+      const previousPlan=previous?planned(previous.time).parameters:undefined;
+      const seed=event?event.pose.parameters:backwardSeed??target.parameters.map((value,index)=>{
+        if(index<6||!previous||!previousPlan)return value;
+        const activeFinger=active.some(contact=>contact.finger===Math.floor((index-6)/5)+1);
+        return previous.pose.parameters[index]+(activeFinger?0:value-previousPlan[index]);
+      });
+      let pose:ContactSolution=problem.forward(seed);
       if(event) {
-        const inspection=scope.domain.inspect?.(pose,1);
+        const inspection=scope.domain!.inspect?.(pose,1);
         if(inspection&&witnessesChanged(inspection))pose=problem.forward(seed);
         pose.surfaceCheck=inspection;
-        if(previous) {
-          const violation=wristContinuityViolation(previous,pose,time-previousTime);if(violation)throw new ContactContinuityError(violation);
-          for(const [finger,digit]of pose.allRotations!.entries())for(const [joint,rotation]of digit.entries()) {
-            const speed=interpolatedAngularTravel(previous.allRotations![finger][joint],rotation)*wristMotionContract.maximumPlaybackRate/(time-previousTime);
-            if(speed>fingerAngularSpeed+1e-8)throw new ContactContinuityError({kind:'event-finger',hand:hand.side,time,previousTime,
-              seconds:time-previousTime,speed:fingerAngularSpeed,observedSpeed:speed,liftHeight:0,finger:finger+1,joint:joint+1});
-          }
-        }
-      } else {
-        const wristAnchor={...pose,parameters:target.parameters};
-        pose=solveContactPose(targets,hand.rotation,hand.side==='left',1,wristAnchor,scope,pose,fingerKinematics,arm);
-      }
+      } else pose=solveContactPose(targets,hand.rotation,hand.side==='left',1,{...pose,parameters:target.parameters},scope,pose,fingerKinematics,arm);
+      const node={time,pose,frame:frameOf(pose,time)};
+      if(!contactPoseAccepted(pose))reject(node,previous,'projection');
+      const inspection=inspectFrame(node.frame,{left:node.frame,right:node.frame,u:0});
+      if(inspection.failures.length)reject(node,previous,'actual-node',inspection);
+      const actualNorm=inspection.actualRotation?.lengthSq();
+      if(!inspection.actualPosition?.toArray().every(Number.isFinite)||!inspection.actualRotation?.toArray().every(Number.isFinite)||!Number.isFinite(actualNorm)||actualNorm===0)
+        throw new Error('Actual baked wrist measurements are required.');
+      pose.actualPosition=inspection.actualPosition.clone();pose.actualRotation=inspection.actualRotation.clone();
+      return node;
     } catch(error) {
-      if(error instanceof ContactContinuityError)error.context={hand:hand.side,time,previousTime,ids:active.flatMap(contact=>contact.ids),
-        previousParameters:[...(previous?.parameters??[])],plannedParameters:[...target.parameters]};
+      if(error instanceof ContactContinuityError)error.context={hand:hand.side,time,previousTime:previous?.time??time,
+        ids:active.flatMap(contact=>contact.ids),previousParameters:[...(previous?.pose.parameters??[])],plannedParameters:[...target.parameters]};
       throw error;
     }
-    if(!contactPoseAccepted(pose))failures.push({time,ids:active.flatMap(contact=>contact.ids),residualMM:pose.maxResidualMM,idleCollisionMM:pose.idleCollisionMM,
-      naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,
-      wholeCollisionMM:pose.wholeCollisionMM,caseCollisionMM:pose.caseCollisionMM,armReachMM:pose.armReachMM,jointAngularSpeed:pose.jointAngularSpeed,surfaceCheck:pose.surfaceCheck,collisions:pose.fingers.map(finger=>finger.collision)});
-    previous=pose;previousPlan=target.parameters;previousTime=time;
-    const contacts=hand.digits.map(digit=>{
-      const activeContact=active.find(contact=>contact.finger===digit.number);if(!activeContact)return null;
-      const support=pose.fingers.find(finger=>finger.number===digit.number)!;
-      if(support.surfaceIndex===undefined)throw new Error('Missing frame skin witness.');
-      return {ids:activeContact.ids,midi:activeContact.midi,rest:support.contactRest.toArray(),surfaceIndex:support.surfaceIndex};
-    });
-    frames.push({time,position:pose.position.toArray(),rotation:pose.rotation.toArray(),
-      fingers:pose.allRotations!.map(digit=>digit.map(q=>q.toArray())),contacts});
+  };
+  const edge=(left:BakedNode,right:BakedNode)=>inspectBakedInterval(left.frame,right.frame,inspectFrame,preferredTimes);
+  const refine=(from:number,to:number,direction:'forward'|'backward',reasons:string[])=>{
+    const time=from+(to-from)/2;if(!(time>from&&time<to))return undefined;
+    refinements.push({from,to,time,direction,reasons});
+    console.info('Refining baked interval',hand.side,from,to,time,direction,reasons.join('; '));return time;
+  };
+  const recover=(time:number,original:ContactContinuityError):number=>{
+    const previous=nodes.at(-1),nextEvent=events.find(event=>event.time>=time);
+    if(!previous||!nextEvent)throw original;
+    let fixed:BakedNode,lastRejection:unknown;
+    const attempts:number[]=[];
+    try {
+      fixed=project(nextEvent.time);
+      const direct=edge(previous,fixed);lastRejection={stage:'direct-event-edge',interval:direct};
+      if(!direct.failures.length) {
+        nodes.push(fixed);recoveries.push({from:previous.time,to:fixed.time,kind:'direct-event-edge',joinedAt:previous.time,replaced:0,added:1});
+        return fixed.time;
+      }
+      const leftEvent=events.findLast(event=>event.time<nextEvent.time),start=leftEvent?.time??nodes[0].time;
+      const originalNodes=new Map(nodes.filter(node=>node.time>=start&&node.time<fixed.time).map(node=>[node.time,node]));
+      const pendingTimes=[...new Set([...originalNodes.keys(),time].filter(moment=>moment<fixed.time))].sort((a,b)=>b-a);
+      const pending=[fixed];let right=fixed;
+      while(pendingTimes.length) {
+        const moment=pendingTimes.shift()!,saved=originalNodes.get(moment);
+        const join=saved?edge(saved,right):undefined;
+        if(join)lastRejection={stage:'backward-join',interval:join,fixedStart:moment===start};
+        if(saved&&join&&!join.failures.length) {
+          const index=nodes.findIndex(node=>node.time===moment),replaced=nodes.length-index-1,added=pending.length;
+          nodes.splice(index+1,nodes.length-index-1,...pending.slice().reverse());
+          recoveries.push({from:previous.time,to:fixed.time,kind:'backward-suffix',joinedAt:moment,replaced,added});return fixed.time;
+        }
+        if(moment===start)throw original;
+        const target=planned(moment),seed=[...right.pose.parameters];seed.splice(0,6,...target.parameters.slice(0,6));
+        attempts.push(moment);
+        const node=project(moment,undefined,right,seed),inspection=edge(node,right);
+        if(inspection.failures.length) {
+          // Subdivision is justified by a real geometric failure, not by a failed speed budget.
+          const midpoint=inspection.inspection&&!inspection.motionFailures.length?refine(moment,right.time,'backward',inspection.failures):undefined;
+          if(midpoint!==undefined){pendingTimes.unshift(midpoint,moment);continue;}
+          reject(node,undefined,'interval',inspection.inspection,inspection);
+        }
+        // This pending node may constrain an earlier solve only after its complete outgoing edge passes.
+        pending.push(node);right=node;
+      }
+      throw original;
+    } catch(error) {
+      if(!(error instanceof ContactContinuityError))throw error;
+      original.context={...original.context!,
+        recovery:{from:previous.time,to:nextEvent.time,attempts,rejection:error===original?lastRejection:error.details}};
+      throw original;
+    }
+  };
+  for(let index=0;index<ordered.length;index++) {
+    const time=ordered[index],previous=nodes.at(-1),nextEvent=events.find(event=>event.time>time);
+    try {
+      const next=nextEvent?{time:nextEvent.time,pose:nextEvent.pose,frame:frameOf(nextEvent.pose,nextEvent.time)}:undefined;
+      const node=project(time,previous,next);
+      if(previous) {
+        const inspection=edge(previous,node);
+        if(inspection.failures.length) {
+          const midpoint=inspection.inspection&&!inspection.motionFailures.length?refine(previous.time,time,'forward',inspection.failures):undefined;
+          if(midpoint!==undefined){ordered.splice(index,0,midpoint);index--;continue;}
+          reject(node,previous,'interval',inspection.inspection,inspection);
+        }
+      }
+      nodes.push(node);console.info('Baked accepted node',hand.side,time,node.pose.maxResidualMM,node.pose.wholeCollisionMM,postureCost(node.pose));
+    } catch(error) {
+      if(!(error instanceof ContactContinuityError))throw error;
+      const through=recover(time,error);
+      while(index+1<ordered.length&&ordered[index+1]<=through)index++;
+      console.info('Recovered baked suffix',hand.side,time,through,recoveries.at(-1));
+    }
   }
-  return {frames,failures};
+  return {frames:nodes.map(node=>storedHandFrame(node.frame)),nodes,failures:[],refinements,recoveries};
 }
+
 
 function readHandSkin(hand:ReturnType<typeof readHandBindings>['hands'][number],allVertices?:SkinSample[]):SkinSample[] {
   const mesh=hand.digits[0].surface!.mesh,attrs=mesh.geometry.attributes,known=new Map<number,{finger:number;joint:number;node:Object3D}>();
@@ -1222,6 +1367,35 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     };
     return domain;
   };
+  let pairedFramesAt:((time:number)=>HandFrame[])|undefined;
+  const frameReviewer=new HandFrameReviewer({piano,geometry:{keys:[...keys.values()]},hands,rest});
+  const noteByID=new Map(notes.map(note=>[noteIdentity(note),note]));
+  const inspectFrame=(hand:typeof hands[number],frame:HandFrame,interval:HandFrameInterval):BakedFrameInspection=>{
+    if(hand.side!=='left'&&hand.side!=='right')throw new Error('Unbound frame hand: '+hand.side);
+    const domain=domainFor(hand,frame.time,0);
+    domain.forearm(frame.position,frame.rotation,1);
+    const paired=pairedFramesAt?.(frame.time);
+    if(paired)hands.forEach((other,index)=>other.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(paired[index].fingers[digit.number-1][joint]))));
+    hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(frame.fingers[digit.number-1][joint])));
+    root.updateMatrixWorld(true);
+    const depths=keyDepths(frame.time);for(const {key,node}of keyNodes)node.rotation.x=key.maxAngle*(depths.get(key.midi)??0);
+    piano.updateMatrixWorld(true);
+    const requests=mechanicalContacts(notes.filter(note=>note.hand===hand.side),frame.time,gates).flatMap(contact=>contact.ids.map(id=>{
+      const note=noteByID.get(id)!;
+      const witness=frameContactWitness(interval,note,frame.time),key=keys.get(contact.midi)!;
+      return {note,depth:contact.depth,active:true,
+        target:keyContact({...key,x:witness.rest[0],contactRest:witness.rest},contact.depth),surfaceIndex:witness.surfaceIndex};
+    }));
+    const assessment=frameReviewer.evaluate(hand.side,requests),failures=assessmentFailures(assessment);
+    const wristResidualMM=new Vector3().fromArray(assessment.wrist).distanceTo(frame.position)*1000;
+    const postures=hand.digits.map(digit=>fingerPosture(digit.kinematics!,frame.fingers[digit.number-1]));
+    const naturalCost=postureCost({position:frame.position,rotation:frame.rotation,
+      forearmAngle:assessment.wristRelativeToForearm.actualAxisDegrees*Math.PI/180,fingerPostureCost:Math.max(...postures.map(posture=>posture.cost))});
+    if(!Number.isFinite(wristResidualMM)||wristResidualMM>.05)failures.push('actual wrist replay residual exceeds 0.05 mm');
+    if(!Number.isFinite(naturalCost)||naturalCost>=2)failures.push('actual interpolated posture exceeds the existing natural-cost gate');
+    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),actualRotation=hand.wrist.getWorldQuaternion(new Quaternion());
+    return {assessment,failures,naturalCost,wristResidualMM,actualPosition,actualRotation,fingerFlexions:postures.map(posture=>posture.flexion)};
+  };
   const preparationEvents:DiagnosticEndpoints['preparationEvents']=[],preparationAttempts:DiagnosticEndpoints['preparationAttempts']=[];
   const plannedContinuity:DiagnosticEndpoints['plannedContinuity']=[];
   const diagnosticSearch={wristMinY:search.wristMinY??.770,wristRange:search.wristRange,padNormalWeight:search.padNormalWeight??.012,skinSupport:true as const};
@@ -1446,14 +1620,38 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
   saveCheckpoint('endpoints',true);
   if(diagnostics.endpointsOnly)return checkpoint('endpoints');
   const output:PreparedRecital['hands']=[],preparationFailures:PreparedRecital['preparationFailures']=[];
+  const bakes=new Map<typeof hands[number],ReturnType<typeof bakeHandFrames>>();
   const pairedTimes=[...new Set([...allEvents.values()].flatMap(events=>events.map(event=>event.time)))];
   for(const hand of hands) {
     const events=allEvents.get(hand)!;
-    const baked=bakeHandFrames(hand,notes.filter(note=>note.hand===hand.side),events,piece.duration,search,time=>domainFor(hand,time,0),gates,pairedTimes);
+    const baked=bakeHandFrames(hand,notes.filter(note=>note.hand===hand.side),events,piece.duration,search,time=>domainFor(hand,time,0),gates,pairedTimes,(frame,interval)=>inspectFrame(hand,frame,interval));
+    bakes.set(hand,baked);
     output.push({side:hand.side,frames:baked.frames,
       track:events.map(event=>({time:event.time,position:event.pose.position.toArray(),rotation:event.pose.rotation.toArray(),yaw:event.pose.yaw})),
       digits:hand.digits.map(digit=>({number:digit.number,normalLocal:digit.normalLocal.toArray(),surface:{mesh:digit.surface!.mesh.name,index:digit.surface!.index}}))});
-    preparationFailures.push(...baked.failures.map(failure=>({hand:hand.side,...failure})));
+  }
+  // The shared torso consumes both wrists. A per-hand construction is provisional until both actual baked tracks replay together.
+  const actualFrames=new Map(hands.map(hand=>[hand,bakes.get(hand)!.nodes.map(node=>node.frame)]));
+  pairedFramesAt=time=>hands.map(hand=>interpolateHandFrame(handFrameInterval(actualFrames.get(hand)!,time),time));
+  referenceAt=pairedFramesAt;
+  const pairedBakedTimes=[...new Set([...actualFrames.values()].flatMap(frames=>frames.map(frame=>frame.time)))].sort((a,b)=>a-b);
+  for(const hand of hands) {
+    const baked=bakes.get(hand)!,frames=actualFrames.get(hand)!,handNotes=notes.filter(note=>note.hand===hand.side),kinematics=hand.digits.map(digit=>digit.kinematics!);
+    const preferredTimes=[...new Set([...frameTimes(handNotes,allEvents.get(hand)!,piece.duration,gates,pairedTimes),...pairedBakedTimes])].sort((a,b)=>a-b);
+    for(const node of baked.nodes) {
+      const active=mechanicalContacts(handNotes,node.time,gates),targets=active.map(contact=>({finger:kinematics.find(finger=>finger.number===contact.finger)!,key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
+      const domain=domainFor(hand,node.time,0),problem=contactProblem(targets,hand.rotation,hand.side==='left',1,{...search,domain},kinematics);
+      let pose:ContactSolution=problem.forward(node.pose.parameters),surface=domain.inspect!(pose,1);
+      if(witnessesChanged(surface))pose=problem.forward(pose.parameters);pose.surfaceCheck=surface;
+      const interval=handFrameInterval(frames,node.time),frame=interpolateHandFrame(interval,node.time),inspection=inspectFrame(hand,frame,interval);
+      if(!contactPoseAccepted(pose)||inspection.failures.length)throw new ContactContinuityError({kind:'baked-frame',hand:hand.side,time:node.time,previousTime:interval.left.time,
+        ids:active.flatMap(contact=>contact.ids),stage:'paired-runtime',pose:diagnosticPose(pose),frame:storedHandFrame(frame),inspection});
+    }
+    for(let i=1;i<frames.length;i++) {
+      const interval=inspectBakedInterval(frames[i-1],frames[i],(frame,sample)=>inspectFrame(hand,frame,sample),preferredTimes);
+      if(interval.failures.length)throw new ContactContinuityError({kind:'baked-frame',hand:hand.side,time:interval.time??frames[i].time,previousTime:frames[i-1].time,
+        ids:mechanicalContacts(handNotes,interval.time??frames[i].time,gates).flatMap(contact=>contact.ids),stage:'paired-runtime',interval,inspection:interval.inspection});
+    }
   }
   return {version:3,motionContract:wristMotionContract,hashes,sourceHashes,preparationMS:performance.now()-start,preparationFailures,preparationEvents,
     collisionDomain:{...collision.evidence,surfaceEvidence,skinFKProofKind:'selected-mechanical-events',skinFKProof,handSkinVertices:hands.map(hand=>({hand:hand.side,count:skins.get(hand)!.length}))},
