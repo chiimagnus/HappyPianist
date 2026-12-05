@@ -17,9 +17,11 @@ enum SourceCandidate {
               resolvedOutput != prototypePath, !resolvedOutput.hasPrefix(prototypePath + "/") else {
             throw PerformancePreparation.failure("Use a new private candidate path outside the prototype; no source or production file may be replaced")
         }
+        try validateMusicXMLImportCandidate(at: input)
         let sourceBytes = try Data(contentsOf: input)
         let keyboardBytes = try Data(contentsOf: exportKeyboardGeometryURL)
-        let prepared = try await prepareExportSource(at: input, interpretationProfileID: arguments[3])
+        let prepared = try await prepareExportSource(at: input, interpretationProfileID: arguments[3],
+            requireMechanicalSourceSupport: true)
         let plan = prepared.performancePlan, leadIn = 1.0
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
@@ -30,6 +32,8 @@ enum SourceCandidate {
         let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
             guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
         let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
+        let strokes = Dictionary(uniqueKeysWithValues: (plan.physicalKeyPlan?.strokes ?? []).map { ($0.id.description, $0) })
+        let canonical = plan.physicalKeyPlan != nil
         guard !plan.noteEvents.isEmpty, nativeContacts.count == plan.noteEvents.count else {
             throw PerformancePreparation.failure("The source does not have one complete native contact per performed occurrence")
         }
@@ -44,21 +48,30 @@ enum SourceCandidate {
                   let release = contact.releaseSeconds, release > onset else {
                 throw PerformancePreparation.failure("Missing positive native timing for \(event.id.description)")
             }
+            let stroke = strokes[event.id.description]
             let physicalRelease = release + leadIn
-            let pedal = pedals.last { $0.time <= physicalRelease }?.value ?? 0
-            let soundOff = pedal >= 0.5
-                ? pedals.first { $0.time > physicalRelease && $0.value < 0.5 }?.time ?? lastNativeRelease + leadIn
-                : physicalRelease
+            let soundOff = PerformancePreparation.pedalSoundOff(release: physicalRelease, pedals: pedals,
+                finalRelease: lastNativeRelease + leadIn)
             return ExportNote(id: event.id.description, occurrenceID: event.id.description,
                 sourceID: event.sourceNoteID.description, midi: event.midiNote, time: onset + leadIn,
                 nativeTime: onset, duration: release - onset, nativeRelease: release, release: physicalRelease,
-                physicalRelease: physicalRelease, releaseSource: "native-transport", soundOff: soundOff,
-                velocity: Double(event.velocity) / 127, hand: event.handAssignment.hand.rawValue,
+                physicalRelease: physicalRelease,
+                releaseSource: canonical ? "native-physical-key-plan" : "native-transport", soundOff: soundOff,
+                velocity: Double(event.velocity) / 127, hand: contact.handAssignment.hand.rawValue,
                 measure: event.sourceNoteID.sourceMeasureNumberToken.flatMap(Int.init) ?? event.sourceNoteID.sourceMeasureIndex,
-                staff: event.staff, voice: event.voice, tick: event.performedOnTick, offTick: event.performedOffTick,
-                writtenOnTick: event.writtenOnTick, writtenOffTick: event.writtenOffTick,
-                writtenPitch: event.writtenPitch, timingProvenance: event.timingProvenance,
-                velocityResolution: event.velocityResolution, sourceHandAssignment: event.handAssignment)
+                staff: event.staff, voice: event.voice, tick: stroke?.onTick ?? event.performedOnTick,
+                offTick: stroke?.physicalReleaseTick ?? event.performedOffTick,
+                writtenOnTick: canonical ? nil : event.writtenOnTick,
+                writtenOffTick: canonical ? nil : event.writtenOffTick,
+                writtenPitch: canonical ? nil : event.writtenPitch,
+                timingProvenance: canonical ? nil : event.timingProvenance,
+                velocityResolution: canonical ? nil : event.velocityResolution,
+                sourceHandAssignment: contact.handAssignment,
+                attackEventID: stroke?.id.description,
+                owners: stroke?.owners.map { .init(noteEventID: $0.noteEventID.description, startTick: $0.startTick, endTick: $0.endTick) },
+                handSourceEventID: stroke?.handSourceEventID.description,
+                rearmForEventID: stroke?.rearmForEventID?.description,
+                physicalProvenance: stroke?.provenance)
         }.sorted { $0.time != $1.time ? $0.time < $1.time : $0.id < $1.id }
         try initializeMechanicalGates(&notes)
         let layout = try exportKeyboardLayout(from: keyboardBytes)
@@ -101,7 +114,10 @@ enum SourceCandidate {
                 changes: "Native profile \(arguments[3]); written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
                 sha256: prepared.identity.scoreRevision, nativePlanID: plan.id.rawValue, order: plan.order.applied.rawValue,
                 approximations: plan.approximations.map(\.reason), unplannedFingerings: [:],
-                presentationIssues: [:], releaseIssues: [:], interpretationProfile: arguments[3]))
+                presentationIssues: [:], releaseIssues: [:], interpretationProfile: arguments[3],
+                physicalKeyPlanSchemaVersion: plan.physicalKeyPlan?.schemaVersion),
+            performanceSchemaVersion: canonical ? 2 : nil,
+            logicalNotes: canonical ? plan.noteEvents.map(ExportLogicalNote.init) : nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let checked = try await PerformancePreparation.prepare(sourceURL: input, sourceBytes: sourceBytes,
@@ -116,6 +132,45 @@ enum SourceCandidate {
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(checked.piece).write(to: output, options: .withoutOverwriting)
         print("Wrote private native candidate: \(notes.count) notes, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
+    }
+
+    static func validateSourceTimingSupport(at input: URL) throws {
+        try validateMusicXMLImportCandidate(at: input)
+        let data: Data
+        if input.pathExtension.lowercased() == "mxl" {
+            data = try MXLReader().readScoreXMLData(from: input)
+        } else {
+            data = try Data(contentsOf: input)
+        }
+        let delegate = UnsupportedTieGuard()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
+        let parsed = parser.parse()
+        try Task.checkCancellation()
+        guard !delegate.hasTimeOnly else {
+            throw PerformancePreparation.failure("R1 mechanical candidate cannot represent MusicXML tie time-only; resolve this unsupported source condition before export")
+        }
+        guard parsed else {
+            throw PerformancePreparation.failure("Cannot verify original MusicXML tie attributes; no mechanical candidate written")
+        }
+    }
+
+    private final class UnsupportedTieGuard: NSObject, XMLParserDelegate {
+        var hasTimeOnly = false
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                    qualifiedName qName: String?, attributes attributeDict: [String: String]) {
+            let cancelled = withUnsafeCurrentTask { $0?.isCancelled == true }
+            if cancelled {
+                parser.abortParsing()
+                return
+            }
+            if ["tie", "tied"].contains(elementName), attributeDict["time-only"] != nil {
+                hasTimeOnly = true
+                parser.abortParsing()
+            }
+        }
     }
 
     static func initializeMechanicalGates(_ notes: inout [ExportNote]) throws {

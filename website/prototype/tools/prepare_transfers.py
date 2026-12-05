@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import tempfile
-from mechanical_events import SOURCE_KEYS, validate_tracks as validate_mechanical_tracks
+from mechanical_events import SOURCE_KEYS, validate_performance_schema, validate_tracks as validate_mechanical_tracks
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION = ROOT / 'src/data/satie-gymnopedie-1.json'
@@ -244,6 +244,7 @@ def main():
     if any(same_file(output, path) for path in [report_path, piece_path, PRODUCTION, *snapshots]):
         raise ValueError('Output must not replace an input or a production performance')
 
+    validate_performance_schema(piece)
     notes = {note['id']: note for note in piece['notes']}
     if not notes or len(notes) != len(piece['notes']):
         raise ValueError('Performance occurrences must be unique and nonempty')
@@ -264,6 +265,8 @@ def main():
         tracks = validate_mechanical_tracks(report, notes, MECHANICAL_CONTRACT)
         seen = set(notes)
     else:
+        if piece.get('performanceSchemaVersion') == 2:
+            raise ValueError('Canonical physical ownership requires schema 4 independent mechanical events')
         seen, seen_hands, tracks = set(), set(), []
         for track in report['wristTracks']:
             hand = track['hand']

@@ -32,12 +32,16 @@ func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboa
     })
 }
 
-func prepareExportSource(at input: URL, interpretationProfileID: String? = nil) async throws -> PreparedPractice {
+func prepareExportSource(at input: URL, interpretationProfileID: String? = nil,
+                         requireMechanicalSourceSupport: Bool = false) async throws -> PreparedPractice {
     let options: PracticePreparationOptions
     switch interpretationProfileID {
     case nil, MusicXMLInterpretationProfile.generic.id: options = .referencePlayback
     case MusicXMLInterpretationProfile.r1PianoReference.id: options = .r1ReferencePlayback
     default: throw PerformancePreparation.failure("Unsupported interpretation profile")
+    }
+    if requireMechanicalSourceSupport || interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id {
+        try SourceCandidate.validateSourceTimingSupport(at: input)
     }
     return try await PracticePreparationService(diagnosticsReporter: ExportDiagnostics()).prepare(
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
@@ -51,6 +55,55 @@ private struct ExportDiagnostics: DiagnosticsReporting {
     func record(_ event: DiagnosticEvent) async -> DiagnosticRecordResult {
         DiagnosticRecordResult(persistedForExport: false)
     }
+}
+
+/// Logical notation facts are retained once; schema 2 notes are physical key strokes.
+struct ExportLogicalNote: Codable, Equatable {
+    let id: String
+    let sourceNoteID: String
+    let performedNoteID: String
+    let contributingSourceNoteIDs: [String]
+    let contributingPerformedNoteIDs: [String]
+    let purpose: ScorePerformanceNotePurpose
+    let writtenOnTick: Int
+    let writtenOffTick: Int
+    let performedOnTick: Int
+    let performedOffTick: Int
+    let writtenPitch: ScorePerformanceWrittenPitch?
+    let midiNote: Int
+    let velocityResolution: ScorePerformanceVelocityResolution
+    let staff: Int
+    let voice: Int
+    let handAssignment: ScoreHandAssignment
+    let fingerings: [MusicXMLFingering]
+    let timingProvenance: [ScorePerformanceProvenance]
+
+    init(_ event: ScorePerformanceNoteEvent) {
+        id = event.id.description
+        sourceNoteID = event.sourceNoteID.description
+        performedNoteID = event.performedNoteID.description
+        contributingSourceNoteIDs = event.contributingSourceNoteIDs.map(\.description)
+        contributingPerformedNoteIDs = event.contributingPerformedNoteIDs.map(\.description)
+        purpose = event.purpose
+        writtenOnTick = event.writtenOnTick
+        writtenOffTick = event.writtenOffTick
+        performedOnTick = event.performedOnTick
+        performedOffTick = event.performedOffTick
+        writtenPitch = event.writtenPitch
+        midiNote = event.midiNote
+        velocityResolution = event.velocityResolution
+        staff = event.staff
+        voice = event.voice
+        handAssignment = event.handAssignment
+        fingerings = event.fingerings
+        timingProvenance = event.timingProvenance
+    }
+}
+
+struct ExportPhysicalOwner: Codable, Equatable {
+    let noteEventID: String
+    let startTick: Int
+    let endTick: Int
 }
 
 struct ExportNote: Codable {
@@ -82,11 +135,11 @@ struct ExportNote: Codable {
     let voice: Int
     let tick: Int
     let offTick: Int
-    let writtenOnTick: Int
-    let writtenOffTick: Int
+    let writtenOnTick: Int?
+    let writtenOffTick: Int?
     let writtenPitch: ScorePerformanceWrittenPitch?
-    let timingProvenance: [ScorePerformanceProvenance]
-    let velocityResolution: ScorePerformanceVelocityResolution
+    let timingProvenance: [ScorePerformanceProvenance]?
+    let velocityResolution: ScorePerformanceVelocityResolution?
     var finger: Int?
     var fingeringSource: String?
     var unplannedReason: String?
@@ -96,6 +149,11 @@ struct ExportNote: Codable {
     var handAssignmentReason: String? = nil
     var attackStart: Double? = nil
     var releaseEnd: Double? = nil
+    var attackEventID: String? = nil
+    var owners: [ExportPhysicalOwner]? = nil
+    var handSourceEventID: String? = nil
+    var rearmForEventID: String? = nil
+    var physicalProvenance: [ScorePerformanceProvenance]? = nil
 
     var mechanicalStart: Double { attackStart ?? time - 0.035 }
     var mechanicalEnd: Double { releaseEnd ?? release + 0.045 }
@@ -303,6 +361,7 @@ struct ExportSource: Codable {
     var motionEvidenceInvalidation: ExportMotionInvalidation? = nil
     var releaseInitialization: ReleaseInitializationSource? = nil
     var interpretationProfile: String? = nil
+    var physicalKeyPlanSchemaVersion: Int? = nil
 }
 struct ExportPiece: Codable {
     let id: String
@@ -318,6 +377,8 @@ struct ExportPiece: Codable {
     let tempos: [ExportTempo]
     let measures: [ExportMeasure]
     var source: ExportSource
+    var performanceSchemaVersion: Int? = nil
+    var logicalNotes: [ExportLogicalNote]? = nil
 }
 
 @main
@@ -325,7 +386,16 @@ private struct PerformanceExport {
     static func main() async {
         do { try await run() }
         catch {
-            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            var message = error.localizedDescription
+            if let native = error as? PracticePreparationError {
+                switch native {
+                case let .unexpected(stage, reason): message = "Native preparation failed at \(stage): \(reason)"
+                case let .xmlParseFailed(line, column, reason):
+                    message = "Native MusicXML parse failed at \(line.map(String.init) ?? "?"):\(column.map(String.init) ?? "?"): \(reason)"
+                default: break
+                }
+            }
+            FileHandle.standardError.write(Data((message + "\n").utf8))
             Darwin.exit(1)
         }
     }
@@ -357,6 +427,7 @@ private struct PerformanceExport {
         let wristURL = URL(fileURLWithPath: arguments[2]).standardizedFileURL
         let performanceURL = URL(fileURLWithPath: options.first { $0.0 == "--performance-input" }!.1).standardizedFileURL
         let policy = options.first { $0.0 == "--hand-policy" }!.1
+        try validateMusicXMLImportCandidate(at: inputURL)
         var snapshots: [URL: Data] = [:]
         for url in [inputURL, performanceURL, wristURL, exportKeyboardGeometryURL] {
             snapshots[url] = try Data(contentsOf: url)

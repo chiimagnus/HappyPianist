@@ -22,19 +22,42 @@ MusicXML source/occurrence identities, written timing, staff/voice, ties, tempo,
 velocity, controller events and interpretation provenance remain traceable.
 The planner uses the actual 88 key centers in `public/assets/r1/piano-geometry.json`.
 
-For schema 4, `release == physicalRelease == nativeRelease + leadInSeconds`.
-The same native note-off drives audio and physical key release.
-The source-candidate and mechanical export paths also compare every native
-transport command with its plan occurrence, pitch, velocity and exact on/off ticks.
-A same-key overlap shortened by the transport's existing retrigger safety rule
-blocks export until the source interpretation is resolved; its reduced off is
-not silently presented as an unchanged plan release.
+R1 candidates use `performanceSchemaVersion: 2` and the native physical key plan
+schema 1. `notes` is the only playback array: audio, keys and hands consume these
+canonical physical strokes. Each retains its independent `attackEventID`, logical
+`owners` intervals, `handSourceEventID`, optional `rearmForEventID` and
+`physicalProvenance`. `tick` / `offTick` and `nativeTime` / `nativeRelease` are the
+physical stroke's native on/release facts. Measure, staff, voice and `sourceID`
+identify its attack source, which can differ from the retained hand owner.
+
+`logicalNotes` retains every complete logical note event, including written and
+performed timing, tie contributors, velocity, source fingering and provenance.
+Those logical facts are not duplicated inside the physical `notes` array.
+The exporter checks this whole table against the rebuilt native plan, then checks
+every stroke, owner and transport command against that same plan.
+The browser and Python check the version and logical/physical references; they do
+not create another musical interpretation.
+
+For mechanical schema 4, `release == physicalRelease == nativeRelease + leadInSeconds`.
+The same native physical note-off drives audio and key release. A logical note can
+remain owned through multiple physical strokes; its own performed off stays in
+`logicalNotes`. The transport's retrigger safety rule cannot silently replace a
+planned physical off: any command mismatch blocks the candidate.
 When the preparation service enables performance timing, these R1 export paths
 also reject an explicit release offset on a note that starts or continues a tie,
 including an explicit zero. This is an unresolved performance interpretation,
 not a claim that the XML is invalid. Release offsets on the final tie note remain
 supported; the native generic interpretation and historical diagnostic paths are unchanged.
+The current parser does not retain tie `time-only` conditions. Candidate and
+mechanical reconstruction inputs explicitly reject that attribute on `tie` or
+`tied`, including an empty value. This presence check uses the original XML,
+including the existing safe MXL reader, and does not invent repeat-specific tie semantics.
+The native root detector currently reads a UTF-8 prefix; UTF-16 scores remain
+unsupported by native preparation, even when this attribute preflight can inspect them.
 `soundOff` includes the native CC64 interpretation and can be later than release.
+At an equal tick the native transport sends note-off before CC64, so sustain is
+determined by the pedal state immediately before release; a same-tick pedal-up
+ends any sustained voice at that release time.
 An exporter-only shortened physical release cannot become a schema 4 planning input,
 even when a legacy sustain calculation would preserve the audible duration.
 
@@ -54,7 +77,7 @@ swift run --package-path tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --source-candidate "/path/to/selected-local-score.musicxml" \
   /tmp/happypianist-native-candidate.json \
-  --interpretation-profile r1-piano-rearticulation-v3
+  --interpretation-profile r1-piano-physical-ownership-v4
 ```
 
 The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
@@ -67,9 +90,13 @@ facts remain protected. Within a slur, the narrow R1 rule permits only independe
 adjacent same-key reattacks without those explicit constraints or other notation.
 A completed tie chain can release early for an independent reattack exactly at its
 original end; its single attack, contributing source notes and written end remain
-intact. An attack in the middle of a held tie is still protected.
-The slur and its provenance remain intact. Retired v1 and v2 profiles are not
-accepted as aliases for this changed interpretation.
+intact. When an independent same-key attack occurs within a held logical note,
+the R1 physical plan records a real release/rearm and the next stroke's remaining
+owners. The original logical end and the new attack's explicit release remain
+unchanged. A continuing owner requires a declared rearm gap fully covered by
+native CC64, compatible hand/fingering constraints and complete logical coverage.
+The slur and its provenance remain intact. Retired rearticulation v1–v3 profiles
+are not accepted as aliases for physical ownership v4.
 
 The candidate preferences are an 80 ms rearm gap, limited to half the inter-onset
 interval, and 35 ms attack / 45 ms mechanical release durations.
@@ -105,7 +132,11 @@ candidate command, retaining native and physical releases, then replans the full
 mechanical occupancy. Its report is discrete feasibility evidence only.
 It cannot make a legacy exporter-shortened off eligible for schema 4.
 
-The second policy, `wide-chord-highest-note/v1`, considers left-hand chords with at
+Schema 2 accepts only `native-source/v1`: changing its physical hand ownership
+requires rebuilding the Core plan. Legacy release initialization and wrist schema 3
+cannot rewrite canonical strokes.
+
+For generic legacy diagnostics, `wide-chord-highest-note/v1` considers left-hand chords with at
 least three simultaneous attacks and a span wider than an octave.
 It can move the unique highest pitch to the right hand only when explicit source,
 user or teacher instructions permit it, the maximum span strictly decreases at
@@ -113,8 +144,11 @@ affected boundaries, and full native planning/occupancy checks pass.
 The comparison default remains this named wide-chord policy; formal export always
 requires an explicit policy.
 
-`sourceHandAssignment` retains the source assignment.
-`performanceHandAssignment` and `handAssignmentReason` explain the actual hand.
+In schema 2, `sourceHandAssignment` retains the Core physical contact's resolved
+hand assignment, identified by `handSourceEventID`; the raw logical assignment
+remains in `logicalNotes`. In generic legacy diagnostics it retains the logical
+source assignment. `performanceHandAssignment` and `handAssignmentReason` explain
+the actual hand.
 Replanning clears old transfer and wrist metadata and records
 `motionEvidenceInvalidation`. Existing experiment outputs are not overwritten.
 
