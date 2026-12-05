@@ -1,0 +1,58 @@
+[
+  {
+    "file": "studio_small_09_1k.hdr",
+    "source": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr",
+    "page": "https://polyhaven.com/a/studio_small_09",
+    "license": "CC0-1.0",
+    "bytes": 1615248,
+    "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+  },
+  {
+    "file": "wood_floor_diff_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_diff_1k.jpg",
+    "page": "https://polyhaven.com/a/wood_floor",
+    "license": "CC0-1.0",
+    "bytes": 734493,
+    "sha256": "2a1c07687b6dbb214c4b9213739c6d92d425f1f0fc8ab3ac157f105d78240789"
+  },
+  {
+    "file": "wood_floor_nor_gl_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_nor_gl_1k.jpg",
+    "page": "https://polyhaven.com/a/wood_floor",
+    "license": "CC0-1.0",
+    "bytes": 423303,
+    "sha256": "452247f0d0d1b7fc7f8324ff3b6ed60bcc6de1405f4284eeb8d9bce90d4939c2"
+  },
+  {
+    "file": "wood_floor_rough_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_rough_1k.jpg",
+    "page": "https://polyhaven.com/a/wood_floor",
+    "license": "CC0-1.0",
+    "bytes": 527754,
+    "sha256": "061f1e1293251b2d28c76e3fac1ea9452b0e8648bb8f9b3728e09db386166e5c"
+  },
+  {
+    "file": "beige_wall_001_diff_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_diff_1k.jpg",
+    "page": "https://polyhaven.com/a/beige_wall_001",
+    "license": "CC0-1.0",
+    "bytes": 33074,
+    "sha256": "72104704d0b9bd3713c5f6238971252b63eccf6e61263059c674caa8f3d0fa6d"
+  },
+  {
+    "file": "beige_wall_001_nor_gl_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_nor_gl_1k.jpg",
+    "page": "https://polyhaven.com/a/beige_wall_001",
+    "license": "CC0-1.0",
+    "bytes": 153434,
+    "sha256": "cec747be50f91da0693986080b6f59ef868d53cb2ab7d577982165ece63ed75e"
+  },
+  {
+    "file": "beige_wall_001_rough_1k.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/beige_wall_001/beige_wall_001_rough_1k.jpg",
+    "page": "https://polyhaven.com/a/beige_wall_001",
+    "license": "CC0-1.0",
+    "bytes": 151256,
+    "sha256": "fc8328f47f4d2d82d5311a75bcb5c8cd8979d171a0ee097ad9e44ca9c5a00d60"
+  }
+]
