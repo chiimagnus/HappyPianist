@@ -153,6 +153,24 @@ export interface WristPose { time:number; position:Vector3; rotation:Quaternion;
 /** A target and skin-vertex witness measured together at one baked node. */
 export interface FrameContact { ids:string[]; midi:number; rest:number[]; surfaceIndex:number; }
 export interface HandFrame { time:number; position:Vector3; rotation:Quaternion; fingers:Quaternion[][]; contacts:(FrameContact|null)[]; }
+
+export interface HandFrameInterval { left:HandFrame;right:HandFrame;u:number; }
+export function interpolateHandFrame({left,right,u}:HandFrameInterval,time:number):HandFrame {
+  return {time,position:left.position.clone().lerp(right.position,u),rotation:left.rotation.clone().slerp(right.rotation,u),
+    fingers:left.fingers.map((digit,i)=>digit.map((q,j)=>q.clone().slerp(right.fingers[i][j],u))),
+    contacts:u<.5?left.contacts:right.contacts};
+}
+export function frameContactWitness({left,right,u}:HandFrameInterval,note:ContactNote,time:number) {
+  const identity=noteIdentity(note),index=note.finger!-1;
+  const a=left.contacts[index]?.ids.includes(identity)?left.contacts[index]:null;
+  const b=right.contacts[index]?.ids.includes(identity)?right.contacts[index]:null;
+  const contact=u<.5?(a??b):(b??a);
+  if(!contact)throw new Error('时间轨道遗漏当前接触：'+identity+' at '+time);
+  const witness=time===left.time?a:time===right.time?b:null;
+  return {ids:contact.ids,midi:contact.midi,
+    rest:a&&b?a.rest.map((value,i)=>MathUtils.lerp(value,b.rest[i],u)):contact.rest,
+    ...(witness?{surfaceIndex:witness.surfaceIndex}:{})};
+}
 export interface HandRig {
   side: Hand;
   upper: Object3D;
@@ -483,24 +501,13 @@ export class RecitalMotion {
   }
 
   private sampleHand(hand:HandRig,time:number):HandFrame {
-    const {left,right,u}=this.frameInterval(hand,time);
-    return {time,position:left.position.clone().lerp(right.position,u),rotation:left.rotation.clone().slerp(right.rotation,u),
-      fingers:left.fingers.map((digit,i)=>digit.map((q,j)=>q.clone().slerp(right.fingers[i][j],u))),
-      contacts:u<.5?left.contacts:right.contacts};
+    return interpolateHandFrame(this.frameInterval(hand,time),time);
   }
 
   /** Interpolate the planned target; a discrete skin witness belongs only to its exact baked node. */
   witnessAt(note:ContactNote,time=this.lastTime) {
     const hand=this.hands.find(entry=>entry.side===note.hand)!;
-    const {left,right,u}=this.frameInterval(hand,time),identity=noteIdentity(note),index=note.finger!-1;
-    const a=left.contacts[index]?.ids.includes(identity)?left.contacts[index]:null;
-    const b=right.contacts[index]?.ids.includes(identity)?right.contacts[index]:null;
-    const contact=u<.5?(a??b):(b??a);
-    if(!contact)throw new Error('时间轨道遗漏当前接触：'+identity+' at '+time);
-    const witness=time===left.time?a:time===right.time?b:null;
-    return {ids:contact.ids,midi:contact.midi,
-      rest:a&&b?a.rest.map((value,i)=>MathUtils.lerp(value,b.rest[i],u)):contact.rest,
-      ...(witness?{surfaceIndex:witness.surfaceIndex}:{})};
+    return frameContactWitness(this.frameInterval(hand,time),note,time);
   }
 
   contactAt(note:ContactNote,depth:number,time=this.lastTime) {
