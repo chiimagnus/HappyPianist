@@ -14,6 +14,6 @@ body:
     id: why
     attributes:
       label: Why does it belong in HappyPianist?
-      description: HappyPianist is focused on piano practice in Apple Vision Pro. Tell us why this improves the practice or learning experience.
+      description: Explain how this improves the spatial piano listening, learning, or collaborative music experience on Apple Vision Pro.
     validations:
       required: true

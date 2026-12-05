@@ -1,62 +1,65 @@
 # 数据流
 
-本页描述跨模块事实如何流动；具体符号、文件和调用者使用 CodeGraph 查询。
+本页记录曲谱、声音、演奏观察和空间表现如何共享事实，避免不同模块各自解释同一曲目。
 
-## 曲谱到练习
+## 曲谱与参考演奏
 
 ```text
-MusicXML / MXL → Library 导入事务 → Practice preparation
-→ ScorePerformancePlan + measure spans → steps / guides / notation / playback
+MusicXML / MXL → Library 导入事务 → PracticePreparationService
+→ ScorePerformancePlan + measure spans
+→ steps / notation / guide / playback / key contacts
+→ fingering plan → hand motion clips → RealityKit
 ```
 
-- 仅接受 `.musicxml`、`.xml`、`.mxl`。导入在 security scope 内完成安全校验、同卷暂存、
-  校验与 index 提交；失败不留下部分曲谱，恢复不能把损坏的非空 index 当作空库覆盖。
-- MusicXML/MXL 在解析或解包前验证普通文件、archive 路径、条目数、大小和压缩比。
-  每个普通 note/rest 必须有标准 `MusicXMLNoteType`；非 grace note 必须有显式 duration；
-  整小节 rest 的例外由语义字段决定。
-- `PracticePreparationService` 先生成唯一的 `ScorePerformancePlan`，再单向投影 steps、琴键引导、
-  notation、时间线和 sequence。没有 steps 或 measure spans 的结果是 typed failure，
-  不存在 legacy/fallback 练习模式。
-- Notation 只接收 projection、overlay、measure spans 与 context；高亮等派生表现不写入 progress。
+- 正式练习目前只接受 `.musicxml`、`.xml`、`.mxl`。
+  MIDI 设备事件、录音与 MIDI 导出已存在，但不等价于任意 MIDI 文件导入为正式练习曲谱。
+- 外部 MusicXML/MXL 在导入持久化前验证普通文件和大小；MXL 另验证 archive 路径、条目数、
+  解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
+  普通 note/rest 需要标准 written note type，非 grace note 必须有显式 duration；
+  整小节休止按谱面语义处理。
+- preparation 保留 song identity、score revision、source/performed order、logical instrument 与手别来源。
+  它从规范化谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
+  无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。
+  没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或另建 legacy 练习模式。
+- 播放、琴键高亮与接触时间线由计划单向投影；记谱同时保留书写谱面的 source facts 与演奏 occurrence 映射，
+  不从 MIDI 播放结果反推谱面。实际 transport 是时间源，pause、seek、变速、范围、代次及 output reset 必须一致。
+- 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。
+  它对冲突、不可达或证据不足的指法给出未规划结果，不是已验证的专家级指法系统。
 
-## 会话与输入
+## 空间表现
+
+```text
+真实琴校准 / 虚拟琴几何 + transport/key contacts + fingering
+→ 手部 clip builder → motion player → 示范双手 / 逐键引导
+```
+
+- 琴键几何与键盘坐标是接触、摆放和显示的共同契约，不维护独立假键盘。
+- 示范双手使用 `Packages/RealityKitContent/generate_piano_demonstration_hands.py` 生成的左右手 USD 资产；
+  rig 验证 21 关节与 rest pose 后加载。荧光用户手使用独立的固定容量 LowLevelMesh，
+  不能与示范手 rig 或真实观测混用。
+- 指法与动作规划不在主 Actor 做重计算；结果与曲谱版本、范围、手别、速度、键盘几何和 transport generation 绑定。
+  clip 需验证首击前准备、held contact、接触残差、过渡及碰撞；只抑制实际成功呈现的音符，
+  缺资产或动作不可靠时保留对应键面引导。
+- ARKit 骨骼快照属于真实输入边界。缺失、拒绝或不完整时不得造证据；
+  Simulator 合成姿态只可用于渲染。空间点击可直接发声，但不伪造手别、指法或接触。
+- AI 虚拟演奏者目前由 AI schedule 驱动，不与示范双手共享完整人体 rig；
+  详见[架构](architecture.md)和[AI 陪伴](ai-companion-requirements.md)。
+
+## 用户演奏与指导
 
 ```text
 platform adapter → typed PerformanceObservation → matcher / alignment
-→ capability-aware assessment → one CoachingAction → source-measure facts
+→ capability-aware assessment → MusicalIssue → one CoachingAction → source-measure facts
 ```
 
-- 麦克风、Bluetooth MIDI、手部接触共享 observation 契约，但每种来源保留 capability 与 unknown 边界。
-  系统/AI playback、旧 generation 和后台事件不能成为用户 observation。
-- 会话 controller 是 range、attempt、feedback、assessment/coaching 和 measure facts 的唯一
-  non-spatial owner；host 仅装配展示与平台 adapter。结束顺序为：失效输入、停止输入、
-  flush 输出和 recorder、写入 facts、终结 session。
-- 未观察、低置信度、`unknown`、`insufficient` 与 degraded capability 不能改写成错误。
-  每次指导最多选择一个有范围和完成条件的动作。
+- MIDI、定向麦克风、手部接触保留各自 capability、时钟、置信度和 unknown；系统／AI 播放、
+  旧 generation 与后台事件不能成为用户 observation。
+- `PracticeStep` 是即时判定单位，source measure 是学习事实的持久化单位；
+  alignment、逐音 evidence、target profile、MusicalIssue、coaching decision 与复测关联仅存在于运行期。
+- 未观察、低置信度、insufficient 和 degraded capability 不能改写成错误。
+  一次指导选择一个具体范围、目标和完成条件，再用新一轮观察复测；评价边界见[质量](piano-performance-quality.md)。
+- 结束会话按所有权失效输入、停止输入与输出、关闭录音、flush 业务事实并 finalize；
+  保存未成功时不得把返回当成功。保存、恢复与隐私规则见[存储](storage.md)。
 
-## 空间引导与示范手
-
-- AR service 将真实骨骼作为运行期快照发布；授权拒绝、能力不支持或手部不完整时隐藏，
-  绝不伪造为练习证据。Simulator 合成姿态只能用于条件编译的渲染路径。
-- 荧光手套、示范手骨骼、键面贴片、cue 和恢复地图均是当前 guide 与 transport 的派生状态，
-  不进入输入、reducer 或 progress。示范手 clip 在首个 onset 前进入准备姿态，
-  且逐段验证 held contact、接触残差与碰撞；缺资产、规划、coverage 或质量校验时只回退对应键面贴片。
-
-## 持久化、回放与 AI
-
-- progress 只保存已批准的小节级聚合事实；metadata 与 session concern 独立更新，
-  checkpoint 以 song identity、round generation 和 progress generation 阻止旧任务回写。
-  完整 schema 与隐私规则见[存储](storage.md)。
-- take 记录可重放 observation；停止时先关闭未结束的音符，再原子写入 host 自己的 `TakeLibrary`。
-  用户导出时才取得目的 URL，且不保存 URL、bookmark 或逐事件内容。
-- AI 后端严格遵从用户选择；响应是运行期创意内容，不是谱面真值、assessment target 或评分依据。
-  失败后提示并结束本次请求，不自动切换后端。
-- Companion 播放状态由 Queue 单向发布 `idle → preparing → playing → idle`。
-  用户 observation 会立即淘汰旧 generation 和未开始窗口，但不会直接停止已经发声的 AI；
-  当前播放是否让位只由 Companion action 决定：`listen` 清 future，
-  `yield` stop current + clear future，其余动作保留当前播放。
-  只有用户来源、发生在真实 `playing` 之后的新 note-on 才可构成 re-entry；
-  note-off 与 system playback 不参与。
-- 所有业务诊断通过 `DiagnosticsReporting` 进入系统日志；
-  仅显式标记为 exportable 的低频事件进入七天诊断文件，且不得含原谱、原始输入、绝对路径、
-  AI 正文或凭据。
+AI 创意响应不参与谱面真值或用户评分；其真实播放、让位、代次及失败处理由
+[AI 陪伴契约](ai-companion-requirements.md)统一维护。

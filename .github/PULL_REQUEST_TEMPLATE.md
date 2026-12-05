@@ -4,16 +4,24 @@ Closes #
 
 ## What changed
 
-<!-- What it does and how it works. Call out anything non-obvious in the diff. -->
+<!-- Describe the user-visible change and rationale. For fixes, include the reproducible trigger, broken invariant, and evidenced root cause. Link relevant plans rather than copying them. -->
+
+## Memory footprint
+
+<!-- Only for performance, memory, or lifecycle changes: compare idle, peak, and settled memory after closing under the same conditions; report leak checks. Delete otherwise. -->
 
 ## Demo
 
-<!-- Visual, spatial, audio, or interaction change: attach before/after screenshots or a short recording when useful. Delete this section if there is nothing to show. -->
+<!-- For visual, spatial, audio, or interaction changes, show comparable before/after recordings under the same conditions; screenshots supplement the recording. Delete for unrelated changes. -->
 
-## Drawbacks
+## Trade-offs & limitations
 
-<!-- Tradeoffs made on purpose, compatibility/data/device impact, and anything you're unsure about. "None" is a valid answer. -->
+<!-- Accepted design decisions and usage boundaries: explain their impact and rationale. Do not list unresolved bugs here. Write None if not applicable. -->
+
+## Unresolved issues
+
+<!-- Confirmed unfixed bugs or blockers: user impact, tracking issue, and whether they prevent merging. Write None if there are none. -->
 
 ## Tests & validation
 
-<!-- What you tested, which commands you ran, and whether you exercised Simulator, Vision Pro, audio, MIDI, or virtual piano paths. -->
+<!-- Follow docs/testing.md. Cover all identified applicable environments, configurations, inputs, failures, extreme cases and feasible combinations; do not stop at representative cases. Record commands, exit outcomes, fixture preconditions, Red -> Green and final side effects where applicable. Distinguish component, integration, Simulator, real Vision Pro and expert evaluation. Itemize each untested condition, reason, impact, alternative evidence, follow-up and merge blocker status. Do not share private user data. -->

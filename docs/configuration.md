@@ -1,47 +1,67 @@
 # 配置与运行环境
 
-源码和 Xcode 工程设置是 target、build setting 与依赖版本的真源；本页只记录操作边界。
+## 原生 App
 
-## 命令
+当前工程为 `HappyPianist.xcodeproj`，App scheme 为 `HappyPianistAVP`。
+App 与测试 target 使用 Swift 6、visionOS 26.0+；共享包以 SwiftPM 6.2 为工具链基线。
+App target 当前默认 actor 隔离为 nonisolated，需按实际类型及调用边界判断隔离，
+不能假设整个 target 都在 MainActor。具体 SDK、签名和依赖以 Xcode 与 SwiftPM 配置为准。
 
-先运行 `make doctor`；以 `make build:simulator` 和 `make test:simulator` 验证 visionOS App，
-以 `swift test --package-path Packages/HappyPianistCore` 验证共享核心。
-`make destinations` 列出可用 destination，Makefile 使用 Xcode 默认 DerivedData，
-result bundle 位于 `.build/TestResults`。timeout、日志和证据要求见[测试](testing.md)。
+```sh
+make doctor
+make destinations
+make run:simulator
+```
 
-## App 权限与资源
+使用 `make help` 查看构建、运行、日志及配置覆盖选项；
+真机须已配对并具备相应签名与权限，使用 `make run:device DEVICE_ID=<udid>`。
+测试命令和证据要求见[测试](testing.md)。
 
-visionOS target 仅声明实际使用的权限：
+Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/TestResults`。
+并行任务不要争用同一构建产物和结果目录。
 
-- Bluetooth MIDI、麦克风、手部追踪；
-- 虚拟钢琴平面放置所需的 world sensing；
-- 用户选择 Aria 或 Qwen 网络后端时的 Local Network 与 Bonjour `_lpduet._tcp`。
+## 资源与权限
 
-MusicXML 和 MXL 的 imported type 已在 visionOS host 声明。
-仓库根的 `Resources/SeedScores` 由 AVP target 打包，并通过 `BundledSongLibraryProvider` 发现。
-`Packages/RealityKitContent` 承载空间资产；私有 SoundFont、CoreML 模型和未分发的 SeedScores
-仍会使相关资源测试跳过，不能视为集成通过。
+- `Resources/SeedScores` 是 Xcode 引用的本地曲谱资源目录；其内容不随 Git 分发。
+  缺少目录时先补齐实际构建所需资源，不伪造曲谱。
+- 本地 SoundFont、CoreML 模型和 `xiaocheng.usdz` 等部分资源未分发。
+  资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
+- `Packages/RealityKitContent` 承载 Reality Composer Pro 场景及已入库的 USD 资产。
+  示范双手的生成源和 runtime 契约见[数据流](data-flow.md)；
+  修改 rig 时保持生成源、左右手资产与接触/关节契约一致。
+- MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
+- 权限来自 App 的 Info.plist 与实际 provider：麦克风、Bluetooth MIDI、手部追踪、
+  虚拟琴所需的 world sensing，以及所选网络 AI 后端所需的 Local Network / Bonjour。
+  修改前按目标 SDK 核对实际权限；WorldTrackingProvider 本身不等于 world-sensing 授权。
 
-## 用户设置与可选电脑端服务
+## 空间设计原型
 
-练习范围、左右手、速度、循环、音量、输入/输出端点、round defaults 与 AI backend 都由各自的
-settings provider 保存；key、默认值和迁移逻辑以代码为准，新增设置不得绕过 provider 直接散落读写
-`UserDefaults`。
+`website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。
+使用仓库锁定的 npm 依赖与 package.json 命令：
 
-Aria 与 Qwen3.5-0.8B 都是可选电脑端服务，不是 App 启动前提。
-Aria 只通过 Bonjour + HTTP `/generate` 负责音乐生成，并要求当前 `protocol_version=3`；
-旧 WebSocket/backend/protocol identity 不再受支持，历史保存值按无效选择处理而不会自动迁移。
-Qwen 是当前唯一实验型网络陪伴决策后端，RuleBased 仍是默认决策基线。
-Qwen discovery 必须匹配专用 Companion path/protocol/engine 和精确 `Qwen3.5-0.8B-NF4-4bit` model
-identity，不能连接任意自称 Qwen 的服务。
-安装、启动、smoketest 和网络排查见[Python 后端说明](../python_backend/README.md)。
-只有用户选择对应网络后端时才发现和连接；失败或 busy 都不自动回退。
+```sh
+cd website/prototype
+npm ci
+npm run dev
+```
+
+浏览器中的曲谱、交互、校准和练习状态是设计模拟；
+不能据此声称真实 RealityKit、手部追踪或音乐链路已经交付。
+原型的测试入口见[测试](testing.md)。
+
+## 可选 AI 服务
+
+原生 App 的启动和普通练习不依赖电脑端音乐模型。
+如使用已有局域网 AI 陪伴，按[后端运行说明](../python_backend/README.md)安装和启动服务。
+后端身份、网络协议和决策规则由 [AI 陪伴](ai-companion-requirements.md) 统一说明。
+只在需要并明确选择对应网络服务时连接；局域网服务不应暴露到公网。
 
 ## 常见问题
 
 | 现象 | 先检查 |
 | --- | --- |
-| Simulator 不可用 | `make destinations`、配置的 `SIMULATOR_ID` 与 Xcode 版本。 |
-| `make test:simulator` 超时 | `.build/TestResults` 中的 result bundle/Simulator 诊断；保留 timeout，定位卡住的测试或生命周期。 |
-| 没有手部或虚拟琴 | 权限、Full Space、provider 状态和真机能力；Simulator 不能证明真实追踪。 |
-| 找不到 Aria / Qwen | 同一局域网、对应服务端口、防火墙、Bonjour 与电脑端服务状态。 |
+| Simulator 不可用 | `make destinations`、SIMULATOR_ID 与 Xcode SDK。 |
+| 测试超时 | result bundle、Simulator 诊断和测试生命周期；不要移除 timeout 掩盖卡死。 |
+| 手部或虚拟琴不可用 | 沉浸空间、provider 状态、权限及设备能力。 |
+| 音频或模型资源缺失 | Xcode 资源引用、本地 SoundFont/模型是否存在。 |
+| 找不到 AI 后端 | 用户选择、同一局域网、Bonjour、服务端口与防火墙。 |

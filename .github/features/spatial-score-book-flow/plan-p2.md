@@ -1,5 +1,7 @@
 # Plan P2 — 原生空间 Book Flow 与真实曲库
 
+> 当前执行安排见 [idea.md](idea.md)；以下保留原实施方案，不直接执行。
+
 **Goal:** 把 P1 的空间壳接为完整真实曲库，直接在世界坐标浏览、选择与打开书册。
 **Non-goals:** 不改/删除 2D Vinyl UI，不做正式分页，不重新实现导入/删除/音频。
 **Approach:** 复用唯一 SongLibraryViewModel；已验证的 folio 实体承载元数据与局部操作，实体/附件只保留当前有界邻域。

@@ -2,21 +2,42 @@
 
 [English](./README.en.md) | 中文
 
-HappyPianist 是面向 Apple Vision Pro 的空间钢琴练习应用：将 MusicXML 转为练习、记谱和空间引导，
-支持麦克风、蓝牙 MIDI 与虚拟钢琴输入。
+HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
+当前提供曲谱练习、空间引导与演奏回放；未来方向见 [Roadmap](docs/roadmap.md)。
 
 ![scene](docs/assets/scene1.jpg)
 
-## 快速开始
+## 使用方法
 
-```bash
+1. 在曲库导入 MusicXML（.musicxml、.xml、.mxl），支持批量选择。
+   对自己导入的曲目，可通过播放控件绑定 MP3 或 M4A 音频进行试听。
+2. 点击「选择钢琴」：真实钢琴（麦克风）需完成空间校准；
+   蓝牙 MIDI 钢琴还需连接 MIDI 输入；虚拟钢琴需完成空间放置。
+   准备就绪后选择曲目，点击「开始练习」。
+3. 在练习窗口查看双手五线谱、琴键和空间引导。
+   通过「设置」调整手别、前进方式、速度与循环，修改可在下一轮生效或应用后重开本轮。
+   启用「自动播放」可听参考演奏；打开演示手可观察已规划的演奏动作。
+   完成一轮后可继续、按建议重练或返回曲库。
+
+练习设置的「高级功能」提供演奏录制、回放和 MIDI 导出。
+蓝牙 MIDI 模式记录 MIDI 事件，其余模式依据琴键接触录制，不是麦克风原声录音。
+已有即兴对弹功能可选择本地或[局域网 AI 后端](python_backend/README.md)；
+普通练习不需要启动音乐模型服务。
+
+正式练习曲库目前只支持 MusicXML，不支持 PDF 自动识谱或任意 MIDI 文件导入为练习曲谱。
+独立空间欣赏模式及完整空间书册尚未交付；
+演奏与教学能力的实证边界见[质量说明](docs/piano-performance-quality.md)。
+
+## 开发
+
+需要 Xcode 与 visionOS SDK。首先检查本地[资源和运行配置](docs/configuration.md)。
+
+```sh
 make doctor
-make build:simulator
-make test:simulator
+make run:simulator
 ```
 
-共享核心可单独验证：`swift test --package-path Packages/HappyPianistCore`。
-架构、数据契约和验证入口见[项目概览](docs/overview.md)。
+[项目文档](docs/overview.md) · [验证与测试](docs/testing.md) · [开发规范](AGENTS.md)
 
 ## 致谢
 

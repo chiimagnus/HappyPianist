@@ -1,23 +1,17 @@
-# 项目概览
+# 项目文档
 
-HappyPianist 由 visionOS host、共享 Swift 核心、RealityKit 资产和可选电脑端 AI 服务组成：
-Aria 负责音乐生成，Qwen3.5-0.8B 可负责实验型陪伴决策。源码位置、符号和调用关系以 CodeGraph 为准；
-AVP host 负责 composition root 与 App Sandbox，核心包不反向依赖 host。
+先看 [Roadmap](roadmap.md)：欣赏、学习、共创三个阶段，以及当前开发主线。
+已实现的功能和使用入口见 [README](../README.md)。
 
-## 导航
-
-| 问题 | 文档 |
+| 要做什么 | 阅读入口 |
 | --- | --- |
-| 依赖方向与不变量 | [architecture.md](architecture.md) |
-| 曲谱、练习、输入、进度与 AI 的事实流 | [data-flow.md](data-flow.md) |
-| 产品能力可作何种表述 | [piano-performance-quality.md](piano-performance-quality.md) |
-| AI 陪伴需求与技术方向 | [ai-companion-requirements.md](ai-companion-requirements.md) |
-| 工程设置、权限与可选服务 | [configuration.md](configuration.md) |
-| 持久化与隐私边界 | [storage.md](storage.md) |
-| 自动化、真机与人工证据 | [testing.md](testing.md) |
+| 理解模块、窗口与会话所有权 | [架构](architecture.md) |
+| 修改曲谱、播放、指法、动作、评价或指导 | [数据流](data-flow.md) |
+| 修改导入、存档、恢复或隐私 | [存储](storage.md) |
+| 配置 Xcode、资源、设备或运行设计原型 | [配置](configuration.md) |
+| 判断演奏和教学能力是否达到专业要求 | [质量边界](piano-performance-quality.md) |
+| 构建、自动化与真机验收 | [测试](testing.md) |
+| 维护已有 AI 陪伴代码，或恢复 R3 研究 | [AI 陪伴](ai-companion-requirements.md) |
 
-正式练习只从 MusicXML（`.musicxml`、`.xml`、`.mxl`）准备；
-输入可来自麦克风、蓝牙 MIDI 或空间虚拟钢琴。虚拟钢琴既支持真实 fingertip contact，
-也支持 visionOS 系统空间点击（gaze + pinch）直接发声；空间点击不伪造手别、指法或接触证据。
-专业能力状态由[质量边界](piano-performance-quality.md)的证据门决定，
-不能从实现或 Simulator 自动化单独推导。
+开发前读 [AGENTS.md](../AGENTS.md)，实施方案与任务进度归各 Feature。
+文档描述当前 main 的行为；未合并分支、浏览器原型、规划和历史测试不代表已交付。

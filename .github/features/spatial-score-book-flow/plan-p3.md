@@ -1,5 +1,7 @@
 # Plan P3 — 直接用于 3D 的真实双页谱与翻页
 
+> 当前执行安排见 [idea.md](idea.md)；以下保留原实施方案，不直接执行。
+
 **Goal:** 在既有空间书册中显示真实 MusicXML，多系统单页/双页、详情历史与空间翻页；原 2D 滚谱不变。
 **Non-goals:** 不先实现 Window Book Spread，不删 GrandStaffNotationView/viewport API，不新建 parser、不用整谱 bitmap/PDF。
 **Approach:** 抽取共用 engraving 内核并由原 2D 当场消费，随后在 3D 真详情接分页与动态页表面，最后加原生 sheet 翻动。
@@ -34,7 +36,7 @@
 - 原 viewport/golden 在相同输入输出 parity；原 continuous notation view 与 highlight 真消费通过。
 - full score 首末/纯休止/跨 staff、clef/key/meter change、source vs meter beam、tie/slur/nested tuplet、反复 occurrence；split-part grand staff 事实不变。
 - overlay/range/tick 改变绝对 layout 不变；system 边界完整且 continuation 正确；布局不依赖宿主 size。
-- `swift test --package-path Packages/HappyPianistCore --filter Notation`；Apple target 现 notation/glyph consistency 的真正 xcodebuild test + build。package 成功不能代替 Apple consumer。
+- 共享 Notation 测试使用 [visionOS package scheme](../../../docs/testing.md)（定向选择 NotationTests）；Apple target 现 notation/glyph consistency 的真正 xcodebuild test + build。package 成功不能代替 Apple consumer。
 
 **Gate / 原子提交：** 新内核已被原 2D 消费且 parity 成立；`refactor: P3-T1 - 共享记谱内核并保留二维滚谱`。
 

@@ -1,5 +1,7 @@
 # Plan P6 — 共存回归、完整设计验收与证据收口
 
+> 当前执行安排见 [idea.md](idea.md)；以下保留原实施方案，不直接执行。
+
 **Goal:** 证明完整 3D 产品成立，原 2D 仍可用；把设计板、软件/硬件证据与长期文档收口。
 **Non-goals:** 不在此补前期遗漏的保存安全，不借收口删除 2D，不修复无关基线失败。
 **Approach:** 对照两条真实路径和公共职责回归；随后逐板走查 physical AVP，记录未通过项而非用图片代替结果。
@@ -35,7 +37,7 @@
 
 **验证命令与证据规则（各 phase 同样适用）：**
 1. `rtk make doctor`、`rtk make destinations` 获取实际环境，使用现有 destination；不照抄 archive 的设备 UUID/Xcode 版本。
-2. package：`rtk swift test --package-path Packages/HappyPianistCore`；共享 Notation/Practice 改动先定向后全包。
+2. package：按 [共享核心测试入口](../../../docs/testing.md) 使用 visionOS package scheme；共享 Notation/Practice 改动先定向后全包。
 3. `rtk make test:simulator ONLY_TESTING='<实际发现的测试 ID>'` 按 task 相关测试开始，选取 Swift Testing 实际枚举出的 ID，不默认文件名就是可运行 suite。
 4. `rtk make build:simulator`、最终 `rtk make test:simulator`。记录真实 xcresult 的 discovered/executed/passed/failed/skipped；0 tests 不是通过，build-for-testing 不是 tests。
 5. rtk 输出压缩掩盖测试选择/失败细节时用原生 xcodebuild/原日志并说明原因，不机械重试。全量失败先与**当前分支实际基线**比对；历史 audit/docs 的失败数字不是当前事实。

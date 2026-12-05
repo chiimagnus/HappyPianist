@@ -2,21 +2,47 @@
 
 [中文](./README.md) | English
 
-HappyPianist is a piano practice app for Apple Vision Pro. It converts MusicXML into spatial
-practice guidance and supports three input methods: audio, Bluetooth MIDI, and a virtual piano.
+HappyPianist is a native spatial piano app for Apple Vision Pro.
+It currently provides score-based practice, spatial guidance, and performance playback.
+See the [roadmap](docs/roadmap.md) for the product direction.
 
 ![scene](docs/assets/scene1.jpg)
 
-## Quick start
+## How to use
 
-```bash
+1. Import one or more MusicXML files (.musicxml, .xml, .mxl) into the library.
+   Use the playback control to attach MP3 or M4A listening audio to a user-imported piece.
+2. Choose a piano: an acoustic piano (microphone input) requires spatial calibration;
+   a Bluetooth MIDI piano also requires a MIDI input connection;
+   a virtual piano requires spatial placement.
+   Once ready, select a piece and start practicing.
+3. Read grand staff notation, keyboard highlights, and spatial guidance in the practice window.
+   Use Settings to adjust hands, advancement, tempo, and looping for the next round,
+   or apply the changes and restart the round.
+   Enable autoplay to hear a reference performance, and demonstration hands to observe planned movements.
+   After a round, continue, practice the suggested passage, or return to the library.
+
+Advanced features in practice settings provide performance recording, playback, and MIDI export.
+Bluetooth MIDI mode records MIDI events; the other modes record inferred key contacts,
+not raw microphone audio.
+Existing improvisational duet features support local or [LAN AI backends](python_backend/README.md).
+Ordinary practice does not require a music model server.
+
+The practice library currently accepts MusicXML only; automatic PDF recognition and arbitrary MIDI
+file import as practice scores are not supported.
+The standalone spatial listening mode and full spatial score book have not yet shipped.
+See the [quality boundaries](docs/piano-performance-quality.md) for the limits of the available evidence.
+
+## Development
+
+Install Xcode and the visionOS SDK. Check the local [resources and configuration](docs/configuration.md) first.
+
+```sh
 make doctor
-make build:simulator
-make test:simulator
+make run:simulator
 ```
 
-The shared core can be tested with `swift test --package-path Packages/HappyPianistCore`. See
-the [project overview](docs/overview.md) for architecture, data contracts, and validation.
+[Project documentation](docs/overview.md) · [Testing](docs/testing.md) · [Development rules](AGENTS.md)
 
 ## Acknowledgements
 
