@@ -28,6 +28,15 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "public" / "assets" / "r1"
 PREVIEWS = Path(tempfile.gettempdir()) / "happypianist-r1-piano"
 PITCH = .0235
+# Conventional-layout candidate. Original C3 (1985) measurements in the
+# background table of US20160155430A1: top 10.10 mm, white-plane width
+# 11.80 mm, black-side gaps 15.78/17.34 mm. Symmetric centre offsets are
+# derived from those gaps; this is not the patent's proposed key shape.
+BLACK_OFFSETS = {1: -.00282, 3: .00282, 6: -.00408, 8: 0, 10: .00408}
+BLACK_TOP_WIDTH = .0107  # export must confirm 10.1 mm flat after bevel
+BLACK_WHITE_PLANE_WIDTH = .0118
+BLACK_BOTTOM_WIDTH = BLACK_WHITE_PLANE_WIDTH + (BLACK_WHITE_PLANE_WIDTH-BLACK_TOP_WIDTH)*5/12
+BLACK_SIDE_CLEARANCE = .00055
 HALF_WIDTH = PITCH * 52 / 2
 PIVOT_Y, PIVOT_Z = .720, -.310
 LID_ANGLE = .52
@@ -423,11 +432,13 @@ def build_keyboard():
     for midi in range(21, 109):
         black = midi % 12 in (1, 3, 6, 8, 10)
         x = -HALF_WIDTH + (white_index if black else white_index+.5)*PITCH
+        if black:
+            x += BLACK_OFFSETS[midi % 12]
         positions[midi] = (x, black)
         if not black:
             white_index += 1
     for midi, (x, black) in positions.items():
-        top, front, width = (.752, .09, .0135) if black else (.740, .15, .0227)
+        top, front, width = (.752, .09, BLACK_BOTTOM_WIDTH) if black else (.740, .15, .0227)
         # Contact stays inside the cap, with 35 mm clearance from the black-key front.
         contact_z = .045 if black else .125
         travel = .009 if black else .0095
@@ -437,18 +448,18 @@ def build_keyboard():
         if black:
             # Black caps taper towards their top; their bevel catches a thin, natural reflection.
             bottom = .735
-            vertices = [(x+sx*w/2, y, z) for y, w in ((bottom, width), (top, width-.0011))
+            vertices = [(x+sx*w/2, y, z) for y, w in ((bottom, width), (top, BLACK_TOP_WIDTH))
                         for sx, z in ((-1, -.004), (1, -.004), (1, front), (-1, front))]
             faces = [(0,1,2,3), (7,6,5,4), (4,5,1,0), (5,6,2,1), (6,7,3,2), (7,4,0,3)]
-            mesh(f"Black key {midi}", vertices, faces, "Ebony", .00075, key)
+            mesh(f"Black key {midi}", vertices, faces, "Ebony", .0003, key)
             box(f"Hidden lever {midi}", (x, .724, -.152), (.010, .018, .316), "Ebony", .0005, key)
         else:
             left, right = x-width/2, x+width/2
             back_left, back_right = left, right
             if midi-1 in positions and positions[midi-1][1]:
-                back_left = positions[midi-1][0]+.0072
+                back_left = positions[midi-1][0]+BLACK_WHITE_PLANE_WIDTH/2+BLACK_SIDE_CLEARANCE
             if midi+1 in positions and positions[midi+1][1]:
-                back_right = positions[midi+1][0]-.0072
+                back_right = positions[midi+1][0]-BLACK_WHITE_PLANE_WIDTH/2-BLACK_SIDE_CLEARANCE
             cap = [(left, front), (right, front), (right, .091), (back_right, .091),
                    (back_right, -.004), (back_left, -.004), (back_left, .091), (left, .091)]
             slab(f"White key {midi}", cap, .721, top, "Ivory", .00065, key)
