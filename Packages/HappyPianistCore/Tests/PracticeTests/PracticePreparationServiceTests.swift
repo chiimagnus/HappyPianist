@@ -411,6 +411,153 @@ func r1SlurredRepeatedKeysKeepEveryExplicitRelease(releaseOffset: Double, explic
     }
 }
 
+@Test(arguments: [false, true], ["", "-0.25", "0", "0.25"])
+func preparationMergesContinuousCrossMeasureTiesAndKeepsTerminalRelease(repeated: Bool, release: String) async throws {
+    let finalAttributes = release.isEmpty ? "" : " release=\"\(release)\""
+    let fixture = preparationMeasuresFixture([
+        r1Note(tie: "start"),
+        tieMiddleNote(),
+        r1Note(attributes: finalAttributes, tie: "stop") + tieFixtureRest
+            + (repeated ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
+    ])
+    let (baseline, recital, replay) = try await prepareR1Pair(fixture)
+    #expect(recital.performancePlan == replay.performancePlan)
+    #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
+    let division = MusicXMLTempoMap.ticksPerQuarter / 8
+    let offset = Int((Double(release) ?? 0) * Double(division))
+    for prepared in [baseline, recital] {
+        let events = prepared.performancePlan.noteEvents
+        #expect(events.count == (repeated ? 2 : 1))
+        #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == (repeated ? 6 : 3))
+        for (index, event) in events.enumerated() {
+            #expect(event.contributingSourceNoteIDs.map(\.sourceMeasureIndex) == [1, 2, 3])
+            #expect(event.contributingPerformedNoteIDs.map(\.occurrenceIndex)
+                == (repeated ? [index * 3, index * 3 + 1, index * 3 + 2] : [0, 0, 0]))
+            #expect(event.writtenOnTick == index * division * 4)
+            #expect(event.writtenOffTick == event.writtenOnTick + division * 3)
+            #expect(event.performedOnTick == event.writtenOnTick)
+            #expect(event.performedOffTick == event.writtenOffTick + offset)
+        }
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+@Test(arguments: ["endings", "dal-segno"])
+func preparationKeepsTieContributorsSeparateAcrossPerformedRoutes(route: String) async throws {
+    let measures: [String]
+    let expectedSourceMeasures: [[Int]]
+    if route == "endings" {
+        measures = [
+            "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" + r1Note(tie: "start"),
+            "<barline location=\"left\"><ending number=\"1\" type=\"start\"/></barline>" + r1Note(tie: "stop")
+                + "<barline location=\"right\"><ending number=\"1\" type=\"stop\"/><repeat direction=\"backward\"/></barline>",
+            "<barline location=\"left\"><ending number=\"2\" type=\"start\"/></barline>" + r1Note(tie: "stop")
+                + "<barline location=\"right\"><ending number=\"2\" type=\"stop\"/></barline>"
+        ]
+        expectedSourceMeasures = [[1, 2], [1, 3]]
+    } else {
+        measures = [
+            "<direction><sound segno=\"S1\"/></direction>" + r1Note(tie: "start"),
+            r1Note(tie: "stop") + "<direction><sound dalsegno=\"S1\"/></direction>"
+        ]
+        expectedSourceMeasures = [[1, 2], [1, 2]]
+    }
+    let (baseline, recital, _) = try await prepareR1Pair(preparationMeasuresFixture(measures))
+    for prepared in [baseline, recital] {
+        let events = prepared.performancePlan.noteEvents
+        #expect(events.count == 2)
+        #expect(events.map { $0.contributingSourceNoteIDs.map(\.sourceMeasureIndex) } == expectedSourceMeasures)
+        #expect(events.map { $0.contributingPerformedNoteIDs.map(\.occurrenceIndex) } == [[0, 1], [2, 3]])
+        #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 4)
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+@Test
+func preparationNeverCarriesATieAcrossAGapOrAnIndependentSameKeyAttack() async throws {
+    let gapFixture = r1Fixture(notes: r1Note(tie: "start") + tieFixtureRest + r1Note(tie: "stop"))
+    let interruptedFixture = r1Fixture(notes:
+        r1Note(tie: "start").replacing("<duration>1</duration>", with: "<duration>2</duration>")
+            .replacing("<type>32nd</type>", with: "<type>16th</type>")
+        + "<backup><duration>1</duration></backup>" + r1Note() + r1Note(tie: "stop"))
+    let jumpFixture = preparationMeasuresFixture([
+        "<direction><sound segno=\"S1\"/></direction>" + r1Note(tie: "start"),
+        r1Note().replacing("<step>C</step>", with: "<step>D</step>") + "<direction><sound dalsegno=\"S1\"/></direction>",
+        r1Note(tie: "stop")
+    ])
+    for (fixture, expectedCount) in [(gapFixture, 2), (interruptedFixture, 3), (jumpFixture, 5)] {
+        let (baseline, recital, _) = try await prepareR1Pair(fixture)
+        for prepared in [baseline, recital] {
+            #expect(prepared.performancePlan.noteEvents.count == expectedCount)
+            #expect(prepared.performancePlan.noteEvents.allSatisfy { $0.contributingPerformedNoteIDs.count == 1 })
+            if fixture != interruptedFixture {
+                try expectPlanReleasesReachPlaybackAndContacts(prepared)
+            }
+        }
+    }
+}
+
+@Test
+func preparationKeepsConcurrentSamePitchTieVoicesSeparateAcrossRepeats() async throws {
+    let secondVoiceStart = r1Note(tie: "start").replacing("<voice>1</voice>", with: "<voice>2</voice>")
+    let secondVoiceStop = r1Note(tie: "stop").replacing("<voice>1</voice>", with: "<voice>2</voice>")
+    let fixture = preparationMeasuresFixture([
+        r1Note(tie: "start") + "<backup><duration>1</duration></backup>" + secondVoiceStart,
+        r1Note(tie: "stop") + "<backup><duration>1</duration></backup>" + secondVoiceStop
+            + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
+    ])
+    let (baseline, recital, _) = try await prepareR1Pair(fixture)
+    for prepared in [baseline, recital] {
+        let events = prepared.performancePlan.noteEvents
+        #expect(events.count == 4)
+        #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 8)
+        for event in events {
+            #expect(event.contributingPerformedNoteIDs.count == 2)
+            #expect(event.contributingSourceNoteIDs.map(\.sourceMeasureIndex) == [1, 2])
+            #expect(event.contributingSourceNoteIDs.allSatisfy { $0.voice == event.voice })
+        }
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+@Test(arguments: [-0.25, 0.0, 0.25], [0, 1])
+func sharedPreparationKeepsItsExistingPolicyForTieStartReleaseConflicts(release: Double, sourceIndex: Int) async throws {
+    let attribute = " release=\"\(release)\""
+    let notes = r1Note(attributes: sourceIndex == 0 ? attribute : "", tie: "start")
+        + tieMiddleNote(attributes: sourceIndex == 1 ? attribute : "")
+        + r1Note(tie: "stop")
+    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
+    for prepared in [baseline, recital] {
+        let source = prepared.scoreContext.sourceScore.notes[sourceIndex]
+        #expect(source.releaseTicks == Int(release * Double(MusicXMLTempoMap.ticksPerQuarter / 8)))
+        #expect(source.startsTie)
+        #expect(prepared.performancePlan.noteEvents.count == 1)
+        let event = try #require(prepared.performancePlan.noteEvents.first)
+        #expect(event.contributingPerformedNoteIDs.count == 3)
+        #expect(event.performedOffTick == event.writtenOffTick)
+        #expect(event.timingProvenance.contains { $0.kind == .performanceOffset })
+        // 此为共享准备层的既有冲突政策；R1 source-candidate 必须拒绝，不能据此接受演出候选。
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+private let tieFixtureRest = "<note><rest/><duration>1</duration><voice>1</voice><type>32nd</type><staff>1</staff></note>"
+
+private func tieMiddleNote(attributes: String = "") -> String {
+    r1Note(attributes: attributes, tie: "stop")
+        .replacing("<voice>", with: "<tie type=\"start\"/><voice>")
+        .replacing("</notations>", with: "<tied type=\"start\"/></notations>")
+}
+
+private func preparationMeasuresFixture(_ contents: [String]) -> String {
+    let measures = contents.enumerated().map { index, content in
+        let attributes = index == 0
+            ? "<attributes><divisions>8</divisions></attributes><direction><sound tempo=\"100\"/></direction>" : ""
+        return "<measure number=\"\(index + 1)\">\(attributes)\(content)</measure>"
+    }.joined()
+    return "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(measures)</part></score-partwise>"
+}
+
 private func expectPlanReleasesReachPlaybackAndContacts(_ prepared: PreparedPractice) throws {
     let plan = prepared.performancePlan
     let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)

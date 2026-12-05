@@ -67,8 +67,7 @@ public struct ScorePerformancePlanBuilder {
                 partID: note.partID,
                 midiNote: midiNote,
                 staff: event.staff,
-                voice: event.voice,
-                occurrenceIndex: note.performedOccurrenceIndex
+                voice: event.voice
             )
 
             switch tieCategory(for: note) {
@@ -76,19 +75,22 @@ public struct ScorePerformancePlanBuilder {
                 events.append(event)
                 activeTieEventIndexByKey[tieKey] = events.count - 1
             case .middle:
-                if let eventIndex = activeTieEventIndexByKey[tieKey] {
+                if let eventIndex = activeTieEventIndexByKey[tieKey],
+                   events[eventIndex].writtenOffTick == event.writtenOnTick {
                     events[eventIndex] = mergingTie(events[eventIndex], with: event)
                 } else {
                     events.append(event)
                     activeTieEventIndexByKey[tieKey] = events.count - 1
                 }
             case .end:
-                if let eventIndex = activeTieEventIndexByKey.removeValue(forKey: tieKey) {
+                if let eventIndex = activeTieEventIndexByKey.removeValue(forKey: tieKey),
+                   events[eventIndex].writtenOffTick == event.writtenOnTick {
                     events[eventIndex] = mergingTie(events[eventIndex], with: event)
                 } else {
                     events.append(event)
                 }
             case .normal:
+                activeTieEventIndexByKey[tieKey] = nil
                 events.append(event)
             }
         }
@@ -236,7 +238,6 @@ private extension ScorePerformancePlanBuilder {
         let midiNote: Int
         let staff: Int
         let voice: Int
-        let occurrenceIndex: Int
     }
 
     enum TieCategory {
