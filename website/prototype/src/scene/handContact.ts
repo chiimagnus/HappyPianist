@@ -31,7 +31,7 @@ interface ContactDomain {
   depths:(phase:number)=>ReadonlyMap<number,number>;
   inspect?:(pose:ContactSolution,phase:number)=>ContactSurfaceCheck;
 }
-export interface ContactSearch { domain?:ContactDomain; next?:{seconds:number;parameters:number[];position:Vector3;rotation:Quaternion;fingers:Quaternion[][]}; previous?:{parameters:number[];seconds:number;planned:number[];fingers?:Quaternion[][];quintic?:boolean;lift?:boolean}; wristBounds?:number[][]; wristMinY?: number; wristRange?: number; padNormalWeight?: number; skinSupport?: boolean; collisionWeight?: number; continuation?: boolean; }
+export interface ContactSearch { domain?:ContactDomain; preferredParameters?:number[]; next?:{seconds:number;parameters:number[];position:Vector3;rotation:Quaternion;fingers:Quaternion[][]}; previous?:{parameters:number[];seconds:number;planned:number[];fingers?:Quaternion[][];quintic?:boolean;lift?:boolean}; wristBounds?:number[][]; wristMinY?: number; wristRange?: number; padNormalWeight?: number; skinSupport?: boolean; collisionWeight?: number; continuation?: boolean; }
 export interface FingerTarget { finger: FingerKinematics; key: Key; x: number; depth?:number; upDepth?:number; downDepth?:number; }
 export interface ContactSolution {
   position: Vector3;
@@ -656,6 +656,17 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
     }
     return {...pose,jointAngularSpeed,wristLinearSpeed,wristAngularSpeed,motionValid};
   };
+  const preferred=search.continuation?search.preferredParameters:undefined;
+  if(preferred?.length===problem.bounds.length&&preferred.every((value,index)=>Number.isFinite(value)
+    &&value>=problem.bounds[index][0]&&value<=problem.bounds[index][1])) {
+    let candidate:ContactSolution=forward(preferred);
+    if(contactPoseAccepted(candidate)) {
+      const inspection=search.skinSupport?search.domain?.inspect?.(candidate,depth):undefined;
+      if(inspection?.addedWitnesses)candidate=forward(preferred);
+      candidate.surfaceCheck=inspection;
+      if(contactPoseAccepted(candidate))return candidate;
+    }
+  }
   const comfort=(pose:ContactSolution)=>feasible(pose)?(pressed?pose.fingerPostureCost??0:postureCost(pose,arm)):undefined;
   let result:ContactSolution=minimise(forward,problem.bounds,problem.units,seeds,comfort,search.continuation);
   if(search.skinSupport&&search.domain?.inspect)for(let round=0;round<=3;round++) {
@@ -848,7 +859,7 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     const targets=active.map(contact=>({finger:fingerKinematics.find(finger=>finger.number===contact.finger)!,
       key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
     const nextEvent=event?undefined:events.find(candidate=>candidate.time>time);
-    const scope={...search,domain:domainAt(time),continuation:true,
+    const scope={...search,domain:domainAt(time),continuation:true,preferredParameters:event?undefined:target.parameters,
       next:nextEvent?{seconds:nextEvent.time-time,parameters:nextEvent.pose.parameters,position:nextEvent.pose.position,rotation:nextEvent.pose.rotation,fingers:nextEvent.pose.allRotations!}:undefined,
       previous:previous?{parameters:previous.parameters,seconds:time-previousTime,planned:target.parameters,fingers:previous.allRotations}:undefined};
     const problem=contactProblem(targets,hand.rotation,hand.side==='left',1,scope,fingerKinematics);

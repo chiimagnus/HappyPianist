@@ -972,3 +972,56 @@ test('quintic predecessor finger motion retains its parameter-path budget',()=>{
     assert.equal(contact.measureEventMotion(reference,result,left,seconds).speedValid,true);
   }
 });
+
+test('a complete feasible planned pose is retained before soft posture descent',()=>{
+  for(const left of [true,false]) {
+    const f=futureBudgetFixture(left),previous={parameters:f.target.parameters,planned:f.target.parameters,seconds:.005,fingers:f.target.allRotations};
+    assert.equal(contact.contactPoseAccepted(f.target),true);
+    const free=contact.solveContactPose([],f.rotation,left,1,f.target,{continuation:true,previous,next:f.next},f.target,f.fingers);
+    assert.notDeepEqual(free.parameters,f.target.parameters,'the control must show the original idle-joint drift');
+    const planned=contact.solveContactPose([],f.rotation,left,1,f.target,
+      {continuation:true,previous,next:f.next,preferredParameters:f.target.parameters},f.target,f.fingers);
+    assert.deepEqual(planned.parameters,f.target.parameters);
+    assert.deepEqual(planned.allRotations!.map(digit=>digit.map(q=>q.toArray())),f.target.allRotations!.map(digit=>digit.map(q=>q.toArray())));
+    assert.equal(planned.motionValid,true);assert.equal(contact.contactPoseAccepted(planned),true);
+  }
+});
+test('a preferred pose still needs natural posture and the original parameter domain',()=>{
+  const f=futureBudgetFixture(true),unnatural=[...f.target.parameters];unnatural[20]=.9;
+  assert.equal(contact.contactPoseAccepted(f.problem.forward(unnatural)),false);
+  for(const parameters of [unnatural,f.target.parameters.slice(1),f.target.parameters.map((value,index)=>index===19?NaN:value),
+    f.target.parameters.map((value,index)=>index===19?2:value)]) {
+    const result=contact.solveContactPose([],f.rotation,true,1,f.target,
+      {continuation:true,preferredParameters:parameters},f.target,f.fingers);
+    assert.notDeepEqual(result.parameters,parameters);
+    assert.equal(contact.contactPoseAccepted(result),true);
+  }
+});
+test('component-wise budget cannot admit a preferred multi-axis finger rotation',()=>{
+  const f=futureBudgetFixture(true),parameters=f.target.parameters.map((value,index)=>index<6?value:0);
+  const target=f.problem.forward(parameters),preferred=[...parameters];preferred.splice(16,3,.04,.04,.04);
+  const candidate=f.problem.forward(preferred),seconds=.00625;
+  const speed=module.interpolatedAngularTravel(candidate.allRotations![2][0],target.allRotations![2][0])*1.25/seconds;
+  assert.ok(speed>12+1e-8,'all components fit the .06 rad box but the actual MCP rotation must fail');
+  assert.equal(contact.contactPoseAccepted(candidate),true,'this fixture must isolate actual motion rather than posture');
+  const result=contact.solveContactPose([],f.rotation,true,1,target,{continuation:true,preferredParameters:preferred,
+    next:{parameters,position:target.position,rotation:target.rotation,fingers:target.allRotations,seconds}},target,f.fingers);
+  assert.notDeepEqual(result.parameters,preferred);assert.equal(result.motionValid,true);assert.equal(contact.contactPoseAccepted(result),true);
+});
+test('planned-pose preservation still requires an actual surface inspection',()=>{
+  const f=futureBudgetFixture(true);let inspections=0;
+  const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],piano:actualCaps,depths:()=>new Map(),
+    forearm:(position,rotation)=>({actualWrist:position.clone(),matrix:new Matrix4().setPosition(position.clone()
+      .addScaledVector(new Vector3(0,1,0).applyQuaternion(rotation),-.1))}),
+    inspect:(pose,phase)=>{
+      inspections++;
+      const passed=Math.abs(pose.parameters[6]-f.target.parameters[6])>1e-9;
+      return {hand:'left',phase,time:0,mesh:'surface-rejection-contract',passed,crossingPairs:passed?0:1,
+        maximumSampledUpwardExitMM:passed?0:1,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
+    }};
+  const result=contact.solveContactPose([],f.rotation,true,1,f.target,
+    {continuation:true,skinSupport:true,domain,preferredParameters:f.target.parameters},f.target,f.fingers);
+  assert.ok(inspections>=2,'the rejected preferred pose and fallback must each be inspected');
+  assert.notDeepEqual(result.parameters,f.target.parameters);
+  assert.equal(result.surfaceCheck?.passed,true);assert.equal(contact.contactPoseAccepted(result),true);
+});
