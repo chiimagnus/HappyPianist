@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Matrix4, Quaternion, Vector3 } from 'three';
-import { measureObservedJointMotion, type ObservedMotion } from './observed-motion.ts';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'vite';
+import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { measureObservedJointMotion, observedContactIDs, type ObservedMotion } from './observed-motion.ts';
+import { loadReviewGLB } from './glb-for-review.ts';
+import { HandFrameReviewer } from './hand-frame-review.ts';
+import type { ContactNote } from '../../src/scene/motion.ts';
 
 const matrix = (degrees: number, position = [0, 0, 0]) => new Matrix4().compose(
   new Vector3().fromArray(position), new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), degrees * Math.PI / 180),
@@ -32,6 +37,75 @@ function fixture(bones: { name: string; parent: string }[], rows: {
 }
 
 const rootBone = [{ name: 'root', parent: 'armature' }];
+
+test('observed requests keep every occurrence at shared zero-depth mechanical boundaries', async (t) => {
+  const server = await createServer({ logLevel: 'silent',
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null }, appType: 'custom' });
+  try {
+    const motion = await server.ssrLoadModule('/src/scene/motion.ts') as typeof import('../../src/scene/motion.ts');
+    const notes: ContactNote[] = (['left', 'right'] as const).flatMap(hand => {
+      const midi = hand === 'left' ? 48 : 60, id = 'repeated-source-' + hand;
+      return [
+        { id, occurrenceID: 'first-' + hand, hand, finger: 2, midi, velocity: .6,
+          attackStart: .875, time: 1, release: 1.125, releaseEnd: 1.25, duration: .125 },
+        { id, occurrenceID: 'second-' + hand, hand, finger: 2, midi, velocity: .6,
+          attackStart: 1.25, time: 1.375, release: 1.625, releaseEnd: 1.75, duration: .25 },
+        { id: 'held-' + hand, hand, finger: 3, midi: midi + 4, velocity: .6,
+          attackStart: .75, time: .875, release: 1.5, releaseEnd: 1.625, duration: .625 },
+      ];
+    });
+    const gates = motion.prepareKeyMotion(notes);
+    await t.test('selection uses explicit gates and includes exact release-end without extending occupancy', () => {
+      for (const side of ['left', 'right'] as const) {
+        for (const event of motion.handMechanicalEvents(notes, side, gates)) {
+          const selected = observedContactIDs(event.time, gates);
+          assert.deepEqual(notes.filter(note => note.hand === side && selected.has(motion.noteIdentity(note)))
+            .map(motion.noteIdentity).sort(), event.contactIDs);
+        }
+        const first = 'first-' + side, second = 'second-' + side;
+        assert.equal(observedContactIDs(.875 - 1e-9, gates).has(first), false);
+        assert.equal(observedContactIDs(.875, gates).has(first), true);
+        assert.equal(observedContactIDs(1.25 - 1e-9, gates).has(second), false);
+        assert.equal(observedContactIDs(1.25, gates).has(first), true);
+        assert.equal(observedContactIDs(1.25, gates).has(second), true);
+        assert.equal(observedContactIDs(1.25 + 1e-9, gates).has(first), false);
+        assert.equal(observedContactIDs(1.75, gates).has(second), true);
+        assert.equal(observedContactIDs(1.75 + 1e-9, gates).has(second), false);
+      }
+      assert.equal(observedContactIDs(.7, gates).size, 0);
+      assert.equal(observedContactIDs(1.8, gates).size, 0);
+    });
+    await t.test('actual GLB review preserves both IDs, zero depth, required contact and the held finger', async () => {
+      // Real meshes test request/measurement identity only; the invented score and bind pose do not prove a recital.
+      const [{ scene: character }, { scene: piano }, calibration] = await Promise.all([
+        loadReviewGLB(await readFile(new URL('../../public/assets/r1/performer.glb', import.meta.url))),
+        loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb', import.meta.url))),
+        server.ssrLoadModule('/src/scene/handContact.ts') as Promise<typeof import('../../src/scene/handContact.ts')>,
+      ]);
+      character.updateMatrixWorld(true); piano.updateMatrixWorld(true);
+      const { hands, missing } = motion.readHandBindings(character, notes);
+      assert.deepEqual(missing, []);
+      const rest = new Map<Object3D, { q: Quaternion; p: Vector3 }>();
+      character.traverse(node => rest.set(node, { q: node.quaternion.clone(), p: node.position.clone() }));
+      calibration.calibrateHandSurfaces(character, hands);
+      const reviewer = new HandFrameReviewer({ piano, geometry: motion.pianoGeometry, hands, rest });
+      const time = 1.25, selected = observedContactIDs(time, gates);
+      for (const side of ['left', 'right'] as const) {
+        const own = notes.filter(note => note.hand === side && selected.has(motion.noteIdentity(note)));
+        const result = reviewer.evaluate(side, own.map(note => ({
+          note, active: true, depth: motion.keyDepression(note, time, gates.get(motion.noteIdentity(note))),
+        })));
+        assert.deepEqual(result.digits.map(digit => digit.id), own.map(motion.noteIdentity));
+        const repeated = result.digits.filter(digit => digit.finger === 2);
+        assert.equal(repeated.length, 2);
+        assert.deepEqual(repeated.map(digit => digit.depth), [0, 0]);
+        assert.ok(repeated.every(digit => digit.active));
+        assert.deepEqual(repeated[0].supportPosition, repeated[1].supportPosition);
+        assert.equal(result.digits.find(digit => digit.id === 'held-' + side)?.depth, 1);
+      }
+    });
+  } finally { await server.close(); }
+});
 
 test('recorded joint motion separates parent rotation from local joint rotation', () => {
   const start = matrix(0), end = matrix(90), child = matrix(0, [1, 0, 0]);
