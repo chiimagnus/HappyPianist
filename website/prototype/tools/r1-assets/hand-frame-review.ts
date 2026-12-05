@@ -115,7 +115,7 @@ export class HandFrameReviewer {
           const local=ownNode.worldToLocal(actual.clone());
           if(Math.abs(local.x)>ownKey.width*.5||local.z < -ownKey.pivot[2]||local.z>ownKey.front-ownKey.pivot[2])continue;
           ownRay.set(actual.clone().add(new Vector3(0,.08,0)),new Vector3(0,-1,0));ownRay.near=0;ownRay.far=.14;
-          const hit=ownRay.intersectObject(ownNode,true)[0];
+          const hit=ownRay.intersectObject(ownNode,true).find(hit=>this.collision.isKeyCapFace(entry.midi,hit.object,hit.faceIndex));
           if(!hit)continue;
           const gap=(actual.y-hit.point.y)*1000;
           if(!contact||Math.abs(gap)<Math.abs(contact.gapMM))contact={index:candidate.index,gapMM:gap,

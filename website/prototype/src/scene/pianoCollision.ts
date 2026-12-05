@@ -1,10 +1,11 @@
-import { Matrix4, Ray, Triangle, Vector3, type Mesh, type Object3D } from 'three';
+import { Matrix4, Quaternion, Ray, Triangle, Vector3, type Mesh, type Object3D } from 'three';
 import type geometry from '../../public/assets/r1/piano-geometry.json';
 
 export type Key = (typeof geometry.keys)[number];
 
 interface Face { ax:number;az:number;ay:number;bx:number;bz:number;by:number;cx:number;cz:number;cy:number;det:number;sign:number; }
-interface SurfaceFace {shape:Triangle;min:Vector3;max:Vector3;query:number;}
+interface SurfaceFace {shape:Triangle;min:Vector3;max:Vector3;query:number;cap:boolean;}
+interface CapFace {object:Object3D;face:number;surface:SurfaceFace;flat:boolean;}
 interface Cell { top:number;bottom:number;faces:Face[];surfaces:SurfaceFace[]; }
 const contactClearance=.00002;
 
@@ -19,14 +20,14 @@ class VerticalSolid {
   private closest=new Vector3();
   private escape=new Vector3();
   private normal=new Vector3();
-  private ray=new Ray();
   readonly bounds={min:new Vector3(Infinity,Infinity,Infinity),max:new Vector3(-Infinity,-Infinity,-Infinity)};
   triangles=0;
   private cellSize:number;
   private capTop:Triangle[]=[];
+  private capFaces=new Map<Object3D,Set<number>>();
   constructor(objects:Object3D[],toLocal=new Matrix4(),cellSize=.02,capTopY?:number) {
     this.cellSize=cellSize;
-    const vertices=[new Vector3(),new Vector3(),new Vector3()];
+    const vertices=[new Vector3(),new Vector3(),new Vector3()],capFaces:CapFace[]=[];
     for(const object of objects) {
       const mesh=object as Mesh,index=mesh.geometry?.index,positions=mesh.geometry?.attributes.position;
       if(!positions)continue;
@@ -38,8 +39,10 @@ class VerticalSolid {
         const det=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
         const shape=new Triangle(a.clone(),b.clone(),c.clone());
         if(shape.getArea()<1e-14)continue;
-        if(capTopY!==undefined&&det< -1e-14&&vertices.every(point=>Math.abs(point.y-capTopY)<1e-6))this.capTop.push(shape);
-        const surface:SurfaceFace={shape,min:new Vector3().copy(a).min(b).min(c),max:new Vector3().copy(a).max(b).max(c),query:0};
+        const flat=capTopY!==undefined&&det< -1e-14&&vertices.every(point=>Math.abs(point.y-capTopY)<1e-6);
+        if(flat)this.capTop.push(shape);
+        const surface:SurfaceFace={shape,min:new Vector3().copy(a).min(b).min(c),max:new Vector3().copy(a).max(b).max(c),query:0,cap:false};
+        if(capTopY!==undefined)capFaces.push({object,face:offset/3,surface,flat});
         const face:Face|undefined=Math.abs(det)<1e-14?undefined:
           {ax:a.x,az:a.z,ay:a.y,bx:b.x,bz:b.z,by:b.y,cx:c.x,cz:c.z,cy:c.y,det,sign:det<0?1:-1};
         const minX=Math.floor(Math.min(a.x,b.x,c.x)/cellSize),maxX=Math.floor(Math.max(a.x,b.x,c.x)/cellSize);
@@ -55,6 +58,34 @@ class VerticalSolid {
         if(face)this.triangles++;
       }
     }
+    if(capTopY!==undefined)this.classifyCap(capFaces);
+  }
+  private classifyCap(faces:CapFace[]) {
+    const parents=faces.map((_,index)=>index),edges=new Map<string,number>();
+    const root=(index:number)=>{while(parents[index]!==index){parents[index]=parents[parents[index]];index=parents[index];}return index;};
+    for(const [index,{surface:{shape}}] of faces.entries()) {
+      const vertices=[shape.a,shape.b,shape.c].map(point=>point.toArray().join(','));
+      for(let edge=0;edge<3;edge++) {
+        const key=[vertices[edge],vertices[(edge+1)%3]].sort().join('|'),other=edges.get(key);
+        if(other===undefined)edges.set(key,index);else parents[root(index)]=root(other);
+      }
+    }
+    const topComponents=new Set(faces.flatMap((face,index)=>face.flat?[root(index)]:[]));
+    if(topComponents.size!==1)throw new Error('Expected one connected actual key-cap top.');
+    const body=faces.filter((_,index)=>topComponents.has(root(index)));
+    const levels=[...new Set(body.flatMap(({surface:{shape}})=>[shape.a.y,shape.b.y,shape.c.y]))].sort((a,b)=>a-b);
+    let gap=0,split=NaN;
+    for(let i=1;i<levels.length;i++)if(levels[i]-levels[i-1]>gap){gap=levels[i]-levels[i-1];split=(levels[i]+levels[i-1])/2;}
+    // ponytail: 生成源的挤出键帽在上下倒角环之间有唯一长直侧壁；不同拓扑必须重新声明可弹面，不能按当前朝上方向猜测。
+    if(!(gap>(levels.at(-1)!-levels[0])*.5))throw new Error('Key-cap upper/lower rim topology is not separated.');
+    for(const {object,face,surface} of body)if(surface.min.y>split) {
+      if(surface.shape.getNormal(this.normal).y<=0)throw new Error('The static upper key-cap face must face upward.');
+      surface.cap=true;let selected=this.capFaces.get(object);
+      if(!selected){selected=new Set();this.capFaces.set(object,selected);}selected.add(face);
+    }
+  }
+  isCapFace(object:Object3D,face:number|undefined|null) {
+    return face!==undefined&&face!==null&&(this.capFaces.get(object)?.has(face)??false);
   }
   /** Actual finite flat cap triangles, including the narrower white-key tails. */
   closestCapTop(x:number,y:number,z:number,output:Vector3) {
@@ -66,16 +97,16 @@ class VerticalSolid {
     }
     return distance;
   }
-  /** Match the actual downward mesh ray, including the finite cap's bevels. */
-  capBelow(x:number,y:number,z:number,c:number,s:number,output:Vector3) {
-    const ray=this.ray,far=.14;ray.origin.set(x,y+.08*c,z-.08*s);ray.direction.set(0,-c,s);
-    const endZ=ray.origin.z+ray.direction.z*far,column=this.cells.get(Math.floor(x/this.cellSize));
+  /** Downward ray against only the static upper cap and its upper rim bevels. */
+  capBelow(ray:Ray,output:Vector3) {
+    const far=.14;
+    const endZ=ray.origin.z+ray.direction.z*far,column=this.cells.get(Math.floor(ray.origin.x/this.cellSize));
     if(!column)return false;
     const query=++this.query;let nearest=far,found=false;
     for(let iz=Math.floor(Math.min(ray.origin.z,endZ)/this.cellSize);iz<=Math.floor(Math.max(ray.origin.z,endZ)/this.cellSize);iz++) {
       const cell=column.get(iz);if(!cell)continue;
       for(const surface of cell.surfaces) {
-        if(surface.query===query)continue;surface.query=query;
+        if(!surface.cap||surface.query===query)continue;surface.query=query;
         const {a,b,c}=surface.shape,hit=ray.intersectTriangle(a,b,c,true,this.closest);
         if(!hit)continue;
         const distance=(hit.y-ray.origin.y)*ray.direction.y+(hit.z-ray.origin.z)*ray.direction.z;
@@ -143,7 +174,11 @@ class VerticalSolid {
 export class PianoCollision {
   private fixed:VerticalSolid;
   private caps:{key:Key;solid:VerticalSolid}[]=[];
-  private capByMIDI=new Map<number,{key:Key;solid:VerticalSolid;pivot:Vector3}>();
+  private capByMIDI=new Map<number,{key:Key;solid:VerticalSolid;rest:Matrix4;posed:Matrix4;inverse:Matrix4;depth:number}>();
+  private capRay=new Ray();
+  private capPoint=new Vector3();
+  private capRotation=new Quaternion();
+  private capRotationMatrix=new Matrix4();
   private keyBins=new Map<number,{key:Key;solid:VerticalSolid}[]>();
   readonly evidence:{staticProjectedTriangles:number;keyProjectedTriangles:number;keyCount:number};
   constructor(piano:Object3D,keyboard:Iterable<Key>) {
@@ -160,13 +195,18 @@ export class PianoCollision {
       const node=piano.getObjectByName(key.node);
       if(!node)throw new Error('Missing actual piano key '+key.node);
       const objects:Object3D[]=[];node.traverse(child=>{if((child as Mesh).isMesh)objects.push(child);});
-      const solid=new VerticalSolid(objects,node.matrixWorld.clone().invert(),.012,key.top-key.pivot[1]),entry={key,solid,pivot:new Vector3().setFromMatrixPosition(node.matrixWorld)};
+      const solid=new VerticalSolid(objects,node.matrixWorld.clone().invert(),.012,key.top-key.pivot[1]),entry={key,solid,rest:node.matrixWorld.clone(),posed:new Matrix4(),inverse:new Matrix4(),depth:NaN};
       this.caps.push(entry);this.capByMIDI.set(key.midi,entry);
       for(let bin=Math.floor((solid.bounds.min.x+key.x-contactClearance)/.012);bin<=Math.floor((solid.bounds.max.x+key.x+contactClearance)/.012);bin++) {
         const list=this.keyBins.get(bin)??[];list.push(entry);this.keyBins.set(bin,list);
       }
     }
     this.evidence={staticProjectedTriangles:this.fixed.triangles,keyProjectedTriangles:this.caps.reduce((sum,entry)=>sum+entry.solid.triangles,0),keyCount:this.caps.length};
+  }
+  /** Static semantic membership shared with independent actual-mesh ray review. */
+  isKeyCapFace(midi:number,object:Object3D,face:number|undefined|null) {
+    const entry=this.capByMIDI.get(midi);if(!entry)throw new Error('Missing actual piano key '+midi);
+    return entry.solid.isCapFace(object,face);
   }
   /** Project onto this key's exported cap, then retain its undeformed contact coordinate. */
   closestKeyTop(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
@@ -182,13 +222,19 @@ export class PianoCollision {
   /** Actual finite vertical contact; nearness outside the key footprint is not contact. */
   keySurfaceContact(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
     const entry=this.capByMIDI.get(midi);if(!entry)throw new Error('Missing actual piano key '+midi);
-    const {key,solid,pivot}=entry,angle=key.maxAngle*depth,c=Math.cos(angle),s=Math.sin(angle);
-    const x=point.x-pivot.x,y=point.y-pivot.y,z=point.z-pivot.z,localY=y*c+z*s,localZ=-y*s+z*c;
-    if(Math.abs(x)>key.width*.5||localZ < -key.pivot[2]||localZ>key.front-key.pivot[2])return false;
-    if(!solid.capBelow(x,localY,localZ,c,s,output))return false;
-    const localX=output.x,hitY=output.y,hitZ=output.z;
-    rest?.set(pivot.x+localX,pivot.y+hitY,pivot.z+hitZ);
-    output.set(pivot.x+localX,pivot.y+hitY*c-hitZ*s,pivot.z+hitY*s+hitZ*c);
+    const {key,solid}=entry;
+    if(entry.depth!==depth) {
+      const halfAngle=key.maxAngle*depth/2;
+      this.capRotation.set(Math.sin(halfAngle),0,0,Math.cos(halfAngle));
+      entry.posed.copy(entry.rest).multiply(this.capRotationMatrix.makeRotationFromQuaternion(this.capRotation));
+      entry.inverse.copy(entry.posed).invert();entry.depth=depth;
+    }
+    const local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
+    if(Math.abs(local.x)>key.width*.5||local.z < -key.pivot[2]||local.z>key.front-key.pivot[2])return false;
+    this.capRay.origin.copy(point);this.capRay.origin.y+=.08;this.capRay.direction.set(0,-1,0);
+    this.capRay.applyMatrix4(entry.inverse);
+    if(!solid.capBelow(this.capRay,output))return false;
+    rest?.copy(output).applyMatrix4(entry.rest);output.applyMatrix4(entry.posed);
     return true;
   }
   penetration(point:Vector3,depths:ReadonlyMap<number,number>,continuousPenalty=false) {

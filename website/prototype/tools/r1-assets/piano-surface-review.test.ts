@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3, type Object3D } from 'three';
+import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3, type Object3D } from 'three';
 import { PianoCollision, type Key } from '../../src/scene/pianoCollision.ts';
 import { loadReviewGLB } from './glb-for-review.ts';
 import { PianoSurfaceReviewer } from './piano-surface-review.ts';
@@ -99,4 +99,72 @@ test('a separated skin triangle has neither surface crossing nor coplanar overla
 test('a single cap plane cutting a skin triangle retains the interior vertex witness',()=>{
   const result=inspect([new Vector3(key.x,top-.0003,.045),new Vector3(key.x-.001,top+.001,.043),new Vector3(key.x+.001,top+.001,.047)]);
   assert(result.crossingPairs>0);assert(result.maximumSampledInteriorDepthMM>.29);assert.equal(result.unresolvedSkinTriangles.length,0);
+});
+
+// Independent corpus oracle: both audited project exports put their complete upper rim
+// within 1 mm of the authored top. This test envelope is not a query tolerance.
+function actualUpperCapFaces(node:Object3D,key:Key) {
+  const selected=new Map<Object3D,Set<number>>(),faces:{mesh:Mesh;index:number;shape:Triangle;upper:boolean}[]=[];
+  const inverse=node.matrixWorld.clone().invert(),top=key.top-key.pivot[1];
+  node.traverse(object=>{
+    const mesh=object as Mesh,positions=mesh.geometry?.attributes.position,index=mesh.geometry?.index;
+    if(!positions)return;
+    const transform=inverse.clone().multiply(mesh.matrixWorld),indices=new Set<number>();selected.set(mesh,indices);
+    for(let offset=0;offset<(index?.count??positions.count);offset+=3) {
+      const points=[0,1,2].map(i=>new Vector3().fromBufferAttribute(positions,index?index.getX(offset+i):offset+i).applyMatrix4(transform));
+      const shape=new Triangle(...points as [Vector3,Vector3,Vector3]);if(shape.getArea()<1e-14)continue;
+      const upper=points.every(point=>point.y>=top-.001)&&shape.getNormal(new Vector3()).y>.2;
+      if(upper)indices.add(offset/3);faces.push({mesh,index:offset/3,shape,upper});
+    }
+  });
+  return {selected,faces};
+}
+test('every actual upper cap ray excludes longitudinal corners, sides, bottoms and hidden levers at all key depths',async()=>{
+  const geometry=JSON.parse(await readFile(new URL('../../public/assets/r1/piano-geometry.json',import.meta.url),'utf8'));
+  const {scene:piano}=await loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb',import.meta.url)));
+  const query=new PianoCollision(piano,geometry.keys),ray=new Raycaster(),target=new Vector3(),rest=new Vector3();
+  let tested=0,upperCount=0,excludedFirstHits=0,blackCovered=0,whiteCovered=0;
+  for(const key of geometry.keys as Key[]) {
+    const node=piano.getObjectByName(key.node)!;node.rotation.x=0;piano.updateMatrixWorld(true);
+    const {selected,faces}=actualUpperCapFaces(node,key),bind=node.matrixWorld.clone();
+    upperCount+=faces.filter(face=>face.upper).length;
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;piano.updateMatrixWorld(true);
+      for(const face of faces) {
+        const point=face.shape.getMidpoint(new Vector3()).applyMatrix4(node.matrixWorld);point.y=key.top+.02;
+        const local=node.worldToLocal(point.clone()),nominal=Math.abs(local.x)<=key.width*.5&&local.z>=-key.pivot[2]&&local.z<=key.front-key.pivot[2];
+        ray.set(point.clone().add(new Vector3(0,.08,0)),new Vector3(0,-1,0));ray.near=0;ray.far=.14;
+        const hits=nominal?ray.intersectObject(node,true):[],expected=hits.find(hit=>hit.faceIndex!==undefined&&hit.faceIndex!==null&&selected.get(hit.object)?.has(hit.faceIndex));
+        if(hits.length&&!selected.get(hits[0].object)?.has(hits[0].faceIndex!))excludedFirstHits++;
+        const actual=query.keySurfaceContact(key.midi,point,depth,target,rest);
+        assert.equal(actual,Boolean(expected),JSON.stringify({midi:key.midi,depth,sourceFace:face.index,upper:face.upper,wholeMeshFace:hits[0]?.faceIndex,expectedFace:expected?.faceIndex,point:point.toArray(),target:actual?target.toArray():null}));
+        if(expected){
+          assert.ok(target.distanceTo(expected.point)<1e-10,'actual upper-face ray mismatch');
+          assert.ok(rest.distanceTo(node.worldToLocal(expected.point.clone()).applyMatrix4(bind))<1e-10);
+          if(key.black)blackCovered++;else whiteCovered++;
+        }
+        tested++;
+      }
+    }} finally {node.rotation.x=0;piano.updateMatrixWorld(true);}
+  }
+  assert.equal(geometry.keys.length,88);assert.equal(upperCount,9968);
+  assert.equal(tested,40512*3);assert.ok(excludedFirstHits>100);assert.ok(blackCovered>0&&whiteCovered>0);
+});
+test('static cap membership survives depression and follows each actual mesh face',async()=>{
+  const geometry=JSON.parse(await readFile(new URL('../../public/assets/r1/piano-geometry.json',import.meta.url),'utf8'));
+  const {scene:piano}=await loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb',import.meta.url)));
+  const query=new PianoCollision(piano,geometry.keys);let facesChecked=0,upperChecked=0;
+  for(const key of geometry.keys as Key[]) {
+    const node=piano.getObjectByName(key.node)!,{faces}=actualUpperCapFaces(node,key);
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;piano.updateMatrixWorld(true);
+      for(const face of faces) {
+        assert.equal(query.isKeyCapFace(key.midi,face.mesh,face.index),face.upper,key.midi+' '+face.index+' '+depth);
+        facesChecked++;if(face.upper)upperChecked++;
+      }
+      assert.equal(query.isKeyCapFace(key.midi,node,0),false);
+      assert.equal(query.isKeyCapFace(key.midi,faces[0].mesh,undefined),false);
+    }} finally {node.rotation.x=0;piano.updateMatrixWorld(true);}
+  }
+  assert.equal(facesChecked,40512*3);assert.equal(upperChecked,9968*3);
 });

@@ -355,7 +355,7 @@ test('finite contact requires a downward world normal in addition to the existin
   ];
   assert.equal(contact.finiteKeySupport(candidates,new Matrix4(),key,depth,actualCaps)?.index,1);
 });
-test('all real-key contact queries match independent downward GLB rays and preserve actual undeformed coordinates',()=>{
+test('all real-key contact queries match independent upper-cap GLB rays and preserve actual undeformed coordinates',()=>{
   const target=new Vector3(),rest=new Vector3(),ray=new Raycaster();
   for(const key of module.keys.values()) {
     const node=actualCapPiano.getObjectByName(key.node)!;
@@ -366,7 +366,7 @@ test('all real-key contact queries match independent downward GLB rays and prese
         const point=new Vector3(key.x+dx*key.width*.5,key.top+dy,z),original=point.toArray(),local=node.worldToLocal(point.clone());
         const nominal=Math.abs(local.x)<=key.width*.5&&local.z>=-key.pivot[2]&&local.z<=key.front-key.pivot[2];
         ray.set(point.clone().add(new Vector3(0,.08,0)),new Vector3(0,-1,0));ray.near=0;ray.far=.14;
-        const expected=nominal?ray.intersectObject(node,true)[0]:undefined;
+        const expected=nominal?ray.intersectObject(node,true).find(hit=>actualCaps.isKeyCapFace(key.midi,hit.object,hit.faceIndex)):undefined;
         const actual=actualCaps.keySurfaceContact(key.midi,point,depth,target,rest);
         assert.equal(actual,Boolean(expected),'coverage mismatch '+key.midi+' '+depth+' '+original.join(','));
         if(expected) {
