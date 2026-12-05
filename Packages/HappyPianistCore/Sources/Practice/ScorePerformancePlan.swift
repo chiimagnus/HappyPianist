@@ -39,6 +39,7 @@ public struct ScorePerformancePlan: Codable, Equatable, Sendable {
     public let controllerEvents: [ScorePerformanceControllerEvent]
     public let annotations: [ScorePerformanceAnnotation]
     public let approximations: [ScorePerformanceApproximation]
+    public let physicalKeyPlan: ScorePhysicalKeyPlan?
 
     public init(
         id: ScorePerformancePlanID,
@@ -49,7 +50,8 @@ public struct ScorePerformancePlan: Codable, Equatable, Sendable {
         tempoEvents: [ScorePerformanceTempoEvent],
         controllerEvents: [ScorePerformanceControllerEvent],
         annotations: [ScorePerformanceAnnotation],
-        approximations: [ScorePerformanceApproximation]
+        approximations: [ScorePerformanceApproximation],
+        physicalKeyPlan: ScorePhysicalKeyPlan? = nil
     ) {
         self.id = id
         self.sourceScoreIdentity = sourceScoreIdentity
@@ -60,6 +62,7 @@ public struct ScorePerformancePlan: Codable, Equatable, Sendable {
         self.controllerEvents = controllerEvents
         self.annotations = annotations
         self.approximations = approximations
+        self.physicalKeyPlan = physicalKeyPlan
     }
 }
 

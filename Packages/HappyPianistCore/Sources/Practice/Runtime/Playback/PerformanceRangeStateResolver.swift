@@ -32,24 +32,35 @@ struct PerformanceRangeStateResolver {
         let nextSustainReleaseTick = sustainEvents.first {
             $0.element.tick > startTick && $0.element.value < 64
         }?.element.tick
-        let planEndTick = max(
-            startTick + 1,
-            plan.noteEvents.map(\.performedOffTick).max() ?? startTick + 1
-        )
+        let allStrokes = plan.playbackKeyStrokes
+        let strokes = allStrokes.filter { practiceHandMode.allows(hand: $0.handAssignment.hand) }
+        let physical = plan.physicalKeyPlan != nil
+        let planEndTick = max(startTick + 1, allStrokes.map(\.physicalReleaseTick).max() ?? startTick + 1)
+        let currentlyHeldMIDIs = Set(strokes.filter {
+            $0.onTick <= startTick && startTick < $0.physicalReleaseTick
+        }.map(\.midiNote))
+        let latestSustainedByMIDI = Dictionary(grouping: strokes.filter { stroke in
+            stroke.onTick < startTick && stroke.physicalReleaseTick <= startTick
+                && sustainIntervalStart.map { stroke.physicalReleaseTick > $0 } == true
+        }, by: \.midiNote).compactMapValues { $0.max { $0.physicalReleaseTick < $1.physicalReleaseTick }?.id }
         var heldNotes: [PerformanceTransportReducer.Note] = []
         var approximations: [Approximation] = []
 
-        for note in plan.noteEvents where
-            practiceHandMode.allows(hand: note.handAssignment.hand) && note.performedOnTick < startTick
+        for note in strokes where note.onTick < startTick
         {
             let approximation: Approximation
             let offTick: Int
-            if note.performedOffTick > startTick {
+            if note.physicalReleaseTick > startTick {
                 approximation = .reattackedHeldNote(eventID: note.id)
-                offTick = note.performedOffTick
-            } else if let sustainIntervalStart, note.performedOffTick > sustainIntervalStart {
+                offTick = note.physicalReleaseTick
+            } else if let sustainIntervalStart, note.physicalReleaseTick > sustainIntervalStart {
+                if physical && (currentlyHeldMIDIs.contains(note.midiNote)
+                    || latestSustainedByMIDI[note.midiNote] != note.id) { continue }
                 approximation = .reattackedSustainedNote(eventID: note.id)
-                offTick = nextSustainReleaseTick ?? planEndTick
+                // MIDI cannot resume several same-pitch sample tails independently.
+                // A one-tick reattack under CC64 restores only an acoustic approximation;
+                // it must release before the next attack and never become a held-key contact.
+                offTick = physical ? startTick + 1 : (nextSustainReleaseTick ?? planEndTick)
             } else {
                 continue
             }
