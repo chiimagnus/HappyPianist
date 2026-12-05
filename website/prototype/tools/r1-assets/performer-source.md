@@ -1,0 +1,353 @@
+# R1 演奏者资产
+
+## 来源
+
+- 基础人体、眼球与手部：Blender Foundation，Human Base Meshes v1.0.0。
+- 官方说明：[Blender Demo Files](https://www.blender.org/download/demo-files/)。
+- 下载：[human-base-meshes-bundle-v1.0.0.zip](https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip)。
+- 许可：[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
+  允许商业使用和修改；不要求把项目源码开放。
+- 原始 ZIP 的 SHA-256：
+  `46a912c0524072ac3b78c35d5d2471df7b8df102394a050ca8cd7184e3393648`。
+- 实际使用对象：
+  `GEO-body_male_realistic`、
+  `GEO-body_male_realistic.eye.L`、
+  `GEO-body_male_realistic.eye.R`、
+  `Hand  - Realistic`。
+- 原 blend 的逐项许可：`Body Male - Realistic` 集合由 Julien Kaspar 提供，包含上述人体及两眼，标记为 CC0；
+  `Hand  - Realistic` 由 Dan Ulrich 提供，也标记为 CC0。
+  包内 README 明确这些基础资产为 CC0；另存的 Rain Rig CC-BY 许可文本不作为本项目自建骨骼或其他资产的许可依据，本项目不分发该 Rig。
+- 本项目新增：坐姿骨骼、蒙皮、手部衔接、衣服与短发、材质、面部控制、指腹标记。
+  生成源与产物遵循本仓库的项目许可；不改变原 CC0 基础网格的许可。
+
+资产不使用仓库中的 `xiaocheng.usdz`，也未使用 AI 生成图像、第三方视频或研究模型权重。
+
+## 重新生成
+
+需要 Blender 5.1 或兼容版本。
+先用本目录的 `piano.py` 生成钢琴；人物坐姿会读取 `public/assets/r1/piano.glb` 的真实坐垫三角面。
+将官方 ZIP 解压，再执行：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/performer.py -- \
+  --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-base
+/Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-base/performer.blend \
+  --threads 2 --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/subdivide-performer-hands.py -- \
+  --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-subdiv2
+/Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-subdiv2/performer.blend \
+  --threads 2 --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/refine-performer-face.py -- \
+  --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-candidate
+```
+
+以上依次生成完整源场景、真实手部细分与面部修整；前两步是中间产物。
+最后可在相同机械表面上应用手／脸／织物的光学修整，并导出匹配的 USD：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-candidate/performer.blend \
+  --threads 2 --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/merge-performer-appearance.py -- \
+  --donor /tmp/hp-performer-candidate --output-dir /tmp/hp-performer-final \
+  --refine-hands --refine-surfaces --usd
+python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
+  /tmp/hp-performer-candidate /tmp/hp-performer-final \
+  --allow-hand-optics --allow-surface-optics --allow-limit-metadata-relabel
+```
+
+最终候选仍需实际动作、全身服装和画面验收，再按同一资产身份接入原型。
+如果原始 ZIP 位于解压文件旁，脚本会校验其 SHA-256。
+生成器只写本原型的人物文件，不修改原生资产或原生手部生成器。
+
+双手的掌背以官方未涂装网格的大鱼际、掌凹和掌骨背侧形状确认。
+源手转换为琴键坐标后，须绕指向轴转 180°，再只对左手做镜像；
+代码用精确的轴置换和符号表达这组变换，避免浮点角度带来的无关变化。
+中立姿态下，拇指朝身体中线、掌面朝键，大鱼际位于掌侧。
+骨名、辅助法线和后绘指甲都不能独立证明源网格的掌背方向。
+改变这组变换时须重新测量腕部中心、拟合真实指骨轴、生成蒙皮和指腹标记，
+并重新验收触键与完整轨迹；旧动作文件不作为新手的通过证据。
+替换手部时保留身体与腕关节的实际绑定帧，只烘焙本次重建的指骨。
+袖口会使用腕骨权重，因此还须核对非手网格的真实骨依赖，不能只按网格名称排除影响。
+
+绑定前会清空源网格的全部 deform layer，包括没有组名的旧索引，
+避免新建 pelvis 组误继承旧遮罩；随后逐顶点检查有限、非负、归一化权重。
+下颌随头骨，颈部保留连续过渡。
+毛衣不继承人体下颌的 `head` 权重；仅将衣料上的这部分影响转给 `neck`，不改解剖皮肤的绑定。
+领口每一列沿用相邻毛衣边界的权重，真实颈皮肤在衣领内侧重叠。
+不能把下颌皮肤的权重再次混入短衣领上缘，否则低头时会把衣料压折穿过自身。
+衣料厚度、倒角改变拓扑后，袖口与领口从修改前的实际三角面重新插值权重。
+毛衣外扩前先检查凹陷部位的真实对向间隙；若外扩后的非相邻三角面相交，只缩小受影响区域的法线扩张量并重新验证。
+这避免腋窝两侧同时外扩 6 mm 而在坐姿烘焙前互穿，其他区域保留原定厚度，不改骨、权重或面连接。
+`garmentNormalOffset` 记录实际最小扩张量、受限顶点数和迭代结果；这是美术几何约束，不是布料物理模拟。
+肩腋保留源人体的连续轮廓；下臂衣料才逐渐过渡到较宽松的袖形。
+不再在同一区域叠加躯干椭圆与上臂圆柱塑形，避免中立姿态已经折返穿过胸侧。
+源四边面连接保持不变；GLB 的三角对角线可能随新表面几何重新选择。
+鞋面曲线转换后固定 UV 层名，避免 Blender 界面语言导致合并时产生不同的 UV 层。
+鞋材质使用常量颜色和粗糙度，不采样这些 UV；鞋面位置、法线、权重和脚骨仍独立核验。
+领口先贴合完整颈面，再裁掉衣服内的隐藏皮肤，避免裁切后的射线漏掉颈面。
+源身体与毛衣的绑定修正必须先于坐姿烘焙；领口随后按烘焙后的真实边界构建。
+给旧产物补权重不能恢复已经被错误蒙皮烘入的位置。
+裤管整形保留源人体的臀部体积。
+随后按 2 mm 网格比较实际臀裤表面与坐垫曲面，标定骨盆／躯干高度，目标静态间隙为 0.5 mm。
+这个间隙是美术与数值容差，不是软组织压缩模型。
+标定保持双腕、双踝位置及臂腿骨长，用两节链重解肘和膝；`seating` 记录输入钢琴身份、采样面、迭代和接触点。
+运行时地面、踏板和整曲坐姿仍须另验，不能把静态标定当作动态通过。
+
+外观试验可追加 `--output-dir /tmp/hp-performer-candidate`；该选项把 GLB、合同和可编辑 blend 全部写入独立目录，不覆盖正在验收的版本。
+
+如果仅改外观、且动作验收已固定另一份骨架，可将新外观合并到那份已审查的 blend，随后做机械数据逐字节核对。
+坐姿、关节帧或蒙皮变化必须使用完整新候选重验，不能通过外观合并保留旧机械合同：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
+  --python-exit-code 1 --python website/prototype/tools/r1-assets/merge-performer-appearance.py -- \
+  --donor /path/to/visual-candidate --output-dir /path/to/merged-candidate
+python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
+  /path/to/reviewed /path/to/merged-candidate
+```
+
+合并仅替换脸、眼球外观、头发、衣料和裤装；参考骨架、两手、鞋及接触标记保留。
+校验直接解析最终 GLB：比较手／鞋全部属性访问器（包括位置、法线、UV、JOINTS_0、WEIGHTS_0）、索引、蒙皮骨顺序与 inverse-bind，
+并核对实际骨节点、网格节点、根节点的变换和父子关系，以及 JSON 中的骨／手／脚合同。
+`mechanical-identity.json` 记录参考与候选 SHA-256；默认模式下，受保护的访问器或材质差异都会让命令失败。
+这只能证明机械数据未变，不会自动通过新外观的穿衣、表情或实际画面检查。
+
+手的甲片与轻微肤色变化由 `refine_performer_surfaces.py` 烘焙到原有 UV 的 1024 × 1024 纹理：
+按照真实表面的末节骨坐标、蒙皮影响和背侧法线生成圆角甲片掩模，保留旧材质分区和全部顶点顺序。
+纹理光栅化使用实际三角形的重心坐标；若同一 UV 像素对应相距超过 1 mm 的不同表面，脚本会停止。
+基础颜色明确编码为 sRGB，粗糙度保留线性数据，纹理岛扩展 8 像素以减少边缘漏色，全部图片内嵌到 GLB。
+保留原始 UV、几何法线及皮肤权重；颜色由内嵌纹理提供，不添加漂浮甲片或改变碰撞表面。
+额外的原 UV 法线贴图只影响材质：少量关节褶纹、宽而弱的腱线和甲床／甲缘来自实际骨轴与表面的连续函数，未铺全表面噪声。
+高度幅度为美术选定值（约 0.03–0.18 mm），不是实测皮肤参数；用 0.05 mm 物理步长计算表面方向导数，并限制局部法线偏转至 20°。
+`hand-optics.json` 记录实际高度范围、法线偏转分布及裁限数量。细小褶纹另有克制的局部色差，使宽柔光下的结构可读。
+要在已审查的手上应用这项光学修正，给合并命令追加 `--refine-hands`，
+给校验命令追加 `--allow-hand-optics`。
+这个显式选项只允许双手的材质及其纹理变化；包括 UV 在内的全部属性、索引、骨架、inverse-bind 和双鞋仍必须完全相同。
+报告分别列出材质差异、`mechanicallyIdentical` 和 `identical`，不会把新材质说成整个资产字节相同。
+衣料形状修正使用 `--allow-sweater-surface`：检查全部网格，仅允许毛衣位置、法线、同数量三角形的对角线及其材质改变。
+毛衣 UV、权重、所有骨矩阵和其他网格机械属性仍受保护，报告也明确整个人物并非机械数据完全相同。
+颈口绑定、独立衣领重建及隐藏皮肤裁切超出这个表面选项，严格比对会明确报告差异。
+这类修正须逐位置区分下颈更新与脸部索引重排，核对共有表面的权重和形变，重新检查完整蒙皮与接缝画面。
+必要的鞋面 UV 层规范化另用 `--allow-footwear-uv-normalization`；只有材质不使用纹理且其他鞋数据不变时才允许。
+`--refine-surfaces` 同时完善真实面部区域的颜色／粗糙度和低反光衣料。
+掌指关节的局部色差按实际关节坐标及背侧表面定位，不用手指骨权重错误地排除主要由手掌驱动的关节皮肤。
+毛衣和裤装沿原 UV 烘焙细织物法线与粗糙度；原 UV 跨多个整数区间时，材质显式记录比例和偏移，不改 UV 访问器。
+约 6 μm 的织纹高度是美术选定幅度，仅改变材质法线，不改变衣料表面。
+没有 UV 的领口和袖口保留已有真实罗纹几何，使用常量哑光材质。
+`surface-optics.json` 记录烘焙范围与参数；`--allow-surface-optics` 会检查全部 15 个网格及形变目标，
+只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
+
+- `tools/r1-assets/performer.blend`：可编辑的完整人物源场景。
+- `public/assets/r1/performer.glb`：供浏览器加载的蒙皮人物。
+- `public/assets/r1/performer-rig.json`：从实际 GLB 节点矩阵生成的运行时合同。
+- `public/assets/r1/performer-preview.png`：可选的 Blender 审查图。
+- `performer.usdc` 与同目录的 `textures/`：选择 `--usd` 时生成的完整 USD 人物和依赖纹理。
+
+## USD 导出与回读
+
+USD 与 GLB 都采用米制、Y 向上，并包含 61 个关节、15 个网格及表情形变。
+导出器先生成 GLB，再重新读取其实际表面和四项关节影响，同时用于最终可编辑 blend 与 USD。
+Blender 的 glTF 导出器会舍弃极小的骨影响；源 blend 即使只有四个非零影响，也可能与导出权重略有差异。
+最终保存 blend 前，脚本将实际 GLB 系数写回对应源顶点；全部源顶点与包含 UV 接缝的导出顶点都必须对应成功。
+这一步不改变已经导出的 GLB、接触表面或骨架。
+`performer-blend-skin-validation.json` 记录权重差异、实际修改顶点数和中立全表面误差。
+不能把 USD 的权重槽数当成非零影响数，也不能只凭导出成功判断蒙皮相同。
+`performer-usd-validation.json` 记录关节世界矩阵、全部蒙皮权重、实际 UsdSkel 中立求值和形变偏移的回读结果。
+脸／头皮的真实 GLB 线性顶点色另写为 `displayColor`，并明确接到 `UsdPrimvarReader_float3`，避免导出器留下白色常量。
+所有已连接的打包纹理使用名称加内容摘要生成唯一文件名，实际写出原 PNG 字节，并逐文件校验摘要，避免临时文件同名互相覆盖。
+
+USD 会为同名眉毛通道生成独立别名：`brow_up`、`brow_up2`、`brow_up3`。
+报告提供这些别名到统一 `brow_up` 的映射；原生驱动器须同步更新三条通道，不能假设更新一条就控制整张脸。
+非中立姿态还须用完整骨矩阵和实际 USD skin 求值，与同一 GLB 的皮肤点核对。
+这些数据检查不等同于 RealityKit 的最终材质显示、动画播放或完整曲目验收。
+
+## 用实际运行时姿态复核外观
+
+先冻结一份原型源码与对应的 GLB、骨架合同和动作文件，再执行：
+
+```sh
+node website/prototype/tools/r1-assets/capture-performer-poses.mjs \
+  --project /path/to/frozen-prototype --times 60.1,62.1 \
+  --output /tmp/performer-poses.json
+/Applications/Blender.app/Contents/MacOS/Blender -b /path/to/candidate/performer.blend \
+  --threads 2 --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/review-performer-poses.py -- \
+  --poses /tmp/performer-poses.json --prefix review
+```
+
+采集器通过 Vite SSR 加载冻结源码，调用真实的动作与下肢计算模块，保存每骨矩阵、表情值及实际蒙皮表面样点。
+它核对动作合同中的资产哈希，并在采集前后核对输入文件，避免把正在修改的源码混成一个版本。
+Blender 复核器先比较绑定姿态，再逐骨还原采样姿态，核对原始采样点，并逐顶点比较全部 15 个网格的实际 GLB 蒙皮与 Blender 求值。
+这个全表面检查覆盖导出后的 UV 接缝顶点和脸部形变，不用稀疏采样推断整件衣料相同；超过 0.01 mm 的复现误差会中止渲染。
+检查通过后才渲染正面、俯视及局部外观。
+`--verify-only` 仅输出数值核对；`--optics-only --details hands` 仅渲染中立双手和单手细节；`--details hand-detail --normal-comparison` 输出相同机位与光照的法线开启／关闭图。
+`--posed-details body,body-side` 使用固定整身机位，`--posed-details forearms` 同时包含肘、前臂、袖口和手指。
+`--render-frame 0` 仅渲染首帧但仍验证所有输入帧。
+包含完整 `pianoKeys` 的采样包会加载对应钢琴 GLB、真实坐垫与 88 键矩阵；无琴键的孤立外观图使用注明的参考背景。
+渲染记录保存各图的摄像机位置、目标、焦距、画幅、光照模式和输入身份，以便同机位比较。
+这属于冻结源码的离线复现，不能代替浏览器现场采样或最终场景光照验收。
+腕部、肘部或衣料变化后，须用新的实际演奏姿态复查袖口，不能沿用中立姿态图或旧动作图声称通过。
+
+袖面与躯干的独立几何检查：
+
+```sh
+node website/prototype/tools/r1-assets/review-garment-contact.mjs \
+  --candidate /path/to/candidate --output /tmp/garment-contact.json \
+  /tmp/performer-poses.json
+```
+
+该工具始终加入实际 GLB 中立对照，使用真实四权蒙皮，分别检查整件毛衣与独立衣领的所有非相邻三角面，并用双向躯干表面射线核对袖面。
+共享绑定顶点与 UV 接缝重复点不作为自交；整件毛衣的门包含混合权重区域，不能只检查纯躯干与主要受手臂驱动的区域。
+衣料自交为零不等于衣颈接缝可见性通过；还须在相同实际姿态下查看皮肤重叠与领口外观。
+报告区分肩腋附近与中后段上臂，不把骨轴在身体外误当作袖面也在外。
+射线记录的是指定方向上的夹入深度；衣料并非封闭人体体积，结果不冒充全身碰撞或连续演奏自然性通过。
+
+## 当前衣料候选的范围
+
+v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口的衣料绑定及对应独立领口重建。
+下颈隐藏边界随之重裁，脸网格发生索引重排；共有的 16,998 个表面位置，其权重与表情位置增量精确不变。
+毛发重新贴合产生的最大坐标分量差约 0.058 mm，已作为真实差异记录，不宣称全人物机械数据完全相同。
+双手、双鞋的全部属性、材质、索引、inverse-bind，以及 61 骨和手／足合同与 v31 精确一致。
+
+已检查实际 GLB 中立状态和三组按／松键共 6 个姿势：整件毛衣、独立衣领的非邻接面交线均为零。
+15 个网格的全部 124,005 个导出顶点另完成 Blender 与 USD 的非中立蒙皮比对。
+这些姿势仍是离线诊断输入，并非最终双手连续轨迹。
+旧 v30 固定的 28 个 reach／表情边界组合使用另一份肘姿，毛衣仍有 19–600 对交线，衣领交线为零；该失败对照不能冒充当前 FK 或实际曲目通过。
+最终候选必须使用同一资产身份、当前双手动作、全身衣料与实际场景光照重新验收，不能只改动作文件中的哈希。
+
+## 成年手尺寸与腕线定标
+
+`measure-hand-calibration.py` 从同一份 CC0 源网格测量腕部截面，
+将结果写入 `hand-calibration.json`；人物生成器直接读取该记录，不再另存一组尺度常数。
+测量先在腕部限定区域取横截面，选择面积最小的一圈，再用实际交点的均值作为几何腕线中心。
+
+同源完整男性人体的腕线到最远指端为 195.092 mm。
+原来独立手的 0.64 比例下，同一测法得到 143.895 mm；
+旧根点 Y = −45 mm 位于前臂截断边，真实窄腕截面约在 Y = −12 mm。
+因此整只独立手采用统一比例 0.867712（原比例的 1.355801 倍），
+并把真实腕线对齐现有手腕世界位置。
+手指网格不做非均匀拉伸，MCP 不为增加琴键跨度而任意后移。
+源手包含的前臂残段使用 forearm 权重，在实际腕线附近渐变到 hand。
+
+这是基于本资产表面的几何标定；它不冒充医学影像测得的关节中心。
+新尺度、新腕轴和新蒙皮必须重新通过实际曲目、关节限制与皮肤接触验收，
+旧手资产的曲目结果不自动适用于新资产。
+
+重新测量：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/measure-hand-calibration.py -- \
+  --source /path/to/human_base_meshes_bundle.blend
+```
+
+## 独立的手部表面细分候选
+
+近景可见的指尖折线来自原 CC0 控制网格的采样密度。
+原资产只有一级 Multires；增加三角划分或材质法线不会改变这条外轮廓。
+需要修改真实表面时，使用独立候选命令：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
+  --threads 2 --disable-autoexec --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/subdivide-performer-hands.py -- \
+  --source /path/to/human_base_meshes_bundle.blend \
+  --output-dir /path/to/subdivision-candidate
+```
+
+脚本保留参考人物的实际关节帧、骨长、成年手统一尺度及非手网格。
+它在原始一级 Multires 表面上建立已校准的蒙皮场，
+再一起执行一级 Catmull–Clark 表面细分，避免在更密网格上把权重平滑范围无意缩小。
+每只手的源顶点从 3,300 增加到 13,194；插值后保留并归一化最大的四项蒙皮影响。
+十个指腹标记从新表面重新选取，因此这是机械版本变化，不能沿用旧曲目的接触结果。
+`mechanicalRevision` 与 `surfaceSubdivision` 记录具体参数、被舍弃影响的最大值和验证范围。
+
+新的姿态检查应比较真实蒙皮的绝对边长变化、非相邻三角形交线和关节截面，
+并保留相同机位的轮廓／屈曲对照。
+旧／新表面的顶点编号不同；不能把旧顶点采样包直接套用为新资产通过证据。
+仅查看新几何的中立姿态时，可给复核器使用
+`--neutral-only --details hand-detail --lighting side-key`；
+它明确输出中立渲染记录，不声称复现了实际演奏。
+生产采用及全曲验收仍以[质量边界](../../../../docs/piano-performance-quality.md)中的当前状态为准。
+
+## 独立的面部修正候选
+
+眼球旋转中心应取原 CC0 眼对象的原点。
+眼网格还包含虹膜内部表面，全部顶点的均值会偏向前方；球面拟合也不等同于源对象原点。
+`refine-performer-face.py` 用源网格与当前网格的对应顶点恢复完整变换，
+移动 `eye_l/r` 的骨轴心并重新导出逆绑定，保持中立眼球表面不动。
+它同时按真实眼轴的径向遮挡边界修整眼睑，
+用单调的角度变化生成闭眼形变，保留内外眼睑皮肤的径向顺序，
+并从真实头皮表面生成有分区流向的短发。
+唇部与鼻翼颜色以实际面部截面为定位依据；颜色与毛发密度仍是美术设定。
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
+  --threads 2 --disable-autoexec --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/refine-performer-face.py -- \
+  --source /path/to/human_base_meshes_bundle.blend \
+  --output-dir /path/to/face-candidate
+```
+
+`--eye-pivots-only` 可单独生成眼轴校准候选。
+完整命令要求从已清除源权重残留的原始生成链重建，随后可应用手部细分，再运行面部修整。
+脚本会拒绝没有新绑定合同的旧人物；不能把同一面部修整反复叠加。
+闭眼遮挡、眼睑折叠与头颈组合须分别检查，完全遮住眼球本身不代表形变正确。
+`facial-mechanical-identity.json` 对比最终 GLB 的逐访问器摘要、非眼骨逆绑定和节点变换：
+双手、双鞋、衣料、手脚合同与所有非眼骨帧必须一致，连中立眼网格本身也不得改变。
+允许的差异仅包括脸／眉／发外观和这两个经校准的眼骨；该报告不等同于全资产字节相同。
+
+新候选还须检查实际闭眼与视线极值、头颈组合、演奏袖口和最终房间光照。
+动作文件绑定完整 GLB 与骨架合同身份；即使手部机械数据相同，
+也须由动作验证工具重新读取最终候选并核对后才能绑定新身份，不能只替换哈希。
+
+## 动画合同
+
+单位是米，glTF 的 +Y 向上、-Z 朝琴键；演奏者左侧为 -X。
+零姿态已经坐在琴凳位置，并向键盘前倾 9°，以增加黑键区域的真实可达范围。
+手腕的世界位置保持约 (±0.17, 0.80, 0.25)；运行时应读取实际骨链长度。
+根节点为 `PerformerRig`，躯干链为
+`pelvis → spine → chest → neck → head`。
+
+左右臂分别为
+`upperarm_l/r → forearm_l/r → hand_l/r`。
+每手有 thumb、index、middle、ring、little 五指，
+命名为 `<finger>_1_<side> → <finger>_2_<side> → <finger>_3_<side> → <finger>_tip_<side>`。
+末尾 tip 是第 3 节的非形变子节点，位于实际网格的指腹表面。
+它不是骨头末端，不能用它替代骨轴定义。
+
+`performer-rig.json` 提供每骨的世界头尾坐标与 restWorldMatrix，
+以及指腹的 padWorld、相对末节的 padLocalOffset 和真实表面法线。
+手部骨轴重新根据本资产的手指管截面标定；原生示意手的参考坐标不直接用于该网格。
+390 个轴内样点通过双向表面射线校验，指间权重沿真实网格邻接平滑。
+运行时须从实际 bind pose 读取骨轴，不要假设 Euler 轴或左右手相同的旋转符号。
+sourceVertexIndex 是 Blender 源网格的顶点索引，不能当作 glTF 顶点索引；
+glTF 导出会按材质和顶点属性重新分配索引。
+生成器还会比较 bind、屈曲和伸展状态下的真实蒙皮顶点与指腹标记，
+并把实际最大误差写入 validation 字段。
+验证使用与 glTF 同类的四影响线性蒙皮，另检查十次逐指独立屈曲的真实网格边长变化。
+这些检查不能替代实际曲目中的穿键、指间碰撞、关节范围和连续速度验收。
+`historicalIsolatedSkinTestEnvelope` 保留早期单独皮肤姿态检查所用的数字；它不是当前求解器配置、医学范围或全组合许可。
+其中 mcp/pip/dip 表示链的三个槽位；拇指对应 CMC/MCP/IP。
+`motionValidation.authority` 指向 `handContact.ts` 的 `contactProblem`／`solveContactCycle`，作为当前耦合候选域的唯一权威，不在资产中重复一套活动数字。
+实际轨迹通过范围以绑定同一资产身份的独立检查为准；求解器搜索盒本身不代表全曲已通过。
+`--allow-limit-metadata-relabel` 只允许旧 `engineeringLimitsRelativeToBind` 的键名和作用域说明调整，
+仍逐项比较所有历史数字及骨长、轴、指腹与脚部合同，并在报告中明确元数据并非逐字相同。
+
+右足的 heel_r 和 pedal_contact_r 是 foot_r 的非形变子节点，
+分别取自实际鞋底的后跟与前掌支撑区。
+feet.right.contacts 提供其世界坐标、足骨局部偏移和表面法线。
+脚跟地面锚点须先满足踏板目标的刚性距离；不能固定不可达的脚跟位置，再伸长鞋或骨骼补偿。
+
+`Performer_Skin` 带 blink_l、blink_r、brow_up、jaw_open 四个轻量形变目标。
+eye_l / eye_r 可控制眼球朝向。
+Performer_Brow_l / Performer_Brow_r 各自还有 brow_up，用于同步眉毛几何。
+全部表情默认值为 0。
+眉毛与短发从实际面部／头皮表面采样，发色留在真实头皮上，密度按发际线距离渐变；虹膜使用本脚本绘制的圆形数学纹理并内嵌到 GLB，不依赖外部图片。
+这些控制用于演奏表现，尚不是完整表情捕捉或语音口型系统。
+面部颜色按眼周、耳部、唇部等区域逐顶点表达；粗糙度从同一空间分区烘焙到原 UV，鼻部中心取自源网格实际前凸点。
+这些光学分区是本项目的美术设定，不改变脸部几何、表情目标或骨骼。
+
+人物只是乐谱与演奏时钟的呈现对象，不产生用户演奏证据。
+动作仍需由实际音符、键面接触目标与连续关节限制驱动。
