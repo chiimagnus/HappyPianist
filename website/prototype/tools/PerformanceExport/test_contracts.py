@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 PRODUCTION = ROOT / 'src/data/satie-gymnopedie-1.json'
-SOURCE = ROOT / 'scores/satie-gymnopedie-1.performance.musicxml'
+LEGACY_SOURCE = ROOT / 'scores/satie-gymnopedie-1.performance.musicxml'
 GEOMETRY = ROOT / 'public/assets/r1/piano-geometry.json'
 TRANSFERS = ROOT / 'scores/satie-gymnopedie-1.wrist-transfers.json'
 MOTION_CONTRACT = {
@@ -38,6 +38,76 @@ def save(path, value):
     return path
 
 
+# Complete authored test score: two wide chords, simultaneous held melody,
+# pedal sustain and a repeated three-measure form. No local/user score is copied.
+CONTRACT_SCORE = """<?xml version="1.0" encoding="utf-8"?>
+<score-partwise version="4.0">
+<work><work-title>Exporter contract fixture</work-title></work>
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1">
+<measure number="1">
+<attributes><divisions>480</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+<barline location="left"><repeat direction="forward"/></barline>
+<direction><sound tempo="60"/></direction>
+<direction><offset sound="yes">0</offset><staff>2</staff><sound damper-pedal="100"/></direction>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>720</duration><voice>1</voice><type>quarter</type><dot/><staff>1</staff></note>
+<note><rest/><duration>960</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+<note><rest/><duration>240</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+<backup><duration>1920</duration></backup>
+<note><pitch><step>G</step><octave>2</octave></pitch><duration>360</duration><voice>2</voice><type>eighth</type><dot/><staff>2</staff></note>
+<note><rest/><duration>120</duration><voice>2</voice><type>16th</type><staff>2</staff></note>
+<note><pitch><step>C</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><chord/><pitch><step>D</step><octave>4</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><rest/><duration>960</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+</measure>
+<measure number="2">
+<note><pitch><step>E</step><octave>5</octave></pitch><duration>720</duration><voice>1</voice><type>quarter</type><dot/><staff>1</staff></note>
+<note><rest/><duration>960</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+<note><rest/><duration>240</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+<backup><duration>1920</duration></backup>
+<note><pitch><step>A</step><octave>2</octave></pitch><duration>360</duration><voice>2</voice><type>eighth</type><dot/><staff>2</staff></note>
+<note><rest/><duration>120</duration><voice>2</voice><type>16th</type><staff>2</staff></note>
+<note><pitch><step>D</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><chord/><pitch><step>A</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><rest/><duration>960</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+</measure>
+<measure number="3">
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>480</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>480</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<note><pitch><step>E</step><octave>5</octave></pitch><duration>480</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<note><rest/><duration>480</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<backup><duration>1920</duration></backup>
+<note><pitch><step>C</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><rest/><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><pitch><step>G</step><octave>3</octave></pitch><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<note><rest/><duration>480</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+<direction><offset sound="yes">0</offset><staff>2</staff><sound damper-pedal="0"/></direction>
+<barline location="right"><repeat direction="backward" times="2"/></barline>
+</measure>
+</part></score-partwise>
+"""
+
+
+def legacy_contract_piece(source, output):
+    source_bytes = source.read_bytes()
+    result = subprocess.run([str(BINARY), '--source-candidate', str(source), str(output),
+                             '--interpretation-profile', 'generic-score-v1'],
+                            cwd=ROOT, text=True, capture_output=True, timeout=90)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    if source.read_bytes() != source_bytes:
+        raise AssertionError('Source-candidate changed its input MusicXML')
+    value = json.loads(output.read_text())
+    # Only omit the optional event gates to exercise the retained v2 diagnostic
+    # format. Native plan facts, fingers, audio offs and releases stay untouched.
+    for note in value['notes']:
+        del note['attackStart']
+        del note['releaseEnd']
+    return value
+
+
 class ExportContracts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -45,8 +115,15 @@ class ExportContracts(unittest.TestCase):
             raise RuntimeError('Pass the built PerformanceExport executable as the first argument')
         cls.production_bytes = PRODUCTION.read_bytes()
         cls.constraints_bytes = TRANSFERS.read_bytes()
-        cls.original = json.loads(cls.production_bytes)
         cls.original_geometry = json.loads(GEOMETRY.read_bytes())
+        cls.fixture_directory = tempfile.TemporaryDirectory(prefix='hp-export-source-', dir='/tmp')
+        cls.addClassCleanup(cls.fixture_directory.cleanup)
+        fixture_root = Path(cls.fixture_directory.name)
+        cls.source = fixture_root / 'contract-score.musicxml'
+        cls.source.write_text(CONTRACT_SCORE)
+        cls.fixture_source_bytes = cls.source.read_bytes()
+        cls.original = legacy_contract_piece(cls.source, fixture_root / 'native-candidate.json')
+        cls.fixture_input = save(fixture_root / 'legacy-format.json', cls.original)
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix='hp-export-contract-', dir='/tmp')
@@ -56,17 +133,19 @@ class ExportContracts(unittest.TestCase):
     def tearDown(self):
         self.assertEqual(PRODUCTION.read_bytes(), self.production_bytes)
         self.assertEqual(TRANSFERS.read_bytes(), self.constraints_bytes)
+        self.assertEqual(self.source.read_bytes(), self.fixture_source_bytes)
         self.directory.cleanup()
 
     def run_tool(self, arguments):
         return subprocess.run([str(BINARY), *map(str, arguments)], cwd=ROOT,
                               text=True, capture_output=True, timeout=90)
 
-    def probe(self, piece=None, source=SOURCE, geometry=None, policy=None, initialize=False):
+    def probe(self, piece=None, source=None, geometry=None, policy=None, initialize=False):
         self.sequence += 1
         folder = self.root / str(self.sequence)
         folder.mkdir()
-        input_path = PRODUCTION if piece is None else save(folder / 'input.json', piece)
+        source = self.source if source is None else source
+        input_path = self.fixture_input if piece is None else save(folder / 'input.json', piece)
         keyboard = GEOMETRY if geometry is None else save(folder / 'geometry.json', geometry)
         output, report = folder / 'candidate.json', folder / 'report.json'
         arguments = ['--hand-allocation-probe', source, input_path, keyboard, output, report]
@@ -390,8 +469,8 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         candidate = json.loads(output.read_text())
         report = json.loads(report_path.read_text())
-        self.assertEqual(len(candidate['notes']), 469)
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 12)
+        self.assertEqual(len(candidate['notes']), 30)
+        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 4)
         self.assertFalse(report['issues'])
         self.assertEqual(report['candidateSHA256'], digest(output.read_bytes()))
         self.assertNotIn('transferGeometry', candidate['source'])
@@ -430,14 +509,14 @@ class ExportContracts(unittest.TestCase):
         self.assertTrue(changed)
         for key in ('pedals', 'tempos', 'measures', 'duration', 'leadInSeconds'):
             self.assertEqual(candidate[key], self.original[key])
-        # Both performed occurrences of source measure 25 must lose the artificial octave hold.
-        incoming = [n for n in candidate['notes'] if n['measure'] == 25 and n['staff'] == 2 and n['midi'] == 62]
+        # Both repetitions must release the prior right-hand octave before the transferred attack.
+        incoming = [n for n in candidate['notes'] if n['measure'] == 1 and n['staff'] == 2 and n['midi'] == 62]
         self.assertEqual(len(incoming), 2)
         for lower in incoming:
             self.assertEqual(lower['hand'], 'right')
             upper = next(n for n in candidate['notes']
-                         if n['measure'] == 25 and n['staff'] == 1 and n['midi'] == 74
-                         and n['time'] < lower['time'] < n['time'] + 1)
+                         if n['measure'] == 1 and n['staff'] == 1 and n['midi'] == 74
+                         and n['time'] < lower['time'] < n['nativeRelease'] + candidate['leadInSeconds'])
             self.assertLess(upper['release'], lower['time'] - .08)
         # Independently scan all half-open contacts; the native summary is not the oracle.
         for time in sorted({n[k] for n in candidate['notes'] for k in ('time', 'release')}):
@@ -488,8 +567,8 @@ class ExportContracts(unittest.TestCase):
                          [n['release'] for n in json.loads(comparison.read_text())['notes']])
 
     def test_initialized_release_preserves_explicit_hand_and_source_fingering(self):
-        tree = ET.parse(SOURCE)
-        measure = tree.find("./part/measure[@number='24']")
+        tree = ET.parse(self.source)
+        measure = tree.find("./part/measure[@number='2']")
         note = next(n for n in measure.findall('note')
                     if n.findtext('staff') == '2' and n.findtext('pitch/step') == 'E'
                     and n.findtext('pitch/octave') == '4')
@@ -500,15 +579,12 @@ class ExportContracts(unittest.TestCase):
         ET.SubElement(technical, 'fingering').text = '1'
         modified_source = self.root / 'explicit-initialization.performance.musicxml'
         tree.write(modified_source, encoding='utf-8', xml_declaration=True)
-        piece = copy.deepcopy(self.original)
-        old_hash, new_hash = piece['source']['sha256'], digest(modified_source.read_bytes())
-        piece['source']['sha256'] = new_hash
-        piece['source']['nativePlanID'] = piece['source']['nativePlanID'].replace(old_hash, new_hash)
-        score_ids = {n['id'] for n in piece['notes'] if n['measure'] == 24 and n['staff'] == 2 and n['midi'] == 64}
-        teacher_ids = {n['id'] for n in piece['notes'] if n['measure'] == 25 and n['staff'] == 2 and n['midi'] == 62}
+        piece = legacy_contract_piece(modified_source, self.root / 'explicit-initialization-native.json')
+        score_ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
+        teacher_ids = {n['id'] for n in piece['notes'] if n['measure'] == 1 and n['staff'] == 2 and n['midi'] == 62}
+        self.assertEqual(len(score_ids), 2)
+        self.assertEqual(len(teacher_ids), 2)
         for n in piece['notes']:
-            if n['id'] in score_ids:
-                n['finger'], n['fingeringSource'] = 1, 'score'
             if n['id'] in teacher_ids:
                 n['performanceHandAssignment'] = {'hand': 'left', 'provenance': 'teacher'}
         result, output, _ = self.probe(piece, source=modified_source, initialize=True)
@@ -522,7 +598,7 @@ class ExportContracts(unittest.TestCase):
 
     def test_initialized_release_flag_is_explicit_and_protects_existing_evidence(self):
         output, report = self.root / 'candidate.json', self.root / 'report.json'
-        base = ['--hand-allocation-probe', SOURCE, PRODUCTION, GEOMETRY, output, report]
+        base = ['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY, output, report]
         for suffix in (
             ['--initialize-release', '--initialize-release'],
             ['--initialize-release', '--unknown'],
@@ -540,27 +616,25 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual((output.read_bytes(), report.read_bytes()), saved)
 
     def test_initialized_release_rejects_a_source_valid_but_uncovered_pedal_window(self):
-        # Move the first source pedal-down later, but still before native release.
-        # Restoring that bass's native hold makes the input itself fully valid.
-        tree = ET.parse(SOURCE)
+        # Native source remains complete and valid when pedal-down is delayed.
+        # Legacy earlier hand release must still require sustain over the whole gap.
+        tree = ET.parse(self.source)
         measure = tree.find("./part/measure[@number='1']")
         down = next(d for d in measure.findall('direction')
                     if d.find('sound') is not None and d.find('sound').get('damper-pedal') == '100')
-        down.find('offset').text = '288'  # Half a second at the source's 72 BPM / 480 divisions.
+        down.find('offset').text = '358'  # Before the 0.75 s native off, after required hand release.
         changed_source = self.root / 'late-pedal.performance.musicxml'
         tree.write(changed_source, encoding='utf-8', xml_declaration=True)
-        piece = copy.deepcopy(self.original)
-        old_hash, new_hash = piece['source']['sha256'], digest(changed_source.read_bytes())
-        piece['source']['sha256'] = new_hash
-        piece['source']['nativePlanID'] = piece['source']['nativePlanID'].replace(old_hash, new_hash)
+        piece = legacy_contract_piece(changed_source, self.root / 'late-pedal-native.json')
         basses = [n for n in piece['notes'] if n['measure'] == 1 and n['midi'] == 43]
-        downs = [p for p in piece['pedals'] if p['sourceID'] == 'P1:1:1:2']
+        downs = [p for p in piece['pedals'] if p['value'] == 1]
         self.assertEqual(len(basses), 2)
         self.assertEqual(len(downs), 2)
         for bass, pedal in zip(basses, downs):
-            bass['release'] = bass['physicalRelease'] = bass['nativeRelease'] + piece['leadInSeconds']
-            bass['duration'] = bass['release'] - bass['time']
-            pedal['time'] = bass['nativeTime'] + .5 + piece['leadInSeconds']
+            self.assertEqual(bass['release'], bass['nativeRelease'] + piece['leadInSeconds'])
+            self.assertEqual(bass['physicalRelease'], bass['release'])
+            self.assertAlmostEqual(pedal['time'], bass['time'] + 358/480)
+            self.assertLess(pedal['time'], bass['release'])
         plain, accepted, _ = self.probe(piece, source=changed_source)
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertTrue(accepted.exists())
@@ -607,9 +681,10 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(output.read_bytes(), repeated.read_bytes())
         candidate, report = json.loads(output.read_text()), json.loads(report_path.read_text())
-        self.assertEqual(len(candidate['notes']), 469)
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 12)
-        self.assertEqual(len(report['boundaries']), 500)
+        self.assertEqual(len(candidate['notes']), 30)
+        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 4)
+        self.assertEqual([row['time'] for row in report['boundaries']],
+                         sorted({n[k] for n in self.original['notes'] for k in ('time', 'release')})[:-1])
         self.assertFalse(report['issues'])
         self.assertEqual(report['candidateSHA256'], digest(output.read_bytes()))
         self.assertEqual(report['keyboardSHA256'], digest(GEOMETRY.read_bytes()))
@@ -637,8 +712,8 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(len(active), len({n['midi'] for n in active}))
 
     def test_explicit_source_fingering_is_preserved_in_every_repeat(self):
-        tree = ET.parse(SOURCE)
-        measure = tree.find("./part/measure[@number='24']")
+        tree = ET.parse(self.source)
+        measure = tree.find("./part/measure[@number='2']")
         note = next(n for n in measure.findall('note')
                     if n.findtext('staff') == '2' and n.findtext('pitch/step') == 'E'
                     and n.findtext('pitch/octave') == '4')
@@ -649,20 +724,13 @@ class ExportContracts(unittest.TestCase):
         ET.SubElement(technical, 'fingering').text = '1'
         modified_source = self.root / 'explicit.performance.musicxml'
         tree.write(modified_source, encoding='utf-8', xml_declaration=True)
-        piece = copy.deepcopy(self.original)
-        old_hash = piece['source']['sha256']
-        new_hash = digest(modified_source.read_bytes())
-        piece['source']['sha256'] = new_hash
-        piece['source']['nativePlanID'] = piece['source']['nativePlanID'].replace(old_hash, new_hash)
-        ids = {n['id'] for n in piece['notes'] if n['measure'] == 24 and n['staff'] == 2 and n['midi'] == 64}
+        piece = legacy_contract_piece(modified_source, self.root / 'explicit-fingering-native.json')
+        ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
         self.assertEqual(len(ids), 2)
-        for n in piece['notes']:
-            if n['id'] in ids:
-                n['finger'], n['fingeringSource'] = 1, 'score'
         result, output, report_path = self.probe(piece, source=modified_source, initialize=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(report_path.read_text())
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 10)
+        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 2)
         candidate = json.loads(output.read_text())
         for n in candidate['notes']:
             if n['id'] in ids:
@@ -679,13 +747,13 @@ class ExportContracts(unittest.TestCase):
         for provenance in ('user', 'teacher'):
             with self.subTest(provenance=provenance):
                 piece = copy.deepcopy(self.original)
-                ids = {n['id'] for n in piece['notes'] if n['measure'] == 24 and n['staff'] == 2 and n['midi'] == 64}
+                ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
                 for n in piece['notes']:
                     if n['id'] in ids:
                         n['performanceHandAssignment'] = {'hand': 'left', 'provenance': provenance}
                 result, output, report_path = self.probe(piece, initialize=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(sum(row['accepted'] for row in json.loads(report_path.read_text())['attempts']), 10)
+                self.assertEqual(sum(row['accepted'] for row in json.loads(report_path.read_text())['attempts']), 2)
                 for n in json.loads(output.read_text())['notes']:
                     if n['id'] in ids:
                         self.assertEqual(n['hand'], 'left')
@@ -730,6 +798,18 @@ class ExportContracts(unittest.TestCase):
                     else:
                         self.assertEqual(report['results'], first)
 
+    def test_historical_469_satie_snapshot_is_rejected_by_current_native_plan(self):
+        # Cross-measure ties now merge into their actual native occurrences.
+        # The unchanged historical default is deliberately not a success fixture.
+        self.assertEqual(len(json.loads(self.production_bytes)['notes']), 469)
+        output, report = self.root / 'stale-satie.json', self.root / 'stale-satie-report.json'
+        result = self.run_tool(['--hand-allocation-probe', LEGACY_SOURCE, PRODUCTION, GEOMETRY,
+                                output, report])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('every native occurrence exactly once', result.stderr)
+        self.assertFalse(output.exists())
+        self.assertFalse(report.exists())
+
     def test_longer_input_still_cannot_invent_native_occurrences(self):
         piece = copy.deepcopy(self.original)
         for index in range(513 - len(piece['notes'])):
@@ -746,7 +826,7 @@ class ExportContracts(unittest.TestCase):
     def test_source_fact_and_input_integrity_failures_write_no_candidate(self):
         changes = [
             ('measure', lambda p: p['notes'][0].update(measure=999)),
-            ('staff', lambda p: p['notes'][0].update(staff=1)),
+            ('staff', lambda p: p['notes'][0].update(staff=3-p['notes'][0]['staff'])),
             ('voice', lambda p: p['notes'][0].update(voice=99)),
             ('time', lambda p: p['notes'][0].update(time=0)),
             ('native_release', lambda p: p['notes'][0].update(nativeRelease=100)),
@@ -789,31 +869,31 @@ class ExportContracts(unittest.TestCase):
 
     def test_aliases_and_existing_experiment_evidence_are_protected(self):
         symlink = self.root / 'production-symlink.json'
-        symlink.symlink_to(PRODUCTION)
-        outputs = [PRODUCTION, SOURCE, GEOMETRY, symlink]
+        symlink.symlink_to(self.fixture_input)
+        outputs = [PRODUCTION, self.fixture_input, self.source, GEOMETRY, symlink]
         hardlink = self.root / 'production-hardlink.json'
         try:
-            os.link(PRODUCTION, hardlink)
+            os.link(self.fixture_input, hardlink)
             outputs.append(hardlink)
         except OSError as error:
             print(f'Hard-link alias check unavailable on this filesystem: {error}', file=sys.stderr)
         for output in outputs:
-            result = self.run_tool(['--hand-allocation-probe', SOURCE, PRODUCTION, GEOMETRY,
+            result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY,
                                     output, self.root / 'report.json'])
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((self.root / 'report.json').exists())
         same = self.root / 'same.json'
-        result = self.run_tool(['--hand-allocation-probe', SOURCE, PRODUCTION, GEOMETRY, same, same])
+        result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY, same, same])
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(same.exists())
         sentinel = self.root / 'existing.json'
         sentinel.write_text('keep historical evidence')
-        result = self.run_tool(['--hand-allocation-probe', SOURCE, PRODUCTION, GEOMETRY,
+        result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY,
                                 sentinel, self.root / 'report.json'])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sentinel.read_text(), 'keep historical evidence')
 
-    def native_source_candidate(self, notes, profile='r1-piano-rearticulation-v1', tempo=100):
+    def native_source_candidate(self, notes, profile='r1-piano-rearticulation-v3', tempo=100):
         self.sequence += 1
         folder = self.root / f'native-source-{self.sequence}'
         folder.mkdir()
@@ -839,7 +919,7 @@ class ExportContracts(unittest.TestCase):
         result, source, output = self.native_source_candidate(self.native_note() * 4)
         self.assertEqual(result.returncode, 0, result.stderr)
         piece = json.loads(output.read_text())
-        self.assertEqual(piece['source']['interpretationProfile'], 'r1-piano-rearticulation-v1')
+        self.assertEqual(piece['source']['interpretationProfile'], 'r1-piano-rearticulation-v3')
         self.assertEqual(len(piece['notes']), 4)
         for index, note in enumerate(piece['notes']):
             self.assertEqual(note['release'], note['nativeRelease'] + piece['leadInSeconds'])
@@ -859,7 +939,7 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(note['offTick'], note['writtenOffTick'])
         replay = output.with_name('replay.json')
         second = self.run_tool(['--source-candidate', source, replay,
-                                '--interpretation-profile', 'r1-piano-rearticulation-v1'])
+                                '--interpretation-profile', 'r1-piano-rearticulation-v3'])
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(output.read_bytes(), replay.read_bytes())
         reconstructed, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
@@ -870,13 +950,31 @@ class ExportContracts(unittest.TestCase):
         self.assertNotIn('transferGeometry', piece['source'])
 
     def test_source_candidate_preserves_explicit_zero_and_generic_default(self):
-        for profile in ('generic-score-v1', 'r1-piano-rearticulation-v1'):
+        for profile in ('generic-score-v1', 'r1-piano-rearticulation-v3'):
             with self.subTest(profile=profile):
                 notes = self.native_note(attributes=' release="0"') + self.native_note()
                 result, _, output = self.native_source_candidate(notes, profile=profile)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('no positive native rearm window', result.stderr)
                 self.assertFalse(output.exists())
+        for profile in ('generic-score-v1', 'r1-piano-rearticulation-v3'):
+            for slurred in (False, True):
+                with self.subTest(profile=profile, explicit_overlap=slurred):
+                    start = '<slur type="start" number="1"/>' if slurred else ''
+                    stop = '<slur type="stop" number="1"/>' if slurred else ''
+                    notes = self.native_note(attributes=' release="0.25"', notations=start)
+                    notes += self.native_note(notations=stop)
+                    result, _, output = self.native_source_candidate(notes, profile=profile)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('Native transport changed ScorePerformancePlan onset/release', result.stderr)
+                    self.assertFalse(output.exists())
+        # A written positive offset across a different key does not use retrigger reduction.
+        notes = self.native_note(attributes=' release="0.25"') + self.native_note('D')
+        result, _, output = self.native_source_candidate(notes)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        untouched = json.loads(output.read_text())['notes']
+        self.assertGreater(untouched[0]['release'], untouched[1]['time'])
+        self.assertEqual(untouched[0]['release'], untouched[0]['nativeRelease'] + 1)
         result, _, output = self.native_source_candidate(self.native_note() * 2, profile='generic-score-v1')
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
@@ -921,13 +1019,20 @@ class ExportContracts(unittest.TestCase):
         wrong_profile = copy.deepcopy(original)
         wrong_profile['source']['interpretationProfile'] = 'generic-score-v1'
         variants.append(wrong_profile)
+        for retired in ('r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2'):
+            retired_profile = copy.deepcopy(original)
+            retired_profile['source']['interpretationProfile'] = retired
+            variants.append(retired_profile)
         for piece in variants:
             result, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(candidate.exists())
-        unknown, _, candidate = self.native_source_candidate(self.native_note(), profile='invented-profile')
-        self.assertNotEqual(unknown.returncode, 0)
-        self.assertFalse(candidate.exists())
+        for profile in ('invented-profile', 'r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2'):
+            with self.subTest(profile=profile):
+                unknown, _, candidate = self.native_source_candidate(self.native_note(), profile=profile)
+                self.assertNotEqual(unknown.returncode, 0)
+                self.assertIn('Unsupported interpretation profile', unknown.stderr)
+                self.assertFalse(candidate.exists())
 
     def test_source_candidate_protects_existing_and_public_outputs(self):
         result, source, output = self.native_source_candidate(self.native_note())
@@ -935,11 +1040,39 @@ class ExportContracts(unittest.TestCase):
         original_bytes = output.read_bytes()
         for destination in (output, source, PRODUCTION, ROOT / 'public' / 'must-not-publish-private-score.json'):
             result = self.run_tool(['--source-candidate', source, destination,
-                                    '--interpretation-profile', 'r1-piano-rearticulation-v1'])
+                                    '--interpretation-profile', 'r1-piano-rearticulation-v3'])
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('new private candidate path', result.stderr)
         self.assertEqual(output.read_bytes(), original_bytes)
         self.assertFalse((ROOT / 'public' / 'must-not-publish-private-score.json').exists())
+
+    def test_source_candidate_rejects_tie_start_release_but_allows_terminal_release(self):
+        start = '<tie type="start"/>'
+        middle = '<tie type="stop"/><tie type="start"/>'
+        stop = '<tie type="stop"/>'
+        for profile in ('generic-score-v1', 'r1-piano-rearticulation-v3'):
+            for position in ('start', 'middle', 'end'):
+                for offset in ('-0.25', '0', '0.25'):
+                    with self.subTest(profile=profile, position=position, release=offset):
+                        notes = ''
+                        for label, tie in (('start', start), ('middle', middle), ('end', stop)):
+                            attributes = f' release="{offset}"' if label == position else ''
+                            note = self.native_note(duration=4, kind='eighth', attributes=attributes)
+                            notes += note.replace('</duration>', '</duration>' + tie, 1)
+                        notes += self.native_note('D')
+                        result, _, output = self.native_source_candidate(notes, profile=profile)
+                        if position != 'end':
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn('R1 mechanical candidate has conflicting source timing', result.stderr)
+                            self.assertIn('explicit release on a tie-start', result.stderr)
+                            self.assertFalse(output.exists())
+                        else:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            value = json.loads(output.read_text())
+                            self.assertEqual(len(value['notes']), 2)
+                            held = value['notes'][0]
+                            self.assertEqual(held['offTick']-held['writtenOffTick'], round(float(offset)*480))
+                            self.assertEqual(held['release'], held['nativeRelease']+value['leadInSeconds'])
 
     def transfer_fixture(self, value=None):
         if value is None:
@@ -1021,14 +1154,14 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(evidence['performanceSource']['sha256'], report['performanceSource']['sha256'])
         self.assertNotIn('src/data/satie-gymnopedie-1.json', evidence['hashes'])
         # Formal export never silently chooses a performance input or allocation policy.
-        result = self.run_tool([SOURCE, self.root / 'forbidden-normal-output.json', output])
+        result = self.run_tool([self.source, self.root / 'forbidden-normal-output.json', output])
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / 'forbidden-normal-output.json').exists())
         legacy = copy.deepcopy(evidence)
         legacy['schemaVersion'] = 1
         legacy.pop('performanceSource')
         legacy_path = save(self.root / 'legacy-wrist.json', legacy)
-        result = self.run_tool([SOURCE, self.root / 'legacy-output.json', legacy_path,
+        result = self.run_tool([self.source, self.root / 'legacy-output.json', legacy_path,
                                 '--performance-input', piece, '--hand-policy', 'native-source/v1'])
         self.assertEqual(result.returncode, 1)
         self.assertIn('Regenerate wrist geometry', result.stderr)
@@ -1066,7 +1199,8 @@ class ExportContracts(unittest.TestCase):
 
 
 
-    def formal_fixture(self, candidate=None, source_path=SOURCE):
+    def formal_fixture(self, candidate=None, source_path=None):
+        source_path = self.source if source_path is None else source_path
         if candidate is None:
             prepared, candidate_path, _ = self.probe(initialize=True)
             self.assertEqual(prepared.returncode, 0, prepared.stderr)
@@ -1113,13 +1247,13 @@ class ExportContracts(unittest.TestCase):
         }
         wrist = save(self.root / 'formal-wrist.json', evidence)
         output = self.root / 'formal-performance.json'
-        result = self.run_tool([SOURCE, output, wrist, '--performance-input', piece,
+        result = self.run_tool([self.source, output, wrist, '--performance-input', piece,
                                 '--hand-policy', 'wide-chord-highest-note/v1'])
         self.assertEqual(result.returncode, 0, result.stderr)
         exported = json.loads(output.read_text())
         self.assertEqual([(n['id'], n['hand']) for n in exported['notes']],
                          [(n['id'], n['hand']) for n in candidate['notes']])
-        self.assertEqual(len(exported['source']['handAllocation']['transferredOccurrenceIDs']), 12)
+        self.assertEqual(len(exported['source']['handAllocation']['transferredOccurrenceIDs']), 4)
         self.assertFalse(exported['source']['unplannedFingerings'])
         self.assertFalse(exported['source']['releaseIssues'])
         for before, after in zip(candidate['notes'], exported['notes']):
@@ -1191,7 +1325,7 @@ class ExportContracts(unittest.TestCase):
             ('wrong-performance-bytes', lambda p, w: p['notes'][0].update(velocity=.9), False, 'wide-chord-highest-note/v1'),
             ('forged-native-voice', lambda p, w: p['notes'][0].update(voice=99), True, 'wide-chord-highest-note/v1'),
             ('forged-native-release', lambda p, w: p['notes'][0].update(nativeRelease=99), True, 'wide-chord-highest-note/v1'),
-            ('contradictory-actual-hand', lambda p, w: p['notes'][0].update(performanceHandAssignment={'hand': 'right', 'provenance': 'heuristic'}), True, 'wide-chord-highest-note/v1'),
+            ('contradictory-actual-hand', lambda p, w: p['notes'][0].update(performanceHandAssignment={'hand': 'left' if p['notes'][0]['hand'] == 'right' else 'right', 'provenance': 'heuristic'}), True, 'wide-chord-highest-note/v1'),
             ('stale-wrist-hash', lambda p, w: w['performanceSource'].update(sha256='0' * 64), False, 'wide-chord-highest-note/v1'),
             ('wrong-key-geometry', lambda p, w: w['hashes'].update({'public/assets/r1/piano-geometry.json': '0' * 64}), False, 'wide-chord-highest-note/v1'),
             ('wrong-performer-geometry', lambda p, w: w['hashes'].update({'public/assets/r1/performer.glb': '0' * 64}), False, 'wide-chord-highest-note/v1'),
@@ -1254,7 +1388,8 @@ class ExportContracts(unittest.TestCase):
         clean = self.root / 'copied-checkout'
         script = clean / 'tools/prepare_transfers.py'
         script.parent.mkdir(parents=True)
-        script.write_bytes((ROOT / 'tools/prepare_transfers.py').read_bytes())
+        for dependency in ('prepare_transfers.py', 'mechanical_events.py'):
+            (script.parent / dependency).write_bytes((ROOT / 'tools' / dependency).read_bytes())
         for key in report['hashes']:
             if Path(key).is_absolute():
                 continue
@@ -1395,7 +1530,14 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(output.read_bytes(), sentinel)
 
     def test_check_only_rejects_unsettled_contacts_without_writing(self):
-        source, piece, wrist, _, _ = self.formal_fixture()
+        source, piece, wrist, evidence, _ = self.motion_formal_fixture()
+        # Make the measured turn require more release time than key-only initialization.
+        # The small source otherwise happens to be a fixed point at zero wrist motion.
+        following = next(p for t in evidence['tracks'] for p in t['poses']
+                         if 'P1:3:3:1:1:1@2' in p['occurrenceIDs'])
+        rotation = [0, math.sin(.8/2), 0, math.cos(.8/2)]
+        following.update(rotation=rotation, upRotation=rotation)
+        save(wrist, evidence)
         before = {path: path.read_bytes() for path in (source, piece, wrist)}
         result = self.run_fixed_point_check(source, piece, wrist)
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -1452,7 +1594,7 @@ class ExportContracts(unittest.TestCase):
         result = self.run_transfer(piece, report, wrist)
         self.assertEqual(result.returncode, 0, result.stderr)
         output = self.root / 'canonical-phase-performance.json'
-        result = self.run_export(SOURCE, piece, wrist, output)
+        result = self.run_export(self.source, piece, wrist, output)
         self.assertEqual(result.returncode, 0, result.stderr)
         pose = json.loads(wrist.read_text())['tracks'][0]['poses'][0]
         self.assertEqual(pose['position'], [0, 0, 0])
@@ -1488,7 +1630,7 @@ class ExportContracts(unittest.TestCase):
 
     def test_formal_motion_budget_uses_lift_rotation_and_worst_playback_rate(self):
         source, piece, wrist, original, candidate = self.motion_formal_fixture()
-        first_id, next_id = 'P1:22:22:1:1:0@21', 'P1:22:22:1:1:1@21'
+        first_id, next_id = 'P1:3:3:1:1:0@2', 'P1:3:3:1:1:1@2'
         before = {n['id']: n for n in candidate['notes']}
         baseline = self.root / 'zero-motion.json'
         result = self.run_export(source, piece, wrist, baseline)
@@ -1556,7 +1698,7 @@ class ExportContracts(unittest.TestCase):
 
     def test_formal_motion_short_arc_sign_equivalence_and_fixed_point(self):
         source, piece, wrist, evidence, _ = self.motion_formal_fixture()
-        next_id = 'P1:22:22:1:1:1@21'
+        next_id = 'P1:3:3:1:1:1@2'
         selected = next(p for t in evidence['tracks'] for p in t['poses'] if next_id in p['occurrenceIDs'])
         q = [0, math.sin(.8 / 2), 0, math.cos(.8 / 2)]
         selected.update(rotation=q, upRotation=q)
@@ -1584,7 +1726,7 @@ class ExportContracts(unittest.TestCase):
     def test_formal_motion_impossible_turn_preserves_existing_output(self):
         source, piece, wrist, evidence, _ = self.motion_formal_fixture()
         selected = next(p for t in evidence['tracks'] for p in t['poses']
-                        if 'P1:22:22:1:1:1@21' in p['occurrenceIDs'])
+                        if 'P1:3:3:1:1:1@2' in p['occurrenceIDs'])
         selected.update(rotation=[0, 1, 0, 0], upRotation=[0, 1, 0, 0])
         save(wrist, evidence)
         output = self.root / 'protected.json'
@@ -1611,10 +1753,10 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(pose['upRotation'], q)
                 self.assertEqual(pose['position'], [0, 0, 0])
         output = self.root / 'v2-moving-performance.json'
-        result = self.run_export(SOURCE, piece, wrist, output)
+        result = self.run_export(self.source, piece, wrist, output)
         self.assertEqual(result.returncode, 0, result.stderr)
         notes = json.loads(output.read_text())['notes']
-        self.assertEqual(len(notes), 469)
+        self.assertEqual(len(notes), 30)
         self.assertTrue(all(abs(n.get('transferWristDistanceMeters', 0)) < 1e-10 for n in notes))
         self.assertTrue(all(abs(n.get('transferWristAngleRadians', 0)) < 1e-7 for n in notes))
         self.assertEqual([(n['id'], n['time'], n['soundOff']) for n in notes],
@@ -1675,7 +1817,7 @@ class ExportContracts(unittest.TestCase):
 
     def test_v2_free_transfer_uses_up_to_up_without_strike_distance(self):
         source, piece, wrist, evidence, candidate = self.motion_formal_fixture()
-        first_id, next_id = 'P1:22:22:1:1:0@21', 'P1:22:22:1:1:1@21'
+        first_id, next_id = 'P1:3:3:1:1:0@2', 'P1:3:3:1:1:1@2'
         previous = next(p for t in evidence['tracks'] for p in t['poses'] if first_id in p['occurrenceIDs'])
         following = next(p for t in evidence['tracks'] for p in t['poses'] if next_id in p['occurrenceIDs'])
         q = lambda angle: [0, math.sin(angle/2), 0, math.cos(angle/2)]

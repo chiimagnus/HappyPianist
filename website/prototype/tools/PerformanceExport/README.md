@@ -24,6 +24,16 @@ The planner uses the actual 88 key centers in `public/assets/r1/piano-geometry.j
 
 For schema 4, `release == physicalRelease == nativeRelease + leadInSeconds`.
 The same native note-off drives audio and physical key release.
+The source-candidate and mechanical export paths also compare every native
+transport command with its plan occurrence, pitch, velocity and exact on/off ticks.
+A same-key overlap shortened by the transport's existing retrigger safety rule
+blocks export until the source interpretation is resolved; its reduced off is
+not silently presented as an unchanged plan release.
+When the preparation service enables performance timing, these R1 export paths
+also reject an explicit release offset on a note that starts or continues a tie,
+including an explicit zero. This is an unresolved performance interpretation,
+not a claim that the XML is invalid. Release offsets on the final tie note remain
+supported; the native generic interpretation and historical diagnostic paths are unchanged.
 `soundOff` includes the native CC64 interpretation and can be later than release.
 An exporter-only shortened physical release cannot become a schema 4 planning input,
 even when a legacy sustain calculation would preserve the audible duration.
@@ -44,7 +54,7 @@ swift run --package-path tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --source-candidate "/path/to/selected-local-score.musicxml" \
   /tmp/happypianist-native-candidate.json \
-  --interpretation-profile r1-piano-rearticulation-v1
+  --interpretation-profile r1-piano-rearticulation-v3
 ```
 
 The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
@@ -52,8 +62,14 @@ The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
 The R1 profile shortens only eligible, distinct same-key zero-gap repeats in the
 native plan after tie processing. It retains written ticks and adds interpretation
 provenance with the original and performed off ticks.
-Explicit articulation/release offsets, slurs, ties, pauses and overlapping/unison
-source facts remain protected by the current narrow rule.
+Explicit articulation/release offsets, pauses and overlapping/unison source
+facts remain protected. Within a slur, the narrow R1 rule permits only independent
+adjacent same-key reattacks without those explicit constraints or other notation.
+A completed tie chain can release early for an independent reattack exactly at its
+original end; its single attack, contributing source notes and written end remain
+intact. An attack in the middle of a held tie is still protected.
+The slur and its provenance remain intact. Retired v1 and v2 profiles are not
+accepted as aliases for this changed interpretation.
 
 The candidate preferences are an 80 ms rearm gap, limited to half the inter-onset
 interval, and 35 ms attack / 45 ms mechanical release durations.
@@ -249,7 +265,15 @@ python3 tools/PerformanceExport/test_mechanical_contracts.py "$HP_EXPORT_BIN"
 
 This suite includes the existing export contracts and the new schema 4 cases.
 It executes the real native executable and Python snapshot CLI in temporary
-directories. It covers source/profile/gate preservation, explicit zero release,
+directories. Success fixtures use a complete authored three-measure piano score
+with both staves, wide chords, held melody, pedal and repeat structure.
+The current native CLI generates its plan, timing and fingers; the legacy v2 tests
+omit only its optional mechanical gate fields. Source variants are regenerated
+from their exact MusicXML, without editing native offs or inventing fingers.
+A separate regression requires the unchanged historical 469-note Satie snapshot
+to be rejected after the cross-measure tie correction; it is no longer used as a
+success baseline. No private local score is copied into the fixture.
+The suite covers source/profile/gate preservation, explicit zero release,
 long scores, copied evidence, protected outputs, full independent events,
 held and shared-boundary contacts, missing/stale evidence, unique native off,
 free lift, wrist/finger limits, thumb-clamp transitions and actual Three

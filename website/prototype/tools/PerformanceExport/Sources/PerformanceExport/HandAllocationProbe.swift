@@ -115,6 +115,9 @@ enum PerformancePreparation {
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
             stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        if initializeMechanicalGates || original.notes.contains(where: \.hasExplicitMechanicalGates) {
+            try validateMechanicalSourceTiming(prepared, timeline: timeline)
+        }
         let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
         let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
@@ -512,6 +515,36 @@ enum PerformancePreparation {
             piece.notes[index].physicalRelease = proposed
             piece.notes[index].duration = proposed - note.time
             piece.notes[index].releaseSource = "pedal-assisted-hand-transfer"
+        }
+    }
+
+    static func validateMechanicalSourceTiming(_ prepared: PreparedPractice,
+                                               timeline: AutoplayPerformanceTimeline) throws {
+        if MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
+           let conflict = prepared.scoreContext.preparedScore.notes.first(where: {
+               $0.startsTie && $0.releaseTicks != nil
+           }) {
+            throw failure("R1 mechanical candidate has conflicting source timing: explicit release on a tie-start \(conflict.performedID?.description ?? "unknown occurrence"); resolve the intended performance before export")
+        }
+        let plan = prepared.performancePlan
+        let commands = Dictionary(grouping: timeline.events.filter { event in
+            switch event.kind {
+            case .noteOn, .noteOff: return true
+            default: return false
+            }
+        }, by: { $0.sourceEventID ?? "" })
+        guard commands.count == plan.noteEvents.count else {
+            throw failure("Native transport changed the ScorePerformancePlan occurrence set; resolve source interpretation before mechanical motion")
+        }
+        for note in plan.noteEvents {
+            let own = commands[note.id.description] ?? []
+            guard own.count == 2,
+                  own.contains(where: { $0.tick == note.performedOnTick
+                      && $0.kind == .noteOn(midi: note.midiNote, velocity: note.velocity) }),
+                  own.contains(where: { $0.tick == note.performedOffTick
+                      && $0.kind == .noteOff(midi: note.midiNote) }) else {
+                throw failure("Native transport changed ScorePerformancePlan onset/release: \(note.id.description); resolve source interpretation before mechanical motion")
+            }
         }
     }
 
