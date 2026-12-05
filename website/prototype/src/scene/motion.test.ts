@@ -1335,8 +1335,9 @@ function capRecoveryFixture(key:import('./pianoCollision.ts').Key,points:Vector3
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],piano:actualCaps,depths:()=>new Map([[key.midi,depth]]),
     forearm:(position,q)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),q,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,q,new Vector3(1,1,1)),skinMatrix:new Matrix4()})};
-  const problem=contact.contactProblem([{finger,key,x:key.x,depth}],rotation,left,1,{skinSupport:true,collisionWeight:0,domain},fingers);
-  return {problem,parameters,value:(pose:ReturnType<typeof problem.forward>)=>Math.hypot(...pose.feasibilityResidual)};
+  const targets=[{finger,key,x:key.x,depth}],search={skinSupport:true,collisionWeight:0,domain,padNormalWeight:.012};
+  const fresh=()=>contact.contactProblem(targets,rotation,left,1,search,fingers),problem=fresh();
+  return {problem,parameters,finger,fingers,targets,search,rotation,fresh,value:(pose:ReturnType<typeof problem.forward>)=>Math.hypot(...pose.feasibilityResidual)};
 }
 for(const left of [true,false])test(`contact recovery stays continuous when an actual upper-rim witness first becomes covered (${left?'left':'right'})`,()=>{
   const key=module.keys.get(62)!,node=actualCapPiano.getObjectByName(key.node)!,z=.125;
@@ -1686,3 +1687,73 @@ test('held-support recovery preserves the actual-contact acceptance and recovery
     assert.equal(attempts.length,retry?2:0);
   });
 });
+
+/** Counts only real cap queries; fresh contactProblem instances remain the uncached comparison. */
+function observeContactQueries(missingSupport=false) {
+  const calls=new Map<PropertyKey,number>();
+  const piano=new Proxy(actualCaps,{get(target,key){
+    const value=Reflect.get(target,key);
+    if(typeof value!=='function')return value;
+    return (...args:unknown[])=>{
+      calls.set(key,(calls.get(key)??0)+1);
+      if(missingSupport&&key==='keySurfaceContact')return false;
+      if(missingSupport&&key==='closestKeyTop') {
+        (args[3] as Vector3).copy(args[1] as Vector3);(args[4] as Vector3|undefined)?.copy(args[1] as Vector3);return Infinity;
+      }
+      return Reflect.apply(value,target,args);
+    };
+  }});
+  return {piano,calls,reset:()=>calls.clear()};
+}
+for(const left of [true,false]) {
+  test(`contact support cache preserves actual cap results and invalidates changed inputs (${left?'left':'right'})`,()=>{
+    for(const midi of [60,61])for(const depth of [0,.5,1]) {
+      const key=module.keys.get(midi)!,point=new Vector3(...key.contactRest).add(new Vector3(0,.0002,0));
+      const f=capRecoveryFixture(key,[point,point.clone().add(new Vector3(.001,0,0))],[new Vector3(0,-1,0),new Vector3(0,-1,0)],left,depth);
+      let observed=observeContactQueries();f.search.domain.piano=observed.piano;
+      const check=(scans:number)=>{
+        observed.reset();const pose=f.problem.forward(f.parameters);
+        assert.equal(observed.calls.get('closestKeyCap')??0,scans);
+        assert.ok((observed.calls.get('keySurfaceContact')??0)>=1,'Every forward still checks the actual selected point.');
+        assert.deepEqual(pose,f.fresh().forward(f.parameters));return pose;
+      };
+      const first=check(2),repeated=check(0);
+      assert.notEqual(first.fingers[0],repeated.fingers[0]);assert.notEqual(first.fingers[0].collision,repeated.fingers[0].collision);
+      f.parameters[6]+=.01;check(0); // A different digit leaves this target's actual matrix unchanged.
+      f.parameters[11]+=.01;check(2);
+      f.parameters[0]+=.0001;check(2);
+      f.finger.scales[2].x*=1.01;check(2);
+      f.search.padNormalWeight=.024;check(2);
+      f.targets[0].depth=depth===.5?1:.5;check(2);
+      f.finger.surface!.contact=[...f.finger.surface!.contact];check(2);
+      f.finger.surface!.contact.push(f.finger.surface!.contact[0]);check(3);
+      f.targets[0].key={...key};check(3);
+      observed=observeContactQueries();f.search.domain.piano=observed.piano;check(3);
+      f.finger.surface!.contact=[];assert.equal(check(0).fingers[0].surfaceIndex,undefined);
+    }
+  });
+  test(`contact support cache retains undefined support fallback and final cap rejection (${left?'left':'right'})`,()=>{
+    const key=module.keys.get(60)!,f=capRecoveryFixture(key,[new Vector3(...key.contactRest)],[new Vector3(0,-1,0)],left);
+    const observed=observeContactQueries(true);f.search.domain.piano=observed.piano;
+    for(const [step,scans]of [1,0,0].entries()) {
+      if(step===2)f.finger.pad.x+=.001;
+      observed.reset();const pose=f.problem.forward(f.parameters);
+      assert.equal(observed.calls.get('closestKeyCap')??0,scans);
+      assert.ok((observed.calls.get('keySurfaceContact')??0)>=1);
+      assert.equal(pose.fingers[0].surfaceIndex,undefined);assert.equal(pose.fingers[0].capContactValid,false);
+      assert.deepEqual(pose,f.fresh().forward(f.parameters));
+    }
+  });
+  test(`contact support cache never suppresses newly added skin collision witnesses (${left?'left':'right'})`,()=>{
+    const key=module.keys.get(60)!,point=new Vector3(...key.contactRest).add(new Vector3(0,.001,0));
+    const f=capRecoveryFixture(key,[point],[new Vector3(0,-1,0)],left),observed=observeContactQueries();
+    f.search.domain.piano=observed.piano;f.search.collisionWeight=6;
+    assert.equal(f.problem.forward(f.parameters).wholeCollisionMM,0);
+    const local=f.finger.surface!.contact[0].local.clone();local.y-=.003;
+    f.search.domain.skin.push({index:-1,owner:2,influences:[{finger:2,joint:2,local,weight:1}]});
+    observed.reset();const pose=f.problem.forward(f.parameters);
+    assert.equal(observed.calls.get('closestKeyCap')??0,0);assert.equal(observed.calls.get('keySurfaceContact'),1);
+    assert.ok((observed.calls.get('penetration')??0)>0);assert.ok(pose.wholeCollisionMM>1);
+    assert.deepEqual(pose,f.fresh().forward(f.parameters));
+  });
+}
