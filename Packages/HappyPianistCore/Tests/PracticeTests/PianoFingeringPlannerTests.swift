@@ -33,6 +33,150 @@ func plannerUsesDeterministicDPForScaleCrossoverAndPhraseContinuity() throws {
     ])
 }
 
+
+@Test
+func plannerKeepsSlowConnectedMelodiesInOnePhrase() throws {
+    let pitches = [60, 62, 64, 65, 67]
+    let keyboard = layout(pitches.enumerated().map { index, midi in
+        (midi, .white, Double(index) * 0.024)
+    })
+    for hand in [ScoreHand.left, .right] {
+        func plan(at interval: Double) throws -> [Int?] {
+            let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
+                let onset = Double(index) * interval
+                return contact(id: "scale-\(index)", midi: midi, hand: hand,
+                               onset: onset, release: onset + interval - 0.15)
+            })
+            return try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+                .results.map(finger)
+        }
+        let connected = try plan(at: 0.2)
+        for interval in [60.0 / 72.0, 1.25, 2.0] {
+            #expect(try plan(at: interval) == connected)
+        }
+    }
+}
+
+@Test
+func plannerUsesSequentialFingersForSlowDescendingMelody() throws {
+    let pitches = [74, 72, 71]
+    let keyboard = layout([(71, .white, 0), (72, .white, 0.024), (74, .white, 0.048)])
+    for hand in [ScoreHand.left, .right] {
+        let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
+            let onset = Double(index) * 60.0 / 72.0
+            return contact(id: "descending-\(index)", midi: midi, hand: hand,
+                           onset: onset, release: onset + 0.65)
+        })
+        let result = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+        #expect(result.results.map(finger) == (hand == .right ? [3, 2, 1] : [1, 2, 3]))
+    }
+}
+
+@Test
+func plannerUsesLatestPendingReleaseAcrossOverlappingVoicesForPhraseBreaks() throws {
+    let contacts = PianoKeyContactTimeline(contacts: [
+        contact(id: "held-upper", midi: 64, onset: 0, release: 2, fingerings: [fingering("3")]),
+        contact(id: "short-lower", midi: 60, onset: 0.25, release: 0.35, fingerings: [fingering("1")]),
+        contact(id: "next-lower", midi: 62, onset: 1.5, release: 1.7),
+    ])
+    let result = try PianoFingeringPlanner().plan(
+        contacts: contacts,
+        keyboardLayout: layout([(60, .white, 0), (62, .white, 0.024), (64, .white, 0.048)])
+    )
+    let next = try #require(result.result(forOccurrenceID: "next-lower"))
+    #expect(finger(next) == 2)
+}
+
+@Test
+func plannerStillSeparatesTrueHandSilenceAtTheReleaseGapThreshold() throws {
+    for offset in [0.0, 17.0, 100.0] {
+        for gap in [0.799999, 0.8, 0.800001, 2.0] {
+            let contacts = PianoKeyContactTimeline(contacts: [
+                contact(id: "first", midi: 60, onset: offset, release: offset + 0.2,
+                        fingerings: [fingering("3")]),
+                contact(id: "next", midi: 60, onset: offset + 0.2 + gap, release: offset + 0.4 + gap),
+            ])
+            let result = try PianoFingeringPlanner().plan(
+                contacts: contacts, keyboardLayout: layout([(60, .white, 0)])
+            )
+            let next = try #require(result.result(forOccurrenceID: "next"))
+            #expect(finger(next) == (gap > 0.8 ? 1 : 3))
+        }
+    }
+}
+
+@Test
+func plannerKeepsTheFortyEightGroupBoundWhenNotesRemainConnected() throws {
+    let contacts = PianoKeyContactTimeline(contacts: (0 ..< 49).map { index in
+        let onset = Double(index) * 0.1
+        return contact(id: String(format: "bounded-%02d", index), midi: 60,
+                       onset: onset, release: onset + 0.09,
+                       fingerings: index < 48 ? [fingering("3")] : [])
+    })
+    let result = try PianoFingeringPlanner().plan(
+        contacts: contacts, keyboardLayout: layout([(60, .white, 0)])
+    )
+    #expect(result.results.prefix(48).map(finger) == Array(repeating: 3, count: 48))
+    let last = try #require(result.results.last)
+    #expect(finger(last) == 1)
+}
+
+
+@Test
+func plannerRewardsOnlyActualThumbCrossingsInBothDirectionsAndHands() throws {
+    let diatonic = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72]
+    let keyboard = layout(diatonic.enumerated().map { index, midi in
+        (midi, .white, Double(index) * 0.024)
+    })
+    for hand in [ScoreHand.left, .right] {
+        for ascending in [true, false] {
+            for length in [8, 15] {
+                let ordered = ascending ? diatonic : Array(diatonic.reversed())
+                let pitches = Array(ordered.prefix(length))
+                let firstFinger = hand == .right ? (ascending ? 1 : 5) : (ascending ? 5 : 1)
+                let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
+                    contact(id: String(format: "scale-%02d", index), midi: midi, hand: hand,
+                            onset: Double(index) * 0.2, release: Double(index) * 0.2 + 0.18,
+                            fingerings: index == 0 ? [fingering(String(firstFinger))] : [])
+                })
+                let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+                let fingers = try plan.results.map { result in try #require(finger(result)) }
+                #expect(Set(fingers).count > 2)
+                let outward = (hand == .right) == ascending
+                for (previous, current) in zip(fingers, fingers.dropFirst()) {
+                    if outward ? current < previous : current > previous {
+                        #expect(outward ? current == 1 && [3, 4].contains(previous)
+                            : previous == 1 && [3, 4].contains(current))
+                    }
+                }
+                let first = try #require(plan.results.first)
+                #expect(first.resolution == .planned(hand: hand, finger: firstFinger, source: .score))
+            }
+        }
+    }
+}
+
+@Test
+func plannerKeepsExplicitSequentialNonThumbCrossingsAuthoritative() throws {
+    for hand in [ScoreHand.left, .right] {
+        let pitches = hand == .right ? [72, 71] : [60, 62]
+        let contacts = PianoKeyContactTimeline(contacts: [
+            contact(id: "first", midi: pitches[0], hand: hand, onset: 0, release: 0.18,
+                    fingerings: [fingering("2")]),
+            contact(id: "next", midi: pitches[1], hand: hand, onset: 0.2, release: 0.38,
+                    fingerings: [fingering("5")]),
+        ])
+        let keyboard = layout(pitches.sorted().enumerated().map { index, midi in
+            (midi, .white, Double(index) * 0.024)
+        })
+        let result = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+        #expect(result.results.map(\.resolution) == [
+            .planned(hand: hand, finger: 2, source: .score),
+            .planned(hand: hand, finger: 5, source: .score),
+        ])
+    }
+}
+
 @Test
 func plannerKeepsReachableCandidatesWhenSomeOctaveFingeringsExceedTravelLimit() throws {
     for hand in [ScoreHand.left, .right] {

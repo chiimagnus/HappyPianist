@@ -68,7 +68,7 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    // ponytail: bounded phrases keep candidate DP predictable; replace time splitting only when score phrase facts exist.
+    // ponytail: 按同手松键后的静默分段并限制 DP 规模；有可靠谱面乐句事实后再替换该启发式。
     private static let maximumContacts = 512
     private static let maximumGroupsPerPhrase = 48
     private static let phraseBreakSeconds: TimeInterval = 0.8
@@ -161,9 +161,14 @@ public struct PianoFingeringPlanner: Sendable {
     ) throws {
         let groups = grouped(contacts)
         var pendingGroups: [CandidateGroup] = []
+        var pendingReleaseSeconds = -Double.infinity
 
         func resolvePendingGroups() throws {
             guard pendingGroups.isEmpty == false else { return }
+            defer {
+                pendingGroups.removeAll(keepingCapacity: true)
+                pendingReleaseSeconds = -Double.infinity
+            }
             try Task.checkCancellation()
             guard let shapes = bestShapes(for: pendingGroups, hand: hand) else {
                 for group in pendingGroups {
@@ -171,7 +176,6 @@ public struct PianoFingeringPlanner: Sendable {
                         resolutionByOccurrenceID[contact.contact.contact.occurrenceID] = .unplanned(.noSolution)
                     }
                 }
-                pendingGroups.removeAll(keepingCapacity: true)
                 return
             }
             for shape in shapes {
@@ -184,21 +188,22 @@ public struct PianoFingeringPlanner: Sendable {
                     )
                 }
             }
-            pendingGroups.removeAll(keepingCapacity: true)
         }
 
         for group in groups {
             try Task.checkCancellation()
             switch candidateGroup(from: group, hand: hand) {
             case let .candidate(candidateGroup):
-                if let previous = pendingGroups.last,
+                if pendingGroups.isEmpty == false,
                    group.contacts.contains(where: { $0.contact.carriedIn }) ||
-                    group.onsetSeconds - previous.onsetSeconds > Self.phraseBreakSeconds ||
+                    group.onsetSeconds > pendingReleaseSeconds + Self.phraseBreakSeconds ||
                     pendingGroups.count == Self.maximumGroupsPerPhrase
                 {
                     try resolvePendingGroups()
                 }
                 pendingGroups.append(candidateGroup)
+                pendingReleaseSeconds = max(pendingReleaseSeconds,
+                    group.contacts.map(\.releaseSeconds).max() ?? group.onsetSeconds)
             case let .unplanned(reason):
                 try resolvePendingGroups()
                 for contact in group.contacts {
@@ -377,12 +382,18 @@ public struct PianoFingeringPlanner: Sendable {
         let interval = currentAssignment.contact.contact.midiNote - previousAssignment.contact.contact.midiNote
         let previousFinger = orientedFinger(previousAssignment.finger, hand: hand)
         let currentFinger = orientedFinger(currentAssignment.finger, hand: hand)
+        // Keyboard order is mirrored, but the thumb remains physical finger 1 on either hand.
+        let thumbUnder = [3, 4].contains(previousAssignment.finger) && currentAssignment.finger == 1
+        let overThumb = previousAssignment.finger == 1 && [3, 4].contains(currentAssignment.finger)
+        let movingOutward = hand == .right ? interval > 0 : interval < 0
+        let preferredCrossover = movingOutward ? thumbUnder : overThumb
         cost += Double(abs(currentFinger - previousFinger)) * 0.015
         if interval > 0 {
             if currentFinger == previousFinger + 1 {
                 cost -= 0.16
-            } else if previousFinger >= 3 && currentFinger == 1 {
-                cost -= 0.18
+            } else if preferredCrossover {
+                // A crossing receives a smaller bonus than a sequential finger.
+                cost -= 0.14
             } else if currentFinger <= previousFinger {
                 cost += 0.08
             } else {
@@ -391,8 +402,9 @@ public struct PianoFingeringPlanner: Sendable {
         } else if interval < 0 {
             if currentFinger == previousFinger - 1 {
                 cost -= 0.16
-            } else if previousFinger <= 3 && currentFinger == 5 {
-                cost -= 0.18
+            } else if preferredCrossover {
+                // A crossing receives a smaller bonus than a sequential finger.
+                cost -= 0.14
             } else if currentFinger >= previousFinger {
                 cost += 0.08
             } else {
