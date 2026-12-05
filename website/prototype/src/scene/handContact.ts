@@ -23,14 +23,14 @@ interface SkinSurfaceWitness {
   observedPoint:number[];midi:number;upwardExitMM:number;
 }
 interface SelfSkinPatch {
-  id:string;fingers:[number,number];axisLocal:Vector3;
+  id:string;fingers:[number,number];
   pairs:{a:SkinSample[];b:SkinSample[];triangles:[number,number]}[];
 }
 export interface ContactSelfCheck {
   pairs:number;maxLineMM:number;constraintsChanged:boolean;addedPairs:number;removedPairs:number;
   witnessFKResidualMM:number;skinVertices:number;
   history:{pairs:number;previousRows:number;rows:number;addedPairs:number;removedPairs:number;changed:boolean;witnessFKResidualMM:number}[];
-  patches:{id:string;fingers:[number,number];axisLocal:number[];triangles:[number,number][];translationMM:number;candidateAxes:number;degenerateAxes:number}[];
+  patches:{id:string;fingers:[number,number];triangles:[number,number][]}[];
 }
 export interface ContactSurfaceCheck {
   hand:Hand;phase:number;time:number;mesh:string;passed:boolean;crossingPairs:number;
@@ -448,13 +448,12 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         const collisionResidual=owners.map(owner=>Math.sqrt(owner.cost)*(search.collisionWeight??6));
         residual.push(...collisionResidual);feasibilityResidual.push(...collisionResidual);
       }
-      // A patch's row count and oriented axis are fixed between inspect() calls, including every finite difference.
+      // A patch's triangle membership and row count are fixed between inspect() calls, including every finite difference.
       // Its original six vertices use the same unnormalised four-weight FK as the piano skin domain.
       const selfPoints=new Map<number,Vector3>();
       const selfPoint=(sample:SkinSample)=>{let point=selfPoints.get(sample.index);if(!point){point=skinPoint(sample,frameMap,new Vector3(),skinMatrix);selfPoints.set(sample.index,point);}return point;};
       for(const patch of search.domain.selfPatches??[]) {
-        const axis=patch.axisLocal.clone().applyQuaternion(rotation).normalize(),values=patch.pairs.map(pair=>
-          selfSeparationResidual(pair.a.map(selfPoint),pair.b.map(selfPoint),axis));
+        const values=patch.pairs.map(pair=>selfSeparationResidual(pair.a.map(selfPoint),pair.b.map(selfPoint)));
         selfConstraintMM=Math.max(selfConstraintMM,...values.map(value=>value*1000));
         // RMS keeps a tessellated patch from acquiring extra objective weight solely through triangle count.
         const value=Math.sqrt(values.reduce((sum,value)=>sum+value*value,0)/values.length)*6;
@@ -1138,14 +1137,14 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           if(!Number.isFinite(error)||error>.001)throw new Error('Barycentric FK disagrees with actual skin triangle: '+error+'mm');
         }
         const hits:FingerSurfaceIntersection[]=[],self=actualFingerIntersections(mesh,hit=>hits.push(hit));
-        const patches=fingerSelfPatches(mesh,hits),inverseWrist=hand.wrist.getWorldQuaternion(new Quaternion()).invert();
-        const oldPatches=domain.selfPatches!,previousRows=oldPatches.length,oldSignature=JSON.stringify(oldPatches.map(patch=>({id:patch.id,axis:patch.axisLocal.toArray()})));
+        const patches=fingerSelfPatches(mesh,hits);
+        const oldPatches=domain.selfPatches!,previousRows=oldPatches.length,oldSignature=JSON.stringify(oldPatches.map(patch=>patch.id));
         const oldPairs=new Set(oldPatches.flatMap(patch=>patch.pairs.map(pair=>pair.triangles.join('/'))));
         const nextPatches:SelfSkinPatch[]=patches.map(patch=>({id:patch.id,fingers:patch.fingers,
-          axisLocal:patch.axis.clone().applyQuaternion(inverseWrist),pairs:patch.pairs.map(pair=>({
+          pairs:patch.pairs.map(pair=>({
             a:pair.a.map(index=>all[index]),b:pair.b.map(index=>all[index]),triangles:pair.triangles}))}));
         const nextPairs=new Set(nextPatches.flatMap(patch=>patch.pairs.map(pair=>pair.triangles.join('/'))));
-        const newSignature=JSON.stringify(nextPatches.map(patch=>({id:patch.id,axis:patch.axisLocal.toArray()})));
+        const newSignature=JSON.stringify(nextPatches.map(patch=>patch.id));
         const selfIndices=new Set(nextPatches.flatMap(patch=>patch.pairs.flatMap(pair=>[...pair.a,...pair.b].map(sample=>sample.index))));
         let selfWitnessFKResidualMM=0;
         for(const index of selfIndices) {
@@ -1154,13 +1153,12 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           if(!Number.isFinite(error)||error>.001)throw new Error('Self-contact FK disagrees with actual skin triangle: '+error+'mm');
         }
         // Replace only at this full actual replay. Each subsequent minimisation gets a new stable residual dimension.
-        // Historical planes are not permanent constraints; the full detector discovers any newly intersecting faces.
+        // The full detector discovers every newly intersecting pair; obsolete pair membership is not retained.
         oldPatches.splice(0,oldPatches.length,...nextPatches);
         const selfCheck:ContactSelfCheck={pairs:self.pairs,maxLineMM:self.maxLineMM,constraintsChanged:oldSignature!==newSignature,
           addedPairs:[...nextPairs].filter(id=>!oldPairs.has(id)).length,removedPairs:[...oldPairs].filter(id=>!nextPairs.has(id)).length,
           witnessFKResidualMM:selfWitnessFKResidualMM,skinVertices:selfIndices.size,history:[],
-          patches:patches.map((patch,index)=>({id:patch.id,fingers:patch.fingers,axisLocal:nextPatches[index].axisLocal.toArray(),
-            triangles:patch.pairs.map(pair=>pair.triangles),translationMM:patch.translationMeters*1000,candidateAxes:patch.candidateAxes,degenerateAxes:patch.degenerateAxes}))};
+          patches:patches.map(patch=>({id:patch.id,fingers:patch.fingers,triangles:patch.pairs.map(pair=>pair.triangles)}))};
         if(self.pairs||selfCheck.constraintsChanged)selfHistory.push({pairs:self.pairs,previousRows,rows:nextPatches.length,
           addedPairs:selfCheck.addedPairs,removedPairs:selfCheck.removedPairs,changed:selfCheck.constraintsChanged,witnessFKResidualMM:selfWitnessFKResidualMM});
         selfCheck.history=[...selfHistory];

@@ -76,9 +76,8 @@ export function actualFingerIntersections(mesh:SkinnedMesh,onHit?:(hit:FingerSur
 }
 
 export interface FingerSelfPatch {
-  id:string;fingers:[number,number];axis:Vector3;
+  id:string;fingers:[number,number];
   pairs:{a:number[];b:number[];triangles:[number,number];lineMM:number}[];
-  translationMeters:number;candidateAxes:number;degenerateAxes:number;
 }
 
 function projection(points:readonly Vector3[],axis:Vector3) {
@@ -117,19 +116,18 @@ export function trianglePairSeparation(a:readonly Vector3[],b:readonly Vector3[]
     degenerateFaces:geometry.degenerateFaces,degenerateAxes:geometry.degenerateAxes};
 }
 
-/** An active unilateral patch constraint, not a penetration-depth estimate.
- * Once any actual separating axis exists, a former patch direction imposes no ordering.
- * The 1 micrometre solver reserve is not an acceptance tolerance; the unchanged full detector remains authoritative.
+/** Continuous minimum translation to separate the current six vertices.
+ * Any separating axis releases the constraint; an old contact cannot lock the fingers' later order.
+ * The independent full-triangle inspection remains authoritative, including every newly activated pair.
  */
-export function selfSeparationResidual(a:readonly Vector3[],b:readonly Vector3[],axis:Vector3) {
-  if(!axis.toArray().every(Number.isFinite)||Math.abs(axis.lengthSq()-1)>1e-8)throw new Error('Invalid self-contact separation axis.');
-  if(trianglePairSeparation(a,b).separated)return 0;
-  const first=projection(a,axis),second=projection(b,axis);
-  return Math.max(0,first.high-second.low+1e-6);
+export function selfSeparationResidual(a:readonly Vector3[],b:readonly Vector3[]) {
+  const separation=trianglePairSeparation(a,b);
+  if(separation.degenerateFaces)throw new Error('Degenerate self-contact witness triangle.');
+  return Math.max(0,-separation.maximumGap);
 }
 
 /** Intersecting pairs form a patch only when both participating surfaces are welded neighbours.
- * All pairs in a patch share one oriented direction. No hand, time, finger-pair, or active-note exception exists.
+ * Every pair remains represented in one stable residual row. No hand, time, finger-pair, or active-note exception exists.
  */
 export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIntersection[]) {
   const attrs=mesh.geometry.attributes,index=mesh.geometry.index!;
@@ -156,23 +154,10 @@ export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIn
   ordered.forEach((pair,i)=>{const id=root(i),component=components.get(id)??[];component.push(pair);components.set(id,component);});
   const patches:FingerSelfPatch[]=[];
   for(const component of components.values()) {
-    const first=[...new Set(component.flatMap(pair=>pair.a))].map(point),second=[...new Set(component.flatMap(pair=>pair.b))].map(point);
-    const axes:Vector3[]=[];let degenerateAxes=0;
-    for(const pair of component) {
-      const geometry=triangleSeparationAxes(pair.a.map(point),pair.b.map(point));degenerateAxes+=geometry.degenerateAxes;
-      if(geometry.degenerateFaces)throw new Error('An authoritative self intersection has a degenerate triangle.');
-      for(const axis of geometry.axes)if(!axes.some(other=>Math.abs(other.dot(axis))>1-1e-10))axes.push(axis);
-    }
-    let selected:Vector3|undefined,minimum=Infinity;
-    for(const axis of axes) {
-      const a=projection(first,axis),b=projection(second,axis);
-      for(const [sign,travel]of [[1,a.high-b.low],[-1,b.high-a.low]])if(Math.max(0,travel)<minimum) {
-        minimum=Math.max(0,travel);selected=axis.clone().multiplyScalar(sign);
-      }
-    }
-    if(!selected||!Number.isFinite(minimum))throw new Error('No finite actual self-contact separation direction.');
+    for(const pair of component)if(triangleSeparationAxes(pair.a.map(point),pair.b.map(point)).degenerateFaces)
+      throw new Error('An authoritative self intersection has a degenerate triangle.');
     patches.push({id:component[0].fingers.join(':')+':'+component.map(pair=>pair.triangles.join('/')).join(','),
-      fingers:component[0].fingers,axis:selected,translationMeters:minimum,candidateAxes:axes.length,degenerateAxes,
+      fingers:component[0].fingers,
       pairs:component.map(({a,b,triangles,lineMM})=>({a,b,triangles,lineMM}))});
   }
   return patches;
