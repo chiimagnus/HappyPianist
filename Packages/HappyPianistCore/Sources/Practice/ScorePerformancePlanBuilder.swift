@@ -175,14 +175,18 @@ private extension ScorePerformancePlanBuilder {
         approximations: inout [ScorePerformanceApproximation]
     ) {
         guard let preferredGap = profile.repeatedKeyRearmSeconds else { return }
-        let eligible = Set(notes.enumerated().compactMap { index, note -> MusicXMLPerformedNoteID? in
-            guard !note.isRest, !note.isGrace, !note.startsTie, !note.stopsTie,
-                  note.articulations.isEmpty, note.releaseTicks == nil,
+        let sourceIndexByIdentity = Dictionary(grouping: notes.indices, by: { notes[$0].performedID })
+            .compactMapValues { indices in indices.count == 1 ? indices[0] : nil }
+        var eligible: [MusicXMLPerformedNoteID: TieCategory] = [:]
+        for (identity, index) in sourceIndexByIdentity {
+            guard let identity else { continue }
+            let note = notes[index]
+            guard !note.isRest, !note.isGrace, note.articulations.isEmpty, note.releaseTicks == nil,
                   note.performanceNotations.isEmpty,
                   let releasePolicy = timingByNoteIndex[index]?.releasePolicy,
-                  releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { return nil }
-            return note.performedID
-        })
+                  releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { continue }
+            eligible[identity] = tieCategory(for: note)
+        }
         let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
         for midi in byKey.keys.sorted() {
             let ordered = byKey[midi]!.sorted { eventOrder(events[$0], events[$1]) }
@@ -191,10 +195,17 @@ private extension ScorePerformancePlanBuilder {
             for (index, nextIndex) in zip(ordered, ordered.dropFirst()) {
                 let before = events[index], next = events[nextIndex]
                 let hasEarlierOverlap = priorMaximumOff > before.performedOnTick
-                priorMaximumOff = max(priorMaximumOff, before.performedOffTick)
-                guard !hasEarlierOverlap, before.purpose == .source, before.contributingPerformedNoteIDs.count == 1,
-                      before.contributingPerformedNoteIDs.allSatisfy(eligible.contains),
+                defer { priorMaximumOff = max(priorMaximumOff, events[index].performedOffTick) }
+                let categories = before.contributingPerformedNoteIDs.compactMap { eligible[$0] }
+                let completeTie = categories.count > 1 && categories.first == .start && categories.last == .end
+                    && categories.dropFirst().dropLast().allSatisfy { $0 == .middle }
+                let independentNext = next.purpose != .source || next.contributingPerformedNoteIDs.first
+                    .flatMap { sourceIndexByIdentity[$0] }.map { !notes[$0].stopsTie } == true
+                guard !hasEarlierOverlap, before.purpose == .source,
+                      categories.count == before.contributingPerformedNoteIDs.count,
+                      (categories.count == 1 && categories.first == .normal) || (completeTie && independentNext),
                       before.performedOnTick < next.performedOnTick,
+                      // 中途重击需要明确持有权接管，不能把跨声部的长 tie 截成短尾。
                       before.performedOffTick == next.performedOnTick,
                       onsetCounts[before.performedOnTick] == 1, onsetCounts[next.performedOnTick] == 1,
                       !pauseTicks.contains(where: { before.performedOnTick < $0 && $0 <= next.performedOnTick })
