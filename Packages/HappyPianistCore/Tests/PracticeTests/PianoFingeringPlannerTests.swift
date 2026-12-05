@@ -470,6 +470,160 @@ func plannerRejectsCancelledOffMainPlanningBeforeItStarts() async {
 }
 
 
+
+@Test
+func plannerPrefersSpreadFingersForTheHeldE4C5B4Figure() throws {
+    for hand in [ScoreHand.left, .right] {
+        let pitches = hand == .right ? [64, 72, 71] : [72, 64, 65]
+        let positions = hand == .right ? [-0.01175, 0.10575, 0.08225] : [0.01175, -0.10575, -0.08225]
+        let contacts = PianoKeyContactTimeline(contacts: [
+            contact(id: "held", midi: pitches[0], hand: hand,
+                    onset: 59.44887955182074, release: 60.69727698771817),
+            contact(id: "melody", midi: pitches[1], hand: hand,
+                    onset: 59.44887955182074, release: 60.13762955182073),
+            contact(id: "next", midi: pitches[2], hand: hand,
+                    onset: 60.28221288515407, release: 60.951379551820736),
+        ])
+        let plan = try PianoFingeringPlanner().plan(
+            contacts: contacts,
+            keyboardLayout: layout(zip(pitches, positions).map { ($0.0, .white, $0.1) })
+        )
+        let held = try plannedFinger(plan, id: "held")
+        let melody = try plannedFinger(plan, id: "melody")
+        let next = try plannedFinger(plan, id: "next")
+        #expect(held == 1)
+        #expect(melody >= 4)
+        #expect(next >= 3)
+        try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+    }
+}
+
+@Test
+func plannerPricesHeldAndNewFingerPairsAtEveryAttack() throws {
+    for hand in [ScoreHand.left, .right] {
+        for lowHeld in [false, true] {
+            let heldFinger = lowHeld ? (hand == .right ? 1 : 5) : (hand == .right ? 5 : 1)
+            let expectedNewFinger = lowHeld ? (hand == .right ? 5 : 1) : (hand == .right ? 1 : 5)
+            let contacts = PianoKeyContactTimeline(contacts: [
+                contact(id: "held", midi: lowHeld ? 60 : 72, hand: hand, onset: 0, release: 2,
+                        fingerings: [fingering(String(heldFinger))]),
+                contact(id: "new", midi: lowHeld ? 72 : 60, hand: hand, onset: 1, release: 1.5),
+            ])
+            let plan = try PianoFingeringPlanner().plan(
+                contacts: contacts,
+                keyboardLayout: layout([(60, .white, 0), (72, .white, 0.1175)])
+            )
+            #expect(try plannedFinger(plan, id: "held") == heldFinger)
+            #expect(try plannedFinger(plan, id: "new") == expectedNewFinger)
+            try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+        }
+    }
+}
+
+@Test
+func plannerPairPreferenceHasNoFormerWideChordThresholdCliff() throws {
+    for hand in [ScoreHand.left, .right] {
+        for span in [0.1175, 0.119999, 0.12, 0.120001] {
+            let contacts = PianoKeyContactTimeline(contacts: [
+                contact(id: "low", midi: 60, hand: hand, onset: 0),
+                contact(id: "high", midi: 72, hand: hand, onset: 0),
+            ])
+            let plan = try PianoFingeringPlanner().plan(
+                contacts: contacts, keyboardLayout: layout([(60, .white, 0), (72, .white, span)])
+            )
+            #expect(try plannedFinger(plan, id: "low") == (hand == .right ? 1 : 5))
+            #expect(try plannedFinger(plan, id: "high") == (hand == .right ? 5 : 1))
+        }
+    }
+}
+
+@Test
+func plannerPairPreferenceIncludesInternalPairsWithFixedOuterFingers() throws {
+    let pitches = [60, 62, 71, 72]
+    let positions = [0.0, 0.02, 0.14, 0.16]
+    for hand in [ScoreHand.left, .right] {
+        let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
+            let explicit = index == 0 ? (hand == .right ? 1 : 5)
+                : index == 3 ? (hand == .right ? 5 : 1) : nil
+            return contact(id: "pair-\(index)", midi: midi, hand: hand, onset: 0,
+                           fingerings: explicit.map { [fingering(String($0))] } ?? [])
+        })
+        let plan = try PianoFingeringPlanner().plan(
+            contacts: contacts,
+            keyboardLayout: layout(zip(pitches, positions).map { ($0.0, .white, $0.1) })
+        )
+        #expect(try plannedFinger(plan, id: "pair-1") == (hand == .right ? 2 : 4))
+        #expect(try plannedFinger(plan, id: "pair-2") == (hand == .right ? 4 : 2))
+        try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+    }
+}
+
+@Test
+func plannerSpreadsAutomaticFingersAcrossHeldUpperAndLaterLowerVoices() throws {
+    for hand in [ScoreHand.left, .right] {
+        let upper = hand == .right ? 74 : 50
+        let lower = 62
+        let contacts = PianoKeyContactTimeline(contacts: (0 ..< 2).flatMap { index in
+            let onset = Double(index) * 2.5
+            return [
+                contact(id: "upper-\(index)", midi: upper, hand: hand,
+                        onset: onset, release: onset + 2.375),
+                contact(id: "lower-\(index)", midi: lower, hand: hand,
+                        onset: onset + 5.0 / 6.0, release: onset + 2.101),
+            ]
+        })
+        let keyboard = hand == .right
+            ? layout([(lower, .white, 0), (upper, .white, 0.1645)])
+            : layout([(upper, .white, -0.1645), (lower, .white, 0)])
+        let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+        for index in 0 ..< 2 {
+            #expect(try plannedFinger(plan, id: "upper-\(index)") == 5)
+            #expect(try plannedFinger(plan, id: "lower-\(index)") == 1)
+        }
+        try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+    }
+}
+
+@Test
+func plannerPairPreferenceKeepsCompactChordsSequential() throws {
+    let pitches = [60, 62, 64]
+    for hand in [ScoreHand.left, .right] {
+        let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
+            contact(id: "compact-\(index)", midi: midi, hand: hand, onset: 0)
+        })
+        let plan = try PianoFingeringPlanner().plan(
+            contacts: contacts,
+            keyboardLayout: layout(pitches.enumerated().map { ($0.element, .white, Double($0.offset) * 0.0235) })
+        )
+        let fingers = try pitches.indices.map { try plannedFinger(plan, id: "compact-\($0)") }
+        #expect(fingers == (hand == .right ? [1, 2, 3] : [3, 2, 1]))
+    }
+}
+
+@Test
+func plannerPairPreferenceKeepsExplicitStretchedAndCrossedFingerings() throws {
+    for hand in [ScoreHand.left, .right] {
+        for staggered in [false, true] {
+            let pitches = hand == .right ? [60, 72] : [72, 60]
+            let secondFinger = staggered ? 1 : 3
+            let contacts = PianoKeyContactTimeline(contacts: [
+                contact(id: "first", midi: pitches[0], hand: hand, onset: 0, release: 2,
+                        fingerings: [fingering("2")]),
+                contact(id: "second", midi: pitches[1], hand: hand, onset: staggered ? 1 : 0, release: 1.5,
+                        fingerings: [fingering(String(secondFinger))]),
+            ])
+            let plan = try PianoFingeringPlanner().plan(
+                contacts: contacts, keyboardLayout: layout([(60, .white, 0), (72, .white, 0.1175)])
+            )
+            let first = try #require(plan.result(forOccurrenceID: "first"))
+            let second = try #require(plan.result(forOccurrenceID: "second"))
+            #expect(first.resolution == .planned(hand: hand, finger: 2, source: .score))
+            #expect(second.resolution == .planned(hand: hand, finger: secondFinger, source: .score))
+            try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+        }
+    }
+}
+
 @Test
 func plannerReservesFingersForTheHeldE4BeforeTheNextB4() throws {
     let contacts = PianoKeyContactTimeline(contacts: [
