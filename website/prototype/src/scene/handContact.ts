@@ -623,6 +623,13 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
   const seeds=search.continuation&&initial?[initial.parameters]:pressed?[...(initial?[initial.parameters]:[]),pressed.parameters]
     :contactSeeds(problem.center,problem.bounds,handFingers.length,initial);
   if(search.continuation)seeds.splice(1);
+  const activeWristAngularConstraint=[false,false];
+  const wristAngularViolation=(gap:number,index:number,differential:boolean)=>{
+    // 差分跨进可行域时保留当前 active 腕约束的有符号导数；真实候选仍用正部残差。
+    const signed=differential&&activeWristAngularConstraint[index];
+    if(!differential)activeWristAngularConstraint[index]=gap>0;
+    return (signed?gap:Math.max(0,gap))*.01;
+  };
   const forward=(parameters:number[],differential=false)=>{
     const pose=problem.forward(parameters,differential);let jointAngularSpeed=0,wristLinearSpeed=0,wristAngularSpeed=0,motionValid=true;
     if(previous&&reference) {
@@ -638,7 +645,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       motionValid=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
         &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
       const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
-        Math.max(0,angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor)*.01,
+        wristAngularViolation(angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor,0,differential),
         ...jointTravel.map(angle=>Math.max(0,angle-fingerAngularSpeed/factor)*.01)];
       pose.residual.push(...violations);pose.feasibilityResidual.push(...violations);
     }
@@ -653,7 +660,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       motionValid&&=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
         &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
       const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
-        Math.max(0,angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor)*.01,
+        wristAngularViolation(angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor,1,differential),
         ...jointTravel.map(angle=>Math.max(0,angle-fingerAngularSpeed/factor)*.01)];
       pose.residual.push(...violations);pose.feasibilityResidual.push(...violations);
     }
