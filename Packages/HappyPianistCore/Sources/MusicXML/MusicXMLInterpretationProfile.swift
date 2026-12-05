@@ -26,7 +26,7 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
 
     /// R1 reference performance only. These are candidate timing preferences, not physiological limits.
     public static let r1PianoReference = MusicXMLInterpretationProfile(
-        id: "r1-piano-rearticulation-v1",
+        id: "r1-piano-rearticulation-v2",
         staccatissimoDurationMultiplier: generic.staccatissimoDurationMultiplier,
         staccatoDurationMultiplier: generic.staccatoDurationMultiplier,
         tenutoDurationMultiplier: generic.tenutoDurationMultiplier,
