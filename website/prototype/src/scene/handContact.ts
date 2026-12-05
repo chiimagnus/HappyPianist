@@ -31,7 +31,7 @@ interface ContactDomain {
   depths:(phase:number)=>ReadonlyMap<number,number>;
   inspect?:(pose:ContactSolution,phase:number)=>ContactSurfaceCheck;
 }
-export interface ContactSearch { domain?:ContactDomain; previous?:{parameters:number[];seconds:number;planned:number[];fingers?:Quaternion[][];quintic?:boolean;lift?:boolean}; wristBounds?:number[][]; wristMinY?: number; wristRange?: number; padNormalWeight?: number; skinSupport?: boolean; collisionWeight?: number; continuation?: boolean; }
+export interface ContactSearch { domain?:ContactDomain; next?:{seconds:number;parameters:number[];position:Vector3;rotation:Quaternion;fingers:Quaternion[][]}; previous?:{parameters:number[];seconds:number;planned:number[];fingers?:Quaternion[][];quintic?:boolean;lift?:boolean}; wristBounds?:number[][]; wristMinY?: number; wristRange?: number; padNormalWeight?: number; skinSupport?: boolean; collisionWeight?: number; continuation?: boolean; }
 export interface FingerTarget { finger: FingerKinematics; key: Key; x: number; depth?:number; upDepth?:number; downDepth?:number; }
 export interface ContactSolution {
   position: Vector3;
@@ -54,6 +54,10 @@ interface ParameterContinuityDomain {
   kind:'parameter';dimension:number;seconds:number;speed:number;previous:number;requested:number;
   requestedBounds:number[];permittedBounds:number[];intersection:number[];
 }
+interface NextParameterContinuityDomain {
+  kind:'next-parameter'|'next-hinge';dimension:number;seconds:number;speed:number;nextParameter:number;
+  requestedBounds:number[];permittedBounds?:number[];intersection?:number[];
+}
 interface WristContinuityDomain {
   kind:'wrist-linear'|'wrist-angular';seconds:number;wallSeconds:number;speed:number;observedSpeed:number;distance:number;from:number[];to:number[];
 }
@@ -67,7 +71,7 @@ interface EventPoseDomain {
   residualMM:number;wholeCollisionMM:number;armReachMM:number;jointAngularSpeed:number;surfaceCheck?:ContactSurfaceCheck;
   naturalCost:number;forearmAngle?:number;fingerFlexions?:number[][];fingerPostureCost?:number;
 }
-type ContinuityDomain=ParameterContinuityDomain|WristContinuityDomain|EventMotionDomain|ContactBoundaryDomain|EventPoseDomain;
+type ContinuityDomain=ParameterContinuityDomain|NextParameterContinuityDomain|WristContinuityDomain|EventMotionDomain|ContactBoundaryDomain|EventPoseDomain;
 
 export function wristContinuityViolation(from:{position:Vector3;rotation:Quaternion},to:{position:Vector3;rotation:Quaternion},seconds:number):WristContinuityDomain|undefined {
   if(!Number.isFinite(seconds)||seconds<=0)throw new Error('Wrist continuity requires increasing finite music time.');
@@ -533,13 +537,37 @@ function contactSeeds(center:number,bounds:number[][],count:number,initial?:Cont
         ...Array.from({length:count},()=>[0,0,0,0,0]).flat()])))];
 }
 
+/** Keep the actual single-hinge interpolation budget; the full quaternion gate remains authoritative. */
+function hingeBudgetInterval(bind:Quaternion,target:Quaternion,reference:number,low:number,high:number,travel:number,referenceFirst:boolean):[number,number]|undefined {
+  const rotation=(angle:number)=>bind.clone().multiply(rotationX(angle));
+  const allowed=(angle:number)=>{
+    const q=rotation(angle);
+    return interpolatedAngularTravel(referenceFirst?target:q,referenceFirst?q:target)<=travel;
+  };
+  const anchor=clamp(reference,low,high),branch=(angle:number)=>Math.abs(rotation(angle).dot(target))>=.9995;
+  // A nlerp/SLERP switch can split the feasible angles. Do not discard a valid component across that switch.
+  if(branch(low)!==branch(anchor)||branch(high)!==branch(anchor))return [low,high];
+  if(!allowed(anchor))return undefined;
+  const boundary=(outside:number)=>{
+    if(allowed(outside))return outside;
+    let inside=anchor;
+    for(let iteration=0;iteration<48;iteration++) {
+      const middle=(inside+outside)/2;
+      if(allowed(middle))inside=middle;else outside=middle;
+    }
+    return inside;
+  };
+  return [boundary(low),boundary(high)];
+}
+
 export function solveContactPose(targets: FingerTarget[], handRotation: Quaternion, left: boolean,
   depth: 0 | 1, pressed?: ContactSolution, search: ContactSearch = {}, initial?: ContactSolution,
   handFingers: FingerKinematics[] = targets.map((target)=>target.finger),
   arm?: { origin: Vector3; lengths: [number,number] }): ContactSolution {
   const problem=contactProblem(targets,handRotation,left,depth,search,handFingers);
   if(pressed)for(let i=0;i<6;i++)problem.bounds[i]=[pressed.parameters[i],pressed.parameters[i]];
-  const previous=search.continuation?search.previous:undefined;
+  const previous=search.continuation?search.previous:undefined,next=search.continuation?search.next:undefined;
+  if(next&&(!Number.isFinite(next.seconds)||next.seconds<=0))throw new Error('Fixed-event continuation requires positive remaining music time.');
   const reference=previous?{parameters:previous.parameters,position:new Vector3().fromArray(previous.parameters),
     rotation:rotationY(previous.parameters[3]).multiply(rotationX(previous.parameters[4])).multiply(rotationZ(previous.parameters[5])).multiply(handRotation)}:undefined;
   if(previous) {
@@ -554,7 +582,39 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       const value=previous.parameters[i],low=Math.max(problem.bounds[i][0],value-step),high=Math.min(problem.bounds[i][1],value+step);
       if(low>high+1e-9)throw new ContactContinuityError({kind:'parameter',dimension:i,seconds:previous.seconds,speed,previous:value,
         requested:previous.planned[i],requestedBounds:[...problem.bounds[i]],permittedBounds:[value-step,value+step],intersection:[low,high]});
-      problem.bounds[i]=[low,Math.max(low,high)];
+      let interval:[number,number]=[low,Math.max(low,high)];
+      const component=(i-6)%5;
+      if(!previous.quintic&&previous.fingers&&i>=6&&component>=3) {
+        const finger=handFingers.find(finger=>finger.number===Math.floor((i-6)/5)+1)!,joint=component-2;
+        const actual=hingeBudgetInterval(finger.rotations[joint],previous.fingers[finger.number-1][joint],
+          value,interval[0],interval[1],step,true);
+        if(!actual)throw new ContactContinuityError({kind:'parameter',dimension:i,seconds:previous.seconds,speed,previous:value,
+          requested:previous.planned[i],requestedBounds:interval,permittedBounds:[value-step,value+step],intersection:[]});
+        interval=actual;
+      }
+      problem.bounds[i]=interval;
+    }
+  }
+  if(next) {
+    if(next.parameters.length!==problem.bounds.length||!next.parameters.every(Number.isFinite))
+      throw new Error('Fixed-event continuation requires matching finite parameters.');
+    const factor=wristMotionContract.maximumPlaybackRate/next.seconds;
+    for(let i=0;i<problem.bounds.length;i++) {
+      if(i>=3&&i<6||i<6&&pressed)continue;
+      const speed=i<3?wristMotionContract.maximumLinearMetersPerSecond:fingerAngularSpeed,step=speed/factor;
+      const value=next.parameters[i];
+      let low=Math.max(problem.bounds[i][0],value-step),high=Math.min(problem.bounds[i][1],value+step);
+      if(low>high)throw new ContactContinuityError({kind:'next-parameter',nextParameter:value,dimension:i,seconds:next.seconds,
+        speed,requestedBounds:[...problem.bounds[i]],permittedBounds:[value-step,value+step],intersection:[low,high]});
+      const component=(i-6)%5;
+      if(i>=6&&component>=3) {
+        const finger=handFingers.find(finger=>finger.number===Math.floor((i-6)/5)+1)!,joint=component-2;
+        const actual=hingeBudgetInterval(finger.rotations[joint],next.fingers[finger.number-1][joint],value,low,high,step,false);
+        if(!actual)throw new ContactContinuityError({kind:'next-hinge',dimension:i,seconds:next.seconds,
+          speed,requestedBounds:[low,high],nextParameter:value});
+        [low,high]=actual;
+      }
+      problem.bounds[i]=[low,high];
     }
   }
   const seeds=search.continuation&&initial?[initial.parameters]:pressed?[...(initial?[initial.parameters]:[]),pressed.parameters]
@@ -573,6 +633,21 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
         interpolatedAngularTravel(previous.fingers![index][joint],rotation)));
       wristLinearSpeed=linearTravel*factor;wristAngularSpeed=angularTravel*factor;jointAngularSpeed=Math.max(0,...jointTravel)*factor;
       motionValid=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
+        &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
+      const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
+        Math.max(0,angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor)*.01,
+        ...jointTravel.map(angle=>Math.max(0,angle-fingerAngularSpeed/factor)*.01)];
+      pose.residual.push(...violations);pose.feasibilityResidual.push(...violations);
+    }
+    if(next) {
+      const factor=wristMotionContract.maximumPlaybackRate/next.seconds;
+      const linearTravel=pose.position.distanceTo(next.position),angularTravel=interpolatedAngularTravel(pose.rotation,next.rotation);
+      const jointTravel=pose.allRotations.flatMap((digit,index)=>digit.map((rotation,joint)=>
+        interpolatedAngularTravel(rotation,next.fingers[index][joint])));
+      wristLinearSpeed=Math.max(wristLinearSpeed,linearTravel*factor);
+      wristAngularSpeed=Math.max(wristAngularSpeed,angularTravel*factor);
+      jointAngularSpeed=Math.max(jointAngularSpeed,...jointTravel.map(angle=>angle*factor));
+      motionValid&&=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
         &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
       const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
         Math.max(0,angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor)*.01,
@@ -772,7 +847,9 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     const active=mechanicalContacts(notes,time,gates),target=planned(time),event=eventAt.get(time);
     const targets=active.map(contact=>({finger:fingerKinematics.find(finger=>finger.number===contact.finger)!,
       key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
+    const nextEvent=event?undefined:events.find(candidate=>candidate.time>time);
     const scope={...search,domain:domainAt(time),continuation:true,
+      next:nextEvent?{seconds:nextEvent.time-time,parameters:nextEvent.pose.parameters,position:nextEvent.pose.position,rotation:nextEvent.pose.rotation,fingers:nextEvent.pose.allRotations!}:undefined,
       previous:previous?{parameters:previous.parameters,seconds:time-previousTime,planned:target.parameters,fingers:previous.allRotations}:undefined};
     const problem=contactProblem(targets,hand.rotation,hand.side==='left',1,scope,fingerKinematics);
     const seed=event?event.pose.parameters:target.parameters.map((value,index)=>{

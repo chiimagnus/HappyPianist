@@ -876,3 +876,99 @@ test('transport requires the same complete finger key and occurrence groups',()=
   assert.equal(contact.transportedContactParameters(fixture.previous,[],[]),undefined);
   assert.equal(contact.transportedContactParameters({...fixture.previous,fingers:[]},a,b),undefined);
 });
+
+/** Synthetic joint-budget fixtures exercise time/rotation constraints only, never physical skin acceptance. */
+function futureBudgetFixture(left:boolean) {
+  const fingers:import('./handContact.ts').FingerKinematics[]=Array.from({length:5},(_,index)=>({
+    number:index+1,positions:[new Vector3((index-2)*.02,.08,0),new Vector3(0,.035,0),new Vector3(0,.025,0)],
+    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],hingeMax:[1,1],pad:new Vector3(0,.02,0),normal:new Vector3(0,0,-1),
+  }));
+  const rotation=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-Math.PI/2);
+  const parameters=[0,.795,.24,0,0,0,...Array.from({length:5},()=>[.2,0,0,0,0]).flat()];
+  const problem=contact.contactProblem([],rotation,left,1,{},fingers),target=problem.forward(parameters);
+  const next={seconds:.005,parameters:target.parameters,position:target.position,rotation:target.rotation,fingers:target.allRotations};
+  const peak=(pose:import('./handContact.ts').ContactSolution)=>Math.max(...pose.allRotations!.flatMap((digit,index)=>digit.map((q,joint)=>
+    module.interpolatedAngularTravel(q,next.fingers[index][joint])*module.wristMotionContract.maximumPlaybackRate/next.seconds)));
+  return {fingers,rotation,problem,target,next,peak};
+}
+test('non-contact fingers retain actual angular budget to the next fixed event on both hands',()=>{
+  for(const left of [true,false]) {
+    const f=futureBudgetFixture(left),previous={parameters:f.target.parameters,planned:f.target.parameters,
+      seconds:.1,fingers:f.target.allRotations};
+    const before=contact.solveContactPose([],f.rotation,left,1,f.target,{continuation:true,previous},f.target,f.fingers);
+    assert.ok(f.peak(before)>20,'the fixture must reproduce relaxed idle joints missing the fixed event');
+    const guarded=contact.solveContactPose([],f.rotation,left,1,f.target,{continuation:true,previous,next:f.next},f.target,f.fingers);
+    assert.equal(guarded.motionValid,true);
+    assert.ok(f.peak(guarded)<=module.wristMotionContract.maximumFingerAngularRadiansPerSecond+1e-8);
+  }
+});
+test('incompatible prior and fixed-event budgets are rejected without moving the event',()=>{
+  for(const left of [true,false]) {
+    const f=futureBudgetFixture(left),parameters=f.target.parameters.map((value,index)=>index<6?value:0);
+    const previousPose=f.problem.forward(parameters),fixed=f.target.parameters.slice();
+    assert.throws(()=>contact.solveContactPose([],f.rotation,left,1,previousPose,{continuation:true,
+      previous:{parameters,planned:parameters,seconds:.005,fingers:previousPose.allRotations},next:f.next},previousPose,f.fingers),
+      (error:unknown)=>error instanceof contact.ContactContinuityError);
+    assert.deepEqual(f.target.parameters,fixed);
+  }
+});
+test('fixed-event budget rejects non-positive and non-finite remaining music time',()=>{
+  const f=futureBudgetFixture(true);
+  for(const seconds of [0,-.01,NaN,Infinity])
+    assert.throws(()=>contact.solveContactPose([],f.rotation,true,1,f.target,{continuation:true,next:{...f.next,seconds}},f.target,f.fingers),
+      /positive remaining music time/);
+});
+
+for(const left of [true,false])for(const joint of [1,2])for(const side of ['previous','next'] as const)
+test((left?'left':'right')+' '+(joint===1?'PIP':'DIP')+' keeps the actual '+side+' nlerp budget on both signed boundaries',()=>{
+  for(const sign of [-1,1])for(const scale of [1,1.0000002,.9999998])for(const seconds of [.004375,.00625]) {
+    const f=futureBudgetFixture(left);
+    for(const finger of f.fingers)finger.rotations=Array.from({length:3},()=>{
+      const q=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.15);
+      return new Quaternion(q.x*scale,q.y*scale,q.z*scale,q.w*scale);
+    }) as [Quaternion,Quaternion,Quaternion];
+    const parameters=f.target.parameters.map((value,index)=>index<6?value:0),dimension=6+2*5+joint+2;
+    const problem=contact.contactProblem([],f.rotation,left,1,{},f.fingers),reference=problem.forward(parameters);
+    const initialParameters=[...parameters];initialParameters[dimension]=sign*12*seconds/1.25;
+    const initial=problem.forward(initialParameters);
+    const angularSpeed=(pose:import('./handContact.ts').ContactSolution)=>module.interpolatedAngularTravel(
+      pose.allRotations![2][joint],reference.allRotations![2][joint])*1.25/seconds;
+    assert.ok(angularSpeed(initial)>12+1e-8,'raw component radius must reproduce nlerp peak excess');
+    const previous=side==='previous'?{parameters,planned:initialParameters,seconds,fingers:reference.allRotations}
+      :{parameters:initialParameters,planned:initialParameters,seconds:.1,fingers:initial.allRotations};
+    const next=side==='next'?{parameters,seconds,position:reference.position,rotation:reference.rotation,fingers:reference.allRotations}:undefined;
+    const result=contact.solveContactPose([],f.rotation,left,1,initial,{continuation:true,previous,next},initial,f.fingers);
+    assert.equal(result.motionValid,true,JSON.stringify({left,joint,side,sign,scale,seconds}));
+    assert.ok(angularSpeed(result)<=12+1e-8);
+    assert.equal(contact.contactPoseAccepted(result),true);
+    const rebuilt=problem.forward(result.parameters);
+    assert.deepEqual(rebuilt.allRotations!.map(digit=>digit.map(q=>q.toArray())),result.allRotations!.map(digit=>digit.map(q=>q.toArray())));
+  }
+});
+test('a nlerp branch-switch gap does not discard a valid single-hinge interval',()=>{
+  const f=futureBudgetFixture(true),parameters=f.target.parameters.map((value,index)=>index<6?value:0),dimension=19;
+  const problem=contact.contactProblem([],f.rotation,true,1,{},f.fingers),target=problem.forward(parameters);
+  const transition=2*Math.acos(.9995),travel=(transition+4*Math.tan(transition/4))/2;
+  const low=(4*Math.atan(travel/4)+transition)/2,high=(transition+travel)/2,center=(low+high)/2;
+  const priorParameters=[...parameters],initialParameters=[...parameters];
+  priorParameters[dimension]=center;initialParameters[dimension]=high;
+  const prior=problem.forward(priorParameters),initial=problem.forward(initialParameters),seconds=travel*1.25/12;
+  const lowerParameters=[...parameters];lowerParameters[dimension]=low;
+  assert.ok(module.interpolatedAngularTravel(problem.forward(lowerParameters).allRotations![2][1],target.allRotations![2][1])>travel);
+  assert.ok(module.interpolatedAngularTravel(initial.allRotations![2][1],target.allRotations![2][1])<=travel);
+  const result=contact.solveContactPose([],f.rotation,true,1,initial,{continuation:true,
+    previous:{parameters:priorParameters,planned:initialParameters,seconds:(high-low)/2*1.25/12,fingers:prior.allRotations},
+    next:{parameters,seconds,position:target.position,rotation:target.rotation,fingers:target.allRotations}},initial,f.fingers);
+  assert.equal(result.motionValid,true);assert.equal(contact.contactPoseAccepted(result),true);
+});
+test('quintic predecessor finger motion retains its parameter-path budget',()=>{
+  for(const left of [true,false])for(const joint of [1,2])for(const sign of [-1,1]) {
+    const f=futureBudgetFixture(left),parameters=f.target.parameters.map((value,index)=>index<6?value:0),seconds=.00625;
+    const problem=contact.contactProblem([],f.rotation,left,1,{},f.fingers),reference=problem.forward(parameters);
+    const initialParameters=[...parameters];initialParameters[6+2*5+joint+2]=sign*12*seconds/(1.25*1.875);
+    const initial=problem.forward(initialParameters),result=contact.solveContactPose([],f.rotation,left,1,initial,{continuation:true,
+      previous:{parameters,planned:initialParameters,seconds,fingers:reference.allRotations,quintic:true}},initial,f.fingers);
+    assert.equal(result.motionValid,true);
+    assert.equal(contact.measureEventMotion(reference,result,left,seconds).speedValid,true);
+  }
+});
