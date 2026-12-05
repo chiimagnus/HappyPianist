@@ -44,7 +44,8 @@ extension MusicXMLParserDelegate {
 
         let ticksPerDivision = Double(state.normalizedTicksPerQuarter) / divisions
         let offsetTicks = Int(offsetInDivisions * ticksPerDivision)
-        return offsetTicks == 0 ? nil : offsetTicks
+        // A written zero is an explicit performance instruction, distinct from no attribute.
+        return offsetTicks
     }
 
     func recordPerformanceNotation(elementName: String, attributes: [String: String]) {
