@@ -195,24 +195,18 @@ export function fingerLocalRotations(number:number,left:boolean,bind:readonly Qu
 }
 
 type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
-export function finiteKeySupport(candidates:readonly SkinSupport[],origin:Vector3,rotation:Quaternion,key:Key,depth:number) {
+export function finiteKeySupport(candidates:readonly SkinSupport[],origin:Vector3,rotation:Quaternion,key:Key,depth:number,piano:PianoCollision) {
   const c=Math.cos(key.maxAngle*depth),s=Math.sin(key.maxAngle*depth);
-  const direction=new Vector3(0,c,s).applyQuaternion(rotation.clone().invert()),point=new Vector3();
-  const halfWidth=key.black?.001:.004,front=key.black?.077:.143,back=key.black?.035:.095;
+  const direction=new Vector3(0,c,s).applyQuaternion(rotation.clone().invert()),point=new Vector3(),target=new Vector3();
   let nearest:SkinSupport|undefined,unchecked:SkinSupport|undefined;
   let nearestDistance=Infinity,uncheckedDistance=Infinity;
   for(const candidate of candidates) {
     point.copy(candidate.local).applyQuaternion(rotation).add(origin);
-    const y=point.y-key.pivot[1],z=point.z-key.pivot[2];
-    const localZ=-y*s+z*c+key.pivot[2],height=y*c+z*s-(key.top-key.pivot[1]);
-    const dx=point.x-clamp(point.x,key.x-halfWidth,key.x+halfWidth),dz=localZ-clamp(localZ,back,front);
-    const distance=dx*dx+dz*dz+height*height;
+    const distance=piano.closestKeyTop(key.midi,point,depth,target);
     if(distance<uncheckedDistance){uncheckedDistance=distance;unchecked=candidate;}
     if(candidate.normal.dot(direction)>-.2)continue;
     if(distance<nearestDistance){nearestDistance=distance;nearest=candidate;}
   }
-  // The finite authored band supplies both normal and lateral restoring distance.
-  // Whole-skin collision remains independent; selecting a closer witness cannot excuse another penetrating point.
   return nearest??unchecked;
 }
 
@@ -328,20 +322,23 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       let support={local:finger.pad,normal:finger.normal,index:undefined as number|undefined};
       const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth)).applyQuaternion(q.clone().invert());
       if(search.skinSupport&&finger.surface?.contact.length)
-        support=finiteKeySupport(finger.surface.contact,origin,q,key,contactDepth)??support;
-      const point=origin.clone().add(support.local.clone().applyQuaternion(q)),angle=key.maxAngle*contactDepth;
-      const localZ=-(point.y-key.pivot[1])*Math.sin(angle)+(point.z-key.pivot[2])*Math.cos(angle)+key.pivot[2];
-      const x=clamp(point.x,key.x-(key.black?.001:.004),key.x+(key.black?.001:.004));
-      const z=clamp(localZ,key.black?.035:.095,key.black?.077:.143);
-      const dy=key.top-key.pivot[1],dz=z-key.pivot[2];
-      const target=new Vector3(x,key.pivot[1]+dy*Math.cos(angle)-dz*Math.sin(angle),key.pivot[2]+dy*Math.sin(angle)+dz*Math.cos(angle));
+        support=finiteKeySupport(finger.surface.contact,origin,q,key,contactDepth,search.domain!.piano)??support;
+      const point=origin.clone().add(support.local.clone().applyQuaternion(q)),target=new Vector3(),contactRest=new Vector3();
+      if(search.domain)search.domain.piano.closestKeyTop(key.midi,point,contactDepth,target,contactRest);
+      else {
+        const angle=key.maxAngle*contactDepth,localZ=-(point.y-key.pivot[1])*Math.sin(angle)+(point.z-key.pivot[2])*Math.cos(angle)+key.pivot[2];
+        const x=clamp(point.x,key.x-(key.black?.001:.004),key.x+(key.black?.001:.004));
+        const z=clamp(localZ,key.black?.035:.095,key.black?.077:.143),dy=key.top-key.pivot[1],dz=z-key.pivot[2];
+        contactRest.set(x,key.top,z);
+        target.set(x,key.pivot[1]+dy*Math.cos(angle)-dz*Math.sin(angle),key.pivot[2]+dy*Math.sin(angle)+dz*Math.cos(angle));
+      }
       const difference=target.clone().sub(point),distance=difference.length();
       residual.push(...difference.toArray());
       // A one-micrometre reserve keeps the restored fit inside the existing strict 0.4 mm gate.
       feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-.000399/distance):0).toArray());
       const normalDot=support.normal.dot(direction),normalResidual=-Math.max(0,normalDot+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
       residual.push(normalResidual);feasibilityResidual.push(normalResidual);
-      return {number:finger.number,rotations:local,contactRest:new Vector3(x,key.top,z),residualMM:point.distanceTo(target)*1000,
+      return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
     let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,forearmAngle:number|undefined;

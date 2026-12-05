@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { loadReviewGLB } from '../../tools/r1-assets/glb-for-review.ts';
 import { createServer, type ViteDevServer } from 'vite';
-import { Euler, Matrix4, Quaternion, Vector3, Object3D } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3, Object3D, Triangle } from 'three';
 import { pieces } from '../music.ts';
 import type { PreparedRecital } from './motion.ts';
 
 let server:ViteDevServer,module:typeof import('./motion.ts'),contact:typeof import('./handContact.ts');
+let actualCapPiano:Object3D,actualCaps:import('./pianoCollision.ts').PianoCollision;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const piece={...pieces[0],duration:1,notes:[]};
 const performerSHA='a'.repeat(64);
@@ -16,6 +17,9 @@ before(async()=>{
   server=await createServer({logLevel:'silent',server:{middlewareMode:true,ws:false,hmr:false,watch:null},appType:'custom'});
   module=await server.ssrLoadModule('/src/scene/motion.ts') as typeof import('./motion.ts');
   contact=await server.ssrLoadModule('/src/scene/handContact.ts') as typeof import('./handContact.ts');
+  const {PianoCollision}=await server.ssrLoadModule('/src/scene/pianoCollision.ts') as typeof import('./pianoCollision.ts');
+  ({scene:actualCapPiano}=await loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb',import.meta.url))));
+  actualCaps=new PianoCollision(actualCapPiano,module.keys.values());
 });
 after(async()=>{await server?.close();});
 
@@ -124,7 +128,8 @@ test('sparse contact differences recheck every dependent skin point and preserve
   let calls=0;
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone()}),
-    piano:{penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+    piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),
+      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=()=>contact.contactProblem(targets,new Quaternion(),true,1,{skinSupport:true,domain},fingers);
   const sparse=problem(),base=[0,.8,.25,0,0,0,...Array(25).fill(0)];
@@ -206,45 +211,88 @@ test('a distributed real-shaft arch costs less than the observed near-flat MCP a
   const thumb={...finger,number:1};
   assert.ok(contact.fingerPosture(thumb,hooked).residual.length===4,'thumb CMC is not forced into the MCP/PIP relation');
 });
-test('finite support retains the original safe band while allowing the actual thumb patch to roll',()=>{
-  const key=module.keys.get(64)!;
+test('finite support can use a real white-key neck behind the former front band',()=>{
+  const key=module.keys.get(62)!;
   const candidates=[
-    {index:7832,local:new Vector3(-.013136349994051832,.7307656879107995,.14442037341902403),normal:new Vector3(-.021308921570287742,-.9965824444297002,.07980611245600425)},
-    {index:7831,local:new Vector3(-.011703191473489194,.7309277586282574,.14316713635305311),normal:new Vector3(.16836777608417008,-.953530524776501,-.24986296742272396)},
+    {index:0,local:new Vector3(key.x,key.top+.00005,.05),normal:new Vector3(0,-1,0)},
+    {index:1,local:new Vector3(key.x,key.top+.0005,.11),normal:new Vector3(0,-1,0)},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,1)?.index,7831);
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,actualCaps)?.index,0);
 });
-test('finite support uses the moving key frame and rejects a lower point outside lateral clearance',()=>{
-  const key=module.keys.get(61)!,depth=.7;
-  const point=(x:number,z:number,y:number)=>module.keyContact({...key,x:key.x+x,contactRest:[key.x+x,key.top,z]},depth).add(new Vector3(0,y,0));
+test('finite support uses the moving key and hand frames while excluding dorsal and distant points',()=>{
+  const key=module.keys.get(61)!,depth=.7,rotation=new Quaternion().setFromEuler(new Euler(.17,-.29,.08)),origin=new Vector3(.1,.2,-.07);
+  const inverse=rotation.clone().invert(),down=new Vector3(0,-1,0).applyQuaternion(inverse);
+  const point=(x:number,y:number)=>module.keyContact({...key,x:key.x+x,contactRest:[key.x+x,key.top,.06]},depth)
+    .add(new Vector3(0,y,0)).sub(origin).applyQuaternion(inverse);
   const candidates=[
-    {index:0,local:point(.002,.06,0),normal:new Vector3(0,-1,0)},
-    {index:1,local:point(0,.06,.0002),normal:new Vector3(0,-1,0)},
-    {index:2,local:point(0,.06,-.001),normal:new Vector3(0,1,0)},
+    {index:0,local:point(key.width,0),normal:down.clone()},
+    {index:1,local:point(0,.0002),normal:down.clone()},
+    {index:2,local:point(0,0),normal:down.clone().negate()},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,depth)?.index,1);
+  assert.equal(contact.finiteKeySupport(candidates,origin,rotation,key,depth,actualCaps)?.index,1);
 });
-test('a nearer finite-region witness retains the lateral restoring direction despite another point being inside',()=>{
-  // Actual v34 C5/f2 failed pose: all three are volar vertices; the authored band is unchanged.
-  const key=module.keys.get(72)!;
+test('a real concave key neck rejects the neighbouring black-key space and retains lateral restoration',()=>{
+  const key=module.keys.get(62)!,notch=new Vector3(module.keys.get(63)!.x,key.top,.05),edge=new Vector3();
+  actualCaps.closestKeyTop(key.midi,notch,0,edge);
+  assert.ok(edge.distanceTo(notch)>.004,'white top must not fill the black-key notch');
   const candidates=[
-    {index:2844,local:new Vector3(.10999691473817486,.7321255324467806,.09751916877793455),normal:new Vector3(-.2914570712190273,-.9472771544613434,.13311188190768186)},
-    {index:4254,local:new Vector3(.1118735217112577,.7316064798171941,.0966897258503679),normal:new Vector3(-.04169689945387144,-.9987302165437888,-.028272409244909577)},
-    {index:7652,local:new Vector3(.1095775269623081,.7322487139581878,.09720176027183472),normal:new Vector3(-.34054538402736595,-.9401416212805389,-.012750584232647424)},
+    {index:0,local:edge.clone().add(new Vector3(.0001,.00001,0)),normal:new Vector3(0,-1,0)},
+    {index:1,local:new Vector3(key.x,key.top+.002,.05),normal:new Vector3(0,-1,0)},
   ];
   for(const x of [-8e-8,0,8e-8]) {
-    const support=contact.finiteKeySupport(candidates,new Vector3(x,0,0),new Quaternion(),key,1)!;
-    assert.equal(support.index,2844);
-    assert.ok(support.local.x+x>key.x+.004,'the witness preserves the existing finite-band lateral error');
+    const support=contact.finiteKeySupport(candidates,new Vector3(x,0,0),new Quaternion(),key,0,actualCaps)!;
+    assert.equal(support.index,0);
+    const world=support.local.clone().add(new Vector3(x,0,0)),target=new Vector3();
+    actualCaps.closestKeyTop(key.midi,world,0,target);
+    assert.ok(world.x-target.x>.00009,'the nearest witness still carries its actual side error');
   }
 });
-test('an approaching contact without a region overlap selects the nearest volar surface, not the lowest distant tip',()=>{
+test('an approaching contact selects the nearest actual volar surface before any overlap',()=>{
   const key=module.keys.get(60)!;
   const candidates=[
     {index:0,local:new Vector3(key.x,key.top-.02,.3),normal:new Vector3(0,-1,0)},
-    {index:1,local:new Vector3(key.x,key.top+.001,.145),normal:new Vector3(0,-1,0)},
+    {index:1,local:new Vector3(key.x,key.top+.001,.14),normal:new Vector3(0,-1,0)},
   ];
-  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0)?.index,1);
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0,actualCaps)?.index,1);
+});
+test('all 88 actual finite cap projections stay on the moving GLB top and retain undeformed contact coordinates',()=>{
+  assert.equal(module.keys.size,88);
+  const result=new Vector3(),rest=new Vector3(),nearest=new Vector3(),reference=new Vector3();
+  for(const key of module.keys.values()) {
+    const node=actualCapPiano.getObjectByName(key.node)!,localTop:Triangle[]=[];
+    node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);
+    node.traverse(object=>{
+      const mesh=object as import('three').Mesh,positions=mesh.geometry?.attributes.position,index=mesh.geometry?.index;
+      if(!positions)return;
+      const toKey=node.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+      for(let offset=0;offset<(index?.count??positions.count);offset+=3) {
+        const points=[0,1,2].map(i=>new Vector3().fromBufferAttribute(positions,index?index.getX(offset+i):offset+i).applyMatrix4(toKey));
+        const triangle=new Triangle(points[0],points[1],points[2]);
+        if(triangle.getArea()>1e-14&&triangle.getNormal(new Vector3()).y>.999999
+          &&points.every(point=>Math.abs(point.y-(key.top-key.pivot[1]))<1e-6))localTop.push(triangle);
+      }
+    });
+    assert.ok(localTop.length,'missing real flat top '+key.midi);
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;actualCapPiano.updateMatrixWorld(true);
+      const worldTop=localTop.map(triangle=>new Triangle(...[triangle.a,triangle.b,triangle.c].map(point=>point.clone().applyMatrix4(node.matrixWorld)) as [Vector3,Vector3,Vector3]));
+      for(const dx of [-2,-1.2,-.75,-.2,0,.3,.75,1.2,2])for(const z of [-.01,0,.01,.04,.075,.09,.1,.14,.17])for(const dy of [-.005,.002,.035]) {
+        const query=new Vector3(key.x+dx*key.width*.5,key.top+dy,z),original=query.toArray();
+        const squared=actualCaps.closestKeyTop(key.midi,query,depth,result,rest);let minimum=Infinity;
+        for(const triangle of worldTop) {
+          triangle.closestPointToPoint(query,nearest);const distance=nearest.distanceToSquared(query);
+          if(distance<minimum){minimum=distance;reference.copy(nearest);}
+        }
+        assert.ok(result.distanceTo(reference)<1e-6,'projected point left actual cap '+key.midi);
+        assert.ok(Math.abs(squared-minimum)<1e-8,'distance disagrees with world mesh '+key.midi);
+        const local=rest.clone().sub(new Vector3(...key.pivot));
+        assert.ok(Math.min(...localTop.map(triangle=>triangle.closestPointToPoint(local,nearest).distanceTo(local)))<1e-12,'stored rest is not on undeformed cap '+key.midi);
+        const roundTrip=module.keyContact({...key,x:rest.x,contactRest:rest.toArray()},depth);
+        assert.ok(roundTrip.distanceTo(result)<1e-12,'rest was stored in depressed coordinates '+key.midi);
+        assert.deepEqual(query.toArray(),original);
+      }
+    }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
+  }
 });
 test('contact solve prioritises feasibility when the soft optimum violates a hard constraint',()=>{
   const forward=([x]:number[])=>({parameters:[x],residual:[x],feasibilityResidual:[Math.max(0,1-x)]});
