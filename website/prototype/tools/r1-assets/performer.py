@@ -45,6 +45,7 @@ HAND_SCALE = HAND_CALIBRATION["sourceScale"]
 HAND_LEGACY_SCALE = HAND_CALIBRATION["legacySourceScale"]
 HAND_WRIST_CENTER = tuple(HAND_CALIBRATION["legacyWristCenter"])
 HAND_FITS = {}
+CUFF_FITS = {}
 SKIN = None
 NAIL = None
 RIG = None
@@ -663,6 +664,16 @@ def make_footwear(leather):
     return result
 
 
+def finger_shaft_flexions(names,side):
+    bones=[RIG.data.bones[name] for name in names]
+    shafts=[(bone.tail_local-bone.head_local).normalized() for bone in bones]
+    palm=RIG.data.bones["hand_"+side].matrix_local.to_3x3()
+    x,y,z=(palm.col[index].normalized() for index in range(3))
+    first=-math.atan2(shafts[0].dot(z),math.hypot(shafts[0].dot(x),shafts[0].dot(y)))
+    hinge=lambda a,b,bone:-math.atan2(a.cross(b).dot(bone.matrix_local.to_3x3().col[0].normalized()),a.dot(b))
+    return [first,hinge(shafts[0],shafts[1],bones[1]),hinge(shafts[1],shafts[2],bones[2])]
+
+
 def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
     hand = load_object(source,"Hand  - Realistic")
     hand.name = "Performer_Hand_"+side
@@ -754,14 +765,29 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
                 tip = points[3]
                 if abs(c.x-tip.x)<(.006 if finger!="thumb" else .007) and tip.y-.019<c.y<tip.y-.003:
                     polygon.material_index=1
+    rest={}
     for finger,names in chains.items():
-        angles = (-.23,-.40,-.28) if finger!="thumb" else (-.12,-.23,-.18)
+        raw=finger_shaft_flexions(names,side)
+        target=None if finger=="thumb" else [math.radians(value) for value in (20,25,15)]
+        # This is an authored rest seed, not a physiological bound or an approval
+        # of motion. Fit the actual shaft angles instead of adding old curl values.
+        angles=(-.12,-.23,-.18) if target is None else [before-after for before,after in zip(raw,target)]
+        rest[finger]={"rawShaftDegrees":[math.degrees(value) for value in raw],
+            "targetShaftDegrees":None if target is None else [20,25,15],"appliedLocalXRadians":list(angles)}
         for name,angle in zip(names,angles):
             pb=RIG.pose.bones[name]
             pb.rotation_mode="XYZ"
             pb.rotation_euler.x=angle
     bpy.context.view_layer.update()
     bake_rest([hand],bone_names=[name for names in chains.values() for name in names])
+    for finger,names in chains.items():
+        actual=finger_shaft_flexions(names,side)
+        rest[finger]["measuredShaftDegrees"]=[math.degrees(value) for value in actual]
+        target=rest[finger]["targetShaftDegrees"]
+        error=None if target is None else max(abs(value-math.radians(goal)) for value,goal in zip(actual,target))
+        rest[finger]["maximumTargetErrorRadians"]=error
+        if error is not None and error>1e-5:raise RuntimeError("Actual rest shaft target missed: "+side+"/"+finger)
+    HAND_FITS[side]["authoredRest"]={"scope":"Engineering seed from actual shaft angles; not anatomical limits or performance acceptance. Thumb retains its separately reviewed v35 seed.","digits":rest}
     return hand,chains
 
 
@@ -1329,6 +1355,8 @@ def make_cuffs(hands):
     result=[]
     for side,hand in hands.items():
         wrist=RIG.data.bones["hand_"+side].head_local
+        sweater_before=[vertex.co.copy() for vertex in sweater.data.vertices]
+        surface_rays=0;surface_hits=0;support_adjustments=0
         direction=(RIG.data.bones["forearm_"+side].tail_local-RIG.data.bones["forearm_"+side].head_local).normalized()
         forward=(RIG.data.bones["hand_"+side].tail_local-wrist).normalized()
         ring=nearest_boundary(sweater,wrist)
@@ -1404,7 +1432,9 @@ def make_cuffs(hands):
                 if t>0:
                     radial=(point-row_center).normalized()
                     hit,normal,face_index,_=tree.ray_cast(row_center+radial*.16,-radial,.32)
+                    surface_rays+=1
                     if hit is not None and (hit-row_center).dot(radial)>0:
+                        surface_hits+=1
                         radius=(hit-row_center).dot(radial)+.0028
                         if (point-row_center).dot(radial)<radius:
                             point=row_center+radial*radius
@@ -1420,6 +1450,7 @@ def make_cuffs(hands):
                             radius=(support.co-row_center).dot(radial)+.0035
                             if (point-row_center).dot(radial)<radius:
                                 point=row_center+radial*radius
+                                support_adjustments+=1
                                 weights={hand.vertex_groups[g.group].name:g.weight for g in support.groups}
                 # A wrist garment follows the palm/forearm transition, not the
                 # thumb weights interpolated from nearby thenar skin.
@@ -1443,6 +1474,17 @@ def make_cuffs(hands):
         transfer_surface_weights(cuff, original_points, original_triangles, original_weights)
         cuff.parent=RIG
         modifier=cuff.modifiers.new("Performer deformation","ARMATURE");modifier.object=RIG
+        moved=[(vertex.index,(vertex.co-before).length) for vertex,before in zip(sweater.data.vertices,sweater_before) if (vertex.co-before).length>1e-8]
+        CUFF_FITS[side]={"sourceHand":hand.name,"sourceHandVertices":len(hand.data.vertices),
+            "anatomicalSourceFrame":hand["anatomicalSourceFrame"],"sourceWristWorld":list(wrist),
+            "forearmDirection":list(direction),"sourceStumpMinimumAlongForearmM":start_offset+.005,
+            "sleeveSeamAlongForearmM":start_offset,"seamVertices":len(ring),
+            "distalSectionWorld":list(center),"distalSurfaceRays":len(rays),
+            "intermediateSurfaceRays":surface_rays,"intermediateSurfaceHits":surface_hits,
+            "supportEnvelopeAdjustments":support_adjustments,
+            "sweaterMovedVertices":[index for index,_ in moved],"maximumSweaterMoveM":max((distance for _,distance in moved),default=0.),
+            "fit":"Actual corrected hand surface ray fits and local support envelope; source stump fully behind sleeve seam. Target offsets are authoring allowances, not measured dynamic clearances.",
+            "requiredReview":"Actual exported cuff/hand intersections, forearm and wrist motion, and Helium near views"}
         result.append(cuff)
     return result
 
@@ -1688,6 +1730,7 @@ def export_metadata(glb,contacts,foot_contacts,objects,validation):
         normal=convert(item["normalBlender"]).normalized()
         feet["right"]["contacts"][name]={"world":list(point),"localOffset":list(foot_world.inverted()@point),"normalWorld":list(normal),"normalLocal":list((foot_world.to_3x3().transposed()@normal).normalized()),"sourceMesh":item["sourceMesh"]}
     meta={"version":1,"coordinateSystem":{"units":"metres","up":"+Y","forward":"-Z","left":"-X","right":"+X"},"root":"PerformerRig","bindPose":"Seated, relaxed hands above the keys","source":{"url":SOURCE_URL,"zipSha256":SOURCE_SHA256,"license":"CC0-1.0","objects":["GEO-body_male_realistic","GEO-body_male_realistic.eye.L","GEO-body_male_realistic.eye.R","Hand  - Realistic"]},"bones":bones,"hands":hands,"feet":feet,"expressions":{"mesh":"Performer_Skin","browMeshes":["Performer_Brow_l","Performer_Brow_r"],"morphTargets":["blink_l","blink_r","brow_up","jaw_open"],"eyeBones":["eye_l","eye_r"]},"validation":validation,"stats":{"meshObjects":len(objects),"vertices":sum(len(o.data.vertices) for o in objects),"triangles":sum(sum(len(f.vertices)-2 for f in o.data.polygons) for o in objects),"glbBytes":len(raw)}}
+    if CUFF_FITS:meta["wristGarments"]=CUFF_FITS
     if "seatingCalibration" in RIG:meta["seating"]=json.loads(RIG["seatingCalibration"])
     label_motion_contract(meta)
     (OUT/"performer-rig.json").write_text(json.dumps(meta,indent=2)+"\n")

@@ -3,8 +3,9 @@
 Open the reviewed performer.blend before running this script. Hands are fitted
 and skinned from the currently calibrated raw CC0 source, with one additional
 Catmull-Clark step before rest flexion. Old digit frames are never reused.
-Body, garments, shoes, wrists and non-hand bones stay exact. Contact markers
-and dorsal optical detail are rebuilt from the new actual surface.
+Wrists and non-hand bones stay exact. Cuffs and their sleeve seam are fitted
+again to the new actual wrist surface, with the reviewed garment materials.
+Contact markers and dorsal optical detail are rebuilt from the new surface.
 """
 import argparse
 import hashlib
@@ -39,28 +40,14 @@ def main():
     source.OUT = output
     original_rig = bpy.data.objects["PerformerRig"]
     original_hands = {side:bpy.data.objects["Performer_Hand_"+side] for side in ("l","r")}
+    original_cuffs = {side:bpy.data.objects["Performer_Cuff_"+side] for side in ("l","r")}
     digit_prefixes=("thumb_","index_","middle_","ring_","little_")
     hand_prefixes=("hand_",*digit_prefixes)
     fixed_frames = {bone.name:bone.matrix_local.copy() for bone in original_rig.data.bones if not bone.name.startswith(digit_prefixes)}
     fixed_lengths = {bone.name:bone.length for bone in original_rig.data.bones if not bone.name.startswith(digit_prefixes)}
-    cuff_weight_revision={}
-    for side in original_hands:
-        cuff=bpy.data.objects["Performer_Cuff_"+side];changed=0;maximum=0.
-        for vertex in cuff.data.vertices:
-            weights={cuff.vertex_groups[group.group].name:group.weight for group in vertex.groups}
-            revised=source.wrist_garment_weights(weights,side)
-            if revised==weights:continue
-            changed+=1
-            maximum=max(maximum,sum(weight for name,weight in weights.items() if name.startswith(digit_prefixes)))
-            for name in weights:cuff.vertex_groups[name].remove([vertex.index])
-            for name,weight in revised.items():
-                group=cuff.vertex_groups.get(name) or cuff.vertex_groups.new(name=name)
-                group.add([vertex.index],weight,"REPLACE")
-        cuff_weight_revision[cuff.name]={"changedVertices":changed,"maximumDigitWeightMovedToWrist":maximum,
-            "method":"Same source wrist-garment rule: transfer all digit influence to the same hand bone; keep geometry, materials and forearm weights"}
     shared_hand_frames={}
     for obj in bpy.context.scene.objects:
-        if obj.type!="MESH" or obj in original_hands.values():continue
+        if obj.type!="MESH" or obj in original_hands.values() or obj in original_cuffs.values():continue
         changed_groups={group.index:group.name for group in obj.vertex_groups if group.name.startswith(hand_prefixes)}
         for vertex in obj.data.vertices:
             for group in vertex.groups:
@@ -113,6 +100,17 @@ def main():
                 modifier.use_deform_preserve_volume = False
     bpy.data.objects.remove(staging,do_unlink=True)
     source.RIG = original_rig
+    cuff_materials={side:list(cuff.data.materials) for side,cuff in original_cuffs.items()}
+    for cuff in original_cuffs.values():
+        mesh=cuff.data;bpy.data.objects.remove(cuff,do_unlink=True)
+        if mesh.users==0:bpy.data.meshes.remove(mesh)
+    cuffs=source.make_cuffs(hands)
+    for cuff in cuffs:
+        side=cuff.name[-1]
+        cuff.data.materials.clear()
+        for material in cuff_materials[side]:cuff.data.materials.append(material)
+        for modifier in cuff.modifiers:
+            if modifier.type=="ARMATURE":modifier.use_deform_preserve_volume=False
     contacts = source.add_contact_markers(hands,chains,update_existing=True)
     foot_contacts = {name:{"pointBlender":[item["world"][0],-item["world"][2],item["world"][1]],
         "normalBlender":[item["normalWorld"][0],-item["normalWorld"][2],item["normalWorld"][1]],
@@ -126,7 +124,7 @@ def main():
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     source.active(original_rig)
     for obj in objects:
-        if obj in hands.values():source.ensure_weights(obj)
+        if obj in hands.values() or obj in cuffs:source.ensure_weights(obj)
         obj.select_set(True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(output/"performer.blend"))
@@ -142,11 +140,12 @@ def main():
         "referenceDigitFramesReused":False,"referenceWristFramesPreserved":True,
         "handSourceFrame":source.HAND_CALIBRATION_RECORD["handSourceFrame"],
         "nonHandMeshSharedJointsCheckedExactly":sorted(shared_hand_frames),
-        "cuffWeightRevision":cuff_weight_revision,
+        "cuffReconstruction":{"sourceFitReport":"wristGarments","referenceMaterialsPreserved":True,
+            "scope":"New cuff surface and source sleeve seam, fitted to the corrected actual wrist; source rule excludes digit influence"},
         "stagingFrameMaxCoefficientError":max(errors.values()),
         "stagingFrameScope":"Rebuilt hand/digit frames stay in the staging datablock; every non-hand frame and length is checked exactly before assigning it to the original rig object",
-        "preserved":"Body, garments, shoes, wrist and non-hand joint rest frames and lengths, uniform adult hand size",
-        "changed":"Source hand anatomy basis, measured source wrist section, digit rest frames, hand skin weights, surface normals, dorsal optics, distal pad markers, and cuff digit weights transferred to the wrist",
+        "preserved":"Body except the sleeve seam, garment materials, collar, shoes, wrist and non-hand joint rest frames and lengths, uniform adult hand size",
+        "changed":"Actual non-thumb rest shaft targets, digit rest frames, hand skin and markers, regenerated cuff surfaces and sleeve seams fitted to the corrected wrist",
         "validationScope":"Structural and basic pad/skin checks only; new trajectory and joint-domain review required",
     }
     (output/"performer-rig.json").write_text(json.dumps(metadata,indent=2)+"\n")
