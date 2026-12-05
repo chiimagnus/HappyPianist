@@ -161,7 +161,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
-    piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
+    piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
       penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=()=>contact.contactProblem(targets,new Quaternion(),true,1,{skinSupport:true,domain},fingers);
@@ -1222,7 +1222,7 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
         return {matrix:hand.forearm.matrixWorld.clone(),actualWrist:hand.wrist.getWorldPosition(new Vector3()),
           wristMatrix:hand.wrist.matrixWorld.clone(),skinMatrix};
       },
-      piano:{closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
+      piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
         contactPoints.set(midi,point.clone());return actualCaps.keySurfaceContact(midi,point,d,target,rest);},
         penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
     const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
@@ -1289,6 +1289,61 @@ for(const reader of ['producer','reviewer'] as const)test('rigid '+reader+' cont
   const rest=new Map<Object3D,{q:Quaternion;p:Vector3}>();scene.traverse(node=>rest.set(node,{q:node.quaternion.clone(),p:node.position.clone()}));
   assert.throws(()=>reader==='producer'?readers.__readDistalSurface(digit,hand.digits):
     new HandFrameReviewer({piano:actualCapPiano,geometry:module.pianoGeometry,hands,rest}),/rigid contact witness contains blended bone weights/);
+});
+
+/** Invented rigid samples exercise the real contactProblem/cap query, not a hand or performance acceptance. */
+function capRecoveryFixture(key:import('./pianoCollision.ts').Key,points:Vector3[],normals:Vector3[],left:boolean,depth=0) {
+  const {fingers}=futureBudgetFixture(left),parameters=[0,.8,.24,0,0,0,...Array(25).fill(0)],rotation=new Quaternion();
+  const finger=fingers[1],matrix=new Matrix4().makeTranslation(...parameters.slice(0,3) as [number,number,number]);
+  for(let joint=0;joint<3;joint++)matrix.multiply(new Matrix4().compose(finger.positions[joint],finger.rotations[joint],finger.scales[joint]));
+  const inverse=matrix.clone().invert();
+  finger.surface={contact:points.map((point,index)=>({index,local:point.clone().applyMatrix4(inverse),normal:normals[index].clone()}))} as typeof finger.surface;
+  const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],piano:actualCaps,depths:()=>new Map([[key.midi,depth]]),
+    forearm:(position,q)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),q,new Vector3(1,1,1)),actualWrist:position.clone(),
+      wristMatrix:new Matrix4().compose(position,q,new Vector3(1,1,1)),skinMatrix:new Matrix4()})};
+  const problem=contact.contactProblem([{finger,key,x:key.x,depth}],rotation,left,1,{skinSupport:true,collisionWeight:0,domain},fingers);
+  return {problem,parameters,value:(pose:ReturnType<typeof problem.forward>)=>Math.hypot(...pose.feasibilityResidual)};
+}
+for(const left of [true,false])test(`contact recovery stays continuous when an actual upper-rim witness first becomes covered (${left?'left':'right'})`,()=>{
+  const key=module.keys.get(62)!,node=actualCapPiano.getObjectByName(key.node)!,z=.125;
+  const ray=new Raycaster(new Vector3(key.x+.05,key.top-.001,z),new Vector3(-1,0,0)),edge=ray.intersectObject(node,true)[0].point.x,epsilon=1e-7;
+  const points=[new Vector3(edge+epsilon,key.top+.0097,z),new Vector3(edge+.0037,key.top+.004,z-.002)];
+  const fixture=capRecoveryFixture(key,points,points.map(()=>new Vector3(0,-1,0)),left);
+  const before=fixture.problem.forward(fixture.parameters),afterParameters=[...fixture.parameters];afterParameters[0]-=2*epsilon;
+  const after=fixture.problem.forward(afterParameters);
+  assert.equal(before.fingers[0].surfaceIndex,1);assert.equal(before.fingers[0].capContactValid,false);
+  assert.equal(after.fingers[0].surfaceIndex,0);assert.equal(after.fingers[0].capContactValid,true,'keep the original covered witness priority');
+  assert.ok(after.maxResidualMM-before.maxResidualMM>3,'hard picked-witness diagnostics retain the real discontinuity');
+  assert.ok(Math.abs(fixture.value(after)-fixture.value(before))<1e-6,
+    JSON.stringify({before:fixture.value(before),after:fixture.value(after),hardBefore:before.maxResidualMM,hardAfter:after.maxResidualMM}));
+});
+test('contact recovery keeps real finite geometry and both original normal constraints without a fit reserve',()=>{
+  const key=module.keys.get(62)!,node=actualCapPiano.getObjectByName(key.node)!,down=new Vector3(0,-1,0),target=new Vector3();
+  const tailZ=.04,edge=new Raycaster(new Vector3(key.x+.05,key.top-.001,tailZ),new Vector3(-1,0,0)).intersectObject(node,true)[0].point.x;
+  const notch=new Vector3(edge+.0001,key.top-.00065,tailZ),back=new Vector3(key.x,key.top,-.001),inside=new Vector3(key.x,key.top+.0002,.125);
+  assert.ok(Math.abs(notch.x-key.x)<key.width*.5,'notch lies inside the old nominal rectangle');
+  for(const point of [notch,back])assert.equal(actualCaps.keySurfaceContact(key.midi,point,0,target),false);
+  for(const point of [notch,back,inside]) {
+    const fixture=capRecoveryFixture(key,[point],[down],true),pose=fixture.problem.forward(fixture.parameters),actual=actualCaps.closestKeyCap(key.midi,point,0,target);
+    assert.ok(fixture.value(pose)>0,'no .399 mm reserve may erase outside/notch recovery or a real surface gap');
+    assert.ok(Math.abs(fixture.value(pose)-Math.sqrt(actual.distanceSquared+actual.footprintSquared))<1e-12);
+  }
+  const angle=key.maxAngle,up=new Vector3(0,Math.cos(angle),Math.sin(angle)),point=module.keyContact(key,1).add(new Vector3(0,.0002,0));
+  for(const kind of ['world','key'] as const) {
+    const costs=[];
+    for(const delta of [-1e-7,1e-7]) {
+      const y=-.2+delta,normal=new Vector3(0,y,(kind==='world'?-1:1)*Math.sqrt(1-y*y));
+      if(kind==='key')normal.applyAxisAngle(new Vector3(1,0,0),angle);
+      const fixture=capRecoveryFixture(key,[point],[normal],false,1),pose=fixture.problem.forward(fixture.parameters),geometry=actualCaps.closestKeyCap(key.midi,point,1,target);
+      const normalPenalty=Math.max(0,normal.dot(up)+.2,normal.y+.2)*.012;
+      assert.ok(Math.abs(fixture.value(pose)-Math.sqrt(geometry.distanceSquared+geometry.footprintSquared+normalPenalty*normalPenalty))<1e-12);
+      costs.push(fixture.value(pose));
+    }
+    assert.ok(Math.abs(costs[1]-costs[0])<1e-8,kind+' threshold is continuous');
+  }
+  const fixture=capRecoveryFixture(key,[inside],[new Vector3(0,.6,.8)],true),pose=fixture.problem.forward(fixture.parameters);
+  assert.ok(fixture.value(pose)>=.0096-1e-12,'an invalid palm direction cannot be omitted from recovery');
+  assert.equal(pose.fingers[0].capContactValid,false);
 });
 
 test('restoration continues below the weighted error cutoff until the existing hard gate is met',()=>{
