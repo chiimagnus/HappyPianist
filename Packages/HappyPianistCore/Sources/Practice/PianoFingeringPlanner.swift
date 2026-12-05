@@ -72,6 +72,8 @@ public struct PianoFingeringPlanner: Sendable {
     private static let maximumContacts = 512
     private static let maximumGroupsPerPhrase = 48
     private static let phraseBreakSeconds: TimeInterval = 0.8
+    private static let neutralFingerSpacingMeters = 0.02
+    private static let fingerPreferenceCost = 0.04
     private let motionLimits: MotionLimits
 
     public init(motionLimits: MotionLimits = MotionLimits()) {
@@ -309,7 +311,7 @@ public struct PianoFingeringPlanner: Sendable {
                 anchorX: assignments.map { assignment in
                     assignment.contact.key.localX - fingerOffset(for: assignment.finger, hand: hand)
                 }.reduce(0, +) / Double(assignments.count),
-                staticCost: staticCost(assignments: assignments.filter { $0.contact.onsetSeconds == group.onsetSeconds }, hand: hand)
+                staticCost: staticCost(assignments: assignments, onsetSeconds: group.onsetSeconds, hand: hand)
             )
         }
         return .candidate(CandidateGroup(onsetSeconds: group.onsetSeconds, candidates: candidates))
@@ -384,22 +386,30 @@ public struct PianoFingeringPlanner: Sendable {
         return shapes
     }
 
-    private func staticCost(assignments: [Assignment], hand: ScoreHand) -> Double {
-        let baseCost = assignments.enumerated().reduce(0.0) { cost, item in
-            let preferredFinger = hand == .right ? item.offset + 1 : assignments.count - item.offset
-            let orderCost = Double(abs(item.element.finger - preferredFinger)) * 0.04
+    private func staticCost(
+        assignments: [Assignment],
+        onsetSeconds: TimeInterval,
+        hand: ScoreHand
+    ) -> Double {
+        let attacks = assignments.filter { $0.contact.onsetSeconds == onsetSeconds }
+        var cost = attacks.enumerated().reduce(0.0) { cost, item in
+            let preferredFinger = hand == .right ? item.offset + 1 : attacks.count - item.offset
+            let orderCost = Double(abs(item.element.finger - preferredFinger)) * Self.fingerPreferenceCost
             let blackThumbCost = item.element.contact.key.kind == .black && item.element.finger == 1 ? 0.12 : 0
             return cost + orderCost + blackThumbCost
         }
-        guard assignments.count > 1, let low = assignments.first, let high = assignments.last,
-              high.contact.key.localX - low.contact.key.localX > motionLimits.maximumHandSpanMeters * 0.6
-        else { return baseCost }
-        // Wide chords need the outer fingers, not merely an ordered subset of the hand.
-        // This is a preference so valid, explicit score fingerings remain authoritative.
-        let unusedOuterFingers = hand == .left
-            ? (5 - low.finger) + (high.finger - 1)
-            : (low.finger - 1) + (5 - high.finger)
-        return baseCost + Double(unusedOuterFingers) * 0.24
+        // ponytail: 20 mm 沿用指偏移启发式；成对伸展是软偏好，不代表人体或网格可达上限。
+        // 包含仍持键的所有指对，并保留间距方向，避免把反向跨指误算成自然展开。
+        for (index, low) in assignments.enumerated() {
+            for high in assignments.dropFirst(index + 1) {
+                let keySpan = high.contact.key.localX - low.contact.key.localX
+                let neutralSpan = fingerOffset(for: high.finger, hand: hand)
+                    - fingerOffset(for: low.finger, hand: hand)
+                let extensionUnits = max(0, keySpan - neutralSpan) / Self.neutralFingerSpacingMeters
+                cost += extensionUnits * extensionUnits * Self.fingerPreferenceCost
+            }
+        }
+        return cost
     }
 
     private func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
@@ -467,7 +477,7 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     private func fingerOffset(for finger: Int, hand: ScoreHand) -> Double {
-        let offset = Double(finger - 3) * 0.02
+        let offset = Double(finger - 3) * Self.neutralFingerSpacingMeters
         return hand == .right ? offset : -offset
     }
 
