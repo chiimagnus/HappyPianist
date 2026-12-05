@@ -17,7 +17,7 @@ public struct ScorePerformancePlanBuilder {
         pedalTimeline: MusicXMLPedalTimeline? = nil,
         tempoAnnotations: [MusicXMLTempoWordAnnotation] = [],
         fermataTimeline: MusicXMLFermataTimeline? = nil,
-        interpretationProfileID: String = MusicXMLInterpretationProfile.generic.id
+        interpretationProfile: MusicXMLInterpretationProfile = .generic
     ) -> ScorePerformancePlan {
         let memberPartIDs = Set(logicalInstrument.memberPartIDs)
         let timingByNoteIndex = timingSchedule.entries.reduce(into: [Int: ScoreTimingEntry]()) { entries, entry in
@@ -137,13 +137,18 @@ public struct ScorePerformancePlanBuilder {
             fermataTimeline: fermataTimeline
         )
 
+        applyR1Rearticulation(events: &events, notes: notes, timingByNoteIndex: timingByNoteIndex,
+            tempoMap: tempoMap ?? MusicXMLTempoMap(tempoEvents: []),
+            pauseTicks: Set(annotations.filter { $0.kind == .pause }.map(\.tick)),
+            profile: interpretationProfile, approximations: &approximations)
+
         return ScorePerformancePlan(
             id: ScorePerformancePlanID(rawValue: [
                 sourceIdentity.songID.uuidString.lowercased(),
                 sourceIdentity.scoreRevision,
                 sourceIdentity.logicalInstrumentID,
                 order.applied.rawValue,
-                interpretationProfileID,
+                interpretationProfile.id,
             ].joined(separator: "|")),
             sourceScoreIdentity: sourceIdentity,
             order: order,
@@ -158,6 +163,73 @@ public struct ScorePerformancePlanBuilder {
 }
 
 private extension ScorePerformancePlanBuilder {
+    func applyR1Rearticulation(
+        events: inout [ScorePerformanceNoteEvent],
+        notes: [MusicXMLNoteEvent],
+        timingByNoteIndex: [Int: ScoreTimingEntry],
+        tempoMap: MusicXMLTempoMap,
+        pauseTicks: Set<Int>,
+        profile: MusicXMLInterpretationProfile,
+        approximations: inout [ScorePerformanceApproximation]
+    ) {
+        guard let preferredGap = profile.repeatedKeyRearmSeconds else { return }
+        let eligible = Set(notes.enumerated().compactMap { index, note -> MusicXMLPerformedNoteID? in
+            guard !note.isRest, !note.isGrace, !note.startsTie, !note.stopsTie,
+                  note.articulations.isEmpty, note.slurs.isEmpty, note.releaseTicks == nil,
+                  note.performanceNotations.isEmpty,
+                  timingByNoteIndex[index]?.releasePolicy == .writtenDuration else { return nil }
+            return note.performedID
+        })
+        let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
+        for midi in byKey.keys.sorted() {
+            let ordered = byKey[midi]!.sorted { eventOrder(events[$0], events[$1]) }
+            let onsetCounts = Dictionary(grouping: ordered, by: { events[$0].performedOnTick }).mapValues(\.count)
+            var priorMaximumOff = Int.min
+            for (index, nextIndex) in zip(ordered, ordered.dropFirst()) {
+                let before = events[index], next = events[nextIndex]
+                let hasEarlierOverlap = priorMaximumOff > before.performedOnTick
+                priorMaximumOff = max(priorMaximumOff, before.performedOffTick)
+                guard !hasEarlierOverlap, before.purpose == .source, before.contributingPerformedNoteIDs.count == 1,
+                      before.contributingPerformedNoteIDs.allSatisfy(eligible.contains),
+                      before.performedOnTick < next.performedOnTick,
+                      before.performedOffTick == next.performedOnTick,
+                      onsetCounts[before.performedOnTick] == 1, onsetCounts[next.performedOnTick] == 1,
+                      !pauseTicks.contains(where: { before.performedOnTick < $0 && $0 <= next.performedOnTick })
+                else { continue }
+                let onsetSeconds = tempoMap.timeSeconds(atTick: before.performedOnTick)
+                let nextSeconds = tempoMap.timeSeconds(atTick: next.performedOnTick)
+                let gap = min(preferredGap, (nextSeconds - onsetSeconds) * profile.maximumRepeatedKeyRearmFraction)
+                let targetSeconds = nextSeconds - gap
+                var lower = before.performedOnTick + 1, upper = before.performedOffTick - 1
+                guard lower <= upper, tempoMap.timeSeconds(atTick: lower) <= targetSeconds else {
+                    approximations.append(.init(scope: .note, eventIdentity: before.id.description,
+                        reason: "r1-rearticulation-insufficient-tick-resolution"))
+                    continue
+                }
+                // Canonical ticks remain authoritative, including tempo ramps; round release earlier.
+                while lower < upper {
+                    let midpoint = lower + (upper - lower + 1) / 2
+                    if tempoMap.timeSeconds(atTick: midpoint) <= targetSeconds { lower = midpoint }
+                    else { upper = midpoint - 1 }
+                }
+                let provenance = ScorePerformanceProvenance(kind: .interpretationProfile,
+                    sourceIdentity: next.id.description,
+                    detail: "piano-rearticulation:\(profile.id);originalOffTick=\(before.performedOffTick);performedOffTick=\(lower);preferredGapSeconds=\(preferredGap);maximumIOIFraction=\(profile.maximumRepeatedKeyRearmFraction)")
+                events[index] = ScorePerformanceNoteEvent(
+                    id: before.id, sourceNoteID: before.sourceNoteID, performedNoteID: before.performedNoteID,
+                    contributingSourceNoteIDs: before.contributingSourceNoteIDs,
+                    contributingPerformedNoteIDs: before.contributingPerformedNoteIDs, purpose: before.purpose,
+                    writtenOnTick: before.writtenOnTick, writtenOffTick: before.writtenOffTick,
+                    performedOnTick: before.performedOnTick, performedOffTick: lower,
+                    writtenPitch: before.writtenPitch, midiNote: before.midiNote,
+                    velocityResolution: before.velocityResolution, staff: before.staff, voice: before.voice,
+                    handAssignment: before.handAssignment, fingerings: before.fingerings,
+                    timingProvenance: before.timingProvenance + [provenance]
+                )
+            }
+        }
+    }
+
     struct TieKey: Hashable {
         let partID: String
         let midiNote: Int

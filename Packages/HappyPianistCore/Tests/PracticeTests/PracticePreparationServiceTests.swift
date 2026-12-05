@@ -134,6 +134,164 @@ func preparationRejectsMissingMeasureStructure() async throws {
     }
 }
 
+
+@Test(arguments: [60, 100, 240])
+func r1RearticulationChangesOnlyTheUniquePerformedRelease(tempoBPM: Int) async throws {
+    let fixture = r1Fixture(notes: Array(repeating: r1Note(), count: 4).joined(), tempoBPM: tempoBPM)
+    let (baseline, recital, replay) = try await prepareR1Pair(fixture)
+    let original = baseline.performancePlan.noteEvents, events = recital.performancePlan.noteEvents
+    #expect(events.count == 4)
+    #expect(recital.performancePlan == replay.performancePlan)
+    #expect(recital.identity == baseline.identity)
+    #expect(recital.performancePlan.id != baseline.performancePlan.id)
+    #expect(recital.performancePlan.id.rawValue.hasSuffix(MusicXMLInterpretationProfile.r1PianoReference.id))
+    #expect(recital.performancePlan.tempoEvents == baseline.performancePlan.tempoEvents)
+    #expect(recital.performancePlan.controllerEvents == baseline.performancePlan.controllerEvents)
+    #expect(recital.scoreContext.sourceScore.notes.map(\.durationTicks) == baseline.scoreContext.sourceScore.notes.map(\.durationTicks))
+    #expect(recital.scoreContext.sourceScore.notes.map(\.writtenRhythm) == baseline.scoreContext.sourceScore.notes.map(\.writtenRhythm))
+    for (index, pair) in zip(original, events).enumerated() {
+        let (before, after) = pair
+        #expect(after.id == before.id)
+        #expect(after.sourceNoteID == before.sourceNoteID)
+        #expect(after.performedOnTick == before.performedOnTick)
+        #expect(after.writtenOnTick == before.writtenOnTick)
+        #expect(after.writtenOffTick == before.writtenOffTick)
+        #expect(after.velocityResolution == before.velocityResolution)
+        #expect(after.staff == before.staff && after.voice == before.voice)
+        #expect(after.timingProvenance.starts(with: before.timingProvenance))
+        if index < events.count - 1 {
+            #expect(after.performedOffTick > after.performedOnTick)
+            #expect(after.performedOffTick < before.performedOffTick)
+            #expect(after.timingProvenance.contains {
+                $0.kind == .interpretationProfile
+                    && $0.detail?.contains("originalOffTick=\(before.performedOffTick)") == true
+                    && $0.detail?.contains(MusicXMLInterpretationProfile.r1PianoReference.id) == true
+            })
+        } else {
+            #expect(after == before)
+        }
+    }
+
+    let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
+    let timeline = AutoplayPerformanceTimeline.build(plan: recital.performancePlan,
+        guideProjection: recital.highlightGuides, stepProjection: recital.steps, tempoMap: tempo, practiceHandMode: .both)
+    let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let contacts = PianoKeyContactTimeline(plan: recital.performancePlan, timeline: timeline, schedule: schedule,
+        guideProjection: recital.highlightGuides, stepProjection: recital.steps)
+    #expect(contacts.contacts.count == events.count)
+    for event in events {
+        let contact = try #require(contacts.contact(forOccurrenceID: event.id.description))
+        let noteOff = try #require(timeline.events.first {
+            if case .noteOff = $0.kind { return $0.sourceEventID == event.id.description }
+            return false
+        })
+        #expect(noteOff.tick == event.performedOffTick)
+        #expect(contact.releaseSeconds == schedule.timeSeconds(forEventID: noteOff.id))
+        #expect(contact.releaseSeconds == tempo.timeSeconds(atTick: event.performedOffTick))
+    }
+    let interval = 60.0 / Double(tempoBPM) / 8
+    let first = try #require(contacts.contacts.first)
+    let expectedGap = min(0.080, interval / 2)
+    #expect(abs((interval - first.releaseSeconds!) - expectedGap) <= 60.0 / Double(tempoBPM) / Double(MusicXMLTempoMap.ticksPerQuarter) + 1e-8)
+}
+
+@Test(arguments: [
+    r1Note(notations: "<articulations><tenuto/></articulations>") + r1Note(),
+    r1Note(attributes: " release=\"0\"") + r1Note(),
+    r1Note(notations: "<slur type=\"start\" number=\"1\"/>") + r1Note() + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>"),
+    r1Note(notations: "<fermata/>") + r1Note(),
+    r1Note(notations: "<articulations><staccato/></articulations>") + r1Note()
+])
+func r1RearticulationPreservesExplicitSourceTiming(notes: String) async throws {
+    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
+    #expect(recital.performancePlan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+    if notes.contains("release=\"0\"") {
+        #expect(baseline.scoreContext.sourceScore.notes.first?.releaseTicks == 0)
+        #expect(recital.scoreContext.sourceScore.notes.first?.releaseTicks == 0)
+    }
+    #expect(!recital.performancePlan.noteEvents.contains { event in
+        event.timingProvenance.contains { $0.detail?.hasPrefix("piano-rearticulation:") == true }
+    })
+}
+
+@Test
+func r1RearticulationRunsAfterTiesAndNeverCutsConcurrentUnisonOrAnExistingGap() async throws {
+    let cases = [
+        r1Note(tie: "start") + r1Note(tie: "stop") + r1Note(),
+        r1Note() + "<note><rest/><duration>1</duration><type>32nd</type></note>" + r1Note(),
+        r1Note() + r1Note(chord: true) + r1Note(),
+        r1Note().replacingOccurrences(of: "<duration>1</duration>", with: "<duration>4</duration>")
+            .replacingOccurrences(of: "<type>32nd</type>", with: "<type>eighth</type>")
+            + "<backup><duration>4</duration></backup>" + r1Note() + r1Note() + r1Note()
+    ]
+    for notes in cases {
+        let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
+        #expect(recital.performancePlan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        #expect(recital.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
+    }
+}
+
+@Test
+func r1RearticulationUsesTheCanonicalTempoMapAndKeepsPedalEvents() async throws {
+    let notes = "<direction><sound damper-pedal=\"yes\"/></direction>" + r1Note() + r1Note()
+        + "<direction><sound tempo=\"200\"/></direction>" + r1Note() + r1Note()
+        + "<direction><sound damper-pedal=\"no\"/></direction>"
+    let (baseline, recital, replay) = try await prepareR1Pair(r1Fixture(notes: notes))
+    #expect(recital.performancePlan == replay.performancePlan)
+    #expect(recital.performancePlan.tempoEvents == baseline.performancePlan.tempoEvents)
+    #expect(recital.performancePlan.controllerEvents == baseline.performancePlan.controllerEvents)
+    #expect(recital.performancePlan.controllerEvents.count == 2)
+    let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
+    let events = recital.performancePlan.noteEvents
+    for (event, next) in zip(events, events.dropFirst()) {
+        let onset = tempo.timeSeconds(atTick: event.performedOnTick)
+        let nextOnset = tempo.timeSeconds(atTick: next.performedOnTick)
+        let release = tempo.timeSeconds(atTick: event.performedOffTick)
+        let expectedGap = min(0.080, (nextOnset - onset) / 2)
+        let tickSeconds = tempo.timeSeconds(atTick: event.performedOffTick + 1) - release
+        #expect(nextOnset - release >= expectedGap - 1e-8)
+        #expect(nextOnset - release <= expectedGap + tickSeconds + 1e-8)
+    }
+}
+
+@Test
+func r1RearticulationKeepsDefaultPreparationAndRepeatedOccurrenceIdentities() async throws {
+    let (baseline, recital, _) = try await prepareR1Pair(preparationFixture)
+    #expect(PracticePreparationOptions.practice.interpretationProfile == .generic)
+    #expect(PracticePreparationOptions.referencePlayback.interpretationProfile == .generic)
+    #expect(baseline.performancePlan.noteEvents.count == 2)
+    #expect(recital.performancePlan.noteEvents.map(\.id) == baseline.performancePlan.noteEvents.map(\.id))
+    #expect(recital.performancePlan.noteEvents[0].performedOffTick < baseline.performancePlan.noteEvents[0].performedOffTick)
+    #expect(recital.performancePlan.noteEvents[1].performedOffTick == baseline.performancePlan.noteEvents[1].performedOffTick)
+}
+
+private func r1Fixture(notes: String, tempoBPM: Int = 100) -> String {
+    """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>8</divisions></attributes>
+    <direction><sound tempo="\(tempoBPM)"/></direction>\(notes)
+    </measure></part></score-partwise>
+    """
+}
+
+private func r1Note(attributes: String = "", notations: String = "", tie: String? = nil, chord: Bool = false) -> String {
+    let tieElement = tie.map { "<tie type=\"\($0)\"/>" } ?? ""
+    let tiedNotation = tie.map { "<tied type=\"\($0)\"/>" } ?? ""
+    return "<note\(attributes)>\(chord ? "<chord/>" : "")<pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>\(tieElement)<voice>1</voice><type>32nd</type><staff>1</staff><notations>\(notations)\(tiedNotation)</notations></note>"
+}
+
+private func prepareR1Pair(_ fixture: String) async throws -> (PreparedPractice, PreparedPractice, PreparedPractice) {
+    let url = try writePreparationFixture(named: "r1-rearticulation", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 synthetic fixture", storedURL: url, importedAt: .now)
+    let baseline = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
+    let recital = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+    let replay = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+    #expect(try String(contentsOf: url, encoding: .utf8) == fixture)
+    return (baseline, recital, replay)
+}
+
 private func writePreparationFixture(named name: String, contents: String = preparationFixture) throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "\(name)-\(UUID().uuidString).musicxml")
     try Data(contents.utf8).write(to: url)
