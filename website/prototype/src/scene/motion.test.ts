@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -1566,4 +1567,122 @@ test('zero or tiny weighted error with an unreachable hard gate exits through bo
     assert.equal(result.parameters[0],.25);
     assert.ok(calls>2,'Do not report an early weighted-error success while the hard gate fails.');
   }
+});
+
+test('held-support seed maps recorded support at current depth on both hands and key colours',()=>{
+  for(const side of ['left','right'] as const)for(const midi of [60,61,74])for(const depth of [0,.37,1]) {
+    const f=transportFixture([midi,midi+4],[3,2],[1,1.5]);
+    f.notes.forEach(note=>{(note as import('./motion.ts').ContactNote).hand=side;});
+    const before=f.at(1.4),current=f.at(1.465).map(row=>row.finger===3?{...row,depth}:row);
+    const seed={parameters:[...f.previous.parameters],fingers:f.previous.fingers.map(finger=>({...finger,contactRest:finger.contactRest.clone(),surfaceIndex:9}))};
+    seed.fingers[0].contactRest.x+=side==='left'?-.001:.001;seed.fingers[0].contactRest.z-=.02;
+    const saved=JSON.stringify({previous:f.previous,seed,before,current}),key=module.keys.get(midi)!;
+    const point=(rest:Vector3)=>module.keyContact({...key,x:rest.x,contactRest:rest.toArray() as [number,number,number]},depth);
+    const delta=point(f.previous.fingers[0].contactRest).sub(point(seed.fingers[0].contactRest));
+    const result=contact.heldSupportSeedParameters(f.previous,seed,before,current,[f.notes[0].id])!;
+    assert.ok(new Vector3().fromArray(result).distanceTo(new Vector3().fromArray(seed.parameters).add(delta))<1e-14);
+    assert.deepEqual(result.slice(3),seed.parameters.slice(3),'orientation and all 25 finger parameters stay unchanged');
+    assert.equal(JSON.stringify({previous:f.previous,seed,before,current}),saved);
+  }
+});
+test('held-support seed counts each physical finger-key group once and ignores incoming attacks',()=>{
+  const f=transportFixture([60,61,67],[2,3,5],[1,1,1.5]),before=f.at(1.4),current=f.at(1.465);
+  before[0].ids.push('alias');current[0].ids.push('alias');
+  const seed={parameters:[...f.previous.parameters],fingers:f.previous.fingers.map((finger,index)=>({...finger,contactRest:finger.contactRest.clone().add(new Vector3(0,0,-.01*(index+1)))}))};
+  const occupied=[...before.flatMap(row=>row.ids)],deltas=before.map(row=>{
+    const key=module.keys.get(row.midi)!,old=f.previous.fingers.find(finger=>finger.number===row.finger)!.contactRest,
+      next=seed.fingers.find(finger=>finger.number===row.finger)!.contactRest;
+    return module.keyContact({...key,x:old.x,contactRest:old.toArray()},1).sub(module.keyContact({...key,x:next.x,contactRest:next.toArray()},1));
+  });
+  const expected=deltas.reduce((sum,delta)=>sum.add(delta),new Vector3()).multiplyScalar(.5);
+  const result=contact.heldSupportSeedParameters(f.previous,seed,before,current,occupied)!;
+  assert.ok(new Vector3().fromArray(result).sub(new Vector3().fromArray(seed.parameters)).distanceTo(expected)<1e-14);
+  assert.deepEqual(result.slice(3),seed.parameters.slice(3));
+  assert.equal(contact.heldSupportSeedParameters({...f.previous,fingers:f.previous.fingers.slice(1)},seed,before,current,occupied),undefined,
+    'a missing held support skips the complete re-anchoring seed rather than claiming a partial mean');
+});
+test('held-support seed never merges another occurrence or a changed finger-key identity',()=>{
+  const f=transportFixture([60],[2]),before=f.at(1.2),current=f.at(1.4),id=f.notes[0].id;
+  const seed={parameters:[...f.previous.parameters],fingers:f.previous.fingers.map(finger=>({...finger,contactRest:finger.contactRest.clone().add(new Vector3(0,0,-.02))}))};
+  for(const changed of [[{...current[0],ids:['another-stroke']}],[{...current[0],finger:3}],[{...current[0],midi:62}],[]])
+    assert.equal(contact.heldSupportSeedParameters(f.previous,seed,before,changed,[id]),undefined);
+  assert.equal(contact.heldSupportSeedParameters(f.previous,seed,before,current,[]),undefined,'release-end-only contacts are not persistent occupancy');
+  assert.equal(contact.heldSupportSeedParameters({...f.previous,fingers:[]},seed,before,current,[id]),undefined);
+  assert.equal(contact.heldSupportSeedParameters(f.previous,{...seed,fingers:[]},before,current,[id]),undefined);
+});
+test('held-support seed leaves the prior recorded pose exact while key-depth transport remains separate',()=>{
+  for(const midi of [60,61]) {
+    const f=transportFixture([midi],[3]),before=f.at(.965),current=f.at(1);
+    assert.deepEqual(contact.heldSupportSeedParameters(f.previous,f.previous,before,current,[f.notes[0].id]),f.previous.parameters);
+    assert.notDeepEqual(contact.transportedContactParameters(f.previous,before,current),f.previous.parameters);
+  }
+});
+test('held-support seed cannot override fixed wrist or the existing motion budget',()=>{
+  for(const left of [true,false]) {
+    const k=futureBudgetFixture(left),f=transportFixture([60],[2]),before=f.at(1.2),current=f.at(1.4);
+    f.previous.parameters=[...k.target.parameters];
+    const seed={parameters:[...k.target.parameters],fingers:f.previous.fingers.map(finger=>({...finger,contactRest:finger.contactRest.clone().add(new Vector3(0,0,-.02))}))};
+    const parameters=contact.heldSupportSeedParameters(f.previous,seed,before,current,[f.notes[0].id])!,initial=k.problem.forward(parameters);
+    const result=contact.solveContactPose([],k.rotation,left,1,k.target,{continuation:true,
+      previous:{parameters:k.target.parameters,planned:parameters,seconds:.005,fingers:k.target.allRotations}},initial,k.fingers);
+    assert.deepEqual(result.parameters.slice(0,6),k.target.parameters.slice(0,6));
+    assert.equal(result.motionValid,true);
+  }
+});
+
+test('held-support recovery preserves the actual-contact acceptance and recovery boundaries',async t=>{
+  // Execute the exact private consumer tail. Fabricated lower-solver results test routing, never skin feasibility.
+  const source=await readFile(new URL('./handContact.ts',import.meta.url),'utf8');
+  const start=source.indexOf('      const actualResult=(pose:ContactSolution)');
+  const end=source.indexOf('\n    };\n    for(const [index,boundary]of boundaries.entries())',start);
+  assert.ok(start>=0&&end>start);
+  const body=stripTypeScriptTypes('function run(){\n'+source.slice(start,end)+'\n}\n')+'return run();';
+  type Case={name:string;accepted?:boolean;rejected?:boolean;fixed?:boolean;noPrevious?:boolean;noOccupied?:boolean;noCurrent?:boolean;zero?:boolean;clamped?:boolean;error?:Error};
+  const cases:Case[]=[{name:'future-only failure is already accepted',accepted:true},{name:'accepted derived pose'},
+    {name:'failed derived pose preserves the original rejection',rejected:true},{name:'fixed wrist',fixed:true},
+    {name:'no previous event',noPrevious:true},{name:'no prior occupancy',noOccupied:true},{name:'no common occupancy',noCurrent:true},
+    {name:'zero displacement',zero:true},{name:'clamped zero displacement',clamped:true},
+    ...['Error','ContactContinuityError'].map(name=>({name:'propagate '+name,error:Object.assign(new Error('sentinel'),{name})}))];
+  for(const c of cases)await t.test(c.name,()=>{
+    type Pose=import('./handContact.ts').ContactSolution;
+    const key=module.keys.get(74)!,parameters=[.1,.775,.2,.01,.02,.03,...Array.from({length:25},(_,i)=>.001*(i+1))];
+    const pose=(z:number,collision:number):Pose=>({parameters:[...parameters],position:new Vector3().fromArray(parameters),
+      rotation:new Quaternion(),actualPosition:new Vector3().fromArray(parameters),actualRotation:new Quaternion(),yaw:0,
+      forearmAngle:.3,fingerPostureCost:0,wholeCollisionMM:collision,maxResidualMM:7,motionValid:true,
+      fingers:[3,2,1].map(number=>({number,contactRest:new Vector3(key.x,key.top,z),rotations:[],surfaceIndex:number,
+        residualMM:number===1?7:.01,normalDot:-1,capContactValid:true}))});
+    const prior=pose(.09,0),original=pose(c.zero?.09:.03,c.accepted?0:1),derived=pose(.09,c.rejected?1:0);
+    const previous=c.noPrevious?undefined:{time:1,pose:prior,occupiedIDs:c.noOccupied?[]:['held'],contactIDs:['held']};
+    const event={time:2,occupiedIDs:c.noCurrent?['incoming']:['held','incoming'],contactIDs:['held','incoming']};
+    const from=[{finger:3,midi:74,ids:['held'],depth:1}],to=[...from,{finger:2,midi:69,ids:['incoming'],depth:0}];
+    const domain={skin:['original-witness'],seen:new Set(['original-seen'])},planned=[...parameters];
+    const scope={domain,previous:{parameters:prior.parameters,actualPosition:prior.actualPosition,actualRotation:prior.actualRotation,planned,seconds:1}};
+    const saved={scope,domain,previous:scope.previous,parameters:scope.previous.parameters,position:scope.previous.actualPosition,
+      rotation:scope.previous.actualRotation,planned:scope.previous.planned,plannedValues:[...scope.previous.planned]};
+    const unchanged=()=>{assert.equal(scope,saved.scope);assert.equal(scope.domain,saved.domain);assert.equal(scope.previous,saved.previous);
+      assert.equal(scope.previous.parameters,saved.parameters);assert.equal(scope.previous.actualPosition,saved.position);assert.equal(scope.previous.actualRotation,saved.rotation);
+      assert.equal(scope.previous.planned,saved.planned);assert.deepEqual(scope.previous.planned,saved.plannedValues);};
+    const bounds=parameters.map((value,i)=>c.clamped&&i<3?[value,value]:[-2,2]);
+    let calls=0;const attempts:{kind:string;pose:Pose}[]=[];
+    const env={result:original,actual:[{finger:{number:3}},{finger:{number:2}}],previous,event,fixedWrist:!!c.fixed,scope,
+      targets:[],hand:{rotation:new Quaternion(),side:'right'},kinematics:[],arm:undefined,kind:'original',handNotes:[],gates:new Map(),
+      contactPoseAccepted:contact.contactPoseAccepted,heldSupportSeedParameters:contact.heldSupportSeedParameters,
+      mechanicalContacts:(_notes:unknown,time:number)=>time===1?from:to,clamp:(v:number,l:number,h:number)=>Math.max(l,Math.min(h,v)),
+      problem:{bounds,forward:(values:number[])=>({...original,parameters:values,position:new Vector3().fromArray(values)})},
+      recordAttempt:(_event:unknown,kind:string,p:Pose)=>attempts.push({kind,pose:p}),
+      solveContactPose:(...args:Parameters<typeof contact.solveContactPose>)=>{calls++;assert.equal(calls,1);assert.equal(args[5],scope);unchanged();
+        assert.ok(domain.seen.has('original-seen'));assert.ok(domain.skin.includes('original-witness'));
+        assert.deepEqual(args[6]!.parameters.slice(3),original.parameters.slice(3));
+        if(c.error)throw c.error;
+        domain.seen.add('derived-inspect');domain.skin.push('derived-witness');return derived;}};
+    const execute=()=>new Function(...Object.keys(env),body)(...Object.values(env)) as Pose;
+    if(c.error){assert.throws(execute,error=>error===c.error);assert.equal(calls,1);unchanged();return;}
+    const result=execute();unchanged();
+    const retry=!(c.accepted||c.fixed||c.noPrevious||c.noOccupied||c.noCurrent||c.zero||c.clamped);
+    assert.equal(calls,retry?1:0);assert.deepEqual(result.fingers.map(f=>f.number),[3,2]);assert.equal(result.maxResidualMM,.01);
+    if(retry&&!c.rejected){assert.equal(contact.contactPoseAccepted(result),true);assert.equal(result.parameters,derived.parameters);}
+    else {assert.equal(result.parameters,original.parameters);assert.equal(result.actualPosition,original.actualPosition);assert.equal(result.actualRotation,original.actualRotation);}
+    if(c.rejected){assert.equal(result,attempts.find(a=>a.kind==='original-held-support-source')!.pose);assert.equal(contact.contactPoseAccepted(result),false);}
+    assert.equal(attempts.length,retry?2:0);
+  });
 });

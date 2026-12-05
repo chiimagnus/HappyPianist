@@ -901,6 +901,26 @@ export function mechanicalContacts(notes:readonly ContactNote[],time:number,gate
 }
 
 
+/** Reuse continuing strokes' measured support as an initial guess, without constraining rolling contact. */
+export function heldSupportSeedParameters(previous:Pick<ContactSolution,'parameters'|'fingers'>,
+  seed:Pick<ContactSolution,'parameters'|'fingers'>,from:ReturnType<typeof mechanicalContacts>,
+  to:ReturnType<typeof mechanicalContacts>,occupiedIDs:readonly string[]) {
+  const occupied=new Set(occupiedIDs),shifts:Vector3[]=[];
+  for(const current of to) {
+    const ids=current.ids.filter(id=>occupied.has(id));if(!ids.length)continue;
+    const before=from.find(contact=>contact.finger===current.finger&&contact.midi===current.midi&&ids.every(id=>contact.ids.includes(id)));
+    const oldSupport=previous.fingers.find(finger=>finger.number===current.finger),newSupport=seed.fingers.find(finger=>finger.number===current.finger);
+    const key=keys.get(current.midi);if(!before||!oldSupport||!newSupport||!key)return undefined;
+    const oldRest=oldSupport.contactRest.toArray() as [number,number,number],newRest=newSupport.contactRest.toArray() as [number,number,number];
+    shifts.push(keyContact({...key,x:oldRest[0],contactRest:oldRest},current.depth)
+      .sub(keyContact({...key,x:newRest[0],contactRest:newRest},current.depth)));
+  }
+  if(!shifts.length)return undefined;
+  const delta=shifts.reduce((sum,shift)=>sum.add(shift),new Vector3()).multiplyScalar(1/shifts.length),parameters=[...seed.parameters];
+  for(let axis=0;axis<3;axis++)parameters[axis]+=delta.getComponent(axis);
+  return parameters;
+}
+
 /** Preserve a measured hand shape only when every continuing contact has the same real key displacement. */
 export function transportedContactParameters(previous:Pick<ContactSolution,'parameters'|'fingers'>,
   from:ReturnType<typeof mechanicalContacts>,to:ReturnType<typeof mechanicalContacts>) {
@@ -1521,8 +1541,27 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         result=solveContactPose(targets,hand.rotation,hand.side==='left',1,fixedWrist?seed:undefined,scope,initial,kinematics,arm);
         recordAttempt(event,kind,result);
       }
-      result={...result,fingers:result.fingers.filter(finger=>actual.some(target=>target.finger.number===finger.number))};
-      result.maxResidualMM=Math.max(0,...result.fingers.map(finger=>finger.residualMM));
+      const actualResult=(pose:ContactSolution):ContactSolution=>{
+        const fingers=pose.fingers.filter(finger=>actual.some(target=>target.finger.number===finger.number));
+        return {...pose,fingers,maxResidualMM:Math.max(0,...fingers.map(finger=>finger.residualMM))};
+      };
+      result=actualResult(result);
+      if(previous&&!fixedWrist&&!contactPoseAccepted(result)) {
+        const held=previous.occupiedIDs.filter(id=>event.occupiedIDs.includes(id));
+        const supported=heldSupportSeedParameters(previous.pose,result,
+          mechanicalContacts(handNotes,previous.time,gates,previous.contactIDs),
+          mechanicalContacts(handNotes,event.time,gates,event.contactIDs),held);
+        if(supported) {
+          for(let axis=0;axis<3;axis++)supported[axis]=clamp(supported[axis],...problem.bounds[axis] as [number,number]);
+          if(supported.slice(0,3).some((value,index)=>value!==result!.parameters[index])) {
+            recordAttempt(event,kind+'-held-support-source',result);
+            const candidate=actualResult(solveContactPose(targets,hand.rotation,hand.side==='left',1,undefined,
+              scope,problem.forward(supported),kinematics,arm));
+            recordAttempt(event,kind+'-held-support',candidate);
+            if(contactPoseAccepted(candidate))return candidate;
+          }
+        }
+      }
       return result;
     };
     for(const [index,boundary]of boundaries.entries()) {
