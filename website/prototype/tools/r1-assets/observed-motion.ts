@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { Matrix4, PerspectiveCamera, Quaternion, Vector3, type Mesh, type Object3D, type SkinnedMesh } from 'three';
+import type { KeyMotionPlan } from '../../src/scene/motion.ts';
 
 export const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const timingChannels = ['elapsedWallMS', 'musicSeconds', 'rate', 'playing', 'pedalDepth', 'renderFrame', 'cameraFov'];
@@ -58,6 +59,11 @@ export async function readObservedMotion(metadataPath: string, dataPath: string)
 }
 
 export type ObservedMotion = Awaited<ReturnType<typeof readObservedMotion>>;
+
+/** Inspect release-end witnesses too; this closed contact window does not mean continued finger occupancy. */
+export function observedContactIDs(time: number, gates: KeyMotionPlan) {
+  return new Set([...gates].filter(([, gate]) => gate.pressStart <= time && time <= gate.releaseEnd).map(([id]) => id));
+}
 
 function requireObservedAffine(matrix: Matrix4) {
   const e = matrix.elements;
