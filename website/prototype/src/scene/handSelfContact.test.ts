@@ -200,3 +200,61 @@ test('retained pair grouping is canonical and deduplicated under reversed observ
   assert.deepEqual(repeated,initial,'duplicate discoveries neither add residual rows nor duplicate RMS membership');
   const retained=fingerSelfPatches(mesh,[],initial);assert.deepEqual(retained,initial,'an empty current crossing set does not discard the domain witnesses');
 });
+
+// These controls execute the exact production consumer with scripted minimiser outputs.
+// Every self observation and SAT residual comes from the real skinned-triangle helpers.
+async function witnessGrowthControl(schedule:number[],pianoFailure=false) {
+  const {readFile}=await import('node:fs/promises'),{stripTypeScriptTypes}=await import('node:module');
+  const source=await readFile(new URL('./handContact.ts',import.meta.url),'utf8');
+  const start=source.indexOf('export function solveContactPose('),end=source.indexOf('\n}\n',start)+3;
+  assert.ok(start>=0&&end>start);
+  const changedStart=source.indexOf('const witnessesChanged='),feasibleStart=source.indexOf('const feasible=',changedStart),postureStart=source.indexOf('\nfunction postureCost(',feasibleStart);
+  const accepted=source.match(/export function contactPoseAccepted[^\n]+/)![0];
+  const consumer=stripTypeScriptTypes(source.slice(changedStart,postureStart)+'\n'+source.slice(start,end)+'\n'+accepted).replaceAll('export function','function');
+  const triangles=Array.from({length:6},(_,index)=>first.map(p=>p.clone().add(new Vector3(index*.05,0,0))));
+  const mesh=meshFor([...triangles,second],[3,3,3,3,3,3,4]);
+  let known:ReturnType<typeof fingerSelfPatches>=[],calls=0,inspections=0;
+  const records:{actual:number;witness:number;added:number;piano:number}[]=[];
+  const move=(parameters:number[])=>{mesh.skeleton.bones[3].position.x=parameters[0]*.05;mesh.updateMatrixWorld(true);mesh.skeleton.update();};
+  const currentSAT=()=>Math.max(0,...known.flatMap(patch=>patch.pairs.map(pair=>selfSeparationResidual(
+    pair.a.map(i=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld)),
+    pair.b.map(i=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld)))*1000)));
+  const forward=(parameters:number[])=>{move(parameters);return {parameters:[...parameters],position:new Vector3(0,.775,0),rotation:new Quaternion(),
+    residual:[],feasibilityResidual:[],fingers:[],allRotations:[],maxResidualMM:0,wholeCollisionMM:0,selfConstraintMM:currentSAT(),forearmAngle:0,fingerPostureCost:0};};
+  const problem={bounds:Array.from({length:6},()=>[-10,10]),units:Array(6).fill(1),center:new Vector3(),forward};
+  const minimise=(next:(parameters:number[])=>ReturnType<typeof forward>)=>{
+    assert.ok(calls<schedule.length,'consumer must stop instead of repeating an exhausted witness set');
+    const parameters=[schedule[calls++],0,0,0,0,0];return next(parameters);
+  };
+  const domain={inspect:(pose:ReturnType<typeof forward>)=>{
+    inspections++;move(pose.parameters);const hits:FingerSurfaceIntersection[]=[];const actual=actualFingerIntersections(mesh,hit=>hits.push(hit));
+    const before=new Set(known.flatMap(patch=>patch.pairs.map(pair=>patch.fingers.join(':')+':'+pair.triangles.join('/'))));
+    known=fingerSelfPatches(mesh,hits,known);const after=new Set(known.flatMap(patch=>patch.pairs.map(pair=>patch.fingers.join(':')+':'+pair.triangles.join('/'))));
+    const added=[...after].filter(id=>!before.has(id)).length,piano=pianoFailure&&inspections===schedule.length?1:0;
+    records.push({actual:actual.pairs,witness:after.size,added,piano});
+    return {passed:actual.pairs===0&&!piano,addedWitnesses:piano,selfIntersections:{pairs:actual.pairs,witnessPairs:after.size,addedPairs:added,removedPairs:0,constraintsChanged:added>0}};
+  }};
+  const api=new Function('contactProblem','minimise','postureCost','fingerAngularSpeed',consumer+'\nreturn {solveContactPose,contactPoseAccepted};')(()=>problem,minimise,()=>0,12);
+  const pose=api.solveContactPose([],new Quaternion(),true,0,undefined,{continuation:true,skinSupport:true,domain},{parameters:Array(6).fill(0)},[]);
+  return {pose,accepted:api.contactPoseAccepted(pose),calls,inspections,records};
+}
+
+test('self refinement consumes more than four genuinely new triangle-pair batches before acceptance',async()=>{
+  const result=await witnessGrowthControl([0,1,2,3,4,5,6]);
+  assert.equal(result.inspections,7);assert.equal(result.calls,7);
+  assert.deepEqual(result.records.map(row=>row.added),[1,1,1,1,1,1,0]);
+  assert.equal(result.records.at(-1)!.witness,6);assert.equal(result.records.at(-1)!.actual,0);assert.equal(result.accepted,true);
+});
+
+test('repeated existing self pair cannot extend refinement after the original budget',async()=>{
+  const result=await witnessGrowthControl([0,1,2,3,0]);
+  assert.equal(result.inspections,5);assert.equal(result.calls,5);assert.equal(result.records.at(-1)!.added,0);
+  assert.equal(result.records.at(-1)!.actual,1);assert.equal(result.accepted,false,'final actual failure remains rejected');
+});
+
+test('new piano-only witnesses do not extend the finite self-pair recovery budget',async()=>{
+  const result=await witnessGrowthControl([0,1,2,3,6],true);
+  assert.equal(result.inspections,5);assert.equal(result.calls,5);
+  assert.deepEqual(result.records.at(-1),{actual:0,witness:4,added:0,piano:1});
+  assert.equal(result.accepted,false,'no self intersections does not erase a failed actual piano inspection');
+});
