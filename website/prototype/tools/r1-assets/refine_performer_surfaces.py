@@ -106,6 +106,8 @@ def skin_relief(points, normals, weights, context):
     dorsal = smoothstep(.25, .85, normal[:, 2])
     height = np.zeros(len(points)); creases = height.copy()
     for joint in context["joints"]:
+        if joint["digit"] > 0 and joint["slot"] == 1:
+            continue
         position, direction = transformed(points, normals, joint["array"])
         x, y = position[:, 0], position[:, 1]
         # MCP dorsal skin belongs mainly to the palm bone; deformation weights
