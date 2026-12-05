@@ -168,3 +168,33 @@ test('static cap membership survives depression and follows each actual mesh fac
   }
   assert.equal(facesChecked,40512*3);assert.equal(upperChecked,9968*3);
 });
+
+test('recovery distances use the actual moving finite upper triangles including bevels and white-key notches',async()=>{
+  const geometry=JSON.parse(await readFile(new URL('../../public/assets/r1/piano-geometry.json',import.meta.url),'utf8'));
+  const {scene:piano}=await loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb',import.meta.url)));
+  const query=new PianoCollision(piano,geometry.keys),target=new Vector3(),closest=new Vector3(),flat=new Vector3();let tested=0,bevelCloser=0;
+  for(const key of geometry.keys as Key[]) {
+    const node=piano.getObjectByName(key.node)!,{faces}=actualUpperCapFaces(node,key);
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;piano.updateMatrixWorld(true);
+      const world=faces.filter(face=>face.upper).map(face=>{
+        const attrs=face.mesh.geometry.attributes,index=face.mesh.geometry.index;
+        return new Triangle(...[0,1,2].map(i=>new Vector3().fromBufferAttribute(attrs.position,index?index.getX(face.index*3+i):face.index*3+i).applyMatrix4(face.mesh.matrixWorld)) as [Vector3,Vector3,Vector3]);
+      });
+      for(const dx of [-1.2,-.75,0,.75,1.2])for(const z of [-.004,-.001,.001,.04,.089,.09,.1,.14,.16])for(const dy of [-.005,0,.02]) {
+        const point=new Vector3(key.x+dx*key.width*.5,key.top+dy,z),original=point.toArray(),result=query.closestKeyCap(key.midi,point,depth,target);let squared=Infinity,onSurface=Infinity;
+        for(const triangle of world) {
+          triangle.closestPointToPoint(point,closest);squared=Math.min(squared,closest.distanceToSquared(point));
+          triangle.closestPointToPoint(target,closest);onSurface=Math.min(onSurface,closest.distanceTo(target));
+        }
+        assert.ok(Math.abs(result.distanceSquared-squared)<1e-15,key.midi+' '+depth+' nearest finite triangle');
+        assert.ok(onSurface<1e-12,'target must lie on an actual upper-cap triangle');
+        const local=node.worldToLocal(point.clone()),footprint=Math.max(Math.abs(local.x)-key.width*.5,0)**2+Math.max(-key.pivot[2]-local.z,0,local.z-(key.front-key.pivot[2]))**2;
+        assert.ok(Math.abs(result.footprintSquared-footprint)<1e-15);assert.deepEqual(point.toArray(),original);
+        if(query.closestKeyTop(key.midi,point,depth,flat)>result.distanceSquared+1e-10)bevelCloser++;
+        tested++;
+      }
+    }} finally {node.rotation.x=0;piano.updateMatrixWorld(true);}
+  }
+  assert.equal(tested,88*3*5*9*3);assert.ok(bevelCloser>100,'distance is not reduced to the old flat-cap target');
+});

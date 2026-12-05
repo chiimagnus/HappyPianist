@@ -213,6 +213,18 @@ export function fingerLocalRotations(number:number,left:boolean,bind:readonly Qu
 }
 
 type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
+/** Continuous recovery cost; the covered witness and every final contact gate remain separate. */
+function finiteKeyApproach(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision,normalWeight:number) {
+  const direction=new Vector3(0,Math.cos(key.maxAngle*depth),Math.sin(key.maxAngle*depth)),point=new Vector3(),target=new Vector3(),normal=new Vector3();
+  const normalMatrix=new Matrix3().getNormalMatrix(matrix);let minimum=Infinity;
+  for(const candidate of candidates) {
+    point.copy(candidate.local).applyMatrix4(matrix);normal.copy(candidate.normal).applyNormalMatrix(normalMatrix);
+    const {distanceSquared,footprintSquared}=piano.closestKeyCap(key.midi,point,depth,target);
+    const normalPenalty=Math.max(0,normal.dot(direction)+.2,normal.y+.2)*normalWeight;
+    minimum=Math.min(minimum,distanceSquared+footprintSquared+normalPenalty*normalPenalty);
+  }
+  return Math.sqrt(minimum);
+}
 export function finiteKeySupport(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision) {
   const c=Math.cos(key.maxAngle*depth),s=Math.sin(key.maxAngle*depth);
   const direction=new Vector3(0,c,s),point=new Vector3(),target=new Vector3();
@@ -351,8 +363,11 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       const {matrix,local}=posed.get(finger.number)!;
       let support={local:finger.pad,normal:finger.normal,index:undefined as number|undefined};
       const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth));
-      if(search.skinSupport&&finger.surface?.contact.length)
+      let recovery:number|undefined;
+      if(search.skinSupport&&finger.surface?.contact.length) {
         support=finiteKeySupport(finger.surface.contact,matrix,key,contactDepth,search.domain!.piano)??support;
+        recovery=finiteKeyApproach(finger.surface.contact,matrix,key,contactDepth,search.domain!.piano,search.padNormalWeight??.012);
+      }
       const point=support.local.clone().applyMatrix4(matrix),target=new Vector3(),contactRest=new Vector3();
       const normal=support.normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(matrix)),worldNormal=normal.y;
       let capContactValid=true;
@@ -369,11 +384,12 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       }
       const difference=target.clone().sub(point),distance=difference.length();
       residual.push(...difference.toArray());
-      // Covered contacts retain the existing fit reserve; an outside approach must first reach the real footprint.
-      feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-(capContactValid ? .000399 : 0)/distance):0).toArray());
+      // No fit reserve in actual-surface recovery: a nearby point outside a finite cap or notch is still not contact.
+      if(recovery!==undefined)feasibilityResidual.push(recovery,0,0);
+      else feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-(capContactValid ? .000399 : 0)/distance):0).toArray());
       const normalDot=normal.dot(direction),restoringNormal=search.skinSupport?Math.max(normalDot,worldNormal):normalDot;
       const normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
-      residual.push(normalResidual);feasibilityResidual.push(normalResidual);
+      residual.push(normalResidual);feasibilityResidual.push(recovery===undefined?normalResidual:0);
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });

@@ -24,6 +24,7 @@ class VerticalSolid {
   triangles=0;
   private cellSize:number;
   private capTop:Triangle[]=[];
+  private upperCap:SurfaceFace[]=[];
   private capFaces=new Map<Object3D,Set<number>>();
   constructor(objects:Object3D[],toLocal=new Matrix4(),cellSize=.02,capTopY?:number) {
     this.cellSize=cellSize;
@@ -80,7 +81,7 @@ class VerticalSolid {
     if(!(gap>(levels.at(-1)!-levels[0])*.5))throw new Error('Key-cap upper/lower rim topology is not separated.');
     for(const {object,face,surface} of body)if(surface.min.y>split) {
       if(surface.shape.getNormal(this.normal).y<=0)throw new Error('The static upper key-cap face must face upward.');
-      surface.cap=true;let selected=this.capFaces.get(object);
+      surface.cap=true;this.upperCap.push(surface);let selected=this.capFaces.get(object);
       if(!selected){selected=new Set();this.capFaces.set(object,selected);}selected.add(face);
     }
   }
@@ -96,6 +97,16 @@ class VerticalSolid {
       if(squared<distance){distance=squared;output.copy(this.closest);}
     }
     return distance;
+  }
+  closestUpperCap(point:Vector3,output:Vector3) {
+    let nearest=Infinity;
+    for(const surface of this.upperCap) {
+      const dx=Math.max(surface.min.x-point.x,0,point.x-surface.max.x),dy=Math.max(surface.min.y-point.y,0,point.y-surface.max.y),dz=Math.max(surface.min.z-point.z,0,point.z-surface.max.z);
+      if(dx*dx+dy*dy+dz*dz>=nearest)continue;
+      surface.shape.closestPointToPoint(point,this.closest);const squared=this.closest.distanceToSquared(point);
+      if(squared<nearest){nearest=squared;output.copy(this.closest);}
+    }
+    if(!Number.isFinite(nearest))throw new Error('Missing actual finite upper key-cap triangles.');
   }
   /** Downward ray against only the static upper cap and its upper rim bevels. */
   capBelow(ray:Ray,output:Vector3) {
@@ -219,16 +230,26 @@ export class PianoCollision {
     output.set(x,key.pivot[1]+localY*c-localZ*s,key.pivot[2]+localY*s+localZ*c);
     return squared;
   }
-  /** Actual finite vertical contact; nearness outside the key footprint is not contact. */
-  keySurfaceContact(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
+  private keyPose(midi:number,depth:number) {
     const entry=this.capByMIDI.get(midi);if(!entry)throw new Error('Missing actual piano key '+midi);
-    const {key,solid}=entry;
     if(entry.depth!==depth) {
-      const halfAngle=key.maxAngle*depth/2;
+      const halfAngle=entry.key.maxAngle*depth/2;
       this.capRotation.set(Math.sin(halfAngle),0,0,Math.cos(halfAngle));
       entry.posed.copy(entry.rest).multiply(this.capRotationMatrix.makeRotationFromQuaternion(this.capRotation));
       entry.inverse.copy(entry.posed).invert();entry.depth=depth;
     }
+    return entry;
+  }
+  /** Recovery distance to the same finite cap, plus the unchanged ray-query footprint constraint. Neither is contact evidence. */
+  closestKeyCap(midi:number,point:Vector3,depth:number,output:Vector3) {
+    const entry=this.keyPose(midi,depth),{key,solid}=entry,local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
+    const footprintSquared=Math.max(Math.abs(local.x)-key.width*.5,0)**2+Math.max(-key.pivot[2]-local.z,0,local.z-(key.front-key.pivot[2]))**2;
+    solid.closestUpperCap(local,output);output.applyMatrix4(entry.posed);
+    return {distanceSquared:point.distanceToSquared(output),footprintSquared};
+  }
+  /** Actual finite vertical contact; nearness outside the key footprint is not contact. */
+  keySurfaceContact(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
+    const entry=this.keyPose(midi,depth),{key,solid}=entry;
     const local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
     if(Math.abs(local.x)>key.width*.5||local.z < -key.pivot[2]||local.z>key.front-key.pivot[2])return false;
     this.capRay.origin.copy(point);this.capRay.origin.y+=.08;this.capRay.direction.set(0,-1,0);
