@@ -11,13 +11,17 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x555555,2));const light=new THREE.
 scene.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:'#d9bb82',roughness:.5})));
 const parameters = new URLSearchParams(location.search);
 const which = parameters.get('model');
+const localAssetURL = path => {
+  const url = new URL(path, location.origin);
+  if(url.origin!==location.origin || !/^\/(assets|review-assets)\//.test(url.pathname)) throw Error('Local review assets only');
+  return url;
+};
 let action, piano, geometry, assetSHA256, pianoAssetSHA256, performer;
 const performerBind = new Map();
 if(['piano','performer','piano-action'].includes(which)) {
   scene.remove(scene.children.at(-1));
   const name = which==='performer' ? 'performer' : 'piano';
-  const url = new URL(parameters.get('asset') ?? '/assets/r1/'+name+'.glb', location.origin);
-  if(url.origin!==location.origin || !/^\/(assets|review-assets)\//.test(url.pathname)) throw Error('Local review assets only');
+  const url = localAssetURL(parameters.get('asset') ?? '/assets/r1/'+name+'.glb');
   const response=await fetch(url); if(!response.ok) throw Error('Missing local review asset');
   const bytes=await response.arrayBuffer();
   assetSHA256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -37,10 +41,11 @@ if(['piano','performer','piano-action'].includes(which)) {
     performer=model;scene.updateMatrixWorld(true);
     performer.traverse(node=>{if(node.isBone)performerBind.set(node.name,node.matrixWorld.toArray());});
     if(parameters.has('withPiano')) {
-      const response=await fetch('/assets/r1/piano.glb');if(!response.ok)throw Error('Missing piano for pose review');
+      const pianoURL=localAssetURL(parameters.get('pianoAsset') ?? '/assets/r1/piano.glb');
+      const response=await fetch(pianoURL);if(!response.ok)throw Error('Missing piano for pose review');
       const bytes=await response.arrayBuffer();
       pianoAssetSHA256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
-      piano=(await new GLTFLoader().parseAsync(bytes,new URL('/assets/r1/',location.origin).href)).scene;scene.add(piano);
+      piano=(await new GLTFLoader().parseAsync(bytes,pianoURL.href.slice(0,pianoURL.href.lastIndexOf('/')+1))).scene;scene.add(piano);
     }
   }
   if(which==='piano-action') {
@@ -64,6 +69,7 @@ document.querySelector('.spatial-viewport').dataset.ready='true';
 window.renderCheck={
   renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
   assetSHA256,
+  pianoAssetSHA256,
   setPose(frame){
     if(!performer)throw Error('Open performer review first');
     const bones=[];performer.traverse(node=>{if(node.isBone)bones.push(node);});
