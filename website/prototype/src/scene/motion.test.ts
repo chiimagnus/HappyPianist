@@ -1065,6 +1065,9 @@ test('planned-pose preservation still requires an actual surface inspection',()=
   assert.ok(inspections>=2,'the rejected preferred pose and fallback must each be inspected');
   assert.notDeepEqual(result.parameters,f.target.parameters);
   assert.equal(result.surfaceCheck?.passed,true);assert.equal(contact.contactPoseAccepted(result),true);
+  assert.deepEqual(result.parameters.slice(0,6),f.target.parameters.slice(0,6),'paired-style correction preserves the complete requested wrist');
+  assert.deepEqual(result.position.toArray(),f.target.position.toArray());assert.deepEqual(result.rotation.toArray(),f.target.rotation.toArray());
+  assert.deepEqual(result.actualPosition?.toArray(),f.target.position.toArray());
 });
 
 test('two adjacent component budgets share the inherited rounding intersection on both hands',()=>{
@@ -1227,7 +1230,10 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
         penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
     const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
       ...fingers.flatMap(finger=>[.03*phase,-.02*phase*(finger.number-3),.01*phase,-.04*phase,.02*phase])];
-    const result=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(parameters);
+    const actualProblem=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers);
+    const result=actualProblem.forward(parameters);
+    assert.deepEqual(result.actualPosition?.toArray(),hand.wrist.getWorldPosition(new Vector3()).toArray(),'retain the actual affine world position');
+    assert.deepEqual(result.actualRotation?.toArray(),hand.wrist.getWorldQuaternion(new Quaternion()).toArray(),'retain the actual unnormalised matrix decomposition');
     hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(result.allRotations[digit.number-1][joint])));
     scene.updateMatrixWorld(true);mesh.skeleton.update();assert.equal(measured.length,skin.length);
     for(let i=0;i<skin.length;i++){
@@ -1257,6 +1263,33 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
         maximumFaceNormalError=Math.max(maximumFaceNormalError,before.applyNormalMatrix(normalMatrix).distanceTo(actualNormal));faceChecked=true;
       }
       assert.ok(faceChecked,'independent rigid triangle cross-product witness');
+    }
+    // A finger-only difference reuses one fixed body context; wrist differences must refresh its actual matrix.
+    for(const dimension of [6,18,30,0,3,5]) {
+      const shifted=[...parameters];shifted[dimension]+=1e-6;
+      const sparse=actualProblem.forward(shifted,true);
+      const actualPosition=hand.wrist.getWorldPosition(new Vector3()),actualRotation=hand.wrist.getWorldQuaternion(new Quaternion());
+      const fresh=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(shifted);
+      assert.deepEqual(sparse.actualPosition?.toArray(),fresh.actualPosition?.toArray(),'sparse position cache '+dimension);
+      assert.deepEqual(sparse.actualRotation?.toArray(),fresh.actualRotation?.toArray(),'sparse rotation cache '+dimension);
+      assert.deepEqual(sparse.actualPosition?.toArray(),actualPosition.toArray());
+      assert.deepEqual(sparse.actualRotation?.toArray(),actualRotation.toArray());
+    }
+    if(phase===1) {
+      const other=wristTargets[hands.findIndex(candidate=>candidate!==hand)],saved=other.position.clone();
+      const before=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(parameters);
+      const priorPosition=before.actualPosition!.toArray(),priorRotation=before.actualRotation!.toArray();
+      other.position.add(new Vector3(.11,.025,.04));
+      // A changed opposite wrist is a new body context: rebuild the problem, never reuse its cached matrix.
+      const paired=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(parameters);
+      assert.deepEqual(paired.actualPosition?.toArray(),hand.wrist.getWorldPosition(new Vector3()).toArray());
+      assert.deepEqual(paired.actualRotation?.toArray(),hand.wrist.getWorldQuaternion(new Quaternion()).toArray());
+      assert.notDeepEqual([...paired.actualPosition!.toArray(),...paired.actualRotation!.toArray()],[...priorPosition,...priorRotation]);
+      assert.deepEqual(before.actualPosition?.toArray(),priorPosition,'stored endpoint must not alias the mutable scene');
+      assert.deepEqual(before.actualRotation?.toArray(),priorRotation);
+      other.position.copy(saved);
+      const restored=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers).forward(parameters);
+      assert.deepEqual(restored.actualPosition?.toArray(),priorPosition);assert.deepEqual(restored.actualRotation?.toArray(),priorRotation);
     }
   }
   t.diagnostic(JSON.stringify({nonuniform,sign,points,expectedPoints,meshes:fixtures.map(({hand,vertexCount,mixedVertices})=>({hand:hand.side,vertexCount,mixedVertices})),contacts,maximumSkinError,maximumContactError,maximumNormalError,maximumFaceNormalError}));
@@ -1346,6 +1379,111 @@ test('contact recovery keeps real finite geometry and both original normal const
   assert.equal(pose.fingers[0].capContactValid,false);
 });
 
+test('actual wrist endpoints reject the measured first LH angular excess without changing requested motion',()=>{
+  // V37/new-piano cold prefix .965 -> 1.0; actual quaternions are raw getWorldQuaternion results.
+  const positions=[[-.2963566857540991,.830782202729433,.23149295160434843],[-.30491004387919785,.8232910366998595,.23610384773625995]];
+  const actualPositions=[[-.2963567250393008,.8307821982946992,.23149301367566175],[-.30491008321151863,.8232910326948673,.23610391210655063]];
+  const rotations=[[-.741945879101375,-.14637722112418655,-.14884516480050175,.6371303936683214],[-.7412285404722952,-.17934628572322894,-.11855158610525238,.6358936090404679]];
+  const actualRotations=[[-.7419458410611364,-.14637719022257864,-.14884514723429246,.6371304073015539],[-.741228505561242,-.17934625008366575,-.11855156449635165,.6358936212026385]];
+  const poses=positions.map((position,index)=>({parameters:[...position,0,0,0,...Array(25).fill(0)],position:new Vector3().fromArray(position),
+    rotation:new Quaternion().fromArray(rotations[index]),actualPosition:new Vector3().fromArray(actualPositions[index]),actualRotation:new Quaternion().fromArray(actualRotations[index])}));
+  const seconds=.03500000000000003,requested=poses.map(({actualPosition,actualRotation,...pose})=>pose);
+  const nominal=contact.measureEventMotion(requested[0],requested[1],true,seconds);
+  assert.equal(nominal.speedValid,true);assert.ok(Math.abs(nominal.peakRadiansPerWallSecond-6.0000000049325095)<1e-12);
+  const measured=contact.measureEventMotion(poses[0],poses[1],true,seconds);
+  assert.equal(measured.speedValid,false);assert.ok(Math.abs(measured.peakRadiansPerWallSecond-6.000000174125719)<1e-12);
+  assert.equal(measured.requestedAngularTravel,nominal.angularTravel);
+  assert.ok(measured.actualAngularTravel>measured.requestedAngularTravel);
+  assert.equal(contact.wristContinuityViolation(poses[0],poses[1],seconds/1.875)?.kind,'wrist-angular');
+  assert.deepEqual(poses.map(p=>p.actualRotation.toArray()),actualRotations,'do not normalise the measured endpoints');
+});
+
+test('actual wrist linear motion keeps the measured displacement and free-lift budget',()=>{
+  const f=futureBudgetFixture(true),from={...f.target,actualPosition:f.target.position.clone(),actualRotation:f.target.rotation.clone()};
+  const to={...from,position:from.position.clone().add(new Vector3(.001,0,0)),actualPosition:from.actualPosition.clone().add(new Vector3(.01,0,0))};
+  for(const free of [false,true]) {
+    const nominal=contact.measureEventMotion({...from,actualPosition:undefined,actualRotation:undefined},{...to,actualPosition:undefined,actualRotation:undefined},true,.002,free);
+    const measured=contact.measureEventMotion(from,to,true,.002,free);
+    assert.equal(nominal.speedValid,true);assert.equal(measured.speedValid,false);
+    assert.equal(measured.requestedLinearTravel,nominal.linearTravel);assert.ok(measured.actualLinearTravel>measured.requestedLinearTravel);
+    assert.equal(measured.liftHeight,nominal.liftHeight,'retain the actual requested interpolation lift');
+  }
+  assert.equal(contact.wristContinuityViolation(from,to,.002)?.kind,'wrist-linear');
+});
+
+test('actual wrist motion rejects incomplete or mixed measured endpoints',()=>{
+  const f=futureBudgetFixture(true),pose={...f.target,actualPosition:f.target.position.clone(),actualRotation:f.target.rotation.clone()};
+  const nominal={...f.target,actualPosition:undefined,actualRotation:undefined};
+  assert.equal(contact.measureEventMotion(nominal,nominal,true,.1).speedValid,true);
+  for(const bad of [nominal,{...pose,actualPosition:undefined},{...pose,actualRotation:undefined}])
+    for(const pair of [[pose,bad],[bad,pose]])
+      assert.throws(()=>contact.measureEventMotion(pair[0],pair[1],true,.1),/measured world wrist endpoints/);
+});
+
+/** Synthetic body mapping tests budget ownership only; real GLB world transforms are checked above. */
+function actualWristBudgetFixture(left:boolean) {
+  const f=futureBudgetFixture(left),domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],depths:()=>new Map(),piano:actualCaps,
+    forearm:(position,rotation)=>{
+      const relative=new Euler().setFromQuaternion(rotation.clone().multiply(f.rotation.clone().invert()),'YXZ');
+      const actualRotation=new Quaternion().setFromEuler(new Euler(relative.x*2,relative.y*2,relative.z*2,'YXZ')).multiply(f.rotation);
+      const wristMatrix=new Matrix4().compose(position,actualRotation,new Vector3(1,1,1));
+      return {actualWrist:position.clone(),wristMatrix,skinMatrix:new Matrix4(),
+        matrix:new Matrix4().setPosition(position.clone().addScaledVector(new Vector3(0,1,0).applyQuaternion(actualRotation),-.1))};
+    }};
+  const problem=contact.contactProblem([],f.rotation,left,1,{skinSupport:true,domain},f.fingers);
+  return {...f,domain,problem};
+}
+for(const left of [false,true])for(const neighbour of ['previous','next','both'] as const)
+test('actual wrist solver retains '+(left?'left':'right')+' '+neighbour+' measured budgets',()=>{
+  for(const quintic of [false,true])for(const fixed of [false,true]) {
+    const f=actualWristBudgetFixture(left),center=f.target.parameters.map((v,i)=>i<6?v:0),before=[...center],after=[...center],seed=[...center];
+    before[3]=-.02;after[3]=.02;seed[3]=neighbour==='next'?-.002:.002;
+    const prior=f.problem.forward(before),following=f.problem.forward(after),target=f.problem.forward(center),initial=f.problem.forward(seed);
+    const secondsBefore=module.interpolatedAngularTravel(prior.actualRotation!,target.actualRotation!)*1.25*(quintic?1.875:1)/6*(1+1e-7);
+    const secondsAfter=module.interpolatedAngularTravel(target.actualRotation!,following.actualRotation!)*1.25/6*(1+1e-7);
+    const previous=neighbour==='next'?undefined:{parameters:before,planned:seed,seconds:secondsBefore,quintic,
+      actualPosition:prior.actualPosition,actualRotation:prior.actualRotation,fingers:prior.allRotations};
+    const next=neighbour==='previous'?undefined:{parameters:after,seconds:secondsAfter,position:following.position,rotation:following.rotation,
+      actualPosition:following.actualPosition,actualRotation:following.actualRotation,fingers:following.allRotations};
+    const speeds=(pose:import('./handContact.ts').ContactSolution)=>[
+      previous?module.interpolatedAngularTravel(prior.actualRotation!,pose.actualRotation!)*1.25*(quintic?1.875:1)/secondsBefore:0,
+      next?module.interpolatedAngularTravel(pose.actualRotation!,following.actualRotation!)*1.25/secondsAfter:0];
+    assert.ok(Math.max(...speeds(initial))>6+1e-8,'the measured constraint must be initially violated');
+    const requestedPeak=Math.max(previous?module.interpolatedAngularTravel(prior.rotation,initial.rotation)*1.25*(quintic?1.875:1)/secondsBefore:0,
+      next?module.interpolatedAngularTravel(initial.rotation,following.rotation)*1.25/secondsAfter:0);
+    assert.ok(requestedPeak<6,'requested endpoints alone cannot find this excess');
+    const solve=()=>contact.solveContactPose([],f.rotation,left,1,fixed?initial:undefined,
+      {skinSupport:true,domain:f.domain,continuation:true,previous,next},initial,f.fingers);
+    if(fixed&&previous&&!quintic) {
+      assert.throws(solve,(error:unknown)=>error instanceof contact.ContactContinuityError);continue;
+    }
+    const result=solve();
+    if(fixed) {
+      assert.deepEqual(result.parameters.slice(0,6),seed.slice(0,6));assert.equal(result.motionValid,false);
+      assert.equal(contact.contactPoseAccepted(result),false);
+    } else {
+      assert.equal(result.motionValid,true);assert.equal(contact.contactPoseAccepted(result),true);
+      assert.ok(speeds(result).every(speed=>speed<=6+1e-8));
+    }
+    const rebuilt=f.problem.forward(result.parameters);
+    assert.deepEqual(result.actualPosition?.toArray(),rebuilt.actualPosition?.toArray());
+    assert.deepEqual(result.actualRotation?.toArray(),rebuilt.actualRotation?.toArray());
+  }
+});
+test('actual wrist continuation requires both measured fields for every real-domain neighbour',()=>{
+  for(const left of [false,true])for(const skinSupport of [false,true])for(const side of ['previous','next'] as const) {
+    const f=actualWristBudgetFixture(left),pose=f.problem.forward(f.target.parameters);
+    const previous={parameters:pose.parameters,planned:pose.parameters,seconds:.1,actualPosition:pose.actualPosition,actualRotation:pose.actualRotation,fingers:pose.allRotations,quintic:true};
+    const next={parameters:pose.parameters,position:pose.position,rotation:pose.rotation,seconds:.1,actualPosition:pose.actualPosition,actualRotation:pose.actualRotation,fingers:pose.allRotations};
+    for(const missing of ['actualPosition','actualRotation','both']) {
+      const malformed={...({previous,next}[side]),...(missing!=='actualRotation'?{actualPosition:undefined}:{}),...(missing!=='actualPosition'?{actualRotation:undefined}:{})};
+      assert.throws(()=>contact.solveContactPose([],f.rotation,left,1,undefined,{skinSupport,domain:f.domain,continuation:true,
+        previous:side==='previous'?malformed as typeof previous:undefined,next:side==='next'?malformed as typeof next:undefined},pose,f.fingers),
+        /measured world wrist endpoints/);
+    }
+  }
+});
+
 test('restoration continues below the weighted error cutoff until the existing hard gate is met',()=>{
   for(const continuation of [false,true]) {
     const forward=(parameters:number[])=>({parameters:[...parameters],residual:[parameters[0]*.01],
@@ -1365,6 +1503,60 @@ test('the successful stage retains its existing small-error early stop',()=>{
   assert.equal(result.parameters[0],.25);
   assert.equal(calls,2);
 });
+function invalidActualWrists(pose:import('./handContact.ts').ContactSolution) {
+  const valid={...pose,actualPosition:pose.position.clone(),actualRotation:pose.rotation.clone()};
+  const invalid=[];
+  for(const value of [NaN,Infinity,-Infinity]) {
+    for(let index=0;index<3;index++) {
+      const position=valid.actualPosition.clone();position.setComponent(index,value);
+      invalid.push({...valid,actualPosition:position});
+    }
+    for(let index=0;index<4;index++) {
+      const values=valid.actualRotation.toArray();values[index]=value;
+      invalid.push({...valid,actualRotation:new Quaternion().fromArray(values)});
+    }
+  }
+  invalid.push({...valid,actualRotation:new Quaternion(0,0,0,0)});
+  invalid.push({...valid,actualRotation:new Quaternion(0,0,0,Number.MAX_VALUE)});
+  return {valid,invalid};
+}
+test('actual wrist rejects nonfinite and zero measured endpoints in both helper directions',()=>{
+  const {valid,invalid}=invalidActualWrists(futureBudgetFixture(true).target);
+  for(const bad of invalid)for(const [from,to]of [[valid,bad],[bad,valid]]) {
+    assert.throws(()=>contact.wristContinuityViolation(from,to,.1),/finite measured world wrist|non-finite wrist travel/);
+    assert.throws(()=>contact.measureEventMotion(from,to,true,.1),/finite measured world wrist|non-finite wrist travel/);
+  }
+});
+test('actual wrist solver rejects nonfinite and zero measurements in either neighbour',()=>{
+  for(const left of [false,true])for(const side of ['previous','next'] as const)for(const quintic of [false,true]) {
+    const f=actualWristBudgetFixture(left),pose=f.problem.forward(f.target.parameters),{invalid}=invalidActualWrists(pose);
+    for(const bad of invalid) {
+      const previous=side==='previous'?{parameters:pose.parameters,planned:pose.parameters,seconds:.1,quintic,
+        actualPosition:bad.actualPosition,actualRotation:bad.actualRotation,fingers:pose.allRotations}:undefined;
+      const next=side==='next'?{parameters:pose.parameters,seconds:.1,position:pose.position,rotation:pose.rotation,
+        actualPosition:bad.actualPosition,actualRotation:bad.actualRotation,fingers:pose.allRotations}:undefined;
+      assert.throws(()=>contact.solveContactPose([],f.rotation,left,1,undefined,
+        {skinSupport:true,domain:f.domain,continuation:true,previous,next},pose,f.fingers),/finite measured world wrist|non-finite wrist travel/);
+    }
+  }
+});
+test('actual wrist rejects arithmetic overflow after finite nonzero measured inputs',()=>{
+  const f=futureBudgetFixture(true),pose={...f.target,actualPosition:f.target.position.clone(),actualRotation:new Quaternion(0,0,0,1e80)};
+  assert.ok(Number.isFinite(pose.actualRotation.lengthSq())&&pose.actualRotation.lengthSq()>0);
+  assert.throws(()=>contact.wristContinuityViolation(pose,pose,.1),/non-finite wrist travel/);
+  assert.throws(()=>contact.measureEventMotion(pose,pose,true,.1),/non-finite wrist travel/);
+});
+test('actual wrist finite validation preserves nonunit measured quaternions unchanged',()=>{
+  const f=futureBudgetFixture(true);
+  for(const scale of [.5,.9999998,1.0000002,2])for(const sign of [-1,1]) {
+    const q=f.rotation.clone();q.set(q.x*scale*sign,q.y*scale*sign,q.z*scale*sign,q.w*scale*sign);
+    const before=q.toArray(),pose={...f.target,actualPosition:f.target.position.clone(),actualRotation:q};
+    assert.equal(contact.wristContinuityViolation(pose,pose,.1),undefined);
+    assert.equal(contact.measureEventMotion(pose,pose,true,.1).speedValid,true);
+    assert.deepEqual(q.toArray(),before);
+  }
+});
+
 test('zero or tiny weighted error with an unreachable hard gate exits through bounded non-descent',()=>{
   for(const residual of [0,1e-13]) {
     let calls=0;
