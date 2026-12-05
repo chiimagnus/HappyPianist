@@ -36,7 +36,8 @@ def written_facts(root):
                     Fraction(child.findtext('duration', '0')) / divisions,
                     child.findtext('voice'), child.findtext('staff'),
                     child.find('chord') is not None, child.find('rest') is not None,
-                    tuple(x.get('type') for x in child.findall('tie'))))
+                    tuple(x.get('type') for x in child.findall('tie')),
+                    tuple(tuple(sorted(x.attrib.items())) for x in child.findall('notations/slur'))))
     return result
 
 
@@ -62,6 +63,7 @@ tree = ET.parse(SOURCE)
 original = deepcopy(tree.getroot())
 root = tree.getroot()
 release_count = 0
+phrase_handover_count = 0
 for part in root.findall('part'):
     divisions = 1
     for measure in part.findall('measure'):
@@ -92,6 +94,29 @@ for part in root.findall('part'):
                 note.set('release', str(-DIVISIONS // 8))
                 release_count += 1
         number = int(measure.get('number'))
+        if part.get('id') == 'P1' and number in (38, 46):
+            # At these phrase endings, the pedal carries C4/E4/C5 while the right
+            # hand prepares the next chord. Shared A4 retains its native rearticulation.
+            # A quarter-beat release is a first performance preference, not a physical
+            # speed standard; the complete hands and sound still need acceptance.
+            target_pitches = {('C', Fraction(0), '4'), ('E', Fraction(0), '4'),
+                              ('C', Fraction(0), '5')}
+            notes = [note for note in measure.findall('note')
+                     if note.findtext('staff') == '1' and note.findtext('voice') == '1'
+                     and (note.findtext('pitch/step'), Fraction(note.findtext('pitch/alter', '0')),
+                          note.findtext('pitch/octave')) in target_pitches]
+            selected_pitches = {(note.findtext('pitch/step'), Fraction(note.findtext('pitch/alter', '0')),
+                                 note.findtext('pitch/octave')) for note in notes}
+            if len(notes) != 3 or selected_pitches != target_pitches:
+                raise ValueError(f'Phrase handover requires exactly C4/E4/C5 in measure {number}')
+            for note in notes:
+                if ('release' in note.attrib or 'attack' in note.attrib
+                        or note.find('tie') is not None or note.find('notations/tied') is not None
+                        or int(note.findtext('duration', '0')) != DIVISIONS * 3):
+                    raise ValueError(f'Phrase handover conflicts with explicit source timing/ties in measure {number}')
+                note.set('release', str(-DIVISIONS // 4))
+                release_count += 1
+                phrase_handover_count += 1
         if number in (37, 45):
             for note in measure.findall('note'):
                 if note.find('pitch') is None:
@@ -119,15 +144,19 @@ for part in root.findall('part'):
             measure.insert(insertion + len(additions),
                            direction({'damper-pedal': 0}, DIVISIONS * 3))
 
+if phrase_handover_count != 6:
+    raise AssertionError('The declared phrase handover must affect exactly six source notes')
 if written_facts(original) != written_facts(root):
-    raise AssertionError('Pitches, written durations, voices, rests, chords or ties changed')
+    raise AssertionError('Pitches, written durations, voices, rests, chords, ties or slurs changed')
 identification = root.find('identification')
 if identification is not None:
     ET.SubElement(identification, 'rights').text = (
         'HappyPianist performance edits: CC0 1.0. Added editorial pedal, initial pp, '
-        'phrase tempi, wedge target dynamics, rolled tenths and left-hand release offsets. Original written notes retained.')
+        'phrase tempi, wedge target dynamics, rolled tenths, left-hand release offsets and '
+        'quarter-beat right-hand phrase-chord releases in measures 38 and 46. Original written notes retained.')
 ET.indent(tree, space='  ')
 tree.write(OUTPUT, encoding='utf-8', xml_declaration=True)
 print(json.dumps({'output': str(OUTPUT.relative_to(ROOT)), 'writtenFactsUnchanged': True,
-                  'releaseOffsets': release_count, 'tempoEdits': len(TEMPOS),
+                  'releaseOffsets': release_count, 'phraseHandoverReleaseOffsets': phrase_handover_count,
+                  'tempoEdits': len(TEMPOS),
                   'sha256': hashlib.sha256(OUTPUT.read_bytes()).hexdigest()}, indent=2))
