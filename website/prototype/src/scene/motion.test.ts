@@ -1290,3 +1290,33 @@ for(const reader of ['producer','reviewer'] as const)test('rigid '+reader+' cont
   assert.throws(()=>reader==='producer'?readers.__readDistalSurface(digit,hand.digits):
     new HandFrameReviewer({piano:actualCapPiano,geometry:module.pianoGeometry,hands,rest}),/rigid contact witness contains blended bone weights/);
 });
+
+test('restoration continues below the weighted error cutoff until the existing hard gate is met',()=>{
+  for(const continuation of [false,true]) {
+    const forward=(parameters:number[])=>({parameters:[...parameters],residual:[parameters[0]*.01],
+      feasibilityResidual:[Math.max(0,parameters[0])*.01]});
+    const initial=7.973120427773317e-12,accepted=(pose:ReturnType<typeof forward>)=>pose.parameters[0]<=1e-12?0:undefined;
+    assert.ok(forward([initial]).feasibilityResidual[0]**2<1e-24);
+    assert.equal(accepted(forward([initial])),undefined);
+    const result=contact.minimise(forward,[[-1,1]],[1],[[initial]],accepted,continuation);
+    assert.notEqual(accepted(result),undefined);
+    assert.ok(result.parameters[0]<initial);
+  }
+});
+test('the successful stage retains its existing small-error early stop',()=>{
+  let calls=0;
+  const forward=(parameters:number[])=>{calls++;return {parameters:[...parameters],residual:[1e-7],feasibilityResidual:[0]};};
+  const result=contact.minimise(forward,[[-1,1]],[1],[[.25]],()=>0,true);
+  assert.equal(result.parameters[0],.25);
+  assert.equal(calls,2);
+});
+test('zero or tiny weighted error with an unreachable hard gate exits through bounded non-descent',()=>{
+  for(const residual of [0,1e-13]) {
+    let calls=0;
+    const forward=(parameters:number[])=>{assert.ok(++calls<100,'A non-descending restoration must stop.');
+      return {parameters:[...parameters],residual:[residual],feasibilityResidual:[residual]};};
+    const result=contact.minimise(forward,[[-1,1]],[1],[[.25]],()=>undefined,true);
+    assert.equal(result.parameters[0],.25);
+    assert.ok(calls>2,'Do not report an early weighted-error success while the hard gate fails.');
+  }
+});
