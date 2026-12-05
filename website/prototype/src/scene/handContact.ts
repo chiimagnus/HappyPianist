@@ -1024,7 +1024,7 @@ export function handTrajectory(hand:Pick<ReturnType<typeof readHandBindings>['ha
     if(nextIndex<0)return copy(events.at(-1)!.pose);
     const from=events[nextIndex-1],to=events[nextIndex],x=clamp((time-from.time)/(to.time-from.time),0,1),u=x*x*x*(x*(x*6-15)+10);
     const position=from.pose.position.clone().lerp(to.pose.position,u),motion=to.intervalMotion!;
-    if(motion.liftHeight)position.y+=Math.sin(Math.PI*u)**2*motion.liftHeight;
+    if(motion.liftHeight)position.y+=Math.sin(Math.PI*x)**2*motion.liftHeight;
     const rotation=from.pose.rotation.clone().slerp(to.pose.rotation,u);
     const parameters=from.pose.parameters.map((value,index)=>MathUtils.lerp(value,to.pose.parameters[index],u));
     const relative=new Euler().setFromQuaternion(rotation.clone().multiply(hand.rotation.clone().invert()),'YXZ');
