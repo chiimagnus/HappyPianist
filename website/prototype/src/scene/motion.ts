@@ -155,6 +155,13 @@ export interface FrameContact { ids:string[]; midi:number; rest:number[]; surfac
 export interface HandFrame { time:number; position:Vector3; rotation:Quaternion; fingers:Quaternion[][]; contacts:(FrameContact|null)[]; }
 
 export interface HandFrameInterval { left:HandFrame;right:HandFrame;u:number; }
+export function handFrameInterval(frames:readonly HandFrame[],time:number):HandFrameInterval {
+  let low=0,high=frames.length-1;
+  while(low<high){const middle=Math.floor((low+high)/2);if(frames[middle].time<time)low=middle+1;else high=middle;}
+  const right=frames[low],left=frames[Math.max(0,low-1)];
+  const u=right.time>left.time?MathUtils.clamp((time-left.time)/(right.time-left.time),0,1):0;
+  return {left,right,u};
+}
 export function interpolateHandFrame({left,right,u}:HandFrameInterval,time:number):HandFrame {
   return {time,position:left.position.clone().lerp(right.position,u),rotation:left.rotation.clone().slerp(right.rotation,u),
     fingers:left.fingers.map((digit,i)=>digit.map((q,j)=>q.clone().slerp(right.fingers[i][j],u))),
@@ -492,13 +499,7 @@ export class RecitalMotion {
     if(this.notes.some(note=>!covered.has(noteIdentity(note))))throw new Error('完整手部时间轨道遗漏演奏音符。');
   }
 
-  private frameInterval(hand:HandRig,time:number) {
-    const frames=hand.frames;let low=0,high=frames.length-1;
-    while(low<high){const middle=Math.floor((low+high)/2);if(frames[middle].time<time)low=middle+1;else high=middle;}
-    const right=frames[low],left=frames[Math.max(0,low-1)];
-    const u=right.time>left.time?MathUtils.clamp((time-left.time)/(right.time-left.time),0,1):0;
-    return {left,right,u};
-  }
+  private frameInterval(hand:HandRig,time:number) { return handFrameInterval(hand.frames,time); }
 
   private sampleHand(hand:HandRig,time:number):HandFrame {
     return interpolateHandFrame(this.frameInterval(hand,time),time);
