@@ -65,6 +65,7 @@ interface ContactBoundaryDomain {kind:'contact-boundary';hand:Hand;time:number;i
 interface EventPoseDomain {
   kind:'event-pose';hand:Hand;time:number;ids:string[];stage:string;
   residualMM:number;wholeCollisionMM:number;armReachMM:number;jointAngularSpeed:number;surfaceCheck?:ContactSurfaceCheck;
+  naturalCost:number;forearmAngle?:number;fingerFlexions?:number[][];fingerPostureCost?:number;
 }
 type ContinuityDomain=ParameterContinuityDomain|WristContinuityDomain|EventMotionDomain|ContactBoundaryDomain|EventPoseDomain;
 
@@ -90,7 +91,7 @@ interface DiagnosticPose {
   parameters:number[];position:number[];rotation:number[];fingers:number[][][];
   contacts:{finger:number;rest:number[];surfaceIndex?:number;residualMM:number;normalDot?:number;collision?:ContactSolution['fingers'][number]['collision']}[];
   maxResidualMM:number;wholeCollisionMM?:number;caseCollisionMM?:number;idleCollisionMM?:number;armReachMM?:number;forearmAngle?:number;surfaceCheck?:ContactSurfaceCheck;
-  fingerFlexions?:number[][];fingerPostureCost?:number;
+  fingerFlexions?:number[][];fingerPostureCost?:number;naturalCost:number;
 }
 export interface DiagnosticEndpoints {
   version:2;kind:'diagnostic-contact-endpoints';stage:'events'|'endpoints';
@@ -100,7 +101,8 @@ export interface DiagnosticEndpoints {
   parameterSeedSource?:{path:string;sha256:string;hashes:PreparedRecital['hashes'];sourceHashes:Record<string,string>};
   events:(HandMechanicalEvent&{hand:Hand;pose:DiagnosticPose;intervalMotion?:ReturnType<typeof measureEventMotion>;violations?:ContinuityDomain[]})[];
   preparationEvents:NonNullable<PreparedRecital['preparationEvents']>;
-  preparationAttempts:{hand:Hand;time:number;kind:string;feasible:boolean;residualMM:number;wholeCollisionMM:number;armReachMM:number;surfaceCheck?:ContactSurfaceCheck}[];
+  preparationAttempts:{hand:Hand;time:number;kind:string;feasible:boolean;accepted:boolean;naturalCost:number;forearmAngle?:number;
+    fingerFlexions?:number[][];fingerPostureCost?:number;residualMM:number;wholeCollisionMM:number;armReachMM:number;surfaceCheck?:ContactSurfaceCheck}[];
   plannedContinuity:{hand:Hand;time:number;previousTime:number;previousParameters:number[];plannedParameters:number[];violations:ContinuityDomain[]}[];
 }
 export interface PreparationDiagnostics {
@@ -117,7 +119,7 @@ const diagnosticPose=(pose:ContactSolution):DiagnosticPose=>({
   surfaceCheck:pose.surfaceCheck,
   maxResidualMM:pose.maxResidualMM,wholeCollisionMM:pose.wholeCollisionMM,caseCollisionMM:pose.caseCollisionMM,
   idleCollisionMM:pose.idleCollisionMM,armReachMM:pose.armReachMM,forearmAngle:pose.forearmAngle,
-  fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,
+  fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,naturalCost:postureCost(pose),
 });
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -433,6 +435,9 @@ function postureCost(pose: ContactSolution, arm?: { origin: Vector3; lengths: [n
   const bend=pose.forearmAngle??(elbow?elbow.end.clone().sub(elbow.joint).angleTo(forwardAxis):Math.asin(clamp(forwardAxis.y,-1,1)));
   return (bend/preferredForearmPalmAngle)**2+.15*((pose.position.y-.775)/.035)**2+(pose.fingerPostureCost??0);
 }
+
+/** Final engineering posture gate; optimisation restoration retains geometric feasibility. */
+export function contactPoseAccepted(pose:ContactSolution) {return feasible(pose)&&postureCost(pose)<2;}
 
 /** Bounded multistart DLS is shared by endpoint and complete-strike preparation. */
 export function minimise<T extends { parameters: number[]; residual: number[]; feasibilityResidual?:number[] }>(
@@ -767,7 +772,8 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
         previousParameters:[...(previous?.parameters??[])],plannedParameters:[...target.parameters]};
       throw error;
     }
-    if(!feasible(pose))failures.push({time,ids:active.flatMap(contact=>contact.ids),residualMM:pose.maxResidualMM,idleCollisionMM:pose.idleCollisionMM,
+    if(!contactPoseAccepted(pose))failures.push({time,ids:active.flatMap(contact=>contact.ids),residualMM:pose.maxResidualMM,idleCollisionMM:pose.idleCollisionMM,
+      naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,
       wholeCollisionMM:pose.wholeCollisionMM,caseCollisionMM:pose.caseCollisionMM,armReachMM:pose.armReachMM,jointAngularSpeed:pose.jointAngularSpeed,surfaceCheck:pose.surfaceCheck,collisions:pose.fingers.map(finger=>finger.collision)});
     previous=pose;previousPlan=target.parameters;previousTime=time;
     const contacts=hand.digits.map(digit=>{
@@ -994,7 +1000,8 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     .map(contact=>({finger:hand.digits.find(digit=>digit.number===contact.finger)!.kinematics!,key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
   const failureFor=(hand:Hand,event:HandMechanicalEvent,pose:ContactSolution,stage:string):EventPoseDomain=>({
     kind:'event-pose',hand,time:event.time,ids:event.contactIDs,stage,residualMM:pose.maxResidualMM,
-    wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,jointAngularSpeed:pose.jointAngularSpeed??0,surfaceCheck:pose.surfaceCheck});
+    wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,jointAngularSpeed:pose.jointAngularSpeed??0,surfaceCheck:pose.surfaceCheck,
+    naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost});
   const fail=(hand:Hand,event:HandMechanicalEvent,pose:ContactSolution|undefined,previous:ContactEvent|undefined,error:ContactContinuityError):never=>{
     error.context={hand,time:event.time,previousTime:previous?.time??event.time,ids:event.contactIDs,
       previousParameters:[...(previous?.pose.parameters??[])],plannedParameters:[...(pose?.parameters??[])]};
@@ -1015,11 +1022,12 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       const inspection=domain.inspect!(pose,1);if(inspection.addedWitnesses)pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
       const event:ContactEvent={time:0,events:[],occupiedIDs:[],contactIDs:[],pose};events.push(event);
       preparationEvents.push({hand:hand.side,time:0,events:[],occupiedIDs:[],contactIDs:[],cpuMS:performance.now()-began,residualMM:pose.maxResidualMM});
-      if(!feasible(pose))fail(hand.side,event,pose,undefined,new ContactContinuityError(failureFor(hand.side,event,pose,'rest')));
+      if(!contactPoseAccepted(pose))fail(hand.side,event,pose,undefined,new ContactContinuityError(failureFor(hand.side,event,pose,'rest')));
       saveCheckpoint('events');continue;
     }
     const recordAttempt=(event:HandMechanicalEvent,kind:string,pose:ContactSolution)=>{
-      preparationAttempts.push({hand:hand.side,time:event.time,kind,feasible:feasible(pose),residualMM:pose.maxResidualMM,
+      preparationAttempts.push({hand:hand.side,time:event.time,kind,feasible:feasible(pose),accepted:contactPoseAccepted(pose),naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,
+        fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,residualMM:pose.maxResidualMM,
         wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck});
     };
     const hasLookahead=(event:HandMechanicalEvent,next:HandMechanicalEvent|undefined)=>Boolean(next
@@ -1067,13 +1075,13 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       let pose:ContactSolution;
       try {
         pose=solveAt(boundary,previous,seed,upcoming,previous?'previous-event':source?'parameter-seed':'cold');
-        if(!feasible(pose)&&!previous&&source&&!diagnostics.refinement)pose=solveAt(boundary,undefined,undefined,upcoming,'cold-after-seed');
-        if(!feasible(pose)&&hasLookahead(boundary,upcoming))pose=solveAt(boundary,previous,pose,undefined,'current-contacts');
-        if(!feasible(pose)&&previous&&hasLookahead(previous,boundary)) {
+        if(!contactPoseAccepted(pose)&&!previous&&source&&!diagnostics.refinement)pose=solveAt(boundary,undefined,undefined,upcoming,'cold-after-seed');
+        if(!contactPoseAccepted(pose)&&hasLookahead(boundary,upcoming))pose=solveAt(boundary,previous,pose,undefined,'current-contacts');
+        if(!contactPoseAccepted(pose)&&previous&&hasLookahead(previous,boundary)) {
           const repaired=solveAt(previous,prior,previous.pose,boundary,'preceding-lookahead');
-          if(feasible(repaired)) {
+          if(contactPoseAccepted(repaired)) {
             const revised={...previous,pose:repaired},next=solveAt(boundary,revised,pose,upcoming,'repaired-neighbour');
-            if(feasible(next)&&!eventMotionViolations(hand.side,revised,{...boundary,pose:next}).violations.length) {
+            if(contactPoseAccepted(next)&&!eventMotionViolations(hand.side,revised,{...boundary,pose:next}).violations.length) {
               previous.pose=repaired;pose=next;
               const summary=preparationEvents.find(entry=>entry.hand===hand.side&&entry.time===previous.time);if(summary)summary.residualMM=repaired.maxResidualMM;
             }
@@ -1086,7 +1094,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       const event:ContactEvent={...boundary,pose};events.push(event);
       preparationEvents.push({hand:hand.side,time:event.time,events:event.events,occupiedIDs:event.occupiedIDs,contactIDs:event.contactIDs,
         cpuMS:performance.now()-began,residualMM:pose.maxResidualMM});
-      if(!feasible(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'event-solve')));
+      if(!contactPoseAccepted(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'event-solve')));
       if(previous) {
         const {motion,violations}=eventMotionViolations(hand.side,previous,event);event.intervalMotion=motion;event.violations=violations;
         if(violations.length)fail(hand.side,event,pose,previous,new ContactContinuityError(violations[0]));
@@ -1104,16 +1112,17 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     let pose:ContactSolution=problem.forward(event.pose.parameters),inspection=domain.inspect!(pose,1);
     if(inspection.addedWitnesses)pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
     const invalidMotion=previous&&eventMotionViolations(hand.side,previous,{...event,pose}).violations.length;
-    if(!feasible(pose)||invalidMotion) {
+    if(!contactPoseAccepted(pose)||invalidMotion) {
       const scope:ContactSearch={...search,domain,continuation:true,previous:previous?{parameters:previous.pose.parameters,
         seconds:event.time-previous.time,planned:pose.parameters,fingers:previous.pose.allRotations,quintic:true,lift:previous.occupiedIDs.length===0}:undefined};
       try {pose=solveContactPose(targets,hand.rotation,hand.side==='left',1,pose,scope,pose,kinematics,{origin:origins[hands.indexOf(hand)],lengths:hand.lengths});}
       catch(error){if(error instanceof ContactContinuityError)fail(hand.side,event,pose,previous,error);throw error;}
-      preparationAttempts.push({hand:hand.side,time:event.time,kind:'paired-replay',feasible:feasible(pose),residualMM:pose.maxResidualMM,
+      preparationAttempts.push({hand:hand.side,time:event.time,kind:'paired-replay',feasible:feasible(pose),accepted:contactPoseAccepted(pose),naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,
+        fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,residualMM:pose.maxResidualMM,
         wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck});
     }
     event.pose=pose;
-    if(!feasible(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'paired-replay')));
+    if(!contactPoseAccepted(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'paired-replay')));
     if(previous) {
       const {motion,violations}=eventMotionViolations(hand.side,previous,event);event.intervalMotion=motion;event.violations=violations;
       if(violations.length)fail(hand.side,event,pose,previous,new ContactContinuityError(violations[0]));

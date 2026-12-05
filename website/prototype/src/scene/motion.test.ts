@@ -294,6 +294,37 @@ test('all 88 actual finite cap projections stay on the moving GLB top and retain
     }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
   }
 });
+/** Acceptance-only fixtures use metrics from the actual v36 cold rejection and warm control;
+ * they do not replace replaying skin, contacts, or the complete performance. */
+function postureGateFixture(forearmAngle:number,fingerPostureCost:number,y:number,maxResidualMM:number):import('./handContact.ts').ContactSolution {
+  return {position:new Vector3(0,y,.2),rotation:new Quaternion(),yaw:0,parameters:[],fingers:[
+    {number:1,rotations:[],contactRest:new Vector3(),residualMM:maxResidualMM,normalDot:-.8}],
+    maxResidualMM,wholeCollisionMM:0,armReachMM:.00004,forearmAngle,fingerPostureCost,jointAngularSpeed:0,motionValid:true};
+}
+test('final contact acceptance rejects the recorded 74-degree wrist despite geometric feasibility',()=>{
+  const folded=postureGateFixture(1.2956142807646873,1.487506861095597,.8098173280583678,.3999999977971045);
+  assert.equal(contact.contactPoseAccepted(folded),false);
+});
+test('a recorded natural pose still requires every existing geometric and motion gate',()=>{
+  const natural=postureGateFixture(.45026421946739004,.003993384333041184,.7882250696968479,.020557692931153303);
+  assert.equal(contact.contactPoseAccepted(natural),true);
+  for(const change of [{maxResidualMM:.4},{wholeCollisionMM:.05},{armReachMM:.05},{jointAngularSpeed:12.01},{motionValid:false},
+    {fingers:[{...natural.fingers[0],normalDot:-.19}]}])assert.equal(contact.contactPoseAccepted({...natural,...change}),false);
+  const surfaceCheck:NonNullable<import('./handContact.ts').ContactSolution['surfaceCheck']>={hand:'left',phase:1,time:0,mesh:'acceptance-fixture',
+    passed:false,crossingPairs:1,maximumSampledUpwardExitMM:.6,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
+  assert.equal(contact.contactPoseAccepted({...natural,surfaceCheck}),false);
+});
+test('the existing engineering posture threshold applies only to returned candidates and includes finger arch cost',()=>{
+  const near=postureGateFixture(.45*Math.sqrt(2-1e-6),0,.775,.02);
+  assert.equal(contact.contactPoseAccepted(near),true);
+  assert.equal(contact.contactPoseAccepted({...near,forearmAngle:.45*Math.sqrt(2+1e-6)}),false);
+  assert.equal(contact.contactPoseAccepted({...near,forearmAngle:0,fingerPostureCost:2}),false);
+  // Restoration/soft search still calls its original feasibility callback, not final posture acceptance.
+  const result=contact.minimise(([x]:number[])=>({parameters:[x],residual:[x-1],feasibilityResidual:[0]}),
+    [[0,1]],[1],[[0]],()=>3,true);
+  assert.ok(Math.abs(result.parameters[0]-1)<1e-6);
+});
+
 test('contact solve prioritises feasibility when the soft optimum violates a hard constraint',()=>{
   const forward=([x]:number[])=>({parameters:[x],residual:[x],feasibilityResidual:[Math.max(0,1-x)]});
   const result=contact.minimise(forward,[[0,2]],[1],[[0]],pose=>pose.parameters[0]>=1-1e-6?0:undefined);
@@ -357,7 +388,7 @@ test('strict endpoint refinement remains diagnostic and cannot skip full prepara
     {refinement:{checkpoint:endpointFixture(),source:{path:'contract-fixture',sha256:'d'.repeat(64)}}}),/diagnostic only/);
 });
 test('nonfinite endpoint seeds are rejected before reaching any pose solver',()=>{
-  const checkpoint=endpointFixture(),phase={parameters:Array(31).fill(0),position:[0,0,0],rotation:[0,0,0,1],fingers:[],contacts:[],maxResidualMM:0};
+  const checkpoint=endpointFixture(),phase={parameters:Array(31).fill(0),position:[0,0,0],rotation:[0,0,0,1],fingers:[],contacts:[],maxResidualMM:0,naturalCost:0};
   phase.parameters[10]=NaN;checkpoint.events=[{hand:'left',time:0,events:[],occupiedIDs:[],contactIDs:['fixture'],pose:phase}];
   assert.throws(()=>contact.prepareRecitalMotion(new Object3D(),piece,fixture().hashes,{}, {},new Object3D(),
     {parameterSeed:{checkpoint,source:{path:'contract-fixture',sha256:'d'.repeat(64)}}}),/Invalid endpoint seed parameters/);
