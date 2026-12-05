@@ -165,6 +165,9 @@ class MechanicalContracts(base.ExportContracts):
             lambda r: r['endpointValidation']['rows'].pop(),
             lambda r: r['wristTracks'][1]['samples'].pop(),
             lambda r: r['endpointValidation']['rows'][1].update(events=[]),
+            lambda r: r['endpointValidation']['rows'][0].update(time=False),
+            lambda r: r['endpointValidation']['rows'][1]['contacts'][0].update(finger=True),
+            lambda r: r['wristTracks'][1]['samples'][0]['contacts'][0].update(finger=True),
             lambda r: r['endpointValidation']['rows'][1].pop('fingerParameters'),
             lambda r: r['endpointValidation']['rows'][1].update(maxPositivePenetrationMM=.500001),
             lambda r: r['endpointValidation']['rows'][1].update(fingerIntersectionPairs=1),
@@ -286,14 +289,22 @@ class MechanicalContracts(base.ExportContracts):
         self.assertNotEqual(self.run_transfer(piece, report, self.root/'nlerp.json').returncode, 0)
         self.native_check(source, piece, self.raw_snapshot(piece, report), expected=False)
         # Thumb opposition crosses its moving abduction clamp: travel is sqrt(1.25), not 1.
-        value['notes'][0]['attackStart'] = value['notes'][0]['time']-.215
-        piece, report = self.mechanical_report(value)
-        for index in range(4):
-            parameters = [0, .4, 0 if index == 0 else 1, 0, 0]+[0]*20
-            self.pose_change(report, 'right', index, position=[0, .78, .2], rotation=[0, 0, 0, 1],
-                             fingerParameters=parameters)
-        self.assertNotEqual(self.run_transfer(piece, report, self.root/'thumb-clamp.json').returncode, 0)
-        self.native_check(source, piece, self.raw_snapshot(piece, report), expected=False)
+        for hand, sign in (('left', -1), ('right', 1)):
+            note = self.native_note(notations=f'<technical><fingering hand="{hand}">2</fingering></technical>')
+            source, initial, _ = self.mechanical_fixture(note)
+            for duration, accepted in ((.215, False), (.24, True)):
+                with self.subTest(hand=hand, duration=duration):
+                    value = json.loads(initial.read_text())
+                    value['notes'][0]['attackStart'] = value['notes'][0]['time']-duration
+                    piece, report = self.mechanical_report(value)
+                    for index in range(4):
+                        parameters = [0, .4*sign, 0 if index == 0 else sign, 0, 0]+[0]*20
+                        self.pose_change(report, hand, index, position=[0, .78, .2], rotation=[0, 0, 0, 1],
+                                         fingerParameters=parameters)
+                    output = self.root/f'thumb-clamp-{hand}-{duration}.json'
+                    result = self.run_transfer(piece, report, output)
+                    self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                    self.native_check(source, piece, self.raw_snapshot(piece, report), expected=accepted)
 
     def test_v3_speed_matches_actual_three_with_tolerated_quaternion_norm_error(self):
         source, initial, _ = self.mechanical_fixture(self.native_note())
@@ -338,15 +349,18 @@ process.stdout.write(JSON.stringify(peak));
                     self.native_check(source, piece, self.raw_snapshot(piece, report), expected=accepted)
 
     def test_v3_exporter_only_release_shortening_cannot_be_promoted(self):
-        prepared, input_path, _ = self.probe(initialize=True)
-        self.assertEqual(prepared.returncode, 0, prepared.stderr)
-        candidate, report_path = self.root/'explicit-old-off.json', self.root/'explicit-old-off-report.json'
-        result = self.run_tool(['--hand-allocation-probe', base.SOURCE, input_path, base.GEOMETRY,
-                                candidate, report_path, '--hand-policy', 'wide-chord-highest-note/v1',
-                                '--initialize-mechanical-gates'])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(candidate.read_text())
-        self.assertTrue(any(n['release'] < n['nativeRelease']+value['leadInSeconds']-1e-8 for n in value['notes']))
+        notes = '<direction><sound damper-pedal="100"/></direction>'
+        notes += self.native_note(duration=8, kind='quarter') + self.native_note('D', duration=8, kind='quarter')
+        notes += '<direction><sound damper-pedal="0"/></direction>'
+        source, initial, _ = self.mechanical_fixture(notes)
+        value = json.loads(initial.read_text())
+        note = value['notes'][0]
+        self.assertGreater(note['soundOff'], note['release'])
+        note['release'] -= .1
+        note['physicalRelease'] = note['release']
+        note['duration'] = note['release'] - note['time']
+        note['releaseSource'] = 'pedal-assisted-hand-transfer'
+        self.assertLess(note['release'], note['nativeRelease']+value['leadInSeconds'])
         piece, report = self.mechanical_report(value)
         result = self.run_transfer(piece, report, self.root/'forbidden-old-off.json')
         self.assertNotEqual(result.returncode, 0)
@@ -354,7 +368,7 @@ process.stdout.write(JSON.stringify(peak));
         evidence = self.raw_snapshot(piece, report)
         wrist = base.save(self.root/'old-off-wrist.json', evidence)
         output = self.root/'old-off-promoted.json'
-        result = self.run_export(base.SOURCE, piece, wrist, output, policy='wide-chord-highest-note/v1')
+        result = self.run_export(source, piece, wrist, output, policy='native-source/v1')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('unique native plan release', result.stderr)
         self.assertFalse(output.exists())

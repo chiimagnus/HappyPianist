@@ -206,7 +206,7 @@ def validate_tracks(report, notes, contract):
     seen, result = set(), {'left': [], 'right': []}
     for row in rows:
         key = (row.get('hand'), row.get('time'))
-        if key not in recorded or key in seen:
+        if not finite(row.get('time')) or key not in recorded or key in seen:
             raise ValueError('Unknown or duplicated actual mechanical event')
         seen.add(key)
         hand, time = key
@@ -225,7 +225,8 @@ def validate_tracks(report, notes, contract):
         for contact in contacts:
             note = notes[contact['id']]
             value = depth(note, time)
-            if (contact.get('midi') != note['midi'] or contact.get('finger') != note['finger']
+            if (type(contact.get('midi')) is not int or type(contact.get('finger')) is not int
+                    or contact['midi'] != note['midi'] or contact['finger'] != note['finger']
                     or not finite(contact.get('depth')) or not 0 <= contact['depth'] <= 1
                     or abs(contact['depth']-value) > 1e-8):
                 raise ValueError('Mechanical contact MIDI/finger/depth differs from the actual key gate')
@@ -269,7 +270,7 @@ def validate_tracks(report, notes, contract):
         unique_ids([contact.get('id') for contact in sample_contacts], event['contactIDs'], 'track contacts')
         for contact in sample_contacts:
             actual = by_id[contact['id']]
-            if any(contact.get(name) != actual[name] for name in ('midi', 'finger')) or not finite(contact.get('depth')) or abs(contact['depth']-actual['depth']) > 1e-8:
+            if any(type(contact.get(name)) is not int or contact[name] != actual[name] for name in ('midi', 'finger')) or not finite(contact.get('depth')) or abs(contact['depth']-actual['depth']) > 1e-8:
                 raise ValueError('Mechanical track contact depth differs from its actual surface row')
         result[hand].append({**event, 'position': position, 'rotation': rotation,
                              'fingerParameters': parameters, 'contacts': sorted(compact, key=lambda c: c['id'])})

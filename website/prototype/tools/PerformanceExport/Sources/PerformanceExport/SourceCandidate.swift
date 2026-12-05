@@ -6,7 +6,7 @@ import Practice
 enum SourceCandidate {
     static func run(_ arguments: [String]) async throws {
         guard arguments.count == 4, arguments[2] == "--interpretation-profile" else {
-            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|r1-piano-rearticulation-v1")
+            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|\(MusicXMLInterpretationProfile.r1PianoReference.id)")
         }
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
@@ -24,6 +24,7 @@ enum SourceCandidate {
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
             stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        try PerformancePreparation.validateMechanicalSourceTiming(prepared, timeline: timeline)
         let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
         let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
