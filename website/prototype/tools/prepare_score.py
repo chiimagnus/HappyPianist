@@ -72,6 +72,16 @@ for part in root.findall('part'):
             divisions = int(division_node.text)
             division_node.text = str(DIVISIONS)
         factor = Fraction(DIVISIONS, divisions)
+        source_timing_locks = {note for note in measure.findall('note')
+                               if 'attack' in note.attrib or 'release' in note.attrib
+                               or note.find('tie') is not None or note.find('notations/tied') is not None}
+        for note in measure.findall('note'):
+            for attribute in ('attack', 'release'):
+                if attribute in note.attrib:
+                    scaled = Fraction(note.attrib[attribute]) * factor
+                    if scaled.denominator != 1:
+                        raise ValueError('Non-integral rescaling would change explicit performance timing')
+                    note.set(attribute, str(scaled.numerator))
         for node in measure.findall('.//duration') + measure.findall('.//offset'):
             scaled = Fraction(node.text) * factor
             if scaled.denominator != 1:
@@ -80,7 +90,7 @@ for part in root.findall('part'):
         has_second_beat_chord = any(n.find('pitch') is not None and n.findtext('voice') == '5'
                                    for n in measure.findall('note'))
         for note in measure.findall('note'):
-            if note.find('pitch') is None or note.find('grace') is not None:
+            if note.find('pitch') is None or note.find('grace') is not None or note in source_timing_locks:
                 continue
             duration = int(note.findtext('duration', '0'))
             staff = int(note.findtext('staff', '1'))
@@ -119,7 +129,7 @@ for part in root.findall('part'):
                 phrase_handover_count += 1
         if number in (37, 45):
             for note in measure.findall('note'):
-                if note.find('pitch') is None:
+                if note.find('pitch') is None or note in source_timing_locks:
                     continue
                 # These two notated tenths exceed the reference hand span.
                 # Roll the low voice first, then the upper chord; the pedal carries the low note.

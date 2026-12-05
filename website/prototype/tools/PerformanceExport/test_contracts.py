@@ -897,6 +897,63 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), source_bytes)
                 self.assertEqual(output.read_bytes(), saved)
 
+
+        # Run the full generator, including the later rolled-tenth overrides.
+        # Source locks must survive divisions rescaling even when their value is zero.
+        targets = [('bass', 1, '6'), ('chord', 1, '5'),
+                   ('rolled-bass', 37, '7'), ('rolled-chord', 37, '5')]
+        locks = [(name, value, expected) for name in ('attack', 'release')
+                 for value, expected in (('0', '0'), ('-0.25', '-120'), ('0.25', '120'))]
+        locks += [(name, kind, None) for name in ('tie', 'tied') for kind in ('start', 'stop')]
+        for role, measure_number, voice in targets:
+            for name, value, expected in locks:
+                with self.subTest(author_lock=role, name=name, value=value):
+                    tree = ET.fromstring(original)
+                    measure = tree.find(f"./part/measure[@number='{measure_number}']")
+                    target = next(n for n in measure.findall('note')
+                                  if n.find('pitch') is not None and n.findtext('staff') == '2'
+                                  and n.findtext('voice') == voice)
+                    if name in ('attack', 'release'):
+                        target.set(name, value)
+                    elif name == 'tie':
+                        target.insert(list(target).index(target.find('duration'))+1,
+                                      ET.Element('tie', {'type': value}))
+                    else:
+                        notation = target.find('notations')
+                        if notation is None:
+                            notation = ET.SubElement(target, 'notations')
+                        ET.SubElement(notation, 'tied', {'type': value})
+                    source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
+                    source_bytes = source.read_bytes()
+                    accepted = generate()
+                    self.assertEqual(accepted.returncode, 0, accepted.stderr)
+                    self.assertEqual(source.read_bytes(), source_bytes)
+                    measure = ET.parse(output).getroot().find(f"./part/measure[@number='{measure_number}']")
+                    actual = next(n for n in measure.findall('note')
+                                  if n.find('pitch') is not None and n.findtext('staff') == '2'
+                                  and n.findtext('voice') == voice)
+                    if expected is not None:
+                        self.assertEqual(actual.get(name), expected)
+                        self.assertNotIn('release' if name == 'attack' else 'attack', actual.attrib)
+                    else:
+                        self.assertNotIn('attack', actual.attrib)
+                        self.assertNotIn('release', actual.attrib)
+                        path = 'tie' if name == 'tie' else 'notations/tied'
+                        self.assertTrue(any(item.get('type') == value for item in actual.findall(path)))
+        for name in ('attack', 'release'):
+            with self.subTest(nonintegral_source_offset=name):
+                tree = ET.fromstring(original)
+                target = next(n for n in tree.find("./part/measure[@number='1']").findall('note')
+                              if n.find('pitch') is not None and n.findtext('voice') == '6')
+                target.set(name, '0.0001')
+                source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
+                source_bytes, saved = source.read_bytes(), output.read_bytes()
+                rejected = generate()
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn('Non-integral rescaling would change explicit performance timing', rejected.stderr)
+                self.assertEqual(source.read_bytes(), source_bytes)
+                self.assertEqual(output.read_bytes(), saved)
+
     def test_longer_input_still_cannot_invent_native_occurrences(self):
         piece = copy.deepcopy(self.original)
         for index in range(513 - len(piece['notes'])):
