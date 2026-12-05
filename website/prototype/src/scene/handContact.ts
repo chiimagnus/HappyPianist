@@ -28,7 +28,7 @@ interface SelfSkinPatch {
   pairs:{a:SkinSample[];b:SkinSample[];triangles:[number,number]}[];
 }
 export interface ContactSelfCheck {
-  pairs:number;maxLineMM:number;constraintsChanged:boolean;addedPairs:number;removedPairs:number;
+  pairs:number;witnessPairs:number;maxLineMM:number;constraintsChanged:boolean;addedPairs:number;removedPairs:number;
   witnessFKResidualMM:number;skinVertices:number;
   history:{pairs:number;previousRows:number;rows:number;addedPairs:number;removedPairs:number;changed:boolean;witnessFKResidualMM:number}[];
   patches:{id:string;fingers:[number,number];triangles:[number,number][]}[];
@@ -1288,6 +1288,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
   const domainFor=(hand:typeof hands[number],time:number,span=.035):ContactDomain=>{
     const skin=[...skins.get(hand)!],baseCount=skin.length,seen=new Set<string>();
     const selfHistory:ContactSelfCheck['history']=[];
+    let selfWitnesses:ReturnType<typeof fingerSelfPatches>=[];
     const mesh=hand.digits[0].surface!.mesh,indices=mesh.geometry.index!,all=vertices.get(hand)!;
     const domain:ContactDomain={skin,piano:collision,selfPatches:[],depths:phase=>keyDepths(time+span*phase),
       forearm:(position,rotation,phase)=>{
@@ -1329,7 +1330,8 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           if(!Number.isFinite(error)||error>.001)throw new Error('Barycentric FK disagrees with actual skin triangle: '+error+'mm');
         }
         const hits:FingerSurfaceIntersection[]=[],self=actualFingerIntersections(mesh,hit=>hits.push(hit));
-        const patches=fingerSelfPatches(mesh,hits);
+        const patches=fingerSelfPatches(mesh,hits,selfWitnesses);
+        selfWitnesses=patches;
         const oldPatches=domain.selfPatches!,previousRows=oldPatches.length,oldSignature=JSON.stringify(oldPatches.map(patch=>patch.id));
         const oldPairs=new Set(oldPatches.flatMap(patch=>patch.pairs.map(pair=>pair.triangles.join('/'))));
         const nextPatches:SelfSkinPatch[]=patches.map(patch=>({id:patch.id,fingers:patch.fingers,
@@ -1344,10 +1346,10 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           selfWitnessFKResidualMM=Math.max(selfWitnessFKResidualMM,error);
           if(!Number.isFinite(error)||error>.001)throw new Error('Self-contact FK disagrees with actual skin triangle: '+error+'mm');
         }
-        // Replace only at this full actual replay. Each subsequent minimisation gets a new stable residual dimension.
-        // The full detector discovers every newly intersecting pair; obsolete pair membership is not retained.
+        // Refresh only at full replay; each minimisation retains a stable residual dimension.
+        // Previously discovered pairs still use current SAT geometry and contribute zero after separation.
         oldPatches.splice(0,oldPatches.length,...nextPatches);
-        const selfCheck:ContactSelfCheck={pairs:self.pairs,maxLineMM:self.maxLineMM,constraintsChanged:oldSignature!==newSignature,
+        const selfCheck:ContactSelfCheck={pairs:self.pairs,witnessPairs:nextPairs.size,maxLineMM:self.maxLineMM,constraintsChanged:oldSignature!==newSignature,
           addedPairs:[...nextPairs].filter(id=>!oldPairs.has(id)).length,removedPairs:[...oldPairs].filter(id=>!nextPairs.has(id)).length,
           witnessFKResidualMM:selfWitnessFKResidualMM,skinVertices:selfIndices.size,history:[],
           patches:patches.map(patch=>({id:patch.id,fingers:patch.fingers,triangles:patch.pairs.map(pair=>pair.triangles)}))};
