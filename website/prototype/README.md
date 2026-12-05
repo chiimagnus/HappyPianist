@@ -146,14 +146,36 @@ node tools/r1-assets/review-motion.ts
 不得安装、下载或启动 Chrome、Chromium、Headless Shell 或其他浏览器。
 Blender 离线审查图不能代替 Helium 真实运行截图。
 
-已有测试页注入 `tools/audio-probe.js` 后，
-`tools/helium-review.mjs record-canvas <tabId> <output.webm> <seconds> motion`
-会同时保存实际画面、Web Audio 输出、提交渲染的骨骼与琴键矩阵。
-只操作本任务在已有 Helium 内的页面。
-录制器不替代播放器，录制结束会暂停它自身启动的播放。
-音频流是输出图采集，不能代表扬声器的实际声学延迟。
+连续录制使用 `tools/record-helium-performance.mjs`。
+它只通过 web-access Skill 的官方 `helium-remote.mjs` 读写浏览器，
+复用现有音频与实际渲染姿态探针，不创建播放器或推进演奏时钟。
+先在本任务自有、载入冻结构建的 Helium 页安装探针；不要使用已播放过且未装探针的页面：
 
-对同一冻结项目快照，可以直接复核录下的姿态：
+```sh
+node tools/record-helium-performance.mjs --owned-tab --tab <tabId> \
+  --snapshot /tmp/happypianist-r1-review --install-probes
+```
+
+用官方脚本先读 DOM，再点击播放完成采样预热、暂停、重新开始。
+录制入口要求可见、未静音、暂停在 0，且实际 AudioContext 已运行并无活动音源。
+随后以 1× 录制当前全曲；`--output` 须在冻结目录之外且不能覆盖已有证据：
+
+```sh
+node tools/record-helium-performance.mjs --owned-tab --tab <tabId> \
+  --snapshot /tmp/happypianist-r1-review \
+  --output /tmp/recital.webm --seconds 210
+```
+
+采集先启动，再由官方脚本点击真实播放按钮。
+页面持有有界录制任务，命令只短时轮询并分块保存 `.webm`、`.webm.json`、
+`.webm.motion.f32`、`.webm.motion.json`；`.webm.capture.json` 保留来源哈希、
+时钟覆盖、帧间隔、数据丢弃与错误。
+录制器结束时暂停它自身启动的播放；失败保留已取得的证据并返回非零状态。
+若宿主中断，页面录制仍受原探针最多 240 秒的上限约束，不能把中断当作成功。
+短烟测需显式使用 `--partial --seconds 3`，只算局部诊断。
+录制成功和首尾覆盖不等于演出通过；音频输出图也不代表扬声器的实际声学延迟。
+
+在同一冻结项目目录中执行下列复核，避免使用另一版角色绑定或表面检测源码：
 
 ```sh
 node tools/r1-assets/review-observed-motion.ts \
