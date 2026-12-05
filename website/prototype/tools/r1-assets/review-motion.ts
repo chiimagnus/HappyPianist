@@ -212,6 +212,7 @@ try {
     loadReviewGLB(snapshots.get('public/assets/r1/performer.glb')!), loadReviewGLB(snapshots.get('public/assets/r1/piano.glb')!),
   ]);
   const sourcePiece = pieceFile?{...music.pieces[0],...JSON.parse(snapshots.get(pieceFile)!.toString())}:music.pieces[0];
+  music.assertPerformanceFacts(sourcePiece);
   const gates=motionModule.prepareKeyMotion(sourcePiece.notes);
   let piece=sourcePiece;
   if(studyWindow) {

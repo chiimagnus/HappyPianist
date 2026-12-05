@@ -2,8 +2,16 @@ import satie from './data/satie-gymnopedie-1.json' with { type: 'json' };
 
 export type Hand = 'left' | 'right' | 'unknown';
 
+export interface PhysicalKeyOwner { noteEventID: string; startTick: number; endTick: number }
+
+/** In performance schema 2, each event is one canonical physical key stroke. */
 export interface NoteEvent {
   id: string;
+  attackEventID?: string;
+  owners?: readonly PhysicalKeyOwner[];
+  handSourceEventID?: string;
+  rearmForEventID?: string;
+  physicalProvenance?: readonly { kind: string; sourceIdentity?: string; detail?: string }[];
   occurrenceID?: string;
   sourceID?: string;
   midi: number;
@@ -41,6 +49,28 @@ export interface NoteEvent {
   presentationIssue?: string;
 }
 
+/** Original native logical events remain separate from the physical stroke intervals. */
+export interface LogicalNoteEvent {
+  id: string;
+  sourceNoteID: string;
+  performedNoteID: string;
+  contributingSourceNoteIDs: readonly string[];
+  contributingPerformedNoteIDs: readonly string[];
+  purpose: 'source' | 'ornament' | 'tremolo' | 'glissando';
+  writtenOnTick: number;
+  writtenOffTick: number;
+  performedOnTick: number;
+  performedOffTick: number;
+  writtenPitch?: NoteEvent['writtenPitch'];
+  midiNote: number;
+  velocityResolution: NonNullable<NoteEvent['velocityResolution']>;
+  staff: number;
+  voice: number;
+  handAssignment: { hand: Hand; provenance: string; confidence?: number };
+  fingerings: readonly Record<string, unknown>[];
+  timingProvenance: NonNullable<NoteEvent['timingProvenance']>;
+}
+
 export interface PedalEvent { time: number; value: number; sourceID?: string }
 export interface TempoEvent { time: number; bpm: number; endTime?: number; endBPM?: number }
 export interface MeasureEvent {
@@ -56,6 +86,8 @@ export interface PerformanceClock {
 }
 
 export interface Piece {
+  performanceSchemaVersion?: number;
+  logicalNotes?: readonly LogicalNoteEvent[];
   id: string;
   title: string;
   subtitle: string;
@@ -73,6 +105,8 @@ export interface Piece {
   source: {
     url: string; scoreURL: string; license: string; edition: string;
     changes: string; sha256: string; nativePlanID: string; order: string;
+    interpretationProfile?: string;
+    physicalKeyPlanSchemaVersion?: number;
     approximations: readonly string[];
     unplannedFingerings: Record<string, number>;
     presentationIssues?: Record<string, number>;
@@ -92,6 +126,92 @@ export const pieces: readonly Piece[] = [{
   scorePages: ['assets/score/satie-gymnopedie-1/page-1.png', 'assets/score/satie-gymnopedie-1/page-2.png'],
   scorePDF: 'assets/score/satie-gymnopedie-1/score.pdf',
 }];
+
+/** Verify the exported mapping; musical interpretation and ownership are still decided by Core. */
+export function assertPerformanceFacts(piece: Piece): void {
+  const profile = piece.source.interpretationProfile;
+  const tagged = piece.performanceSchemaVersion !== undefined || piece.logicalNotes !== undefined
+    || piece.source.physicalKeyPlanSchemaVersion !== undefined
+    || profile?.startsWith('r1-piano-physical-ownership-')
+    || piece.notes.some(note => note.attackEventID !== undefined || note.owners !== undefined);
+  if (!tagged) return;
+  const fail = (reason: string): never => { throw new Error('Invalid canonical physical performance: ' + reason); };
+  if (piece.performanceSchemaVersion !== 2 || piece.source.physicalKeyPlanSchemaVersion !== 1
+    || profile !== 'r1-piano-physical-ownership-v4') fail('schema/profile');
+  if (!Array.isArray(piece.logicalNotes) || piece.logicalNotes.length !== piece.notes.length
+    || !piece.notes.length || !Number.isFinite(piece.leadInSeconds)) fail('logical event coverage');
+  const logical = new Map<string, LogicalNoteEvent>(), logicalByPitch = new Map<number, LogicalNoteEvent[]>();
+  for (const event of piece.logicalNotes!) {
+    if (!event || typeof event.id !== 'string' || !event.id || logical.has(event.id)
+      || typeof event.sourceNoteID !== 'string' || !event.sourceNoteID || typeof event.performedNoteID !== 'string'
+      || ![event.writtenOnTick, event.writtenOffTick, event.performedOnTick, event.performedOffTick,
+        event.midiNote, event.staff, event.voice].every(Number.isSafeInteger)
+      || event.performedOffTick <= event.performedOnTick || event.midiNote < 21 || event.midiNote > 108
+      || !Number.isInteger(event.velocityResolution?.velocity) || event.velocityResolution.velocity < 1
+      || event.velocityResolution.velocity > 127
+      || !['source', 'ornament', 'tremolo', 'glissando'].includes(event.purpose)
+      || ![event.contributingSourceNoteIDs, event.contributingPerformedNoteIDs].every(ids =>
+        Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string' && id.length > 0))
+      || !event.handAssignment || !['left', 'right', 'unknown'].includes(event.handAssignment.hand)
+      || !Array.isArray(event.fingerings) || !Array.isArray(event.timingProvenance)) fail('logical event facts');
+    logical.set(event.id, event);
+    logicalByPitch.set(event.midiNote, [...logicalByPitch.get(event.midiNote) ?? [], event]);
+  }
+  const strokes = new Map<string, NoteEvent>(), owned = new Map<string, { note: NoteEvent; owner: PhysicalKeyOwner }[]>();
+  let previousTime = -Infinity;
+  for (const note of piece.notes) {
+    const attack = logical.get(note.id);
+    if (!attack || strokes.has(note.id) || note.attackEventID !== note.id || note.occurrenceID !== note.id
+      || note.sourceID !== attack.sourceNoteID || note.midi !== attack.midiNote || note.tick !== attack.performedOnTick
+      || !Number.isSafeInteger(note.offTick) || note.offTick! <= note.tick!
+      || ![note.time, note.nativeTime, note.release, note.physicalRelease, note.nativeRelease, note.duration,
+        note.soundOff, note.velocity, note.attackStart, note.releaseEnd].every(value => typeof value === 'number' && Number.isFinite(value))
+      || note.time < previousTime || note.release! <= note.time || note.soundOff! < note.release!
+      || note.attackStart! < 0 || note.attackStart! >= note.time || note.releaseEnd! <= note.release!
+      || Math.abs(note.time - piece.leadInSeconds - note.nativeTime!) > 1e-8
+      || Math.abs(note.release! - piece.leadInSeconds - note.nativeRelease!) > 1e-8
+      || Math.abs(note.release! - note.physicalRelease!) > 1e-8
+      || Math.abs(note.time + note.duration - note.release!) > 1e-8
+      || Math.abs(note.velocity - attack.velocityResolution.velocity / 127) > 1e-8
+      || note.staff !== attack.staff || note.voice !== attack.voice
+      || !['left', 'right'].includes(note.hand) || !Number.isInteger(note.finger) || note.finger! < 1 || note.finger! > 5
+      || !Array.isArray(note.physicalProvenance)) fail('physical attack/release facts');
+    const expected = logicalByPitch.get(note.midi)!.filter(event =>
+      Math.max(event.performedOnTick, note.tick!) < Math.min(event.performedOffTick, note.offTick!));
+    if (!Array.isArray(note.owners) || note.owners.length !== expected.length
+      || new Set(note.owners.map(owner => owner.noteEventID)).size !== expected.length) fail('owner coverage');
+    for (const owner of note.owners!) {
+      const event = logical.get(owner.noteEventID);
+      if (!event || event.midiNote !== note.midi
+        || owner.startTick !== Math.max(event.performedOnTick, note.tick!)
+        || owner.endTick !== Math.min(event.performedOffTick, note.offTick!)
+        || owner.startTick >= owner.endTick) fail('owner intersection');
+      owned.set(owner.noteEventID, [...owned.get(owner.noteEventID) ?? [], { note, owner }]);
+    }
+    if (Math.max(...note.owners!.map(owner => owner.endTick)) !== note.offTick) fail('unowned physical tail');
+    if (!note.owners!.some(owner => owner.noteEventID === note.handSourceEventID
+      && owner.startTick <= note.tick! && note.tick! < owner.endTick)) fail('hand source owner');
+    strokes.set(note.id, note); previousTime = note.time;
+  }
+  const byPitch = new Map<number, NoteEvent[]>();
+  for (const note of piece.notes) byPitch.set(note.midi, [...byPitch.get(note.midi) ?? [], note]);
+  for (const notes of byPitch.values()) for (const [index, note] of notes.entries()) {
+    const next = notes[index + 1];
+    if (next && note.offTick! >= next.tick!) fail('overlapping physical key');
+    if (note.rearmForEventID !== undefined && (!next || note.rearmForEventID !== next.id
+      || note.offTick! >= next.tick!)) fail('rearm identity');
+  }
+  for (const event of logical.values()) {
+    const spans = owned.get(event.id) ?? [];
+    if (spans[0]?.owner.startTick !== event.performedOnTick
+      || spans.at(-1)?.owner.endTick !== event.performedOffTick) fail('logical owner endpoints');
+    for (let index = 1; index < spans.length; index++) {
+      const before = spans[index - 1], after = spans[index];
+      if (before.owner.endTick > after.owner.startTick || before.owner.endTick < after.owner.startTick
+        && before.note.rearmForEventID !== after.note.id) fail('unexplained owner gap');
+    }
+  }
+}
 
 export function noteRelease(note: NoteEvent): number {
   return note.release ?? note.time + note.duration;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  noteSoundOff, pedalAt, PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, type PerformanceClock,
+  assertPerformanceFacts, noteSoundOff, pedalAt, PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, type PerformanceClock,
 } from '../music.ts';
 import { PianoAudio } from './PianoAudio.ts';
 export type { PerformanceClock } from '../music.ts';
@@ -87,6 +87,13 @@ export function usePerformance() {
     r.audioError = null;
     r.loadProgress = 0;
     publish();
+    try { assertPerformanceFacts(pieces[r.pieceIndex]); }
+    catch {
+      r.starting = false;
+      r.audioError = '演奏数据不完整或版本不匹配，请从曲谱重新生成并验收后播放。';
+      publish();
+      return undefined;
+    }
     try {
       if (!r.audio || r.audio.context.state === 'closed') {
         const audio = new PianoAudio();

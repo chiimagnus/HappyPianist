@@ -3,7 +3,7 @@ import { ExpressionMotion } from './expression.ts';
 import type { ContactSurfaceCheck, FingerKinematics } from './handContact.ts';
 import preparedRecital from '../../public/assets/r1/recital-motion.json';
 import geometry from '../../public/assets/r1/piano-geometry.json';
-import type { Hand, NoteEvent, Piece } from '../music.ts';
+import { assertPerformanceFacts, type Hand, type NoteEvent, type Piece } from '../music.ts';
 
 export const pianoGeometry = geometry;
 export const keys = new Map(geometry.keys.map((key) => [key.midi, key]));
@@ -335,6 +335,7 @@ export function validateRecitalMotion(piece: Piece, performerSHA: string, clip =
       const digest = async (value: unknown) => Array.from(new Uint8Array(
         await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)))))
         .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      assertPerformanceFacts(piece);
       assertPreparedRecital(clip);
       if (clip.hashes.performer !== performerSHA)
         throw new Error('演奏者资源与预计算动作不匹配，请重新生成动作。');
