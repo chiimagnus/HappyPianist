@@ -120,6 +120,7 @@ private extension ScoreTimingScheduleBuilder {
         let performedNoteID: MusicXMLPerformedNoteID?
         let writtenOnTick: Int
         let writtenOffTick: Int
+        let hasExplicitRelease: Bool
         var performedOnTick: Int
         var performedOffTick: Int
         var onsetOffsetTicks: Int
@@ -134,13 +135,15 @@ private extension ScoreTimingScheduleBuilder {
             let releaseOffsetTicks = performanceTimingEnabled ? (note.releaseTicks ?? 0) : 0
             let performedOnTick = max(0, writtenOnTick + onsetOffsetTicks)
             let performedOffTick = max(performedOnTick, writtenOffTick + releaseOffsetTicks)
-            let usesPerformanceOffsets = onsetOffsetTicks != 0 || releaseOffsetTicks != 0
+            let hasExplicitRelease = performanceTimingEnabled && note.releaseTicks != nil
+            let usesPerformanceOffsets = onsetOffsetTicks != 0 || releaseOffsetTicks != 0 || hasExplicitRelease
 
             self.noteIndex = noteIndex
             sourceNoteID = note.sourceID
             performedNoteID = note.performedID
             self.writtenOnTick = writtenOnTick
             self.writtenOffTick = writtenOffTick
+            self.hasExplicitRelease = hasExplicitRelease
             self.performedOnTick = performedOnTick
             self.performedOffTick = performedOffTick
             self.onsetOffsetTicks = onsetOffsetTicks
@@ -649,6 +652,11 @@ private extension ScoreTimingScheduleBuilder {
                 entries[noteIndex].appendProvenance(
                     .approximation(reason: "slur-conflicts-with-short-articulation")
                 )
+                continue
+            }
+
+            if entries[noteIndex].hasExplicitRelease {
+                entries[noteIndex].appendProvenance(provenance)
                 continue
             }
 
