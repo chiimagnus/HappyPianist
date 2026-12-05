@@ -1,22 +1,58 @@
-export type Mode = 'listen' | 'learn' | 'create';
-export type Hand = 'left' | 'right';
+import satie from './data/satie-gymnopedie-1.json' with { type: 'json' };
+
+export type Hand = 'left' | 'right' | 'unknown';
 
 export interface NoteEvent {
   id: string;
+  occurrenceID?: string;
+  sourceID?: string;
   midi: number;
   time: number;
+  nativeTime?: number;
   duration: number;
+  release?: number;
+  attackStart?: number;
+  releaseEnd?: number;
+  nativeRelease?: number;
+  physicalRelease?: number;
+  releaseSource?: string;
+  transferTargets?: readonly string[];
+  transferPreparationSeconds?: number;
+  transferDistanceMeters?: number;
+  transferWristDistanceMeters?: number;
+  releaseIssue?: string;
+  soundOff?: number;
   velocity: number;
   hand: Hand;
+  measure?: number;
+  staff?: number;
+  voice?: number;
+  tick?: number;
+  offTick?: number;
+  writtenOnTick?: number;
+  writtenOffTick?: number;
+  writtenPitch?: { step: string; octave: number; alter: number; accidentalToken?: string };
+  timingProvenance?: readonly { kind: string; sourceIdentity?: string; detail?: string }[];
+  velocityResolution?: { baseVelocity: number; curveVelocity?: number; articulationDelta: number;
+    unclampedVelocity: number; velocity: number; usesGenericDynamicBaseline: boolean };
+  finger?: number;
+  fingeringSource?: string;
+  unplannedReason?: string;
+  presentationIssue?: string;
+}
+
+export interface PedalEvent { time: number; value: number; sourceID?: string }
+export interface TempoEvent { time: number; bpm: number; endTime?: number; endBPM?: number }
+export interface MeasureEvent {
+  number: number; index: number; occurrence: number;
+  time: number; end: number; beats: number; beatType: number;
 }
 
 export interface PerformanceClock {
   time: number;
-  wallTime: number;
   playing: boolean;
-  userNotes: Array<{ midi: number; startedAt: number }>;
-  responseNotes: NoteEvent[];
-  phase: 'idle' | 'your-turn' | 'responding';
+  pedal: number;
+  rate: number;
 }
 
 export interface Piece {
@@ -26,99 +62,75 @@ export interface Piece {
   composer: string;
   bpm: number;
   key: string;
+  leadInSeconds: number;
   duration: number;
   notes: readonly NoteEvent[];
-}
-
-type MelodyBar = readonly (readonly [number, number])[];
-
-// 原创短篇，不冒充商业录音或作曲家的正式曲谱。每个声部共享这份演奏事件。
-function compose(
-  id: string, title: string, subtitle: string, bpm: number, key: string,
-  chords: readonly (readonly [number, number, number])[], melody: readonly MelodyBar[],
-): Piece {
-  const beat = 60 / bpm;
-  const notes: NoteEvent[] = [];
-  const add = (midi: number, start: number, length: number, velocity: number, hand: Hand) => {
-    notes.push({ id: `${id}-${notes.length}`, midi, time: start * beat,
-      duration: length * beat, velocity, hand });
+  pedals: readonly PedalEvent[];
+  tempos: readonly TempoEvent[];
+  measures: readonly MeasureEvent[];
+  scorePages?: readonly string[];
+  scorePDF?: string;
+  source: {
+    url: string; scoreURL: string; license: string; edition: string;
+    changes: string; sha256: string; nativePlanID: string; order: string;
+    approximations: readonly string[];
+    unplannedFingerings: Record<string, number>;
+    presentationIssues?: Record<string, number>;
+    releaseIssues?: Record<string, number>;
+    transferGeometry?: {
+      file: string; sha256: string; sourceReportSHA256: string;
+      baselineScoreSHA256: string; performerSHA256: string;
+      averageTravelMetersPerSecond: number; minimumContactSeconds: number; fixedPreparationSeconds: number;
+    };
   };
-  for (let bar = 0; bar < melody.length; bar += 1) {
-    const chord = chords[bar % chords.length];
-    const start = bar * 4;
-    const phrase = Math.sin((bar % 4) / 4 * Math.PI);
-    add(chord[0] - 12, start, 2.8, 0.42, 'left');
-    [0, 1, 2, 1].forEach((degree, index) => {
-      add(chord[degree], start + index + 0.025, 1.35, 0.34 + phrase * 0.06, 'left');
-    });
-    let offset = 0;
-    melody[bar].forEach(([pitch, length], index) => {
-      if (pitch > 0) add(pitch, start + offset, length * 0.91,
-        0.60 + phrase * 0.13 + (index === 0 ? 0.04 : 0), 'right');
-      offset += length;
-    });
-  }
-  const end = melody.length * 4;
-  const final = chords[0];
-  [final[0] - 12, final[0], final[1], final[2]].forEach((pitch, index) =>
-    add(pitch, end + index * 0.045, 3.4, 0.38, 'left'));
-  add(final[0] + 12, end + 0.04, 3.5, 0.56, 'right');
-  notes.sort((a, b) => a.time - b.time || a.midi - b.midi);
-  return { id, title, subtitle, bpm, key, composer: 'HappyPianist · 原创示范',
-    duration: (end + 4.4) * beat, notes };
 }
 
-export const pieces: readonly Piece[] = [
-  compose('stillwater', '静水', 'Stillwater', 68, 'C 大调',
-    [[48, 55, 64], [45, 52, 60], [41, 48, 57], [43, 50, 59]], [
-      [[76, 1.5], [74, 0.5], [72, 1], [67, 1]],
-      [[69, 1], [72, 1], [76, 2]],
-      [[77, 1.5], [76, 0.5], [72, 1], [69, 1]],
-      [[71, 1], [74, 1], [79, 1], [74, 1]],
-      [[76, 0.5], [79, 0.5], [84, 2], [79, 1]],
-      [[81, 1], [76, 1], [72, 2]],
-      [[77, 1], [76, 0.5], [74, 0.5], [72, 1], [69, 1]],
-      [[71, 1], [74, 1], [72, 2]],
-      [[79, 1.5], [76, 0.5], [74, 1], [72, 1]],
-      [[76, 1], [72, 1], [69, 2]],
-      [[69, 0.5], [72, 0.5], [77, 1], [76, 1], [74, 1]],
-      [[74, 1], [71, 1], [67, 2]],
-    ]),
-  compose('first-light', '晨光', 'First light', 84, 'D 大调',
-    [[50, 57, 66], [47, 54, 62], [43, 50, 59], [45, 52, 61]], [
-      [[74, 0.5], [78, 0.5], [81, 1], [78, 1], [76, 1]],
-      [[78, 1], [74, 0.5], [71, 0.5], [74, 2]],
-      [[79, 1], [78, 1], [76, 0.5], [74, 0.5], [71, 1]],
-      [[73, 1], [76, 1], [81, 2]],
-      [[81, 0.5], [86, 1.5], [85, 1], [81, 1]],
-      [[83, 1], [81, 0.5], [78, 0.5], [74, 2]],
-      [[79, 1.5], [78, 0.5], [76, 1], [74, 1]],
-      [[73, 1], [69, 1], [74, 2]],
-      [[78, 1], [81, 1], [78, 1], [74, 1]],
-      [[78, 0.5], [76, 0.5], [74, 1], [71, 2]],
-      [[71, 1], [74, 1], [79, 2]],
-      [[76, 1], [73, 1], [74, 2]],
-    ]),
-  compose('afterglow', '余晖', 'Afterglow', 60, 'A 小调',
-    [[45, 52, 60], [41, 48, 57], [48, 55, 64], [43, 50, 59]], [
-      [[76, 2], [72, 1], [71, 1]],
-      [[69, 1.5], [72, 0.5], [77, 2]],
-      [[76, 1], [74, 1], [72, 2]],
-      [[71, 2], [67, 1], [69, 1]],
-      [[72, 1], [76, 1], [81, 2]],
-      [[79, 1.5], [77, 0.5], [76, 1], [72, 1]],
-      [[74, 1], [76, 1], [79, 2]],
-      [[74, 2], [71, 2]],
-      [[76, 1.5], [74, 0.5], [72, 1], [69, 1]],
-      [[72, 1], [69, 1], [65, 2]],
-      [[67, 1], [72, 1], [76, 2]],
-      [[74, 1], [71, 1], [69, 2]],
-    ]),
-];
+// Generated by the native Swift MusicXML → ScorePerformancePlan → Autoplay schedule chain.
+// No browser-side parser, reconstructed bars, or independently invented fingering.
+export const pieces: readonly Piece[] = [{
+  ...satie as Piece,
+  scorePages: ['assets/score/satie-gymnopedie-1/page-1.png', 'assets/score/satie-gymnopedie-1/page-2.png'],
+  scorePDF: 'assets/score/satie-gymnopedie-1/score.pdf',
+}];
+
+export function noteRelease(note: NoteEvent): number {
+  return note.release ?? note.time + note.duration;
+}
+
+export function noteSoundOff(note: NoteEvent): number {
+  return note.soundOff ?? noteRelease(note);
+}
 
 export function activeNotesAt(notes: readonly NoteEvent[], time: number): NoteEvent[] {
   if (!Number.isFinite(time)) return [];
-  return notes.filter((note) => note.time <= time && time < note.time + note.duration);
+  return notes.filter((note) => note.time <= time && time < noteRelease(note));
+}
+
+export function soundingNotesAt(notes: readonly NoteEvent[], time: number): NoteEvent[] {
+  if (!Number.isFinite(time)) return [];
+  return notes.filter((note) => note.time <= time && time < noteSoundOff(note));
+}
+
+export function pedalAt(events: readonly PedalEvent[], time: number): number {
+  if (!Number.isFinite(time)) return 0;
+  return events.findLast((event) => event.time <= time)?.value ?? 0;
+}
+
+export function measureAt(piece: Piece, time: number): MeasureEvent | undefined {
+  if (!Number.isFinite(time) || time < 0) return undefined;
+  const last = piece.measures.at(-1);
+  return piece.measures.find((measure) => measure.time <= time && time < measure.end)
+    ?? (last && time >= last.end ? last : undefined);
+}
+
+export function tempoAt(piece: Piece, time: number): number {
+  const event = piece.tempos.findLast((tempo) => tempo.time <= time);
+  if (!event) return piece.bpm;
+  if (event.endTime !== undefined && event.endBPM !== undefined && time < event.endTime) {
+    const fraction = Math.max(0, (time - event.time) / (event.endTime - event.time));
+    return event.bpm * (event.endBPM / event.bpm) ** fraction;
+  }
+  return event.endBPM ?? event.bpm;
 }
 
 export function noteName(midi: number): string {
@@ -126,56 +138,81 @@ export function noteName(midi: number): string {
   return `${names[((Math.round(midi) % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
-/** 把用户的一个音发展成短回应；固定规则演示，不代表 AI 或用户演奏评价。 */
-export function makeResponse(midi: number, startTime: number): NoteEvent[] {
-  if (!Number.isFinite(midi) || !Number.isFinite(startTime)) return [];
-  const root = Math.max(48, Math.min(79, Math.round(midi)));
-  return [0, 7, 12, 4, 7, 0].map((interval, index) => ({
-    id: `response-${startTime}-${index}`, midi: root + interval,
-    time: startTime + index * 0.32, duration: index === 5 ? 1.1 : 0.43,
-    velocity: index === 0 || index === 5 ? 0.56 : 0.44, hand: 'right',
-  }));
-}
-
-/** 唯一曲目时钟；now 使用 AudioContext.currentTime，不把渲染帧数当时间。 */
+/** One musical clock: schedule at render time, present the same anchors at device output time. */
 export class PerformanceTimeline {
   duration: number;
   rate = 1;
   playing = false;
   private offset = 0;
   private anchor = 0;
+  private segments = [{ at: 0, position: 0, rate: 0 }];
+  private lastOutputTime = -Infinity;
 
   constructor(duration: number) {
     this.duration = Math.max(0, Number.isFinite(duration) ? duration : 0);
   }
-
   position(now: number): number {
     const delta = Number.isFinite(now) ? Math.max(0, now - this.anchor) : 0;
     return Math.min(this.duration, this.offset + (this.playing ? delta * this.rate : 0));
   }
-
+  presentationPosition(outputTime: number): number {
+    // Device estimates may jitter or change with the output route. Never reverse within an epoch.
+    const sample = Number.isFinite(outputTime) ? outputTime : this.lastOutputTime;
+    this.lastOutputTime = Math.max(this.segments[0].at, this.lastOutputTime, sample);
+    const index = this.segments.findLastIndex((segment) => segment.at <= this.lastOutputTime);
+    if (index > 0) this.segments.splice(0, index); // Keep only anchors that output can still reach.
+    const segment = this.segments[0];
+    return Math.min(this.duration, segment.position + Math.max(0, this.lastOutputTime - segment.at) * segment.rate);
+  }
+  private record(now: number, reset = false) {
+    const segment = { at: now, position: this.offset, rate: this.playing ? this.rate : 0 };
+    const previous = this.segments.at(-1)!;
+    if (reset || now < previous.at) {
+      // Seeking, replaying, or a replacement AudioContext starts a new presentation epoch.
+      this.segments = [segment];
+      this.lastOutputTime = now;
+    } else if (now === previous.at) this.segments[this.segments.length - 1] = segment;
+    else if (previous.rate !== 0 || segment.rate !== 0 || previous.position !== segment.position)
+      this.segments.push(segment);
+  }
   play(now: number) {
-    if (this.playing || !Number.isFinite(now) || this.duration === 0) return;
-    if (this.offset >= this.duration) this.offset = 0;
+    if (this.playing || !Number.isFinite(now) || now < 0 || this.duration === 0) return;
+    const replay = this.offset >= this.duration;
+    if (replay) this.offset = 0;
     this.anchor = now;
     this.playing = true;
+    this.record(now, replay);
   }
-
-  pause(now: number) {
+  pause(now: number, immediate = false) {
+    if (!Number.isFinite(now) || now < 0) return;
     this.offset = this.position(now);
+    this.anchor = now;
     this.playing = false;
+    this.record(now, immediate);
   }
-
   seek(seconds: number, now: number) {
-    if (!Number.isFinite(seconds) || !Number.isFinite(now)) return;
+    if (!Number.isFinite(seconds) || !Number.isFinite(now) || now < 0) return;
     this.offset = Math.max(0, Math.min(this.duration, seconds));
     this.anchor = now;
+    this.record(now, true);
   }
-
   setRate(rate: number, now: number) {
-    if (!Number.isFinite(rate) || !Number.isFinite(now)) return;
+    if (!Number.isFinite(rate) || !Number.isFinite(now) || now < 0) return;
     this.offset = this.position(now);
     this.anchor = now;
-    this.rate = Math.max(0.5, Math.min(1.25, rate));
+    this.rate = Math.max(.5, Math.min(1.25, rate));
+    if (this.playing) this.record(now);
   }
+}
+
+/** Converts the same score event to audio time; seek resumes its decay instead of retriggering. */
+export function scheduledNote(note: NoteEvent, position: number, audioNow: number, rate: number) {
+  if (![position, audioNow, rate].every(Number.isFinite) || rate <= 0 || noteSoundOff(note) <= position)
+    return undefined;
+  const start = Math.max(position, note.time);
+  return {
+    when: audioNow + Math.max(0, note.time - position) / rate,
+    duration: (noteSoundOff(note) - start) / rate,
+    age: Math.max(0, position - note.time) / rate,
+  };
 }

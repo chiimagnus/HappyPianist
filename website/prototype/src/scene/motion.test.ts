@@ -1,0 +1,643 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { loadReviewGLB } from '../../tools/r1-assets/glb-for-review.ts';
+import { createServer, type ViteDevServer } from 'vite';
+import { Euler, Matrix4, Quaternion, Vector3, Object3D } from 'three';
+import { pieces } from '../music.ts';
+import type { PreparedRecital } from './motion.ts';
+
+let server:ViteDevServer,module:typeof import('./motion.ts'),contact:typeof import('./handContact.ts');
+const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const piece={...pieces[0],duration:1,notes:[]};
+const performerSHA='a'.repeat(64);
+before(async()=>{
+  server=await createServer({logLevel:'silent',server:{middlewareMode:true,ws:false,hmr:false,watch:null},appType:'custom'});
+  module=await server.ssrLoadModule('/src/scene/motion.ts') as typeof import('./motion.ts');
+  contact=await server.ssrLoadModule('/src/scene/handContact.ts') as typeof import('./handContact.ts');
+});
+after(async()=>{await server?.close();});
+
+/** Contract fixture only: these invented proof values never constitute physical motion evidence. */
+function fixture():PreparedRecital {
+  const hands=(['left','right'] as const).map(side=>({side,
+    track:[{time:0,position:[0,0,0],rotation:[0,0,0,1],yaw:0}],
+    frames:[0,1].map(time=>({time,position:[0,0,0],rotation:[0,0,0,1],
+      fingers:Array.from({length:5},()=>Array.from({length:3},()=>[0,0,0,1])),contacts:Array(5).fill(null)})),
+    digits:[1,2,3,4,5].map(number=>({number,normalLocal:[0,0,-1],surface:{mesh:'contract-fixture',index:0}}))}));
+  return {version:3,motionContract:module.wristMotionContract,hashes:{performer:performerSHA,rig:'b'.repeat(64),performance:digest(piece.notes),geometry:digest(module.pianoGeometry)},
+    sourceHashes:{},preparationMS:0,preparationFailures:[],search:{wristMinY:.76,padNormalWeight:.012,skinSupport:true},hands,
+    collisionDomain:{staticProjectedTriangles:1,keyProjectedTriangles:1,keyCount:88,skinFKProofKind:'selected-mechanical-events',
+      handSkinVertices:hands.map(hand=>({hand:hand.side,count:1})),
+      skinFKProof:hands.map(hand=>({hand:hand.side,time:0,events:[],contactIDs:[],maxMM:0,wristResidualMM:0,skinVertices:1}))}};
+}
+/** These fabricated positions and proof scalars test the rejection contract, never actual skin acceptance. */
+function mechanicalClip(notes:import('./motion.ts').ContactNote[]) {
+  const score={...piece,duration:2,notes},clip=fixture(),gates=module.prepareKeyMotion(notes);
+  clip.hashes.performance=digest(notes);clip.collisionDomain!.skinFKProof=[];
+  const pairedTimes=([...module.handMechanicalEvents(notes,'left',gates),...module.handMechanicalEvents(notes,'right',gates)]).map(event=>event.time);
+  for(const hand of clip.hands) {
+    const own=notes.filter(note=>note.hand===hand.side),measured=module.handMechanicalEvents(notes,hand.side,gates);
+    const events=measured.length?measured:[{time:0,events:[],occupiedIDs:[],contactIDs:[]}];
+    hand.track=events.map(event=>({time:event.time,position:[0,0,0],rotation:[0,0,0,1],yaw:0}));
+    hand.frames=[...new Set([0,2,...pairedTimes])].sort((a,b)=>a-b).map(time=>{
+      const active=contact.mechanicalContacts(own,time,gates);
+      return {time,position:[0,0,0],rotation:[0,0,0,1],fingers:Array.from({length:5},()=>Array.from({length:3},()=>[0,0,0,1])),
+        contacts:[1,2,3,4,5].map(finger=>{const item=active.find(contact=>contact.finger===finger);
+          return item?{ids:item.ids,midi:item.midi,rest:[...module.keys.get(item.midi)!.contactRest],surfaceIndex:0}:null;})};
+    });
+    clip.collisionDomain!.skinFKProof.push(...events.map(event=>({hand:hand.side,time:event.time,events:event.events,contactIDs:event.contactIDs,maxMM:0,wristResidualMM:0,skinVertices:1})));
+  }
+  return {score,clip};
+}
+const failure={hand:'left' as const,time:0,ids:[],residualMM:1,collisions:[]};
+test('explicit mechanical timing drives both key depth and every held-note event boundary',()=>{
+  const notes=[
+    {id:'held',midi:60,hand:'right' as const,finger:1,time:1,release:2,duration:1,attackStart:.98,releaseEnd:2.03,velocity:80},
+    {id:'strike',midi:64,hand:'right' as const,finger:3,time:1.5,release:1.7,duration:.2,attackStart:1.48,releaseEnd:1.73,velocity:80},
+  ];
+  const gates=module.prepareKeyMotion(notes),events=module.handMechanicalEvents(notes,'right',gates);
+  assert.equal(events.length,8);
+  assert.deepEqual(events.find(event=>event.time===1.48)?.occupiedIDs,['held','strike']);
+  assert.deepEqual(events.find(event=>event.time===1.73)?.occupiedIDs,['held']);
+  assert.deepEqual(events.find(event=>event.time===1.73)?.contactIDs,['held','strike']);
+  assert.deepEqual(events.at(-1),{time:2.03,events:[{kind:'release-end',occurrenceID:'held'}],occupiedIDs:[],contactIDs:['held']});
+  for(const note of notes) {
+    const gate=gates.get(note.id)!;
+    for(const [time,depth]of [[gate.pressStart,0],[(gate.pressStart+note.time)/2,.5],[note.time,1],[gate.releaseStart,1],[(gate.releaseStart+gate.releaseEnd)/2,.5],[gate.releaseEnd,0]])
+      assert.ok(Math.abs(module.keyDepression(note,time)-depth)<1e-12);
+  }
+});
+test('same-key rearm is half-open while the shared event retains both actual release and attack witnesses',()=>{
+  const first={id:'a',midi:60,hand:'right' as const,finger:1,time:1,release:1.05,duration:.05,attackStart:.98,releaseEnd:1.075,velocity:80};
+  const second={...first,id:'b',time:1.1,release:1.15,attackStart:1.075,releaseEnd:1.175};
+  const notes=[first,second],events=module.handMechanicalEvents(notes,'right');
+  const boundary=events.find(event=>event.time===1.075)!;
+  assert.deepEqual(boundary.occupiedIDs,['b']);assert.deepEqual(boundary.contactIDs,['a','b']);
+  assert.deepEqual(boundary.events,[{kind:'release-end',occurrenceID:'a'},{kind:'attack-start',occurrenceID:'b'}]);
+  assert.equal(module.keyDepression(first,boundary.time),0);assert.equal(module.keyDepression(second,boundary.time),0);
+  assert.throws(()=>module.prepareKeyMotion([first,{...second,attackStart:1.074}]),/rearm overlaps/);
+  for(const invalid of [{attackStart:1},{releaseEnd:1.05},{release:0.99},{attackStart:NaN},{releaseEnd:Infinity}])
+    assert.throws(()=>module.prepareKeyMotion([{...first,...invalid}]),/Invalid mechanical event timing/);
+});
+test('barycentric skin witnesses preserve mixed-weight LBS and original vertex identity',()=>{
+  const vertices:import('./handContact.ts').SkinSample[]=[
+    {index:91,owner:2,influences:[{finger:2,joint:1,weight:.7,local:new Vector3(.01,.02,.03)},{finger:0,joint:0,weight:.30000001,local:new Vector3(.04,.05,.06)}]},
+    {index:4,owner:2,influences:[{finger:2,joint:1,weight:.2,local:new Vector3(-.02,.04,.01)},{finger:-1,joint:0,weight:.8,local:new Vector3(.03,-.01,.02)}]},
+    {index:771,owner:3,influences:[{finger:3,joint:2,weight:.6,local:new Vector3(.03,.01,-.02)},{finger:0,joint:0,weight:.4,local:new Vector3(.02,.03,.04)}]},
+  ];
+  const before=JSON.stringify(vertices),barycentric=[.2,.3,.5];
+  const sample=contact.barycentricSkinSample(vertices,barycentric,-1);
+  assert.equal(sample.index,-1);assert.equal(sample.influences.length,4);assert.equal(JSON.stringify(vertices),before);
+  assert.ok(Math.abs(sample.influences.reduce((sum,influence)=>sum+influence.weight,0)-1.000000002)<1e-15,'keep the actual Float32 weight sum');
+  for(const angle of [0,.3,-.7]) {
+    const matrices=new Map(sample.influences.map(influence=>[influence.finger+':'+influence.joint,
+      new Matrix4().compose(new Vector3(influence.finger*.03,.8,influence.joint*.04),new Quaternion().setFromEuler(new Euler(angle,.2,-.1)),new Vector3(1,1,1))]));
+    const posed=(vertex:import('./handContact.ts').SkinSample)=>vertex.influences.reduce((sum,influence)=>sum.addScaledVector(
+      influence.local.clone().applyMatrix4(matrices.get(influence.finger+':'+influence.joint)!),influence.weight),new Vector3());
+    const actual=vertices.reduce((sum,vertex,index)=>sum.addScaledVector(posed(vertex),barycentric[index]),new Vector3());
+    assert.ok(posed(sample).distanceTo(actual)<1e-14);
+  }
+  contact.barycentricSkinSample(vertices,[1,0,0],-2).influences.forEach((influence,index)=>{
+    const original=vertices[0].influences[index];assert.equal(influence.weight,original.weight);
+    assert.equal(influence.finger,original.finger);assert.equal(influence.joint,original.joint);assert.ok(influence.local.distanceTo(original.local)<1e-15);
+  });
+});
+test('synthetic collision witnesses reject invalid barycentric or original-vertex identities',()=>{
+  const vertex={index:0,owner:1,influences:[{finger:1,joint:0,weight:1,local:new Vector3()}]};
+  for(const weights of [[.2,.2,.2],[-.1,.5,.6],[NaN,0,1],[Infinity,0,0],[.5,.5]])
+    assert.throws(()=>contact.barycentricSkinSample([vertex,vertex,vertex],weights,-1));
+  assert.throws(()=>contact.barycentricSkinSample([vertex,vertex],[.2,.3,.5],-1));
+  assert.throws(()=>contact.barycentricSkinSample([vertex,vertex,vertex],[.2,.3,.5],0));
+});
+test('sparse contact differences recheck every dependent skin point and preserve complete residuals',()=>{
+  // Synthetic collision field checks dependency reuse, not actual skin-contact acceptance.
+  const fingers:import('./handContact.ts').FingerKinematics[]=Array.from({length:5},(_,index)=>({number:index+1,
+    positions:[new Vector3(index*.02,.02,0),new Vector3(0,.04,0),new Vector3(0,.03,0)],
+    rotations:[new Quaternion(),new Quaternion(),new Quaternion()],pad:new Vector3(0,.02,-.005),normal:new Vector3(0,0,-1),hingeMax:[.5,.5]}));
+  const sample=(index:number,owner:number,influences:[number,number,number][]):import('./handContact.ts').SkinSample=>({index,owner,
+    influences:influences.map(([finger,joint,weight])=>({finger,joint,weight,local:new Vector3(.003,.02,.005)}))});
+  const skin=[sample(0,0,[[0,0,1]]),sample(1,1,[[1,1,1]]),sample(2,2,[[2,1,1]]),
+    sample(3,2,[[2,1,.7],[3,0,.3]]),sample(4,3,[[3,2,1]]),sample(5,0,[[2,0,.4],[-1,0,.6]]),
+    sample(6,4,[[4,1,1]]),sample(7,5,[[5,2,1]])];
+  let calls=0;
+  const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
+    forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone()}),
+    piano:{penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+  const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
+  const problem=()=>contact.contactProblem(targets,new Quaternion(),true,1,{skinSupport:true,domain},fingers);
+  const sparse=problem(),base=[0,.8,.25,0,0,0,...Array(25).fill(0)];
+  const first=sparse.forward(base);assert.equal(calls,skin.length);assert.equal(first.wholeCollisionMM,0);
+  const compare=(parameters:number[],expectedCalls:number)=>{
+    calls=0;const actual=sparse.forward(parameters,true);assert.equal(calls,expectedCalls);
+    calls=0;const expected=problem().forward(parameters);assert.equal(calls,skin.length);
+    assert.deepEqual(actual.residual,expected.residual);assert.deepEqual(actual.feasibilityResidual,expected.feasibilityResidual);
+    for(const field of ['wholeCollisionMM','caseCollisionMM','idleCollisionMM','armReachMM'] as const)assert.equal(actual[field],expected[field]);
+    assert.deepEqual(actual.fingers.map(finger=>finger.collision),expected.fingers.map(finger=>finger.collision));
+    return actual;
+  };
+  const second=[...base];second[11]=.02;
+  assert.ok(compare(second,3).wholeCollisionMM!>0,'a previously clear dependent vertex becomes a real collision');
+  const third=[...base];third[16]=-.02;compare(third,2);
+  const mixed=[...second];mixed[16]=-.02;compare(mixed,4);
+  const wrist=[...base];wrist[2]-=.001;compare(wrist,skin.length);
+  compare(second,3);compare(base,0);
+  skin.push(contact.barycentricSkinSample([skin[2],skin[3],skin[4]],[.2,.3,.5],-1));
+  compare(second,skin.length);
+  calls=0;sparse.forward(base);assert.equal(calls,skin.length);
+  compare(second,4);
+  calls=0;const actual=sparse.forward(second);assert.equal(calls,4,'a real candidate rechecks all dependent points, including the appended witness');
+  assert.deepEqual(actual.residual,problem().forward(second).residual);
+  calls=0;sparse.forward(wrist);assert.equal(calls,skin.length,'a changed wrist requires every actual skin point');
+});
+
+test('DLS uses differential probes only for the Jacobian and fully evaluates candidates',()=>{
+  let probes=0,full=0;
+  const forward=([x]:number[],differential=false)=>{differential?probes++:full++;return {parameters:[x],residual:[x-.4],differential};};
+  const result=contact.minimise(forward,[[0,1]],[1],[[0]],pose=>{assert.equal(pose.differential,false);return 0;},true);
+  assert.ok(probes>0&&full>probes);assert.equal(result.differential,false);assert.ok(Math.abs(result.parameters[0]-.4)<1e-6);
+});
+
+test('actual bind shafts supply mirror-consistent flexion for all ten fingers',async()=>{
+  const {scene}=await loadReviewGLB(await readFile('public/assets/r1/performer.glb'));
+  const {hands}=module.readHandBindings(scene,[]),result:number[][][]=[];
+  for(const hand of hands) {
+    const rows:number[][]=[];
+    for(const digit of hand.digits) {
+      const finger:import('./handContact.ts').FingerKinematics={number:digit.number,
+        positions:digit.bones.map(bone=>bone.position.clone()) as [Vector3,Vector3,Vector3],
+        rotations:digit.bones.map(bone=>bone.quaternion.clone()) as [Quaternion,Quaternion,Quaternion],
+        pad:digit.padLocal,normal:digit.normalLocal,hingeMax:[1,1]};
+      const posture=contact.fingerPosture(finger,finger.rotations),bend=contact.fingerJointFlexions(finger,finger.rotations);
+      rows.push(bend);assert.ok(bend.every(Number.isFinite));
+      assert.deepEqual(posture.residual.slice(-3),[0,0,0],'bind is already authored relaxation, with no added idle curl');
+      const moved=finger.rotations.map(q=>q.clone());moved[1].multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-.2));
+      const changed=contact.fingerJointFlexions(finger,moved);
+      assert.ok(Math.abs(changed[1]-bend[1]-.2)<2e-5,'real PIP shaft angle, including the nonzero bind bend');
+      assert.ok(Math.abs(changed[2]-bend[2])<1e-12,'moving the parent does not change the actual DIP bend');
+      assert.ok(Math.abs(changed[0]-bend[0])<1e-12);
+    }
+    result.push(rows);
+  }
+  for(let finger=0;finger<5;finger++)for(let joint=0;joint<3;joint++)
+    assert.ok(Math.abs(result[0][finger][joint]-result[1][finger][joint])<2e-5,'left/right physical flexion convention');
+});
+test('a distributed real-shaft arch costs less than the observed near-flat MCP and hooked PIP/DIP',()=>{
+  // v34 actual LH middle-finger local rotations at 54.44887955182074 s, not an anatomical limit.
+  const rotations=[[-.13168199360370636,.010551323182880878,-.07917125523090363,.9880690574645996],
+    [-.07980596274137497,-.0034532002173364162,.029919035732746124,.9963553547859192],
+    [-.07618452608585358,.0007494626916013658,.005781857762485743,.997076690196991]]
+    .map(values=>new Quaternion().fromArray(values)) as [Quaternion,Quaternion,Quaternion];
+  const finger:import('./handContact.ts').FingerKinematics={number:3,positions:[
+    new Vector3(.0017503228737041354,.09083867818117142,.00271721463650465),
+    new Vector3(9.77063763230035e-9,.04259908199310303,2.3283064365386963e-9),
+    new Vector3(5.587935447692871e-9,.03479380160570145,2.7008354663848877e-8)],
+    rotations,pad:new Vector3(0,.02,-.006),normal:new Vector3(0,0,-1),hingeMax:[.2,.2]};
+  const hooked=[[-.026536999653492932,.07642613356099182,.015316102176827683,.9966043741658934],
+    [-.5045299260041991,-.01610219110870318,.025451772677303874,.862868784037208],
+    [-.3204968545018531,-.0007042907907842124,.00578753384385228,.9472316371424312]].map(values=>new Quaternion().fromArray(values));
+  const arch=hooked.map(q=>q.clone());[-.5,.35,.2].forEach((angle,joint)=>arch[joint].multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),angle)));
+  const bad=contact.fingerPosture(finger,hooked),better=contact.fingerPosture(finger,arch);
+  assert.ok(bad.flexion[0]<.06&&bad.flexion[1]>1&&bad.flexion[2]>.6);
+  assert.ok(better.cost<bad.cost*.2);
+  assert.ok(better.residual.reduce((sum,v)=>sum+v*v,0)<bad.residual.reduce((sum,v)=>sum+v*v,0)*.2);
+  assert.ok(Math.abs(better.flexion.reduce((a,b)=>a+b)-bad.flexion.reduce((a,b)=>a+b))<.08,'redistribute similar total flexion, rather than rewarding straight fingers');
+  const thumb={...finger,number:1};
+  assert.ok(contact.fingerPosture(thumb,hooked).residual.length===4,'thumb CMC is not forced into the MCP/PIP relation');
+});
+test('finite support retains the original safe band while allowing the actual thumb patch to roll',()=>{
+  const key=module.keys.get(64)!;
+  const candidates=[
+    {index:7832,local:new Vector3(-.013136349994051832,.7307656879107995,.14442037341902403),normal:new Vector3(-.021308921570287742,-.9965824444297002,.07980611245600425)},
+    {index:7831,local:new Vector3(-.011703191473489194,.7309277586282574,.14316713635305311),normal:new Vector3(.16836777608417008,-.953530524776501,-.24986296742272396)},
+  ];
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,1)?.index,7831);
+});
+test('finite support uses the moving key frame and rejects a lower point outside lateral clearance',()=>{
+  const key=module.keys.get(61)!,depth=.7;
+  const point=(x:number,z:number,y:number)=>module.keyContact({...key,x:key.x+x,contactRest:[key.x+x,key.top,z]},depth).add(new Vector3(0,y,0));
+  const candidates=[
+    {index:0,local:point(.002,.06,0),normal:new Vector3(0,-1,0)},
+    {index:1,local:point(0,.06,.0002),normal:new Vector3(0,-1,0)},
+    {index:2,local:point(0,.06,-.001),normal:new Vector3(0,1,0)},
+  ];
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,depth)?.index,1);
+});
+test('a nearer finite-region witness retains the lateral restoring direction despite another point being inside',()=>{
+  // Actual v34 C5/f2 failed pose: all three are volar vertices; the authored band is unchanged.
+  const key=module.keys.get(72)!;
+  const candidates=[
+    {index:2844,local:new Vector3(.10999691473817486,.7321255324467806,.09751916877793455),normal:new Vector3(-.2914570712190273,-.9472771544613434,.13311188190768186)},
+    {index:4254,local:new Vector3(.1118735217112577,.7316064798171941,.0966897258503679),normal:new Vector3(-.04169689945387144,-.9987302165437888,-.028272409244909577)},
+    {index:7652,local:new Vector3(.1095775269623081,.7322487139581878,.09720176027183472),normal:new Vector3(-.34054538402736595,-.9401416212805389,-.012750584232647424)},
+  ];
+  for(const x of [-8e-8,0,8e-8]) {
+    const support=contact.finiteKeySupport(candidates,new Vector3(x,0,0),new Quaternion(),key,1)!;
+    assert.equal(support.index,2844);
+    assert.ok(support.local.x+x>key.x+.004,'the witness preserves the existing finite-band lateral error');
+  }
+});
+test('an approaching contact without a region overlap selects the nearest volar surface, not the lowest distant tip',()=>{
+  const key=module.keys.get(60)!;
+  const candidates=[
+    {index:0,local:new Vector3(key.x,key.top-.02,.3),normal:new Vector3(0,-1,0)},
+    {index:1,local:new Vector3(key.x,key.top+.001,.145),normal:new Vector3(0,-1,0)},
+  ];
+  assert.equal(contact.finiteKeySupport(candidates,new Vector3(),new Quaternion(),key,0)?.index,1);
+});
+test('contact solve prioritises feasibility when the soft optimum violates a hard constraint',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x],feasibilityResidual:[Math.max(0,1-x)]});
+  const result=contact.minimise(forward,[[0,2]],[1],[[0]],pose=>pose.parameters[0]>=1-1e-6?0:undefined);
+  assert.ok(result.parameters[0]>=1-1e-6);
+});
+test('a feasible wrist does not short-circuit the remaining hand-posture descent',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x-1],feasibilityResidual:[0]});
+  const result=contact.minimise(forward,[[0,2]],[1],[[0]],()=>0,true);
+  assert.ok(Math.abs(result.parameters[0]-1)<1e-6,'the first feasible pose is not the finished posture');
+});
+test('smaller normal equations preserve overdetermined, underdetermined and bound-active DLS solutions',()=>{
+  const over=contact.minimise(([x,y]:number[])=>({parameters:[x,y],residual:[x-.4,2*y+1.4,x+y+.3]}),
+    [[-2,2],[-2,2]],[1,1],[[0,0]],()=>0,true);
+  assert.ok(Math.abs(over.parameters[0]-.4)<1e-6&&Math.abs(over.parameters[1]+.7)<1e-6);
+  const under=contact.minimise(([x,y]:number[])=>({parameters:[x,y],residual:[x+2*y-1]}),
+    [[-2,2],[-2,2]],[1,2],[[0,0]],()=>0,true);
+  assert.ok(Math.abs(under.parameters[0]-1/17)<1e-6&&Math.abs(under.parameters[1]-8/17)<1e-6);
+  const bounded=contact.minimise(([x,y]:number[])=>({parameters:[x,y],residual:[x-.8,y-.4,2*(y-.4)]}),
+    [[0,.2],[-1,1]],[1,1],[[0,0]],()=>0,true);
+  assert.ok(Math.abs(bounded.parameters[0]-.2)<1e-6&&Math.abs(bounded.parameters[1]-.4)<1e-6);
+});
+test('an infeasible bounded contact problem remains unaccepted',()=>{
+  const forward=([x]:number[])=>({parameters:[x],residual:[x],feasibilityResidual:[Math.max(0,1-x)]});
+  const result=contact.minimise(forward,[[0,.5]],[1],[[0]],pose=>pose.parameters[0]>=1?0:undefined,true);
+  assert.ok(result.parameters[0]<=.5);assert.ok(result.feasibilityResidual[0]>=.5);
+  assert.ok(Math.abs(result.parameters[0]-.5)<1e-8,'failed diagnostics retain the closest feasible-direction iterate, not the soft optimum');
+});
+function endpointFixture():import('./handContact.ts').DiagnosticEndpoints {
+  const clip=fixture();
+  return {version:2,kind:'diagnostic-contact-endpoints',stage:'events',hashes:clip.hashes,sourceHashes:{},search:clip.search,
+    elapsedMS:0,wristSeedPolicy:'previous-event',events:[],preparationEvents:[],preparationAttempts:[],plannedContinuity:[]};
+}
+test('full preparation accepts seed parameters only as input and still requires the actual rig',()=>{
+  const checkpoint=endpointFixture();checkpoint.hashes={...checkpoint.hashes,performer:'c'.repeat(64)};
+  assert.throws(()=>contact.prepareRecitalMotion(new Object3D(),piece,fixture().hashes,{}, {},new Object3D(),
+    {parameterSeed:{checkpoint,source:{path:'contract-fixture',sha256:'d'.repeat(64)}}}),/Incomplete rig/);
+});
+test('strict endpoint refinement remains diagnostic and cannot skip full preparation',()=>{
+  assert.throws(()=>contact.prepareRecitalMotion(new Object3D(),piece,fixture().hashes,{}, {},new Object3D(),
+    {refinement:{checkpoint:endpointFixture(),source:{path:'contract-fixture',sha256:'d'.repeat(64)}}}),/diagnostic only/);
+});
+test('nonfinite endpoint seeds are rejected before reaching any pose solver',()=>{
+  const checkpoint=endpointFixture(),phase={parameters:Array(31).fill(0),position:[0,0,0],rotation:[0,0,0,1],fingers:[],contacts:[],maxResidualMM:0};
+  phase.parameters[10]=NaN;checkpoint.events=[{hand:'left',time:0,events:[],occupiedIDs:[],contactIDs:['fixture'],pose:phase}];
+  assert.throws(()=>contact.prepareRecitalMotion(new Object3D(),piece,fixture().hashes,{}, {},new Object3D(),
+    {parameterSeed:{checkpoint,source:{path:'contract-fixture',sha256:'d'.repeat(64)}}}),/Invalid endpoint seed parameters/);
+});
+test('diagnostic endpoint checkpoints cannot load as runtime motion',async()=>{
+  await assert.rejects(module.validateRecitalMotion(piece,performerSHA,{kind:'diagnostic-contact-endpoints',version:2} as any));
+});
+test('incompatible fixed wrist and previous-frame bounds retain exact failure evidence',()=>{
+  const previous=[.012350533984290311,.8194623159178873,.24486792536049384,-.30004327960374566,-.1654320756305656,.051422497263080104];
+  const planned=[.05771027457112045,.8219952072465366,.2261263988355401,-.11694563564609108,-.052661129808327836,.0186529429879638];
+  const pose={parameters:planned,position:new Vector3().fromArray(planned),rotation:new Quaternion(),yaw:planned[3],fingers:[],maxResidualMM:0};
+  assert.throws(()=>contact.solveContactPose([],new Quaternion(),false,1,pose,
+    {continuation:true,previous:{parameters:previous,seconds:.016145833333339965,planned}},pose,[]),(error:unknown)=>{
+      assert.ok(error instanceof contact.ContactContinuityError);
+      assert.equal(error.details.kind,'wrist-linear');assert.equal(error.details.speed,2.5);
+      assert.deepEqual(error.details.from,previous.slice(0,3));assert.deepEqual(error.details.to,planned.slice(0,3));
+      assert.ok(error.details.observedSpeed>2.5);return true;
+    });
+});
+test('wrist gates use 3D norm and actual playback seconds',()=>{
+  const origin={position:new Vector3(),rotation:new Quaternion()};
+  assert.equal(contact.wristContinuityViolation(origin,{position:new Vector3(.02,.02,0),rotation:new Quaternion()},.01)?.kind,'wrist-linear');
+  assert.equal(contact.wristContinuityViolation(origin,{position:new Vector3(),rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.06)},.01)?.kind,'wrist-angular');
+  const q=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.8);
+  assert.equal(module.rotationDistance(q,new Quaternion(-q.x,-q.y,-q.z,-q.w)),0);
+});
+function eventPose(position:Vector3,rotation=new Quaternion(),flex=0) {
+  const euler=new Euler().setFromQuaternion(rotation,'YXZ'),parameters=[...position.toArray(),euler.y,euler.x,euler.z,...Array(25).fill(0)];
+  parameters[6]=flex;return {parameters,position,rotation};
+}
+function trajectoryEvent(time:number,pose:ReturnType<typeof eventPose>,occupiedIDs:string[]=['held']):import('./handContact.ts').WristTrajectoryEvent {
+  return {time,events:[],occupiedIDs,contactIDs:[...occupiedIDs],pose};
+}
+test('mechanical trajectory preserves four independent poses without reversing an onset pair for release',()=>{
+  const note={id:'stroke',time:1,release:1.5,releaseEnd:1.545,attackStart:.965,duration:.5,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const poses=[
+    eventPose(new Vector3(0,.8,.25),new Quaternion(),0),
+    eventPose(new Vector3(.003,.792,.249),new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.02),.08),
+    eventPose(new Vector3(.006,.792,.251),new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.025),.11),
+    eventPose(new Vector3(.007,.802,.252),new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.01),.02),
+  ];
+  const events=module.handMechanicalEvents([note],'right').map((event,index)=>({...event,pose:poses[index]}));
+  const sample=contact.handTrajectory({side:'right',rotation:new Quaternion()},events);
+  events.forEach((event,index)=>{
+    const value=sample(event.time);assert.ok(value.position.distanceTo(poses[index].position)<1e-12);
+    assert.ok(module.rotationDistance(value.rotation,poses[index].rotation)<1e-12);assert.ok(Math.abs(value.parameters[6]-poses[index].parameters[6])<1e-12);
+  });
+  assert.ok(sample(1.545).position.distanceTo(sample(.965).position)>.001,'release-end is independently measured');
+  assert.ok(sample(1.5).position.distanceTo(sample(1).position)>.001,'release-start can follow a held-contact shift');
+  const midpoint=sample((1.5+1.545)/2),expected=poses[2].position.clone().lerp(poses[3].position,.5);
+  assert.ok(midpoint.position.distanceTo(expected)<1e-12);assert.ok(Math.abs(midpoint.parameters[6]-.065)<1e-12);
+  assert.ok(new Vector3().fromArray(midpoint.parameters).distanceTo(midpoint.position)<1e-12);
+});
+for(const [label,displacement,angle,kind] of [
+  ['linear norm',new Vector3(.028,.028,0),0,'event-linear'],['angular',new Vector3(),.1,'event-angular'],
+] as const)test('mechanical event segment rejects excessive '+label+' peak at maximum playback rate',()=>{
+  const start=eventPose(new Vector3(0,.8,.25)),end=eventPose(start.position.clone().add(displacement),new Quaternion().setFromAxisAngle(new Vector3(1,0,0),angle));
+  const events=[trajectoryEvent(1,start),trajectoryEvent(1.035,end)];
+  assert.throws(()=>contact.handTrajectory({side:'right',rotation:new Quaternion()},events),(error:unknown)=>{
+    assert.ok(error instanceof contact.ContactContinuityError);assert.equal(error.details.kind,kind);return true;
+  });
+  contact.handTrajectory({side:'right',rotation:new Quaternion()},events,true);assert.equal(events[1].violations?.[0].kind,kind);
+});
+test('combined MCP axes cannot bypass the event parameter-path angular bound',()=>{
+  const start=eventPose(new Vector3(0,.8,.25)),end=eventPose(start.position.clone());end.parameters[6]=end.parameters[7]=end.parameters[8]=.15;
+  const events=[trajectoryEvent(1,start),trajectoryEvent(1.035,end)];
+  assert.throws(()=>contact.handTrajectory({side:'right',rotation:new Quaternion()},events),/event-finger/);
+  contact.handTrajectory({side:'right',rotation:new Quaternion()},events,true);assert.ok(events[1].violations?.some(value=>value.kind==='event-finger'));
+});
+test('event wrist speed uses the actual near-angle Three interpolation peak',()=>{
+  const from=eventPose(new Vector3(0,.8,.25)),to=eventPose(from.position.clone(),new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.06));
+  const factor=module.wristMotionContract.quinticPeakFactor*module.wristMotionContract.maximumPlaybackRate;
+  const meanSeconds=.06*factor/6,peakSeconds=module.interpolatedAngularTravel(from.rotation,to.rotation)*factor/6;
+  assert.ok(peakSeconds>meanSeconds);
+  assert.equal(contact.measureEventMotion(from,to,false,meanSeconds).speedValid,false);
+  assert.equal(contact.measureEventMotion(from,to,false,peakSeconds).speedValid,true);
+});
+for(const [number,left,from,to] of [
+  [1,false,[0,0,0,0,0],[.15,.15,.15,.1,.08]],
+  [1,false,[-.1,.49,.2,0,0],[.1,.48,-.2,.1,-.1]],
+  [1,true,[-.1,-.49,-.2,0,0],[.1,-.48,.2,.1,-.1]],
+  [3,false,[-.2,-.2,-.1,-.3,-.2],[.1,.2,.1,.1,.05]],
+] as const)test('MCP parameter speed bound covers the actual ZYX curve and thumb clamp '+number+'/'+left+'/'+from[1],()=>{
+  const bound=contact.fingerStrokeBounds(number,left,from,to),epsilon=1e-7;
+  const rotations=(u:number)=>contact.fingerLocalRotations(number,left,[new Quaternion(),new Quaternion(),new Quaternion()],from.map((x,i)=>x+(to[i]-x)*u));
+  for(let i=0;i<=400;i++) {
+    const u=i/400,lo=Math.max(0,u-epsilon),hi=Math.min(1,u+epsilon),a=rotations(lo),b=rotations(hi);
+    for(let joint=0;joint<3;joint++)assert.ok(module.rotationDistance(a[joint],b[joint])/(hi-lo)<=bound[joint]+1e-7);
+  }
+});
+
+test('staggered releases retain every held contact and the independently released boundary witness',()=>{
+  const held={id:'held',time:1,release:2,releaseEnd:2.045,attackStart:.965,duration:1,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const fresh={...held,id:'new',time:1.5,attackStart:1.465,release:1.7,releaseEnd:1.745,midi:64,finger:3};
+  const notes=[held,fresh],gates=module.prepareKeyMotion(notes),events=module.handMechanicalEvents(notes,'right',gates);
+  const start=events.find(event=>event.time===1.7)!,end=events.find(event=>event.time===1.745)!;
+  assert.deepEqual(contact.mechanicalContacts(notes,start.time,gates,start.contactIDs).map(value=>[value.ids,value.depth]),[[['held'],1],[['new'],1]]);
+  assert.deepEqual(contact.mechanicalContacts(notes,end.time,gates,end.contactIDs).map(value=>[value.ids,value.depth]),[[['held'],1],[['new'],0]]);
+  assert.deepEqual(contact.mechanicalContacts(notes,end.time+1e-6,gates).flatMap(value=>value.ids),['held']);
+});
+test('same-finger same-key zero-depth rearm shares one witness while retaining both note identities',()=>{
+  const first={id:'old',time:1,attackStart:.98,release:1.05,releaseEnd:1.075,duration:.05,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const next={...first,id:'new',time:1.1,attackStart:1.075,release:1.15,releaseEnd:1.175};
+  const notes=[first,next],gates=module.prepareKeyMotion(notes),event=module.handMechanicalEvents(notes,'right',gates).find(event=>event.time===1.075)!;
+  const contacts=contact.mechanicalContacts(notes,event.time,gates,event.contactIDs);
+  assert.equal(contacts.length,1);assert.deepEqual(contacts[0].ids,['new','old']);assert.equal(contacts[0].depth,0);assert.equal(contacts[0].midi,60);
+  assert.throws(()=>contact.mechanicalContacts(notes,event.time,gates,['missing']),/Unknown mechanical contact/);
+});
+test('same-finger different-key instantaneous rearm retains an explicit physical boundary failure',()=>{
+  const first={id:'old',time:1,attackStart:.98,release:1.05,releaseEnd:1.075,duration:.05,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const next={...first,id:'new',time:1.1,attackStart:1.075,release:1.15,releaseEnd:1.175,midi:64};
+  const notes=[first,next],gates=module.prepareKeyMotion(notes),event=module.handMechanicalEvents(notes,'right',gates).find(event=>event.time===1.075)!;
+  assert.throws(()=>contact.mechanicalContacts(notes,event.time,gates,event.contactIDs),(error:unknown)=>{
+    assert.ok(error instanceof contact.ContactContinuityError);assert.equal(error.details.kind,'contact-boundary');
+    if(error.details.kind==='contact-boundary')assert.deepEqual(error.details.midis,[60,64]);return true;
+  });
+});
+test('frame sampling retains every explicit event, shared zero-depth boundary and paired hand time',()=>{
+  const first={id:'old',time:1,attackStart:.98,release:1.05,releaseEnd:1.075,duration:.05,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const next={...first,id:'new',time:1.1,attackStart:1.075,release:1.15,releaseEnd:1.175};
+  const notes=[first,next],gates=module.prepareKeyMotion(notes),events=module.handMechanicalEvents(notes,'right',gates).map(event=>({...event,pose:eventPose(new Vector3(0,.8,.25))}));
+  const times=contact.frameTimes(notes,events,2,gates,[1.0123]);
+  for(const event of events)assert.ok(times.includes(event.time));assert.equal(times.filter(time=>time===1.075).length,1);
+  assert.ok(times.includes(1.0123));assert.ok(times.includes(.98+(1-.98)/8));assert.ok(times.includes(1.05+(1.075-1.05)/8));
+});
+test('small held event displacement has no lift or duplicate mechanical release reserve',()=>{
+  const from=eventPose(new Vector3(0,.79,.26)),to=eventPose(new Vector3(.005,.79,.26));
+  const events=[trajectoryEvent(1,from,['held']),trajectoryEvent(1.03,to,['held','new'])],sample=contact.handTrajectory({side:'right',rotation:new Quaternion()},events);
+  assert.equal(events[1].intervalMotion?.liftHeight,0);assert.ok(events[1].intervalMotion!.requiredSeconds<.005);
+  const epsilon=1e-6,middle=1.015,speed=sample(middle-epsilon).position.distanceTo(sample(middle+epsilon).position)/(2*epsilon)*1.25;
+  assert.ok(Math.abs(speed-.390625)<1e-6);assert.equal(sample(middle).position.y,.79);
+});
+test('an empty event interval alone receives the complete sinusoidal lift and its speed bound',()=>{
+  const from=eventPose(new Vector3(0,.79,.26)),to=eventPose(new Vector3(.6,.81,.26));
+  const seconds=contact.measureEventMotion(from,to,false,1,true).requiredSeconds;
+  const events=[trajectoryEvent(1,from,[]),trajectoryEvent(1+seconds,to,['next'])],sample=contact.handTrajectory({side:'right',rotation:new Quaternion()},events);
+  assert.equal(events[1].intervalMotion?.liftHeight,.028);
+  assert.ok(Math.abs(sample(1+seconds/2).position.y-(.8+.028))<1e-12);
+  let maximum=0,previous=sample(1).position;
+  for(let index=1;index<=2000;index++){
+    const current=sample(1+seconds*index/2000).position;maximum=Math.max(maximum,current.distanceTo(previous)/(seconds/2000)*1.25);previous=current;
+  }
+  assert.ok(maximum<=2.5+1e-6&&maximum>2);
+  assert.throws(()=>contact.handTrajectory({side:'right',rotation:new Quaternion()},[events[0],{...events[1],time:1+seconds*.9}]),/event-linear/);
+});
+test('a large held movement stays blocked while tiny common-wrist changes retain their measured value',()=>{
+  const start=eventPose(new Vector3(0,.79,.26)),large=eventPose(new Vector3(.15,.79,.26));
+  const blocked=[trajectoryEvent(1,start),trajectoryEvent(1.03,large)];
+  assert.throws(()=>contact.handTrajectory({side:'right',rotation:new Quaternion()},blocked),/event-linear/);
+  const tiny=eventPose(new Vector3(1e-8,.79,.26),new Quaternion().setFromAxisAngle(new Vector3(0,1,0),1e-7));
+  const events=[trajectoryEvent(1,start),trajectoryEvent(1.03,tiny)],sample=contact.handTrajectory({side:'right',rotation:new Quaternion()},events);
+  assert.ok(events[1].intervalMotion!.requiredSeconds>0&&events[1].intervalMotion!.requiredSeconds<1e-6);
+  assert.ok(sample(1).position.distanceTo(sample(1.03).position)>0);assert.ok(module.rotationDistance(sample(1).rotation,sample(1.03).rotation)>0);
+});
+test('event trajectories reject unordered or absent knots and preserve a silent hand rest event',()=>{
+  const rest=trajectoryEvent(0,eventPose(new Vector3(0,.8,.25)),[]),hand={side:'right' as const,rotation:new Quaternion()};
+  assert.throws(()=>contact.handTrajectory(hand,[]),/requires/);assert.throws(()=>contact.handTrajectory(hand,[rest,rest]),/strictly ordered/);
+  const sample=contact.handTrajectory(hand,[rest]);assert.ok(sample(5).position.distanceTo(rest.pose.position)<1e-12);
+});
+for(const kind of ['same-finger','same-key'] as const)test('mechanical gate rejects unprepared '+kind+' reuse',()=>{
+  const a={id:'first',time:1,release:1.1,duration:.1,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const b={...a,id:'next',time:1.1,release:1.2,midi:kind==='same-key'?60:64,finger:kind==='same-finger'?1:2};
+  assert.throws(()=>module.prepareKeyMotion([a,b]),/mechanical|rearm|finger/i);
+});
+test('distinct finger/keys may overlap while prepared repeated keys still rearm',()=>{
+  const a={id:'first',time:1,release:1.1,duration:.1,midi:60,velocity:.5,hand:'right' as const,finger:1};
+  const b={...a,id:'next',time:1.1,release:1.2,midi:64,finger:2};
+  assert.equal(module.prepareKeyMotion([a,b]).size,2);assert.equal(module.prepareKeyMotion([a,{...b,time:1.18,midi:60}]).size,2);
+});
+test('local continuation may move its wrist while the complete three-dimensional speed remains constrained',()=>{
+  const parameters=[0,.79,.25,0,0,0],seed=[.02,.81,.25,0,0,0];
+  const pose={parameters:seed,position:new Vector3().fromArray(seed),rotation:new Quaternion(),yaw:0,fingers:[],allRotations:[],maxResidualMM:0};
+  const result=contact.solveContactPose([],new Quaternion(),false,1,undefined,
+    {continuation:true,previous:{parameters,seconds:.01,planned:seed,fingers:[]}},pose,[]);
+  assert.ok(result.position.distanceTo(new Vector3().fromArray(parameters))<=.02+1e-8);
+  assert.ok((result.wristLinearSpeed??Infinity)<=2.5+1e-8);assert.equal(result.motionValid,true);
+});
+test('newly added interior witnesses are queried even when the independent face threshold passes',()=>{
+  const parameters=[0,.79,.25,0,0,0],skin:import('./handContact.ts').SkinSample[]=[],seed={parameters,position:new Vector3().fromArray(parameters),rotation:new Quaternion(),yaw:0,fingers:[],allRotations:[],maxResidualMM:0};
+  let inspections=0,queries=0;
+  const domain={skin,piano:{penetration(){queries++;return {depth:.001,midi:-1,surfacePenalty:.001};}} as any,depths:()=>new Map<number,number>(),
+    forearm:(position:Vector3)=>({matrix:new Matrix4().makeTranslation(0,.59,.25),actualWrist:position.clone()}),
+    inspect:()=>{const addedWitnesses=inspections++===0?1:0;if(addedWitnesses)skin.push({index:0,owner:0,influences:[{finger:0,joint:0,weight:1,local:new Vector3()}]});
+      return {hand:'right' as const,phase:1,time:0,mesh:'contract-fixture',passed:true,crossingPairs:0,maximumSampledUpwardExitMM:0,unresolvedTriangles:[],addedWitnesses,witnessFKResidualMM:0,witnesses:[]};}};
+  const result=contact.solveContactPose([],new Quaternion(),false,1,seed,{skinSupport:true,domain,continuation:true},seed,[]);
+  assert.ok(queries>0);assert.equal(result.wholeCollisionMM,1);assert.equal(result.surfaceCheck?.passed,true);
+});
+
+test('shared arm pose assigns axial rotation to the forearm while preserving real rig wrist targets',async()=>{
+  const {scene}=await loadReviewGLB(await readFile('public/assets/r1/performer.glb'));
+  const {hands,missing}=module.readHandBindings(scene,[]);assert.equal(missing.length,0);
+  const rest=new Map<Object3D,{q:Quaternion;p:Vector3}>();scene.traverse(node=>rest.set(node,{q:node.quaternion.clone(),p:node.position.clone()}));
+  const {ExpressionMotion}=await server.ssrLoadModule('/src/scene/expression.ts') as typeof import('./expression.ts');
+  const targets=hands.map(hand=>{
+    const position=hand.wrist.getWorldPosition(new Vector3()),axis=position.clone().sub(hand.forearm.getWorldPosition(new Vector3())).normalize();
+    return {position,rotation:new Quaternion().setFromAxisAngle(axis,hand.side==='left'?.8:-.8).multiply(hand.rotation)};
+  });
+  module.poseUpperBody(scene,hands,targets,rest,new ExpressionMotion(scene,piece),0);
+  hands.forEach((hand,index)=>{
+    assert.ok(hand.wrist.getWorldPosition(new Vector3()).distanceTo(targets[index].position)<1e-6);
+    assert.ok(module.rotationDistance(hand.wrist.getWorldQuaternion(new Quaternion()),targets[index].rotation)<1e-6);
+    const delta=hand.wrist.quaternion.clone().multiply(rest.get(hand.wrist)!.q.clone().invert()).normalize();
+    const axis=hand.wrist.position.clone().multiply(hand.forearm.scale).normalize();
+    const axial=delta.x*axis.x+delta.y*axis.y+delta.z*axis.z;
+    // Float32 GLB scales introduce matrix-decomposition roundoff; use the same angular precision as the wrist target.
+    assert.ok(Math.abs(2*Math.atan2(axial,delta.w))<1e-6,'remaining roll angle about the actual forearm axis');
+  });
+});
+for(const side of ['left','right'] as const) {
+  for(const [name,angle,seconds,accepted]of [
+    ['exact slerp',1.2,.125,true],['excess slerp',1.2000001,.125,false],
+    ['nlerp average is insufficient',.06,.00625,false],['exact nlerp peak',.06,4*Math.tan(.06/4)*1.25/12,true],
+  ]as const)test('production finger frames '+name+': '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    hand.frames[1]={...hand.frames[1],time:seconds,fingers:structuredClone(hand.frames[1].fingers)};
+    hand.frames[1].fingers[2][0]=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).toArray();
+    hand.frames.push({...hand.frames[1],time:1});
+    if(accepted)await module.validateRecitalMotion(piece,performerSHA,clip);
+    else await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),module.RecitalMotionQualityError);
+  });
+  test('production wrist frames accept exact linear/SLERP bounds and quaternion sign: '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    const origin=new Quaternion().setFromAxisAngle(new Vector3(1,2,3).normalize(),.7);
+    const end=origin.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.6));
+    hand.frames[0].rotation=origin.toArray();
+    hand.frames[1]={...hand.frames[1],time:.125,position:[.15,.2,0],rotation:end.toArray()};
+    hand.frames.push({...hand.frames[1],time:1,rotation:end.toArray().map(value=>-value)});
+    await module.validateRecitalMotion(piece,performerSHA,clip);
+  });
+  for(const [name,position,angle] of [
+    ['linear maximum playback rate',[.2500001,0,0],0],
+    ['linear three-dimensional norm',[.2,.2,0],0],
+    ['angular maximum playback rate',[0,0,0],.6000001],
+  ] as const)test('production wrist frames reject '+name+': '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    hand.frames[1]={...hand.frames[1],time:.125,position:[...position],
+      rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).toArray()};
+    hand.frames.push({...hand.frames[1],time:1});
+    await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),module.RecitalMotionQualityError);
+  });
+  test('production wrist frames inspect every later short interval: '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    hand.frames.splice(1,0,{...hand.frames[0],time:.99});
+    hand.frames[2].position=[.0200001,0,0];
+    await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),module.RecitalMotionQualityError);
+  });
+  test('production wrist frames use the actual small-angle interpolation peak: '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    const turn=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.06),seconds=.0125;
+    const from=new Quaternion().slerp(turn,.4999),to=new Quaternion().slerp(turn,.5001);
+    const actualPeak=module.rotationDistance(from,to)/(.0002*seconds)*1.25;
+    assert.ok(actualPeak>6.0004,'installed Three small-angle nlerp is not constant angular speed');
+    hand.frames[1]={...hand.frames[1],time:seconds,rotation:turn.toArray()};
+    hand.frames.push({...hand.frames[1],time:1});
+    await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),module.RecitalMotionQualityError);
+  });
+  test('production wrist frames accept the exact small-angle peak bound: '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    const angle=.06,seconds=4*Math.tan(angle/4)*1.25/6;
+    hand.frames[1]={...hand.frames[1],time:seconds,
+      rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle).toArray()};
+    hand.frames.push({...hand.frames[1],time:1});
+    await module.validateRecitalMotion(piece,performerSHA,clip);
+  });
+  for(const [name,angle,fromScale,toScale] of [
+    ['nlerp unequal lengths',.06,1.0002,.9999],
+    ['small angle in slerp branch',.06,.9998,.9998],
+    ['slerp unequal lengths',.6,1.0002,.9998],
+    ['negative quaternion representation',.06,1.0002,-.9999],
+  ] as const)test('production wrist frames retain input precision with '+name+': '+side,async()=>{
+    const from=new Quaternion(0,0,0,fromScale);
+    const turn=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle);
+    const to=new Quaternion(...turn.toArray().map(value=>value*toScale) as [number,number,number,number]);
+    let sampledPeak=0,previous=from.clone().slerp(to,0);
+    for(let index=1;index<=1000;index++) {
+      const current=from.clone().slerp(to,index/1000);
+      sampledPeak=Math.max(sampledPeak,module.rotationDistance(previous,current)*1000);previous=current;
+    }
+    for(const margin of [1.00001,.99999]) {
+      const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+      hand.frames[0].rotation=from.toArray();
+      hand.frames[1]={...hand.frames[1],time:sampledPeak*1.25/6*margin,rotation:to.toArray()};
+      hand.frames.push({...hand.frames[1],time:1});
+      const checked=module.validateRecitalMotion(piece,performerSHA,clip);
+      if(margin>1)await checked;else await assert.rejects(checked,module.RecitalMotionQualityError);
+    }
+  });
+  test('production wrist frames use the quaternion short arc across pi: '+side,async()=>{
+    const clip=fixture(),hand=clip.hands.find(entry=>entry.side===side)!;
+    hand.frames[0].rotation=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),Math.PI-.015).toArray();
+    hand.frames[1]={...hand.frames[1],time:.125,
+      rotation:new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-Math.PI+.015).toArray()};
+    hand.frames.push({...hand.frames[1],time:1});
+    await module.validateRecitalMotion(piece,performerSHA,clip);
+  });
+}
+test('stable validation promises preserve success and production rejection',async()=>{
+  const accepted=fixture(),success=module.validateRecitalMotion(piece,performerSHA,accepted);
+  assert.equal(success,module.validateRecitalMotion(piece,performerSHA,accepted));await success;
+  const blocked=fixture();blocked.preparationFailures=[failure];
+  const rejected=module.validateRecitalMotion(piece,performerSHA,blocked);
+  assert.equal(rejected,module.validateRecitalMotion(piece,performerSHA,blocked));await assert.rejects(rejected,module.RecitalMotionQualityError);
+});
+test('production contract requires all four note events and every held contact at the released boundary',async()=>{
+  const held={id:'held',midi:60,hand:'right' as const,finger:1,time:.5,attackStart:.48,release:1.5,releaseEnd:1.55,duration:1,velocity:80};
+  const fresh={...held,id:'new',midi:64,finger:3,time:1,attackStart:.98,release:1.2,releaseEnd:1.25,duration:.2};
+  const notes=[held,fresh],accepted=mechanicalClip(notes);
+  await module.validateRecitalMotion(accepted.score,performerSHA,accepted.clip);
+  for(const fault of ['frame','proof','held-proof','held-frame','event-kind'] as const) {
+    const {score,clip}=mechanicalClip(notes),hand=clip.hands.find(hand=>hand.side==='right')!,proof=clip.collisionDomain!.skinFKProof!;
+    if(fault==='frame')hand.frames=hand.frames.filter(frame=>frame.time!==1.25);
+    if(fault==='proof')clip.collisionDomain!.skinFKProof=proof.filter(entry=>entry.hand!=='right'||entry.time!==1.2);
+    if(fault==='held-proof')proof.find(entry=>entry.hand==='right'&&entry.time===1.25)!.contactIDs=['new'];
+    if(fault==='held-frame')hand.frames.find(frame=>frame.time===1.25)!.contacts[0]=null;
+    if(fault==='event-kind')proof.find(entry=>entry.hand==='right'&&entry.time===1.25)!.events=[{kind:'attack-end',occurrenceID:'new'}];
+    await assert.rejects(module.validateRecitalMotion(score,performerSHA,clip),module.RecitalMotionQualityError,fault);
+  }
+});
+test('production frame contact retains both same-key rearm identities and rejects an old singular id record',async()=>{
+  const first={id:'old',midi:60,hand:'right' as const,finger:1,time:1,attackStart:.98,release:1.05,releaseEnd:1.075,duration:.05,velocity:80};
+  const next={...first,id:'new',time:1.1,attackStart:1.075,release:1.15,releaseEnd:1.175};
+  const {score,clip}=mechanicalClip([first,next]),frame=clip.hands.find(hand=>hand.side==='right')!.frames.find(frame=>frame.time===1.075)!;
+  assert.deepEqual(frame.contacts[0]!.ids,['new','old']);await module.validateRecitalMotion(score,performerSHA,clip);
+  const broken=mechanicalClip([first,next]),target=broken.clip.hands.find(hand=>hand.side==='right')!.frames.find(frame=>frame.time===1.075)!;
+  target.contacts[0]={...target.contacts[0],id:'new',ids:undefined} as any;
+  await assert.rejects(module.validateRecitalMotion(broken.score,performerSHA,broken.clip));
+});
+for(const [name,change] of [
+  ['missing failure status',(clip:any)=>{delete clip.preparationFailures;}],
+  ['malformed failure status',(clip:any)=>{clip.preparationFailures={};}],
+  ['nonfinite failure',(clip:any)=>{clip.preparationFailures=[{...failure,residualMM:NaN}];}],
+  ['malformed collision',(clip:any)=>{clip.preparationFailures=[{...failure,collisions:[{}]}];}],
+  ['old version',(clip:any)=>{clip.version=1;}],
+  ['missing motion timing contract',(clip:any)=>{delete clip.motionContract;}],
+  ['altered motion timing contract',(clip:any)=>{clip.motionContract={...clip.motionContract,maximumPlaybackRate:1};}],
+  ['nonunit local rotation',(clip:any)=>{clip.hands[0].frames[0].fingers[0][0]=[0,0,0,0];}],
+  ['unordered frames',(clip:any)=>{clip.hands[0].frames[1].time=0;}],
+] as const)test('shape rejects '+name,async()=>{const clip=fixture();change(clip);await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip));});
+for(const [name,change] of [
+  ['known preparation failure',(clip:any)=>{clip.preparationFailures=[failure];}],
+  ['missing proof',(clip:any)=>{delete clip.collisionDomain;}],
+  ['incidental search proof',(clip:any)=>{delete clip.collisionDomain.skinFKProofKind;}],
+  ['missing selected endpoint',(clip:any)=>{clip.collisionDomain.skinFKProof.pop();}],
+  ['unproven later contact group',(clip:any)=>{clip.hands[0].track.push({...clip.hands[0].track[0],time:.5});}],
+  ['partial skin coverage',(clip:any)=>{clip.collisionDomain.skinFKProof[0].skinVertices=0;}],
+  ['skin mismatch',(clip:any)=>{clip.collisionDomain.skinFKProof[0].maxMM=.002;}],
+  ['unreachable wrist',(clip:any)=>{clip.collisionDomain.skinFKProof[0].wristResidualMM=.051;}],
+] as const)test('production rejects '+name,async()=>{const clip=fixture();change(clip);await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),module.RecitalMotionQualityError);});
+for(const field of ['performer','performance','geometry'] as const)test('identity rejection cannot be caught as diagnostic quality: '+field,async()=>{
+  const clip=fixture();clip.preparationFailures=[failure];clip.hashes[field]='0'.repeat(64);
+  await assert.rejects(module.validateRecitalMotion(piece,performerSHA,clip),(error:unknown)=>error instanceof Error&&!(error instanceof module.RecitalMotionQualityError));
+});
