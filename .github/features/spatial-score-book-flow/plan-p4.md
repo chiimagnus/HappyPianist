@@ -1,5 +1,7 @@
 # Plan P4 — 同一空间的准备、琴上练习与安全返回
 
+> 当前执行安排见 [idea.md](idea.md)；以下保留原实施方案，不直接执行。
+
 **Goal:** 完成真实 3D 主链：详情→必要准备/校准→琴上谱/Guide→基础练习→安全回库/退出。
 **Non-goals:** 不启动旧 Practice Window 承载 3D lifecycle，不删旧 Window，不做 Companion 新动画。
 **Approach:** 先在同一 scene 复用真实准备/校准并收口坐标 invariant；随后直接调用唯一 launch，连同自动页、基础控制与安全结束一次交齐；最后加有限位置编辑。

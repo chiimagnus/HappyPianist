@@ -1,151 +1,108 @@
 # AI 陪伴
 
-HappyPianist 的目标不是“生成一段音乐”，而是让 AI 在用户演奏时成为可控、可打断、会让位的钢琴搭档。
+现有 AI 对弹由音乐生成和实时陪伴决策两个独立能力组成。
+其新增研发暂缓至 [R3](roadmap.md)，不阻塞演奏与教学。
+以下记录当前运行契约和恢复研究所需的证据，不把实验结果当作已交付的专业能力。
 
-用户关心的是 **AI 要做什么**；模型只是实现细节。音乐生成后端与陪伴决策后端独立选择，用户选定后，
-失败必须显式暴露，不能静默切换实现。
+## 产品方向
 
-## 产品关系
+| 关系 | 需要的能力 |
+| --- | --- |
+| 陪你弹 | 监听、加入、让位、控制演奏重叠和密度。 |
+| 和你对话 | 判断乐句结束并回应，用户重新进入时及时让位。 |
+| 跟着你变 | 跟随速度、力度、节拍和乐谱位置。 |
+| 替你补全 | 按手别、声部、小节和约束补全音乐。 |
 
-| 关系 | HappyPianist 负责 | 生成/演奏能力 |
-| --- | --- | --- |
-| 陪你弹 | 持续监听、决定加入/让位、控制重叠和密度 | 实时伴奏或短窗口生成 |
-| 和你对话 | 判断乐句结束、触发回应、用户重新进入时打断 AI | Aria 等续奏模型 |
-| 跟着你变 | 跟踪速度、力度、节拍和乐谱位置 | 跟随算法 + 可控生成 |
-| 替你补全 | 明确要补的手、声部、小节和约束 | 受约束 MIDI 补全模型 |
-| 陪你练 | 根据练习、评估、指导和复测决定 AI 如何参与 | 现有练习系统为主 |
-| 给你示范 | 决定示范范围、手别、速度和表现方式 | 优先确定性乐谱播放，必要时再生成 |
+练习指导与确定性曲谱示范分别属于 R2 与 R1，不依赖音乐生成后端。
+上述陪伴关系复用实际演奏与控制链，不为每种关系复制运行时。
 
-六种关系共享同一实时陪伴底座，不为每种关系复制一套系统。
-
-## 当前数据流
+## 运行契约
 
 ```text
-用户 MIDI / 踏板 / 当前乐谱
-→ 实时演奏状态
-→ CompanionDecisionBackendProtocol
-→ CompanionAction
-→ DuetPhrasePolicy
-→ 生成短窗口
-→ 播放队列
+用户演奏观察 → 实时演奏状态 → CompanionDecisionBackend → CompanionAction
+→ DuetPhrasePolicy → 所选生成后端 → DuetAIPlaybackQueue
 ```
 
-当前决策动作只有五种：`listen / support / sparse / yield / respond`。
-生成窗口、请求频率、token 数和播放调度不属于决策模型，由 HappyPianist 自己控制。
+音乐生成与陪伴决策由用户分别选择；失败、busy 或超时显式结束本次请求，不自动切换后端。
+未保存选择时使用各自默认值，未知或已废弃的历史保存值按无效选择处理，不自动迁移为其他后端。
+`DuetPhrasePolicy` 控制生成窗口、请求节奏、token 数及播放调度，模型不拥有这些状态。
+决策 identity 绑定 activation、phrase generation、playback phase、post-start note-on 和 backend selection；
+迟到决策不能修改已失效的演奏状态。
 
-播放生命周期只有 `idle / preparing / playing` 一个真源。`preparing` 期间 UI 仍显示 AI 正在处理，
-但 Companion 的 `is_ai_playback_active` 只有在真实 `service.play()` 成功后才为 true。
-每次进入 `playing` 都重置“播放开始后用户是否新按键”；只有用户来源的新 note-on 能重新置 true，
-note-off 和 system playback 都不能。
+播放队列是 `idle / preparing / playing` 的唯一 owner。
+只有实际 `service.play()` 成功才进入 playing；preparing 可表示处理中，但不算 Companion 的真实播放。
+每次开始播放重置 re-entry，只有其后的用户 note-on 能再次置位。
+系统播放和 note-off 不构成用户重新进入。
 
-用户产生新输入后，旧 generation、pending window 和尚未开始的 preparation 必须失效，
-但已经开始发声的当前短窗口不能被输入事件直接停止。`listen` 只清未开始窗口；
-`support / sparse / respond` 保留当前播放并可继续生成；只有 `yield` 会立即停止当前播放并清未来窗口。
-所有 backend 的 `yield` 都必须满足“AI 正在真实播放 + 本轮播放开始后用户出现新 note-on”。
+| 决策 | 行为 |
+| --- | --- |
+| listen | 清除未开始的未来窗口，不打断当前声音。 |
+| support / sparse / respond | 保留当前声音，可继续生成。 |
+| yield | 停止当前播放并清除未来窗口；只在真实 playing 且本轮开始后有新的用户 note-on 时有效。 |
 
-## 当前决策后端
+新用户输入使旧 generation、pending window 与未开始的 preparation 失效，
+但不得直接停止已经开始的声音；是否立即让位由上述决策决定。
+AI 演奏不进入用户 observation、评分或谱面真值。
 
-### RuleBased
+## 后端
 
-`RuleBasedCompanionDecisionBackend` 是默认基线。它行为确定、便于调试，
-负责证明上层实时控制链与模型无关。
+生成和决策的本地配置、启动和自检见[后端说明](../python_backend/README.md)。
 
-### Qwen3.5-0.8B
+网络服务通过 Bonjour `_lpduet._tcp` 发现；两类服务按专用身份区分，只在用户选中相应网络后端时使用。
 
-后续实验固定使用本地 `Qwen3.5-0.8B-NF4-4bit`，不再维护 BF16 或并行实验后端。
+- 音乐生成：已有本地规则、CoreML 及 Aria 网络实现；网络只采用 Bonjour + HTTP `POST /generate`，
+  protocol version 3，请求包含 note、真实 CC64 与 `max_tokens`。
+  discovery 与完整 HTTP response 共用 350ms deadline；
+  服务 single-flight，忙时拒绝请求而不是排队。未知字段、非法 MIDI 与旧协议显式失败；
+  输出 CC7/CC11 只来自显式 `DefaultCCPolicy`，不伪造输入 CC64。旧 WebSocket 分块协议已被替代。
+- 陪伴决策：`RuleBasedCompanionDecisionBackend` 为默认基线；
+  Qwen 是实验型网络实现，使用 Windows + NVIDIA CUDA 上的
+  `Qwen3.5-0.8B-NF4-4bit` 本地 checkpoint，不提供 BF16、CPU 或规则 fallback。
+  Bonjour discovery 匹配专用 path、protocol version 2、engine 与精确模型 identity。
+  `POST /v1/companion-decision` 只使用产品 100ms decision deadline 剩余时间；
+  未解析 endpoint 时不轮询，服务 single-flight，重叠请求返回 503 busy。
 
-Qwen 在 Windows + NVIDIA CUDA 电脑端本地运行，通过 Bonjour + `POST /v1/companion-decision` 被
-visionOS 调用。服务只加载项目本地的 NF4 4-bit checkpoint，使用 zero-token A/B candidate logits，
-不生成解释文本，也不提供 BF16 fallback。
+Qwen 不生成文本，也不直接做五分类。
+它从按住音符数、踏板、IOI、近期密度、距末次 note-on 的时间、
+真实播放状态与 post-start note-on 等 compact state 判断四个语义：
 
-产品不直接让 Qwen 做五分类，而是先判断四个二元语义：
+- continuing：用户仍在延续乐句。
+- finished：乐句明确结束。
+- space：当前有轻量陪奏空间。
+- reasserted：用户在 AI 播放中重新取得主导。
 
-- `continuing`：用户是否仍在继续当前乐句；
-- `finished`：当前乐句是否已经明确结束；
-- `space`：用户仍在演奏时是否有轻量陪奏空间；
-- `reasserted`：AI 播放期间用户是否重新取得主导。
+每个语义交换 A/B 对应的真假位置各判断一次，再平均 true probability，
+按 `semantic-v1` mapping 得到最终动作。
+语义、阈值、消偏及 mapping 由 Python Qwen 服务唯一维护；
+Swift、benchmark 与 E2E 消费该服务结果，不复制规则。
+RuleBased 或生成 policy 专用字段及逐音 recent_notes 不发给 Qwen。
 
-每个语义都做两次相同判断，只交换 `A/B` 中 true/false 的位置；对齐 true probability 后取平均，
-再通过固定 `semantic-v1` mapping 得到最终 `CompanionAction`。这样可以降低候选位置偏置。
+## 研究证据与未决问题
 
-Qwen 网络请求只包含决策真正使用的 compact state：按住音符数、踏板、IOI、近期音符密度、
-距最近一次 note-on 的时间、AI 是否正在播放，以及 AI 开始播放后用户是否出现新的 note-on。
-RuleBased 或后续生成 policy 专用字段不发送给 Qwen。逐音符 `recent_notes` 不应进入 Qwen 网络协议。
+历史记录截至 2026-09-30，仅证明当时的版本、数据与环境。
 
-> **维护不变量：** 四个语义、A/B 交换、阈值和 `semantic-v1` mapping 只有 Python Qwen Companion
-> service 一个 runtime owner。Swift 产品、benchmark 和 E2E 都消费该服务返回的 action/scores，
-> 不再各自复制 semantic contract。
+| 验证 | 结果与限制 |
+| --- | --- |
+| 控制链与模型接口 | P0 identity/generation 收敛；Swift 定向回归 13/13（hard-deadline 用例 0.115s），Python Qwen server + semantic benchmark 17/17，Qwen/Stage A/service-E2E 定向回归 26/26；Swift/Python state-projection golden parity 通过。 |
+| Qwen Stage A | 固定 120 cases 完成，但 settled_end.finished 低于 0.55，未触发 respond；延迟不作为模型 Gate。 |
+| 服务级 Qwen → Aria → MIDI | Windows RTX 4060 上固定 60 cases 双跑，动作一致且与 Stage A 0 mismatch，每轮 11/11 生成成功，MIDI 重解析及 note-on/off 配平通过；不证明 AVP 真机实时性。 |
+| Aria true-streaming | No-Go。11 个 generating cases 中 incremental decoder 与最终 tokenizer 11/11 一致，首个完整 event 中位 75.9ms；仅 8/11 在完成前出现安全 `<T>` segment commit boundary，安全 commit 中位 820.9ms，350ms 内 2/11、含 note 1/11。保留 full-response HTTP。 |
 
-## 统一验证
+Stage A corpus 由 `python_backend/tests/fixtures/companion_stage_a_manifest.json` 固定；
+benchmark 使用 `companion_semantic_benchmark.py`，服务 E2E 使用 `companion_service_e2e.py`。
+MAESTRO / POP909 × 6 states × 每状态 10 个不同文件；projection 为 4s history、2.4s IOI、1.2s density，
+保持原始 CC64 和 held-note 顺序，阈值 0.55。
+各 source 分别检查可观测语义，不拿两个 corpus 的 median 互作真值。
+数据集没有人工 turn-taking 标签，不能把语义边界检查包装成准确率。
 
-模型比较只使用 `python_backend/scripts/companion_semantic_benchmark.py`。
-Stage A 由版本化 manifest 固定：
+恢复 R3 时先重新验证基线，再处理 Qwen 的 settled_end / respond 语义缺口；不为通过实验临时调整样本或阈值。
+固定协议仍无法达到目标时才评估任务微调（LoRA）或专用分类模型；全双工音乐模型不属于当前阶段。
+只有 sampler/tokenizer 能保证可提前提交的 onset/order 且音乐质量达标，
+才重新评估流式生成；不要通过再次修改网络分块绕过已知根因。
+局域网端到端、真实 playback timing 与音乐协作效果仍须在 Vision Pro 验证。
+软件测试及真机证据边界见[测试](testing.md)。
 
-- Qwen state projection 与产品一致：4s rolling history、2.4s IOI、1.2s density，
-  并按原始 MIDI 事件顺序重放 CC64/held-note 生命周期；
-- MAESTRO / POP909 × 6 states，每个 source/state 固定 10 个不同文件，共 120 cases；
-- 固定 Qwen Companion protocol、四个二元语义、A/B 消偏、`semantic-v1` mapping 与 0.55 threshold；
-- 每个 source 单独检查 observable semantic boundary，不拿 MAESTRO/POP909 的 median 互相当真值；
-- decision RTT 继续作为观测指标写入结果，但不再属于 Stage A 自动 Gate；
-  runner 仍没有可临时改 seed/state/case 数的入口。
-
-MAESTRO / POP909 没有“用户在等 AI”“AI 应该回应”等人工 turn-taking 标签，因此自然静默、
-踏板停顿等只能验证可观察边界和模型行为，不能包装成准确率。
-
-截至 2026-09-30：
-
-- P0 架构收敛已完成：decision identity 绑定 activation / phrase generation / playback phase /
-  post-start note-on / backend selection；stale decision 静默丢弃；
-- Companion control loop 固定 100ms hard deadline；Qwen Bonjour discovery/state fail-fast，
-  Swift client 只消费剩余预算；Python Qwen runtime 为 single-flight，重叠请求立即 `503 busy`；
-- T7 Swift 定向回归 13/13 通过，其中 hard-deadline 用例 0.115s 完成；
-  Python Qwen server + semantic benchmark 17/17 通过；
-- Swift/Python state-projection golden parity 已通过；
-  Stage A corpus/manifest 已按产品 projection 重建；
-- `make build:simulator` 已通过；2026-09-30 在全新 visionOS 27.0 Apple Vision Pro Simulator
-  上完整 `HappyPianistAVPTests` 为 1033 tests / 1022 passed / 11 failed / 0 skipped，
-  失败集中在 hand motion/rig、local sampler 与 demonstration hands；Qwen/Companion 相关测试无失败；
-- Qwen 已切换为本地 NF4 4-bit；固定 120-case Stage A 完成，延迟仅记录，
-  当前主要质量缺口是 `settled_end.finished` 仍低于 0.55 且 120-case 没有触发 `respond`；
-- 服务级 Qwen → Aria → MIDI E2E 已在 Windows RTX 4060 完成固定 60-case 双跑：
-  两轮 Qwen action 完全一致且都与 Stage A reference 0 mismatch；每轮 11 次 Aria 生成全部成功，
-  生成 MIDI 全部通过重新解析与 note-on/off 配平。该证据不等于 visionOS 产品实时性；
-- P3 Aria true-streaming probe 已 No-Go：11 个真实 generating cases 中，
-  增量 decoder 与最终 tokenizer 11/11 对齐，但只有 8/11 在完整生成前出现无需回滚的 `<T>` segment
-  commit boundary；安全 commit 中位约 820.9ms，350ms 内仅 2/11，且只有 1/11 含 note。
-  当前不实现 streaming transport，继续保留单一 HTTP full-response Aria 路径。
-
-验证边界与完整测试证据见[测试](testing.md)。
-
-## 接下来做什么
-
-当前顺序已经收敛为：
-
-1. **继续处理 Qwen 的语义质量缺口。** 4-bit Stage A 已固定，延迟不再阻塞；
-   后续重点是 `settled_end` 与 `respond` 可达性，不改样本或阈值来“过测试”。
-2. **保留已经通过的服务级 Qwen → Aria → MIDI E2E。** 固定 60-case 双跑是服务链技术证据，
-   不替代产品真机验证。
-3. **若继续攻生成实时性，先改 upstream 生成不变量，而不是先改网络。** 当前 P3 已证明“完整 event
-   很早”但“安全 commit window 太晚”；只有当 sampler 能可证明保证 onset/order（并重新验证音乐质量），
-   或换成原生支持增量 commit boundary 的模型/tokenizer，才重新开启 true streaming。
-4. **物理 Vision Pro 恢复可用后再做局域网产品验证。** 2026-09-30 Xcode/CoreDevice
-   已能看到已配对真机，但设备当前为 `unavailable`；真机网络与实际 playback timing 单独记录，
-   不用 localhost/Simulator 结果替代。
-
-## 什么时候才换路线
-
-只有固定 Qwen 协议经过上述验证仍无法达到关键语义 Gate，才进入下一层成本：
-先考虑 Qwen 的任务微调 / LoRA，再考虑专用音乐交互分类模型。延迟不再决定 P1 是否继续推进。
-全双工音乐模型属于更长期方向，不是当前任务。
-
-## 相关文档
-
-- [Python 后端](../python_backend/README.md)：Qwen / Aria 的安装、启动和 smoke。
-- [数据流](data-flow.md)：输入、练习、AI 与持久化边界。
-- [配置](configuration.md)：权限、网络与可选电脑端服务。
-- [测试](testing.md)：自动化、Simulator、真机与证据边界。
-
-研究参考保留少量直接相关项目： [ACCompanion](https://github.com/CPJKU/accompanion)、
+研究参考：[ACCompanion](https://github.com/CPJKU/accompanion)、
 [Somax2](https://github.com/DYCI2/Somax2)、[Aria](https://github.com/EleutherAI/aria)、
-[Anticipatory Music Transformer](https://github.com/jthickstun/anticipation) 和
+[Anticipatory Music Transformer](https://github.com/jthickstun/anticipation)、
 [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B)。

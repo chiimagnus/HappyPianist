@@ -1,42 +1,45 @@
 # 架构
 
-源码位置、符号和调用关系由 CodeGraph 提供；本页只记录依赖方向与跨模块不变量。
+HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载曲谱、演奏、练习和曲库逻辑。
+浏览器空间原型用于设计走查，可选 Python 服务用于音乐生成和陪伴决策。
+三者不是三个正式产品入口。
 
-```text
-SwiftUI / RealityKit → ViewModel / App state → Service / Repository → Model / Contract
-```
+## 模块与所有权
 
-- View 只渲染和发送 intent；ViewModel 编排状态与生命周期；副作用留在 Service/Repository；
-  Model 保持纯数据和契约。
-- `HappyPianistAVP` 是唯一 composition root 和 sandbox；AR/RealityKit、手部/虚拟琴、音频识别、
-  AVFoundation 与 AI 都属于该 host。
-- 共享包只沿依赖方向组合，任何模块都不能反向引用 host UI 或 platform adapter；
-  精确 package graph 由 CodeGraph 提供。
-- 新服务从稳定协议和 composition root 注入开始；单一实现不预建 factory、manager 或兼容层。
+| 范围 | 职责与入口 |
+| --- | --- |
+| AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
+| 曲库 | `SongLibraryViewModel` 编排选择、导入、试听和历史；文件事务、索引和进度由共享包维护。 |
+| 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
+| 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
+| 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；共享 MIDI 模块提供 CoreMIDI 事件及输出。 |
+| 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
 
-## 不变量
+共享包 `Packages/HappyPianistCore` 的依赖以 `Package.swift` 为准：
+`MusicXML`、`MIDI`、`Diagnostics` 提供底层能力，
+`Practice` 组合演奏和练习逻辑，`Notation` 与 `Library` 消费相应领域模型。
+共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
+跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 
-- MusicXML 是唯一正式曲谱来源；`PreparedPractice` 必须同时具备可演奏 steps 与 measure spans，
-  `ScorePerformancePlan` 再单向投影声音与表现。
-- `PracticeStep` 只做即时判定；source measure 才持久化学习事实。
-  alignment、逐音证据、coaching、手部和空间表现始终留在运行期。
-- 未知、低置信度、`insufficient` 与降级能力不是用户错误；
-  AI/system playback、旧 generation 或后台事件不能写入用户 observation 或 progress。
-- progress、metadata 与 session 分 concern 更新；诊断只经 `DiagnosticsReporting`，
-  导出不得含原谱、原始输入、绝对路径、AI 正文或凭据。
-- 主 Actor 不做解析、文件 I/O 或设备重活；结束会话前失效输入、停止输入和输出、保存事实并取消长任务。
-- 实时陪伴决策通过 CompanionDecisionBackendProtocol 注入；
-  RuleBasedCompanionDecisionBackend 是默认基线，电脑端 Qwen3.5 是唯一实验型网络实现。
-  Qwen Companion service 是四语义、A/B 消偏和 `semantic-v1` mapping 的唯一网络 runtime owner；
-  Swift 只发送严格 compact state 并接收最终 CompanionAction。
-  播放生命周期由 DuetAIPlaybackQueue 唯一维护为 `idle / preparing / playing`：
-  只有 `playing` 算 Companion active；用户输入只淘汰未开始的旧窗口，`listen` 清 future、
-  `yield` 才停止当前播放，`support / sparse / respond` 保留当前播放。
-  所有 `.yield` 必须满足真实 playback active 且 playback start 后出现新的用户 note-on。
-  生成窗口、请求节奏与 token 数仍由 DuetPhrasePolicy 负责。
-  Aria 网络生成只有 Bonjour + HTTP `/generate`；协议 v3 请求只包含 note、真实 CC64 与 `max_tokens`，
-  discovery+HTTP 共用 350ms 完整-response deadline，server 以 single-flight `busy` 拒绝积压。
-  旧 WebSocket 分块、旧协议兼容与 provider fallback 都不保留。音乐生成与陪伴决策分别选择，
-  任一后端失败都不得静默切换实现。
+## 现有用户流程
 
-验证范围见[测试](testing.md)，产品能力措辞见[质量边界](piano-performance-quality.md)。
+正式 App 启动 Library 窗口，从曲库选曲或导入 MusicXML，选择钢琴模式并完成必要准备，
+进入 Practice 窗口。校准和练习使用同一个 mixed ImmersiveSpace。
+空间实体的显示由当前会话与 tracking 状态驱动；退出须关闭本次输入输出和空间资源，
+并按[存储契约](storage.md)结束并保存会话。
+
+当前示范双手和 AI 虚拟演奏者是两套独立的呈现：
+前者按曲谱指法与接触计划渲染，后者按 AI 演奏 schedule 渲染角色和另一架琴。
+不能把它们描述成已经统一的完整演奏者。
+空间书册尚为浏览器设计原型，不是当前 main 的原生曲库。
+未来产品形态与阶段见 [Roadmap](roadmap.md)。
+
+## 跨模块契约
+
+- 曲谱解释、演奏时钟、输入观察与渲染之间的数据方向见[数据流](data-flow.md)。
+- 持久化、导入事务、恢复及隐私见[存储](storage.md)。
+- 音乐生成和陪伴决策的后端契约及播放状态见[AI 陪伴](ai-companion-requirements.md)；
+  新增研发优先级见 Roadmap。
+- SDK、原生资源、工具链和权限见[配置](configuration.md)，验证见[测试](testing.md)。
+
+具体文件、调用者和实现以 CodeGraph、源码及有效构建配置为准。

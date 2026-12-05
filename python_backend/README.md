@@ -1,98 +1,123 @@
 # Python 后端工作区
 
-本目录是可选的本地服务/工具工作区，不是 AVP App 的运行依赖。
-音乐生成当前只使用 Aria（Bonjour + HTTP `/generate`）；
-陪伴决策使用固定 Qwen3.5-0.8B Companion service。AVP 的音乐生成与陪伴决策后端分别按用户选择运行，
-不自动回退。服务工程在 `aria_server/` 与 `qwen_server/`，入口和自检在 `scripts/`，
-共享协议在 `shared/`。
+Aria 提供网络音乐生成，Qwen 提供实验型陪伴决策。两者都是可选的电脑端服务，
+不是原生 App 的启动或普通练习依赖。新增研发暂缓至 R3。
+产品行为、协议、质量预算及研究证据见 [AI 陪伴](../docs/ai-companion-requirements.md)。
 
-## 快速开始：运行 Aria 服务
+需要 Python 3.11+、`uv` 和对应模型资源。下面的命令均在仓库的 `python_backend/` 目录执行：
 
-前置条件：Python 3.11+ 和 `uv` 已安装；`python_backend/aria/hf/model-demo.safetensors`
-已自行取得（权重不随仓库分发）。连接 Vision Pro 时，两台设备还需位于同一局域网。
+```sh
+cd python_backend
+```
 
-权重来源：官方 `https://huggingface.co/loubb/aria-medium-base/resolve/main/model-demo.safetensors`。
-国内网络可用 HF Mirror 断点续传：
-`curl -L -C - -o aria/hf/model-demo.safetensors https://hf-mirror.com/loubb/aria-medium-base/resolve/main/model-demo.safetensors`。当前权重 SHA-256 为 `e747f107204e47d91f06d87c1830cfc90293be5bd7cd154e2ba1c7b4ef232d8b`。
+启动服务、自检与实验使用各自终端，但工作目录相同。
+连接 Vision Pro 时使用可信局域网；服务使用 HTTP，不应暴露到公网。
 
-1) 安装依赖（首次/更新后执行一次）
-- `cd python_backend/aria_server && uv sync`
+## Aria 音乐生成
 
-2) 启动服务（明确选择推理引擎，不自动回退）
-- Apple 芯片：`cd python_backend && uv run --project aria_server python scripts/aria_server.py --engine mlx --host 0.0.0.0 --port 8766`
-- NVIDIA CUDA：`cd python_backend && uv run --project aria_server python scripts/aria_server.py --engine cuda --host 0.0.0.0 --port 8766`
+权重不随仓库分发。将
+[model-demo.safetensors](https://huggingface.co/loubb/aria-medium-base/resolve/main/model-demo.safetensors)
+保存到 `aria/hf/model-demo.safetensors`。
+已验证的历史权重 SHA-256 为
+`e747f107204e47d91f06d87c1830cfc90293be5bd7cd154e2ba1c7b4ef232d8b`。
 
-3) 本机自检（不依赖 AVP）
-- `cd python_backend && uv run --project aria_server python scripts/aria_server_smoketest.py --host 127.0.0.1 --port 8766`
+网络受限时可选择 HF Mirror 断点续传：
 
-4) 在 AVP 练习设置选择 `网络本地连接（Aria）`，并允许 Local Network 权限以发现 `_lpduet._tcp`。
-   当前网络协议固定为 `protocol_version=3` + HTTP `/generate`：请求只发送已验证 note、
-   真实 CC64 与 `max_tokens`；未知字段、非法 MIDI 和旧协议直接失败。旧 WebSocket 分块路径已删除，
-   因为它在完整生成后才分块，不降低 first-playable latency。
+```sh
+mkdir -p aria/hf
+curl -L -C - -o aria/hf/model-demo.safetensors \
+  https://hf-mirror.com/loubb/aria-medium-base/resolve/main/model-demo.safetensors
+```
 
-产品当前完整-response 质量预算为 350ms，Bonjour discovery 与 HTTP 共用同一次 deadline。
-Aria server 只允许一个推理 in flight；旧推理因客户端取消仍在收尾时，新请求直接返回 `busy`，
-不排队、不重试、不自动切换本地 backend。输出侧 CC7/CC11 只来自显式 `DefaultCCPolicy`，
-不会伪造输入 CC64。
+安装依赖：
 
-## 快速开始：运行 Qwen3.5-0.8B 陪伴决策服务
+```sh
+uv sync --project aria_server
+```
 
-陪伴决策服务固定使用本地 `Qwen3.5-0.8B-NF4-4bit` + CUDA。
-它由官方 Qwen3.5-0.8B 一次性量化为 NF4 4-bit 并保存在
-`python_backend/.models/qwen3.5-0.8b-bnb-4bit/`；运行时只加载这份本地 4-bit checkpoint，
-不保留 BF16 加载或 fallback。模型不生成 completion，只读取 A/B 候选 token logits。
-四个二元语义、A/B 顺序消偏、概率聚合和 `semantic-v1` action mapping 全部由该服务统一拥有；
-visionOS、benchmark 与 E2E 不再复制这套逻辑。
+按实际硬件选择一种推理引擎，不自动回退：
 
-1) 安装依赖（Windows + NVIDIA CUDA）
-- `cd python_backend/qwen_server && uv sync`
+```sh
+# Apple Silicon
+uv run --project aria_server python scripts/aria_server.py --engine mlx --host 0.0.0.0 --port 8766
+# NVIDIA CUDA
+uv run --project aria_server python scripts/aria_server.py --engine cuda --host 0.0.0.0 --port 8766
+```
 
-2) 首次准备本地 4-bit checkpoint
-- 先让官方 `Qwen/Qwen3.5-0.8B` 存在于 Hugging Face 本机缓存，
-  再执行：`cd python_backend && uv run --project qwen_server python scripts/prepare_qwen_4bit.py`。
-- 成功后只需要保留 `python_backend/.models/qwen3.5-0.8b-bnb-4bit/`；服务不会读取 BF16 原模型。
+在另一终端进行本机自检：
 
-3) 启动服务
-- `cd python_backend && uv run --project qwen_server python scripts/qwen_server.py --host 0.0.0.0 --port 8767`
-- model/device 不可配置：固定 `Qwen3.5-0.8B-NF4-4bit` + CUDA；
-  CUDA 不可用、4-bit checkpoint 缺失或不是 4-bit 时服务直接失败，不自动切换 CPU、BF16 或其它模型。
+```sh
+uv run --project aria_server python scripts/aria_server_smoketest.py --host 127.0.0.1 --port 8766
+```
 
-4) 本机自检
-- `cd python_backend && uv run --project qwen_server python scripts/qwen_server_smoketest.py --host 127.0.0.1 --port 8767`
+自检成功后，在 AVP 练习设置的即兴对弹中选择 Aria 网络后端并允许 Local Network 权限。
+服务协议及失败行为见 [AI 陪伴](../docs/ai-companion-requirements.md#后端)。
 
-5) 在 AVP 的“即兴对弹”设置中明确选择 `Qwen3.5-0.8B（电脑本地，实验）`。
-   服务通过 `_lpduet._tcp` 广播 `path=/v1/companion-decision`、`protocol_version=2`、
-   `engine=qwen-companion`、`engine_impl=Qwen3.5-0.8B-NF4-4bit`。请求只包含固定 compact state；
-   协议/model identity 错误或请求失败都会显式失败，不会自动回退规则后端。
-   选择 Qwen 且启用 AI 时会提前启动 Bonjour discovery；decision 到来时若 endpoint 尚未 resolved，
-   则当前轮直接失败，不做 25ms polling。Swift 产品当前仍保留自己的 decision deadline；
-   Stage A 不再把 100ms 当模型 Gate。Qwen server 只允许一个 inference in flight；
-   第二个并发请求立即返回 `503 busy`，不排队、不重试。
+## Qwen 陪伴决策
 
-### 陪伴决策实验
+当前固定使用 Windows + NVIDIA CUDA 和本地 `Qwen3.5-0.8B-NF4-4bit` checkpoint。
+安装依赖：
 
-统一 benchmark 位于 `scripts/companion_semantic_benchmark.py`，
-固定真源在 `tests/fixtures/companion_stage_a_manifest.json`。
-当前 projection 参数是 4s rolling history、2.4s IOI、1.2s density；
-MAESTRO / POP909 每个 state 各取 10 个不同文件，共 120 cases。
-runner 只允许改 host/port、dataset path 和 output，不允许临时改 seed/state/case 数。
-延迟继续记录，但不再作为 Stage A 自动失败条件。
+```sh
+uv sync --project qwen_server
+```
 
-服务级 Qwen → Aria E2E 使用 `scripts/companion_service_e2e.py`。
-它固定取 Stage A 每个 source/state 的前 5 个 case，共 60 个；逐 case 对照 Stage A action，
-真实调用 Qwen 与 Aria，并把生成结果写成 MIDI 后重新解析检查合法性。
-该测试只证明服务链和 MIDI 技术有效性，不复制 Swift 产品 policy，也不宣称产品实时性。
+首次准备模型：先将官方 `Qwen/Qwen3.5-0.8B` 下载到 Hugging Face 本机缓存，再执行：
+
+```sh
+uv run --project qwen_server python scripts/prepare_qwen_4bit.py
+```
+
+成功后服务只读取 `.models/qwen3.5-0.8b-bnb-4bit/`，不会加载 BF16 原模型；
+已有目标目录时准备脚本拒绝覆盖。未完成的量化结果须先确认实际状态，不反复覆盖有效权重。
+
+启动服务：
+
+```sh
+uv run --project qwen_server python scripts/qwen_server.py --host 0.0.0.0 --port 8767
+```
+
+在另一终端进行本机自检：
+
+```sh
+uv run --project qwen_server python scripts/qwen_server_smoketest.py --host 127.0.0.1 --port 8767
+```
+
+在 AVP 的「即兴对弹」设置中选择 Qwen3.5-0.8B 实验型陪伴决策后端。
+它与音乐生成后端独立选择，CUDA、checkpoint 或协议不满足时显式失败，不切换其他模型。
+本机自检仅验证服务接口，不证明产品时限或真实音画同步。
+
+## 陪伴决策实验
+
+恢复 R3 研究时，使用已授权的 MAESTRO、POP909 MIDI 语料和版本化 Stage A manifest
+（`tests/fixtures/companion_stage_a_manifest.json`）。
+默认语料位于 `.datasets/maestro-v3/extracted/maestro-v3.0.0` 与
+`.datasets/pop909/extracted/POP909`；实际位置通过脚本参数指定。
+
+语料索引、Stage A 与服务级 E2E 的客户端需要 `mido` 等 MIDI 依赖，
+使用 `aria_server` 的 Python 环境，而非只安装模型依赖的 `qwen_server` 环境。
+
+```sh
+uv run --project aria_server python scripts/companion_acceptance_corpus.py --help
+uv run --project aria_server python scripts/companion_semantic_benchmark.py --help
+uv run --project aria_server python scripts/companion_service_e2e.py --help
+```
+
+先准备或核对现有语料索引，再连接已启动的 Qwen 服务运行固定 Stage A；
+E2E 还需 Aria 服务与 Stage A 结果。默认输出位于 `.outputs/`。
+若服务在另一台电脑，使用各脚本的 host/port 参数指定其局域网地址。
+不要为通过 Gate 临时调整固定 corpus、样本或阈值。
+研究条件、历史结果及未决问题见[研究证据](../docs/ai-companion-requirements.md#研究证据与未决问题)。
 
 ## 故障排查
 
-- 找不到 Aria：核对 `--host 0.0.0.0`、端口、防火墙和 `dns-sd -B _lpduet._tcp`。
-- `checkpoint missing`：提供 Aria 模型文件，或启动时传 `--checkpoint <path>`。
-- `CUDA engine selected but torch.cuda is unavailable`：确认 NVIDIA 驱动及当前 PyTorch 构建可用
-  CUDA；Aria 不会自动切换到 MLX。
-- Qwen 陪伴决策服务找不到：确认 Windows 服务监听 `0.0.0.0:8767`、防火墙、
-  同一局域网以及 `_lpduet._tcp` Bonjour 广播的专用 path/protocol/engine/model identity。
-- Qwen 4-bit checkpoint 缺失：先运行 `scripts/prepare_qwen_4bit.py`；服务不会在线临时切回 BF16。
-- Qwen CUDA 不可用：确认 NVIDIA 驱动及 qwen_server 的 PyTorch CUDA 构建；
-  服务不会自动切换 CPU 或规则决策。
+| 现象 | 检查 |
+| --- | --- |
+| 找不到服务 | 同一局域网、监听地址、端口、防火墙、Bonjour `_lpduet._tcp` 和服务身份。 |
+| Aria checkpoint missing | 提供权重文件，或通过 `--checkpoint` 指定实际路径。 |
+| Aria CUDA 不可用 | NVIDIA 驱动与 PyTorch CUDA 构建是否匹配。 |
+| Qwen checkpoint 缺失 | 按上述步骤准备本地 4-bit 模型。 |
+| Qwen CUDA 不可用 | NVIDIA 驱动与 qwen_server 的 PyTorch CUDA 构建是否匹配。 |
+| 实验脚本缺少 mido | 使用已安装依赖的 aria_server 环境。 |
 
-音乐生成后端与陪伴决策后端都严格按用户选择运行；请求失败时提示并停止本次处理，不自动切换 provider。
+`aria/` 下的 [README](aria/README.md) 为第三方上游项目说明，不是 HappyPianist 的服务启动指南。

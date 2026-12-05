@@ -1,99 +1,120 @@
 # 验证与测试
 
-本页说明每层测试能证明什么，以及如何记录不能由自动化替代的证据。
-能力措辞和 `pending` / `blocked` 定义以[质量边界](piano-performance-quality.md)为准。
+测试以实际用户需求、失效不变量与最终可观察结果为准。
+构建、自动化、模拟器、真机、音乐听评和教学研究证明不同的事实，不能相互替代。
 
-## 日常命令
+## 运行入口
 
-```bash
-make doctor
-make destinations
-make build:simulator
-make test:simulator
-swift test --package-path Packages/HappyPianistCore
+| 范围 | 命令 |
+| --- | --- |
+| 环境与设备 | `make doctor`、`make destinations` |
+| 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
+| visionOS Simulator | `make build:simulator`、`make test:simulator` |
+| Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
+| 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
+| 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
+
+现有 Xcode 测试 target 使用 Swift Testing。App scheme 和共享包各有测试目标，不能以 App 测试代替 package tests。
+共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
+当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
+
+在仓库根执行以下命令，选择 `-showdestinations` 列出的可用 visionOS Simulator（示例为 27.0）：
+
+```sh
+cd Packages/HappyPianistCore
+xcodebuild -showdestinations -scheme HappyPianistCore-Package
+xcodebuild test -scheme HappyPianistCore-Package \
+  -destination 'platform=visionOS Simulator,name=Apple Vision Pro,OS=27.0' \
+  -destination-timeout 60 -parallel-testing-enabled NO \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+  -maximum-test-execution-time-allowance 300 CODE_SIGNING_ALLOWED=NO
 ```
 
-`make test:simulator` 会限制 Simulator boot（180 秒）、destination 查找（60 秒）和整次 action（900
-秒），并开启单测试 timeout（默认 120 秒、最大 300 秒）。
-`make test:device` 使用相同的 destination 和单测试 timeout。Simulator 超时会终止独立进程组，
-并把不含 app container 的诊断写至 `.build/TestResults`。
-受控异步测试必须使用有界等待（如 `TestAsyncWait`），不得使用无界 `Task.yield()` 轮询；
-需要调整时只覆盖相应 Make 变量，不得移除边界。
+测试入口、timeout、日志和资源配置以 Makefile、Package.swift、package.json 和 Xcode scheme 为准。
+`make test:simulator` 限制 Simulator boot（180 秒）、destination 查找（60 秒）及整次 action（900 秒）；
+`make test:device` 使用相同 destination 查找和单测试 timeout（默认 120 秒、最大 300 秒）。
+Simulator 超时会终止独立进程组并保留诊断；受控异步测试使用有界等待，不用无界 `Task.yield()` 轮询。
+需要时覆盖相应 Make 变量，不移除边界掩盖卡死；完整日志使用 `XCODEBUILD_FLAGS=`。
+Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App scheme 与本地测试报告。
 
-`make clean` 会清理 AVP scheme。`build-for-testing`、语法检查或 Linux harness 都不能替代实际
-`xcodebuild test`。
+## 最大可行覆盖
 
-Makefile 默认使用 `XCODEBUILD_FLAGS=-quiet`，避免日常构建刷屏；
-需要完整日志时传入 `XCODEBUILD_FLAGS=`。
+实现前先找真实触发条件、失效不变量、调用链和最终副作用。
+可自动复现的缺陷先证明 Red，再证明 Green、清除被替代路径并检查其它共享根因入口。
+
+必须尽可能核销受影响功能全部适用且可安全执行的环境、条件、异常和极端情况及组合，
+而不是只验证代表性用例。先列出维度和取值，再执行：
+
+| 维度 | 适用条件示例 |
+| --- | --- |
+| 环境与配置 | 最低/当前支持 OS、SDK、Simulator/真机、权限拒绝/撤销、设置与输出设备、局域网。 |
+| 数据与规模 | 合法/损坏/缺失/冲突谱面、特殊文件名、复调、密集和弦、长曲、资源缺失。 |
+| 状态与恢复 | 首次与已有数据、保存失败、暂停/seek/结束、断线/重连、取消/重试、前后台。 |
+| 时序与空间 | 并发、乱序、切换曲目、手部丢失、实际帧时间、坐标、遮挡、资源释放。 |
+
+有限组合尽量完整遍历；组合规模过大时先覆盖每一取值及所有边界、已知失败和极端条件，
+再尽可能扩大多因素组合。每个未执行的适用场景单独记录原因、影响、替代证据、补验和是否阻塞交付。
+使用授权夹具、临时存储与隔离环境，不拿真实用户数据做破坏性测试。
+保留完整命令退出状态、实际结果和后置检查，不因 CI 绿或 build-for-testing 成功宣称完成。
+
+## 重点验证路径
+
+自动化优先放在能够证明真实副作用的最低层；完整 UI 测试只覆盖必须经过 App、系统焦点、权限或设备的行为。
+改动性能、空间渲染或资源生命周期时，同一设备、配置和操作下对比响应、帧时间、空闲、峰值与关闭后稳定内存，
+确认泄漏和资源回收；不以一次测量冒充长期预算。
+
+- 曲谱导入事务、冲突与恢复，MusicXML parser 到 PreparedPractice、14 种标准 written note type、
+  typed failure、source/performed identity、measure spans 与各投影一致性。
+- 播放、range/loop/seek、手别、速度、暂停与中断；实际时钟、琴键、高亮、指法和动作一致，
+  MIDI/音频 reset、无残留发声。
+- 观测 capability、unknown/insufficient、alignment、assessment、单一 coaching action 与复测；
+  recording、checkpoint、flush/finalize、保存失败与隐私。
+- 3D 资产加载、实体尺度与坐标、空间手势、provider 拒绝与恢复、进入/退出及资源释放。
+- 修改既有 AI 路径时，验证取消、乱序、代次、播放边界、协议、所选模型身份与失败不回退；
+  具体网络与模型研究契约见[AI 陪伴](ai-companion-requirements.md)。
+
+### 示范手 Gate
+
+`HandMotionCorpus/manifest.json` 覆盖音阶、琶音、密集和弦、重复音、大跳、跨手和 pause/range。
+`PianoHandMotionQualityTests` 使用生产 88 键几何与同一 clip builder，
+核对 fixture/occurrence coverage、P95 接触残差 ≤ 5mm、P95 时序误差 ≤ 50ms、
+最大时序误差 ≤ 100ms、单位四元数及无 collision 降级。
+专项测试另覆盖首击准备、held contact、过渡及 renderer 生命周期。
+这些是现有自动化阈值，不代表完整虚拟演奏者、真实网格接触、舒适度或音画同步已达标；
+资产失败时仍需验证对应键面引导可见。
 
 ## 证据分层
 
-| 层级 | 可证明 | 不能替代 |
+| 层级 | 能证明 | 不能替代 |
 | --- | --- | --- |
-| Swift Testing / fixture | 纯模型、reducer、range、matcher、alignment、assessment、coaching | Apple 平台、硬件、听感、教学效果 |
-| `xcodebuild test` / Simulator | Swift 6、target 集成、生命周期、资源协议、持久化 | 真机 latency、追踪精度、音频听感 |
-| Apple Vision Pro 真机 | MIDI、麦克风、手部、audio route 的 latency/jitter/恢复 | 钢琴家审美、教学有效性 |
-| 钢琴家盲评 | 回放 fidelity、voicing、pedal、articulation、style | 用户演奏评价正确性 |
-| 教师标注 / coaching 研究 | assessment 一致性和指导前后改善 | 代码正确性、平台可靠性 |
+| 单元/组件测试 | 规则、模型、输入输出、事务、渲染约束 | 完整平台生命周期与真实设备 |
+| Simulator 集成 | target、场景生命周期、权限模拟、资源契约、用户路径 | 真机追踪、延迟、音画同步、舒适度 |
+| 浏览器设计原型 | 视觉关系、设计操作、状态转场 | 原生 RealityKit、真实曲谱、手部与音频 |
+| Vision Pro 真机 | 真实输入输出、空间尺度、遮挡、稳定性、帧时间、延迟与恢复 | 专家审美及学习效果 |
+| 钢琴家盲评/教师研究 | 表演质量、评估一致性、指导前后改善与迁移 | 软件正确性 |
 
-每次实际运行记录 commit、Xcode、OS、destination、命令、退出结果、score/fixture revision 和适用的
-calibration。跳过的私有 SoundFont、CoreML 或 SeedScores 资源测试不等于资源集成通过。
+真机按设备、OS、route、score revision、calibration 记录 p50/p95/p99 latency/jitter、
+miss/false-positive/stuck-note、断连/中断/route change 恢复，以及实际空间操作与音画同步。
+无可靠同步、tracking 或 onset 的样本标 insufficient，不计为 miss。
+只保留授权的聚合证据，不导出原始 MIDI、音频、手部帧、序列号或绝对路径。
 
-## 必须覆盖的自动化边界
+专家评价在收样前冻结 rubric、随机化 sample；教师标注至少两名独立盲标；
+coaching 研究冻结目标、before、action、完成条件、对照和练习剂量，并报告迁移与副作用。
+具体专业能力 Gate 见[质量边界](piano-performance-quality.md)。
 
-- MusicXML parser 到 `PreparedPractice`、14 种标准 note type、缺失/非标准 type 的 typed failure，
-  以及 measure spans；
-- source/performed identity、range/loop、MIDI/音频输出 reset、generation、
-  interruption 与无残留发声；
-- observation 的 capability、unknown/insufficient、alignment、assessment、单一 coaching action；
-- recording、session、progress 的 checkpoint、flush-before-teardown、恢复与持久化边界；
-- AI 请求取消、乱序响应、generation 隔离与 teardown；Qwen Companion 专用 schema、
-  固定 model identity、服务端 A/B 双顺序聚合/semantic mapping 与失败不回退；
-  Aria v3 strict schema、CC64 输入、single-flight busy 与共享 350ms discovery+HTTP deadline；
+## 已有证据及缺口
 
-### 示范手纯值 Gate
+- 2026-09-30：visionOS 27.0 Apple Vision Pro Simulator 1033 项测试，1022 通过、11 失败；
+  失败集中在手部/rig、local sampler 与示范手；Companion 相关测试无失败。
+- 2026-10-05：同版本 Simulator 记录 1033/1033 通过，包括示范手约束、transport restart 与虚拟琴空间手势。
+  这是历史记录，不能当作当前 HEAD 的新一轮测试。
+- 2026-12-05：源提交 `b39c0ea7`，Xcode 27.2，visionOS 27.0 Simulator 独立 package scheme 测试通过；
+  xcresult 总计 238 项通过、0 失败、0 跳过（含参数化测试的 244 次运行）。同日浏览器原型 17 项测试、类型检查及构建通过；
+  构建提示部分 JavaScript chunk 体积较大；这些结果不等于完成浏览器视觉或性能验收。
+- AI 服务、语义质量和流式生成实验：见 [AI 陪伴](ai-companion-requirements.md)。
+- 专业语料的 `ProfessionalCorpus/manifest.json` 包含四项缺少合法样本的 blocked 记录；
+  真机、钢琴家盲评、教师标注和 coaching 研究的证据状态见[质量边界](piano-performance-quality.md)。
+  私有资源缺失或跳过的测试不能计为资源集成通过。
 
-`HandMotionCorpus/manifest.json` 只描述音阶、琶音、密集和弦、重复音、大跳进、
-跨手和 pause/range 的音乐事件；空间位置与键面尺寸直接取生产 `VirtualPianoKeyGeometryService`
-的完整 88 键几何，不维护第二套假键盘。`PianoHandMotionQualityTests` 对运行期同一纯值 clip
-builder 断言每个 fixture/occurrence 的 coverage、P95 接触残差不大于 5 mm、P95 时序误差不大于 50 ms、
-最大时序误差不大于 100 ms、单位四元数和无 collision 降级；builder 专属测试覆盖首击准备、
-held contact 与过渡约束。
-
-这只验证程序化 skeleton，不能证明 Blender 网格真机接触、遮挡、舒适度或音画同步；
-缺资产时回退键面贴片必须仍可见。
-
-## 手工与真机记录
-
-日常 smoke 至少检查：导入/恢复和冲突、单一练习入口、range/tempo/loop、正确/错误/未知分流、
-切换或断开输入输出、stop/seek/后台/窗口关闭后的无残留发声、progress 脱敏。
-
-真机按独立设备、OS、route、score revision 与 calibration 记录 p50/p95/p99 latency/jitter、
-miss/false-positive/stuck-note、断连/中断/route change 恢复。
-无可靠同步、tracking 或 onset 的样本标 `insufficient`，不计为 miss；仅保存聚合桶与样本数，
-不保存原始 MIDI、音频、手部帧、序列号或绝对路径。
-
-涉及专业表述时，使用已授权材料：钢琴家盲评在收样前冻结 rubric 并随机化 sample；
-教师标注至少两名独立盲标；coaching 研究冻结目标、before、action、完成条件、对照与练习剂量，
-并报告迁移和副作用。
-
-## 证据状态与模板
-
-| 证据 | 状态 | 不能替代 |
-| --- | --- | --- |
-| Simulator 自动化 suite | `passed`：2026-10-05；visionOS 27.0 Apple Vision Pro Simulator 上 1033/1033 tests 全部通过。教师手 builder 约束 Gate、HandMotion Corpus、transport restart 与虚拟钢琴手势路径均通过 | 真机、听感、教师或教学证据 |
-| Qwen / Companion 定向回归 | `passed`：2026-09-30；Qwen 已固定为本地 NF4 4-bit，Python Qwen/Stage A/service-E2E 定向回归 26/26；Stage A 固定 120 cases，延迟仅记录；服务级 E2E 固定 60 cases 双跑均为 0 action mismatch、11/11 Aria 生成成功、0 generation failure，生成 MIDI 均通过重解析与 note-on/off 配平；最新 visionOS Simulator 全量 suite 中 Qwen/Companion 相关测试无失败 | `settled_end` 语义质量缺口、Vision Pro 真实设备网络与产品 playback E2E |
-| Aria true-streaming P3 probe | `No-Go`：2026-09-30；P2 的 11 个 generating cases 上，oracle-compatible incremental decoder 与最终 `AbsTokenizer.detokenize()` 11/11 完全一致；first complete event median 75.9ms，但安全 `<T>` commit median 820.9ms，3/11 在 full completion 前没有安全 boundary；350ms 内安全 commit 仅 2/11，其中仅 1/11 含 note | 单个完整 token/event 不能替代安全 playable window；当前继续保留 HTTP full-response，不宣称产品实时 streaming |
-| 多 exporter 合法 fixture | `blocked evidence` | 内部 fixture、伪造 provenance、不明来源下载 |
-| 真机硬件、钢琴家盲评、教师标注、coaching 研究 | `pending evidence` | Simulator bucket、诊断字段、点击次数或单个 demo |
-
-```text
-日期：YYYY-MM-DD
-commit：
-Xcode / OS / device 或 Simulator：
-输入与输出 route：
-fixture / score revision / calibration：
-结果：Pass / Fail / Not Run / pending / blocked
-失败步骤与复现：
-证据位置：
-```
+每次验证记录 commit、SDK/OS/设备、命令及退出状态、适用条件与覆盖、
+fixture/score/calibration revision、失败复现、逐项未测原因与影响、补验方式、证据位置。

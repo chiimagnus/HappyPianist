@@ -1,122 +1,89 @@
-# 项目开发规范与指南
+# HappyPianist 开发规范
 
-## 仓库范围
+面向 Apple Vision Pro 的原生空间钢琴应用。本文件是仓库唯一的 AGENTS.md。
+产品方向以 [Roadmap](docs/roadmap.md) 为准，实现事实以源码、有效构建配置与测试为准。
 
-- Xcode 工程：`HappyPianist.xcodeproj`
-- visionOS App：`HappyPianistAVP/`
-- visionOS 测试：`HappyPianistAVPTests/`（Swift Testing）
-- RealityKit 内容包：`Packages/RealityKitContent/`
-- 可选 Python 工作区：`python_backend/`
-- 计划与知识库：`.github/features/`、`docs/`
-- visionOS 增量规范：`HappyPianistAVP/AGENTS.md`
+## 开发前
 
-当前 Xcode 工程只有 `HappyPianistAVP` 与 `HappyPianistAVPTests` 两个 target，
-部署目标为 visionOS 26.0，Swift 版本为 6.0。
+- 核对 Roadmap 与相关 Feature 的需求、非目标和验收；原型、旧计划及历史验证不代表当前交付。
+- 使用 CodeGraph 定位真实职责、调用链和最终副作用；修改 Apple API 前使用 Apple Docs Skill 核对目标 SDK 的可用性与行为。
+- App 与测试 target 支持 visionOS 26.0+、Swift 6。不得擅自提高部署目标、扩展平台或引入通用 Web 宿主。
+  共享核心、浏览器设计原型和可选 Python 后端各自遵循实际工具链；原型不是原生运行时。
 
-## 技术与架构基线
+## 架构与工程
 
-- 架构：MVVM。
-- 编程范式：Protocol-Oriented Programming。
-- UI：SwiftUI；空间内容使用 RealityKit / ARKit。
-- 状态：Observation（`@Observable` / `@Bindable`）。
-- 并发：Swift Concurrency；默认按 Swift 6 严格并发检查处理。
-- 持久化：当前 AVP 业务数据使用 JSON 文件；不要凭空引入第二套持久化体系。
+- 原生优先：Swift、SwiftUI、RealityKit、ARKit、CoreMIDI、AVFoundation。
+  新增依赖或自研机制须有实际能力缺口或测量依据。
+- 按真实职责划分呈现、领域规则、状态与副作用；不强制 MVVM、协议或工厂。
+  共享核心不得依赖 AVP host；可写业务状态、演奏时钟及长生命周期资源各有唯一所有者。
+  复用现有装配点按需注入依赖，不默认新增单例；新实现同一任务接入真实消费者。
+- UI 与原生对象遵循实际 actor 隔离；`async` 与 `Task` 不等于后台执行，解析、阻塞 I/O 和重计算须离开主 Actor。
+  跨隔离边界传递必要的 Sendable 数据，不以 `nonisolated(unsafe)`、`@unchecked Sendable` 或延迟派发掩盖竞态。
+  异步写回核对身份与代次；结束或切换时取消自身任务、停止输出并释放所属资源。
+- 新 SwiftUI 状态优先 Observation，保持稳定身份、焦点、输入及辅助功能。
+  普通交互优先系统语义控件；仅在必要时采用 UIKit 或自定义呈现。
+  不以强制刷新、重复布局、固定等待或无界缓存掩盖性能问题；优化须有实测依据。
+- 替代完成时，同一任务清理已无消费者的旧 API、状态、测试及双轨分支。
+  不预建兼容层、备用实现或第二套业务持久化；明确保留的产品入口不属于废弃代码。
 
-依赖方向保持单向：
+## 音乐与数据边界
 
-```text
-SwiftUI / RealityKit -> ViewModel -> Services -> Models
-```
+- 当前正式练习只接受 MusicXML（含 MXL）。从曲谱生成唯一 `ScorePerformancePlan`，
+  `PreparedPractice` 必须具备可演奏 steps 和小节结构；新增来源前先定义产品语义与数据契约。
+  不伪造小节、指法或谱面事实，不新增无小节的备用练习路径。
+- 记谱、声音、琴键和示范动作消费同一演奏事实与实际播放时序。
+  AI 创意输出不作为评分真值；系统与 AI 播放、派生渲染及 Simulator 合成数据不得成为用户演奏证据。
+  未观察、低置信度及证据不足不等于错误；每次指导最多选择一个有范围和完成条件的可复测动作。
+- 学习事实以源小节为持久化单位；练习配置、恢复位置、曲谱元数据及会话记录各按存储契约保存。
+  派生表现、逐音评价或运行期指导证据不写入练习进度。
+  导入、保存及恢复遵循曲谱身份、版本和事务边界；失败显式反馈、保留可恢复数据，
+  不覆盖其他数据职责或把损坏存档当作空库。
+- 业务诊断统一使用 `DiagnosticsReporting`，导出须脱敏；不持久化或导出原始感知数据、凭据及不必要的私有信息。
+  用户明确录制或导入的业务数据按[存储契约](docs/storage.md)处理；设置复用已有 key、默认值及其所有者。
+- 音乐生成与陪伴决策分别遵从用户所选后端；失败不自动切换。
+  AI 让位及播放时序遵循 [AI 陪伴契约](docs/ai-companion-requirements.md)。
 
-职责：
+## visionOS 空间与交互
 
-- **Model**：纯数据结构，不放 UI 或副作用逻辑。
-- **ViewModel**：业务流程编排、状态转换与依赖协调。
-- **View**：渲染与交互绑定，不直接读写文件、网络或设备。
-- **Service / Repository**：文件、网络、音频、MIDI、ARKit 等副作用；优先协议抽象与依赖注入。
+以下规则适用于原生空间功能，不要求共享纯逻辑包或浏览器原型采用相同框架。
 
-## 项目特定边界
+- 按用户任务选择 Window、Volume 或 ImmersiveSpace，使用稳定 Scene ID。
+  当前校准和练习共用一个 mixed ImmersiveSpace；不靠额外窗口或重复会话修补导航。
+  `pushWindow` 只用于单层前进与返回，不在 pushed window 再次 push。
+- 普通控制优先系统 toolbar、ornament、glass 和 hover；独立 Window 的初始位置不等于持续贴附。
+  3D 交互使用 entity-targeted gesture 及必要的 collision／input component。
+  不依赖固定屏幕或原始 gaze 坐标；按实际空间转换 points、metres 与实体坐标。
+- 使用 RealityView 与原生 Entity／Component／System，不自建平行场景图或渲染循环。
+  `RealityView.update` 同步已有状态；资源按实际生命周期初始化或异步加载，
+  不随高频更新重复创建网格、加载资产或执行重计算。连续运动按实际帧时间和音乐时钟推进，
+  不能用 SwiftUI 状态重算次数作为动画时钟。
+  生成资产修改生成源并重新生成约定产物，不手工修补生成网格。
+- 真实钢琴模式保持现实乐器可见；接触、琴键、谱面和人物共享相应键盘坐标契约。
+  示范动作按真实 transport、琴键几何及音符身份呈现；只抑制实际成功呈现的音符引导，失败保留对应键面贴片。
+  荧光手套、示范手及虚拟演奏者只负责呈现，不反向写入用户观察、判定或进度。
+- 仅在沉浸空间按当前场景需要启动 ARKit provider，依据 SDK 请求所需权限并核对能力。
+  本项目停止后重启创建新的 session/providers；异步任务只操作自身捕获的 runtime。
+  用 anchor UUID 关联实体，存档校准不等于实时定位就绪。
+  授权拒绝、追踪丢失或不支持时提供恢复路径；真实手部缺失或不完整时隐藏相应渲染。
+  场景 reset、挂起或退出时清理所属实体、任务及监听，拒绝迟到结果恢复旧场景。
 
-- 当前正式曲谱来源是 MusicXML（`.musicxml` / `.xml` / `.mxl`）。
-- 可进入练习的 `PreparedPractice` 必须同时具备可演奏 steps 与小节结构。
-  不要为尚未支持的“有 steps、无小节”来源增加 legacy/fallback 模式。
-- 新增 MIDI 文件、AI 序列或其他曲谱来源前，先定义明确的数据契约与产品模式，再扩展 preparation 管线。
-- 练习事实以小节为持久化单位，`PracticeStep` 只负责即时判定。
-- cue、summary、恢复地图、RealityKit 点亮效果等派生表现不得写入进度 JSON。
-- alignment、逐音 assessment evidence、target profile、`MusicalIssue`、
-  coaching decision 与复测关联只存在于运行期；进度仅保存批准的小节级聚合事实。
-- 未观察、证据不足、低置信度与 degraded capability 不得改写成错误；
-  指导每次最多选择一个有范围和完成条件的可复测动作。
-- AI 后端严格使用用户选择；失败时提示并停止该次生成，不自动切换后端。
-- 新实现替换旧实现时，在同一 task 删除旧 API、旧状态、旧测试入口和双轨分支。
-- 不为不确定的未来需求预埋兼容层。遵循 KISS、YAGNI；重复达到 2–3 次后再考虑抽象。
+## 按改动阅读
 
-## 依赖注入与协议
+| 改动范围 | 必读 |
+| --- | --- |
+| 产品需求与优先级 | [Roadmap](docs/roadmap.md)、相关 `.github/features/` |
+| 模块依赖、Scene 与会话所有权 | [架构](docs/architecture.md) |
+| 曲谱、演奏、输入、指法与空间同步 | [数据流](docs/data-flow.md)、[质量边界](docs/piano-performance-quality.md) |
+| 导入、保存、恢复及隐私 | [存储](docs/storage.md) |
+| 原生资源、工具链、设备及权限 | [配置](docs/configuration.md) |
+| AI 陪伴与后端 | [AI 陪伴](docs/ai-companion-requirements.md)、[后端运行](python_backend/README.md) |
+| 实现与验收 | [测试](docs/testing.md) |
 
-- 避免 `static let shared` 单例。
-- 通过初始化参数或 SwiftUI environment 注入依赖。
-- 先定义稳定边界，再实现具体服务。
-- 新增能力优先增加实现，而不是扩大中心分发器的 `switch`。
-- 新文件必须在创建它的 task 中接入 composition root、route 或 consumer，禁止孤立文件。
+## 完成标准
 
-## 构建、测试与调试
-
-常用命令：
-
-```bash
-make doctor
-make destinations
-make build:simulator
-make test:simulator
-```
-
-规则：
-
-- 单元测试优先使用 Swift Testing（`import Testing`）。
-- 不把 `build-for-testing` 当作测试通过证据。
-- 没有实际运行 `xcodebuild test`、Simulator 或真机时，不得声称对应验证已通过。
-- 纯 Swift 逻辑可在 Linux 临时 harness 中验证，但不能替代 Apple target 的完整类型检查与集成测试。
-- 业务代码通过统一的 `DiagnosticsReporting` 记录结构化事件；
-  不要同时直接调用 `os.Logger` 和文件日志。
-- 统一诊断入口内部将事件写入 `os.Logger`，仅将明确标记为 exportable 的低频事件写入七天诊断文件。
-- 可导出日志不得包含绝对路径、原始曲谱、逐音 MIDI/音频/手部数据、AI 正文、密钥或认证信息。
-
-## Swift 规范
-
-- 不使用旧式 GCD；需要调度时使用 Swift Concurrency。
-- 不使用 `nonisolated(unsafe)` 逃避并发约束，除非有明确、可证明的隔离理由。
-- 优先使用 Swift 原生与现代 Foundation API，例如 `replacing(_:with:)`、`URL.documentsDirectory`、
-  `appending(path:)`。
-- 避免强制解包与 `try!`，除非状态确实不可恢复。
-- 数字格式化使用 FormatStyle，不使用 C 风格 `String(format:)`。
-- 用户输入过滤使用 `localizedStandardContains()`。
-- teardown 时取消长生命周期任务；主 Actor 不执行解析、文件 IO 或其他重工作。
-
-## SwiftUI 规范
-
-- 使用 `foregroundStyle()`，不要使用 `foregroundColor()`。
-- 使用 `clipShape(.rect(cornerRadius:))`，不要使用 `cornerRadius()`。
-- 使用 Observation；不要新增 `ObservableObject`、`@Published`、`@StateObject`、
-  `@ObservedObject` 或 `@EnvironmentObject`。
-- 普通点击使用 `Button`，只有需要位置或点击次数时才使用 `onTapGesture()`。
-- 使用 `Task.sleep(for:)`，不要使用 `Task.sleep(nanoseconds:)`。
-- 复杂视图拆成新的 `View` struct，不用 computed property 堆叠视图片段。
-- 使用 `NavigationStack` 与 `navigationDestination(for:)`，不要使用 `NavigationView`。
-- 使用新的 `Tab` API，不要使用 `tabItem()`。
-- 渲染 SwiftUI 视图时优先使用 `ImageRenderer`。
-- 加粗优先使用 `bold()`，没有充分理由不要使用 `fontWeight()`。
-- 有 `containerRelativeFrame()`、`visualEffect()` 等替代方案时避免 `GeometryReader`。
-- `ForEach` 可直接使用 `enumerated()`，不要仅为遍历先构造 `Array`。
-- 隐藏滚动条使用 `.scrollIndicators(.hidden)`。
-- 优先使用静态成员查找，例如 `.circle`、`.borderedProminent`。
-- 避免 `AnyView`、无依据的硬编码尺寸/间距以及 UIKit 颜色。
-
-## 文档真源
-
-- `README.md`：新人快速入口。
-- `docs/overview.md`：知识库导航。
-- `docs/`：架构、数据流、配置、存储、质量与验证边界。
-- `.github/features/`：执行计划与审计证据，不作为长期架构说明的替代品。
-- [visionOS 开发补充规范](HappyPianistAVP/AGENTS.md)
-
-代码、资源或 target 发生变化时，同一 task 更新对应文档；不要在文档中追加开发流水账。
+- 从根因解决问题，尽可能覆盖受影响功能全部适用环境、设备、配置、输入、异常、时序、极端情况及可行组合。
+  不只测代表性用例；验证最终副作用及恢复，逐项说明未测原因、影响、替代证据、补验及是否阻塞交付。
+- 使用现有 Swift Testing、Xcode／Simulator／真机及适用的原型和后端测试入口。
+  构建或模拟不能代替真实设备、音乐质量与教学效果的验收，详见[测试](docs/testing.md)。
+- Roadmap 管产品阶段，Feature 的 idea、plan、todo 分别管理需求、方案和任务状态；
+  历史 audit 不作为当前实现。改变长期契约时在同一任务更新其唯一文档所有者并核对导航、链接及 diff。

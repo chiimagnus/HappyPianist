@@ -1,5 +1,7 @@
 # Plan P5 — Companion Hands、空间反馈与结果重练
 
+> 当前执行安排见 [idea.md](idea.md)；以下保留原实施方案，不直接执行。
+
 **Goal:** 3D 使用同一双伙伴手完成真实教学/陪弹；高频操作、反馈与结果/复测全部围绕同一谱和琴。
 **Non-goals:** 不删原 2D Neon/示范手/VirtualPerformer/settings，不改 AI 算法/backend，不新建 audio engine/动画时钟/角色。
 **Approach:** 先接一次性教学与真实 replay timing；随后把 AI 播放事实接到同一手 renderer；最后补全控制/反馈/谱上结果和辅助设置。
