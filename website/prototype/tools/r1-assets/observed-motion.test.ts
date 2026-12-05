@@ -100,8 +100,62 @@ test('observed requests keep every occurrence at shared zero-depth mechanical bo
         assert.equal(repeated.length, 2);
         assert.deepEqual(repeated.map(digit => digit.depth), [0, 0]);
         assert.ok(repeated.every(digit => digit.active));
-        assert.deepEqual(repeated[0].supportPosition, repeated[1].supportPosition);
+        assert.equal(repeated[0].joints.length, 3);
+        assert.ok(repeated[0].joints.flat().every(Number.isFinite));
+        assert.deepEqual(repeated[0].joints, repeated[1].joints);
         assert.equal(result.digits.find(digit => digit.id === 'held-' + side)?.depth, 1);
+      }
+    });
+    await t.test('missing discrete support stays null while actual GLB cap and surface checks remain identical', async () => {
+      // Reposition actual meshes to inspect measurement semantics; this is not a recital pose.
+      const [{ scene: character }, { scene: piano }, calibration] = await Promise.all([
+        loadReviewGLB(await readFile(new URL('../../public/assets/r1/performer.glb', import.meta.url))),
+        loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb', import.meta.url))),
+        server.ssrLoadModule('/src/scene/handContact.ts') as Promise<typeof import('../../src/scene/handContact.ts')>,
+      ]);
+      character.updateMatrixWorld(true); piano.updateMatrixWorld(true);
+      const { hands, missing } = motion.readHandBindings(character, notes);
+      assert.deepEqual(missing, []);
+      const rest = new Map<Object3D, { q: Quaternion; p: Vector3 }>();
+      character.traverse(node => rest.set(node, { q: node.quaternion.clone(), p: node.position.clone() }));
+      calibration.calibrateHandSurfaces(character, hands);
+      const reviewer = new HandFrameReviewer({ piano, geometry: motion.pianoGeometry, hands, rest });
+      for (const side of ['left', 'right'] as const) {
+        const hand = hands.find(hand => hand.side === side)!;
+        const note = notes.find(note => note.hand === side)!;
+        const digit = hand.digits.find(digit => digit.number === note.finger)!;
+        const key = motion.keys.get(note.midi)!, keyNode = piano.getObjectByName(key.node)!;
+        const mesh = digit.surface!.mesh;
+        for (const depth of [0, 1]) {
+          keyNode.rotation.x = key.maxAngle * depth; piano.updateMatrixWorld(true);
+          const normal = digit.normalLocal.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion()));
+          character.quaternion.premultiply(new Quaternion().setFromUnitVectors(normal, new Vector3(0,-1,0)));
+          character.updateMatrixWorld(true); mesh.skeleton.update();
+          const skin = mesh.getVertexPosition(digit.surface!.index,new Vector3()).applyMatrix4(mesh.matrixWorld);
+          character.position.add(motion.keyContact(key,depth).sub(skin));
+          character.updateMatrixWorld(true); mesh.skeleton.update();
+          const request = { note, active: true, depth };
+          const first = reviewer.evaluate(side,[request]).digits[0].realCapContact;
+          assert.ok(first,'the actual finite key has a classified volar contact candidate');
+          character.position.y -= first.gapMM / 1000;
+          character.updateMatrixWorld(true); mesh.skeleton.update();
+          const settled = reviewer.evaluate(side,[request]).digits[0].realCapContact;
+          assert.ok(settled && Math.abs(settled.gapMM)<.001);
+          const target = new Vector3().fromArray(settled.cap);
+          const explicit = reviewer.evaluate(side,[{...request,target,surfaceIndex:settled.index}]);
+          const absent = reviewer.evaluate(side,[{...request,target}]);
+          const a=explicit.digits[0],b=absent.digits[0];
+          assert.equal(a.supportIndex,settled.index);
+          assert.ok(a.supportResidualMM!==null && a.supportResidualMM<.001);
+          for(const key of ['supportIndex','supportResidualMM','supportPosition','supportLocalNormal','supportWorldNormal'] as const)
+            assert.equal(b[key],null,'no missing-index fallback: '+key);
+          assert.deepEqual(b.realCapContact,a.realCapContact);
+          assert.equal(b.actualSurfaceMM,a.actualSurfaceMM);
+          assert.ok(b.actualSurfaceMM!==null && b.actualSurfaceMM<.001);
+          assert.equal(absent.maximumPositivePenetrationMM,explicit.maximumPositivePenetrationMM);
+          assert.deepEqual(absent.pianoSurfaceIntersections,explicit.pianoSurfaceIntersections);
+          assert.deepEqual(absent.selfIntersections,explicit.selfIntersections);
+        }
       }
     });
   } finally { await server.close(); }
