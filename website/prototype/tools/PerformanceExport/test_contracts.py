@@ -799,16 +799,102 @@ class ExportContracts(unittest.TestCase):
                         self.assertEqual(report['results'], first)
 
     def test_historical_469_satie_snapshot_is_rejected_by_current_native_plan(self):
-        # Cross-measure ties now merge into their actual native occurrences.
-        # The unchanged historical default is deliberately not a success fixture.
-        self.assertEqual(len(json.loads(self.production_bytes)['notes']), 469)
+        # The declared phrase release edition now has a new source identity.
+        # Its unchanged historical default must fail that exact boundary first.
+        legacy = json.loads(self.production_bytes)
+        self.assertEqual(len(legacy['notes']), 469)
+        self.assertNotEqual(legacy['source']['sha256'], digest(LEGACY_SOURCE.read_bytes()))
         output, report = self.root / 'stale-satie.json', self.root / 'stale-satie-report.json'
         result = self.run_tool(['--hand-allocation-probe', LEGACY_SOURCE, PRODUCTION, GEOMETRY,
                                 output, report])
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('every native occurrence exactly once', result.stderr)
+        self.assertIn('Frozen performance does not match the native source plan', result.stderr)
         self.assertFalse(output.exists())
         self.assertFalse(report.exists())
+
+    def test_split_cross_measure_tie_occurrence_is_rejected_with_current_source_identity(self):
+        # A terminal tie is a real written source note, but is not a second attack.
+        # Use current source bytes/plan identity so a checksum failure cannot mask this check.
+        start = self.native_note(duration=32, kind='whole').replace(
+            '</duration>', '</duration><tie type="start"/>', 1)
+        end = self.native_note(duration=32, kind='whole').replace(
+            '</duration>', '</duration><tie type="stop"/>', 1)
+        source = self.root / 'cross-measure-tie.musicxml'
+        source.write_text(f"""<score-partwise version="4.0">
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>8</divisions>
+<time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+<direction><sound tempo="60"/></direction>{start}</measure>
+<measure number="2">{end}</measure></part></score-partwise>""")
+        output = self.root / 'current-tie-plan.json'
+        result = self.run_tool(['--source-candidate', source, output,
+                                '--interpretation-profile', 'generic-score-v1'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        current = json.loads(output.read_text())
+        self.assertEqual(len(current['notes']), 1)
+        self.assertEqual(current['notes'][0]['writtenOffTick'], 8*3840)
+        valid, _, _ = self.probe(current, source=source, policy='native-source/v1')
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        stale = copy.deepcopy(current)
+        continuation = copy.deepcopy(stale['notes'][0])
+        continuation.update(id='P1:2:2:1:1:0@1', occurrenceID='P1:2:2:1:1:0@1',
+                            sourceID='P1:2:2:1:1:0')
+        stale['notes'].append(continuation)
+        before = source.read_bytes(), output.read_bytes()
+        rejected, candidate, report = self.probe(stale, source=source, policy='native-source/v1')
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn('every native occurrence exactly once', rejected.stderr)
+        self.assertFalse(candidate.exists())
+        self.assertFalse(report.exists())
+        self.assertEqual((source.read_bytes(), output.read_bytes()), before)
+
+    def test_phrase_release_generator_is_reproducible_and_protects_explicit_source(self):
+        copied = self.root / 'edition'
+        (copied / 'tools').mkdir(parents=True)
+        (copied / 'scores').mkdir()
+        script = copied / 'tools/prepare_score.py'
+        script.write_bytes((ROOT / 'tools/prepare_score.py').read_bytes())
+        source = copied / 'scores/satie-gymnopedie-1.original.musicxml'
+        original = (ROOT / 'scores/satie-gymnopedie-1.original.musicxml').read_bytes()
+        source.write_bytes(original)
+        output = copied / 'scores/satie-gymnopedie-1.performance.musicxml'
+        def generate():
+            return subprocess.run([sys.executable, str(script)], cwd=copied,
+                                  capture_output=True, text=True, timeout=30)
+        accepted = generate()
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual(json.loads(accepted.stdout)['phraseHandoverReleaseOffsets'], 6)
+        self.assertEqual(output.read_bytes(), LEGACY_SOURCE.read_bytes())
+        self.assertEqual(source.read_bytes(), original)
+        saved = output.read_bytes()
+        cases = [(name, value) for name in ('release', 'attack') for value in ('0', '1', '-1')]
+        cases += [('tie', 'start'), ('tied', 'start'), ('missing-pitch', ''), ('duplicate-pitch', ''), ('duration', '')]
+        for name, value in cases:
+            with self.subTest(conflict=name, value=value):
+                tree = ET.fromstring(original)
+                measure = tree.find("./part/measure[@number='38']")
+                notes = [n for n in measure.findall('note')
+                         if n.findtext('staff') == '1' and n.findtext('voice') == '1']
+                target = notes[0]
+                if name in ('release', 'attack'):
+                    target.set(name, value)
+                elif name == 'tie':
+                    target.insert(list(target).index(target.find('duration'))+1, ET.Element('tie', {'type': value}))
+                elif name == 'tied':
+                    ET.SubElement(target.find('notations'), 'tied', {'type': value})
+                elif name == 'missing-pitch':
+                    notes[3].find('pitch/step').text = 'D'
+                elif name == 'duplicate-pitch':
+                    notes[3].find('pitch/octave').text = '4'
+                else:
+                    target.find('duration').text = '2'
+                source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
+                source_bytes = source.read_bytes()
+                rejected = generate()
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn('Phrase handover', rejected.stderr)
+                self.assertEqual(source.read_bytes(), source_bytes)
+                self.assertEqual(output.read_bytes(), saved)
 
     def test_longer_input_still_cannot_invent_native_occurrences(self):
         piece = copy.deepcopy(self.original)
