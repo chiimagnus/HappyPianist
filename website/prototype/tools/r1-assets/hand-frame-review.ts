@@ -1,7 +1,7 @@
 /** Replays no motion: inspect the actual currently posed GLB skin and key meshes.
  * Construct in bind pose, then apply SSR poses or captured browser matrices before evaluate().
  */
-import { Euler, Matrix3, Matrix4, Quaternion, Raycaster, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
+import { Euler, Matrix3, Matrix4, Mesh, Quaternion, Raycaster, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { PianoCollision } from '../../src/scene/pianoCollision.ts';
 import { PianoSurfaceReviewer } from './piano-surface-review.ts';
 import type { ContactNote, HandRig, Key } from '../../src/scene/motion.ts';
@@ -33,7 +33,7 @@ export class HandFrameReviewer {
   private geometry:{keys:Key[]};
   private hands:HandRig[];
   private rest:HandFrameReviewOptions['rest'];
-  private restBoneRotations=new Map<Object3D,Quaternion>();
+  private bindNormalMatrices=new Map<Object3D,Matrix3>();
   private keyByMidi:Map<number,Key>;
   private keyNodes:Map<number,Object3D>;
   private supportPatches=new Map<any,{index:number;normal:Vector3}[]>();
@@ -54,22 +54,24 @@ export class HandFrameReviewer {
     }));
     for(const hand of hands)for(const digit of hand.digits) {
       if(!digit.surface)throw new Error('Bind the actual exported hand surface before constructing its reviewer.');
-      for(const bone of digit.bones)this.restBoneRotations.set(bone,bone.getWorldQuaternion(new Quaternion()));
     }
     for(const hand of this.hands)for(const digit of hand.digits) {
       const mesh=digit.surface!.mesh as SkinnedMesh,attrs=mesh.geometry.attributes;
       mesh.skeleton.update();
       const distal=mesh.skeleton.bones.findIndex(bone=>bone===digit.bones[2]);
-      const inverse=digit.bones[2].getWorldQuaternion(new Quaternion()).invert();
-      const normalMatrix=new Matrix3().getNormalMatrix(mesh.matrixWorld);
+      const bindMatrix=mesh.skeleton.boneInverses[distal].clone().multiply(mesh.bindMatrix);
+      const normalMatrix=new Matrix3().getNormalMatrix(bindMatrix);
+      this.bindNormalMatrices.set(digit.bones[2],normalMatrix);
       const selected=[];
       for(let index=0;index<attrs.position.count;index++) {
         let weight=0;
         for(let channel=0;channel<4;channel++)if(attrs.skinIndex.getComponent(index,channel)===distal)
           weight+=attrs.skinWeight.getComponent(index,channel);
         if(weight<.99999)continue;
-        const local=digit.bones[2].worldToLocal(mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld));
-        const normal=new Vector3().fromBufferAttribute(attrs.normal,index).applyNormalMatrix(normalMatrix).applyQuaternion(inverse);
+        if(weight!==1||[0,1,2,3].some(channel=>attrs.skinWeight.getComponent(index,channel)>0&&attrs.skinIndex.getComponent(index,channel)!==distal))
+          throw new Error('A rigid contact witness contains blended bone weights: '+mesh.name+' '+index);
+        const local=Mesh.prototype.getVertexPosition.call(mesh,index,new Vector3()).applyMatrix4(bindMatrix);
+        const normal=new Vector3().fromBufferAttribute(attrs.normal,index).applyNormalMatrix(normalMatrix);
         if(local.y>digit.padLocal.y-.012&&local.z<.001&&(normal.z<-.3||normal.y>.55&&normal.z<.25))selected.push({index,normal});
       }
       this.supportPatches.set(digit,selected);
@@ -101,13 +103,14 @@ export class HandFrameReviewer {
         const supportIndex=surfaceIndex??null;
         const support=supportIndex===null?null:mesh.getVertexPosition(supportIndex,new Vector3()).applyMatrix4(mesh.matrixWorld);
         const sourceSupportNormal=supportIndex===null?null:new Vector3().fromBufferAttribute(attrs.normal,supportIndex)
-          .applyNormalMatrix(new Matrix3().getNormalMatrix(mesh.matrixWorld))
-          .applyQuaternion(this.restBoneRotations.get(digit.bones[2])!.clone().invert());
+          .applyNormalMatrix(this.bindNormalMatrices.get(digit.bones[2])!);
+        const posedNormalMatrix=new Matrix3().getNormalMatrix(mesh.matrixWorld.clone()
+          .multiply(mesh.bindMatrixInverse).multiply(digit.bones[2].matrixWorld));
         const ownRay=new Raycaster(),ownKey=this.keyByMidi.get(entry.midi)!,ownNode=this.keyNodes.get(entry.midi)!;
         let contact:any=null;
         for(const candidate of this.supportPatches.get(digit)??[]) {
           const actual=mesh.getVertexPosition(candidate.index,new Vector3()).applyMatrix4(mesh.matrixWorld);
-          const normal=candidate.normal.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion()));
+          const normal=candidate.normal.clone().applyNormalMatrix(posedNormalMatrix);
           if(normal.y>-.2)continue;
           const local=ownNode.worldToLocal(actual.clone());
           if(Math.abs(local.x)>ownKey.width*.5||local.z < -ownKey.pivot[2]||local.z>ownKey.front-ownKey.pivot[2])continue;
@@ -122,11 +125,11 @@ export class HandFrameReviewer {
           supportResidualMM:target&&support?support.distanceTo(target)*1000:null,
           supportPosition:support?.toArray()??null,
           supportLocalNormal:sourceSupportNormal?.toArray()??null,
-          supportWorldNormal:sourceSupportNormal?.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion())).toArray()??null,
+          supportWorldNormal:sourceSupportNormal?.clone().applyNormalMatrix(posedNormalMatrix).toArray()??null,
           joints:digit.bones.map((bone:Object3D)=>bone.getWorldPosition(new Vector3()).toArray()),
           sourcePadResidualMM:target?pad.distanceTo(target)*1000:null,actualSurfaceMM:surfaceMM,
           lengthsMM:digit.lengths.map((value:number)=>value*1000),
-          normalWorld:digit.normalLocal.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion())).toArray(),
+          normalWorld:digit.normalLocal.clone().applyNormalMatrix(posedNormalMatrix).toArray(),
           deltaZYX:digit.bones.map((bone:Object3D)=>new Euler().setFromQuaternion(
             this.rest.get(bone)!.q.clone().invert().multiply(bone.quaternion),'ZYX').toArray()),
         };

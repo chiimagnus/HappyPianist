@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { measureObservedJointMotion, observedContactIDs, sha256, type ObservedMotion } from './observed-motion.ts';
 import { loadReviewGLB } from './glb-for-review.ts';
 import { HandFrameReviewer } from './hand-frame-review.ts';
@@ -132,7 +132,8 @@ test('observed requests keep every occurrence at shared zero-depth mechanical bo
         const mesh = digit.surface!.mesh;
         for (const depth of [0, 1]) {
           keyNode.rotation.x = key.maxAngle * depth; piano.updateMatrixWorld(true);
-          const normal = digit.normalLocal.clone().applyQuaternion(digit.bones[2].getWorldQuaternion(new Quaternion()));
+          const normal = digit.normalLocal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(mesh.matrixWorld.clone()
+            .multiply(mesh.bindMatrixInverse).multiply(digit.bones[2].matrixWorld)));
           character.quaternion.premultiply(new Quaternion().setFromUnitVectors(normal, new Vector3(0,-1,0)));
           character.updateMatrixWorld(true); mesh.skeleton.update();
           const skin = mesh.getVertexPosition(digit.surface!.index,new Vector3()).applyMatrix4(mesh.matrixWorld);
