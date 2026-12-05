@@ -363,6 +363,10 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
   type OwnerCollision={cost:number;maximumMM:number;caseMM:number;ownMM:number;neighborMM:number;neighborSample?:SkinSample;neighborMIDI:number};
   let baseOwners:OwnerCollision[]=[];
   const relaxedFlexions=new Map(handFingers.map(finger=>[finger.number,fingerJointFlexions(finger,finger.rotations)]));
+  type SupportCache={candidates:SkinSupport[];count:number;key:Key;piano:PianoCollision;depth:number;normalWeight:number;
+    matrix:number[];support:SkinSupport|undefined;recovery:number};
+  // ponytail: 只保留每个target的上一姿态；bind接触点和琴体拓扑在本problem生命周期内固定。
+  const supportCache:(SupportCache|undefined)[]=[];
   let forearmParameters:number[]|undefined,forearmResult:ReturnType<ContactDomain['forearm']>|undefined;
   const forward=(parameters:number[],differential=false)=>{
     const wrist=new Vector3(parameters[0],parameters[1],parameters[2]);
@@ -387,15 +391,24 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       residual.push(...posture.residual,anglesFor(finger)[1]*.001,anglesFor(finger)[2]*.001);
       feasibilityResidual.push(...posture.residual.map(()=>0),0,0);
     }
-    const fingers=targets.map(targetDescriptor=>{
+    const fingers=targets.map((targetDescriptor,targetIndex)=>{
       const {finger,key}=targetDescriptor,contactDepth=targetDepth(targetDescriptor);
       const {matrix,local}=posed.get(finger.number)!;
       let support={local:finger.pad,normal:finger.normal,index:undefined as number|undefined};
       const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth));
       let recovery:number|undefined;
       if(search.skinSupport&&finger.surface?.contact.length) {
-        support=finiteKeySupport(finger.surface.contact,matrix,key,contactDepth,search.domain!.piano)??support;
-        recovery=finiteKeyApproach(finger.surface.contact,matrix,key,contactDepth,search.domain!.piano,search.padNormalWeight??.012);
+        const candidates=finger.surface.contact,piano=search.domain!.piano,normalWeight=search.padNormalWeight??.012;
+        let cached=supportCache[targetIndex];
+        if(!cached||cached.candidates!==candidates||cached.count!==candidates.length||cached.key!==key||cached.piano!==piano
+          ||!Object.is(cached.depth,contactDepth)||!Object.is(cached.normalWeight,normalWeight)
+          ||matrix.elements.some((value,index)=>!Object.is(value,cached!.matrix[index]))) {
+          cached={candidates,count:candidates.length,key,piano,depth:contactDepth,normalWeight,matrix:[...matrix.elements],
+            support:finiteKeySupport(candidates,matrix,key,contactDepth,piano),
+            recovery:finiteKeyApproach(candidates,matrix,key,contactDepth,piano,normalWeight)};
+          supportCache[targetIndex]=cached;
+        }
+        support=cached.support??support;recovery=cached.recovery;
       }
       const point=support.local.clone().applyMatrix4(matrix),target=new Vector3(),contactRest=new Vector3();
       const normal=support.normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(matrix)),worldNormal=normal.y;
