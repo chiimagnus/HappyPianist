@@ -245,6 +245,11 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             interpretationProfile: options.interpretationProfile
         )
         let planBuildDuration = planBuildStarted.duration(to: planBuildClock.now)
+        let physicalIssues = performancePlan.physicalKeyValidationIssues
+        guard physicalIssues.isEmpty else {
+            throw PracticePreparationError.unexpected(stage: "physicalKeyPlan",
+                reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
+        }
         let buildResult = stepBuilder.buildSteps(from: performancePlan)
         let notationProjection = ScoreNotationProjection(
             plan: performancePlan,
