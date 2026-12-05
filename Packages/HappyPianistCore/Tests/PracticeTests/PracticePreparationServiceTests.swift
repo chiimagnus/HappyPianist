@@ -135,6 +135,302 @@ func preparationRejectsMissingMeasureStructure() async throws {
 }
 
 
+@Test(arguments: [30, 100, 240], [false, true])
+func r1PhysicalStrokesPreserveLongTieOwnersAcrossIndependentAttacks(tempoBPM: Int, repeated: Bool) async throws {
+    let fixture = physicalOwnershipFixture(tempoBPM: tempoBPM, repeated: repeated)
+    let (baseline, recital, replay) = try await prepareR1Pair(fixture)
+    let plan = recital.performancePlan
+    #expect(MusicXMLInterpretationProfile.r1PianoReference.id == "r1-piano-physical-ownership-v4")
+    let physical = try #require(plan.physicalKeyPlan)
+    #expect(plan.physicalKeyValidationIssues.isEmpty)
+    #expect(plan == replay.performancePlan)
+    #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
+    #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
+    #expect(baseline.performancePlan.physicalKeyPlan == nil)
+    #expect(physical.strokes.count == plan.noteEvents.count)
+    #expect(Set(physical.strokes.map(\.id)) == Set(plan.noteEvents.map(\.id)))
+    let logicalByID = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id, $0) })
+    let heldNotes = plan.noteEvents.filter { $0.midiNote == 66 && $0.contributingPerformedNoteIDs.count == 4 }
+    #expect(heldNotes.count == (repeated ? 2 : 1))
+    let rearmed = physical.strokes.filter { $0.rearmForEventID != nil }
+    #expect(rearmed.count == 4 * heldNotes.count)
+    #expect(Set(plan.noteEvents.filter { $0.midiNote == 66 }.map(\.velocity)).count > 1)
+    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+    for stroke in physical.strokes {
+        let attack = try #require(logicalByID[stroke.id])
+        #expect(stroke.onTick == attack.performedOnTick && stroke.velocity == attack.velocity)
+        #expect(stroke.midiNote == attack.midiNote)
+        if stroke.midiNote != 66 {
+            #expect(stroke.handSourceEventID == stroke.id)
+            #expect(stroke.physicalReleaseTick == attack.performedOffTick)
+            #expect(stroke.owners == [.init(noteEventID: attack.id,
+                startTick: attack.performedOnTick, endTick: attack.performedOffTick)])
+            continue
+        }
+        let handSource = try #require(logicalByID[stroke.handSourceEventID])
+        #expect(handSource.contributingPerformedNoteIDs.count == 4 && handSource.staff == 1)
+        #expect(stroke.handAssignment.hand == .right)
+        if stroke.id != handSource.id {
+            #expect(attack.staff == 2 && attack.contributingPerformedNoteIDs.count == 1)
+            let logicalOwner = try #require(stroke.owners.first { $0.noteEventID == attack.id })
+            #expect(logicalOwner.endTick == attack.performedOffTick)
+            #expect(stroke.physicalReleaseTick > logicalOwner.endTick)
+        }
+        if let nextID = stroke.rearmForEventID {
+            let next = try #require(logicalByID[nextID])
+            let gap = tempo.timeSeconds(atTick: next.performedOnTick) - tempo.timeSeconds(atTick: stroke.physicalReleaseTick)
+            let expectedGap = min(0.080,
+                (tempo.timeSeconds(atTick: next.performedOnTick) - tempo.timeSeconds(atTick: stroke.onTick)) / 2)
+            let oneTick = tempo.timeSeconds(atTick: stroke.physicalReleaseTick + 1)
+                - tempo.timeSeconds(atTick: stroke.physicalReleaseTick)
+            #expect(gap >= expectedGap - 1e-8 && gap <= expectedGap + oneTick + 1e-8)
+        }
+    }
+    for held in heldNotes {
+        let final = try #require(physical.strokes.last { $0.handSourceEventID == held.id })
+        #expect(held.performedOffTick == held.writtenOffTick)
+        #expect(final.physicalReleaseTick == held.performedOffTick)
+        #expect(final.id != held.id)
+    }
+    let crossingRefresh = physical.strokes.contains { stroke in
+        guard let attack = logicalByID[stroke.id], stroke.id != stroke.handSourceEventID else { return false }
+        return plan.controllerEvents.contains {
+            $0.controllerNumber == 64 && $0.value == 0
+                && attack.performedOffTick < $0.tick && $0.tick < stroke.physicalReleaseTick
+        }
+    }
+    #expect(crossingRefresh)
+    try expectPhysicalStrokesReachPlaybackAndContacts(recital)
+}
+
+@Test(arguments: [-2, 0, 1])
+func r1PhysicalOwnershipKeepsIndependentExplicitLogicalRelease(offset: Int) async throws {
+    let fixture = physicalOwnershipFixture(firstAttackRelease: offset)
+    let (baseline, recital, _) = try await prepareR1Pair(fixture)
+    #expect(recital.performancePlan.noteEvents == baseline.performancePlan.noteEvents)
+    let plan = recital.performancePlan
+    let physical = try #require(plan.physicalKeyPlan)
+    let attack = try #require(plan.noteEvents.first { $0.midiNote == 66 && $0.staff == 2 })
+    let stroke = try #require(physical.strokes.first { $0.id == attack.id })
+    #expect(attack.performedOffTick == attack.writtenOffTick + offset * MusicXMLTempoMap.ticksPerQuarter / 8)
+    #expect(stroke.physicalReleaseTick > attack.performedOffTick)
+    #expect(stroke.owners.first { $0.noteEventID == attack.id }?.endTick == attack.performedOffTick)
+    try expectPhysicalStrokesReachPlaybackAndContacts(recital)
+}
+
+@Test(arguments: [
+    "no-pedal", "pedal-break", "singleton-owner", "incomplete-owner", "unison-attack",
+    "manual-hand-conflict", "extra-continuation-fingering", "owner-release",
+    "owner-articulation", "attack-articulation", "finger-conflict", "multiple-long-owners", "insufficient-ticks"
+])
+func r1PreparationRejectsUnsupportedPhysicalOwnershipWithoutAPlayableFallback(defect: String) async throws {
+    let fixture = physicalOwnershipFixture(defect: defect)
+    let url = try writePreparationFixture(named: "r1-physical-rejected", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 rejected fixture", storedURL: url, importedAt: .now)
+    let generic = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
+    #expect(!generic.performancePlan.noteEvents.isEmpty)
+    #expect(generic.performancePlan.physicalKeyPlan == nil)
+    do {
+        _ = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+        Issue.record("R1 must reject unsupported physical ownership: \(defect)")
+    } catch let error as PracticePreparationError {
+        guard case let .unexpected(stage, reason) = error else {
+            Issue.record("Expected an explicit physical-key-plan rejection, got \(error)")
+            return
+        }
+        let expectedReasons = [
+            "no-pedal": "physical-key-rearm-sustain-uncovered",
+            "pedal-break": "physical-key-rearm-sustain-uncovered",
+            "singleton-owner": "physical-key-overlapping-logical-owners-unsupported",
+            "incomplete-owner": "physical-key-overlapping-logical-owners-unsupported",
+            "unison-attack": "physical-key-unison-attack-unsupported",
+            "manual-hand-conflict": "physical-key-owner-hand-or-fingering-conflict",
+            "extra-continuation-fingering": "physical-key-continuation-fingering-unrepresented",
+            "owner-release": "physical-key-tie-start-release-conflict",
+            "owner-articulation": "physical-key-overlapping-logical-owners-unsupported",
+            "attack-articulation": "physical-key-overlapping-logical-owners-unsupported",
+            "finger-conflict": "physical-key-owner-hand-or-fingering-conflict",
+            "multiple-long-owners": "physical-key-overlapping-logical-owners-unsupported",
+            "insufficient-ticks": "physical-key-rearm-timing-unsupported"
+        ]
+        #expect(stage == "physicalKeyPlan")
+        #expect(reason.contains(try #require(expectedReasons[defect])))
+    }
+    #expect(try String(contentsOf: url, encoding: .utf8) == fixture)
+}
+
+
+@Test(arguments: [ScoreHandAssignmentProvenance.score, .user, .teacher], [ScoreHand.left, .right])
+func r1PhysicalOwnershipHonorsExplicitHandAssignments(provenance: ScoreHandAssignmentProvenance, hand: ScoreHand) async throws {
+    let (baseline, _) = try await prepareR1PlanReview(physicalOwnershipFixture(), playable: true)
+    let attack = try #require(baseline.performancePlan.noteEvents.first { $0.staff == 2 && $0.midiNote == 66 })
+    var assignments = baseline.scoreContext.handAssignments
+    assignments[attack.sourceNoteID] = .init(hand: hand, provenance: provenance)
+    let plan = buildR1ReviewPlan(from: baseline, handAssignments: assignments)
+    #expect(plan.noteEvents.first { $0.id == attack.id }?.handAssignment == assignments[attack.sourceNoteID])
+    if hand == .left {
+        #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-owner-hand-or-fingering-conflict" })
+        #expect(AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
+            tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both).events.isEmpty)
+    } else {
+        #expect(plan.physicalKeyValidationIssues.isEmpty)
+        let stroke = try #require(plan.physicalKeyPlan?.strokes.first { $0.id == attack.id })
+        #expect(stroke.handAssignment.hand == .right && stroke.handSourceEventID != attack.id)
+    }
+}
+
+@Test
+func r1PhysicalOwnershipPreservesCompatibleExplicitFingerings() async throws {
+    let (_, prepared, _) = try await prepareR1Pair(physicalOwnershipFixture(defect: "matching-fingering"))
+    let plan = prepared.performancePlan
+    let attack = try #require(plan.noteEvents.first { $0.staff == 2 && $0.midiNote == 66 })
+    let stroke = try #require(plan.physicalKeyPlan?.strokes.first { $0.id == attack.id })
+    #expect(stroke.fingerings.count == 2)
+    #expect(Set(stroke.fingerings.map(\.text)) == ["1"])
+    #expect(Set(stroke.fingerings.compactMap(\.sourceID)).count == 2)
+    try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+}
+
+@Test
+func r1PhysicalRearmUsesCanonicalTempoChangesAndHalfIOI() async throws {
+    let chain = r1Note(tie: "start") + "<direction><sound tempo=\"200\"/></direction>"
+        + tieMiddleNote() + tieMiddleNote() + r1Note(tie: "stop")
+    let attack = r1Note(attributes: " release=\"-0.25\"")
+        .replacing("<voice>1</voice>", with: "<voice>2</voice>")
+        .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+    let secondVoiceRest = tieFixtureRest.replacing("<voice>1</voice>", with: "<voice>2</voice>")
+        .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+    let fixture = r1Fixture(notes: "<direction><sound damper-pedal=\"yes\"/></direction>"
+        + chain + "<backup><duration>3</duration></backup>" + attack + secondVoiceRest + attack + attack)
+    let (_, prepared, _) = try await prepareR1Pair(fixture)
+    let plan = prepared.performancePlan, physical = try #require(plan.physicalKeyPlan)
+    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+    #expect(plan.tempoEvents.count == 2 && physical.strokes.count == 4)
+    let held = try #require(plan.noteEvents.first)
+    let carrier = physical.strokes[2], following = physical.strokes[3]
+    #expect(held.performedOffTick == held.writtenOffTick && held.performedOffTick == following.onTick)
+    #expect(carrier.handSourceEventID == held.id && carrier.rearmForEventID == following.id)
+    #expect(carrier.physicalReleaseTick < held.performedOffTick)
+    #expect(following.handSourceEventID == following.id && following.handAssignment.hand == .left)
+    for stroke in physical.strokes where stroke.rearmForEventID != nil {
+        let next = try #require(physical.strokes.first { $0.id == stroke.rearmForEventID })
+        let expected = (tempo.timeSeconds(atTick: next.onTick) - tempo.timeSeconds(atTick: stroke.onTick)) / 2
+        let actual = tempo.timeSeconds(atTick: next.onTick) - tempo.timeSeconds(atTick: stroke.physicalReleaseTick)
+        #expect(expected < 0.080)
+        #expect(abs(actual - expected) < 1e-9)
+    }
+    try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+}
+
+private func physicalOwnershipFixture(
+    tempoBPM: Int = 100, repeated: Bool = false, firstAttackRelease: Int = -2, defect: String? = nil
+) -> String {
+    func pitch(_ note: String) -> String {
+        note.replacing("<step>C</step>", with: "<step>F</step><alter>1</alter>")
+    }
+    func rest(_ duration: Int, voice: Int, staff: Int) -> String {
+        "<note><rest/><duration>\(duration)</duration><voice>\(voice)</voice><type>quarter</type><staff>\(staff)</staff></note>"
+    }
+    if defect == "multiple-long-owners" || defect == "insufficient-ticks" {
+        let chain = r1Note(tie: "start") + tieMiddleNote() + tieMiddleNote() + r1Note(tie: "stop")
+        let other = (defect == "multiple-long-owners" ? chain : r1Note())
+            .replacing("<voice>1</voice>", with: "<voice>2</voice>")
+            .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+        var fixture = r1Fixture(notes: "<direction><sound damper-pedal=\"yes\"/></direction>"
+            + chain + "<backup><duration>3</duration></backup>" + other)
+        if defect == "insufficient-ticks" {
+            fixture = fixture.replacing("<divisions>8</divisions>", with: "<divisions>\(MusicXMLTempoMap.ticksPerQuarter)</divisions>")
+        }
+        return fixture
+    }
+    var measures: [String] = []
+    for index in 0..<4 {
+        var held = index == 0 ? r1Note(attributes: " dynamics=\"75\"", tie: "start")
+            : (index == 3 ? r1Note(tie: "stop") : tieMiddleNote())
+        if defect == "singleton-owner" {
+            held = r1Note()
+        } else if defect == "incomplete-owner" && index == 3 {
+            held = tieMiddleNote()
+        } else if defect == "extra-continuation-fingering" && index == 1 {
+            held = held.replacing("<notations>", with: "<notations><technical><fingering>2</fingering></technical>")
+        } else if defect == "owner-release" && index == 1 {
+            held = held.replacing("<note>", with: "<note release=\"0\">")
+        } else if defect == "owner-articulation" && index == 1 {
+            held = held.replacing("<notations>", with: "<notations><articulations><tenuto/></articulations>")
+        }
+        if (defect == "finger-conflict" || defect == "matching-fingering") && index == 0 {
+            held = held.replacing("<notations>", with: "<notations><technical><fingering>1</fingering></technical>")
+        }
+        held = pitch(held).replacing("<duration>1</duration>", with: "<duration>32</duration>")
+            .replacing("<type>32nd</type>", with: "<type>whole</type>")
+        let attackNotation: String
+        if index == 0 && (defect == "finger-conflict" || defect == "matching-fingering") {
+            attackNotation = "<technical><fingering>\(defect == "finger-conflict" ? 2 : 1)</fingering></technical>"
+        } else if index == 0 && defect == "manual-hand-conflict" {
+            attackNotation = "<technical><fingering hand=\"left\">1</fingering></technical>"
+        } else {
+            attackNotation = defect == "attack-articulation" && index == 0 ? "<articulations><staccato/></articulations>" : ""
+        }
+        var attack = pitch(r1Note(
+            attributes: " release=\"\(index == 0 ? firstAttackRelease : -2)\" dynamics=\"\(40 + index * 10)\"",
+            notations: attackNotation
+        )).replacing("<duration>1</duration>", with: "<duration>24</duration>")
+            .replacing("<type>32nd</type>", with: "<type>half</type><dot/>")
+            .replacing("<voice>1</voice>", with: "<voice>2</voice>")
+            .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+        if defect == "unison-attack" && index == 0 {
+            attack += attack.replacing("<pitch>", with: "<chord/><pitch>")
+        }
+        let pedal = defect == "no-pedal" ? "" : (
+            index == 0 ? "<direction><sound damper-pedal=\"yes\"/></direction>"
+                : "<direction><sound damper-pedal=\"no\"/></direction><direction><offset>1</offset><sound damper-pedal=\"yes\"/></direction>"
+        )
+        let breakPedal = defect == "pedal-break" && index == 0
+            ? "<direction><offset>7.5</offset><sound damper-pedal=\"no\"/></direction>" : ""
+        measures.append(pedal + breakPedal + held + "<backup><duration>32</duration></backup>"
+            + rest(8, voice: 2, staff: 2) + attack)
+    }
+    let ordinary = r1Note().replacing("<step>C</step>", with: "<step>D</step>")
+        .replacing("<duration>1</duration>", with: "<duration>8</duration>")
+        .replacing("<type>32nd</type>", with: "<type>quarter</type>")
+    measures.append(rest(8, voice: 1, staff: 1) + ordinary
+        + "<direction><sound damper-pedal=\"no\"/></direction>"
+        + (repeated ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : ""))
+    return preparationMeasuresFixture(measures)
+        .replacing("</attributes>", with: "<staves>2</staves></attributes>")
+        .replacing("tempo=\"100\"", with: "tempo=\"\(tempoBPM)\"")
+}
+
+private func expectPhysicalStrokesReachPlaybackAndContacts(_ prepared: PreparedPractice) throws {
+    let plan = prepared.performancePlan
+    let physical = try #require(plan.physicalKeyPlan)
+    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
+        stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+    #expect(timeline.physicalKeyPlanIssues.isEmpty)
+    #expect(timeline.transportMetrics == .empty)
+    let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+    #expect(contacts.contacts.count == physical.strokes.count)
+    for stroke in physical.strokes {
+        let ons = timeline.events.filter {
+            $0.sourceEventID == stroke.id.description && $0.kind == .noteOn(midi: stroke.midiNote, velocity: stroke.velocity)
+        }
+        let offs = timeline.events.filter {
+            $0.sourceEventID == stroke.id.description && $0.kind == .noteOff(midi: stroke.midiNote)
+        }
+        #expect(ons.count == 1 && ons.first?.tick == stroke.onTick)
+        #expect(offs.count == 1 && offs.first?.tick == stroke.physicalReleaseTick)
+        let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
+        #expect(contact.handAssignment == stroke.handAssignment && contact.fingerings == stroke.fingerings)
+        #expect(contact.releaseSeconds == schedule.timeSeconds(forEventID: try #require(offs.first).id))
+        #expect(contact.releaseSeconds == tempo.timeSeconds(atTick: stroke.physicalReleaseTick))
+    }
+}
+
 @Test(arguments: [30, 60, 100, 240], [false, true])
 func r1RearticulationChangesOnlyTheUniquePerformedRelease(tempoBPM: Int, slurred: Bool) async throws {
     let markers = slurred ? ["start", "", "stop", ""] : Array(repeating: "", count: 4)
@@ -221,13 +517,13 @@ private let r1ProtectedSourceTimingFixtures: [String] = [
 
 @Test(arguments: r1ProtectedSourceTimingFixtures)
 func r1RearticulationPreservesExplicitSourceTiming(notes: String) async throws {
-    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
-    #expect(recital.performancePlan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+    let playable = notes.contains("<staccato/>") || notes.contains("<step>D</step>")
+    let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: playable)
+    #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
     if notes.contains("release=\"0\"") {
         #expect(baseline.scoreContext.sourceScore.notes.first?.releaseTicks == 0)
-        #expect(recital.scoreContext.sourceScore.notes.first?.releaseTicks == 0)
     }
-    #expect(!recital.performancePlan.noteEvents.contains { event in
+    #expect(!plan.noteEvents.contains { event in
         event.timingProvenance.contains { $0.detail?.hasPrefix("piano-rearticulation:") == true }
     })
 }
@@ -247,10 +543,10 @@ func r1RearticulationRunsAfterTiesAndNeverCutsConcurrentUnisonOrAnExistingGap() 
             .replacingOccurrences(of: "<type>32nd</type>", with: "<type>eighth</type>")
             + "<backup><duration>4</duration></backup>" + r1Note() + r1Note() + r1Note()
     ]
-    for notes in cases {
-        let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
-        #expect(recital.performancePlan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
-        #expect(recital.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
+    for (index, notes) in cases.enumerated() {
+        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: index == 2)
+        #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        #expect(plan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
     }
 }
 
@@ -368,43 +664,40 @@ func r1SlurredRepeatedKeysKeepEveryExplicitRelease(releaseOffset: Double, explic
             notations: marker.isEmpty ? "" : "<slur type=\"\(marker)\" number=\"1\"/>"
         )
     }.joined()
-    let (baseline, recital, replay) = try await prepareR1Pair(r1Fixture(notes: notes))
-    #expect(recital.performancePlan == replay.performancePlan)
-    #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
-    #expect(recital.performancePlan.noteEvents.map(\.id) == baseline.performancePlan.noteEvents.map(\.id))
+    let (baseline, r1Plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: releaseOffset < 0)
+    #expect(r1Plan.noteEvents.map(\.id) == baseline.performancePlan.noteEvents.map(\.id))
     let offsetTicks = Int(releaseOffset * Double(MusicXMLTempoMap.ticksPerQuarter / 8))
-    for prepared in [baseline, recital] {
-        #expect(prepared.performancePlan.noteEvents.count == 4)
-        let explicit = prepared.performancePlan.noteEvents[explicitIndex]
+    for plan in [baseline.performancePlan, r1Plan] {
+        #expect(plan.noteEvents.count == 4)
+        let explicit = plan.noteEvents[explicitIndex]
         #expect(explicit.performedOffTick == explicit.writtenOffTick + offsetTicks)
         #expect(explicit.timingProvenance.contains { $0.kind == .performanceOffset })
         #expect(!explicit.timingProvenance.contains { $0.detail?.hasPrefix("piano-rearticulation:") == true })
-        if releaseOffset <= 0 {
-            try expectPlanReleasesReachPlaybackAndContacts(prepared)
-        } else {
-            let plan = prepared.performancePlan
-            let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-            let timeline = AutoplayPerformanceTimeline.build(plan: plan,
-                guideProjection: prepared.highlightGuides, stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
-            let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
-                tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-            let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-                guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
-            let next = plan.noteEvents[explicitIndex + 1]
-            let noteOff = try #require(timeline.events.first {
-                if case .noteOff = $0.kind { return $0.sourceEventID == explicit.id.description }
-                return false
-            })
-            let contact = try #require(contacts.contact(forOccurrenceID: explicit.id.description))
-            // 同键重叠仍由既有 transport 重触发保护处理，不能把提前的 off 当成原生计划 release。
-            #expect(timeline.transportMetrics.retriggeredEventCount == 1)
-            #expect(timeline.transportMetrics.preventedStaleOffCount == 1)
-            #expect(timeline.transportMetrics.orphanOffCount == 0)
-            #expect(noteOff.tick == next.performedOnTick)
-            #expect(noteOff.tick < explicit.performedOffTick)
-            #expect(contact.releaseSeconds == schedule.timeSeconds(forEventID: noteOff.id))
-            #expect(contact.releaseSeconds != tempo.timeSeconds(atTick: explicit.performedOffTick))
-        }
+    }
+    if releaseOffset <= 0 {
+        try expectPlanReleasesReachPlaybackAndContacts(baseline)
+    } else {
+        let plan = baseline.performancePlan, explicit = baseline.performancePlan.noteEvents[explicitIndex]
+        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = AutoplayPerformanceTimeline.build(plan: plan,
+            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps, tempoMap: tempo, practiceHandMode: .both)
+        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps)
+        let next = plan.noteEvents[explicitIndex + 1]
+        let noteOff = try #require(timeline.events.first {
+            if case .noteOff = $0.kind { return $0.sourceEventID == explicit.id.description }
+            return false
+        })
+        let contact = try #require(contacts.contact(forOccurrenceID: explicit.id.description))
+        // 通用模式的既有安全归约不变；R1 已在准备阶段明确拒绝这个未解释的重叠。
+        #expect(timeline.transportMetrics.retriggeredEventCount == 1)
+        #expect(timeline.transportMetrics.preventedStaleOffCount == 1)
+        #expect(timeline.transportMetrics.orphanOffCount == 0)
+        #expect(noteOff.tick == next.performedOnTick && noteOff.tick < explicit.performedOffTick)
+        #expect(contact.releaseSeconds == schedule.timeSeconds(forEventID: noteOff.id))
+        #expect(contact.releaseSeconds != tempo.timeSeconds(atTick: explicit.performedOffTick))
     }
 }
 
@@ -423,7 +716,7 @@ func r1CompletedTieTailKeepsOneAttackAndAllWrittenContributors(tempoBPM: Int, ch
     #expect(events.count == 6)
     #expect(recital.performancePlan == replay.performancePlan)
     #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
-    #expect(recital.performancePlan.id.rawValue.hasSuffix("r1-piano-rearticulation-v3"))
+    #expect(recital.performancePlan.id.rawValue.hasSuffix(MusicXMLInterpretationProfile.r1PhysicalOwnershipID))
     #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 2 * (chainLength + 2))
     let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
     for (index, pair) in zip(original, events).enumerated() {
@@ -467,16 +760,17 @@ func r1CompletedTieTailKeepsOneAttackAndAllWrittenContributors(tempoBPM: Int, ch
 func r1CompletedTieTailPreservesEveryExplicitRelease(releaseOffset: Double, explicitIndex: Int) async throws {
     var chain = [r1Note(tie: "start"), tieMiddleNote(), r1Note(tie: "stop")]
     chain[explicitIndex] = chain[explicitIndex].replacing("<note>", with: "<note release=\"\(releaseOffset)\">")
-    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: chain.joined() + r1Note()))
+    let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: chain.joined() + r1Note()),
+        playable: explicitIndex == 2 && releaseOffset < 0)
     let before = try #require(baseline.performancePlan.noteEvents.first)
-    let after = try #require(recital.performancePlan.noteEvents.first)
+    let after = try #require(plan.noteEvents.first)
     #expect(after == before)
     #expect(after.contributingPerformedNoteIDs.count == 3)
     #expect(after.timingProvenance.contains { $0.kind == .performanceOffset })
     #expect(!after.timingProvenance.contains { $0.detail?.hasPrefix("piano-rearticulation:") == true })
-    // 起/中段 release 保持既有共享解释；候选入口另行拒绝冲突，末端正 offset 的重叠仍由 transport 诊断。
+    // 通用模式保持原冲突政策；R1 的无间隙、重叠或 tie 起/中段显式 release 必须拒绝。
     if explicitIndex != 2 || releaseOffset <= 0 {
-        try expectPlanReleasesReachPlaybackAndContacts(recital)
+        try expectPlanReleasesReachPlaybackAndContacts(baseline)
     }
 }
 
@@ -484,12 +778,11 @@ func r1CompletedTieTailPreservesEveryExplicitRelease(releaseOffset: Double, expl
 func r1CompletedTieTailProtectsConflictingNotations(index: Int, notation: String) async throws {
     var chain = [r1Note(tie: "start"), tieMiddleNote(), r1Note(tie: "stop")]
     chain[index] = chain[index].replacing("<notations>", with: "<notations>\(notation)")
-    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: chain.joined() + r1Note()))
-    #expect(recital.performancePlan.noteEvents.map(\.performedOffTick)
-        == baseline.performancePlan.noteEvents.map(\.performedOffTick))
-    #expect(recital.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs)
-        == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
-    #expect(!recital.performancePlan.noteEvents.flatMap(\.timingProvenance).contains {
+    let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: chain.joined() + r1Note()),
+        playable: index == 2 && notation.contains("<staccato/>"))
+    #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+    #expect(plan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
+    #expect(!plan.noteEvents.flatMap(\.timingProvenance).contains {
         $0.detail?.hasPrefix("piano-rearticulation:") == true
     })
 }
@@ -514,13 +807,11 @@ func r1CompletedTieTailProtectsIncompleteChainsUnisonEarlierOverlapAndGaps() asy
         complete + tieMiddleNote(),
         complete + r1Note().replacing("<step>C</step>", with: "<step>D</step>")
     ]
-    for notes in cases {
-        let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
-        #expect(recital.performancePlan.noteEvents.map(\.performedOffTick)
-            == baseline.performancePlan.noteEvents.map(\.performedOffTick))
-        #expect(recital.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs)
-            == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
-        #expect(!recital.performancePlan.noteEvents.flatMap(\.timingProvenance).contains {
+    for (index, notes) in cases.enumerated() {
+        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: [8, 11].contains(index))
+        #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        #expect(plan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
+        #expect(!plan.noteEvents.flatMap(\.timingProvenance).contains {
             $0.detail?.hasPrefix("piano-rearticulation:") == true
         })
     }
@@ -533,23 +824,12 @@ func r1NeverShortensACompleteTieAtAnInteriorIndependentAttack(explicitNextReleas
         .replacing("<voice>1</voice>", with: "<voice>2</voice>")
         .replacing("<staff>1</staff>", with: "<staff>2</staff>")
     let notes = chain + "<backup><duration>4</duration></backup>" + tieFixtureRest + next
-    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
-    let plan = recital.performancePlan, held = try #require(plan.noteEvents.first)
+    let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: false)
+    let held = try #require(plan.noteEvents.first)
     #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
     #expect(plan.noteEvents.count == 2 && held.contributingPerformedNoteIDs.count == 4)
     #expect(held.performedOffTick == held.writtenOffTick)
-    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan,
-        guideProjection: recital.highlightGuides, stepProjection: recital.steps, tempoMap: tempo, practiceHandMode: .both)
-    let noteOff = try #require(timeline.events.first {
-        if case .noteOff = $0.kind { return $0.sourceEventID == held.id.description }
-        return false
-    })
-    #expect(timeline.transportMetrics.retriggeredEventCount == 1)
-    #expect(timeline.transportMetrics.preventedStaleOffCount == 1)
-    #expect(noteOff.tick == plan.noteEvents[1].performedOnTick)
-    #expect(noteOff.tick < held.performedOffTick)
-    // 此处仍是未解释的计划/transport 分歧，不能作为演奏候选通过。
+    #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-rearm-sustain-uncovered" })
 }
 
 @Test
@@ -557,16 +837,17 @@ func r1CompletedTieTailKeepsPositiveDurationAtCanonicalTickResolution() async th
     let notes = r1Note(tie: "start") + r1Note(tie: "stop") + r1Note() + r1Note()
     let fixture = r1Fixture(notes: notes)
         .replacing("<divisions>8</divisions>", with: "<divisions>\(MusicXMLTempoMap.ticksPerQuarter)</divisions>")
-    let (baseline, recital, _) = try await prepareR1Pair(fixture)
-    let original = baseline.performancePlan.noteEvents, events = recital.performancePlan.noteEvents
+    let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: false)
+    let original = baseline.performancePlan.noteEvents, events = plan.noteEvents
     #expect(events.count == 3)
     #expect(original[0].performedOffTick == 2 && events[0].performedOffTick == 1)
     #expect(events[0].performedOnTick == 0 && events[0].contributingPerformedNoteIDs.count == 2)
     #expect(events[1] == original[1])
-    #expect(recital.performancePlan.approximations.contains {
+    #expect(plan.approximations.contains {
         $0.eventIdentity == events[1].id.description && $0.reason == "r1-rearticulation-insufficient-tick-resolution"
     })
-    try expectPlanReleasesReachPlaybackAndContacts(recital)
+    #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-rearm-gap-missing" })
+    try expectPlanReleasesReachPlaybackAndContacts(baseline)
 }
 
 @Test(arguments: [false, true], ["", "-0.25", "0", "0.25"])
@@ -644,13 +925,13 @@ func preparationNeverCarriesATieAcrossAGapOrAnIndependentSameKeyAttack() async t
         r1Note(tie: "stop")
     ])
     for (fixture, expectedCount) in [(gapFixture, 2), (interruptedFixture, 3), (jumpFixture, 5)] {
-        let (baseline, recital, _) = try await prepareR1Pair(fixture)
-        for prepared in [baseline, recital] {
-            #expect(prepared.performancePlan.noteEvents.count == expectedCount)
-            #expect(prepared.performancePlan.noteEvents.allSatisfy { $0.contributingPerformedNoteIDs.count == 1 })
-            if fixture != interruptedFixture {
-                try expectPlanReleasesReachPlaybackAndContacts(prepared)
-            }
+        let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: fixture != interruptedFixture)
+        for logicalPlan in [baseline.performancePlan, plan] {
+            #expect(logicalPlan.noteEvents.count == expectedCount)
+            #expect(logicalPlan.noteEvents.allSatisfy { $0.contributingPerformedNoteIDs.count == 1 })
+        }
+        if fixture != interruptedFixture {
+            try expectPlanReleasesReachPlaybackAndContacts(baseline)
         }
     }
 }
@@ -664,9 +945,9 @@ func preparationKeepsConcurrentSamePitchTieVoicesSeparateAcrossRepeats() async t
         r1Note(tie: "stop") + "<backup><duration>1</duration></backup>" + secondVoiceStop
             + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
     ])
-    let (baseline, recital, _) = try await prepareR1Pair(fixture)
-    for prepared in [baseline, recital] {
-        let events = prepared.performancePlan.noteEvents
+    let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: false)
+    for logicalPlan in [baseline.performancePlan, plan] {
+        let events = logicalPlan.noteEvents
         #expect(events.count == 4)
         #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 8)
         for event in events {
@@ -674,8 +955,8 @@ func preparationKeepsConcurrentSamePitchTieVoicesSeparateAcrossRepeats() async t
             #expect(event.contributingSourceNoteIDs.map(\.sourceMeasureIndex) == [1, 2])
             #expect(event.contributingSourceNoteIDs.allSatisfy { $0.voice == event.voice })
         }
-        try expectPlanReleasesReachPlaybackAndContacts(prepared)
     }
+    try expectPlanReleasesReachPlaybackAndContacts(baseline)
 }
 
 @Test(arguments: [-0.25, 0.0, 0.25], [0, 1])
@@ -684,19 +965,89 @@ func sharedPreparationKeepsItsExistingPolicyForTieStartReleaseConflicts(release:
     let notes = r1Note(attributes: sourceIndex == 0 ? attribute : "", tie: "start")
         + tieMiddleNote(attributes: sourceIndex == 1 ? attribute : "")
         + r1Note(tie: "stop")
-    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
-    for prepared in [baseline, recital] {
-        let source = prepared.scoreContext.sourceScore.notes[sourceIndex]
-        #expect(source.releaseTicks == Int(release * Double(MusicXMLTempoMap.ticksPerQuarter / 8)))
-        #expect(source.startsTie)
-        #expect(prepared.performancePlan.noteEvents.count == 1)
-        let event = try #require(prepared.performancePlan.noteEvents.first)
+    let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: false)
+    let source = baseline.scoreContext.sourceScore.notes[sourceIndex]
+    #expect(source.releaseTicks == Int(release * Double(MusicXMLTempoMap.ticksPerQuarter / 8)))
+    #expect(source.startsTie)
+    for logicalPlan in [baseline.performancePlan, plan] {
+        #expect(logicalPlan.noteEvents.count == 1)
+        let event = try #require(logicalPlan.noteEvents.first)
         #expect(event.contributingPerformedNoteIDs.count == 3)
         #expect(event.performedOffTick == event.writtenOffTick)
         #expect(event.timingProvenance.contains { $0.kind == .performanceOffset })
-        // 此为共享准备层的既有冲突政策；R1 source-candidate 必须拒绝，不能据此接受演出候选。
-        try expectPlanReleasesReachPlaybackAndContacts(prepared)
     }
+    #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-tie-start-release-conflict" })
+    try expectPlanReleasesReachPlaybackAndContacts(baseline)
+}
+
+
+private func buildR1ReviewPlan(
+    from baseline: PreparedPractice,
+    handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment]? = nil
+) -> ScorePerformancePlan {
+    let context = baseline.scoreContext, score = context.preparedScore
+    let profile = MusicXMLInterpretationProfile.r1PianoReference
+    let expressivity = MusicXMLRealisticPlaybackDefaults.expressivityOptions
+    let words = expressivity.wordsSemanticsEnabled
+        ? MusicXMLWordsSemanticsInterpreter().interpret(wordsEvents: score.wordsEvents, tempoEvents: score.tempoEvents) : nil
+    let tempo = MusicXMLTempoMap(tempoEvents: score.tempoEvents + (words?.derivedTempoEvents ?? []),
+        tempoRamps: words?.derivedTempoRamps ?? [], partID: context.structuralPartID)
+    let timing = ScoreTimingScheduleBuilder().build(notes: score.notes,
+        performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
+        graceEnabled: expressivity.graceEnabled, logicalInstruments: score.logicalInstruments,
+        arpeggiateEnabled: expressivity.arpeggiateEnabled, interpretationProfile: profile)
+    return ScorePerformancePlanBuilder().build(sourceIdentity: baseline.performancePlan.sourceScoreIdentity,
+        order: context.orderSelection, logicalInstrument: context.logicalInstrument, notes: score.notes,
+        timingSchedule: timing,
+        velocityResolver: MusicXMLVelocityResolver(dynamicEvents: score.dynamicEvents, wedgeEvents: score.wedgeEvents,
+            wedgeEnabled: expressivity.wedgeEnabled),
+        expressivity: expressivity, handAssignments: handAssignments ?? context.handAssignments,
+        tempoMap: tempo, pedalTimeline: MusicXMLPedalTimeline(events: score.pedalEvents + (words?.derivedPedalEvents ?? [])),
+        tempoAnnotations: words?.tempoAnnotations ?? [],
+        fermataTimeline: expressivity.fermataEnabled
+            ? MusicXMLFermataTimeline(fermataEvents: score.fermataEvents, notes: score.notes, interpretationProfile: profile) : nil,
+        interpretationProfile: profile)
+}
+
+private func prepareR1PlanReview(
+    _ fixture: String, playable: Bool
+) async throws -> (baseline: PreparedPractice, plan: ScorePerformancePlan) {
+    let url = try writePreparationFixture(named: "r1-physical-plan-review", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 plan review fixture", storedURL: url, importedAt: .now)
+    let baseline = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
+    let plan = buildR1ReviewPlan(from: baseline)
+    #expect(plan == buildR1ReviewPlan(from: baseline))
+    if playable {
+        #expect(plan.physicalKeyValidationIssues.isEmpty)
+        let prepared = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+        #expect(prepared.performancePlan == plan)
+        try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+    } else {
+        #expect(!plan.physicalKeyValidationIssues.isEmpty)
+        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: baseline.highlightGuides,
+            stepProjection: baseline.steps, tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both)
+        #expect(timeline.events.isEmpty && !timeline.physicalKeyPlanIssues.isEmpty)
+        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0)
+        #expect(PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps).contacts.isEmpty)
+        do {
+            _ = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+            Issue.record("An invalid physical plan must not become PreparedPractice")
+        } catch let error as PracticePreparationError {
+            guard case let .unexpected(stage, reason) = error else {
+                Issue.record("Unexpected preparation error: \(error)")
+                return (baseline, plan)
+            }
+            #expect(stage == "physicalKeyPlan")
+            #expect(reason == plan.physicalKeyValidationIssues.map {
+                "\($0.reason):\($0.eventIdentity ?? "plan")"
+            }.joined(separator: "; "))
+        }
+    }
+    #expect(try String(contentsOf: url, encoding: .utf8) == fixture)
+    return (baseline, plan)
 }
 
 private let tieFixtureRest = "<note><rest/><duration>1</duration><voice>1</voice><type>32nd</type><staff>1</staff></note>"
