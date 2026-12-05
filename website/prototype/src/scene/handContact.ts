@@ -1156,8 +1156,24 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       if(initial) {
         const parameters=[...initial.parameters];
         if(previous&&!fixedWrist&&previous.occupiedIDs.length===0&&actual.length&&initial===previous.pose) {
-          const before=targetsAt(hand,previous),from=before.length?before.reduce((sum,target)=>sum+target.x,0)/before.length:parameters[0];
-          parameters[0]+=actual.reduce((sum,target)=>sum+target.x,0)/actual.length-from;
+          const before=mechanicalContacts(handNotes,previous.time,gates,previous.contactIDs);
+          const shifts=actual.flatMap(target=>{
+            const contact=before.find(value=>value.finger===target.finger.number);
+            const support=previous.pose.fingers.find(value=>value.number===target.finger.number);
+            if(!contact||!support)return [];
+            const oldKey=keys.get(contact.midi)!,rest=support.contactRest.toArray() as [number,number,number];
+            const mapped:[number,number,number]=[target.key.x+rest[0]-oldKey.x,target.key.top+rest[1]-oldKey.top,rest[2]];
+            const depth=target.depth??0,point=keyContact({...target.key,x:mapped[0],contactRest:mapped},depth),projected=new Vector3();
+            domain.piano.closestKeyTop(target.key.midi,point,depth,projected);
+            return [projected.sub(keyContact({...oldKey,x:rest[0],contactRest:rest},contact.depth))];
+          });
+          if(shifts.length) {
+            const displacement=shifts.reduce((sum,value)=>sum.add(value),new Vector3()).multiplyScalar(1/shifts.length);
+            for(let axis=0;axis<3;axis++)parameters[axis]+=displacement.getComponent(axis);
+          } else {
+            const targets=targetsAt(hand,previous),from=targets.length?targets.reduce((sum,target)=>sum+target.x,0)/targets.length:parameters[0];
+            parameters[0]+=actual.reduce((sum,target)=>sum+target.x,0)/actual.length-from;
+          }
         }
         initial=problem.forward(parameters.map((value,index)=>clamp(value,...problem.bounds[index] as [number,number])));
         if(scope.previous)scope.previous.planned=[...initial.parameters];
@@ -1211,6 +1227,16 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       try {
         pose=solveAt(boundary,previous,seed,upcoming,previous?'previous-event':source?'parameter-seed':'cold');
         if(!contactPoseAccepted(pose)&&!previous&&source&&!diagnostics.refinement)pose=solveAt(boundary,undefined,undefined,upcoming,'cold-after-seed');
+        if(!contactPoseAccepted(pose)&&previous&&previous.occupiedIDs.length===0&&!diagnostics.refinement) {
+          const cold=solveAt(boundary,undefined,undefined,upcoming,'cold-free-target');
+          if(contactPoseAccepted(cold))pose=solveAt(boundary,previous,cold,upcoming,'cold-free-continuation');
+        }
+        if(!contactPoseAccepted(pose)&&previous&&!diagnostics.refinement) {
+          const contacts=mechanicalContacts(handNotes,boundary.time,gates,boundary.contactIDs);
+          const history=events.slice().reverse().find(event=>contactPoseAccepted(event.pose)
+            &&JSON.stringify(mechanicalContacts(handNotes,event.time,gates,event.contactIDs))===JSON.stringify(contacts));
+          if(history)pose=solveAt(boundary,previous,history.pose,upcoming,'historical-contact-depth');
+        }
         if(!contactPoseAccepted(pose)&&hasLookahead(boundary,upcoming))pose=solveAt(boundary,previous,pose,undefined,'current-contacts');
         if(!contactPoseAccepted(pose)&&previous&&hasLookahead(previous,boundary)) {
           const repaired=solveAt(previous,prior,previous.pose,boundary,'preceding-lookahead');
