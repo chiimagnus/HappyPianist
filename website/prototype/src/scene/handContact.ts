@@ -39,7 +39,7 @@ export interface ContactSolution {
   yaw: number;
   parameters: number[];
   fingers: { number: number; rotations: Quaternion[]; contactRest: Vector3; residualMM: number; surfaceIndex?: number;
-    normalDot?:number;collision?: {ownMM:number;neighborMM:number;vertex:number;midi:number;surfaceWitness?:SkinSurfaceWitness} }[];
+    normalDot?:number;capContactValid?:boolean;collision?: {ownMM:number;neighborMM:number;vertex:number;midi:number;surfaceWitness?:SkinSurfaceWitness} }[];
   maxResidualMM: number;
   surfaceCheck?:ContactSurfaceCheck;
   feasibilityResidual?: number[];
@@ -89,7 +89,7 @@ export class ContactContinuityError extends Error {
 const preferredForearmPalmAngle=.45;
 interface DiagnosticPose {
   parameters:number[];position:number[];rotation:number[];fingers:number[][][];
-  contacts:{finger:number;rest:number[];surfaceIndex?:number;residualMM:number;normalDot?:number;collision?:ContactSolution['fingers'][number]['collision']}[];
+  contacts:{finger:number;rest:number[];surfaceIndex?:number;residualMM:number;normalDot?:number;capContactValid?:boolean;collision?:ContactSolution['fingers'][number]['collision']}[];
   maxResidualMM:number;wholeCollisionMM?:number;caseCollisionMM?:number;idleCollisionMM?:number;armReachMM?:number;forearmAngle?:number;surfaceCheck?:ContactSurfaceCheck;
   fingerFlexions?:number[][];fingerPostureCost?:number;naturalCost:number;
 }
@@ -115,7 +115,7 @@ const diagnosticPose=(pose:ContactSolution):DiagnosticPose=>({
   parameters:[...pose.parameters],position:pose.position.toArray(),rotation:pose.rotation.toArray(),
   fingers:pose.allRotations!.map(digit=>digit.map(rotation=>rotation.toArray())),
   contacts:pose.fingers.map(finger=>({finger:finger.number,rest:finger.contactRest.toArray(),surfaceIndex:finger.surfaceIndex,
-    residualMM:finger.residualMM,normalDot:finger.normalDot,collision:finger.collision})),
+    residualMM:finger.residualMM,normalDot:finger.normalDot,capContactValid:finger.capContactValid,collision:finger.collision})),
   surfaceCheck:pose.surfaceCheck,
   maxResidualMM:pose.maxResidualMM,wholeCollisionMM:pose.wholeCollisionMM,caseCollisionMM:pose.caseCollisionMM,
   idleCollisionMM:pose.idleCollisionMM,armReachMM:pose.armReachMM,forearmAngle:pose.forearmAngle,
@@ -200,16 +200,20 @@ type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
 export function finiteKeySupport(candidates:readonly SkinSupport[],origin:Vector3,rotation:Quaternion,key:Key,depth:number,piano:PianoCollision) {
   const c=Math.cos(key.maxAngle*depth),s=Math.sin(key.maxAngle*depth);
   const direction=new Vector3(0,c,s).applyQuaternion(rotation.clone().invert()),point=new Vector3(),target=new Vector3();
-  let nearest:SkinSupport|undefined,unchecked:SkinSupport|undefined;
-  let nearestDistance=Infinity,uncheckedDistance=Infinity;
+  let nearest:SkinSupport|undefined,approach:SkinSupport|undefined,unchecked:SkinSupport|undefined;
+  let nearestDistance=Infinity,approachDistance=Infinity,uncheckedDistance=Infinity;
+  const worldUp=Y.clone().applyQuaternion(rotation.clone().invert());
   for(const candidate of candidates) {
     point.copy(candidate.local).applyQuaternion(rotation).add(origin);
     const distance=piano.closestKeyTop(key.midi,point,depth,target);
     if(distance<uncheckedDistance){uncheckedDistance=distance;unchecked=candidate;}
-    if(candidate.normal.dot(direction)>-.2)continue;
-    if(distance<nearestDistance){nearestDistance=distance;nearest=candidate;}
+    if(candidate.normal.dot(direction)>-.2||candidate.normal.dot(worldUp)>-.2)continue;
+    if(distance<approachDistance){approachDistance=distance;approach=candidate;}
+    if(!piano.keySurfaceContact(key.midi,point,depth,target))continue;
+    const gap=(point.y-target.y)**2;
+    if(gap<nearestDistance){nearestDistance=gap;nearest=candidate;}
   }
-  return nearest??unchecked;
+  return nearest??approach??unchecked;
 }
 
 /** Angular travel bounds per unit interpolation progress for the actual Rz·Ry·Rx path.
@@ -326,8 +330,13 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       if(search.skinSupport&&finger.surface?.contact.length)
         support=finiteKeySupport(finger.surface.contact,origin,q,key,contactDepth,search.domain!.piano)??support;
       const point=origin.clone().add(support.local.clone().applyQuaternion(q)),target=new Vector3(),contactRest=new Vector3();
-      if(search.domain)search.domain.piano.closestKeyTop(key.midi,point,contactDepth,target,contactRest);
-      else {
+      const worldNormal=support.normal.clone().applyQuaternion(q).y;
+      let capContactValid=true;
+      if(search.domain) {
+        const hit=search.domain.piano.keySurfaceContact(key.midi,point,contactDepth,target,contactRest);
+        capContactValid=hit&&(!search.skinSupport||worldNormal<=-.2);
+        if(!hit)search.domain.piano.closestKeyTop(key.midi,point,contactDepth,target,contactRest);
+      } else {
         const angle=key.maxAngle*contactDepth,localZ=-(point.y-key.pivot[1])*Math.sin(angle)+(point.z-key.pivot[2])*Math.cos(angle)+key.pivot[2];
         const x=clamp(point.x,key.x-(key.black?.001:.004),key.x+(key.black?.001:.004));
         const z=clamp(localZ,key.black?.035:.095,key.black?.077:.143),dy=key.top-key.pivot[1],dz=z-key.pivot[2];
@@ -336,12 +345,13 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       }
       const difference=target.clone().sub(point),distance=difference.length();
       residual.push(...difference.toArray());
-      // A one-micrometre reserve keeps the restored fit inside the existing strict 0.4 mm gate.
-      feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-.000399/distance):0).toArray());
-      const normalDot=support.normal.dot(direction),normalResidual=-Math.max(0,normalDot+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
+      // Covered contacts retain the existing fit reserve; an outside approach must first reach the real footprint.
+      feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-(capContactValid ? .000399 : 0)/distance):0).toArray());
+      const normalDot=support.normal.dot(direction),restoringNormal=search.skinSupport?Math.max(normalDot,worldNormal):normalDot;
+      const normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
       residual.push(normalResidual);feasibilityResidual.push(normalResidual);
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
-        surfaceIndex:support.index,normalDot,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
+        surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
     let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,forearmAngle:number|undefined;
     if(search.skinSupport) {
@@ -427,7 +437,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
 
 const squaredError = (values: number[]) => values.reduce((sum,value)=>sum+value*value,0);
 const feasible=(pose:ContactSolution)=>pose.maxResidualMM<.4&&(pose.wholeCollisionMM??0)<.05&&(pose.armReachMM??0)<.05
-  &&pose.fingers.every(finger=>(finger.normalDot??-1)<=-.2+1e-8)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+1e-8&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
+  &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=-.2+1e-8)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+1e-8&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
 function postureCost(pose: ContactSolution, arm?: { origin: Vector3; lengths: [number,number] }) {
   const forwardAxis=Y.clone().applyQuaternion(pose.rotation);
   const elbow=arm?solveTwoLink(arm.origin,pose.position,
