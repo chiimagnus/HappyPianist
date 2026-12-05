@@ -1,0 +1,133 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HappyPianist render check</title><style>body{margin:0;background:#ddd}canvas{display:block}p{position:fixed;top:10px;left:20px;color:#fff}</style></head><body><p id="status">Opening WebGL</p><div class="spatial-viewport" data-ready="false"></div><script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
+import {bindDamperAction} from '../src/scene/pianoAction.ts';
+const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(1000,700);renderer.setPixelRatio(1);document.body.append(renderer.domElement);
+const scene = new THREE.Scene();scene.background=new THREE.Color('#61726a');
+const camera=new THREE.PerspectiveCamera(40,1000/700,.01,40);camera.position.set(3,2.4,3.2);camera.lookAt(0,.7,-.5);
+scene.add(new THREE.HemisphereLight(0xffffff,0x555555,2));const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(2,4,3);scene.add(light);
+scene.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:'#d9bb82',roughness:.5})));
+const parameters = new URLSearchParams(location.search);
+const which = parameters.get('model');
+let action, piano, geometry, assetSHA256, pianoAssetSHA256, performer;
+const performerBind = new Map();
+if(['piano','performer','piano-action'].includes(which)) {
+  scene.remove(scene.children.at(-1));
+  const name = which==='performer' ? 'performer' : 'piano';
+  const url = new URL(parameters.get('asset') ?? '/assets/r1/'+name+'.glb', location.origin);
+  if(url.origin!==location.origin || !/^\/(assets|review-assets)\//.test(url.pathname)) throw Error('Local review assets only');
+  const response=await fetch(url); if(!response.ok) throw Error('Missing local review asset');
+  const bytes=await response.arrayBuffer();
+  assetSHA256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const model=(await new GLTFLoader().parseAsync(bytes,url.href.slice(0,url.href.lastIndexOf('/')+1))).scene;
+  if(parameters.has('clay')) {
+    const clay=new THREE.MeshStandardMaterial({color:0x777777,roughness:.85,metalness:0});
+    model.traverse(node=>{if(node.isMesh)node.material=clay;});
+    scene.children.filter(node=>node.isHemisphereLight).forEach(node=>node.intensity=.45);
+    light.intensity=2;light.position.set(-2,1,2);
+  }
+  scene.add(model);
+  if(which==='performer') {
+    performer=model;scene.updateMatrixWorld(true);
+    performer.traverse(node=>{if(node.isBone)performerBind.set(node.name,node.matrixWorld.toArray());});
+    if(parameters.has('withPiano')) {
+      const response=await fetch('/assets/r1/piano.glb');if(!response.ok)throw Error('Missing piano for pose review');
+      const bytes=await response.arrayBuffer();
+      pianoAssetSHA256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+      piano=(await new GLTFLoader().parseAsync(bytes,new URL('/assets/r1/',location.origin).href)).scene;scene.add(piano);
+    }
+  }
+  if(which==='piano-action') {
+    piano=model;
+    const geometryResponse=await fetch(new URL('piano-geometry.json',url));
+    if(!geometryResponse.ok) throw Error('Missing piano geometry');
+    geometry=await geometryResponse.json();
+    action=bindDamperAction(piano,geometry.dampers);
+  }
+  const environment=await new RGBELoader().loadAsync('/assets/environment/studio_small_09_1k.hdr');
+  environment.mapping=THREE.EquirectangularReflectionMapping;scene.environment=environment;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;
+  if(which==='piano-action') {camera.position.set(.3,1.25,-.30);camera.lookAt(.1,.89,-.52);}
+  if(which==='performer') {camera.position.set(.4,1.38,-.28);camera.lookAt(0,1.23,.57);}
+  camera.updateMatrixWorld(true);
+}
+renderer.render(scene,camera);
+const gl=renderer.getContext();const info=gl.getExtension('WEBGL_debug_renderer_info');
+document.querySelector('#status').textContent='Live Helium WebGL · '+(which||'cube');
+document.querySelector('.spatial-viewport').dataset.ready='true';
+window.renderCheck={
+  renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
+  assetSHA256,
+  setPose(frame){
+    if(!performer)throw Error('Open performer review first');
+    const bones=[];performer.traverse(node=>{if(node.isBone)bones.push(node);});
+    const finite=(values,length)=>Array.isArray(values)&&values.length===length&&values.every(Number.isFinite);
+    if(bones.length!==61||!frame?.bones||!frame?.bind||Object.keys(frame.bones).length!==bones.length)
+      throw Error('A complete 61-bone diagnostic pose is required');
+    for(const bone of bones){
+      const pose=frame.bones[bone.name],bind=frame.bind[bone.name]?.worldMatrix,actual=performerBind.get(bone.name);
+      if(!pose||!finite(bind,16)||actual.some((value,index)=>Math.abs(value-bind[index])>1e-5)
+        ||!finite(pose.position,3)||!finite(pose.quaternion,4)||!finite(pose.scale,3)||!finite(pose.worldMatrix,16))
+        throw Error('Diagnostic pose/bind mismatch: '+bone.name);
+    }
+    const facialOwners=['Performer_Skin','Performer_Brow_l','Performer_Brow_r'],morphs=[];
+    if(!frame.morphs||Object.keys(frame.morphs).length!==facialOwners.length||facialOwners.some(name=>!frame.morphs[name]))
+      throw Error('Incomplete diagnostic facial morph coverage');
+    performer.traverse(mesh=>{
+      if(!mesh.morphTargetInfluences?.length)return;
+      let owner=mesh;while(owner&&!facialOwners.includes(owner.name))owner=owner.parent;
+      if(!owner)return;
+      const weights=frame.morphs[owner.name];
+      if(Object.keys(weights).length!==Object.keys(mesh.morphTargetDictionary).length
+        ||Object.keys(mesh.morphTargetDictionary).some(name=>!Number.isFinite(weights[name])))
+        throw Error('Diagnostic facial primitive morph mismatch: '+mesh.name);
+      morphs.push({mesh,owner:owner.name,weights});
+    });
+    if(facialOwners.some(name=>!morphs.some(entry=>entry.owner===name)))throw Error('Missing facial morph owner');
+    if(piano) {
+      if(!Array.isArray(frame.pianoKeys)||frame.pianoKeys.length!==88
+        ||new Set(frame.pianoKeys.map(key=>key.midi)).size!==88||new Set(frame.pianoKeys.map(key=>key.node)).size!==88)
+        throw Error('Complete unique 88-key diagnostic matrices are required');
+      for(const key of frame.pianoKeys)if(!Number.isInteger(key.midi)||key.midi<21||key.midi>108
+        ||key.node!=='key_'+key.midi||!piano.getObjectByName(key.node)||!Number.isFinite(key.rotationX)||!finite(key.worldMatrix,16))
+        throw Error('Diagnostic key identity or matrix mismatch');
+    }
+    for(const bone of bones){const pose=frame.bones[bone.name];bone.position.fromArray(pose.position);bone.quaternion.fromArray(pose.quaternion);bone.scale.fromArray(pose.scale);}
+    for(const {mesh,weights} of morphs)for(const [name,index] of Object.entries(mesh.morphTargetDictionary))mesh.morphTargetInfluences[index]=weights[name];
+    if(piano)for(const key of frame.pianoKeys)piano.getObjectByName(key.node).rotation.x=key.rotationX;
+    scene.updateMatrixWorld(true);
+    let maximumWorldResidual=0;
+    for(const bone of bones)bone.matrixWorld.elements.forEach((value,index)=>{maximumWorldResidual=Math.max(maximumWorldResidual,Math.abs(value-frame.bones[bone.name].worldMatrix[index]));});
+    if(maximumWorldResidual>1e-5)throw Error('Diagnostic world-matrix replay diverged: '+maximumWorldResidual);
+    let maximumKeyWorldResidual=0;
+    if(piano)for(const key of frame.pianoKeys)piano.getObjectByName(key.node).matrixWorld.elements.forEach((value,index)=>{
+      maximumKeyWorldResidual=Math.max(maximumKeyWorldResidual,Math.abs(value-key.worldMatrix[index]));
+    });
+    if(maximumKeyWorldResidual>1e-6)throw Error('Diagnostic piano-key replay diverged: '+maximumKeyWorldResidual);
+    renderer.render(scene,camera);
+    document.querySelector('#status').textContent='Static pose import · Helium WebGL';
+    return {scope:'Static diagnostic pose import; not continuous recital playback or body/hand acceptance',assetSHA256,pianoAssetSHA256,
+      label:frame.label,time:frame.time,bones:bones.length,maximumWorldResidual,keys:piano?frame.pianoKeys.length:0,
+      maximumKeyWorldResidual:piano?maximumKeyWorldResidual:undefined};
+  },
+  setAction(keys=[],pedal=0){
+    if(!action) throw Error('Open piano-action review first');
+    const depths=new Float32Array(88);
+    for(const [midi,depth] of keys){if(!Number.isInteger(midi)||midi<21||midi>108||!Number.isFinite(depth))throw Error('Invalid key');depths[midi-21]=depth;}
+    for(const key of geometry.keys) piano.getObjectByName(key.node).rotation.x=key.maxAngle*depths[key.midi-21];
+    piano.getObjectByName(geometry.sustain.node).rotation.x=geometry.sustain.maxAngle*pedal;
+    action.update(depths,pedal);renderer.render(scene,camera);
+    return {keys,pedal,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,assetSHA256};
+  },
+  compareSource(visible){
+    if(!action) throw Error('Open piano-action review first');
+    piano.traverse(node=>{if(node.isBatchedMesh)node.visible=!visible;});
+    for(const spec of geometry.dampers.action) piano.getObjectByName(spec.node).traverse(node=>{if(node.isMesh)node.visible=visible;});
+    renderer.render(scene,camera);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  },
+  view(position,target){camera.position.fromArray(position);camera.lookAt(...target);renderer.render(scene,camera);},
+  data:()=>{renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png')}
+};
+</script></body></html>
