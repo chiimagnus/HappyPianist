@@ -1,0 +1,258 @@
+# Native performance export
+
+This offline developer tool uses the existing MusicXML and Practice modules.
+It does not add a macOS application target or begin the R1 native migration.
+Run the commands below from `website/prototype`.
+The explicit macOS 15 triple belongs to this tool; native tests still use the
+visionOS Simulator package suite in [docs/testing.md](../../../../docs/testing.md).
+
+The current R1 planning contract is schema 4 / `wrist-quintic/v3`.
+A complete native performance, independent mechanical event witnesses, a matching
+runtime clip and an actual whole-performance review are separate requirements.
+A successful export does not promote a file into the product.
+
+## One authoritative performance
+
+The chain is:
+
+`PracticePreparationService → ScorePerformancePlan → AutoplayPerformanceTimeline →
+AutoplayTimelineTimeSchedule → PianoKeyContactTimeline → PianoFingeringPlanner`.
+
+MusicXML source/occurrence identities, written timing, staff/voice, ties, tempo,
+velocity, controller events and interpretation provenance remain traceable.
+The planner uses the actual 88 key centers in `public/assets/r1/piano-geometry.json`.
+
+For schema 4, `release == physicalRelease == nativeRelease + leadInSeconds`.
+The same native note-off drives audio and physical key release.
+`soundOff` includes the native CC64 interpretation and can be later than release.
+An exporter-only shortened physical release cannot become a schema 4 planning input,
+even when a legacy sustain calculation would preserve the audible duration.
+
+The source edition matters. The original Satie MusicXML contains no pedal events;
+the existing `performance.musicxml` is an explicitly edited performance edition.
+Its pedal/tempo/release edits are documented in [scores/README.md](../../scores/README.md).
+Those edits must not be described as markings in the original score.
+Current diagnostic candidates with further exporter-only release changes remain diagnostic.
+
+## Prepare a private source candidate
+
+Use a new output path outside the prototype. This command does not copy a local
+score into tracked or public files, grant redistribution rights, or replace an existing file.
+
+```sh
+swift run --package-path tools/PerformanceExport \
+  --triple arm64-apple-macosx15.0 PerformanceExport \
+  --source-candidate "/path/to/selected-local-score.musicxml" \
+  /tmp/happypianist-native-candidate.json \
+  --interpretation-profile r1-piano-rearticulation-v1
+```
+
+The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
+`generic-score-v1`; the CLI also accepts that profile explicitly.
+The R1 profile shortens only eligible, distinct same-key zero-gap repeats in the
+native plan after tie processing. It retains written ticks and adds interpretation
+provenance with the original and performed off ticks.
+Explicit articulation/release offsets, slurs, ties, pauses and overlapping/unison
+source facts remain protected by the current narrow rule.
+
+The candidate preferences are an 80 ms rearm gap, limited to half the inter-onset
+interval, and 35 ms attack / 45 ms mechanical release durations.
+They are engineering starting preferences, not physiological measurements or an
+accepted performance technique. Canonical native ticks remain authoritative.
+For an existing positive same-key rearm window shorter than 80 ms, attack and
+release share one computed boundary in their 35:45 proportion.
+No zero or epsilon gap is invented, and no native off is changed in the exporter.
+
+Each note receives explicit `attackStart` and `releaseEnd`.
+The complete `[attackStart, releaseEnd)` occupancy is then planned by the same native
+finger planner. Source fingers and explicit hand assignments remain authoritative.
+An unresolved source interpretation or mechanical occupancy blocks the candidate.
+
+## Replan actual hands or initialize mechanical gates
+
+The existing comparison command checks the selected MusicXML against every frozen
+occurrence before replanning. Unsupported JSON fields are rejected.
+
+```sh
+HP_CANDIDATE_DIR="$(mktemp -d /tmp/happypianist-mechanical-candidate.XXXXXX)"
+swift run --package-path tools/PerformanceExport \
+  --triple arm64-apple-macosx15.0 PerformanceExport \
+  --hand-allocation-probe \
+  "/path/to/the-exact-source.musicxml" /tmp/happypianist-native-candidate.json \
+  public/assets/r1/piano-geometry.json \
+  "$HP_CANDIDATE_DIR/candidate.json" "$HP_CANDIDATE_DIR/report.json" \
+  --hand-policy native-source/v1 --initialize-mechanical-gates
+```
+
+`--initialize-mechanical-gates` applies the same gate helper used by the source
+candidate command, retaining native and physical releases, then replans the full
+mechanical occupancy. Its report is discrete feasibility evidence only.
+It cannot make a legacy exporter-shortened off eligible for schema 4.
+
+The second policy, `wide-chord-highest-note/v1`, considers left-hand chords with at
+least three simultaneous attacks and a span wider than an octave.
+It can move the unique highest pitch to the right hand only when explicit source,
+user or teacher instructions permit it, the maximum span strictly decreases at
+affected boundaries, and full native planning/occupancy checks pass.
+The comparison default remains this named wide-chord policy; formal export always
+requires an explicit policy.
+
+`sourceHandAssignment` retains the source assignment.
+`performanceHandAssignment` and `handAssignmentReason` explain the actual hand.
+Replanning clears old transfer and wrist metadata and records
+`motionEvidenceInvalidation`. Existing experiment outputs are not overwritten.
+
+The read-only `--fingering-probe frozen.json report.json` remains available for
+native planner comparisons. It does not verify source MusicXML and cannot produce
+a publishable performance or actual motion evidence.
+
+## Measure all independent mechanical events
+
+Use the complete performance and both hands, without time/hand filters.
+
+```sh
+node tools/r1-assets/review-motion.ts --prepare --endpoints-only \
+  --piece-file="$HP_CANDIDATE_DIR/candidate.json" \
+  --clip="$HP_CANDIDATE_DIR/recital-motion.json"
+node tools/r1-assets/review-motion.ts \
+  --review-endpoints="$HP_CANDIDATE_DIR/recital-motion.json.endpoints.json" \
+  --piece-file="$HP_CANDIDATE_DIR/candidate.json" \
+  --report="$HP_CANDIDATE_DIR/endpoint-review.json"
+python3 tools/prepare_transfers.py "$HP_CANDIDATE_DIR/endpoint-review.json" \
+  --piece-file "$HP_CANDIDATE_DIR/candidate.json" \
+  --endpoint-file "$HP_CANDIDATE_DIR/recital-motion.json.endpoints.json" \
+  --output "$HP_CANDIDATE_DIR/wrist-transfers.json"
+```
+
+In endpoint mode, `--clip` is an output stem; the checkpoint is not a runtime clip.
+The formal report must be `kind: endpoints`, with
+`endpointValidation.kind: actual-glb-mechanical-events` and
+`scope: paired-planned-wrists`.
+`eventMotionFailures` must be present and empty. Row-level checks remain mandatory;
+a summary pass flag cannot replace them.
+
+Every occurrence contributes four independent boundaries:
+
+| Event | Time | Required key depth |
+| --- | --- | --- |
+| `attack-start` | `attackStart` | 0 |
+| `attack-end` | `time` | 1 |
+| `release-start` | `release` | 1 |
+| `release-end` | `releaseEnd` | 0 |
+
+Events at the same time are merged per hand.
+`occupiedIDs` uses the half-open mechanical interval;
+`contactIDs` additionally retains every occurrence releasing at that instant.
+Held contacts remain present while another finger attacks or releases.
+Other active contacts use their actual quintic key depth at that event.
+
+A same-finger/same-key release-end and attack-start can share one zero-depth
+geometric witness carrying two occurrence IDs. A same-finger change to another
+key in zero time is rejected.
+A hand with no notes still has an actually checked rest sample at time zero.
+
+Schema 4 tracks contain `samples` with `time`, `events`, `occupiedIDs`,
+`contactIDs`, actual `position` / `rotation`, 25 `fingerParameters`, and
+per-occurrence `contacts: [{id, midi, finger, depth}]`.
+The reviewer checks those parameters against actual local finger quaternions
+before emitting them. A release-end pose is its independently solved and replayed
+pose, not a copy or reversal of an earlier attack pose.
+
+Python checks all actual surface rows and exact input identities.
+Swift independently rechecks the complete event sets, contact depths, resource
+occupancy and segment budgets before native re-export.
+The cap/skin/penetration tolerance is 0.5 mm; wrist residual is 0.05 mm.
+Unresolved surface triangles, finger intersections, partial/opposite-bind evidence,
+wrong source bytes, stale code or changed assets block the snapshot.
+
+Recorded paths are provenance. Explicit performance and endpoint files supply
+the bytes; a copied report can be rebuilt after its original paths disappear.
+Every captured code/asset hash must still match the current checkout.
+Candidate evidence needs a new output path and cannot replace inputs or production constraints.
+
+## Check the actual event interpolation budget
+
+Between two event samples, interpolation progress is quintic, with derivative
+peak 1.875. The budget includes the maximum supported playback rate, 1.25×.
+
+A segment with occupied contacts has no free-hand lift.
+Only an empty open interval uses `h = min(0.028, 0.15*d)` and the actual
+`h*sin²(pi*u)` vertical lift, where `u` is quintic progress.
+Its translation derivative bound is
+`hypot(dx, dz, abs(dy) + pi*h)`.
+
+The required interval is the maximum of:
+
+- `1.875 * 1.25 * translationBound / 2.5`;
+- `1.875 * 1.25 * actualQuaternionInterpolationTravel / 6`;
+- `1.875 * 1.25 * maximumFingerJointTravel / 12`.
+
+Quaternion travel follows the actual Three nlerp/slerp derivative, including
+tolerated input norm error; a shortest-angle approximation is insufficient.
+Finger travel follows the actual local Rz·Ry·Rx path and the thumb's moving
+abduction clamp, split at its transitions. All five fingers are included.
+The 2.5 m/s, 6 rad/s and 12 rad/s values are explicit engineering gates.
+There is no extra legacy 45 ms free-air reservation after the actual release-end.
+
+## Regenerate the performance and check its fixed point
+
+```sh
+swift run --package-path tools/PerformanceExport \
+  --triple arm64-apple-macosx15.0 PerformanceExport \
+  "/path/to/the-exact-source.musicxml" \
+  "$HP_CANDIDATE_DIR/regenerated.json" "$HP_CANDIDATE_DIR/wrist-transfers.json" \
+  --performance-input "$HP_CANDIDATE_DIR/candidate.json" \
+  --hand-policy native-source/v1
+```
+
+Schema 4 reconstructs the selected native plan, verifies source facts and the
+unique native release, replans the full mechanical occupancy, and rejects any
+changed measured hand, finger or gate. It does not rewrite off times to satisfy
+wrist geometry. A changed interpretation must produce a new native plan and fresh
+evidence.
+
+Replace the output argument with `--check-only` to perform the same validation
+without writing JSON. This avoids a provenance-only export loop.
+Outputs cannot replace source MusicXML, the frozen performance, wrist evidence,
+captured code/assets or the production performance, including through file aliases.
+
+After export, prepare a new full runtime clip against those exact output bytes,
+then check actual continuous skin contact/collisions, wrist and finger speed,
+whole-body motion, both viewing directions and the complete audible performance.
+Runtime frames use their actual interpolation/projection behavior; the reviewer
+labels their event geometry `actual-runtime-mechanical-events`.
+That report is full-motion evidence and is rejected as an input to the quintic
+native wrist planning snapshot. Neither endpoint nor runtime evidence alone is
+a whole-performance acceptance.
+
+## Historical v2 diagnostics
+
+The schema 3 / `wrist-quintic/v2` reader and historical regression fixtures remain
+for existing data. They are not upgraded to schema 4.
+Their up/down grouping, inverse release and fixed 35/45 ms timing cannot establish
+independent release motion or held-plus-new contact behavior.
+
+Legacy `--initialize-release` and `--release-wrists` diagnostics retain their
+old sustain-covered physical-release calculations.
+Explicit mechanical gates cannot be overwritten by those helpers.
+A diagnostic candidate containing exporter-only shortened releases is blocked by
+both schema 4 snapshot and native export, even if its old discrete tests pass.
+
+## Verify the tool contract
+
+```sh
+swift build --package-path tools/PerformanceExport --triple arm64-apple-macosx15.0
+HP_EXPORT_BIN="$(swift build --package-path tools/PerformanceExport \
+  --triple arm64-apple-macosx15.0 --show-bin-path)/PerformanceExport"
+python3 tools/PerformanceExport/test_mechanical_contracts.py "$HP_EXPORT_BIN"
+```
+
+This suite includes the existing export contracts and the new schema 4 cases.
+It executes the real native executable and Python snapshot CLI in temporary
+directories. It covers source/profile/gate preservation, explicit zero release,
+long scores, copied evidence, protected outputs, full independent events,
+held and shared-boundary contacts, missing/stale evidence, unique native off,
+free lift, wrist/finger limits, thumb-clamp transitions and actual Three
+interpolation with non-unit quaternion inputs.
+Synthetic geometry in these tests is expressly a contract fixture; it is never
+motion, sound or performance acceptance evidence.

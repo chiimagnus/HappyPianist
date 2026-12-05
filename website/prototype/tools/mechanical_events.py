@@ -1,0 +1,294 @@
+"""Strict schema-4 mechanical-event contracts shared by the offline snapshot CLI."""
+import math
+
+KINDS = ('attack-start', 'attack-end', 'release-start', 'release-end')
+SOURCE_KEYS = {
+    'src/scene/motion.ts', 'src/scene/handContact.ts', 'src/scene/expression.ts',
+    'src/scene/pianoCollision.ts', 'tools/r1-assets/review-motion.ts',
+    'tools/r1-assets/hand-frame-review.ts', 'tools/r1-assets/piano-surface-review.ts',
+    'tools/r1-assets/glb-for-review.ts',
+}
+
+
+def finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def vector(value, count):
+    return isinstance(value, list) and len(value) == count and all(map(finite, value))
+
+
+def quaternion(value):
+    return vector(value, 4) and abs(sum(v * v for v in value) - 1) <= 1e-5
+
+
+def angular_travel(first, last):
+    # Exact peak of Three's normalized lerp / slerp path, including tolerated norm error.
+    a, b = sum(v * v for v in first), sum(v * v for v in last)
+    dot = abs(sum(x * y for x, y in zip(first, last)))
+    ax, ay, az, aw = (v/math.sqrt(a) for v in first)
+    bx, by, bz, bw = (v/math.sqrt(b) for v in last)
+    dx = -ax*bw + aw*bx - ay*bz + az*by
+    dy = -ay*bw + aw*by - az*bx + ax*bz
+    dz = -az*bw + aw*bz - ax*by + ay*bx
+    dw = aw*bw + ax*bx + ay*by + az*bz
+    angle = 2 * math.atan2(math.hypot(dx, dy, dz), abs(dw))
+    if dot >= .9995:
+        d = a + b - 2 * dot
+        u = max(0, min(1, (a - dot) / d)) if d > 0 else 0
+        minimum = a * (1-u)**2 + 2 * dot * u * (1-u) + b * u*u
+        return 2 * math.sqrt(a*b) * math.sin(angle/2) / minimum
+    theta = math.acos(dot)
+    sine = math.sin(theta)
+    c = (b + dot*dot*(a-2)) / (sine*sine)
+    cross = dot*(1-a) / sine
+    u_angle = (math.atan2(2*cross, a-c) + math.pi) / 2
+    minimum = min(a, b)
+    if u_angle <= theta:
+        minimum = min(minimum, (a+c-math.hypot(a-c, 2*cross))/2)
+    return 2*theta*math.sqrt(a*b)*math.sin(angle/2)/(sine*minimum)
+
+
+def finger_bounds(number, left, first, last):
+    dc, dz, db = (last[i] - first[i] for i in range(3))
+    if not all(map(finite, (dc, dz, db, dc*dc+dz*dz+db*db))):
+        return [math.inf]*3
+    cuts = [0, 1]
+
+    def limits(u):
+        b, sign = first[2] + db*u, -1 if left else 1
+        opening = .5 - .5*max(0, sign*b)
+        slope = -.5*sign*db if sign*b > 0 else 0
+        return (-opening if left else -.4, .4 if left else opening,
+                -slope if left else 0, 0 if left else slope)
+
+    if number == 1 and db:
+        zero = -first[2]/db
+        if 0 < zero < 1:
+            cuts.append(zero)
+    cuts.sort()
+    if number == 1:
+        initial = cuts[:]
+        for begin, end in zip(initial, initial[1:]):
+            middle = (begin+end)/2
+            low, high, low_slope, high_slope = limits(middle)
+            for value, slope in ((low, low_slope), (high, high_slope)):
+                if dz != slope:
+                    crossing = (value-slope*middle-first[1])/(dz-slope)
+                    if begin+1e-12 < crossing < end-1e-12:
+                        cuts.append(crossing)
+    cuts = sorted(set(cuts))
+    maximum = 0
+    for begin, end in zip(cuts, cuts[1:]):
+        middle = (begin+end)/2
+        low, high, low_slope, high_slope = limits(middle)
+        z = first[1]+dz*middle
+        da = dz if number != 1 else low_slope if z < low else high_slope if z > high else dz
+        low, high = sorted((first[2]+db*begin, first[2]+db*end))
+        sines = [math.sin(low), math.sin(high)]
+        # At most two extremum families are needed, even for malformed very large parameters.
+        for extremum, value in ((math.pi/2, 1), (-math.pi/2, -1)):
+            k = math.ceil((low-extremum)/(2*math.pi))
+            if extremum+2*math.pi*k <= high:
+                sines.append(value)
+        squared, coupling = da*da+db*db+dc*dc, 2*da*dc
+        if not finite(squared) or not finite(coupling):
+            return [math.inf]*3
+        maximum = max(maximum, *(math.sqrt(max(0, squared-coupling*s)) for s in sines))
+    return [maximum, abs(last[3]-first[3]), abs(last[4]-first[4])]
+
+
+def smooth(value):
+    return value**3 * (10 + value * (-15 + 6 * value))
+
+
+def depth(note, time):
+    if time < note['attackStart'] or time >= note['releaseEnd']:
+        return 0
+    if time < note['time']:
+        return smooth((time-note['attackStart'])/(note['time']-note['attackStart']))
+    if time <= note['release']:
+        return 1
+    return 1-smooth((time-note['release'])/(note['releaseEnd']-note['release']))
+
+
+def event_pairs(events):
+    if not isinstance(events, list) or any(not isinstance(event, dict) or set(event) != {'kind', 'occurrenceID'}
+            or event['kind'] not in KINDS or not isinstance(event['occurrenceID'], str) for event in events):
+        raise ValueError('Mechanical events must name an exact kind and occurrence')
+    pairs = [(event['kind'], event['occurrenceID']) for event in events]
+    if len(set(pairs)) != len(pairs):
+        raise ValueError('Mechanical event identities must be unique')
+    return set(pairs)
+
+
+def expected_events(notes):
+    for note in notes.values():
+        if (note.get('occurrenceID') != note.get('id') or note.get('hand') not in ('left', 'right')
+                or type(note.get('finger')) is not int or not 1 <= note['finger'] <= 5
+                or type(note.get('midi')) is not int or not 21 <= note['midi'] <= 108
+                or not all(finite(note.get(key)) for key in ('attackStart', 'time', 'release', 'releaseEnd'))
+                or not 0 <= note['attackStart'] < note['time'] < note['release'] < note['releaseEnd']):
+            raise ValueError('Schema 4 requires explicit positive per-note mechanical gates and resolved fingers')
+    resources = {}
+    for note in notes.values():
+        for resource in (('key', note['midi']), ('finger', note['hand'], note['finger'])):
+            resources.setdefault(resource, []).append(note)
+    for resource, members in resources.items():
+        ordered = sorted(members, key=lambda n: (n['attackStart'], n['id']))
+        for before, after in zip(ordered, ordered[1:]):
+            if before['releaseEnd'] > after['attackStart']:
+                raise ValueError('Mechanical finger/key occupancy overlaps')
+            if (resource[0] == 'finger' and before['releaseEnd'] == after['attackStart']
+                    and before['midi'] != after['midi']):
+                raise ValueError('A finger cannot relocate to another key in zero time')
+    result = {}
+    for hand in ('left', 'right'):
+        events = {}
+        hand_notes = [note for note in notes.values() if note['hand'] == hand]
+        for note in hand_notes:
+            for kind, key in zip(KINDS, ('attackStart', 'time', 'release', 'releaseEnd')):
+                events.setdefault(note[key], []).append({'kind': kind, 'occurrenceID': note['id']})
+        if not events:
+            events[0] = []
+        result[hand], occupied = {}, set()
+        for time, items in sorted(events.items()):
+            releasing = {event['occurrenceID'] for event in items if event['kind'] == 'release-end'}
+            occupied.difference_update(releasing)
+            occupied.update(event['occurrenceID'] for event in items if event['kind'] == 'attack-start')
+            if len(occupied) > 5:
+                raise ValueError('Mechanical occupancy exceeds five fingers')
+            result[hand][time] = {
+                'time': time,
+                'events': sorted(items, key=lambda e: (e['occurrenceID'], KINDS.index(e['kind']))),
+                'occupiedIDs': sorted(occupied), 'contactIDs': sorted(occupied | releasing),
+            }
+    return result
+
+
+def unique_ids(value, expected, label):
+    if not isinstance(value, list) or any(not isinstance(v, str) for v in value) or len(set(value)) != len(value) or set(value) != set(expected):
+        raise ValueError('Mechanical event has incomplete or duplicated ' + label)
+
+
+def validate_tracks(report, notes, contract):
+    if not SOURCE_KEYS.issubset(report['hashes']):
+        raise ValueError('Mechanical evidence must identify the actual solver and surface-review sources')
+    validation = report.get('endpointValidation', {})
+    limits = {'capGap': .5, 'targetSurface': .5, 'penetration': .5, 'wrist': .05}
+    if (validation.get('motionContract') != contract or validation.get('kind') != 'actual-glb-mechanical-events'
+            or validation.get('scope') != 'paired-planned-wrists' or validation.get('thresholdsMM') != limits):
+        raise ValueError('Schema 4 requires the actual paired GLB mechanical-event surface contract')
+    if type(validation.get('failureCount')) is not int or validation['failureCount'] != 0:
+        raise ValueError('Mechanical event validation reports unresolved failures')
+    for name in ('eventMotionFailures',):
+        if type(validation.get(name)) is not list or validation[name]:
+            raise ValueError('Mechanical event validation requires an empty failure list: ' + name)
+    expected = expected_events(notes)
+    tracks = report.get('wristTracks', [])
+    if len(tracks) != 2 or {track.get('hand') for track in tracks} != {'left', 'right'}:
+        raise ValueError('Schema 4 requires one complete track for each hand')
+    recorded = {}
+    for track in tracks:
+        hand, samples = track['hand'], track.get('samples')
+        if not isinstance(samples, list) or len(samples) != len(expected[hand]):
+            raise ValueError('Mechanical tracks must contain every independent attack and release event')
+        previous = -math.inf
+        for sample in samples:
+            time = sample.get('time')
+            if not finite(time) or time <= previous or time not in expected[hand]:
+                raise ValueError('Mechanical sample times must be exact and increasing')
+            recorded[(hand, time)] = sample
+            previous = time
+    rows = validation.get('rows')
+    if not isinstance(rows, list) or len(rows) != len(recorded):
+        raise ValueError('Actual surface rows must cover every event of both hands')
+    seen, result = set(), {'left': [], 'right': []}
+    for row in rows:
+        key = (row.get('hand'), row.get('time'))
+        if key not in recorded or key in seen:
+            raise ValueError('Unknown or duplicated actual mechanical event')
+        seen.add(key)
+        hand, time = key
+        event, sample = expected[hand][time], recorded[key]
+        for value in (row, sample):
+            if event_pairs(value.get('events')) != event_pairs(event['events']):
+                raise ValueError('Mechanical event identities differ from the exact input')
+            unique_ids(value.get('occupiedIDs'), event['occupiedIDs'], 'occupiedIDs')
+            unique_ids(value.get('contactIDs'), event['contactIDs'], 'contactIDs')
+        contacts = row.get('contacts')
+        if not isinstance(contacts, list) or len(contacts) != len(event['contactIDs']):
+            raise ValueError('Actual surface evidence must include every held and release-end contact')
+        unique_ids([contact.get('id') for contact in contacts], event['contactIDs'], 'surface contacts')
+        compact = []
+        by_finger = {}
+        for contact in contacts:
+            note = notes[contact['id']]
+            value = depth(note, time)
+            if (contact.get('midi') != note['midi'] or contact.get('finger') != note['finger']
+                    or not finite(contact.get('depth')) or not 0 <= contact['depth'] <= 1
+                    or abs(contact['depth']-value) > 1e-8):
+                raise ValueError('Mechanical contact MIDI/finger/depth differs from the actual key gate')
+            gap, surface = contact.get('capGapMM'), contact.get('targetSurfaceMM')
+            if not finite(gap) or abs(gap) > limits['capGap'] or not finite(surface) or not 0 <= surface <= limits['targetSurface']:
+                raise ValueError('Mechanical event lacks a valid actual volar surface contact')
+            compact.append({'id': note['id'], 'midi': note['midi'], 'finger': note['finger'], 'depth': contact['depth']})
+            by_finger.setdefault(note['finger'], []).append(note)
+        pairs = event_pairs(event['events'])
+        for members in by_finger.values():
+            if len(members) <= 1:
+                continue
+            if (len(members) != 2 or len({n['midi'] for n in members}) != 1
+                    or any(depth(n, time) != 0 for n in members)
+                    or sum(('release-end', n['id']) in pairs for n in members) != 1
+                    or sum(('attack-start', n['id']) in pairs for n in members) != 1):
+                raise ValueError('Only a same-finger same-key zero-depth boundary may share a geometric witness')
+        for name, limit in (('wristResidualMM', limits['wrist']),
+                            ('maxPositivePenetrationMM', limits['penetration']),
+                            ('maxSurfaceWitnessDepthMM', limits['penetration'])):
+            if not finite(row.get(name)) or not 0 <= row[name] <= limit:
+                raise ValueError('Mechanical event exceeds the actual GLB limit: ' + name)
+        for name in ('unresolvedSurfaceTriangles', 'fingerIntersectionPairs'):
+            if type(row.get(name)) is not int or row[name] != 0:
+                raise ValueError('Mechanical event has unresolved surface geometry: ' + name)
+        position, rotation = row.get('actualWrist'), row.get('actualRotation')
+        parameters = row.get('fingerParameters')
+        if not vector(position, 3) or not quaternion(rotation) or not vector(parameters, 25):
+            raise ValueError('Actual mechanical wrist and finger parameters must be finite and complete')
+        if (not vector(sample.get('position'), 3) or not quaternion(sample.get('rotation'))
+                or not vector(sample.get('fingerParameters'), 25)
+                or any(abs(a-b) > 1e-8 for a, b in zip(position, sample['position']))
+                or min(max(abs(a-b) for a, b in zip(rotation, sample['rotation'])),
+                       max(abs(a+b) for a, b in zip(rotation, sample['rotation']))) > 1e-8
+                or any(abs(a-b) > 1e-8 for a, b in zip(parameters, sample['fingerParameters']))):
+            raise ValueError('Mechanical track differs from the actual GLB event pose')
+        sample_contacts = sample.get('contacts')
+        if not isinstance(sample_contacts, list) or len(sample_contacts) != len(compact):
+            raise ValueError('Mechanical track contact depths are missing')
+        by_id = {contact['id']: contact for contact in compact}
+        unique_ids([contact.get('id') for contact in sample_contacts], event['contactIDs'], 'track contacts')
+        for contact in sample_contacts:
+            actual = by_id[contact['id']]
+            if any(contact.get(name) != actual[name] for name in ('midi', 'finger')) or not finite(contact.get('depth')) or abs(contact['depth']-actual['depth']) > 1e-8:
+                raise ValueError('Mechanical track contact depth differs from its actual surface row')
+        result[hand].append({**event, 'position': position, 'rotation': rotation,
+                             'fingerParameters': parameters, 'contacts': sorted(compact, key=lambda c: c['id'])})
+    output = []
+    for hand in ('left', 'right'):
+        samples = sorted(result[hand], key=lambda s: s['time'])
+        for before, after in zip(samples, samples[1:]):
+            dt = after['time']-before['time']
+            delta = [b-a for a, b in zip(before['position'], after['position'])]
+            distance = math.dist(before['position'], after['position'])
+            lift = min(.028, .15*distance) if not before['occupiedIDs'] else 0
+            linear = math.hypot(delta[0], delta[2], abs(delta[1])+math.pi*lift)
+            angular = angular_travel(before['rotation'], after['rotation'])
+            fingers = max(value for i in range(5) for value in finger_bounds(i+1, hand == 'left',
+                before['fingerParameters'][i*5:i*5+5], after['fingerParameters'][i*5:i*5+5]))
+            scale = contract['quinticPeakFactor']*contract['maximumPlaybackRate']/dt
+            if (not all(map(finite, (linear, angular, fingers))) or linear*scale > contract['maximumLinearMetersPerSecond']+1e-8
+                    or angular*scale > contract['maximumAngularRadiansPerSecond']+1e-8
+                    or fingers*scale > contract['maximumFingerAngularRadiansPerSecond']+1e-8):
+                raise ValueError('Measured mechanical event segment exceeds wrist/finger wall-speed limits')
+        output.append({'hand': hand, 'samples': samples})
+    return output
