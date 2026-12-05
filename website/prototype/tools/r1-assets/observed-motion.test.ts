@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
-import { measureObservedJointMotion, observedContactIDs, type ObservedMotion } from './observed-motion.ts';
+import { measureObservedJointMotion, observedContactIDs, sha256, type ObservedMotion } from './observed-motion.ts';
 import { loadReviewGLB } from './glb-for-review.ts';
 import { HandFrameReviewer } from './hand-frame-review.ts';
 import type { ContactNote } from '../../src/scene/motion.ts';
@@ -227,4 +231,57 @@ test('invalid frame ranges, missing bone channels and non-increasing wall time f
   assert.throws(() => measureObservedJointMotion(recording, 1, 1), /frame range/);
   recording.columns.delete('root.worldMatrix.15');
   assert.throws(() => measureObservedJointMotion(recording), /matrix channels/);
+});
+
+test('observed source preflight preserves old captures and verifies every actually captured self evaluator', async t => {
+  const project=fileURLToPath(new URL('../../',import.meta.url)),key='src/scene/handSelfContact.ts';
+  const required=['public/assets/r1/performer.glb','public/assets/r1/piano.glb','public/assets/r1/piano-geometry.json',
+    'public/assets/r1/recital-motion.json','src/data/satie-gymnopedie-1.json','src/scene/motion.ts','src/music.ts','package.json','package-lock.json'];
+  for(const mode of ['old-absent','captured','missing-hash','stale','deleted'])await t.test(mode,async()=>{
+    const root=await mkdtemp(join(tmpdir(),'hp-observed-self-source-'));
+    try {
+      // Only source preflight is exercised: synthetic matrices/assets must stop at the intentional output-alias guard.
+      const manifest:Record<string,string>={},files=[...required,...(mode==='old-absent'?[]:[key])];
+      for(const file of files){const bytes=Buffer.from('identity-contract fixture '+file);await mkdir(dirname(join(root,file)),{recursive:true});await writeFile(join(root,file),bytes);manifest[file]=sha256(bytes);}
+      if(mode==='missing-hash')delete manifest[key];
+      if(mode==='stale')await writeFile(join(root,key),'changed evaluator');
+      if(mode==='deleted')await rm(join(root,key));
+      const manifestBytes=Buffer.from(JSON.stringify(manifest));await writeFile(join(root,'review-source.json'),manifestBytes);
+      const recording=fixture(rootBone,[{wallMS:0,poses:{root:matrix(0)}}]);
+      recording.metadata.keys=Array.from({length:88},(_,i)=>({name:'key-'+i,midi:i+21}));
+      recording.metadata.provenance={immutableSnapshot:true,manifestSHA256:sha256(manifestBytes),stage:null,entry:''};
+      const prefix=join(root,'recording'),metadata=Buffer.from(JSON.stringify(recording.metadata));
+      await writeFile(prefix+'.json',metadata);await writeFile(prefix+'.f32',Buffer.from(recording.values.buffer));
+      const result=spawnSync(process.execPath,['tools/r1-assets/review-observed-motion.ts','--recording='+prefix,'--snapshot='+root,'--report='+prefix+'.json'],{cwd:project,encoding:'utf8',timeout:15000});
+      assert.equal(result.error,undefined);assert.notEqual(result.status,0);
+      if(mode==='old-absent'||mode==='captured')assert.match(result.stderr,/observed review report must not replace an input/);
+      else {assert.ok(result.stderr.includes(key));assert.doesNotMatch(result.stderr,/observed review report must not replace an input/);}
+      assert.deepEqual(await readFile(prefix+'.json'),metadata,'source failure must preserve the recording');
+    }finally{await rm(root,{recursive:true,force:true});}
+  });
+});
+
+test('normal snapshot recursion and recorder manifest validation include the new shared source without browser access',async()=>{
+  const project=fileURLToPath(new URL('../../',import.meta.url)),root=await mkdtemp(join(tmpdir(),'hp-snapshot-self-source-'));
+  try {
+    const key='src/scene/handSelfContact.ts',files=new Map<string,Buffer>([
+      [key,await readFile(join(project,key))],
+      ['src/data/satie-gymnopedie-1.json',Buffer.from(JSON.stringify({id:'identity-fixture',duration:1,notes:[{attackStart:0,releaseEnd:1}]}))],
+      ['tools/audio-probe.js',Buffer.from('// not executed')],['tools/live-motion-probe.js',Buffer.from('// not executed')],
+      ...['performer.glb','piano.glb','piano-geometry.json','recital-motion.json'].map(name=>['public/assets/r1/'+name,Buffer.from('identity fixture '+name)] as [string,Buffer]),
+    ]);
+    for(const [file,bytes] of files){await mkdir(dirname(join(root,file)),{recursive:true});await writeFile(join(root,file),bytes);}
+    const code='import importlib.util,json,pathlib,sys; spec=importlib.util.spec_from_file_location("snapshot",sys.argv[1]); module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module); print(json.dumps(module.fingerprint(pathlib.Path(sys.argv[2]),module.NAMES)))';
+    const result=spawnSync('python3',['-c',code,join(project,'tools/review-snapshot.py'),root],{encoding:'utf8',timeout:10000});
+    assert.equal(result.status,0,result.stderr);const manifest=JSON.parse(result.stdout);
+    assert.equal(manifest[key],sha256(files.get(key)!));await writeFile(join(root,'review-source.json'),JSON.stringify(manifest));
+    await mkdir(join(root,'dist/assets/r1'),{recursive:true});
+    await writeFile(join(root,'dist/index.html'),'<script src="/assets/identity-fixture.js"></script>');
+    await writeFile(join(root,'dist/assets/identity-fixture.js'),'// identity-only fixture, never run');
+    for(const [file,bytes] of files)if(file.startsWith('public/'))await writeFile(join(root,'dist',file.slice(7)),bytes);
+    const {readSnapshot}=await import('../record-helium-performance.mjs');
+    assert.equal((await readSnapshot(root)).provenance.sourceFileCount,Object.keys(manifest).length);
+    await writeFile(join(root,key),'changed after capture');
+    await assert.rejects(readSnapshot(root),/Frozen source changed: src\/scene\/handSelfContact\.ts/);
+  }finally{await rm(root,{recursive:true,force:true});}
 });
