@@ -23,8 +23,12 @@ if(['piano','performer','piano-action'].includes(which)) {
   assetSHA256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
   const model=(await new GLTFLoader().parseAsync(bytes,url.href.slice(0,url.href.lastIndexOf('/')+1))).scene;
   if(parameters.has('clay')) {
-    const clay=new THREE.MeshStandardMaterial({color:0x777777,roughness:.85,metalness:0});
-    model.traverse(node=>{if(node.isMesh)node.material=clay;});
+    const clays=new Map();
+    const clayFor=material=>{
+      if(!clays.has(material.side))clays.set(material.side,new THREE.MeshStandardMaterial({color:0x777777,roughness:.85,metalness:0,side:material.side}));
+      return clays.get(material.side);
+    };
+    model.traverse(node=>{if(node.isMesh)node.material=Array.isArray(node.material)?node.material.map(clayFor):clayFor(node.material);});
     scene.children.filter(node=>node.isHemisphereLight).forEach(node=>node.intensity=.45);
     light.intensity=2;light.position.set(-2,1,2);
   }
