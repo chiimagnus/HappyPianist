@@ -19,7 +19,6 @@ public struct PianoFingeringPlanner: Sendable {
         case tooManySimultaneousNotes
         case spanExceeded
         case noSolution
-        case budgetExceeded
     }
 
     public enum Resolution: Equatable, Sendable {
@@ -68,8 +67,7 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    // ponytail: 每手最多 5 个活动接触、120 个候选；48 组分窗锁定前窗仍持键的末态，未覆盖更远的全局最优。
-    private static let maximumContacts = 512
+    // ponytail: 工作量按窗口约束；每手最多 5 个活动接触、120 个候选。48 组分窗锁定前窗仍持键的末态，未覆盖更远的全局最优。
     private static let maximumGroupsPerPhrase = 48
     private static let phraseBreakSeconds: TimeInterval = 0.8
     private static let neutralFingerSpacingMeters = 0.02
@@ -85,11 +83,6 @@ public struct PianoFingeringPlanner: Sendable {
         keyboardLayout: PianoFingeringKeyboardLayout
     ) throws -> Plan {
         try Task.checkCancellation()
-        guard contactTimeline.contacts.count <= Self.maximumContacts else {
-            return Plan(results: contactTimeline.contacts.map {
-                Result(occurrenceID: $0.occurrenceID, resolution: .unplanned(.budgetExceeded))
-            })
-        }
 
         var resolutionByOccurrenceID: [String: Resolution] = [:]
         var resolvedContacts: [ResolvedContact] = []

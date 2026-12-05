@@ -416,18 +416,31 @@ func plannerMakesConflictingOrUnsupportedScoreFingeringsExplicitlyUnplanned() th
     #expect(resolution(try #require(plan.result(forOccurrenceID: "incompatible-hand"))) == .unplanned(.manualHandConflict))
 }
 
-@Test
-func plannerMarksOversizedContactLinesAsBudgetExceeded() throws {
-    let contacts = PianoKeyContactTimeline(contacts: (0 ... 512).map {
-        contact(id: "budget-\($0)", midi: 60, onset: TimeInterval($0))
+@Test(arguments: [511, 512, 513, 1908, 2520], [ScoreHand.left, .right])
+func plannerPlansCompleteContactLinesAcrossWindowBoundaries(count: Int, hand: ScoreHand) throws {
+    let pitches = hand == .right ? [60, 62, 64, 65, 67, 65, 64, 62] : [67, 65, 64, 62, 60, 62, 64, 65]
+    let contacts = PianoKeyContactTimeline(contacts: (0 ..< count).map { index in
+        let onset = Double(index) * 0.15
+        return contact(id: String(format: "complete-%04d", index), midi: pitches[index % pitches.count],
+                       hand: hand, onset: onset, release: onset + 0.12,
+                       fingerings: index == 0 ? [fingering("1")] : [])
     })
-    let plan = try PianoFingeringPlanner().plan(
-        contacts: contacts,
-        keyboardLayout: layout([(60, .white, 0)])
-    )
+    let keyboard = layout([60, 62, 64, 65, 67].enumerated().map {
+        ($0.element, .white, Double($0.offset) * 0.024)
+    })
+    let planner = PianoFingeringPlanner()
+    let plan = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
+    let replay = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
 
-    #expect(plan.results.count == 513)
-    #expect(plan.results.allSatisfy { resolution($0) == .unplanned(.budgetExceeded) })
+    #expect(plan.results.count == count)
+    #expect(Set(plan.results.map(\.occurrenceID)) == Set(contacts.contacts.map(\.occurrenceID)))
+    #expect(plan == replay)
+    #expect(plan.results.allSatisfy {
+        if case let .planned(actualHand, _, _) = $0.resolution { return actualHand == hand }
+        return false
+    })
+    let first = try #require(plan.result(forOccurrenceID: "complete-0000"))
+    #expect(first.resolution == .planned(hand: hand, finger: 1, source: .score))
 }
 
 @Test
@@ -745,25 +758,27 @@ func plannerChecksTheSpanOfHeldAndNewContactsTogether() throws {
     }
 }
 
-@Test
-func plannerKeepsHeldFingerOccupancyAcrossFortyEightGroupWindows() throws {
-    for count in [49, 97] {
-        var values = [contact(id: "held", midi: 60, onset: 0, release: 20,
-                              fingerings: [fingering("1")])]
-        values += (1 ..< count).map { index in
-            contact(id: String(format: "next-%03d", index), midi: 64,
-                    onset: Double(index) * 0.1, release: Double(index) * 0.1 + 0.05,
-                    fingerings: index == count - 1 ? [] : [fingering("2")])
-        }
-        let contacts = PianoKeyContactTimeline(contacts: values)
-        let plan = try PianoFingeringPlanner().plan(
-            contacts: contacts, keyboardLayout: layout([(60, .white, 0), (64, .white, 0.048)])
-        )
-        let held = try #require(plan.result(forOccurrenceID: "held"))
-        #expect(held.resolution == .planned(hand: .right, finger: 1, source: .score))
-        #expect(try plannedFinger(plan, id: String(format: "next-%03d", count - 1)) != 1)
-        try expectUniqueActiveFingers(contacts: contacts, plan: plan)
+@Test(arguments: [48, 49, 96, 97], [ScoreHand.left, .right])
+func plannerKeepsHeldFingerOccupancyAcrossFortyEightGroupWindows(count: Int, hand: ScoreHand) throws {
+    let heldPitch = hand == .right ? 60 : 72
+    let movingPitch = hand == .right ? 64 : 67
+    var values = [contact(id: "held", midi: heldPitch, hand: hand,
+                          onset: 0, release: Double(count) * 0.1 + 1,
+                          fingerings: [fingering("1")])]
+    values += (1 ..< count).map { index in
+        contact(id: String(format: "next-%03d", index), midi: movingPitch, hand: hand,
+                onset: Double(index) * 0.1, release: Double(index) * 0.1 + 0.05,
+                fingerings: index == count - 1 ? [] : [fingering("2")])
     }
+    let contacts = PianoKeyContactTimeline(contacts: values)
+    let keyboard = layout([heldPitch, movingPitch].sorted().enumerated().map {
+        ($0.element, .white, Double($0.offset) * 0.048)
+    })
+    let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
+    let held = try #require(plan.result(forOccurrenceID: "held"))
+    #expect(held.resolution == .planned(hand: hand, finger: 1, source: .score))
+    #expect(try plannedFinger(plan, id: String(format: "next-%03d", count - 1)) != 1)
+    try expectUniqueActiveFingers(contacts: contacts, plan: plan)
 }
 
 @Test
@@ -843,26 +858,31 @@ func plannerRejectsOverlappingReattacksOfTheSamePhysicalKey() throws {
 }
 
 @Test
-func plannerAccepts512ContactsWithHeldStatesAndHonorsCancellation() async throws {
-    var values = [contact(id: "held", midi: 60, onset: 0, release: 100,
+func plannerAcceptsLongHeldContactLinesAndHonorsCancellation() async throws {
+    let count = 2520
+    var values = [contact(id: "held", midi: 60, onset: 0, release: Double(count) * 0.1 + 1,
                           fingerings: [fingering("1")])]
-    values += (1 ..< 512).map { index in
-        contact(id: String(format: "note-%03d", index), midi: 64,
+    values += (1 ..< count).map { index in
+        contact(id: String(format: "note-%04d", index), midi: 64,
                 onset: Double(index) * 0.1, release: Double(index) * 0.1 + 0.05,
-                fingerings: [fingering("2")])
+                fingerings: index % 48 == 0 ? [] : [fingering("2")])
     }
     let contacts = PianoKeyContactTimeline(contacts: values)
     let keyboard = layout([(60, .white, 0), (64, .white, 0.048)])
     let planner = PianoFingeringPlanner()
     let plan = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
-    #expect(plan.results.count == 512)
+    #expect(plan.results.count == count)
     try expectUniqueActiveFingers(contacts: contacts, plan: plan)
-    let task = Task<PianoFingeringPlanner.Plan, Error> {
-        withUnsafeCurrentTask { $0?.cancel() }
-        return try planner.plan(contacts: contacts, keyboardLayout: keyboard)
-    }
-    await #expect(throws: CancellationError.self) {
-        _ = try await task.value
+    #expect(try await planner.planOffMain(contacts: contacts, keyboardLayout: keyboard) == plan)
+    for offMain in [false, true] {
+        let task = Task<PianoFingeringPlanner.Plan, Error> {
+            withUnsafeCurrentTask { $0?.cancel() }
+            if offMain { return try await planner.planOffMain(contacts: contacts, keyboardLayout: keyboard) }
+            return try planner.plan(contacts: contacts, keyboardLayout: keyboard)
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await task.value
+        }
     }
 }
 
