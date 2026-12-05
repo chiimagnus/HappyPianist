@@ -319,6 +319,32 @@ class MechanicalContracts(base.ExportContracts):
                 mutate(evidence)
                 self.native_check(source, piece, evidence, expected=False)
 
+    def test_v3_shared_self_evaluator_identity_is_required_and_protected(self):
+        source, piece, original = self.mechanical_fixture()
+        key = 'src/scene/handSelfContact.ts'
+        self.assertEqual(original['hashes'][key], base.digest((base.ROOT/key).read_bytes()))
+        for case, python_reason, swift_reason in (
+            ('missing', 'Mechanical evidence must identify', 'Schema 4 evidence must identify'),
+            ('stale', 'Stale motion evidence: '+key, 'Stale mechanical event source or asset: '+key),
+            ('performance-alias', 'Performance identity must not replace', 'Performance identity must not replace'),
+        ):
+            with self.subTest(case=case):
+                report = copy.deepcopy(original)
+                if case == 'missing':
+                    report['hashes'].pop(key)
+                    report['inputPaths'].pop(key)
+                elif case == 'stale':
+                    report['hashes'][key] = '0'*64
+                else:
+                    report['inputPaths'][key] = report['performanceSource']['path']
+                output = self.root / ('shared-self-'+case+'.json')
+                result = self.run_transfer(piece, report, output)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(python_reason, result.stderr)
+                self.assertFalse(output.exists())
+                result = self.native_check(source, piece, self.raw_snapshot(piece, report), expected=False)
+                self.assertIn(swift_reason, result.stderr)
+
     def test_v3_copied_bytes_rebuild_after_original_paths_are_removed(self):
         source, piece, report = self.mechanical_fixture()
         endpoint = self.root/'fixture-endpoints.json'

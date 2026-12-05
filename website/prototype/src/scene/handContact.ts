@@ -4,6 +4,7 @@ import type { Hand, Piece } from '../music.ts';
 import { ExpressionMotion } from './expression.ts';
 import { PianoCollision } from './pianoCollision.ts';
 import { PianoSurfaceReviewer } from '../../tools/r1-assets/piano-surface-review.ts';
+import { actualFingerIntersections, fingerSelfPatches, selfSeparationResidual, type FingerSurfaceIntersection } from './handSelfContact.ts';
 
 export interface FingerKinematics {
   number: number;
@@ -20,13 +21,23 @@ interface SkinSurfaceWitness {
   mesh:string;triangle:number;vertices:number[];barycentric:number[];hand:Hand;phase:number;time:number;
   observedPoint:number[];midi:number;upwardExitMM:number;
 }
+interface SelfSkinPatch {
+  id:string;fingers:[number,number];axisLocal:Vector3;
+  pairs:{a:SkinSample[];b:SkinSample[];triangles:[number,number]}[];
+}
+export interface ContactSelfCheck {
+  pairs:number;maxLineMM:number;constraintsChanged:boolean;addedPairs:number;removedPairs:number;
+  witnessFKResidualMM:number;skinVertices:number;
+  history:{pairs:number;previousRows:number;rows:number;addedPairs:number;removedPairs:number;changed:boolean;witnessFKResidualMM:number}[];
+  patches:{id:string;fingers:[number,number];axisLocal:number[];triangles:[number,number][];translationMM:number;candidateAxes:number;degenerateAxes:number}[];
+}
 export interface ContactSurfaceCheck {
   hand:Hand;phase:number;time:number;mesh:string;passed:boolean;crossingPairs:number;
   maximumSampledUpwardExitMM:number;unresolvedTriangles:number[];addedWitnesses:number;
-  witnessFKResidualMM:number;witnesses:SkinSurfaceWitness[];
+  witnessFKResidualMM:number;witnesses:SkinSurfaceWitness[];selfIntersections?:ContactSelfCheck;
 }
 interface ContactDomain {
-  skin:SkinSample[];piano:PianoCollision;
+  skin:SkinSample[];piano:PianoCollision;selfPatches?:SelfSkinPatch[];
   forearm:(position:Vector3,rotation:Quaternion,phase:number)=>{matrix:Matrix4;actualWrist:Vector3};
   depths:(phase:number)=>ReadonlyMap<number,number>;
   inspect?:(pose:ContactSolution,phase:number)=>ContactSurfaceCheck;
@@ -41,6 +52,7 @@ export interface ContactSolution {
   fingers: { number: number; rotations: Quaternion[]; contactRest: Vector3; residualMM: number; surfaceIndex?: number;
     normalDot?:number;capContactValid?:boolean;collision?: {ownMM:number;neighborMM:number;vertex:number;midi:number;surfaceWitness?:SkinSurfaceWitness} }[];
   maxResidualMM: number;
+  selfConstraintMM?:number;
   surfaceCheck?:ContactSurfaceCheck;
   feasibilityResidual?: number[];
   allRotations?: Quaternion[][];
@@ -94,7 +106,7 @@ const preferredForearmPalmAngle=.45;
 interface DiagnosticPose {
   parameters:number[];position:number[];rotation:number[];fingers:number[][][];
   contacts:{finger:number;rest:number[];surfaceIndex?:number;residualMM:number;normalDot?:number;capContactValid?:boolean;collision?:ContactSolution['fingers'][number]['collision']}[];
-  maxResidualMM:number;wholeCollisionMM?:number;caseCollisionMM?:number;idleCollisionMM?:number;armReachMM?:number;forearmAngle?:number;surfaceCheck?:ContactSurfaceCheck;
+  maxResidualMM:number;selfConstraintMM?:number;wholeCollisionMM?:number;caseCollisionMM?:number;idleCollisionMM?:number;armReachMM?:number;forearmAngle?:number;surfaceCheck?:ContactSurfaceCheck;
   fingerFlexions?:number[][];fingerPostureCost?:number;naturalCost:number;
 }
 export interface DiagnosticEndpoints {
@@ -120,7 +132,7 @@ const diagnosticPose=(pose:ContactSolution):DiagnosticPose=>({
   fingers:pose.allRotations!.map(digit=>digit.map(rotation=>rotation.toArray())),
   contacts:pose.fingers.map(finger=>({finger:finger.number,rest:finger.contactRest.toArray(),surfaceIndex:finger.surfaceIndex,
     residualMM:finger.residualMM,normalDot:finger.normalDot,capContactValid:finger.capContactValid,collision:finger.collision})),
-  surfaceCheck:pose.surfaceCheck,
+  surfaceCheck:pose.surfaceCheck,selfConstraintMM:pose.selfConstraintMM,
   maxResidualMM:pose.maxResidualMM,wholeCollisionMM:pose.wholeCollisionMM,caseCollisionMM:pose.caseCollisionMM,
   idleCollisionMM:pose.idleCollisionMM,armReachMM:pose.armReachMM,forearmAngle:pose.forearmAngle,
   fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,naturalCost:postureCost(pose),
@@ -357,7 +369,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
-    let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,forearmAngle:number|undefined;
+    let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,selfConstraintMM=0,forearmAngle:number|undefined;
     if(search.skinSupport) {
       if(!search.domain)throw new Error('Actual whole-hand and piano collision domain is required.');
       if(!forearmParameters||forearmParameters.some((value,index)=>value!==parameters[index])) {
@@ -431,8 +443,20 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         const collisionResidual=owners.map(owner=>Math.sqrt(owner.cost)*(search.collisionWeight??6));
         residual.push(...collisionResidual);feasibilityResidual.push(...collisionResidual);
       }
+      // A patch's row count and oriented axis are fixed between inspect() calls, including every finite difference.
+      // Its original six vertices use the same unnormalised four-weight FK as the piano skin domain.
+      const selfPoints=new Map<number,Vector3>();
+      const selfPoint=(sample:SkinSample)=>{let point=selfPoints.get(sample.index);if(!point){point=skinPoint(sample,frameMap,new Vector3());selfPoints.set(sample.index,point);}return point;};
+      for(const patch of search.domain.selfPatches??[]) {
+        const axis=patch.axisLocal.clone().applyQuaternion(rotation).normalize(),values=patch.pairs.map(pair=>
+          selfSeparationResidual(pair.a.map(selfPoint),pair.b.map(selfPoint),axis));
+        selfConstraintMM=Math.max(selfConstraintMM,...values.map(value=>value*1000));
+        // RMS keeps a tessellated patch from acquiring extra objective weight solely through triangle count.
+        const value=Math.sqrt(values.reduce((sum,value)=>sum+value*value,0)/values.length)*6;
+        residual.push(value);feasibilityResidual.push(value);
+      }
     }
-    return {position:wrist,rotation,yaw:parameters[3],parameters:[...parameters],fingers,residual,feasibilityResidual,
+    return {position:wrist,rotation,yaw:parameters[3],parameters:[...parameters],fingers,residual,feasibilityResidual,selfConstraintMM,
       allRotations:handFingers.map(finger=>posed.get(finger.number)!.local),fingerFlexions,fingerPostureCost,idleCollisionMM,wholeCollisionMM,caseCollisionMM,forearmAngle,armReachMM,
       maxResidualMM:Math.max(0,...fingers.map(finger=>finger.residualMM))};
   };
@@ -440,7 +464,8 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
 }
 
 const squaredError = (values: number[]) => values.reduce((sum,value)=>sum+value*value,0);
-const feasible=(pose:ContactSolution)=>pose.maxResidualMM<.4&&(pose.wholeCollisionMM??0)<.05&&(pose.armReachMM??0)<.05
+const witnessesChanged=(check:ContactSurfaceCheck)=>check.addedWitnesses>0||check.selfIntersections?.constraintsChanged===true;
+const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<.4&&(pose.wholeCollisionMM??0)<.05&&(pose.armReachMM??0)<.05
   &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=-.2+1e-8)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+1e-8&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
 function postureCost(pose: ContactSolution, arm?: { origin: Vector3; lengths: [number,number] }) {
   const forwardAxis=Y.clone().applyQuaternion(pose.rotation);
@@ -672,7 +697,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
     let candidate:ContactSolution=forward(preferred);
     if(contactPoseAccepted(candidate)) {
       const inspection=search.skinSupport?search.domain?.inspect?.(candidate,depth):undefined;
-      if(inspection?.addedWitnesses)candidate=forward(preferred);
+      if(inspection&&witnessesChanged(inspection))candidate=forward(preferred);
       candidate.surfaceCheck=inspection;
       if(contactPoseAccepted(candidate))return candidate;
     }
@@ -681,9 +706,9 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
   let result:ContactSolution=minimise(forward,problem.bounds,problem.units,seeds,comfort,search.continuation);
   if(search.skinSupport&&search.domain?.inspect)for(let round=0;round<=3;round++) {
     const inspection=search.domain.inspect(result,depth);
-    if(inspection.addedWitnesses)result=forward(result.parameters);
+    if(witnessesChanged(inspection))result=forward(result.parameters);
     result.surfaceCheck=inspection;
-    if(feasible(result)||!inspection.addedWitnesses||round===3)break;
+    if(feasible(result)||!witnessesChanged(inspection)||round===3)break;
     result=minimise(forward,problem.bounds,problem.units,[result.parameters],comfort,true);
   }
   return result;
@@ -882,7 +907,7 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     try {
       if(event) {
         const inspection=scope.domain.inspect?.(pose,1);
-        if(inspection?.addedWitnesses)pose=problem.forward(seed);
+        if(inspection&&witnessesChanged(inspection))pose=problem.forward(seed);
         pose.surfaceCheck=inspection;
         if(previous) {
           const violation=wristContinuityViolation(previous,pose,time-previousTime);if(violation)throw new ContactContinuityError(violation);
@@ -1034,7 +1059,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
   const origins=hands.map(hand=>hand.upper.getWorldPosition(new Vector3()));
   const skins=new Map<typeof hands[number],SkinSample[]>(),vertices=new Map<typeof hands[number],SkinSample[]>(),allEvents=new Map<typeof hands[number],ContactEvent[]>();
   const pianoSurface=new PianoSurfaceReviewer(piano,keys.values()),keyNodes=[...keys.values()].map(key=>({key,node:piano.getObjectByName(key.node)!}));
-  const surfaceEvidence={checks:0,addedWitnesses:0,maximumWitnessFKResidualMM:0};
+  const surfaceEvidence={checks:0,addedWitnesses:0,maximumWitnessFKResidualMM:0,selfChecks:0,addedSelfPairs:0,maximumSelfWitnessFKResidualMM:0};
   const releaseOf=(note:ContactNote)=>note.release??note.time+note.duration;
   calibrateHandSurfaces(root,hands);
   for(const hand of hands) {
@@ -1059,8 +1084,9 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
   const skinFKProof:NonNullable<NonNullable<PreparedRecital['collisionDomain']>['skinFKProof']>=[];
   const domainFor=(hand:typeof hands[number],time:number,span=.035):ContactDomain=>{
     const skin=[...skins.get(hand)!],baseCount=skin.length,seen=new Set<string>();
+    const selfHistory:ContactSelfCheck['history']=[];
     const mesh=hand.digits[0].surface!.mesh,indices=mesh.geometry.index!,all=vertices.get(hand)!;
-    const domain:ContactDomain={skin,piano:collision,depths:phase=>keyDepths(time+span*phase),
+    const domain:ContactDomain={skin,piano:collision,selfPatches:[],depths:phase=>keyDepths(time+span*phase),
       forearm:(position,rotation,phase)=>{
         const moment=time+span*phase,wrists=referenceAt(moment).map((wrist,index)=>hands[index]===hand?{position,rotation}:wrist);
         poseUpperBody(root,hands,wrists,rest,expression,moment);
@@ -1097,13 +1123,42 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           const error=skinPoint(sample,frames,new Vector3()).distanceTo(interpolated)*1000;witnessFKResidualMM=Math.max(witnessFKResidualMM,error);
           if(!Number.isFinite(error)||error>.001)throw new Error('Barycentric FK disagrees with actual skin triangle: '+error+'mm');
         }
+        const hits:FingerSurfaceIntersection[]=[],self=actualFingerIntersections(mesh,hit=>hits.push(hit));
+        const patches=fingerSelfPatches(mesh,hits),inverseWrist=hand.wrist.getWorldQuaternion(new Quaternion()).invert();
+        const oldPatches=domain.selfPatches!,previousRows=oldPatches.length,oldSignature=JSON.stringify(oldPatches.map(patch=>({id:patch.id,axis:patch.axisLocal.toArray()})));
+        const oldPairs=new Set(oldPatches.flatMap(patch=>patch.pairs.map(pair=>pair.triangles.join('/'))));
+        const nextPatches:SelfSkinPatch[]=patches.map(patch=>({id:patch.id,fingers:patch.fingers,
+          axisLocal:patch.axis.clone().applyQuaternion(inverseWrist),pairs:patch.pairs.map(pair=>({
+            a:pair.a.map(index=>all[index]),b:pair.b.map(index=>all[index]),triangles:pair.triangles}))}));
+        const nextPairs=new Set(nextPatches.flatMap(patch=>patch.pairs.map(pair=>pair.triangles.join('/'))));
+        const newSignature=JSON.stringify(nextPatches.map(patch=>({id:patch.id,axis:patch.axisLocal.toArray()})));
+        const selfIndices=new Set(nextPatches.flatMap(patch=>patch.pairs.flatMap(pair=>[...pair.a,...pair.b].map(sample=>sample.index))));
+        let selfWitnessFKResidualMM=0;
+        for(const index of selfIndices) {
+          const error=skinPoint(all[index],frames,new Vector3()).distanceTo(actualPoint(index))*1000;
+          selfWitnessFKResidualMM=Math.max(selfWitnessFKResidualMM,error);
+          if(!Number.isFinite(error)||error>.001)throw new Error('Self-contact FK disagrees with actual skin triangle: '+error+'mm');
+        }
+        // Replace only at this full actual replay. Each subsequent minimisation gets a new stable residual dimension.
+        // Historical planes are not permanent constraints; the full detector discovers any newly intersecting faces.
+        oldPatches.splice(0,oldPatches.length,...nextPatches);
+        const selfCheck:ContactSelfCheck={pairs:self.pairs,maxLineMM:self.maxLineMM,constraintsChanged:oldSignature!==newSignature,
+          addedPairs:[...nextPairs].filter(id=>!oldPairs.has(id)).length,removedPairs:[...oldPairs].filter(id=>!nextPairs.has(id)).length,
+          witnessFKResidualMM:selfWitnessFKResidualMM,skinVertices:selfIndices.size,history:[],
+          patches:patches.map((patch,index)=>({id:patch.id,fingers:patch.fingers,axisLocal:nextPatches[index].axisLocal.toArray(),
+            triangles:patch.pairs.map(pair=>pair.triangles),translationMM:patch.translationMeters*1000,candidateAxes:patch.candidateAxes,degenerateAxes:patch.degenerateAxes}))};
+        if(self.pairs||selfCheck.constraintsChanged)selfHistory.push({pairs:self.pairs,previousRows,rows:nextPatches.length,
+          addedPairs:selfCheck.addedPairs,removedPairs:selfCheck.removedPairs,changed:selfCheck.constraintsChanged,witnessFKResidualMM:selfWitnessFKResidualMM});
+        selfCheck.history=[...selfHistory];
         surfaceEvidence.checks++;surfaceEvidence.addedWitnesses+=addedWitnesses;
         surfaceEvidence.maximumWitnessFKResidualMM=Math.max(surfaceEvidence.maximumWitnessFKResidualMM,witnessFKResidualMM);
+        surfaceEvidence.selfChecks++;surfaceEvidence.addedSelfPairs+=selfCheck.addedPairs;
+        surfaceEvidence.maximumSelfWitnessFKResidualMM=Math.max(surfaceEvidence.maximumSelfWitnessFKResidualMM,selfWitnessFKResidualMM);
         return {hand:hand.side,phase,time:moment,mesh:mesh.name,
-          passed:inspection.maximumSampledInteriorDepthMM<=.5&&!inspection.unresolvedSkinTriangles.length,
+          passed:inspection.maximumSampledInteriorDepthMM<=.5&&!inspection.unresolvedSkinTriangles.length&&self.pairs===0,
           crossingPairs:inspection.crossingPairs,maximumSampledUpwardExitMM:inspection.maximumSampledInteriorDepthMM,
           unresolvedTriangles:inspection.unresolvedSkinTriangles,addedWitnesses,witnessFKResidualMM,
-          witnesses:skin.slice(baseCount).map(sample=>sample.surfaceWitness!)};
+          witnesses:skin.slice(baseCount).map(sample=>sample.surfaceWitness!),selfIntersections:selfCheck};
       },
     };
     return domain;
@@ -1148,7 +1203,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     if(!handNotes.length) {
       const began=performance.now(),domain=domainFor(hand,0,0),problem=contactProblem([],hand.rotation,hand.side==='left',1,{...search,domain},kinematics);
       let pose=problem.forward([...restWrists[handIndex].position.toArray(),0,0,0,...kinematics.flatMap(()=>[0,0,0,0,0])]) as ContactSolution;
-      const inspection=domain.inspect!(pose,1);if(inspection.addedWitnesses)pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
+      const inspection=domain.inspect!(pose,1);if(witnessesChanged(inspection))pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
       const event:ContactEvent={time:0,events:[],occupiedIDs:[],contactIDs:[],pose};events.push(event);
       preparationEvents.push({hand:hand.side,time:0,events:[],occupiedIDs:[],contactIDs:[],cpuMS:performance.now()-began,residualMM:pose.maxResidualMM});
       if(!contactPoseAccepted(pose))fail(hand.side,event,pose,undefined,new ContactContinuityError(failureFor(hand.side,event,pose,'rest')));
@@ -1214,7 +1269,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         if(transported&&transported.every((value,index)=>value>=problem.bounds[index][0]&&value<=problem.bounds[index][1])) {
           let candidate=problem.forward(transported) as ContactSolution;
           const inspection=domain.inspect?.(candidate,1);
-          if(inspection?.addedWitnesses)candidate=problem.forward(transported);
+          if(inspection&&witnessesChanged(inspection))candidate=problem.forward(transported);
           candidate.surfaceCheck=inspection;
           consider(candidate,'same-contact-transport');
         }
@@ -1292,7 +1347,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     const previous=events[index-1],kinematics=hand.digits.map(digit=>digit.kinematics!),domain=domainFor(hand,event.time,0);
     const targets=targetsAt(hand,event),problem=contactProblem(targets,hand.rotation,hand.side==='left',1,{...search,domain},kinematics);
     let pose:ContactSolution=problem.forward(event.pose.parameters),inspection=domain.inspect!(pose,1);
-    if(inspection.addedWitnesses)pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
+    if(witnessesChanged(inspection))pose=problem.forward(pose.parameters);pose.surfaceCheck=inspection;
     const invalidMotion=previous&&eventMotionViolations(hand.side,previous,{...event,pose}).violations.length;
     if(!contactPoseAccepted(pose)||invalidMotion) {
       const scope:ContactSearch={...search,domain,continuation:true,previous:previous?{parameters:previous.pose.parameters,

@@ -13,70 +13,8 @@ export interface HandFrameReviewOptions {
   piano:Object3D;geometry:{keys:Key[]};hands:HandRig[];
   rest:ReadonlyMap<Object3D,{q:Quaternion;p?:Vector3}>;
 }
-const handFaces=new WeakMap<SkinnedMesh,{indices:number[];weld:string[];finger:number}[]>();
-export function actualFingerIntersections(mesh:SkinnedMesh) {
-  let faces=handFaces.get(mesh);
-  const attrs=mesh.geometry.attributes,index=mesh.geometry.index!;
-  if(!faces) {
-    const fingerNames=['thumb','index','middle','ring','little'];
-    const weld=Array.from({length:attrs.position.count},(_,i)=>[attrs.position.getX(i),attrs.position.getY(i),attrs.position.getZ(i)]
-      .map(value=>Math.round(value*1e6)).join(','));
-    faces=[];
-    for(let i=0;i<index.count;i+=3) {
-      const indices=[index.getX(i),index.getX(i+1),index.getX(i+2)],weights=[0,0,0,0,0];
-      for(const vertex of indices)for(let channel=0;channel<4;channel++){
-        const bone=mesh.skeleton.bones[attrs.skinIndex.getComponent(vertex,channel)]?.name??'';
-        const finger=fingerNames.findIndex(name=>bone.startsWith(name+'_'));
-        if(finger>=0)weights[finger]+=attrs.skinWeight.getComponent(vertex,channel);
-      }
-      const maximum=Math.max(...weights);
-      if(maximum>1.5)faces.push({indices,weld:indices.map(i=>weld[i]),finger:weights.indexOf(maximum)});
-    }
-    handFaces.set(mesh,faces);
-  }
-  mesh.skeleton.update();
-  const vertices=Array.from({length:attrs.position.count},(_,i)=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld));
-  const boxes=faces.map(face=>{
-    const p=face.indices.map(i=>vertices[i]);
-    return {min:new Vector3(Math.min(...p.map(v=>v.x)),Math.min(...p.map(v=>v.y)),Math.min(...p.map(v=>v.z))),
-      max:new Vector3(Math.max(...p.map(v=>v.x)),Math.max(...p.map(v=>v.y)),Math.max(...p.map(v=>v.z)))};
-  });
-  const grid=new Map<string,number[]>(),tested=new Set<string>(),hits:any[]=[];
-  const intersections=(a:number,b:number)=>{
-    const first=faces![a].indices.map(i=>vertices[i]),second=faces![b].indices.map(i=>vertices[i]),points:Vector3[]=[];
-    const edges=(from:Vector3[],to:Vector3[])=>{
-      const triangle=new Triangle(to[0],to[1],to[2]),normal=triangle.getNormal(new Vector3());
-      for(let i=0;i<3;i++){
-        const p=from[i],q=from[(i+1)%3],d1=p.clone().sub(to[0]).dot(normal),d2=q.clone().sub(to[0]).dot(normal);
-        if(Math.abs(d1-d2)<1e-10||d1*d2>1e-15)continue;
-        const t=d1/(d1-d2);if(t<0||t>1)continue;
-        const point=p.clone().lerp(q,t);
-        if(triangle.containsPoint(point)&&!points.some(other=>other.distanceTo(point)<1e-7))points.push(point);
-      }
-    };
-    edges(first,second);edges(second,first);
-    let length=0;for(const p of points)for(const q of points)length=Math.max(length,p.distanceTo(q));
-    return {length,points};
-  };
-  for(let i=0;i<faces.length;i++){
-    const box=boxes[i],low=box.min.clone().divideScalar(.012).floor(),high=box.max.clone().divideScalar(.012).floor();
-    for(let x=low.x;x<=high.x;x++)for(let y=low.y;y<=high.y;y++)for(let z=low.z;z<=high.z;z++){
-      const cell=x+','+y+','+z,prior=grid.get(cell)??[];
-      for(const j of prior){
-        if(faces[i].finger===faces[j].finger||faces[i].weld.some(value=>faces[j].weld.includes(value)))continue;
-        const pair=j+':'+i;if(tested.has(pair))continue;tested.add(pair);
-        const other=boxes[j];
-        if(box.min.x>other.max.x||box.max.x<other.min.x||box.min.y>other.max.y||box.max.y<other.min.y||box.min.z>other.max.z||box.max.z<other.min.z)continue;
-        const crossing=intersections(i,j);
-        if(crossing.length>.00005)hits.push({a:faces[i].indices,b:faces[j].indices,fingers:[faces[i].finger+1,faces[j].finger+1],
-          lineMM:crossing.length*1000,points:crossing.points.map(point=>point.toArray())});
-      }
-      prior.push(i);grid.set(cell,prior);
-    }
-  }
-  return {pairs:hits.length,maxLineMM:Math.max(0,...hits.map(hit=>hit.lineMM)),worst:hits.sort((a,b)=>b.lineMM-a.lineMM).slice(0,4),
-    scope:'Noncoplanar intersections between different dominant-finger surface triangles; welded adjacent triangles excluded. Not a penetration-depth measurement.'};
-}
+import { actualFingerIntersections } from '../../src/scene/handSelfContact.ts';
+export { actualFingerIntersections } from '../../src/scene/handSelfContact.ts';
 
 export const measurementDefinitions={
   finiteCapVolarGapMM:'Signed vertical separation from a rigid distal volar-skin vertex to an actual finite key-cap triangle; positive is air. Minimum absolute witness among classified volar vertices with a downward world normal. Not the global Euclidean distance between surfaces.',
