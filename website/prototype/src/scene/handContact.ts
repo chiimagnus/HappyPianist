@@ -102,7 +102,7 @@ export interface DiagnosticEndpoints {
   events:(HandMechanicalEvent&{hand:Hand;pose:DiagnosticPose;intervalMotion?:ReturnType<typeof measureEventMotion>;violations?:ContinuityDomain[]})[];
   preparationEvents:NonNullable<PreparedRecital['preparationEvents']>;
   preparationAttempts:{hand:Hand;time:number;kind:string;feasible:boolean;accepted:boolean;naturalCost:number;forearmAngle?:number;
-    fingerFlexions?:number[][];fingerPostureCost?:number;residualMM:number;wholeCollisionMM:number;armReachMM:number;surfaceCheck?:ContactSurfaceCheck}[];
+    fingerFlexions?:number[][];fingerPostureCost?:number;residualMM:number;wholeCollisionMM:number;armReachMM:number;surfaceCheck?:ContactSurfaceCheck;motion?:ReturnType<typeof measureEventMotion>}[];
   plannedContinuity:{hand:Hand;time:number;previousTime:number;previousParameters:number[];plannedParameters:number[];violations:ContinuityDomain[]}[];
 }
 export interface PreparationDiagnostics {
@@ -722,6 +722,27 @@ export function mechanicalContacts(notes:readonly ContactNote[],time:number,gate
   return contacts.sort((a,b)=>a.finger-b.finger);
 }
 
+
+/** Preserve a measured hand shape only when every continuing contact has the same real key displacement. */
+export function transportedContactParameters(previous:Pick<ContactSolution,'parameters'|'fingers'>,
+  from:ReturnType<typeof mechanicalContacts>,to:ReturnType<typeof mechanicalContacts>) {
+  if(!from.length||from.length!==to.length)return undefined;
+  let displacement:Vector3|undefined;
+  for(const before of from) {
+    const after=to.find(contact=>contact.finger===before.finger&&contact.midi===before.midi
+      &&JSON.stringify(contact.ids)===JSON.stringify(before.ids));
+    const support=previous.fingers.find(finger=>finger.number===before.finger),key=keys.get(before.midi);
+    if(!after||!support||!key)return undefined;
+    const rest=support.contactRest.toArray() as [number,number,number],surface={...key,x:rest[0],contactRest:rest};
+    const delta=keyContact(surface,after.depth).sub(keyContact(surface,before.depth));
+    if(displacement&&delta.distanceTo(displacement)>1e-9)return undefined;
+    displacement??=delta;
+  }
+  const parameters=[...previous.parameters];
+  for(let axis=0;axis<3;axis++)parameters[axis]+=displacement!.getComponent(axis);
+  return parameters;
+}
+
 export function frameTimes(notes:ContactNote[],events:WristTrajectoryEvent[],duration:number,gates:KeyMotionPlan,pairedTimes:readonly number[]=[]) {
   const times=new Set<number>([0,duration,...events.map(event=>event.time),...pairedTimes]);
   for(const note of notes) {
@@ -1035,10 +1056,10 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       if(!contactPoseAccepted(pose))fail(hand.side,event,pose,undefined,new ContactContinuityError(failureFor(hand.side,event,pose,'rest')));
       saveCheckpoint('events');continue;
     }
-    const recordAttempt=(event:HandMechanicalEvent,kind:string,pose:ContactSolution)=>{
+    const recordAttempt=(event:HandMechanicalEvent,kind:string,pose:ContactSolution,motion?:ReturnType<typeof measureEventMotion>)=>{
       preparationAttempts.push({hand:hand.side,time:event.time,kind,feasible:feasible(pose),accepted:contactPoseAccepted(pose),naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,
         fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,residualMM:pose.maxResidualMM,
-        wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck});
+        wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck,motion});
     };
     const hasLookahead=(event:HandMechanicalEvent,next:HandMechanicalEvent|undefined)=>Boolean(next
       &&event.occupiedIDs.some(id=>next.contactIDs.includes(id))
@@ -1064,10 +1085,37 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         initial=problem.forward(parameters.map((value,index)=>clamp(value,...problem.bounds[index] as [number,number])));
         if(scope.previous)scope.previous.planned=[...initial.parameters];
       }
-      if(!initial)initial=solveContactPose(targets,hand.rotation,hand.side==='left',1,undefined,
-        {...scope,skinSupport:false,padNormalWeight:0,continuation:false,previous:undefined},undefined,kinematics,arm);
-      let result=solveContactPose(targets,hand.rotation,hand.side==='left',1,fixedWrist?seed:undefined,scope,initial,kinematics,arm);
-      recordAttempt(event,kind,result);
+      let result:ContactSolution|undefined;
+      if(previous&&!fixedWrist) {
+        const continuing=mechanicalContacts(handNotes,previous.time,gates,previous.contactIDs);
+        const current=mechanicalContacts(handNotes,event.time,gates,event.contactIDs);
+        const transported=transportedContactParameters(previous.pose,continuing,current);
+        const consider=(candidate:ContactSolution,label:string)=>{
+          const motion=measureEventMotion(previous.pose,candidate,hand.side==='left',event.time-previous.time,previous.occupiedIDs.length===0);
+          candidate.motionValid=motion.speedValid;candidate.jointAngularSpeed=motion.peakFingerRadiansPerWallSecond;
+          candidate.wristLinearSpeed=motion.peakMetersPerWallSecond;candidate.wristAngularSpeed=motion.peakRadiansPerWallSecond;
+          recordAttempt(event,label,candidate,motion);
+          if(contactPoseAccepted(candidate))result=candidate;
+        };
+        if(transported&&transported.every((value,index)=>value>=problem.bounds[index][0]&&value<=problem.bounds[index][1])) {
+          let candidate=problem.forward(transported) as ContactSolution;
+          const inspection=domain.inspect?.(candidate,1);
+          if(inspection?.addedWitnesses)candidate=problem.forward(transported);
+          candidate.surfaceCheck=inspection;
+          consider(candidate,'same-contact-transport');
+        }
+        if(!result&&previous.occupiedIDs.some(id=>event.contactIDs.includes(id))
+          &&previous.pose.parameters.slice(0,6).every((value,index)=>value>=problem.bounds[index][0]&&value<=problem.bounds[index][1])) {
+          const fixedInitial=problem.forward(previous.pose.parameters);
+          consider(solveContactPose(targets,hand.rotation,hand.side==='left',1,previous.pose,scope,fixedInitial,kinematics,arm),'held-fixed-wrist');
+        }
+      }
+      if(!result) {
+        if(!initial)initial=solveContactPose(targets,hand.rotation,hand.side==='left',1,undefined,
+          {...scope,skinSupport:false,padNormalWeight:0,continuation:false,previous:undefined},undefined,kinematics,arm);
+        result=solveContactPose(targets,hand.rotation,hand.side==='left',1,fixedWrist?seed:undefined,scope,initial,kinematics,arm);
+        recordAttempt(event,kind,result);
+      }
       result={...result,fingers:result.fingers.filter(finger=>actual.some(target=>target.finger.number===finger.number))};
       result.maxResidualMM=Math.max(0,...result.fingers.map(finger=>finger.residualMM));
       return result;
