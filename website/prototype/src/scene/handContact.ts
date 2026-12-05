@@ -567,6 +567,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
   const problem=contactProblem(targets,handRotation,left,depth,search,handFingers);
   if(pressed)for(let i=0;i<6;i++)problem.bounds[i]=[pressed.parameters[i],pressed.parameters[i]];
   const previous=search.continuation?search.previous:undefined,next=search.continuation?search.next:undefined;
+  const intersection=(low:number,high:number):[number,number]|undefined=>low<=high+1e-9?[low,Math.max(low,high)]:undefined;
   if(next&&(!Number.isFinite(next.seconds)||next.seconds<=0))throw new Error('Fixed-event continuation requires positive remaining music time.');
   const reference=previous?{parameters:previous.parameters,position:new Vector3().fromArray(previous.parameters),
     rotation:rotationY(previous.parameters[3]).multiply(rotationX(previous.parameters[4])).multiply(rotationZ(previous.parameters[5])).multiply(handRotation)}:undefined;
@@ -580,9 +581,9 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       const speed=i<3?wristMotionContract.maximumLinearMetersPerSecond:fingerAngularSpeed;
       const step=speed*previous.seconds/wristMotionContract.maximumPlaybackRate/(previous.quintic?wristMotionContract.quinticPeakFactor:1);
       const value=previous.parameters[i],low=Math.max(problem.bounds[i][0],value-step),high=Math.min(problem.bounds[i][1],value+step);
-      if(low>high+1e-9)throw new ContactContinuityError({kind:'parameter',dimension:i,seconds:previous.seconds,speed,previous:value,
+      let interval=intersection(low,high);
+      if(!interval)throw new ContactContinuityError({kind:'parameter',dimension:i,seconds:previous.seconds,speed,previous:value,
         requested:previous.planned[i],requestedBounds:[...problem.bounds[i]],permittedBounds:[value-step,value+step],intersection:[low,high]});
-      let interval:[number,number]=[low,Math.max(low,high)];
       const component=(i-6)%5;
       if(!previous.quintic&&previous.fingers&&i>=6&&component>=3) {
         const finger=handFingers.find(finger=>finger.number===Math.floor((i-6)/5)+1)!,joint=component-2;
@@ -604,8 +605,10 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       const speed=i<3?wristMotionContract.maximumLinearMetersPerSecond:fingerAngularSpeed,step=speed/factor;
       const value=next.parameters[i];
       let low=Math.max(problem.bounds[i][0],value-step),high=Math.min(problem.bounds[i][1],value+step);
-      if(low>high)throw new ContactContinuityError({kind:'next-parameter',nextParameter:value,dimension:i,seconds:next.seconds,
+      const interval=intersection(low,high);
+      if(!interval)throw new ContactContinuityError({kind:'next-parameter',nextParameter:value,dimension:i,seconds:next.seconds,
         speed,requestedBounds:[...problem.bounds[i]],permittedBounds:[value-step,value+step],intersection:[low,high]});
+      [low,high]=interval;
       const component=(i-6)%5;
       if(i>=6&&component>=3) {
         const finger=handFingers.find(finger=>finger.number===Math.floor((i-6)/5)+1)!,joint=component-2;

@@ -1025,3 +1025,36 @@ test('planned-pose preservation still requires an actual surface inspection',()=
   assert.notDeepEqual(result.parameters,f.target.parameters);
   assert.equal(result.surfaceCheck?.passed,true);assert.equal(contact.contactPoseAccepted(result),true);
 });
+
+test('two adjacent component budgets share the inherited rounding intersection on both hands',()=>{
+  for(const left of [true,false])for(const reverse of [false,true]) {
+    const f=futureBudgetFixture(left),zero=f.target.parameters.map((value,index)=>index<6?value:0),seconds=.016031746031746064;
+    const pair=[-.26237884822468355,.045430675584840895];if(reverse)pair.reverse();
+    const before=[...zero],after=[...zero];before[21]=pair[0];after[21]=pair[1];
+    const a=f.problem.forward(before),b=f.problem.forward(after),step=12*seconds/1.25;
+    const low=Math.max(before[21]-step,after[21]-step),high=Math.min(before[21]+step,after[21]+step);
+    assert.ok(low>high&&low-high<1e-15,'the real V37 component boundaries must have only a floating-point seam');
+    const seed=[...zero];seed[21]=low;const initial=f.problem.forward(seed);
+    const result=contact.solveContactPose([],f.rotation,left,1,initial,{continuation:true,
+      previous:{parameters:before,planned:seed,seconds,fingers:a.allRotations},
+      next:{parameters:after,seconds,position:b.position,rotation:b.rotation,fingers:b.allRotations}},initial,f.fingers);
+    assert.equal(result.motionValid,true);assert.equal(contact.contactPoseAccepted(result),true);
+    for(const [from,to]of [[a,result],[result,b]])
+      assert.ok(module.interpolatedAngularTravel(from.allRotations![3][0],to.allRotations![3][0])*1.25/seconds<=12+1e-8);
+  }
+});
+test('component rounding reserve never relaxes the actual quaternion speed gate',()=>{
+  const f=futureBudgetFixture(true),zero=f.target.parameters.map((value,index)=>index<6?value:0),seconds=.016031746031746064;
+  const before=[...zero],after=[...zero];before[21]=-.26237884822468355;after[21]=.045430675584840895+5e-10;
+  const a=f.problem.forward(before),b=f.problem.forward(after),seed=[...zero];seed[21]=after[21]-12*seconds/1.25;
+  const initial=f.problem.forward(seed),result=contact.solveContactPose([],f.rotation,true,1,initial,{continuation:true,
+    previous:{parameters:before,planned:seed,seconds,fingers:a.allRotations},
+    next:{parameters:after,seconds,position:b.position,rotation:b.rotation,fingers:b.allRotations}},initial,f.fingers);
+  assert.ok(module.interpolatedAngularTravel(a.allRotations![3][0],result.allRotations![3][0])*1.25/seconds>12+1e-8);
+  assert.equal(result.motionValid,false);assert.equal(contact.contactPoseAccepted(result),false);
+  after[21]+=1e-7;const outside=f.problem.forward(after);
+  assert.throws(()=>contact.solveContactPose([],f.rotation,true,1,initial,{continuation:true,
+    previous:{parameters:before,planned:seed,seconds,fingers:a.allRotations},
+    next:{parameters:after,seconds,position:outside.position,rotation:outside.rotation,fingers:outside.allRotations}},initial,f.fingers),
+    (error:unknown)=>error instanceof contact.ContactContinuityError);
+});
