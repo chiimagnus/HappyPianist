@@ -1058,3 +1058,66 @@ test('component rounding reserve never relaxes the actual quaternion speed gate'
     next:{parameters:after,seconds,position:outside.position,rotation:outside.rotation,fingers:outside.allRotations}},initial,f.fingers),
     (error:unknown)=>error instanceof contact.ContactContinuityError);
 });
+
+/** Synthetic angular neighbourhoods exercise the optimiser and hard motion gates, not physical skin acceptance. */
+for(const left of [false,true])for(const neighbour of ['previous','next','both'] as const)
+test('wrist angular derivative recovers '+(left?'left':'right')+' '+neighbour+' constraints without clipping the actual budget',()=>{
+  for(const quintic of [false,true])for(const norm of [1,.9999998,1.0000002])for(const flipNext of [false,true])
+  for(const direction of [[.03,.02,-.01],[.01,-.03,.02]])for(const sign of [-1,1]) {
+    const f=futureBudgetFixture(left),q=f.rotation;
+    const rotation=new Quaternion(q.x*norm,q.y*norm,q.z*norm,q.w*norm);
+    const parameters=f.target.parameters.map((value,index)=>index<6?value:0);
+    const problem=contact.contactProblem([],rotation,left,1,{},f.fingers),target=problem.forward(parameters);
+    const before=[...parameters],after=[...parameters],seed=[...parameters];
+    for(let axis=0;axis<3;axis++) {
+      before[axis+3]=direction[axis];after[axis+3]=-direction[axis];seed[axis+3]=sign*[1e-7,-1e-7,2e-7][axis];
+    }
+    const prior=problem.forward(before),next=problem.forward(after),initial=problem.forward(seed);
+    const nextRotation=next.rotation.clone();if(flipNext)nextRotation.set(-nextRotation.x,-nextRotation.y,-nextRotation.z,-nextRotation.w);
+    const previousSeconds=module.interpolatedAngularTravel(prior.rotation,target.rotation)*1.25*(quintic?1.875:1)/6*(1+1e-7);
+    const nextSeconds=module.interpolatedAngularTravel(target.rotation,nextRotation)*1.25/6*(1+1e-7);
+    const previous=neighbour==='next'?undefined:{parameters:before,planned:seed,seconds:previousSeconds,quintic,fingers:prior.allRotations};
+    const following=neighbour==='previous'?undefined:{parameters:after,seconds:nextSeconds,position:next.position,rotation:nextRotation,fingers:next.allRotations};
+    const peaks=(pose:import('./handContact.ts').ContactSolution)=>[
+      previous?module.interpolatedAngularTravel(prior.rotation,pose.rotation)*1.25*(quintic?1.875:1)/previousSeconds:0,
+      following?module.interpolatedAngularTravel(pose.rotation,nextRotation)*1.25/nextSeconds:0,
+    ];
+    // Both-sided cases start outside a real angular budget but have a strictly interior target.
+    if(neighbour==='both')assert.ok(Math.max(...peaks(initial))>6+1e-8);
+    const result=contact.solveContactPose([],rotation,left,1,undefined,{continuation:true,previous,next:following},initial,f.fingers);
+    const context=JSON.stringify({left,neighbour,quintic,norm,flipNext,direction,sign,peaks:peaks(result)});
+    assert.equal(result.motionValid,true,context);assert.equal(contact.contactPoseAccepted(result),true,context);
+    assert.ok(peaks(result).every(value=>value<=6+1e-8),context);
+    assert.deepEqual(problem.forward(result.parameters).rotation.toArray(),result.rotation.toArray(),'return the actual solved rotation, not a clipped speed');
+    assert.deepEqual(initial.parameters,seed);assert.deepEqual(prior.parameters,before);assert.deepEqual(next.parameters,after);
+  }
+});
+test('wrist angular derivative cannot move a fixed wrist or erase its genuine excess',()=>{
+  for(const left of [false,true])for(const neighbour of ['previous','next','both'] as const) {
+    const f=futureBudgetFixture(left),parameters=f.target.parameters.map((value,index)=>index<6?value:0);
+    const problem=contact.contactProblem([],f.rotation,left,1,{},f.fingers),reference=problem.forward(parameters),fixed=[...parameters];fixed[3]=.2;
+    const initial=problem.forward(fixed),seconds=.01;
+    const previous=neighbour==='next'?undefined:{parameters,planned:fixed,seconds,quintic:true,fingers:reference.allRotations};
+    const next=neighbour==='previous'?undefined:{parameters,seconds,position:reference.position,rotation:reference.rotation,fingers:reference.allRotations};
+    const result=contact.solveContactPose([],f.rotation,left,1,initial,{continuation:true,previous,next},initial,f.fingers);
+    assert.deepEqual(result.parameters.slice(0,6),fixed.slice(0,6));
+    assert.ok(module.interpolatedAngularTravel(reference.rotation,result.rotation)*1.25/seconds>6+1e-8);
+    assert.equal(result.motionValid,false);assert.equal(contact.contactPoseAccepted(result),false);
+  }
+});
+test('wrist angular derivative retains rejection when previous and next neighbourhoods are disjoint',()=>{
+  for(const left of [false,true]) {
+    const f=futureBudgetFixture(left),parameters=f.target.parameters.map((value,index)=>index<6?value:0);
+    const problem=contact.contactProblem([],f.rotation,left,1,{},f.fingers),initial=problem.forward(parameters),before=[...parameters],after=[...parameters];
+    before[3]=.2;after[3]=-.2;
+    const prior=problem.forward(before),next=problem.forward(after),seconds=.01;
+    assert.ok(module.rotationDistance(prior.rotation,next.rotation)>6*seconds/(1.25*1.875)+6*seconds/1.25);
+    const result=contact.solveContactPose([],f.rotation,left,1,undefined,{continuation:true,
+      previous:{parameters:before,planned:parameters,seconds,quintic:true,fingers:prior.allRotations},
+      next:{parameters:after,seconds,position:next.position,rotation:next.rotation,fingers:next.allRotations}},initial,f.fingers);
+    const peak=Math.max(module.interpolatedAngularTravel(prior.rotation,result.rotation)*1.25*1.875/seconds,
+      module.interpolatedAngularTravel(result.rotation,next.rotation)*1.25/seconds);
+    assert.ok(peak>6+1e-8);assert.equal(result.motionValid,false);assert.equal(contact.contactPoseAccepted(result),false);
+    assert.deepEqual(prior.parameters,before);assert.deepEqual(next.parameters,after);
+  }
+});
