@@ -1,9 +1,11 @@
 import { Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Box3, Camera, Group, InstancedMesh, Matrix4, Mesh, REVISION, Scene, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Box3, Camera, FloatType, Group, InstancedMesh, LinearSRGBColorSpace, Matrix4, Mesh, PlaneGeometry, REVISION, RGBAFormat, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EXRExporter } from 'three/addons/exporters/EXRExporter.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { Room } from '../../src/scene/Room';
 const exportPath = new URL('.', location.href).pathname;
 const atmosphere = new URL(location.href).searchParams.get('atmosphere') === 'night' ? 'night' : 'warm';
@@ -18,6 +20,46 @@ async function post(name:string,body:Blob|ArrayBuffer|string){const r=await fetc
 function texture(t:any){if(!t)return null;t.updateMatrix();return {source:t.image?.currentSrc?new URL(t.image.currentSrc).pathname:null,width:t.image?.width,height:t.image?.height,colorSpace:t.colorSpace,anisotropy:t.anisotropy,magFilter:t.magFilter,minFilter:t.minFilter,wrapS:t.wrapS,wrapT:t.wrapT,repeat:t.repeat.toArray(),offset:t.offset.toArray(),rotation:t.rotation,matrix:t.matrix.toArray(),flipY:t.flipY};}
 function material(m:any){return {name:m.name,type:m.type,color:m.color?.toArray(),emissive:m.emissive?.toArray(),roughness:m.roughness,metalness:m.metalness,opacity:m.opacity,transparent:m.transparent,side:m.side,normalScale:m.normalScale?.toArray(),maps:Object.fromEntries(['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap'].map(k=>[k,texture(m[k])]))};}
 function numericError(a:ArrayLike<number>,b:ArrayLike<number>){assert(a.length===b.length,'Different array length');let e=0;for(let i=0;i<a.length;i++){assert(Number.isFinite(a[i])&&Number.isFinite(b[i]),'Nonfinite source or export');e=Math.max(e,Math.abs(a[i]-b[i]));}return e;}
+
+async function capturedEnvironment(scene:Scene,gl:WebGLRenderer){
+  const source=scene.environment;assert(source,'Captured Room environment missing');
+  const {width,height}=source!.image as {width:number,height:number};
+  const maxMip=Math.log2(height)-2;
+  assert(Number.isInteger(maxMip)&&width===3*Math.max(2**maxMip,112),'Unexpected PMREM CubeUV layout');
+  const target=new WebGLRenderTarget(1024,512,{type:FloatType,format:RGBAFormat,depthBuffer:false});
+  target.texture.colorSpace=LinearSRGBColorSpace;
+  const shader=new ShaderMaterial({
+    uniforms:{environment:{value:source}},
+    defines:{ENVMAP_TYPE_CUBE_UV:'',CUBEUV_MAX_MIP:maxMip.toFixed(1),CUBEUV_TEXEL_WIDTH:(1/width).toPrecision(15),CUBEUV_TEXEL_HEIGHT:(1/height).toPrecision(15)},
+    vertexShader:'varying vec2 sampleUV; void main(){sampleUV=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
+    fragmentShader:'uniform sampler2D environment; varying vec2 sampleUV;\n#include <cube_uv_reflection_fragment>\nvoid main(){float longitude=(sampleUV.x-0.5)*6.283185307179586;float latitude=(sampleUV.y-0.5)*3.141592653589793;vec3 direction=vec3(cos(latitude)*cos(longitude),sin(latitude),cos(latitude)*sin(longitude));gl_FragColor=vec4(textureCubeUV(environment,direction,0.0).rgb,1.0);}',
+    toneMapped:false,depthTest:false,depthWrite:false,
+  });
+  const geometry=new PlaneGeometry(2,2),quad=new Mesh(geometry,shader),probeScene=new Scene();
+  probeScene.add(quad);
+  const prior=gl.getRenderTarget();
+  try{
+    gl.setRenderTarget(target);gl.render(probeScene,new Camera());
+    gl.setRenderTarget(prior);
+    const pixels=new Float32Array(1024*512*4);
+    await gl.readRenderTargetPixelsAsync(target,0,0,1024,512,pixels);
+    let minimum=Infinity,maximum=-Infinity,aboveOne=0;
+    for(let i=0;i<pixels.length;i++){assert(Number.isFinite(pixels[i]),'Nonfinite environment radiance');if(i%4!==3){minimum=Math.min(minimum,pixels[i]);maximum=Math.max(maximum,pixels[i]);if(pixels[i]>1)aboveOne++;}else assert(pixels[i]===1,'Nonopaque environment');}
+    const bytes=await new EXRExporter().parse(gl,target,{type:FloatType});
+    const roundTrip=new EXRLoader().setDataType(FloatType).parse(bytes.buffer as ArrayBuffer);
+    assert(roundTrip.width===1024&&roundTrip.height===512,'Environment dimensions changed');
+    if(!(roundTrip.data instanceof Float32Array))throw Error('Environment EXR did not decode to Float32');
+    const maximumError=numericError(pixels,roundTrip.data);
+    assert(maximumError===0,'Linear EXR round trip changed radiance or orientation: '+maximumError);
+    return {bytes,report:{file:'environment.exr',sha256:await digest(bytes as Uint8Array<ArrayBuffer>),bytes:bytes.byteLength,width:1024,height:512,
+      colorSpace:'linear-srgb',layout:'equirectangular',floatBits:32,alpha:1,
+      direction:'longitude=atan2(+Z,+X); u=longitude/(2pi)+0.5; top=+Y; bottom=-Y',
+      source:'Actual Room PMREM highest-resolution roughness-zero radiance; excludes performer and piano',
+      sourcePMREM:{width,height,maxMip},radiance:{minimum,maximum,aboveOne},roundTripMaximumError:maximumError,
+      limitations:'RealityKit prefilters this finite-resolution capture again. Source direct area lights, tone mapping and native final pixels require separate validation.'}};
+  }finally{gl.setRenderTarget(prior);target.dispose();shader.dispose();geometry.dispose();probeScene.clear();}
+}
+
 async function exportRoom(scene:Scene,gl:WebGLRenderer,camera:Camera){
   const source=scene.getObjectByName('RecitalArchitecture');assert(source,'Architecture missing');scene.updateMatrixWorld(true);
   const output=new Scene(),root=new Group();root.name='RecitalArchitecture';output.add(root);
@@ -101,12 +143,15 @@ async function exportRoom(scene:Scene,gl:WebGLRenderer,camera:Camera){
     for(const [mesh,visible] of visibility)mesh.visible=visible;
     scene.remove(loaded.scene);gl.setRenderTarget(priorTarget);gl.shadowMap.needsUpdate=true;rendererTarget.dispose();
   }
+  const environment=await capturedEnvironment(scene,gl);
   const box=new Box3().setFromObject(output);
   const report={state:'complete',atmosphere,scope:'Actual React Room scene exported by the local browser; static geometry, materials and source lighting only. No native rendering or full performance acceptance.',threeRevision:REVISION,coordinateSystem:{unit:'metre',up:'+Y',performerSide:'+Z'},sha256:await digest(glb as ArrayBuffer),bytes:(glb as ArrayBuffer).byteLength,
     meshes:instances.length,triangles:sourceRows.reduce((n,o)=>n+o.triangles,0),bounds:{min:box.min.toArray(),max:box.max.toArray()},sourceMeshes:sourceRows,sourceMaterials:[...materials.values()].map(material),sourceLights:lights,
     sourceEnvironment:{capturePosition:[0,1.1,-.65],captureSize:256,hdr:'studio_small_09_1k.hdr',hdrRotationY:.72,hdrInitialIntensity:atmosphere === 'night' ? .24 : .36,finalPMREMIntensity:scene.environmentIntensity,finalRotation:scene.environmentRotation.toArray(),background:(scene.background as any)?.toArray?.()},
+    environmentProbe:environment.report,
     renderComparison,gltfRoundTrip:{meshes:actual.size,maxPositionError:maxPosition,maxNormalError:maxNormal,maxUVError:maxUV,maxWorldMatrixError:maxMatrix,allIndicesEqual:true,materials:differences}};
   const saved=await post('environment.glb',glb as ArrayBuffer);assert(saved.sha256===report.sha256,'Saved GLB identity changed');
+  const probeSaved=await post('environment.exr',new Blob([environment.bytes as Uint8Array<ArrayBuffer>]));assert(probeSaved.sha256===environment.report.sha256,'Saved environment identity changed');
   await post('environment-review.json',JSON.stringify(report,null,2)+'\n');
   window.__environment={state:'complete',meshes:report.meshes,triangles:report.triangles,sha256:report.sha256,renderComparison:report.renderComparison};
 }

@@ -1,4 +1,7 @@
+import Combine
+import Darwin
 import Diagnostics
+import ImageIO
 import Foundation
 import Practice
 import RealityKit
@@ -9,6 +12,272 @@ import UIKit
 
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["R1_NATIVE_ASSET_PROBE"] == "1"))
 struct RecitalNativeProbeTests {
+
+    @MainActor @Test(arguments: ["warm", "night"])
+    func actualRoomLightingAndPianoFollowTheClockAndRelease(_ atmosphere: String) async throws {
+        let fixture = try await roomFixture(atmosphere)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        var samples: [[String: Any]] = []
+        for cycle in 0..<3 {
+            let before = try physicalFootprint()
+            var sample = try await roomLifecycleCycle(fixture, session: session, atmosphere: atmosphere, cycle: cycle)
+            // The helper has returned: its program, decoded image and UI host no longer affect this sample.
+            sample["beforeBytes"] = before
+            sample["releasedBytes"] = try physicalFootprint()
+            samples.append(sample)
+        }
+        print("R1_ROOM_LIFECYCLE " + String(decoding: try JSONSerialization.data(
+            withJSONObject: ["atmosphere": atmosphere, "samples": samples,
+                "scope": "Actual resources and rendered two-note clock/lifecycle fixture; no accepted body motion, musical quality or device budget."],
+            options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    @MainActor
+    private func roomLifecycleCycle(_ fixture: RecitalArchiveFixture, session: RecitalSession,
+                                    atmosphere: String, cycle: Int) async throws -> [String: Any] {
+        session.select(fixture.entry)
+        try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
+        session.spatialState = .open
+        let program = try #require(session.program)
+        let spatial = try #require(program.spatial)
+        #expect(spatial.motion == nil)
+        let environment = try #require(spatial.environment)
+        #expect(environment.radiance.width == 1_024 && environment.radiance.height == 512)
+        #expect(environment.radiance.bitmapInfo.contains(.floatComponents))
+        var runtime: RecitalSpatialRuntime? = try RecitalSpatialRuntime(program: program, session: session)
+        try await runtime!.load()
+        #expect(runtime!.metrics.modelCount == 22)
+        #expect(runtime!.metrics.roomMeshCount == 79)
+        #expect(runtime!.metrics.roomTriangleCount == 21_624)
+        weak var room = runtime!.root.findEntity(named: "RecitalEnvironment")
+        weak var lighting = runtime!.root.findEntity(named: "RecitalEnvironmentLighting")
+        weak var radiance: EnvironmentResource?
+        do {
+            let node = try #require(lighting)
+            let ibl = try #require(node.components[ImageBasedLightComponent.self])
+            #expect(ibl.inheritsRotation && ibl.intensityExponent == 0)
+            if case let .single(resource) = ibl.source { radiance = resource }
+            #expect(radiance != nil)
+            for model in models(in: runtime!.root) {
+                #expect(model.components[ImageBasedLightReceiverComponent.self]?.imageBasedLight === node)
+            }
+        }
+        let loaded = try physicalFootprint()
+        runtime!.root.transform = Transform(scale: .init(repeating: 0.1), translation: [0, -0.12, 0])
+        var window: UIWindow? = try host(runtime!.root, title: "Room \(atmosphere) / static J8 / two-note lifecycle fixture")
+        weak var weakWindow = window
+        weak var weakController = window?.rootViewController
+        weak var weakRuntime = runtime
+        weak var weakRoot = runtime?.root
+        try await waitForRecitalState { (runtime?.metrics.frames ?? 0) > 5 }
+        session.togglePlayback()
+        try await waitForRecitalState { !session.isBusy && (runtime?.metrics.lastMusicSeconds ?? 0) > 0.1 }
+        session.seek(to: 1.2)
+        try await waitForRecitalState { !session.isBusy && (runtime?.metrics.lastMusicSeconds ?? 0) >= 1.2 }
+        session.togglePlayback()
+        try await waitForRecitalState { !session.isBusy && !session.isPlaying }
+        session.seek(to: 2)
+        try await waitForRecitalState { !session.isBusy && abs((runtime?.metrics.lastMusicSeconds ?? 0) - 2) < 0.001 }
+        session.setRate(1.25)
+        try await waitForRecitalState { !session.isBusy }
+        session.togglePlayback()
+        try await waitForRecitalState { !session.isBusy && (runtime?.metrics.lastMusicSeconds ?? 0) > 2.1 }
+        let snapshot = try #require(await session.spatialSnapshot(programID: session.spatialProgramID))
+        #expect(abs(runtime!.metrics.lastMusicSeconds - snapshot.seconds) < 0.1)
+        let frameCount = runtime!.metrics.frames
+        session.select(fixture.entry)
+        try await waitForRecitalState { session.canPlay }
+        runtime!.requestFrame(deltaTime: 1 / 60)
+        await Task.yield()
+        #expect(runtime!.metrics.frames == frameCount)
+        runtime!.stop()
+        runtime!.stop()
+        #expect(runtime!.root.children.isEmpty && runtime!.models.isEmpty)
+        #expect(runtime!.root.components[RecitalFrameComponent.self] == nil)
+        let metrics = runtime!.metrics
+        window?.isHidden = true
+        window?.rootViewController = nil
+        window = nil
+        runtime = nil
+        await session.close()
+        try await waitForRecitalState {
+            weakRuntime == nil && weakRoot == nil && room == nil && lighting == nil && radiance == nil
+                && weakWindow == nil && weakController == nil
+        }
+        return ["cycle": cycle, "loadedBytes": loaded, "frames": metrics.frames,
+            "loadSeconds": metrics.loadSeconds, "snapshotMax": metrics.maximumSnapshotSeconds,
+            "applyMax": metrics.maximumApplySeconds,
+            "applyMean": metrics.totalApplySeconds / Double(max(1, metrics.frames)),
+            "frameGapMax": metrics.maximumFrameGap, "skipped": metrics.skippedInFlight,
+            "logicalOwnersReleased": true]
+    }
+
+    @MainActor @Test(arguments: ["task", "stop", "switch", "close"])
+    func cancelledRoomLoadsNeverAttachOrRetainTheirOwners(_ trigger: String) async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        session.select(fixture.entry)
+        try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
+        session.spatialState = .open
+        var runtime: RecitalSpatialRuntime? = try RecitalSpatialRuntime(program: #require(session.program), session: session)
+        weak var weakRuntime = runtime
+        weak var weakRoot = runtime?.root
+        var loading: Task<Void, Error>? = Task { try await runtime!.load() }
+        await Task.yield()
+        switch trigger {
+        case "task": loading!.cancel()
+        case "stop": runtime!.stop()
+        case "switch": session.select(fixture.entry)
+        default: await session.close()
+        }
+        do {
+            try await loading!.value
+            Issue.record("Cancelled or replaced runtime completed its load: \(trigger)")
+        } catch is CancellationError {
+        }
+        #expect(runtime!.root.children.isEmpty && runtime!.models.isEmpty)
+        #expect(runtime!.root.components[RecitalFrameComponent.self] == nil)
+        loading = nil
+        runtime = nil
+        await session.close()
+        try await waitForRecitalState { weakRuntime == nil && weakRoot == nil }
+    }
+
+    @MainActor @Test(arguments: ["missingRoom", "roomHash", "probeHash", "wrongDimensions", "fakeEXR", "missingProbe"])
+    func roomArchiveRejectsBrokenResourcesBeforeRendering(_ mutation: String) async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let directory = fixture.directory.appendingPathComponent("spatial")
+        let descriptor = directory.appendingPathComponent("spatial-assets.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: descriptor)) as? [String: Any])
+        var environment = try #require(json["environment"] as? [String: Any])
+        switch mutation {
+        case "missingRoom": try FileManager.default.removeItem(at: directory.appendingPathComponent("room.usdz"))
+        case "missingProbe": try FileManager.default.removeItem(at: directory.appendingPathComponent("room.exr"))
+        case "roomHash":
+            try Data("altered room".utf8).write(to: directory.appendingPathComponent("room.usdz"))
+        case "probeHash":
+            try Data("altered probe".utf8).write(to: directory.appendingPathComponent("room.exr"))
+        case "wrongDimensions":
+            environment["radianceWidth"] = 512
+            environment["radianceHeight"] = 256
+        default:
+            let data = Data([0x76, 0x2f, 0x31, 0x01] + Array(repeating: UInt8(0), count: 40))
+            try data.write(to: directory.appendingPathComponent("room.exr"))
+            environment["radiance"] = ["file": "room.exr", "sha256": recitalTestHash(data)]
+        }
+        json["environment"] = environment
+        let bytes = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+        try bytes.write(to: descriptor)
+        try setSpatialManifest(fixture.directory, data: bytes)
+        await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
+    }
+
+    private func roomFixture(_ atmosphere: String) async throws -> RecitalArchiveFixture {
+        let fixture = try await makeRecitalArchiveFixture()
+        do {
+            let resources = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle")
+            let assets = resources.appendingPathComponent(atmosphere)
+            let destination = fixture.directory.appendingPathComponent("spatial")
+            try FileManager.default.copyItem(at: assets, to: destination)
+            let geometry = try Data(contentsOf: destination.appendingPathComponent("piano-geometry.json"))
+            let source = try Data(contentsOf: fixture.directory.appendingPathComponent("piano-geometry.json"))
+            #expect(recitalTestHash(geometry) == recitalTestHash(source))
+            let data = try Data(contentsOf: destination.appendingPathComponent("spatial-assets.json"))
+            try setSpatialManifest(fixture.directory, data: data)
+            return fixture
+        } catch {
+            try? FileManager.default.removeItem(at: fixture.directory)
+            throw error
+        }
+    }
+
+    private func setSpatialManifest(_ directory: URL, data: Data) throws {
+        let file = directory.appendingPathComponent("manifest.json")
+        var manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        manifest["spatial"] = ["file": "spatial/spatial-assets.json", "sha256": recitalTestHash(data)]
+        try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: file)
+    }
+
+    private func physicalFootprint() throws -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        try #require(result == KERN_SUCCESS)
+        return info.phys_footprint
+    }
+
+
+    @MainActor @Test func frozenRoomLoadsEveryMeshAndReleasesItsEntity() async throws {
+        let url = try #require(Bundle.main.url(forResource: "room-probe", withExtension: "usdz"))
+        struct Expected: Decodable {
+            struct Mesh: Decodable { let triangles: Int; let positionsSHA256: String; let matrix: [Float] }
+            let meshes: [String: Mesh]
+        }
+        let expectedURL = try #require(Bundle.main.url(forResource: "room-probe-expected", withExtension: "json"))
+        let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: expectedURL))
+        var checked = Set<String>()
+        let clock = ContinuousClock(), started = clock.now
+        var source: Entity? = try await Entity(contentsOf: url)
+        let elapsed = started.duration(to: clock.now).components
+        let loadedSeconds = Double(elapsed.attoseconds) / 1e18 + Double(elapsed.seconds)
+        var rows: [[String: Any]] = []
+        var meshCount = 0, triangles = 0, vertices = 0
+        for entity in models(in: try #require(source)) {
+            let component = try #require(entity.model)
+            var path = entity.name
+            var parent = entity.parent
+            while let node = parent { path = node.name + "/" + path; parent = node.parent }
+            let matrix = entity.transformMatrix(relativeTo: source)
+            let name = try #require(entity.parent?.name)
+            let specification = try #require(expected.meshes[name])
+            #expect(checked.insert(name).inserted)
+            let flatMatrix = (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } }
+            #expect(zip(flatMatrix, specification.matrix).allSatisfy { abs($0 - $1) < 0.000001 })
+            for mesh in component.mesh.contents.models {
+                meshCount += 1
+                let count = mesh.parts.reduce(0) { $0 + ($1.triangleIndices?.count ?? 0) / 3 }
+                let points = mesh.parts.reduce(0) { $0 + $1.positions.count }
+                triangles += count
+                vertices += points
+                var corners: [Float] = []
+                for part in mesh.parts {
+                    let indices = try #require(part.triangleIndices)
+                    let positions = part.positions.elements
+                    for index in indices {
+                        let point = positions[Int(index)]
+                        corners.append(contentsOf: [point.x, point.y, point.z])
+                    }
+                }
+                let cornerHash = corners.withUnsafeBytes { recitalTestHash(Data($0)) }
+                #expect(count == specification.triangles)
+                #expect(cornerHash == specification.positionsSHA256)
+                rows.append(["path": path, "id": mesh.id, "triangles": count, "vertices": points,
+                             "materials": component.materials.count, "parts": mesh.parts.count,
+                             "jointCount": entity.jointNames.count, "trianglePositionsSHA256": cornerHash,
+                             "matrix": (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } }])
+            }
+        }
+        let report: [String: Any] = ["loadSeconds": loadedSeconds, "meshes": meshCount,
+                                    "triangles": triangles, "vertices": vertices, "models": rows]
+        print("R1_ROOM_IMPORT " + String(decoding: try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]), as: UTF8.self))
+        #expect(meshCount == 79)
+        #expect(triangles == 21_624)
+        #expect(checked == Set(expected.meshes.keys))
+        weak var released = source
+        source = nil
+        try await waitForRecitalState { released == nil }
+    }
+
     @MainActor @Test func signedUSDWeightsRenderAgainstSeparateStaticReferences() async throws {
         let url = try #require(Bundle.main.url(forResource: "signed-probe", withExtension: "usdc"))
         let source = try await Entity(contentsOf: url)

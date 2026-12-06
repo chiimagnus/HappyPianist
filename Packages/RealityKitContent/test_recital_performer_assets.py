@@ -368,6 +368,59 @@ class ExportEntryTests(unittest.TestCase):
                 if condition == 'producer failure':
                     self.assertFalse(output.exists())
 
+    def room_sources(self, root):
+        source = root / 'room-source'; source.mkdir()
+        for name in self.entry.ROOM_INPUTS:
+            (source / name).write_bytes(('Identity fixture: ' + name).encode())
+        return source
+
+    def fake_room(self, source, output, reader):
+        room = output / 'room.usdz'; room.write_bytes(b'converted room')
+        probe = output / 'room.exr'; probe.write_bytes((source / 'environment.exr').read_bytes())
+        return {'room': self.entry.reference(room), 'radiance': self.entry.reference(probe)}
+
+    def test_optional_room_is_frozen_with_the_same_atomic_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source, piano = self.sources(root)
+            room = self.room_sources(root); output = root / 'output'
+            with patch.object(self.entry, 'performer', side_effect=self.fake_performer), patch.object(self.entry, 'piano', side_effect=self.fake_piano), patch.object(self.entry, 'room', side_effect=self.fake_room):
+                contract = self.entry.export_sources(source, piano, output, room)
+            proof = json.loads((output / 'source-validation.json').read_text())
+            self.assertEqual(len(proof['sources']), 9)
+            self.assertTrue(proof['allOriginalAndFrozenInputsUnchanged'])
+            self.assertEqual(contract['environment']['room'], self.entry.reference(output / 'room.usdz'))
+            self.assertEqual(json.loads((output / 'spatial-assets.json').read_text()), contract)
+
+    def test_optional_room_missing_inputs_and_nested_output_never_convert(self):
+        for name in self.entry.ROOM_INPUTS + ('nested output',):
+            with self.subTest(input=name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp); source, piano = self.sources(root); room = self.room_sources(root)
+                output = room / 'new-output' if name == 'nested output' else root / 'absent' / 'output'
+                if name != 'nested output':
+                    (room / name).unlink()
+                with patch.object(self.entry, 'performer') as producer, self.assertRaises((ValueError, RuntimeError)):
+                    self.entry.export_sources(source, piano, output, room)
+                producer.assert_not_called()
+                self.assertFalse(output.exists())
+
+    def test_optional_room_failure_and_each_late_input_change_never_publish(self):
+        for location in ('original', 'frozen'):
+            for name in self.entry.ROOM_INPUTS + ('producer failure',):
+                with self.subTest(location=location, input=name), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp); source, piano = self.sources(root); room = self.room_sources(root)
+                    output = root / 'output'
+                    def producer(frozen, assets, reader):
+                        if name == 'producer failure':
+                            raise RuntimeError('Injected room conversion failure')
+                        result = self.fake_room(frozen, assets, reader)
+                        path = (room if location == 'original' else frozen) / name
+                        path.write_bytes(path.read_bytes() + b'changed')
+                        return result
+                    with patch.object(self.entry, 'performer', side_effect=self.fake_performer), patch.object(self.entry, 'piano', side_effect=self.fake_piano), patch.object(self.entry, 'room', side_effect=producer), self.assertRaises(RuntimeError):
+                        self.entry.export_sources(source, piano, output, room)
+                    self.assertFalse(output.exists())
+                    self.assertFalse(list(root.glob('.output-*')))
+
     def test_unverified_motion_option_is_not_a_public_entry(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); output = root / 'output'
@@ -375,6 +428,93 @@ class ExportEntryTests(unittest.TestCase):
                 self.entry.main()
             self.assertEqual(error.exception.code, 2)
             self.assertFalse(output.exists())
+
+
+class RoomSourceTests(unittest.TestCase):
+    """Small real GLB/EXR boundary fixtures; never rendered-room acceptance."""
+    @classmethod
+    def setUpClass(cls):
+        import bpy
+        import export_recital_assets
+        import test_recital_static_assets
+        cls.entry, cls.static = export_recital_assets, test_recital_static_assets
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temporary.cleanup)
+        probe = Path(cls.temporary.name) / 'fixture.exr'
+        image = bpy.data.images.new('R1 room contract fixture', 1024, 512, alpha=True, float_buffer=True)
+        scene = bpy.data.scenes.new('R1 room contract export')
+        try:
+            image.pixels.foreach_set(np.tile(np.array([2, .5, .25, 1], dtype=np.float32), 1024 * 512))
+            scene.render.image_settings.file_format = 'OPEN_EXR'
+            scene.render.image_settings.color_mode = 'RGBA'
+            scene.render.image_settings.color_depth = '32'
+            image.save_render(str(probe), scene=scene)
+            cls.probe = probe.read_bytes()
+        finally:
+            bpy.data.images.remove(image)
+            bpy.data.scenes.remove(scene)
+
+    def source(self, root):
+        source = root / 'source'; source.mkdir()
+        asset, binary = self.static.fixture()
+        self.static.write_glb(source / 'environment.glb', asset, binary)
+        (source / 'environment.exr').write_bytes(self.probe)
+        matrix = np.eye(4).reshape(-1).tolist(); matrix[12:15] = [1, 1, 1]
+        light = {'matrixWorld': matrix, 'color': [1, .8, .6], 'targetWorld': [0, 0, 0], 'intensity': 2}
+        report = {'state': 'complete', 'atmosphere': 'warm', 'sha256': self.entry.digest(source / 'environment.glb'),
+                  'bytes': (source / 'environment.glb').stat().st_size, 'meshes': 1, 'triangles': 1,
+                  'coordinateSystem': {'unit': 'metre', 'up': '+Y', 'performerSide': '+Z'},
+                  'environmentProbe': {'file': 'environment.exr', 'sha256': self.entry.digest(source / 'environment.exr'),
+                      'bytes': len(self.probe), 'layout': 'equirectangular', 'colorSpace': 'linear-srgb',
+                      'floatBits': 32, 'width': 1024, 'height': 512, 'roundTripMaximumError': 0, 'alpha': 1},
+                  'sourceEnvironment': {'capturePosition': [0, 1.1, -.65], 'finalPMREMIntensity': 1, 'finalRotation': [0, 0, 0, 'XYZ']},
+                  'sourceLights': [dict(light, type='DirectionalLight'), dict(light, type='SpotLight', angle=.6, penumbra=.2, distance=8, decay=2)]}
+        return source, report
+
+    def test_actual_float_image_and_triangle_keep_their_values(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source, report = self.source(root); output = root / 'output'; output.mkdir()
+            (source / 'environment-review.json').write_text(json.dumps(report))
+            contract = self.entry.room(source, output, READER)
+            self.assertEqual((contract['meshCount'], contract['triangleCount']), (1, 1))
+            self.assertEqual(contract['radiance']['sha256'], self.entry.digest(source / 'environment.exr'))
+            self.assertAlmostEqual(contract['accent']['light']['intensity'], 2 * np.pi)
+            self.assertAlmostEqual(contract['accent']['innerAngleDegrees'], .48 * 180 / np.pi)
+            actual = json.loads((output / 'room-usd-validation.json').read_text())
+            self.assertEqual(actual['decodedRadianceRange'], [.25, 2])
+            self.assertEqual(actual['maximumSurfaceErrorM'], 0)
+
+    def test_room_metadata_cannot_silently_change_geometry_or_lighting(self):
+        cases = [
+            ('source identity', lambda r: r.update(sha256='0' * 64)),
+            ('boolean count', lambda r: r.update(meshes=True)),
+            ('oversize geometry', lambda r: r.update(triangles=2_000_001)),
+            ('mesh mismatch', lambda r: r.update(meshes=2)),
+            ('probe identity', lambda r: r['environmentProbe'].update(sha256='0' * 64)),
+            ('probe dimensions', lambda r: r['environmentProbe'].update(width=512)),
+            ('probe precision', lambda r: r['environmentProbe'].update(floatBits=16)),
+            ('probe error', lambda r: r['environmentProbe'].update(roundTripMaximumError=.001)),
+            ('boolean alpha', lambda r: r['environmentProbe'].update(alpha=True)),
+            ('capture position', lambda r: r['sourceEnvironment'].update(capturePosition=[0, 0, 0])),
+            ('rotation', lambda r: r['sourceEnvironment'].update(finalRotation=[0, .72, 0, 'XYZ'])),
+            ('missing direct light', lambda r: r.update(sourceLights=[])),
+            ('invalid direct light', lambda r: r.update(sourceLights=[1])),
+            ('negative intensity', lambda r: r['sourceLights'][0].update(intensity=-1)),
+            ('coincident target', lambda r: r['sourceLights'][0].update(targetWorld=[1, 1, 1])),
+            ('boolean vector', lambda r: r['sourceLights'][0].update(color=[True, .8, .6])),
+            ('invalid cone', lambda r: r['sourceLights'][1].update(angle=2)),
+            ('invalid penumbra', lambda r: r['sourceLights'][1].update(penumbra=2)),
+            ('invalid radius', lambda r: r['sourceLights'][1].update(distance=0)),
+            ('unknown falloff', lambda r: r['sourceLights'][1].update(decay=1)),
+        ]
+        for name, mutate in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp); source, report = self.source(root); output = root / 'output'; output.mkdir()
+                mutate(report)
+                (source / 'environment-review.json').write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    self.entry.room(source, output, READER)
+                self.assertFalse((output / 'room-usd-validation.json').exists())
 
 
 if __name__ == '__main__':
