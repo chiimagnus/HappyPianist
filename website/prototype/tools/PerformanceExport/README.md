@@ -1,7 +1,8 @@
 # Native performance export
 
 This offline developer tool uses the existing MusicXML and Practice modules.
-It does not add a macOS application target or begin the R1 native migration.
+It exports shared musical facts for browser validation and native R1 archives.
+It does not add a macOS application target.
 Run the commands below from `website/prototype`.
 The explicit macOS 15 triple belongs to this tool; native tests still use the
 visionOS Simulator package suite in [docs/testing.md](../../../../docs/testing.md).
@@ -110,6 +111,33 @@ Each note receives explicit `attackStart` and `releaseEnd`.
 The complete `[attackStart, releaseEnd)` occupancy is then planned by the same native
 finger planner. Source fingers and explicit hand assignments remain authoritative.
 An unresolved source interpretation or mechanical occupancy blocks the candidate.
+
+## Export the same plan for a native recital archive
+
+The native R1 archive retains the complete Codable `ScorePerformancePlan`.
+Export it from the exact source, physical performance and keyboard geometry
+being used for that archive:
+
+```sh
+swift run --package-path tools/PerformanceExport \
+  --triple arm64-apple-macosx15.0 PerformanceExport \
+  --recital-plan /path/to/source.musicxml /path/to/performance.json \
+  /path/to/piano-geometry.json /tmp/happypianist-recital-plan.json
+```
+
+This command rebuilds and compares the same native plan, canonical logical notes,
+physical ownership, timing, tempo, pedal, meter, hands and fingering.
+Its duration must cover every measure (including final rests), controller,
+tempo segment, sounding note and mechanical release.
+It writes the unchanged plan only after all inputs remain unchanged.
+The output must be a new private file outside the repository or within its
+`.build` directory. Existing files, input aliases and other repository paths,
+including native and browser resources, are rejected.
+
+A plan archive is not motion or performance acceptance.
+An unaccepted candidate remains an unaccepted candidate after serialization.
+The command neither rewrites performance metadata nor creates another round
+of wrist evidence or musical interpretation.
 
 ## Replan actual hands or initialize mechanical gates
 

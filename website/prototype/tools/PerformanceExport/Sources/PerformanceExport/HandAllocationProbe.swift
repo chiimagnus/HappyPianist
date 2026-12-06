@@ -79,6 +79,7 @@ enum PerformancePreparation {
     }
     struct Result {
         var piece: ExportPiece
+        let plan: ScorePerformancePlan
         let report: Report
         let nativeContacts: [String: PianoKeyContactTimeline.Contact]
         let layout: PianoFingeringKeyboardLayout
@@ -156,12 +157,22 @@ enum PerformancePreparation {
         }
         for (index, span) in prepared.measureSpans.enumerated() {
             let measure = original.measures[index]
-            guard measure.index == index, measure.occurrence == span.occurrenceIndex,
+            guard let meter = prepared.attributeTimeline?.timeSignature(atTick: span.startTick, partID: span.partID),
+                  measure.beats == meter.beats, measure.beatType == meter.beatType,
+                  measure.index == index, measure.occurrence == span.occurrenceIndex,
                   measure.number == (span.sourceMeasureNumberToken.flatMap(Int.init) ?? span.sourceMeasureIndex),
                   near(measure.time, (schedule.timeSeconds(atTick: span.startTick) ?? tempo.timeSeconds(atTick: span.startTick)) + original.leadInSeconds),
                   near(measure.end, (schedule.timeSeconds(atTick: span.endTick) ?? tempo.timeSeconds(atTick: span.endTick)) + original.leadInSeconds) else {
-                throw failure("Frozen measure identity/time differs from the native source")
+                throw failure("Frozen measure identity/time/meter differs from the native source")
             }
+        }
+        let controllerTimes = plan.controllerEvents.map {
+            (schedule.timeSeconds(atTick: $0.tick) ?? tempo.timeSeconds(atTick: $0.tick)) + original.leadInSeconds
+        }
+        let musicalEnds = original.measures.map(\.end) + controllerTimes
+            + tempos.flatMap { [$0.time, $0.endTime ?? $0.time] }
+        guard musicalEnds.allSatisfy({ $0.isFinite && $0 <= original.duration + epsilon }) else {
+            throw failure("Frozen duration truncates the native measure, controller or tempo timeline")
         }
         let lastNativeRelease = native.contacts.compactMap(\.releaseSeconds).max() ?? 0
         for note in original.notes {
@@ -364,7 +375,7 @@ enum PerformancePreparation {
             limitation: initializeReleases
                 ? "Source onsets and pedal sound-off are unchanged. Physical releases use a provisional key-distance budget; wrist position/rotation and all actual-surface movement remain unmeasured. Fresh paired endpoints, measured re-export, fixed-point check and full motion review are required."
                 : "No source note or sound timing changed. Previous wrist metadata is invalid. Scalar span and discrete occupancy do not validate skin, travel, attack/release movement or the full body.")
-        return .init(piece: candidate, report: report, nativeContacts: nativeContacts, layout: layout,
+        return .init(piece: candidate, plan: plan, report: report, nativeContacts: nativeContacts, layout: layout,
                      measuredNotes: original.notes)
     }
 

@@ -402,6 +402,10 @@ private struct PerformanceExport {
 
     private static func run() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--recital-plan" {
+            try await SourceCandidate.exportRecitalPlan(Array(arguments.dropFirst()))
+            return
+        }
         if arguments.first == "--source-candidate" {
             try await SourceCandidate.run(Array(arguments.dropFirst()))
             return

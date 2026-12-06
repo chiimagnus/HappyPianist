@@ -103,7 +103,12 @@ enum SourceCandidate {
                 end: (schedule.timeSeconds(atTick: span.endTick) ?? tempo.timeSeconds(atTick: span.endTick)) + leadIn,
                 beats: meter.beats, beatType: meter.beatType)
         }
-        let lastTime = (notes.flatMap { [$0.soundOff, $0.releaseEnd!] } + measures.map(\.end)).max() ?? leadIn
+        let controllerTimes = plan.controllerEvents.map {
+            (schedule.timeSeconds(atTick: $0.tick) ?? tempo.timeSeconds(atTick: $0.tick)) + leadIn
+        }
+        let musicalEnds = measures.map(\.end) + controllerTimes
+            + tempos.flatMap { [$0.time, $0.endTime ?? $0.time] }
+        let lastTime = (notes.flatMap { [$0.soundOff, $0.releaseEnd!] } + musicalEnds).max() ?? leadIn
         let title = input.deletingPathExtension().lastPathComponent
         let piece = ExportPiece(id: "local-" + String(prepared.identity.scoreRevision.prefix(16)), title: title,
             subtitle: "Local R1 candidate · performance acceptance pending", composer: "",
@@ -132,6 +137,49 @@ enum SourceCandidate {
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(checked.piece).write(to: output, options: .withoutOverwriting)
         print("Wrote private native candidate: \(notes.count) notes, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
+    }
+
+    /// Serializes the existing native plan for an archive; does not accept or replace its motion.
+    static func exportRecitalPlan(_ arguments: [String]) async throws {
+        guard arguments.count == 4 else {
+            throw PerformancePreparation.failure("Usage: PerformanceExport --recital-plan source.musicxml performance.json keyboard.json private-plan.json")
+        }
+        let urls = arguments.map { URL(fileURLWithPath: $0).standardizedFileURL }
+        let inputs = Array(urls.prefix(3)), output = urls[3]
+        let resolvedOutput = output.resolvingSymlinksInPath().path
+        let repositoryPath = exportPrototypeRoot.appendingPathComponent("../..").standardizedFileURL.resolvingSymlinksInPath().path
+        let isInRepository = resolvedOutput == repositoryPath || resolvedOutput.hasPrefix(repositoryPath + "/")
+        guard inputs.allSatisfy({ !PerformancePreparation.sameFile($0, output) }),
+              !FileManager.default.fileExists(atPath: output.path),
+              !isInRepository || resolvedOutput.hasPrefix(repositoryPath + "/.build/") else {
+            throw PerformancePreparation.failure("Use a new private plan path outside the repository or within its .build directory; no input or product source may be replaced")
+        }
+        try validateMusicXMLImportCandidate(at: inputs[0])
+        let snapshots = try inputs.map { try Data(contentsOf: $0) }
+        let original = try JSONDecoder().decode(ExportPiece.self, from: snapshots[1])
+        guard original.performanceSchemaVersion == 2,
+              original.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id else {
+            throw PerformancePreparation.failure("A native recital archive requires the canonical R1 source and physical ownership plan")
+        }
+        let checked = try await PerformancePreparation.prepare(sourceURL: inputs[0], sourceBytes: snapshots[0],
+            inputBytes: snapshots[1], keyboardBytes: snapshots[2], policy: PerformancePreparation.nativePolicy)
+        guard checked.valid, zip(original.notes, checked.piece.notes).allSatisfy({ original, checked in
+            original.id == checked.id && original.hand == checked.hand && original.finger == checked.finger
+                && original.fingeringSource == checked.fingeringSource
+                && original.attackStart == checked.attackStart && original.releaseEnd == checked.releaseEnd
+        }) else {
+            throw PerformancePreparation.failure("Frozen hand/fingering or mechanical occupancy differs from the native plan; no archive plan written")
+        }
+        guard try zip(inputs, snapshots).allSatisfy({ try Data(contentsOf: $0.0) == $0.1 }) else {
+            throw PerformancePreparation.failure("An input changed during preparation; no archive plan written")
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let bytes = try encoder.encode(checked.plan)
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: output, options: .withoutOverwriting)
+        print("Wrote the unchanged native plan: \(checked.plan.noteEvents.count) logical notes; not motion or performance acceptance.")
+        print("Source SHA256: \(PerformancePreparation.hash(snapshots[0])); performance SHA256: \(PerformancePreparation.hash(snapshots[1])); keyboard SHA256: \(PerformancePreparation.hash(snapshots[2])); plan SHA256: \(PerformancePreparation.hash(bytes))")
     }
 
     static func validateSourceTimingSupport(at input: URL) throws {
