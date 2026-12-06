@@ -117,9 +117,17 @@ C 大调右手上行音阶（首音固定拇指）预测 1–2–3–1–2–3�
 后续用同一通用分手/指法规划器检验候选，在完整真实多曲目上比较可行率、自然度和计算时间；
 不因单曲成功而宣称泛化，确认权重和训练来源许可后才考虑商业采用。
 
-实际报告、模型及输入 SHA-256、逐音结果、冲突对、推理脚本保存在
-`.build/R1Review/2026-12-06/neural-fingering-lumikey-0.3.0/receipt.json`
-及同目录 `compare.mjs`、`bridge.py`；权重未进入 Git。
+实际报告、模型及输入 SHA-256、逐音结果、冲突对、推理脚本原先生成于
+`.build/R1Review/2026-12-06/neural-fingering-lumikey-0.3.0/`；
+本机已归档到 `.github/features/r1-recital-performer/research/2026-12-06/neural-fingering-lumikey-0.3.0/`，
+包含 `receipt.json`、`compare.mjs` 和 `bridge.py`，不依赖 Build 保留。权重未进入 Git。
+
+**自训练可行性。** 2026-12-06 核对 Lumikey 仓库六个公开 NPZ（约 82.04 MB）、PyTorch 检查点与训练脚本。
+仓库根目录未提供独立数据许可；PIG 原始许可限制非营利学术用途，基础和音阶数据的权利需核对。
+[训练源码](https://github.com/lumikey/piano-fingering-model/blob/main/python/train.py)按样本随机划分，存在同曲样本跨集合风险。
+可调查 [PDMX](https://zenodo.org/records/15571083)（CC BY 4.0）的授权无冲突子集，筛选真实指法标注，
+结合自主生成和获授权的标注训练；详细数据与按曲目分组评估方案位于上述本机 Feature 的 `research/training-data.md`。
+尚未下载训练数据或开始训练，不把公开文件等同商业授权。
 
 ### SKY-Piano 的数据来源不能隐藏
 
