@@ -13,18 +13,59 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 - 正式练习目前只接受 `.musicxml`、`.xml`、`.mxl`。
   MIDI 设备事件、录音与 MIDI 导出已存在，但不等价于任意 MIDI 文件导入为正式练习曲谱。
+- PDF／扫描文件不直接生成正式演奏计划；网页原型可展示原始 PDF 谱页。
+  OMR（光学乐谱识别）目前采用外部本地工具试验，输出须校正声部、节奏、连音线与反复，
+  再以新的来源身份进入同一 MusicXML/MXL 准备链及完整演出验收。
+  实测差异、工具选择和未覆盖条件见[曲谱说明](../website/prototype/scores/README.md#pdf扫描谱与-omr)；不阻塞已有曲目的演出。
 - 外部 MusicXML/MXL 在导入持久化前验证普通文件和大小；MXL 另验证 archive 路径、条目数、
   解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
   普通 note/rest 需要标准 written note type，非 grace note 必须有显式 duration；
   整小节休止按谱面语义处理。
+- 共享解析器按 XML 编码规则识别真实根元素，支持 UTF-8/UTF-16 的 partwise、timewise 及 MXL；
+  长文件头、中文和 CDATA 不通过截取字节猜测。作品名、乐章名与显式 composer 署名保留在运行期谱面模型，
+  经分谱筛选和反复展开传递。MXL 容器按展开元素名读取入口，等价的默认命名空间和前缀写法结果一致。
+  R1 候选优先显示乐章名、其次作品名，缺失时才用文件名；
+  不从声部署名推断整曲作曲者，也不改写曲库或练习进度的持久化元数据。
 - preparation 保留 song identity、score revision、source/performed order、logical instrument 与手别来源。
   它从规范化谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
   无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。
   没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或另建 legacy 练习模式。
+  拆为两个 part 的钢琴复用规范化阶段的上下角色，分别提供右／左手默认值；初始休止不抹除角色。
+  显式指法手别进入同一计划并保留原来源，冲突不由自动分配掩盖；不改写源 staff、voice 或音符身份。
 - 播放、琴键高亮与接触时间线由计划单向投影；记谱同时保留书写谱面的 source facts 与演奏 occurrence 映射，
   不从 MIDI 播放结果反推谱面。实际 transport 是时间源，pause、seek、变速、范围、代次及 output reset 必须一致。
 - 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。
   它对冲突、不可达或证据不足的指法给出未规划结果，不是已验证的专家级指法系统。
+
+## R1 欣赏归档与播放
+
+`RecitalArchiveLoader` 在非主 actor 校验归档路径、文件大小、SHA-256 与曲目身份，
+manifest version 2 必须包含原始键盘几何及 SHA-256。
+首次加载用原有 `PracticePreparationService`、同一 MusicXML、几何字节及记录的联合规划配置重建完整计划，
+并与归档中的 `ScorePerformancePlan` 精确比较。
+再次选曲时，可复用当前演出已成功准备的纯值；歌曲身份、完整源字节 SHA、导入文件、
+全部准备选项（包括键盘布局）与完整计划必须相等。
+每次仍重新读取并校验归档、音频及空间资源，不保留全局缓存；来源变化就重新准备。
+关闭或载入失败后，当前演出清空，后续选择重新准备；取消与迟到结果仍受原有代次和资源交接约束。
+物理击键、完整起音组、分段所有者、力度、手别、指法、机械区间、CC64、小节及时间须一致；不一致就拒绝演出。
+R1 物理表采用 schema 3 / `r1-piano-physical-ownership-v6`：
+同一键、同一演奏 tick 的多个逻辑起音共享一次物理攻击，`attackEventIDs` 完整分区所有逻辑起音。
+该次攻击采用组内最大的来源力度，每个声部仍保留独立力度、记谱、解释后的时值和谱面身份。
+显式手别或指法相互矛盾时拒绝，不能以合并物理击键抹去源约束。
+Core 在准备返回前根据完整机械占位联合选择双手与指法；来源手别和原谱指法保持不变，
+实际选择另存于物理表，默认谱表手别只作偏好。候选身份包含键盘哈希和完整规划配置。
+浏览器、机械事件工具、MIDI／音频、接触及范围恢复消费这张物理表；
+谱面继续消费完整逻辑音符。旧物理 schema 不能只改版本字段后沿用。
+归档的音频哈希与实际采样率、声道、帧数也须一致，但这只能证明文件身份，音乐内容仍需独立听评。
+
+`AutoplayTimelineTimeSchedule` 保留原有事件顺序和累计停顿，也支持查询无播放事件的小节、所有者或尾休止边界。
+延长记号不再由导出与原生加载各写一套停顿映射。乐谱按实际 guide tick 定位，
+调号、拍号和谱号统一经 `GrandStaffNotationContext` 从既有 attribute timeline 映射，练习与欣赏复用同一解释。
+
+原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。
+谱面读取扣除输出链路时延后的演奏位置；变速保留跨速度边界的输出时延换算，暂停、跳转和重播共用该位置。
+界面只定期读取快照，不累加另一套墙钟。琴键和空间生命周期已有实现；
+同版完整人物轨迹、材质与全曲联合演出仍未通过验收。
 
 ## 空间表现
 

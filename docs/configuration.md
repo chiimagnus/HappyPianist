@@ -34,6 +34,67 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
   虚拟琴所需的 world sensing，以及所选网络 AI 后端所需的 Local Network / Bonjour。
   修改前按目标 SDK 核对实际权限；WorldTrackingProvider 本身不等于 world-sensing 授权。
 
+## R1 欣赏资源
+
+原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`；该 bundle 当前未随仓库发布。
+缺少 bundle 时入口显示「暂无完整演出」，不加载旧人物或临时音源冒充已验收曲目。
+开发验证可在隔离构建副本中加入明确标为候选的 bundle，不能把候选复制进正式默认资源。
+
+目录为版本 1，每首曲目的 manifest 为版本 2。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
+manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。
+
+| 资源 | 契约 |
+| --- | --- |
+| `score` | 实际演奏版 MusicXML 文件和 SHA-256。 |
+| `plan` | PerformanceExport `--recital-plan` 导出的完整原生计划 JSON 与 SHA-256；必须能从同一谱面精确重建。 |
+| `performance` | schema 2 的物理演奏 JSON 与 SHA-256，含物理击键、所有者、踏板、小节与解释配置身份。 |
+| `keyboard` | 联合手别／指法规划实际使用的键盘几何 JSON 与 SHA-256；必须与计划及 performance 的规划配置一致。 |
+| `audio` | 同一计划渲染的完整音频与 SHA-256、实际采样率、1–2 声道、准确帧数；须覆盖演奏及完整踏板尾音。 |
+| `spatial` | 可选空间描述文件和 SHA-256；记录人物／钢琴 USDZ、实际键盘几何、源资产身份、全部网格覆盖与关节静止姿态。正式演出还必须具备同版完整动作。 |
+
+路径必须留在 bundle 内，拒绝绝对路径、越级与符号链接逃逸。
+目录及 manifest 上限 1 MiB，谱面与计划等文档上限 64 MiB；音频按声明帧数限制文件大小并流式校验、播放。
+曲目接入步骤和音源、资产、完整演出及真机质量门必须一起核销，格式校验成功不等于验收通过。
+运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
+
+空间坐标为米、Y 向上、+Z 朝演奏者；键盘几何 SHA 必须等于该 performance 的手别分配输入身份。
+空间描述为 schema 2，记录骨骼父子关系，以及每个 GLB primitive 的 node／mesh／primitive 索引、顶点／三角形数和源／原生形态通道名。
+空间描述与几何各限 1 MiB，人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
+可选 `environment` 记录同源房间 USDZ、实际房间捕获的线性 EXR、文件身份、网格／三角形数和直接灯光。
+房间上限 64 MiB、512 网格、200 万三角形；EXR 上限 32 MiB，宽高 2:1、最高 1024 像素高。
+归档加载者校验字节、实际浮点像素格式及尺寸，再由当前空间所有者创建 RealityKit 环境光。
+动作使用 v4 `complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
+绑定人物、rig、钢琴及实际 performance／geometry 文件 SHA，帧须覆盖 0 至同一演奏终点，并完整记录四个机械事件边界的接触。
+正式构造器拒绝缺失覆盖、未解决的质量问题和来源不一致；失败窗口夹具不能充当完整动作。
+经过完整验证的人物原生导入布局由 App 独立携带的 `R1NativeImportContracts.bundle` 固定。
+`RecitalNativeImportContract` 保存实际导入的模型、网格部件、拓扑计数、材质索引及数量、骨架和形态组，
+并绑定人物、rig、钢琴与几何身份；合同 JSON 上限 1 MiB，其 SHA 固定在 App 代码中，
+不能由曲目归档自行声明信任。缺失、重复、损坏或未知人物包均拒绝。
+每次加载再通过公开 API 检查实际模型／部件身份、材质数、全部关节路径与静止矩阵、形态组／名称／默认权重，
+只准备一次映射供完整姿态消费者复用。
+完整拓扑依赖独立固定的导入证据；此路径不逐次读取人物的 `MeshResource.contents`。
+更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
+当前两份 J8 布局仅在 visionOS Simulator 27.2 实测；visionOS 26 和 Vision Pro 真机仍待验证。
+静态转换可以不含 motion，但它只供静态候选审查；正式演出仍须通过同版完整动作与空间验收。
+机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
+
+静态钢琴与建筑使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，
+保留局部 double 矩阵、原始 POSITION/NORMAL、全部 UV、三角面序和材质身份，避免 Blender 往返的量化与节点丢失。
+当前明确支持实际资源中的单 primitive TRIANGLES、float32 顶点属性、UV0/UV1、嵌入 PNG/JPEG、
+不透明 PBR/clearcoat/unlit 及纹理变换；越界引用、缺失 UV、非法索引或非有限材质值直接拒绝。
+材质保留原贴图字节、颜色空间、倍率和法线强度；unlit 使用黑色金属反射项与源颜色发光项，仍须检查原生实际效果。
+用 Blender 的 `--python-exit-code 1 --python Packages/RealityKitContent/recital_static_assets.py -- --source PATH --output NEW_DIRECTORY`
+运行，输出同名 USD、USDZ 和来源校验报告；输出目录必须尚不存在。
+该静态入口不处理人物蒙皮或形态。原生灯光、HDR、采样过滤及实际空间画面另行验收。
+
+完整静态源使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
+需要房间时加 `--room ROOM_EXPORT`，指向 `tools/r1-assets/export-room.mjs` 在实际 Helium 导出的
+`environment.glb`、`environment.exr` 与 `environment-review.json` 所在目录。
+工具冻结并复核全部源文件，最后才发布空间描述；不能把初始 studio HDR 当作房间捕获的环境光。
+该 EXR 保留实际 Room PMREM 的线性高动态值，不能反推原始未过滤光场。
+方向光强度目前只是原生 lux 初值；聚光灯按 Three 的 `power = intensity × π` 转为流明。
+源矩形灯和半球光包含于环境捕获，不等于原生直接面积光；曝光、阴影、材质及最终像素仍须联合验收。
+
 ## 空间设计原型
 
 `website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。
@@ -45,9 +106,11 @@ npm ci
 npm run dev
 ```
 
-浏览器中的曲谱、交互、校准和练习状态是设计模拟；
-不能据此声称真实 RealityKit、手部追踪或音乐链路已经交付。
-原型的测试入口见[测试](testing.md)。
+当前原型只重构 R1 欣赏：消费原生 MusicXML 演奏计划的离线导出，
+使用完整人物、真实琴键几何和许可明确的钢琴采样。
+动作候选须通过同版资产的双手全曲检查才可提升；当前验收状态见原型说明。
+浏览器评审不代表 RealityKit、手部追踪或 Vision Pro 真机已通过。
+操作、设计取舍与运行边界见[原型说明](../website/prototype/README.md)，通用测试入口见[测试](testing.md)。
 
 ## 可选 AI 服务
 
