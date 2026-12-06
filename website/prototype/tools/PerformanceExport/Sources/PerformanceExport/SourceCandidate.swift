@@ -165,9 +165,10 @@ enum SourceCandidate {
         let musicalEnds = measures.map(\.end) + controllerTimes
             + tempos.flatMap { [$0.time, $0.endTime ?? $0.time] }
         let lastTime = (notes.flatMap { [$0.soundOff, $0.releaseEnd!] } + musicalEnds).max() ?? leadIn
-        let title = input.deletingPathExtension().lastPathComponent
+        let sourceScore = prepared.scoreContext.sourceScore
+        let title = sourceScore.movementTitle ?? sourceScore.workTitle ?? input.deletingPathExtension().lastPathComponent
         let piece = ExportPiece(id: "local-" + String(prepared.identity.scoreRevision.prefix(16)), title: title,
-            subtitle: "Local R1 candidate · performance acceptance pending", composer: "",
+            subtitle: "Local R1 candidate · performance acceptance pending", composer: sourceScore.composers.joined(separator: ", "),
             bpm: plan.tempoEvents.first?.quarterBPM ?? 120, key: "", leadInSeconds: leadIn,
             duration: lastTime + 1, notes: notes, pedals: pedals, tempos: tempos, measures: measures,
             source: .init(url: input.absoluteString, scoreURL: input.absoluteString,

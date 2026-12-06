@@ -100,6 +100,7 @@ public struct MXLReader {
         let delegate = MXLContainerXMLParserDelegate()
         let parser = XMLParser(data: data)
         parser.delegate = delegate
+        parser.shouldProcessNamespaces = true
         guard parser.parse() else {
             throw MXLReaderError.invalidContainerXML
         }

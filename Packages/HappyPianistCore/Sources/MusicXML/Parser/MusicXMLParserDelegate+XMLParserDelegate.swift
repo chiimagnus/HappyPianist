@@ -10,6 +10,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         attributes attributeDict: [String: String] = [:]
     ) {
         guard abortIfCancelled(parser) == false else { return }
+        state.elementPath.append(elementName)
         state.currentElement = elementName
         state.elementText = ""
         handleStartElement(elementName, attributes: attributeDict)
@@ -20,10 +21,17 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.elementText += string
     }
 
+    func parser(_ parser: XMLParser, foundCDATA data: Data) {
+        if let text = String(data: data, encoding: .utf8) {
+            self.parser(parser, foundCharacters: text)
+        }
+    }
+
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
         guard abortIfCancelled(parser) == false else { return }
         let text = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
         defer {
+            state.elementPath.removeLast()
             state.currentElement = ""
             state.elementText = ""
         }

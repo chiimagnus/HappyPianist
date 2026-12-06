@@ -3,6 +3,9 @@ import Foundation
 
 public struct MusicXMLScore: Equatable, Sendable {
     public var scoreVersion: String?
+    public var workTitle: String?
+    public var movementTitle: String?
+    public var composers: [String] = []
     public var partMetadata: [MusicXMLPartMetadata] = []
     public var logicalInstruments: [MusicXMLLogicalInstrument] = []
     public var notes: [MusicXMLNoteEvent]

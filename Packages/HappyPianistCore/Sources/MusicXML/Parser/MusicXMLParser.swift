@@ -59,6 +59,9 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
         }
         return MusicXMLScore(
             scoreVersion: delegate.scoreVersion,
+            workTitle: delegate.workTitle,
+            movementTitle: delegate.movementTitle,
+            composers: delegate.composers,
             partMetadata: delegate.partMetadata,
             notes: delegate.notes,
             tempoEvents: delegate.tempoEvents,

@@ -55,6 +55,11 @@ struct MusicXMLParserDelegateState {
     let directionOffsetResolver = MusicXMLDirectionOffsetResolver()
 
     var scoreVersion: String?
+    var workTitle: String?
+    var movementTitle: String?
+    var composers: [String] = []
+    var elementPath: [String] = []
+    var currentCreatorIsComposer = false
     var partMetadataByID: [String: MusicXMLPartMetadata] = [:]
     var partMetadataOrder: [String] = []
     var bodyPartIDs: Set<String> = []

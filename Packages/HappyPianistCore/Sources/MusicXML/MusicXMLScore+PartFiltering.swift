@@ -12,6 +12,9 @@ extension MusicXMLScore {
     ) -> MusicXMLScore {
         MusicXMLScore(
             scoreVersion: scoreVersion,
+            workTitle: workTitle,
+            movementTitle: movementTitle,
+            composers: composers,
             partMetadata: partMetadata.filter { partIDs.contains($0.partID) },
             logicalInstruments: selectedLogicalInstrument.map { [$0] } ?? [],
             notes: notes.filter { partIDs.contains($0.partID) },

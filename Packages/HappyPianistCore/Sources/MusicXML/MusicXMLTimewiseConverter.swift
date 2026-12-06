@@ -22,18 +22,13 @@ public struct MusicXMLTimewiseConverter {
     }
 
     private func detectRootElementName(in data: Data) -> String? {
-        guard let prefix = String(data: data.prefix(2048), encoding: .utf8) else { return nil }
-
-        let partwisePattern = "<\\s*(?:[A-Za-z_][\\w\\-.]*:)?score-partwise\\b"
-        if prefix.range(of: partwisePattern, options: .regularExpression) != nil {
-            return "score-partwise"
-        }
-
-        let timewisePattern = "<\\s*(?:[A-Za-z_][\\w\\-.]*:)?score-timewise\\b"
-        if prefix.range(of: timewisePattern, options: .regularExpression) != nil {
-            return "score-timewise"
-        }
-        return nil
+        let delegate = MusicXMLRootParsingDelegate()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
+        _ = parser.parse()
+        return delegate.name
     }
 
     private func convertTimewiseToPartwise(data: Data) throws -> Data {
@@ -50,9 +45,7 @@ public struct MusicXMLTimewiseConverter {
         <score-partwise\(scoreVersionAttribute)>
         """
 
-        if let partListXML = delegate.partListXML {
-            output += partListXML
-        }
+        output += delegate.headerXML
 
         for partID in delegate.orderedPartIDs {
             output += "<part id=\"\(escapeAttribute(partID))\">"
@@ -77,6 +70,21 @@ public struct MusicXMLTimewiseConverter {
     }
 }
 
+private final class MusicXMLRootParsingDelegate: NSObject, XMLParserDelegate {
+    var name: String?
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI _: String?,
+        qualifiedName _: String?,
+        attributes _: [String: String]
+    ) {
+        name = elementName
+        parser.abortParsing()
+    }
+}
+
 private struct TimewiseMeasure {
     let numberToken: String
     var partIDToInnerXML: [String: String]
@@ -84,16 +92,17 @@ private struct TimewiseMeasure {
 
 private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate {
     private(set) var scoreVersion: String?
-    private(set) var partListXML: String?
+    private(set) var headerXML = ""
     private(set) var measures: [TimewiseMeasure] = []
     private(set) var orderedPartIDs: [String] = []
 
+    private var depth = 0
     private var isInsideMeasure = false
     private var currentMeasureNumberToken: String?
     private var currentPartID: String?
 
-    private var capturingPartListDepth: Int?
-    private var partListBuilder = XMLStringBuilder()
+    private var capturingHeaderDepth: Int?
+    private var headerBuilder = XMLStringBuilder()
 
     private var capturingPartInnerXMLDepth: Int?
     private var partInnerBuilder = XMLStringBuilder()
@@ -118,12 +127,13 @@ private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate
         qualifiedName qName: String?,
         attributes attributeDict: [String: String]
     ) {
+        depth += 1
         if scoreVersion == nil, matches(elementName, qName: qName, localName: "score-timewise") {
             scoreVersion = attributeDict["version"]
         }
 
-        if capturingPartListDepth != nil {
-            capturingPartListDepth! += 1
+        if capturingHeaderDepth != nil {
+            capturingHeaderDepth! += 1
             let name = localName(from: elementName)
             if name == "score-part",
                let partID = attributeDict["id"],
@@ -132,13 +142,13 @@ private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate
             {
                 orderedPartIDs.append(partID)
             }
-            partListBuilder.startElement(name, attributes: attributeDict)
+            headerBuilder.startElement(name, attributes: attributeDict)
             return
         }
 
-        if matches(elementName, qName: qName, localName: "part-list") {
-            capturingPartListDepth = 1
-            partListBuilder.startElement(localName(from: elementName), attributes: attributeDict)
+        if depth == 2, localName(from: elementName) != "measure" {
+            capturingHeaderDepth = 1
+            headerBuilder.startElement(localName(from: elementName), attributes: attributeDict)
             return
         }
 
@@ -170,12 +180,18 @@ private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate
     }
 
     public func parser(_: XMLParser, foundCharacters string: String) {
-        if capturingPartListDepth != nil {
-            partListBuilder.characters(string)
+        if capturingHeaderDepth != nil {
+            headerBuilder.characters(string)
             return
         }
         if capturingPartInnerXMLDepth != nil {
             partInnerBuilder.characters(string)
+        }
+    }
+
+    public func parser(_ parser: XMLParser, foundCDATA data: Data) {
+        if let text = String(data: data, encoding: .utf8) {
+            self.parser(parser, foundCharacters: text)
         }
     }
 
@@ -185,17 +201,18 @@ private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate
         namespaceURI _: String?,
         qualifiedName qName: String?
     ) {
+        defer { depth -= 1 }
         if matches(elementName, qName: qName, localName: "measure") {
             isInsideMeasure = false
             currentMeasureNumberToken = nil
         }
 
-        if capturingPartListDepth != nil {
-            partListBuilder.endElement(localName(from: elementName))
-            capturingPartListDepth! -= 1
-            if capturingPartListDepth == 0 {
-                partListXML = partListBuilder.finish()
-                capturingPartListDepth = nil
+        if capturingHeaderDepth != nil {
+            headerBuilder.endElement(localName(from: elementName))
+            capturingHeaderDepth! -= 1
+            if capturingHeaderDepth == 0 {
+                headerXML += headerBuilder.finish()
+                capturingHeaderDepth = nil
             }
             return
         }

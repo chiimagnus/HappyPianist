@@ -25,6 +25,10 @@ final class MusicXMLParserDelegate: NSObject {
         state.scoreVersion
     }
 
+    var workTitle: String? { state.workTitle }
+    var movementTitle: String? { state.movementTitle }
+    var composers: [String] { state.composers }
+
     var partMetadata: [MusicXMLPartMetadata] {
         state.partMetadataOrder.compactMap { state.partMetadataByID[$0] }
     }
