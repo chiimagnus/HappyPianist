@@ -6,11 +6,15 @@ import SwiftUI
 struct PracticeStepView: View {
     @Bindable var viewModel: ARGuideViewModel
     let onPracticeFinished: () -> Void
+    var onSpaceClaim: @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
 
     @State private var hasRequestedImmersiveOpen = false
     @State private var isStepVisible = false
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
+    @State private var openTask: Task<Void, Never>?
+    @State private var openIdentity = UUID()
     @State private var isAudioErrorAlertPresented = false
     @State private var isAutoplayErrorAlertPresented = false
     @State private var isSessionReplacementErrorAlertPresented = false
@@ -163,20 +167,30 @@ struct PracticeStepView: View {
             guard hasRequestedImmersiveOpen == false else { return }
             hasRequestedImmersiveOpen = true
 
-            Task { @MainActor in
+            let identity = UUID()
+            openIdentity = identity
+            openTask = Task { @MainActor in
+                var acquiredClaim: AppState.ImmersiveSpaceClaim?
                 let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
                 let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
                 viewModel.setPracticeVirtualPianoEnabled(viewModel.isVirtualPianoMode)
                 viewModel.setPracticeAutoplayEnabled(isAutoplayEnabled)
                 await viewModel.enterPracticeStep(
                     openImmersiveSpace: openHandler,
-                    dismissImmersiveSpace: dismissHandler
+                    dismissImmersiveSpace: dismissHandler,
+                    onClaim: { claim in
+                        acquiredClaim = claim
+                        if openIdentity == identity {
+                            spaceClaim = claim
+                            onSpaceClaim(claim)
+                        }
+                    }
                 )
 
-                if isStepVisible == false {
-                    await viewModel.closeImmersiveForStep(dismissImmersiveSpace: dismissHandler)
-                    await viewModel.recoverImmersiveStateIfStuck()
+                if Task.isCancelled || !isStepVisible || openIdentity != identity {
+                    await viewModel.closeImmersiveForStep(expectedClaim: acquiredClaim, dismissImmersiveSpace: dismissHandler)
                 }
+                if openIdentity == identity { openTask = nil }
             }
         }
         .onChange(of: isAutoplayEnabled) {
@@ -249,6 +263,13 @@ struct PracticeStepView: View {
             session.setPracticeSettingsPresented(false)
             isStepVisible = false
             hasRequestedImmersiveOpen = false
+            openTask?.cancel()
+            let claim = spaceClaim
+            spaceClaim = nil
+            Task { @MainActor in
+                await viewModel.closeImmersiveForStep(expectedClaim: claim,
+                    dismissImmersiveSpace: makePracticeImmersiveDismissHandler(dismissImmersiveSpace))
+            }
         }
         .sheet(isPresented: $isTakeLibraryPresented) {
             NavigationStack {

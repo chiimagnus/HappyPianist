@@ -1,4 +1,5 @@
 import Foundation
+import RealityKit
 import SwiftUI
 
 #if DEBUG
@@ -41,6 +42,8 @@ struct HappyPianistAVPApp: App {
     #endif
 
     init() {
+        RecitalFrameComponent.registerComponent()
+        RecitalFrameSystem.registerSystem()
         let graph = LiveAppGraph.make()
         self.graph = graph
         _appState = State(initialValue: graph.appState)
@@ -58,7 +61,7 @@ struct HappyPianistAVPApp: App {
         #endif
     }
 
-    var body: some Scene {
+    var body: some SwiftUI.Scene {
         Window("Library", id: WindowID.library) {
             mainWindowRoot
                 .environment(graph.pianoSetupCoordinator)
@@ -66,7 +69,7 @@ struct HappyPianistAVPApp: App {
         .windowResizability(.contentSize)
 
         Window("欣赏", id: WindowID.recital) {
-            RecitalWindowView(session: graph.recitalSession)
+            RecitalWindowView(session: graph.recitalSession, appState: appState)
         }
         .windowResizability(.contentSize)
 
@@ -84,14 +87,13 @@ struct HappyPianistAVPApp: App {
         }
         .windowResizability(.contentSize)
 
+        ImmersiveSpace(id: WindowID.recitalSpace) {
+            RecitalSpaceView(session: graph.recitalSession, appState: appState)
+        }
+        .immersionStyle(selection: .constant(.mixed), in: .mixed)
+
         ImmersiveSpace(id: appState.immersiveSpaceID) {
             ImmersiveView(viewModel: graph.arGuideViewModel)
-                .onAppear {
-                    appState.immersiveSpaceState = .open
-                }
-                .onDisappear {
-                    appState.immersiveSpaceState = .closed
-                }
         }
         .immersionStyle(selection: .constant(.mixed), in: .mixed)
     }

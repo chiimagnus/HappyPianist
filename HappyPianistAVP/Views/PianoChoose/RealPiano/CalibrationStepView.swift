@@ -8,6 +8,9 @@ struct CalibrationStepView: View {
 
     @State private var hasRequestedImmersiveOpen = false
     @State private var isStepVisible = false
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
+    @State private var openTask: Task<Void, Never>?
+    @State private var openIdentity = UUID()
 
     #if DEBUG && targetEnvironment(simulator)
         @State private var simulatorDemoEnabled = true
@@ -50,25 +53,12 @@ struct CalibrationStepView: View {
             }
 
             viewModel.beginGuidedCalibration()
-            guard hasRequestedImmersiveOpen == false else { return }
-            hasRequestedImmersiveOpen = true
-
-            Task { @MainActor in
-                let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
-                let openError = await viewModel.openImmersiveForStep(mode: .calibration, openImmersiveSpace: openHandler)
-                if let openError {
-                    viewModel.presentCalibrationError(message: openError)
-                }
-
-                if isStepVisible == false {
-                    let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
-                    await viewModel.closeImmersiveForStep(dismissImmersiveSpace: dismissHandler)
-                    await viewModel.recoverImmersiveStateIfStuck()
-                }
-            }
+            openCalibrationSpace()
         }
         .onDisappear {
-            let shouldCloseImmersive = hasRequestedImmersiveOpen
+            let claim = spaceClaim
+            spaceClaim = nil
+            openTask?.cancel()
             isStepVisible = false
             hasRequestedImmersiveOpen = false
             #if DEBUG && targetEnvironment(simulator)
@@ -77,11 +67,10 @@ struct CalibrationStepView: View {
             #endif
             viewModel.endGuidedCalibration()
 
-            if isSimulatorDemoActive == false, shouldCloseImmersive {
+            if isSimulatorDemoActive == false, let claim {
                 Task { @MainActor in
                     let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
-                    await viewModel.closeImmersiveForStep(dismissImmersiveSpace: dismissHandler)
-                    await viewModel.recoverImmersiveStateIfStuck()
+                    await viewModel.closeImmersiveForStep(expectedClaim: claim, dismissImmersiveSpace: dismissHandler)
                 }
             }
         }
@@ -89,21 +78,31 @@ struct CalibrationStepView: View {
 
     private func beginRecalibration() {
         viewModel.beginGuidedCalibration()
-        guard hasRequestedImmersiveOpen == false else { return }
+        openCalibrationSpace()
+    }
+
+    private func openCalibrationSpace() {
+        guard !hasRequestedImmersiveOpen, isStepVisible else { return }
         hasRequestedImmersiveOpen = true
-
-        Task { @MainActor in
-            let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
-            let openError = await viewModel.openImmersiveForStep(mode: .calibration, openImmersiveSpace: openHandler)
-            if let openError {
-                viewModel.presentCalibrationError(message: openError)
+        let identity = UUID()
+        openIdentity = identity
+        openTask = Task { @MainActor in
+            var acquiredClaim: AppState.ImmersiveSpaceClaim?
+            let error = await viewModel.openImmersiveForStep(
+                mode: .calibration,
+                openImmersiveSpace: makePracticeImmersiveOpenHandler(openImmersiveSpace),
+                onClaim: { claim in
+                    acquiredClaim = claim
+                    if openIdentity == identity { spaceClaim = claim }
+                }
+            )
+            if !Task.isCancelled, isStepVisible, openIdentity == identity {
+                if let error { viewModel.presentCalibrationError(message: error) }
+            } else {
+                await viewModel.closeImmersiveForStep(expectedClaim: acquiredClaim,
+                    dismissImmersiveSpace: makePracticeImmersiveDismissHandler(dismissImmersiveSpace))
             }
-
-            if isStepVisible == false {
-                let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
-                await viewModel.closeImmersiveForStep(dismissImmersiveSpace: dismissHandler)
-                await viewModel.recoverImmersiveStateIfStuck()
-            }
+            if openIdentity == identity { openTask = nil }
         }
     }
 

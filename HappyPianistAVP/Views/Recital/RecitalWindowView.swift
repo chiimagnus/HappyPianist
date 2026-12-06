@@ -5,17 +5,25 @@ import SwiftUI
 
 struct RecitalWindowView: View {
     @Bindable var session: RecitalSession
+    let appState: AppState
+    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+    @State private var spaceRequest: Task<Void, Never>?
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
+    @State private var spaceCloser = PracticeImmersiveCloseCoordinator()
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
     @State private var seekPosition = 0.0
     @State private var isSeeking = false
+    @State private var presentationID = UUID()
 
     var body: some View {
         VStack(spacing: 20) {
             HStack {
                 Button("返回曲库", systemImage: "chevron.backward") {
                     Task {
-                        await session.close()
+                        await closeSpace()
+                        guard await session.close(window: presentationID) else { return }
                         dismissWindow(id: WindowID.recital)
                     }
                 }
@@ -30,6 +38,11 @@ struct RecitalWindowView: View {
                     }
                     .frame(maxWidth: 300)
                 }
+            }
+            if let message = session.spatialError {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
             }
             if let message = session.errorMessage {
                 HStack {
@@ -49,6 +62,10 @@ struct RecitalWindowView: View {
                 VStack(spacing: 5) {
                     Text(program.entry.title).font(.title)
                     Text(program.entry.composer).foregroundStyle(.secondary)
+                    if let spatial = program.spatial, spatial.assets.motion == nil {
+                        Text("研发候选：人物动作尚未通过完整演出验收。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 RecitalNotationView(
                     projection: program.prepared.notationProjection,
@@ -59,7 +76,7 @@ struct RecitalWindowView: View {
                     measureNumber: program.measure(at: session.positionSeconds)?.number
                 )
                 .equatable()
-                .frame(minHeight: 350, maxHeight: .infinity)
+                .frame(maxHeight: .infinity)
                 playbackControls
             } else if session.errorMessage == nil {
                 ContentUnavailableView("暂无完整演出", systemImage: "pianokeys",
@@ -70,11 +87,22 @@ struct RecitalWindowView: View {
         }
         .padding(28)
         .frame(minWidth: 800, idealWidth: 1100, minHeight: 620, idealHeight: 760)
-        .task { await session.loadCatalog() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { session.suspend() }
+        .task {
+            guard !Task.isCancelled else { return }
+            session.presentWindow(presentationID)
+            await session.loadCatalog()
         }
-        .onDisappear { Task { await session.close() } }
+        .onChange(of: scenePhase) { _, phase in
+            guard session.windowPresentationID == presentationID else { return }
+            if phase != .active { session.suspend(window: presentationID) }
+            if phase == .background { Task { await closeSpace() } }
+        }
+        .onDisappear {
+            Task {
+                await closeSpace()
+                await session.close(window: presentationID)
+            }
+        }
     }
 
     private var playbackControls: some View {
@@ -107,11 +135,105 @@ struct RecitalWindowView: View {
                     Text("1.25×").tag(1.25)
                 }
                 .frame(width: 170)
+                if session.program?.spatial != nil {
+                    Button(session.spatialState == .open ? "退出空间" : "空间观看",
+                           systemImage: "visionpro") { toggleSpace() }
+                        .disabled(session.spatialState == .opening || session.spatialState == .closing)
+                }
                 Toggle("静音", isOn: Binding(get: { session.isMuted }, set: { session.setMuted($0) }))
                     .toggleStyle(.button)
             }
             .disabled(!session.canPlay)
+            if session.spatialState == .open {
+                Picker("观看方向", selection: $session.spatialViewpoint) {
+                    ForEach(RecitalSession.SpatialViewpoint.allCases) { value in
+                        Text(value.rawValue).tag(value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 360)
+            }
         }
+    }
+
+    private func toggleSpace() {
+        guard spaceRequest == nil, session.windowPresentationID == presentationID else { return }
+        spaceRequest = Task {
+            defer { spaceRequest = nil }
+            if session.spatialState == .open {
+                if let spaceClaim { await dismissClaim(spaceClaim) }
+                return
+            }
+            guard !Task.isCancelled, session.windowPresentationID == presentationID,
+                  session.program?.spatial != nil else { return }
+            guard appState.immersiveSpaceClaim == nil,
+                  let claim = appState.claimImmersiveSpace(id: WindowID.recitalSpace) else {
+                session.spatialError = "请先结束当前练习或校准空间，再进入欣赏空间。"
+                return
+            }
+            spaceClaim = claim
+            let identity = session.spatialProgramID
+            session.spatialError = nil
+            session.spatialState = .opening
+            let result = await openImmersiveSpace(id: WindowID.recitalSpace)
+            guard appState.immersiveSpaceClaim == claim else { return }
+            guard session.windowPresentationID == presentationID else {
+                if case .opened = result { await dismissClaim(claim) }
+                else { appState.releaseImmersiveSpace(claim) }
+                if spaceClaim == claim { spaceClaim = nil }
+                return
+            }
+            switch result {
+            case .opened:
+                if Task.isCancelled || session.spatialProgramID != identity || session.windowPresentationID != presentationID {
+                    await dismissClaim(claim)
+                } else {
+                    session.spatialState = .open
+                }
+            case .userCancelled:
+                appState.releaseImmersiveSpace(claim)
+                spaceClaim = nil
+                session.spatialState = .closed
+            case .error:
+                appState.releaseImmersiveSpace(claim)
+                spaceClaim = nil
+                session.spatialState = .closed
+                session.spatialError = "暂时无法打开欣赏空间，请关闭其他空间后重试。"
+            @unknown default:
+                appState.releaseImmersiveSpace(claim)
+                spaceClaim = nil
+                session.spatialState = .closed
+                session.spatialError = "系统未能打开欣赏空间。"
+            }
+        }
+    }
+
+    private func closeSpace() async {
+        let claim = spaceClaim
+        let pending = spaceRequest
+        pending?.cancel()
+        await pending?.value
+        if let claim { await dismissClaim(claim) }
+    }
+
+    private func dismissClaim(_ claim: AppState.ImmersiveSpaceClaim) async {
+        await spaceCloser.closeIfNeeded(
+            isClosed: appState.immersiveSpaceClaim != claim,
+            close: {
+                guard appState.beginImmersiveDismiss(claim) else { return }
+                if session.windowPresentationID == presentationID {
+                    session.spatialState = .closing
+                    session.suspend(window: presentationID)
+                }
+                await dismissImmersiveSpace()
+                appState.finishImmersiveDismiss(claim)
+                if spaceClaim == claim {
+                    spaceClaim = nil
+                    if session.windowPresentationID == presentationID { session.spatialState = .closed }
+                }
+            },
+            recover: {}
+        )
     }
 
     private func timeText(_ seconds: Double) -> String {

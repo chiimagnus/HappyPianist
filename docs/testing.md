@@ -87,10 +87,24 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 `RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证样本位置、暂停、跳转、变速、结束与关闭，
 Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探针不是额外受支持的 App 宿主。
 
+`RecitalSpatialTests` 核对错误几何身份、动作时长、机械窗口与琴键／踏板行为。
+`RecitalSpaceOwnershipTests` 与现有 Practice 测试覆盖打开失败／取消、关闭过程重入、
+等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。
+必须另外验证真实空间已打开时切曲：旧模型消失、加载完成后新模型出现并跟随新音频位置，不能只测旧 runtime 停止。
+
+`RecitalNativeProbeTests` 仅在显式设置 `R1_NATIVE_ASSET_PROBE=1` 且安装相应冻结私有资源时执行。
+它检查完整模型覆盖、实际样本时钟与释放、原生 USD 关节／形态寻址及材质渲染；普通运行跳过这些私有探针不算通过。
+资源验证须保留源与 USD 哈希、全部 POSITION／NORMAL 形态、组合权重、蒙皮与非均匀比例的实际结果。
+关节或形态属性读回只证明状态，不能代替 GPU 输出；`visualBounds` 也不能证明形态后的可见几何。
+控制器的 `startsPaused` 本身不足以保证挂入 Scene 后不推进，需实测速率零、往返 seek、暂停续播及代次取消。
+不得删形态或网格、隐藏 Metal 编译错误、抬高部署版本，或放松几何阈值使探针通过。
+
 必须从实际曲库入口进入 Recital 窗口，验证按钮可见、候选身份、选曲、播放、暂停、变速、跳转、重播、静音及返回，
 并记录整曲连续画面和资源采样。模拟器交互、AX 检查及音画录制统一使用 `roamer`，按其帮助和实际截图操作；
 `roamer record` 可采集 Simulator 输出，但仍须检查音视频轨、采集路由和同步证据。
-若使用开发候选，须固定其 score/plan/performance/audio 哈希并明确质量限制。
+若使用开发候选，须固定其 score/plan/performance/audio 及人物、rig、钢琴、几何、动作哈希并明确质量限制。
+连续录像同时核对空间观看控件实际可见、退出与重新进入、系统关闭／前后台、窗口重开及旧回调不干扰新资源。
+记录原生空间稳态帧开销、单个在途时钟请求的延迟、切换峰值内存和资源释放；短 SDK 探针不能替代整曲演出。
 Simulator 录像不能证明专业音乐质量、完整人物动作、RealityKit 空间体验或真机时延；不能将基础播放链通过写成 R1 完成。
 AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不通过隐藏 checker 或修改 QoS 使报告变绿。
 

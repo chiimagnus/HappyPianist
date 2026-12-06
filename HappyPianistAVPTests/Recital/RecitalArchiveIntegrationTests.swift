@@ -151,7 +151,7 @@ struct RecitalArchiveIntegrationTests {
     }
 }
 
-private struct RecitalArchiveFixture {
+struct RecitalArchiveFixture {
     let directory: URL
     let entry: RecitalCatalog.Entry
     let loader: RecitalArchiveLoader
@@ -172,7 +172,7 @@ private struct RecitalArchiveFixture {
     }
 }
 
-private func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArchiveFixture {
+func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArchiveFixture {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
