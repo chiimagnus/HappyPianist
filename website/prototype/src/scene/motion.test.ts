@@ -1955,3 +1955,57 @@ test('triangle-interior restoration never turns a real accepted shared edge into
   assert.ok(minimumArea>0&&minimumProjectedAltitude>0);
   t.diagnostic(JSON.stringify({shared,outerTargetGap,minimumArea,minimumProjectedAltitude}));
 });
+
+/** These poses test candidate ownership and rollback only, not actual contact or anatomy. */
+function eventCandidatePose(value:number) {
+  return {parameters:[value,...Array(30).fill(0)],position:new Vector3(0,.8,0),rotation:new Quaternion(),yaw:0,
+    fingers:[],maxResidualMM:0,wholeCollisionMM:0,armReachMM:0,selfConstraintMM:0,jointAngularSpeed:0,
+    forearmAngle:0,fingerPostureCost:0};
+}
+test('event candidates require both fresh static acceptance and the complete transition validator',()=>{
+  const original=eventCandidatePose(0),candidates=[
+    {source:'unchanged',parameters:[...original.parameters]},
+    {source:'short-prefix',parameters:[0]},
+    ...[1,2,3].map(value=>({source:'input-'+value,parameters:eventCandidatePose(value).parameters})),
+  ];
+  const event={time:1,events:[],contactIDs:[],occupiedIDs:[],pose:original,candidates},replayed:string[]=[],transitions:number[]=[];
+  const selected=contact.tryEventCandidates(event,candidate=>{
+    replayed.push(candidate.source);
+    if(candidate.parameters.length!==31)return undefined;
+    const pose=eventCandidatePose(candidate.parameters[0]);if(pose.parameters[0]===1)pose.wholeCollisionMM=1;
+    return pose;
+  },()=>{transitions.push(event.pose.parameters[0]);return event.pose.parameters[0]===3;});
+  assert.equal(selected,candidates[4]);assert.equal(event.pose.parameters[0],3);
+  assert.deepEqual(replayed,['short-prefix','input-1','input-2','input-3']);
+  assert.deepEqual(transitions,[2,3]);assert.equal(original.parameters[0],0);
+});
+test('failed event candidates restore the exact original pose and exhaust only the finite supplied proposals',()=>{
+  for(const originalValid of [false,true])for(const mode of ['empty','missing','static','replay-failure','interval-failure','interval-false']) {
+    const original=eventCandidatePose(0);if(!originalValid)original.maxResidualMM=1;
+    const candidates=mode==='empty'?[]:[1,2].map(value=>({source:'input-'+value,parameters:eventCandidatePose(value).parameters}));
+    const event={time:1,events:[],contactIDs:[],occupiedIDs:[],pose:original,candidates};let calls=0,accepted=0;
+    const rejection=()=>new contact.ContactContinuityError({kind:'parameter',dimension:0,seconds:.01,speed:2.5,
+      previous:0,requested:1,requestedBounds:[0,1],permittedBounds:[0,.02],intersection:[]});
+    const result=contact.tryEventCandidates(event,candidate=>{
+      calls++;assert.equal(event.pose,original);
+      if(mode==='missing')return undefined;
+      if(mode==='replay-failure')throw rejection();
+      const pose=eventCandidatePose(candidate.parameters[0]);if(mode==='static')pose.wholeCollisionMM=1;
+      return pose;
+    },()=>{accepted++;assert.notEqual(event.pose,original);if(mode==='interval-failure')throw rejection();return false;});
+    assert.equal(result,undefined);assert.equal(event.pose,original);assert.equal(calls,candidates.length);
+    assert.equal(accepted,['interval-failure','interval-false'].includes(mode)?candidates.length:0);
+    assert.deepEqual(candidates.map(candidate=>candidate.parameters[0]),mode==='empty'?[]:[1,2]);
+  }
+});
+test('unexpected candidate replay or transition errors propagate after rollback without trying another candidate',()=>{
+  for(const stage of ['replay','transition']) {
+    const original=eventCandidatePose(0),failure=new Error('independent evaluator failed');
+    const event={time:1,events:[],contactIDs:[],occupiedIDs:[],pose:original,candidates:[1,2].map(value=>({source:String(value),parameters:eventCandidatePose(value).parameters}))};
+    let calls=0;
+    assert.throws(()=>contact.tryEventCandidates(event,candidate=>{
+      calls++;if(stage==='replay')throw failure;return eventCandidatePose(candidate.parameters[0]);
+    },()=>{throw failure;}),error=>error===failure);
+    assert.equal(event.pose,original);assert.equal(calls,1);
+  }
+});
