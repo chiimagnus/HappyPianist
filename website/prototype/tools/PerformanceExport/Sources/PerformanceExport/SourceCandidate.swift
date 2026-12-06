@@ -5,9 +5,13 @@ import Practice
 /// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.
 enum SourceCandidate {
     static func run(_ arguments: [String]) async throws {
-        guard arguments.count == 4, arguments[2] == "--interpretation-profile" else {
-            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|\(MusicXMLInterpretationProfile.r1PianoReference.id)")
+        guard arguments.count == 4 || arguments.count == 6,
+              arguments[2] == "--interpretation-profile",
+              arguments.count == 4 || arguments[4] == "--keyboard-geometry" else {
+            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|\(MusicXMLInterpretationProfile.r1PianoReference.id) [--keyboard-geometry keyboard.json]")
         }
+        let keyboardURL = arguments.count == 6
+            ? URL(fileURLWithPath: arguments[5]).standardizedFileURL : exportKeyboardGeometryURL
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
         let resolvedOutput = output.resolvingSymlinksInPath().path
@@ -19,7 +23,7 @@ enum SourceCandidate {
         }
         try validateMusicXMLImportCandidate(at: input)
         let sourceBytes = try Data(contentsOf: input)
-        let keyboardBytes = try Data(contentsOf: exportKeyboardGeometryURL)
+        let keyboardBytes = try Data(contentsOf: keyboardURL)
         let prepared = try await prepareExportSource(at: input, interpretationProfileID: arguments[3],
             requireMechanicalSourceSupport: true)
         let plan = prepared.performancePlan, leadIn = 1.0
@@ -131,7 +135,7 @@ enum SourceCandidate {
             throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(checked.report.issues.map(\.reason).joined(separator: ", "))")
         }
         guard try Data(contentsOf: input) == sourceBytes,
-              try Data(contentsOf: exportKeyboardGeometryURL) == keyboardBytes else {
+              try Data(contentsOf: keyboardURL) == keyboardBytes else {
             throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
         }
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
