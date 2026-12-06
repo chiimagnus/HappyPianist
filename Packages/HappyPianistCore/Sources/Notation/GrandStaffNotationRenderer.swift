@@ -29,7 +29,17 @@ struct GrandStaffNotationRenderer {
         var translatedContext = context
         translatedContext.translateBy(x: 0, y: alignedToPixel(layout.canvasYOffset))
         drawGrandStaffLines(in: translatedContext, layout: layout)
-        drawContext(in: translatedContext, layout: layout)
+        let contextMaximumX = drawContext(in: translatedContext, layout: layout)
+        let contentMinX = max(layout.contentMinX, contextMaximumX + layout.lineSpacing * 0.8)
+        guard contentMinX < layout.contentMaxX else { return }
+        let contentOffsetX = (contentMinX - layout.contentMinX) / 2
+        translatedContext.translateBy(x: contentOffsetX, y: 0)
+        translatedContext.clip(to: Path(CGRect(
+            x: contentMinX - contentOffsetX,
+            y: -alignedToPixel(layout.canvasYOffset),
+            width: max(0, layout.size.width - contentMinX),
+            height: layout.size.height
+        )))
         drawBarlines(presentation.notationLayout.barlines, in: translatedContext, layout: layout)
         drawAttributeChanges(
             presentation.notationLayout.attributeChanges,
@@ -109,7 +119,7 @@ struct GrandStaffNotationRenderer {
     private func drawContext(
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
-    ) {
+    ) -> CGFloat {
         let staffSpan = layout.bassBottomLineY - layout.trebleTopLineY
         drawGlyph(
             .brace,
@@ -121,7 +131,7 @@ struct GrandStaffNotationRenderer {
             in: context,
             layout: layout
         )
-        guard let staffContext = layout.context else { return }
+        guard let staffContext = layout.context else { return 0 }
 
         let trebleKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 1)
         let bassKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 2)
@@ -130,73 +140,46 @@ struct GrandStaffNotationRenderer {
         let keySignatureFont = Font.custom("Bravura", size: layout.keySignatureFontSize)
         let timeSignatureFont = Font.custom("Bravura", size: layout.timeSignatureFontSize)
 
-        context.draw(
-            Text(staffContext.trebleClefSymbol).font(trebleClefFont),
-            at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.trebleClefY),
-            anchor: .leading
+        var maximumX = max(
+            drawLeadingText(
+                Text(staffContext.trebleClefSymbol).font(trebleClefFont),
+                at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.trebleClefY),
+                in: context
+            ),
+            drawLeadingText(
+                Text(staffContext.bassClefSymbol).font(bassClefFont),
+                at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.bassClefY),
+                in: context
+            )
         )
-        context.draw(
-            Text(staffContext.bassClefSymbol).font(bassClefFont),
-            at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.bassClefY),
-            anchor: .leading
-        )
-
         let keyMinX = layout.contextMinX + layout.lineSpacing * 3.1
         let timeMinXBase = layout.contextMinX + layout.lineSpacing * 5.8
+        var timeMinX = timeMinXBase
 
         if let fifths = staffContext.keySignatureFifths, fifths != 0 {
-            let keyAdvanceTreble = drawKeySignature(
-                fifths: fifths,
-                staffNumber: 1,
-                xStart: keyMinX,
-                font: keySignatureFont,
-                in: context,
-                layout: layout
+            let trebleKey = drawKeySignature(
+                fifths: fifths, staffNumber: 1, xStart: keyMinX, font: keySignatureFont,
+                in: context, layout: layout
             )
-            _ = drawKeySignature(
-                fifths: fifths,
-                staffNumber: 2,
-                xStart: keyMinX,
-                font: keySignatureFont,
-                in: context,
-                layout: layout
+            let bassKey = drawKeySignature(
+                fifths: fifths, staffNumber: 2, xStart: keyMinX, font: keySignatureFont,
+                in: context, layout: layout
             )
-
-            let timeMinX = max(timeMinXBase, keyMinX + keyAdvanceTreble + layout.lineSpacing * 0.8)
-            drawTimeSignature(
-                text: staffContext.timeSignatureText,
-                xStart: timeMinX,
-                centerY: trebleKeyCenterY,
-                font: timeSignatureFont,
-                verticalOffset: layout.lineSpacing * 0.78,
-                in: context
-            )
-            drawTimeSignature(
-                text: staffContext.timeSignatureText,
-                xStart: timeMinX,
-                centerY: bassKeyCenterY,
-                font: timeSignatureFont,
-                verticalOffset: layout.lineSpacing * 0.78,
-                in: context
-            )
-        } else {
-            drawTimeSignature(
-                text: staffContext.timeSignatureText,
-                xStart: timeMinXBase,
-                centerY: trebleKeyCenterY,
-                font: timeSignatureFont,
-                verticalOffset: layout.lineSpacing * 0.78,
-                in: context
-            )
-            drawTimeSignature(
-                text: staffContext.timeSignatureText,
-                xStart: timeMinXBase,
-                centerY: bassKeyCenterY,
-                font: timeSignatureFont,
-                verticalOffset: layout.lineSpacing * 0.78,
-                in: context
-            )
+            maximumX = max(maximumX, trebleKey.maximumX, bassKey.maximumX)
+            timeMinX = max(timeMinXBase, keyMinX + trebleKey.advance + layout.lineSpacing * 0.8)
         }
+
+        return max(
+            maximumX,
+            drawTimeSignature(
+                text: staffContext.timeSignatureText, xStart: timeMinX, centerY: trebleKeyCenterY,
+                font: timeSignatureFont, verticalOffset: layout.lineSpacing * 0.78, in: context
+            ),
+            drawTimeSignature(
+                text: staffContext.timeSignatureText, xStart: timeMinX, centerY: bassKeyCenterY,
+                font: timeSignatureFont, verticalOffset: layout.lineSpacing * 0.78, in: context
+            )
+        )
     }
 
     private func drawKeySignature(
@@ -207,9 +190,9 @@ struct GrandStaffNotationRenderer {
         glyphOverride: GrandStaffGlyphToken? = nil,
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
-    ) -> CGFloat {
+    ) -> (advance: CGFloat, maximumX: CGFloat) {
         let clamped = max(-7, min(7, fifths))
-        guard clamped != 0 else { return 0 }
+        guard clamped != 0 else { return (0, xStart) }
 
         let stepsTrebleSharps: [Int] = [8, 5, 2, 6, 3, 7, 4]
         let stepsTrebleFlats: [Int] = [4, 7, 3, 6, 2, 5, 8]
@@ -226,17 +209,19 @@ struct GrandStaffNotationRenderer {
         }
 
         let xStride = layout.lineSpacing * 0.78
+        var maximumX = xStart
         for i in 0 ..< min(count, steps.count) {
             let y = layout.yPosition(staffStep: steps[i], staffNumber: staffNumber)
-            context.draw(
+            maximumX = max(maximumX, drawLeadingText(
                 Text(glyph).font(font),
                 at: CGPoint(x: xStart + CGFloat(i) * xStride, y: y),
-                anchor: .leading
-            )
+                in: context
+            ))
         }
-        return CGFloat(min(count, steps.count)) * xStride
+        return (CGFloat(min(count, steps.count)) * xStride, maximumX)
     }
 
+    @discardableResult
     private func drawTimeSignature(
         text: String?,
         xStart: CGFloat,
@@ -244,13 +229,12 @@ struct GrandStaffNotationRenderer {
         font: Font,
         verticalOffset: CGFloat,
         in context: GraphicsContext
-    ) {
-        guard let text, text.isEmpty == false else { return }
+    ) -> CGFloat {
+        guard let text, text.isEmpty == false else { return 0 }
 
         let parts = text.split(separator: "/")
         guard parts.count == 2, let top = Int(parts[0]), let bottom = Int(parts[1]) else {
-            context.draw(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), anchor: .leading)
-            return
+            return drawLeadingText(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), in: context)
         }
 
         func digitGlyph(_ digit: Int) -> String? {
@@ -266,12 +250,22 @@ struct GrandStaffNotationRenderer {
         }
 
         guard let topGlyphs = glyphString(for: top), let bottomGlyphs = glyphString(for: bottom) else {
-            context.draw(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), anchor: .leading)
-            return
+            return drawLeadingText(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), in: context)
         }
 
-        context.draw(Text(topGlyphs).font(font), at: CGPoint(x: xStart, y: centerY - verticalOffset), anchor: .leading)
-        context.draw(Text(bottomGlyphs).font(font), at: CGPoint(x: xStart, y: centerY + verticalOffset), anchor: .leading)
+        return max(
+            drawLeadingText(Text(topGlyphs).font(font),
+                at: CGPoint(x: xStart, y: centerY - verticalOffset), in: context),
+            drawLeadingText(Text(bottomGlyphs).font(font),
+                at: CGPoint(x: xStart, y: centerY + verticalOffset), in: context)
+        )
+    }
+
+    private func drawLeadingText(_ text: Text, at point: CGPoint, in context: GraphicsContext) -> CGFloat {
+        let resolved = context.resolve(text)
+        let size = resolved.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+        context.draw(resolved, at: point, anchor: .leading)
+        return point.x + size.width
     }
 
     private func drawAttributeChanges(
@@ -310,7 +304,7 @@ struct GrandStaffNotationRenderer {
                         glyphOverride: .accidentalNatural,
                         in: context,
                         layout: layout
-                    ) + layout.lineSpacing * 0.3
+                    ).advance + layout.lineSpacing * 0.3
                 }
                 x += drawKeySignature(
                     fifths: fifths,
@@ -319,7 +313,7 @@ struct GrandStaffNotationRenderer {
                     font: font,
                     in: context,
                     layout: layout
-                ) + layout.lineSpacing * 0.4
+                ).advance + layout.lineSpacing * 0.4
             }
 
             if let timeSignatureText = change.timeSignatureText {
