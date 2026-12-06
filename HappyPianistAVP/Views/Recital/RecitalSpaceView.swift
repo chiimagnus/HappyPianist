@@ -12,8 +12,9 @@ struct RecitalSpaceView: View {
     var body: some View {
         RealityView { content in
             content.add(container)
-        } update: { _ in
-            runtime?.setViewpoint(session.spatialViewpoint)
+        }
+        .onChange(of: session.spatialViewpoint) { _, viewpoint in
+            runtime?.setViewpoint(viewpoint)
         }
         .task(id: [session.program.map { _ in session.spatialProgramID }, spaceClaim?.generation, presentationID]) {
             runtime?.stop()
