@@ -16,6 +16,7 @@ public struct GrandStaffNotationView: View {
 
     @Environment(\.displayScale) private var displayScale
     @State private var centeredForFirstOccurrenceID: String?
+    @State private var preparation = GrandStaffNotationPreparation()
 
     public init(
         projection: ScoreNotationProjection,
@@ -63,56 +64,76 @@ public struct GrandStaffNotationView: View {
     }
 
     public var body: some View {
+        let input = GrandStaffNotationLayoutService.Input(projection: projection, measureSpans: measureSpans)
         // KEEP_GEOMETRYREADER: needs exact viewport size for notation layout + scroll anchoring.
         GeometryReader { proxy in
-            let scrollTick = scrollTickProvider?()
-            let presentation = presentationViewModel.makePresentation(
-                size: proxy.size,
-                lineSpacing: lineSpacing,
-                projection: projection,
-                overlay: overlay,
-                measureSpans: measureSpans,
-                context: context,
-                practiceHandMode: practiceHandMode,
-                scrollTick: scrollTick
-            )
-            let viewportLayout = presentation.viewportLayout
+            if let prepared = preparation.prepared, prepared.input == input {
+                notation(prepared: prepared, size: proxy.size)
+            } else {
+                ProgressView("正在准备乐谱")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: input) {
+            guard !Task.isCancelled else { return }
+            centeredForFirstOccurrenceID = nil
+            await preparation.load(input: input, using: presentationViewModel.prepareOffMain)
+        }
+        .onDisappear {
+            preparation.clear()
+        }
+    }
 
-            ScrollViewReader { scrollProxy in
-                ScrollView(.vertical) {
-                    ZStack(alignment: .topLeading) {
-                        Canvas { context, _ in
-                            renderer.draw(
-                                presentation: presentation,
-                                in: context,
-                                displayScale: displayScale
-                            )
-                        }
-                        .frame(width: proxy.size.width, height: viewportLayout.requiredHeight)
+    private func notation(
+        prepared: GrandStaffNotationLayoutService.Prepared,
+        size: CGSize
+    ) -> some View {
+        let scrollTick = scrollTickProvider?()
+        let presentation = presentationViewModel.makePresentation(
+            size: size,
+            lineSpacing: lineSpacing,
+            prepared: prepared,
+            overlay: overlay,
+            context: context,
+            practiceHandMode: practiceHandMode,
+            scrollTick: scrollTick
+        )
+        let viewportLayout = presentation.viewportLayout
 
-                        VStack(spacing: 0) {
-                            Color.clear.frame(height: presentation.defaultScrollAnchorY)
-                            Color.clear
-                                .frame(width: 1, height: 1)
-                                .id(DefaultScrollAnchorID.value)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(width: 1, height: viewportLayout.requiredHeight, alignment: .top)
+        return ScrollViewReader { scrollProxy in
+            ScrollView(.vertical) {
+                ZStack(alignment: .topLeading) {
+                    Canvas { context, _ in
+                        renderer.draw(
+                            presentation: presentation,
+                            in: context,
+                            displayScale: displayScale
+                        )
                     }
+                    .frame(width: size.width, height: viewportLayout.requiredHeight)
+
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: presentation.defaultScrollAnchorY)
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .id(DefaultScrollAnchorID.value)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: 1, height: viewportLayout.requiredHeight, alignment: .top)
                 }
-                .scrollIndicators(.hidden)
-                .onAppear {
-                    centerIfNeeded(
-                        firstOccurrenceID: firstVisibleOccurrenceID,
-                        scrollProxy: scrollProxy
-                    )
-                }
-                .onChange(of: firstVisibleOccurrenceID) {
-                    centerIfNeeded(
-                        firstOccurrenceID: firstVisibleOccurrenceID,
-                        scrollProxy: scrollProxy
-                    )
-                }
+            }
+            .scrollIndicators(.hidden)
+            .onAppear {
+                centerIfNeeded(
+                    firstOccurrenceID: firstVisibleOccurrenceID,
+                    scrollProxy: scrollProxy
+                )
+            }
+            .onChange(of: firstVisibleOccurrenceID) {
+                centerIfNeeded(
+                    firstOccurrenceID: firstVisibleOccurrenceID,
+                    scrollProxy: scrollProxy
+                )
             }
         }
     }
