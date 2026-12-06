@@ -21,6 +21,8 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
   它从规范化谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
   无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。
   没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或另建 legacy 练习模式。
+  拆为两个 part 的钢琴复用规范化阶段的上下角色，分别提供右／左手默认值；初始休止不抹除角色。
+  显式指法手别进入同一计划并保留原来源，冲突不由自动分配掩盖；不改写源 staff、voice 或音符身份。
 - 播放、琴键高亮与接触时间线由计划单向投影；记谱同时保留书写谱面的 source facts 与演奏 occurrence 映射，
   不从 MIDI 播放结果反推谱面。实际 transport 是时间源，pause、seek、变速、范围、代次及 output reset 必须一致。
 - 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。

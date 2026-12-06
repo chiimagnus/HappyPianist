@@ -83,8 +83,12 @@ enum SourceCandidate {
             layout: layout, resolvedHands: false)
         for index in notes.indices {
             let id = notes[index].id
-            guard case let .planned(hand, finger, source) = fingers.result(forOccurrenceID: id)?.resolution else {
-                throw PerformancePreparation.failure("Native planner cannot satisfy the complete mechanical occupancy: \(id)")
+            let resolution = fingers.result(forOccurrenceID: id)?.resolution
+            guard case let .planned(hand, finger, source) = resolution else {
+                let reason: String
+                if case let .unplanned(value) = resolution { reason = value.rawValue }
+                else { reason = "missing-result" }
+                throw PerformancePreparation.failure("Native planner cannot satisfy the complete mechanical occupancy: \(id) (\(reason))")
             }
             notes[index].hand = hand.rawValue
             notes[index].finger = finger

@@ -1059,6 +1059,66 @@ class ExportContracts(unittest.TestCase):
                 f'<duration>{duration}</duration><voice>1</voice><type>{kind}</type><staff>1</staff>'
                 f'<notations>{notations}</notations></note>')
 
+    def test_source_candidate_preserves_split_piano_roles_and_explicit_hand(self):
+        def written_notes(octave, manual):
+            result = []
+            for index, step in enumerate(('C', 'D', 'E', 'F')):
+                fingering = ('<notations><technical><fingering hand="left">1</fingering>'
+                             '</technical></notations>') if manual and index == 0 else ''
+                result.append(f'<note><pitch><step>{step}</step><octave>{octave}</octave></pitch>'
+                              f'<duration>1</duration><type>quarter</type>{fingering}</note>')
+            return ''.join(result)
+
+        for manual, resting_upper in ((False, False), (True, False), (False, True)):
+            with self.subTest(explicit_left_hand=manual, resting_upper=resting_upper):
+                source = self.root / f'split-piano-{manual}-{resting_upper}.musicxml'
+                parts = []
+                for part, clef, line, octave in (('upper', 'G', 2, 4), ('lower', 'F', 4, 3)):
+                    notes = ('<note><rest/><duration>1</duration><type>quarter</type></note>' * 4
+                             if resting_upper and part == 'upper' else written_notes(octave, manual and part == 'upper'))
+                    parts.append(f'<part id="{part}"><measure number="1"><attributes><divisions>1</divisions>'
+                                 f'<time><beats>4</beats><beat-type>4</beat-type></time>'
+                                 f'<clef><sign>{clef}</sign><line>{line}</line></clef></attributes>'
+                                 '<direction><sound tempo="60"/></direction>'
+                                 f'{notes}</measure></part>')
+                source.write_text('<score-partwise version="4.0"><part-list>'
+                                  '<score-part id="upper"><part-name>Piano</part-name></score-part>'
+                                  '<score-part id="lower"><part-name>Piano</part-name></score-part>'
+                                  '</part-list>' + ''.join(parts) + '</score-partwise>')
+                source_bytes = source.read_bytes()
+                output = source.with_suffix('.json')
+                result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
+                                        'r1-piano-physical-ownership-v4', '--keyboard-geometry', GEOMETRY])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                candidate = json.loads(output.read_text())
+                self.assertEqual(len(candidate['notes']), 4 if resting_upper else 8)
+                self.assertEqual(len(candidate['logicalNotes']), 4 if resting_upper else 8)
+                for note in candidate['notes']:
+                    expected = 'right' if note['sourceID'].startswith('upper:') else 'left'
+                    if manual and note['sourceID'].startswith('upper:') and note['midi'] == 60:
+                        expected = 'left'
+                        self.assertEqual(note['finger'], 1)
+                    self.assertEqual(note['hand'], expected)
+                    self.assertEqual(note['staff'], 1)
+                    self.assertEqual(note['sourceID'].split(':')[3:5], ['null', 'null'])
+                for note in candidate['logicalNotes']:
+                    expected = 'right' if note['sourceNoteID'].startswith('upper:') else 'left'
+                    provenance = 'heuristic'
+                    if manual and note['sourceNoteID'].startswith('upper:') and note['midiNote'] == 60:
+                        expected, provenance = 'left', 'score'
+                    self.assertEqual(note['handAssignment'], {'hand': expected, 'provenance': provenance})
+                plan = output.with_suffix('.plan.json')
+                result = self.run_tool(['--recital-plan', source, output, GEOMETRY, plan])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(plan.exists())
+                if manual:
+                    explicit = [event for event in json.loads(plan.read_text())['noteEvents']
+                                if event['sourceNoteID']['partID'] == 'upper' and event['midiNote'] == 60]
+                    self.assertEqual(len(explicit), 1)
+                    self.assertEqual(explicit[0]['handAssignment'], {'hand': 'left', 'provenance': 'score'})
+                self.assertEqual(source.read_bytes(), source_bytes)
+                self.assertEqual(candidate['source']['sha256'], digest(source_bytes))
+
     def test_source_candidate_uses_selected_geometry_for_xml_mxl_and_aliases(self):
         result, source, baseline = self.native_source_candidate(self.native_note(duration=8, kind='quarter'))
         self.assertEqual(result.returncode, 0, result.stderr)
