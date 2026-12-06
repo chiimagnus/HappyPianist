@@ -3,6 +3,27 @@ import MusicXML
 import Practice
 
 struct GrandStaffNotationLayoutService {
+    struct Input: Equatable, Sendable {
+        let projection: ScoreNotationProjection
+        let measureSpans: [MusicXMLMeasureSpan]
+    }
+
+    struct Prepared: Sendable {
+        let input: Input
+        let staffSteps: [(tick: Int, staffNumber: Int, step: Int)]
+        fileprivate let defaultTick: Double
+        fileprivate let items: [GrandStaffNotationItem]
+        fileprivate let chords: [GrandStaffNotationChord]
+        fileprivate let beams: [GrandStaffNotationBeam]
+        fileprivate let ledgerLines: [GrandStaffNotationLedgerLine]
+        fileprivate let rests: [GrandStaffNotationRest]
+        fileprivate let marks: [GrandStaffNotationMark]
+        fileprivate let barlineTicks: Set<Int>
+        fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
+        fileprivate let spanners: [SpannerSegment]
+        fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
+    }
+
     private struct ChordKey: Hashable {
         let performedSourceID: String
     }
@@ -46,13 +67,13 @@ struct GrandStaffNotationLayoutService {
         let octave: Int
     }
 
-    private enum SpannerKind: String, Hashable {
+    fileprivate enum SpannerKind: String, Hashable {
         case tie
         case slur
         case tuplet
     }
 
-    private struct SpannerKey: Hashable {
+    fileprivate struct SpannerKey: Hashable {
         let kind: SpannerKind
         let partID: String
         let voice: Int
@@ -62,7 +83,7 @@ struct GrandStaffNotationLayoutService {
         let pitchAlter: Double?
     }
 
-    private struct SpannerEndpoint {
+    fileprivate struct SpannerEndpoint {
         let id: String
         let sourceOrdinal: Int
         let occurrenceID: String
@@ -76,7 +97,7 @@ struct GrandStaffNotationLayoutService {
         let typeToken: String?
     }
 
-    private struct SpannerSegment {
+    fileprivate struct SpannerSegment {
         let kind: SpannerKind
         let start: SpannerEndpoint?
         let end: SpannerEndpoint?
@@ -110,6 +131,17 @@ struct GrandStaffNotationLayoutService {
         viewportWidthStaffSpaces: Double = 36,
         scrollTick: Double? = nil
     ) -> GrandStaffNotationLayout {
+        makeLayout(
+            prepared: prepare(input: Input(projection: projection, measureSpans: measureSpans)),
+            overlay: overlay,
+            context: context,
+            viewportWidthStaffSpaces: viewportWidthStaffSpaces,
+            scrollTick: scrollTick
+        )
+    }
+
+    func prepare(input: Input) -> Prepared {
+        let projection = input.projection
         let sourceNotesByID = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
         let occurrences = projection.performedOccurrences.compactMap { occurrence -> LayoutOccurrence? in
             guard let source = sourceNotesByID[occurrence.sourceNoteID] else { return nil }
@@ -120,8 +152,7 @@ struct GrandStaffNotationLayoutService {
                 staffNumber: resolvedStaffNumber(source.staff),
                 voice: source.voice,
                 hand: occurrence.handAssignment.hand,
-                tick: occurrence.writtenOnTick,
-                isHighlighted: occurrence.performanceEventIDs.contains { overlay.activeEventIDs.contains($0) }
+                tick: occurrence.writtenOnTick
             )
         }
         let unresolvedNotes = occurrences.compactMap { occurrence -> LayoutNote? in
@@ -140,7 +171,6 @@ struct GrandStaffNotationLayoutService {
                 voice: occurrence.voice,
                 hand: occurrence.hand,
                 tick: occurrence.tick,
-                isHighlighted: occurrence.isHighlighted,
                 fingerings: source.fingerings,
                 chordID: MusicXMLPerformedNoteID(
                     sourceID: source.chordID,
@@ -172,17 +202,7 @@ struct GrandStaffNotationLayoutService {
         }
         let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes)
 
-        return makeLayout(
-            notes: layoutNotes,
-            occurrences: occurrences,
-            sourceMarks: projection.marks,
-            sourceAttributeChanges: projection.attributeChanges,
-            activeTickRange: overlay.activeTickRange,
-            measureSpans: measureSpans,
-            context: context,
-            viewportWidthStaffSpaces: viewportWidthStaffSpaces,
-            scrollTick: scrollTick
-        )
+        return prepare(input: input, notes: layoutNotes, occurrences: occurrences)
     }
 
     private struct LayoutOccurrence {
@@ -193,7 +213,6 @@ struct GrandStaffNotationLayoutService {
         let voice: Int
         let hand: ScoreHand
         let tick: Int
-        let isHighlighted: Bool
     }
 
     private struct LayoutNote {
@@ -203,7 +222,6 @@ struct GrandStaffNotationLayoutService {
         let voice: Int
         let hand: ScoreHand
         let tick: Int
-        let isHighlighted: Bool
         let fingerings: [MusicXMLFingering]
         let chordID: String
         let stem: MusicXMLStem
@@ -222,20 +240,14 @@ struct GrandStaffNotationLayoutService {
         let dotCount: Int
     }
 
-    private func makeLayout(
+    private func prepare(
+        input: Input,
         notes: [LayoutNote],
-        occurrences: [LayoutOccurrence],
-        sourceMarks: [ScoreNotationProjection.Mark],
-        sourceAttributeChanges: [ScoreNotationProjection.AttributeChange],
-        activeTickRange: Range<Int>?,
-        measureSpans: [MusicXMLMeasureSpan],
-        context: GrandStaffNotationContext?,
-        viewportWidthStaffSpaces: Double,
-        scrollTick: Double?
-    ) -> GrandStaffNotationLayout {
-        let currentTick = scrollTick ?? Double(
-            occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0
-        )
+        occurrences: [LayoutOccurrence]
+    ) -> Prepared {
+        let sourceMarks = input.projection.marks
+        let sourceAttributeChanges = input.projection.attributeChanges
+        let measureSpans = input.measureSpans
         let notationFactsByOccurrenceID = Dictionary(uniqueKeysWithValues: notes.map { note in
             (
                 note.occurrenceID,
@@ -261,7 +273,7 @@ struct GrandStaffNotationLayoutService {
                     clef: note.clef
                 ),
                 displayedAccidental: note.displayedAccidental,
-                isHighlighted: note.isHighlighted,
+                isHighlighted: false,
                 fingerings: note.fingerings,
                 noteType: note.noteType,
                 noteheadGlyphToken: note.noteheadGlyphToken,
@@ -322,7 +334,7 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: source.writtenDurationTicks,
                 dotCount: source.isMeasureRest ? 0 : source.writtenRhythm?.dotCount ?? 0,
                 isMeasureRest: source.isMeasureRest,
-                isHighlighted: occurrence.isHighlighted
+                isHighlighted: false
             )
         }
         let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items)
@@ -343,6 +355,44 @@ struct GrandStaffNotationLayoutService {
             barlineExtentsByTick: Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }),
             attributeRightExtentsByTick: attributeRightExtentsByTick(sourceAttributeChanges)
         )
+        return Prepared(
+            input: input,
+            staffSteps: occurrences.compactMap { occurrence in
+                guard let pitch = occurrence.source.writtenPitch else { return nil }
+                return (occurrence.tick, occurrence.staffNumber,
+                    staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
+            },
+            defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
+            items: chordBuild.items,
+            chords: chordBuild.chords,
+            beams: chordBuild.beams,
+            ledgerLines: chordBuild.ledgerLines,
+            rests: rests,
+            marks: rawMarks,
+            barlineTicks: barlineTicks,
+            spacing: spacing,
+            spanners: pairedSpannerSegments(occurrences: occurrences),
+            eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
+                ($0.id.description, $0.performanceEventIDs)
+            })
+        )
+    }
+
+    func makeLayout(
+        prepared: Prepared,
+        overlay: ScoreNotationProjection.Overlay = .empty,
+        context: GrandStaffNotationContext? = nil,
+        viewportWidthStaffSpaces: Double = 36,
+        scrollTick: Double? = nil
+    ) -> GrandStaffNotationLayout {
+        let spacing = prepared.spacing
+        let activeTickRange = overlay.activeTickRange
+        let currentTick = scrollTick ?? prepared.defaultTick
+        func isHighlighted(_ occurrenceID: String) -> Bool {
+            prepared.eventIDsByOccurrenceID[occurrenceID]?.contains {
+                overlay.activeEventIDs.contains($0)
+            } ?? false
+        }
         let safeViewportWidth = max(1, viewportWidthStaffSpaces)
         let scrollPosition = spacing.position(at: currentTick)
         func normalized(_ position: Double) -> Double {
@@ -352,15 +402,15 @@ struct GrandStaffNotationLayoutService {
             normalized(spacing.rhythmicPositionsByTick[tick] ?? spacing.position(at: Double(tick)))
         }
 
-        let positionedItems = chordBuild.items.map { item in
-            copy(item: item, xPosition: normalizedTick(item.tick))
+        let positionedItems = prepared.items.map { item in
+            copy(item: item, xPosition: normalizedTick(item.tick), isHighlighted: isHighlighted(item.id))
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
                 $0.xPosition >= -visibleOverscan && $0.xPosition <= 1 + visibleOverscan
         }
         let visibleItemIDs = Set(positionedItems.map(\.id))
         let visibleChordIDs = Set(positionedItems.compactMap(\.chordID))
-        let positionedChords = chordBuild.chords.compactMap { chord -> GrandStaffNotationChord? in
+        let positionedChords = prepared.chords.compactMap { chord -> GrandStaffNotationChord? in
             guard visibleChordIDs.contains(chord.id) else { return nil }
             return GrandStaffNotationChord(
                 id: chord.id,
@@ -371,10 +421,10 @@ struct GrandStaffNotationLayoutService {
                 noteType: chord.noteType
             )
         }
-        let positionedRests = rests.map { rest in
+        let positionedRests = prepared.rests.map { rest in
             let position: Double
             if rest.isMeasureRest,
-               let measure = measureSpans.first(where: {
+               let measure = prepared.input.measureSpans.first(where: {
                    $0.startTick <= rest.tick && rest.tick < $0.endTick
                })
             {
@@ -397,13 +447,13 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: rest.durationTicks,
                 dotCount: rest.dotCount,
                 isMeasureRest: rest.isMeasureRest,
-                isHighlighted: rest.isHighlighted
+                isHighlighted: isHighlighted(rest.id)
             )
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
                 $0.xPosition >= -visibleOverscan && $0.xPosition <= 1 + visibleOverscan
         }
-        let positionedLedgerLines = chordBuild.ledgerLines.map { ledgerLine in
+        let positionedLedgerLines = prepared.ledgerLines.map { ledgerLine in
             GrandStaffNotationLedgerLine(
                 id: ledgerLine.id,
                 tick: ledgerLine.tick,
@@ -414,13 +464,13 @@ struct GrandStaffNotationLayoutService {
                 maxXOffsetStaffSpaces: ledgerLine.maxXOffsetStaffSpaces
             )
         }.filter { $0.xPosition >= -visibleOverscan && $0.xPosition <= 1 + visibleOverscan }
-        let positionedBarlines = barlineTicks.sorted().compactMap { tick -> GrandStaffNotationBarline? in
+        let positionedBarlines = prepared.barlineTicks.sorted().compactMap { tick -> GrandStaffNotationBarline? in
             guard let position = spacing.barlinePositionsByTick[tick] else { return nil }
             let xPosition = normalized(position)
             guard xPosition >= -visibleOverscan, xPosition <= 1 + visibleOverscan else { return nil }
             return GrandStaffNotationBarline(id: "barline-\(tick)", tick: tick, xPosition: xPosition)
         }
-        let positionedMarks = rawMarks.compactMap { mark -> GrandStaffNotationMark? in
+        let positionedMarks = prepared.marks.compactMap { mark -> GrandStaffNotationMark? in
             let position = isBarlineMark(mark.kind)
                 ? spacing.barlinePositionsByTick[mark.tick]
                 : spacing.rhythmicPositionsByTick[mark.tick] ?? spacing.position(at: Double(mark.tick))
@@ -432,7 +482,7 @@ struct GrandStaffNotationLayoutService {
             else { return nil }
             return positioned
         }
-        let positionedAttributeChanges = sourceAttributeChanges.compactMap { change -> GrandStaffNotationAttributeChange? in
+        let positionedAttributeChanges = prepared.input.projection.attributeChanges.compactMap { change -> GrandStaffNotationAttributeChange? in
             guard let position = spacing.attributePositionsByTick[change.tick] else { return nil }
             let xPosition = normalized(position)
             guard xPosition >= -visibleOverscan, xPosition <= 1 + visibleOverscan else { return nil }
@@ -449,7 +499,7 @@ struct GrandStaffNotationLayoutService {
             )
         }
         let spanners = clippedSpannerSegments(
-            occurrences: occurrences,
+            segments: prepared.spanners,
             activeTickRange: activeTickRange,
             spacing: spacing,
             scrollPosition: scrollPosition,
@@ -464,7 +514,7 @@ struct GrandStaffNotationLayoutService {
             slurs: spanners.compactMap(makeSlur),
             tuplets: makeTuplets(spanners),
             barlines: positionedBarlines,
-            beams: clippedBeams(chordBuild.beams, visibleChordIDs: visibleChordIDs),
+            beams: clippedBeams(prepared.beams, visibleChordIDs: visibleChordIDs),
             ledgerLines: positionedLedgerLines,
             marks: positionedMarks,
             attributeChanges: positionedAttributeChanges,
@@ -473,7 +523,7 @@ struct GrandStaffNotationLayoutService {
     }
 
     private func clippedSpannerSegments(
-        occurrences: [LayoutOccurrence],
+        segments: [SpannerSegment],
         activeTickRange: Range<Int>?,
         spacing: GrandStaffHorizontalSpacingService.Layout,
         scrollPosition: Double,
@@ -491,7 +541,7 @@ struct GrandStaffNotationLayoutService {
         )
         guard lowerPosition < upperPosition else { return [] }
 
-        return pairedSpannerSegments(occurrences: occurrences).compactMap { segment in
+        return segments.compactMap { segment in
             let startTick = segment.start?.tick
             let endTick = segment.end?.tick
             if let activeTickRange {
@@ -1168,7 +1218,7 @@ struct GrandStaffNotationLayoutService {
         }
     }
 
-    private func copy(item: GrandStaffNotationItem, xPosition: Double) -> GrandStaffNotationItem {
+    private func copy(item: GrandStaffNotationItem, xPosition: Double, isHighlighted: Bool) -> GrandStaffNotationItem {
         GrandStaffNotationItem(
             occurrenceID: item.occurrenceID,
             staffNumber: item.staffNumber,
@@ -1178,7 +1228,7 @@ struct GrandStaffNotationLayoutService {
             xPosition: xPosition,
             staffStep: item.staffStep,
             displayedAccidental: item.displayedAccidental,
-            isHighlighted: item.isHighlighted,
+            isHighlighted: isHighlighted,
             fingerings: item.fingerings,
             noteType: item.noteType,
             noteheadGlyphToken: item.noteheadGlyphToken,

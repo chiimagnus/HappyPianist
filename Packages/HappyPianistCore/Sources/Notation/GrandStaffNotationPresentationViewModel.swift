@@ -1,5 +1,7 @@
 import CoreGraphics
+import Foundation
 import MusicXML
+import Observation
 import Practice
 
 struct GrandStaffNotationPresentationViewModel {
@@ -24,19 +26,56 @@ struct GrandStaffNotationPresentationViewModel {
         practiceHandMode: PracticeHandMode,
         scrollTick: Double?
     ) -> GrandStaffNotationPresentation {
+        makePresentation(
+            size: size,
+            lineSpacing: lineSpacing,
+            prepared: layoutService.prepare(input: .init(projection: projection, measureSpans: measureSpans)),
+            overlay: overlay,
+            context: context,
+            practiceHandMode: practiceHandMode,
+            scrollTick: scrollTick
+        )
+    }
+
+    func prepareOffMain(
+        input: GrandStaffNotationLayoutService.Input
+    ) async throws -> GrandStaffNotationLayoutService.Prepared {
+        let task = Task.detached(priority: .userInitiated) { [layoutService] in
+            try Task.checkCancellation()
+            let prepared = layoutService.prepare(input: input)
+            try Task.checkCancellation()
+            return prepared
+        }
+        return try await withTaskCancellationHandler {
+            let prepared = try await task.value
+            try Task.checkCancellation()
+            return prepared
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    func makePresentation(
+        size: CGSize,
+        lineSpacing: CGFloat,
+        prepared: GrandStaffNotationLayoutService.Prepared,
+        overlay: ScoreNotationProjection.Overlay,
+        context: GrandStaffNotationContext?,
+        practiceHandMode: PracticeHandMode,
+        scrollTick: Double?
+    ) -> GrandStaffNotationPresentation {
         let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
             size: size,
             lineSpacing: lineSpacing
         )
         let staffStepBounds = resolvedStaffStepBounds(
-            projection: projection,
+            prepared: prepared,
             activeTickRange: overlay.activeTickRange
         )
 
         let notationLayout = layoutService.makeLayout(
-            projection: projection,
+            prepared: prepared,
             overlay: overlay,
-            measureSpans: measureSpans,
             context: context,
             viewportWidthStaffSpaces: viewportWidthStaffSpaces,
             scrollTick: scrollTick
@@ -74,30 +113,17 @@ struct GrandStaffNotationPresentationViewModel {
     }
 
     private func resolvedStaffStepBounds(
-        projection: ScoreNotationProjection,
+        prepared: GrandStaffNotationLayoutService.Prepared,
         activeTickRange: Range<Int>?
     ) -> GrandStaffNotationViewportLayoutService.StaffStepBounds {
-        let sourceNotesByID = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
-        let occurrences = projection.performedOccurrences.filter {
-            activeTickRange?.contains($0.writtenOnTick) ?? true
-        }
-        guard occurrences.isEmpty == false else { return .default }
-
         var minTrebleStep = 0
         var maxTrebleStep = 8
         var minBassStep = 0
         var maxBassStep = 8
 
-        for occurrence in occurrences {
-            guard let source = sourceNotesByID[occurrence.sourceNoteID] else { continue }
-            let staffNumber = source.staff >= 2 ? 2 : 1
-            guard let writtenPitch = source.writtenPitch else { continue }
-            let step = layoutService.staffStep(
-                for: writtenPitch,
-                staffNumber: staffNumber,
-                clef: source.clef
-            )
-            if staffNumber >= 2 {
+        for entry in prepared.staffSteps where activeTickRange?.contains(entry.tick) ?? true {
+            let step = entry.step
+            if entry.staffNumber >= 2 {
                 minBassStep = min(minBassStep, step)
                 maxBassStep = max(maxBassStep, step)
             } else {
@@ -112,5 +138,31 @@ struct GrandStaffNotationPresentationViewModel {
             minBassStep: minBassStep,
             maxBassStep: maxBassStep
         )
+    }
+}
+
+@MainActor
+@Observable
+final class GrandStaffNotationPreparation {
+    private(set) var prepared: GrandStaffNotationLayoutService.Prepared?
+    @ObservationIgnored private var preparationID = UUID()
+
+    func load(
+        input: GrandStaffNotationLayoutService.Input,
+        using prepare: @Sendable (GrandStaffNotationLayoutService.Input) async throws -> GrandStaffNotationLayoutService.Prepared
+    ) async {
+        guard !Task.isCancelled else { return }
+        let identity = UUID()
+        preparationID = identity
+        prepared = nil
+        guard let value = try? await prepare(input),
+              !Task.isCancelled, preparationID == identity, value.input == input
+        else { return }
+        prepared = value
+    }
+
+    func clear() {
+        preparationID = UUID()
+        prepared = nil
     }
 }
