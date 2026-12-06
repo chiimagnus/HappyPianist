@@ -1955,10 +1955,14 @@ def make_collar(body,sweater):
     center=sum(start,Vector())/len(start);end_center=center+axis*.014
     # Keep the continuous neck for garment fitting. Clipping first makes lower
     # rays miss and lets a collar triangle cut across the newly exposed rim.
-    surface=BVHTree.FromPolygons([v.co for v in body.data.vertices],[list(f.vertices) for f in body.data.polygons])
+    shape_keys=body.data.shape_keys
+    basis=shape_keys.reference_key if shape_keys else None
+    source_points=basis.data if basis else body.data.vertices
+    surface=BVHTree.FromPolygons([v.co for v in source_points],[list(f.vertices) for f in body.data.polygons])
     # Cut an exact hidden neck boundary, rather than dropping whole polygons
     # and leaving a jagged skin flap. The collar overlaps it by five millimetres.
-    bm=bmesh.new();bm.from_mesh(body.data)
+    bm=bmesh.new();bm.from_mesh(body.data,use_shape_key=basis is not None,
+        shape_key_index=shape_keys.key_blocks.find(basis.name) if basis else 0)
     bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
         dist=.000001,plane_co=center+axis*.009,plane_no=axis,
         clear_inner=True,clear_outer=False)
