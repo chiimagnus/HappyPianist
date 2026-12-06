@@ -147,12 +147,10 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 `surface-optics.json` 记录烘焙范围与参数；`--allow-surface-optics` 会检查全部 15 个网格及形变目标，
 只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
 
-- `tools/r1-assets/performer.blend`：可编辑的完整人物源场景。
-- `public/assets/r1/performer.glb`：正式演奏与共享研究输入的蒙皮人物，同版验收后替换。
-- `.build/r1-current-preview/`：本地开发页唯一当前人物预览，由[发布流程](../../README.md#发布当前开发预览)从冻结候选生成；
-  不参与动作求解与正式导出，替换时清理上一份预览副本。
-- `public/assets/r1/performer-rig.json`：从实际 GLB 节点矩阵生成的运行时合同。
-- `public/assets/r1/performer-preview.png`：可选的 Blender 审查图。
+- `tools/r1-assets/performer.blend`：当前网页人物的可编辑完整源场景。
+- `public/assets/r1/performer.glb`、`performer-rig.json`、`recital-motion.json`：唯一当前网页人物、骨架与同版双手全曲轨道。
+  使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；实验轨道不作为正式接触验收证据。
+- `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不进入网页公开资源目录。
 - `performer.usdc` 与同目录的 `textures/`：选择 `--usd` 时生成的完整 USD 人物和依赖纹理。
 
 ## USD 导出与回读

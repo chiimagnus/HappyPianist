@@ -1,7 +1,6 @@
 import { Object3D, Quaternion, Vector3, MathUtils, type SkinnedMesh } from 'three';
 import { ExpressionMotion } from './expression.ts';
 import type { ContactSurfaceCheck, FingerKinematics } from './handContact.ts';
-import preparedRecital from '../../public/assets/r1/recital-motion.json';
 import geometry from '../../public/assets/r1/piano-geometry.json';
 import { assertPerformanceFacts, type Hand, type NoteEvent, type Piece } from '../music.ts';
 
@@ -210,8 +209,6 @@ export interface PreparedRecital {
   }[];
 }
 
-const defaultRecital = preparedRecital as unknown as PreparedRecital;
-
 function assertPreparedRecital(clip:PreparedRecital) {
   const invalid=()=>{throw new Error('动作轨道不完整或版本过旧，请重新生成 v3 完整手部时间轨道。');};
   const vector=(value:unknown,size:number)=>Array.isArray(value)&&value.length===size&&value.every(Number.isFinite);
@@ -338,7 +335,7 @@ function assertRecitalQuality(clip:PreparedRecital,piece:Piece) {
 }
 
 /** Stable promise for React Suspense; both success and rejection belong to these exact inputs. */
-export function validateRecitalMotion(piece: Piece, performerSHA: string, clip = defaultRecital): Promise<void> {
+export function validateRecitalMotion(piece: Piece, performerSHA: string, clip: PreparedRecital): Promise<void> {
   let clips = validation.get(piece);
   if (!clips) { clips = new WeakMap(); validation.set(piece, clips); }
   let assets = clips.get(clip);
@@ -460,7 +457,7 @@ export class RecitalMotion {
   readonly gates:KeyMotionPlan;
   private lastTime=0;
 
-  constructor(root:Object3D,piece:Piece,clip:PreparedRecital=defaultRecital) {
+  constructor(root:Object3D,piece:Piece,clip:PreparedRecital) {
     assertPreparedRecital(clip);
     this.root=root;this.notes=piece.notes as ContactNote[];this.gates=prepareKeyMotion(this.notes);
     root.updateMatrixWorld(true);
