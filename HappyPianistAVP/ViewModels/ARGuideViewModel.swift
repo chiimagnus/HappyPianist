@@ -594,27 +594,34 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     }
 
     func enterPracticeStep(
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
-        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
         await practiceViewModel.enterPracticeStep(
             openImmersiveSpace: openImmersiveSpace,
-            dismissImmersiveSpace: dismissImmersiveSpace
+            dismissImmersiveSpace: dismissImmersiveSpace,
+            onClaim: onClaim
         )
     }
 
     func retryPracticeLocalization(
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
-        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
         await practiceViewModel.retryPracticeLocalization(
             openImmersiveSpace: openImmersiveSpace,
-            dismissImmersiveSpace: dismissImmersiveSpace
+            dismissImmersiveSpace: dismissImmersiveSpace,
+            onClaim: onClaim
         )
     }
 
-    func enterVirtualPianoPlacement(openImmersiveSpace: PracticeImmersiveOpenHandler) async {
-        await practiceViewModel.enterVirtualPianoPlacement(openImmersiveSpace: openImmersiveSpace)
+    func enterVirtualPianoPlacement(
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
+    ) async {
+        await practiceViewModel.enterVirtualPianoPlacement(openImmersiveSpace: openImmersiveSpace, onClaim: onClaim)
     }
 
     func resetPracticeLocalizationState() {
@@ -629,13 +636,17 @@ final class ARGuideViewModel: PracticeLaunchApplying {
 
     func openImmersiveForStep(
         mode: AppState.ImmersiveMode,
-        openImmersiveSpace: PracticeImmersiveOpenHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async -> String? {
-        await practiceViewModel.openImmersiveForStep(mode: mode, openImmersiveSpace: openImmersiveSpace)
+        await practiceViewModel.openImmersiveForStep(mode: mode, openImmersiveSpace: openImmersiveSpace, onClaim: onClaim)
     }
 
-    func closeImmersiveForStep(dismissImmersiveSpace: PracticeImmersiveDismissHandler) async {
-        await practiceViewModel.closeImmersiveForStep(dismissImmersiveSpace: dismissImmersiveSpace)
+    func closeImmersiveForStep(
+        expectedClaim: AppState.ImmersiveSpaceClaim?,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+    ) async {
+        await practiceViewModel.closeImmersiveForStep(expectedClaim: expectedClaim, dismissImmersiveSpace: dismissImmersiveSpace)
     }
 
     func recoverImmersiveStateIfStuck() async {

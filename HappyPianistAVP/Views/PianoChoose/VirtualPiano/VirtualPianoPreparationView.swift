@@ -6,6 +6,7 @@ struct VirtualPianoPreparationView: View {
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
     @Bindable var viewModel: ARGuideViewModel
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -46,14 +47,28 @@ struct VirtualPianoPreparationView: View {
         .padding(24)
         .frame(minWidth: 560, idealWidth: 700)
         .task {
+            var acquiredClaim: AppState.ImmersiveSpaceClaim?
             let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
-            await viewModel.enterVirtualPianoPlacement(openImmersiveSpace: openHandler)
+            await viewModel.enterVirtualPianoPlacement(openImmersiveSpace: openHandler, onClaim: { claim in
+                acquiredClaim = claim
+                spaceClaim = claim
+            })
+            if Task.isCancelled {
+                await viewModel.closeImmersiveForStep(expectedClaim: acquiredClaim,
+                    dismissImmersiveSpace: makePracticeImmersiveDismissHandler(dismissImmersiveSpace))
+            }
         }
         .onChange(of: viewModel.isVirtualPianoPlaced, initial: true) {
             pianoSetupCoordinator.practiceSetupState.isVirtualPianoPlaced = viewModel.isVirtualPianoPlaced
         }
         .onDisappear {
             viewModel.hideVirtualPiano()
+            let claim = spaceClaim
+            spaceClaim = nil
+            Task { @MainActor in
+                await viewModel.closeImmersiveForStep(expectedClaim: claim,
+                    dismissImmersiveSpace: makePracticeImmersiveDismissHandler(dismissImmersiveSpace))
+            }
         }
     }
 }

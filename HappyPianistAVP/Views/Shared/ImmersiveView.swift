@@ -16,6 +16,7 @@ struct ImmersiveView: View {
     @AppStorage(PianoDemonstrationHandsSettings.userDefaultsKey)
     private var pianoDemonstrationHandsEnabled = PianoDemonstrationHandsSettings.defaultValue
     @Environment(\.scenePhase) private var scenePhase
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
 
     init(viewModel: ARGuideViewModel) {
         self.viewModel = viewModel
@@ -34,6 +35,11 @@ struct ImmersiveView: View {
                 diagnosticsReporter: viewModel.diagnosticsReporter
             )
         )
+    }
+
+    private var ownsSpace: Bool {
+        guard let spaceClaim else { return false }
+        return viewModel.appState.immersiveSpaceClaim == spaceClaim
     }
 
     private var shouldShowCalibrationReticle: Bool {
@@ -56,19 +62,29 @@ struct ImmersiveView: View {
             SpatialTapGesture()
                 .targetedToAnyEntity()
                 .onEnded { value in
-                    guard let midiNote = virtualPianoOverlayController.midiNote(for: value.entity) else { return }
+                    guard ownsSpace,
+                          let midiNote = virtualPianoOverlayController.midiNote(for: value.entity) else { return }
                     viewModel.practiceSessionViewModel.handleVirtualPianoGestureTap(midiNote: midiNote)
                 }
         )
         .onAppear {
+            guard let claim = viewModel.appState.immersiveSpaceClaim,
+                  claim.id == viewModel.appState.immersiveSpaceID else { return }
+            spaceClaim = claim
+            viewModel.appState.immersiveSpaceState = .open
             updateDemonstrationHandsOverlayController()
             viewModel.onImmersiveAppear()
         }
         .onDisappear {
             resetOverlayControllers()
-            viewModel.onImmersiveDisappear()
+            guard let claim = spaceClaim else { return }
+            let current = viewModel.appState.immersiveSpaceClaim
+            if current == claim || current?.id != claim.id { viewModel.onImmersiveDisappear() }
+            viewModel.appState.releaseImmersiveSpace(claim)
+            spaceClaim = nil
         }
         .onChange(of: scenePhase) { _, newPhase in
+            guard ownsSpace else { return }
             switch newPhase {
             case .active:
                 updateDemonstrationHandsOverlayController()
@@ -82,11 +98,13 @@ struct ImmersiveView: View {
             }
         }
         .onChange(of: pianoDemonstrationHandsEnabled) {
+            guard ownsSpace else { return }
             updateDemonstrationHandsOverlayController()
         }
     }
 
     private func updateOverlays(content: RealityViewContent) {
+        guard ownsSpace else { return }
         let session = viewModel.practiceSessionViewModel
         let keyboardGeometry = session.keyboardGeometry
         let shouldShowPianoDemonstrationHands = pianoDemonstrationHandsEnabled

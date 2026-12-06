@@ -28,8 +28,44 @@ final class AppState {
         case practice
     }
 
+    struct ImmersiveSpaceClaim: Equatable {
+        let id: String
+        let generation: UUID
+    }
+
+    private(set) var immersiveSpaceClaim: ImmersiveSpaceClaim?
+    private var dismissingImmersiveSpace: ImmersiveSpaceClaim?
     var immersiveSpaceState = ImmersiveSpaceState.closed
     var immersiveMode: ImmersiveMode = .practice
+
+    func claimImmersiveSpace(id: String) -> ImmersiveSpaceClaim? {
+        guard dismissingImmersiveSpace == nil else { return nil }
+        if let current = immersiveSpaceClaim { return current.id == id ? current : nil }
+        let claim = ImmersiveSpaceClaim(id: id, generation: UUID())
+        immersiveSpaceClaim = claim
+        return claim
+    }
+
+    func beginImmersiveDismiss(_ claim: ImmersiveSpaceClaim) -> Bool {
+        guard immersiveSpaceClaim == claim, dismissingImmersiveSpace == nil else { return false }
+        dismissingImmersiveSpace = claim
+        return true
+    }
+
+    func finishImmersiveDismiss(_ claim: ImmersiveSpaceClaim) {
+        guard dismissingImmersiveSpace == claim else { return }
+        dismissingImmersiveSpace = nil
+        releaseImmersiveSpace(claim)
+    }
+
+    @discardableResult
+    func releaseImmersiveSpace(_ claim: ImmersiveSpaceClaim) -> Bool {
+        // ponytail: 系统 onDisappear 可先于 dismiss 返回；原操作返回前仍保留占用，防止旧关闭误伤下一空间。
+        guard immersiveSpaceClaim == claim, dismissingImmersiveSpace != claim else { return false }
+        immersiveSpaceClaim = nil
+        if claim.id == immersiveSpaceID { immersiveSpaceState = .closed }
+        return true
+    }
 
     let arTrackingService: ARTrackingServiceProtocol
 

@@ -4,7 +4,6 @@ struct PreparationWindowRootView: View {
     @Bindable var arGuideViewModel: ARGuideViewModel
     @Environment(PianoSetupCoordinator.self) private var pianoSetupCoordinator
     @Environment(\.dismissWindow) private var dismissWindow
-    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
     @State private var isFinishingSetup = false
 
     init(
@@ -39,14 +38,8 @@ struct PreparationWindowRootView: View {
         guard isFinishingSetup == false else { return }
         isFinishingSetup = true
 
-        Task { @MainActor in
-            let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
-            await arGuideViewModel.closeImmersiveForStep(
-                dismissImmersiveSpace: dismissHandler
-            )
-            await arGuideViewModel.recoverImmersiveStateIfStuck()
-            dismissWindow(id: WindowID.preparation)
-        }
+        // 各准备页持有并关闭自己的空间请求；窗口不读取全局最新空间来清理。
+        dismissWindow(id: WindowID.preparation)
     }
 }
 

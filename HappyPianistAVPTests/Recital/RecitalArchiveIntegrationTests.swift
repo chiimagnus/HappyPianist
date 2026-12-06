@@ -1,0 +1,628 @@
+import CryptoKit
+import Diagnostics
+import Foundation
+import MusicXML
+import Notation
+import Practice
+import Testing
+@testable import HappyPianistAVP
+
+struct RecitalArchiveIntegrationTests {
+    @MainActor @Test func sessionCloseReleasesPlayingAndPendingSelections() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        session.select(fixture.entry)
+        let clock = ContinuousClock()
+        let loadDeadline = clock.now.advanced(by: .seconds(5))
+        while session.isBusy, clock.now < loadDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(session.canPlay, Comment(rawValue: session.errorMessage ?? "Archive load did not finish"))
+        #expect(!session.isPlaying)
+        #expect(session.positionSeconds == 0)
+        session.togglePlayback()
+        let playDeadline = clock.now.advanced(by: .seconds(5))
+        while session.isBusy, clock.now < playDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(session.isPlaying)
+        async let firstClose: Void = session.close()
+        async let secondClose: Void = session.close()
+        _ = await (firstClose, secondClose)
+        #expect(session.program == nil)
+        #expect(!session.isPlaying)
+        #expect(!session.isBusy)
+        #expect(session.positionSeconds == 0)
+        session.select(fixture.entry)
+        await session.close()
+        #expect(session.program == nil)
+        #expect(session.selectedID == nil)
+        #expect(!session.isLoading)
+        #expect(!session.isPlaying)
+        #expect(!session.isBusy)
+    }
+
+    @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(loaded.prepared.performancePlan == fixture.prepared.performancePlan)
+        #expect(loaded.duration == 12)
+        #expect(loaded.duration > loaded.performance.duration)
+        #expect(loaded.notationOverlay(at: 0.9).activeEventIDs.isEmpty)
+        #expect(loaded.notationOverlay(at: 1.1).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
+        #expect(try await fixture.loader.catalog() == [fixture.entry])
+        #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
+            keySignatureText: String(repeating: GrandStaffGlyphToken.accidentalSharp.glyph, count: 2),
+            keySignatureFifths: 2, timeSignatureText: "4/4"))
+
+    }
+
+    @Test(arguments: [false, true])
+    func fermataPauseRemainsInTheFinalRestAndArchiveValidation(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture(fermata: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        let loaded = try await fixture.loader.load(fixture.entry, reusing: previous)
+        #expect(loaded.performance.notes[0].release == 1.75)
+        #expect(loaded.performance.measures[0].end == 3.25)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var measures = object["measures"] as! [[String: Any]]
+            measures[0]["end"] = 3.0
+            object["measures"] = measures
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: ["timing", "meter", "duration"], [false, true])
+    func rehashedButInconsistentMusicCannotLoad(_ mutation: String, _ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            switch mutation {
+            case "timing":
+                var notes = object["notes"] as! [[String: Any]]
+                notes[0]["time"] = (notes[0]["time"] as! Double) + 0.01
+                object["notes"] = notes
+            case "meter":
+                var measures = object["measures"] as! [[String: Any]]
+                measures[0]["beats"] = 17
+                object["measures"] = measures
+            default:
+                let notes = object["notes"] as! [[String: Any]]
+                object["duration"] = notes.map { $0["release"] as! Double }.max()! + 0.1
+            }
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+
+    @Test func sharedUnisonArchiveKeepsBothNotationOwnersAndOnePhysicalContact() async throws {
+        let fixture = try await makeRecitalArchiveFixture(sharedUnison: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(loaded.prepared.performancePlan.noteEvents.count == 3)
+        #expect(loaded.performance.notes.count == 2 && loaded.contactTimeline.contacts.count == 2)
+        let shared = try #require(loaded.performance.notes.first)
+        #expect(shared.attackEventIDs.count == 2 && shared.attackEventIDs.contains(shared.attackEventID))
+        #expect(shared.owners.count == 2 && Set(shared.owners.map(\.endTick)).count == 2)
+        #expect(loaded.notationOverlay(at: 1.1).activeEventIDs.count == 2)
+        #expect(loaded.notationOverlay(at: 1.4).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        #expect(loaded.timeline.events.filter {
+            if case .noteOn(midi: 60, velocity: _) = $0.kind { return true }
+            return false
+        }.count == 1)
+        let physical = try #require(loaded.prepared.performancePlan.physicalKeyPlan?.strokes.first)
+        #expect(shared.velocity == Double(physical.velocity) / 127)
+    }
+
+    @Test(arguments: ["missing-group", "empty-group", "duplicate-group", "foreign-group", "wrong-attack", "schema"], [false, true])
+    func rehashedSharedAttackForgeryCannotLoad(_ mutation: String, _ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture(sharedUnison: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var notes = object["notes"] as! [[String: Any]]
+            let ids = notes[0]["attackEventIDs"] as! [String]
+            switch mutation {
+            case "missing-group": notes[0].removeValue(forKey: "attackEventIDs")
+            case "empty-group": notes[0]["attackEventIDs"] = [] as [String]
+            case "duplicate-group": notes[0]["attackEventIDs"] = [ids[0], ids[0]]
+            case "foreign-group": notes[0]["attackEventIDs"] = [ids[0], notes[1]["id"] as! String]
+            case "wrong-attack": notes[0]["attackEventID"] = notes[1]["id"]
+            default:
+                var source = object["source"] as! [String: Any]
+                source["physicalKeyPlanSchemaVersion"] = 1
+                object["source"] = source
+            }
+            object["notes"] = notes
+        }
+        if mutation == "missing-group" {
+            await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry, reusing: previous) }
+        } else {
+            await #expect(throws: RecitalArchiveError.inconsistentPerformance) { _ = try await fixture.loader.load(fixture.entry, reusing: previous) }
+        }
+    }
+
+    @Test(arguments: ["finger", "source-hand", "performed-hand", "attack", "release", "lead", "algorithm",
+                      "keyboard", "candidate", "old-profile", "old-physical-schema"], [false, true])
+    func rehashedJointPlanningFactsCannotReplaceTheCoreDecision(_ mutation: String, _ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var notes = object["notes"] as! [[String: Any]]
+            var source = object["source"] as! [String: Any]
+            var configuration = source["jointPlanning"] as! [String: Any]
+            switch mutation {
+            case "finger": notes[0]["finger"] = (notes[0]["finger"] as! Int) % 5 + 1
+            case "source-hand": notes[0]["sourceHandAssignment"] = ["hand": "left", "provenance": "heuristic"]
+            case "performed-hand": notes[0]["performanceHandAssignment"] = ["hand": "left", "provenance": "heuristic"]
+            case "attack": notes[0]["attackStart"] = (notes[0]["attackStart"] as! Double) - 0.001
+            case "release": notes[0]["releaseEnd"] = (notes[0]["releaseEnd"] as! Double) + 0.001
+            case "lead": configuration["leadInSeconds"] = 2
+            case "algorithm": configuration["algorithmID"] = "unknown"
+            case "keyboard": configuration["keyboardSHA256"] = String(repeating: "0", count: 64)
+            case "candidate": configuration["candidateIndex"] = 1
+            case "old-profile": source["interpretationProfile"] = "r1-piano-physical-ownership-v5"
+            default: source["physicalKeyPlanSchemaVersion"] = 2
+            }
+            source["jointPlanning"] = configuration
+            object["notes"] = notes
+            object["source"] = source
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func rehashedPlanFingerCannotMasqueradeAsASourceFingering(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var physical = object["physicalKeyPlan"] as! [String: Any]
+            var strokes = physical["strokes"] as! [[String: Any]]
+            var performance = strokes[0]["performance"] as! [String: Any]
+            performance["finger"] = (performance["finger"] as! Int) % 5 + 1
+            strokes[0]["performance"] = performance
+            physical["strokes"] = strokes
+            object["physicalKeyPlan"] = physical
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func rehashedKeyboardCannotReuseAnotherGeometrysPlanningInput(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("piano-geometry.json", reference: "keyboard") { object in
+            var keys = object["keys"] as! [[String: Any]]
+            let changedX = (keys[39]["x"] as! Double) + 0.001
+            keys[39]["x"] = changedX
+            var pivot = keys[39]["pivot"] as! [Double]
+            pivot[0] = changedX
+            keys[39]["pivot"] = pivot
+            object["keys"] = keys
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func missingKeyboardOrPlanningCannotEnterCurrentArchive(_ reuse: Bool) async throws {
+        for missing in ["keyboard", "jointPlanning"] {
+            let fixture = try await makeRecitalArchiveFixture()
+            defer { try? FileManager.default.removeItem(at: fixture.directory) }
+            let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+            if missing == "keyboard" {
+                let url = fixture.directory.appendingPathComponent("manifest.json")
+                var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+                manifest.removeValue(forKey: "keyboard")
+                try JSONSerialization.data(withJSONObject: manifest).write(to: url)
+            } else {
+                try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+                    var source = object["source"] as! [String: Any]
+                    source.removeValue(forKey: "jointPlanning")
+                    object["source"] = source
+                }
+            }
+            await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry, reusing: previous) }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func changedAudioBytesCannotLoad(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        let handle = try FileHandle(forWritingTo: fixture.directory.appendingPathComponent("audio.caf"))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([1]))
+        try handle.close()
+        await #expect(throws: RecitalArchiveError.hashMismatch("audio.caf")) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func rehashedPlanFromAnotherScoreCannotLoad(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var identity = object["sourceScoreIdentity"] as! [String: Any]
+            identity["scoreRevision"] = String(repeating: "0", count: 64)
+            object["sourceScoreIdentity"] = identity
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func nonRegularResourceCannotEnterHashing(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        let path = fixture.directory.appendingPathComponent("performance.json")
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func oversizedScoreIsRejectedBeforeParsing(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        let handle = try FileHandle(forWritingTo: fixture.directory.appendingPathComponent("score.musicxml"))
+        try handle.truncate(atOffset: 64 * 1_048_576 + 1)
+        try handle.close()
+        await #expect(throws: RecitalArchiveError.fileTooLarge) {
+            _ = try await fixture.loader.load(fixture.entry, reusing: previous)
+        }
+    }
+    @Test(arguments: [false, true], [false, true])
+    func matchingPreparationKeepsNotationAndAvoidsRegeneration(_ fermata: Bool, _ shared: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture(fermata: fermata, sharedUnison: shared)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let preparation = RecitalPreparationCounter()
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let first = try await loader.load(fixture.entry)
+        let second = try await loader.load(fixture.entry,
+            reusing: (prepared: first.prepared, options: first.preparationOptions))
+        #expect(await preparation.calls == 1)
+        #expect(second.prepared.identity == first.prepared.identity)
+        #expect(second.prepared.file == first.prepared.file)
+        #expect(second.preparationOptions == first.preparationOptions)
+        #expect(second.prepared.performancePlan == first.prepared.performancePlan)
+        #expect(second.prepared.scoreContext == first.prepared.scoreContext)
+        #expect(second.prepared.steps == first.prepared.steps)
+        #expect(second.prepared.measureSpans == first.prepared.measureSpans)
+        #expect(second.notationOverlay(at: 1.1).activeEventIDs == first.notationOverlay(at: 1.1).activeEventIDs)
+        #expect(second.notationContext(at: 1.1) == first.notationContext(at: 1.1))
+        #expect(second.duration == 12)
+    }
+
+    @Test(arguments: ["song", "revision", "file-name", "file-url", "file-date",
+                      "order", "profile", "configuration", "geometry"])
+    func everyPreparationInputMustMatchBeforeReuse(_ difference: String) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let preparation = RecitalPreparationCounter()
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let first = try await loader.load(fixture.entry)
+        var value = first.prepared
+        var options = first.preparationOptions
+        let request = try #require(options.pianoPerformancePlanning)
+        switch difference {
+        case "song":
+            value = replacingRecitalPreparation(value,
+                identity: .init(songID: UUID(), scoreRevision: value.identity.scoreRevision))
+        case "revision":
+            value = replacingRecitalPreparation(value,
+                identity: .init(songID: value.identity.songID, scoreRevision: String(repeating: "0", count: 64)))
+        case "file-name":
+            value = replacingRecitalPreparation(value, file: .init(fileName: "Other",
+                storedURL: value.file.storedURL, importedAt: value.file.importedAt))
+        case "file-url":
+            value = replacingRecitalPreparation(value, file: .init(fileName: value.file.fileName,
+                storedURL: fixture.directory.appendingPathComponent("other.musicxml"), importedAt: value.file.importedAt))
+        case "file-date":
+            value = replacingRecitalPreparation(value, file: .init(fileName: value.file.fileName,
+                storedURL: value.file.storedURL, importedAt: Date(timeIntervalSince1970: 1)))
+        case "order":
+            options = .init(scoreOrder: .written, interpretationProfile: options.interpretationProfile,
+                            pianoPerformancePlanning: request)
+        case "profile":
+            options = .init(scoreOrder: options.scoreOrder, interpretationProfile: .generic,
+                            pianoPerformancePlanning: request)
+        case "configuration":
+            options = .init(scoreOrder: options.scoreOrder, interpretationProfile: options.interpretationProfile,
+                pianoPerformancePlanning: .init(configuration: .init(
+                    keyboardSHA256: request.configuration.keyboardSHA256, candidateIndex: 1),
+                    keyboardLayout: request.keyboardLayout))
+        default:
+            options = .init(scoreOrder: options.scoreOrder, interpretationProfile: options.interpretationProfile,
+                pianoPerformancePlanning: .init(configuration: request.configuration,
+                    keyboardLayout: .init(keys: Array(request.keyboardLayout.keys.dropLast()))))
+        }
+        let result = try await loader.load(fixture.entry, reusing: (prepared: value, options: options))
+        #expect(await preparation.calls == 2)
+        #expect(result.prepared.identity == first.prepared.identity)
+        #expect(result.prepared.file == first.prepared.file)
+        #expect(result.preparationOptions == first.preparationOptions)
+        #expect(result.prepared.performancePlan == first.prepared.performancePlan)
+    }
+
+    @Test(arguments: ["metadata", "clef"])
+    func changedNotationAtTheSameURLRequiresNewPreparation(_ change: String) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let preparation = RecitalPreparationCounter()
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let first = try await loader.load(fixture.entry)
+        let scoreURL = first.prepared.file.storedURL
+        let source = try String(contentsOf: scoreURL, encoding: .utf8)
+        let changed: String
+        if change == "metadata" {
+            changed = source.replacingOccurrences(of: "<score-partwise version=\"4.0\">",
+                with: "<score-partwise version=\"4.0\"><work><work-title>Changed notation title</work-title></work>")
+        } else {
+            changed = source.replacingOccurrences(of: "<clef number=\"1\"><sign>G</sign><line>2</line></clef>",
+                with: "<clef number=\"1\"><sign>F</sign><line>4</line></clef>")
+        }
+        try #require(changed != source)
+        let changedBytes = Data(changed.utf8)
+        try changedBytes.write(to: scoreURL)
+        let regenerated = try await PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()).prepare(
+            songID: first.prepared.identity.songID, from: scoreURL, file: first.prepared.file,
+            options: first.preparationOptions)
+        let planObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(regenerated.performancePlan)) as! [String: Any]
+        try fixture.rewriteJSON("plan.json", reference: "plan") { $0 = planObject }
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var source = object["source"] as! [String: Any]
+            source["sha256"] = regenerated.identity.scoreRevision
+            source["nativePlanID"] = regenerated.performancePlan.id.rawValue
+            object["source"] = source
+        }
+        let manifestURL = fixture.directory.appendingPathComponent("manifest.json")
+        var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as! [String: Any]
+        var score = manifest["score"] as! [String: Any]
+        score["sha256"] = recitalTestHash(changedBytes)
+        manifest["score"] = score
+        try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: manifestURL)
+        let result = try await loader.load(fixture.entry,
+            reusing: (prepared: first.prepared, options: first.preparationOptions))
+        #expect(await preparation.calls == 2)
+        #expect(result.prepared.file.storedURL == first.prepared.file.storedURL)
+        #expect(result.prepared.identity.scoreRevision != first.prepared.identity.scoreRevision)
+        #expect(result.prepared.performancePlan == regenerated.performancePlan)
+        #expect(result.prepared.scoreContext == regenerated.scoreContext)
+        #expect(result.performance.notes.map(\.midi) == first.performance.notes.map(\.midi))
+    }
+
+    @Test func cancelledReuseCannotBypassCancellationOrPoisonRecovery() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let preparation = RecitalPreparationCounter()
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let first = try await loader.load(fixture.entry)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await loader.load(fixture.entry,
+                reusing: (prepared: first.prepared, options: first.preparationOptions))
+        }
+        await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
+        let recovered = try await loader.load(fixture.entry,
+            reusing: (prepared: first.prepared, options: first.preparationOptions))
+        #expect(await preparation.calls == 1)
+        #expect(recovered.prepared.performancePlan == first.prepared.performancePlan)
+    }
+
+    @MainActor @Test func reusedSelectionRevalidatesErrorsAndCloseDropsTheProgram() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let preparation = RecitalPreparationCounter()
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        await session.loadCatalog()
+        try await waitForRecitalState { session.canPlay }
+        #expect(await preparation.calls == 1)
+        let firstID = session.spatialProgramID
+        session.select(fixture.entry)
+        #expect(session.spatialProgramID != firstID)
+        try await waitForRecitalState { session.canPlay }
+        #expect(await preparation.calls == 1)
+        #expect(session.positionSeconds == 0)
+        let scoreURL = fixture.directory.appendingPathComponent("score.musicxml")
+        let original = try Data(contentsOf: scoreURL)
+        try (original + Data([0])).write(to: scoreURL)
+        session.select(fixture.entry)
+        try await waitForRecitalState { !session.isBusy && session.errorMessage != nil }
+        #expect(session.program == nil && !session.isPlaying)
+        #expect(await preparation.calls == 1)
+        try original.write(to: scoreURL)
+        session.retry()
+        try await waitForRecitalState { session.canPlay }
+        #expect(await preparation.calls == 2)
+        session.togglePlayback()
+        try await waitForRecitalState { session.isPlaying }
+        session.select(fixture.entry)
+        await session.close()
+        #expect(session.program == nil && session.selectedID == nil)
+        #expect(!session.isPlaying && !session.isLoading && !session.isBusy)
+        session.select(fixture.entry)
+        try await waitForRecitalState { session.canPlay }
+        #expect(await preparation.calls == 3)
+        await session.close()
+    }
+
+}
+
+struct RecitalArchiveFixture {
+    let directory: URL
+    let entry: RecitalCatalog.Entry
+    let loader: RecitalArchiveLoader
+    let prepared: PreparedPractice
+
+    func rewriteJSON(_ file: String, reference: String, mutation: (inout [String: Any]) -> Void) throws {
+        let url = directory.appendingPathComponent(file)
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        mutation(&object)
+        let bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        try bytes.write(to: url)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as! [String: Any]
+        var resource = manifest[reference] as! [String: Any]
+        resource["sha256"] = recitalTestHash(bytes)
+        manifest[reference] = resource
+        try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: manifestURL)
+    }
+}
+
+func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false) async throws -> RecitalArchiveFixture {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    do {
+        let scoreURL = directory.appendingPathComponent("score.musicxml")
+        let score = """
+        <score-partwise version="4.0">
+          <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+          <part id="P1"><measure number="1">
+            <attributes><divisions>\(sharedUnison ? 2 : 1)</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
+              <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
+            </attributes>
+            <direction><sound tempo="120"/></direction>
+            <note\(sharedUnison ? " dynamics=\"40\"" : "")><pitch><step>C</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
+            \(sharedUnison ? "<note dynamics=\"80\"><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><staff>2</staff></note>" : "")
+            <note><pitch><step>D</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff></note>
+            <note><rest/><duration>\(sharedUnison ? 4 : 2)</duration><type>half</type><staff>1</staff></note>
+          </measure></part>
+        </score-partwise>
+        """
+        try Data(score.utf8).write(to: scoreURL)
+        let encoder = JSONEncoder()
+        let keyboardBytes = try Data(contentsOf: testFixtureURL("R1PianoGeometry.json"))
+        try keyboardBytes.write(to: directory.appendingPathComponent("piano-geometry.json"))
+        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes))
+        let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
+        let preparation = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+        let prepared = try await preparation.prepare(songID: UUID(), from: scoreURL,
+            file: ImportedMusicXMLFile(fileName: "Fixture", storedURL: scoreURL, importedAt: .now),
+            options: .init(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+                interpretationProfile: .r1PianoReference,
+                pianoPerformancePlanning: .init(configuration: configuration, keyboardLayout: keyboardLayout)))
+        let plan = prepared.performancePlan
+        let physical = try #require(plan.physicalKeyPlan)
+        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
+            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: 1)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let notes: [[String: Any]] = try physical.strokes.map { stroke in
+            let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
+            let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
+            let decision = try #require(stroke.performance)
+            return ["id": stroke.id.description, "attackEventID": stroke.id.description,
+                    "attackEventIDs": stroke.attackEventIDs.map(\.description), "midi": stroke.midiNote,
+                    "time": onset, "nativeTime": onset - 1, "release": release, "nativeRelease": release - 1,
+                    "velocity": Double(contact.velocity) / 127, "hand": contact.hand.rawValue,
+                    "sourceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.sourceHandAssignment)),
+                    "performanceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.handAssignment)),
+                    "handAssignmentReason": "native-joint-hand-fingering",
+                    "finger": decision.finger, "fingeringSource": decision.fingeringSource.rawValue,
+                    "attackStart": decision.mechanicalGate.attackStart, "releaseEnd": decision.mechanicalGate.releaseEnd,
+                    "tick": stroke.onTick, "offTick": stroke.physicalReleaseTick,
+                    "owners": stroke.owners.map { ["noteEventID": $0.noteEventID.description,
+                                                   "startTick": $0.startTick, "endTick": $0.endTick] as [String: Any] }]
+        }
+        let performance: [String: Any] = [
+            "performanceSchemaVersion": 2, "id": "fixture", "leadInSeconds": 1, "duration": 4,
+            "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
+                       "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id,
+                       "physicalKeyPlanSchemaVersion": physical.schemaVersion,
+                       "handAllocation": ["keyboardSHA256": configuration.keyboardSHA256],
+                       "jointPlanning": try JSONSerialization.jsonObject(with: encoder.encode(configuration))],
+            "notes": notes, "pedals": [] as [Int],
+            "measures": [["number": 1, "index": 0, "occurrence": 0, "time": 1, "end": fermata ? 3.25 : 3, "beats": 4, "beatType": 4]],
+        ]
+        let performanceData = try JSONSerialization.data(withJSONObject: performance, options: [.sortedKeys])
+        try performanceData.write(to: directory.appendingPathComponent("performance.json"))
+        let planData = try encoder.encode(plan)
+        try planData.write(to: directory.appendingPathComponent("plan.json"))
+        // This tone tests archive identity and lifecycle only; it is never a musical render.
+        let tone = try makeRecitalTestAudio()
+        try FileManager.default.moveItem(at: tone, to: directory.appendingPathComponent("audio.caf"))
+        let audioHash = recitalTestHash(try Data(contentsOf: directory.appendingPathComponent("audio.caf")))
+        let manifest = RecitalManifest(version: 2, id: "fixture", leadInSeconds: 1,
+            performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
+            score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
+            plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
+            keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256),
+            audio: .init(file: "audio.caf", sha256: audioHash, sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
+        let entry = RecitalCatalog.Entry(id: "fixture", title: "Archive fixture", composer: "Test", manifest: "manifest.json")
+        try encoder.encode(RecitalCatalog(version: 1, pieces: [entry])).write(to: directory.appendingPathComponent("catalog.json"))
+        return RecitalArchiveFixture(directory: directory, entry: entry,
+            loader: RecitalArchiveLoader(rootURL: directory, preparation: preparation), prepared: prepared)
+    } catch {
+        try? FileManager.default.removeItem(at: directory)
+        throw error
+    }
+}
+
+func recitalTestHash(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+
+private actor RecitalPreparationCounter: PracticePreparationServiceProtocol {
+    private let base = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    private(set) var calls = 0
+
+    func prepare(songID: UUID, from scoreURL: URL, file: ImportedMusicXMLFile,
+                 options: PracticePreparationOptions) async throws -> PreparedPractice {
+        calls += 1
+        return try await base.prepare(songID: songID, from: scoreURL, file: file, options: options)
+    }
+}
+
+private func replacingRecitalPreparation(_ value: PreparedPractice,
+                                        identity: PracticeSongIdentity? = nil,
+                                        file: ImportedMusicXMLFile? = nil) -> PreparedPractice {
+    PreparedPractice(identity: identity ?? value.identity, performancePlan: value.performancePlan,
+        notationProjection: value.notationProjection, steps: value.steps, file: file ?? value.file,
+        attributeTimeline: value.attributeTimeline, highlightGuides: value.highlightGuides,
+        measureSpans: value.measureSpans, unsupportedNoteCount: value.unsupportedNoteCount,
+        scoreContext: value.scoreContext)
+}
+
+private func recitalPreparationForReuse(_ fixture: RecitalArchiveFixture, enabled: Bool) async throws
+    -> (prepared: PreparedPractice, options: PracticePreparationOptions)? {
+    guard enabled else { return nil }
+    let loaded = try await fixture.loader.load(fixture.entry)
+    return (prepared: loaded.prepared, options: loaded.preparationOptions)
+}
