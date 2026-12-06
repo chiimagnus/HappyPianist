@@ -269,6 +269,8 @@ export class PianoCollision {
       if(continuousPenalty)surfacePenalty=Math.max(surfacePenalty,solid.contactPenalty(x,localY,localZ,value));
       if(value>depth){depth=value;midi=key.midi;}
     }
-    return {depth,midi,surfacePenalty};
+    // Clearance is an ordinary posture preference; restoration must stop at the actual solid boundary.
+    const interiorPenalty=Math.max(0,surfacePenalty-contactClearance);
+    return {depth,midi,surfacePenalty,interiorPenalty};
   }
 }

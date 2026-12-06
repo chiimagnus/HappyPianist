@@ -164,7 +164,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
-      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth,interiorPenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=(collisionWeight=6)=>contact.contactProblem(targets,new Quaternion(),left,1,{skinSupport:true,domain,collisionWeight},fingers);
   const sparse=problem(),base=[0,.8,.25,0,0,0,...Array(25).fill(0)];
@@ -206,6 +206,34 @@ test('sparse contact differences recheck every dependent skin point and preserve
   calls=0;const actual=sparse.forward(second);assert.equal(calls,4,'a real candidate rechecks all dependent points, including the appended witness');
   assert.deepEqual(actual.residual,problem().forward(second).residual);
   calls=0;sparse.forward(wrist);assert.equal(calls,skin.length,'a changed wrist requires every actual skin point');
+  }
+});
+
+
+test('real key clearance stays a soft preference while restoration measures actual skin penetration',()=>{
+  const position=new Vector3(0,.8,.25),parameters=[...position.toArray(),0,0,0];
+  for(const midi of [60,61])for(const depth of [0,.5,1])for(const gap of [.00001,-.00001]) {
+    const key=module.keys.get(midi)!,surface=new Vector3(),depths=new Map([[midi,depth]]);
+    assert.ok(actualCaps.keySurfaceContact(midi,new Vector3(key.x,key.top,key.front*.5),depth,surface),JSON.stringify({midi,depth,gap}));
+    const point=surface.clone().add(new Vector3(0,gap,0)),hit=actualCaps.penetration(point,depths,true);
+    const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={
+      skin:[{index:0,owner:0,influences:[{finger:0,joint:0,weight:1,local:point.clone().sub(position)}]}],
+      piano:actualCaps,depths:()=>depths,
+      forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),
+        actualWrist:position.clone(),wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
+    };
+    const pose=contact.contactProblem([],new Quaternion(),true,1,{skinSupport:true,domain},[]).forward(parameters);
+    assert.ok(hit.surfacePenalty>0);
+    assert.ok(Math.abs(pose.residual.at(-1)!-hit.surfacePenalty*6)<1e-12);
+    assert.ok(Math.abs(pose.wholeCollisionMM!-hit.depth*1000)<1e-9,'the authoritative upward-depth measurement is unchanged');
+    if(gap>0) {
+      assert.equal(hit.depth,0);
+      assert.equal(pose.feasibilityResidual.at(-1),0,'clear skin inside the preferred margin cannot outweigh a hard speed violation');
+    } else {
+      assert.ok(hit.depth>0);
+      assert.ok(pose.feasibilityResidual.at(-1)!>0,'actual penetration still drives restoration');
+      assert.ok(pose.feasibilityResidual.at(-1)!<pose.residual.at(-1)!,'restoration excludes only the outside clearance preference');
+    }
   }
 });
 
@@ -713,7 +741,7 @@ test('local continuation may move its wrist while the complete three-dimensional
 test('newly added interior witnesses are queried even when the independent face threshold passes',()=>{
   const parameters=[0,.79,.25,0,0,0],skin:import('./handContact.ts').SkinSample[]=[],seed={parameters,position:new Vector3().fromArray(parameters),rotation:new Quaternion(),yaw:0,fingers:[],allRotations:[],maxResidualMM:0};
   let inspections=0,queries=0;
-  const domain={skin,piano:{penetration(){queries++;return {depth:.001,midi:-1,surfacePenalty:.001};}} as any,depths:()=>new Map<number,number>(),
+  const domain={skin,piano:{penetration(){queries++;return {depth:.001,midi:-1,surfacePenalty:.001,interiorPenalty:.001};}} as any,depths:()=>new Map<number,number>(),
     forearm:(position:Vector3,rotation:Quaternion)=>({matrix:new Matrix4().makeTranslation(0,.59,.25),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     inspect:()=>{const addedWitnesses=inspections++===0?1:0;if(addedWitnesses)skin.push({index:0,owner:0,influences:[{finger:0,joint:0,weight:1,local:new Vector3()}]});
@@ -1246,7 +1274,7 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
       },
       piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
         contactPoints.set(midi,point.clone());return actualCaps.keySurfaceContact(midi,point,d,target,rest);},
-        penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+        penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0,interiorPenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
     const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
       ...fingers.flatMap(finger=>[.03*phase,-.02*phase*(finger.number-3),.01*phase,-.04*phase,.02*phase])];
     const actualProblem=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers);

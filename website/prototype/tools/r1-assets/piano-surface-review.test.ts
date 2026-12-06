@@ -48,6 +48,7 @@ test('repeated solid queries keep negative cells, overlapping parts and clearanc
     const point=new Vector3().fromArray(entry.point),result=query.penetration(point,depths,true);
     assert.ok(Math.abs(result.depth-entry.depth)<1e-8,JSON.stringify({entry,result}));
     assert.ok(Math.abs(result.surfacePenalty-entry.penalty)<1e-8,JSON.stringify({entry,result}));
+    assert.ok(Math.abs(result.interiorPenalty-Math.max(0,entry.penalty-.00002))<1e-8,JSON.stringify({entry,result}));
     assert.equal(result.midi,-1);assert.deepEqual(point.toArray(),entry.point);
     assert.equal(query.penetration(point,depths).depth,result.depth);
   }
@@ -62,6 +63,7 @@ test('finite key-side optimisation is continuous while upward penetration stays 
   assert.equal(samples[0].depth,0);assert.ok(samples[2].depth>.00014,JSON.stringify({hit:hit.point,samples}));
   assert.ok(Math.abs(samples[2].surfacePenalty-samples[0].surfacePenalty)<2.1e-6);
   assert.ok(samples[0].surfacePenalty>0&&samples[2].surfacePenalty>samples[0].surfacePenalty);
+  assert.equal(samples[0].interiorPenalty,0);assert.ok(samples[2].interiorPenalty>0&&samples[2].interiorPenalty<1.1e-6);
 });
 
 test('refinement can request every real interior witness while diagnostic summaries remain bounded',()=>{

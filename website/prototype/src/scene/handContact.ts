@@ -503,11 +503,12 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
           if(summary.neighborSample)Object.assign(finger.collision,{neighborMM:summary.neighborMM,
             vertex:summary.neighborSample.surfaceWitness?-1:summary.neighborSample.index,midi:summary.neighborMIDI,surfaceWitness:summary.neighborSample.surfaceWitness});
         }
-        const collisionResidual=skin.map((_,index)=>{
-          const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index];
-          return hit.surfacePenalty*(search.collisionWeight??6);
-        });
-        residual.push(...collisionResidual);feasibilityResidual.push(...collisionResidual);
+        for(let index=0;index<skin.length;index++) {
+          const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index],weight=search.collisionWeight??6;
+          residual.push(hit.surfacePenalty*weight);
+          // A preferred outside clearance must not compete with real contact or speed constraints.
+          feasibilityResidual.push(hit.interiorPenalty*weight);
+        }
       }
       // A patch's triangle membership and row count are fixed between inspect() calls, including every finite difference.
       // Its original six vertices use the same unnormalised four-weight FK as the piano skin domain.
