@@ -149,6 +149,7 @@ test('synthetic collision witnesses reject invalid barycentric or original-verte
   assert.throws(()=>contact.barycentricSkinSample([vertex,vertex,vertex],[.2,.3,.5],0));
 });
 test('sparse contact differences recheck every dependent skin point and preserve complete residuals',()=>{
+  for(const left of [true,false]) {
   // Synthetic collision field checks dependency reuse, not actual skin-contact acceptance.
   const fingers:import('./handContact.ts').FingerKinematics[]=Array.from({length:5},(_,index)=>({number:index+1,
     positions:[new Vector3(index*.02,.02,0),new Vector3(0,.04,0),new Vector3(0,.03,0)],
@@ -158,19 +159,35 @@ test('sparse contact differences recheck every dependent skin point and preserve
   const skin=[sample(0,0,[[0,0,1]]),sample(1,1,[[1,1,1]]),sample(2,2,[[2,1,1]]),
     sample(3,2,[[2,1,.7],[3,0,.3]]),sample(4,3,[[3,2,1]]),sample(5,0,[[2,0,.4],[-1,0,.6]]),
     sample(6,4,[[4,1,1]]),sample(7,5,[[5,2,1]])];
-  let calls=0;
+  let calls=0,observedPenalties:number[]=[];
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
-      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
-  const problem=()=>contact.contactProblem(targets,new Quaternion(),true,1,{skinSupport:true,domain},fingers);
+  const problem=(collisionWeight=6)=>contact.contactProblem(targets,new Quaternion(),left,1,{skinSupport:true,domain,collisionWeight},fingers);
   const sparse=problem(),base=[0,.8,.25,0,0,0,...Array(25).fill(0)];
   const first=sparse.forward(base);assert.equal(calls,skin.length);assert.equal(first.wholeCollisionMM,0);
   const compare=(parameters:number[],expectedCalls:number)=>{
     calls=0;const actual=sparse.forward(parameters,true);assert.equal(calls,expectedCalls);
-    calls=0;const expected=problem().forward(parameters);assert.equal(calls,skin.length);
+    calls=0;observedPenalties=[];const expected=problem().forward(parameters);assert.equal(calls,skin.length);
+    const withoutCollision=problem(0).forward(parameters),ordinaryStart=withoutCollision.residual.length,restoreStart=withoutCollision.feasibilityResidual.length;
+    const observedRows=observedPenalties.map(penalty=>penalty*6);
+    assert.equal(observedRows.length,skin.length);
+    assert.deepEqual(expected.residual.slice(ordinaryStart),observedRows,'each measured point keeps its row, including clear skin');
+    assert.deepEqual(expected.feasibilityResidual.slice(restoreStart),observedRows,'restoration uses those same physical point costs');
+    assert.deepEqual(expected.residual.slice(0,ordinaryStart),withoutCollision.residual);
+    assert.deepEqual(expected.feasibilityResidual.slice(0,restoreStart),withoutCollision.feasibilityResidual);
+    const ownerSquares=Array(6).fill(0) as number[];
+    observedPenalties.forEach((penalty,index)=>ownerSquares[skin[index].owner]+=penalty*penalty);
+    const oldCollisionCost=ownerSquares.reduce((sum,value)=>sum+(6*Math.sqrt(value))**2,0);
+    const squared=(values:number[])=>values.reduce((sum,value)=>sum+value*value,0);
+    for(const [actual,unchanged]of [[expected.residual,withoutCollision.residual],[expected.feasibilityResidual,withoutCollision.feasibilityResidual]]) {
+      const oldCost=squared(unchanged)+oldCollisionCost;
+      assert.ok(Math.abs(squared(actual)-oldCost)<=1e-12*Math.max(1e-20,oldCost),'ordinary and restoring objectives retain the original squared physical cost');
+    }
+    assert.equal(expected.wholeCollisionMM,Math.max(...observedPenalties)*1000,'the geometric maximum is independent of residual grouping');
     assert.deepEqual(actual.residual,expected.residual);assert.deepEqual(actual.feasibilityResidual,expected.feasibilityResidual);
     for(const field of ['wholeCollisionMM','caseCollisionMM','idleCollisionMM','armReachMM'] as const)assert.equal(actual[field],expected[field]);
     assert.deepEqual(actual.fingers.map(finger=>finger.collision),expected.fingers.map(finger=>finger.collision));
@@ -189,6 +206,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
   calls=0;const actual=sparse.forward(second);assert.equal(calls,4,'a real candidate rechecks all dependent points, including the appended witness');
   assert.deepEqual(actual.residual,problem().forward(second).residual);
   calls=0;sparse.forward(wrist);assert.equal(calls,skin.length,'a changed wrist requires every actual skin point');
+  }
 });
 
 test('DLS uses differential probes only for the Jacobian and fully evaluates candidates',()=>{
