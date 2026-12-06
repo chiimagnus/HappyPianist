@@ -5,40 +5,34 @@ import { VerifiedGLTFLoader, gltfHash } from './assets.ts';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { PerformanceClock, Piece } from '../music.ts';
 import { RecitalMotion, validateRecitalMotion, type PreparedRecital } from './motion.ts';
-import { EndpointPreviewMotion, validateEndpointPreview, type EndpointPreview } from './previewMotion.ts';
+import { CompletePerformerPose, type SolverStudy } from './completePerformerPose.ts';
 import { LowerBodyMotion, pedalDepth } from './lowerBody.ts';
 
 export type MotionReadiness = { piece: Piece; ready: boolean; experimental?: boolean; reason?: string };
 
-type MotionCheck = { piece: Piece; hash: string; clip?: PreparedRecital; preview?: EndpointPreview; reason?: string };
+type MotionCheck = { piece: Piece; hash: string; clip?: PreparedRecital; reason?: string };
 async function readMotion<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: 'no-store', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error('尚无对应的演奏轨道。');
   return response.json() as Promise<T>;
 }
 
-export function Performer({ piece, clock, onMotionChange }: {
-  piece: Piece; clock: RefObject<PerformanceClock>; onMotionChange: (status: MotionReadiness) => void;
+export function Performer({ piece, clock, onMotionChange, study }: {
+  piece: Piece; clock: RefObject<PerformanceClock>; onMotionChange: (status: MotionReadiness) => void; study?: SolverStudy;
 }) {
   const asset = useLoader(VerifiedGLTFLoader, '/assets/r1/performer.glb');
   const hash = gltfHash(asset);
   const [check, setCheck] = useState<MotionCheck>();
   const current = check?.piece === piece && check.hash === hash ? check : undefined;
   useEffect(() => {
+    if (study) return;
     let active = true;
     const finish = (result: Omit<MotionCheck, 'piece' | 'hash'>) => {
       if (active) setCheck({ piece, hash, ...result });
     };
     void (async () => {
       try {
-        const data = await readMotion<PreparedRecital | EndpointPreview>('/assets/r1/recital-motion.json');
-        if ('kind' in data && data.kind === 'diagnostic-marker-endpoints') {
-          if (!import.meta.env.DEV) throw new Error('当前仅有实验演奏轨道，尚未通过正式验收。');
-          await validateEndpointPreview(data, piece, hash);
-          finish({ preview: data, reason: `实验演奏 · ${data.label} ${hash.slice(0, 8)} · ${data.failedMarkerEndpoints}/${data.solvedEndpoints} 个独立端点误差超限；仅端点插值，非连续接触验收。` });
-          return;
-        }
-        const clip = data as PreparedRecital;
+        const clip = await readMotion<PreparedRecital>('/assets/r1/recital-motion.json');
         await validateRecitalMotion(piece, hash, clip);
         finish({ clip });
       } catch (error) {
@@ -46,7 +40,7 @@ export function Performer({ piece, clock, onMotionChange }: {
       }
     })();
     return () => { active = false; };
-  }, [piece, hash]);
+  }, [piece, hash, study]);
   const performer = useMemo(() => {
     const object = clone(asset.scene);
     object.name = 'RecitalPerformer';
@@ -65,7 +59,15 @@ export function Performer({ piece, clock, onMotionChange }: {
     return object;
   }, [asset, piece]);
   const motion = useMemo(() => current?.clip ? new RecitalMotion(performer, piece, current.clip)
-    : current?.preview ? new EndpointPreviewMotion(performer, piece, current.preview) : null, [current, performer, piece]);
+    : null, [current, performer, piece]);
+  const studyPose = useMemo(() => {
+    if (!study) return null;
+    if (!import.meta.env.DEV || study.hashes.performer !== hash) throw new Error('研究片段与人物不匹配。');
+    const pose = new CompletePerformerPose(performer, study.binding.joints.map(joint => joint.name));
+    if (JSON.stringify(pose.binding) !== JSON.stringify(study.binding)) throw new Error('研究片段骨骼绑定不匹配。');
+    study.frames.forEach(frame => pose.validate(frame));
+    return pose;
+  }, [study, performer, hash]);
   const lowerBody = useMemo(() => motion ? new LowerBodyMotion(performer) : null, [motion, performer]);
   useEffect(() => () => {
     const skeletons = new Set<Skeleton>();
@@ -81,10 +83,15 @@ export function Performer({ piece, clock, onMotionChange }: {
       if (!lowerBody.ready) throw new Error('Performer foot contact markers are missing.');
       if (motion.missing.length) throw new Error('Performer rig contract is incomplete: ' + motion.missing.join(', '));
     }
-    const experimental = !!current?.preview;
-    onMotionChange({ piece, ready: Boolean(motion && lowerBody), experimental, reason: current?.reason });
-  }, [piece, motion, lowerBody, current, onMotionChange]);
+    if (study && studyPose) {
+      onMotionChange({ piece, ready: study.frames.length > 1, experimental: true,
+        reason: `${study.label} 求解器研究片段 · ${study.source.evaluations} 次评估 · ${study.range[0].toFixed(3)}–${study.range[1].toFixed(3)} 秒 · 接触残差 ${study.source.contactMM.toFixed(2)} mm · 穿透 ${study.source.pianoMM.toFixed(2)} mm · 未验收，无声音` });
+      return;
+    }
+    onMotionChange({ piece, ready: Boolean(motion && lowerBody), reason: current?.reason });
+  }, [piece, motion, lowerBody, current, study, studyPose, onMotionChange]);
   useFrame(() => {
+    if (study && studyPose) { studyPose.sample(study.frames, clock.current.time); return; }
     if (!motion || !lowerBody) return;
     const depth = pedalDepth(piece.pedals, clock.current.time);
     motion.pose(clock.current.time);

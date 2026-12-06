@@ -2201,8 +2201,8 @@
             "maximumTransferredRawThumbWeight": 0.8654574155807495,
             "forearmRawFieldMaximumDifference": 0.0,
             "incisionNormalizedForearmRange": [
-              0.47954378693468236,
-              0.9812331258285528
+              0.47954136664848523,
+              0.9812342962322691
             ],
             "construction": "Preserve I forearm field exactly. Transfer only proximal MC1 raw mass continuously to the existing hand owner, matching the garment helper's finger-to-hand responsibility. Distal native MC1 field resumes by one quarter of the actual source MC1 shaft. Normalization remains owned by subdivision and export.",
             "sourceGeometryChanged": false,
@@ -2210,7 +2210,7 @@
           },
           "runtimeExtraBones": 0,
           "worldScaleConditioning": 10.0,
-          "rawTotalPreservationMaxDifference": 2.9802322387695312e-08,
+          "rawTotalPreservationMaxDifference": 3.725290298461914e-08,
           "sourceGeometryUnchanged": true
         },
         "surfaceSubdivision": {
@@ -3421,14 +3421,14 @@
             -0.007745205424726009
           ],
           "padNormalWorld": [
-            0.28100013732910156,
-            -0.4506379961967468,
-            0.8473277688026428
+            0.28100165724754333,
+            -0.4506368339061737,
+            0.8473278880119324
           ],
           "padNormalLocal": [
-            0.3543210029602051,
-            -0.012076683342456818,
-            -0.9350458979606628
+            0.35432255268096924,
+            -0.012077677063643932,
+            -0.9350452423095703
           ],
           "padDefinition": "Actual final bind-pose mesh vertex on the distal palmar surface",
           "sourceMesh": "Performer_Hand_r",
@@ -3644,61 +3644,61 @@
         "hand": "l",
         "finger": "thumb",
         "maxEdgeStretch": 1.9008498425799165,
-        "p99EdgeStretch": 1.203374477087541
+        "p99EdgeStretch": 1.2027440235114528
       },
       {
         "hand": "l",
         "finger": "index",
         "maxEdgeStretch": 1.5167460841758131,
-        "p99EdgeStretch": 1.1547760445427608
+        "p99EdgeStretch": 1.1545869719530293
       },
       {
         "hand": "l",
         "finger": "middle",
         "maxEdgeStretch": 1.4984204450834928,
-        "p99EdgeStretch": 1.1697974093371064
+        "p99EdgeStretch": 1.169764471474935
       },
       {
         "hand": "l",
         "finger": "ring",
         "maxEdgeStretch": 1.8517066516621377,
-        "p99EdgeStretch": 1.1823787596457251
+        "p99EdgeStretch": 1.1823414586838383
       },
       {
         "hand": "l",
         "finger": "little",
         "maxEdgeStretch": 2.0843760091835333,
-        "p99EdgeStretch": 1.1622043048167126
+        "p99EdgeStretch": 1.1616888607052736
       },
       {
         "hand": "r",
         "finger": "thumb",
         "maxEdgeStretch": 1.9008592433798221,
-        "p99EdgeStretch": 1.2032726910445852
+        "p99EdgeStretch": 1.2027429287035452
       },
       {
         "hand": "r",
         "finger": "index",
         "maxEdgeStretch": 1.5167805251144633,
-        "p99EdgeStretch": 1.1547979752490172
+        "p99EdgeStretch": 1.1545816773587834
       },
       {
         "hand": "r",
         "finger": "middle",
         "maxEdgeStretch": 1.498237914967703,
-        "p99EdgeStretch": 1.1698493643444923
+        "p99EdgeStretch": 1.1697916348272959
       },
       {
         "hand": "r",
         "finger": "ring",
         "maxEdgeStretch": 1.8518268972474754,
-        "p99EdgeStretch": 1.1823746865614353
+        "p99EdgeStretch": 1.1823498728756354
       },
       {
         "hand": "r",
         "finger": "little",
         "maxEdgeStretch": 2.0843381678990878,
-        "p99EdgeStretch": 1.1621734252987648
+        "p99EdgeStretch": 1.1617572479200637
       }
     ]
   },
@@ -3706,7 +3706,7 @@
     "meshObjects": 15,
     "vertices": 154216,
     "triangles": 283436,
-    "glbBytes": 25609052
+    "glbBytes": 25624580
   },
   "seating": {
     "pianoSha256": "69f9d8e1e6a9e210fa3dedbb5ce7c4f7cd9c6371a93a0069681b2d19b9aa0d0f",
@@ -3834,11 +3834,12 @@
     "referenceCuffsAndSleevePreserved": true,
     "stagingFrameMaxCoefficientError": 0.0,
     "preserved": "I body, measured cuffs and full sleeves, all non-hand mesh/weight data, non-digit rest frames and existing CC0 source topology.",
-    "changed": "Source-derived thumb MCP/IP surface frames separate from wrist-referenced CMC; original CC0 thumb rest, preserved I forearm field and continuous proximal MC1-to-hand transfer; continuous CMC source-detail corrective shape field; local dorsal pad definition and new binding contract.",
+    "changed": "Source-derived thumb MCP/IP surface frames separate from wrist-referenced CMC; original CC0 thumb rest, preserved I forearm field and continuous proximal MC1-to-hand transfer; continuous CMC source-detail corrective shape field; local dorsal pad definition and new binding contract.; static source nail-fold repair before fitting/binding",
     "validationScope": "New J identity. I/H motion certificates cannot be inherited. Same 61 bone names do not imply the same kinematic contract.",
-    "candidateIdentity": "J6-preserved-wrist",
+    "candidateIdentity": "J8-source-fold-repair",
     "referenceDeformingBoneIdentityReused": false,
-    "fullPerformanceAccepted": false
+    "fullPerformanceAccepted": false,
+    "sourceRepairControl": "J6 axes/wrist algorithm retained; frames, weights and pad identities must be compared after exact new geometry."
   },
   "wristGarments": {
     "l": {
@@ -5406,15 +5407,165 @@
       "requiredReview": "Actual exported cuff/hand intersections, forearm and wrist motion, and Helium near views"
     }
   },
+  "staticNailFoldRepair": {
+    "method": "Static repair of proven CC0 nail-fold crossings, before binding.\n\nThe 136 selected source vertices are a fixed engineering patch. Solve their\nharmonic embedding once with the original surrounding quad vertices fixed.\nThis preserves source topology and the untouched exterior, but does not claim\nmeasured nail anatomy or repair any runtime thumb/skin deformation.\n",
+    "contractSHA256": "a6f52dd03a0ee04a11625d24964fe544aa9f55da3376c0949c2ba0dbad7ed137",
+    "scriptSHA256": "e3d64dab1ac832d337e019077315d80fc301d39300f0d39fd3335973a55ff393",
+    "verticesChanged": 136,
+    "maximumDisplacementMM": 1.0340264455029884,
+    "outsidePatchMaximumDisplacementMM": 0.0,
+    "originalPointSHA256": "d7ca8d75539630017e1348fe50e2e9b3303a5f5b224afd35a19dd93798a4a330",
+    "repairedPointSHA256": "b98a49c846f1aa23f48a8fe3a23a179538594273d5c88d9a191dcb655ea3c579",
+    "sourceVertexIDs": [
+      313,
+      333,
+      338,
+      343,
+      357,
+      379,
+      772,
+      773,
+      792,
+      796,
+      797,
+      798,
+      802,
+      821,
+      822,
+      838,
+      840,
+      1000,
+      1005,
+      1310,
+      1326,
+      1327,
+      1328,
+      1330,
+      1331,
+      1332,
+      1333,
+      1334,
+      1335,
+      1337,
+      1338,
+      1339,
+      1340,
+      1377,
+      2433,
+      2463,
+      2480,
+      2486,
+      2487,
+      2491,
+      2495,
+      2530,
+      2541,
+      2566,
+      2572,
+      3329,
+      3334,
+      3339,
+      3359,
+      3372,
+      3378,
+      3379,
+      3382,
+      3383,
+      3384,
+      3388,
+      3391,
+      3394,
+      3396,
+      3398,
+      3411,
+      3435,
+      3437,
+      3441,
+      3444,
+      3455,
+      3461,
+      3469,
+      3471,
+      3476,
+      3477,
+      3694,
+      3737,
+      3739,
+      3802,
+      3807,
+      4409,
+      4450,
+      4452,
+      4453,
+      4456,
+      4457,
+      4458,
+      4460,
+      4462,
+      4463,
+      4464,
+      4466,
+      4467,
+      4469,
+      4470,
+      4471,
+      4472,
+      4473,
+      4474,
+      4475,
+      4476,
+      4477,
+      4478,
+      4479,
+      4481,
+      4485,
+      4519,
+      4542,
+      5880,
+      5882,
+      5900,
+      5917,
+      6307,
+      6320,
+      6322,
+      6323,
+      6325,
+      6328,
+      6329,
+      6343,
+      6344,
+      6357,
+      6360,
+      6499,
+      6527,
+      6859,
+      6863,
+      6864,
+      6865,
+      6866,
+      6867,
+      6869,
+      6870,
+      6871,
+      6872,
+      6873,
+      6874,
+      6889,
+      6902,
+      6904
+    ],
+    "runtimeCorrection": false,
+    "physiologicalCalibration": false
+  },
   "garmentRevision": {
     "referencePerformerSHA256": "7c4d4acbcecbda783839447122efb2b51bfc5e40c207f4d247cddf00fa01ec00",
     "meshesAndWeightsPreservedExactly": true,
     "freshJClearanceRequired": true
   },
   "thumbStructure": {
-    "generatorSHA256": "5478559f58743ad5ab9ac638e2416a40636842d1ffca8cd7185ab011b4ef4ea8",
-    "sourceSHA256": "32ab04b824068f70e2bdbcc51e14e67d3a28b6e6422f14dae190889b6c37cb6c",
-    "sourcePatchSHA256": "fd8eec12911d5a98263092f3625381e12c5b1f7b3f8d65538d6597aa9a1f3df1",
+    "generatorSHA256": "118cbac2e2833858ff1338eda3e8977071ce424ab3fe30f1498238c02b0885c6",
+    "sourceSHA256": "ba2beff5966d755e5c40ee8b12e6541e3fb8b4ff483b850e26e811d57d784781",
+    "sourcePatchSHA256": "d46e1beb8093676f79e04e1647098abca1f32dce01cd9bad508d59b9a92b1ec2",
     "noPhysiologicalClaim": true
   }
 }

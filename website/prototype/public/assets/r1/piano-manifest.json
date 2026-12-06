@@ -164,8 +164,8 @@
     ],
     "scope": "Key and sustain operation follows the cited acoustic mechanism; dimensions and regulation are this original model, not a replica."
   },
-  "fileBytes": 5507896,
-  "sha256": "69f9d8e1e6a9e210fa3dedbb5ce7c4f7cd9c6371a93a0069681b2d19b9aa0d0f",
+  "fileBytes": 5507972,
+  "sha256": "b3d09549459e905562699321e29f57075b472e3f7d1d8bfe3627eb31569043f2",
   "validated": [
     "88 independent key pivots",
     "52 natural and 36 accidental keys",
@@ -176,5 +176,5 @@
     "exported cap top/front bounds match geometry contract",
     "separate lid, sustain pedal and 69 independent damper heads"
   ],
-  "usdUpAxis": "Y"
+  "usdUpAxis": null
 }

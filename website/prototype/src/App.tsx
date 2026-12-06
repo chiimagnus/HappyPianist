@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { pieces, type PerformanceClock, type Piece } from './music.ts';
+import { type PerformanceClock, type Piece } from './music.ts';
 import { scoreMeasureAt } from './scene/scoreLayout.ts';
 import { usePerformance } from './runtime/usePerformance.ts';
 import { SpatialScene, views, type CameraView } from './scene/SpatialScene.tsx';
 import type { Atmosphere } from './scene/Room.tsx';
 import type { MotionReadiness } from './scene/Performer.tsx';
+import type { SolverStudy } from './scene/completePerformerPose.ts';
 
 const paths: Record<string, string> = {
   play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14',
@@ -59,9 +60,11 @@ function ScorePages({ piece, clock }: { piece: Piece; clock: RefObject<Performan
     </figure>)}</div></>;
 }
 
-export function App() {
-  const performance = usePerformance();
+export function App({ study }: { study?: SolverStudy } = {}) {
+  const performance = usePerformance(study);
   const { piece, pieceIndex, playing, elapsed } = performance;
+  const start = study?.range[0] ?? 0, end = study?.range[1] ?? piece.duration;
+  const displayTime = (time: number) => study ? time.toFixed(3) + ' s' : formatTime(time);
   const [view, setView] = useState<CameraView>('audience');
   const [viewRevision, setViewRevision] = useState(0);
   const [atmosphere, setAtmosphere] = useState<Atmosphere>('warm');
@@ -99,7 +102,7 @@ export function App() {
   return <main className={'recital-room ' + atmosphere} data-playing={playing} data-piece={piece.id} data-view={view}>
     <SpatialScene piece={piece} clock={performance.clock} view={view} viewRevision={viewRevision}
       atmosphere={atmosphere} reducedMotion={reducedMotion} illuminate={illuminate}
-      onSuspend={performance.suspend} onReadinessChange={onReadinessChange} onMotionChange={onMotionChange} />
+      onSuspend={performance.suspend} onReadinessChange={onReadinessChange} onMotionChange={onMotionChange} study={study} />
     <div className="edge-shade" aria-hidden="true" />
     <header className="room-header">
       <a href="./" className="wordmark" aria-label="HappyPianist 首页"><span className="brand-note">hp</span><span>HappyPianist<small>PRIVATE RECITAL</small></span></a>
@@ -127,15 +130,15 @@ export function App() {
         </button>
         <button className="icon-button" aria-label="重新开始" title="重新开始" disabled={!playbackReady} onClick={performance.restart}><Icon name="restart" /></button>
         <div className="timeline">
-          <div className="timeline-labels"><span>{!playbackReady ? '静态预览' : performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : currentMotion?.experimental ? '实验演奏' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{formatTime(elapsed)}<b>/</b>{formatTime(piece.duration)}</time></div>
-          <input type="range" disabled={!playbackReady} min="0" max={piece.duration} step="0.01" value={elapsed} aria-label="演奏进度"
-            aria-valuetext={formatTime(elapsed) + ' / ' + formatTime(piece.duration)}
-            style={{ '--progress': (elapsed / piece.duration * 100) + '%' } as CSSProperties}
+          <div className="timeline-labels"><span>{!playbackReady ? '静态预览' : study ? playing ? '研究片段回放' : '研究片段' : performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : currentMotion?.experimental ? '实验演奏' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{displayTime(elapsed)}<b>/</b>{displayTime(end)}</time></div>
+          <input type="range" disabled={!playbackReady} min={start} max={end} step="any" value={elapsed} aria-label="演奏进度"
+            aria-valuetext={displayTime(elapsed) + ' / ' + displayTime(end)}
+            style={{ '--progress': ((elapsed - start) / Math.max(.000001, end - start) * 100) + '%' } as CSSProperties}
             onChange={(event) => performance.seek(Number(event.target.value))} />
         </div>
         <label className="speed-select"><span className="sr-only">播放速度</span><select value={performance.rate} disabled={!playbackReady} aria-label="播放速度"
           onChange={(event) => performance.setRate(Number(event.target.value))}>{[0.5, 0.75, 1, 1.25].map((rate) => <option key={rate} value={rate}>{rate}×</option>)}</select></label>
-        <button className="icon-button" aria-label={performance.muted ? '开启声音' : '静音'} aria-pressed={performance.muted}
+        <button className="icon-button" disabled={!!study} aria-label={study ? '研究片段无声音' : performance.muted ? '开启声音' : '静音'} aria-pressed={performance.muted}
           onClick={() => performance.setMuted(!performance.muted)}><Icon name={performance.muted ? 'mute' : 'sound'} /></button>
         <span className="control-divider" />
         <button className="icon-button" aria-label="查看原谱" disabled={!piece.scorePages?.length} onClick={() => setDialog('score')}><Icon name="score" /></button>
@@ -146,7 +149,7 @@ export function App() {
         ?? '正在校验演奏轨道。'}</p>}
       {performance.audioError && <p className="audio-error" role="alert">{performance.audioError}</p>}
       {libraryOpen && <div id="piece-list" className="piece-list"><p className="eyebrow">演奏曲目</p>
-        {pieces.map((item, index) => <button key={item.id} aria-pressed={index === pieceIndex} onClick={() => {
+        {performance.programs.map((item, index) => <button key={item.id} aria-pressed={index === pieceIndex} onClick={() => {
           performance.selectPiece(index); setLibraryOpen(false); libraryButton.current?.focus();
         }}><span>{String(index + 1).padStart(2, '0')}</span><span><strong>{item.title}</strong><small>{item.composer}</small></span><time>{formatTime(item.duration)}</time></button>)}
       </div>}
