@@ -46,7 +46,7 @@
 以上依次生成完整源场景、重新绑定的完整人体源手及面部修整；前两步是中间产物。
 手部候选入口从官方完整人体提取手部，独立手源仍供原始完整人物生成器使用。
 这条生成链输出待验收候选，不会继承参考人物的手部动作或解剖通过状态。
-最后可在相同机械表面上应用手／脸／织物的光学修整，并导出匹配的 USD：
+最后可在相同机械表面上应用手／脸／织物的光学修整，并保留 Blender 往返研究用的 USD：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-candidate/performer.blend \
@@ -167,25 +167,45 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 - `public/assets/r1/performer.glb`、`performer-rig.json`、`recital-motion.json`：唯一当前网页人物、骨架与同版双手全曲轨道。
   使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；实验轨道不作为正式接触验收证据。
 - `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不进入网页公开资源目录。
-- `performer.usdc` 与同目录的 `textures/`：选择 `--usd` 时生成的完整 USD 人物和依赖纹理。
+- 原生静态候选中的 `performer.usdc`、`performer.usdz`、`piano.usdz` 与 `textures/`：由下述独立转换入口生成，尚不包含演奏轨迹。
 
 ## USD 导出与回读
 
-USD 与 GLB 都采用米制、Y 向上，并包含 61 个关节、15 个网格及表情形变。
-导出器先生成 GLB，再重新读取其实际表面和四项关节影响，同时用于最终可编辑 blend 与 USD。
-Blender 的 glTF 导出器会舍弃极小的骨影响；源 blend 即使只有四个非零影响，也可能与导出权重略有差异。
-最终保存 blend 前，脚本将实际 GLB 系数写回对应源顶点；全部源顶点与包含 UV 接缝的导出顶点都必须对应成功。
-这一步不改变已经导出的 GLB、接触表面或骨架。
-`performer-blend-skin-validation.json` 记录权重差异、实际修改顶点数和中立全表面误差。
-不能把 USD 的权重槽数当成非零影响数，也不能只凭导出成功判断蒙皮相同。
-`performer-usd-validation.json` 记录关节世界矩阵、全部蒙皮权重、实际 UsdSkel 中立求值和形变偏移的回读结果。
-脸／头皮的真实 GLB 线性顶点色另写为 `displayColor`，并明确接到 `UsdPrimvarReader_float3`，避免导出器留下白色常量。
-所有已连接的打包纹理使用名称加内容摘要生成唯一文件名，实际写出原 PNG 字节，并逐文件校验摘要，避免临时文件同名互相覆盖。
+原生静态候选从选定的完整 GLB 转换，保留各材质分组的三角网格、骨架与表情形变。
+在仓库根目录执行：
 
-USD 会为同名眉毛通道生成独立别名：`brow_up`、`brow_up2`、`brow_up3`。
-报告提供这些别名到统一 `brow_up` 的映射；原生驱动器须同步更新三条通道，不能假设更新一条就控制整张脸。
-非中立姿态还须用完整骨矩阵和实际 USD skin 求值，与同一 GLB 的皮肤点核对。
-这些数据检查不等同于 RealityKit 的最终材质显示、动画播放或完整曲目验收。
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python-exit-code 1 --python Packages/RealityKitContent/export_recital_assets.py -- \
+  --performer /path/to/frozen-performer --piano /path/to/frozen-piano \
+  --output /tmp/hp-r1-native-static
+```
+
+人物目录必须包含 `performer.blend`、`performer.glb` 和 `performer-rig.json`；
+钢琴目录必须包含 `piano.glb`、`piano-geometry.json` 和 `piano-manifest.json`。
+输出目录必须全新，并位于这两个冻结来源目录之外。
+入口核对骨名、父层级、静止矩阵、钢琴机构与原文件身份，只转换完整字节的私有副本。
+原件或副本中途改变、几何与清单不符、输出被其他任务占用都会失败，不覆盖既有目录。
+`spatial-assets.json` 最后发布；出现发布 I/O 错误时，可能留下部分资源，不能把它当成完整输出。
+
+人物的 POSITION、NORMAL、三角面顺序、四项权重、骨索引、UV、顶点色及全部形态 POSITION/NORMAL
+均在 USD 保存后逐数组回读。骨架保留源坐标和双精度矩阵，UV 只作 glTF／USD 的纵轴约定转换。
+形态通道以源网格和目标名确定全局身份，同名眉形不会互相覆盖；驱动器读取报告中的明确映射。
+`performer-source-validation.json` 另核对实际 GLB 与可编辑 Blender 表面的对应与中立蒙皮。
+它会在私有 Blender 场景中对齐导出器舍弃的微小骨影响，不修改来源文件。
+钢琴逐项核对键、踏板和制音器的静止矩阵及几何轴心，保留米制、Y 向上约定。
+
+人物材质通过 MaterialX 消费真实顶点色和原 PNG 字节，共用静态转换器的贴图读取与采样约定。
+已验证的范围要求不透明表面；法线贴图限 UV0、正轴缩放和偏移。
+UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜色贴图倍率均明确拒绝，不能静默近似。
+高光映射尚未证明与 glTF 的完整反射公式等价。
+原生实际颜色与 UV 对照已有证据，完整人物在多骨及形态变形下仍有法线差异，尚未通过画面验收。
+数据回读、生成成功和 Simulator 运行都不能代替完整曲目、最低支持版本及 Vision Pro 真机验收。
+
+该入口当前只转换静态候选，不接受 `--motion`，也不替换默认资产。
+完整同版轨迹的原生导出继续单独开发和验收。
+上方 `merge-performer-appearance.py --usd` 仍供既有 Blender 往返研究，
+其 USDPreview 材质和通道别名不能当作这一原生转换合同，也不用于正式资源提升。
 
 ## 用实际运行时姿态复核外观
 
