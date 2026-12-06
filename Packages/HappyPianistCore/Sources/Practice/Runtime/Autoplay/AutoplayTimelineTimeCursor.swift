@@ -15,6 +15,13 @@ public struct AutoplayTimelineTimeSchedule: Equatable, Sendable {
     public let scheduledCursorEvents: [ScheduledCursorEvent]
     private let timeSecondsByEventID: [Int: TimeInterval]
     private let timeSecondsByTick: [Int: TimeInterval]
+    private struct PauseBoundary: Equatable, Sendable {
+        let tick: Int
+        let cumulativeSeconds: TimeInterval
+    }
+    private let pauseBoundaries: [PauseBoundary]
+    private let baseSeconds: TimeInterval
+    private let leadInSeconds: TimeInterval
 
     public init(
         timeline: AutoplayPerformanceTimeline,
@@ -24,9 +31,12 @@ public struct AutoplayTimelineTimeSchedule: Equatable, Sendable {
     ) {
         let baseTick = max(0, startTick)
         let baseSeconds = tickToSeconds(baseTick)
+        self.baseSeconds = baseSeconds
+        self.leadInSeconds = leadInSeconds
         let startIndex = timeline.firstEventIndex(atOrAfter: baseTick)
 
         var pausePrefixSeconds: TimeInterval = 0
+        var pauses: [PauseBoundary] = []
         var cursorEvents: [ScheduledCursorEvent] = []
         var eventTimes: [Int: TimeInterval] = [:]
         var tickTimes: [Int: TimeInterval] = [:]
@@ -36,6 +46,7 @@ public struct AutoplayTimelineTimeSchedule: Equatable, Sendable {
         for event in timeline.events[startIndex...] {
             if case let .pauseSeconds(seconds) = event.kind {
                 pausePrefixSeconds += seconds
+                pauses.append(PauseBoundary(tick: event.tick, cumulativeSeconds: pausePrefixSeconds))
             }
             let timeSeconds = tickToSeconds(event.tick) - baseSeconds + pausePrefixSeconds + leadInSeconds
             eventTimes[event.id] = timeSeconds
@@ -62,14 +73,35 @@ public struct AutoplayTimelineTimeSchedule: Equatable, Sendable {
         scheduledCursorEvents = cursorEvents
         timeSecondsByEventID = eventTimes
         timeSecondsByTick = tickTimes
+        pauseBoundaries = pauses
     }
 
     public func timeSeconds(forEventID eventID: Int) -> TimeInterval? {
         timeSecondsByEventID[eventID]
     }
 
+    /// Time after the last scheduled event at this tick, if one exists.
+    /// Use event identity when events straddle pauses at the same tick.
     public func timeSeconds(atTick tick: Int) -> TimeInterval? {
         timeSecondsByTick[tick]
+    }
+
+    /// Resolves any score boundary, including rests without transport events.
+    /// Supply the same tempo mapping used at initialization. Pauses are included
+    /// only from startTick onward, and through the queried tick. Earlier ticks
+    /// retain their signed offset from the schedule origin; they do not replay
+    /// pauses that were excluded when the schedule started.
+    public func timeSeconds(atTick tick: Int, tickToSeconds: (Int) -> TimeInterval) -> TimeInterval {
+        if let scheduled = timeSecondsByTick[tick] { return scheduled }
+        var low = 0
+        var high = pauseBoundaries.count
+        while low < high {
+            let mid = (low + high) / 2
+            if pauseBoundaries[mid].tick <= tick { low = mid + 1 }
+            else { high = mid }
+        }
+        let pauseSeconds = low > 0 ? pauseBoundaries[low - 1].cumulativeSeconds : 0
+        return tickToSeconds(tick) - baseSeconds + pauseSeconds + leadInSeconds
     }
 
 }

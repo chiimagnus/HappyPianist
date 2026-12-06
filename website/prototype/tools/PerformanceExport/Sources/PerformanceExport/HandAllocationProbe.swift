@@ -147,8 +147,8 @@ enum PerformancePreparation {
             return .init(time: time + original.leadInSeconds, value: Double(value) / 127, sourceID: event.sourceEventID)
         }
         let tempos = plan.tempoEvents.map { event in
-            ExportTempo(time: (schedule.timeSeconds(atTick: event.tick) ?? tempo.timeSeconds(atTick: event.tick)) + original.leadInSeconds,
-                bpm: event.quarterBPM, endTime: event.endTick.map { (schedule.timeSeconds(atTick: $0) ?? tempo.timeSeconds(atTick: $0)) + original.leadInSeconds },
+            ExportTempo(time: schedule.timeSeconds(atTick: event.tick, tickToSeconds: tempo.timeSeconds(atTick:)) + original.leadInSeconds,
+                bpm: event.quarterBPM, endTime: event.endTick.map { schedule.timeSeconds(atTick: $0, tickToSeconds: tempo.timeSeconds(atTick:)) + original.leadInSeconds },
                 endBPM: event.endQuarterBPM)
         }
         guard original.pedals == pedals, original.tempos == tempos,
@@ -161,13 +161,13 @@ enum PerformancePreparation {
                   measure.beats == meter.beats, measure.beatType == meter.beatType,
                   measure.index == index, measure.occurrence == span.occurrenceIndex,
                   measure.number == (span.sourceMeasureNumberToken.flatMap(Int.init) ?? span.sourceMeasureIndex),
-                  near(measure.time, (schedule.timeSeconds(atTick: span.startTick) ?? tempo.timeSeconds(atTick: span.startTick)) + original.leadInSeconds),
-                  near(measure.end, (schedule.timeSeconds(atTick: span.endTick) ?? tempo.timeSeconds(atTick: span.endTick)) + original.leadInSeconds) else {
+                  near(measure.time, schedule.timeSeconds(atTick: span.startTick, tickToSeconds: tempo.timeSeconds(atTick:)) + original.leadInSeconds),
+                  near(measure.end, schedule.timeSeconds(atTick: span.endTick, tickToSeconds: tempo.timeSeconds(atTick:)) + original.leadInSeconds) else {
                 throw failure("Frozen measure identity/time/meter differs from the native source")
             }
         }
         let controllerTimes = plan.controllerEvents.map {
-            (schedule.timeSeconds(atTick: $0.tick) ?? tempo.timeSeconds(atTick: $0.tick)) + original.leadInSeconds
+            schedule.timeSeconds(atTick: $0.tick, tickToSeconds: tempo.timeSeconds(atTick:)) + original.leadInSeconds
         }
         let musicalEnds = original.measures.map(\.end) + controllerTimes
             + tempos.flatMap { [$0.time, $0.endTime ?? $0.time] }

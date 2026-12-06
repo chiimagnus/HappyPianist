@@ -128,7 +128,10 @@ swift run --package-path tools/PerformanceExport \
 This command rebuilds and compares the same native plan, canonical logical notes,
 physical ownership, timing, tempo, pedal, meter, hands and fingering.
 Its duration must cover every measure (including final rests), controller,
-tempo segment, sounding note and mechanical release.
+tempo segment, sounding note and mechanical release. All score boundaries use
+the shared schedule's cumulative pauses, including a fermata followed by a final
+rest with no transport event. Individual commands keep their event-specific times
+when several commands straddle a pause at the same tick.
 It writes the unchanged plan only after all inputs remain unchanged.
 The output must be a new private file outside the repository or within its
 `.build` directory. Existing files, input aliases and other repository paths,

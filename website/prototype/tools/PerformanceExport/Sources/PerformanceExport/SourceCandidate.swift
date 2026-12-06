@@ -87,9 +87,9 @@ enum SourceCandidate {
             notes[index].fingeringSource = source.rawValue
         }
         let tempos = plan.tempoEvents.map { event in
-            ExportTempo(time: (schedule.timeSeconds(atTick: event.tick) ?? tempo.timeSeconds(atTick: event.tick)) + leadIn,
+            ExportTempo(time: schedule.timeSeconds(atTick: event.tick, tickToSeconds: tempo.timeSeconds(atTick:)) + leadIn,
                 bpm: event.quarterBPM,
-                endTime: event.endTick.map { (schedule.timeSeconds(atTick: $0) ?? tempo.timeSeconds(atTick: $0)) + leadIn },
+                endTime: event.endTick.map { schedule.timeSeconds(atTick: $0, tickToSeconds: tempo.timeSeconds(atTick:)) + leadIn },
                 endBPM: event.endQuarterBPM)
         }
         let measures = try prepared.measureSpans.enumerated().map { index, span -> ExportMeasure in
@@ -99,12 +99,12 @@ enum SourceCandidate {
             }
             return .init(number: span.sourceMeasureNumberToken.flatMap(Int.init) ?? span.sourceMeasureIndex,
                 index: index, occurrence: span.occurrenceIndex,
-                time: (schedule.timeSeconds(atTick: span.startTick) ?? tempo.timeSeconds(atTick: span.startTick)) + leadIn,
-                end: (schedule.timeSeconds(atTick: span.endTick) ?? tempo.timeSeconds(atTick: span.endTick)) + leadIn,
+                time: schedule.timeSeconds(atTick: span.startTick, tickToSeconds: tempo.timeSeconds(atTick:)) + leadIn,
+                end: schedule.timeSeconds(atTick: span.endTick, tickToSeconds: tempo.timeSeconds(atTick:)) + leadIn,
                 beats: meter.beats, beatType: meter.beatType)
         }
         let controllerTimes = plan.controllerEvents.map {
-            (schedule.timeSeconds(atTick: $0.tick) ?? tempo.timeSeconds(atTick: $0.tick)) + leadIn
+            schedule.timeSeconds(atTick: $0.tick, tickToSeconds: tempo.timeSeconds(atTick:)) + leadIn
         }
         let musicalEnds = measures.map(\.end) + controllerTimes
             + tempos.flatMap { [$0.time, $0.endTime ?? $0.time] }
