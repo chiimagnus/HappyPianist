@@ -624,6 +624,9 @@ public struct MusicXMLStructureExpander {
 
         return MusicXMLScore(
             scoreVersion: original.scoreVersion,
+            workTitle: original.workTitle,
+            movementTitle: original.movementTitle,
+            composers: original.composers,
             partMetadata: original.partMetadata.filter { selectedPartIDs.contains($0.partID) },
             logicalInstruments: original.logicalInstruments.filter { instrument in
                 instrument.memberPartIDs.contains { selectedPartIDs.contains($0) }

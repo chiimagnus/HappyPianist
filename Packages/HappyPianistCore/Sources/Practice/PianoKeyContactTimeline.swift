@@ -28,6 +28,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         public let stepIndex: Int?
         public let carriedIn: Bool
         public let timing: Timing
+        public let performance: ScorePhysicalKeyPerformance?
 
         public var id: String {
             occurrenceID
@@ -57,7 +58,8 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             guideID: Int?,
             stepIndex: Int?,
             carriedIn: Bool,
-            timing: Timing
+            timing: Timing,
+            performance: ScorePhysicalKeyPerformance? = nil
         ) {
             self.occurrenceID = occurrenceID
             self.midiNote = midiNote
@@ -69,6 +71,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             self.stepIndex = stepIndex
             self.carriedIn = carriedIn
             self.timing = timing
+            self.performance = performance
         }
     }
 
@@ -85,6 +88,10 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         guideProjection: [PianoHighlightGuide],
         stepProjection: [PracticeStep]
     ) {
+        guard plan.physicalKeyValidationIssues.isEmpty, timeline.physicalKeyPlanIssues.isEmpty else {
+            contacts = []
+            return
+        }
         var noteEventsByOccurrenceID: [String: (noteOn: AutoplayPerformanceTimeline.Event?, noteOff: AutoplayPerformanceTimeline.Event?)] = [:]
         for event in timeline.events {
             guard let occurrenceID = event.sourceEventID else { continue }
@@ -112,9 +119,19 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             return (event.tick, index)
         }
 
-        contacts = plan.noteEvents.compactMap { note in
-            let occurrenceID = note.id.description
-            guard let events = noteEventsByOccurrenceID[occurrenceID] else { return nil }
+        let sourceNotesByID = plan.noteEvents.reduce(into: [ScorePerformanceNoteEventID: ScorePerformanceNoteEvent]()) {
+            if $0[$1.id] == nil { $0[$1.id] = $1 }
+        }
+        let sustainedOnlyIDs: Set<ScorePerformanceNoteEventID> = plan.physicalKeyPlan == nil ? [] : Set(
+            timeline.rangeStartApproximations.compactMap {
+                if case let .reattackedSustainedNote(eventID) = $0 { return eventID }
+                return nil
+            }
+        )
+        contacts = plan.playbackKeyStrokes.compactMap { stroke in
+            let occurrenceID = stroke.id.description
+            guard !sustainedOnlyIDs.contains(stroke.id), let note = sourceNotesByID[stroke.id],
+                  let events = noteEventsByOccurrenceID[occurrenceID] else { return nil }
             let noteOnEvent = events.noteOn
             let noteOffEvent = events.noteOff
             let timing = Self.timing(
@@ -128,13 +145,14 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
                 occurrenceID: occurrenceID,
                 midiNote: note.midiNote,
                 staff: note.staff,
-                handAssignment: note.handAssignment,
-                fingerings: note.fingerings,
+                handAssignment: stroke.handAssignment,
+                fingerings: stroke.fingerings,
                 velocity: note.velocity,
                 guideID: guideIDByOccurrenceID[occurrenceID],
                 stepIndex: Self.stepIndex(atOrBefore: contactTick, from: stepEvents),
                 carriedIn: noteOnEvent.map { $0.tick != note.performedOnTick } ?? false,
-                timing: timing
+                timing: timing,
+                performance: stroke.performance
             )
         }
         .sorted(by: Self.areInPresentationOrder)

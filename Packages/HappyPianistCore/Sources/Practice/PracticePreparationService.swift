@@ -200,7 +200,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let fermataTimeline = expressivityOptions.fermataEnabled
             ? MusicXMLFermataTimeline(
                 fermataEvents: practiceScore.fermataEvents,
-                notes: practiceScore.notes
+                notes: practiceScore.notes,
+                interpretationProfile: options.interpretationProfile
             )
             : nil
         let attributeTimeline = MusicXMLAttributeTimeline(
@@ -213,7 +214,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
             graceEnabled: expressivityOptions.graceEnabled,
             logicalInstruments: practiceScore.logicalInstruments,
-            arpeggiateEnabled: expressivityOptions.arpeggiateEnabled
+            arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
+            interpretationProfile: options.interpretationProfile
         )
         let velocityResolver = MusicXMLVelocityResolver(
             dynamicEvents: practiceScore.dynamicEvents,
@@ -223,7 +225,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let identity = PracticeSongIdentity(songID: songID, scoreRevision: revision)
         let planBuildClock = ContinuousClock()
         let planBuildStarted = planBuildClock.now
-        let performancePlan = ScorePerformancePlanBuilder().build(
+        var performancePlan = ScorePerformancePlanBuilder().build(
             sourceIdentity: ScorePerformanceSourceIdentity(
                 songID: songID,
                 scoreRevision: revision,
@@ -239,16 +241,29 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             tempoMap: tempoMap,
             pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics?.tempoAnnotations ?? [],
-            fermataTimeline: fermataTimeline
+            fermataTimeline: fermataTimeline,
+            interpretationProfile: options.interpretationProfile
         )
         let planBuildDuration = planBuildStarted.duration(to: planBuildClock.now)
+        let physicalIssues = performancePlan.physicalKeyValidationIssues
+        guard physicalIssues.isEmpty else {
+            throw PracticePreparationError.unexpected(stage: "physicalKeyPlan",
+                reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
+        }
         let buildResult = stepBuilder.buildSteps(from: performancePlan)
+        let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
+        if let planning = options.pianoPerformancePlanning {
+            guard options.interpretationProfile.id == MusicXMLInterpretationProfile.r1PhysicalOwnershipID else {
+                throw PianoPerformancePlanningFailure.invalidInput
+            }
+            performancePlan = try PianoPerformancePlanPreparation.prepare(performancePlan,
+                guides: highlightGuides, steps: buildResult.steps, request: planning)
+        }
         let notationProjection = ScoreNotationProjection(
             plan: performancePlan,
             sourceScore: sourceScore,
             performedScore: practiceScore
         )
-        let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
 
         let measureSpans = practiceScore.measures.filter { $0.partID == structuralPartID }
 

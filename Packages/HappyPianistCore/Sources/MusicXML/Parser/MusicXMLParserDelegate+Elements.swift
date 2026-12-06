@@ -8,6 +8,9 @@ extension MusicXMLParserDelegate {
             if state.scoreVersion == nil {
                 state.scoreVersion = attributeDict["version"]
             }
+        case "creator":
+            state.currentCreatorIsComposer = state.elementPath == ["score-partwise", "identification", "creator"]
+                && normalizedMetadataToken(attributeDict["type"]) == "composer"
         case "part-list":
             state.isInPartList = true
         case "score-part" where state.isInPartList:
@@ -347,6 +350,15 @@ extension MusicXMLParserDelegate {
     func handleEndElement(_ elementName: String, text: String) {
         finalizePerformanceNotationText(elementName: elementName, text: text)
         switch elementName {
+        case "work-title" where state.elementPath == ["score-partwise", "work", "work-title"]:
+            state.workTitle = normalizedMetadataToken(text)
+        case "movement-title" where state.elementPath == ["score-partwise", "movement-title"]:
+            state.movementTitle = normalizedMetadataToken(text)
+        case "creator":
+            if state.currentCreatorIsComposer, let composer = normalizedMetadataToken(text) {
+                state.composers.append(composer)
+            }
+            state.currentCreatorIsComposer = false
         case "part-name" where state.currentScorePartMetadata != nil:
             state.currentScorePartMetadata?.name = normalizedMetadataToken(text)
         case "part-abbreviation" where state.currentScorePartMetadata != nil:

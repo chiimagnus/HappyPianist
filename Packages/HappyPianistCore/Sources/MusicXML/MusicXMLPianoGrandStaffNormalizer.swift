@@ -142,7 +142,7 @@ public struct MusicXMLPianoGrandStaffNormalizer {
               let secondName = metadataByPartID[partIDs[1]]?.name.map(normalizedToken),
               firstName.isEmpty == false,
               firstName == secondName,
-              partIDs.allSatisfy({ isPlayableSingleStaffPart($0, in: score) })
+              partIDs.allSatisfy({ isSingleStaffPart($0, in: score) })
         else { return nil }
 
         let roles = partIDs.compactMap { partID -> (String, KeyboardRole)? in
@@ -160,9 +160,9 @@ public struct MusicXMLPianoGrandStaffNormalizer {
         )
     }
 
-    private func isPlayableSingleStaffPart(_ partID: String, in score: MusicXMLScore) -> Bool {
+    private func isSingleStaffPart(_ partID: String, in score: MusicXMLScore) -> Bool {
         let notes = score.notes.filter { $0.partID == partID }
-        return notes.contains { $0.isRest == false && $0.midiNote != nil }
+        return notes.contains { $0.isRest || $0.midiNote != nil }
             && notes.allSatisfy { ($0.staff ?? 1) == 1 }
             && score.clefEvents.filter { $0.scope.partID == partID }.allSatisfy {
                 ($0.scope.staff ?? $0.numberToken.flatMap(Int.init) ?? 1) == 1

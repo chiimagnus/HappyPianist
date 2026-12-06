@@ -275,7 +275,8 @@ private extension PianoFingeringKeyboardLayout {
             return PianoFingeringKeyboardLayout.Key(
                 midiNote: key.midiNote,
                 kind: kind,
-                localX: Double(key.localCenter.x)
+                localX: Double(key.localCenter.x),
+                contactHalfWidth: Double(key.localSize.x) / 2
             )
         })
     }

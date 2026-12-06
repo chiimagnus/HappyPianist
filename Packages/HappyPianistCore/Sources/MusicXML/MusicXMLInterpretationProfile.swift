@@ -6,6 +6,8 @@ public enum MusicXMLGlissandoPitchPolicy: String, Codable, Equatable, Sendable {
 }
 
 public struct MusicXMLInterpretationProfile: Equatable, Sendable {
+    public static let r1PhysicalOwnershipID = "r1-piano-physical-ownership-v6"
+
     public static let generic = MusicXMLInterpretationProfile(
         id: "generic-score-v1",
         staccatissimoDurationMultiplier: 0.25,
@@ -19,7 +21,28 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
         unmeasuredTremoloSubdivisionTicks: MusicXMLTempoMap.ticksPerQuarter / 8,
         glissandoPitchPolicy: .chromatic,
         fermataExtraDurationMultiplier: 0.5,
-        fermataMaximumExtraTicks: MusicXMLTempoMap.ticksPerQuarter * 2
+        fermataMaximumExtraTicks: MusicXMLTempoMap.ticksPerQuarter * 2,
+        repeatedKeyRearmSeconds: nil,
+        maximumRepeatedKeyRearmFraction: 0.5
+    )
+
+    /// R1 reference performance only. These are candidate timing preferences, not physiological limits.
+    public static let r1PianoReference = MusicXMLInterpretationProfile(
+        id: r1PhysicalOwnershipID,
+        staccatissimoDurationMultiplier: generic.staccatissimoDurationMultiplier,
+        staccatoDurationMultiplier: generic.staccatoDurationMultiplier,
+        tenutoDurationMultiplier: generic.tenutoDurationMultiplier,
+        detachedLegatoDurationMultiplier: generic.detachedLegatoDurationMultiplier,
+        marcatoDurationMultiplier: generic.marcatoDurationMultiplier,
+        breathGapTicks: generic.breathGapTicks,
+        caesuraPauseTicks: generic.caesuraPauseTicks,
+        ornamentSubdivisionTicks: generic.ornamentSubdivisionTicks,
+        unmeasuredTremoloSubdivisionTicks: generic.unmeasuredTremoloSubdivisionTicks,
+        glissandoPitchPolicy: generic.glissandoPitchPolicy,
+        fermataExtraDurationMultiplier: generic.fermataExtraDurationMultiplier,
+        fermataMaximumExtraTicks: generic.fermataMaximumExtraTicks,
+        repeatedKeyRearmSeconds: 0.080,
+        maximumRepeatedKeyRearmFraction: 0.5
     )
 
     public let id: String
@@ -35,6 +58,8 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
     public let glissandoPitchPolicy: MusicXMLGlissandoPitchPolicy
     public let fermataExtraDurationMultiplier: Double
     public let fermataMaximumExtraTicks: Int
+    public let repeatedKeyRearmSeconds: Double?
+    public let maximumRepeatedKeyRearmFraction: Double
 
     public func durationMultiplier(for articulations: Set<MusicXMLArticulation>) -> Double {
         if articulations.contains(.staccatissimo) {

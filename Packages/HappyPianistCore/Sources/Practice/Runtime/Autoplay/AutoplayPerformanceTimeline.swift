@@ -83,17 +83,20 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
     public static let empty = AutoplayPerformanceTimeline(events: [])
 
     public let events: [Event]
+    public let physicalKeyPlanIssues: [ScorePerformanceApproximation]
     let rangeStartApproximations: [PerformanceRangeStateResolver.Approximation]
     let transportMetrics: TransportMetrics
 
     init(
         events: [Event],
         rangeStartApproximations: [PerformanceRangeStateResolver.Approximation] = [],
-        transportMetrics: TransportMetrics = .empty
+        transportMetrics: TransportMetrics = .empty,
+        physicalKeyPlanIssues: [ScorePerformanceApproximation] = []
     ) {
         self.events = events
         self.rangeStartApproximations = rangeStartApproximations
         self.transportMetrics = transportMetrics
+        self.physicalKeyPlanIssues = physicalKeyPlanIssues
     }
 
     public func firstEventIndex(atOrAfter tick: Int) -> Int {
@@ -187,6 +190,11 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
 
     private static func build(input: BuildInput) -> AutoplayPerformanceTimeline {
         let plan = input.plan
+        let physicalIssues = plan.physicalKeyValidationIssues
+        guard physicalIssues.isEmpty else {
+            return AutoplayPerformanceTimeline(events: [], physicalKeyPlanIssues: physicalIssues)
+        }
+        let strokes = plan.playbackKeyStrokes
         let guideProjection = input.guides
         let stepProjection = input.steps
         let tempoMap = input.tempoMap
@@ -242,10 +250,10 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
                 offTick: rangeEndTick.map { min(note.offTick, $0) } ?? note.offTick
             )
         }
-        let transportNotes = heldNotes + plan.noteEvents.compactMap { note in
+        let transportNotes = heldNotes + strokes.compactMap { note in
             guard practiceHandMode.allows(hand: note.handAssignment.hand),
-                  stateStartTick.map({ note.performedOnTick >= $0 }) ?? true,
-                  activeRange?.contains(tick: note.performedOnTick) ?? true
+                  stateStartTick.map({ note.onTick >= $0 }) ?? true,
+                  activeRange?.contains(tick: note.onTick) ?? true
             else {
                 return nil
             }
@@ -253,11 +261,11 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
                 eventID: note.id,
                 midiNote: note.midiNote,
                 velocity: note.velocity,
-                onTick: note.performedOnTick,
+                onTick: note.onTick,
                 offTick: max(
-                    note.performedOnTick + 1,
-                    activeRange.map { min(note.performedOffTick, $0.tickRange.upperBound) }
-                        ?? note.performedOffTick
+                    note.onTick + 1,
+                    activeRange.map { min(note.physicalReleaseTick, $0.tickRange.upperBound) }
+                        ?? note.physicalReleaseTick
                 )
             )
         }
@@ -384,6 +392,12 @@ public extension AutoplayPerformanceTimeline {
         using reporter: (any DiagnosticsReporting)?,
         stage: String
     ) {
+        if !physicalKeyPlanIssues.isEmpty {
+            reporter?.recordSystem(severity: .warning, category: .pianoPerformance, stage: stage,
+                summary: "物理击键计划无效，已停止生成回放",
+                reason: physicalKeyPlanIssues.map(\.reason).joined(separator: "; "))
+            return
+        }
         let heldCount = rangeStartApproximations.count { approximation in
             if case .reattackedHeldNote = approximation { true } else { false }
         }
