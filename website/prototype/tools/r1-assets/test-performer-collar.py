@@ -115,5 +115,84 @@ class CollarSourceTests(unittest.TestCase):
                 self.check_collar(mode)
 
 
+    def test_head_and_neck_keep_collar_and_sweater_clear(self):
+        from mathutils import Quaternion, Vector
+
+        bpy.ops.wm.open_mainfile(filepath=str(source))
+        rig = bpy.data.objects['PerformerRig']
+        performer.RIG = rig
+        skin = bpy.data.objects['Performer_Skin']
+        sweater = bpy.data.objects['Performer_Sweater']
+        old_collar = bpy.data.objects.get('Performer_Collar')
+        if old_collar is not None:
+            bpy.data.objects.remove(old_collar, do_unlink=True)
+        collar, = performer.make_collar(skin, sweater)
+        objects = (skin, sweater, collar)
+        # Source LBS must match the exported skin, not Blender's optional DQ.
+        for obj in objects:
+            for modifier in obj.modifiers:
+                if modifier.type == 'ARMATURE':
+                    modifier.use_deform_preserve_volume = False
+        saved = {bone.name: bone.matrix_basis.copy() for bone in rig.pose.bones}
+        mode = rig.data.pose_position
+        rig.data.pose_position = 'POSE'
+        # glTF retains bind-time triangles. Retriangulating a bent quad can
+        # hide the exact neckline diagonal that crosses the attached collar.
+        topology = {}
+        for obj in objects:
+            obj.data.calc_loop_triangles()
+            topology[obj.name] = (len(obj.data.vertices),
+                                  [tuple(t.vertices) for t in obj.data.loop_triangles])
+        cases = []
+        # Current authored head/neck limits, not measured human motion ranges.
+        for x in (-1, 0, 1):
+            for y in (-1, 0, 1):
+                for z in (-1, 0, 1):
+                    if not (x or y or z):
+                        continue
+                    direction = (x, y, z)
+                    cases.append((direction, .4, .12))
+                    if sum(bool(v) for v in direction) == 1:
+                        cases.extend((direction, head, neck) for head, neck
+                                     in ((.4, 0), (0, .12), (.2, 0)))
+        self.assertEqual(len(cases), 44)
+        try:
+            for direction, head, neck in cases:
+                with self.subTest(direction=direction, head=head, neck=neck):
+                    for name, matrix in saved.items():
+                        rig.pose.bones[name].matrix_basis = matrix
+                    axis = Vector(direction).normalized()
+                    for name, angle in (('head', head), ('neck', neck)):
+                        rig.pose.bones[name].matrix_basis = (
+                            saved[name] @ Quaternion(axis, angle).to_matrix().to_4x4())
+                    bpy.context.view_layer.update()
+                    graph = bpy.context.evaluated_depsgraph_get()
+                    points, triangles, owners = [], [], []
+                    for obj in objects:
+                        evaluated = obj.evaluated_get(graph)
+                        mesh = evaluated.to_mesh()
+                        try:
+                            count, fixed_triangles = topology[obj.name]
+                            self.assertEqual(len(mesh.vertices), count)
+                            offset = len(points)
+                            points.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
+                            triangles.extend(tuple(offset + i for i in t)
+                                             for t in fixed_triangles)
+                            owners.extend([obj.name] * len(fixed_triangles))
+                        finally:
+                            evaluated.to_mesh_clear()
+                    pairs, _ = performer.garment_crossings(points, triangles)
+                    garment_pairs = [(a, b) for a, b in pairs
+                                     if owners[a] != skin.name or owners[b] != skin.name]
+                    self.assertEqual(garment_pairs, [], garment_pairs[:6])
+        finally:
+            for name, matrix in saved.items():
+                rig.pose.bones[name].matrix_basis = matrix
+            rig.data.pose_position = mode
+            bpy.context.view_layer.update()
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), source_digest)
+
+
+
 if __name__ == '__main__':
     unittest.main(argv=[str(Path(__file__))], verbosity=2)

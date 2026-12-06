@@ -1912,6 +1912,81 @@ def make_cuffs(hands):
     return result
 
 
+
+def bind_collar_neck_field(body, sweater, ring, rim):
+    """Continue the real neck field through the neckline and its fabric columns."""
+    # A quad with three rim vertices must connect its interior vertex to the
+    # middle rim vertex. A diagonal between the two outer rim vertices bridges
+    # the bent neckline and can pass through the attached collar during a tilt.
+    if sweater.data.shape_keys:
+        raise RuntimeError("Neckline triangulation requires the unshaped garment source")
+    bm=bmesh.new();bm.from_mesh(sweater.data);bm.verts.ensure_lookup_table()
+    boundary={bm.verts[i] for i in ring};split=[]
+    for face in list(bm.faces):
+        if len(face.verts)!=4 or sum(v in boundary for v in face.verts)!=3:continue
+        vertices=list(face.verts);inside=next(i for i,v in enumerate(vertices) if v not in boundary)
+        split.append([v.index for v in vertices])
+        bmesh.utils.face_split(face,vertices[inside],vertices[(inside+2)%4])
+    bm.normal_update();bm.to_mesh(sweater.data);bm.free();sweater.data.update()
+    sweater["necklineTriangulation"]=json.dumps({"splitBoundaryQuads":split,
+        "method":"Connect each three-rim-vertex quad through its interior diagonal; preserve source vertices, UV corners and boundary edges."})
+    body.data.calc_loop_triangles()
+    basis=body.data.shape_keys.reference_key.data if body.data.shape_keys else body.data.vertices
+    points=[v.co.copy() for v in basis]
+    triangles=[tuple(t.vertices) for t in body.data.loop_triangles]
+    surface=BVHTree.FromPolygons(points,triangles,all_triangles=True)
+    names={g.index:g.name for g in body.vertex_groups}
+    skin=[{names[g.group]:g.weight for g in v.groups} for v in body.data.vertices]
+    inverse=RIG.data.bones["neck"].matrix_local.inverted()
+    samples=[]
+    for vertex_id,point in zip(ring,rim):
+        hit,_,face,distance=surface.find_nearest(point)
+        if hit is None:raise RuntimeError("No neck surface for garment binding")
+        ids=triangles[face];a,b,c=(points[i] for i in ids)
+        uv,_,rank,_=np.linalg.lstsq(np.array([b-a,c-a]).T,np.array(hit-a),rcond=None)
+        if rank!=2 or not np.isfinite(uv).all():
+            raise RuntimeError("Ambiguous or non-finite source neck triangle")
+        bary=np.clip((1-uv.sum(),uv[0],uv[1]),0,1);bary/=bary.sum()
+        head=sum(float(t)*skin[i].get("head",0) for t,i in zip(bary,ids))
+        neck=sum(float(t)*skin[i].get("neck",0) for t,i in zip(bary,ids))
+        if head+neck<.999:raise RuntimeError("Collar fit is outside the neck/head field")
+        local=inverse@sweater.data.vertices[vertex_id].co
+        if local.y<=0:raise RuntimeError("Neckline is below its neck joint")
+        samples.append((math.atan2(local.z,local.x),head/(head+neck),local.y))
+    samples.sort()
+    angular_gaps=[b[0]-a[0] for a,b in zip(samples,samples[1:])]+[samples[0][0]+2*math.pi-samples[-1][0]]
+    if min(angular_gaps)<1e-8:
+        raise RuntimeError("Neckline has ambiguous radial columns")
+    samples=[(samples[-1][0]-2*math.pi,*samples[-1][1:]),*samples,
+             (samples[0][0]+2*math.pi,*samples[0][1:])]
+    head=sweater.vertex_groups.get("head") or sweater.vertex_groups.new(name="head")
+    neck=sweater.vertex_groups["neck"];changed=[]
+    for vertex in sweater.data.vertices:
+        old={g.group:g.weight for g in vertex.groups}
+        pool=old.get(head.index,0)+old.get(neck.index,0)
+        if pool<=0:continue
+        local=inverse@vertex.co
+        if local.y<=0:continue
+        angle=math.atan2(local.z,local.x)
+        left,right=next((a,b) for a,b in zip(samples,samples[1:]) if a[0]<=angle<=b[0])
+        t=(angle-left[0])/(right[0]-left[0])
+        ratio=left[1]*(1-t)+right[1]*t
+        seam=left[2]*(1-t)+right[2]*t
+        u=max(0.,min(1.,local.y/seam));blend=u*u*(3-2*u)
+        amount=pool*ratio*blend
+        if abs(amount-old.get(head.index,0))<=1e-8:continue
+        head.remove([vertex.index]);neck.remove([vertex.index])
+        if amount>0:head.add([vertex.index],amount,"REPLACE")
+        if pool-amount>0:neck.add([vertex.index],pool-amount,"REPLACE")
+        changed.append(vertex.index)
+    ensure_weights(sweater)
+    sweater["garmentContinuousNeckBinding"]=json.dumps({
+        "changedVertices":changed,
+        "boundaryColumns":len(ring),
+        "method":"Actual upper neck skin weights continue along each collar fabric column. An axial C1 blend with piecewise-linear circumferential weights joins the sweater neckline to the neck joint; only its existing neck/head weight pool is redistributed.",
+        "scope":"Source articulation hypothesis, not cloth simulation or performance acceptance."})
+
+
 def bind_collar_weights(collar, sweater, ring, fractions):
     """The ribbed collar belongs to the sweater, not the moving jaw skin."""
     deform = {bone.name for bone in RIG.data.bones if bone.use_deform}
@@ -1927,9 +2002,8 @@ def bind_collar_weights(collar, sweater, ring, fractions):
     count = len(ring)
     if len(collar.data.vertices) != count * len(fractions):
         raise RuntimeError("Collar weights require the original parametric rings")
-    # Preserve each actual sweater boundary weight along its fabric column.
-    # Copying head-heavy skin weights to the upper rim compressed this short
-    # strip into itself when the performer looked down at the keys.
+    # The whole fabric column shares its continuous sweater-boundary field.
+    # A head-only upper rim against a rigid neck seam folds the short strip.
     assignments = [dict(weights) for _ in fractions for weights in ring_weights]
     ids = list(range(len(collar.data.vertices)))
     for group in collar.vertex_groups:
@@ -1978,6 +2052,7 @@ def make_collar(body,sweater):
         hit,normal,_,_=surface.ray_cast(end_center+radial*.15,-radial,.3)
         if hit is None:raise RuntimeError("Collar missed the continuous neck surface")
         end.append(hit+normal*.0013)
+    bind_collar_neck_field(body,sweater,ring,end)
     # A reused source already ends at the cut plane. Make that visible boundary
     # an explicit ring: a face must not bridge a missed lower ray to an upper hit.
     fractions=(0,.12,.30,.50,cut_fraction,.70,.88,1)
