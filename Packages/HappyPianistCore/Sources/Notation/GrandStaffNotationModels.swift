@@ -369,11 +369,11 @@ public struct GrandStaffNotationContext: Equatable {
     let timeSignatureText: String?
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
-        clefGlyphToken(signToken: trebleClefSignToken)
+        Self.clefGlyphToken(signToken: trebleClefSignToken)
     }
 
     var bassClefGlyphToken: GrandStaffGlyphToken? {
-        clefGlyphToken(signToken: bassClefSignToken)
+        Self.clefGlyphToken(signToken: bassClefSignToken)
     }
 
     public init(
@@ -398,7 +398,30 @@ public struct GrandStaffNotationContext: Equatable {
         self.timeSignatureText = timeSignatureText
     }
 
-    private func clefGlyphToken(signToken: String?) -> GrandStaffGlyphToken? {
+    /// Projects the prepared score's current attributes for both practice and recital.
+    public init(attributeTimeline: MusicXMLAttributeTimeline, atTick tick: Int) {
+        let treble = attributeTimeline.clef(atTick: tick, staffNumber: 1)
+        let bass = attributeTimeline.clef(atTick: tick, staffNumber: 2)
+        let key = attributeTimeline.keySignature(atTick: tick)
+        let fifths = min(7, max(-7, key?.fifths ?? 0))
+        let keyText = fifths == 0 ? nil : String(
+            repeating: (fifths > 0 ? GrandStaffGlyphToken.accidentalSharp : .accidentalFlat).glyph,
+            count: abs(fifths)
+        )
+        self.init(
+            trebleClefSymbol: Self.clefGlyphToken(signToken: treble?.signToken)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
+            bassClefSymbol: Self.clefGlyphToken(signToken: bass?.signToken)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
+            trebleClefSignToken: treble?.signToken,
+            trebleClefLine: treble?.line,
+            bassClefSignToken: bass?.signToken,
+            bassClefLine: bass?.line,
+            keySignatureText: keyText,
+            keySignatureFifths: key?.fifths,
+            timeSignatureText: attributeTimeline.meter(atTick: tick)?.displayText
+        )
+    }
+
+    private static func clefGlyphToken(signToken: String?) -> GrandStaffGlyphToken? {
         switch signToken?.uppercased() {
         case "G": .gClef
         case "F": .fClef

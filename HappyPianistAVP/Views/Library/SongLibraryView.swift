@@ -10,6 +10,7 @@ struct SongLibraryView: View {
     let isPracticeSetupReady: Bool
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
+    let onStartRecital: @MainActor () -> Void
 
     @State private var isAudioImporterPresented = false
     @State private var pendingAudioBindingEntryID: UUID?
@@ -49,6 +50,8 @@ struct SongLibraryView: View {
                 .padding()
                 
                 Spacer()
+                Button("欣赏", systemImage: "music.note", action: onStartRecital)
+                    .accessibilityHint("打开空间演奏曲目")
                 Button("诊断", systemImage: "stethoscope") {
                     isDiagnosticsPresented = true
                 }
@@ -418,7 +421,8 @@ private struct LibraryImportStatusView: View {
         diagnosticsViewModel: graph.diagnosticsViewModel,
         isPracticeSetupReady: true,
         onChoosePiano: {},
-        onStartPractice: { _ in }
+        onStartPractice: { _ in },
+        onStartRecital: {}
     )
 }
 

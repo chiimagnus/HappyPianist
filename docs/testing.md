@@ -73,6 +73,20 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 - 修改既有 AI 路径时，验证取消、乱序、代次、播放边界、协议、所选模型身份与失败不回退；
   具体网络与模型研究契约见[AI 陪伴](ai-companion-requirements.md)。
 
+### 原生 R1 欣赏
+
+`RecitalArchiveTests` 覆盖归档路径、大小、文件身份与缺失资源；`RecitalArchiveIntegrationTests`
+通过真实 MusicXML 准备链验证计划、物理演奏、谱面属性与延长记号后的尾休止边界，并验证取消换曲和连续关闭。
+`RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证样本位置、暂停、跳转、变速、结束与关闭，
+Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探针不是额外受支持的 App 宿主。
+
+必须从实际曲库入口进入 Recital 窗口，验证按钮可见、候选身份、选曲、播放、暂停、变速、跳转、重播、静音及返回，
+并记录整曲连续画面和资源采样。模拟器交互、AX 检查及音画录制统一使用 `roamer`，按其帮助和实际截图操作；
+`roamer record` 可采集 Simulator 输出，但仍须检查音视频轨、采集路由和同步证据。
+若使用开发候选，须固定其 score/plan/performance/audio 哈希并明确质量限制。
+Simulator 录像不能证明专业音乐质量、完整人物动作、RealityKit 空间体验或真机时延；不能将基础播放链通过写成 R1 完成。
+AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不通过隐藏 checker 或修改 QoS 使报告变绿。
+
 ### 示范手 Gate
 
 `HandMotionCorpus/manifest.json` 覆盖音阶、琶音、密集和弦、重复音、大跳、跨手和 pause/range。

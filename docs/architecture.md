@@ -10,6 +10,7 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 | --- | --- |
 | AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
 | 曲库 | `SongLibraryViewModel` 编排选择、导入、试听和历史；文件事务、索引和进度由共享包维护。 |
+| R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟，`RecitalWindowView` 呈现选曲、乐谱与控制。 |
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
 | 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；共享 MIDI 模块提供 CoreMIDI 事件及输出。 |
@@ -27,6 +28,10 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 进入 Practice 窗口。校准和练习使用同一个 mixed ImmersiveSpace。
 空间实体的显示由当前会话与 tracking 状态驱动；退出须关闭本次输入输出和空间资源，
 并按[存储契约](storage.md)结束并保存会话。
+
+曲库现有顶栏另提供「欣赏」，停止曲库试听后进入独立 Recital 窗口，不要求练习校准或启动 R2 会话。
+换曲先关闭旧音频，再装入新归档；取消代次阻止过时结果写回。返回或窗口消失时取消观察、排空资源交接并关闭音频图，
+进入非活动状态则暂停。入口与播放基础已实现；当前没有默认验收曲目，完整人物与 RealityKit 演出尚未接入。
 
 当前示范双手和 AI 虚拟演奏者是两套独立的呈现：
 前者按曲谱指法与接触计划渲染，后者按 AI 演奏 schedule 渲染角色和另一架琴。

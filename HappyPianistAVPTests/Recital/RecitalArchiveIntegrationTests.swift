@@ -1,0 +1,252 @@
+import CryptoKit
+import Diagnostics
+import Foundation
+import MusicXML
+import Notation
+import Practice
+import Testing
+@testable import HappyPianistAVP
+
+struct RecitalArchiveIntegrationTests {
+    @MainActor @Test func sessionCloseReleasesPlayingAndPendingSelections() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        session.select(fixture.entry)
+        let clock = ContinuousClock()
+        let loadDeadline = clock.now.advanced(by: .seconds(5))
+        while session.isBusy, clock.now < loadDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(session.canPlay, Comment(rawValue: session.errorMessage ?? "Archive load did not finish"))
+        #expect(!session.isPlaying)
+        #expect(session.positionSeconds == 0)
+        session.togglePlayback()
+        let playDeadline = clock.now.advanced(by: .seconds(5))
+        while session.isBusy, clock.now < playDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(session.isPlaying)
+        async let firstClose: Void = session.close()
+        async let secondClose: Void = session.close()
+        _ = await (firstClose, secondClose)
+        #expect(session.program == nil)
+        #expect(!session.isPlaying)
+        #expect(!session.isBusy)
+        #expect(session.positionSeconds == 0)
+        session.select(fixture.entry)
+        await session.close()
+        #expect(session.program == nil)
+        #expect(session.selectedID == nil)
+        #expect(!session.isLoading)
+        #expect(!session.isPlaying)
+        #expect(!session.isBusy)
+    }
+
+    @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(loaded.prepared.performancePlan == fixture.prepared.performancePlan)
+        #expect(loaded.duration == 12)
+        #expect(loaded.duration > loaded.performance.duration)
+        #expect(loaded.notationOverlay(at: 0.9).activeEventIDs.isEmpty)
+        #expect(loaded.notationOverlay(at: 1.1).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
+        #expect(try await fixture.loader.catalog() == [fixture.entry])
+        #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
+            keySignatureText: String(repeating: GrandStaffGlyphToken.accidentalSharp.glyph, count: 2),
+            keySignatureFifths: 2, timeSignatureText: "4/4"))
+
+    }
+
+    @Test func fermataPauseRemainsInTheFinalRestAndArchiveValidation() async throws {
+        let fixture = try await makeRecitalArchiveFixture(fermata: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(loaded.performance.notes[0].release == 1.75)
+        #expect(loaded.performance.measures[0].end == 3.25)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var measures = object["measures"] as! [[String: Any]]
+            measures[0]["end"] = 3.0
+            object["measures"] = measures
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test(arguments: ["timing", "meter", "duration"])
+    func rehashedButInconsistentMusicCannotLoad(_ mutation: String) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            switch mutation {
+            case "timing":
+                var notes = object["notes"] as! [[String: Any]]
+                notes[0]["time"] = (notes[0]["time"] as! Double) + 0.01
+                object["notes"] = notes
+            case "meter":
+                var measures = object["measures"] as! [[String: Any]]
+                measures[0]["beats"] = 17
+                object["measures"] = measures
+            default:
+                let notes = object["notes"] as! [[String: Any]]
+                object["duration"] = notes.map { $0["release"] as! Double }.max()! + 0.1
+            }
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func changedAudioBytesCannotLoad() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let handle = try FileHandle(forWritingTo: fixture.directory.appendingPathComponent("audio.caf"))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([1]))
+        try handle.close()
+        await #expect(throws: RecitalArchiveError.hashMismatch("audio.caf")) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func rehashedPlanFromAnotherScoreCannotLoad() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var identity = object["sourceScoreIdentity"] as! [String: Any]
+            identity["scoreRevision"] = String(repeating: "0", count: 64)
+            object["sourceScoreIdentity"] = identity
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func nonRegularResourceCannotEnterHashing() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let path = fixture.directory.appendingPathComponent("performance.json")
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func oversizedScoreIsRejectedBeforeParsing() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let handle = try FileHandle(forWritingTo: fixture.directory.appendingPathComponent("score.musicxml"))
+        try handle.truncate(atOffset: 64 * 1_048_576 + 1)
+        try handle.close()
+        await #expect(throws: RecitalArchiveError.fileTooLarge) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+}
+
+private struct RecitalArchiveFixture {
+    let directory: URL
+    let entry: RecitalCatalog.Entry
+    let loader: RecitalArchiveLoader
+    let prepared: PreparedPractice
+
+    func rewriteJSON(_ file: String, reference: String, mutation: (inout [String: Any]) -> Void) throws {
+        let url = directory.appendingPathComponent(file)
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        mutation(&object)
+        let bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        try bytes.write(to: url)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as! [String: Any]
+        var resource = manifest[reference] as! [String: Any]
+        resource["sha256"] = recitalTestHash(bytes)
+        manifest[reference] = resource
+        try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: manifestURL)
+    }
+}
+
+private func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArchiveFixture {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    do {
+        let scoreURL = directory.appendingPathComponent("score.musicxml")
+        let score = """
+        <score-partwise version="4.0">
+          <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+          <part id="P1"><measure number="1">
+            <attributes><divisions>1</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
+              <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
+            </attributes>
+            <direction><sound tempo="120"/></direction>
+            <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
+            <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+            <note><rest/><duration>2</duration><type>half</type><staff>1</staff></note>
+          </measure></part>
+        </score-partwise>
+        """
+        try Data(score.utf8).write(to: scoreURL)
+        let preparation = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+        let prepared = try await preparation.prepare(songID: UUID(), from: scoreURL,
+            file: ImportedMusicXMLFile(fileName: "Fixture", storedURL: scoreURL, importedAt: .now),
+            options: .r1ReferencePlayback)
+        let plan = prepared.performancePlan
+        let physical = try #require(plan.physicalKeyPlan)
+        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
+            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: 1)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let notes: [[String: Any]] = try physical.strokes.map { stroke in
+            let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
+            let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
+            return ["id": stroke.id.description, "midi": stroke.midiNote,
+                    "time": onset, "nativeTime": onset - 1, "release": release, "nativeRelease": release - 1,
+                    "velocity": Double(contact.velocity) / 127, "hand": contact.hand.rawValue,
+                    "tick": stroke.onTick, "offTick": stroke.physicalReleaseTick,
+                    "owners": stroke.owners.map { ["noteEventID": $0.noteEventID.description,
+                                                   "startTick": $0.startTick, "endTick": $0.endTick] as [String: Any] }]
+        }
+        let performance: [String: Any] = [
+            "performanceSchemaVersion": 2, "id": "fixture", "leadInSeconds": 1, "duration": 4,
+            "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
+                       "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id],
+            "notes": notes, "pedals": [] as [Int],
+            "measures": [["number": 1, "index": 0, "occurrence": 0, "time": 1, "end": fermata ? 3.25 : 3, "beats": 4, "beatType": 4]],
+        ]
+        let encoder = JSONEncoder()
+        let performanceData = try JSONSerialization.data(withJSONObject: performance, options: [.sortedKeys])
+        try performanceData.write(to: directory.appendingPathComponent("performance.json"))
+        let planData = try encoder.encode(plan)
+        try planData.write(to: directory.appendingPathComponent("plan.json"))
+        // This tone tests archive identity and lifecycle only; it is never a musical render.
+        let tone = try makeRecitalTestAudio()
+        try FileManager.default.moveItem(at: tone, to: directory.appendingPathComponent("audio.caf"))
+        let audioHash = recitalTestHash(try Data(contentsOf: directory.appendingPathComponent("audio.caf")))
+        let manifest = RecitalManifest(version: 1, id: "fixture", leadInSeconds: 1,
+            performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
+            score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
+            plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
+            audio: .init(file: "audio.caf", sha256: audioHash, sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
+        let entry = RecitalCatalog.Entry(id: "fixture", title: "Archive fixture", composer: "Test", manifest: "manifest.json")
+        try encoder.encode(RecitalCatalog(version: 1, pieces: [entry])).write(to: directory.appendingPathComponent("catalog.json"))
+        return RecitalArchiveFixture(directory: directory, entry: entry,
+            loader: RecitalArchiveLoader(rootURL: directory, preparation: preparation), prepared: prepared)
+    } catch {
+        try? FileManager.default.removeItem(at: directory)
+        throw error
+    }
+}
+
+private func recitalTestHash(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}

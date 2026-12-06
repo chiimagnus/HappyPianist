@@ -30,8 +30,11 @@ Ordinary practice does not require a music model server.
 
 The practice library currently accepts MusicXML only; automatic PDF recognition and arbitrary MIDI
 file import as practice scores are not supported.
-The standalone spatial listening mode and full spatial score book have not yet shipped.
-See the [quality boundaries](docs/piano-performance-quality.md) for the limits of the available evidence.
+The library's “欣赏” button opens the independent R1 window under development, with notation and playback controls.
+No piece has passed complete acceptance yet, so the default catalog shows “暂无完整演出” (no complete performance available).
+The full performer, spatial recital, and spatial score book remain undelivered.
+See [configuration](docs/configuration.md#r1-欣赏资源) for development candidates and
+[quality boundaries](docs/piano-performance-quality.md) for the limits of the available evidence.
 
 ## Development
 

@@ -26,6 +26,21 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 - 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。
   它对冲突、不可达或证据不足的指法给出未规划结果，不是已验证的专家级指法系统。
 
+## R1 欣赏归档与播放
+
+`RecitalArchiveLoader` 在非主 actor 校验归档路径、文件大小、SHA-256 与曲目身份，
+用原有 `PracticePreparationService` 从同一 MusicXML 重新生成计划，并与归档中的完整 `ScorePerformancePlan` 精确比较。
+物理击键、分段所有者、力度、手别、CC64、小节及时间须与该计划一致；不一致就拒绝演出。
+归档的音频哈希与实际采样率、声道、帧数也须一致，但这只能证明文件身份，音乐内容仍需独立听评。
+
+`AutoplayTimelineTimeSchedule` 保留原有事件顺序和累计停顿，也支持查询无播放事件的小节、所有者或尾休止边界。
+延长记号不再由导出与原生加载各写一套停顿映射。乐谱按实际 guide tick 定位，
+调号、拍号和谱号统一经 `GrandStaffNotationContext` 从既有 attribute timeline 映射，练习与欣赏复用同一解释。
+
+原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。
+谱面读取扣除输出链路时延后的演奏位置；变速保留跨速度边界的输出时延换算，暂停、跳转和重播共用该位置。
+界面只定期读取快照，不累加另一套墙钟。人物、琴键及原生空间场景的联合演出仍待实现和验收。
+
 ## 空间表现
 
 ```text
