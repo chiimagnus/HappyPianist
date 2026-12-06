@@ -1386,7 +1386,7 @@ class ExportContracts(unittest.TestCase):
         paths = {key: str(ROOT / key) for key in (
             'public/assets/r1/performer.glb', 'public/assets/r1/performer-rig.json',
             'public/assets/r1/piano.glb', 'public/assets/r1/piano-geometry.json',
-            'src/scene/motion.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/expression.ts',
+            'src/scene/motion.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts', 'src/scene/expression.ts',
             'src/scene/pianoCollision.ts', 'tools/r1-assets/review-motion.ts',
             'tools/r1-assets/hand-frame-review.ts', 'tools/r1-assets/piano-surface-review.ts',
             'tools/r1-assets/glb-for-review.ts')}

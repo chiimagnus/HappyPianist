@@ -253,8 +253,11 @@ Recorded paths are provenance. Explicit performance and endpoint files supply
 the bytes; a copied report can be rebuilt after its original paths disappear.
 Every captured code/asset hash must still match the current checkout.
 Schema 4 also requires the shared actual-triangle evaluator
-`src/scene/handSelfContact.ts`. Older evidence without that captured identity must
-be regenerated; adding a current hash cannot establish what an earlier run used.
+`src/scene/handSelfContact.ts` and complete material-primitive collection
+`src/scene/handSurfaces.ts`. The latter delegates each original skinned mesh's
+bind matrices and palette, while preserving original pad-local contact indices.
+Older evidence without either captured identity must be regenerated;
+adding a current hash cannot establish what an earlier run used.
 This requirement belongs to the offline export tool, not the native device runtime.
 Historical schema 3 and recorded frames retain their actual captured source sets.
 Candidate evidence needs a new output path and cannot replace inputs or production constraints.

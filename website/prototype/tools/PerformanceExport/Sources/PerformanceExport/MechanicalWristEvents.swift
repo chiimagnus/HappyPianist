@@ -39,7 +39,7 @@ struct MechanicalWristConstraints: Decodable {
 enum MechanicalWristEvents {
     static let kinds = ["attack-start", "attack-end", "release-start", "release-end"]
     static let requiredSources = [
-        "src/scene/motion.ts", "src/scene/handContact.ts", "src/scene/handSelfContact.ts", "src/scene/expression.ts",
+        "src/scene/motion.ts", "src/scene/handContact.ts", "src/scene/handSelfContact.ts", "src/scene/handSurfaces.ts", "src/scene/expression.ts",
         "src/scene/pianoCollision.ts", "tools/r1-assets/review-motion.ts",
         "tools/r1-assets/hand-frame-review.ts", "tools/r1-assets/piano-surface-review.ts",
         "tools/r1-assets/glb-for-review.ts"

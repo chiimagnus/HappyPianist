@@ -182,7 +182,7 @@ const pieceFile=process.argv.find(arg=>arg.startsWith('--piece-file='))?.slice(1
 
 if(preparing&&!clipOverride)throw new Error('Offline preparation requires an explicit --clip candidate output; promotion follows independent review.');
 const start = performance.now();
-const files = ['src/music.ts', 'src/scene/expression.ts', 'src/scene/motion.ts', 'src/scene/handContact.ts','src/scene/handSelfContact.ts', 'src/scene/pianoCollision.ts', 'src/scene/lowerBody.ts', 'src/scene/PianoScene.tsx', 'src/data/satie-gymnopedie-1.json',
+const files = ['src/music.ts', 'src/scene/expression.ts', 'src/scene/motion.ts', 'src/scene/handContact.ts','src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts', 'src/scene/pianoCollision.ts', 'src/scene/lowerBody.ts', 'src/scene/PianoScene.tsx', 'src/data/satie-gymnopedie-1.json',
   'public/assets/r1/performer.glb', 'public/assets/r1/performer-rig.json', 'public/assets/r1/piano.glb', 'public/assets/r1/piano-geometry.json',
   'tools/r1-assets/review-motion.ts', 'tools/r1-assets/hand-frame-review.ts', 'tools/r1-assets/piano-surface-review.ts', 'tools/r1-assets/glb-for-review.ts', 'tools/r1-assets/stream-review.ts', ...(pieceFile?[pieceFile]:[]), ...(endpointRefinement?[endpointRefinement]:[]), ...(endpointSeed?[endpointSeed]:[]), ...(endpointReview?[endpointReview]:preparing ? [] : ['public/assets/r1/recital-motion.json'])];
 const snapshots = new Map(await Promise.all(files.map(async (file) => [file, await readFile(inputPath(file))] as const)));
@@ -220,7 +220,7 @@ try {
       performance:digest(JSON.stringify(piece.notes)),geometry:digest(JSON.stringify(JSON.parse(snapshots.get('public/assets/r1/piano-geometry.json')!.toString())))};
     if(checkpoint.kind!=='diagnostic-contact-endpoints'||checkpoint.version!==2||!Array.isArray(checkpoint.events))throw new Error('Invalid mechanical-event diagnostic.');
     for(const [key,value]of Object.entries(expected))if(checkpoint.hashes?.[key]!==value)throw new Error('Endpoint diagnostic identity mismatch: '+key);
-    for(const key of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/expression.ts','src/scene/pianoCollision.ts','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
+    for(const key of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
       if(checkpoint.sourceHashes?.[key]!==hashes[key])throw new Error('Endpoint replay source changed: '+key);
     const {hands,missing}=motionModule.readHandBindings(character,piece.notes);
     if(missing.length)throw new Error('Incomplete endpoint rig: '+missing.join(', '));
@@ -467,7 +467,7 @@ try {
   }
   const clip = JSON.parse(snapshots.get('public/assets/r1/recital-motion.json')!.toString());
   if(clip.hashes?.rig!==hashes['public/assets/r1/performer-rig.json'])throw new Error('Review rig identity differs from the baked clip.');
-  for(const file of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/expression.ts','src/scene/pianoCollision.ts',
+  for(const file of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts',
     'src/scene/lowerBody.ts','src/scene/PianoScene.tsx','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
     if(clip.sourceHashes?.[file]!==hashes[file])throw new Error('Review source/asset differs from the baked clip: '+file);
   const verification = motionModule.validateRecitalMotion(piece, hashes['public/assets/r1/performer.glb'], clip);

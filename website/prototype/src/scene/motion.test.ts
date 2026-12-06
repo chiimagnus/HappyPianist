@@ -1231,8 +1231,14 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
   const {ExpressionMotion}=await server.ssrLoadModule('/src/scene/expression.ts') as typeof import('./expression.ts');
   const expression=new ExpressionMotion(scene,piece),wristTargets=hands.map(hand=>({position:hand.wrist.getWorldPosition(new Vector3()),rotation:hand.rotation.clone()}));
   assert.deepEqual(hands.map(hand=>hand.side).sort(),['left','right'],'cover both actual hand meshes');
+  const surfaces=await server.ssrLoadModule('/src/scene/handSurfaces.ts') as typeof import('./handSurfaces.ts');
   const fixtures=hands.map(hand=>{
-    const mesh=hand.digits[0].surface!.mesh,vertexCount=mesh.geometry.attributes.position.count;
+    const sources:{mesh:import('three').SkinnedMesh;index:number}[]=[];
+    scene.getObjectByName('Performer_Hand_'+(hand.side==='left'?'l':'r'))!.traverse(node=>{
+      const mesh=node as import('three').SkinnedMesh;if(!mesh.isSkinnedMesh)return;
+      for(let index=0;index<mesh.geometry.attributes.position.count;index++)sources.push({mesh,index});
+    });
+    const vertexCount=sources.length;
     const skin:import('./handContact.ts').SkinSample[]=[];readers.__readHandSkin(hand,skin);
     assert.ok(vertexCount>0,'the actual hand mesh is nonempty');
     assert.deepEqual(skin.map(sample=>sample.index),Array.from({length:vertexCount},(_,index)=>index),'cover every actual vertex once, including UV splits');
@@ -1244,11 +1250,11 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
       scales:digit.bones.map(bone=>bone.scale.clone()) as [Vector3,Vector3,Vector3],
       pad:digit.padLocal.clone(),normal:digit.normalLocal.clone(),hingeMax:[1,1],surface:readers.__readDistalSurface(digit,hand.digits)}));
     assert.deepEqual(fingers.map(finger=>finger.number).sort(),[1,2,3,4,5],'cover all five digits on each hand');
-    return {hand,skin,fingers,vertexCount,mixedVertices};
+    return {hand,skin,fingers,vertexCount,mixedVertices,sources};
   });
   const expectedPoints=fixtures.reduce((sum,fixture)=>sum+fixture.vertexCount*2,0);
   let maximumSkinError=0,maximumContactError=0,maximumNormalError=0,maximumFaceNormalError=0,points=0,contacts=0;
-  for(const {hand,skin,fingers}of fixtures)for(const phase of [0,1]){
+  for(const {hand,skin,fingers,sources}of fixtures)for(const phase of [0,1]){
     const mesh=hand.digits[0].surface!.mesh,measured:Vector3[]=[],contactPoints=new Map<number,Vector3>(),depth=phase as 0|1;
     if(nonuniform&&phase===1){
       mesh.bindMode='detached';mesh.position.add(new Vector3(.011,-.007,.013));
@@ -1260,6 +1266,7 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
     const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(targets.map(t=>[t.key.midi,depth])),
       forearm:(position,rotation)=>{
         module.poseUpperBody(scene,hands,wristTargets.map((target,i)=>hands[i]===hand?{position,rotation}:target),rest,expression,phase);
+        surfaces.completeHandSurface(hand).updateSources();
         const skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
         if(nonuniform&&phase===1){
           assert.deepEqual(mesh.position.toArray(),intendedMesh.position);
@@ -1284,7 +1291,8 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
     hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(result.allRotations[digit.number-1][joint])));
     scene.updateMatrixWorld(true);mesh.skeleton.update();assert.equal(measured.length,skin.length);
     for(let i=0;i<skin.length;i++){
-      const actual=mesh.getVertexPosition(skin[i].index,new Vector3()).applyMatrix4(mesh.matrixWorld);
+      const source=sources[skin[i].index];
+      const actual=source.mesh.getVertexPosition(source.index,new Vector3()).applyMatrix4(source.mesh.matrixWorld);
       maximumSkinError=Math.max(maximumSkinError,actual.distanceTo(measured[i]));points++;
     }
     for(const target of targets){

@@ -14,9 +14,11 @@ export interface HandFrameReviewOptions {
   rest:ReadonlyMap<Object3D,{q:Quaternion;p?:Vector3}>;
 }
 import { actualFingerIntersections } from '../../src/scene/handSelfContact.ts';
+import { completeHandSurface } from '../../src/scene/handSurfaces.ts';
 export { actualFingerIntersections } from '../../src/scene/handSelfContact.ts';
 
 export const measurementDefinitions={
+  surfacePrimitives:'All SkinnedMesh material primitives beneath the anatomical hand node. Global collision vertex/triangle indices map through these stable offsets to original mesh-local indices; contact witness indices remain local to their original pad mesh.',
   finiteCapVolarGapMM:'Signed vertical separation from a rigid distal volar-skin vertex to an actual finite key-cap triangle; positive is air. Minimum absolute witness among classified volar vertices with a downward world normal. Not the global Euclidean distance between surfaces.',
   targetToSurfaceMM:'Euclidean distance from the planned contact target to actual skinned distal triangles; a target-fit diagnostic, not by itself valid volar contact.',
   targetToPickedSkinMM:'Euclidean residual of an explicitly supplied skin vertex against the planned target; null without a discrete witness for this frame. Actual rolling contact is measured separately by finiteCapVolarGapMM.',
@@ -55,6 +57,8 @@ export class HandFrameReviewer {
     for(const hand of hands)for(const digit of hand.digits) {
       if(!digit.surface)throw new Error('Bind the actual exported hand surface before constructing its reviewer.');
     }
+    // Freeze seam topology in the documented bind pose, before any replay frame.
+    for(const hand of this.hands)completeHandSurface(hand);
     for(const hand of this.hands)for(const digit of hand.digits) {
       const mesh=digit.surface!.mesh as SkinnedMesh,attrs=mesh.geometry.attributes;
       mesh.skeleton.update();
@@ -144,19 +148,19 @@ export class HandFrameReviewer {
         depths.set(key.midi,Math.max(0,Math.min(1,depth)));
       }
       const fullHandCollisions:any[]=[];let maximumPositivePenetrationMM=0;
-      const mesh=hand.digits[0].surface!.mesh,point=new Vector3();mesh.skeleton.update();
+      const mesh=completeHandSurface(hand),point=new Vector3();mesh.updateSources();
       for(let index=0;index<mesh.geometry.attributes.position.count;index++) {
         mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
         const hit=this.collision.penetration(point,depths),depthMM=hit.depth*1000;
         maximumPositivePenetrationMM=Math.max(maximumPositivePenetrationMM,depthMM);
-        if(depthMM>.5)fullHandCollisions.push({mesh:mesh.name,index,kind:hit.midi<0?'case':'key',midi:hit.midi,depthMM,point:point.toArray(),
+        if(depthMM>.5)fullHandCollisions.push({mesh:mesh.name,index,source:{mesh:mesh.vertexSource(index).primitive.mesh.name,index:mesh.vertexSource(index).index},kind:hit.midi<0?'case':'key',midi:hit.midi,depthMM,point:point.toArray(),
           influences:[0,1,2,3].map(component=>({bone:mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getComponent(index,component)]?.name,
             weight:mesh.geometry.attributes.skinWeight.getComponent(index,component)})).filter(entry=>entry.weight>0)});
       }
       const wristDelta=hand.wrist.quaternion.clone().multiply(this.rest.get(hand.wrist)!.q.clone().invert()).normalize();
       const forearmAxis=hand.wrist.position.clone().multiply(hand.forearm.scale).normalize();
       const axial=wristDelta.x*forearmAxis.x+wristDelta.y*forearmAxis.y+wristDelta.z*forearmAxis.z;
-      return {hand:hand.side,pianoSurfaceIntersections:this.pianoSurface.inspect(mesh,point=>this.collision.penetration(point,depths)), selfIntersections:actualFingerIntersections(hand.digits[0].surface!.mesh), fullHandCollisionCount:fullHandCollisions.length,maximumPositivePenetrationMM,
+      return {hand:hand.side,pianoSurfaceIntersections:this.pianoSurface.inspect(mesh,point=>this.collision.penetration(point,depths)), selfIntersections:actualFingerIntersections(mesh), surfacePrimitives:mesh.provenance(), fullHandCollisionCount:fullHandCollisions.length,maximumPositivePenetrationMM,
         wristRelativeToForearm:{frame:'forearm-parent',forearmAxis:forearmAxis.toArray(),bindRelativeZYX:new Euler().setFromQuaternion(wristDelta,'ZYX').toArray(),
           angleDegrees:2*Math.acos(Math.min(1,Math.abs(wristDelta.w)))*180/Math.PI,
           swingDegrees:forearmAxis.angleTo(forearmAxis.clone().applyQuaternion(wristDelta))*180/Math.PI,
