@@ -179,6 +179,7 @@ public extension PianoFingeringPlanner {
         for (onset, rawGroup) in groups {
             try Task.checkCancellation()
             let group = rawGroup.sorted { $0.contact.occurrenceID < $1.contact.occurrenceID }
+            let exploresGroup = group.contains { explorationIDs.contains($0.contact.occurrenceID) }
             var nextByKey: [String: JointState] = [:]
             for state in states {
                 let heldLeft = state.left?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
@@ -213,36 +214,39 @@ public extension PianoFingeringPlanner {
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
                         limit: options.maximumStatesPerHandConfiguration, pruned: &pruned)
-                    for l in left {
-                        for r in right {
+                    let leftHandKeys = left.map { jointActiveKey($0.shape, onset: onset) }
+                    let rightHandKeys = right.map { jointActiveKey($0.shape, onset: onset) }
+                    for (leftIndex, l) in left.enumerated() {
+                        for (rightIndex, r) in right.enumerated() {
                             examined += 1
                             if examined > options.maximumTransitions {
                                 return .init(status: .searchBudgetExhausted, candidates: [], issues: [],
                                     examinedTransitions: examined, prunedStates: pruned,
                                     failedOccurrenceIDs: group.map { $0.contact.occurrenceID })
                             }
-                            let added = [l.shape, r.shape].compactMap { $0 }.flatMap { shape in
-                                shape.assignments.filter { $0.contact.onsetSeconds == onset }.map { assignment in
-                                    Result(occurrenceID: assignment.contact.contact.occurrenceID,
-                                        resolution: .planned(hand: assignment.contact.hand, finger: assignment.finger,
-                                            source: assignment.contact.manualFinger == nil ? .planned : .score))
-                                }
+                            var added: [Result]?
+                            let explorationKey: String
+                            if exploresGroup {
+                                let results = jointAddedResults(left: l.shape, right: r.shape, onset: onset)
+                                added = results
+                                let explored = results.filter { explorationIDs.contains($0.occurrenceID) }
+                                    .sorted { $0.occurrenceID < $1.occurrenceID }.map { result in
+                                        if case let .planned(hand, finger, _) = result.resolution {
+                                            return result.occurrenceID + "=" + hand.rawValue + ":" + String(finger)
+                                        }
+                                        return result.occurrenceID
+                                    }.joined(separator: ";")
+                                explorationKey = state.explorationKey + (explored.isEmpty ? "" : ";" + explored)
+                            } else {
+                                explorationKey = state.explorationKey
                             }
-                            let explored = added.filter { explorationIDs.contains($0.occurrenceID) }
-                                .sorted { $0.occurrenceID < $1.occurrenceID }.map { result in
-                                    if case let .planned(hand, finger, _) = result.resolution {
-                                        return result.occurrenceID + "=" + hand.rawValue + ":" + String(finger)
-                                    }
-                                    return result.occurrenceID
-                                }.joined(separator: ";")
-                            let explorationKey = state.explorationKey + (explored.isEmpty ? "" : ";" + explored)
-                            let key = jointStateKey(left: l.shape, right: r.shape) + "|E:" + explorationKey
-                            let handKey = jointHandKey(left: l.shape, right: r.shape, onset: onset) + "|E:" + explorationKey
-                            let candidate = JointState(left: l.shape, right: r.shape,
-                                cost: state.cost + l.cost + r.cost + allocation.handCost,
-                                path: state.path, added: added, key: key, handKey: handKey, explorationKey: explorationKey)
-                            if let previous = nextByKey[key], previous.cost <= candidate.cost { continue }
-                            nextByKey[key] = candidate
+                            let key = "L:" + l.tieBreak + "|R:" + r.tieBreak + "|E:" + explorationKey
+                            let cost = state.cost + l.cost + r.cost + allocation.handCost
+                            if let previous = nextByKey[key], previous.cost <= cost { continue }
+                            let handKey = "L:" + leftHandKeys[leftIndex] + "|R:" + rightHandKeys[rightIndex] + "|E:" + explorationKey
+                            nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
+                                path: state.path, added: added ?? jointAddedResults(left: l.shape, right: r.shape, onset: onset),
+                                key: key, handKey: handKey, explorationKey: explorationKey)
                         }
                     }
                 }
@@ -376,7 +380,7 @@ private extension PianoFingeringPlanner {
 
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
                      hand: ScoreHand, limit: Int, pruned: inout Int) throws -> [JointShape] {
-        guard newCount > 0 else { return [.init(shape: previous, cost: 0, tieBreak: "")] }
+        guard newCount > 0 else { return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous))] }
         guard case let .candidate(group) = candidateGroup(
             from: .init(onsetSeconds: onset, contacts: contacts), hand: hand) else { return [] }
         var candidates: [JointShape] = []
@@ -413,13 +417,18 @@ private extension PianoFingeringPlanner {
         return shape.assignments.map { "\($0.contact.contact.occurrenceID)=\($0.finger)" }.sorted().joined(separator: ";")
     }
 
-    func jointStateKey(left: Shape?, right: Shape?) -> String {
-        "L:" + jointShapeKey(left) + "|R:" + jointShapeKey(right)
+    func jointActiveKey(_ shape: Shape?, onset: Double) -> String {
+        (shape?.assignments.filter { $0.contact.releaseSeconds > onset }
+            .map { $0.contact.contact.occurrenceID }.sorted() ?? []).joined(separator: ";")
     }
 
-    func jointHandKey(left: Shape?, right: Shape?, onset: Double) -> String {
-        let lhs = left?.assignments.filter { $0.contact.releaseSeconds > onset }.map { $0.contact.contact.occurrenceID }.sorted() ?? []
-        let rhs = right?.assignments.filter { $0.contact.releaseSeconds > onset }.map { $0.contact.contact.occurrenceID }.sorted() ?? []
-        return "L:" + lhs.joined(separator: ";") + "|R:" + rhs.joined(separator: ";")
+    func jointAddedResults(left: Shape?, right: Shape?, onset: Double) -> [Result] {
+        [left, right].compactMap { $0 }.flatMap { shape in
+            shape.assignments.filter { $0.contact.onsetSeconds == onset }.map { assignment in
+                Result(occurrenceID: assignment.contact.contact.occurrenceID,
+                    resolution: .planned(hand: assignment.contact.hand, finger: assignment.finger,
+                        source: assignment.contact.manualFinger == nil ? .planned : .score))
+            }
+        }
     }
 }
