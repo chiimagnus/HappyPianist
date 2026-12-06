@@ -161,14 +161,33 @@ enum SourceCandidate {
               original.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id else {
             throw PerformancePreparation.failure("A native recital archive requires the canonical R1 source and physical ownership plan")
         }
+        if let keyboardIdentity = original.source.handAllocation?.keyboardSHA256,
+           keyboardIdentity != PerformancePreparation.hash(snapshots[2]) {
+            throw PerformancePreparation.failure("Frozen keyboard identity differs from the supplied geometry; use the exact keyboard recorded by handAllocation.keyboardSHA256; no archive plan written")
+        }
         let checked = try await PerformancePreparation.prepare(sourceURL: inputs[0], sourceBytes: snapshots[0],
             inputBytes: snapshots[1], keyboardBytes: snapshots[2], policy: PerformancePreparation.nativePolicy)
-        guard checked.valid, zip(original.notes, checked.piece.notes).allSatisfy({ original, checked in
-            original.id == checked.id && original.hand == checked.hand && original.finger == checked.finger
-                && original.fingeringSource == checked.fingeringSource
-                && original.attackStart == checked.attackStart && original.releaseEnd == checked.releaseEnd
-        }) else {
-            throw PerformancePreparation.failure("Frozen hand/fingering or mechanical occupancy differs from the native plan; no archive plan written")
+        guard checked.valid else {
+            let reasons = checked.report.issues.map(\.reason)
+                + checked.report.resolutions.compactMap(\.unplannedReason)
+            throw PerformancePreparation.failure("Native discrete validation failed: \(reasons.joined(separator: ", ")); no archive plan written")
+        }
+        for (frozen, rebuilt) in zip(original.notes, checked.piece.notes) {
+            let difference: String?
+            if frozen.id != rebuilt.id { difference = "note identity" }
+            else if frozen.hand != rebuilt.hand { difference = "hand" }
+            else if frozen.finger != rebuilt.finger {
+                let before = frozen.finger.map { String($0) } ?? "unplanned"
+                let after = rebuilt.finger.map { String($0) } ?? "unplanned"
+                difference = "finger (\(before) → \(after))"
+            }
+            else if frozen.fingeringSource != rebuilt.fingeringSource { difference = "fingering source" }
+            else if frozen.attackStart != rebuilt.attackStart { difference = "attackStart" }
+            else if frozen.releaseEnd != rebuilt.releaseEnd { difference = "releaseEnd" }
+            else { difference = nil }
+            if let difference {
+                throw PerformancePreparation.failure("Frozen \(difference) differs from the native plan for \(frozen.id); check the exact source, keyboard and planner; no archive plan written")
+            }
         }
         guard try zip(inputs, snapshots).allSatisfy({ try Data(contentsOf: $0.0) == $0.1 }) else {
             throw PerformancePreparation.failure("An input changed during preparation; no archive plan written")

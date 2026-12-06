@@ -127,6 +127,9 @@ swift run --package-path tools/PerformanceExport \
 
 This command rebuilds and compares the same native plan, canonical logical notes,
 physical ownership, timing, tempo, pedal, meter, hands and fingering.
+It checks any keyboard hash already recorded by the frozen hand allocation before
+replanning. A later hand, finger or mechanical-gate mismatch identifies the affected
+note and fact, so the exact input can be corrected without weakening validation.
 Its duration must cover every measure (including final rests), controller,
 tempo segment, sounding note and mechanical release. All score boundaries use
 the shared schedule's cumulative pauses, including a fermata followed by a final
