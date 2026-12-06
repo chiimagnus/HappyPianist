@@ -99,7 +99,7 @@ final class RecitalSpatialRuntime {
     private var dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)] = []
     private var pedal: Entity?
     private var performer: Entity?
-    private var animation: AnimationPlaybackController?
+    private var performerPose: RecitalPerformerPose?
     private var request: Task<Void, Never>?
     private var generation = 0
     private var stopped = false
@@ -172,23 +172,8 @@ final class RecitalSpatialRuntime {
         guard loadedMeshes == Set(expectedMeshes.keys) else { throw RecitalArchiveError.inconsistentSpatialAssets }
         metrics.modelCount = loadedMeshes.count
         performer.stopAllAnimations(recursive: true)
-        if let clip = spatial.assets.motion {
-            guard let resource = performer.availableAnimations.first else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            // ponytail: 导入的组件可能只保留首组形态；按实际网格重建全部权重映射后再绑定同一动画。
-            for model in models {
-                guard let mesh = model.model?.mesh else { throw RecitalArchiveError.inconsistentSpatialAssets }
-                model.components.set(BlendShapeWeightsComponent(weightsMapping: BlendShapeWeightsMapping(meshResource: mesh)))
-            }
-            let controller = performer.playAnimation(resource, startsPaused: true)
-            controller.speed = 0
-            controller.pause()
-            guard abs(controller.duration - clip.duration) < 0.001 else {
-                controller.stop()
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            animation = controller
+        if let clip = spatial.motion {
+            performerPose = try RecitalPerformerPose(models: models, assets: spatial.assets, track: clip.track)
         }
         self.performer = performer
         root.addChild(piano)
@@ -199,7 +184,7 @@ final class RecitalSpatialRuntime {
         root.addChild(light)
         setViewpoint(session?.spatialViewpoint ?? .audience)
         root.components.set(RecitalFrameComponent(runtime: self))
-        apply(at: session?.positionSeconds ?? 0)
+        try apply(at: session?.positionSeconds ?? 0)
     }
 
     func setViewpoint(_ viewpoint: RecitalSession.SpatialViewpoint) {
@@ -228,7 +213,14 @@ final class RecitalSpatialRuntime {
             metrics.maximumSnapshotSeconds = max(metrics.maximumSnapshotSeconds, snapshotSeconds)
             metrics.totalSnapshotSeconds += snapshotSeconds
             let applyStart = clock.now
-            apply(at: snapshot.seconds)
+            do {
+                try apply(at: snapshot.seconds)
+            } catch {
+                session?.spatialError = error.localizedDescription
+                session?.suspend()
+                stop()
+                return
+            }
             metrics.frames += 1
             let applySeconds = Self.seconds(applyStart.duration(to: clock.now))
             metrics.maximumApplySeconds = max(metrics.maximumApplySeconds, applySeconds)
@@ -245,8 +237,7 @@ final class RecitalSpatialRuntime {
         request?.cancel()
         request = nil
         root.components.remove(RecitalFrameComponent.self)
-        animation?.stop()
-        animation = nil
+        performerPose = nil
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()
         root.removeFromParent()
@@ -257,8 +248,12 @@ final class RecitalSpatialRuntime {
         performer = nil
     }
 
-    private func apply(at seconds: Double) {
-        guard let spatial = program.spatial else { return }
+    private func apply(at seconds: Double) throws {
+        guard seconds.isFinite, let spatial = program.spatial else { return }
+        if let track = spatial.motion?.track, let pose = track.pose(at: seconds) {
+            guard let performerPose else { throw RecitalCompleteMotionError.binding }
+            try performerPose.apply(pose)
+        }
         let depths = motion.keyDepths(at: seconds)
         let sustain = motion.pedalDepth(at: seconds)
         for (entity, key) in keys {
@@ -271,9 +266,6 @@ final class RecitalSpatialRuntime {
             let keyLift = min(1, max(0, (depths[damper.midi - 21] - mechanism.keyLiftStart) / (1 - mechanism.keyLiftStart)))
             entity.position.y = damper.restPosition[1] + mechanism.lift * max(keyLift, pedalLift)
         }
-        // ponytail: 初次挂入 Scene 可能恢复 playing；速率固定为零，姿态仅由音频源样本位置寻址。
-        animation?.time = min(max(0, seconds), program.performance.duration)
-        animation?.pause()
     }
 
     private static func required(_ name: String, in root: Entity) throws -> Entity {

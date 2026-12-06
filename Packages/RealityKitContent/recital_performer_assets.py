@@ -302,9 +302,15 @@ def export_performer_glb(glb, stage_path, reader):
                 binding.CreateBlendShapesAttr().Set(list(channels[source_node['name']]))
                 binding.CreateBlendShapeTargetsRel().SetTargets(target_paths)
             UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(material)
+            source_identity = {'nodeIndex': index, 'meshIndex': source_node['mesh'], 'primitiveIndex': primitive_index}
             mesh.GetPrim().SetCustomDataByKey('r1SourceNode', source_node['name'])
+            mesh.GetPrim().SetCustomDataByKey('r1SourceNodeIndex', index)
+            mesh.GetPrim().SetCustomDataByKey('r1SourceMeshIndex', source_node['mesh'])
             mesh.GetPrim().SetCustomDataByKey('r1SourcePrimitive', primitive_index)
             expected.append({'name': name, 'node': source_node['name'], 'path': str(mesh.GetPath()),
+                'source': source_identity, 'morphChannels': [
+                    {'name': target_names[i], 'nativeName': channel}
+                    for i, channel in enumerate(channels.get(source_node['name'], {}))],
                 'positions': position, 'normals': normal, 'joints': joint, 'weights': weights,
                 'indices': indices, 'primvars': primvars, 'morphs': morphs})
     if shape_defaults:
@@ -321,7 +327,9 @@ def export_performer_glb(glb, stage_path, reader):
         'triangles': sum(len(entry['indices']) // 3 for entry in expected), 'maximumRestSkinErrorM': maximum,
         'attributes': 'Literal POSITION/NORMAL, triangles, skin weights, remapped joint indices, UVs, colors and every POSITION/NORMAL morph survive USD Float32 roundtrip exactly; UV v becomes 1-v. Rest-skin check precedes morph application.',
         'blendShapeChannels': channels, 'meshes': {entry['name']: {
-            'node': entry['node'], 'path': entry['path'], 'triangles': len(entry['indices']) // 3} for entry in expected},
+            'node': entry['node'], 'path': entry['path'], 'source': entry['source'],
+            'vertices': len(entry['positions']), 'morphChannels': entry['morphChannels'],
+            'triangles': len(entry['indices']) // 3} for entry in expected},
         'materialScope': material_report}
     (stage_path.parent / 'performer-usd-validation.json').write_text(json.dumps(report, indent=2) + '\n')
     return report
@@ -336,6 +344,13 @@ def verify_saved_geometry(stage, skeleton, expected, remap, root_matrix, world, 
     for entry in expected:
         mesh = UsdGeom.Mesh.Get(stage, entry['path'])
         binding = UsdSkel.BindingAPI(mesh)
+        identity = entry['source']
+        if (mesh.GetPrim().GetCustomDataByKey('r1SourceNodeIndex') != identity['nodeIndex']
+                or mesh.GetPrim().GetCustomDataByKey('r1SourceMeshIndex') != identity['meshIndex']
+                or mesh.GetPrim().GetCustomDataByKey('r1SourcePrimitive') != identity['primitiveIndex']
+                or list(binding.GetBlendShapesAttr().Get() or []) != [c['nativeName'] for c in entry['morphChannels']]
+                or len(binding.GetBlendShapeTargetsRel().GetTargets()) != len(entry['morphs'])):
+            raise ValueError('Saved USD primitive or morph identity differs from source')
         checks = [(np.array(mesh.GetPointsAttr().Get()), entry['positions']),
                   (np.array(mesh.GetNormalsAttr().Get()), entry['normals']),
                   (np.array(mesh.GetFaceVertexIndicesAttr().Get()), entry['indices']),

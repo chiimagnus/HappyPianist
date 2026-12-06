@@ -70,23 +70,29 @@ struct RecitalSpatialTests {
 
     @Test func completeSourceIdentityAcceptsOnlyItsOwnKeyboard() throws {
         let assets = assets()
-        try assets.validate(performanceHash: hash, duration: 4, keyboardHash: hash)
+        try assets.validate(keyboardHash: hash)
         for wrong in [nil, "", String(repeating: "b", count: 64)] {
             #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
-                try assets.validate(performanceHash: hash, duration: 4, keyboardHash: wrong)
+                try assets.validate(keyboardHash: wrong)
             }
         }
     }
 
-    @Test(arguments: ["partial", "differentPerformance", "invalidTrajectory"])
-    func animationCannotClaimAnotherPerformanceOrAPrefix(_ mutation: String) {
+    @Test(arguments: ["emptyFile", "invalidDigest"])
+    func motionRequiresAnActualHashedFile(_ mutation: String) {
         var assets = assets()
-        assets.motion = .init(performanceSha256: mutation == "differentPerformance" ? String(repeating: "b", count: 64) : hash,
-                              trajectorySha256: mutation == "invalidTrajectory" ? "unknown" : hash,
-                              duration: mutation == "partial" ? 3 : 4)
+        assets.motion = .init(file: mutation == "emptyFile" ? "" : "complete-motion.json",
+                              sha256: mutation == "invalidDigest" ? "unknown" : hash)
         #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
-            try assets.validate(performanceHash: hash, duration: 4, keyboardHash: hash)
+            try assets.validate(keyboardHash: hash)
         }
+    }
+
+    @Test func obsoleteSpatialSchemaCannotDiscardItsBakedMotion() throws {
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(assets())) as? [String: Any])
+        json["version"] = 1
+        let old = try JSONDecoder().decode(RecitalSpatialAssets.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) { try old.validate(keyboardHash: hash) }
     }
 
     @Test @MainActor func spatialClockRejectsClosedBusyAndReplacedProgramIdentities() async throws {
@@ -117,14 +123,14 @@ struct RecitalSpatialTests {
     private let hash = String(repeating: "a", count: 64)
 
     private func assets() -> RecitalSpatialAssets {
-        RecitalSpatialAssets(version: 1, units: "metres", upAxis: "Y", pianistDirection: "+Z",
+        RecitalSpatialAssets(version: 2, units: "metres", upAxis: "Y", pianistDirection: "+Z",
             performer: .init(file: "performer.usdz", sha256: hash),
             piano: .init(file: "piano.usdz", sha256: hash),
             geometry: .init(file: "piano-geometry.json", sha256: hash),
             performerSourceSha256: hash, rigSourceSha256: hash,
-            meshes: [.init(name: "skin", nativeID: "skin", triangles: 2)],
+            meshes: [.init(name: "skin", nativeID: "skin", source: .init(nodeIndex: 1, meshIndex: 0, primitiveIndex: 0), vertices: 4, triangles: 2, morphChannels: [])],
             pianoSourceSha256: hash,
-            joints: [.init(name: "root", translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1])])
+            joints: [.init(name: "root", parent: nil, translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1])])
     }
 
     private func note(midi: Int = 60, time: Double = 1, release: Double = 1.4,
