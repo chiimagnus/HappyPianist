@@ -1952,7 +1952,8 @@ def make_collar(body,sweater):
     neck=RIG.data.bones["neck"];axis=(neck.tail_local-neck.head_local).normalized()
     ring=nearest_boundary(sweater,neck.tail_local)
     start=[sweater.data.vertices[i].co.copy() for i in ring]
-    center=sum(start,Vector())/len(start);end_center=center+axis*.014
+    center=sum(start,Vector())/len(start);collar_height=.014;cut_height=.009
+    end_center=center+axis*collar_height;cut_fraction=cut_height/collar_height
     # Keep the continuous neck for garment fitting. Clipping first makes lower
     # rays miss and lets a collar triangle cut across the newly exposed rim.
     shape_keys=body.data.shape_keys
@@ -1964,7 +1965,7 @@ def make_collar(body,sweater):
     bm=bmesh.new();bm.from_mesh(body.data,use_shape_key=basis is not None,
         shape_key_index=shape_keys.key_blocks.find(basis.name) if basis else 0)
     bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
-        dist=.000001,plane_co=center+axis*.009,plane_no=axis,
+        dist=.000001,plane_co=center+axis*cut_height,plane_no=axis,
         clear_inner=True,clear_outer=False)
     bm.normal_update();bm.to_mesh(body.data);bm.free();body.data.update()
     if max((v.co-center).dot(axis) for v in body.data.vertices)<.1:
@@ -1977,17 +1978,24 @@ def make_collar(body,sweater):
         hit,normal,_,_=surface.ray_cast(end_center+radial*.15,-radial,.3)
         if hit is None:raise RuntimeError("Collar missed the continuous neck surface")
         end.append(hit+normal*.0013)
-    fractions=(0,.12,.30,.50,.70,.88,1)
+    # A reused source already ends at the cut plane. Make that visible boundary
+    # an explicit ring: a face must not bridge a missed lower ray to an upper hit.
+    fractions=(0,.12,.30,.50,cut_fraction,.70,.88,1)
     vertices=[]
     for t in fractions:
         row_center=center.lerp(end_center,t)
         for a,b in zip(start,end):
-            point=a.lerp(b,t);relative=point-row_center
+            point=a.lerp(b,t)
+            if t>0:point+=axis*(collar_height*t-(point-center).dot(axis))
+            relative=point-row_center
             origin=row_center+axis*relative.dot(axis)
             radial=point-origin
             if radial.length>.001:
                 ray=radial.normalized()
-                hit,normal,_,_=surface.ray_cast(origin+ray*.15,-ray,.3)
+                # The already-cut boundary has Float32 vertices. Query just inside its
+                # remaining surface, keeping the authored ring on the exact cut plane.
+                ray_origin=origin+(axis*.00001 if t==cut_fraction else Vector())
+                hit,normal,_,_=surface.ray_cast(ray_origin+ray*.15,-ray,.3)
                 if hit is not None and normal.dot(ray)>.1:
                     radius=(hit-origin).dot(ray)+.0018
                     if radius>radial.length:point=origin+ray*radius
@@ -1999,7 +2007,7 @@ def make_collar(body,sweater):
     original_points=[vertex.co.copy() for vertex in collar.data.vertices]
     original_triangles=[tuple(triangle.vertices) for triangle in collar.data.loop_triangles]
     original_weights=[{collar.vertex_groups[g.group].name:g.weight for g in vertex.groups} for vertex in collar.data.vertices]
-    solid=collar.modifiers.new("Collar thickness","SOLIDIFY");solid.thickness=.0012
+    solid=collar.modifiers.new("Collar thickness","SOLIDIFY");solid.thickness=.0012;solid.offset=1.0
     bevel=collar.modifiers.new("Soft collar edge","BEVEL");bevel.width=.00045;bevel.segments=2
     apply_modifiers(collar)
     transfer_surface_weights(collar, original_points, original_triangles, original_weights)

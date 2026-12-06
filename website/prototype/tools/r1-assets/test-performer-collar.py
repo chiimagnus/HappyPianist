@@ -94,6 +94,19 @@ class CollarSourceTests(unittest.TestCase):
                 np.testing.assert_array_equal(coordinates(key.data), shapes[key.name])
         else:
             self.assertIsNone(body.data.shape_keys)
+        points, triangles, owners = [], [], []
+        for obj in (body, result[0]):
+            mesh = obj.data
+            mesh.calc_loop_triangles()
+            basis = mesh.shape_keys.reference_key.data if mesh.shape_keys else mesh.vertices
+            offset = len(points)
+            points.extend(obj.matrix_world @ vertex.co for vertex in basis)
+            triangles.extend(tuple(offset + i for i in triangle.vertices) for triangle in mesh.loop_triangles)
+            owners.extend([obj.name] * len(mesh.loop_triangles))
+        pairs, _ = performer.garment_crossings(points, triangles)
+        crossings = [(a, b) for a, b in pairs if owners[a] != owners[b]]
+        print(f'{mode}: collar/skin crossing triangles = {len(crossings)}', flush=True)
+        self.assertEqual(len(crossings), 0, crossings[:6])
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), source_digest)
 
     def test_full_collar_preserves_basis_expressions_and_shape_free_source(self):
