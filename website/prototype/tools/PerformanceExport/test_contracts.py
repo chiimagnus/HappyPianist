@@ -1059,6 +1059,75 @@ class ExportContracts(unittest.TestCase):
                 f'<duration>{duration}</duration><voice>1</voice><type>{kind}</type><staff>1</staff>'
                 f'<notations>{notations}</notations></note>')
 
+    def test_source_candidate_uses_selected_geometry_for_xml_mxl_and_aliases(self):
+        result, source, baseline = self.native_source_candidate(self.native_note(duration=8, kind='quarter'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original = json.loads(baseline.read_text())
+        default_bytes = GEOMETRY.read_bytes()
+        selected = self.root / 'selected-keyboard.json'
+        selected.write_bytes(default_bytes + b'\n')
+        alias = self.root / 'selected-keyboard-alias.json'
+        alias.symlink_to(selected)
+        packed = self.root / 'selected-source.mxl'
+        with zipfile.ZipFile(packed, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('META-INF/container.xml',
+                '<container><rootfiles><rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
+            archive.writestr('score.musicxml', source.read_bytes())
+        self.assertEqual(original['source']['handAllocation']['keyboardSHA256'], digest(default_bytes))
+        for container in (source, packed):
+            for index, geometry in enumerate((selected, alias, Path(os.path.relpath(selected, ROOT)))):
+                with self.subTest(container=container.suffix, geometry=index):
+                    output = self.root / f'selected-{container.suffix[1:]}-{index}.json'
+                    result = self.run_tool(['--source-candidate', container, output, '--interpretation-profile',
+                                            'r1-piano-physical-ownership-v4', '--keyboard-geometry', geometry])
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    candidate = json.loads(output.read_text())
+                    self.assertEqual(candidate['source']['handAllocation']['keyboardSHA256'], digest(selected.read_bytes()))
+                    self.assertEqual(candidate['notes'], original['notes'])
+                    plan = output.with_suffix('.plan.json')
+                    result = self.run_tool(['--recital-plan', container, output, selected, plan])
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(plan.exists())
+        self.assertEqual(GEOMETRY.read_bytes(), default_bytes)
+        self.assertEqual(selected.read_bytes(), default_bytes + b'\n')
+
+    def test_source_candidate_selected_geometry_keeps_generic_profile(self):
+        result, source, baseline = self.native_source_candidate(self.native_note(duration=8, kind='quarter'), profile='generic-score-v1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = self.root / 'generic-selected.json'
+        result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
+                                'generic-score-v1', '--keyboard-geometry', GEOMETRY])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(output.read_text()), json.loads(baseline.read_text()))
+
+    def test_source_candidate_rejects_bad_selected_geometry_and_protects_its_bytes(self):
+        result, source, _ = self.native_source_candidate(self.native_note())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        selected = self.root / 'bad-keyboard.json'
+        for content in (b'not-json', b'{"keys":[]}'):
+            with self.subTest(content=content):
+                selected.write_bytes(content)
+                output = self.root / ('bad-' + digest(content)[:8] + '.json')
+                result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
+                                        'r1-piano-physical-ownership-v4', '--keyboard-geometry', selected])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn('Usage:', result.stderr)
+                self.assertFalse(output.exists())
+                self.assertEqual(selected.read_bytes(), content)
+        selected.write_bytes(GEOMETRY.read_bytes())
+        result = self.run_tool(['--source-candidate', source, selected, '--interpretation-profile',
+                                'r1-piano-physical-ownership-v4', '--keyboard-geometry', selected])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(selected.read_bytes(), GEOMETRY.read_bytes())
+        for tail in (['--keyboard-geometry'], ['--keyboard-geometry', self.root / 'missing.json'],
+                     ['--unknown-geometry', selected], ['--keyboard-geometry', selected, '--keyboard-geometry', selected]):
+            with self.subTest(tail=tail):
+                output = self.root / 'invalid-geometry-argument.json'
+                result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
+                                        'r1-piano-physical-ownership-v4', *tail])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
+
     def test_source_candidate_rearticulation_is_native_deterministic_and_explicit(self):
         result, source, output = self.native_source_candidate(self.native_note() * 4)
         self.assertEqual(result.returncode, 0, result.stderr)

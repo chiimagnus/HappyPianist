@@ -81,6 +81,11 @@ swift run --package-path tools/PerformanceExport \
   --interpretation-profile r1-piano-physical-ownership-v4
 ```
 
+To use a frozen keyboard candidate, append `--keyboard-geometry /path/to/piano-geometry.json`.
+The selected bytes drive the complete finger plan and its recorded keyboard hash;
+the tool rechecks those bytes before writing. Omitting this option uses the current
+prototype geometry. The selected geometry and the source score remain unchanged.
+
 The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
 `generic-score-v1`; the CLI also accepts that profile explicitly.
 The R1 profile shortens only eligible, distinct same-key zero-gap repeats in the
