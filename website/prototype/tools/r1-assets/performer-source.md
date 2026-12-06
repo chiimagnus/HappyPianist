@@ -117,6 +117,8 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 新增点全部恢复到该鞋唯一脚骨的权重 1，并检查闭合、体积、导出三角形及实际踝关节变形。
 这是源几何修复；碰撞审查仍须依据真实源拓扑，不以坐标焊接制造相邻关系。
 领口先贴合完整颈面，再裁掉衣服内的隐藏皮肤，避免裁切后的射线漏掉颈面。
+拟合与裁切必须读取同一个源表面：有形态键时使用实际 reference key，通常为 Basis。
+BMesh 往返不能把普通网格坐标覆盖到基础形状和表情键；已有键坐标、值、相对键、活动键和权重必须保留。
 源身体与毛衣的绑定修正必须先于坐姿烘焙；领口随后按烘焙后的真实边界构建。
 给旧产物补权重不能恢复已经被错误蒙皮烘入的位置。
 裤管整形保留源人体的臀部体积。
@@ -229,6 +231,9 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/test-performer-footwear.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/test-performer-collar.py -- \
+  --blend /path/to/frozen-already-cut-actor/performer.blend
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/test-performer-author-identity.py -- \
   --source-dir /path/to/frozen-actor-with-author-ids \
