@@ -585,13 +585,18 @@ export function minimise<T extends { parameters: number[]; residual: number[]; f
         candidate[column]+=epsilon;
         return values(forward(candidate,true)).map((value,row)=>(residual[row]-value)/epsilon*units[column]);
       });
+      // ponytail: 仅跳过残差和所有差分列均严格为零的行，保持其余数值乘积的累加顺序。
+      const nonzeroRows=jacobian.every(column=>column.length===residual.length)
+        ?Array.from({length:residual.length},(_,row)=>row).filter(row=>residual[row]!==0||jacobian.some(column=>column[row]!==0)):undefined;
+      const dot=(a:number[],b:number[])=>nonzeroRows&&nonzeroRows.length<a.length
+        ?nonzeroRows.reduce((sum,row)=>row in a?sum+a[row]*b[row]:sum,0):a.reduce((sum,value,row)=>sum+value*b[row],0);
       const disabled=new Set<number>();
       let delta:number[]=[];
       for(let activeSet=0;activeSet<6;activeSet++) {
         const active=parameters.map((_,index)=>index).filter(index=>!disabled.has(index));
         if(active.length<residual.length) {
-          const gram=active.map((a,row)=>active.map((b,column)=>jacobian[a].reduce((sum,value,i)=>sum+value*jacobian[b][i],0)+(row===column?1e-7:0)));
-          const rhs=active.map(index=>jacobian[index].reduce((sum,value,row)=>sum+value*residual[row],0));
+          const gram=active.map((a,row)=>active.map((b,column)=>dot(jacobian[a],jacobian[b])+(row===column?1e-7:0)));
+          const rhs=active.map(index=>dot(jacobian[index],residual));
           const solution=linearSolve(gram,rhs);delta=parameters.map(()=>0);
           active.forEach((index,column)=>delta[index]=solution[column]*units[index]);
         } else {

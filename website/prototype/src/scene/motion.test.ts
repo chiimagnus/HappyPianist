@@ -500,6 +500,24 @@ test('smaller normal equations preserve overdetermined, underdetermined and boun
     [[0,.2],[-1,1]],[1,1],[[0,0]],()=>0,true);
   assert.ok(Math.abs(bounded.parameters[0]-.2)<1e-6&&Math.abs(bounded.parameters[1]-.4)<1e-6);
 });
+test('inactive zero surface rows preserve bounded and restoring solver iterates',()=>{
+  for(const upper of [0,.2,1])for(const hard of [false,true])for(const continuation of [false,true]) {
+    const run=(padding:number)=>{
+      const visits:{parameters:number[];differential:boolean}[]=[];
+      const pad=(values:number[])=>values.flatMap(value=>[...Array(padding).fill(0),value]);
+      const forward=(parameters:number[],differential=false)=>{
+        visits.push({parameters:[...parameters],differential});
+        const [x,y]=parameters;
+        return {parameters:[...parameters],residual:pad([x-.8,y-.4,2*(y-.4)]),
+          feasibilityResidual:pad([Math.max(0,.6-x),Math.max(0,y-.5),0])};
+      };
+      const result=contact.minimise(forward,[[0,upper],[-1,1]],[1,1],[[0,0]],
+        pose=>!hard||pose.feasibilityResidual.every(value=>value===0)?0:undefined,continuation);
+      return {parameters:result.parameters,visits};
+    };
+    assert.deepEqual(run(128),run(0),JSON.stringify({upper,hard,continuation}));
+  }
+});
 test('an infeasible bounded contact problem remains unaccepted',()=>{
   const forward=([x]:number[])=>({parameters:[x],residual:[x],feasibilityResidual:[Math.max(0,1-x)]});
   const result=contact.minimise(forward,[[0,.5]],[1],[[0]],pose=>pose.parameters[0]>=1?0:undefined,true);
