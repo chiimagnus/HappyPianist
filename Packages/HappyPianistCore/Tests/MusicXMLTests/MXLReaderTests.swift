@@ -4,26 +4,33 @@ import Testing
 import ZIPFoundation
 
 struct MXLReaderTests {
-    @Test
-    func readsScoreDataViaContainerRootfile() throws {
+    @Test(arguments: ["unqualified", "default", "prefixed"], [false, true])
+    func readsScoreDataViaContainerRootfile(namespace: String, utf16: Bool) throws {
         let baseURL = FileManager.default.temporaryDirectory
             .appending(path: "MXLReaderTests")
             .appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: baseURL) }
 
+        let encoding: String.Encoding = utf16 ? .utf16 : .utf8
+        let encodingName = utf16 ? "UTF-16" : "UTF-8"
+        let prefix = namespace == "prefixed" ? "ocf:" : ""
+        let declaration = namespace == "unqualified" ? "" :
+            " xmlns\(namespace == "prefixed" ? ":ocf" : "")=\"urn:oasis:names:tc:opendocument:xmlns:container\""
         let containerXML = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-          <rootfiles>
-            <rootfile full-path="score.xml" media-type="application/vnd.recordare.musicxml+xml"/>
-          </rootfiles>
-        </container>
+        <?xml version="1.0" encoding="\(encodingName)"?>
+        <\(prefix)container version="1.0"\(declaration)>
+          <\(prefix)rootfiles>
+            <\(prefix)rootfile full-path="score.xml" media-type="application/vnd.recordare.musicxml+xml"/>
+          </\(prefix)rootfiles>
+        </\(prefix)container>
         """
 
         let scoreXML = """
-        <?xml version="1.0" encoding="UTF-8"?>
+        <?xml version="1.0" encoding="\(encodingName)"?>
         <score-partwise version="4.0">
+          <work><work-title><![CDATA[Étude <1> & 第1曲]]></work-title></work>
+          <identification><creator type="composer">李 &amp; 王</creator></identification>
           <part-list>
             <score-part id="P1"><part-name>Piano</part-name></score-part>
           </part-list>
@@ -42,8 +49,9 @@ struct MXLReaderTests {
 
         let metaInfURL = baseURL.appending(path: "META-INF")
         try FileManager.default.createDirectory(at: metaInfURL, withIntermediateDirectories: true)
-        try containerXML.data(using: .utf8)?.write(to: metaInfURL.appending(path: "container.xml"))
-        try scoreXML.data(using: .utf8)?.write(to: baseURL.appending(path: "score.xml"))
+        try #require(containerXML.data(using: encoding)).write(to: metaInfURL.appending(path: "container.xml"))
+        let sourceData = try #require(scoreXML.data(using: encoding))
+        try sourceData.write(to: baseURL.appending(path: "score.xml"))
 
         let mxlURL = baseURL.appending(path: "fixture.mxl")
         let archive = try Archive(url: mxlURL, accessMode: .create)
@@ -54,7 +62,11 @@ struct MXLReaderTests {
         let reader = MXLReader()
         let data = try reader.readScoreXMLData(from: mxlURL)
 
-        #expect(String(data: data, encoding: .utf8)?.contains("<score-partwise") == true)
+        #expect(data == sourceData)
+        let score = try MusicXMLParser().parse(fileURL: mxlURL)
+        #expect(score.notes.count == 1)
+        #expect(score.workTitle == "Étude <1> & 第1曲")
+        #expect(score.composers == ["李 & 王"])
     }
 
     @Test

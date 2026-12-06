@@ -21,6 +21,11 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
   解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
   普通 note/rest 需要标准 written note type，非 grace note 必须有显式 duration；
   整小节休止按谱面语义处理。
+- 共享解析器按 XML 编码规则识别真实根元素，支持 UTF-8/UTF-16 的 partwise、timewise 及 MXL；
+  长文件头、中文和 CDATA 不通过截取字节猜测。作品名、乐章名与显式 composer 署名保留在运行期谱面模型，
+  经分谱筛选和反复展开传递。MXL 容器按展开元素名读取入口，等价的默认命名空间和前缀写法结果一致。
+  R1 候选优先显示乐章名、其次作品名，缺失时才用文件名；
+  不从声部署名推断整曲作曲者，也不改写曲库或练习进度的持久化元数据。
 - preparation 保留 song identity、score revision、source/performed order、logical instrument 与手别来源。
   它从规范化谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
   无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。

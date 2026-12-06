@@ -3,6 +3,7 @@
 from pathlib import Path
 import copy
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -94,7 +95,8 @@ CONTRACT_SCORE = """<?xml version="1.0" encoding="utf-8"?>
 def legacy_contract_piece(source, output):
     source_bytes = source.read_bytes()
     result = subprocess.run([str(BINARY), '--source-candidate', str(source), str(output),
-                             '--interpretation-profile', 'generic-score-v1'],
+                             '--interpretation-profile', 'generic-score-v1',
+                             '--keyboard-geometry', str(GEOMETRY)],
                             cwd=ROOT, text=True, capture_output=True, timeout=90)
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -677,6 +679,58 @@ class ExportContracts(unittest.TestCase):
         rejected = self.run_export(source, measured, wrist, output)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertEqual(output.read_bytes(), saved)
+
+    def test_source_candidate_uses_score_title_and_composer_across_xml_and_mxl(self):
+        cases = [
+            ('work', '<work><work-title>Œuvres &amp; Études</work-title></work>', 'Œuvres & Études', ''),
+            ('movement', '<work><work-title>Suite</work-title></work>'
+             '<movement-title>第 1 乐章</movement-title><identification>'
+             '<creator type="composer">Erik Satie</creator><creator type="composer">李 &amp; 王</creator>'
+             '<creator type="lyricist">Not composer</creator></identification>', '第 1 乐章', 'Erik Satie, 李 & 王'),
+            ('empty', '<work><work-title> </work-title></work><movement-title> </movement-title>'
+             '<identification><creator type="composer"> </creator></identification>', None, ''),
+            ('absent', '', None, ''),
+        ]
+        for pad in range(3):
+            title = 'x' * pad + '练' * 1000
+            cases.append((f'unicode-{pad}', f'<work><work-title>{title}</work-title></work>', title, ''))
+        for (name, header, title, composer), timewise, packaging, utf16, long_prolog in itertools.product(
+                cases, (False, True), ('xml', 'mxl', 'mxl-default', 'mxl-prefixed'), (False, True), (False, True)):
+            with self.subTest(name=name, timewise=timewise, packaging=packaging, utf16=utf16, long_prolog=long_prolog):
+                tree = ET.fromstring(CONTRACT_SCORE.replace(
+                    '<work><work-title>Exporter contract fixture</work-title></work>', header))
+                if timewise:
+                    tree.tag = 'score-timewise'
+                    part = tree.find('part')
+                    tree.remove(part)
+                    for measure in part.findall('measure'):
+                        outer = ET.SubElement(tree, 'measure', measure.attrib)
+                        inner = ET.SubElement(outer, 'part', part.attrib)
+                        inner.extend(list(measure))
+                encoding = 'utf-16' if utf16 else 'utf-8'
+                prolog = '<!-- <score-partwise/><score-timewise/>' + 'x' * 2100 + '-->' if long_prolog else ''
+                payload = (f'<?xml version="1.0" encoding="{encoding}"?>\n'
+                           + prolog + ET.tostring(tree, encoding='unicode')).encode(encoding)
+                compressed = packaging != 'xml'
+                stem = f'metadata-{name}-{timewise}-{packaging}-{utf16}-{long_prolog}'
+                source = self.root / (stem + ('.mxl' if compressed else '.musicxml'))
+                if compressed:
+                    prefix = 'ocf:' if packaging == 'mxl-prefixed' else ''
+                    declaration = (' xmlns' + (':ocf' if prefix else '')
+                                   + '="urn:oasis:names:tc:opendocument:xmlns:container"') if packaging != 'mxl' else ''
+                    with zipfile.ZipFile(source, 'x', zipfile.ZIP_DEFLATED) as archive:
+                        archive.writestr('META-INF/container.xml',
+                            f'<{prefix}container{declaration}><{prefix}rootfiles>'
+                            f'<{prefix}rootfile full-path="different-inner-name.xml"/>'
+                            f'</{prefix}rootfiles></{prefix}container>')
+                        archive.writestr('different-inner-name.xml', payload)
+                else:
+                    source.write_bytes(payload)
+                piece = legacy_contract_piece(source, self.root / (stem + '.json'))
+                self.assertEqual(piece['title'], title if title is not None else stem)
+                self.assertEqual(piece['composer'], composer)
+                for key in ('notes', 'pedals', 'tempos', 'measures', 'duration', 'leadInSeconds'):
+                    self.assertEqual(piece[key], self.original[key])
 
     def test_complete_candidate_is_deterministic_and_preserves_music(self):
         first, output, report_path = self.probe()
@@ -1341,7 +1395,8 @@ class ExportContracts(unittest.TestCase):
         cases += [(f'{tag}-{value or "empty"}-{prefix}', tag, value, prefix)
                   for tag in ('tie', 'tied') for value in ('1', '') for prefix in (False, True)]
         for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            for format in ('partwise', 'timewise', 'utf16-partwise', 'mxl-partwise', 'mxl-timewise'):
+            for format in ('partwise', 'timewise', 'utf16-partwise', 'utf16-timewise',
+                           'mxl-partwise', 'mxl-timewise', 'mxl-utf16-partwise', 'mxl-utf16-timewise'):
                 for label, tag, value, prefix in cases:
                     with self.subTest(profile=profile, format=format, case=label):
                         self.sequence += 1
@@ -1363,7 +1418,7 @@ class ExportContracts(unittest.TestCase):
                         body = f'<measure number="1"><part id="P1">{content}</part></measure>' if timewise else f'<part id="P1"><measure number="1">{content}</measure></part>'
                         document = (f'<{root} version="4.0"><part-list><score-part id="P1"><part-name>Guard contract</part-name></score-part></part-list>'
                                     + body + f'</{root}>')
-                        xml = ('<?xml version="1.0" encoding="UTF-16"?>'+document).encode('utf-16') if format.startswith('utf16') else document.encode()
+                        xml = ('<?xml version="1.0" encoding="UTF-16"?>'+document).encode('utf-16') if 'utf16' in format else document.encode()
                         source = folder / ('source.mxl' if format.startswith('mxl') else 'source.musicxml')
                         if format.startswith('mxl'):
                             with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
@@ -1376,14 +1431,7 @@ class ExportContracts(unittest.TestCase):
                         output = folder / 'candidate.json'
                         result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile', profile])
                         self.assertEqual(source.read_bytes(), before)
-                        if tag is None and format.startswith('utf16'):
-                            # The unchanged native root detector decodes its prefix as UTF-8.
-                            # The preflight can inspect UTF-16, but cannot make Core accept it.
-                            self.assertNotEqual(result.returncode, 0)
-                            self.assertIn('Native MusicXML parse failed', result.stderr)
-                            self.assertIn('The MusicXML document is not valid XML.', result.stderr)
-                            self.assertFalse(output.exists())
-                        elif tag is None:
+                        if tag is None:
                             self.assertEqual(result.returncode, 0, result.stderr)
                             self.assertEqual(len(json.loads(output.read_text())['notes']), 1)
                         else:

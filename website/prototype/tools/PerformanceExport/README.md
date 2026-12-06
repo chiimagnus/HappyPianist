@@ -60,8 +60,13 @@ The current parser does not retain tie `time-only` conditions. Candidate and
 mechanical reconstruction inputs explicitly reject that attribute on `tie` or
 `tied`, including an empty value. This presence check uses the original XML,
 including the existing safe MXL reader, and does not invent repeat-specific tie semantics.
-The native root detector currently reads a UTF-8 prefix; UTF-16 scores remain
-unsupported by native preparation, even when this attribute preflight can inspect them.
+Native preparation uses the XML parser to identify the actual root element and
+its declared encoding. UTF-8 and UTF-16 work for partwise, timewise and MXL inputs;
+long headers and multibyte titles do not depend on a fixed byte prefix.
+MXL container rootfile lookup treats the existing default namespace and its
+equivalent prefix spelling alike; archive path and extraction checks still apply.
+Comments containing tie-like text remain comments, while actual unsupported
+attributes are rejected before any candidate is written.
 `soundOff` includes the native CC64 interpretation and can be later than release.
 At an equal tick the native transport sends note-off before CC64, so sustain is
 determined by the pedal state immediately before release; a same-tick pedal-up
@@ -79,6 +84,10 @@ Current diagnostic candidates with further exporter-only release changes remain 
 
 Use a new output path outside the prototype. This command does not copy a local
 score into tracked or public files, grant redistribution rights, or replace an existing file.
+The candidate title uses the document's movement title, then its work title,
+then the source filename when both are absent. Explicit document-level composer
+credits are retained in source order; part-level credits do not become the whole
+score's composer. Filtering and repeat expansion retain this header metadata.
 
 ```sh
 swift run --package-path tools/PerformanceExport \
