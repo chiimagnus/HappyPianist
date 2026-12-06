@@ -261,7 +261,7 @@ actor RecitalArchiveLoader {
         }
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
-                            performanceHash: manifest.performance.sha256, duration: performance.duration,
+                            performance: performance, performanceHash: manifest.performance.sha256,
                             keyboardHash: keyboardHash)
         }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,

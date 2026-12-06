@@ -120,6 +120,30 @@ class PerformerExportTests(unittest.TestCase):
                 np.testing.assert_array_equal(np.asarray(shape.GetNormalOffsetsAttr().Get()), np.array([[.01, .02, 0], [.02, .03, 0], [.03, .04, 0]], dtype=np.float32))
             self.assertLessEqual(report['maximumRestSkinErrorM'], 2e-6)
 
+    def test_each_source_primitive_keeps_its_identity_and_own_morph_targets(self):
+        asset, binary = fixture()
+        asset['meshes'][0]['primitives'].append(deepcopy(asset['meshes'][0]['primitives'][0]))
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            report = self.convert(asset, binary, folder)
+            stage = Usd.Stage.Open(str(folder / 'performer.usdc'))
+            self.assertEqual(report['primitives'], 3)
+            for name, node, mesh_index, primitive in [('Face_P0', 3, 0, 0), ('Face_P1', 3, 0, 1), ('Brows_P0', 4, 1, 0)]:
+                row = report['meshes'][name]
+                self.assertEqual(row['source'], {'nodeIndex': node, 'meshIndex': mesh_index, 'primitiveIndex': primitive})
+                native = UsdGeom.Mesh.Get(stage, row['path']).GetPrim()
+                self.assertEqual(native.GetCustomDataByKey('r1SourceNodeIndex'), node)
+                self.assertEqual(native.GetCustomDataByKey('r1SourceMeshIndex'), mesh_index)
+                self.assertEqual(native.GetCustomDataByKey('r1SourcePrimitive'), primitive)
+            for name in ['Face_P0', 'Face_P1']:
+                self.assertEqual(report['meshes'][name]['morphChannels'], [
+                    {'name': 'blink_l', 'nativeName': 'Face_blink_l'},
+                    {'name': 'blink_r', 'nativeName': 'Face_blink_r'}])
+                mesh = UsdGeom.Mesh.Get(stage, report['meshes'][name]['path'])
+                targets = UsdSkel.BindingAPI(mesh.GetPrim()).GetBlendShapeTargetsRel().GetTargets()
+                self.assertEqual([str(path) for path in targets], [
+                    '/root/PerformerRig/' + name + '/blink_l', '/root/PerformerRig/' + name + '/blink_r'])
+
     def test_valid_source_normal_mapping_and_default_morphs_are_explicit(self):
         asset, binary = fixture()
         asset['materials'][1]['normalTexture'] = {'index': 0, 'extensions': {'KHR_texture_transform': {'offset': [-.5, .2], 'scale': [.5, 1]}}}
@@ -245,7 +269,27 @@ class ExportEntryTests(unittest.TestCase):
             for name, record in proof['sources'].items():
                 self.assertEqual(record['sha256'], self.entry.digest(Path(record['path'])))
             self.assertNotIn('motion', contract)
+            self.assertEqual(contract['version'], 2)
             self.assertEqual(sorted(p.name for p in root.iterdir()), ['output', 'performer-source', 'piano-source'])
+
+    def test_known_rig_profiles_keep_the_same_strict_actual_matrix_boundary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, _ = self.sources(Path(temp))
+            rig = json.loads((source / 'performer-rig.json').read_text())
+            asset = READER.load_glb(source / 'performer.glb')[0]
+            for version in (1, 2):
+                rig['version'] = version
+                self.assertEqual(self.entry.validate_rig(rig, asset), {
+                    'metadataVersion': version, 'joints': 2, 'maximumRestWorldCoefficientError': 0})
+                for field, value in [('parent', 'PerformerRig'), ('restWorldMatrix', [0] * 16)]:
+                    changed = deepcopy(rig)
+                    changed['bones']['head'][field] = value
+                    with self.subTest(version=version, field=field), self.assertRaises(ValueError):
+                        self.entry.validate_rig(changed, asset)
+            for version in (0, 3, '2', True, 2.0):
+                rig['version'] = version
+                with self.subTest(version=version), self.assertRaises(ValueError):
+                    self.entry.validate_rig(rig, asset)
 
     def test_entry_refuses_unsafe_or_incomplete_inputs_before_output_creation(self):
         def json_change(path, change):

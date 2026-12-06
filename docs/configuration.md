@@ -40,7 +40,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 缺少 bundle 时入口显示「暂无完整演出」，不加载旧人物或临时音源冒充已验收曲目。
 开发验证可在隔离构建副本中加入明确标为候选的 bundle，不能把候选复制进正式默认资源。
 
-目录与每首曲目的 manifest 均为版本 1。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
+目录为版本 1，每首曲目的 manifest 为版本 2。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
 manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。
 
 | 资源 | 契约 |
@@ -48,6 +48,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 | `score` | 实际演奏版 MusicXML 文件和 SHA-256。 |
 | `plan` | PerformanceExport `--recital-plan` 导出的完整原生计划 JSON 与 SHA-256；必须能从同一谱面精确重建。 |
 | `performance` | schema 2 的物理演奏 JSON 与 SHA-256，含物理击键、所有者、踏板、小节与解释配置身份。 |
+| `keyboard` | 联合手别／指法规划实际使用的键盘几何 JSON 与 SHA-256；必须与计划及 performance 的规划配置一致。 |
 | `audio` | 同一计划渲染的完整音频与 SHA-256、实际采样率、1–2 声道、准确帧数；须覆盖演奏及完整踏板尾音。 |
 | `spatial` | 可选空间描述文件和 SHA-256；记录人物／钢琴 USDZ、实际键盘几何、源资产身份、全部网格覆盖与关节静止姿态。正式演出还必须具备同版完整动作。 |
 
@@ -57,9 +58,13 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
 
 空间坐标为米、Y 向上、+Z 朝演奏者；键盘几何 SHA 必须等于该 performance 的手别分配输入身份。
-空间描述与几何各限 1 MiB，人物和钢琴 USDZ 各限 256 MiB。
-描述中的动作绑定完整 performance 与轨迹 SHA，时长必须覆盖同一演奏；不能以另一版人物或局部动作补齐。
-运行时逐项验证原生 MeshResource 的网格和三角形覆盖，不把导入器合并后的 Entity 数量当成网格丢失。
+空间描述为 schema 2，记录骨骼父子关系，以及每个 GLB primitive 的 node／mesh／primitive 索引、顶点／三角形数和源／原生形态通道名。
+空间描述与几何各限 1 MiB，人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
+动作使用 v4 `complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
+绑定人物、rig、钢琴及实际 performance／geometry 文件 SHA，帧须覆盖 0 至同一演奏终点，并完整记录四个机械事件边界的接触。
+正式构造器拒绝缺失覆盖、未解决的质量问题和来源不一致；失败窗口夹具不能充当完整动作。
+运行时逐项验证实际 MeshResource 的网格、顶点、三角形、关节和形态映射，拒绝未知导入布局或遗漏通道。
+静态转换可以不含 motion，但它只供静态候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
 静态钢琴与建筑使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，

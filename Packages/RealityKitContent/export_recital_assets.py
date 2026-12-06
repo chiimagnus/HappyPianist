@@ -112,7 +112,9 @@ def validate_rig(metadata, asset):
     nodes, root, _, world, joints, _, _, _ = hierarchy(asset)
     bones = metadata.get("bones")
     coordinates = {"units": "metres", "up": "+Y", "forward": "-Z", "left": "-X", "right": "+X"}
-    if (type(metadata.get("version")) is not int or metadata["version"] != 1
+    # Version 2 changes hand authoring and motion bases, not the bone matrix schema.
+    # Static conversion verifies every actual GLB frame; it never imports an old motion certificate.
+    if (type(metadata.get("version")) is not int or metadata["version"] not in (1, 2)
             or metadata.get("coordinateSystem") != coordinates or metadata.get("root") != nodes[root]["name"]
             or not isinstance(bones, dict) or set(bones) != {nodes[joint]["name"] for joint in joints}):
         raise ValueError("Rig metadata does not describe the source GLB skeleton")
@@ -127,7 +129,7 @@ def validate_rig(metadata, asset):
         maximum = max(maximum, float(np.max(np.abs(matrix - world[joint]))))
     if maximum > 2e-6:
         raise ValueError("Rig metadata rest matrices differ from source GLB")
-    return {"joints": len(joints), "maximumRestWorldCoefficientError": maximum}
+    return {"metadataVersion": metadata["version"], "joints": len(joints), "maximumRestWorldCoefficientError": maximum}
 
 
 def piano(source, output, reader):
@@ -183,10 +185,12 @@ def performer(source, output, merge, reader):
     skeleton = next(UsdSkel.Skeleton(p) for p in stage.Traverse() if p.IsA(UsdSkel.Skeleton))
     translations, rotations, scales = UsdSkel.DecomposeTransforms(skeleton.GetRestTransformsAttr().Get())
     # ponytail: USD 保留源骨架根坐标；逐属性回读 GLB 蒙皮，运行时再核对局部 TRS。
-    contract = [{"name": str(name).split("/")[-1], "translation": list(t),
-                 "rotation": list(q.GetImaginary()) + [q.GetReal()], "scale": list(s)}
+    contract = [{"name": str(name).split("/")[-1],
+                 "parent": str(name).split("/")[-2] if "/" in str(name) else None,
+                 "translation": list(t), "rotation": list(q.GetImaginary()) + [q.GetReal()], "scale": list(s)}
                 for name, t, q, s in zip(skeleton.GetJointsAttr().Get(), translations, rotations, scales)]
     report["nativeMeshes"] = [{"name": name, "nativeID": Sdf.Path(entry["path"]).name,
+        "source": entry["source"], "vertices": entry["vertices"], "morphChannels": entry["morphChannels"],
         "triangles": sum(n-2 for n in UsdGeom.Mesh.Get(stage, entry["path"]).GetFaceVertexCountsAttr().Get())}
         for name, entry in sorted(report["meshes"].items())]
     (output / "performer-usd-validation.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -235,7 +239,7 @@ def export_sources(source, piano_source, requested_output):
         if (before != {name: digest(path) for name, path in paths.items()}
                 or before != {name: digest(path) for name, path in frozen.items()}):
             raise RuntimeError("Source identity changed during conversion")
-        contract = {"version": 1, "units": "metres", "upAxis": "Y", "pianistDirection": "+Z",
+        contract = {"version": 2, "units": "metres", "upAxis": "Y", "pianistDirection": "+Z",
             "performer": reference(performer_file), "piano": reference(piano_file),
             "geometry": reference(assets / "piano-geometry.json"), "joints": joints,
             "performerSourceSha256": performer_report["sourceGlbSha256"],

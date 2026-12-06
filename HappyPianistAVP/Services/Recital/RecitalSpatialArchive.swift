@@ -3,19 +3,22 @@ import Foundation
 struct RecitalSpatialAssets: Codable, Sendable {
     struct Joint: Codable, Sendable {
         let name: String
+        let parent: String?
         let translation: [Float]
         let rotation: [Float]
         let scale: [Float]
     }
     struct Mesh: Codable, Sendable {
+        struct MorphChannel: Codable, Sendable {
+            let name: String
+            let nativeName: String
+        }
         let name: String
         let nativeID: String
+        let source: RecitalSourcePrimitive
+        let vertices: Int
         let triangles: Int
-    }
-    struct Motion: Codable, Sendable {
-        let performanceSha256: String
-        let trajectorySha256: String
-        let duration: Double
+        let morphChannels: [MorphChannel]
     }
     let version: Int
     let units: String
@@ -29,14 +32,21 @@ struct RecitalSpatialAssets: Codable, Sendable {
     let meshes: [Mesh]
     let pianoSourceSha256: String
     let joints: [Joint]
-    var motion: Motion? = nil
+    var motion: RecitalManifest.File? = nil
 
-    func validate(performanceHash: String, duration: Double, keyboardHash: String?) throws {
-        guard version == 1, units == "metres", upAxis == "Y", pianistDirection == "+Z",
+    func validate(keyboardHash: String?) throws {
+        guard version == 2, units == "metres", upAxis == "Y", pianistDirection == "+Z",
               Self.isDigest(performerSourceSha256), Self.isDigest(rigSourceSha256), Self.isDigest(pianoSourceSha256),
               !meshes.isEmpty, meshes.count <= 128,
               Set(meshes.map(\.name)).count == meshes.count, Set(meshes.map(\.nativeID)).count == meshes.count,
-              meshes.allSatisfy({ !$0.name.isEmpty && !$0.nativeID.isEmpty && $0.triangles > 0 }),
+              Set(meshes.map(\.source)).count == meshes.count,
+              meshes.allSatisfy({ mesh in
+                  !mesh.name.isEmpty && !mesh.nativeID.isEmpty && !mesh.nativeID.contains("/")
+                      && mesh.source.isValid && mesh.vertices > 0 && mesh.triangles > 0
+                      && Set(mesh.morphChannels.map(\.name)).count == mesh.morphChannels.count
+                      && Set(mesh.morphChannels.map(\.nativeName)).count == mesh.morphChannels.count
+                      && mesh.morphChannels.allSatisfy { !$0.name.isEmpty && !$0.nativeName.isEmpty }
+              }),
               let keyboardHash, Self.isDigest(keyboardHash), geometry.sha256 == keyboardHash,
               !joints.isEmpty, joints.count <= 256,
               Set(joints.map(\.name)).count == joints.count,
@@ -47,16 +57,20 @@ struct RecitalSpatialAssets: Codable, Sendable {
                       && joint.scale.allSatisfy { $0 > 0 }
                       && abs(joint.rotation.reduce(0) { $0 + $1 * $1 } - 1) < 0.0001
               }) else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        _ = try RecitalCompleteMotionDocument.Binding(joints: joints.map { joint in
+            .init(name: joint.name, parent: joint.parent,
+                  rest: .init(position: joint.translation.map(Double.init),
+                              rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)))
+        }, morphs: []).jointPaths()
         if let motion {
-            guard motion.performanceSha256 == performanceHash, Self.isDigest(motion.trajectorySha256),
-                  motion.duration.isFinite, abs(motion.duration - duration) < 0.000001 else {
+            guard !motion.file.isEmpty, Self.isDigest(motion.sha256) else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
         }
     }
 
-    private static func isDigest(_ value: String) -> Bool {
-        value.count == 64 && value.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    static func isDigest(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 }
 
@@ -121,14 +135,15 @@ struct LoadedRecitalSpatial: Sendable {
     let performerURL: URL
     let pianoURL: URL
     let geometry: RecitalPianoGeometry
+    var motion: RecitalCompleteMotion? = nil
 }
 
 extension RecitalArchiveLoader {
     func loadSpatial(_ reference: RecitalManifest.File, relativeTo directory: URL, root: URL,
-                     performanceHash: String, duration: Double, keyboardHash: String?) throws -> LoadedRecitalSpatial {
+                     performance: RecitalPerformance, performanceHash: String, keyboardHash: String?) throws -> LoadedRecitalSpatial {
         let url = try validated(reference, relativeTo: directory, root: root, limit: 1_048_576)
         let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: limitedData(url, limit: 1_048_576))
-        try assets.validate(performanceHash: performanceHash, duration: duration, keyboardHash: keyboardHash)
+        try assets.validate(keyboardHash: keyboardHash)
         let assetDirectory = url.deletingLastPathComponent()
         // ponytail: 资源是离线冻结的 USDZ；每个上限为 256 MiB，不能在运行时解包任意引用。
         let performer = try validated(assets.performer, relativeTo: assetDirectory, root: root, limit: 256 * 1_048_576)
@@ -139,6 +154,15 @@ extension RecitalArchiveLoader {
         let geometryURL = try validated(assets.geometry, relativeTo: assetDirectory, root: root, limit: 1_048_576)
         let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: limitedData(geometryURL, limit: 1_048_576))
         try geometry.validate()
-        return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano, geometry: geometry)
+        let motion: RecitalCompleteMotion?
+        if let reference = assets.motion {
+            let motionURL = try validated(reference, relativeTo: assetDirectory, root: root)
+            guard let keyboardHash else { throw RecitalArchiveError.inconsistentSpatialAssets }
+            motion = try RecitalCompleteMotion(data: limitedData(motionURL, limit: 64 * 1_048_576), assets: assets, performance: performance,
+                                               performanceHash: performanceHash, keyboardHash: keyboardHash)
+        } else {
+            motion = nil
+        }
+        return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano, geometry: geometry, motion: motion)
     }
 }

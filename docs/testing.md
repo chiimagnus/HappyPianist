@@ -88,7 +88,11 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 `RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证样本位置、暂停、跳转、变速、结束与关闭，
 Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探针不是额外受支持的 App 宿主。
 
-`RecitalSpatialTests` 核对错误几何身份、动作时长、机械窗口与琴键／踏板行为。
+`RecitalSpatialTests` 核对空间 schema、几何身份、机械窗口、琴键／踏板行为与过时音频时钟请求。
+`RecitalCompleteMotionTests` 使用同源失败窗口及固定 SHA 的真实 JSON 资源，覆盖完整局部 TRS／形态插值、
+原始关键帧保真、骨骼拓扑／primitive 映射、非有限数、实际文件身份、全曲覆盖及质量拒绝。
+事件选择回归另以真实音符的四个机械时刻构造仅用于单元测试的接触序列，检查精确帧、±5 ns 邻帧、缺帧、
+重复／乱序及缺失接触；原始质量失败标记保留，这些重复姿态不构成真实演出或正式全曲正例。
 `RecitalSpaceOwnershipTests` 与现有 Practice 测试覆盖打开失败／取消、关闭过程重入、
 等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。
 必须另外验证真实空间已打开时切曲：旧模型消失、加载完成后新模型出现并跟随新音频位置，不能只测旧 runtime 停止。
@@ -97,7 +101,8 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 它检查完整模型覆盖、实际样本时钟与释放、原生 USD 关节／形态寻址及材质渲染；普通运行跳过这些私有探针不算通过。
 资源验证须保留源与 USD 哈希、全部 POSITION／NORMAL 形态、组合权重、蒙皮与非均匀比例的实际结果。
 关节或形态属性读回只证明状态，不能代替 GPU 输出；`visualBounds` 也不能证明形态后的可见几何。
-控制器的 `startsPaused` 本身不足以保证挂入 Scene 后不推进，需实测速率零、往返 seek、暂停续播及代次取消。
+历史 USD 控制器探针须实测 `startsPaused`、速率零与往返 seek；当前正式人物路径直接写完整帧，不能用该探针代替验证。
+当前路径还须在实际 Scene 中验证暂停／跳转／变速、代次取消和退出后的实体／形态资源释放。
 不得删形态或网格、隐藏 Metal 编译错误、抬高部署版本，或放松几何阈值使探针通过。
 
 静态资产转换的输入回归使用 Blender 执行 `Packages/RealityKitContent/test_recital_static_assets.py`，
