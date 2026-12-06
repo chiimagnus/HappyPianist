@@ -1452,6 +1452,29 @@ test('restoration respects the actual contact tolerance without erasing finite n
   }
 });
 
+for(const left of [true,false])test(`finite contact recovery keeps three independent spatial directions (${left?'left':'right'})`,()=>{
+  // A point beyond the actual key's front corner must retain independent X/Y/Z recovery.
+  // Collapsing its distance to one residual preserves the norm but loses this curvature.
+  for(const key of module.keys.values())for(const depth of [0,.5,1]) {
+    const point=new Vector3(key.x+key.width*.5+.03,key.top+.03,key.front+.03);
+    const f=capRecoveryFixture(key,[point],[new Vector3(0,-1,0)],left,depth);
+    const start=f.problem.forward(f.parameters),epsilon=1e-7;
+    assert.equal(start.fingers[0].capContactValid,false);
+    const columns=[0,1,2].map(axis=>{
+      const parameters=[...f.parameters];parameters[axis]+=epsilon;
+      const moved=f.problem.forward(parameters);
+      return moved.feasibilityResidual.map((value,row)=>(value-start.feasibilityResidual[row])/epsilon);
+    });
+    const dot=(a:number[],b:number[])=>a.reduce((sum,value,i)=>sum+value*b[i],0);
+    const g=columns.map(a=>columns.map(b=>dot(a,b)));
+    const determinant=g[0][0]*(g[1][1]*g[2][2]-g[1][2]*g[2][1])
+      -g[0][1]*(g[1][0]*g[2][2]-g[1][2]*g[2][0])
+      +g[0][2]*(g[1][0]*g[2][1]-g[1][1]*g[2][0]);
+    assert.ok(determinant/(g[0][0]*g[1][1]*g[2][2])>.5,
+      'actual key '+key.midi+' at depth '+depth+' lost an independent recovery direction');
+  }
+});
+
 test('actual wrist endpoints reject the measured first LH angular excess without changing requested motion',()=>{
   // V37/new-piano cold prefix .965 -> 1.0; actual quaternions are raw getWorldQuaternion results.
   const positions=[[-.2963566857540991,.830782202729433,.23149295160434843],[-.30491004387919785,.8232910366998595,.23610384773625995]];
