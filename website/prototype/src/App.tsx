@@ -127,7 +127,7 @@ export function App() {
         </button>
         <button className="icon-button" aria-label="重新开始" title="重新开始" disabled={!playbackReady} onClick={performance.restart}><Icon name="restart" /></button>
         <div className="timeline">
-          <div className="timeline-labels"><span>{!playbackReady ? '静态预览' : performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{formatTime(elapsed)}<b>/</b>{formatTime(piece.duration)}</time></div>
+          <div className="timeline-labels"><span>{!playbackReady ? '静态预览' : performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : currentMotion?.experimental ? '实验演奏' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{formatTime(elapsed)}<b>/</b>{formatTime(piece.duration)}</time></div>
           <input type="range" disabled={!playbackReady} min="0" max={piece.duration} step="0.01" value={elapsed} aria-label="演奏进度"
             aria-valuetext={formatTime(elapsed) + ' / ' + formatTime(piece.duration)}
             style={{ '--progress': (elapsed / piece.duration * 100) + '%' } as CSSProperties}
@@ -142,9 +142,8 @@ export function App() {
         <button ref={libraryButton} className="quiet-button programme-button" aria-label="选择曲目" aria-expanded={libraryOpen}
           aria-controls="piece-list" onClick={() => setLibraryOpen(!libraryOpen)}>曲目<Icon name="chevron" /></button>
       </div>
-      {sceneReady && !playbackReady && <p className="audio-error" role="status">{currentMotion?.reason
-        ? '当前仅可静态查看场景，演奏尚未通过校验：' + currentMotion.reason
-        : '正在校验演奏轨道。'}</p>}
+      {sceneReady && (!playbackReady || currentMotion?.experimental) && <p className="audio-error" role="status">{currentMotion?.reason
+        ?? '正在校验演奏轨道。'}</p>}
       {performance.audioError && <p className="audio-error" role="alert">{performance.audioError}</p>}
       {libraryOpen && <div id="piece-list" className="piece-list"><p className="eyebrow">演奏曲目</p>
         {pieces.map((item, index) => <button key={item.id} aria-pressed={index === pieceIndex} onClick={() => {
