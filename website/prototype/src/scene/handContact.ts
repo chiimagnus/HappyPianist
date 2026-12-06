@@ -6,6 +6,7 @@ import { PianoCollision } from './pianoCollision.ts';
 import { PianoSurfaceReviewer } from '../../tools/r1-assets/piano-surface-review.ts';
 import { HandFrameReviewer, assessmentFailures } from '../../tools/r1-assets/hand-frame-review.ts';
 import { actualFingerIntersections, fingerSelfPatches, selfSeparationResidual, type FingerSurfaceIntersection } from './handSelfContact.ts';
+import { completeHandSurface, type HandSurfaceCollection } from './handSurfaces.ts';
 
 export interface FingerKinematics {
   number: number;
@@ -18,10 +19,10 @@ export interface FingerKinematics {
   surface?: { contact: { local: Vector3; normal: Vector3; index: number }[]; hull: Vector3[];
     skin: { index: number; influences: { finger: number; joint: number; local: Vector3; weight: number }[] }[] };
 }
-export interface SkinSample {index:number;owner:number;influences:{finger:number;joint:number;local:Vector3;weight:number}[];surfaceWitness?:SkinSurfaceWitness;}
+export interface SkinSample {index:number;owner:number;skinMatrix?:Matrix4;influences:{finger:number;joint:number;local:Vector3;weight:number}[];surfaceWitness?:SkinSurfaceWitness;}
 interface SkinSurfaceWitness {
   mesh:string;triangle:number;vertices:number[];barycentric:number[];hand:Hand;phase:number;time:number;
-  observedPoint:number[];midi:number;upwardExitMM:number;
+  observedPoint:number[];midi:number;upwardExitMM:number;source?:ReturnType<HandSurfaceCollection['triangleSource']>;
 }
 interface SelfSkinPatch {
   id:string;fingers:[number,number];
@@ -183,7 +184,7 @@ function fingerFrames(finger: FingerKinematics, wrist: Matrix4, local: Quaternio
   return matrices;
 }
 
-function skinPoint(sample: Pick<SkinSample,'influences'>, frames: Map<number, Matrix4[]>, output: Vector3, skinMatrix:Matrix4) {
+function skinPoint(sample: Pick<SkinSample,'influences'|'skinMatrix'>, frames: Map<number, Matrix4[]>, output: Vector3, skinMatrix:Matrix4) {
   let x=0,y=0,z=0;
   for(const {finger,joint,local:p,weight:w} of sample.influences) {
     const e=frames.get(finger)![joint].elements;
@@ -191,7 +192,7 @@ function skinPoint(sample: Pick<SkinSample,'influences'>, frames: Map<number, Ma
     y+=(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])*w;
     z+=(e[2]*p.x+e[6]*p.y+e[10]*p.z+e[14])*w;
   }
-  return output.set(x,y,z).applyMatrix4(skinMatrix);
+  return output.set(x,y,z).applyMatrix4(sample.skinMatrix??skinMatrix);
 }
 
 /** Small damped least-squares solve. This prepares keyframes once; playback never calls it. */
@@ -1180,28 +1181,30 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
 }
 
 
-function readHandSkin(hand:ReturnType<typeof readHandBindings>['hands'][number],allVertices?:SkinSample[]):SkinSample[] {
-  const mesh=hand.digits[0].surface!.mesh,attrs=mesh.geometry.attributes,known=new Map<number,{finger:number;joint:number;node:Object3D}>();
-  known.set(mesh.skeleton.bones.findIndex(bone=>bone===hand.wrist),{finger:0,joint:0,node:hand.wrist});
-  known.set(mesh.skeleton.bones.findIndex(bone=>bone===hand.forearm),{finger:-1,joint:0,node:hand.forearm});
-  for(const digit of hand.digits)digit.bones.forEach((node,joint)=>known.set(mesh.skeleton.bones.findIndex(bone=>bone===node),{finger:digit.number,joint,node}));
-  mesh.skeleton.update();
+export function readHandSkin(hand:ReturnType<typeof readHandBindings>['hands'][number],allVertices?:SkinSample[]):SkinSample[] {
+  const surface=completeHandSurface(hand),known=new Map<Object3D,{finger:number;joint:number}>();
+  known.set(hand.wrist,{finger:0,joint:0});known.set(hand.forearm,{finger:-1,joint:0});
+  for(const digit of hand.digits)digit.bones.forEach((node,joint)=>known.set(node,{finger:digit.number,joint}));
+  surface.updateSources();
   const samples:SkinSample[]=[],unique=new Set<string>();
-  for(let index=0;index<attrs.position.count;index++) {
-    const world=mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld),influences:SkinSample['influences']=[];
-    const bind=Mesh.prototype.getVertexPosition.call(mesh,index,new Vector3()).applyMatrix4(mesh.bindMatrix);
-    const ownership=[0,0,0,0,0,0];
-    for(let channel=0;channel<4;channel++) {
-      const weight=attrs.skinWeight.getComponent(index,channel);if(weight<=0)continue;
-      const bone=attrs.skinIndex.getComponent(index,channel),owner=known.get(bone);
-      if(!owner)throw new Error('Unsupported whole-hand influence: '+mesh.skeleton.bones[bone]?.name);
-      influences.push({finger:owner.finger,joint:owner.joint,weight,local:bind.clone().applyMatrix4(mesh.skeleton.boneInverses[bone])});
-      ownership[Math.max(0,owner.finger)]+=weight;
+  for(const primitive of surface.primitives) {
+    const {mesh}=primitive,attrs=mesh.geometry.attributes;
+    for(let localIndex=0;localIndex<attrs.position.count;localIndex++) {
+      const index=primitive.vertexOffset+localIndex,influences:SkinSample['influences']=[];
+      const bind=Mesh.prototype.getVertexPosition.call(mesh,localIndex,new Vector3()).applyMatrix4(mesh.bindMatrix);
+      const ownership=[0,0,0,0,0,0];
+      for(let channel=0;channel<4;channel++) {
+        const weight=attrs.skinWeight.getComponent(localIndex,channel);if(weight<=0)continue;
+        const joint=attrs.skinIndex.getComponent(localIndex,channel),bone=mesh.skeleton.bones[joint],owner=known.get(bone);
+        if(!owner)throw new Error('Unsupported whole-hand influence: '+bone?.name);
+        influences.push({finger:owner.finger,joint:owner.joint,weight,local:bind.clone().applyMatrix4(mesh.skeleton.boneInverses[joint])});
+        ownership[Math.max(0,owner.finger)]+=weight;
+      }
+      // Different primitives retain different bind spaces even at a coincident seam.
+      const id=primitive.vertexOffset+';'+influences.map(influence=>influence.finger+':'+influence.joint+':'+influence.weight+':'+influence.local.toArray().join(',')).join(';');
+      const sample:SkinSample={index,owner:ownership.indexOf(Math.max(...ownership)),influences,skinMatrix:primitive.skinMatrix};allVertices?.push(sample);
+      if(unique.has(id))continue;unique.add(id);samples.push(sample);
     }
-    const id=world.toArray().map(value=>Math.round(value*1e7)).join(',')+';'+influences.map(influence=>influence.finger+':'+influence.joint+':'+influence.weight).join(',');
-    const sample={index,owner:ownership.indexOf(Math.max(...ownership)),influences};allVertices?.push(sample);
-    if(unique.has(id))continue;unique.add(id);
-    samples.push(sample);
   }
   return samples;
 }
@@ -1219,7 +1222,9 @@ export function barycentricSkinSample(vertices:SkinSample[],barycentric:number[]
     out.weight+=weight;out.local.addScaledVector(influence.local,weight);
   }));
   const influences=[...combined.values()];for(const influence of influences){influence.local.divideScalar(influence.weight);ownership[Math.max(0,influence.finger)]+=influence.weight;}
-  return {index,owner:ownership.indexOf(Math.max(...ownership)),influences,surfaceWitness};
+  const skinMatrix=vertices[0].skinMatrix;
+  if(vertices.some(vertex=>vertex.skinMatrix!==skinMatrix))throw new Error('A barycentric witness cannot span different primitive frames.');
+  return {index,owner:ownership.indexOf(Math.max(...ownership)),influences,surfaceWitness,skinMatrix};
 }
 
 function eventMotionViolations(hand:Hand,from:WristTrajectoryEvent,to:WristTrajectoryEvent) {
@@ -1326,13 +1331,14 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     const skin=[...skins.get(hand)!],baseCount=skin.length,seen=new Set<string>();
     const selfHistory:ContactSelfCheck['history']=[];
     let selfWitnesses:ReturnType<typeof fingerSelfPatches>=[];
-    const mesh=hand.digits[0].surface!.mesh,indices=mesh.geometry.index!,all=vertices.get(hand)!;
+    const mesh=completeHandSurface(hand),primary=hand.digits[0].surface!.mesh,indices=mesh.geometry.index!,all=vertices.get(hand)!;
     const domain:ContactDomain={skin,piano:collision,selfPatches:[],depths:phase=>keyDepths(time+span*phase),
       forearm:(position,rotation,phase)=>{
         const moment=time+span*phase,wrists=referenceAt(moment).map((wrist,index)=>hands[index]===hand?{position,rotation}:wrist);
         poseUpperBody(root,hands,wrists,rest,expression,moment);
+        mesh.updateSources();
         return {matrix:hand.forearm.matrixWorld.clone(),wristMatrix:hand.wrist.matrixWorld.clone(),
-          skinMatrix:mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse),actualWrist:hand.wrist.getWorldPosition(new Vector3())};
+          skinMatrix:primary.matrixWorld.clone().multiply(primary.bindMatrixInverse),actualWrist:hand.wrist.getWorldPosition(new Vector3())};
       },
       inspect:(pose,phase)=>{
         const moment=time+span*phase;
@@ -1343,7 +1349,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         const depths=domain.depths(phase);for(const {key,node}of keyNodes)node.rotation.x=key.maxAngle*(depths.get(key.midi)??0);
         piano.updateMatrixWorld(true);
         const inspection=pianoSurface.inspect(mesh,point=>collision.penetration(point,depths),true);
-        const skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
+        const skinMatrix=primary.matrixWorld.clone().multiply(primary.bindMatrixInverse);
         const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld]],[-1,[hand.forearm.matrixWorld]]]);
         hand.digits.forEach(digit=>frames.set(digit.number,digit.bones.map(bone=>bone.matrixWorld)));
         const actualPoint=(index:number)=>mesh.getVertexPosition(index,new Vector3()).applyMatrix4(mesh.matrixWorld);
@@ -1357,7 +1363,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
           const weights=barycentric.toArray().map(value=>Math.max(0,value)),sum=weights.reduce((a,b)=>a+b,0);weights.forEach((v,i)=>weights[i]=v/sum);
           const identity=hit.skinTriangle+':'+weights.map(value=>value.toPrecision(12)).join(',');if(seen.has(identity))continue;seen.add(identity);
           const surfaceWitness:SkinSurfaceWitness={mesh:mesh.name,triangle:hit.skinTriangle,vertices:ids,barycentric:weights,
-            hand:hand.side,phase,time:moment,observedPoint:hit.point,midi:hit.midi,upwardExitMM:hit.depthMM};
+            hand:hand.side,phase,time:moment,observedPoint:hit.point,midi:hit.midi,upwardExitMM:hit.depthMM,source:mesh.triangleSource(hit.skinTriangle)};
           const sample=barycentricSkinSample(ids.map(index=>all[index]),weights,-1-(skin.length-baseCount),surfaceWitness);
           skin.push(sample);addedWitnesses++;
         }
@@ -1661,8 +1667,9 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     }
     domain.forearm(pose.position,pose.rotation,1);
     hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(pose.allRotations![digit.number-1][joint])));
-    root.updateMatrixWorld(true);const mesh=hand.digits[0].surface!.mesh;mesh.skeleton.update();
-    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),skinMatrix=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse);
+    root.updateMatrixWorld(true);const mesh=completeHandSurface(hand);mesh.updateSources();
+    const primary=hand.digits[0].surface!.mesh;
+    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),skinMatrix=primary.matrixWorld.clone().multiply(primary.bindMatrixInverse);
     const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld.clone()]],[-1,[hand.forearm.matrixWorld.clone()]]]);
     for(const digit of hand.digits)frames.set(digit.number,fingerFrames(digit.kinematics!,hand.wrist.matrixWorld,pose.allRotations![digit.number-1]));
     let maximum=0;const predicted=new Vector3(),actual=new Vector3();

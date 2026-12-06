@@ -21,7 +21,7 @@ const capturedFiles = ['public/assets/r1/performer.glb', 'public/assets/r1/piano
   'public/assets/r1/piano-geometry.json', 'public/assets/r1/recital-motion.json',
   'src/data/satie-gymnopedie-1.json', 'src/scene/motion.ts', 'src/music.ts', 'package.json', 'package-lock.json'];
 // Keep historical captures limited to their real source set; never invent a newer dependency hash.
-for (const file of ['src/scene/expression.ts', 'src/scene/handSelfContact.ts']) {
+for (const file of ['src/scene/expression.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts']) {
   const present = await stat(resolve(snapshotRoot, file)).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -36,7 +36,7 @@ for (const file of capturedFiles) {
 }
 const sources = ['tools/r1-assets/review-observed-motion.ts', 'tools/r1-assets/observed-motion.ts',
   'tools/r1-assets/glb-for-review.ts', 'tools/r1-assets/hand-frame-review.ts',
-  'tools/r1-assets/piano-surface-review.ts', 'src/scene/pianoCollision.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts',
+  'tools/r1-assets/piano-surface-review.ts', 'src/scene/pianoCollision.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts',
   'src/scene/motion.ts', 'src/scene/expression.ts', 'src/music.ts', 'src/data/satie-gymnopedie-1.json',
   'public/assets/r1/recital-motion.json', 'public/assets/r1/piano-geometry.json', 'package.json', 'package-lock.json'];
 const inspectionSources = new Map<string, Buffer>();

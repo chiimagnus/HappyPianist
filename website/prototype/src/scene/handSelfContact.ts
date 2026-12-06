@@ -1,14 +1,15 @@
 /** Actual exported hand triangles shared by production preparation and independent frame review.
  * This module uses only Three geometry. Detection retains the original welded seam and line threshold semantics.
  */
-import { Triangle, Vector3, type SkinnedMesh } from 'three';
+import { Triangle, Vector3 } from 'three';
+import type { InspectableSkinSurface } from './handSurfaces.ts';
 
 export interface FingerSurfaceIntersection {
   a:number[];b:number[];fingers:[number,number];lineMM:number;points:number[][];
 }
 
-const handFaces=new WeakMap<SkinnedMesh,{indices:number[];weld:string[];finger:number}[]>();
-export function actualFingerIntersections(mesh:SkinnedMesh,onHit?:(hit:FingerSurfaceIntersection)=>void) {
+const handFaces=new WeakMap<InspectableSkinSurface,{indices:number[];weld:string[];finger:number}[]>();
+export function actualFingerIntersections(mesh:InspectableSkinSurface,onHit?:(hit:FingerSurfaceIntersection)=>void) {
   let faces=handFaces.get(mesh);
   const attrs=mesh.geometry.attributes,index=mesh.geometry.index!;
   if(!faces) {
@@ -129,7 +130,7 @@ export function selfSeparationResidual(a:readonly Vector3[],b:readonly Vector3[]
 /** Intersecting pairs form a patch only when both participating surfaces are welded neighbours.
  * Every pair remains represented in one stable residual row. No hand, time, finger-pair, or active-note exception exists.
  */
-export function fingerSelfPatches(mesh:SkinnedMesh,hits:readonly FingerSurfaceIntersection[],known:readonly FingerSelfPatch[] = []) {
+export function fingerSelfPatches(mesh:InspectableSkinSurface,hits:readonly FingerSurfaceIntersection[],known:readonly FingerSelfPatch[] = []) {
   const attrs=mesh.geometry.attributes,index=mesh.geometry.index!;
   const weld=Array.from({length:attrs.position.count},(_,i)=>[attrs.position.getX(i),attrs.position.getY(i),attrs.position.getZ(i)]
     .map(value=>Math.round(value*1e6)).join(','));

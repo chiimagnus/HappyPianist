@@ -234,8 +234,8 @@ test('invalid frame ranges, missing bone channels and non-increasing wall time f
   assert.throws(() => measureObservedJointMotion(recording), /matrix channels/);
 });
 
-test('observed source preflight preserves old captures and verifies every actually captured self evaluator', async t => {
-  const project=fileURLToPath(new URL('../../',import.meta.url)),key='src/scene/handSelfContact.ts';
+for(const key of ['src/scene/handSelfContact.ts','src/scene/handSurfaces.ts'])test('observed source preflight preserves old captures and verifies '+key, async t => {
+  const project=fileURLToPath(new URL('../../',import.meta.url));
   const required=['public/assets/r1/performer.glb','public/assets/r1/piano.glb','public/assets/r1/piano-geometry.json',
     'public/assets/r1/recital-motion.json','src/data/satie-gymnopedie-1.json','src/scene/motion.ts','src/music.ts','package.json','package-lock.json'];
   for(const mode of ['old-absent','captured','missing-hash','stale','deleted'])await t.test(mode,async()=>{
@@ -262,10 +262,10 @@ test('observed source preflight preserves old captures and verifies every actual
   });
 });
 
-test('normal snapshot recursion and recorder manifest validation include the new shared source without browser access',async()=>{
+for(const key of ['src/scene/handSelfContact.ts','src/scene/handSurfaces.ts'])test('normal snapshot recursion and recorder manifest validation include '+key+' without browser access',async()=>{
   const project=fileURLToPath(new URL('../../',import.meta.url)),root=await mkdtemp(join(tmpdir(),'hp-snapshot-self-source-'));
   try {
-    const key='src/scene/handSelfContact.ts',files=new Map<string,Buffer>([
+    const files=new Map<string,Buffer>([
       [key,await readFile(join(project,key))],
       ['src/data/satie-gymnopedie-1.json',Buffer.from(JSON.stringify({id:'identity-fixture',duration:1,notes:[{attackStart:0,releaseEnd:1}]}))],
       ['tools/audio-probe.js',Buffer.from('// not executed')],['tools/live-motion-probe.js',Buffer.from('// not executed')],
@@ -283,6 +283,6 @@ test('normal snapshot recursion and recorder manifest validation include the new
     const {readSnapshot}=await import('../record-helium-performance.mjs');
     assert.equal((await readSnapshot(root)).provenance.sourceFileCount,Object.keys(manifest).length);
     await writeFile(join(root,key),'changed after capture');
-    await assert.rejects(readSnapshot(root),/Frozen source changed: src\/scene\/handSelfContact\.ts/);
+    await assert.rejects(readSnapshot(root),(error:Error)=>error.message.includes('Frozen source changed: '+key));
   }finally{await rm(root,{recursive:true,force:true});}
 });

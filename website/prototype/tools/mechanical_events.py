@@ -3,7 +3,7 @@ import math
 
 KINDS = ('attack-start', 'attack-end', 'release-start', 'release-end')
 SOURCE_KEYS = {
-    'src/scene/motion.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/expression.ts',
+    'src/scene/motion.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts', 'src/scene/expression.ts',
     'src/scene/pianoCollision.ts', 'tools/r1-assets/review-motion.ts',
     'tools/r1-assets/hand-frame-review.ts', 'tools/r1-assets/piano-surface-review.ts',
     'tools/r1-assets/glb-for-review.ts',
