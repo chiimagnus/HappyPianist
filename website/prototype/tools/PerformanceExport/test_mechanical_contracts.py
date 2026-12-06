@@ -193,6 +193,36 @@ class MechanicalContracts(base.ExportContracts):
                         self.assertFalse(output.exists())
                     self.assertEqual(json.loads(candidate.read_text()), value)
 
+    def test_recital_schedule_keeps_fermata_in_final_rest(self):
+        rest = '<note><rest/><duration>24</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>'
+        for fermata in (False, True):
+            for final_control in (False, True):
+                with self.subTest(fermata=fermata, final_control=final_control):
+                    quarter = self.native_note(duration=8, kind='quarter',
+                                               notations='<fermata/>' if fermata else '')
+                    suffix = '<direction><staff>1</staff><sound damper-pedal="0"/></direction>' if final_control else ''
+                    result, source, piece = self.native_source_candidate(quarter + rest + suffix)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    original = json.loads(piece.read_text())
+                    pause = .3 if fermata else 0
+                    self.assertAlmostEqual(original['notes'][0]['release'], 1.6 + pause)
+                    self.assertAlmostEqual(original['measures'][-1]['end'], 3.4 + pause)
+                    self.assertAlmostEqual(original['duration'], 4.4 + pause)
+                    output = piece.parent / 'recital-plan.json'
+                    result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(output.exists())
+                    if fermata:
+                        # Reproduces the previously accepted lost-pause boundary.
+                        truncated = copy.deepcopy(original)
+                        truncated['measures'][-1]['end'] -= pause
+                        candidate = base.save(piece.parent / 'lost-pause.json', truncated)
+                        rejected_output = piece.parent / 'lost-pause-plan.json'
+                        result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, rejected_output])
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(rejected_output.exists())
+                        self.assertEqual(json.loads(candidate.read_text()), truncated)
+
     def test_recital_plan_cannot_overwrite_or_alias_input_or_production(self):
         source, piece, _ = self.mechanical_fixture()
         for name, protected in [('source', source), ('performance', piece), ('keyboard', base.GEOMETRY)]:
