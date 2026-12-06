@@ -42,9 +42,9 @@ def written_facts(root):
 
 
 def direction(sound, offset=0, staff=2):
-    element = ET.Element('direction', {'placement': 'below', 'print-object': 'no'})
+    element = ET.Element('direction', {'placement': 'below'})
     kind = ET.SubElement(element, 'direction-type')
-    ET.SubElement(kind, 'words').text = 'HappyPianist editorial performance'
+    ET.SubElement(kind, 'other-direction', {'print-object': 'no'}).text = 'HappyPianist editorial performance'
     ET.SubElement(element, 'offset', {'sound': 'yes'}).text = str(offset)
     ET.SubElement(element, 'staff').text = str(staff)
     ET.SubElement(element, 'sound', {key: str(value) for key, value in sound.items()})
@@ -52,7 +52,7 @@ def direction(sound, offset=0, staff=2):
 
 
 def dynamic_direction(mark, staff=1):
-    element = ET.Element('direction', {'placement': 'below', 'print-object': 'no'})
+    element = ET.Element('direction', {'placement': 'below'})
     kind = ET.SubElement(element, 'direction-type')
     ET.SubElement(ET.SubElement(kind, 'dynamics'), mark)
     ET.SubElement(element, 'staff').text = str(staff)
@@ -160,10 +160,14 @@ if written_facts(original) != written_facts(root):
     raise AssertionError('Pitches, written durations, voices, rests, chords, ties or slurs changed')
 identification = root.find('identification')
 if identification is not None:
-    ET.SubElement(identification, 'rights').text = (
+    rights = ET.Element('rights')
+    rights.text = (
         'HappyPianist performance edits: CC0 1.0. Added editorial pedal, initial pp, '
         'phrase tempi, wedge target dynamics, rolled tenths, left-hand release offsets and '
         'quarter-beat right-hand phrase-chord releases in measures 38 and 46. Original written notes retained.')
+    rights_index = next((i for i, child in enumerate(identification)
+                         if child.tag not in ('creator', 'rights')), len(identification))
+    identification.insert(rights_index, rights)
 ET.indent(tree, space='  ')
 tree.write(OUTPUT, encoding='utf-8', xml_declaration=True)
 print(json.dumps({'output': str(OUTPUT.relative_to(ROOT)), 'writtenFactsUnchanged': True,

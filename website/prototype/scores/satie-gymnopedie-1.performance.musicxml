@@ -7,12 +7,12 @@
     <creator type="composer">Erik Satie</creator>
     <rights type="noctave">Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Erik Satie (1866–1925), public domain. Source: Mutopia Project (Evin Robertson), d'après l'édition Dover https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/satie-gymnopedie-1/).</rights>
     <rights>Public domain composition. Encoded for the Noctave project after the public domain Mutopia Project edition by Evin Robertson (Dover edition), CC0 1.0.</rights>
+    <rights>HappyPianist performance edits: CC0 1.0. Added editorial pedal, initial pp, phrase tempi, wedge target dynamics, rolled tenths, left-hand release offsets and quarter-beat right-hand phrase-chord releases in measures 38 and 46. Original written notes retained.</rights>
     <encoding>
       <software>Noctave (converted from the Mutopia Project LilyPond source)</software>
       <encoding-date>2026-10-01</encoding-date>
     </encoding>
     <source>Mutopia Project (Evin Robertson), d'après l'édition Dover https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/</source>
-    <rights>HappyPianist performance edits: CC0 1.0. Added editorial pedal, initial pp, phrase tempi, wedge target dynamics, rolled tenths, left-hand release offsets and quarter-beat right-hand phrase-chord releases in measures 38 and 46. Original written notes retained.</rights>
   </identification>
   <part-list>
     <score-part id="P1">
@@ -58,23 +58,23 @@
         <staff>1</staff>
         <sound tempo="72" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -82,7 +82,7 @@
         </direction-type>
         <staff>1</staff>
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -158,17 +158,17 @@
       </note>
     </measure>
     <measure number="2">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -243,17 +243,17 @@
       </note>
     </measure>
     <measure number="3">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -327,17 +327,17 @@
       </note>
     </measure>
     <measure number="4">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -412,17 +412,17 @@
       </note>
     </measure>
     <measure number="5">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -542,17 +542,17 @@
       </forward>
     </measure>
     <measure number="6">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -655,23 +655,23 @@
       </note>
     </measure>
     <measure number="7">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -798,25 +798,25 @@
       </forward>
     </measure>
     <measure number="8">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -896,23 +896,23 @@
       </note>
     </measure>
     <measure number="9">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -920,9 +920,9 @@
         </direction-type>
         <staff>1</staff>
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -1031,17 +1031,17 @@
       </forward>
     </measure>
     <measure number="10">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1128,17 +1128,17 @@
       </note>
     </measure>
     <measure number="11">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1224,25 +1224,25 @@
       </note>
     </measure>
     <measure number="12">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -1327,25 +1327,25 @@
       </note>
     </measure>
     <measure number="13">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -1465,17 +1465,17 @@
       </forward>
     </measure>
     <measure number="14">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1578,23 +1578,23 @@
       </note>
     </measure>
     <measure number="15">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -1712,17 +1712,17 @@
       </forward>
     </measure>
     <measure number="16">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1814,17 +1814,17 @@
       </forward>
     </measure>
     <measure number="17">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1906,17 +1906,17 @@
       </note>
     </measure>
     <measure number="18">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -1996,23 +1996,23 @@
       </note>
     </measure>
     <measure number="19">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -2098,25 +2098,25 @@
       </forward>
     </measure>
     <measure number="20">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -2200,25 +2200,25 @@
       </note>
     </measure>
     <measure number="21">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -2301,17 +2301,17 @@
       </note>
     </measure>
     <measure number="22">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -2439,17 +2439,17 @@
       </forward>
     </measure>
     <measure number="23">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -2548,23 +2548,23 @@
       </note>
     </measure>
     <measure number="24">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -2692,17 +2692,17 @@
       </forward>
     </measure>
     <measure number="25">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -2808,23 +2808,23 @@
       </forward>
     </measure>
     <measure number="26">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -2956,17 +2956,17 @@
       </forward>
     </measure>
     <measure number="27">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -3068,23 +3068,23 @@
       </note>
     </measure>
     <measure number="28">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -3202,17 +3202,17 @@
       </forward>
     </measure>
     <measure number="29">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -3334,23 +3334,23 @@
       </forward>
     </measure>
     <measure number="30">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -3458,25 +3458,25 @@
       </forward>
     </measure>
     <measure number="31">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -3585,25 +3585,25 @@
       <barline location="left">
         <ending number="1" type="start">1.</ending>
       </barline>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -3696,23 +3696,23 @@
       </forward>
     </measure>
     <measure number="33">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -3808,17 +3808,17 @@
       </forward>
     </measure>
     <measure number="34">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -3918,17 +3918,17 @@
       </note>
     </measure>
     <measure number="35">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -4029,17 +4029,17 @@
       </note>
     </measure>
     <measure number="36">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -4167,17 +4167,17 @@
       </forward>
     </measure>
     <measure number="37">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -4308,23 +4308,23 @@
       </note>
     </measure>
     <measure number="38">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -4332,9 +4332,9 @@
         </direction-type>
         <staff>1</staff>
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -4434,25 +4434,25 @@
       </forward>
     </measure>
     <measure number="39">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -4556,25 +4556,25 @@
       <barline location="left">
         <ending number="2" type="start">2.</ending>
       </barline>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -4667,23 +4667,23 @@
       </forward>
     </measure>
     <measure number="41">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <p />
@@ -4788,17 +4788,17 @@
       </forward>
     </measure>
     <measure number="42">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -4901,17 +4901,17 @@
       </note>
     </measure>
     <measure number="43">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -5012,17 +5012,17 @@
       </note>
     </measure>
     <measure number="44">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -5150,17 +5150,17 @@
       </forward>
     </measure>
     <measure number="45">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
@@ -5291,25 +5291,25 @@
       </note>
     </measure>
     <measure number="46">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
@@ -5394,23 +5394,23 @@
       </note>
     </measure>
     <measure number="47">
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">19</offset>
         <staff>2</staff>
         <sound damper-pedal="0" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">58</offset>
         <staff>2</staff>
         <sound damper-pedal="100" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
           <dynamics>
             <pp />
@@ -5418,17 +5418,17 @@
         </direction-type>
         <staff>1</staff>
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">0</offset>
         <staff>1</staff>
         <sound tempo="58" />
       </direction>
-      <direction placement="below" print-object="no">
+      <direction placement="below">
         <direction-type>
-          <words>HappyPianist editorial performance</words>
+          <other-direction print-object="no">HappyPianist editorial performance</other-direction>
         </direction-type>
         <offset sound="yes">1440</offset>
         <staff>2</staff>

@@ -925,6 +925,16 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(output.read_bytes(), LEGACY_SOURCE.read_bytes())
         self.assertEqual(source.read_bytes(), original)
         saved = output.read_bytes()
+        edition = ET.fromstring(saved)
+        marker = 'HappyPianist editorial performance'
+        self.assertFalse(any(words.text == marker for words in edition.findall('.//words')))
+        editorial = [item for item in edition.findall('.//direction-type/other-direction') if item.text == marker]
+        self.assertEqual(len(editorial), 108)
+        self.assertTrue(all(item.get('print-object') == 'no' for item in editorial))
+        self.assertTrue(all('print-object' not in item.attrib for item in edition.findall('.//direction')))
+        identification_order = {'creator': 0, 'rights': 1, 'encoding': 2, 'source': 3, 'relation': 4, 'miscellaneous': 5}
+        phases = [identification_order[item.tag] for item in edition.find('identification')]
+        self.assertEqual(phases, sorted(phases))
         cases = [(name, value) for name in ('release', 'attack') for value in ('0', '1', '-1')]
         cases += [('tie', 'start'), ('tied', 'start'), ('missing-pitch', ''), ('duplicate-pitch', ''), ('duration', '')]
         for name, value in cases:

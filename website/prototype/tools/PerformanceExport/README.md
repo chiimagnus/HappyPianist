@@ -78,6 +78,9 @@ The source edition matters. The original Satie MusicXML contains no pedal events
 the existing `performance.musicxml` is an explicitly edited performance edition.
 Its pedal/tempo/release edits are documented in [scores/README.md](../../scores/README.md).
 Those edits must not be described as markings in the original score.
+The generated edition keeps internal editorial labels in hidden `other-direction`
+elements; they are not visible performance instructions. Declared dynamics remain
+musical markings, and copyright credits follow MusicXML identification order.
 Current diagnostic candidates with further exporter-only release changes remain diagnostic.
 
 ## Prepare a private source candidate
