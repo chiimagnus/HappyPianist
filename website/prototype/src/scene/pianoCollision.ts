@@ -5,7 +5,7 @@ export const pianoPenetrationLimitMM=.05,pianoContactLimitMM=.4;
 
 export type Key = (typeof geometry.keys)[number];
 
-type Face=VerticalFacet;
+type Face=VerticalFacet&{min:Vector3;max:Vector3};
 interface SurfaceFace {shape:Triangle;min:Vector3;max:Vector3;query:number;cap:boolean;}
 interface CapFace {object:Object3D;face:number;surface:SurfaceFace;flat:boolean;}
 interface Cell { top:number;bottom:number;faces:Face[];surfaces:SurfaceFace[];pointDepth?:CompiledPointDepth; }
@@ -48,7 +48,7 @@ class VerticalSolid {
         const surface:SurfaceFace={shape,min:new Vector3().copy(a).min(b).min(c),max:new Vector3().copy(a).max(b).max(c),query:0,cap:false};
         if(capTopY!==undefined)capFaces.push({object,face:offset/3,surface,flat});
         // Keep every authored facet. Zero projection is decided exactly by the compiled query.
-        const face:Face={points,object:mesh.name,triangle:offset/3};
+        const face:Face={points,object:mesh.name,triangle:offset/3,min:surface.min,max:surface.max};
         const minX=Math.floor(Math.min(a.x,b.x,c.x)/cellSize),maxX=Math.floor(Math.max(a.x,b.x,c.x)/cellSize);
         const minZ=Math.floor(Math.min(a.z,b.z,c.z)/cellSize),maxZ=Math.floor(Math.max(a.z,b.z,c.z)/cellSize);
         for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++) {
@@ -154,7 +154,14 @@ class VerticalSolid {
     if(min.x<this.bounds.max.x&&max.x>this.bounds.min.x&&min.y<this.bounds.max.y&&max.y>this.bounds.min.y&&min.z<this.bounds.max.z&&max.z>this.bounds.min.z)
       for(let x=Math.floor(min.x/this.cellSize);x<=Math.floor(max.x/this.cellSize);x++)for(let z=Math.floor(min.z/this.cellSize);z<=Math.floor(max.z/this.cellSize);z++)
         for(const face of this.cells.get(x)?.get(z)?.faces??[])candidates.add(face);
-    return triangleUpwardDepth(points.map(p=>p.toArray()),[...candidates],{min:this.bounds.min.toArray(),max:this.bounds.max.toArray()});
+    const faces=[...candidates];
+    // A strict XZ interval separation cannot cover any skin point. A facet entirely
+    // below the skin cannot affect its upper winding or first exit. Touching bounds
+    // remain in the exact kernel; the solid's AABB never proves interior membership.
+    const relevant=faces.filter(face=>!(face.max.x<min.x||face.min.x>max.x||face.max.z<min.z||face.min.z>max.z||face.max.y<min.y));
+    const result=triangleUpwardDepth(points.map(p=>p.toArray()),relevant,{min:this.bounds.min.toArray(),max:this.bounds.max.toArray()});
+    if(result.witness)result.witness.exitFace=faces.indexOf(relevant[result.witness.exitFace]);
+    return result;
   }
   /** Downward ray against only the static upper cap and its upper rim bevels. */
   capBelow(ray:Ray,output:Vector3) {
