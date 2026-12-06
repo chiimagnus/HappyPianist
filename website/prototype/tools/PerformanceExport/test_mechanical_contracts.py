@@ -66,7 +66,7 @@ class MechanicalContracts(base.ExportContracts):
         }
         return piece, report
 
-    def mechanical_fixture(self, notes=None, profile='r1-piano-physical-ownership-v4'):
+    def mechanical_fixture(self, notes=None, profile='r1-piano-physical-ownership-v5'):
         if notes is None:
             held = self.native_note(duration=8, kind='quarter', notations='<technical><fingering>1</fingering></technical>')
             rest = '<note><rest/><duration>1</duration><type>32nd</type><staff>1</staff></note>'
@@ -290,18 +290,20 @@ class MechanicalContracts(base.ExportContracts):
         self.assertNotEqual(protected.returncode, 0)
         self.assertIn('production performance', protected.stderr)
 
-    def test_v4_physical_wire_is_complete_and_tampering_cannot_reach_formal_output(self):
+    def test_v5_physical_wire_is_complete_and_tampering_cannot_reach_formal_output(self):
         source, piece, report = self.mechanical_fixture()
         original = json.loads(piece.read_text())
         self.assertEqual(original['performanceSchemaVersion'], 2)
-        self.assertEqual(original['source']['physicalKeyPlanSchemaVersion'], 1)
+        self.assertEqual(original['source']['physicalKeyPlanSchemaVersion'], 2)
         self.assertEqual(len(original['logicalNotes']), len(original['notes']))
         structural = [
             ('missing-schema', lambda p: p.pop('performanceSchemaVersion')),
             ('unknown-schema', lambda p: p.update(performanceSchemaVersion=3)),
             ('boolean-schema', lambda p: p.update(performanceSchemaVersion=True)),
             ('missing-plan-schema', lambda p: p['source'].pop('physicalKeyPlanSchemaVersion')),
-            ('wrong-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=2)),
+            ('retired-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=1)),
+            ('boolean-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=True)),
+            ('retired-profile', lambda p: p['source'].update(interpretationProfile='r1-piano-physical-ownership-v4')),
             ('wrong-profile', lambda p: p['source'].update(interpretationProfile='generic-score-v1')),
             ('missing-logical', lambda p: p.pop('logicalNotes')),
             ('missing-logical-attack', lambda p: p['logicalNotes'].pop()),
@@ -339,10 +341,96 @@ class MechanicalContracts(base.ExportContracts):
                 evidence = self.raw_snapshot(changed_piece, changed_report)
                 self.native_check(source, changed_piece, evidence, expected=False)
 
-    def test_v4_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
+    def test_v5_unison_polyphony_reaches_one_complete_physical_event_stream(self):
+        source, piece, report = self.mechanical_fixture(self.native_unison_notes())
+        original = json.loads(piece.read_text())
+        self.assertEqual((len(original['logicalNotes']), len(original['notes'])), (3, 2))
+        logical = {note['id']: note for note in original['logicalNotes']}
+        shared = next(note for note in original['notes'] if len(note['attackEventIDs']) == 2)
+        attacks = [logical[identity] for identity in shared['attackEventIDs']]
+        self.assertEqual({note['voice'] for note in attacks}, {1, 2})
+        self.assertLess(min(note['performedOffTick'] for note in attacks), shared['offTick'])
+        self.assertEqual(max(note['performedOffTick'] for note in attacks), shared['offTick'])
+        self.assertEqual(shared['voice'], 2)
+        self.assertAlmostEqual(shared['velocity'],
+                               max(note['velocityResolution']['velocity'] for note in attacks)/127)
+        self.assertEqual(sorted(identity for note in original['notes'] for identity in note['attackEventIDs']),
+                         sorted(logical))
+        wrist, evidence = self.snapshot(piece, report)
+        events = [event for track in evidence['tracks'] for sample in track['samples']
+                  for event in sample['events']]
+        expected = {(kind, note['id']) for note in original['notes'] for kind in KINDS}
+        self.assertEqual(len(events), 4*len(original['notes']))
+        self.assertEqual({(event['kind'], event['occurrenceID']) for event in events}, expected)
+        last = max((sample for track in evidence['tracks'] for sample in track['samples']), key=lambda s: s['time'])
+        final = max(original['notes'], key=lambda n: n['releaseEnd'])
+        self.assertEqual(last['events'], [{'kind': 'release-end', 'occurrenceID': final['id']}])
+        self.assertEqual(last['occupiedIDs'], [])
+        self.assertEqual(last['contactIDs'], [final['id']])
+        self.assertEqual([contact['depth'] for contact in last['contacts']], [0])
+        exported = self.native_check(source, piece, evidence)
+        self.assertEqual(exported['notes'], original['notes'])
+        self.assertEqual(exported['logicalNotes'], original['logicalNotes'])
+        checked = self.run_export(source, piece, wrist, '--check-only', policy='native-source/v1')
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        archive = self.root / 'unison-recital-plan.json'
+        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, archive])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(archive.read_text())
+        self.assertEqual(len(plan['noteEvents']), 3)
+        self.assertEqual(len(plan['physicalKeyPlan']['strokes']), 2)
+
+    def test_v5_unison_partition_rejects_incomplete_duplicate_foreign_and_extra_attacks(self):
+        source, piece, _ = self.mechanical_fixture(self.native_unison_notes())
+        original = json.loads(piece.read_text())
+        shared_index = next(i for i, note in enumerate(original['notes']) if len(note['attackEventIDs']) == 2)
+        following_index = 1-shared_index
+        shared_id = original['notes'][shared_index]['id']
+        following_id = original['notes'][following_index]['id']
+        variants = [
+            ('missing-group', lambda p: p['notes'][shared_index].pop('attackEventIDs')),
+            ('empty-group', lambda p: p['notes'][shared_index].update(attackEventIDs=[])),
+            ('non-array-group', lambda p: p['notes'][shared_index].update(attackEventIDs=shared_id)),
+            ('invalid-group-member', lambda p: p['notes'][shared_index]['attackEventIDs'].append(True)),
+            ('omitted-voice', lambda p: p['notes'][shared_index].update(attackEventIDs=[shared_id])),
+            ('duplicate-attack', lambda p: p['notes'][shared_index]['attackEventIDs'].append(shared_id)),
+            ('foreign-attack', lambda p: p['notes'][shared_index]['attackEventIDs'].append('foreign')),
+            ('different-key-and-onset', lambda p: p['notes'][shared_index]['attackEventIDs'].append(following_id)),
+            ('attack-in-two-groups', lambda p: p['notes'][following_index]['attackEventIDs'].append(shared_id)),
+            ('missing-physical-attack', lambda p: p['notes'].pop(following_index)),
+            ('duplicate-physical-stroke', lambda p: p['notes'].append(copy.deepcopy(p['notes'][shared_index]))),
+            ('wrong-group-velocity', lambda p: p['notes'][shared_index].update(velocity=.1)),
+            ('missing-unison-provenance', lambda p: p['notes'][shared_index].update(physicalProvenance=[
+                row for row in p['notes'][shared_index]['physicalProvenance']
+                if not row.get('detail', '').startswith('shared-unison-attack:')])),
+        ]
+        for label, mutate in variants:
+            with self.subTest(mutation=label):
+                value = copy.deepcopy(original)
+                mutate(value)
+                changed_piece, report = self.mechanical_report(value)
+                frozen = changed_piece.read_bytes()
+                output = self.root / ('partition-rejected-'+label+'.json')
+                result = self.run_transfer(changed_piece, report, output)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertFalse(output.exists())
+                self.native_check(source, changed_piece, self.raw_snapshot(changed_piece, report), expected=False)
+                self.assertEqual(changed_piece.read_bytes(), frozen)
+
+    def test_v5_grouped_attacks_cannot_hide_in_the_legacy_schema(self):
+        legacy = copy.deepcopy(self.original)
+        legacy['notes'][0]['attackEventIDs'] = [legacy['notes'][0]['id']]
+        piece, report = self.transfer_fixture(legacy)
+        output = self.root / 'legacy-hidden-group.json'
+        result = self.run_transfer(piece, report, output)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Legacy performance cannot consume canonical physical ownership', result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_v5_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
         initial = self.root / 'actual-satie-physical.json'
         result = self.run_tool(['--source-candidate', base.LEGACY_SOURCE, initial,
-                                '--interpretation-profile', 'r1-piano-physical-ownership-v4'])
+                                '--interpretation-profile', 'r1-piano-physical-ownership-v5'])
         self.assertEqual(result.returncode, 0, result.stderr)
         original = json.loads(initial.read_text())
         self.assertEqual(len(original['notes']), 455)
@@ -378,7 +466,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertIn(reason, rejected.stderr)
                 self.assertFalse(output.exists())
 
-    def test_v4_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
+    def test_v5_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
         source, piece, _ = self.mechanical_fixture()
         original = json.loads(piece.read_text())
         for policy, initialize in (('wide-chord-highest-note/v1', False), ('native-source/v1', True)):
@@ -388,7 +476,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertIn('Canonical physical ownership requires native-source/v1', rejected.stderr)
                 self.assertFalse(candidate.exists())
                 self.assertFalse(report.exists())
-        # Even deleting gates cannot make a v4 physical release a legacy helper input.
+        # Even deleting gates cannot make a v5 physical release a legacy helper input.
         stripped = copy.deepcopy(original)
         for note in stripped['notes']:
             note.pop('attackStart')
@@ -643,7 +731,7 @@ process.stdout.write(JSON.stringify(peak));
         notes = '<direction><sound damper-pedal="100"/></direction>'
         notes += self.native_note(duration=8, kind='quarter') + self.native_note('D', duration=8, kind='quarter')
         notes += '<direction><sound damper-pedal="0"/></direction>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             with self.subTest(profile=profile):
                 source, initial, _ = self.mechanical_fixture(notes, profile=profile)
                 value = json.loads(initial.read_text())
@@ -657,14 +745,14 @@ process.stdout.write(JSON.stringify(peak));
                 piece, report = self.mechanical_report(value)
                 result = self.run_transfer(piece, report, self.root/'forbidden-old-off.json')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Canonical physical stroke differs' if profile.endswith('v4')
+                self.assertIn('Canonical physical stroke differs' if profile.endswith('v5')
                               else 'unique native plan release', result.stderr)
                 evidence = self.raw_snapshot(piece, report)
                 wrist = base.save(self.root/'old-off-wrist.json', evidence)
                 output = self.root/'old-off-promoted.json'
                 result = self.run_export(source, piece, wrist, output, policy='native-source/v1')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Frozen canonical physical stroke differs' if profile.endswith('v4')
+                self.assertIn('Frozen canonical physical stroke differs' if profile.endswith('v5')
                               else 'unique native plan release', result.stderr)
                 self.assertFalse(output.exists())
 

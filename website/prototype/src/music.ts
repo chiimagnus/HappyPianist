@@ -8,6 +8,7 @@ export interface PhysicalKeyOwner { noteEventID: string; startTick: number; endT
 export interface NoteEvent {
   id: string;
   attackEventID?: string;
+  attackEventIDs?: readonly string[];
   owners?: readonly PhysicalKeyOwner[];
   handSourceEventID?: string;
   rearmForEventID?: string;
@@ -133,12 +134,13 @@ export function assertPerformanceFacts(piece: Piece): void {
   const tagged = piece.performanceSchemaVersion !== undefined || piece.logicalNotes !== undefined
     || piece.source.physicalKeyPlanSchemaVersion !== undefined
     || profile?.startsWith('r1-piano-physical-ownership-')
-    || piece.notes.some(note => note.attackEventID !== undefined || note.owners !== undefined);
+    || piece.notes.some(note => note.attackEventID !== undefined || note.attackEventIDs !== undefined || note.owners !== undefined);
   if (!tagged) return;
-  const fail = (reason: string): never => { throw new Error('Invalid canonical physical performance: ' + reason); };
-  if (piece.performanceSchemaVersion !== 2 || piece.source.physicalKeyPlanSchemaVersion !== 1
-    || profile !== 'r1-piano-physical-ownership-v4') fail('schema/profile');
-  if (!Array.isArray(piece.logicalNotes) || piece.logicalNotes.length !== piece.notes.length
+  const fail: (reason: string) => never = reason => { throw new Error('Invalid canonical physical performance: ' + reason); };
+  if (piece.performanceSchemaVersion !== 2 || piece.source.physicalKeyPlanSchemaVersion !== 2
+    || profile !== 'r1-piano-physical-ownership-v5'
+    || !piece.source.nativePlanID.endsWith('|' + profile)) fail('schema/profile');
+  if (!Array.isArray(piece.logicalNotes) || piece.logicalNotes.length < piece.notes.length
     || !piece.notes.length || !Number.isFinite(piece.leadInSeconds)) fail('logical event coverage');
   const logical = new Map<string, LogicalNoteEvent>(), logicalByPitch = new Map<number, LogicalNoteEvent[]>();
   for (const event of piece.logicalNotes!) {
@@ -158,6 +160,7 @@ export function assertPerformanceFacts(piece: Piece): void {
     logicalByPitch.set(event.midiNote, [...logicalByPitch.get(event.midiNote) ?? [], event]);
   }
   const strokes = new Map<string, NoteEvent>(), owned = new Map<string, { note: NoteEvent; owner: PhysicalKeyOwner }[]>();
+  const attacks = new Set<string>();
   let previousTime = -Infinity;
   for (const note of piece.notes) {
     const attack = logical.get(note.id);
@@ -176,6 +179,16 @@ export function assertPerformanceFacts(piece: Piece): void {
       || note.staff !== attack.staff || note.voice !== attack.voice
       || !['left', 'right'].includes(note.hand) || !Number.isInteger(note.finger) || note.finger! < 1 || note.finger! > 5
       || !Array.isArray(note.physicalProvenance)) fail('physical attack/release facts');
+    const group = logicalByPitch.get(note.midi)!.filter(event => event.performedOnTick === note.tick);
+    if (!Array.isArray(note.attackEventIDs) || note.attackEventIDs.length !== group.length
+      || new Set(note.attackEventIDs).size !== group.length
+      || !note.attackEventIDs.includes(note.id)
+      || note.attackEventIDs.some(id => !group.some(event => event.id === id) || attacks.has(id))) fail('attack group coverage');
+    if (attack.velocityResolution.velocity !== Math.max(...group.map(event => event.velocityResolution.velocity))) fail('shared attack velocity');
+    if (group.length > 1 && !note.physicalProvenance!.some(provenance => provenance.kind === 'interpretationProfile'
+      && provenance.sourceIdentity === note.id
+      && provenance.detail === `shared-unison-attack:${profile};velocity=maximum-source`)) fail('shared attack provenance');
+    note.attackEventIDs.forEach(id => attacks.add(id));
     const expected = logicalByPitch.get(note.midi)!.filter(event =>
       Math.max(event.performedOnTick, note.tick!) < Math.min(event.performedOffTick, note.offTick!));
     if (!Array.isArray(note.owners) || note.owners.length !== expected.length
@@ -193,6 +206,7 @@ export function assertPerformanceFacts(piece: Piece): void {
       && owner.startTick <= note.tick! && note.tick! < owner.endTick)) fail('hand source owner');
     strokes.set(note.id, note); previousTime = note.time;
   }
+  if (attacks.size !== logical.size) fail('attack set coverage');
   const byPitch = new Map<number, NoteEvent[]>();
   for (const note of piece.notes) byPitch.set(note.midi, [...byPitch.get(note.midi) ?? [], note]);
   for (const notes of byPitch.values()) for (const [index, note] of notes.entries()) {

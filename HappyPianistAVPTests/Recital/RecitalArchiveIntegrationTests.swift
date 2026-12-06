@@ -103,6 +103,54 @@ struct RecitalArchiveIntegrationTests {
         }
     }
 
+
+    @Test func sharedUnisonArchiveKeepsBothNotationOwnersAndOnePhysicalContact() async throws {
+        let fixture = try await makeRecitalArchiveFixture(sharedUnison: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(loaded.prepared.performancePlan.noteEvents.count == 3)
+        #expect(loaded.performance.notes.count == 2 && loaded.contactTimeline.contacts.count == 2)
+        let shared = try #require(loaded.performance.notes.first)
+        #expect(shared.attackEventIDs.count == 2 && shared.attackEventIDs.contains(shared.attackEventID))
+        #expect(shared.owners.count == 2 && Set(shared.owners.map(\.endTick)).count == 2)
+        #expect(loaded.notationOverlay(at: 1.1).activeEventIDs.count == 2)
+        #expect(loaded.notationOverlay(at: 1.4).activeEventIDs.count == 1)
+        #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
+        #expect(loaded.timeline.events.filter {
+            if case .noteOn(midi: 60, velocity: _) = $0.kind { return true }
+            return false
+        }.count == 1)
+        let physical = try #require(loaded.prepared.performancePlan.physicalKeyPlan?.strokes.first)
+        #expect(shared.velocity == Double(physical.velocity) / 127)
+    }
+
+    @Test(arguments: ["missing-group", "empty-group", "duplicate-group", "foreign-group", "wrong-attack", "schema"])
+    func rehashedSharedAttackForgeryCannotLoad(_ mutation: String) async throws {
+        let fixture = try await makeRecitalArchiveFixture(sharedUnison: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var notes = object["notes"] as! [[String: Any]]
+            let ids = notes[0]["attackEventIDs"] as! [String]
+            switch mutation {
+            case "missing-group": notes[0].removeValue(forKey: "attackEventIDs")
+            case "empty-group": notes[0]["attackEventIDs"] = [] as [String]
+            case "duplicate-group": notes[0]["attackEventIDs"] = [ids[0], ids[0]]
+            case "foreign-group": notes[0]["attackEventIDs"] = [ids[0], notes[1]["id"] as! String]
+            case "wrong-attack": notes[0]["attackEventID"] = notes[1]["id"]
+            default:
+                var source = object["source"] as! [String: Any]
+                source["physicalKeyPlanSchemaVersion"] = 1
+                object["source"] = source
+            }
+            object["notes"] = notes
+        }
+        if mutation == "missing-group" {
+            await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry) }
+        } else {
+            await #expect(throws: RecitalArchiveError.inconsistentPerformance) { _ = try await fixture.loader.load(fixture.entry) }
+        }
+    }
+
     @Test func changedAudioBytesCannotLoad() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -172,7 +220,7 @@ struct RecitalArchiveFixture {
     }
 }
 
-func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArchiveFixture {
+func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false) async throws -> RecitalArchiveFixture {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
@@ -181,13 +229,14 @@ func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArc
         <score-partwise version="4.0">
           <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
           <part id="P1"><measure number="1">
-            <attributes><divisions>1</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
+            <attributes><divisions>\(sharedUnison ? 2 : 1)</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
               <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
             </attributes>
             <direction><sound tempo="120"/></direction>
-            <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
-            <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
-            <note><rest/><duration>2</duration><type>half</type><staff>1</staff></note>
+            <note\(sharedUnison ? " dynamics=\"40\"" : "")><pitch><step>C</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
+            \(sharedUnison ? "<note dynamics=\"80\"><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><staff>2</staff></note>" : "")
+            <note><pitch><step>D</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff></note>
+            <note><rest/><duration>\(sharedUnison ? 4 : 2)</duration><type>half</type><staff>1</staff></note>
           </measure></part>
         </score-partwise>
         """
@@ -208,7 +257,8 @@ func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArc
         let notes: [[String: Any]] = try physical.strokes.map { stroke in
             let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
             let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
-            return ["id": stroke.id.description, "midi": stroke.midiNote,
+            return ["id": stroke.id.description, "attackEventID": stroke.id.description,
+                    "attackEventIDs": stroke.attackEventIDs.map(\.description), "midi": stroke.midiNote,
                     "time": onset, "nativeTime": onset - 1, "release": release, "nativeRelease": release - 1,
                     "velocity": Double(contact.velocity) / 127, "hand": contact.hand.rawValue,
                     "tick": stroke.onTick, "offTick": stroke.physicalReleaseTick,
@@ -218,7 +268,8 @@ func makeRecitalArchiveFixture(fermata: Bool = false) async throws -> RecitalArc
         let performance: [String: Any] = [
             "performanceSchemaVersion": 2, "id": "fixture", "leadInSeconds": 1, "duration": 4,
             "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
-                       "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id],
+                       "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id,
+                       "physicalKeyPlanSchemaVersion": physical.schemaVersion],
             "notes": notes, "pedals": [] as [Int],
             "measures": [["number": 1, "index": 0, "occurrence": 0, "time": 1, "end": fermata ? 3.25 : 3, "beats": 4, "beatType": 4]],
         ]

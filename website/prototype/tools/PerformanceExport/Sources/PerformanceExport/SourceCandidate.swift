@@ -38,8 +38,15 @@ enum SourceCandidate {
         let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
         let strokes = Dictionary(uniqueKeysWithValues: (plan.physicalKeyPlan?.strokes ?? []).map { ($0.id.description, $0) })
         let canonical = plan.physicalKeyPlan != nil
-        guard !plan.noteEvents.isEmpty, nativeContacts.count == plan.noteEvents.count else {
-            throw PerformancePreparation.failure("The source does not have one complete native contact per performed occurrence")
+        let logicalByID = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id, $0) })
+        let attacks = try plan.physicalKeyPlan?.strokes.map { stroke in
+            guard let event = logicalByID[stroke.id] else {
+                throw PerformancePreparation.failure("Physical attack has no logical source")
+            }
+            return event
+        } ?? plan.noteEvents
+        guard !attacks.isEmpty, nativeContacts.count == attacks.count else {
+            throw PerformancePreparation.failure("The source does not have one complete native contact per physical attack")
         }
         let pedals = timeline.events.compactMap { event -> ExportPedal? in
             guard case let .controlChange(controller, value) = event.kind, controller == 64,
@@ -47,7 +54,7 @@ enum SourceCandidate {
             return .init(time: time + leadIn, value: Double(value) / 127, sourceID: event.sourceEventID)
         }
         let lastNativeRelease = native.contacts.compactMap(\.releaseSeconds).max() ?? 0
-        var notes = try plan.noteEvents.map { event -> ExportNote in
+        var notes = try attacks.map { event -> ExportNote in
             guard let contact = nativeContacts[event.id.description], let onset = contact.onsetSeconds,
                   let release = contact.releaseSeconds, release > onset else {
                 throw PerformancePreparation.failure("Missing positive native timing for \(event.id.description)")
@@ -72,6 +79,7 @@ enum SourceCandidate {
                 velocityResolution: canonical ? nil : event.velocityResolution,
                 sourceHandAssignment: contact.handAssignment,
                 attackEventID: stroke?.id.description,
+                attackEventIDs: stroke?.attackEventIDs.map(\.description),
                 owners: stroke?.owners.map { .init(noteEventID: $0.noteEventID.description, startTick: $0.startTick, endTick: $0.endTick) },
                 handSourceEventID: stroke?.handSourceEventID.description,
                 rearmForEventID: stroke?.rearmForEventID?.description,
@@ -144,7 +152,7 @@ enum SourceCandidate {
         }
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(checked.piece).write(to: output, options: .withoutOverwriting)
-        print("Wrote private native candidate: \(notes.count) notes, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
+        print("Wrote private native candidate: \(plan.noteEvents.count) logical notes, \(notes.count) physical attacks, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
     }
 
     /// Serializes the existing native plan for an archive; does not accept or replace its motion.

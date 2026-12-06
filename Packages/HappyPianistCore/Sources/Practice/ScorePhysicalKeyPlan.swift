@@ -9,7 +9,7 @@ public struct ScorePhysicalKeyPlan: Codable, Equatable, Sendable {
     public let strokes: [ScorePhysicalKeyStroke]
     public let issues: [ScorePerformanceApproximation]
 
-    public init(schemaVersion: Int = 1, interpretationProfileID: String,
+    public init(schemaVersion: Int = 2, interpretationProfileID: String,
                 strokes: [ScorePhysicalKeyStroke], issues: [ScorePerformanceApproximation] = []) {
         self.schemaVersion = schemaVersion
         self.interpretationProfileID = interpretationProfileID
@@ -31,8 +31,10 @@ public struct ScorePhysicalKeyOwner: Codable, Equatable, Hashable, Sendable {
 }
 
 public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
-    /// The unchanged independent attack identity, including generated attacks.
+    /// A source attack identifying this single physical strike.
     public let id: ScorePerformanceNoteEventID
+    /// Every logical attack represented by this same-key, same-tick strike.
+    public let attackEventIDs: [ScorePerformanceNoteEventID]
     public let midiNote: Int
     public let velocity: UInt8
     public let onTick: Int
@@ -46,12 +48,14 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
     public let rearmForEventID: ScorePerformanceNoteEventID?
     public let provenance: [ScorePerformanceProvenance]
 
-    public init(id: ScorePerformanceNoteEventID, midiNote: Int, velocity: UInt8,
+    public init(id: ScorePerformanceNoteEventID, attackEventIDs: [ScorePerformanceNoteEventID]? = nil,
+                midiNote: Int, velocity: UInt8,
                 onTick: Int, physicalReleaseTick: Int, owners: [ScorePhysicalKeyOwner],
                 handAssignment: ScoreHandAssignment, handSourceEventID: ScorePerformanceNoteEventID,
                 fingerings: [MusicXMLFingering], rearmForEventID: ScorePerformanceNoteEventID?,
                 provenance: [ScorePerformanceProvenance]) {
         self.id = id
+        self.attackEventIDs = attackEventIDs ?? [id]
         self.midiNote = midiNote
         self.velocity = velocity
         self.onTick = onTick
@@ -78,7 +82,7 @@ public extension ScorePerformancePlan {
             issues.append(.init(scope: eventID == nil ? .plan : .note,
                 eventIdentity: eventID?.description, reason: reason))
         }
-        if physicalKeyPlan.schemaVersion != 1 { issue("physical-key-schema-unsupported") }
+        if physicalKeyPlan.schemaVersion != 2 { issue("physical-key-schema-unsupported") }
         if physicalKeyPlan.interpretationProfileID != profileID || !id.rawValue.hasSuffix("|" + profileID) {
             issue("physical-key-profile-mismatch")
         }
@@ -91,7 +95,10 @@ public extension ScorePerformancePlan {
             issue("physical-key-stroke-identity-duplicate")
             return issues
         }
-        if Set(strokes.map(\.id)) != Set(noteEvents.map(\.id)) { issue("physical-key-attack-set-mismatch") }
+        let attacks = strokes.flatMap(\.attackEventIDs)
+        if attacks.count != noteEvents.count || Set(attacks) != Set(noteEvents.map(\.id)) {
+            issue("physical-key-attack-set-mismatch")
+        }
         let notesByID = Dictionary(uniqueKeysWithValues: noteEvents.map { ($0.id, $0) })
         let notesByMIDI = Dictionary(grouping: noteEvents, by: \.midiNote)
         var covered: [ScorePerformanceNoteEventID: [ScorePhysicalKeyOwner]] = [:]
@@ -104,9 +111,23 @@ public extension ScorePerformancePlan {
                 issue("physical-key-attack-unknown", stroke.id)
                 continue
             }
+            let attackNotes = noteEvents.filter {
+                $0.midiNote == stroke.midiNote && $0.performedOnTick == stroke.onTick
+            }
+            if stroke.attackEventIDs.isEmpty || Set(stroke.attackEventIDs).count != stroke.attackEventIDs.count
+                || Set(stroke.attackEventIDs) != Set(attackNotes.map(\.id))
+                || !stroke.attackEventIDs.contains(stroke.id) {
+                issue("physical-key-attack-group-mismatch", stroke.id)
+            }
             if stroke.onTick != attack.performedOnTick || stroke.midiNote != attack.midiNote
-                || stroke.velocity != attack.velocity {
+                || stroke.velocity != attack.velocity || stroke.velocity != attackNotes.map(\.velocity).max() {
                 issue("physical-key-attack-facts-mismatch", stroke.id)
+            }
+            if attackNotes.count > 1 && !stroke.provenance.contains(where: {
+                $0.kind == .interpretationProfile && $0.sourceIdentity == stroke.id.description
+                    && $0.detail == "shared-unison-attack:\(profileID);velocity=maximum-source"
+            }) {
+                issue("physical-key-unison-provenance-missing", stroke.id)
             }
             if stroke.physicalReleaseTick <= stroke.onTick || !(21...108).contains(stroke.midiNote)
                 || !(1...127).contains(Int(stroke.velocity)) {

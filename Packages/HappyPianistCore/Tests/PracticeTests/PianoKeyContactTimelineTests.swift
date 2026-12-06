@@ -269,7 +269,8 @@ func genericSingleHandSustainResumeKeepsTheWholePlansEnd(mode: PracticeHandMode)
     "declared-unresolved", "missing-plan", "missing-stroke", "duplicate-stroke", "invalid-duration",
     "owner-explicit-off", "missing-owner", "unmarked-rearm", "wrong-rearm-target", "no-pedal",
     "pedal-break", "wrong-hand-source", "explicit-hand-conflict", "changed-velocity",
-    "overlap", "zero-gap", "unknown-owner", "schema", "profile", "forged-fingering"
+    "overlap", "zero-gap", "unknown-owner", "schema", "profile", "forged-fingering",
+    "missing-attacks", "duplicate-attacks", "foreign-attack", "wrong-onset-attack", "stale-schema"
 ])
 func invalidExplicitPhysicalPlanNeverFallsBackToLogicalPlayback(defect: String) throws {
     let plan = try physicalPlanFixture(defect: defect)
@@ -300,26 +301,26 @@ private func physicalPlanFixture(defect: String? = nil) throws -> ScorePerforman
     ]
     var strokes: [[String: Any]] = notes.enumerated().map { index, note in
         var stroke: [String: Any] = [
-            "id": idObjects[index], "midiNote": 66, "velocity": 96, "onTick": note.performedOnTick,
+            "id": idObjects[index], "attackEventIDs": [idObjects[index]], "midiNote": 66, "velocity": 96, "onTick": note.performedOnTick,
             "physicalReleaseTick": [360, 760, 1200][index], "owners": ownerRows[index],
             "handAssignment": ["hand": "right", "provenance": "heuristic"],
             "handSourceEventID": idObjects[0], "fingerings": [],
             "provenance": [["kind": "interpretationProfile", "sourceIdentity": notes[0].id.description,
-                "detail": "retained-key-owner:r1-piano-physical-ownership-v4"]]
+                "detail": "retained-key-owner:r1-piano-physical-ownership-v5"]]
         ]
         if index < 2 { stroke["rearmForEventID"] = idObjects[index + 1] }
         return stroke
     }
     var root = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(performancePlan(notes: notes))) as? [String: Any])
-    root["id"] = ["rawValue": "physical-consumer-fixture|r1-piano-physical-ownership-v4"]
+    root["id"] = ["rawValue": "physical-consumer-fixture|r1-piano-physical-ownership-v5"]
     root["controllerEvents"] = try [0, 720, 730, 1120, 1130, 1300].enumerated().map { index, tick in
         let event = ScorePerformanceControllerEvent(sourceDirectionID: nil, performedOccurrenceIndex: 0,
             tick: tick, controllerNumber: 64, value: index.isMultiple(of: 2) ? 127 : 0,
             outputCapabilityRequirement: .continuousControlChange)
         return try JSONSerialization.jsonObject(with: JSONEncoder().encode(event))
     }
-    var physical: [String: Any] = ["schemaVersion": 1,
-        "interpretationProfileID": "r1-piano-physical-ownership-v4", "issues": []]
+    var physical: [String: Any] = ["schemaVersion": 2,
+        "interpretationProfileID": "r1-piano-physical-ownership-v5", "issues": []]
     switch defect {
     case "declared-unresolved":
         physical["issues"] = [["scope": "plan", "reason": "r1-physical-unresolved"]]
@@ -357,6 +358,11 @@ private func physicalPlanFixture(defect: String? = nil) throws -> ScorePerforman
         strokes[0]["physicalReleaseTick"] = 400
         strokes[0]["owners"] = [owner(0, 0, 400)]
     case "unknown-owner": strokes[1]["owners"] = [owner(0, 400, 760), owner(2, 400, 700)]
+    case "missing-attacks": strokes[0]["attackEventIDs"] = [] as [[String: Any]]
+    case "duplicate-attacks": strokes[0]["attackEventIDs"] = [idObjects[0], idObjects[0]]
+    case "foreign-attack": strokes[0]["attackEventIDs"] = [] as [[String: Any]]; strokes[1]["attackEventIDs"] = [idObjects[0], idObjects[1]]
+    case "wrong-onset-attack": strokes[0]["attackEventIDs"] = [idObjects[1]]
+    case "stale-schema": physical["schemaVersion"] = 1
     case "schema": physical["schemaVersion"] = 999
     case "profile": physical["interpretationProfileID"] = "r1-piano-rearticulation-v3"
     default: break

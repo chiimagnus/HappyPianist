@@ -126,7 +126,7 @@ def validate_performance_schema(piece):
     """Check the wire identity; musical interpretation remains owned by the native plan."""
     source = piece.get('source', {})
     version = piece.get('performanceSchemaVersion')
-    fields = ('attackEventID', 'owners', 'handSourceEventID', 'rearmForEventID', 'physicalProvenance')
+    fields = ('attackEventID', 'attackEventIDs', 'owners', 'handSourceEventID', 'rearmForEventID', 'physicalProvenance')
     legacy = ('writtenOnTick', 'writtenOffTick', 'writtenPitch', 'timingProvenance', 'velocityResolution')
     notes = piece.get('notes')
     if not isinstance(notes, list) or not notes or any(not isinstance(n, dict) for n in notes):
@@ -141,9 +141,9 @@ def validate_performance_schema(piece):
     logical = piece.get('logicalNotes')
     if (type(version) is not int or version != 2
             or type(source.get('physicalKeyPlanSchemaVersion')) is not int
-            or source['physicalKeyPlanSchemaVersion'] != 1
-            or source.get('interpretationProfile') != 'r1-piano-physical-ownership-v4'
-            or not isinstance(logical, list) or not logical or len(logical) != len(notes)):
+            or source['physicalKeyPlanSchemaVersion'] != 2
+            or source.get('interpretationProfile') != 'r1-piano-physical-ownership-v5'
+            or not isinstance(logical, list) or not logical):
         raise ValueError('Performance schema 2 requires the complete canonical physical plan and logical notes')
     by_id, logical_keys = {}, {}
     for event in logical:
@@ -171,14 +171,38 @@ def validate_performance_schema(piece):
                 raise ValueError('Logical note contributors must retain complete source identities')
         by_id[event['id']] = event
         logical_keys.setdefault(event['midiNote'], []).append(event)
-    if len({n.get('id') for n in notes}) != len(notes) or {n.get('id') for n in notes} != set(by_id):
-        raise ValueError('Every logical attack must have exactly one canonical physical stroke')
+    physical_ids = [n.get('id') for n in notes]
+    if (any(not isinstance(identity, str) or not identity for identity in physical_ids)
+            or len(set(physical_ids)) != len(notes) or not set(physical_ids).issubset(by_id)):
+        raise ValueError('Canonical physical stroke representatives must be unique logical attacks')
     lead = piece.get('leadInSeconds')
     if not finite(lead) or lead < 0:
         raise ValueError('Canonical physical timing needs a finite nonnegative lead-in')
-    keys, owned = {}, {}
+    keys, owned, attack_partition = {}, {}, []
     for note in notes:
         event = by_id[note['id']]
+        attacks = note.get('attackEventIDs')
+        expected_attacks = [owner for owner in logical_keys[event['midiNote']]
+                            if owner['performedOnTick'] == event['performedOnTick']]
+        if (not isinstance(attacks, list) or not attacks
+                or any(not isinstance(identity, str) or not identity for identity in attacks)
+                or len(set(attacks)) != len(attacks) or note['id'] not in attacks
+                or set(attacks) != {owner['id'] for owner in expected_attacks}):
+            raise ValueError('Canonical physical attacks must name the complete simultaneous same-key group')
+        attack_partition.extend(attacks)
+        velocity = max(owner['velocityResolution']['velocity'] for owner in expected_attacks)
+        if event['velocityResolution']['velocity'] != velocity:
+            raise ValueError('Canonical physical representative must retain the maximum source velocity')
+        provenance_rows = note.get('physicalProvenance')
+        if not isinstance(provenance_rows, list):
+            raise ValueError('Canonical physical provenance must be present')
+        if len(attacks) > 1 and not any(isinstance(provenance, dict)
+                and provenance.get('kind') == 'interpretationProfile'
+                and provenance.get('sourceIdentity') == note['id']
+                and provenance.get('detail') ==
+                    'shared-unison-attack:r1-piano-physical-ownership-v5;velocity=maximum-source'
+                for provenance in provenance_rows):
+            raise ValueError('Canonical shared-unison attack provenance is missing')
         values = ('time', 'release', 'nativeTime', 'nativeRelease', 'physicalRelease', 'duration', 'soundOff', 'velocity')
         if (note.get('attackEventID') != note['id'] or note.get('occurrenceID') != note['id']
                 or note.get('sourceID') != event['sourceNoteID'] or note.get('midi') != event['midiNote']
@@ -192,7 +216,7 @@ def validate_performance_schema(piece):
                 or abs(note['release']-(note['nativeRelease']+lead)) > 1e-8
                 or abs(note['physicalRelease']-note['release']) > 1e-8
                 or abs(note['duration']-(note['release']-note['time'])) > 1e-8
-                or abs(note['velocity']-event['velocityResolution']['velocity']/127) > 1e-8
+                or abs(note['velocity']-velocity/127) > 1e-8
                 or note['soundOff'] < note['release'] or note.get('releaseSource') != 'native-physical-key-plan'):
             raise ValueError('Canonical physical stroke differs from its logical attack or native timing')
         assignment = note.get('sourceHandAssignment')
@@ -218,6 +242,8 @@ def validate_performance_schema(piece):
         for owner in owners:
             owned.setdefault(owner['noteEventID'], []).append((note, owner))
         keys.setdefault(note['midi'], []).append(note)
+    if len(attack_partition) != len(by_id) or set(attack_partition) != set(by_id):
+        raise ValueError('Canonical physical attack groups must partition every logical attack exactly once')
     for members in keys.values():
         ordered = sorted(members, key=lambda n: (n['tick'], n['id']))
         for index, note in enumerate(ordered):

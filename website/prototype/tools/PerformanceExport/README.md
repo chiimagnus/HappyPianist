@@ -24,9 +24,11 @@ velocity, controller events and interpretation provenance remain traceable.
 The planner uses the actual 88 key centers in `public/assets/r1/piano-geometry.json`.
 
 R1 candidates use `performanceSchemaVersion: 2` and the native physical key plan
-schema 1. `notes` is the only playback array: audio, keys and hands consume these
-canonical physical strokes. Each retains its independent `attackEventID`, logical
-`owners` intervals, `handSourceEventID`, optional `rearmForEventID` and
+schema 2 under `r1-piano-physical-ownership-v5`. `notes` is the only playback array:
+audio, keys and hands consume these canonical physical strokes.
+Same-key, same-tick logical attacks share one strike with the maximum source velocity.
+Each stroke retains its representative `attackEventID`, complete `attackEventIDs`,
+logical `owners` intervals, `handSourceEventID`, optional `rearmForEventID` and
 `physicalProvenance`. `tick` / `offTick` and `nativeTime` / `nativeRelease` are the
 physical stroke's native on/release facts. Measure, staff, voice and `sourceID`
 identify its attack source, which can differ from the retained hand owner.
@@ -34,6 +36,9 @@ identify its attack source, which can differ from the retained hand owner.
 `logicalNotes` retains every complete logical note event, including written and
 performed timing, tie contributors, velocity, source fingering and provenance.
 Those logical facts are not duplicated inside the physical `notes` array.
+The attack groups must partition every logical attack exactly once; missing,
+duplicate, foreign or split groups are rejected. Conflicting explicit hands or
+fingers remain errors. Different logical owner ends and notation identities remain intact.
 The exporter checks this whole table against the rebuilt native plan, then checks
 every stroke, owner and transport command against that same plan.
 The browser and Python check the version and logical/physical references; they do
@@ -78,7 +83,7 @@ swift run --package-path tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --source-candidate "/path/to/selected-local-score.musicxml" \
   /tmp/happypianist-native-candidate.json \
-  --interpretation-profile r1-piano-physical-ownership-v4
+  --interpretation-profile r1-piano-physical-ownership-v5
 ```
 
 To use a frozen keyboard candidate, append `--keyboard-geometry /path/to/piano-geometry.json`.
@@ -88,12 +93,13 @@ prototype geometry. The selected geometry and the source score remain unchanged.
 
 The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
 `generic-score-v1`; the CLI also accepts that profile explicitly.
-The R1 profile shortens only eligible, distinct same-key zero-gap repeats in the
-native plan after tie processing. It retains written ticks and adds interpretation
-provenance with the original and performed off ticks.
-Explicit articulation/release offsets, pauses and overlapping/unison source
-facts remain protected. Within a slur, the narrow R1 rule permits only independent
-adjacent same-key reattacks without those explicit constraints or other notation.
+The R1 profile shortens only eligible same-key zero-gap repeats in the
+native plan after tie processing, including shared unison attack groups.
+It retains written ticks and adds interpretation provenance with the original and performed off ticks.
+Explicit articulation/release offsets, pauses and continuing logical owners
+remain protected; only eligible group members ending at the transition can release early.
+Within a slur, the narrow R1 rule permits only independent adjacent same-key reattacks
+without those explicit constraints or other notation.
 A completed tie chain can release early for an independent reattack exactly at its
 original end; its single attack, contributing source notes and written end remain
 intact. When an independent same-key attack occurs within a held logical note,
@@ -101,8 +107,9 @@ the R1 physical plan records a real release/rearm and the next stroke's remainin
 owners. The original logical end and the new attack's explicit release remain
 unchanged. A continuing owner requires a declared rearm gap fully covered by
 native CC64, compatible hand/fingering constraints and complete logical coverage.
-The slur and its provenance remain intact. Retired rearticulation v1–v3 profiles
-are not accepted as aliases for physical ownership v4.
+The slur and its provenance remain intact. Retired rearticulation v1–v3 and
+physical ownership v4 are not accepted as aliases for v5; regenerate archives
+from the actual source rather than relabeling their profile or schema.
 
 The candidate preferences are an 80 ms rearm gap, limited to half the inter-onset
 interval, and 35 ms attack / 45 ms mechanical release durations.

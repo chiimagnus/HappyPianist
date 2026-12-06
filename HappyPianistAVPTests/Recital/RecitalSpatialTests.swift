@@ -127,14 +127,16 @@ struct RecitalSpatialTests {
 
     private func note(midi: Int = 60, time: Double = 1, release: Double = 1.4,
                       attack: Double? = 0.965, end: Double? = 1.445) -> RecitalPerformance.Note {
-        .init(id: "\(midi)-\(time)", midi: midi, time: time, nativeTime: time - 1,
+        .init(id: "\(midi)-\(time)", attackEventID: "\(midi)-\(time)",
+              attackEventIDs: ["\(midi)-\(time)"], midi: midi, time: time, nativeTime: time - 1,
               release: release, nativeRelease: release - 1, velocity: 0.5, hand: "right",
               tick: 0, offTick: 480, owners: [], attackStart: attack, releaseStart: nil, releaseEnd: end)
     }
 
     private func performance(_ notes: [RecitalPerformance.Note], pedals: [RecitalPerformance.Pedal] = []) -> RecitalPerformance {
         .init(performanceSchemaVersion: 2, id: "motion-test", leadInSeconds: 1, duration: 4,
-              source: .init(handAllocation: nil, sha256: hash, nativePlanID: "test", interpretationProfile: "test"),
+              source: .init(handAllocation: nil, sha256: hash, nativePlanID: "test", interpretationProfile: "test",
+                            physicalKeyPlanSchemaVersion: 2),
               notes: notes, pedals: pedals, measures: [])
     }
 }

@@ -46,6 +46,8 @@ struct RecitalPerformance: Decodable, Sendable {
     }
     struct Note: Decodable, Sendable {
         let id: String
+        let attackEventID: String
+        let attackEventIDs: [String]
         let midi: Int
         let time: Double
         let nativeTime: Double
@@ -76,6 +78,7 @@ struct RecitalPerformance: Decodable, Sendable {
         let sha256: String
         let nativePlanID: String
         let interpretationProfile: String
+        let physicalKeyPlanSchemaVersion: Int
     }
     let performanceSchemaVersion: Int
     let id: String
@@ -204,6 +207,7 @@ actor RecitalArchiveLoader {
               plan.sourceScoreIdentity.scoreRevision == manifest.score.sha256,
               performance.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id,
               plan.physicalKeyPlan != nil, plan.physicalKeyValidationIssues.isEmpty,
+              performance.source.physicalKeyPlanSchemaVersion == plan.physicalKeyPlan?.schemaVersion,
               performance.duration.isFinite, performance.duration > 0,
               Double(manifest.audio.frameCount) / manifest.audio.sampleRate >= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
@@ -315,6 +319,8 @@ actor RecitalArchiveLoader {
                   abs(note.time - onset) < 1e-7, abs(note.release - release) < 1e-7,
                   abs(note.nativeTime + performance.leadInSeconds - onset) < 1e-7,
                   abs(note.nativeRelease + performance.leadInSeconds - release) < 1e-7,
+                  note.attackEventID == stroke.id.description,
+                  note.attackEventIDs == stroke.attackEventIDs.map(\.description),
                   note.midi == contact.midiNote, note.tick == stroke.onTick,
                   note.offTick == stroke.physicalReleaseTick,
                   abs(note.velocity * 127 - Double(contact.velocity)) < 1e-7,
