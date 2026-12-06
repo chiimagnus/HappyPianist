@@ -102,7 +102,9 @@ def validate_reference(reference, metadata, generator, workspace):
             check=Path(directory)
             bpy.ops.export_scene.gltf(filepath=str(check/"performer.glb"),export_format="GLB",use_selection=True,
                 export_yup=True,export_apply=False,export_animations=False,export_tangents=False,
-                export_extras=True,export_morph=True,export_skins=True)
+                export_extras=True,export_attributes=any("_R1_AUTHOR_VERTEX" in primitive["attributes"]
+                    for mesh in document["meshes"] for primitive in mesh["primitives"]),
+                export_morph=True,export_skins=True)
             (check/"performer-rig.json").write_text(json.dumps(metadata))
             roundtrip=reader.compare(reference,check,allow_surface_optics=True)
             if not roundtrip["identical"]:
@@ -253,6 +255,7 @@ def main():
     assert all(original_rig.data.bones[name].matrix_local == frame for name,frame in fixed_frames.items())
     assert all(original_rig.data.bones[name].length == length for name,length in fixed_lengths.items())
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    source.stamp_author_vertex_ids(objects)
     source.active(original_rig)
     for obj in objects:
         if obj in hands.values() or obj in cuffs:source.ensure_weights(obj)
@@ -262,7 +265,7 @@ def main():
     glb = output/"performer.glb"
     bpy.ops.export_scene.gltf(filepath=str(glb),export_format="GLB",use_selection=True,
         export_yup=True,export_apply=False,export_animations=False,export_tangents=False,
-        export_extras=True,export_morph=True,export_skins=True)
+        export_extras=True,export_attributes=True,export_morph=True,export_skins=True)
     metadata = source.export_metadata(glb,contacts,foot_contacts,objects,validation)
     if args.cmc_source_correctives:
         metadata["poseCorrectives"]={"contract":"pose-correctives.json","shapeKeysPerHand":27,"driver":"CMC source-relative rotation vector; continuous tensor quadratic field","fullPerformanceAccepted":False}

@@ -46,6 +46,11 @@
 以上依次生成完整源场景、重新绑定的完整人体源手及面部修整；前两步是中间产物。
 手部候选入口从官方完整人体提取手部，独立手源仍供原始完整人物生成器使用。
 这条生成链输出待验收候选，不会继承参考人物的手部动作或解剖通过状态。
+新生成的每个源网格都有 `_R1_AUTHOR_VERTEX`：POINT 域的 Float32 属性，值为实际作者顶点索引，
+取非负整数且小于 2²⁴；GLB 的 UV／材质拆分顶点保留同一源身份。
+细分或重建拓扑后重新编号。读取时同时核对源属性和值、实际 Float32 POSITION 和完整覆盖，
+不能用距离小于一微米的另一点替代，也不能在属性缺失或损坏后退回最近点匹配。
+这项属性属于资产身份；给旧资产补属性会改变机械校验结果，必须作为新候选验收。
 最后可在相同机械表面上应用手／脸／织物的光学修整，并保留 Blender 往返研究用的 USD：
 
 ```sh
@@ -107,6 +112,10 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 源四边面连接保持不变；GLB 的三角对角线可能随新表面几何重新选择。
 鞋面曲线转换后固定 UV 层名，避免 Blender 界面语言导致合并时产生不同的 UV 层。
 鞋材质使用常量颜色和粗糙度，不采样这些 UV；鞋面位置、法线、权重和脚骨仍独立核验。
+鞋源先封闭四个装饰管端，再以精确布尔合并得到单一闭合边界，保留鞋底接触轮廓与材质分区。
+布尔结果中逐值相同的重复源点在同一鞋内合并，避免实际 GLB 留下零面积三角形；不合并仅仅靠近的点。
+新增点全部恢复到该鞋唯一脚骨的权重 1，并检查闭合、体积、导出三角形及实际踝关节变形。
+这是源几何修复；碰撞审查仍须依据真实源拓扑，不以坐标焊接制造相邻关系。
 领口先贴合完整颈面，再裁掉衣服内的隐藏皮肤，避免裁切后的射线漏掉颈面。
 源身体与毛衣的绑定修正必须先于坐姿烘焙；领口随后按烘焙后的真实边界构建。
 给旧产物补权重不能恢复已经被错误蒙皮烘入的位置。
@@ -130,6 +139,12 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 ```
 
 合并仅替换脸、眼球外观、头发、衣料和裤装；参考骨架、两手、鞋及接触标记保留。
+属性格式由经过实际源映射校验的参考资产决定：带作者身份的参考必须完整保留该属性，
+旧参考与旧源都未声明时保留原匹配路径；外观来源不能替参考升级格式。
+参考与外观来源为同一文件时直接使用已加载的对象，随后执行相同光学处理和导出检查。
+保存的 `.blend` 保留真正生成 GLB 的作者权重；四项影响的对齐只用于本次内存中的蒙皮和可选 USD 校验。
+不能把已归一化的导出权重再次保存为作者输入，否则下一次导出会再次归一化并改变机械属性。
+保存源重新打开后，必须能通过实际细分入口的精确重新导出检查。
 校验直接解析最终 GLB：比较手／鞋全部属性访问器（包括位置、法线、UV、JOINTS_0、WEIGHTS_0）、索引、蒙皮骨顺序与 inverse-bind，
 并核对实际骨节点、网格节点、根节点的变换和父子关系，以及 JSON 中的骨／手／脚合同。
 `mechanical-identity.json` 记录参考与候选 SHA-256；默认模式下，受保护的访问器或材质差异都会让命令失败。
@@ -189,7 +204,9 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 `spatial-assets.json` 最后发布；出现发布 I/O 错误时，可能留下部分资源，不能把它当成完整输出。
 
 人物的 POSITION、NORMAL、三角面顺序、四项权重、骨索引、UV、顶点色及全部形态 POSITION/NORMAL
-均在 USD 保存后逐数组回读。骨架保留源坐标和双精度矩阵，UV 只作 glTF／USD 的纵轴约定转换。
+均在 USD 保存后逐数组回读。已声明的作者身份也按顶点 primvar 完整保留，回读使用实际展开的值，
+并核对身份的 vertex 插值方式；缺失、畸形、分组遗漏与错误索引均拒绝。
+骨架保留源坐标和双精度矩阵，UV 只作 glTF／USD 的纵轴约定转换。
 形态通道以源网格和目标名确定全局身份，同名眉形不会互相覆盖；驱动器读取报告中的明确映射。
 `performer-source-validation.json` 另核对实际 GLB 与可编辑 Blender 表面的对应与中立蒙皮。
 它会在私有 Blender 场景中对齐导出器舍弃的微小骨影响，不修改来源文件。
@@ -206,6 +223,23 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 完整同版轨迹的原生导出继续单独开发和验收。
 上方 `merge-performer-appearance.py --usd` 仍供既有 Blender 往返研究，
 其 USDPreview 材质和通道别名不能当作这一原生转换合同，也不用于正式资源提升。
+
+鞋源和身份的回归入口：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/test-performer-footwear.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/test-performer-author-identity.py -- \
+  --source-dir /path/to/frozen-actor-with-author-ids \
+  --legacy-source-dir /path/to/frozen-actor-without-author-ids --work-dir /tmp/new-identity-checks
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
+  --python Packages/RealityKitContent/test_recital_performer_assets.py
+```
+
+身份测试使用完整的同版 GLB／blend／rig，包括真实布尔鞋的亚微米近邻，
+并检查旧／新参考与外观来源的四种组合、保存后重新打开并由实际生产入口验证、坏源拒绝与恢复。
+这些测试和中立蒙皮回读不代替整曲动作、衣物、GPU 或现场画面验收。
 
 ## 用实际运行时姿态复核外观
 

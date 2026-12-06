@@ -31,12 +31,24 @@ def skin_source(asset, index, frames, reader):
     world=np.array(frames[index]);skin=document["skins"][node["skin"]]
     names=[document["nodes"][i]["name"] for i in skin["joints"]]
     points=[];ids=[];weights=[];colors=[]
+    identity_presence=["_R1_AUTHOR_VERTEX" in p["attributes"] for p in mesh["primitives"]]
+    if any(identity_presence) and not all(identity_presence):
+        raise RuntimeError("Incomplete author vertex identities: "+node["name"])
+    author_ids=[] if all(identity_presence) else None
     targets=mesh.get("extras",{}).get("targetNames",[])
     morphs={key:[] for key in targets}
     for primitive in mesh["primitives"]:
         attributes=primitive["attributes"]
         if "JOINTS_1" in attributes:raise RuntimeError("Expected one four-influence GLB set")
         p=np.array(reader.accessor(asset,attributes["POSITION"])[1]);points.extend(p)
+        if author_ids is not None:
+            attribute=attributes["_R1_AUTHOR_VERTEX"];descriptor=document["accessors"][attribute]
+            if descriptor["type"]!="SCALAR" or descriptor["componentType"]!=5126 or descriptor.get("normalized",False) or descriptor["count"]!=len(p):
+                raise RuntimeError("Invalid author vertex identity accessor: "+node["name"])
+            values=np.array(reader.accessor(asset,attribute)[1]).reshape(-1)
+            if np.any(values<0) or np.any(values>=2**24) or np.any(values!=np.floor(values)):
+                raise RuntimeError("Invalid author vertex ID: "+node["name"])
+            author_ids.extend(values.astype(np.int64))
         ids.extend(reader.accessor(asset,attributes["JOINTS_0"])[1])
         weights.extend(reader.accessor(asset,attributes["WEIGHTS_0"])[1])
         if "COLOR_0" in attributes:
@@ -50,7 +62,7 @@ def skin_source(asset, index, frames, reader):
     points=np.array(points);ids=np.array(ids,dtype=int);weights=np.array(weights)
     if not np.isfinite(weights).all() or np.min(weights)<0 or np.max(np.abs(weights.sum(axis=1)-1))>1e-6:
         raise RuntimeError("Invalid actual GLB weights")
-    return {"name":node["name"],"world":world,"localPositions":points,
+    return {"name":node["name"],"world":world,"localPositions":points,"authorVertexIDs":np.array(author_ids,dtype=np.int64) if author_ids is not None else None,
         "positions":points@world[:3,:3].T+world[:3,3],"jointNames":names,"ids":ids,"weights":weights,
         "influences":[{names[j]:float(w) for j,w in zip(ii,ww) if w>0} for ii,ww in zip(ids,weights)],
         "colors":np.array(colors),"localMorphs":{k:np.array(v) for k,v in morphs.items()},
@@ -76,13 +88,37 @@ def authoring_skin_records(glb, align=False):
         row=skin_source(asset,index,frames,reader);obj=bpy.data.objects[row["name"]]
         source=obj.data.shape_keys.key_blocks["Basis"].data if obj.data.shape_keys else obj.data.vertices
         rest=np.array([list(to_gltf@(obj.matrix_world@v.co)) for v in source])
-        tree=KDTree(len(rest))
-        for i,p in enumerate(rest):tree.insert(Vector(p),i)
-        tree.balance();names={g.index:g.name for g in obj.vertex_groups}
+        explicit=row["authorVertexIDs"]
+        if explicit is None and obj.data.attributes.get("_R1_AUTHOR_VERTEX") is not None:
+            raise RuntimeError("GLB omitted declared author vertex identities: "+row["name"])
+        tree=None
+        if explicit is not None:
+            source_identity=obj.data.attributes.get("_R1_AUTHOR_VERTEX")
+            if source_identity is None or source_identity.domain!="POINT" or source_identity.data_type!="FLOAT" or len(source_identity.data)!=len(rest):
+                raise RuntimeError("Source author vertex identity layout differs: "+row["name"])
+            source_ids=np.empty(len(rest),dtype=np.float32)
+            source_identity.data.foreach_get("value",source_ids)
+            if not np.array_equal(source_ids,np.arange(len(rest),dtype=np.float32)):
+                raise RuntimeError("Source author vertex identity values differ: "+row["name"])
+            if np.any(explicit>=len(rest)):
+                raise RuntimeError("Author vertex ID is outside source mesh: "+row["name"])
+            local=np.c_[rest,np.ones(len(rest))]@np.linalg.inv(row["world"]).T
+            if not np.array_equal(local[explicit,:3].astype(np.float32),row["localPositions"].astype(np.float32)):
+                raise RuntimeError("Author vertex ID/raw POSITION mismatch: "+row["name"])
+        else:
+            tree=KDTree(len(rest))
+            for i,p in enumerate(rest):tree.insert(Vector(p),i)
+            tree.balance()
+        names={g.index:g.name for g in obj.vertex_groups}
         old=[{names[g.group]:float(g.weight) for g in v.groups if names[g.group] in bones and g.weight>0} for v in obj.data.vertices]
         mapping=[];canonical={};max_rest=0.;max_weight=0.
         for i,p in enumerate(row["positions"]):
-            options=tree.find_range(Vector(p),.000002);actual=row["influences"][i]
+            actual=row["influences"][i]
+            if explicit is None:
+                options=tree.find_range(Vector(p),.000002)
+            else:
+                vertex=int(explicit[i]);distance=float(np.linalg.norm(p-rest[vertex]))
+                options=[(None,vertex,distance)] if distance<=.000002 else []
             if not options:raise RuntimeError("No authoring correspondence: "+row["name"]+"/"+str(i))
             def difference(hit):
                 previous=old[hit[1]]
@@ -108,7 +144,7 @@ def authoring_skin_records(glb, align=False):
         proof[row["name"]]={"sourceVertices":len(rest),"exportedVerticesIncludingUVSeams":len(mapping),
             "maxNonzeroAuthoringInfluencesBefore":max(map(len,old)),"maxWeightDifferenceBefore":max_weight,
             "maxRestPositionErrorM":max_rest,"changedVertices":changed if align else 0,
-            "weightsAligned":bool(align)}
+            "weightsAligned":bool(align),"mappingMethod":"explicit author vertex ID" if explicit is not None else "legacy surface and skin weights"}
     if len(records)!=15:raise RuntimeError("Incomplete performer mesh set")
     bpy.context.view_layer.update()
     return records,proof
@@ -240,9 +276,36 @@ def export_usd(output, glb):
         old_w=np.array(old_weights.Get()).reshape(len(points),slots)
         local_joints=list(binding.GetJointsAttr().Get() or joints)
         local_names=[str(j).split("/")[-1] for j in local_joints]
+        explicit=source_skin["authorVertexIDs"]
+        identity=UsdGeom.PrimvarsAPI(prim).GetPrimvar("_R1_AUTHOR_VERTEX")
+        if bool(identity)!=(explicit is not None):
+            raise RuntimeError("USD/GLB author vertex identity presence differs: "+name)
+        source_by_id={};usd_ids=None
+        if explicit is not None:
+            usd_ids=np.array(identity.ComputeFlattened(),dtype=float)
+            source_object=bpy.data.objects[name]
+            author=source_object.data.shape_keys.key_blocks["Basis"].data if source_object.data.shape_keys else source_object.data.vertices
+            if identity.GetInterpolation()!="vertex" or usd_ids.shape!=(len(points),) or not np.isfinite(usd_ids).all() or np.any(usd_ids!=np.floor(usd_ids)) or np.any(usd_ids<0) or np.any(usd_ids>=len(author)):
+                raise RuntimeError("Invalid USD author vertex identities: "+name)
+            usd_ids=usd_ids.astype(np.int64)
+            if set(usd_ids)!=set(explicit):
+                raise RuntimeError("USD author vertex identity coverage differs: "+name)
+            author_points=np.array([list(v.co)for v in author])
+            if not np.array_equal(points.astype(np.float32),author_points[usd_ids].astype(np.float32)):
+                raise RuntimeError("USD author vertex ID/raw point mismatch: "+name)
+            for source_index,author_id in enumerate(explicit):
+                if author_id in source_by_id:
+                    previous=source_by_id[author_id]
+                    if not np.array_equal(positions[previous],positions[source_index]) or influences[previous]!=influences[source_index] or any(not np.array_equal(values[previous],values[source_index])for values in morphs.values()) or (len(colors) and not np.array_equal(colors[previous],colors[source_index])):
+                        raise RuntimeError("Split GLB author vertex has conflicting copied data: "+name)
+                else:source_by_id[author_id]=source_index
         mapped=[];new_i=[];new_w=[];max_position=0.;max_weight=0.
         for vertex,position in enumerate(world):
-            candidates=search.find_range(Vector(position),.000002)
+            if usd_ids is None:
+                candidates=search.find_range(Vector(position),.000002)
+            else:
+                source_index=source_by_id[usd_ids[vertex]];distance=float(np.linalg.norm(position-positions[source_index]))
+                candidates=[(None,source_index,distance)] if distance<=.000002 else []
             if not candidates: raise RuntimeError("USD surface differs from GLB: "+name+"/"+str(vertex))
             retained=sorted(zip(old_i[vertex],old_w[vertex]),key=lambda pair:-pair[1])[:4]
             total=sum(w for _,w in retained)
@@ -314,6 +377,7 @@ def export_usd(output, glb):
             shapes[str(channel)]={"canonical":canonical,"path":str(path),"maxWorldOffsetErrorM":error}
         report["meshes"][name]={"path":str(prim.GetPath()),"vertices":len(points),"sourceInfluencesPerVertex":slots,
             "exportedInfluencesPerVertex":4,"maxWorldRestSurfaceErrorM":max_position,
+            "mappingMethod":"explicit author vertex ID" if explicit is not None else "legacy surface and skin weights",
             "maxPreAlignmentTopFourWeightDifference":max_weight,"blendShapes":shapes}
         report["blendShapeChannels"][name]={channel:entry["canonical"] for channel,entry in shapes.items()}
         mesh_records.append((prim.GetPath(),world,np.array(new_i),np.array(new_w),actual_color if color_bindings else None))
@@ -386,6 +450,15 @@ def main():
     if output in (reference, donor):
         raise RuntimeError("Output must be separate from the reviewed source and visual donor")
     metadata = json.loads((reference / "performer-rig.json").read_text())
+    reference_records, _ = authoring_skin_records(reference / "performer.glb", align=False)
+    identity_presence = [row["authorVertexIDs"] is not None for row in reference_records]
+    del reference_records
+    if any(identity_presence) and not all(identity_presence):
+        raise RuntimeError("Incomplete reference author vertex identities")
+    has_author_ids = bool(identity_presence) and all(identity_presence)
+    declared_identity = metadata.get("authorVertexAttribute")
+    if declared_identity is not None and (declared_identity != "_R1_AUTHOR_VERTEX" or not has_author_ids):
+        raise RuntimeError("Reference metadata does not match its author vertex identities")
     spec=importlib.util.spec_from_file_location("performer_metadata",Path(__file__).with_name("performer.py"))
     generator=importlib.util.module_from_spec(spec);spec.loader.exec_module(generator)
     generator.label_motion_contract(metadata)
@@ -403,27 +476,31 @@ def main():
         if error > .00001 or matrix_error > .0001:
             raise RuntimeError("Visual donor has a different joint frame: " + name)
     rig = bpy.data.objects["PerformerRig"]
-    for obj in list(bpy.context.scene.objects):
-        if obj.type == "MESH" and obj.name not in PROTECTED:
-            bpy.data.objects.remove(obj, do_unlink=True)
-    with bpy.data.libraries.load(str(donor / "performer.blend"), link=False) as (source, target):
-        if not set(VISUAL).issubset(source.objects):
+    if donor == reference:
+        if not set(VISUAL).issubset({obj.name for obj in bpy.context.scene.objects if obj.type == "MESH"}):
             raise RuntimeError("Visual donor is incomplete")
-        target.objects = VISUAL
-    for obj in target.objects:
-        if obj is None:
-            raise RuntimeError("Unable to load visual donor")
-        bpy.context.collection.objects.link(obj)
-        matrix = obj.matrix_world.copy()
-        obj.parent = rig
-        obj.matrix_world = matrix
-        for modifier in obj.modifiers:
-            if modifier.type == "ARMATURE":
-                modifier.object = rig
-    # Appended visual objects may bring their donor armature as a dependency.
-    for obj in list(bpy.data.objects):
-        if obj.type == "ARMATURE" and obj != rig:
-            bpy.data.objects.remove(obj, do_unlink=True)
+    else:
+        for obj in list(bpy.context.scene.objects):
+            if obj.type == "MESH" and obj.name not in PROTECTED:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        with bpy.data.libraries.load(str(donor / "performer.blend"), link=False) as (source, target):
+            if not set(VISUAL).issubset(source.objects):
+                raise RuntimeError("Visual donor is incomplete")
+            target.objects = VISUAL
+        for obj in target.objects:
+            if obj is None:
+                raise RuntimeError("Unable to load visual donor")
+            bpy.context.collection.objects.link(obj)
+            matrix = obj.matrix_world.copy()
+            obj.parent = rig
+            obj.matrix_world = matrix
+            for modifier in obj.modifiers:
+                if modifier.type == "ARMATURE":
+                    modifier.object = rig
+        # Appended visual objects may bring their donor armature as a dependency.
+        for obj in list(bpy.data.objects):
+            if obj.type == "ARMATURE" and obj != rig:
+                bpy.data.objects.remove(obj, do_unlink=True)
     hand_optics = None
     surface_optics = None
     if args.refine_hands or args.refine_surfaces:
@@ -436,6 +513,14 @@ def main():
         if args.refine_surfaces:
             surface_optics = surfaces.refine_face_and_cloth(rig)
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if has_author_ids:
+        metadata["authorVertexAttribute"] = generator.stamp_author_vertex_ids(objects)
+    else:
+        for obj in objects:
+            attribute = obj.data.attributes.get("_R1_AUTHOR_VERTEX")
+            if attribute is not None:
+                obj.data.attributes.remove(attribute)
+        metadata.pop("authorVertexAttribute", None)
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
@@ -447,17 +532,19 @@ def main():
     bpy.ops.export_scene.gltf(
         filepath=str(glb), export_format="GLB", use_selection=True,
         export_yup=True, export_apply=False, export_animations=False, export_tangents=False,
-        export_extras=True, export_morph=True, export_skins=True,
+        export_extras=True, export_attributes=has_author_ids, export_morph=True, export_skins=True,
     )
     glb_digest=hashlib.sha256(glb.read_bytes()).hexdigest()
+    # Preserve the source coefficients that produced this GLB. Persisting its
+    # normalized export weights would normalize them again on the next export.
+    bpy.ops.wm.save_as_mainfile(filepath=str(output / "performer.blend"))
     skin_records,skin_alignment=authoring_skin_records(glb,align=True)
     neutral_skin=verify_authoring_skin_pose(skin_records)
-    bpy.ops.wm.save_as_mainfile(filepath=str(output / "performer.blend"))
     if hashlib.sha256(glb.read_bytes()).hexdigest()!=glb_digest:
         raise RuntimeError("Authoring skin alignment changed the actual GLB")
     (output/"performer-blend-skin-validation.json").write_text(json.dumps({
         "sourceGlbSha256":glb_digest,"blendSha256":hashlib.sha256((output/"performer.blend").read_bytes()).hexdigest(),
-        "scope":"Final editable blend uses the actual exported GLB four-weight coefficients; all source and exported vertices mapped. Nonneutral motion is checked separately.",
+        "scope":"Saved editable blend retains its source coefficients for exact GLB regeneration; the alignment below exists only in this validation and optional USD-export process. All source and exported vertices are mapped. Nonneutral motion is checked separately.",
         "alignment":skin_alignment,"neutral":neutral_skin},indent=2)+"\n")
     if args.usd:
         export_usd(output, glb)

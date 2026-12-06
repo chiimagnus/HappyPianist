@@ -367,6 +367,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     source = module("performer_source", Path(__file__).with_name("performer.py"))
     reader = module("performer_glb", Path(__file__).with_name("verify-performer-mechanics.py"))
+    reference_asset = reader.load_glb(reference/"performer.glb")
+    identity_presence = ["_R1_AUTHOR_VERTEX" in primitive["attributes"]
+        for mesh in reference_asset[0]["meshes"] for primitive in mesh["primitives"]]
+    if any(identity_presence) and not all(identity_presence):
+        raise RuntimeError("Incomplete reference author vertex identities")
+    has_author_ids = bool(identity_presence) and all(identity_presence)
     rig = bpy.data.objects["PerformerRig"]
     body = bpy.data.objects["Performer_Skin"]
     eyes = [bpy.data.objects["Performer_Eye_"+side] for side in ("l","r")]
@@ -406,6 +412,8 @@ def main():
             bpy.data.meshes.remove(old_data)
         make_hair(source, body, head_transform)
     objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if has_author_ids:
+        source.stamp_author_vertex_ids(objects)
     if not args.eye_pivots_only:
         for obj in objects:
             source.ensure_weights(obj)
@@ -417,9 +425,11 @@ def main():
     glb = output/"performer.glb"
     bpy.ops.export_scene.gltf(filepath=str(glb),export_format="GLB",use_selection=True,
         export_yup=True,export_apply=False,export_animations=False,export_tangents=False,
-        export_extras=True,export_morph=True,export_skins=True)
+        export_extras=True,export_attributes=has_author_ids,export_morph=True,export_skins=True)
     old_meta = json.loads((reference/"performer-rig.json").read_text())
     metadata = json.loads(json.dumps(old_meta))
+    if has_author_ids:
+        metadata["authorVertexAttribute"] = "_R1_AUTHOR_VERTEX"
     asset = reader.load_glb(glb)
     matrices, parents = source.gltf_world_matrices(asset[0])
     names = {node.get("name"):i for i,node in enumerate(asset[0]["nodes"])}
@@ -437,7 +447,7 @@ def main():
         "eyePivots":"Original CC0 object origins, mapped by corresponding vertices; neutral eye surfaces preserved",
         "eyelids":lids,"skinBinding":binding,"hair":None if args.eye_pivots_only else json.loads(bpy.data.objects["Performer_Hair"]["hairGuideContract"]),
         "validationScope":"Protected mechanical read-back only; expression, eye contact, and rendered appearance require separate checks"}
-    before = mechanical_payload(reader.load_glb(reference/"performer.glb"), old_meta, reader)
+    before = mechanical_payload(reference_asset, old_meta, reader)
     after = mechanical_payload(asset, metadata, reader)
     if before != after:
         raise RuntimeError("A protected hand, limb, shoe, non-eye frame, or neutral eye surface changed")
