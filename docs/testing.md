@@ -99,6 +99,11 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 控制器的 `startsPaused` 本身不足以保证挂入 Scene 后不推进，需实测速率零、往返 seek、暂停续播及代次取消。
 不得删形态或网格、隐藏 Metal 编译错误、抬高部署版本，或放松几何阈值使探针通过。
 
+静态资产转换的输入回归使用 Blender 执行 `Packages/RealityKitContent/test_recital_static_assets.py`，
+加 `--python-exit-code 1` 使失败传递给调用者；覆盖七类曾被静默接受的非法输入和独立 UV 矩阵对照。
+真实资产仍须逐三角核对面序、每角点 POSITION/NORMAL/全部 UV、源矩阵、材质连接与原始贴图字节，
+并在 RealityKit 中检查实际外观与过滤。参考导出成功或小型夹具通过不代替完整房间／钢琴验收。
+
 必须从实际曲库入口进入 Recital 窗口，验证按钮可见、候选身份、选曲、播放、暂停、变速、跳转、重播、静音及返回，
 并记录整曲连续画面和资源采样。模拟器交互、AX 检查及音画录制统一使用 `roamer`，按其帮助和实际截图操作；
 `roamer record` 可采集 Simulator 输出，但仍须检查音视频轨、采集路由和同步证据。

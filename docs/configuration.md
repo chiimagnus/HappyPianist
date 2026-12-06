@@ -62,6 +62,15 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 运行时逐项验证原生 MeshResource 的网格和三角形覆盖，不把导入器合并后的 Entity 数量当成网格丢失。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
+静态钢琴与建筑使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，
+保留局部 double 矩阵、原始 POSITION/NORMAL、全部 UV、三角面序和材质身份，避免 Blender 往返的量化与节点丢失。
+当前明确支持实际资源中的单 primitive TRIANGLES、float32 顶点属性、UV0/UV1、嵌入 PNG/JPEG、
+不透明 PBR/clearcoat/unlit 及纹理变换；越界引用、缺失 UV、非法索引或非有限材质值直接拒绝。
+材质保留原贴图字节、颜色空间、倍率和法线强度；unlit 使用黑色金属反射项与源颜色发光项，仍须检查原生实际效果。
+用 Blender 的 `--python-exit-code 1 --python Packages/RealityKitContent/recital_static_assets.py -- --source PATH --output NEW_DIRECTORY`
+运行，输出同名 USD、USDZ 和来源校验报告；输出目录必须尚不存在。
+该静态入口不处理人物蒙皮或形态。原生灯光、HDR、采样过滤及实际空间画面另行验收。
+
 ## 空间设计原型
 
 `website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。
