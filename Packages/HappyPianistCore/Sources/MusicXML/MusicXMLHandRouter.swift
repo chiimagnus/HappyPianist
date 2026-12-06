@@ -25,25 +25,53 @@ public struct MusicXMLHandRouter {
             return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])
         }
 
-        let hasMultipleStaves = pitchedNotes.contains { ($0.staff ?? 1) > 1 }
-        guard hasMultipleStaves == false else {
-            return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])
+        var assignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:]
+        assignments.reserveCapacity(pitchedNotes.count)
+        for note in pitchedNotes {
+            let explicit = note.fingerings.filter { $0.hand == .left || $0.hand == .right }
+            guard let sourceID = note.sourceID, let first = explicit.first,
+                  Set(explicit.map(\.hand)).count == 1
+            else { continue }
+            let provenance: ScoreHandAssignmentProvenance = switch first.provenance {
+            case .score: .score
+            case .teacher: .teacher
+            case .user: .user
+            }
+            assignments[sourceID] = ScoreHandAssignment(
+                hand: first.hand == .left ? .left : .right, provenance: provenance
+            )
         }
 
-        let uniquePitches = Array(Set(pitchedNotes.compactMap(\.midiNote))).sorted()
+        let hasMultipleStaves = pitchedNotes.contains { ($0.staff ?? 1) > 1 }
+        guard hasMultipleStaves == false else {
+            return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: assignments)
+        }
+
+        // ponytail: 上下 part 只提供默认手别；保留原始 staff，不覆盖明确或互相冲突的指法手别。
+        let handsByPartID = splitPianoHands(in: score)
+        for note in pitchedNotes {
+            guard let sourceID = note.sourceID,
+                  let hand = handsByPartID[note.partID],
+                  hasExplicitFingeringHand(note) == false
+            else { continue }
+            assignments[sourceID] = ScoreHandAssignment(hand: hand, provenance: .heuristic)
+        }
+
+        let remainingNotes = pitchedNotes.filter { handsByPartID[$0.partID] == nil }
+        let uniquePitches = Array(Set(remainingNotes.compactMap(\.midiNote))).sorted()
         guard let lowest = uniquePitches.first,
               let highest = uniquePitches.last,
               highest - lowest >= minimumRegisterSpan,
               let split = clearestSplit(in: uniquePitches),
               let uncertaintyBoundary = centralBoundary(in: uniquePitches)
         else {
-            return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])
+            return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: assignments)
         }
 
-        var assignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:]
-        assignments.reserveCapacity(pitchedNotes.count)
-        for note in pitchedNotes {
-            guard let sourceID = note.sourceID, let midiNote = note.midiNote else { continue }
+        for note in remainingNotes {
+            guard let sourceID = note.sourceID, let midiNote = note.midiNote,
+                  hasExplicitFingeringHand(note) == false
+            else { continue }
             // ponytail: keep the score's central pitches unknown until explicit fingering evidence exists.
             let uncertaintyDistance = abs(Double(midiNote) - uncertaintyBoundary)
             guard uncertaintyDistance > Double(uncertaintyRadius) else {
@@ -61,6 +89,29 @@ public struct MusicXMLHandRouter {
         }
 
         return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: assignments)
+    }
+
+    private func hasExplicitFingeringHand(_ note: MusicXMLNoteEvent) -> Bool {
+        note.fingerings.contains { $0.hand == .left || $0.hand == .right }
+    }
+
+    private func splitPianoHands(in score: MusicXMLScore) -> [String: ScoreHand] {
+        var rolesByPartID: [String: Set<MusicXMLGrandStaffPartRole>] = [:]
+        for instrument in score.logicalInstruments where instrument.classification == .piano {
+            let roles = instrument.grandStaffPartAssignments
+            guard instrument.memberPartIDs.count == 2,
+                  roles.count == 2,
+                  Set(roles.map(\.partID)) == Set(instrument.memberPartIDs),
+                  Set(roles.map(\.role)) == [.upper, .lower]
+            else { continue }
+            for assignment in roles {
+                rolesByPartID[assignment.partID, default: []].insert(assignment.role)
+            }
+        }
+        return rolesByPartID.compactMapValues { roles in
+            guard roles.count == 1, let role = roles.first else { return nil }
+            return role == .upper ? .right : .left
+        }
     }
 
     private func clearestSplit(in pitches: [Int]) -> (boundary: Double, gap: Int)? {
