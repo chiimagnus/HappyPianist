@@ -61,7 +61,12 @@ def material_coordinates(source):
     return {coordinate_set(info) for info in infos if info is not None}
 
 
-def texture(stage, path, loaded, info, directory, color_space, scale, bias):
+def texture_source(loaded, info, directory):
+    """Extract original image bytes and sampling coordinates without shader nodes.
+
+    The returned file is relative to directory. The transform maps already
+    flipped USD UVs; rotation is in degrees and wrapping uses USD token names.
+    """
     asset, binary = loaded
     extensions = info.get('extensions', {})
     if set(extensions) - {'KHR_texture_transform'}:
@@ -89,6 +94,23 @@ def texture(stage, path, loaded, info, directory, color_space, scale, bias):
     if sampler.get('magFilter', 9729) != 9729 or sampler.get('minFilter', 9987) != 9987:
         raise ValueError('Static profile requires linear / trilinear source filtering')
     wraps = {10497: 'repeat', 33071: 'clamp', 33648: 'mirror'}
+    sx, sy = transform.get('scale', [1, 1]); ox, oy = transform.get('offset', [0, 0])
+    rotation = transform.get('rotation', 0)
+    for component in [sx, sy, ox, oy, rotation]:
+        scalar(component, 'texture transform')
+    # F * (T R S) * F with F(u,v)=(u,1-v): preserve glTF's top-left convention.
+    return {
+        'file': './textures/' + name, 'texCoord': coordinate,
+        'wrapS': wraps[sampler.get('wrapS', 10497)],
+        'wrapT': wraps[sampler.get('wrapT', 10497)],
+        'scale': (sx, sy), 'rotationDegrees': -math.degrees(rotation),
+        'translation': (ox - math.sin(rotation) * sy, 1 - oy - math.cos(rotation) * sy),
+    }
+
+
+def texture(stage, path, loaded, info, directory, color_space, scale, bias):
+    source = texture_source(loaded, info, directory)
+    coordinate = source['texCoord']
     reader = UsdShade.Shader.Define(stage, path.AppendChild('Coordinates'))
     reader.CreateIdAttr('UsdPrimvarReader_float2')
     reader.CreateInput('varname', Sdf.ValueTypeNames.String).Set('st' if coordinate == 0 else f'st{coordinate}')
@@ -96,21 +118,16 @@ def texture(stage, path, loaded, info, directory, color_space, scale, bias):
     mapping = UsdShade.Shader.Define(stage, path.AppendChild('Transform'))
     mapping.CreateIdAttr('UsdTransform2d')
     mapping.CreateInput('in', Sdf.ValueTypeNames.Float2).ConnectToSource(reader.ConnectableAPI(), 'result')
-    sx, sy = transform.get('scale', [1, 1]); ox, oy = transform.get('offset', [0, 0])
-    rotation = transform.get('rotation', 0)
-    for component in [sx, sy, ox, oy, rotation]:
-        scalar(component, 'texture transform')
-    # F * (T R S) * F with F(u,v)=(u,1-v): preserve glTF's top-left convention.
-    mapping.CreateInput('scale', Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(sx, sy))
-    mapping.CreateInput('rotation', Sdf.ValueTypeNames.Float).Set(-math.degrees(rotation))
-    mapping.CreateInput('translation', Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(ox - math.sin(rotation) * sy, 1 - oy - math.cos(rotation) * sy))
+    mapping.CreateInput('scale', Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(*source['scale']))
+    mapping.CreateInput('rotation', Sdf.ValueTypeNames.Float).Set(source['rotationDegrees'])
+    mapping.CreateInput('translation', Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(*source['translation']))
     mapping.CreateOutput('result', Sdf.ValueTypeNames.Float2)
     shader = UsdShade.Shader.Define(stage, path)
     shader.CreateIdAttr('UsdUVTexture')
-    shader.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath('./textures/' + name))
+    shader.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(source['file']))
     shader.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set(color_space)
-    shader.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set(wraps[sampler.get('wrapS', 10497)])
-    shader.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set(wraps[sampler.get('wrapT', 10497)])
+    shader.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set(source['wrapS'])
+    shader.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set(source['wrapT'])
     shader.CreateInput('scale', Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(*scale))
     shader.CreateInput('bias', Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(*bias))
     shader.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(mapping.ConnectableAPI(), 'result')
