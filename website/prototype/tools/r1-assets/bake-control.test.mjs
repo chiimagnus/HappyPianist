@@ -13,7 +13,8 @@ after(async()=>server.close());
 const motion=await server.ssrLoadModule('/src/scene/motion.ts');
 const source=await readFile(new URL('../../src/scene/handContact.ts',import.meta.url),'utf8');
 const start=source.includes('interface BakedFrameInspection')?source.indexOf('interface BakedFrameInspection'):source.indexOf('function bakeHandFrames(');
-const end=source.indexOf('\nfunction readHandSkin(',start);
+const reader=/\n(?:export )?function readHandSkin\(/g;reader.lastIndex=start;
+const end=reader.exec(source)?.index??-1;
 assert.ok(start>=0&&end>start,'The exact production bake body must be available to the control fixture.');
 const body=stripTypeScriptTypes(source.slice(start,end));
 function fixture(config={}) {

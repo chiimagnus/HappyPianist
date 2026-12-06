@@ -25,6 +25,7 @@ class VerticalSolid {
   private cellSize:number;
   private capTop:Triangle[]=[];
   private upperCap:SurfaceFace[]=[];
+  private contactRegion?:{pose:number[];gap:number;interiorFraction:number;surfaces:{shape:Triangle;normal:Vector3;faces:Triangle[];min:Vector3;max:Vector3}[]};
   private capFaces=new Map<Object3D,Set<number>>();
   constructor(objects:Object3D[],toLocal=new Matrix4(),cellSize=.02,capTopY?:number) {
     this.cellSize=cellSize;
@@ -107,6 +108,43 @@ class VerticalSolid {
       if(squared<nearest){nearest=squared;output.copy(this.closest);}
     }
     if(!Number.isFinite(nearest))throw new Error('Missing actual finite upper key-cap triangles.');
+  }
+  /** Distance to the finite cap swept only vertically by the existing contact tolerance.
+   * This keeps lateral gaps at concave notches and finite edges; a spherical fit reserve would erase them.
+   */
+  contactRegionDistance(point:Vector3,pose:Matrix4,gap:number,interiorFraction:number) {
+    if(!this.contactRegion||this.contactRegion.gap!==gap||this.contactRegion.interiorFraction!==interiorFraction||pose.elements.some((value,index)=>value!==this.contactRegion!.pose[index])) {
+      const surfaces=this.upperCap.map(({shape})=>{
+        const vertices=[shape.a,shape.b,shape.c].map(point=>point.clone().applyMatrix4(pose));
+        if(interiorFraction>0) {
+          const center=vertices[0].clone().add(vertices[1]).add(vertices[2]).multiplyScalar(1/3);
+          vertices.forEach(point=>point.lerp(center,interiorFraction));
+        }
+        const world=new Triangle(...vertices as [Vector3,Vector3,Vector3]),normal=world.getNormal(new Vector3());
+        const top=vertices.map(point=>point.clone().add(new Vector3(0,gap,0))),bottom=vertices.map(point=>point.clone().add(new Vector3(0,-gap,0)));
+        const faces=[new Triangle(...top as [Vector3,Vector3,Vector3]),new Triangle(...bottom as [Vector3,Vector3,Vector3])];
+        for(let edge=0;edge<3;edge++) {
+          const next=(edge+1)%3;
+          faces.push(new Triangle(top[edge],bottom[edge],top[next]),new Triangle(bottom[edge],bottom[next],top[next]));
+        }
+        return {shape:world,normal,faces,min:new Vector3().copy(vertices[0]).min(vertices[1]).min(vertices[2]).add(new Vector3(0,-gap,0)),
+          max:new Vector3().copy(vertices[0]).max(vertices[1]).max(vertices[2]).add(new Vector3(0,gap,0))};
+      }).filter(surface=>surface.normal.y>0);
+      this.contactRegion={pose:[...pose.elements],gap,interiorFraction,surfaces};
+    }
+    let nearest=Infinity;
+    for(const surface of this.contactRegion.surfaces) {
+      const dx=Math.max(surface.min.x-point.x,0,point.x-surface.max.x),dy=Math.max(surface.min.y-point.y,0,point.y-surface.max.y),dz=Math.max(surface.min.z-point.z,0,point.z-surface.max.z);
+      if(dx*dx+dy*dy+dz*dz>=nearest)continue;
+      const vertical=(surface.normal.dot(surface.shape.a)-surface.normal.dot(point))/surface.normal.y;
+      this.closest.copy(point);this.closest.y+=vertical;
+      if(Math.abs(vertical)<=gap&&surface.shape.containsPoint(this.closest))return 0;
+      for(const face of surface.faces) {
+        face.closestPointToPoint(point,this.closest);nearest=Math.min(nearest,this.closest.distanceToSquared(point));
+      }
+    }
+    if(!Number.isFinite(nearest))throw new Error('Missing actual finite upper key-contact region.');
+    return nearest;
   }
   /** Downward ray against only the static upper cap and its upper rim bevels. */
   capBelow(ray:Ray,output:Vector3) {
@@ -246,6 +284,13 @@ export class PianoCollision {
     const footprintSquared=Math.max(Math.abs(local.x)-key.width*.5,0)**2+Math.max(-key.pivot[2]-local.z,0,local.z-(key.front-key.pivot[2]))**2;
     solid.closestUpperCap(local,output);output.applyMatrix4(entry.posed);
     return {distanceSquared:point.distanceToSquared(output),footprintSquared};
+  }
+  /** A restoration query, never contact evidence: distance to the unchanged finite contact domain. */
+  contactRegionDistance(midi:number,point:Vector3,depth:number,gap:number,interiorFraction=0) {
+    if(!Number.isFinite(gap)||gap<=0||!Number.isFinite(interiorFraction)||interiorFraction<0||interiorFraction>=1)throw new Error('Invalid finite contact restoration region.');
+    const entry=this.keyPose(midi,depth),{key,solid}=entry,local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
+    const footprintSquared=Math.max(Math.abs(local.x)-key.width*.5,0)**2+Math.max(-key.pivot[2]-local.z,0,local.z-(key.front-key.pivot[2]))**2;
+    return {distanceSquared:solid.contactRegionDistance(point,entry.posed,gap,interiorFraction),footprintSquared};
   }
   /** Actual finite vertical contact; nearness outside the key footprint is not contact. */
   keySurfaceContact(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {

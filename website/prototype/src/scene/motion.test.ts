@@ -163,7 +163,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
   const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin,depths:()=>new Map(),
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
-    piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
+    piano:{contactRegionDistance:actualCaps.contactRegionDistance.bind(actualCaps),closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
       penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth,interiorPenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=(collisionWeight=6)=>contact.contactProblem(targets,new Quaternion(),left,1,{skinSupport:true,domain,collisionWeight},fingers);
@@ -173,20 +173,19 @@ test('sparse contact differences recheck every dependent skin point and preserve
     calls=0;const actual=sparse.forward(parameters,true);assert.equal(calls,expectedCalls);
     calls=0;observedPenalties=[];const expected=problem().forward(parameters);assert.equal(calls,skin.length);
     const withoutCollision=problem(0).forward(parameters),ordinaryStart=withoutCollision.residual.length,restoreStart=withoutCollision.feasibilityResidual.length;
-    const observedRows=observedPenalties.map(penalty=>penalty*6);
+    const observedRows=observedPenalties.map(penalty=>penalty*6),restorationRows=observedPenalties.map(penalty=>penalty*1000<.05?0:(penalty*1000-.049)/1000*6);
     assert.equal(observedRows.length,skin.length);
     assert.deepEqual(expected.residual.slice(ordinaryStart),observedRows,'each measured point keeps its row, including clear skin');
-    assert.deepEqual(expected.feasibilityResidual.slice(restoreStart),observedRows,'restoration uses those same physical point costs');
+    assert.deepEqual(expected.feasibilityResidual.slice(restoreStart),restorationRows,'every original point keeps its own excess over the unchanged hard gate');
     assert.deepEqual(expected.residual.slice(0,ordinaryStart),withoutCollision.residual);
     assert.deepEqual(expected.feasibilityResidual.slice(0,restoreStart),withoutCollision.feasibilityResidual);
     const ownerSquares=Array(6).fill(0) as number[];
     observedPenalties.forEach((penalty,index)=>ownerSquares[skin[index].owner]+=penalty*penalty);
     const oldCollisionCost=ownerSquares.reduce((sum,value)=>sum+(6*Math.sqrt(value))**2,0);
     const squared=(values:number[])=>values.reduce((sum,value)=>sum+value*value,0);
-    for(const [actual,unchanged]of [[expected.residual,withoutCollision.residual],[expected.feasibilityResidual,withoutCollision.feasibilityResidual]]) {
-      const oldCost=squared(unchanged)+oldCollisionCost;
-      assert.ok(Math.abs(squared(actual)-oldCost)<=1e-12*Math.max(1e-20,oldCost),'ordinary and restoring objectives retain the original squared physical cost');
-    }
+    const oldCost=squared(withoutCollision.residual)+oldCollisionCost;
+    assert.ok(Math.abs(squared(expected.residual)-oldCost)<=1e-12*Math.max(1e-20,oldCost),'ordinary collision preference is unchanged');
+    assert.ok(Math.abs(squared(expected.feasibilityResidual)-squared(withoutCollision.feasibilityResidual)-squared(restorationRows))<1e-15);
     assert.equal(expected.wholeCollisionMM,Math.max(...observedPenalties)*1000,'the geometric maximum is independent of residual grouping');
     assert.deepEqual(actual.residual,expected.residual);assert.deepEqual(actual.feasibilityResidual,expected.feasibilityResidual);
     for(const field of ['wholeCollisionMM','caseCollisionMM','idleCollisionMM','armReachMM'] as const)assert.equal(actual[field],expected[field]);
@@ -212,7 +211,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
 
 test('real key clearance stays a soft preference while restoration measures actual skin penetration',()=>{
   const position=new Vector3(0,.8,.25),parameters=[...position.toArray(),0,0,0];
-  for(const midi of [60,61])for(const depth of [0,.5,1])for(const gap of [.00001,-.00001]) {
+  for(const midi of [60,61])for(const depth of [0,.5,1])for(const gap of [.00001,-.00001,-.000049,-.000051]) {
     const key=module.keys.get(midi)!,surface=new Vector3(),depths=new Map([[midi,depth]]);
     assert.ok(actualCaps.keySurfaceContact(midi,new Vector3(key.x,key.top,key.front*.5),depth,surface),JSON.stringify({midi,depth,gap}));
     const point=surface.clone().add(new Vector3(0,gap,0)),hit=actualCaps.penetration(point,depths,true);
@@ -226,13 +225,13 @@ test('real key clearance stays a soft preference while restoration measures actu
     assert.ok(hit.surfacePenalty>0);
     assert.ok(Math.abs(pose.residual.at(-1)!-hit.surfacePenalty*6)<1e-12);
     assert.ok(Math.abs(pose.wholeCollisionMM!-hit.depth*1000)<1e-9,'the authoritative upward-depth measurement is unchanged');
-    if(gap>0) {
-      assert.equal(hit.depth,0);
-      assert.equal(pose.feasibilityResidual.at(-1),0,'clear skin inside the preferred margin cannot outweigh a hard speed violation');
+    if(hit.depth*1000<.05) {
+      assert.equal(pose.feasibilityResidual.at(-1),0,'a point passing the unchanged upward-depth gate cannot compete with a hard speed violation');
+      assert.equal(contact.contactPoseAccepted(pose),true);
     } else {
-      assert.ok(hit.depth>0);
-      assert.ok(pose.feasibilityResidual.at(-1)!>0,'actual penetration still drives restoration');
-      assert.ok(pose.feasibilityResidual.at(-1)!<pose.residual.at(-1)!,'restoration excludes only the outside clearance preference');
+      assert.ok(pose.feasibilityResidual.at(-1)!>0,'excess actual penetration still drives restoration');
+      assert.ok(pose.feasibilityResidual.at(-1)!<pose.residual.at(-1)!,'ordinary clearance remains a preference');
+      assert.equal(contact.contactPoseAccepted(pose),false);
     }
   }
 });
@@ -1279,7 +1278,7 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
         return {matrix:hand.forearm.matrixWorld.clone(),actualWrist:hand.wrist.getWorldPosition(new Vector3()),
           wristMatrix:hand.wrist.matrixWorld.clone(),skinMatrix};
       },
-      piano:{closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
+      piano:{contactRegionDistance:actualCaps.contactRegionDistance.bind(actualCaps),closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
         contactPoints.set(midi,point.clone());return actualCaps.keySurfaceContact(midi,point,d,target,rest);},
         penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0,interiorPenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
     const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
@@ -1406,33 +1405,33 @@ for(const left of [true,false])test(`contact recovery stays continuous when an a
   assert.ok(Math.abs(fixture.value(after)-fixture.value(before))<1e-6,
     JSON.stringify({before:fixture.value(before),after:fixture.value(after),hardBefore:before.maxResidualMM,hardAfter:after.maxResidualMM}));
 });
-test('contact recovery keeps real finite geometry and both original normal constraints without a fit reserve',()=>{
+test('restoration respects the actual contact tolerance without erasing finite notches or normal constraints',()=>{
   const key=module.keys.get(62)!,node=actualCapPiano.getObjectByName(key.node)!,down=new Vector3(0,-1,0),target=new Vector3();
-  const tailZ=.04,edge=new Raycaster(new Vector3(key.x+.05,key.top-.001,tailZ),new Vector3(-1,0,0)).intersectObject(node,true)[0].point.x;
-  const notch=new Vector3(edge+.0001,key.top-.00065,tailZ),back=new Vector3(key.x,key.top,-.001),inside=new Vector3(key.x,key.top+.0002,.125);
-  assert.ok(Math.abs(notch.x-key.x)<key.width*.5,'notch lies inside the old nominal rectangle');
-  for(const point of [notch,back])assert.equal(actualCaps.keySurfaceContact(key.midi,point,0,target),false);
-  for(const point of [notch,back,inside]) {
-    const fixture=capRecoveryFixture(key,[point],[down],true),pose=fixture.problem.forward(fixture.parameters),actual=actualCaps.closestKeyCap(key.midi,point,0,target);
-    assert.ok(fixture.value(pose)>0,'no .399 mm reserve may erase outside/notch recovery or a real surface gap');
-    assert.ok(Math.abs(fixture.value(pose)-Math.sqrt(actual.distanceSquared+actual.footprintSquared))<1e-12);
+  const z=.04,edge=new Raycaster(new Vector3(key.x+.05,key.top-.001,z),new Vector3(-1,0,0)).intersectObject(node,true)[0].point.x;
+  for(const point of [new Vector3(edge+.00001,key.top-.00065,z),new Vector3(key.x,key.top,-.00001)]) {
+    assert.equal(actualCaps.keySurfaceContact(key.midi,point,0,target),false);
+    const fixture=capRecoveryFixture(key,[point],[down],true),pose=fixture.problem.forward(fixture.parameters);
+    assert.ok(fixture.value(pose)>0,'a sub-tolerance outside distance is still a finite contact violation');
+    assert.equal(pose.fingers[0].capContactValid,false);
   }
-  const angle=key.maxAngle,up=new Vector3(0,Math.cos(angle),Math.sin(angle)),point=module.keyContact(key,1).add(new Vector3(0,.0002,0));
-  for(const kind of ['world','key'] as const) {
-    const costs=[];
-    for(const delta of [-1e-7,1e-7]) {
-      const y=-.2+delta,normal=new Vector3(0,y,(kind==='world'?-1:1)*Math.sqrt(1-y*y));
-      if(kind==='key')normal.applyAxisAngle(new Vector3(1,0,0),angle);
-      const fixture=capRecoveryFixture(key,[point],[normal],false,1),pose=fixture.problem.forward(fixture.parameters),geometry=actualCaps.closestKeyCap(key.midi,point,1,target);
-      const normalPenalty=Math.max(0,normal.dot(up)+.2,normal.y+.2)*.012;
-      assert.ok(Math.abs(fixture.value(pose)-Math.sqrt(geometry.distanceSquared+geometry.footprintSquared+normalPenalty*normalPenalty))<1e-12);
-      costs.push(fixture.value(pose));
+  for(const key of module.keys.values())for(const depth of [0,.5,1])for(const left of [true,false]) {
+    assert.ok(actualCaps.keySurfaceContact(key.midi,new Vector3(key.x,key.top,key.front*.5),depth,target));
+    for(const gap of [-.000039,1e-9,.0002,.000399,.000401]) {
+      const point=target.clone().add(new Vector3(0,gap,0)),fixture=capRecoveryFixture(key,[point],[down],left,depth),pose=fixture.problem.forward(fixture.parameters);
+      assert.equal(contact.contactPoseAccepted(pose),Math.abs(gap)<.0004);
+      assert.equal(fixture.value(pose)===0,Math.abs(gap)<.0004,'only hard excess belongs in restoration');
+      assert.ok(Math.hypot(...pose.residual)>0,'precise contact and posture remain ordinary objectives');
     }
-    assert.ok(Math.abs(costs[1]-costs[0])<1e-8,kind+' threshold is continuous');
   }
-  const fixture=capRecoveryFixture(key,[inside],[new Vector3(0,.6,.8)],true),pose=fixture.problem.forward(fixture.parameters);
-  assert.ok(fixture.value(pose)>=.0096-1e-12,'an invalid palm direction cannot be omitted from recovery');
-  assert.equal(pose.fingers[0].capContactValid,false);
+  const angle=key.maxAngle,point=module.keyContact(key,1).add(new Vector3(0,.0002,0));
+  for(const kind of ['world','key'] as const)for(const delta of [-1e-7,0,5e-9,2e-8,1e-7]) {
+    const y=-.2+delta,normal=new Vector3(0,y,(kind==='world'?-1:1)*Math.sqrt(1-y*y));
+    if(kind==='key')normal.applyAxisAngle(new Vector3(1,0,0),angle);
+    const fixture=capRecoveryFixture(key,[point],[normal],false,1),pose=fixture.problem.forward(fixture.parameters);
+    const accepted=pose.fingers[0].capContactValid&&pose.fingers[0].normalDot!<=-.2+1e-8;
+    assert.equal(contact.contactPoseAccepted(pose),accepted);
+    assert.equal(fixture.value(pose)===0,accepted,'normal selection, restoration and final acceptance agree');
+  }
 });
 
 test('actual wrist endpoints reject the measured first LH angular excess without changing requested motion',()=>{
@@ -1767,7 +1766,7 @@ for(const left of [true,false]) {
       let observed=observeContactQueries();f.search.domain.piano=observed.piano;
       const check=(scans:number)=>{
         observed.reset();const pose=f.problem.forward(f.parameters);
-        assert.equal(observed.calls.get('closestKeyCap')??0,scans);
+        assert.equal(observed.calls.get('contactRegionDistance')??0,scans);
         assert.ok((observed.calls.get('keySurfaceContact')??0)>=1,'Every forward still checks the actual selected point.');
         assert.deepEqual(pose,f.fresh().forward(f.parameters));return pose;
       };
@@ -1792,7 +1791,7 @@ for(const left of [true,false]) {
     for(const [step,scans]of [1,0,0].entries()) {
       if(step===2)f.finger.pad.x+=.001;
       observed.reset();const pose=f.problem.forward(f.parameters);
-      assert.equal(observed.calls.get('closestKeyCap')??0,scans);
+      assert.equal(observed.calls.get('contactRegionDistance')??0,scans);
       assert.ok((observed.calls.get('keySurfaceContact')??0)>=1);
       assert.equal(pose.fingers[0].surfaceIndex,undefined);assert.equal(pose.fingers[0].capContactValid,false);
       assert.deepEqual(pose,f.fresh().forward(f.parameters));
@@ -1806,8 +1805,135 @@ for(const left of [true,false]) {
     const local=f.finger.surface!.contact[0].local.clone();local.y-=.003;
     f.search.domain.skin.push({index:-1,owner:2,influences:[{finger:2,joint:2,local,weight:1}]});
     observed.reset();const pose=f.problem.forward(f.parameters);
-    assert.equal(observed.calls.get('closestKeyCap')??0,0);assert.equal(observed.calls.get('keySurfaceContact'),1);
+    assert.equal(observed.calls.get('contactRegionDistance')??0,0);assert.equal(observed.calls.get('keySurfaceContact'),1);
     assert.ok((observed.calls.get('penetration')??0)>0);assert.ok(pose.wholeCollisionMM>1);
     assert.deepEqual(pose,f.fresh().forward(f.parameters));
   });
 }
+
+test('every already feasible actual motion budget contributes zero hard residual in both directions',()=>{
+  for(const left of [true,false])for(const side of ['previous','next'] as const)for(const joint of [0,1,2]) {
+    const f=futureBudgetFixture(left),referenceParameters=f.target.parameters.map((value,index)=>index<6?value:0);
+    const reference=f.problem.forward(referenceParameters),parameters=[...referenceParameters],dimension=6+2*5+(joint===0?0:joint+2);
+    parameters[dimension]=.01;const initial=f.problem.forward(parameters);
+    const measured=module.interpolatedAngularTravel(reference.allRotations![2][joint],initial.allRotations![2][joint]);
+    const nearSeconds=measured*1.25/(12+5e-9);
+    const previous=side==='previous'?{parameters:referenceParameters,planned:parameters,seconds:nearSeconds,fingers:reference.allRotations}:undefined;
+    const next=side==='next'?{parameters:referenceParameters,seconds:nearSeconds,position:reference.position,rotation:reference.rotation,fingers:reference.allRotations!}:undefined;
+    const result=contact.solveContactPose([],f.rotation,left,1,initial,{continuation:true,previous,next,preferredParameters:parameters},initial,f.fingers);
+    assert.equal(contact.contactPoseAccepted(result),true);
+    assert.ok(result.jointAngularSpeed!<=12+1e-8);
+    assert.ok(result.feasibilityResidual!.every(value=>value===0),'the final gate allows this numerical boundary');
+  }
+});
+test('arm restoration uses the complete original accepted reach interval',()=>{
+  const f=futureBudgetFixture(true),parameters=[...f.target.parameters];
+  for(const errorMM of [.049,.0499,.0501]) {
+    const domain:NonNullable<import('./handContact.ts').ContactSearch['domain']>={skin:[],piano:actualCaps,depths:()=>new Map(),
+      forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone().add(new Vector3(0,errorMM/1000,0)),
+        wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()})};
+    const pose=contact.contactProblem([],new Quaternion(),true,1,{skinSupport:true,domain},f.fingers).forward(parameters);
+    assert.equal(Math.hypot(...pose.feasibilityResidual!)===0,pose.armReachMM!<.05);
+    assert.equal(contact.contactPoseAccepted(pose),pose.armReachMM!<.05);
+  }
+});
+test('a measured contact just outside an open gate restores inside without penalising its accepted outer interval',()=>{
+  for(const left of [true,false])for(const midi of [60,61,62])for(const depth of [0,.5,1]) {
+    const key=module.keys.get(midi)!,top=new Vector3();assert.ok(actualCaps.keySurfaceContact(midi,new Vector3(key.x,key.top,key.front*.5),depth,top));
+    for(const gap of [.0003995,.0004+Number.EPSILON]) {
+      const f=capRecoveryFixture(key,[top.clone().add(new Vector3(0,gap,0))],[new Vector3(0,-1,0)],left,depth),initial=f.problem.forward(f.parameters);
+      if(gap<.0004) {
+        assert.equal(contact.contactPoseAccepted(initial),true);assert.equal(f.value(initial),0);
+      } else {
+        assert.equal(contact.contactPoseAccepted(initial),false);assert.ok(f.value(initial)>0);
+        const solved=contact.solveContactPose(f.targets,f.rotation,left,1,initial,{...f.search,continuation:true},initial,f.fingers);
+        assert.equal(contact.contactPoseAccepted(solved),true,JSON.stringify({left,midi,depth,maxResidualMM:solved.maxResidualMM}));
+        assert.ok(solved.maxResidualMM<.4);assert.equal(Math.hypot(...solved.feasibilityResidual!),0);
+      }
+    }
+  }
+});
+test('real ray-boundary rejections have a measurable recovery direction and can restore contact',t=>{
+  const records:{midi:number;depth:number;left:boolean;before:number;bestProbe:number;after:number}[]=[];
+  for(const midi of [21,22,36,37,60,61,85,86,108]) {
+    const key=module.keys.get(midi)!,node=actualCapPiano.getObjectByName(key.node)!;node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);
+    const inverse=node.matrixWorld.clone().invert(),points=new Map<string,Vector3>();
+    node.traverse(object=>{
+      const mesh=object as import('three').Mesh,positions=mesh.geometry?.attributes.position,index=mesh.geometry?.index;if(!positions)return;
+      const toKey=inverse.clone().multiply(mesh.matrixWorld);
+      for(let offset=0;offset<(index?.count??positions.count);offset+=3) {
+        if(!actualCaps.isKeyCapFace(midi,mesh,offset/3))continue;
+        const vertices=[0,1,2].map(i=>new Vector3().fromBufferAttribute(positions,index?index.getX(offset+i):offset+i).applyMatrix4(toKey));
+        for(const point of [...vertices,...vertices.map((p,i)=>p.clone().add(vertices[(i+1)%3]).multiplyScalar(.5))])points.set(point.toArray().join(','),point);
+      }
+    });
+    try {
+      search:for(const depth of [0,.37,1]) {
+        node.rotation.x=key.maxAngle*depth;actualCapPiano.updateMatrixWorld(true);
+        for(const local of points.values()) {
+          const point=local.clone().applyMatrix4(node.matrixWorld);point.y+=.0001995;
+          const raw=actualCaps.contactRegionDistance(midi,point,depth,.000399),target=new Vector3();
+          if(raw.distanceSquared!==0||raw.footprintSquared!==0||actualCaps.keySurfaceContact(midi,point,depth,target))continue;
+          for(const left of [true,false]) {
+            const f=capRecoveryFixture(key,[point],[new Vector3(0,-1,0)],left,depth),initial=f.problem.forward(f.parameters);
+            if(initial.fingers[0].capContactValid)continue; // Reconstructing local doubles can cross the original ray's floating boundary.
+            const before=f.value(initial);assert.ok(before>1e-16,'a constant EPS floor is not a useful restoration direction');
+            let bestProbe=before;
+            for(const dimension of [11,12,13,14,15])for(const sign of [-1,1]) {
+              const parameters=[...f.parameters];parameters[dimension]+=sign*1e-7;
+              const pose=f.problem.forward(parameters);bestProbe=Math.min(bestProbe,f.value(pose));
+            }
+            assert.ok(bestProbe<before,'a measured finite difference must descend toward real covered contact');
+            const solved=contact.solveContactPose(f.targets,f.rotation,left,1,initial,{...f.search,continuation:true},initial,f.fingers);
+            assert.equal(contact.contactPoseAccepted(solved),true,JSON.stringify({midi,depth,left,before,maxResidualMM:solved.maxResidualMM,normalDot:solved.fingers[0].normalDot,capContactValid:solved.fingers[0].capContactValid}));
+            assert.equal(Math.hypot(...solved.feasibilityResidual!),0);
+            records.push({midi,depth,left,before,bestProbe,after:solved.maxResidualMM});
+          }
+          if(records.some(row=>row.midi===midi))break search;
+        }
+      }
+    } finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
+  }
+  assert.ok(records.length>=8,'retain actual reconstructed rejections across the keyboard');
+  assert.ok(records.some(row=>module.keys.get(row.midi)!.black)&&records.some(row=>!module.keys.get(row.midi)!.black));
+  assert.ok(records.some(row=>row.left)&&records.some(row=>!row.left));
+  t.diagnostic(JSON.stringify({kind:'real-cap-boundary-rigid-contract-fixture',records}));
+});
+test('triangle-interior restoration never turns a real accepted shared edge into a hard violation',t=>{
+  let shared=0,outerTargetGap=0;let minimumArea=Infinity,minimumProjectedAltitude=Infinity;
+  for(const key of module.keys.values()) {
+    const node=actualCapPiano.getObjectByName(key.node)!;node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);
+    const inverse=node.matrixWorld.clone().invert(),edges=new Map<string,{count:number;point:Vector3}>();
+    node.traverse(object=>{
+      const mesh=object as import('three').Mesh,positions=mesh.geometry?.attributes.position,index=mesh.geometry?.index;if(!positions)return;
+      const toKey=inverse.clone().multiply(mesh.matrixWorld);
+      for(let offset=0;offset<(index?.count??positions.count);offset+=3) {
+        if(!actualCaps.isKeyCapFace(key.midi,mesh,offset/3))continue;
+        const vertices=[0,1,2].map(i=>new Vector3().fromBufferAttribute(positions,index?index.getX(offset+i):offset+i).applyMatrix4(toKey));
+        const triangle=new Triangle(...vertices as [Vector3,Vector3,Vector3]),projected=vertices.map(p=>new Vector3(p.x,0,p.z));
+        const twiceArea=new Triangle(...projected as [Vector3,Vector3,Vector3]).getArea()*2,maxEdge=Math.max(...projected.map((p,i)=>p.distanceTo(projected[(i+1)%3])));
+        minimumArea=Math.min(minimumArea,triangle.getArea());minimumProjectedAltitude=Math.min(minimumProjectedAltitude,twiceArea/maxEdge);
+        for(let i=0;i<3;i++) {
+          const key=[vertices[i].toArray().join(','),vertices[(i+1)%3].toArray().join(',')].sort().join('|'),prior=edges.get(key);
+          if(prior)prior.count++;else edges.set(key,{count:1,point:vertices[i].clone().add(vertices[(i+1)%3]).multiplyScalar(.5)});
+        }
+      }
+    });
+    try {for(const depth of [0,.37,1]) {
+      node.rotation.x=key.maxAngle*depth;actualCapPiano.updateMatrixWorld(true);
+      for(const edge of edges.values())if(edge.count===2) {
+        const point=edge.point.clone().applyMatrix4(node.matrixWorld);point.y+=.0001995;
+        for(const left of [true,false]) {
+          const f=capRecoveryFixture(key,[point],[new Vector3(0,-1,0)],left,depth),pose=f.problem.forward(f.parameters);
+          if(!pose.fingers[0].capContactValid||pose.maxResidualMM>=.4)continue;
+          assert.equal(contact.contactPoseAccepted(pose),true);assert.equal(f.value(pose),0,'the internal target slit is not an acceptance constraint');
+          const interior=actualCaps.contactRegionDistance(key.midi,point,depth,.000399,1e-6);
+          if(interior.distanceSquared>0)outerTargetGap++;shared++;
+        }
+      }
+    }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
+  }
+  assert.ok(shared>1000&&outerTargetGap>100,'exercise real accepted seams lying outside independently inset triangles');
+  assert.ok(minimumArea>0&&minimumProjectedAltitude>0);
+  t.diagnostic(JSON.stringify({shared,outerTargetGap,minimumArea,minimumProjectedAltitude}));
+});

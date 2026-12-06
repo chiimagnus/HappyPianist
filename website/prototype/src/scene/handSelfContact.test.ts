@@ -210,7 +210,8 @@ async function witnessGrowthControl(schedule:number[],pianoFailure=false) {
   assert.ok(start>=0&&end>start);
   const changedStart=source.indexOf('const witnessesChanged='),feasibleStart=source.indexOf('const feasible=',changedStart),postureStart=source.indexOf('\nfunction postureCost(',feasibleStart);
   const accepted=source.match(/export function contactPoseAccepted[^\n]+/)![0];
-  const consumer=stripTypeScriptTypes(source.slice(changedStart,postureStart)+'\n'+source.slice(start,end)+'\n'+accepted).replaceAll('export function','function');
+  const limits=source.match(/^const contactLimitMM=.*;$/m);assert.ok(limits,'The consumer keeps the production acceptance limits.');
+  const consumer=stripTypeScriptTypes(limits[0]+'\n'+source.slice(changedStart,postureStart)+'\n'+source.slice(start,end)+'\n'+accepted).replaceAll('export function','function');
   const triangles=Array.from({length:6},(_,index)=>first.map(p=>p.clone().add(new Vector3(index*.05,0,0))));
   const mesh=meshFor([...triangles,second],[3,3,3,3,3,3,4]);
   let known:ReturnType<typeof fingerSelfPatches>=[],calls=0,inspections=0;

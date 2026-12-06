@@ -241,14 +241,22 @@ export function fingerLocalRotations(number:number,left:boolean,bind:readonly Qu
 }
 
 type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
+const contactLimitMM=.4,penetrationLimitMM=.05,armReachLimitMM=.05,normalLimit=-.2,normalTolerance=1e-8,motionTolerance=1e-8;
+const restorationInsetMM=.001;
+/** Open gates need an interior restoration target. This 1 µm numerical inset is applied only to rejected values;
+ * every value in the original accepted interval has exactly zero hard cost.
+ */
+const strictRestoration=(value:number,limit:number)=>value<limit?0:value-(limit-restorationInsetMM);
+const normalRestoration=(keyDot:number,worldY?:number)=>Math.max(keyDot>normalLimit+normalTolerance?keyDot-normalLimit:0,
+  worldY!==undefined&&worldY>normalLimit?worldY-normalLimit+normalTolerance:0);
 /** Continuous recovery cost; the covered witness and every final contact gate remain separate. */
 function finiteKeyApproach(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision,normalWeight:number) {
-  const direction=new Vector3(0,Math.cos(key.maxAngle*depth),Math.sin(key.maxAngle*depth)),point=new Vector3(),target=new Vector3(),normal=new Vector3();
+  const direction=new Vector3(0,Math.cos(key.maxAngle*depth),Math.sin(key.maxAngle*depth)),point=new Vector3(),normal=new Vector3();
   const normalMatrix=new Matrix3().getNormalMatrix(matrix);let minimum=Infinity;
   for(const candidate of candidates) {
     point.copy(candidate.local).applyMatrix4(matrix);normal.copy(candidate.normal).applyNormalMatrix(normalMatrix);
-    const {distanceSquared,footprintSquared}=piano.closestKeyCap(key.midi,point,depth,target);
-    const normalPenalty=Math.max(0,normal.dot(direction)+.2,normal.y+.2)*normalWeight;
+    const {distanceSquared,footprintSquared}=piano.contactRegionDistance(key.midi,point,depth,(contactLimitMM-restorationInsetMM)/1000,1e-6);
+    const normalPenalty=normalRestoration(normal.dot(direction),normal.y)*normalWeight;
     minimum=Math.min(minimum,distanceSquared+footprintSquared+normalPenalty*normalPenalty);
   }
   return Math.sqrt(minimum);
@@ -264,7 +272,7 @@ export function finiteKeySupport(candidates:readonly SkinSupport[],matrix:Matrix
     const distance=piano.closestKeyTop(key.midi,point,depth,target);
     if(distance<uncheckedDistance){uncheckedDistance=distance;unchecked=candidate;}
     normal.copy(candidate.normal).applyNormalMatrix(normalMatrix);
-    if(normal.dot(direction)>-.2||normal.y>-.2)continue;
+    if(normal.dot(direction)>normalLimit+normalTolerance||normal.y>normalLimit)continue;
     if(distance<approachDistance){approachDistance=distance;approach=candidate;}
     if(!piano.keySurfaceContact(key.midi,point,depth,target))continue;
     const gap=(point.y-target.y)**2;
@@ -416,7 +424,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       let capContactValid=true;
       if(search.domain) {
         const hit=search.domain.piano.keySurfaceContact(key.midi,point,contactDepth,target,contactRest);
-        capContactValid=hit&&(!search.skinSupport||worldNormal<=-.2);
+        capContactValid=hit&&(!search.skinSupport||worldNormal<=normalLimit);
         if(!hit)search.domain.piano.closestKeyTop(key.midi,point,contactDepth,target,contactRest);
       } else {
         const angle=key.maxAngle*contactDepth,localZ=-(point.y-key.pivot[1])*Math.sin(angle)+(point.z-key.pivot[2])*Math.cos(angle)+key.pivot[2];
@@ -427,12 +435,15 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       }
       const difference=target.clone().sub(point),distance=difference.length();
       residual.push(...difference.toArray());
-      // No fit reserve in actual-surface recovery: a nearby point outside a finite cap or notch is still not contact.
-      if(recovery!==undefined)feasibilityResidual.push(recovery,0,0);
-      else feasibilityResidual.push(...difference.multiplyScalar(distance?Math.max(0,1-(capContactValid ? .000399 : 0)/distance):0).toArray());
       const normalDot=normal.dot(direction),restoringNormal=search.skinSupport?Math.max(normalDot,worldNormal):normalDot;
-      const normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*(search.padNormalWeight??.012);
-      residual.push(normalResidual);feasibilityResidual.push(recovery===undefined?normalResidual:0);
+      const contactValid=capContactValid&&normalDot<=normalLimit+normalTolerance&&distance*1000<contactLimitMM;
+      // Rejected contacts aim inside a real triangle, avoiding ray/triangle roundoff at its boundary.
+      // The shrunken triangles are only restoration targets: even shared-edge contacts passing the original ray stay zero.
+      if(recovery!==undefined)feasibilityResidual.push(contactValid?0:recovery,0,0);
+      else feasibilityResidual.push(...difference.multiplyScalar(distance?(capContactValid?strictRestoration(distance*1000,contactLimitMM)/1000:distance)/distance:0).toArray());
+      const normalWeight=search.padNormalWeight??.012,normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*normalWeight;
+      const normalViolation=-normalRestoration(normalDot,search.skinSupport?worldNormal:undefined)*normalWeight;
+      residual.push(normalResidual);feasibilityResidual.push(recovery===undefined?normalViolation:0);
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
@@ -442,7 +453,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       const forearm=forearmResult!;
       frameMap.set(-1,[forearm.matrix]);
       armReachMM=forearm.actualWrist.distanceTo(wrist)*1000;residual.push(armReachMM/1000);
-      feasibilityResidual.push(Math.max(0,armReachMM-.049)/1000);
+      feasibilityResidual.push(strictRestoration(armReachMM,armReachLimitMM)/1000);
       const elbow=new Vector3().setFromMatrixPosition(forearm.matrix),axis=forearm.actualWrist.clone().sub(elbow);
       if(axis.lengthSq()<1e-12||!axis.toArray().every(Number.isFinite))throw new Error('Invalid actual forearm axis.');
       forearmAngle=axis.angleTo(Y.clone().applyQuaternion(actualRotation!));
@@ -507,8 +518,9 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         for(let index=0;index<skin.length;index++) {
           const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index],weight=search.collisionWeight??6;
           residual.push(hit.surfacePenalty*weight);
-          // A preferred outside clearance must not compete with real contact or speed constraints.
-          feasibilityResidual.push(hit.interiorPenalty*weight);
+          // The unchanged upward-depth gate owns feasibility; nearest-exit distance retains its escape direction.
+          const excess=strictRestoration(hit.depth*1000,penetrationLimitMM)/1000;
+          feasibilityResidual.push(excess*(hit.depth>0?(hit.interiorPenalty||hit.depth)/hit.depth:1)*weight);
         }
       }
       // A patch's triangle membership and row count are fixed between inspect() calls, including every finite difference.
@@ -532,8 +544,8 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
 
 const squaredError = (values: number[]) => values.reduce((sum,value)=>sum+value*value,0);
 const witnessesChanged=(check:ContactSurfaceCheck)=>check.addedWitnesses>0||check.selfIntersections?.constraintsChanged===true;
-const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<.4&&(pose.wholeCollisionMM??0)<.05&&(pose.armReachMM??0)<.05
-  &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=-.2+1e-8)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+1e-8&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
+const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<contactLimitMM&&(pose.wholeCollisionMM??0)<penetrationLimitMM&&(pose.armReachMM??0)<armReachLimitMM
+  &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=normalLimit+normalTolerance)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+motionTolerance&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
 function postureCost(pose: Pick<ContactSolution,'position'|'rotation'|'forearmAngle'|'fingerPostureCost'>, arm?: { origin: Vector3; lengths: [number,number] }) {
   const forwardAxis=Y.clone().applyQuaternion(pose.rotation);
   const elbow=arm?solveTwoLink(arm.origin,pose.position,
@@ -718,12 +730,17 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
   const seeds=search.continuation&&initial?[initial.parameters]:pressed?[...(initial?[initial.parameters]:[]),pressed.parameters]
     :contactSeeds(problem.center,problem.bounds,handFingers.length,initial);
   if(search.continuation)seeds.splice(1);
-  const activeWristAngularConstraint=[false,false];
-  const wristAngularViolation=(gap:number,index:number,differential:boolean)=>{
-    // 差分跨进可行域时保留当前 active 腕约束的有符号导数；真实候选仍用正部残差。
-    const signed=differential&&activeWristAngularConstraint[index];
-    if(!differential)activeWristAngularConstraint[index]=gap>0;
-    return (signed?gap:Math.max(0,gap))*.01;
+  const activeMotionConstraints=[new Set<number>(),new Set<number>()];
+  const motionViolations=(linearTravel:number,angularTravel:number,jointTravel:number[],factor:number,side:number,differential:boolean)=>{
+    const travels=[linearTravel,angularTravel,...jointTravel],limits=[wristMotionContract.maximumLinearMetersPerSecond,
+      wristMotionContract.maximumAngularRadiansPerSecond,...jointTravel.map(()=>fingerAngularSpeed)];
+    return travels.map((travel,index)=>{
+      const speed=travel*factor,violated=speed>limits[index]+motionTolerance,signed=differential&&activeMotionConstraints[side].has(index);
+      if(!differential){if(violated)activeMotionConstraints[side].add(index);else activeMotionConstraints[side].delete(index);}
+      // A passing actual candidate has zero hard cost. Restore a violated constraint toward the nominal bound,
+      // not the outer rounding-tolerance edge; signed probes keep the active derivative across that edge.
+      return (signed||violated?(speed-limits[index])/factor:0)*(index===0?1:.01);
+    });
   };
   const forward=(parameters:number[],differential=false)=>{
     const pose=problem.forward(parameters,differential);let jointAngularSpeed=0,wristLinearSpeed=0,wristAngularSpeed=0,motionValid=true;
@@ -739,9 +756,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       wristLinearSpeed=linearTravel*factor;wristAngularSpeed=angularTravel*factor;jointAngularSpeed=Math.max(0,...jointTravel)*factor;
       motionValid=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
         &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
-      const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
-        wristAngularViolation(angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor,0,differential),
-        ...jointTravel.map(angle=>Math.max(0,angle-fingerAngularSpeed/factor)*.01)];
+      const violations=motionViolations(linearTravel,angularTravel,jointTravel,factor,0,differential);
       pose.residual.push(...violations);pose.feasibilityResidual.push(...violations);
     }
     if(next) {
@@ -754,9 +769,7 @@ export function solveContactPose(targets: FingerTarget[], handRotation: Quaterni
       jointAngularSpeed=Math.max(jointAngularSpeed,...jointTravel.map(angle=>angle*factor));
       motionValid&&=wristLinearSpeed<=wristMotionContract.maximumLinearMetersPerSecond+1e-8
         &&wristAngularSpeed<=wristMotionContract.maximumAngularRadiansPerSecond+1e-8&&jointAngularSpeed<=fingerAngularSpeed+1e-8;
-      const violations=[Math.max(0,linearTravel-wristMotionContract.maximumLinearMetersPerSecond/factor),
-        wristAngularViolation(angularTravel-wristMotionContract.maximumAngularRadiansPerSecond/factor,1,differential),
-        ...jointTravel.map(angle=>Math.max(0,angle-fingerAngularSpeed/factor)*.01)];
+      const violations=motionViolations(linearTravel,angularTravel,jointTravel,factor,1,differential);
       pose.residual.push(...violations);pose.feasibilityResidual.push(...violations);
     }
     return {...pose,jointAngularSpeed,wristLinearSpeed,wristAngularSpeed,motionValid};
