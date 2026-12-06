@@ -4,6 +4,7 @@ struct PracticeLaunchContainerView: View {
     @Bindable var launchViewModel: PracticeLaunchViewModel
     @Bindable var arGuideViewModel: ARGuideViewModel
     let onReturn: @MainActor () -> Void
+    var onSpaceClaim: @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
 
     var body: some View {
         Group {
@@ -31,7 +32,8 @@ struct PracticeLaunchContainerView: View {
                 case .ready:
                     PracticeStepView(
                         viewModel: arGuideViewModel,
-                        onPracticeFinished: onReturn
+                        onPracticeFinished: onReturn,
+                        onSpaceClaim: onSpaceClaim
                     )
                     .overlay(alignment: .top) {
                         if let failure = launchViewModel.progressAccessFailure {

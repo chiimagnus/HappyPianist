@@ -14,6 +14,7 @@ struct PracticeWindowRootView: View {
     @State private var systemCloseCoordinator = PracticeSystemCloseCoordinator()
     @State private var isReturnSaveFailurePresented = false
     @State private var isDiscardConfirmationPresented = false
+    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
 
     init(
         arGuideViewModel: ARGuideViewModel,
@@ -27,7 +28,8 @@ struct PracticeWindowRootView: View {
         PracticeLaunchContainerView(
             launchViewModel: launchViewModel,
             arGuideViewModel: arGuideViewModel,
-            onReturn: beginReturnToLibrary
+            onReturn: beginReturnToLibrary,
+            onSpaceClaim: { spaceClaim = $0 }
         )
         .task(id: launchViewModel.activationIdentity) {
             guard scenePhase == .active else { return }
@@ -83,6 +85,7 @@ struct PracticeWindowRootView: View {
     }
 
     private func beginReturnToLibrary(discardingUnsavedChanges: Bool) {
+        let claim = spaceClaim
         let pendingLifecycle = sceneLifecycleCoordinator.cancel()
         returnCoordinator.begin(
             beginReturn: launchViewModel.beginReturn,
@@ -95,7 +98,7 @@ struct PracticeWindowRootView: View {
                 return await arGuideViewModel.flushPracticeProgressForReturn()
             },
             closeImmersive: {
-                await closeImmersivePresentationIfNeeded()
+                await closeImmersivePresentationIfNeeded(claim: claim)
             },
             abortReturn: launchViewModel.abortReturn,
             finishReturn: { operationID in
@@ -118,26 +121,29 @@ struct PracticeWindowRootView: View {
     }
 
     private func closeForSystemDisappear() {
+        let claim = spaceClaim
         let pendingLifecycle = sceneLifecycleCoordinator.cancel()
         systemCloseCoordinator.begin {
             await pendingLifecycle?.value
-            await closeImmersivePresentationIfNeeded()
+            await closeImmersivePresentationIfNeeded(claim: claim)
             await arGuideViewModel.closePracticeStepForSystemDisappear()
             await launchViewModel.closeForSystemDisappear()
         }
     }
 
     private func activateCurrentRequest() async {
-        await closeImmersivePresentationIfNeeded()
+        await closeImmersivePresentationIfNeeded(claim: spaceClaim)
+        guard !Task.isCancelled else { return }
         await launchViewModel.activateCurrentRequest()
     }
 
-    private func closeImmersivePresentationIfNeeded() async {
+    private func closeImmersivePresentationIfNeeded(claim: AppState.ImmersiveSpaceClaim?) async {
         await immersiveCloseCoordinator.closeIfNeeded(
-            isClosed: arGuideViewModel.immersiveSpaceState == .closed,
+            isClosed: claim == nil || arGuideViewModel.appState.immersiveSpaceClaim != claim,
             close: {
                 let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
                 await arGuideViewModel.closeImmersiveForStep(
+                    expectedClaim: claim,
                     dismissImmersiveSpace: dismissHandler
                 )
             },

@@ -35,6 +35,7 @@ struct RecitalManifest: Codable, Sendable {
     let score: File
     let plan: File
     let audio: Audio
+    var spatial: File? = nil
 }
 
 struct RecitalPerformance: Decodable, Sendable {
@@ -55,6 +56,9 @@ struct RecitalPerformance: Decodable, Sendable {
         let tick: Int
         let offTick: Int
         let owners: [Owner]
+        let attackStart: Double?
+        let releaseStart: Double?
+        let releaseEnd: Double?
     }
     struct Pedal: Decodable, Sendable { let time: Double; let value: Double }
     struct Measure: Decodable, Sendable {
@@ -67,6 +71,8 @@ struct RecitalPerformance: Decodable, Sendable {
         let beatType: Int
     }
     struct Source: Decodable, Sendable {
+        struct HandAllocation: Decodable, Sendable { let keyboardSHA256: String }
+        let handAllocation: HandAllocation?
         let sha256: String
         let nativePlanID: String
         let interpretationProfile: String
@@ -97,6 +103,7 @@ struct LoadedRecital: Sendable {
     let schedule: AutoplayTimelineTimeSchedule
     let contactTimeline: PianoKeyContactTimeline
     let notationIntervals: [RecitalNotationInterval]
+    var spatial: LoadedRecitalSpatial? = nil
 
     var duration: Double { Double(manifest.audio.frameCount) / manifest.audio.sampleRate }
 
@@ -132,6 +139,7 @@ enum RecitalArchiveError: LocalizedError, Equatable {
     case fileTooLarge
     case hashMismatch(String)
     case inconsistentPerformance
+    case inconsistentSpatialAssets
 
     var errorDescription: String? {
         switch self {
@@ -140,6 +148,7 @@ enum RecitalArchiveError: LocalizedError, Equatable {
         case .fileTooLarge: "演出资源大小超出支持范围。"
         case let .hashMismatch(file): "演出资源已改变：\(file)。请重新安装完整演出。"
         case .inconsistentPerformance: "曲谱、演奏计划和音频清单不属于同一版本。"
+        case .inconsistentSpatialAssets: "人物、钢琴或动作资源不完整，或与本次演出版本不符。"
         }
     }
 }
@@ -224,9 +233,14 @@ actor RecitalArchiveLoader {
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
+        let spatial = try manifest.spatial.map {
+            try loadSpatial($0, relativeTo: directory, root: rootURL,
+                            performanceHash: manifest.performance.sha256, duration: performance.duration,
+                            keyboardHash: performance.source.handAllocation?.keyboardSHA256)
+        }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
                              audioURL: audioURL, timeline: timeline, schedule: schedule,
-                             contactTimeline: contacts, notationIntervals: intervals)
+                             contactTimeline: contacts, notationIntervals: intervals, spatial: spatial)
     }
 
     static func containedURL(_ path: String, relativeTo directory: URL, root: URL) throws -> URL {
@@ -241,7 +255,7 @@ actor RecitalArchiveLoader {
         return url
     }
 
-    private func validated(_ reference: RecitalManifest.File, relativeTo directory: URL, root: URL,
+    func validated(_ reference: RecitalManifest.File, relativeTo directory: URL, root: URL,
                            limit: Int64 = 64 * 1_048_576) throws -> URL {
         guard reference.sha256.count == 64,
               reference.sha256.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else {
@@ -266,7 +280,7 @@ actor RecitalArchiveLoader {
         return url
     }
 
-    private func limitedData(_ url: URL, limit: Int) throws -> Data {
+    func limitedData(_ url: URL, limit: Int) throws -> Data {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,
               let size = attributes[.size] as? NSNumber, size.int64Value <= limit else {

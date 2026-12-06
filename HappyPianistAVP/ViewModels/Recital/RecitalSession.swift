@@ -17,6 +17,21 @@ final class RecitalSession {
     private(set) var isMuted = false
     private(set) var errorMessage: String?
     private(set) var measuredOutputLatency = 0.0
+    private(set) var spatialProgramID = UUID()
+    private(set) var windowPresentationID: UUID?
+    var spatialState = SpatialState.closed
+    var spatialError: String?
+    var spatialViewpoint = SpatialViewpoint.audience
+    private(set) var lastSpatialMetrics: RecitalSpatialRuntime.Metrics?
+
+    enum SpatialViewpoint: String, CaseIterable, Identifiable {
+        case audience = "正面"
+        case keyboard = "键盘"
+        case side = "侧面"
+        var id: String { rawValue }
+    }
+
+    enum SpatialState { case closed, opening, open, closing }
 
     @ObservationIgnored private let loader: RecitalArchiveLoader
     @ObservationIgnored private let diagnostics: any DiagnosticsReporting
@@ -35,6 +50,27 @@ final class RecitalSession {
     var durationSeconds: Double { program?.duration ?? 0 }
     var canPlay: Bool { program != nil && !isBusy }
 
+    func presentWindow(_ identity: UUID) {
+        guard windowPresentationID != identity else { return }
+        windowPresentationID = identity
+        spatialProgramID = UUID()
+        spatialState = .closed
+        spatialError = nil
+        suspend()
+    }
+
+    func suspend(window identity: UUID) {
+        guard windowPresentationID == identity else { return }
+        suspend()
+    }
+
+    @discardableResult
+    func close(window identity: UUID) async -> Bool {
+        guard windowPresentationID == identity else { return false }
+        await close()
+        return windowPresentationID == identity
+    }
+
     func loadCatalog() async {
         let requestGeneration = generation
         do {
@@ -51,6 +87,8 @@ final class RecitalSession {
     }
 
     func select(_ entry: RecitalCatalog.Entry) {
+        spatialProgramID = UUID()
+        spatialError = nil
         selectedID = entry.id
         isLoading = true
         program = nil
@@ -153,6 +191,7 @@ final class RecitalSession {
     }
 
     func close() async {
+        spatialProgramID = UUID()
         observationTask?.cancel()
         observationTask = nil
         let oldAudio = audio
@@ -164,6 +203,23 @@ final class RecitalSession {
         positionSeconds = 0
         enqueue(cleanup: { await oldAudio?.close() }) {}
         await operationTask?.value
+    }
+
+    func spatialSnapshot(programID: UUID) async -> RecitalAudioSnapshot? {
+        guard spatialState == .open, !isBusy, spatialProgramID == programID, program != nil,
+              let audio else { return nil }
+        let currentGeneration = generation
+        let snapshot = await audio.snapshot()
+        guard !Task.isCancelled, currentGeneration == generation, self.audio === audio,
+              spatialState == .open, spatialProgramID == programID, program != nil else { return nil }
+        return snapshot
+    }
+
+    func recordSpatialMetrics(_ metrics: RecitalSpatialRuntime.Metrics) {
+        lastSpatialMetrics = metrics
+        diagnostics.recordSystem(severity: .info, category: .immersiveSpace, stage: "recital.spatial.stop",
+            summary: "欣赏空间已释放",
+            reason: "frames=\(metrics.frames), models=\(metrics.modelCount), snapshotMax=\(metrics.maximumSnapshotSeconds), applyMax=\(metrics.maximumApplySeconds), frameGapMax=\(metrics.maximumFrameGap)")
     }
 
     func retry() {

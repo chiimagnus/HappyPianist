@@ -92,10 +92,10 @@ final class PracticeLocalizationViewModel {
     func beginPracticeLocalization(
         isVirtualPianoEnabled: Bool,
         blockingReason: PracticeLocalizationFailure?,
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
         dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
-        openImmersiveForStep: @escaping (PracticeImmersiveOpenHandler) async -> String?,
-        closeImmersiveForStep: @escaping (PracticeImmersiveDismissHandler) async -> Void,
+        openImmersiveForStep: @escaping (@escaping PracticeImmersiveOpenHandler) async -> String?,
+        closeImmersiveForStep: @escaping (@escaping PracticeImmersiveDismissHandler) async -> Void,
         recoverImmersiveStateIfStuck: @escaping () async -> Void
     ) async {
         cancelPracticeLocalizationTask()
@@ -105,7 +105,9 @@ final class PracticeLocalizationViewModel {
 
         guard let blockingReason else {
             practiceLocalizationState = .openingImmersive
-            if let openError = await openImmersiveForStep(openImmersiveSpace) {
+            let openError = await openImmersiveForStep(openImmersiveSpace)
+            guard !Task.isCancelled else { return }
+            if let openError {
                 practiceLocalizationState = .failed(reason: .immersiveOpenFailed(message: openError))
                 return
             }
@@ -131,7 +133,7 @@ final class PracticeLocalizationViewModel {
     }
 
     private func runPracticeLocalization(
-        closeImmersiveForStep: @escaping (PracticeImmersiveDismissHandler) async -> Void,
+        closeImmersiveForStep: @escaping (@escaping PracticeImmersiveDismissHandler) async -> Void,
         dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
         recoverImmersiveStateIfStuck: @escaping () async -> Void
     ) async {
@@ -301,7 +303,7 @@ final class PracticeLocalizationViewModel {
 
     private func handlePracticeLocalizationFailure(
         _ failure: PracticeLocalizationFailure,
-        closeImmersiveForStep: (PracticeImmersiveDismissHandler) async -> Void,
+        closeImmersiveForStep: (@escaping PracticeImmersiveDismissHandler) async -> Void,
         dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
         recoverImmersiveStateIfStuck: () async -> Void
     ) async {

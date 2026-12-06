@@ -12,6 +12,9 @@ final class ARGuidePracticeViewModel {
     private let practiceSetupState: PracticeSetupState
     private let practiceLocalizationViewModel: PracticeLocalizationViewModel
     private let placementViewModel: VirtualPianoPlacementViewModel
+    private var spaceClaim: AppState.ImmersiveSpaceClaim?
+    private var spaceOpening: Task<String?, Never>?
+    private var spaceClosing: Task<Void, Never>?
 
     var practiceSessionViewModel: PracticeSessionViewModel
 
@@ -151,29 +154,36 @@ final class ARGuidePracticeViewModel {
     }
 
     func enterPracticeStep(
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
-        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
         if placementViewModel.isVirtualPianoEnabled {
             placementViewModel.showVirtualPianoForPractice()
         }
         await beginPracticeLocalization(
             openImmersiveSpace: openImmersiveSpace,
-            dismissImmersiveSpace: dismissImmersiveSpace
+            dismissImmersiveSpace: dismissImmersiveSpace,
+            onClaim: onClaim
         )
     }
 
     func retryPracticeLocalization(
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
-        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
         await beginPracticeLocalization(
             openImmersiveSpace: openImmersiveSpace,
-            dismissImmersiveSpace: dismissImmersiveSpace
+            dismissImmersiveSpace: dismissImmersiveSpace,
+            onClaim: onClaim
         )
     }
 
-    func enterVirtualPianoPlacement(openImmersiveSpace: PracticeImmersiveOpenHandler) async {
+    func enterVirtualPianoPlacement(
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
+    ) async {
         if placementViewModel.isVirtualPianoEnabled == false {
             placementViewModel.isVirtualPianoPlaced = false
             placementViewModel.setPracticeVirtualPianoEnabled(true)
@@ -188,7 +198,9 @@ final class ARGuidePracticeViewModel {
         placementViewModel.showVirtualPianoForPlacement()
 
         practiceLocalizationViewModel.setPracticeLocalizationState(.openingImmersive)
-        if let openError = await openImmersiveForStep(mode: .practice, openImmersiveSpace: openImmersiveSpace) {
+        let openError = await openImmersiveForStep(mode: .practice, openImmersiveSpace: openImmersiveSpace, onClaim: onClaim)
+        guard !Task.isCancelled else { return }
+        if let openError {
             practiceLocalizationViewModel.setPracticeLocalizationState(.failed(reason: .immersiveOpenFailed(message: openError)))
             return
         }
@@ -210,72 +222,80 @@ final class ARGuidePracticeViewModel {
 
     func openImmersiveForStep(
         mode: AppState.ImmersiveMode,
-        openImmersiveSpace: PracticeImmersiveOpenHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async -> String? {
+        guard !Task.isCancelled else { return "本次空间请求已取消。" }
+        await spaceClosing?.value
+        guard !Task.isCancelled else { return "本次空间请求已取消。" }
+        if let spaceOpening, let claim = spaceClaim, appState.immersiveSpaceClaim == claim {
+            onClaim(claim)
+            appState.immersiveMode = mode
+            return await spaceOpening.value
+        }
+        guard let claim = appState.claimImmersiveSpace(id: appState.immersiveSpaceID) else {
+            return "请先退出欣赏空间，再打开练习或校准空间。"
+        }
+        spaceClaim = claim
+        onClaim(claim)
         appState.immersiveMode = mode
-
-        switch appState.immersiveSpaceState {
-        case .open:
-            return nil
-
-        case .inTransition:
-            for _ in 0 ..< 40 {
-                await Task.yield()
-                if appState.immersiveSpaceState != .inTransition {
-                    break
-                }
-            }
-
-            if appState.immersiveSpaceState == .closed {
-                return await openImmersiveForStep(mode: mode, openImmersiveSpace: openImmersiveSpace)
-            }
-            return nil
-
-        case .closed:
-            appState.immersiveSpaceState = .inTransition
-            switch await openImmersiveSpace(appState.immersiveSpaceID) {
-            case .opened:
-                // ImmersiveView.onAppear is the single source of truth for `.open`.
+        if appState.immersiveSpaceState == .open { return nil }
+        appState.immersiveSpaceState = .inTransition
+        let task = Task { @MainActor [self] () -> String? in
+            defer { spaceOpening = nil }
+            let result = await openImmersiveSpace(appState.immersiveSpaceID)
+            guard appState.immersiveSpaceClaim == claim else { return "本次空间已关闭。" }
+            if result == .opened {
+                appState.immersiveSpaceState = .open
                 return nil
-
-            case .userCancelled:
-                appState.immersiveSpaceState = .closed
-                return "已取消打开沉浸空间。"
-
-            case .error:
-                appState.immersiveSpaceState = .closed
-                return "打开沉浸空间失败，请重试。"
-
-            case .unknown:
-                appState.immersiveSpaceState = .closed
-                return "沉浸空间返回未知状态，请重试。"
+            }
+            appState.releaseImmersiveSpace(claim)
+            if spaceClaim == claim { spaceClaim = nil }
+            switch result {
+            case .userCancelled: return "已取消打开沉浸空间。"
+            case .error: return "打开沉浸空间失败，请重试。"
+            case .unknown: return "沉浸空间返回未知状态，请重试。"
+            case .opened: return nil
             }
         }
+        spaceOpening = task
+        return await task.value
     }
 
-    func closeImmersiveForStep(dismissImmersiveSpace: PracticeImmersiveDismissHandler) async {
-        if appState.immersiveSpaceState == .open {
+    func closeImmersiveForStep(
+        expectedClaim claim: AppState.ImmersiveSpaceClaim?,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+    ) async {
+        guard let claim, spaceClaim == claim, appState.immersiveSpaceClaim == claim else { return }
+        if let spaceClosing { await spaceClosing.value; return }
+        let pending = spaceOpening
+        let task = Task { @MainActor [self] in
+            defer { spaceClosing = nil }
+            _ = await pending?.value
+            guard appState.beginImmersiveDismiss(claim) else { return }
             appState.immersiveSpaceState = .inTransition
+            await dismissImmersiveSpace()
+            appState.finishImmersiveDismiss(claim)
+            if spaceClaim == claim { spaceClaim = nil }
         }
-        await dismissImmersiveSpace()
-        // ImmersiveView.onDisappear is the single source of truth for `.closed`.
+        spaceClosing = task
+        await task.value
     }
 
     func recoverImmersiveStateIfStuck() async {
-        guard appState.immersiveSpaceState == .inTransition else { return }
-        for _ in 0 ..< 40 {
-            await Task.yield()
-            if appState.immersiveSpaceState != .inTransition {
-                return
-            }
+        _ = await spaceOpening?.value
+        await spaceClosing?.value
+        if appState.immersiveSpaceClaim?.id != appState.immersiveSpaceID {
+            appState.immersiveSpaceState = .closed
         }
-        appState.immersiveSpaceState = .closed
     }
 
     private func beginPracticeLocalization(
-        openImmersiveSpace: PracticeImmersiveOpenHandler,
-        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler
+        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
+        dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
+        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
+        var requestClaim: AppState.ImmersiveSpaceClaim?
         await practiceLocalizationViewModel.beginPracticeLocalization(
             isVirtualPianoEnabled: placementViewModel.isVirtualPianoEnabled,
             blockingReason: practiceEntryBlockingReason(),
@@ -283,11 +303,14 @@ final class ARGuidePracticeViewModel {
             dismissImmersiveSpace: dismissImmersiveSpace,
             openImmersiveForStep: { [weak self] open in
                 guard let self else { return "已退出练习流程。" }
-                return await self.openImmersiveForStep(mode: .practice, openImmersiveSpace: open)
+                return await self.openImmersiveForStep(mode: .practice, openImmersiveSpace: open, onClaim: { claim in
+                    requestClaim = claim
+                    onClaim(claim)
+                })
             },
             closeImmersiveForStep: { [weak self] dismiss in
                 guard let self else { return }
-                await self.closeImmersiveForStep(dismissImmersiveSpace: dismiss)
+                await self.closeImmersiveForStep(expectedClaim: requestClaim, dismissImmersiveSpace: dismiss)
             },
             recoverImmersiveStateIfStuck: { [weak self] in
                 guard let self else { return }
