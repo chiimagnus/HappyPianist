@@ -762,6 +762,14 @@ def load_calibrated_hand():
     bpy.context.collection.objects.link(hand)
     if len(hand.data.vertices)!=SOURCE_CALIBRATION["handVertices"]:
         raise RuntimeError("Calibrated hand source identity mismatch")
+    repair_path=Path(__file__).with_name("source-fold-repair.py")
+    spec=importlib.util.spec_from_file_location("source_fold_repair",repair_path)
+    repair=importlib.util.module_from_spec(spec);spec.loader.exec_module(repair)
+    repaired=repair.repair_source_nail_folds(hand)
+    HAND_CALIBRATION_RECORD["version"]=5
+    HAND_CALIBRATION_RECORD["source"]["staticNailFoldRepair"]=repaired
+    SOURCE_CALIBRATION["staticNailFoldRepair"]=repaired
+    (OUT/"source-fold-repair.json").write_text(json.dumps(repaired,indent=2)+"\n")
     before=[tuple(v.co) for v in hand.data.vertices]
     bm=bmesh.new();bm.from_mesh(hand.data)
     boundary=[edge for edge in bm.edges if edge.is_boundary]
