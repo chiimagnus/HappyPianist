@@ -48,6 +48,29 @@ node tools/r1-assets/publish-preview.mjs /path/to/frozen-candidate/performer.glb
 正式构建和原生导出拒绝实验轨道，验收通过后直接替换同一轨道文件为正式 v3。
 旧公开人物、动作及审查模型及时删除；不修改其他代理已冻结的研究输入。
 
+### 导出同源房间候选
+
+原生房间资源从实际 `Room.tsx` 场景生成，不另写一套建筑几何。
+在本目录启动开发导出页，再用 Helium 打开打印的本地地址并点击导出：
+
+```sh
+node tools/r1-assets/export-room.mjs --out /tmp/happypianist-room-warm --atmosphere warm
+node tools/r1-assets/export-room.mjs --out /tmp/happypianist-room-night --atmosphere night
+```
+
+输出目录必须全新、父目录已存在；仓库内输出只能放在 `.build/`。
+每次命令在导出后结束，五分钟未完成会明确失败，不覆盖既有资源。
+`environment.glb` 保存实际建筑网格及材质，`environment-review.json` 保存灯光、环境、
+来源表面和浏览器回读检查，`receipt.json` 固定源码、贴图、依赖入口及产物摘要。
+生成期间来源发生变化会拒绝完成。GLB 不包含钢琴、人物或动作。
+
+暖色和夜间场景均已在 Helium 实际导出：79 个网格、21,624 个三角形，
+位置、法线、UV、索引和世界矩阵回读一致。
+暖色候选与原冻结实验的 76 个几何缓冲、6 份图片字节及其他 glTF 事实一致；
+图片的异步打包顺序可改变整个 GLB 摘要，因此原生归档须固定选定产物的实际字节。
+同场景材质回读仍有像素差异，两种光线均未通过报告内原有的严格平均差异阈值。
+这些是静态资源生成证据，不能代替原生材质、灯光或完整演出验收。
+
 ## 如何观看
 
 - 播放萨蒂《第一号吉姆诺佩蒂》的完整反复版本，约 3 分 20 秒。
