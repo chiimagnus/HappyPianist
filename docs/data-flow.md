@@ -36,7 +36,13 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 `RecitalArchiveLoader` 在非主 actor 校验归档路径、文件大小、SHA-256 与曲目身份，
 用原有 `PracticePreparationService` 从同一 MusicXML 重新生成计划，并与归档中的完整 `ScorePerformancePlan` 精确比较。
-物理击键、分段所有者、力度、手别、CC64、小节及时间须与该计划一致；不一致就拒绝演出。
+物理击键、完整起音组、分段所有者、力度、手别、CC64、小节及时间须与该计划一致；不一致就拒绝演出。
+R1 物理表采用 schema 2 / `r1-piano-physical-ownership-v5`：
+同一键、同一演奏 tick 的多个逻辑起音共享一次物理攻击，`attackEventIDs` 完整分区所有逻辑起音。
+该次攻击采用组内最大的来源力度，每个声部仍保留独立力度、记谱、解释后的时值和谱面身份。
+显式手别或指法相互矛盾时拒绝，不能以合并物理击键抹去源约束。
+浏览器、机械事件工具、MIDI／音频、接触及范围恢复消费这张物理表；
+谱面继续消费完整逻辑音符。旧物理 schema 不能只改版本字段后沿用。
 归档的音频哈希与实际采样率、声道、帧数也须一致，但这只能证明文件身份，音乐内容仍需独立听评。
 
 `AutoplayTimelineTimeSchedule` 保留原有事件顺序和累计停顿，也支持查询无播放事件的小节、所有者或尾休止边界。
@@ -45,7 +51,8 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。
 谱面读取扣除输出链路时延后的演奏位置；变速保留跨速度边界的输出时延换算，暂停、跳转和重播共用该位置。
-界面只定期读取快照，不累加另一套墙钟。人物、琴键及原生空间场景的联合演出仍待实现和验收。
+界面只定期读取快照，不累加另一套墙钟。琴键和空间生命周期已有实现；
+同版完整人物轨迹、材质与全曲联合演出仍未通过验收。
 
 ## 空间表现
 

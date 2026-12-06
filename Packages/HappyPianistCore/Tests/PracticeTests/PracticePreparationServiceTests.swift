@@ -140,7 +140,7 @@ func r1PhysicalStrokesPreserveLongTieOwnersAcrossIndependentAttacks(tempoBPM: In
     let fixture = physicalOwnershipFixture(tempoBPM: tempoBPM, repeated: repeated)
     let (baseline, recital, replay) = try await prepareR1Pair(fixture)
     let plan = recital.performancePlan
-    #expect(MusicXMLInterpretationProfile.r1PianoReference.id == "r1-piano-physical-ownership-v4")
+    #expect(MusicXMLInterpretationProfile.r1PianoReference.id == "r1-piano-physical-ownership-v5")
     let physical = try #require(plan.physicalKeyPlan)
     #expect(plan.physicalKeyValidationIssues.isEmpty)
     #expect(plan == replay.performancePlan)
@@ -219,7 +219,7 @@ func r1PhysicalOwnershipKeepsIndependentExplicitLogicalRelease(offset: Int) asyn
 }
 
 @Test(arguments: [
-    "no-pedal", "pedal-break", "singleton-owner", "incomplete-owner", "unison-attack",
+    "no-pedal", "pedal-break", "singleton-owner", "incomplete-owner",
     "manual-hand-conflict", "extra-continuation-fingering", "owner-release",
     "owner-articulation", "attack-articulation", "finger-conflict", "multiple-long-owners", "insufficient-ticks"
 ])
@@ -245,7 +245,6 @@ func r1PreparationRejectsUnsupportedPhysicalOwnershipWithoutAPlayableFallback(de
             "pedal-break": "physical-key-rearm-sustain-uncovered",
             "singleton-owner": "physical-key-overlapping-logical-owners-unsupported",
             "incomplete-owner": "physical-key-overlapping-logical-owners-unsupported",
-            "unison-attack": "physical-key-unison-attack-unsupported",
             "manual-hand-conflict": "physical-key-owner-hand-or-fingering-conflict",
             "extra-continuation-fingering": "physical-key-continuation-fingering-unrepresented",
             "owner-release": "physical-key-tie-start-release-conflict",
@@ -322,6 +321,135 @@ func r1PhysicalRearmUsesCanonicalTempoChangesAndHalfIOI() async throws {
         #expect(abs(actual - expected) < 1e-9)
     }
     try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+}
+
+
+@Test(arguments: [30, 100, 240], ["equal", "unequal", "explicit-left", "explicit-right", "enharmonic", "repeat"])
+func r1SharedUnisonKeepsLogicalVoicesAndOnePhysicalStrike(tempo: Int, variant: String) async throws {
+    let fixture = sharedUnisonSource(tempo: tempo, variant: variant)
+    let (baseline, prepared, replay) = try await prepareR1Pair(fixture)
+    let plan = prepared.performancePlan, physical = try #require(plan.physicalKeyPlan)
+    let count = variant == "repeat" ? 2 : 1
+    #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
+    #expect(plan == replay.performancePlan)
+    #expect(plan.physicalKeyValidationIssues.isEmpty)
+    #expect(physical.schemaVersion == 2 && physical.strokes.count == count)
+    #expect(plan.noteEvents.count == count * 2)
+    #expect(Set(physical.strokes.flatMap(\.attackEventIDs)) == Set(plan.noteEvents.map(\.id)))
+    #expect(physical.strokes.flatMap(\.attackEventIDs).count == plan.noteEvents.count)
+    #expect(Set(prepared.notationProjection.performedOccurrences.flatMap(\.performanceEventIDs)) == Set(plan.noteEvents.map(\.id)))
+    for stroke in physical.strokes {
+        let logical = plan.noteEvents.filter { stroke.attackEventIDs.contains($0.id) }
+        #expect(logical.count == 2 && Set(logical.map(\.voice)).count == 2)
+        #expect(stroke.velocity == logical.map(\.velocity).max())
+        #expect(stroke.velocity == logical.first { $0.id == stroke.id }?.velocity)
+        #expect(stroke.physicalReleaseTick == logical.map(\.performedOffTick).max())
+        #expect(Set(stroke.owners.map(\.endTick)) == Set(logical.map(\.performedOffTick)))
+        #expect(stroke.provenance.contains { $0.detail == "shared-unison-attack:\(MusicXMLInterpretationProfile.r1PhysicalOwnershipID);velocity=maximum-source" })
+        if variant.hasPrefix("explicit") {
+            #expect(stroke.handAssignment.hand == (variant == "explicit-left" ? .left : .right))
+            #expect(stroke.fingerings.map(\.text) == ["2"])
+            #expect(stroke.handSourceEventID != stroke.id, "The louder voice must not erase the other voice's explicit hand.")
+        }
+        let tempoMap = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        for start in Set(logical.map(\.performedOffTick) + [stroke.onTick, stroke.onTick + 1]) where start < stroke.physicalReleaseTick {
+            let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
+                stepProjection: prepared.steps, tempoMap: tempoMap, practiceHandMode: .both, transportStartTick: start)
+            let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+                tickToSeconds: { tempoMap.timeSeconds(atTick: $0) }, startTick: start)
+            let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
+                guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+            let current = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
+            #expect(current.carriedIn == (start > stroke.onTick))
+            #expect(current.velocity == stroke.velocity)
+            #expect(current.releaseSeconds == schedule.timeSeconds(atTick: stroke.physicalReleaseTick, tickToSeconds: tempoMap.timeSeconds(atTick:)))
+            #expect(contacts.contacts.filter { $0.occurrenceID == stroke.id.description }.count == 1)
+            #expect(timeline.events.filter { $0.tick == start && $0.kind == .noteOn(midi: stroke.midiNote, velocity: stroke.velocity) }.count == 1)
+        }
+    }
+    try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+}
+
+@Test(arguments: [false, true])
+func r1SharedUnisonWithinPedalledCompleteTiePreservesEveryLogicalOwner(repeated: Bool) async throws {
+    let (baseline, prepared, _) = try await prepareR1Pair(physicalOwnershipFixture(repeated: repeated, defect: "unison-attack"))
+    let plan = prepared.performancePlan, physical = try #require(plan.physicalKeyPlan)
+    #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
+    #expect(physical.strokes.filter { $0.attackEventIDs.count == 2 }.count == (repeated ? 2 : 1))
+    #expect(plan.noteEvents.count - physical.strokes.count == (repeated ? 2 : 1))
+    #expect(physical.strokes.contains { $0.attackEventIDs.count == 2 && $0.owners.count == 3 && $0.rearmForEventID != nil })
+    try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
+}
+
+@Test(arguments: ["conflicting-hand", "conflicting-finger"])
+func r1SharedUnisonRejectsContradictoryExplicitConstraints(variant: String) async throws {
+    let (_, plan) = try await prepareR1PlanReview(sharedUnisonSource(tempo: 100, variant: variant), playable: false)
+    #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-unison-hand-or-fingering-conflict" })
+    #expect(AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
+        tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both).events.isEmpty)
+}
+
+
+@Test(arguments: ["missing-field", "missing-member", "duplicate-member", "wrong-representative", "lower-velocity", "split-group", "missing-provenance"])
+func r1SharedUnisonWirePlanRejectsIncompleteOrForgedGroups(defect: String) async throws {
+    let (_, prepared, _) = try await prepareR1Pair(sharedUnisonSource(tempo: 100, variant: "unequal"))
+    var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(prepared.performancePlan)) as? [String: Any])
+    let events = try #require(object["noteEvents"] as? [[String: Any]])
+    var physical = try #require(object["physicalKeyPlan"] as? [String: Any])
+    var strokes = try #require(physical["strokes"] as? [[String: Any]])
+    let quieter = try #require(prepared.performancePlan.noteEvents.enumerated().min { $0.element.velocity < $1.element.velocity })
+    let quietID = try #require(events[quieter.offset]["id"])
+    switch defect {
+    case "missing-field": strokes[0].removeValue(forKey: "attackEventIDs")
+    case "missing-member": strokes[0]["attackEventIDs"] = [strokes[0]["id"]!]
+    case "duplicate-member": strokes[0]["attackEventIDs"] = [strokes[0]["id"]!, strokes[0]["id"]!]
+    case "wrong-representative": strokes[0]["id"] = quietID
+    case "lower-velocity": strokes[0]["id"] = quietID; strokes[0]["velocity"] = Int(quieter.element.velocity)
+    case "split-group":
+        var duplicate = strokes[0]
+        duplicate["id"] = quietID; duplicate["attackEventIDs"] = [quietID]
+        strokes[0]["attackEventIDs"] = [strokes[0]["id"]!]
+        strokes.append(duplicate)
+    default:
+        var provenance = try #require(strokes[0]["provenance"] as? [[String: Any]])
+        provenance.removeAll { ($0["detail"] as? String)?.hasPrefix("shared-unison-attack:") == true }
+        strokes[0]["provenance"] = provenance
+    }
+    physical["strokes"] = strokes; object["physicalKeyPlan"] = physical
+    let bytes = try JSONSerialization.data(withJSONObject: object)
+    if defect == "missing-field" {
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(ScorePerformancePlan.self, from: bytes) }
+        return
+    }
+    let invalid = try JSONDecoder().decode(ScorePerformancePlan.self, from: bytes)
+    #expect(!invalid.physicalKeyValidationIssues.isEmpty)
+    let timeline = AutoplayPerformanceTimeline.build(plan: invalid, guideProjection: prepared.highlightGuides,
+        stepProjection: prepared.steps, tempoMap: MusicXMLTempoMap(performanceEvents: invalid.tempoEvents), practiceHandMode: .both)
+    #expect(timeline.events.isEmpty)
+    #expect(PianoKeyContactTimeline(plan: invalid, timeline: timeline,
+        schedule: AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0),
+        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps).contacts.isEmpty)
+}
+
+private func sharedUnisonSource(tempo: Int, variant: String) -> String {
+    let repeated = variant == "repeat"
+    let duration = variant == "equal" || repeated ? 16 : 8
+    let explicit = variant.hasPrefix("explicit") || variant.hasPrefix("conflicting")
+    let hand = variant == "explicit-right" ? "right" : "left"
+    let firstFingering = explicit ? "<notations><technical><fingering hand=\"\(hand)\">2</fingering></technical></notations>" : ""
+    let secondFingering = variant == "conflicting-hand" ? "<notations><technical><fingering hand=\"right\">2</fingering></technical></notations>"
+        : variant == "conflicting-finger" ? "<notations><technical><fingering hand=\"left\">3</fingering></technical></notations>" : ""
+    let secondPitch = variant == "enharmonic" ? "<step>G</step><alter>-1</alter>" : "<step>F</step><alter>1</alter>"
+    return """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    <direction><sound tempo="\(tempo)"/></direction>\(repeated ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
+    <note dynamics="40"><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>half</type><staff>1</staff>\(firstFingering)</note>
+    <note><rest/><duration>16</duration><voice>1</voice><type>half</type><staff>1</staff></note><backup><duration>32</duration></backup>
+    <note dynamics="\(variant == "equal" ? 40 : 80)"><pitch>\(secondPitch)<octave>4</octave></pitch><duration>\(duration)</duration><voice>2</voice><type>\(duration == 16 ? "half" : "quarter")</type><staff>2</staff>\(secondFingering)</note>
+    <note><rest/><duration>\(32 - duration)</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+    \(repeated ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")</measure></part></score-partwise>
+    """
 }
 
 private func physicalOwnershipFixture(
@@ -529,7 +657,7 @@ func r1RearticulationPreservesExplicitSourceTiming(notes: String) async throws {
 }
 
 @Test
-func r1RearticulationRunsAfterTiesAndNeverCutsConcurrentUnisonOrAnExistingGap() async throws {
+func r1RearticulationHandlesSharedUnisonAndPreservesEarlierOverlapAndExistingGaps() async throws {
     let cases = [
         r1Note(notations: "<slur type=\"start\" number=\"1\"/>") + r1Note(chord: true)
             + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>"),
@@ -544,8 +672,14 @@ func r1RearticulationRunsAfterTiesAndNeverCutsConcurrentUnisonOrAnExistingGap() 
             + "<backup><duration>4</duration></backup>" + r1Note() + r1Note() + r1Note()
     ]
     for (index, notes) in cases.enumerated() {
-        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: index == 2)
-        #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: [0, 2, 3].contains(index))
+        if [0, 3].contains(index) {
+            #expect(plan.physicalKeyPlan?.strokes.first?.attackEventIDs.count == 2)
+            #expect(plan.noteEvents.prefix(2).allSatisfy { $0.performedOffTick < $0.writtenOffTick })
+            #expect(plan.noteEvents.map(\.writtenOffTick) == baseline.performancePlan.noteEvents.map(\.writtenOffTick))
+        } else {
+            #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        }
         #expect(plan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
     }
 }
@@ -788,7 +922,7 @@ func r1CompletedTieTailProtectsConflictingNotations(index: Int, notation: String
 }
 
 @Test
-func r1CompletedTieTailProtectsIncompleteChainsUnisonEarlierOverlapAndGaps() async throws {
+func r1CompletedTieTailSupportsSharedUnisonAndProtectsIncompleteChainsEarlierOverlapAndGaps() async throws {
     let complete = r1Note(tie: "start") + r1Note(tie: "stop")
     let otherVoice = r1Note(chord: true).replacing("<voice>1</voice>", with: "<voice>2</voice>")
     let longEarlier = r1Note().replacing("<duration>1</duration>", with: "<duration>8</duration>")
@@ -808,12 +942,19 @@ func r1CompletedTieTailProtectsIncompleteChainsUnisonEarlierOverlapAndGaps() asy
         complete + r1Note().replacing("<step>C</step>", with: "<step>D</step>")
     ]
     for (index, notes) in cases.enumerated() {
-        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: [8, 11].contains(index))
-        #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+        let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: [6, 8, 11].contains(index))
         #expect(plan.noteEvents.map(\.contributingPerformedNoteIDs) == baseline.performancePlan.noteEvents.map(\.contributingPerformedNoteIDs))
-        #expect(!plan.noteEvents.flatMap(\.timingProvenance).contains {
-            $0.detail?.hasPrefix("piano-rearticulation:") == true
-        })
+        if index == 6 {
+            #expect(plan.physicalKeyPlan?.strokes.first?.attackEventIDs.count == 2)
+            #expect(plan.noteEvents[0].performedOffTick < baseline.performancePlan.noteEvents[0].performedOffTick)
+            #expect(plan.noteEvents.dropFirst() == baseline.performancePlan.noteEvents.dropFirst())
+            #expect(plan.noteEvents.map(\.writtenOffTick) == baseline.performancePlan.noteEvents.map(\.writtenOffTick))
+        } else {
+            #expect(plan.noteEvents.map(\.performedOffTick) == baseline.performancePlan.noteEvents.map(\.performedOffTick))
+            #expect(!plan.noteEvents.flatMap(\.timingProvenance).contains {
+                $0.detail?.hasPrefix("piano-rearticulation:") == true
+            })
+        }
     }
 }
 
@@ -945,7 +1086,9 @@ func preparationKeepsConcurrentSamePitchTieVoicesSeparateAcrossRepeats() async t
         r1Note(tie: "stop") + "<backup><duration>1</duration></backup>" + secondVoiceStop
             + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
     ])
-    let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: false)
+    let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: true)
+    #expect(plan.physicalKeyPlan?.strokes.count == 2)
+    #expect(plan.physicalKeyPlan?.strokes.allSatisfy { $0.attackEventIDs.count == 2 } == true)
     for logicalPlan in [baseline.performancePlan, plan] {
         let events = logicalPlan.noteEvents
         #expect(events.count == 4)

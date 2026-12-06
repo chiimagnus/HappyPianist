@@ -254,8 +254,40 @@ private extension ScorePerformancePlanBuilder {
             }
         }
 
+        let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
+        var attackMembers: [Int: [Int]] = [:]
+        for sameKey in byKey.values {
+            for group in Dictionary(grouping: sameKey, by: { events[$0].performedOnTick }).values {
+                let members = group.sorted {
+                    events[$0].velocity == events[$1].velocity
+                        ? events[$0].id.description < events[$1].id.description
+                        : events[$0].velocity > events[$1].velocity
+                }
+                attackMembers[members[0]] = members
+            }
+        }
+        let attackIndices = attackMembers.keys.sorted { eventOrder(events[$0], events[$1]) }
         var releases = events.map(\.performedOffTick)
         var handSources = Array(events.indices)
+        for index in attackIndices {
+            let members = attackMembers[index]!
+            releases[index] = members.map { events[$0].performedOffTick }.max()!
+            let sources = members.flatMap { sourceIndices[$0] }
+            let candidates = members.sorted { left, right in
+                let explicit: (Int) -> Bool = {
+                    resolvedHands[$0].map { [.score, .user, .teacher].contains($0.provenance) } ?? false
+                }
+                if explicit(left) != explicit(right) { return explicit(left) }
+                return members.firstIndex(of: left)! < members.firstIndex(of: right)!
+            }
+            if let source = candidates.first(where: {
+                resolvedHands[$0].map { sourceHandsAgree(sources, with: $0.hand) } ?? false
+            }) {
+                handSources[index] = source
+            } else {
+                reject("physical-key-unison-hand-or-fingering-conflict", index)
+            }
+        }
         var rearmTargets = Array<ScorePerformanceNoteEventID?>(repeating: nil, count: events.count)
         func releaseForNextAttack(_ previous: Int, _ next: Int) -> Bool {
             guard !pauseTicks.contains(where: {
@@ -274,23 +306,22 @@ private extension ScorePerformancePlanBuilder {
             rearmTargets[previous] = events[next].id
             return true
         }
-        let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
         for midi in byKey.keys.sorted() {
-            let ordered = byKey[midi]!.sorted { eventOrder(events[$0], events[$1]) }
+            let ordered = byKey[midi]!.filter { attackMembers[$0] != nil }
+                .sorted { eventOrder(events[$0], events[$1]) }
             for position in ordered.indices.dropFirst() {
                 let index = ordered[position], previous = ordered[position - 1]
-                let next = events[index]
-                if next.performedOnTick == events[previous].performedOnTick {
-                    reject("physical-key-unison-attack-unsupported", index)
-                    continue
+                let next = events[index], members = attackMembers[index]!
+                let active = byKey[midi]!.filter {
+                    events[$0].performedOnTick < next.performedOnTick
+                        && events[$0].performedOffTick > next.performedOnTick
                 }
-                let active = ordered[..<position].filter { events[$0].performedOffTick > next.performedOnTick }
                 if active.isEmpty {
                     // A retained owner's final carrier may meet another independent attack exactly.
                     // Preserve the logical end; only its physical rearm is represented under CC64.
                     let owner = handSources[previous]
-                    if owner != previous && releases[previous] == next.performedOnTick {
-                        if completeTies[owner] && independent[index] {
+                    if !attackMembers[previous]!.contains(owner) && releases[previous] == next.performedOnTick {
+                        if completeTies[owner] && members.allSatisfy({ independent[$0] }) {
                             _ = releaseForNextAttack(previous, index)
                         } else {
                             reject("physical-key-retained-tail-rearm-unsupported", previous)
@@ -298,14 +329,16 @@ private extension ScorePerformancePlanBuilder {
                     }
                     continue
                 }
-                guard active.count == 1, let owner = active.first, completeTies[owner], independent[index],
-                      next.performedOffTick <= events[owner].performedOffTick,
-                      handSources[previous] == owner else {
+                guard active.count == 1, let owner = active.first, completeTies[owner],
+                      members.allSatisfy({ independent[$0] && events[$0].performedOffTick <= events[owner].performedOffTick }),
+                      handSources[previous] == owner
+                        || (attackMembers[previous]!.contains(owner)
+                            && resolvedHands[handSources[previous]]?.hand == resolvedHands[owner]?.hand) else {
                     reject("physical-key-overlapping-logical-owners-unsupported", index)
                     continue
                 }
                 guard let hand = resolvedHands[owner],
-                      sourceHandsAgree(sourceIndices[owner] + sourceIndices[index], with: hand.hand) else {
+                      sourceHandsAgree(sourceIndices[owner] + members.flatMap { sourceIndices[$0] }, with: hand.hand) else {
                     reject("physical-key-owner-hand-or-fingering-conflict", index)
                     continue
                 }
@@ -315,8 +348,9 @@ private extension ScorePerformancePlanBuilder {
             }
         }
 
-        let strokes = events.indices.map { index in
+        let strokes = attackIndices.map { index in
             let attack = events[index], source = events[handSources[index]]
+            let members = attackMembers[index]!
             let owners = (byKey[attack.midiNote] ?? []).compactMap { owner -> ScorePhysicalKeyOwner? in
                 let start = max(attack.performedOnTick, events[owner].performedOnTick)
                 let end = min(releases[index], events[owner].performedOffTick)
@@ -327,13 +361,19 @@ private extension ScorePerformancePlanBuilder {
                 .reduce(into: [MusicXMLFingering]()) { if !$0.contains($1) { $0.append($1) } }
             var provenance = attack.timingProvenance + [
                 ScorePerformanceProvenance(kind: .interpretationProfile, sourceIdentity: source.id.description,
-                    detail: (source.id == attack.id ? "physical-key-stroke:" : "retained-key-owner:") + profile.id)
+                    detail: (members.contains(handSources[index]) ? "physical-key-stroke:" : "retained-key-owner:") + profile.id)
             ]
+            if members.count > 1 {
+                provenance.append(.init(kind: .interpretationProfile, sourceIdentity: attack.id.description,
+                    detail: "shared-unison-attack:\(profile.id);velocity=maximum-source"))
+            }
             if let next = rearmTargets[index] {
                 provenance.append(.init(kind: .interpretationProfile, sourceIdentity: next.description,
                     detail: "piano-physical-rearm:\(profile.id);physicalReleaseTick=\(releases[index]);preferredGapSeconds=\(profile.repeatedKeyRearmSeconds ?? 0);maximumIOIFraction=\(profile.maximumRepeatedKeyRearmFraction)"))
             }
-            return ScorePhysicalKeyStroke(id: attack.id, midiNote: attack.midiNote, velocity: attack.velocity,
+            return ScorePhysicalKeyStroke(id: attack.id,
+                attackEventIDs: members.map { events[$0].id }.sorted { $0.description < $1.description },
+                midiNote: attack.midiNote, velocity: attack.velocity,
                 onTick: attack.performedOnTick, physicalReleaseTick: releases[index], owners: owners,
                 handAssignment: resolvedHands[handSources[index]] ?? .unknown, handSourceEventID: source.id,
                 fingerings: fingerings, rearmForEventID: rearmTargets[index], provenance: provenance)
@@ -385,47 +425,66 @@ private extension ScorePerformancePlanBuilder {
         }
         let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
         for midi in byKey.keys.sorted() {
-            let ordered = byKey[midi]!.sorted { eventOrder(events[$0], events[$1]) }
-            let onsetCounts = Dictionary(grouping: ordered, by: { events[$0].performedOnTick }).mapValues(\.count)
+            let groups = Dictionary(grouping: byKey[midi]!, by: { events[$0].performedOnTick })
+                .values.map { $0.sorted { eventOrder(events[$0], events[$1]) } }
+                .sorted { events[$0[0]].performedOnTick < events[$1[0]].performedOnTick }
             var priorMaximumOff = Int.min
-            for (index, nextIndex) in zip(ordered, ordered.dropFirst()) {
-                let before = events[index], next = events[nextIndex]
+            for (beforeIndices, nextIndices) in zip(groups, groups.dropFirst()) {
+                let before = events[beforeIndices[0]], next = events[nextIndices[0]]
                 let hasEarlierOverlap = priorMaximumOff > before.performedOnTick
-                defer { priorMaximumOff = max(priorMaximumOff, events[index].performedOffTick) }
-                let categories = before.contributingPerformedNoteIDs.compactMap { eligible[$0] }
-                let completeTie = categories.count > 1 && categories.first == .start && categories.last == .end
-                    && categories.dropFirst().dropLast().allSatisfy { $0 == .middle }
-                let independentNext = next.purpose != .source || next.contributingPerformedNoteIDs.first
-                    .flatMap { sourceIndexByIdentity[$0] }.map { !notes[$0].stopsTie } == true
-                guard !hasEarlierOverlap, before.purpose == .source,
-                      categories.count == before.contributingPerformedNoteIDs.count,
-                      (categories.count == 1 && categories.first == .normal) || (completeTie && independentNext),
-                      before.performedOnTick < next.performedOnTick,
-                      // 中途重击需要明确持有权接管，不能把跨声部的长 tie 截成短尾。
-                      before.performedOffTick == next.performedOnTick,
-                      onsetCounts[before.performedOnTick] == 1, onsetCounts[next.performedOnTick] == 1,
+                defer {
+                    priorMaximumOff = max(priorMaximumOff,
+                        beforeIndices.map { events[$0].performedOffTick }.max()!)
+                }
+                // A same-key unison is one attack. Only notes ending at this transition
+                // may use the existing editorial rearticulation; continuing owners stay intact.
+                guard !hasEarlierOverlap,
+                      beforeIndices.map({ events[$0].performedOffTick }).max() == next.performedOnTick,
                       !pauseTicks.contains(where: { before.performedOnTick < $0 && $0 <= next.performedOnTick })
                 else { continue }
+                let independentNext = nextIndices.allSatisfy { index in
+                    let event = events[index]
+                    return event.purpose != .source || event.contributingPerformedNoteIDs.first
+                        .flatMap { sourceIndexByIdentity[$0] }.map { !notes[$0].stopsTie } == true
+                }
+                func mayRearticulate(_ index: Int) -> Bool {
+                    let event = events[index]
+                    let categories = event.contributingPerformedNoteIDs.compactMap { eligible[$0] }
+                    let completeTie = categories.count > 1 && categories.first == .start && categories.last == .end
+                        && categories.dropFirst().dropLast().allSatisfy { $0 == .middle }
+                    return event.purpose == .source
+                        && categories.count == event.contributingPerformedNoteIDs.count
+                        && ((categories.count == 1 && categories.first == .normal) || (completeTie && independentNext))
+                }
+                let ending = beforeIndices.filter { events[$0].performedOffTick == next.performedOnTick }
+                guard ending.allSatisfy(mayRearticulate) else { continue }
                 guard let lower = rearmReleaseTick(after: before.performedOnTick, before: next.performedOnTick,
                     tempoMap: tempoMap, profile: profile) else {
-                    approximations.append(.init(scope: .note, eventIdentity: before.id.description,
-                        reason: "r1-rearticulation-insufficient-tick-resolution"))
+                    approximations += ending.map {
+                        .init(scope: .note, eventIdentity: events[$0].id.description,
+                            reason: "r1-rearticulation-insufficient-tick-resolution")
+                    }
                     continue
                 }
-                let provenance = ScorePerformanceProvenance(kind: .interpretationProfile,
-                    sourceIdentity: next.id.description,
-                    detail: "piano-rearticulation:\(profile.id);originalOffTick=\(before.performedOffTick);performedOffTick=\(lower);preferredGapSeconds=\(preferredGap);maximumIOIFraction=\(profile.maximumRepeatedKeyRearmFraction)")
-                events[index] = ScorePerformanceNoteEvent(
-                    id: before.id, sourceNoteID: before.sourceNoteID, performedNoteID: before.performedNoteID,
-                    contributingSourceNoteIDs: before.contributingSourceNoteIDs,
-                    contributingPerformedNoteIDs: before.contributingPerformedNoteIDs, purpose: before.purpose,
-                    writtenOnTick: before.writtenOnTick, writtenOffTick: before.writtenOffTick,
-                    performedOnTick: before.performedOnTick, performedOffTick: lower,
-                    writtenPitch: before.writtenPitch, midiNote: before.midiNote,
-                    velocityResolution: before.velocityResolution, staff: before.staff, voice: before.voice,
-                    handAssignment: before.handAssignment, fingerings: before.fingerings,
-                    timingProvenance: before.timingProvenance + [provenance]
-                )
+                let affected = beforeIndices.filter { events[$0].performedOffTick > lower }
+                guard affected.allSatisfy(mayRearticulate) else { continue }
+                for index in affected {
+                    let event = events[index]
+                    let provenance = ScorePerformanceProvenance(kind: .interpretationProfile,
+                        sourceIdentity: next.id.description,
+                        detail: "piano-rearticulation:\(profile.id);originalOffTick=\(event.performedOffTick);performedOffTick=\(lower);preferredGapSeconds=\(preferredGap);maximumIOIFraction=\(profile.maximumRepeatedKeyRearmFraction)")
+                    events[index] = ScorePerformanceNoteEvent(
+                        id: event.id, sourceNoteID: event.sourceNoteID, performedNoteID: event.performedNoteID,
+                        contributingSourceNoteIDs: event.contributingSourceNoteIDs,
+                        contributingPerformedNoteIDs: event.contributingPerformedNoteIDs, purpose: event.purpose,
+                        writtenOnTick: event.writtenOnTick, writtenOffTick: event.writtenOffTick,
+                        performedOnTick: event.performedOnTick, performedOffTick: lower,
+                        writtenPitch: event.writtenPitch, midiNote: event.midiNote,
+                        velocityResolution: event.velocityResolution, staff: event.staff, voice: event.voice,
+                        handAssignment: event.handAssignment, fingerings: event.fingerings,
+                        timingProvenance: event.timingProvenance + [provenance]
+                    )
+                }
             }
         }
     }

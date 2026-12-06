@@ -30,7 +30,7 @@ function physicalOwnershipFixture(): Piece {
   }));
   const notes: NoteEvent[] = logicalNotes.map((event, index) => {
     const offTick = [1920, 4920, 10000][index], time = 1 + event.performedOnTick / 1000, release = 1 + offTick / 1000;
-    return { id: event.id, occurrenceID: event.id, attackEventID: event.id, sourceID: event.sourceNoteID,
+    return { id: event.id, occurrenceID: event.id, attackEventID: event.id, attackEventIDs: [event.id], sourceID: event.sourceNoteID,
       midi: 66, time, nativeTime: time - 1, release, physicalRelease: release, nativeRelease: release - 1,
       duration: release - time, soundOff: index ? 11.5 : 5, velocity: event.velocityResolution.velocity / 127,
       tick: event.performedOnTick, offTick, hand: 'right', finger: 3, measure: index === 2 ? 2 : 1,
@@ -43,7 +43,8 @@ function physicalOwnershipFixture(): Piece {
   });
   return { ...piece, performanceSchemaVersion: 2, logicalNotes, notes, leadInSeconds: 1, duration: 12,
     pedals: [{ time: .9, value: 1 }, { time: 5, value: 0 }, { time: 5.05, value: 1 }, { time: 11.5, value: 0 }],
-    source: { ...piece.source, interpretationProfile: 'r1-piano-physical-ownership-v4', physicalKeyPlanSchemaVersion: 1 } };
+    source: { ...piece.source, interpretationProfile: 'r1-piano-physical-ownership-v5', physicalKeyPlanSchemaVersion: 2,
+      nativePlanID: 'fixture|r1-piano-physical-ownership-v5' } };
 }
 
 test('physical strokes preserve logical owner ends and drive the existing audio and key chain', async () => {
@@ -78,7 +79,8 @@ test('canonical physical mappings fail closed on stale schema, attacks, owners a
   const cases: [string, (value: any) => void][] = [
     ['schema/profile', value => delete value.performanceSchemaVersion],
     ['schema/profile', value => value.performanceSchemaVersion = 1],
-    ['schema/profile', value => value.source.physicalKeyPlanSchemaVersion = 2],
+    ['schema/profile', value => value.source.physicalKeyPlanSchemaVersion = 1],
+    ['schema/profile', value => value.source.nativePlanID = 'fixture|r1-piano-physical-ownership-v4'],
     ['schema/profile', value => value.source.interpretationProfile = 'generic-score-v1'],
     ['logical event coverage', value => value.logicalNotes.pop()],
     ['logical event facts', value => value.logicalNotes[1].id = value.logicalNotes[0].id],
@@ -119,6 +121,73 @@ test('canonical physical mappings fail closed on stale schema, attacks, owners a
       && error.message === 'Invalid canonical physical performance: ' + reason, reason);
   }
   assert.doesNotThrow(() => assertPerformanceFacts(piece), 'historical data remains available to explicit diagnostics');
+});
+
+
+function sharedUnisonFixture(): Piece {
+  const candidate = structuredClone(physicalOwnershipFixture());
+  const first = candidate.logicalNotes![0];
+  const id = 'P1:1:1:2:6:9@0';
+  const second = { ...structuredClone(first), id, sourceNoteID: id.split('@')[0], performedNoteID: id,
+    contributingSourceNoteIDs: [id.split('@')[0]], contributingPerformedNoteIDs: [id],
+    performedOffTick: 800, writtenOffTick: 800, staff: 2, voice: 6,
+    velocityResolution: { ...first.velocityResolution, baseVelocity: 45, unclampedVelocity: 45, velocity: 45 } };
+  candidate.logicalNotes = [...candidate.logicalNotes!, second];
+  candidate.notes[0].attackEventIDs = [first.id, id];
+  candidate.notes[0].owners = [...candidate.notes[0].owners!, { noteEventID: id, startTick: 0, endTick: 800 }];
+  candidate.notes[0].physicalProvenance = [{ kind: 'interpretationProfile', sourceIdentity: first.id,
+    detail: 'shared-unison-attack:r1-piano-physical-ownership-v5;velocity=maximum-source' }];
+  return candidate;
+}
+
+test('shared unison preserves two logical voices but schedules one physical attack through seek and key motion', async () => {
+  const candidate = sharedUnisonFixture(), first = candidate.notes[0];
+  const before = JSON.stringify(candidate);
+  assert.doesNotThrow(() => assertPerformanceFacts(candidate));
+  assert.equal(JSON.stringify(candidate), before);
+  assert.equal(candidate.logicalNotes!.length, 4);
+  assert.equal(candidate.notes.length, 3);
+  assert.deepEqual(candidate.notes.flatMap(note => note.attackEventIDs).sort(), candidate.logicalNotes!.map(note => note.id).sort());
+  for (const rate of [.5, 1, 1.5]) {
+    assert.equal(candidate.notes.filter(note => scheduledNote(note, 0, 10, rate)!.when === 10 + 1 / rate).length, 1);
+    const resumed = scheduledNote(first, 2, 20, rate)!;
+    close(resumed.when, 20); close(resumed.age, 1 / rate);
+    close(resumed.duration, (noteSoundOff(first) - 2) / rate);
+    assert.deepEqual(activeNotesAt(candidate.notes, 2).map(note => note.id), [first.id]);
+  }
+  const server = await createServer({ logLevel: 'silent', server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' });
+  try {
+    const { keyDepression, prepareKeyMotion, handMechanicalEvents } = await server.ssrLoadModule('/src/scene/motion.ts');
+    const gates = prepareKeyMotion(candidate.notes);
+    close(keyDepression(first, 2, gates.get(first.id)), 1);
+    const attacks = handMechanicalEvents(candidate.notes, 'right', gates)
+      .flatMap((event: { events: { kind: string; occurrenceID: string }[] }) => event.events)
+      .filter((event: { kind: string }) => event.kind === 'attack-end');
+    assert.equal(attacks.length, 3);
+    assert.equal(attacks.filter((event: { occurrenceID: string }) => event.occurrenceID === first.id).length, 1);
+  } finally { await server.close(); }
+});
+
+test('shared attack groups reject missing, duplicate, foreign, lower-velocity and untraceable logical attacks', () => {
+  const cases: [string, (value: any) => void][] = [
+    ['attack group coverage', value => delete value.notes[0].attackEventIDs],
+    ['attack group coverage', value => value.notes[0].attackEventIDs.pop()],
+    ['attack group coverage', value => value.notes[0].attackEventIDs[1] = value.notes[0].id],
+    ['attack group coverage', value => value.notes[0].attackEventIDs[1] = value.notes[1].id],
+    ['attack group coverage', value => value.notes[0].attackEventIDs[1] = 'missing'],
+    ['attack group coverage', value => value.logicalNotes.at(-1).performedOnTick = 1],
+    ['attack group coverage', value => value.logicalNotes.at(-1).midiNote = 65],
+    ['shared attack velocity', value => {
+      value.logicalNotes[0].velocityResolution.velocity = 40; value.notes[0].velocity = 40 / 127;
+    }],
+    ['shared attack provenance', value => value.notes[0].physicalProvenance = []],
+  ];
+  for (const [reason, change] of cases) {
+    const candidate = sharedUnisonFixture();
+    change(candidate);
+    assert.throws(() => assertPerformanceFacts(candidate), error => error instanceof Error
+      && error.message === 'Invalid canonical physical performance: ' + reason, reason);
+  }
 });
 
 test('the complete native plan preserves real score identity, voices and chronological events', () => {

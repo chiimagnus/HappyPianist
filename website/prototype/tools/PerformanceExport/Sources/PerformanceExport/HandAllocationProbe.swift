@@ -201,7 +201,8 @@ enum PerformancePreparation {
             if let stroke {
                 let owners = stroke.owners.map { ExportPhysicalOwner(noteEventID: $0.noteEventID.description,
                     startTick: $0.startTick, endTick: $0.endTick) }
-                guard note.attackEventID == stroke.id.description, note.owners == owners,
+                guard note.attackEventID == stroke.id.description,
+                      note.attackEventIDs == stroke.attackEventIDs.map(\.description), note.owners == owners,
                       note.handSourceEventID == stroke.handSourceEventID.description,
                       note.rearmForEventID == stroke.rearmForEventID?.description,
                       note.physicalProvenance == stroke.provenance,
@@ -573,7 +574,7 @@ enum PerformancePreparation {
             guard plan.physicalKeyPlan == nil, piece.logicalNotes == nil,
                   piece.source.physicalKeyPlanSchemaVersion == nil,
                   piece.source.interpretationProfile == nil || piece.source.interpretationProfile == MusicXMLInterpretationProfile.generic.id,
-                  piece.notes.allSatisfy({ $0.attackEventID == nil && $0.owners == nil
+                  piece.notes.allSatisfy({ $0.attackEventID == nil && $0.attackEventIDs == nil && $0.owners == nil
                     && $0.handSourceEventID == nil && $0.rearmForEventID == nil && $0.physicalProvenance == nil
                     && $0.writtenOnTick != nil && $0.writtenOffTick != nil
                     && $0.timingProvenance != nil && $0.velocityResolution != nil }) else {
@@ -582,7 +583,7 @@ enum PerformancePreparation {
             return
         }
         guard piece.performanceSchemaVersion == 2, let physical = plan.physicalKeyPlan,
-              physical.schemaVersion == 1, piece.source.physicalKeyPlanSchemaVersion == physical.schemaVersion,
+              physical.schemaVersion == 2, piece.source.physicalKeyPlanSchemaVersion == physical.schemaVersion,
               physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
               piece.source.interpretationProfile == physical.interpretationProfileID,
               physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty,
@@ -604,7 +605,7 @@ enum PerformancePreparation {
         }
         let plan = prepared.performancePlan
         if let physical = plan.physicalKeyPlan {
-            guard physical.schemaVersion == 1,
+            guard physical.schemaVersion == 2,
                   physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
                   physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty else {
                 throw failure("Native physical ownership plan has unresolved validation issues")

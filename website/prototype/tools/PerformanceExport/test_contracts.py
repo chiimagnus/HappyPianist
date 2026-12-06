@@ -1037,7 +1037,7 @@ class ExportContracts(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sentinel.read_text(), 'keep historical evidence')
 
-    def native_source_candidate(self, notes, profile='r1-piano-physical-ownership-v4', tempo=100):
+    def native_source_candidate(self, notes, profile='r1-piano-physical-ownership-v5', tempo=100):
         self.sequence += 1
         folder = self.root / f'native-source-{self.sequence}'
         folder.mkdir()
@@ -1058,6 +1058,19 @@ class ExportContracts(unittest.TestCase):
         return (f'<note{attributes}><pitch><step>{step}</step><octave>4</octave></pitch>'
                 f'<duration>{duration}</duration><voice>1</voice><type>{kind}</type><staff>1</staff>'
                 f'<notations>{notations}</notations></note>')
+
+    def native_unison_notes(self):
+        # Two logical voices strike C4 together; the louder voice releases first.
+        # D4 follows while C4's mechanical release tail is still occupied.
+        first = self.native_note(duration=8, kind='quarter', attributes=' dynamics="45"',
+                                 notations='<technical><fingering>1</fingering></technical>')
+        second = self.native_note(duration=4, kind='eighth', attributes=' dynamics="90"').replace(
+            '<voice>1</voice>', '<voice>2</voice>')
+        rest = '<note><rest/><duration>4</duration><voice>2</voice><type>eighth</type><staff>1</staff></note>'
+        following = self.native_note('D', duration=8, kind='quarter',
+                                     notations='<technical><fingering>2</fingering></technical>').replace(
+            '<voice>1</voice>', '<voice>2</voice>')
+        return first + '<backup><duration>8</duration></backup>' + second + rest + following
 
     def test_source_candidate_preserves_split_piano_roles_and_explicit_hand(self):
         def written_notes(octave, manual):
@@ -1088,7 +1101,7 @@ class ExportContracts(unittest.TestCase):
                 source_bytes = source.read_bytes()
                 output = source.with_suffix('.json')
                 result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
-                                        'r1-piano-physical-ownership-v4', '--keyboard-geometry', GEOMETRY])
+                                        'r1-piano-physical-ownership-v5', '--keyboard-geometry', GEOMETRY])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 candidate = json.loads(output.read_text())
                 self.assertEqual(len(candidate['notes']), 4 if resting_upper else 8)
@@ -1139,7 +1152,7 @@ class ExportContracts(unittest.TestCase):
                 with self.subTest(container=container.suffix, geometry=index):
                     output = self.root / f'selected-{container.suffix[1:]}-{index}.json'
                     result = self.run_tool(['--source-candidate', container, output, '--interpretation-profile',
-                                            'r1-piano-physical-ownership-v4', '--keyboard-geometry', geometry])
+                                            'r1-piano-physical-ownership-v5', '--keyboard-geometry', geometry])
                     self.assertEqual(result.returncode, 0, result.stderr)
                     candidate = json.loads(output.read_text())
                     self.assertEqual(candidate['source']['handAllocation']['keyboardSHA256'], digest(selected.read_bytes()))
@@ -1169,14 +1182,14 @@ class ExportContracts(unittest.TestCase):
                 selected.write_bytes(content)
                 output = self.root / ('bad-' + digest(content)[:8] + '.json')
                 result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
-                                        'r1-piano-physical-ownership-v4', '--keyboard-geometry', selected])
+                                        'r1-piano-physical-ownership-v5', '--keyboard-geometry', selected])
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn('Usage:', result.stderr)
                 self.assertFalse(output.exists())
                 self.assertEqual(selected.read_bytes(), content)
         selected.write_bytes(GEOMETRY.read_bytes())
         result = self.run_tool(['--source-candidate', source, selected, '--interpretation-profile',
-                                'r1-piano-physical-ownership-v4', '--keyboard-geometry', selected])
+                                'r1-piano-physical-ownership-v5', '--keyboard-geometry', selected])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(selected.read_bytes(), GEOMETRY.read_bytes())
         for tail in (['--keyboard-geometry'], ['--keyboard-geometry', self.root / 'missing.json'],
@@ -1184,7 +1197,7 @@ class ExportContracts(unittest.TestCase):
             with self.subTest(tail=tail):
                 output = self.root / 'invalid-geometry-argument.json'
                 result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
-                                        'r1-piano-physical-ownership-v4', *tail])
+                                        'r1-piano-physical-ownership-v5', *tail])
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(output.exists())
 
@@ -1192,15 +1205,16 @@ class ExportContracts(unittest.TestCase):
         result, source, output = self.native_source_candidate(self.native_note() * 4)
         self.assertEqual(result.returncode, 0, result.stderr)
         piece = json.loads(output.read_text())
-        self.assertEqual(piece['source']['interpretationProfile'], 'r1-piano-physical-ownership-v4')
+        self.assertEqual(piece['source']['interpretationProfile'], 'r1-piano-physical-ownership-v5')
         self.assertEqual(piece['performanceSchemaVersion'], 2)
-        self.assertEqual(piece['source']['physicalKeyPlanSchemaVersion'], 1)
+        self.assertEqual(piece['source']['physicalKeyPlanSchemaVersion'], 2)
         self.assertEqual(len(piece['notes']), 4)
         logical = {event['id']: event for event in piece['logicalNotes']}
         self.assertEqual(set(logical), {note['id'] for note in piece['notes']})
         for index, note in enumerate(piece['notes']):
             event = logical[note['id']]
             self.assertEqual(note['attackEventID'], event['id'])
+            self.assertEqual(note['attackEventIDs'], [event['id']])
             self.assertEqual(note['handSourceEventID'], event['id'])
             self.assertEqual(note['owners'], [{'noteEventID': event['id'], 'startTick': note['tick'], 'endTick': note['offTick']}])
             for field in ('writtenOnTick', 'writtenOffTick', 'writtenPitch', 'timingProvenance', 'velocityResolution'):
@@ -1223,7 +1237,7 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(note['offTick'], event['writtenOffTick'])
         replay = output.with_name('replay.json')
         second = self.run_tool(['--source-candidate', source, replay,
-                                '--interpretation-profile', 'r1-piano-physical-ownership-v4'])
+                                '--interpretation-profile', 'r1-piano-physical-ownership-v5'])
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(output.read_bytes(), replay.read_bytes())
         reconstructed, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
@@ -1238,7 +1252,7 @@ class ExportContracts(unittest.TestCase):
         output = self.root / 'satie-canonical-physical.json'
         before = LEGACY_SOURCE.read_bytes()
         result = self.run_tool(['--source-candidate', LEGACY_SOURCE, output,
-                                '--interpretation-profile', 'r1-piano-physical-ownership-v4'])
+                                '--interpretation-profile', 'r1-piano-physical-ownership-v5'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(LEGACY_SOURCE.read_bytes(), before)
         value = json.loads(output.read_text())
@@ -1292,7 +1306,7 @@ class ExportContracts(unittest.TestCase):
     def test_source_candidate_sound_off_uses_native_note_off_before_same_tick_pedal(self):
         quarter = self.native_note(duration=8, kind='quarter')
         rest = '<note><rest/><duration>16</duration><voice>1</voice><type>half</type><staff>1</staff></note>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             for offset in ('-0.25', '0', '0.25'):
                 with self.subTest(profile=profile, pedal_down_offset=offset):
                     down = (f'<direction><offset sound="yes">{offset}</offset><staff>1</staff>'
@@ -1323,7 +1337,7 @@ class ExportContracts(unittest.TestCase):
         cases = [('comment', None, None, False)]
         cases += [(f'{tag}-{value or "empty"}-{prefix}', tag, value, prefix)
                   for tag in ('tie', 'tied') for value in ('1', '') for prefix in (False, True)]
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             for format in ('partwise', 'timewise', 'utf16-partwise', 'mxl-partwise', 'mxl-timewise'):
                 for label, tag, value, prefix in cases:
                     with self.subTest(profile=profile, format=format, case=label):
@@ -1375,15 +1389,15 @@ class ExportContracts(unittest.TestCase):
                             self.assertFalse(output.exists())
 
     def test_source_candidate_preserves_explicit_zero_and_generic_default(self):
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             with self.subTest(profile=profile):
                 notes = self.native_note(attributes=' release="0"') + self.native_note()
                 result, _, output = self.native_source_candidate(notes, profile=profile)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('physical-key-rearm-gap-missing' if profile == 'r1-piano-physical-ownership-v4'
+                self.assertIn('physical-key-rearm-gap-missing' if profile == 'r1-piano-physical-ownership-v5'
                               else 'no positive native rearm window', result.stderr)
                 self.assertFalse(output.exists())
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             for slurred in (False, True):
                 with self.subTest(profile=profile, explicit_overlap=slurred):
                     start = '<slur type="start" number="1"/>' if slurred else ''
@@ -1392,7 +1406,7 @@ class ExportContracts(unittest.TestCase):
                     notes += self.native_note(notations=stop)
                     result, _, output = self.native_source_candidate(notes, profile=profile)
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn('physical-key-overlapping-logical-owners-unsupported' if profile == 'r1-piano-physical-ownership-v4'
+                    self.assertIn('physical-key-overlapping-logical-owners-unsupported' if profile == 'r1-piano-physical-ownership-v5'
                                   else 'Native transport changed ScorePerformancePlan onset/release', result.stderr)
                     self.assertFalse(output.exists())
         # A written positive offset across a different key does not use retrigger reduction.
@@ -1446,7 +1460,7 @@ class ExportContracts(unittest.TestCase):
         wrong_profile = copy.deepcopy(original)
         wrong_profile['source']['interpretationProfile'] = 'generic-score-v1'
         variants.append(wrong_profile)
-        for retired in ('r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3'):
+        for retired in ('r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3', 'r1-piano-physical-ownership-v4'):
             retired_profile = copy.deepcopy(original)
             retired_profile['source']['interpretationProfile'] = retired
             variants.append(retired_profile)
@@ -1454,7 +1468,7 @@ class ExportContracts(unittest.TestCase):
             result, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(candidate.exists())
-        for profile in ('invented-profile', 'r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3'):
+        for profile in ('invented-profile', 'r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3', 'r1-piano-physical-ownership-v4'):
             with self.subTest(profile=profile):
                 unknown, _, candidate = self.native_source_candidate(self.native_note(), profile=profile)
                 self.assertNotEqual(unknown.returncode, 0)
@@ -1467,7 +1481,7 @@ class ExportContracts(unittest.TestCase):
         original_bytes = output.read_bytes()
         for destination in (output, source, PRODUCTION, ROOT / 'public' / 'must-not-publish-private-score.json'):
             result = self.run_tool(['--source-candidate', source, destination,
-                                    '--interpretation-profile', 'r1-piano-physical-ownership-v4'])
+                                    '--interpretation-profile', 'r1-piano-physical-ownership-v5'])
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('new private candidate path', result.stderr)
         self.assertEqual(output.read_bytes(), original_bytes)
@@ -1477,7 +1491,7 @@ class ExportContracts(unittest.TestCase):
         start = '<tie type="start"/>'
         middle = '<tie type="stop"/><tie type="start"/>'
         stop = '<tie type="stop"/>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v4'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
             for position in ('start', 'middle', 'end'):
                 for offset in ('-0.25', '0', '0.25'):
                     with self.subTest(profile=profile, position=position, release=offset):
@@ -1490,7 +1504,7 @@ class ExportContracts(unittest.TestCase):
                         result, _, output = self.native_source_candidate(notes, profile=profile)
                         if position != 'end':
                             self.assertNotEqual(result.returncode, 0)
-                            if profile == 'r1-piano-physical-ownership-v4':
+                            if profile == 'r1-piano-physical-ownership-v5':
                                 self.assertIn('Native preparation failed at physicalKeyPlan', result.stderr)
                                 self.assertIn('physical-key-tie-start-release-conflict', result.stderr)
                             else:

@@ -150,6 +150,7 @@ struct ExportNote: Codable {
     var attackStart: Double? = nil
     var releaseEnd: Double? = nil
     var attackEventID: String? = nil
+    var attackEventIDs: [String]? = nil
     var owners: [ExportPhysicalOwner]? = nil
     var handSourceEventID: String? = nil
     var rearmForEventID: String? = nil
