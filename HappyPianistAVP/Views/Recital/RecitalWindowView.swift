@@ -13,8 +13,6 @@ struct RecitalWindowView: View {
     @State private var spaceCloser = PracticeImmersiveCloseCoordinator()
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
-    @State private var seekPosition = 0.0
-    @State private var isSeeking = false
     @State private var presentationID = UUID()
 
     var body: some View {
@@ -67,16 +65,8 @@ struct RecitalWindowView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                RecitalNotationView(
-                    projection: program.prepared.notationProjection,
-                    overlay: program.notationOverlay(at: session.positionSeconds),
-                    measureSpans: program.prepared.measureSpans,
-                    context: program.notationContext(at: session.positionSeconds),
-                    scrollTick: program.notationTick(at: session.positionSeconds),
-                    measureNumber: program.measure(at: session.positionSeconds)?.number
-                )
-                .equatable()
-                .frame(maxHeight: .infinity)
+                RecitalScorePlaybackView(session: session, program: program)
+                    .frame(maxHeight: .infinity)
                 playbackControls
             } else if session.errorMessage == nil {
                 ContentUnavailableView("暂无完整演出", systemImage: "pianokeys",
@@ -107,20 +97,7 @@ struct RecitalWindowView: View {
 
     private var playbackControls: some View {
         VStack(spacing: 14) {
-            HStack {
-                Text(timeText(isSeeking ? seekPosition : session.positionSeconds)).monospacedDigit()
-                Slider(value: Binding(get: { isSeeking ? seekPosition : session.positionSeconds },
-                                      set: { seekPosition = $0 }),
-                       in: 0...max(0.001, session.durationSeconds),
-                       onEditingChanged: { editing in
-                    if editing { seekPosition = session.positionSeconds }
-                    isSeeking = editing
-                    if !editing { session.seek(to: seekPosition) }
-                })
-                .disabled(session.isBusy)
-                .accessibilityLabel("播放位置")
-                Text(timeText(session.durationSeconds)).monospacedDigit()
-            }
+            RecitalPlaybackProgress(session: session)
             HStack(spacing: 24) {
                 Button("重播", systemImage: "backward.end.fill") { session.replay() }
                 Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
@@ -234,6 +211,48 @@ struct RecitalWindowView: View {
             },
             recover: {}
         )
+    }
+
+}
+
+private struct RecitalScorePlaybackView: View {
+    let session: RecitalSession
+    let program: LoadedRecital
+
+    var body: some View {
+        let position = session.positionSeconds
+        RecitalNotationView(
+            projection: program.prepared.notationProjection,
+            overlay: program.notationOverlay(at: position),
+            measureSpans: program.prepared.measureSpans,
+            context: program.notationContext(at: position),
+            scrollTick: program.notationTick(at: position),
+            measureNumber: program.measure(at: position)?.number
+        )
+        .equatable()
+    }
+}
+
+private struct RecitalPlaybackProgress: View {
+    let session: RecitalSession
+    @State private var seekPosition = 0.0
+    @State private var isSeeking = false
+
+    var body: some View {
+        HStack {
+            Text(timeText(isSeeking ? seekPosition : session.positionSeconds)).monospacedDigit()
+            Slider(value: Binding(get: { isSeeking ? seekPosition : session.positionSeconds },
+                                  set: { seekPosition = $0 }),
+                   in: 0...max(0.001, session.durationSeconds),
+                   onEditingChanged: { editing in
+                if editing { seekPosition = session.positionSeconds }
+                isSeeking = editing
+                if !editing { session.seek(to: seekPosition) }
+            })
+            .disabled(session.isBusy)
+            .accessibilityLabel("播放位置")
+            Text(timeText(session.durationSeconds)).monospacedDigit()
+        }
     }
 
     private func timeText(_ seconds: Double) -> String {
