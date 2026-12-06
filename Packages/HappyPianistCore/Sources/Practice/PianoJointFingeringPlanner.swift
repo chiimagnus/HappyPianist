@@ -181,6 +181,9 @@ public extension PianoFingeringPlanner {
             let group = rawGroup.sorted { $0.contact.occurrenceID < $1.contact.occurrenceID }
             let exploresGroup = group.contains { explorationIDs.contains($0.contact.occurrenceID) }
             var nextByKey: [String: JointState] = [:]
+            // ponytail: 仅复用当前起音、每手相同接触集合的纯形状；前态转移与逻辑预算仍逐分支计算。
+            var leftGroups: [[String]: [JointCandidateShape]] = [:]
+            var rightGroups: [[String]: [JointCandidateShape]] = [:]
             for state in states {
                 let heldLeft = state.left?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
                 let heldRight = state.right?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
@@ -209,15 +212,13 @@ public extension PianoFingeringPlanner {
                 for allocation in allocations {
                     let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
                         previous: state.left, onset: onset, hand: .left,
-                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned)
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
                     guard !left.isEmpty else { continue }
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
-                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned)
-                    let leftHandKeys = left.map { jointActiveKey($0.shape, onset: onset) }
-                    let rightHandKeys = right.map { jointActiveKey($0.shape, onset: onset) }
-                    for (leftIndex, l) in left.enumerated() {
-                        for (rightIndex, r) in right.enumerated() {
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
+                    for l in left {
+                        for r in right {
                             examined += 1
                             if examined > options.maximumTransitions {
                                 return .init(status: .searchBudgetExhausted, candidates: [], issues: [],
@@ -243,7 +244,7 @@ public extension PianoFingeringPlanner {
                             let key = "L:" + l.tieBreak + "|R:" + r.tieBreak + "|E:" + explorationKey
                             let cost = state.cost + l.cost + r.cost + allocation.handCost
                             if let previous = nextByKey[key], previous.cost <= cost { continue }
-                            let handKey = "L:" + leftHandKeys[leftIndex] + "|R:" + rightHandKeys[rightIndex] + "|E:" + explorationKey
+                            let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationKey
                             nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
                                 path: state.path, added: added ?? jointAddedResults(left: l.shape, right: r.shape, onset: onset),
                                 key: key, handKey: handKey, explorationKey: explorationKey)
@@ -328,6 +329,12 @@ private extension PianoFingeringPlanner {
         let shape: Shape?
         let cost: Double
         let tieBreak: String
+        let activeKey: String
+    }
+    struct JointCandidateShape {
+        let shape: Shape
+        let tieBreak: String
+        let activeKey: String
     }
 
     func jointCapacityWitness(_ groups: [(key: Double, value: [JointInput])]) throws -> JointConstraintWitness? {
@@ -379,13 +386,32 @@ private extension PianoFingeringPlanner {
     }
 
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
-                     hand: ScoreHand, limit: Int, pruned: inout Int) throws -> [JointShape] {
-        guard newCount > 0 else { return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous))] }
-        guard case let .candidate(group) = candidateGroup(
-            from: .init(onsetSeconds: onset, contacts: contacts), hand: hand) else { return [] }
+                     hand: ScoreHand, limit: Int, pruned: inout Int,
+                     groups: inout [[String]: [JointCandidateShape]]) throws -> [JointShape] {
+        guard newCount > 0 else {
+            return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous),
+                          activeKey: jointActiveKey(previous, onset: onset))]
+        }
+        let identities = contacts.map { $0.contact.occurrenceID }.sorted()
+        let generated: [JointCandidateShape]
+        if let existing = groups[identities] {
+            generated = existing
+        } else {
+            if case let .candidate(group) = candidateGroup(
+                from: .init(onsetSeconds: onset, contacts: contacts), hand: hand) {
+                generated = group.candidates.map {
+                    .init(shape: $0, tieBreak: jointShapeKey($0), activeKey: jointActiveKey($0, onset: onset))
+                }
+            } else {
+                generated = []
+            }
+            groups[identities] = generated
+        }
+        guard !generated.isEmpty else { return [] }
         var candidates: [JointShape] = []
-        for shape in group.candidates {
+        for candidate in generated {
             try Task.checkCancellation()
+            let shape = candidate.shape
             let transition: Double
             if let previous {
                 guard let value = transitionCost(from: previous, to: shape, hand: hand) else { continue }
@@ -401,7 +427,7 @@ private extension PianoFingeringPlanner {
                 transition = 0
             }
             candidates.append(.init(shape: shape, cost: shape.staticCost + transition,
-                                    tieBreak: jointShapeKey(shape)))
+                                    tieBreak: candidate.tieBreak, activeKey: candidate.activeKey))
         }
         candidates.sort { $0.cost == $1.cost ? $0.tieBreak < $1.tieBreak : $0.cost < $1.cost }
         pruned += max(0, candidates.count - limit)
