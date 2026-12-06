@@ -109,6 +109,11 @@ Blender Foundation 的 CC0 基础网格经过坐姿、服装、头发、独立�
 变速改变演奏时间，不改变钢琴音高。
 详细改动与署名见 [采样授权](public/assets/audio/salamander/ATTRIBUTION.md)。
 
+另有[完整音源的离线渲染工具](tools/recital-audio/README.md)，
+复用原生演奏核对入口与固定 sfizz 源码，保留全部 641 个原始采样。
+它检查自然尾音、声部容量、损坏输入及来源一致性，生成带校验值的私有音频候选。
+完整音源尚未替换上述浏览器默认采样；统一响度听评及全曲联合验收仍须完成。
+
 **空间。**
 建筑开窗、木质声学构件和石材细节提供真实纵深。
 Poly Haven 的 CC0 HDRI 与纹理提供反射和材质基础，来源与校验值见
@@ -132,6 +137,7 @@ Poly Haven 的 CC0 HDRI 与纹理提供反射和材质基础，来源与校验�
 | `src/scene/Room.tsx` | 建筑、材质、环境反射与照明 |
 | `src/scene/SpatialScene.tsx` | 相机、交互范围、渲染生命周期 |
 | `tools/PerformanceExport/` | 复用原生核心的离线演奏导出工具 |
+| `tools/recital-audio/` | 同源完整采样音源的离线渲染与尾音检查 |
 | `tools/r1-assets/` | 可复现资产生成与真实网格审查 |
 
 动作按照音乐秒数确定。
