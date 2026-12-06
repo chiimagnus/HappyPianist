@@ -200,3 +200,66 @@ test('recovery distances use the actual moving finite upper triangles including 
   }
   assert.equal(tested,88*3*5*9*3);assert.ok(bevelCloser>100,'distance is not reduced to the old flat-cap target');
 });
+
+test('finite contact-region distance preserves actual ray coverage, world-vertical tolerance and finite lateral edges',async()=>{
+  const geometry=JSON.parse(await readFile(new URL('../../public/assets/r1/piano-geometry.json',import.meta.url),'utf8'));
+  const {scene:piano}=await loadReviewGLB(await readFile(new URL('../../public/assets/r1/piano.glb',import.meta.url)));
+  const query=new PianoCollision(piano,geometry.keys),ray=new Raycaster(),closest=new Vector3(),gap=.0004;
+  let checked=0,covered=0,outside=0;
+  for(const key of geometry.keys as Key[]) {
+    const node=piano.getObjectByName(key.node)!,{selected}=actualUpperCapFaces(node,key);
+    try {for(const depth of [0,.37,1,.37,0]) {
+      node.rotation.x=key.maxAngle*depth;piano.updateMatrixWorld(true);
+      for(const dx of [-1.01,-.75,0,.75,1.01])for(const z of [-.0001,.04,.09,.14,key.front+.0001])for(const dy of [-.000399,.0002,.000401]) {
+        const point=new Vector3(key.x+dx*key.width*.5,key.top+dy,z),original=point.toArray();
+        const result=query.contactRegionDistance(key.midi,point,depth,gap),distance=Math.sqrt(result.distanceSquared);
+        const exact=query.closestKeyCap(key.midi,point,depth,closest),exactDistance=Math.sqrt(exact.distanceSquared);
+        assert.ok(distance<=exactDistance+1e-12,'the unchanged real cap lies inside the allowed vertical region');
+        assert.ok(distance>=Math.max(0,exactDistance-gap)-1e-12,'vertical tolerance cannot expand farther than its original metric budget');
+        const local=node.worldToLocal(point.clone()),nominal=Math.abs(local.x)<=key.width*.5&&local.z>=-key.pivot[2]&&local.z<=key.front-key.pivot[2];
+        ray.set(point.clone().add(new Vector3(0,.08,0)),new Vector3(0,-1,0));ray.near=0;ray.far=.14;
+        const expected=nominal?ray.intersectObject(node,true).find(hit=>selected.get(hit.object)?.has(hit.faceIndex!)):undefined;
+        if(expected&&Math.abs(point.y-expected.point.y)<gap-1e-10) {
+          assert.equal(result.distanceSquared,0,'an actual ray contact inside tolerance has no hard distance');
+          assert.equal(result.footprintSquared,0);covered++;
+        }
+        if(result.distanceSquared===0&&result.footprintSquared===0) {
+          assert.ok(expected,'zero distance cannot fill a notch or admit a side, bottom or hidden lever');
+          assert.ok(Math.abs(point.y-expected.point.y)<=gap+1e-12);
+        } else outside++;
+        const shifted=point.clone().add(new Vector3(8e-8,-5e-8,4e-8)),near=query.contactRegionDistance(key.midi,shifted,depth,gap);
+        assert.ok(Math.abs(Math.sqrt(near.distanceSquared)-distance)<=shifted.distanceTo(point)+1e-12,'distance to a fixed region is continuous at coverage changes');
+        assert.deepEqual(point.toArray(),original);checked++;
+      }
+    }} finally {node.rotation.x=0;piano.updateMatrixWorld(true);}
+  }
+  assert.equal(checked,88*5*5*5*3);assert.ok(covered>100&&outside>100);
+});
+test('restoration regions retain thin finite caps and reject degenerate or invalid domains',()=>{
+  for(const [width,front]of [[.023,.15],[2e-6,3e-7],[1e-7,3e-7]]) {
+    const piano=new Group(),node=new Group(),thin={...key,x:0,pivot:[0,.72,0],width,front,maxAngle:-.03} as Key;
+    node.name=thin.node;node.position.fromArray(thin.pivot);
+    const mesh=new Mesh(new BoxGeometry(width,.012,front),new MeshBasicMaterial());mesh.position.set(0,thin.top-thin.pivot[1]-.006,front*.5);node.add(mesh);piano.add(node);piano.updateMatrixWorld(true);
+    const query=new PianoCollision(piano,[thin]),positions=mesh.geometry.attributes.position,index=mesh.geometry.index!;
+    const vertices=[0,1,2].map(()=>new Vector3());let centroid:Vector3|undefined;
+    for(let face=0;face<index.count/3;face++)if(query.isKeyCapFace(thin.midi,mesh,face)) {
+      vertices.forEach((v,i)=>v.fromBufferAttribute(positions,index.getX(face*3+i)).applyMatrix4(mesh.matrixWorld));
+      centroid=new Triangle(...vertices as [Vector3,Vector3,Vector3]).getMidpoint(new Vector3());break;
+    }
+    assert.ok(centroid);
+    const local=node.worldToLocal(centroid.clone());
+    for(const depth of [0,.37,1,0]) {
+      node.rotation.x=thin.maxAngle*depth;piano.updateMatrixWorld(true);const point=node.localToWorld(local.clone()),target=new Vector3();
+      assert.ok(query.keySurfaceContact(thin.midi,point,depth,target),'a real thin cap centroid remains ray-covered');
+      const region=query.contactRegionDistance(thin.midi,point,depth,.000399,1e-6);
+      assert.equal(region.distanceSquared,0);assert.equal(region.footprintSquared,0);
+    }
+    for(const [gap,fraction]of [[0,0],[-1e-6,0],[NaN,0],[Infinity,0],[.000399,-1],[.000399,1],[.000399,NaN],[.000399,Infinity]])
+      assert.throws(()=>query.contactRegionDistance(thin.midi,centroid!,0,gap,fraction),/Invalid finite contact restoration region/);
+    mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();
+  }
+  const piano=new Group(),node=new Group();node.name=key.node;node.position.fromArray(key.pivot);
+  const mesh=new Mesh(new BoxGeometry(0,.012,0),new MeshBasicMaterial());node.add(mesh);piano.add(node);
+  assert.throws(()=>new PianoCollision(piano,[key]),/actual|connected/);
+  mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();
+});
