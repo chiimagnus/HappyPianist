@@ -73,6 +73,13 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 - 修改既有 AI 路径时，验证取消、乱序、代次、播放边界、协议、所选模型身份与失败不回退；
   具体网络与模型研究契约见[AI 陪伴](ai-companion-requirements.md)。
 
+### 浏览器 R1 欣赏
+
+本地开发页须显示最近发布的可加载候选及其模型摘要，允许静态查看、切换镜头和查阅原谱。
+按[原型预览发布流程](../website/prototype/README.md#发布当前开发预览)验证刷新后真实资源身份、替换清理及播放门禁；
+该页面不作为演出通过证据。完整录制、几何审查及原生迁移使用无开发预览的冻结同版资产，
+并核对实际资源与轨道身份。开发预览不得进入正式构建或干扰并行实验。
+
 ### 原生 R1 欣赏
 
 `RecitalArchiveTests` 覆盖归档路径、大小、文件身份与缺失资源；`RecitalArchiveIntegrationTests`
