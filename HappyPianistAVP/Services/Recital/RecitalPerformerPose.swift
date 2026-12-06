@@ -21,7 +21,7 @@ final class RecitalPerformerPose {
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
 
-    init(models: [ModelEntity], assets: RecitalSpatialAssets, track: RecitalPerformerTrack) throws {
+    init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets, track: RecitalPerformerTrack) throws {
         try track.document.validateBinding(assets)
         binding = track.binding
         let expectedPaths = Dictionary(uniqueKeysWithValues: track.jointPaths.enumerated().map { ($0.element, $0.offset) })
@@ -32,11 +32,12 @@ final class RecitalPerformerPose {
         var prepared: [Target] = []
         var maximumError = 0.0
         var groupCount = 0
-        for model in models {
+        for nativeModel in imported.models {
+            let model = nativeModel.entity
             guard model.jointNames.count == binding.joints.count,
                   model.jointTransforms.count == model.jointNames.count,
                   Set(model.jointNames) == Set(expectedPaths.keys),
-                  let mesh = model.model?.mesh else { throw RecitalCompleteMotionError.binding }
+                  model.model != nil else { throw RecitalCompleteMotionError.binding }
             let jointMap = try model.jointNames.map { name -> Int in
                 guard let index = expectedPaths[name] else { throw RecitalCompleteMotionError.binding }
                 return index
@@ -52,25 +53,15 @@ final class RecitalPerformerPose {
                 maximumError = max(maximumError, RecitalCompleteMotionDocument.maximumDifference(source, actual))
             }
             guard maximumError <= 0.0001 else { throw RecitalCompleteMotionError.binding }
-            let component = BlendShapeWeightsComponent(weightsMapping: BlendShapeWeightsMapping(meshResource: mesh))
+            let component = nativeModel.component
             let groups = Array(component.weightSet)
             var usedGroups = Set<String>()
             var mapped: [MorphTarget] = []
-            for native in mesh.contents.models {
-                guard let spec = meshSpecs[native.id], seenMeshes.insert(native.id).inserted,
-                      native.parts.count == 1, let part = native.parts.first,
-                      part.positions.count == spec.vertices,
-                      (part.triangleIndices?.count ?? 0) == spec.triangles * 3,
-                      part.skeletonID != nil else { throw RecitalCompleteMotionError.binding }
-                let channels = spec.morphChannels.map(\.nativeName)
-                guard Set(part.blendShapeNames) == Set(channels), part.blendShapeNames.count == channels.count else {
+            for part in nativeModel.contract.parts {
+                guard let spec = meshSpecs[part.modelID], seenMeshes.insert(part.modelID).inserted else {
                     throw RecitalCompleteMotionError.binding
                 }
-                for name in channels {
-                    guard part.blendShapeOffsets(named: name)?.count == spec.vertices else {
-                        throw RecitalCompleteMotionError.binding
-                    }
-                }
+                let channels = spec.morphChannels.map(\.nativeName)
                 guard !channels.isEmpty else { continue }
                 guard let row = morphRows[spec.source], seenMorphs.insert(spec.source).inserted else {
                     throw RecitalCompleteMotionError.binding
@@ -78,7 +69,7 @@ final class RecitalPerformerPose {
                 // ponytail: 已实测的 USD importer 用原生 mesh ID 标识权重组；未知或歧义布局拒绝，
                 // 不按全局形态名称合并，也不猜测 sanitize 后的源 primitive。
                 let matches = groups.filter {
-                    $0.id.hasPrefix(native.id + "/") && Set($0.weightNames) == Set(channels)
+                    $0.id.hasPrefix(part.modelID + "/") && Set($0.weightNames) == Set(channels)
                         && $0.weightNames.count == channels.count && $0.weights.count == channels.count
                 }
                 guard matches.count == 1, let group = matches.first, usedGroups.insert(group.id).inserted else {

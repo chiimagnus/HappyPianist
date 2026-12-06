@@ -159,42 +159,17 @@ final class RecitalSpatialRuntime {
             try Self.checkMatrix(entity.transformMatrix(relativeTo: piano), expected: expected.matrix)
             return (entity, spec)
         }
-        var loadedMeshes = Set<String>()
-        let expected = Dictionary(uniqueKeysWithValues: spatial.assets.joints.map { ($0.name, $0) })
-        let expectedMeshes = Dictionary(uniqueKeysWithValues: spatial.assets.meshes.map { ($0.nativeID, $0) })
-        func inspect(_ entity: Entity) throws {
-            if let model = entity as? ModelEntity, !model.jointNames.isEmpty {
-                guard model.jointNames.count == model.jointTransforms.count else {
-                    throw RecitalArchiveError.inconsistentSpatialAssets
-                }
-                let names = model.jointNames.map { String($0.split(separator: "/").last ?? "") }
-                guard Set(names) == Set(expected.keys) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-                for (name, actual) in zip(names, model.jointTransforms) {
-                    guard let joint = expected[name] else { throw RecitalArchiveError.inconsistentSpatialAssets }
-                    let target = Transform(scale: SIMD3(joint.scale), rotation: simd_quatf(vector: SIMD4(joint.rotation)),
-                                           translation: SIMD3(joint.translation))
-                    try Self.checkMatrix(actual.matrix, expected: target.matrix)
-                }
-                guard let component = model.model else { throw RecitalArchiveError.inconsistentSpatialAssets }
-                // ponytail: USD 的单骨架会被 RealityKit 合并为一个实体；按原生网格及全部三角形核销，不数实体。
-                for mesh in component.mesh.contents.models {
-                    guard let spec = expectedMeshes[mesh.id], loadedMeshes.insert(mesh.id).inserted,
-                          mesh.parts.reduce(0, { $0 + ($1.triangleIndices?.count ?? 0) / 3 }) == spec.triangles,
-                          mesh.parts.allSatisfy({ part in
-                              part.positions.count > 0 && part.skeletonID != nil
-                                  && component.materials.indices.contains(part.materialIndex)
-                          }) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-                }
-                models.append(model)
-            }
-            for child in entity.children { try inspect(child) }
+        guard let contract = spatial.nativeImportContract else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        try inspect(performer)
-        guard loadedMeshes == Set(expectedMeshes.keys) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        metrics.modelCount = loadedMeshes.count
+        // One verified native binding per load. The independently pinned import contract owns
+        // full topology validation; actual part IDs, skeleton/rest and morph mapping remain checked.
+        let prepared = try contract.prepare(performer, assets: spatial.assets)
+        models = prepared.models.map(\.entity)
+        metrics.modelCount = prepared.partCount
         performer.stopAllAnimations(recursive: true)
         if let clip = spatial.motion {
-            performerPose = try RecitalPerformerPose(models: models, assets: spatial.assets, track: clip.track)
+            performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: clip.track)
         }
         self.performer = performer
         root.addChild(piano)
