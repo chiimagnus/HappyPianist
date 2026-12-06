@@ -322,6 +322,18 @@ That report is full-motion evidence and is rejected as an input to the quintic
 native wrist planning snapshot. Neither endpoint nor runtime evidence alone is
 a whole-performance acceptance.
 
+The baker keeps a finite set of existing endpoint proposals: the supplied input
+and feasible attempts already produced by the solver. If the selected pose or its
+continuous connection fails, another proposal must pass fresh complete-skin
+inspection, both adjacent event budgets and the entire recovered segment before
+it replaces that pose. Failed proposals restore the pose, nodes, budgets and
+sampling times. Continuous and paired alternatives preserve all six planned wrist
+parameters; changing a wrist requires joint body and opposite-hand replanning.
+Candidate records in diagnostic checkpoints are proposals, never reusable pass flags.
+The final paired runtime check measures canonical skin/FK agreement again against
+the currently selected poses. Mechanical event times, note identities, source
+fingers and all acceptance thresholds remain unchanged.
+
 ## Historical v2 diagnostics
 
 The schema 3 / `wrist-quintic/v2` reader and historical regression fixtures remain

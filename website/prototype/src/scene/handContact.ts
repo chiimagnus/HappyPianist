@@ -143,7 +143,7 @@ export interface DiagnosticEndpoints {
   elapsedMS:number;scope?:{hand?:Hand;from?:number;to?:number};wristSeedPolicy:'previous-event';
   searchMode?:'local-refinement'|'parameter-seed';refinementSource?:{path:string;sha256:string};
   parameterSeedSource?:{path:string;sha256:string;hashes:PreparedRecital['hashes'];sourceHashes:Record<string,string>};
-  events:(HandMechanicalEvent&{hand:Hand;pose:DiagnosticPose;intervalMotion?:ReturnType<typeof measureEventMotion>;violations?:ContinuityDomain[]})[];
+  events:(HandMechanicalEvent&{hand:Hand;pose:DiagnosticPose;candidates?:EventPoseCandidate[];intervalMotion?:ReturnType<typeof measureEventMotion>;violations?:ContinuityDomain[]})[];
   preparationEvents:NonNullable<PreparedRecital['preparationEvents']>;
   preparationAttempts:{hand:Hand;time:number;kind:string;feasible:boolean;accepted:boolean;naturalCost:number;forearmAngle?:number;
     fingerFlexions?:number[][];fingerPostureCost?:number;residualMM:number;wholeCollisionMM:number;armReachMM:number;surfaceCheck?:ContactSurfaceCheck;motion?:ReturnType<typeof measureEventMotion>}[];
@@ -912,7 +912,27 @@ export interface WristTrajectoryEvent extends HandMechanicalEvent {
   pose:Pick<ContactSolution,'parameters'|'position'|'rotation'|'actualPosition'|'actualRotation'>;
   intervalMotion?:ReturnType<typeof measureEventMotion>;violations?:ContinuityDomain[];
 }
-type ContactEvent = WristTrajectoryEvent & {pose:ContactSolution};
+interface EventPoseCandidate {source:string;parameters:number[]}
+type ContactEvent = WristTrajectoryEvent & {pose:ContactSolution;candidates?:EventPoseCandidate[]};
+
+export function tryEventCandidates(event:ContactEvent,replay:(candidate:EventPoseCandidate)=>ContactSolution|undefined,
+  accept:()=>boolean):EventPoseCandidate|undefined {
+  const original=event.pose;
+  for(const candidate of event.candidates??[]) {
+    if(candidate.parameters.length===original.parameters.length&&candidate.parameters.every((value,index)=>value===original.parameters[index]))continue;
+    let accepted=false;
+    try {
+      const pose=replay(candidate);
+      if(!pose||!contactPoseAccepted(pose))continue;
+      event.pose=pose;accepted=accept();
+      if(accepted)return candidate;
+    } catch(error) {
+      if(!(error instanceof ContactContinuityError))throw error;
+    } finally {
+      if(!accepted)event.pose=original;
+    }
+  }
+}
 
 /** One boundary may retain two note identities only when the same finger and key share depth zero. */
 export function mechanicalContacts(notes:readonly ContactNote[],time:number,gates:KeyMotionPlan,contactIDs?:readonly string[]) {
@@ -1007,7 +1027,7 @@ interface BakedIntervalInspection {
 }
 interface BakedFrameDomain {
   kind:'baked-frame';hand:Hand;time:number;previousTime:number;ids:string[];
-  stage:'projection'|'actual-node'|'interval'|'paired-runtime';pose?:DiagnosticPose;
+  stage:'projection'|'actual-node'|'interval'|'paired-runtime';pose?:DiagnosticPose;reason?:string;
   frame?:PreparedRecital['hands'][number]['frames'][number];inspection?:BakedFrameInspection;interval?:BakedIntervalInspection;
   motion?:{valid?:boolean;fingerSpeed?:number;linearSpeed?:number;angularSpeed?:number};
 }
@@ -1087,7 +1107,7 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     const active=mechanicalContacts(notes,time,gates),target=planned(time),event=eventAt.get(time);
     const targets=active.map(contact=>({finger:fingerKinematics.find(finger=>finger.number===contact.finger)!,
       key:keys.get(contact.midi)!,x:keys.get(contact.midi)!.x,depth:contact.depth}));
-    // An event is immutable. Its static domain is checked here; the complete incoming runtime edge owns its motion budget.
+    // ponytail: 候选仅在整段验收之间事务替换，投影中不优化端点；完整入边独立检查运动预算。
     const scope:ContactSearch={...search,domain:domainAt(time),continuation:true,preferredParameters:event?undefined:backwardSeed??target.parameters,
       next:!event&&next?{seconds:next.time-time,parameters:next.pose.parameters,position:next.pose.position,rotation:next.pose.rotation,
         actualPosition:next.pose.actualPosition,actualRotation:next.pose.actualRotation,fingers:next.pose.allRotations!}:undefined,
@@ -1096,11 +1116,15 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     try {
       const problem=contactProblem(targets,hand.rotation,hand.side==='left',1,scope,fingerKinematics);
       const previousPlan=previous?planned(previous.time).parameters:undefined;
-      const seed=event?event.pose.parameters:backwardSeed??target.parameters.map((value,index)=>{
+      const seed=backwardSeed??(event?event.pose.parameters:target.parameters.map((value,index)=>{
         if(index<6||!previous||!previousPlan)return value;
         const activeFinger=active.some(contact=>contact.finger===Math.floor((index-6)/5)+1);
         return previous.pose.parameters[index]+(activeFinger?0:value-previousPlan[index]);
-      });
+      }));
+      if(event&&backwardSeed&&(seed.length!==problem.bounds.length||seed.some((value,index)=>!Number.isFinite(value)
+        ||value<problem.bounds[index][0]||value>problem.bounds[index][1])))throw new ContactContinuityError({
+        kind:'baked-frame',hand:hand.side,time,previousTime:previous?.time??time,ids:active.flatMap(contact=>contact.ids),
+        stage:'projection',reason:'canonical parameters outside current joint/wrist bounds'});
       let pose:ContactSolution=problem.forward(seed);
       if(event) {
         const inspection=scope.domain!.inspect?.(pose,1);
@@ -1128,7 +1152,7 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
     refinements.push({from,to,time,direction,reasons});
     console.info('Refining baked interval',hand.side,from,to,time,direction,reasons.join('; '));return time;
   };
-  const recover=(time:number,original:ContactContinuityError):number=>{
+  const recoverSuffix=(time:number,original:ContactContinuityError):number=>{
     const previous=nodes.at(-1),nextEvent=events.find(event=>event.time>=time);
     if(!previous||!nextEvent)throw original;
     let fixed:BakedNode,lastRejection:unknown;
@@ -1174,6 +1198,57 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
       throw original;
     }
   };
+  const candidateSelections:{time:number;source:string;parameters:number[];through:number}[]=[];
+  const recover=(time:number,original:ContactContinuityError):number=>{
+    try {return recoverSuffix(time,original);}
+    catch(error) {if(!(error instanceof ContactContinuityError))throw error;}
+    const eventIndex=events.findIndex(event=>event.time>=time),event=events[eventIndex];
+    if(!event)throw original;
+    let through:number|undefined;
+    // ponytail: 此轮只替换同腕指形；改变腕部须联合重算对侧身体域和已烘焙轨迹。
+    const wrist=event.pose.parameters.slice(0,6);
+    const selected=tryEventCandidates(event,
+      candidate=>candidate.parameters.length===event.pose.parameters.length&&wrist.every((value,index)=>value===candidate.parameters[index])
+        ?project(event.time,undefined,undefined,candidate.parameters).pose:undefined,
+      ()=>{
+        const adjacent=events.slice(Math.max(1,eventIndex),eventIndex+2);
+        const budgets=adjacent.map(value=>({event:value,motion:value.intervalMotion,violations:value.violations}));
+        const savedNodes=[...nodes],savedTimes=[...preferredTimes],savedOrder=[...ordered];
+        const refinementCount=refinements.length,recoveryCount=recoveries.length;
+        let complete=false;
+        try {
+          for(const value of adjacent) {
+            const previous=events[events.indexOf(value)-1],check=eventMotionViolations(hand.side,previous,value);
+            if(check.violations.length)throw new ContactContinuityError(check.violations[0]);
+            value.intervalMotion=check.motion;value.violations=check.violations;
+          }
+          const addedTimes=frameTimes(notes,events,duration,gates,pairedTimes).filter(moment=>!preferredTimes.includes(moment));
+          if(addedTimes.length)preferredTimes.splice(0,preferredTimes.length,...[...new Set([...preferredTimes,...addedTimes])].sort((a,b)=>a-b));
+          const rejection=new ContactContinuityError(original.details);rejection.context=original.context;
+          through=recoverSuffix(time,rejection);
+          if(addedTimes.length) {
+            const from=events[eventIndex-1]?.time??nodes[0].time;
+            for(let index=1;index<nodes.length;index++)if(nodes[index].time>from&&nodes[index-1].time<through) {
+              const inspection=edge(nodes[index-1],nodes[index]);
+              if(inspection.failures.length)reject(nodes[index],nodes[index-1],'interval',inspection.inspection,inspection);
+            }
+            // ponytail: 已接回区间的新时刻由完整边检查覆盖；只插入未来节点，保持外层游标的含义。
+            ordered.splice(0,ordered.length,...[...new Set([...ordered,...addedTimes.filter(moment=>moment>through!)])].sort((a,b)=>a-b));
+          }
+          complete=true;return true;
+        } finally {
+          if(!complete) {
+            through=undefined;nodes.splice(0,nodes.length,...savedNodes);refinements.length=refinementCount;recoveries.length=recoveryCount;
+            preferredTimes.splice(0,preferredTimes.length,...savedTimes);ordered.splice(0,ordered.length,...savedOrder);
+            for(const value of budgets){value.event.intervalMotion=value.motion;value.event.violations=value.violations;}
+          }
+        }
+      });
+    if(!selected||through===undefined)throw original;
+    candidateSelections.push({time:event.time,source:selected.source,parameters:[...event.pose.parameters],through});
+    console.info('Selected continuous event candidate',hand.side,event.time,selected.source);
+    return through;
+  };
   for(let index=0;index<ordered.length;index++) {
     const time=ordered[index],previous=nodes.at(-1),nextEvent=events.find(event=>event.time>time);
     try {
@@ -1195,7 +1270,7 @@ function bakeHandFrames(hand:ReturnType<typeof readHandBindings>['hands'][number
       console.info('Recovered baked suffix',hand.side,time,through,recoveries.at(-1));
     }
   }
-  return {frames:nodes.map(node=>storedHandFrame(node.frame)),nodes,failures:[],refinements,recoveries};
+  return {frames:nodes.map(node=>storedHandFrame(node.frame)),nodes,failures:[],refinements,recoveries,candidateSelections};
 }
 
 
@@ -1459,6 +1534,25 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     const actualPosition=hand.wrist.getWorldPosition(new Vector3()),actualRotation=hand.wrist.getWorldQuaternion(new Quaternion());
     return {assessment,failures,naturalCost,wristResidualMM,actualPosition,actualRotation,fingerFlexions:postures.map(posture=>posture.flexion)};
   };
+  const measureSkinFK=(hand:typeof hands[number],event:HandMechanicalEvent,pose:ContactSolution,domain:ContactDomain)=>{
+    domain.forearm(pose.position,pose.rotation,1);
+    hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(pose.allRotations![digit.number-1][joint])));
+    root.updateMatrixWorld(true);const mesh=completeHandSurface(hand);mesh.updateSources();
+    const primary=hand.digits[0].surface!.mesh;
+    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),skinMatrix=primary.matrixWorld.clone().multiply(primary.bindMatrixInverse);
+    const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld.clone()]],[-1,[hand.forearm.matrixWorld.clone()]]]);
+    for(const digit of hand.digits)frames.set(digit.number,fingerFrames(digit.kinematics!,hand.wrist.matrixWorld,pose.allRotations![digit.number-1]));
+    let maximum=0;const predicted=new Vector3(),actual=new Vector3();
+    for(const sample of skins.get(hand)!) {
+      skinPoint(sample,frames,predicted,skinMatrix);mesh.getVertexPosition(sample.index,actual).applyMatrix4(mesh.matrixWorld);
+      maximum=Math.max(maximum,predicted.distanceTo(actual)*1000);
+    }
+    if(maximum>.001)throw new Error('Whole-hand FK disagrees with actual GLB skin: '+hand.side+' '+event.time+' '+maximum+'mm');
+    const proof={hand:hand.side,time:event.time,events:event.events,contactIDs:event.contactIDs,maxMM:maximum,
+      wristResidualMM:actualPosition.distanceTo(pose.position)*1000,skinVertices:skins.get(hand)!.length};
+    const previous=skinFKProof.findIndex(value=>value.hand===hand.side&&value.time===event.time);
+    if(previous<0)skinFKProof.push(proof);else skinFKProof[previous]=proof;
+  };
   const preparationEvents:DiagnosticEndpoints['preparationEvents']=[],preparationAttempts:DiagnosticEndpoints['preparationAttempts']=[];
   const plannedContinuity:DiagnosticEndpoints['plannedContinuity']=[];
   const diagnosticSearch={wristMinY:search.wristMinY??.770,wristRange:search.wristRange,padNormalWeight:search.padNormalWeight??.012,skinSupport:true as const};
@@ -1470,7 +1564,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       sourceHashes:diagnostics.parameterSeed.checkpoint.sourceHashes}:undefined,
     preparationEvents:[...preparationEvents],plannedContinuity:[...plannedContinuity],
     events:[...allEvents].flatMap(([hand,events])=>events.map(event=>({hand:hand.side,time:event.time,events:event.events,
-      occupiedIDs:event.occupiedIDs,contactIDs:event.contactIDs,pose:diagnosticPose(event.pose),intervalMotion:event.intervalMotion,violations:event.violations}))),
+      occupiedIDs:event.occupiedIDs,contactIDs:event.contactIDs,pose:diagnosticPose(event.pose),candidates:event.candidates?.map(candidate=>({...candidate,parameters:[...candidate.parameters]})),intervalMotion:event.intervalMotion,violations:event.violations}))),
   });
   let lastCheckpoint=-Infinity;
   const saveCheckpoint=(stage:DiagnosticEndpoints['stage'],force=false)=>{
@@ -1482,6 +1576,22 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
     kind:'event-pose',hand,time:event.time,ids:event.contactIDs,stage,residualMM:pose.maxResidualMM,
     wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,jointAngularSpeed:pose.jointAngularSpeed??0,surfaceCheck:pose.surfaceCheck,
     naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost});
+  const replayCandidate=(hand:typeof hands[number],event:HandMechanicalEvent,candidate:EventPoseCandidate,previous?:ContactEvent)=>{
+    const domain=domainFor(hand,event.time,0),kinematics=hand.digits.map(digit=>digit.kinematics!);
+    const problem=contactProblem(targetsAt(hand,event),hand.rotation,hand.side==='left',1,{...search,domain},kinematics);
+    if(candidate.parameters.length!==problem.bounds.length||candidate.parameters.some((value,index)=>!Number.isFinite(value)
+      ||value<problem.bounds[index][0]||value>problem.bounds[index][1]))return undefined;
+    let pose:ContactSolution=problem.forward([...candidate.parameters]);
+    const inspection=domain.inspect!(pose,1);
+    if(witnessesChanged(inspection))pose=problem.forward(pose.parameters);
+    pose.surfaceCheck=inspection;
+    if(previous) {
+      const motion=measureEventMotion(previous.pose,pose,hand.side==='left',event.time-previous.time,previous.occupiedIDs.length===0);
+      pose.motionValid=motion.speedValid;pose.jointAngularSpeed=motion.peakFingerRadiansPerWallSecond;
+      pose.wristLinearSpeed=motion.peakMetersPerWallSecond;pose.wristAngularSpeed=motion.peakRadiansPerWallSecond;
+    }
+    return pose;
+  };
   const fail=(hand:Hand,event:HandMechanicalEvent,pose:ContactSolution|undefined,previous:ContactEvent|undefined,error:ContactContinuityError):never=>{
     error.context={hand,time:event.time,previousTime:previous?.time??event.time,ids:event.contactIDs,
       previousParameters:[...(previous?.pose.parameters??[])],plannedParameters:[...(pose?.parameters??[])]};
@@ -1505,7 +1615,14 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       if(!contactPoseAccepted(pose))fail(hand.side,event,pose,undefined,new ContactContinuityError(failureFor(hand.side,event,pose,'rest')));
       saveCheckpoint('events');continue;
     }
+    const candidates=new Map<number,EventPoseCandidate[]>();
+    const retainCandidate=(event:HandMechanicalEvent,source:string,parameters:number[])=>{
+      const values=candidates.get(event.time)??[];candidates.set(event.time,values);
+      if(!values.some(candidate=>candidate.parameters.length===parameters.length&&candidate.parameters.every((value,index)=>value===parameters[index])))
+        values.push({source,parameters:[...parameters]});
+    };
     const recordAttempt=(event:HandMechanicalEvent,kind:string,pose:ContactSolution,motion?:ReturnType<typeof measureEventMotion>)=>{
+      if(contactPoseAccepted(pose))retainCandidate(event,kind,pose.parameters);
       preparationAttempts.push({hand:hand.side,time:event.time,kind,feasible:feasible(pose),accepted:contactPoseAccepted(pose),naturalCost:postureCost(pose),forearmAngle:pose.forearmAngle,
         fingerFlexions:pose.fingerFlexions,fingerPostureCost:pose.fingerPostureCost,residualMM:pose.maxResidualMM,
         wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck,motion});
@@ -1551,6 +1668,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         initial=problem.forward(parameters.map((value,index)=>clamp(value,...problem.bounds[index] as [number,number])));
         if(scope.previous)scope.previous.planned=[...initial.parameters];
       }
+      if(initial)retainCandidate(event,kind+'-input',initial.parameters);
       let result:ContactSolution|undefined;
       if(previous&&!fixedWrist) {
         const continuing=mechanicalContacts(handNotes,previous.time,gates,previous.contactIDs);
@@ -1579,6 +1697,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       if(!result) {
         if(!initial)initial=solveContactPose(targets,hand.rotation,hand.side==='left',1,undefined,
           {...scope,skinSupport:false,padNormalWeight:0,continuation:false,previous:undefined},undefined,kinematics,arm);
+        retainCandidate(event,kind+'-input',initial.parameters);
         result=solveContactPose(targets,hand.rotation,hand.side==='left',1,fixedWrist?seed:undefined,scope,initial,kinematics,arm);
         recordAttempt(event,kind,result);
       }
@@ -1644,7 +1763,10 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         if(error instanceof ContactContinuityError)fail(hand.side,boundary,seed??previous?.pose,previous,error);
         throw error;
       }
-      const event:ContactEvent={...boundary,pose};events.push(event);
+      const event:ContactEvent={...boundary,pose,candidates:candidates.get(boundary.time)};
+      if(!contactPoseAccepted(pose))tryEventCandidates(event,candidate=>replayCandidate(hand,event,candidate,previous),
+        ()=>!previous||!eventMotionViolations(hand.side,previous,event).violations.length);
+      pose=event.pose;events.push(event);
       preparationEvents.push({hand:hand.side,time:event.time,events:event.events,occupiedIDs:event.occupiedIDs,contactIDs:event.contactIDs,
         cpuMS:performance.now()-began,residualMM:pose.maxResidualMM});
       if(!contactPoseAccepted(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'event-solve')));
@@ -1678,26 +1800,20 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         wholeCollisionMM:pose.wholeCollisionMM??0,armReachMM:pose.armReachMM??0,surfaceCheck:pose.surfaceCheck});
     }
     event.pose=pose;
+    if(!contactPoseAccepted(pose)||previous&&eventMotionViolations(hand.side,previous,event).violations.length) {
+      // ponytail: 此轮保持已联合规划的腕轨迹；改变腕部须联合重算对侧身体域和已烘焙轨迹。
+      const wrist=pose.parameters.slice(0,6);
+      tryEventCandidates(event,candidate=>candidate.parameters.slice(0,6).every((value,index)=>value===wrist[index])
+        ?replayCandidate(hand,event,candidate,previous):undefined,
+        ()=>!previous||!eventMotionViolations(hand.side,previous,event).violations.length);
+      pose=event.pose;
+    }
     if(!contactPoseAccepted(pose))fail(hand.side,event,pose,previous,new ContactContinuityError(failureFor(hand.side,event,pose,'paired-replay')));
     if(previous) {
       const {motion,violations}=eventMotionViolations(hand.side,previous,event);event.intervalMotion=motion;event.violations=violations;
       if(violations.length)fail(hand.side,event,pose,previous,new ContactContinuityError(violations[0]));
     }
-    domain.forearm(pose.position,pose.rotation,1);
-    hand.digits.forEach(digit=>digit.bones.forEach((bone,joint)=>bone.quaternion.copy(pose.allRotations![digit.number-1][joint])));
-    root.updateMatrixWorld(true);const mesh=completeHandSurface(hand);mesh.updateSources();
-    const primary=hand.digits[0].surface!.mesh;
-    const actualPosition=hand.wrist.getWorldPosition(new Vector3()),skinMatrix=primary.matrixWorld.clone().multiply(primary.bindMatrixInverse);
-    const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld.clone()]],[-1,[hand.forearm.matrixWorld.clone()]]]);
-    for(const digit of hand.digits)frames.set(digit.number,fingerFrames(digit.kinematics!,hand.wrist.matrixWorld,pose.allRotations![digit.number-1]));
-    let maximum=0;const predicted=new Vector3(),actual=new Vector3();
-    for(const sample of skins.get(hand)!) {
-      skinPoint(sample,frames,predicted,skinMatrix);mesh.getVertexPosition(sample.index,actual).applyMatrix4(mesh.matrixWorld);
-      maximum=Math.max(maximum,predicted.distanceTo(actual)*1000);
-    }
-    if(maximum>.001)throw new Error('Whole-hand FK disagrees with actual GLB skin: '+hand.side+' '+event.time+' '+maximum+'mm');
-    skinFKProof.push({hand:hand.side,time:event.time,events:event.events,contactIDs:event.contactIDs,maxMM:maximum,
-      wristResidualMM:actualPosition.distanceTo(pose.position)*1000,skinVertices:skins.get(hand)!.length});
+    measureSkinFK(hand,event,pose,domain);
   }
   for(const [hand,events]of allEvents)if(events.length)handTrajectory(hand,events);
   saveCheckpoint('endpoints',true);
@@ -1729,6 +1845,8 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
       const interval=handFrameInterval(frames,node.time),frame=interpolateHandFrame(interval,node.time),inspection=inspectFrame(hand,frame,interval);
       if(!contactPoseAccepted(pose)||inspection.failures.length)throw new ContactContinuityError({kind:'baked-frame',hand:hand.side,time:node.time,previousTime:interval.left.time,
         ids:active.flatMap(contact=>contact.ids),stage:'paired-runtime',pose:diagnosticPose(pose),frame:storedHandFrame(frame),inspection});
+      const event=allEvents.get(hand)!.find(event=>event.time===node.time);
+      if(event)measureSkinFK(hand,event,pose,domain);
     }
     for(let i=1;i<frames.length;i++) {
       const interval=inspectBakedInterval(frames[i-1],frames[i],(frame,sample)=>inspectFrame(hand,frame,sample),preferredTimes);
