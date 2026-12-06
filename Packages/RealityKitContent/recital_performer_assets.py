@@ -188,6 +188,11 @@ def export_performer_glb(glb, stage_path, reader):
     asset = loaded[0]
     nodes, root_index, local, world, joints, order, joint_paths, mesh_nodes = hierarchy(asset)
     channels, shape_defaults = morph_channels(asset, nodes, mesh_nodes)
+    author_identity = '_R1_AUTHOR_VERTEX'
+    identity_presence = [author_identity in primitive['attributes']
+        for index in mesh_nodes for primitive in asset['meshes'][nodes[index]['mesh']]['primitives']]
+    if any(identity_presence) and not all(identity_presence):
+        raise ValueError('Incomplete performer author vertex identities')
 
     def read(index, kind, components, normalized=False):
         return read_accessor(loaded, reader, index, kind, components, normalized)
@@ -219,7 +224,7 @@ def export_performer_glb(glb, stage_path, reader):
         target_names = source_mesh.get('extras', {}).get('targetNames', [])
         for primitive_index, primitive in enumerate(source_mesh['primitives']):
             attrs = primitive['attributes']
-            allowed = {'POSITION', 'NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'COLOR_0', 'JOINTS_0', 'WEIGHTS_0'}
+            allowed = {'POSITION', 'NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'COLOR_0', 'JOINTS_0', 'WEIGHTS_0', author_identity}
             if primitive.get('mode', 4) != 4 or set(attrs) - allowed or primitive.get('extensions'):
                 raise ValueError('Unsupported performer primitive')
             position = read(attrs['POSITION'], 'VEC3', {5126})
@@ -257,6 +262,14 @@ def export_performer_glb(glb, stage_path, reader):
             mesh.CreateExtentAttr(Vt.Vec3fArray([
                 Gf.Vec3f(*map(float, position.min(axis=0))), Gf.Vec3f(*map(float, position.max(axis=0)))]))
             primvars = {}
+            if author_identity in attrs:
+                author_ids = read(attrs[author_identity], 'SCALAR', {5126}).reshape(-1)
+                if (len(author_ids) != len(position) or np.any(author_ids < 0)
+                        or np.any(author_ids >= 2**24) or np.any(author_ids != np.floor(author_ids))):
+                    raise ValueError('Invalid performer author vertex identities')
+                primvars[author_identity] = author_ids
+                UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(author_identity, Sdf.ValueTypeNames.FloatArray,
+                    UsdGeom.Tokens.vertex).Set(Vt.FloatArray.FromNumpy(author_ids))
             for coordinate in (0, 1):
                 key = 'TEXCOORD_' + str(coordinate)
                 if key not in attrs:
@@ -325,7 +338,7 @@ def export_performer_glb(glb, stage_path, reader):
     report = {'sourceGlbSha256': common.digest(glb), 'usdSha256': common.digest(stage_path),
         'joints': len(order), 'primitives': len(expected), 'vertices': sum(len(entry['positions']) for entry in expected),
         'triangles': sum(len(entry['indices']) // 3 for entry in expected), 'maximumRestSkinErrorM': maximum,
-        'attributes': 'Literal POSITION/NORMAL, triangles, skin weights, remapped joint indices, UVs, colors and every POSITION/NORMAL morph survive USD Float32 roundtrip exactly; UV v becomes 1-v. Rest-skin check precedes morph application.',
+        'attributes': 'Literal POSITION/NORMAL, triangles, skin weights, remapped joint indices, UVs, colors, declared author vertex IDs and every POSITION/NORMAL morph survive USD Float32 roundtrip exactly; UV v becomes 1-v. Rest-skin check precedes morph application.',
         'blendShapeChannels': channels, 'meshes': {entry['name']: {
             'node': entry['node'], 'path': entry['path'], 'source': entry['source'],
             'vertices': len(entry['positions']), 'morphChannels': entry['morphChannels'],
@@ -357,7 +370,10 @@ def verify_saved_geometry(stage, skeleton, expected, remap, root_matrix, world, 
                   (np.array(binding.GetJointIndicesPrimvar().Get()).reshape(-1, 4), remap[entry['joints']]),
                   (np.array(binding.GetJointWeightsPrimvar().Get()).reshape(-1, 4), entry['weights'])]
         for name, value in entry['primvars'].items():
-            checks.append((np.asarray(UsdGeom.PrimvarsAPI(mesh).GetPrimvar(name).Get()), value))
+            primvar = UsdGeom.PrimvarsAPI(mesh).GetPrimvar(name)
+            if name == '_R1_AUTHOR_VERTEX' and primvar.GetInterpolation() != UsdGeom.Tokens.vertex:
+                raise ValueError('Saved USD author vertex identity interpolation differs')
+            checks.append((np.asarray(primvar.ComputeFlattened()), value))
         for target, (position, normal) in zip(binding.GetBlendShapeTargetsRel().GetTargets(), entry['morphs']):
             shape = UsdSkel.BlendShape.Get(stage, target)
             checks.extend([(np.array(shape.GetOffsetsAttr().Get()), position),

@@ -656,6 +656,92 @@ def make_mesh(name,vertices,faces,mat):
     return obj
 
 
+def stamp_author_vertex_ids(objects):
+    """Keep author vertices distinct across export splits and nearby surfaces."""
+    name="_R1_AUTHOR_VERTEX"
+    for obj in objects:
+        attribute=obj.data.attributes.get(name)
+        if len(obj.data.vertices)>=2**24:
+            raise ValueError("Author vertex IDs exceed exact Float32 integers")
+        if attribute and (attribute.data_type!="FLOAT" or attribute.domain!="POINT"):
+            raise ValueError("Invalid reserved author vertex attribute: "+obj.name)
+    for obj in objects:
+        attribute=obj.data.attributes.get(name) or obj.data.attributes.new(name=name,type="FLOAT",domain="POINT")
+        attribute.data.foreach_set("value",list(range(len(obj.data.vertices))))
+    return name
+
+
+def unify_footwear(obj):
+    """Build one shoe boundary before skinning, retaining its sole and materials."""
+    if obj.data.shape_keys:
+        raise ValueError('Footwear source must not contain shape keys')
+    expected='foot_'+obj.name.rsplit('_',1)[1]
+    if len(obj.vertex_groups)!=1 or obj.vertex_groups[0].name!=expected:
+        raise ValueError('Expected the existing single foot binding')
+    if any(len(v.groups)!=1 or v.groups[0].weight!=1 for v in obj.data.vertices):
+        raise ValueError('Footwear source must have exact rigid foot weights')
+    if any(m.type!='ARMATURE' for m in obj.modifiers):
+        raise ValueError('Apply source geometry modifiers before footwear union')
+    bm=bmesh.new();bm.from_mesh(obj.data)
+    boundary=[e for e in bm.edges if e.is_boundary]
+    if len(boundary)!=40:
+        bm.free();raise ValueError('Expected four original open decoration tube ends')
+    caps=bmesh.ops.holes_fill(bm,edges=boundary,sides=10)['faces']
+    if len(caps)!=4 or any(len(f.verts)!=10 for f in caps):
+        bm.free();raise ValueError('Decoration tube closure did not preserve its four end loops')
+    for face in caps:
+        materials={f.material_index for e in face.edges for f in e.link_faces if f!=face}
+        if len(materials)!=1:
+            bm.free();raise ValueError('Ambiguous decoration cap material')
+        face.material_index=materials.pop();face.smooth=True
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    if not all(e.is_manifold for e in bm.edges):
+        bm.free();raise ValueError('All source components must be closed before exact union')
+    before={'vertices':len(bm.verts),'polygons':len(bm.faces),'capCount':len(caps),'volume':bm.calc_volume(signed=True)}
+    bm.to_mesh(obj.data);bm.free();obj.data.update()
+    bpy.ops.object.select_all(action='DESELECT');obj.select_set(True);bpy.context.view_layer.objects.active=obj
+    collection=bpy.data.collections.new('Temporary empty exact shoe union')
+    modifier=obj.modifiers.new('Closed footwear component union','BOOLEAN')
+    modifier.operation='UNION';modifier.operand_type='COLLECTION';modifier.collection=collection
+    modifier.solver='EXACT';modifier.use_self=True;modifier.material_mode='TRANSFER'
+    while obj.modifiers.find(modifier.name)>0:
+        bpy.ops.object.modifier_move_up(modifier=modifier.name)
+    try:
+        result=bpy.ops.object.modifier_apply(modifier=modifier.name)
+        if result!={'FINISHED'}:
+            raise RuntimeError('Exact footwear union did not complete')
+    finally:
+        bpy.data.collections.remove(collection)
+    bm=bmesh.new();bm.from_mesh(obj.data)
+    coincident={};welds={}
+    for vertex in bm.verts:
+        point=tuple(vertex.co)
+        if point in coincident:welds[vertex]=coincident[point]
+        else:coincident[point]=vertex
+    exact_welds=len(welds)
+    if welds:
+        bmesh.ops.weld_verts(bm,targetmap=welds,use_centroid=False)
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(obj.data);obj.data.update()
+    after={'exactCoincidentVerticesMerged':exact_welds,'vertices':len(bm.verts),'polygons':len(bm.faces),'boundaryEdges':sum(e.is_boundary for e in bm.edges),'nonmanifoldEdges':sum(not e.is_manifold for e in bm.edges),'volume':bm.calc_volume(signed=True)}
+    bm.free()
+    if after['nonmanifoldEdges'] or after['volume']<=0:
+        raise RuntimeError('Exact union did not produce a closed positive-volume surface')
+    raw=[[(g.group,g.weight)for g in v.groups]for v in obj.data.vertices]
+    values=[g[1]for row in raw for g in row]
+    after['unassignedBooleanVertices']=sum(not row for row in raw)
+    after['rawWeightRange']=[min(values),max(values)]if values else None
+    after['weightsRebound']=sum(len(row)!=1 or row[0][1]!=1 for row in raw)
+    # Boolean intersection vertices may have no deform group. All source
+    # components belong to this one foot, so the binding remains exactly rigid.
+    obj.vertex_groups[expected].add(list(range(len(obj.data.vertices))),1,'REPLACE')
+    if any(len(v.groups)!=1 or v.groups[0].weight!=1 for v in obj.data.vertices):
+        raise RuntimeError('Rigid foot binding was not restored after union')
+    report={'before':before,'after':after,'binding':expected,'method':'Cap the four decoration tube ends; exact union removes interior component faces before armature deformation.'}
+    obj['footwearSourceRepair']=json.dumps(report,sort_keys=True)
+    return report
+
+
 def make_footwear(leather):
     sole=material("Layered loafer sole",(.008,.010,.012),.83)
     stitch=material("Leather stitching",(.045,.036,.030),.85)
@@ -700,6 +786,7 @@ def make_footwear(leather):
         active(upper)
         for obj in (outsole,band,seam_obj):obj.select_set(True)
         bpy.ops.object.join()
+        unify_footwear(upper)
         result.append(upper)
     return result
 
@@ -2066,6 +2153,7 @@ def export_metadata(glb,contacts,foot_contacts,objects,validation):
         normal=convert(item["normalBlender"]).normalized()
         feet["right"]["contacts"][name]={"world":list(point),"localOffset":list(foot_world.inverted()@point),"normalWorld":list(normal),"normalLocal":list((foot_world.to_3x3().transposed()@normal).normalized()),"sourceMesh":item["sourceMesh"]}
     meta={"version":1,"coordinateSystem":{"units":"metres","up":"+Y","forward":"-Z","left":"-X","right":"+X"},"root":"PerformerRig","bindPose":"Seated, relaxed hands above the keys","source":{"url":SOURCE_URL,"zipSha256":SOURCE_SHA256,"license":"CC0-1.0","objects":["GEO-body_male_realistic","GEO-body_male_realistic.eye.L","GEO-body_male_realistic.eye.R","Hand  - Realistic"]},"bones":bones,"hands":hands,"feet":feet,"expressions":{"mesh":"Performer_Skin","browMeshes":["Performer_Brow_l","Performer_Brow_r"],"morphTargets":["blink_l","blink_r","brow_up","jaw_open"],"eyeBones":["eye_l","eye_r"]},"validation":validation,"stats":{"meshObjects":len(objects),"vertices":sum(len(o.data.vertices) for o in objects),"triangles":sum(sum(len(f.vertices)-2 for f in o.data.polygons) for o in objects),"glbBytes":len(raw)}}
+    meta["authorVertexAttribute"]="_R1_AUTHOR_VERTEX"
     if CUFF_FITS:meta["wristGarments"]=CUFF_FITS
     if "seatingCalibration" in RIG:meta["seating"]=json.loads(RIG["seatingCalibration"])
     label_motion_contract(meta)
@@ -2143,6 +2231,7 @@ def main():
     RIG["sourceLicense"]="CC0-1.0"
     RIG["sourceURL"]=SOURCE_URL
     RIG["note"]="Presentation-only actor. Animation is driven by score transport; never user-performance evidence."
+    stamp_author_vertex_ids(objects)
     active(RIG)
     for obj in objects:obj.select_set(True)
     blend=OUT/"performer.blend" if args.output_dir else Path(__file__).with_suffix(".blend")
@@ -2150,7 +2239,7 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     glb=OUT/"performer.glb"
     temporary=OUT/"performer-building.glb"
-    bpy.ops.export_scene.gltf(filepath=str(temporary),export_format="GLB",use_selection=True,export_yup=True,export_apply=False,export_animations=False,export_extras=True,export_morph=True,export_skins=True)
+    bpy.ops.export_scene.gltf(filepath=str(temporary),export_format="GLB",use_selection=True,export_yup=True,export_apply=False,export_animations=False,export_extras=True,export_attributes=True,export_morph=True,export_skins=True)
     meta=export_metadata(temporary,contacts,foot_contacts,objects,validation)
     temporary.replace(glb)
     print("PERFORMER_RESULT "+json.dumps(meta["stats"]))

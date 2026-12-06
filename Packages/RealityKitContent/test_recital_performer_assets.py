@@ -98,6 +98,20 @@ def overwrite_float(asset, binary, accessor, values):
     struct.pack_into('<' + 'f' * len(values), binary, offset, *values)
 
 
+def add_author_identity(asset, binary):
+    binary.extend(b'\0' * (-len(binary) % 4))
+    index = len(asset['accessors'])
+    view = len(asset['bufferViews'])
+    asset['bufferViews'].append({'buffer': 0, 'byteOffset': len(binary), 'byteLength': 12})
+    binary.extend(struct.pack('<fff', 0, 1, 2))
+    asset['accessors'].append({'bufferView': view, 'componentType': 5126, 'count': 3, 'type': 'SCALAR'})
+    asset['buffers'][0]['byteLength'] = len(binary)
+    for mesh in asset['meshes']:
+        for primitive in mesh['primitives']:
+            primitive['attributes']['_R1_AUTHOR_VERTEX'] = index
+    return index
+
+
 class PerformerExportTests(unittest.TestCase):
     def convert(self, asset, binary, folder):
         source = folder / 'source.glb'
@@ -143,6 +157,57 @@ class PerformerExportTests(unittest.TestCase):
                 targets = UsdSkel.BindingAPI(mesh.GetPrim()).GetBlendShapeTargetsRel().GetTargets()
                 self.assertEqual([str(path) for path in targets], [
                     '/root/PerformerRig/' + name + '/blink_l', '/root/PerformerRig/' + name + '/blink_r'])
+
+    def test_author_vertex_identity_survives_material_splits(self):
+        asset, binary = fixture()
+        add_author_identity(asset, binary)
+        asset['meshes'][0]['primitives'].append(deepcopy(asset['meshes'][0]['primitives'][0]))
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            report = self.convert(asset, binary, folder)
+            stage = Usd.Stage.Open(str(folder / 'performer.usdc'))
+            self.assertEqual(report['primitives'], 3)
+            for row in report['meshes'].values():
+                identity = UsdGeom.PrimvarsAPI(stage.GetPrimAtPath(row['path'])).GetPrimvar('_R1_AUTHOR_VERTEX')
+                self.assertEqual(identity.GetInterpolation(), UsdGeom.Tokens.vertex)
+                np.testing.assert_array_equal(identity.ComputeFlattened(), [0, 1, 2])
+
+    def test_invalid_author_vertex_identity_is_not_silently_dropped(self):
+        cases = [
+            ('negative', lambda a, b, i: overwrite_float(a, b, i, [-1])),
+            ('fractional', lambda a, b, i: overwrite_float(a, b, i, [.5])),
+            ('overflow', lambda a, b, i: overwrite_float(a, b, i, [2**24])),
+            ('nonfinite', lambda a, b, i: overwrite_float(a, b, i, [float('nan')])),
+            ('wrong count', lambda a, b, i: a['accessors'][i].update(count=2)),
+            ('wrong type', lambda a, b, i: a['accessors'][i].update(type='VEC3', count=1)),
+            ('integer component', lambda a, b, i: a['accessors'][i].update(componentType=5123)),
+            ('normalized', lambda a, b, i: a['accessors'][i].update(normalized=True)),
+            ('partially missing', lambda a, b, i: a['meshes'][1]['primitives'][0]['attributes'].pop('_R1_AUTHOR_VERTEX')),
+            ('unknown attribute', lambda a, b, i: a['meshes'][1]['primitives'][0]['attributes'].update(_UNKNOWN_ID=i)),
+        ]
+        for name, mutate in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temp:
+                asset, binary = fixture()
+                identity = add_author_identity(asset, binary)
+                mutate(asset, binary, identity)
+                with self.assertRaises(ValueError):
+                    self.convert(asset, binary, Path(temp))
+
+    def test_saved_author_vertex_identity_corruption_is_rejected(self):
+        import recital_performer_assets as exporter
+        original = exporter.verify_saved_geometry
+        for mutation in ('values', 'interpolation', 'indices'):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                asset, binary = fixture()
+                add_author_identity(asset, binary)
+                def corrupt(stage, skeleton, expected, *args):
+                    identity = UsdGeom.PrimvarsAPI(stage.GetPrimAtPath(expected[0]['path'])).GetPrimvar('_R1_AUTHOR_VERTEX')
+                    if mutation == 'values': identity.Set([0., 1., 3.])
+                    elif mutation == 'interpolation': identity.SetInterpolation(UsdGeom.Tokens.constant)
+                    else: identity.SetIndices([2, 1, 0])
+                    return original(stage, skeleton, expected, *args)
+                with patch.object(exporter, 'verify_saved_geometry', side_effect=corrupt), self.assertRaises(ValueError):
+                    self.convert(asset, binary, Path(temp))
 
     def test_valid_source_normal_mapping_and_default_morphs_are_explicit(self):
         asset, binary = fixture()
