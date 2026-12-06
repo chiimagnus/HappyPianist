@@ -45,6 +45,8 @@ class WholeBodyHandSourceTests(unittest.TestCase):
         cls.source.OUT = ARGS.work_dir/"source"
         cls.source.OUT.mkdir()
         cls.source.configure_whole_body_hand(ARGS.source)
+        cls.repair = module("tested_source_fold_repair", ROOT/"source-fold-repair.py")
+        cls.contract = json.loads((ROOT/"source-fold-patch.json").read_text())
 
     def setUp(self):
         template = self.source.CALIBRATED_HAND_TEMPLATE
@@ -83,6 +85,65 @@ class WholeBodyHandSourceTests(unittest.TestCase):
             self.source.configure_whole_body_hand(ARGS.source)
         self.assertEqual(len(bpy.data.objects), count)
         self.assertTrue(np.array_equal(before, self.points()))
+
+
+    def invariant_data(self):
+     return {"edges":[tuple(e.vertices) for e in self.hand.data.edges],
+      "polygons":[(tuple(p.vertices),p.material_index,p.use_smooth) for p in self.hand.data.polygons],
+      "uv":{layer.name:[tuple(d.uv) for d in layer.data] for layer in self.hand.data.uv_layers},
+      "weights":[[(g.group,g.weight) for g in v.groups] for v in self.hand.data.vertices],
+      "matrix":[tuple(row) for row in self.hand.matrix_world]}
+
+    def crossings(self):
+     self.hand.data.calc_loop_triangles()
+     return self.source.garment_crossings([v.co.copy() for v in self.hand.data.vertices],
+      [tuple(t.vertices) for t in self.hand.data.loop_triangles])[0]
+
+    def test_repair_keeps_topology_uv_weights_transform_and_all_exterior_vertices(self):
+     before=self.points();fixed=self.invariant_data()
+     report=self.repair.repair_source_nail_folds(self.hand);after=self.points()
+     self.assertEqual(report["verticesChanged"],136);self.assertEqual(fixed,self.invariant_data())
+     exterior=sorted(set(range(len(before)))-set(self.contract["sourceVertexIDs"]))
+     self.assertTrue(np.array_equal(before[exterior],after[exterior]))
+     self.assertEqual(hashlib.sha256(after.tobytes()).hexdigest(),self.contract["repairedPointSHA256"])
+
+    def test_actual_nonadjacent_crossings_are_removed_before_and_after_subdivision(self):
+     self.assertEqual(len(self.crossings()),167)
+     self.repair.repair_source_nail_folds(self.hand);self.assertEqual(len(self.crossings()),0)
+     self.source.active(self.hand)
+     modifier=self.hand.modifiers.new("Actual one-level source refinement","SUBSURF")
+     modifier.levels=1;modifier.render_levels=1
+     bpy.ops.object.modifier_apply(modifier=modifier.name)
+     self.assertEqual(len(self.crossings()),0)
+
+    def test_real_pre_binding_loader_consumes_repair_and_closes_only_wrist(self):
+     hand=self.source.load_calibrated_hand()
+     try:
+      points=np.asarray([tuple(v.co) for v in hand.data.vertices],dtype="<f8")
+      self.assertEqual(hashlib.sha256(points.tobytes()).hexdigest(),self.contract["repairedPointSHA256"])
+      self.assertEqual(sum(len(p.vertices)==48 for p in hand.data.polygons),1)
+      mesh=bmesh.new();mesh.from_mesh(hand.data)
+      try:self.assertTrue(all(e.is_manifold for e in mesh.edges))
+      finally:mesh.free()
+      record=json.loads((self.source.OUT/"source-fold-repair.json").read_text())
+      self.assertEqual(record["verticesChanged"],136)
+     finally:
+      data=hand.data;bpy.data.objects.remove(hand,do_unlink=True)
+      if data.users==0:bpy.data.meshes.remove(data)
+
+    def test_changed_or_nonfinite_source_rejected_before_repair_writes(self):
+     for value in (float(self.hand.data.vertices[0].co.x)+.0001,float("nan")):
+      self.hand.data.vertices[0].co.x=value
+      before=self.points().copy()
+      with self.assertRaisesRegex(RuntimeError,"exact original calibrated CC0"):
+       self.repair.repair_source_nail_folds(self.hand)
+      self.assertTrue(np.array_equal(before,self.points(),equal_nan=True))
+
+    def test_second_application_rejected_without_changing_repaired_source(self):
+     self.repair.repair_source_nail_folds(self.hand);before=self.points()
+     with self.assertRaisesRegex(RuntimeError,"exact original calibrated CC0"):
+      self.repair.repair_source_nail_folds(self.hand)
+     self.assertTrue(np.array_equal(before,self.points()))
 
 
 class CandidateEntryTests(unittest.TestCase):

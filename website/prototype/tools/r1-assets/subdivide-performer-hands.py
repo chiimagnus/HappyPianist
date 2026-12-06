@@ -305,7 +305,7 @@ def main():
         "defaultPromotionAllowed":False,"completeNativeCharacterValidated":False,
         "formalContactSolverSupportsCorrectives":False}
     sources=["performer.py","subdivide-performer-hands.py","whole_body_hand_source.py",
-        "refine_performer_surfaces.py","hand-calibration.json"]
+        "refine_performer_surfaces.py","hand-calibration.json","source-fold-repair.py","source-fold-patch.json"]
     sources.extend(("verify-performer-mechanics.py","merge-performer-appearance.py"))
     if args.cmc_source_correctives:sources.append("cmc_source_correctives.py")
     metadata["generationSources"]={n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in sources}
