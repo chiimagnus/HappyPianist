@@ -156,6 +156,8 @@ public struct PracticeSequencerSequenceBuilder {
             throw PracticeSequencerSequenceBuilderError.musicSequenceCreateFailed
         }
 
+        defer { DisposeMusicSequence(musicSequence) }
+
         var tempoTrack: MusicTrack?
         MusicSequenceGetTempoTrack(musicSequence, &tempoTrack)
         guard let tempoTrack else {
