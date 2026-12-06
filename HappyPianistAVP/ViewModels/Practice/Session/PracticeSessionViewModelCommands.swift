@@ -45,62 +45,8 @@ extension PracticeSessionViewModel {
 
     var currentGrandStaffNotationContext: GrandStaffNotationContext? {
         guard let attributeTimeline = self.attributeTimeline else { return nil }
-
         let tick = self.currentPianoHighlightGuide?.tick ?? self.currentStep?.tick ?? 0
-
-        let trebleClefEvent = attributeTimeline.clef(atTick: tick, staffNumber: 1)
-        let trebleClef = trebleClefEvent.flatMap { Self.notationClefSymbol(for: $0) }
-            ?? GrandStaffGlyphToken.gClef.glyph
-        let trebleClefSignToken = trebleClefEvent?.signToken
-        let trebleClefLine = trebleClefEvent?.line
-
-        let bassClefEvent = attributeTimeline.clef(atTick: tick, staffNumber: 2)
-        let bassClef = bassClefEvent.flatMap { Self.notationClefSymbol(for: $0) }
-            ?? GrandStaffGlyphToken.fClef.glyph
-        let bassClefSignToken = bassClefEvent?.signToken
-        let bassClefLine = bassClefEvent?.line
-
-        let keySignatureEvent = attributeTimeline.keySignature(atTick: tick)
-        let keySignatureText = keySignatureEvent
-            .flatMap { Self.notationKeySignatureText(fifths: $0.fifths) }
-        let keySignatureFifths = keySignatureEvent?.fifths
-        let timeSignatureText = attributeTimeline.meter(atTick: tick)?.displayText
-
-        return GrandStaffNotationContext(
-            trebleClefSymbol: trebleClef,
-            bassClefSymbol: bassClef,
-            trebleClefSignToken: trebleClefSignToken,
-            trebleClefLine: trebleClefLine,
-            bassClefSignToken: bassClefSignToken,
-            bassClefLine: bassClefLine,
-            keySignatureText: keySignatureText,
-            keySignatureFifths: keySignatureFifths,
-            timeSignatureText: timeSignatureText
-        )
-    }
-
-    private static func notationClefSymbol(for event: MusicXMLClefEvent) -> String? {
-        guard let sign = event.signToken, sign.isEmpty == false else { return nil }
-        switch sign.uppercased() {
-        case "G":
-            return GrandStaffGlyphToken.gClef.glyph
-        case "F":
-            return GrandStaffGlyphToken.fClef.glyph
-        case "C":
-            return GrandStaffGlyphToken.cClef.glyph
-        default:
-            return nil
-        }
-    }
-
-    private static func notationKeySignatureText(fifths: Int) -> String? {
-        if fifths == 0 {
-            return nil
-        }
-        if fifths > 0 {
-            return String(repeating: GrandStaffGlyphToken.accidentalSharp.glyph, count: min(fifths, 7))
-        }
-        return String(repeating: GrandStaffGlyphToken.accidentalFlat.glyph, count: min(abs(fifths), 7))
+        return GrandStaffNotationContext(attributeTimeline: attributeTimeline, atTick: tick)
     }
 
     var manualAdvanceMode: ManualAdvanceMode {
