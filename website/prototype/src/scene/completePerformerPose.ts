@@ -63,6 +63,8 @@ export class CompletePerformerPose {
   interpolate(a:CompletePerformerFrame,b:CompletePerformerFrame,time:number):CompletePerformerFrame {
     this.validate(a);this.validate(b);
     if(!Number.isFinite(time)||!(b.time>a.time)||time<a.time||time>b.time)throw Error('Invalid complete-frame interval.');
+    // Three's small-angle slerp normalises even at t=0/1; stored endpoint TRS remains authoritative.
+    if(time===a.time||time===b.time){const frame=time===a.time?a:b;return {time,joints:structuredClone(frame.joints),morphs:structuredClone(frame.morphs)};}
     const u=(time-a.time)/(b.time-a.time);
     return {time,joints:a.joints.map((v,i)=>({position:v.position.map((x,k)=>x===b.joints[i].position[k]?x:MathUtils.lerp(x,b.joints[i].position[k],u)) as V3,
       rotation:new Quaternion().fromArray(v.rotation).slerp(new Quaternion().fromArray(b.joints[i].rotation),u).toArray() as Q4,
