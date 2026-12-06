@@ -1,5 +1,7 @@
 import Diagnostics
 import Foundation
+import MusicXML
+import Practice
 import Testing
 @testable import HappyPianistAVP
 
@@ -130,13 +132,16 @@ struct RecitalSpatialTests {
         .init(id: "\(midi)-\(time)", attackEventID: "\(midi)-\(time)",
               attackEventIDs: ["\(midi)-\(time)"], midi: midi, time: time, nativeTime: time - 1,
               release: release, nativeRelease: release - 1, velocity: 0.5, hand: "right",
-              tick: 0, offTick: 480, owners: [], attackStart: attack, releaseStart: nil, releaseEnd: end)
+              sourceHandAssignment: .init(hand: .right, provenance: .heuristic),
+              performanceHandAssignment: .init(hand: .right, provenance: .heuristic),
+              handAssignmentReason: "native-joint-hand-fingering", finger: 3, fingeringSource: .planned,
+              tick: 0, offTick: 480, owners: [], attackStart: attack, releaseEnd: end)
     }
 
     private func performance(_ notes: [RecitalPerformance.Note], pedals: [RecitalPerformance.Pedal] = []) -> RecitalPerformance {
         .init(performanceSchemaVersion: 2, id: "motion-test", leadInSeconds: 1, duration: 4,
               source: .init(handAllocation: nil, sha256: hash, nativePlanID: "test", interpretationProfile: "test",
-                            physicalKeyPlanSchemaVersion: 2),
+                            physicalKeyPlanSchemaVersion: 3, jointPlanning: .init(keyboardSHA256: hash)),
               notes: notes, pedals: pedals, measures: [])
     }
 }

@@ -151,6 +151,91 @@ struct RecitalArchiveIntegrationTests {
         }
     }
 
+    @Test(arguments: ["finger", "source-hand", "performed-hand", "attack", "release", "lead", "algorithm",
+                      "keyboard", "candidate", "old-profile", "old-physical-schema"])
+    func rehashedJointPlanningFactsCannotReplaceTheCoreDecision(_ mutation: String) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var notes = object["notes"] as! [[String: Any]]
+            var source = object["source"] as! [String: Any]
+            var configuration = source["jointPlanning"] as! [String: Any]
+            switch mutation {
+            case "finger": notes[0]["finger"] = (notes[0]["finger"] as! Int) % 5 + 1
+            case "source-hand": notes[0]["sourceHandAssignment"] = ["hand": "left", "provenance": "heuristic"]
+            case "performed-hand": notes[0]["performanceHandAssignment"] = ["hand": "left", "provenance": "heuristic"]
+            case "attack": notes[0]["attackStart"] = (notes[0]["attackStart"] as! Double) - 0.001
+            case "release": notes[0]["releaseEnd"] = (notes[0]["releaseEnd"] as! Double) + 0.001
+            case "lead": configuration["leadInSeconds"] = 2
+            case "algorithm": configuration["algorithmID"] = "unknown"
+            case "keyboard": configuration["keyboardSHA256"] = String(repeating: "0", count: 64)
+            case "candidate": configuration["candidateIndex"] = 1
+            case "old-profile": source["interpretationProfile"] = "r1-piano-physical-ownership-v5"
+            default: source["physicalKeyPlanSchemaVersion"] = 2
+            }
+            source["jointPlanning"] = configuration
+            object["notes"] = notes
+            object["source"] = source
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func rehashedPlanFingerCannotMasqueradeAsASourceFingering() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var physical = object["physicalKeyPlan"] as! [String: Any]
+            var strokes = physical["strokes"] as! [[String: Any]]
+            var performance = strokes[0]["performance"] as! [String: Any]
+            performance["finger"] = (performance["finger"] as! Int) % 5 + 1
+            strokes[0]["performance"] = performance
+            physical["strokes"] = strokes
+            object["physicalKeyPlan"] = physical
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func rehashedKeyboardCannotReuseAnotherGeometrysPlanningInput() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try fixture.rewriteJSON("piano-geometry.json", reference: "keyboard") { object in
+            var keys = object["keys"] as! [[String: Any]]
+            let changedX = (keys[39]["x"] as! Double) + 0.001
+            keys[39]["x"] = changedX
+            var pivot = keys[39]["pivot"] as! [Double]
+            pivot[0] = changedX
+            keys[39]["pivot"] = pivot
+            object["keys"] = keys
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+
+    @Test func missingKeyboardOrPlanningCannotEnterCurrentArchive() async throws {
+        for missing in ["keyboard", "jointPlanning"] {
+            let fixture = try await makeRecitalArchiveFixture()
+            defer { try? FileManager.default.removeItem(at: fixture.directory) }
+            if missing == "keyboard" {
+                let url = fixture.directory.appendingPathComponent("manifest.json")
+                var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+                manifest.removeValue(forKey: "keyboard")
+                try JSONSerialization.data(withJSONObject: manifest).write(to: url)
+            } else {
+                try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+                    var source = object["source"] as! [String: Any]
+                    source.removeValue(forKey: "jointPlanning")
+                    object["source"] = source
+                }
+            }
+            await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry) }
+        }
+    }
+
     @Test func changedAudioBytesCannotLoad() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -241,10 +326,17 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         </score-partwise>
         """
         try Data(score.utf8).write(to: scoreURL)
+        let encoder = JSONEncoder()
+        let keyboardBytes = try Data(contentsOf: testFixtureURL("R1PianoGeometry.json"))
+        try keyboardBytes.write(to: directory.appendingPathComponent("piano-geometry.json"))
+        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes))
+        let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let preparation = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
         let prepared = try await preparation.prepare(songID: UUID(), from: scoreURL,
             file: ImportedMusicXMLFile(fileName: "Fixture", storedURL: scoreURL, importedAt: .now),
-            options: .r1ReferencePlayback)
+            options: .init(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+                interpretationProfile: .r1PianoReference,
+                pianoPerformancePlanning: .init(configuration: configuration, keyboardLayout: keyboardLayout)))
         let plan = prepared.performancePlan
         let physical = try #require(plan.physicalKeyPlan)
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
@@ -257,10 +349,16 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let notes: [[String: Any]] = try physical.strokes.map { stroke in
             let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
             let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
+            let decision = try #require(stroke.performance)
             return ["id": stroke.id.description, "attackEventID": stroke.id.description,
                     "attackEventIDs": stroke.attackEventIDs.map(\.description), "midi": stroke.midiNote,
                     "time": onset, "nativeTime": onset - 1, "release": release, "nativeRelease": release - 1,
                     "velocity": Double(contact.velocity) / 127, "hand": contact.hand.rawValue,
+                    "sourceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.sourceHandAssignment)),
+                    "performanceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.handAssignment)),
+                    "handAssignmentReason": "native-joint-hand-fingering",
+                    "finger": decision.finger, "fingeringSource": decision.fingeringSource.rawValue,
+                    "attackStart": decision.mechanicalGate.attackStart, "releaseEnd": decision.mechanicalGate.releaseEnd,
                     "tick": stroke.onTick, "offTick": stroke.physicalReleaseTick,
                     "owners": stroke.owners.map { ["noteEventID": $0.noteEventID.description,
                                                    "startTick": $0.startTick, "endTick": $0.endTick] as [String: Any] }]
@@ -269,11 +367,12 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
             "performanceSchemaVersion": 2, "id": "fixture", "leadInSeconds": 1, "duration": 4,
             "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
                        "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id,
-                       "physicalKeyPlanSchemaVersion": physical.schemaVersion],
+                       "physicalKeyPlanSchemaVersion": physical.schemaVersion,
+                       "handAllocation": ["keyboardSHA256": configuration.keyboardSHA256],
+                       "jointPlanning": try JSONSerialization.jsonObject(with: encoder.encode(configuration))],
             "notes": notes, "pedals": [] as [Int],
             "measures": [["number": 1, "index": 0, "occurrence": 0, "time": 1, "end": fermata ? 3.25 : 3, "beats": 4, "beatType": 4]],
         ]
-        let encoder = JSONEncoder()
         let performanceData = try JSONSerialization.data(withJSONObject: performance, options: [.sortedKeys])
         try performanceData.write(to: directory.appendingPathComponent("performance.json"))
         let planData = try encoder.encode(plan)
@@ -282,10 +381,11 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let tone = try makeRecitalTestAudio()
         try FileManager.default.moveItem(at: tone, to: directory.appendingPathComponent("audio.caf"))
         let audioHash = recitalTestHash(try Data(contentsOf: directory.appendingPathComponent("audio.caf")))
-        let manifest = RecitalManifest(version: 1, id: "fixture", leadInSeconds: 1,
+        let manifest = RecitalManifest(version: 2, id: "fixture", leadInSeconds: 1,
             performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
             score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
             plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
+            keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256),
             audio: .init(file: "audio.caf", sha256: audioHash, sampleRate: 48_000, channels: 2, frameCount: 576_000))
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
         let entry = RecitalCatalog.Entry(id: "fixture", title: "Archive fixture", composer: "Test", manifest: "manifest.json")

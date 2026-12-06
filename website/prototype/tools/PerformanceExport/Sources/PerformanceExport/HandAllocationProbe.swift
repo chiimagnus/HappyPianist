@@ -101,9 +101,24 @@ enum PerformancePreparation {
         guard let inputObject, let roundTrip, inputObject.isEqual(roundTrip) else {
             throw failure("Frozen performance has unsupported fields; refusing to silently discard facts")
         }
+        let planning: PianoPerformancePlanningRequest?
+        if original.performanceSchemaVersion == 2 {
+            guard let configuration = original.source.jointPlanning,
+                  configuration.keyboardSHA256 == hash(keyboardBytes),
+                  configuration.leadInSeconds == original.leadInSeconds else {
+                throw failure("Canonical performance requires the exact Core planning inputs and keyboard")
+            }
+            planning = .init(configuration: configuration, keyboardLayout: layout)
+        } else {
+            guard original.source.jointPlanning == nil else {
+                throw failure("Legacy performance cannot carry Core joint planning decisions")
+            }
+            planning = nil
+        }
         let prepared = try await prepareExportSource(at: sourceURL, interpretationProfileID: original.source.interpretationProfile,
             requireMechanicalSourceSupport: original.performanceSchemaVersion == 2 || initializeMechanicalGates
-                || original.notes.contains(where: \.hasExplicitMechanicalGates))
+                || original.notes.contains(where: \.hasExplicitMechanicalGates),
+            pianoPerformancePlanning: planning)
         let plan = prepared.performancePlan
         try validatePerformanceSchema(original, plan: plan)
         let canonical = original.performanceSchemaVersion == 2
@@ -182,7 +197,7 @@ enum PerformancePreparation {
                   note.occurrenceID == note.id, note.sourceID == event.sourceNoteID.description,
                   note.midi == event.midiNote, note.staff == event.staff, note.voice == event.voice,
                   note.measure == (event.sourceNoteID.sourceMeasureNumberToken.flatMap(Int.init) ?? event.sourceNoteID.sourceMeasureIndex),
-                  note.sourceHandAssignment == nil || note.sourceHandAssignment == contact.handAssignment,
+                  note.sourceHandAssignment == nil || note.sourceHandAssignment == (stroke?.sourceHandAssignment ?? contact.handAssignment),
                   note.tick == (stroke?.onTick ?? event.performedOnTick),
                   note.offTick == (stroke?.physicalReleaseTick ?? event.performedOffTick),
                   canonical || (note.writtenOnTick == event.writtenOnTick && note.writtenOffTick == event.writtenOffTick
@@ -206,9 +221,14 @@ enum PerformancePreparation {
                       note.handSourceEventID == stroke.handSourceEventID.description,
                       note.rearmForEventID == stroke.rearmForEventID?.description,
                       note.physicalProvenance == stroke.provenance,
-                      note.sourceHandAssignment == contact.handAssignment,
+                      note.sourceHandAssignment == stroke.sourceHandAssignment,
                       note.hand == contact.handAssignment.hand.rawValue,
-                      note.performanceHandAssignment == nil || note.performanceHandAssignment == contact.handAssignment,
+                      note.attackStart == stroke.performance?.mechanicalGate.attackStart,
+                      note.releaseEnd == stroke.performance?.mechanicalGate.releaseEnd,
+                      note.finger == stroke.performance?.finger,
+                      note.fingeringSource == stroke.performance?.fingeringSource.rawValue,
+                      note.performanceHandAssignment == contact.handAssignment,
+                      note.handAssignmentReason == "native-joint-hand-fingering",
                       note.releaseSource == "native-physical-key-plan",
                       near(note.release, release + original.leadInSeconds) else {
                     throw failure("Frozen canonical physical stroke differs from the native ownership plan: \(note.id)")
@@ -269,8 +289,8 @@ enum PerformancePreparation {
                     throw failure("Input hand differs from its native/explicit assignment: \(note.id)")
                 }
             }
-            if source == .score || note.fingeringSource == "score" {
-                guard source == .score, note.finger == finger, note.fingeringSource == source.rawValue else {
+            if canonical || source == .score || note.fingeringSource == "score" {
+                guard (canonical || source == .score), note.finger == finger, note.fingeringSource == source.rawValue else {
                     throw failure("Input changed explicit source fingering: \(note.id)")
                 }
             } else if let value = note.fingeringSource, value != "planned" {
@@ -318,10 +338,10 @@ enum PerformancePreparation {
             let id = candidate.notes[index].id
             let contact = nativeContacts[id]!
             let hand = candidate.notes[index].hand == "left" ? ScoreHand.left : .right
-            candidate.notes[index].sourceHandAssignment = contact.handAssignment
+            candidate.notes[index].sourceHandAssignment = strokes[id]?.sourceHandAssignment ?? contact.handAssignment
             if canonical {
                 candidate.notes[index].performanceHandAssignment = contact.handAssignment
-                candidate.notes[index].handAssignmentReason = "native-physical-hand-ownership"
+                candidate.notes[index].handAssignmentReason = "native-joint-hand-fingering"
             } else if moved.contains(id) {
                 candidate.notes[index].performanceHandAssignment = .init(hand: hand, provenance: .heuristic)
                 candidate.notes[index].handAssignmentReason = widePolicy
@@ -355,8 +375,15 @@ enum PerformancePreparation {
         if initializeMechanicalGates { try SourceCandidate.initializeMechanicalGates(&candidate.notes) }
         let resolutions = try resolveFingers(&candidate.notes, nativeContacts: nativeContacts, layout: layout)
         let (boundaries, issues) = audit(candidate.notes, layout: layout)
-        let plannerURL = exportPrototypeRoot.appendingPathComponent("../../Packages/HappyPianistCore/Sources/Practice/PianoFingeringPlanner.swift").standardizedFileURL
-        let plannerHash = hash(try Data(contentsOf: plannerURL))
+        let plannerRoot = exportPrototypeRoot.appendingPathComponent("../../Packages/HappyPianistCore/Sources/Practice")
+        let plannerSources = try Dictionary(uniqueKeysWithValues: [
+            "PianoFingeringPlanner.swift", "PianoJointFingeringPlanner.swift", "PianoFingeringKeyboardLayout.swift",
+            "PianoFingeringKeyboardLayout+Geometry.swift", "PianoMechanicalContactTimeline.swift",
+            "PianoPerformancePlanPreparation.swift", "PianoKeyContactTimeline.swift", "ScorePhysicalKeyPlan.swift",
+        ].map { name in (name, hash(try Data(contentsOf: plannerRoot.appendingPathComponent(name)))) })
+        let sourceEncoder = JSONEncoder()
+        sourceEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let plannerHash = hash(try sourceEncoder.encode(plannerSources))
         let valid = issues.isEmpty && resolutions.allSatisfy { $0.unplannedReason == nil }
         candidate.source.handAllocation = .init(policy: policy, inputPerformanceSHA256: hash(inputBytes),
             musicXMLSHA256: hash(sourceBytes), keyboardSHA256: hash(keyboardBytes), plannerSourceSHA256: plannerHash,
@@ -583,10 +610,12 @@ enum PerformancePreparation {
             return
         }
         guard piece.performanceSchemaVersion == 2, let physical = plan.physicalKeyPlan,
-              physical.schemaVersion == 2, piece.source.physicalKeyPlanSchemaVersion == physical.schemaVersion,
+              physical.schemaVersion == 3, piece.source.physicalKeyPlanSchemaVersion == physical.schemaVersion,
               physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
               piece.source.interpretationProfile == physical.interpretationProfileID,
               physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty,
+              physical.planning?.configuration == piece.source.jointPlanning,
+              physical.planning != nil, physical.strokes.allSatisfy({ $0.performance != nil }),
               piece.logicalNotes == plan.noteEvents.map(ExportLogicalNote.init),
               piece.notes.allSatisfy({ $0.hasExplicitMechanicalGates && $0.validMechanicalGates
                 && $0.writtenOnTick == nil && $0.writtenOffTick == nil && $0.writtenPitch == nil
@@ -605,7 +634,7 @@ enum PerformancePreparation {
         }
         let plan = prepared.performancePlan
         if let physical = plan.physicalKeyPlan {
-            guard physical.schemaVersion == 2,
+            guard physical.schemaVersion == 3,
                   physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
                   physical.issues.isEmpty, plan.physicalKeyValidationIssues.isEmpty else {
                 throw failure("Native physical ownership plan has unresolved validation issues")
@@ -641,6 +670,18 @@ enum PerformancePreparation {
                                     nativeContacts: [String: PianoKeyContactTimeline.Contact],
                                     layout: PianoFingeringKeyboardLayout,
                                     resolvedHands: Bool) throws -> PianoFingeringPlanner.Plan {
+        if nativeContacts.values.contains(where: { $0.performance != nil }) {
+            return .init(results: try notes.map { note in
+                guard let contact = nativeContacts[note.id], let performance = contact.performance,
+                      note.hand == contact.hand.rawValue,
+                      note.attackStart == performance.mechanicalGate.attackStart,
+                      note.releaseEnd == performance.mechanicalGate.releaseEnd else {
+                    throw failure("Selected Core hand/finger/gate cannot be reinterpreted in the exporter: " + note.id)
+                }
+                return .init(occurrenceID: note.id, resolution: .planned(hand: contact.hand,
+                    finger: performance.finger, source: performance.fingeringSource))
+            })
+        }
         let contacts = PianoKeyContactTimeline(contacts: notes.map { note in
             let source = nativeContacts[note.id]!
             let assignment = note.performanceHandAssignment.flatMap {
@@ -738,11 +779,11 @@ enum PerformancePreparation {
         func hand(_ side: String) -> HandState {
             let active = notes.filter { $0.hand == side && ($0.attackStart ?? $0.time) <= time && time < ($0.releaseEnd ?? $0.release) }
                 .sorted { $0.midi != $1.midi ? $0.midi < $1.midi : $0.id < $1.id }
-            let positions = active.map { layout.key(forMIDINote: $0.midi)!.localX }
+            let keys = active.map { layout.key(forMIDINote: $0.midi)! }
             return .init(ids: active.map(\.id), midis: active.map(\.midi), fingers: active.map(\.finger),
                 heldIDs: active.filter { $0.time < time }.map(\.id),
                 newIDs: active.filter { $0.time == time }.map(\.id),
-                spanMeters: (positions.max() ?? 0) - (positions.min() ?? 0))
+                spanMeters: PianoFingeringKeyboardLayout.minimumContactSpan(of: keys)!)
         }
         return .init(time: time, left: hand("left"), right: hand("right"))
     }

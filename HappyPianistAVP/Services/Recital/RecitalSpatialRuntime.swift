@@ -18,10 +18,10 @@ struct RecitalPianoMotion: Sendable {
             guard let start = note.attackStart, let end = note.releaseEnd else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
-            let release = note.releaseStart ?? note.release
+            let release = note.release
             guard (21...108).contains(note.midi), [start, release, end].allSatisfy(\.isFinite),
                   note.time.isFinite, note.release.isFinite, start >= 0, start < note.time,
-                  release == note.release, release >= note.time, end > release else {
+                  release >= note.time, end > release else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
             return Stroke(midi: note.midi, start: start, strike: note.time, release: release, end: end)

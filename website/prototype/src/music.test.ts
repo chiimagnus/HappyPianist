@@ -32,10 +32,16 @@ function physicalOwnershipFixture(): Piece {
     const offTick = [1920, 4920, 10000][index], time = 1 + event.performedOnTick / 1000, release = 1 + offTick / 1000;
     return { id: event.id, occurrenceID: event.id, attackEventID: event.id, attackEventIDs: [event.id], sourceID: event.sourceNoteID,
       midi: 66, time, nativeTime: time - 1, release, physicalRelease: release, nativeRelease: release - 1,
+      releaseSource: 'native-physical-key-plan',
       duration: release - time, soundOff: index ? 11.5 : 5, velocity: event.velocityResolution.velocity / 127,
       tick: event.performedOnTick, offTick, hand: 'right', finger: 3, measure: index === 2 ? 2 : 1,
       staff: event.staff, voice: event.voice, attackStart: time - .035, releaseEnd: release + .045,
-      handSourceEventID: ids[0], rearmForEventID: ids[index + 1], physicalProvenance: [],
+      handSourceEventID: ids[0], rearmForEventID: ids[index + 1],
+      sourceHandAssignment: { hand: 'right', provenance: 'heuristic' },
+      performanceHandAssignment: { hand: 'right', provenance: 'heuristic' },
+      handAssignmentReason: 'native-joint-hand-fingering', fingeringSource: 'planned',
+      physicalProvenance: [{ kind: 'interpretationProfile', sourceIdentity: event.id,
+        detail: 'joint-hand-fingering:r1-bimanual-fingering-v1' }],
       owners: logicalNotes.filter(owner => Math.max(owner.performedOnTick, event.performedOnTick) < Math.min(owner.performedOffTick, offTick))
         .map(owner => ({ noteEventID: owner.id, startTick: Math.max(owner.performedOnTick, event.performedOnTick),
           endTick: Math.min(owner.performedOffTick, offTick) })),
@@ -43,8 +49,15 @@ function physicalOwnershipFixture(): Piece {
   });
   return { ...piece, performanceSchemaVersion: 2, logicalNotes, notes, leadInSeconds: 1, duration: 12,
     pedals: [{ time: .9, value: 1 }, { time: 5, value: 0 }, { time: 5.05, value: 1 }, { time: 11.5, value: 0 }],
-    source: { ...piece.source, interpretationProfile: 'r1-piano-physical-ownership-v5', physicalKeyPlanSchemaVersion: 2,
-      nativePlanID: 'fixture|r1-piano-physical-ownership-v5' } };
+    source: { ...piece.source, interpretationProfile: 'r1-piano-physical-ownership-v6', physicalKeyPlanSchemaVersion: 3,
+      nativePlanID: 'fixture|r1-piano-physical-ownership-v6',
+      handAllocation: { keyboardSHA256: 'a'.repeat(64) },
+      jointPlanning: {
+        algorithmID: 'r1-bimanual-fingering-v1', keyboardSHA256: 'a'.repeat(64), leadInSeconds: 1, candidateIndex: 0,
+        mechanicalTiming: { attackSeconds: .035, releaseSeconds: .045 }, motionLimits: { maximumHandSpanMeters: .2 },
+        search: { maximumStates: 128, maximumStatesPerHandConfiguration: 16, maximumCandidates: 8,
+          maximumTransitions: 5_000_000, changedHeuristicHandCost: .5, explorationOccurrenceIDs: [] },
+      } } };
 }
 
 test('physical strokes preserve logical owner ends and drive the existing audio and key chain', async () => {
@@ -73,6 +86,40 @@ test('physical strokes preserve logical owner ends and drive the existing audio 
     assert.ok(events.some((event: { events: { kind: string; occurrenceID: string }[] }) =>
       event.events.some(entry => entry.kind === 'release-start' && entry.occurrenceID === first.id)));
   } finally { await server.close(); }
+});
+
+test('canonical same-key rearm retains the Core compressed boundary without changing native note gates', () => {
+  for (const gapMilliseconds of [1, 10, 40, 79, 80, 81, 160]) {
+    const candidate = physicalOwnershipFixture();
+    for (let index = 0; index < 2; index++) {
+      const note = candidate.notes[index], next = candidate.notes[index + 1];
+      note.offTick = next.tick! - gapMilliseconds;
+      note.release = note.physicalRelease = 1 + note.offTick / 1000;
+      note.nativeRelease = note.offTick / 1000;
+      note.duration = note.release - note.time;
+      for (const owner of note.owners!) {
+        const event = candidate.logicalNotes!.find(event => event.id === owner.noteEventID)!;
+        owner.endTick = Math.min(event.performedOffTick, note.offTick);
+      }
+      // 45:35 return/press split from the Core mechanical contract.
+      const boundary = note.release + gapMilliseconds / 1000 * .5625;
+      note.releaseEnd = gapMilliseconds < 80 ? boundary : note.release + .045;
+      next.attackStart = gapMilliseconds < 80 ? boundary : next.time - .035;
+    }
+    const before = JSON.stringify(candidate);
+    assert.doesNotThrow(() => assertPerformanceFacts(candidate), 'same-key gap ' + gapMilliseconds + ' ms');
+    assert.equal(JSON.stringify(candidate), before);
+    for (const property of ['attackStart', 'releaseEnd'] as const) {
+      const changed = structuredClone(candidate);
+      changed.notes[1][property]! += .0001;
+      assert.throws(() => assertPerformanceFacts(changed), /native mechanical gates/, property);
+    }
+    if (gapMilliseconds < 80) {
+      const stale = structuredClone(candidate);
+      stale.notes[1].attackStart = stale.notes[1].time - .035;
+      assert.throws(() => assertPerformanceFacts(stale), /native mechanical gates/);
+    }
+  }
 });
 
 test('canonical physical mappings fail closed on stale schema, attacks, owners and rearm identities', () => {
@@ -135,8 +182,8 @@ function sharedUnisonFixture(): Piece {
   candidate.logicalNotes = [...candidate.logicalNotes!, second];
   candidate.notes[0].attackEventIDs = [first.id, id];
   candidate.notes[0].owners = [...candidate.notes[0].owners!, { noteEventID: id, startTick: 0, endTick: 800 }];
-  candidate.notes[0].physicalProvenance = [{ kind: 'interpretationProfile', sourceIdentity: first.id,
-    detail: 'shared-unison-attack:r1-piano-physical-ownership-v5;velocity=maximum-source' }];
+  candidate.notes[0].physicalProvenance = [...candidate.notes[0].physicalProvenance!, { kind: 'interpretationProfile', sourceIdentity: first.id,
+    detail: 'shared-unison-attack:r1-piano-physical-ownership-v6;velocity=maximum-source' }];
   return candidate;
 }
 
@@ -187,6 +234,123 @@ test('shared attack groups reject missing, duplicate, foreign, lower-velocity an
     change(candidate);
     assert.throws(() => assertPerformanceFacts(candidate), error => error instanceof Error
       && error.message === 'Invalid canonical physical performance: ' + reason, reason);
+  }
+});
+
+test('canonical source fingers match Swift integer syntax and keep both hands and all source provenances', () => {
+  for (const hand of ['left', 'right'] as const) for (const provenance of ['score', 'user', 'teacher']) {
+    for (const text of ['3', '+3', '003', '']) {
+      const candidate = physicalOwnershipFixture();
+      for (const event of candidate.logicalNotes!) {
+        event.handAssignment = { hand: 'unknown', provenance: 'unresolved' };
+        event.fingerings = [{ text, hand: { [text ? hand : (hand === 'left' ? 'right' : 'left')]: {} },
+          substitution: { unspecified: {} }, alternate: { disabled: {} }, provenance }];
+      }
+      for (const note of candidate.notes) {
+        note.hand = hand;
+        note.sourceHandAssignment = { hand, provenance: text ? provenance : 'heuristic' };
+        note.performanceHandAssignment = { ...note.sourceHandAssignment };
+        note.fingeringSource = text ? 'score' : 'planned';
+      }
+      const before = JSON.stringify(candidate);
+      assert.doesNotThrow(() => assertPerformanceFacts(candidate), hand + '/' + provenance + '/' + text);
+      assert.equal(JSON.stringify(candidate), before);
+    }
+  }
+  for (const text of [' 3', '3 ', '3\n', '3.0', '3e0', '0x3', '٣', '３', '0_3', '6', '-3']) {
+    const candidate = physicalOwnershipFixture();
+    for (const event of candidate.logicalNotes!) event.fingerings = [{
+      text, hand: { right: {} }, substitution: { unspecified: {} }, alternate: { unspecified: {} }, provenance: 'score',
+    }];
+    for (const note of candidate.notes) note.fingeringSource = 'score';
+    assert.throws(() => assertPerformanceFacts(candidate), /hard source fingering or hand/, JSON.stringify(text));
+  }
+  for (const override of [
+    { hand: 'right' }, { hand: {} }, { hand: { right: { extra: true } } },
+    { hand: { right: {}, left: {} } }, { hand: { left: {} } },
+    { hand: { unsupported: { sourceToken: 'other' } } },
+    { substitution: { enabled: {} } }, { alternate: { enabled: {} } },
+  ]) {
+    const candidate = physicalOwnershipFixture();
+    for (const event of candidate.logicalNotes!) event.fingerings = [{
+      text: '3', hand: { right: {} }, substitution: { unspecified: {} }, alternate: { disabled: {} },
+      provenance: 'score', ...override,
+    }];
+    for (const note of candidate.notes) note.fingeringSource = 'score';
+    assert.throws(() => assertPerformanceFacts(candidate), /hard source fingering or hand/, JSON.stringify(override));
+  }
+});
+
+test('canonical finger occupancy includes attack and release and forbids zero-time relocation', () => {
+  const fixture = (secondTime: number, finger: number) => {
+    const candidate = physicalOwnershipFixture();
+    candidate.logicalNotes = candidate.logicalNotes!.slice(0, 2);
+    candidate.notes = candidate.notes.slice(0, 2);
+    candidate.pedals = [];
+    const [first, second] = candidate.notes, [firstOwner, secondOwner] = candidate.logicalNotes;
+    firstOwner.writtenOffTick = firstOwner.performedOffTick = 1000;
+    secondOwner.midiNote = 67;
+    secondOwner.writtenPitch = { step: 'G', octave: 4, alter: 0 };
+    secondOwner.writtenOnTick = secondOwner.performedOnTick = Math.round((secondTime - 1) * 1000);
+    secondOwner.writtenOffTick = secondOwner.performedOffTick = 2500;
+    for (const [index, note] of candidate.notes.entries()) {
+      const owner = candidate.logicalNotes[index];
+      note.midi = owner.midiNote; note.tick = owner.performedOnTick; note.offTick = owner.performedOffTick;
+      note.time = index ? secondTime : 1; note.nativeTime = note.time - 1;
+      note.release = note.physicalRelease = note.soundOff = index ? 3.5 : 2;
+      note.nativeRelease = note.release - 1; note.duration = note.release - note.time;
+      note.attackStart = note.time - .035; note.releaseEnd = note.release + .045;
+      note.handSourceEventID = owner.id; delete note.rearmForEventID;
+      note.owners = [{ noteEventID: owner.id, startTick: note.tick!, endTick: note.offTick! }];
+    }
+    second.finger = finger;
+    return candidate;
+  };
+  assert.doesNotThrow(() => assertPerformanceFacts(fixture(2.04, 4)));
+  assert.throws(() => assertPerformanceFacts(fixture(2.04, 3)), /mechanical occupancy/);
+  const touching = fixture(2.08, 3);
+  assert.equal(touching.notes[0].releaseEnd, touching.notes[1].attackStart);
+  assert.throws(() => assertPerformanceFacts(touching), /mechanical occupancy/);
+  assert.doesNotThrow(() => assertPerformanceFacts(fixture(2.081, 3)));
+});
+
+test('joint planning carries explicit inputs and soft hand changes without rewriting hard source facts', () => {
+  const candidate = physicalOwnershipFixture(), before = JSON.stringify(candidate.logicalNotes);
+  candidate.notes[0].sourceHandAssignment = { hand: 'left', provenance: 'heuristic' };
+  assert.doesNotThrow(() => assertPerformanceFacts(candidate));
+  assert.equal(JSON.stringify(candidate.logicalNotes), before);
+  const cases: [string, (value: any) => void][] = [
+    ['joint planning inputs', value => delete value.source.jointPlanning],
+    ['joint planning inputs', value => value.source.jointPlanning.algorithmID = 'unknown'],
+    ['joint planning inputs', value => value.source.jointPlanning.keyboardSHA256 = 'b'.repeat(64)],
+    ['joint planning inputs', value => value.source.jointPlanning.mechanicalTiming.releaseSeconds = .04],
+    ['joint planning inputs', value => value.source.jointPlanning.motionLimits.maximumHandSpanMeters = .201],
+    ['joint planning inputs', value => value.source.jointPlanning.candidateIndex = 8],
+    ['joint planning inputs', value => value.source.jointPlanning.search.maximumStates = true],
+    ['joint planning inputs', value => value.source.jointPlanning.search.explorationOccurrenceIDs = ['missing']],
+    ['joint planning inputs', value => value.source.handAllocation = null],
+    ['joint planning inputs', value => value.source.jointPlanning.motionLimits.maximumHandTravelMetersPerSecond = 1.2],
+    ['native mechanical gates', value => value.notes[0].attackStart += .001],
+    ['native mechanical gates', value => value.notes[0].releaseEnd += .001],
+    ['physical attack/release facts', value => delete value.notes[0].releaseSource],
+    ['joint hand decision', value => value.notes[0].sourceHandAssignment.confidence = NaN],
+    ['logical event facts', value => value.logicalNotes[0].handAssignment.provenance = 'invented'],
+    ['logical event facts', value => value.logicalNotes[0].fingerings = [null]],
+    ['joint hand decision', value => delete value.notes[0].performanceHandAssignment],
+    ['joint hand decision', value => value.notes[0].sourceHandAssignment.provenance = 'teacher'],
+    ['joint hand decision', value => value.notes[0].performanceHandAssignment.provenance = 'score'],
+    ['hard source fingering or hand', value => value.logicalNotes[0].handAssignment = { hand: 'left', provenance: 'score' }],
+    ['hard source fingering or hand', value => value.logicalNotes[0].fingerings = [{
+      text: '2', hand: { right: {} }, substitution: { unspecified: {} }, alternate: { unspecified: {} }, provenance: 'teacher',
+    }]],
+    ['schema/profile', value => value.source.physicalKeyPlanSchemaVersion = 2],
+    ['schema/profile', value => value.source.interpretationProfile = 'r1-piano-physical-ownership-v5'],
+  ];
+  for (const [reason, mutate] of cases) {
+    const value = structuredClone(candidate);
+    mutate(value);
+    assert.throws(() => assertPerformanceFacts(value), error => error instanceof Error
+      && error.message === 'Invalid canonical physical performance: ' + reason);
   }
 });
 

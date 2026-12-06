@@ -5,13 +5,24 @@ import Practice
 /// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.
 enum SourceCandidate {
     static func run(_ arguments: [String]) async throws {
-        guard arguments.count == 4 || arguments.count == 6,
-              arguments[2] == "--interpretation-profile",
-              arguments.count == 4 || arguments[4] == "--keyboard-geometry" else {
-            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile generic-score-v1|\(MusicXMLInterpretationProfile.r1PianoReference.id) [--keyboard-geometry keyboard.json]")
+        guard arguments.count >= 4, arguments.count <= 10, arguments.count.isMultiple(of: 2) else {
+            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile profile [--keyboard-geometry keyboard.json] [--fingering-candidate 0...7 | --planning-configuration configuration.json]")
         }
-        let keyboardURL = arguments.count == 6
-            ? URL(fileURLWithPath: arguments[5]).standardizedFileURL : exportKeyboardGeometryURL
+        let pairs = stride(from: 2, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) }
+        guard Set(pairs.map(\.0)).count == pairs.count,
+              Set(pairs.map(\.0)).isSubset(of: Set(["--interpretation-profile", "--keyboard-geometry", "--fingering-candidate", "--planning-configuration"])),
+              let profile = pairs.first(where: { $0.0 == "--interpretation-profile" })?.1,
+              let candidateIndex = Int(pairs.first(where: { $0.0 == "--fingering-candidate" })?.1 ?? "0"),
+              candidateIndex >= 0, candidateIndex < 8,
+              profile == MusicXMLInterpretationProfile.r1PianoReference.id
+                || !pairs.contains(where: { ["--fingering-candidate", "--planning-configuration"].contains($0.0) }),
+              !(pairs.contains(where: { $0.0 == "--fingering-candidate" })
+                  && pairs.contains(where: { $0.0 == "--planning-configuration" })) else {
+            throw PerformancePreparation.failure("Invalid or duplicate source-candidate planning option")
+        }
+        let keyboardURL = pairs.first(where: { $0.0 == "--keyboard-geometry" }).map {
+            URL(fileURLWithPath: $0.1).standardizedFileURL
+        } ?? exportKeyboardGeometryURL
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
         let resolvedOutput = output.resolvingSymlinksInPath().path
@@ -24,9 +35,24 @@ enum SourceCandidate {
         try validateMusicXMLImportCandidate(at: input)
         let sourceBytes = try Data(contentsOf: input)
         let keyboardBytes = try Data(contentsOf: keyboardURL)
-        let prepared = try await prepareExportSource(at: input, interpretationProfileID: arguments[3],
-            requireMechanicalSourceSupport: true)
-        let plan = prepared.performancePlan, leadIn = 1.0
+        let layout = try exportKeyboardLayout(from: keyboardBytes)
+        let configurationURL = pairs.first(where: { $0.0 == "--planning-configuration" }).map {
+            URL(fileURLWithPath: $0.1).standardizedFileURL
+        }
+        let configurationBytes = try configurationURL.map { try Data(contentsOf: $0) }
+        let configuration = try configurationBytes.map {
+            try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self, from: $0)
+        } ?? PianoPerformancePlanningConfiguration(keyboardSHA256: PerformancePreparation.hash(keyboardBytes),
+            candidateIndex: candidateIndex)
+        guard configuration.isValid, configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes) else {
+            throw PerformancePreparation.failure("Planning configuration does not identify the supplied keyboard and current mechanical constraints")
+        }
+        let leadIn = configuration.leadInSeconds
+        let planning = profile == MusicXMLInterpretationProfile.r1PianoReference.id
+            ? PianoPerformancePlanningRequest(configuration: configuration, keyboardLayout: layout) : nil
+        let prepared = try await prepareExportSource(at: input, interpretationProfileID: profile,
+            requireMechanicalSourceSupport: true, pianoPerformancePlanning: planning)
+        let plan = prepared.performancePlan
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
             stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
@@ -77,7 +103,9 @@ enum SourceCandidate {
                 writtenPitch: canonical ? nil : event.writtenPitch,
                 timingProvenance: canonical ? nil : event.timingProvenance,
                 velocityResolution: canonical ? nil : event.velocityResolution,
-                sourceHandAssignment: contact.handAssignment,
+                sourceHandAssignment: stroke?.sourceHandAssignment ?? contact.handAssignment,
+                performanceHandAssignment: canonical ? contact.handAssignment : nil,
+                handAssignmentReason: canonical ? "native-joint-hand-fingering" : nil,
                 attackEventID: stroke?.id.description,
                 attackEventIDs: stroke?.attackEventIDs.map(\.description),
                 owners: stroke?.owners.map { .init(noteEventID: $0.noteEventID.description, startTick: $0.startTick, endTick: $0.endTick) },
@@ -85,8 +113,20 @@ enum SourceCandidate {
                 rearmForEventID: stroke?.rearmForEventID?.description,
                 physicalProvenance: stroke?.provenance)
         }.sorted { $0.time != $1.time ? $0.time < $1.time : $0.id < $1.id }
-        try initializeMechanicalGates(&notes)
-        let layout = try exportKeyboardLayout(from: keyboardBytes)
+        if canonical {
+            guard plan.physicalKeyPlan?.planning != nil else {
+                throw PerformancePreparation.failure("R1 candidate is missing the Core joint performance decisions")
+            }
+            for index in notes.indices {
+                guard let performance = strokes[notes[index].id]?.performance else {
+                    throw PerformancePreparation.failure("R1 physical stroke is missing its selected finger and mechanical gate")
+                }
+                notes[index].attackStart = performance.mechanicalGate.attackStart
+                notes[index].releaseEnd = performance.mechanicalGate.releaseEnd
+            }
+        } else {
+            try initializeMechanicalGates(&notes)
+        }
         let fingers = try PerformancePreparation.planFingers(notes, nativeContacts: nativeContacts,
             layout: layout, resolvedHands: false)
         for index in notes.indices {
@@ -132,11 +172,12 @@ enum SourceCandidate {
             duration: lastTime + 1, notes: notes, pedals: pedals, tempos: tempos, measures: measures,
             source: .init(url: input.absoluteString, scoreURL: input.absoluteString,
                 license: "Local score; redistribution permission not recorded", edition: "Local source",
-                changes: "Native profile \(arguments[3]); written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
+                changes: "Native profile \(profile); written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
                 sha256: prepared.identity.scoreRevision, nativePlanID: plan.id.rawValue, order: plan.order.applied.rawValue,
                 approximations: plan.approximations.map(\.reason), unplannedFingerings: [:],
-                presentationIssues: [:], releaseIssues: [:], interpretationProfile: arguments[3],
-                physicalKeyPlanSchemaVersion: plan.physicalKeyPlan?.schemaVersion),
+                presentationIssues: [:], releaseIssues: [:], interpretationProfile: profile,
+                physicalKeyPlanSchemaVersion: plan.physicalKeyPlan?.schemaVersion,
+                jointPlanning: plan.physicalKeyPlan?.planning?.configuration),
             performanceSchemaVersion: canonical ? 2 : nil,
             logicalNotes: canonical ? plan.noteEvents.map(ExportLogicalNote.init) : nil)
         let encoder = JSONEncoder()
@@ -147,7 +188,8 @@ enum SourceCandidate {
             throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(checked.report.issues.map(\.reason).joined(separator: ", "))")
         }
         guard try Data(contentsOf: input) == sourceBytes,
-              try Data(contentsOf: keyboardURL) == keyboardBytes else {
+              try Data(contentsOf: keyboardURL) == keyboardBytes,
+              try configurationURL.map({ try Data(contentsOf: $0) }) == configurationBytes else {
             throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
         }
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -257,29 +299,31 @@ enum SourceCandidate {
     }
 
     static func initializeMechanicalGates(_ notes: inout [ExportNote]) throws {
-        let attack = 0.035, release = 0.045
-        for index in notes.indices {
-            notes[index].attackStart = notes[index].time - attack
-            notes[index].releaseEnd = notes[index].release + release
-        }
-        let keys = Dictionary(grouping: notes.indices, by: { notes[$0].midi })
-        for midi in keys.keys.sorted() {
-            let ordered = keys[midi]!.sorted { notes[$0].time < notes[$1].time }
-            for (previous, next) in zip(ordered, ordered.dropFirst()) {
-                let gap = notes[next].time - notes[previous].release
-                guard gap > 0 else {
-                    throw PerformancePreparation.failure("Same-key reattack has no positive native rearm window: \(notes[previous].id) → \(notes[next].id); resolve source interpretation before motion")
-                }
-                if gap < attack + release {
-                    // A single shared boundary avoids an artificial floating-point overlap.
-                    let boundary = notes[previous].release + gap * release / (attack + release)
-                    notes[previous].releaseEnd = min(notes[previous].releaseEnd!, boundary)
-                    notes[next].attackStart = max(notes[next].attackStart!, boundary)
-                }
+        let timeline = PianoKeyContactTimeline(contacts: try notes.map { note in
+            guard note.velocity.isFinite, note.velocity > 0, note.velocity <= 1,
+                  let declaredHand = ScoreHand(rawValue: note.hand) else {
+                throw PerformancePreparation.failure("Mechanical contact facts are incomplete")
             }
+            return .init(occurrenceID: note.id, midiNote: note.midi, staff: note.staff,
+                handAssignment: note.sourceHandAssignment ?? (declaredHand == .unknown
+                    ? .unknown : .init(hand: declaredHand, provenance: .heuristic)),
+                fingerings: [], velocity: UInt8((note.velocity * 127).rounded()),
+                guideID: nil, stepIndex: nil, carriedIn: false,
+                timing: .scheduled(onsetSeconds: note.time, releaseSeconds: note.release))
+        })
+        let mechanical: PianoMechanicalContactTimeline
+        do {
+            mechanical = try .init(nativeContacts: timeline, leadInSeconds: 0)
+        } catch PianoMechanicalContactTimeline.InvalidInput.missingRearm(let id) {
+            throw PerformancePreparation.failure("Same-key reattack has no positive native rearm window: " + id)
         }
-        guard notes.allSatisfy(\.validMechanicalGates) else {
-            throw PerformancePreparation.failure("Mechanical gates must retain strictly positive attack, hold and release intervals")
+        let gates = Dictionary(uniqueKeysWithValues: mechanical.gates.map { ($0.occurrenceID, $0) })
+        for index in notes.indices {
+            guard let gate = gates[notes[index].id] else {
+                throw PerformancePreparation.failure("Mechanical gates must retain every physical stroke")
+            }
+            notes[index].attackStart = gate.attackStart
+            notes[index].releaseEnd = gate.releaseEnd
         }
     }
 }

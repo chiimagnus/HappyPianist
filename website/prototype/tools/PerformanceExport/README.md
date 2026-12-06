@@ -14,17 +14,19 @@ A successful export does not promote a file into the product.
 
 ## One authoritative performance
 
-The chain is:
-
-`PracticePreparationService → ScorePerformancePlan → AutoplayPerformanceTimeline →
-AutoplayTimelineTimeSchedule → PianoKeyContactTimeline → PianoFingeringPlanner`.
+R1 preparation builds the physical ownership table, projects the native transport
+and mechanical contact intervals, then selects both hands and fingers before
+`PracticePreparationService` returns the complete `ScorePerformancePlan`.
+Audio, keys and motion consume that selection through the existing autoplay and
+contact timelines; exporters do not make a second hand or finger decision.
 
 MusicXML source/occurrence identities, written timing, staff/voice, ties, tempo,
 velocity, controller events and interpretation provenance remain traceable.
-The planner uses the actual 88 key centers in `public/assets/r1/piano-geometry.json`.
+The planner uses all 88 finite key contact intervals from the exact supplied
+`piano-geometry.json`, including key widths, pivots and the keyboard SHA-256.
 
 R1 candidates use `performanceSchemaVersion: 2` and the native physical key plan
-schema 2 under `r1-piano-physical-ownership-v5`. `notes` is the only playback array:
+schema 3 under `r1-piano-physical-ownership-v6`. `notes` is the only playback array:
 audio, keys and hands consume these canonical physical strokes.
 Same-key, same-tick logical attacks share one strike with the maximum source velocity.
 Each stroke retains its representative `attackEventID`, complete `attackEventIDs`,
@@ -83,13 +85,23 @@ swift run --package-path tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --source-candidate "/path/to/selected-local-score.musicxml" \
   /tmp/happypianist-native-candidate.json \
-  --interpretation-profile r1-piano-physical-ownership-v5
+  --interpretation-profile r1-piano-physical-ownership-v6
 ```
 
 To use a frozen keyboard candidate, append `--keyboard-geometry /path/to/piano-geometry.json`.
-The selected bytes drive the complete finger plan and its recorded keyboard hash;
+The selected bytes drive the complete hand/finger plan and its recorded keyboard hash;
 the tool rechecks those bytes before writing. Omitting this option uses the current
 prototype geometry. The selected geometry and the source score remain unchanged.
+
+The default selects candidate 0. `--fingering-candidate 0...7` can select another
+available complete candidate; an unavailable index fails explicitly.
+Alternatively, `--planning-configuration /path/to/configuration.json` supplies the
+complete recorded `PianoPerformancePlanningConfiguration`. These two options are
+mutually exclusive. A configuration can focus bounded exploration on occurrence
+identities, but cannot relax the fixed mechanical timing or span model.
+Its exact configuration and candidate index are part of the plan identity.
+Each candidate is a whole-score decision: changing one requires fresh complete
+motion evidence, rather than splicing a few new fingers into an old trajectory.
 
 The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
 `generic-score-v1`; the CLI also accepts that profile explicitly.
@@ -108,7 +120,7 @@ owners. The original logical end and the new attack's explicit release remain
 unchanged. A continuing owner requires a declared rearm gap fully covered by
 native CC64, compatible hand/fingering constraints and complete logical coverage.
 The slur and its provenance remain intact. Retired rearticulation v1–v3 and
-physical ownership v4 are not accepted as aliases for v5; regenerate archives
+physical ownership v4–v5 are not accepted as aliases for v6; regenerate archives
 from the actual source rather than relabeling their profile or schema.
 
 The candidate preferences are an 80 ms rearm gap, limited to half the inter-onset
@@ -119,10 +131,17 @@ For an existing positive same-key rearm window shorter than 80 ms, attack and
 release share one computed boundary in their 35:45 proportion.
 No zero or epsilon gap is invented, and no native off is changed in the exporter.
 
-Each note receives explicit `attackStart` and `releaseEnd`.
-The complete `[attackStart, releaseEnd)` occupancy is then planned by the same native
-finger planner. Source fingers and explicit hand assignments remain authoritative.
-An unresolved source interpretation or mechanical occupancy blocks the candidate.
+Each note receives explicit `attackStart` and `releaseEnd` from the Core plan.
+The complete `[attackStart, releaseEnd)` occupancy participates in joint hand and
+finger planning. Score, user and teacher hand/finger constraints remain hard;
+staff-derived and heuristic hand preferences may change without rewriting source facts.
+The bounded search retains distinct hand allocations and reports search exhaustion
+separately from a contradiction in its discrete occupancy model.
+Neither result proves anatomical feasibility or infeasibility.
+The 200 mm span is an engineering constraint on finite key contact intervals;
+actual skin contact, wrist speed and continuous whole-body motion remain later gates.
+The old 20 mm neutral finger-offset proxy is only a ranking preference, not a hard
+wrist-speed measurement. Unresolved source interpretation or occupancy blocks export.
 
 ## Export the same plan for a native recital archive
 
@@ -139,8 +158,8 @@ swift run --package-path tools/PerformanceExport \
 
 This command rebuilds and compares the same native plan, canonical logical notes,
 physical ownership, timing, tempo, pedal, meter, hands and fingering.
-It checks any keyboard hash already recorded by the frozen hand allocation before
-replanning. A later hand, finger or mechanical-gate mismatch identifies the affected
+It requires the recorded joint configuration and exact keyboard hash, then rebuilds
+the same complete Core selection. A hand, finger or mechanical-gate mismatch identifies the affected
 note and fact, so the exact input can be corrected without weakening validation.
 Its duration must cover every measure (including final rests), controller,
 tempo segment, sounding note and mechanical release. All score boundaries use
@@ -148,6 +167,8 @@ the shared schedule's cumulative pauses, including a fermata followed by a final
 rest with no transport event. Individual commands keep their event-specific times
 when several commands straddle a pause at the same tick.
 It writes the unchanged plan only after all inputs remain unchanged.
+The native archive uses manifest version 2 with a required keyboard file/hash;
+`RecitalArchiveLoader` repeats the same source, geometry and configuration reconstruction.
 The output must be a new private file outside the repository or within its
 `.build` directory. Existing files, input aliases and other repository paths,
 including native and browser resources, are rejected.
@@ -173,14 +194,15 @@ swift run --package-path tools/PerformanceExport \
   --hand-policy native-source/v1 --initialize-mechanical-gates
 ```
 
-`--initialize-mechanical-gates` applies the same gate helper used by the source
-candidate command, retaining native and physical releases, then replans the full
-mechanical occupancy. Its report is discrete feasibility evidence only.
-It cannot make a legacy exporter-shortened off eligible for schema 4.
+For current R1 candidates, `--initialize-mechanical-gates` checks the Core-owned
+gates and selected hands/fingers without replacing them.
+Generic diagnostic candidates use the same mechanical helper while retaining
+native and physical releases. The report is discrete planning evidence only;
+it cannot make a legacy exporter-shortened off eligible for schema 4.
 
-Schema 2 accepts only `native-source/v1`: changing its physical hand ownership
-requires rebuilding the Core plan. Legacy release initialization and wrist schema 3
-cannot rewrite canonical strokes.
+Current `performanceSchemaVersion: 2` accepts only `native-source/v1`:
+changing its physical hand ownership requires rebuilding the Core plan.
+Legacy release initialization and wrist schema 3 cannot rewrite canonical strokes.
 
 For generic legacy diagnostics, `wide-chord-highest-note/v1` considers left-hand chords with at
 least three simultaneous attacks and a span wider than an octave.
@@ -190,11 +212,12 @@ affected boundaries, and full native planning/occupancy checks pass.
 The comparison default remains this named wide-chord policy; formal export always
 requires an explicit policy.
 
-In schema 2, `sourceHandAssignment` retains the Core physical contact's resolved
-hand assignment, identified by `handSourceEventID`; the raw logical assignment
-remains in `logicalNotes`. In generic legacy diagnostics it retains the logical
-source assignment. `performanceHandAssignment` and `handAssignmentReason` explain
-the actual hand.
+In the current R1 physical table, `sourceHandAssignment` retains the source
+physical owner's hand before joint selection, identified by `handSourceEventID`;
+the raw logical assignments remain in `logicalNotes`.
+`performanceHandAssignment`, the selected `finger` and `handAssignmentReason`
+record the Core decision separately. Source fingering remains source notation.
+In generic legacy diagnostics, `sourceHandAssignment` retains the logical assignment.
 Replanning clears old transfer and wrist metadata and records
 `motionEvidenceInvalidation`. Existing experiment outputs are not overwritten.
 

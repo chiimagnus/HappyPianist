@@ -1,0 +1,425 @@
+import Foundation
+import MusicXML
+
+public extension PianoFingeringPlanner {
+    /// These bounds limit search; the engineering contact-span gate remains unchanged.
+    struct JointSearchOptions: Codable, Equatable, Sendable {
+        public let maximumStates: Int
+        public let maximumStatesPerHandConfiguration: Int
+        public let maximumCandidates: Int
+        public let maximumTransitions: Int
+        public let changedHeuristicHandCost: Double
+        public let explorationOccurrenceIDs: [String]
+
+        public init(maximumStates: Int = 128, maximumStatesPerHandConfiguration: Int = 16,
+                    maximumCandidates: Int = 8, maximumTransitions: Int = 5_000_000,
+                    changedHeuristicHandCost: Double = 0.5, explorationOccurrenceIDs: [String] = []) {
+            self.maximumStates = maximumStates
+            self.maximumStatesPerHandConfiguration = maximumStatesPerHandConfiguration
+            self.maximumCandidates = maximumCandidates
+            self.maximumTransitions = maximumTransitions
+            self.changedHeuristicHandCost = changedHeuristicHandCost
+            self.explorationOccurrenceIDs = explorationOccurrenceIDs.sorted()
+        }
+
+        var isValid: Bool {
+            (1...1_024).contains(maximumStates)
+                && (1...maximumStates).contains(maximumStatesPerHandConfiguration)
+                && (1...maximumStates).contains(maximumCandidates)
+                && (1...50_000_000).contains(maximumTransitions)
+                && changedHeuristicHandCost.isFinite && changedHeuristicHandCost >= 0
+                && explorationOccurrenceIDs.count <= 32
+                && Set(explorationOccurrenceIDs).count == explorationOccurrenceIDs.count
+                && explorationOccurrenceIDs.allSatisfy { !$0.isEmpty }
+        }
+    }
+
+    enum JointSearchStatus: String, Codable, Equatable, Sendable {
+        case complete
+        case invalidInput
+        /// No solution in this discrete model after an unpruned search, not anatomical proof.
+        case noDiscreteSolution
+        case searchBudgetExhausted
+    }
+
+    struct JointConstraintWitness: Codable, Equatable, Sendable {
+        public struct Contact: Codable, Equatable, Sendable {
+            public let occurrenceID: String
+            public let midi: Int
+            public let localX: Double
+            public let minimumContactX: Double
+            public let maximumContactX: Double
+            public let onset: Double
+            public let release: Double
+            public let allowedHands: [ScoreHand]
+        }
+        public let modelID: String
+        public let kind: String
+        public let start: Double
+        public let end: Double
+        public let maximumHandSpanMeters: Double
+        public let maximumContactsPerHand: Int
+        public let minimumRequiredHands: Int
+        public let availableHands: Int
+        public let contacts: [Contact]
+    }
+
+    struct JointSearchResult: Equatable, Sendable {
+        public let status: JointSearchStatus
+        public let candidates: [Plan]
+        public let issues: [Result]
+        public let examinedTransitions: Int
+        public let prunedStates: Int
+        public let failedOccurrenceIDs: [String]
+        public let constraintWitness: JointConstraintWitness?
+
+        public init(status: JointSearchStatus, candidates: [Plan], issues: [Result],
+                    examinedTransitions: Int, prunedStates: Int, failedOccurrenceIDs: [String],
+                    constraintWitness: JointConstraintWitness? = nil) {
+            self.status = status
+            self.candidates = candidates
+            self.issues = issues
+            self.examinedTransitions = examinedTransitions
+            self.prunedStates = prunedStates
+            self.failedOccurrenceIDs = failedOccurrenceIDs
+            self.constraintWitness = constraintWitness
+        }
+    }
+
+    /// The supplied timings are the full mechanical occupation intervals.
+    /// Hard owner constraints include all logical owners of a physical stroke.
+    /// This method does not modify a score, infer seconds from ticks, or certify skin motion.
+    func jointPlans(contacts timeline: PianoKeyContactTimeline,
+                    keyboardLayout: PianoFingeringKeyboardLayout,
+                    hardOwnerHands: [String: [ScoreHand]] = [:],
+                    options: JointSearchOptions = .init()) throws -> JointSearchResult {
+        try Task.checkCancellation()
+        guard options.isValid else {
+            return .init(status: .invalidInput, candidates: [], issues: [],
+                         examinedTransitions: 0, prunedStates: 0, failedOccurrenceIDs: [])
+        }
+        var inputs: [JointInput] = []
+        var issues: [Result] = []
+        var identities = Set<String>()
+        for contact in timeline.contacts {
+            try Task.checkCancellation()
+            func reject(_ reason: UnplannedReason) {
+                issues.append(.init(occurrenceID: contact.occurrenceID, resolution: .unplanned(reason)))
+            }
+            guard !contact.occurrenceID.isEmpty, identities.insert(contact.occurrenceID).inserted else {
+                reject(.fingeringConflict)
+                continue
+            }
+            guard let onset = contact.onsetSeconds, let release = contact.releaseSeconds,
+                  onset.isFinite, release.isFinite, onset < release else {
+                reject(.missingTiming)
+                continue
+            }
+            guard let key = keyboardLayout.key(forMIDINote: contact.midiNote) else {
+                reject(.missingKey)
+                continue
+            }
+            var fixed = hardOwnerHands[contact.occurrenceID] ?? []
+            if [.score, .user, .teacher].contains(contact.handAssignment.provenance), contact.hand != .unknown {
+                fixed.append(contact.hand)
+            }
+            fixed += contact.fingerings.filter { !$0.text.isEmpty }.compactMap {
+                $0.hand == .left ? .left : $0.hand == .right ? .right : nil
+            }
+            guard fixed.allSatisfy({ $0 != .unknown }),
+                  fixed.isEmpty || fixed.allSatisfy({ $0 == fixed[0] }) else {
+                reject(.manualHandConflict)
+                continue
+            }
+            let hands: [ScoreHand] = fixed.first.map { [$0] } ?? [.left, .right]
+            var alternatives: [ResolvedContact] = []
+            for hand in hands {
+                guard ScorePhysicalKeyPlan.fingeringsAreCompatible(contact.fingerings, with: hand) else { continue }
+                if case let .finger(finger) = manualFingering(for: contact, hand: hand) {
+                    alternatives.append(.init(contact: contact, hand: hand, key: key, onsetSeconds: onset,
+                                              releaseSeconds: release, manualFinger: finger))
+                }
+            }
+            guard !alternatives.isEmpty else {
+                reject(.invalidManualFingering)
+                continue
+            }
+            let preferred: ScoreHand = contact.hand != .unknown ? contact.hand
+                : contact.staff == 1 ? .right : contact.staff == 2 ? .left : .unknown
+            inputs.append(.init(contact: contact, alternatives: alternatives, preferredHand: preferred,
+                                onset: onset, release: release))
+        }
+        guard hardOwnerHands.keys.allSatisfy(identities.contains),
+              options.explorationOccurrenceIDs.allSatisfy(identities.contains), issues.isEmpty else {
+            return .init(status: .invalidInput, candidates: [], issues: issues,
+                         examinedTransitions: 0, prunedStates: 0, failedOccurrenceIDs: issues.map(\.occurrenceID))
+        }
+        for sameKey in Dictionary(grouping: inputs, by: { $0.contact.midiNote }).values {
+            let ordered = sameKey.sorted { $0.onset == $1.onset
+                ? $0.contact.occurrenceID < $1.contact.occurrenceID : $0.onset < $1.onset }
+            for (first, next) in zip(ordered, ordered.dropFirst()) where first.release > next.onset {
+                issues.append(.init(occurrenceID: next.contact.occurrenceID, resolution: .unplanned(.fingeringConflict)))
+            }
+        }
+        guard issues.isEmpty else {
+            return .init(status: .invalidInput, candidates: [], issues: issues,
+                         examinedTransitions: 0, prunedStates: 0, failedOccurrenceIDs: issues.map(\.occurrenceID))
+        }
+        let groups = Dictionary(grouping: inputs, by: \.onset).sorted { $0.key < $1.key }
+        if let witness = try jointCapacityWitness(groups) {
+            return .init(status: .noDiscreteSolution, candidates: [], issues: [],
+                examinedTransitions: 0, prunedStates: 0,
+                failedOccurrenceIDs: witness.contacts.map(\.occurrenceID), constraintWitness: witness)
+        }
+        var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: [], key: "", handKey: "", explorationKey: "")]
+        var paths: [JointPath] = []
+        let explorationIDs = Set(options.explorationOccurrenceIDs)
+        var examined = 0
+        var pruned = 0
+        for (onset, rawGroup) in groups {
+            try Task.checkCancellation()
+            let group = rawGroup.sorted { $0.contact.occurrenceID < $1.contact.occurrenceID }
+            var nextByKey: [String: JointState] = [:]
+            for state in states {
+                let heldLeft = state.left?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
+                let heldRight = state.right?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
+                var allocations: [JointAllocation] = [.init(left: heldLeft, right: heldRight, newLeft: 0, newRight: 0, handCost: 0)]
+                for input in group {
+                    var next: [JointAllocation] = []
+                    for allocation in allocations {
+                        for resolved in input.alternatives {
+                            var value = allocation
+                            if resolved.hand == .left {
+                                value.left.append(resolved)
+                                value.newLeft += 1
+                            } else {
+                                value.right.append(resolved)
+                                value.newRight += 1
+                            }
+                            if input.preferredHand != .unknown, resolved.hand != input.preferredHand {
+                                value.handCost += options.changedHeuristicHandCost
+                            }
+                            guard value.left.count <= 5, value.right.count <= 5 else { continue }
+                            next.append(value)
+                        }
+                    }
+                    allocations = next
+                }
+                for allocation in allocations {
+                    let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
+                        previous: state.left, onset: onset, hand: .left,
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned)
+                    guard !left.isEmpty else { continue }
+                    let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
+                        previous: state.right, onset: onset, hand: .right,
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned)
+                    for l in left {
+                        for r in right {
+                            examined += 1
+                            if examined > options.maximumTransitions {
+                                return .init(status: .searchBudgetExhausted, candidates: [], issues: [],
+                                    examinedTransitions: examined, prunedStates: pruned,
+                                    failedOccurrenceIDs: group.map { $0.contact.occurrenceID })
+                            }
+                            let added = [l.shape, r.shape].compactMap { $0 }.flatMap { shape in
+                                shape.assignments.filter { $0.contact.onsetSeconds == onset }.map { assignment in
+                                    Result(occurrenceID: assignment.contact.contact.occurrenceID,
+                                        resolution: .planned(hand: assignment.contact.hand, finger: assignment.finger,
+                                            source: assignment.contact.manualFinger == nil ? .planned : .score))
+                                }
+                            }
+                            let explored = added.filter { explorationIDs.contains($0.occurrenceID) }
+                                .sorted { $0.occurrenceID < $1.occurrenceID }.map { result in
+                                    if case let .planned(hand, finger, _) = result.resolution {
+                                        return result.occurrenceID + "=" + hand.rawValue + ":" + String(finger)
+                                    }
+                                    return result.occurrenceID
+                                }.joined(separator: ";")
+                            let explorationKey = state.explorationKey + (explored.isEmpty ? "" : ";" + explored)
+                            let key = jointStateKey(left: l.shape, right: r.shape) + "|E:" + explorationKey
+                            let handKey = jointHandKey(left: l.shape, right: r.shape, onset: onset) + "|E:" + explorationKey
+                            let candidate = JointState(left: l.shape, right: r.shape,
+                                cost: state.cost + l.cost + r.cost + allocation.handCost,
+                                path: state.path, added: added, key: key, handKey: handKey, explorationKey: explorationKey)
+                            if let previous = nextByKey[key], previous.cost <= candidate.cost { continue }
+                            nextByKey[key] = candidate
+                        }
+                    }
+                }
+            }
+            guard !nextByKey.isEmpty else {
+                return .init(status: pruned > 0 ? .searchBudgetExhausted : .noDiscreteSolution,
+                    candidates: [], issues: [], examinedTransitions: examined, prunedStates: pruned,
+                    failedOccurrenceIDs: group.map { $0.contact.occurrenceID })
+            }
+            // Retain distinct active hand allocations before adding finger variants.
+            // A beam consisting only of the preferred staff split would erase the needed alternatives.
+            let configurations = Dictionary(grouping: nextByKey.values, by: \.handKey).values.map {
+                $0.sorted(by: jointStateOrder)
+            }.sorted { jointStateOrder($0[0], $1[0]) }
+            var retained: [JointState] = []
+            for rank in 0..<options.maximumStatesPerHandConfiguration {
+                for configuration in configurations where configuration.indices.contains(rank) {
+                    guard retained.count < options.maximumStates else { break }
+                    retained.append(configuration[rank])
+                }
+                if retained.count == options.maximumStates { break }
+            }
+            pruned += nextByKey.count - retained.count
+            states = retained.map { candidate in
+                paths.append(.init(parent: candidate.path, results: candidate.added))
+                return JointState(left: candidate.left, right: candidate.right, cost: candidate.cost,
+                                  path: paths.count - 1, added: [], key: candidate.key, handKey: candidate.handKey,
+                                  explorationKey: candidate.explorationKey)
+            }
+        }
+        var seenExplorations = Set<String>()
+        let finalStates = states.sorted(by: jointStateOrder).filter {
+            explorationIDs.isEmpty || seenExplorations.insert($0.explorationKey).inserted
+        }
+        let candidates = finalStates.prefix(options.maximumCandidates).map { state in
+            var results: [Result] = []
+            var cursor = state.path
+            while let index = cursor {
+                results.append(contentsOf: paths[index].results)
+                cursor = paths[index].parent
+            }
+            return Plan(results: results)
+        }
+        return .init(status: .complete, candidates: candidates, issues: [],
+                     examinedTransitions: examined, prunedStates: pruned, failedOccurrenceIDs: [])
+    }
+}
+
+private extension PianoFingeringPlanner {
+    struct JointInput {
+        let contact: PianoKeyContactTimeline.Contact
+        let alternatives: [ResolvedContact]
+        let preferredHand: ScoreHand
+        let onset: Double
+        let release: Double
+    }
+    struct JointAllocation {
+        var left: [ResolvedContact]
+        var right: [ResolvedContact]
+        var newLeft: Int
+        var newRight: Int
+        var handCost: Double
+    }
+    struct JointState {
+        let left: Shape?
+        let right: Shape?
+        let cost: Double
+        let path: Int?
+        let added: [Result]
+        let key: String
+        let handKey: String
+        let explorationKey: String
+    }
+    struct JointPath {
+        let parent: Int?
+        let results: [Result]
+    }
+    struct JointShape {
+        let shape: Shape?
+        let cost: Double
+        let tieBreak: String
+    }
+
+    func jointCapacityWitness(_ groups: [(key: Double, value: [JointInput])]) throws -> JointConstraintWitness? {
+        var active: [JointInput] = []
+        for (onset, incoming) in groups {
+            try Task.checkCancellation()
+            active.removeAll { $0.release <= onset }
+            active.append(contentsOf: incoming)
+            let sorted = active.sorted { $0.alternatives[0].key.localX < $1.alternatives[0].key.localX }
+            func oneHandFits(_ contacts: [JointInput]) -> Bool {
+                guard contacts.count <= 5 else { return false }
+                guard let span = PianoFingeringKeyboardLayout.minimumContactSpan(of: contacts.map { $0.alternatives[0].key })
+                else { return false }
+                return span <= motionLimits.maximumHandSpanMeters
+            }
+            func witness(_ contacts: [JointInput], required: Int, available: Int, kind: String) -> JointConstraintWitness {
+                .init(modelID: "r1-full-key-gate-key-footprint-occupancy-v1", kind: kind, start: onset,
+                    end: contacts.map(\.release).min() ?? onset,
+                    maximumHandSpanMeters: motionLimits.maximumHandSpanMeters,
+                    maximumContactsPerHand: 5, minimumRequiredHands: required, availableHands: available,
+                    contacts: contacts.map {
+                        .init(occurrenceID: $0.contact.occurrenceID, midi: $0.contact.midiNote,
+                            localX: $0.alternatives[0].key.localX,
+                            minimumContactX: $0.alternatives[0].key.minimumContactX,
+                            maximumContactX: $0.alternatives[0].key.maximumContactX,
+                            onset: $0.onset, release: $0.release,
+                            allowedHands: $0.alternatives.map(\.hand))
+                    })
+            }
+            for hand in [ScoreHand.left, .right] {
+                let fixed = sorted.filter { $0.alternatives.count == 1 && $0.alternatives[0].hand == hand }
+                if !oneHandFits(fixed) {
+                    return witness(fixed, required: max(2, (fixed.count + 4) / 5), available: 1,
+                        kind: "fixed-" + hand.rawValue + "-capacity")
+                }
+            }
+            if sorted.count > 10 {
+                return witness(sorted, required: (sorted.count + 4) / 5, available: 2, kind: "two-hand-finger-capacity")
+            }
+            // Exhaust every two-hand X-envelope partition (at most 2^10); no center-point rejection.
+            let fitsTwo = (0..<(1 << sorted.count)).contains { mask in
+                let left = sorted.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element)
+                let right = sorted.enumerated().filter { mask & (1 << $0.offset) == 0 }.map(\.element)
+                return oneHandFits(left) && oneHandFits(right)
+            }
+            if !fitsTwo { return witness(sorted, required: 3, available: 2, kind: "two-hand-footprint-capacity") }
+        }
+        return nil
+    }
+
+    func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
+                     hand: ScoreHand, limit: Int, pruned: inout Int) throws -> [JointShape] {
+        guard newCount > 0 else { return [.init(shape: previous, cost: 0, tieBreak: "")] }
+        guard case let .candidate(group) = candidateGroup(
+            from: .init(onsetSeconds: onset, contacts: contacts), hand: hand) else { return [] }
+        var candidates: [JointShape] = []
+        for shape in group.candidates {
+            try Task.checkCancellation()
+            let transition: Double
+            if let previous {
+                guard let value = transitionCost(from: previous, to: shape, hand: hand) else { continue }
+                // A resource is free at release-end, but a different key still needs positive relocation time.
+                guard !previous.assignments.contains(where: { before in
+                    before.contact.releaseSeconds == onset && shape.assignments.contains { after in
+                        after.contact.onsetSeconds == onset && before.finger == after.finger
+                            && before.contact.contact.midiNote != after.contact.contact.midiNote
+                    }
+                }) else { continue }
+                transition = value
+            } else {
+                transition = 0
+            }
+            candidates.append(.init(shape: shape, cost: shape.staticCost + transition,
+                                    tieBreak: jointShapeKey(shape)))
+        }
+        candidates.sort { $0.cost == $1.cost ? $0.tieBreak < $1.tieBreak : $0.cost < $1.cost }
+        pruned += max(0, candidates.count - limit)
+        return Array(candidates.prefix(limit))
+    }
+
+    func jointStateOrder(_ lhs: JointState, _ rhs: JointState) -> Bool {
+        lhs.cost == rhs.cost ? lhs.key < rhs.key : lhs.cost < rhs.cost
+    }
+
+    func jointShapeKey(_ shape: Shape?) -> String {
+        guard let shape else { return "-" }
+        return shape.assignments.map { "\($0.contact.contact.occurrenceID)=\($0.finger)" }.sorted().joined(separator: ";")
+    }
+
+    func jointStateKey(left: Shape?, right: Shape?) -> String {
+        "L:" + jointShapeKey(left) + "|R:" + jointShapeKey(right)
+    }
+
+    func jointHandKey(left: Shape?, right: Shape?, onset: Double) -> String {
+        let lhs = left?.assignments.filter { $0.contact.releaseSeconds > onset }.map { $0.contact.contact.occurrenceID }.sorted() ?? []
+        let rhs = right?.assignments.filter { $0.contact.releaseSeconds > onset }.map { $0.contact.contact.occurrenceID }.sorted() ?? []
+        return "L:" + lhs.joined(separator: ";") + "|R:" + rhs.joined(separator: ";")
+    }
+}

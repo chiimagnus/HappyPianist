@@ -1,4 +1,6 @@
+import CryptoKit
 import Diagnostics
+import HappyPianistTestFixtures
 import Foundation
 @testable import MusicXML
 @testable import Practice
@@ -135,12 +137,94 @@ func preparationRejectsMissingMeasureStructure() async throws {
 }
 
 
+@Test
+func r1JointPreparationSelectsPerformanceFactsWithoutRewritingTheScore() async throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    <direction><sound tempo="192"/></direction>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff>
+      <notations><technical><fingering hand="right">3</fingering></technical></notations></note>
+    <note><rest/><duration>7</duration><voice>1</voice><type>half</type><dot/><dot/><staff>1</staff></note>
+    <backup><duration>8</duration></backup>
+    <note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+    <note><rest/><duration>4</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+    </measure></part></score-partwise>
+    """
+    let url = try writePreparationFixture(named: "joint-performance", contents: xml)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let geometry = try Data(contentsOf: HappyPianistTestFixtures.url(named: "R1PianoGeometry.json"))
+    let hash = SHA256.hash(data: geometry).map { String(format: "%02x", $0) }.joined()
+    let layout = try PianoFingeringKeyboardLayout.fromPianoGeometry(geometry)
+    let request = PianoPerformancePlanningRequest(keyboardLayout: layout, keyboardSHA256: hash)
+    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let songID = UUID(), file = ImportedMusicXMLFile(fileName: "Joint", storedURL: url, importedAt: .now)
+    let raw = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
+    let options = PracticePreparationOptions(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+        interpretationProfile: .r1PianoReference, pianoPerformancePlanning: request)
+    let selected = try await service.prepare(songID: songID, from: url, file: file, options: options)
+    let replay = try await service.prepare(songID: songID, from: url, file: file, options: options)
+    let plan = selected.performancePlan, physical = try #require(plan.physicalKeyPlan)
+    #expect(plan == replay.performancePlan)
+    #expect(plan.physicalKeyValidationIssues.isEmpty)
+    #expect(plan.noteEvents == raw.performancePlan.noteEvents)
+    #expect(plan.tempoEvents == raw.performancePlan.tempoEvents && plan.controllerEvents == raw.performancePlan.controllerEvents)
+    #expect(selected.scoreContext.sourceScore.notes == raw.scoreContext.sourceScore.notes)
+    #expect(physical.planning?.configuration == request.configuration)
+    #expect(plan.id != raw.performancePlan.id)
+    for (before, after) in zip(try #require(raw.performancePlan.physicalKeyPlan).strokes, physical.strokes) {
+        #expect(before.id == after.id && before.owners == after.owners && before.attackEventIDs == after.attackEventIDs)
+        #expect(before.onTick == after.onTick && before.physicalReleaseTick == after.physicalReleaseTick)
+        #expect(before.velocity == after.velocity && before.fingerings == after.fingerings)
+        #expect(before.handAssignment == after.sourceHandAssignment)
+        #expect(after.performance != nil)
+    }
+    let transferred = try #require(physical.strokes.first { $0.midiNote == 60 })
+    #expect(transferred.sourceHandAssignment.hand == .left)
+    #expect(transferred.handAssignment.hand == .right)
+    #expect(transferred.fingerings.isEmpty)
+    #expect(transferred.performance?.fingeringSource == .planned)
+    let encoded = try JSONEncoder().encode(plan)
+    #expect(try JSONDecoder().decode(ScorePerformancePlan.self, from: encoded) == plan)
+    var obsolete = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+    var obsoletePhysical = obsolete["physicalKeyPlan"] as! [String: Any]
+    obsoletePhysical["schemaVersion"] = 2
+    obsolete["physicalKeyPlan"] = obsoletePhysical
+    let stale = try JSONDecoder().decode(ScorePerformancePlan.self, from: JSONSerialization.data(withJSONObject: obsolete))
+    #expect(stale.physicalKeyValidationIssues.contains { $0.reason == "physical-key-schema-unsupported" })
+}
+
+@Test
+func r1JointPlanningInputsRejectRelaxedLimitsAndIncompleteGeometry() throws {
+    let bytes = try Data(contentsOf: HappyPianistTestFixtures.url(named: "R1PianoGeometry.json"))
+    let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    #expect(!PianoPerformancePlanningConfiguration(keyboardSHA256: hash,
+        mechanicalTiming: .init(attackSeconds: 0.035, releaseSeconds: 0.04)).isValid)
+    #expect(!PianoPerformancePlanningConfiguration(keyboardSHA256: hash,
+        motionLimits: .init(maximumHandSpanMeters: 0.201)).isValid)
+    for mutation in ["missing-width", "negative-width", "wrong-axis", "missing-key", "foreign-pivot"] {
+        var object = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        var keys = object["keys"] as! [[String: Any]]
+        switch mutation {
+        case "missing-width": keys[0].removeValue(forKey: "width")
+        case "negative-width": keys[0]["width"] = -0.02
+        case "wrong-axis": keys[0]["rotationAxis"] = [0, 0, 1]
+        case "missing-key": keys.removeLast()
+        default: keys[0]["pivot"] = [999, 0, 0]
+        }
+        object["keys"] = keys
+        let changed = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: (any Error).self) { _ = try PianoFingeringKeyboardLayout.fromPianoGeometry(changed) }
+    }
+}
+
 @Test(arguments: [30, 100, 240], [false, true])
 func r1PhysicalStrokesPreserveLongTieOwnersAcrossIndependentAttacks(tempoBPM: Int, repeated: Bool) async throws {
     let fixture = physicalOwnershipFixture(tempoBPM: tempoBPM, repeated: repeated)
     let (baseline, recital, replay) = try await prepareR1Pair(fixture)
     let plan = recital.performancePlan
-    #expect(MusicXMLInterpretationProfile.r1PianoReference.id == "r1-piano-physical-ownership-v5")
+    #expect(MusicXMLInterpretationProfile.r1PianoReference.id == "r1-piano-physical-ownership-v6")
     let physical = try #require(plan.physicalKeyPlan)
     #expect(plan.physicalKeyValidationIssues.isEmpty)
     #expect(plan == replay.performancePlan)
@@ -333,7 +417,7 @@ func r1SharedUnisonKeepsLogicalVoicesAndOnePhysicalStrike(tempo: Int, variant: S
     #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
     #expect(plan == replay.performancePlan)
     #expect(plan.physicalKeyValidationIssues.isEmpty)
-    #expect(physical.schemaVersion == 2 && physical.strokes.count == count)
+    #expect(physical.schemaVersion == 3 && physical.strokes.count == count)
     #expect(plan.noteEvents.count == count * 2)
     #expect(Set(physical.strokes.flatMap(\.attackEventIDs)) == Set(plan.noteEvents.map(\.id)))
     #expect(physical.strokes.flatMap(\.attackEventIDs).count == plan.noteEvents.count)

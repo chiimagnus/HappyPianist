@@ -225,7 +225,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let identity = PracticeSongIdentity(songID: songID, scoreRevision: revision)
         let planBuildClock = ContinuousClock()
         let planBuildStarted = planBuildClock.now
-        let performancePlan = ScorePerformancePlanBuilder().build(
+        var performancePlan = ScorePerformancePlanBuilder().build(
             sourceIdentity: ScorePerformanceSourceIdentity(
                 songID: songID,
                 scoreRevision: revision,
@@ -251,12 +251,19 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
         }
         let buildResult = stepBuilder.buildSteps(from: performancePlan)
+        let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
+        if let planning = options.pianoPerformancePlanning {
+            guard options.interpretationProfile.id == MusicXMLInterpretationProfile.r1PhysicalOwnershipID else {
+                throw PianoPerformancePlanningFailure.invalidInput
+            }
+            performancePlan = try PianoPerformancePlanPreparation.prepare(performancePlan,
+                guides: highlightGuides, steps: buildResult.steps, request: planning)
+        }
         let notationProjection = ScoreNotationProjection(
             plan: performancePlan,
             sourceScore: sourceScore,
             performedScore: practiceScore
         )
-        let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
 
         let measureSpans = practiceScore.measures.filter { $0.partID == structuralPartID }
 

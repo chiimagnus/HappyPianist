@@ -233,12 +233,13 @@ func plannerKeepsExplicitSequentialNonThumbCrossingsAuthoritative() throws {
 }
 
 @Test
-func plannerKeepsReachableCandidatesWhenSomeOctaveFingeringsExceedTravelLimit() throws {
+func plannerDefersActualWristSpeedInsteadOfRejectingExplicitOctaveFingerings() throws {
     for hand in [ScoreHand.left, .right] {
         for pitches in [[60, 72], [72, 60], [60, 72, 60]] {
             let contacts = PianoKeyContactTimeline(contacts: pitches.enumerated().map { index, midi in
                 contact(id: "jump-\(index)", midi: midi, hand: hand,
-                        onset: Double(index) * 0.1, release: Double(index) * 0.1 + 0.05)
+                        onset: Double(index) * 0.1, release: Double(index) * 0.1 + 0.05,
+                        fingerings: [fingering("3")])
             })
             let keyboard = layout([(60, .white, 0), (72, .white, 0.164)])
             let plan = try PianoFingeringPlanner().plan(contacts: contacts, keyboardLayout: keyboard)
@@ -247,14 +248,9 @@ func plannerKeepsReachableCandidatesWhenSomeOctaveFingeringsExceedTravelLimit() 
                 return try #require(finger(result))
             }
             #expect(plan.results.count == pitches.count)
-            // The 164 mm key jump exceeds 120 mm wrist travel, but a different finger can reach it.
-            let anchors = zip(pitches, fingers).map { midi, finger in
-                let offset = Double(finger - 3) * 0.02 * (hand == .right ? 1.0 : -1.0)
-                return (midi == 60 ? 0.0 : 0.164) - offset
-            }
-            #expect(zip(anchors, anchors.dropFirst()).allSatisfy { a, b in
-                abs(b - a) / 0.1 <= 1.2 + 1e-10
-            })
+            // A neutral 20 mm finger offset is not a measured wrist position or a speed proof.
+            // This discrete plan still needs the actual continuous FK speed and contact checks.
+            #expect(fingers == Array(repeating: 3, count: pitches.count))
         }
     }
 }
@@ -349,12 +345,10 @@ func plannerCanMoveBetweenPedalAssistedRolledTenthAttacks() throws {
 @Test
 func plannerMotionLimitsRejectNonFiniteValuesConservatively() {
     let limits = PianoFingeringPlanner.MotionLimits(
-        maximumHandSpanMeters: .nan,
-        maximumHandTravelMetersPerSecond: .infinity
+        maximumHandSpanMeters: .nan
     )
 
     #expect(limits.maximumHandSpanMeters == 0)
-    #expect(limits.maximumHandTravelMetersPerSecond == 0)
 }
 
 @Test
@@ -499,7 +493,7 @@ func plannerPlansCompleteContactLinesAcrossWindowBoundaries(count: Int, hand: Sc
 }
 
 @Test
-func plannerMakesMissingGeometrySpansAndImpossibleTravelExplicitlyUnplanned() throws {
+func plannerRejectsMissingGeometryAndSpanButDefersUnmeasuredWristTravel() throws {
     let missingKey = contact(id: "missing", midi: 61, onset: 0)
     let wideLow = contact(id: "wide-low", midi: 60, onset: 0.20)
     let wideHigh = contact(id: "wide-high", midi: 67, onset: 0.20)
@@ -518,8 +512,8 @@ func plannerMakesMissingGeometrySpansAndImpossibleTravelExplicitlyUnplanned() th
     #expect(resolution(try #require(plan.result(forOccurrenceID: "missing"))) == .unplanned(.missingKey))
     #expect(resolution(try #require(plan.result(forOccurrenceID: "wide-low"))) == .unplanned(.spanExceeded))
     #expect(resolution(try #require(plan.result(forOccurrenceID: "wide-high"))) == .unplanned(.spanExceeded))
-    #expect(resolution(try #require(plan.result(forOccurrenceID: "jump-start"))) == .unplanned(.noSolution))
-    #expect(resolution(try #require(plan.result(forOccurrenceID: "jump-end"))) == .unplanned(.noSolution))
+    #expect(finger(try #require(plan.result(forOccurrenceID: "jump-start"))) != nil)
+    #expect(finger(try #require(plan.result(forOccurrenceID: "jump-end"))) != nil)
 }
 
 @Test

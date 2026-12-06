@@ -33,6 +33,9 @@ export interface NoteEvent {
   soundOff?: number;
   velocity: number;
   hand: Hand;
+  sourceHandAssignment?: LogicalNoteEvent['handAssignment'];
+  performanceHandAssignment?: LogicalNoteEvent['handAssignment'];
+  handAssignmentReason?: string;
   measure?: number;
   staff?: number;
   voice?: number;
@@ -108,6 +111,16 @@ export interface Piece {
     changes: string; sha256: string; nativePlanID: string; order: string;
     interpretationProfile?: string;
     physicalKeyPlanSchemaVersion?: number;
+    handAllocation?: { keyboardSHA256: string };
+    jointPlanning?: {
+      algorithmID: string; keyboardSHA256: string; leadInSeconds: number; candidateIndex: number;
+      mechanicalTiming: { attackSeconds: number; releaseSeconds: number };
+      motionLimits: { maximumHandSpanMeters: number };
+      search: {
+        maximumStates: number; maximumStatesPerHandConfiguration: number; maximumCandidates: number;
+        maximumTransitions: number; changedHeuristicHandCost: number; explorationOccurrenceIDs: readonly string[];
+      };
+    };
     approximations: readonly string[];
     unplannedFingerings: Record<string, number>;
     presentationIssues?: Record<string, number>;
@@ -132,30 +145,62 @@ export const pieces: readonly Piece[] = [{
 export function assertPerformanceFacts(piece: Piece): void {
   const profile = piece.source.interpretationProfile;
   const tagged = piece.performanceSchemaVersion !== undefined || piece.logicalNotes !== undefined
-    || piece.source.physicalKeyPlanSchemaVersion !== undefined
+    || piece.source.physicalKeyPlanSchemaVersion !== undefined || piece.source.jointPlanning !== undefined
     || profile?.startsWith('r1-piano-physical-ownership-')
     || piece.notes.some(note => note.attackEventID !== undefined || note.attackEventIDs !== undefined || note.owners !== undefined);
   if (!tagged) return;
   const fail: (reason: string) => never = reason => { throw new Error('Invalid canonical physical performance: ' + reason); };
-  if (piece.performanceSchemaVersion !== 2 || piece.source.physicalKeyPlanSchemaVersion !== 2
-    || profile !== 'r1-piano-physical-ownership-v5'
-    || !piece.source.nativePlanID.endsWith('|' + profile)) fail('schema/profile');
+  const isFingeringCase = (value: unknown, cases: readonly string[]): boolean => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const entries = Object.entries(value), [name, payload] = entries[0] ?? [];
+    return entries.length === 1 && cases.includes(name) && !!payload && typeof payload === 'object'
+      && !Array.isArray(payload) && Object.keys(payload).length === 0;
+  };
+  if (piece.performanceSchemaVersion !== 2 || piece.source.physicalKeyPlanSchemaVersion !== 3
+    || profile !== 'r1-piano-physical-ownership-v6'
+    || typeof piece.source.nativePlanID !== 'string' || !piece.source.nativePlanID.endsWith('|' + profile)) fail('schema/profile');
   if (!Array.isArray(piece.logicalNotes) || piece.logicalNotes.length < piece.notes.length
     || !piece.notes.length || !Number.isFinite(piece.leadInSeconds)) fail('logical event coverage');
+  const planning = piece.source.jointPlanning, search = planning?.search;
+  if (!planning || planning.algorithmID !== 'r1-bimanual-fingering-v1'
+    || typeof planning.keyboardSHA256 !== 'string' || !/^[0-9a-f]{64}$/.test(planning.keyboardSHA256)
+    || piece.source.handAllocation?.keyboardSHA256 !== planning.keyboardSHA256
+    || planning.leadInSeconds !== piece.leadInSeconds || planning.leadInSeconds < .035
+    || planning.mechanicalTiming?.attackSeconds !== .035 || planning.mechanicalTiming?.releaseSeconds !== .045
+    || planning.motionLimits?.maximumHandSpanMeters !== .2 || Object.keys(planning.motionLimits).length !== 1
+    || !search || ![search.maximumStates, search.maximumStatesPerHandConfiguration,
+      search.maximumCandidates, search.maximumTransitions, planning.candidateIndex].every(Number.isSafeInteger)
+    || search.maximumStates < 1 || search.maximumStates > 1024
+    || search.maximumStatesPerHandConfiguration < 1 || search.maximumStatesPerHandConfiguration > search.maximumStates
+    || search.maximumCandidates < 1 || search.maximumCandidates > search.maximumStates
+    || search.maximumTransitions < 1 || search.maximumTransitions > 50_000_000
+    || !Number.isFinite(search.changedHeuristicHandCost) || search.changedHeuristicHandCost < 0
+    || planning.candidateIndex < 0 || planning.candidateIndex >= search.maximumCandidates
+    || !Array.isArray(search.explorationOccurrenceIDs) || search.explorationOccurrenceIDs.length > 32
+    || new Set(search.explorationOccurrenceIDs).size !== search.explorationOccurrenceIDs.length
+    || search.explorationOccurrenceIDs.some(id => typeof id !== 'string' || !id || !piece.notes.some(note => note.id === id))) {
+    fail('joint planning inputs');
+  }
   const logical = new Map<string, LogicalNoteEvent>(), logicalByPitch = new Map<number, LogicalNoteEvent[]>();
   for (const event of piece.logicalNotes!) {
     if (!event || typeof event.id !== 'string' || !event.id || logical.has(event.id)
       || typeof event.sourceNoteID !== 'string' || !event.sourceNoteID || typeof event.performedNoteID !== 'string'
       || ![event.writtenOnTick, event.writtenOffTick, event.performedOnTick, event.performedOffTick,
         event.midiNote, event.staff, event.voice].every(Number.isSafeInteger)
-      || event.performedOffTick <= event.performedOnTick || event.midiNote < 21 || event.midiNote > 108
+      || event.writtenOnTick < 0 || event.writtenOffTick < event.writtenOnTick
+      || event.performedOnTick < 0 || event.performedOffTick <= event.performedOnTick || event.midiNote < 21 || event.midiNote > 108
       || !Number.isInteger(event.velocityResolution?.velocity) || event.velocityResolution.velocity < 1
       || event.velocityResolution.velocity > 127
       || !['source', 'ornament', 'tremolo', 'glissando'].includes(event.purpose)
       || ![event.contributingSourceNoteIDs, event.contributingPerformedNoteIDs].every(ids =>
         Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string' && id.length > 0))
       || !event.handAssignment || !['left', 'right', 'unknown'].includes(event.handAssignment.hand)
-      || !Array.isArray(event.fingerings) || !Array.isArray(event.timingProvenance)) fail('logical event facts');
+      || !['score', 'user', 'teacher', 'heuristic', 'unresolved'].includes(event.handAssignment.provenance)
+      || event.handAssignment.confidence !== undefined && (!Number.isFinite(event.handAssignment.confidence)
+        || event.handAssignment.confidence < 0 || event.handAssignment.confidence > 1)
+      || !Array.isArray(event.fingerings) || event.fingerings.some((fingering: Record<string, unknown> | null) => !fingering || typeof fingering.text !== 'string'
+        || !['score', 'user', 'teacher'].includes(fingering.provenance as string))
+      || !Array.isArray(event.timingProvenance)) fail('logical event facts');
     logical.set(event.id, event);
     logicalByPitch.set(event.midiNote, [...logicalByPitch.get(event.midiNote) ?? [], event]);
   }
@@ -169,7 +214,7 @@ export function assertPerformanceFacts(piece: Piece): void {
       || !Number.isSafeInteger(note.offTick) || note.offTick! <= note.tick!
       || ![note.time, note.nativeTime, note.release, note.physicalRelease, note.nativeRelease, note.duration,
         note.soundOff, note.velocity, note.attackStart, note.releaseEnd].every(value => typeof value === 'number' && Number.isFinite(value))
-      || note.time < previousTime || note.release! <= note.time || note.soundOff! < note.release!
+      || note.time < previousTime || note.nativeTime! < 0 || note.release! <= note.time || note.soundOff! < note.release!
       || note.attackStart! < 0 || note.attackStart! >= note.time || note.releaseEnd! <= note.release!
       || Math.abs(note.time - piece.leadInSeconds - note.nativeTime!) > 1e-8
       || Math.abs(note.release! - piece.leadInSeconds - note.nativeRelease!) > 1e-8
@@ -178,7 +223,9 @@ export function assertPerformanceFacts(piece: Piece): void {
       || Math.abs(note.velocity - attack.velocityResolution.velocity / 127) > 1e-8
       || note.staff !== attack.staff || note.voice !== attack.voice
       || !['left', 'right'].includes(note.hand) || !Number.isInteger(note.finger) || note.finger! < 1 || note.finger! > 5
-      || !Array.isArray(note.physicalProvenance)) fail('physical attack/release facts');
+      || note.releaseSource !== 'native-physical-key-plan'
+      || ['writtenOnTick', 'writtenOffTick', 'writtenPitch', 'timingProvenance', 'velocityResolution'].some(key => key in note)
+      || !Array.isArray(note.physicalProvenance) || note.physicalProvenance.some(row => !row || typeof row.kind !== 'string')) fail('physical attack/release facts');
     const group = logicalByPitch.get(note.midi)!.filter(event => event.performedOnTick === note.tick);
     if (!Array.isArray(note.attackEventIDs) || note.attackEventIDs.length !== group.length
       || new Set(note.attackEventIDs).size !== group.length
@@ -204,6 +251,29 @@ export function assertPerformanceFacts(piece: Piece): void {
     if (Math.max(...note.owners!.map(owner => owner.endTick)) !== note.offTick) fail('unowned physical tail');
     if (!note.owners!.some(owner => owner.noteEventID === note.handSourceEventID
       && owner.startTick <= note.tick! && note.tick! < owner.endTick)) fail('hand source owner');
+    const source = note.sourceHandAssignment, selected = note.performanceHandAssignment;
+    const changed = source?.hand !== note.hand;
+    if (!source || !['left', 'right'].includes(source.hand)
+      || !['score', 'user', 'teacher', 'heuristic', 'unresolved'].includes(source.provenance)
+      || source.confidence !== undefined && (!Number.isFinite(source.confidence) || source.confidence < 0 || source.confidence > 1)
+      || !selected || selected.hand !== note.hand
+      || selected.provenance !== (changed ? 'heuristic' : source.provenance)
+      || selected.confidence !== (changed ? undefined : source.confidence)
+      || changed && ['score', 'user', 'teacher'].includes(source.provenance)
+      || note.handAssignmentReason !== 'native-joint-hand-fingering'
+      || !note.physicalProvenance!.some(row => row.kind === 'interpretationProfile'
+        && row.sourceIdentity === note.id && row.detail === 'joint-hand-fingering:' + planning!.algorithmID)) {
+      fail('joint hand decision');
+    }
+    const manual = expected.flatMap(event => event.fingerings).filter(fingering => fingering.text !== '');
+    if (note.fingeringSource !== (manual.length ? 'score' : 'planned')
+      || expected.some(event => ['score', 'user', 'teacher'].includes(event.handAssignment.provenance)
+        && event.handAssignment.hand !== 'unknown' && event.handAssignment.hand !== note.hand)
+      || manual.some(fingering => typeof fingering.text !== 'string' || fingering.text.match(/^[+-]?[0-9]+$/)?.[0] !== fingering.text
+        || Number(fingering.text) !== note.finger
+        || !isFingeringCase(fingering.hand, ['unspecified', note.hand])
+        || !isFingeringCase(fingering.substitution, ['unspecified', 'disabled'])
+        || !isFingeringCase(fingering.alternate, ['unspecified', 'disabled']))) fail('hard source fingering or hand');
     strokes.set(note.id, note); previousTime = note.time;
   }
   if (attacks.size !== logical.size) fail('attack set coverage');
@@ -214,6 +284,35 @@ export function assertPerformanceFacts(piece: Piece): void {
     if (next && note.offTick! >= next.tick!) fail('overlapping physical key');
     if (note.rearmForEventID !== undefined && (!next || note.rearmForEventID !== next.id
       || note.offTick! >= next.tick!)) fail('rearm identity');
+  }
+  const timing = planning!.mechanicalTiming, rearmDuration = timing.attackSeconds + timing.releaseSeconds;
+  for (const notes of byPitch.values()) for (const [index, note] of notes.entries()) {
+    const previous = notes[index - 1], next = notes[index + 1];
+    let attackStart = note.time - timing.attackSeconds, releaseEnd = note.release! + timing.releaseSeconds;
+    if (previous) {
+      const gap = note.time - previous.release!;
+      if (gap <= 0) fail('mechanical occupancy');
+      if (gap < rearmDuration) attackStart = Math.max(attackStart,
+        previous.release! + gap * timing.releaseSeconds / rearmDuration);
+    }
+    if (next) {
+      const gap = next.time - note.release!;
+      if (gap <= 0) fail('mechanical occupancy');
+      if (gap < rearmDuration) releaseEnd = Math.min(releaseEnd,
+        note.release! + gap * timing.releaseSeconds / rearmDuration);
+    }
+    if (Math.abs(note.attackStart! - attackStart) > 1e-8
+      || Math.abs(note.releaseEnd! - releaseEnd) > 1e-8) fail('native mechanical gates');
+  }
+  const byFinger = new Map<string, NoteEvent[]>();
+  for (const note of piece.notes) {
+    const finger = note.hand + ':' + note.finger;
+    byFinger.set(finger, [...byFinger.get(finger) ?? [], note]);
+  }
+  for (const members of [...byPitch.values(), ...byFinger.values()]) for (let index = 1; index < members.length; index++) {
+    const previous = members[index - 1], next = members[index];
+    if (previous.releaseEnd! > next.attackStart!
+      || previous.releaseEnd === next.attackStart && previous.midi !== next.midi) fail('mechanical occupancy');
   }
   for (const event of logical.values()) {
     const spans = owned.get(event.id) ?? [];
