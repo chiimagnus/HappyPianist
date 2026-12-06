@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import { Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
 import { VerifiedGLTFLoader, gltfHash } from './assets.ts';
@@ -7,9 +7,23 @@ import type { PerformanceClock, Piece } from '../music.ts';
 import { RecitalMotion, validateRecitalMotion } from './motion.ts';
 import { LowerBodyMotion, pedalDepth } from './lowerBody.ts';
 
-export function Performer({ piece, clock }: { piece: Piece; clock: RefObject<PerformanceClock> }) {
+export type MotionReadiness = { piece: Piece; ready: boolean; reason?: string };
+
+export function Performer({ piece, clock, onMotionChange }: {
+  piece: Piece; clock: RefObject<PerformanceClock>; onMotionChange: (status: MotionReadiness) => void;
+}) {
   const asset = useLoader(VerifiedGLTFLoader, '/assets/r1/performer.glb');
-  use(validateRecitalMotion(piece, gltfHash(asset)));
+  const hash = gltfHash(asset);
+  const [check, setCheck] = useState<{ piece: Piece; hash: string; error: string | null }>();
+  const current = check?.piece === piece && check.hash === hash ? check : undefined;
+  useEffect(() => {
+    let active = true;
+    void validateRecitalMotion(piece, hash).then(
+      () => { if (active) setCheck({ piece, hash, error: null }); },
+      (error: unknown) => { if (active) setCheck({ piece, hash, error: error instanceof Error ? error.message : String(error) }); },
+    );
+    return () => { active = false; };
+  }, [piece, hash]);
   const performer = useMemo(() => {
     const object = clone(asset.scene);
     object.name = 'RecitalPerformer';
@@ -27,8 +41,9 @@ export function Performer({ piece, clock }: { piece: Piece; clock: RefObject<Per
     });
     return object;
   }, [asset, piece]);
-  const motion = useMemo(() => new RecitalMotion(performer, piece), [performer, piece]);
-  const lowerBody = useMemo(() => new LowerBodyMotion(performer), [performer]);
+  const verified = current?.error === null;
+  const motion = useMemo(() => verified ? new RecitalMotion(performer, piece) : null, [verified, performer, piece]);
+  const lowerBody = useMemo(() => verified ? new LowerBodyMotion(performer) : null, [verified, performer]);
   useEffect(() => () => {
     const skeletons = new Set<Skeleton>();
     performer.traverse((node) => {
@@ -39,10 +54,14 @@ export function Performer({ piece, clock }: { piece: Piece; clock: RefObject<Per
     skeletons.forEach((skeleton) => skeleton.dispose());
   }, [performer]);
   useEffect(() => {
-    if (!lowerBody.ready) throw new Error('Performer foot contact markers are missing.');
-    if (motion.missing.length) throw new Error('Performer rig contract is incomplete: ' + motion.missing.join(', '));
-  }, [motion, lowerBody]);
+    if (motion && lowerBody) {
+      if (!lowerBody.ready) throw new Error('Performer foot contact markers are missing.');
+      if (motion.missing.length) throw new Error('Performer rig contract is incomplete: ' + motion.missing.join(', '));
+    }
+    onMotionChange({ piece, ready: Boolean(motion && lowerBody), reason: current?.error ?? undefined });
+  }, [piece, motion, lowerBody, current, onMotionChange]);
   useFrame(() => {
+    if (!motion || !lowerBody) return;
     const depth = pedalDepth(piece.pedals, clock.current.time);
     motion.pose(clock.current.time, depth);
     lowerBody.pose(depth);

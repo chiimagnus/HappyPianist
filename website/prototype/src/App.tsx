@@ -4,6 +4,7 @@ import { scoreMeasureAt } from './scene/scoreLayout.ts';
 import { usePerformance } from './runtime/usePerformance.ts';
 import { SpatialScene, views, type CameraView } from './scene/SpatialScene.tsx';
 import type { Atmosphere } from './scene/Room.tsx';
+import type { MotionReadiness } from './scene/Performer.tsx';
 
 const paths: Record<string, string> = {
   play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14',
@@ -66,6 +67,13 @@ export function App() {
   const [atmosphere, setAtmosphere] = useState<Atmosphere>('warm');
   const [illuminate, setIlluminate] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [motionStatus, setMotionStatus] = useState<MotionReadiness>();
+  const currentMotion = motionStatus?.piece === piece ? motionStatus : undefined;
+  const playbackReady = sceneReady && currentMotion?.ready === true;
+  const onMotionChange = useCallback((status: MotionReadiness) => {
+    if (!status.ready) { performance.suspend(); performance.restart(); }
+    setMotionStatus(status);
+  }, [performance.suspend, performance.restart]);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [dialog, setDialog] = useState<'about' | 'score' | null>(null);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -83,15 +91,15 @@ export function App() {
       if (event.key === 'Escape') { setLibraryOpen(false); if (libraryOpen) libraryButton.current?.focus(); return; }
       const target = event.target as HTMLElement | null;
       if (dialog || event.altKey || event.ctrlKey || event.metaKey || target?.closest('button,input,select,textarea,[contenteditable="true"]')) return;
-      if (event.code === 'Space' && sceneReady) { event.preventDefault(); void performance.togglePlay(); }
+      if (event.code === 'Space' && playbackReady) { event.preventDefault(); void performance.togglePlay(); }
     };
     window.addEventListener('keydown', keydown); return () => window.removeEventListener('keydown', keydown);
-  }, [dialog, libraryOpen, performance.togglePlay, sceneReady]);
+  }, [dialog, libraryOpen, performance.togglePlay, playbackReady]);
   const changeView = (next: CameraView) => { setView(next); setViewRevision((n) => n + 1); };
   return <main className={'recital-room ' + atmosphere} data-playing={playing} data-piece={piece.id} data-view={view}>
     <SpatialScene piece={piece} clock={performance.clock} view={view} viewRevision={viewRevision}
       atmosphere={atmosphere} reducedMotion={reducedMotion} illuminate={illuminate}
-      onSuspend={performance.suspend} onReadinessChange={onReadinessChange} />
+      onSuspend={performance.suspend} onReadinessChange={onReadinessChange} onMotionChange={onMotionChange} />
     <div className="edge-shade" aria-hidden="true" />
     <header className="room-header">
       <a href="./" className="wordmark" aria-label="HappyPianist 首页"><span className="brand-note">hp</span><span>HappyPianist<small>PRIVATE RECITAL</small></span></a>
@@ -113,19 +121,19 @@ export function App() {
     </section>
     <section className="player" aria-label="音乐播放">
       <div className="player-main">
-        <button className="play-button" disabled={!sceneReady} aria-label={performance.loading ? '取消准备' : playing ? '暂停演奏' : '播放演奏'}
+        <button className="play-button" disabled={!playbackReady} aria-label={performance.loading ? '取消准备' : playing ? '暂停演奏' : '播放演奏'}
           aria-busy={performance.loading} onClick={() => performance.togglePlay()}>
           {performance.loading ? <span className="button-spinner" /> : <Icon name={playing ? 'pause' : 'play'} filled={!playing} />}
         </button>
-        <button className="icon-button" aria-label="重新开始" title="重新开始" onClick={performance.restart}><Icon name="restart" /></button>
+        <button className="icon-button" aria-label="重新开始" title="重新开始" disabled={!playbackReady} onClick={performance.restart}><Icon name="restart" /></button>
         <div className="timeline">
-          <div className="timeline-labels"><span>{performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{formatTime(elapsed)}<b>/</b>{formatTime(piece.duration)}</time></div>
-          <input type="range" min="0" max={piece.duration} step="0.01" value={elapsed} aria-label="演奏进度"
+          <div className="timeline-labels"><span>{!playbackReady ? '静态预览' : performance.loading ? '正在准备采样音色' : playing ? elapsed < piece.leadInSeconds ? '演出准备' : '正在演奏' : elapsed >= piece.duration ? '演奏结束' : elapsed > 0 ? '已暂停' : '准备聆听'}</span><time>{formatTime(elapsed)}<b>/</b>{formatTime(piece.duration)}</time></div>
+          <input type="range" disabled={!playbackReady} min="0" max={piece.duration} step="0.01" value={elapsed} aria-label="演奏进度"
             aria-valuetext={formatTime(elapsed) + ' / ' + formatTime(piece.duration)}
             style={{ '--progress': (elapsed / piece.duration * 100) + '%' } as CSSProperties}
             onChange={(event) => performance.seek(Number(event.target.value))} />
         </div>
-        <label className="speed-select"><span className="sr-only">播放速度</span><select value={performance.rate} aria-label="播放速度"
+        <label className="speed-select"><span className="sr-only">播放速度</span><select value={performance.rate} disabled={!playbackReady} aria-label="播放速度"
           onChange={(event) => performance.setRate(Number(event.target.value))}>{[0.5, 0.75, 1, 1.25].map((rate) => <option key={rate} value={rate}>{rate}×</option>)}</select></label>
         <button className="icon-button" aria-label={performance.muted ? '开启声音' : '静音'} aria-pressed={performance.muted}
           onClick={() => performance.setMuted(!performance.muted)}><Icon name={performance.muted ? 'mute' : 'sound'} /></button>
@@ -134,6 +142,9 @@ export function App() {
         <button ref={libraryButton} className="quiet-button programme-button" aria-label="选择曲目" aria-expanded={libraryOpen}
           aria-controls="piece-list" onClick={() => setLibraryOpen(!libraryOpen)}>曲目<Icon name="chevron" /></button>
       </div>
+      {sceneReady && !playbackReady && <p className="audio-error" role="status">{currentMotion?.reason
+        ? '当前仅可静态查看场景，演奏尚未通过校验：' + currentMotion.reason
+        : '正在校验演奏轨道。'}</p>}
       {performance.audioError && <p className="audio-error" role="alert">{performance.audioError}</p>}
       {libraryOpen && <div id="piece-list" className="piece-list"><p className="eyebrow">演奏曲目</p>
         {pieces.map((item, index) => <button key={item.id} aria-pressed={index === pieceIndex} onClick={() => {
@@ -141,7 +152,7 @@ export function App() {
         }}><span>{String(index + 1).padStart(2, '0')}</span><span><strong>{item.title}</strong><small>{item.composer}</small></span><time>{formatTime(item.duration)}</time></button>)}
       </div>}
     </section>
-    <footer className="room-footer"><span>拖动环视<span>·</span>滚轮靠近<span>·</span>空格播放 / 暂停</span>
+    <footer className="room-footer"><span>拖动环视<span>·</span>滚轮靠近{playbackReady && <><span>·</span>空格播放 / 暂停</>}</span>
       <button className="quiet-button" aria-label="琴键提示" aria-pressed={illuminate} onClick={() => setIlluminate(!illuminate)}><Icon name="keys" />琴键提示</button></footer>
     <dialog ref={modal} aria-labelledby="recital-dialog-title" className={'recital-dialog ' + (dialog === 'score' ? 'score-dialog' : '')} onClose={() => setDialog(null)}
       onClick={(event) => { if (event.target === modal.current) setDialog(null); }}>
