@@ -113,6 +113,116 @@ class MechanicalContracts(base.ExportContracts):
         for name, value in values.items():
             row[{'position': 'actualWrist', 'rotation': 'actualRotation'}.get(name, name)] = copy.deepcopy(value)
 
+    def test_recital_plan_retains_the_same_native_facts_without_promoting_motion(self):
+        source, piece, _ = self.mechanical_fixture()
+        original = json.loads(piece.read_text())
+        output = self.root / 'recital-plan.json'
+        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(output.read_text())
+        self.assertEqual(plan['id']['rawValue'], original['source']['nativePlanID'])
+        self.assertEqual(plan['sourceScoreIdentity']['scoreRevision'], base.digest(source.read_bytes()))
+        self.assertEqual(len(plan['noteEvents']), len(original['logicalNotes']))
+        self.assertEqual(len(plan['physicalKeyPlan']['strokes']), len(original['notes']))
+        for actual, expected in zip(plan['noteEvents'], original['logicalNotes']):
+            for key in ('midiNote', 'writtenOnTick', 'writtenOffTick', 'performedOnTick', 'performedOffTick'):
+                self.assertEqual(actual[key], expected[key])
+        second = self.root / 'recital-plan-second.json'
+        repeat = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, second])
+        self.assertEqual(repeat.returncode, 0, repeat.stderr)
+        self.assertEqual(output.read_bytes(), second.read_bytes())
+        self.assertIn('not motion or performance acceptance', result.stdout)
+        self.assertIn(base.digest(output.read_bytes()), result.stdout)
+        self.assertIn(base.digest(source.read_bytes()), result.stdout)
+        self.assertIn(base.digest(piece.read_bytes()), result.stdout)
+        self.assertIn(base.digest(base.GEOMETRY.read_bytes()), result.stdout)
+        self.assertEqual(json.loads(piece.read_text()), original)
+
+    def test_recital_plan_rejects_changed_source_music_fingers_and_meter(self):
+        source, piece, _ = self.mechanical_fixture(self.native_note())
+        original = json.loads(piece.read_text())
+        variants = [
+            ('source', lambda p: p['source'].update(sha256='0'*64)),
+            ('identity', lambda p: p['source'].update(nativePlanID='other-plan')),
+            ('finger', lambda p: p['notes'][0].update(finger=6)),
+            ('release', lambda p: p['notes'][0].update(release=p['notes'][0]['release']+.01)),
+            ('owner', lambda p: p['notes'][0]['owners'][0].update(endTick=0)),
+            ('logical', lambda p: p['logicalNotes'][0].update(writtenOffTick=0)),
+            ('meter', lambda p: p['measures'][0].update(beats=17)),
+            ('schema', lambda p: p.update(performanceSchemaVersion=1)),
+        ]
+        for name, mutate in variants:
+            with self.subTest(mutation=name):
+                value = copy.deepcopy(original)
+                mutate(value)
+                candidate = base.save(self.root / (name+'-input.json'), value)
+                output = self.root / (name+'-plan.json')
+                result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, output])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
+                self.assertEqual(json.loads(candidate.read_text()), value)
+        wrong_source = self.root / 'wrong-source.musicxml'
+        wrong_source.write_text(source.read_text().replace('<step>C</step>', '<step>D</step>'))
+        output = self.root / 'wrong-source-plan.json'
+        result = self.run_tool(['--recital-plan', wrong_source, piece, base.GEOMETRY, output])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+
+    def test_recital_plan_duration_covers_final_rest_and_control_events(self):
+        quarter = self.native_note(duration=8, kind='quarter')
+        rest = '<note><rest/><duration>24</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>'
+        for suffix in ('', '<direction><staff>1</staff><sound damper-pedal="0"/></direction>'):
+            with self.subTest(final_control=bool(suffix)):
+                result, source, piece = self.native_source_candidate(quarter + rest + suffix)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                original = json.loads(piece.read_text())
+                boundary = max([m['end'] for m in original['measures']]
+                               + [p['time'] for p in original['pedals']])
+                self.assertGreater(boundary, max(n['releaseEnd'] for n in original['notes']))
+                for duration in (boundary, boundary - .01):
+                    value = copy.deepcopy(original)
+                    value['duration'] = duration
+                    candidate = base.save(piece.parent / ('duration-'+str(duration)+'.json'), value)
+                    output = piece.parent / ('plan-'+str(duration)+'.json')
+                    result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, output])
+                    if duration == boundary:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(output.exists())
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(output.exists())
+                    self.assertEqual(json.loads(candidate.read_text()), value)
+
+    def test_recital_plan_cannot_overwrite_or_alias_input_or_production(self):
+        source, piece, _ = self.mechanical_fixture()
+        for name, protected in [('source', source), ('performance', piece), ('keyboard', base.GEOMETRY)]:
+            before = protected.read_bytes()
+            for kind in ('same', 'symbolic', 'hard'):
+                with self.subTest(input=name, alias=kind):
+                    output = protected if kind == 'same' else self.root / (name+'-'+kind+'.json')
+                    if kind == 'symbolic':
+                        output.symlink_to(protected)
+                    elif kind == 'hard':
+                        base.os.link(protected, output)
+                    result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(protected.read_bytes(), before)
+        output = self.root / 'existing.json'
+        output.write_bytes(b'existing output')
+        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(output.read_bytes(), b'existing output')
+        repository = base.ROOT.parent.parent
+        for directory in (base.ROOT / 'public', repository / 'HappyPianistAVP/Resources',
+                          repository / 'Packages/RealityKitContent', repository / 'docs'):
+            with self.subTest(production=directory):
+                forbidden = directory / ('recital-plan-forbidden-'+str(base.os.getpid())+'.json')
+                self.assertFalse(forbidden.exists())
+                self.addCleanup(lambda path=forbidden: path.unlink(missing_ok=True))
+                result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, forbidden])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(forbidden.exists())
+
     def test_v3_independent_release_and_held_contact_native_fixed_point(self):
         source, piece, report = self.mechanical_fixture()
         wrist, evidence = self.snapshot(piece, report)
