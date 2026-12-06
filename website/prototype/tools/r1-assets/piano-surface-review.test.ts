@@ -25,7 +25,7 @@ function inspect(points:Vector3[]) {
     const end=actual[(index+1)%3],ray=new Raycaster(start,end.clone().sub(start).normalize(),0,start.distanceTo(end));
     return ray.intersectObject(node,true).length;
   });
-  const result=surface.inspect(mesh,point=>collision.penetration(point,new Map()));
+  const result=surface.inspect(mesh,collision,new Map());
   geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();
   return {vertices,edgeHits,...result};
 }
@@ -71,8 +71,7 @@ test('refinement can request every real interior witness while diagnostic summar
   const geometry=new BufferGeometry();geometry.setAttribute('position',new Float32BufferAttribute(points.flatMap(point=>point.toArray()),3));
   geometry.setIndex(Array.from({length:9},()=>[0,1,2]).flat());
   const mesh=new Mesh(geometry,new MeshBasicMaterial());mesh.updateMatrixWorld(true);
-  const inside=(point:Vector3)=>collision.penetration(point,new Map());
-  const summary=surface.inspect(mesh,inside),complete=surface.inspect(mesh,inside,true);
+  const summary=surface.inspect(mesh,collision,new Map()),complete=surface.inspect(mesh,collision,new Map(),true);
   assert.equal(summary.deepest.length,6);assert.ok(complete.deepest.length>6);
   assert.equal(new Set(complete.deepest.map(witness=>witness.skinTriangle)).size,9);
   assert.equal(summary.maximumSampledInteriorDepthMM,complete.maximumSampledInteriorDepthMM);

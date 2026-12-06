@@ -164,7 +164,7 @@ test('sparse contact differences recheck every dependent skin point and preserve
     forearm:(position,rotation)=>({matrix:new Matrix4().compose(position.clone().add(new Vector3(0,-.2,0)),rotation,new Vector3(1,1,1)),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     piano:{contactRegionDistance:actualCaps.contactRegionDistance.bind(actualCaps),closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:actualCaps.keySurfaceContact.bind(actualCaps),
-      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,midi:point.x>.02?60:-1,surfacePenalty:depth,interiorPenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+      penetration:(point:Vector3)=>{calls++;const depth=Math.max(0,point.z-.255);observedPenalties.push(depth);return {depth,depthAccepted:depth*1000<.05,midi:point.x>.02?60:-1,surfacePenalty:depth,interiorPenalty:depth};}} as unknown as import('./pianoCollision.ts').PianoCollision};
   const key=module.keys.get(60)!,targets=[{finger:fingers[1],key,x:key.x}];
   const problem=(collisionWeight=6)=>contact.contactProblem(targets,new Quaternion(),left,1,{skinSupport:true,domain,collisionWeight},fingers);
   const sparse=problem(),base=[0,.8,.25,0,0,0,...Array(25).fill(0)];
@@ -341,6 +341,7 @@ test('all 88 actual finite cap projections stay on the moving GLB top and retain
   for(const key of module.keys.values()) {
     const node=actualCapPiano.getObjectByName(key.node)!,localTop:Triangle[]=[];
     node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);
+    const actualRest=node.matrixWorld.clone(),actualRestInverse=actualRest.clone().invert(),actualPivot=new Vector3().setFromMatrixPosition(actualRest);
     node.traverse(object=>{
       const mesh=object as import('three').Mesh,positions=mesh.geometry?.attributes.position,index=mesh.geometry?.index;
       if(!positions)return;
@@ -365,10 +366,13 @@ test('all 88 actual finite cap projections stay on the moving GLB top and retain
         }
         assert.ok(result.distanceTo(reference)<1e-6,'projected point left actual cap '+key.midi);
         assert.ok(Math.abs(squared-minimum)<1e-8,'distance disagrees with world mesh '+key.midi);
-        const local=rest.clone().sub(new Vector3(...key.pivot));
+        const local=rest.clone().applyMatrix4(actualRestInverse);
         assert.ok(Math.min(...localTop.map(triangle=>triangle.closestPointToPoint(local,nearest).distanceTo(local)))<1e-12,'stored rest is not on undeformed cap '+key.midi);
-        const roundTrip=module.keyContact({...key,x:rest.x,contactRest:rest.toArray()},depth);
+        const roundTrip=local.clone().applyMatrix4(node.matrixWorld);
         assert.ok(roundTrip.distanceTo(result)<1e-12,'rest was stored in depressed coordinates '+key.midi);
+        const metadataRoundTrip=module.keyContact({...key,x:rest.x,contactRest:rest.toArray()},depth),bindDelta=new Vector3(...key.pivot).sub(actualPivot);
+        const expectedMetadataOffset=bindDelta.clone().sub(bindDelta.clone().applyAxisAngle(new Vector3(1,0,0),key.maxAngle*depth));
+        assert.ok(metadataRoundTrip.sub(result).distanceTo(expectedMetadataOffset)<1e-12,'metadata pivot roundoff is not explained by its measured bind difference '+key.midi);
         assert.deepEqual(query.toArray(),original);
       }
     }} finally {node.rotation.x=0;actualCapPiano.updateMatrixWorld(true);}
@@ -444,8 +448,13 @@ test('a recorded natural pose still requires every existing geometric and motion
   for(const change of [{maxResidualMM:.4},{wholeCollisionMM:.05},{armReachMM:.05},{jointAngularSpeed:12.01},{motionValid:false},
     {fingers:[{...natural.fingers[0],normalDot:-.19}]},{fingers:[{...natural.fingers[0],capContactValid:false}]}])assert.equal(contact.contactPoseAccepted({...natural,...change}),false);
   const surfaceCheck:NonNullable<import('./handContact.ts').ContactSolution['surfaceCheck']>={hand:'left',phase:1,time:0,mesh:'acceptance-fixture',
-    passed:false,crossingPairs:1,maximumSampledUpwardExitMM:.6,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
+    passed:false,crossingPairs:1,maximumUpwardExitMM:.6,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
   assert.equal(contact.contactPoseAccepted({...natural,surfaceCheck}),false);
+});
+test('actual exact piano acceptance is authoritative when the rounded display equals its limit',()=>{
+  const natural=postureGateFixture(.45026421946739004,.003993384333041184,.7882250696968479,.020557692931153303);
+  assert.equal(contact.contactPoseAccepted({...natural,wholeCollisionMM:.05,pianoDepthAccepted:true}),true);
+  assert.equal(contact.contactPoseAccepted({...natural,wholeCollisionMM:.05,pianoDepthAccepted:false}),false);
 });
 test('the existing engineering posture threshold applies only to returned candidates and includes finger arch cost',()=>{
   const near=postureGateFixture(.45*Math.sqrt(2-1e-6),0,.775,.02);
@@ -762,7 +771,7 @@ test('newly added interior witnesses are queried even when the independent face 
     forearm:(position:Vector3,rotation:Quaternion)=>({matrix:new Matrix4().makeTranslation(0,.59,.25),actualWrist:position.clone(),
       wristMatrix:new Matrix4().compose(position,rotation,new Vector3(1,1,1)),skinMatrix:new Matrix4()}),
     inspect:()=>{const addedWitnesses=inspections++===0?1:0;if(addedWitnesses)skin.push({index:0,owner:0,influences:[{finger:0,joint:0,weight:1,local:new Vector3()}]});
-      return {hand:'right' as const,phase:1,time:0,mesh:'contract-fixture',passed:true,crossingPairs:0,maximumSampledUpwardExitMM:0,unresolvedTriangles:[],addedWitnesses,witnessFKResidualMM:0,witnesses:[]};}};
+      return {hand:'right' as const,phase:1,time:0,mesh:'contract-fixture',passed:true,crossingPairs:0,maximumUpwardExitMM:0,unresolvedTriangles:[],addedWitnesses,witnessFKResidualMM:0,witnesses:[]};}};
   const result=contact.solveContactPose([],new Quaternion(),false,1,seed,{skinSupport:true,domain,continuation:true},seed,[]);
   assert.ok(queries>0);assert.equal(result.wholeCollisionMM,1);assert.equal(result.surfaceCheck?.passed,true);
 });
@@ -1122,7 +1131,7 @@ test('planned-pose preservation still requires an actual surface inspection',()=
       inspections++;
       const passed=Math.abs(pose.parameters[6]-f.target.parameters[6])>1e-9;
       return {hand:'left',phase,time:0,mesh:'surface-rejection-contract',passed,crossingPairs:passed?0:1,
-        maximumSampledUpwardExitMM:passed?0:1,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
+        maximumUpwardExitMM:passed?0:1,unresolvedTriangles:[],addedWitnesses:0,witnessFKResidualMM:0,witnesses:[]};
     }};
   const result=contact.solveContactPose([],f.rotation,true,1,f.target,
     {continuation:true,skinSupport:true,domain,preferredParameters:f.target.parameters},f.target,f.fingers);
@@ -1298,7 +1307,7 @@ for(const nonuniform of [false,true])for(const sign of [-1,1])test(`actual skin 
       },
       piano:{contactRegionDistance:actualCaps.contactRegionDistance.bind(actualCaps),closestKeyCap:actualCaps.closestKeyCap.bind(actualCaps),closestKeyTop:actualCaps.closestKeyTop.bind(actualCaps),keySurfaceContact:(midi:number,point:Vector3,d:number,target:Vector3,rest?:Vector3)=>{
         contactPoints.set(midi,point.clone());return actualCaps.keySurfaceContact(midi,point,d,target,rest);},
-        penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,midi:-1,surfacePenalty:0,interiorPenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
+        penetration:(point:Vector3)=>{measured.push(point.clone());return {depth:0,depthAccepted:true,midi:-1,surfacePenalty:0,interiorPenalty:0};}} as unknown as import('./pianoCollision.ts').PianoCollision};
     const parameters=[...wristTargets[hands.indexOf(hand)].position.toArray(),.09*phase,-.08*phase,.06*phase,
       ...fingers.flatMap(finger=>[.03*phase,-.02*phase*(finger.number-3),.01*phase,-.04*phase,.02*phase])];
     const actualProblem=contact.contactProblem(targets,hand.rotation,hand.side==='left',1,{skinSupport:true,domain},fingers);

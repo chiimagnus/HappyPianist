@@ -2,7 +2,7 @@ import { Euler, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Triangle, Vector3
 import { readHandBindings, poseUpperBody, solveTwoLink, prepareKeyMotion, handMechanicalEvents, keyDepression, keyContact, keys, noteIdentity, rotationDistance, interpolatedAngularTravel, wristMotionContract, fingerAngularSpeed, handFrameInterval, interpolateHandFrame, frameContactWitness, type HandFrame, type HandFrameInterval, type Key, type KeyMotionPlan, type HandMechanicalEvent, type ContactNote, type Digit, type PreparedRecital } from './motion.ts';
 import type { Hand, Piece } from '../music.ts';
 import { ExpressionMotion } from './expression.ts';
-import { PianoCollision } from './pianoCollision.ts';
+import {PianoCollision,pianoPenetrationLimitMM,pianoContactLimitMM} from './pianoCollision.ts';
 import { PianoSurfaceReviewer } from '../../tools/r1-assets/piano-surface-review.ts';
 import { HandFrameReviewer, assessmentFailures } from '../../tools/r1-assets/hand-frame-review.ts';
 import { actualFingerIntersections, fingerSelfPatches, selfSeparationResidual, type FingerSurfaceIntersection } from './handSelfContact.ts';
@@ -36,7 +36,7 @@ export interface ContactSelfCheck {
 }
 export interface ContactSurfaceCheck {
   hand:Hand;phase:number;time:number;mesh:string;passed:boolean;crossingPairs:number;
-  maximumSampledUpwardExitMM:number;unresolvedTriangles:number[];addedWitnesses:number;
+  maximumUpwardExitMM:number;unresolvedTriangles:number[];addedWitnesses:number;
   witnessFKResidualMM:number;witnesses:SkinSurfaceWitness[];selfIntersections?:ContactSelfCheck;
 }
 interface ContactDomain {
@@ -64,7 +64,7 @@ export interface ContactSolution {
   fingerFlexions?: number[][];
   fingerPostureCost?: number;
   idleCollisionMM?: number;
-  wholeCollisionMM?:number;caseCollisionMM?:number;forearmAngle?:number;armReachMM?:number;jointAngularSpeed?:number;wristLinearSpeed?:number;wristAngularSpeed?:number;motionValid?:boolean;
+  pianoDepthAccepted?:boolean;wholeCollisionMM?:number;caseCollisionMM?:number;forearmAngle?:number;armReachMM?:number;jointAngularSpeed?:number;wristLinearSpeed?:number;wristAngularSpeed?:number;motionValid?:boolean;
 }
 
 interface ParameterContinuityDomain {
@@ -241,7 +241,7 @@ export function fingerLocalRotations(number:number,left:boolean,bind:readonly Qu
 }
 
 type SkinSupport=NonNullable<FingerKinematics['surface']>['contact'][number];
-const contactLimitMM=.4,penetrationLimitMM=.05,armReachLimitMM=.05,normalLimit=-.2,normalTolerance=1e-8,motionTolerance=1e-8;
+const contactLimitMM=pianoContactLimitMM,penetrationLimitMM=pianoPenetrationLimitMM,armReachLimitMM=.05,normalLimit=-.2,normalTolerance=1e-8,motionTolerance=1e-8;
 const restorationInsetMM=.001;
 /** Open gates need an interior restoration target. This 1 µm numerical inset is applied only to rejected values;
  * every value in the original accepted interval has exactly zero hard cost.
@@ -377,7 +377,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
   const baseHits:Hit[]=[],probeHits:Hit[]=[],probeMarks:number[]=[];
   let indexedSkin=0,probeGeneration=0,baseParameters:number[]|undefined,baseSkinCount=0;
   const targetMIDIs=Array.from({length:6},(_,number)=>targets.find(target=>target.finger.number===number)?.key.midi);
-  type OwnerCollision={maximumMM:number;caseMM:number;ownMM:number;neighborMM:number;neighborSample?:SkinSample;neighborMIDI:number};
+  type OwnerCollision={depthAccepted:boolean;maximumMM:number;caseMM:number;ownMM:number;neighborMM:number;neighborSample?:SkinSample;neighborMIDI:number};
   let baseOwners:OwnerCollision[]=[];
   const relaxedFlexions=new Map(handFingers.map(finger=>[finger.number,fingerJointFlexions(finger,finger.rotations)]));
   type SupportCache={candidates:SkinSupport[];count:number;key:Key;piano:PianoCollision;depth:number;normalWeight:number;
@@ -457,7 +457,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
-    let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,selfConstraintMM=0,forearmAngle:number|undefined;
+    let idleCollisionMM=0,wholeCollisionMM=0,caseCollisionMM=0,armReachMM=0,selfConstraintMM=0,pianoDepthAccepted=true,forearmAngle:number|undefined;
     if(search.skinSupport) {
       if(!search.domain)throw new Error('Actual whole-hand and piano collision domain is required.');
       const forearm=forearmResult!;
@@ -503,9 +503,10 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         }
         const owners=ownerSamples.map((indices,owner)=>{
           if(!changedOwners[owner])return baseOwners[owner];
-          const summary:OwnerCollision={maximumMM:0,caseMM:0,ownMM:0,neighborMM:0,neighborMIDI:-1};
+          const summary:OwnerCollision={depthAccepted:true,maximumMM:0,caseMM:0,ownMM:0,neighborMM:0,neighborMIDI:-1};
           for(const index of indices) {
             const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index],sample=skin[index],millimetres=hit.depth*1000;
+            summary.depthAccepted&&=hit.depthAccepted;
             summary.maximumMM=Math.max(summary.maximumMM,millimetres);
             if(hit.midi<0)summary.caseMM=Math.max(summary.caseMM,millimetres);
             if(targetMIDIs[owner]===hit.midi)summary.ownMM=Math.max(summary.ownMM,millimetres);
@@ -518,6 +519,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
           baseOwners=owners;baseParameters=[...parameters];baseSkinCount=skin.length;
         }
         for(const [owner,summary]of owners.entries()) {
+          pianoDepthAccepted&&=summary.depthAccepted;
           wholeCollisionMM=Math.max(wholeCollisionMM,summary.maximumMM);caseCollisionMM=Math.max(caseCollisionMM,summary.caseMM);
           const finger=fingers.find(entry=>entry.number===owner);
           if(!finger){idleCollisionMM=Math.max(idleCollisionMM,summary.maximumMM);continue;}
@@ -529,7 +531,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
           const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index],weight=search.collisionWeight??6;
           residual.push(hit.surfacePenalty*weight);
           // The unchanged upward-depth gate owns feasibility; nearest-exit distance retains its escape direction.
-          const excess=strictRestoration(hit.depth*1000,penetrationLimitMM)/1000;
+          const excess=hit.depthAccepted?0:Math.max(restorationInsetMM,hit.depth*1000-(penetrationLimitMM-restorationInsetMM))/1000;
           feasibilityResidual.push(excess*(hit.depth>0?(hit.interiorPenalty||hit.depth)/hit.depth:1)*weight);
         }
       }
@@ -546,7 +548,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       }
     }
     return {position:wrist,rotation,actualPosition,actualRotation,yaw:parameters[3],parameters:[...parameters],fingers,residual,feasibilityResidual,selfConstraintMM,
-      allRotations:handFingers.map(finger=>posed.get(finger.number)!.local),fingerFlexions,fingerPostureCost,idleCollisionMM,wholeCollisionMM,caseCollisionMM,forearmAngle,armReachMM,
+      allRotations:handFingers.map(finger=>posed.get(finger.number)!.local),fingerFlexions,fingerPostureCost,idleCollisionMM,wholeCollisionMM,pianoDepthAccepted,caseCollisionMM,forearmAngle,armReachMM,
       maxResidualMM:Math.max(0,...fingers.map(finger=>finger.residualMM))};
   };
   return {center,bounds,units,forward};
@@ -554,7 +556,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
 
 const squaredError = (values: number[]) => values.reduce((sum,value)=>sum+value*value,0);
 const witnessesChanged=(check:ContactSurfaceCheck)=>check.addedWitnesses>0||check.selfIntersections?.constraintsChanged===true;
-const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<contactLimitMM&&(pose.wholeCollisionMM??0)<penetrationLimitMM&&(pose.armReachMM??0)<armReachLimitMM
+const feasible=(pose:ContactSolution)=>(pose.selfConstraintMM??0)===0&&pose.maxResidualMM<contactLimitMM&&(pose.pianoDepthAccepted??((pose.wholeCollisionMM??0)<penetrationLimitMM))&&(pose.armReachMM??0)<armReachLimitMM
   &&pose.fingers.every(finger=>finger.capContactValid!==false&&(finger.normalDot??-1)<=normalLimit+normalTolerance)&&(pose.jointAngularSpeed??0)<=fingerAngularSpeed+motionTolerance&&pose.motionValid!==false&&pose.surfaceCheck?.passed!==false;
 function postureCost(pose: Pick<ContactSolution,'position'|'rotation'|'forearmAngle'|'fingerPostureCost'>, arm?: { origin: Vector3; lengths: [number,number] }) {
   const forwardAxis=Y.clone().applyQuaternion(pose.rotation);
@@ -1451,7 +1453,7 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         root.updateMatrixWorld(true);mesh.skeleton.update();
         const depths=domain.depths(phase);for(const {key,node}of keyNodes)node.rotation.x=key.maxAngle*(depths.get(key.midi)??0);
         piano.updateMatrixWorld(true);
-        const inspection=pianoSurface.inspect(mesh,point=>collision.penetration(point,depths),true);
+        const inspection=pianoSurface.inspect(mesh,collision,depths,true);
         const skinMatrix=primary.matrixWorld.clone().multiply(primary.bindMatrixInverse);
         const frames=new Map<number,Matrix4[]>([[0,[hand.wrist.matrixWorld]],[-1,[hand.forearm.matrixWorld]]]);
         hand.digits.forEach(digit=>frames.set(digit.number,digit.bones.map(bone=>bone.matrixWorld)));
@@ -1507,8 +1509,8 @@ export function prepareRecitalMotion(root:Object3D,piece:Piece,hashes:PreparedRe
         surfaceEvidence.selfChecks++;surfaceEvidence.addedSelfPairs+=selfCheck.addedPairs;
         surfaceEvidence.maximumSelfWitnessFKResidualMM=Math.max(surfaceEvidence.maximumSelfWitnessFKResidualMM,selfWitnessFKResidualMM);
         return {hand:hand.side,phase,time:moment,mesh:mesh.name,
-          passed:inspection.maximumSampledInteriorDepthMM<=.5&&!inspection.unresolvedSkinTriangles.length&&self.pairs===0,
-          crossingPairs:inspection.crossingPairs,maximumSampledUpwardExitMM:inspection.maximumSampledInteriorDepthMM,
+          passed:inspection.analyticDepthViolations===0&&!inspection.degenerateSkinTriangles.length&&!inspection.unresolvedSkinTriangles.length&&self.pairs===0,
+          crossingPairs:inspection.crossingPairs,maximumUpwardExitMM:inspection.maximumTriangleDepthMM,
           unresolvedTriangles:inspection.unresolvedSkinTriangles,addedWitnesses,witnessFKResidualMM,
           witnesses:skin.slice(baseCount).map(sample=>sample.surfaceWitness!),selfIntersections:selfCheck};
       },

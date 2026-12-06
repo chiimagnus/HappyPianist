@@ -64,8 +64,8 @@ test('second primitive triangle interior crosses a solid when every vertex and f
   const piano=new Group();piano.add(new Mesh(new BoxGeometry(.02,.02,.02),new MeshBasicMaterial()));piano.updateMatrixWorld(true);
   const collision=new PianoCollision(piano,[]),reviewer=new PianoSurfaceReviewer(piano,[]),inside=(p:Vector3)=>collision.penetration(p,new Map());
   for(let i=0;i<6;i++)assert.equal(inside(surface.getVertexPosition(i,new Vector3())).depth,0);
-  assert.equal(reviewer.inspect(f.first,inside).crossingPairs,0);
-  const complete=reviewer.inspect(surface,inside);
+  assert.equal(reviewer.inspect(f.first,collision,new Map()).crossingPairs,0);
+  const complete=reviewer.inspect(surface,collision,new Map());
   assert.ok(complete.crossingPairs>0);assert.ok(complete.maximumSampledInteriorDepthMM>.5);
   assert.ok(complete.worst.every(hit=>surface.triangleSource(hit.skinTriangle).mesh==='nail'));
 });

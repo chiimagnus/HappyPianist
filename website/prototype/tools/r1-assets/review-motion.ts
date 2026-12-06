@@ -12,6 +12,7 @@ import { createServer } from 'vite';
 import { loadReviewGLB } from './glb-for-review.ts';
 import { Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { HandFrameReviewer, measurementDefinitions, assessmentFailures } from './hand-frame-review.ts';
+import {pianoContactLimitMM} from '../../src/scene/pianoCollision.ts';
 import { createReviewArray, writeReviewJSON, type ReviewArray } from './stream-review.ts';
 
 function saveCheckpoint(file:string,value:unknown) {
@@ -106,18 +107,21 @@ function endpointEvidence(row:EndpointSample) {
     fingerParameters:row.fingerParameters,actualWrist:row.actualWrist,actualRotation:row.actualRotation,wristResidualMM:row.wristResidualMM,contacts,
     maxPositivePenetrationMM:row.evaluation.maximumPositivePenetrationMM,
     maxSurfaceWitnessDepthMM:row.evaluation.pianoSurfaceIntersections.maximumSampledInteriorDepthMM,
+    maxCompleteFaceDepthMM:row.evaluation.pianoSurfaceIntersections.maximumTriangleDepthMM,
+    actualFailures:assessmentFailures(row.evaluation),
     unresolvedSurfaceTriangles:row.evaluation.pianoSurfaceIntersections.unresolvedSkinTriangles.length,
     fingerIntersectionPairs:row.evaluation.selfIntersections.pairs};
 }
 type EndpointEvidence = ReturnType<typeof endpointEvidence>;
 function endpointFailed(row:EndpointEvidence) {
-  return row.wristResidualMM===null||!Number.isFinite(row.wristResidualMM)||row.wristResidualMM>.05
-    ||![row.maxPositivePenetrationMM,row.maxSurfaceWitnessDepthMM].every(value=>Number.isFinite(value)&&value>=0&&value<=.5)
+  return row.wristResidualMM===null||!Number.isFinite(row.wristResidualMM)||row.wristResidualMM>=.05
+    ||row.actualFailures.length>0
+    ||![row.maxPositivePenetrationMM,row.maxSurfaceWitnessDepthMM,row.maxCompleteFaceDepthMM].every(value=>Number.isFinite(value)&&value>=0)
     ||row.unresolvedSurfaceTriangles>0||row.fingerIntersectionPairs>0
     ||JSON.stringify(row.contacts.map(contact=>contact.id).sort())!==JSON.stringify([...row.contactIDs].sort())
     ||row.contacts.some(contact=>!Number.isFinite(contact.depth)||contact.depth<0||contact.depth>1
-      ||contact.capGapMM===null||!Number.isFinite(contact.capGapMM)||Math.abs(contact.capGapMM)>.5
-      ||contact.targetSurfaceMM===null||!Number.isFinite(contact.targetSurfaceMM)||contact.targetSurfaceMM<0||contact.targetSurfaceMM>.5);
+      ||contact.capGapMM===null||!Number.isFinite(contact.capGapMM)||Math.abs(contact.capGapMM)>=pianoContactLimitMM
+      ||contact.targetSurfaceMM===null||!Number.isFinite(contact.targetSurfaceMM)||contact.targetSurfaceMM<0||contact.targetSurfaceMM>=pianoContactLimitMM);
 }
 function wristTracksFrom(rows:EndpointEvidence[],sides:string[]) {
   return sides.map(hand=>({hand,samples:rows.filter(row=>row.hand===hand).sort((a,b)=>a.time-b.time).map(row=>({
@@ -182,7 +186,7 @@ const pieceFile=process.argv.find(arg=>arg.startsWith('--piece-file='))?.slice(1
 
 if(preparing&&!clipOverride)throw new Error('Offline preparation requires an explicit --clip candidate output; promotion follows independent review.');
 const start = performance.now();
-const files = ['src/music.ts', 'src/scene/expression.ts', 'src/scene/motion.ts', 'src/scene/handContact.ts','src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts', 'src/scene/pianoCollision.ts', 'src/scene/lowerBody.ts', 'src/scene/PianoScene.tsx', 'src/data/satie-gymnopedie-1.json',
+const files = ['src/music.ts', 'src/scene/expression.ts', 'src/scene/motion.ts', 'src/scene/handContact.ts','src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts', 'src/scene/pianoCollision.ts','src/scene/triangleDepth.ts', 'src/scene/lowerBody.ts', 'src/scene/PianoScene.tsx', 'src/data/satie-gymnopedie-1.json',
   'public/assets/r1/performer.glb', 'public/assets/r1/performer-rig.json', 'public/assets/r1/piano.glb', 'public/assets/r1/piano-geometry.json',
   'tools/r1-assets/review-motion.ts', 'tools/r1-assets/hand-frame-review.ts', 'tools/r1-assets/piano-surface-review.ts', 'tools/r1-assets/glb-for-review.ts', 'tools/r1-assets/stream-review.ts', ...(pieceFile?[pieceFile]:[]), ...(endpointRefinement?[endpointRefinement]:[]), ...(endpointSeed?[endpointSeed]:[]), ...(endpointReview?[endpointReview]:preparing ? [] : ['public/assets/r1/recital-motion.json'])];
 const snapshots = new Map(await Promise.all(files.map(async (file) => [file, await readFile(inputPath(file))] as const)));
@@ -220,7 +224,7 @@ try {
       performance:digest(JSON.stringify(piece.notes)),geometry:digest(JSON.stringify(JSON.parse(snapshots.get('public/assets/r1/piano-geometry.json')!.toString())))};
     if(checkpoint.kind!=='diagnostic-contact-endpoints'||checkpoint.version!==2||!Array.isArray(checkpoint.events))throw new Error('Invalid mechanical-event diagnostic.');
     for(const [key,value]of Object.entries(expected))if(checkpoint.hashes?.[key]!==value)throw new Error('Endpoint diagnostic identity mismatch: '+key);
-    for(const key of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
+    for(const key of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts','src/scene/triangleDepth.ts','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
       if(checkpoint.sourceHashes?.[key]!==hashes[key])throw new Error('Endpoint replay source changed: '+key);
     const {hands,missing}=motionModule.readHandBindings(character,piece.notes);
     if(missing.length)throw new Error('Incomplete endpoint rig: '+missing.join(', '));
@@ -467,7 +471,7 @@ try {
   }
   const clip = JSON.parse(snapshots.get('public/assets/r1/recital-motion.json')!.toString());
   if(clip.hashes?.rig!==hashes['public/assets/r1/performer-rig.json'])throw new Error('Review rig identity differs from the baked clip.');
-  for(const file of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts',
+  for(const file of ['src/music.ts','src/scene/motion.ts','src/scene/handContact.ts','src/scene/handSelfContact.ts','src/scene/handSurfaces.ts','src/scene/expression.ts','src/scene/pianoCollision.ts','src/scene/triangleDepth.ts',
     'src/scene/lowerBody.ts','src/scene/PianoScene.tsx','tools/r1-assets/piano-surface-review.ts','public/assets/r1/piano.glb'])
     if(clip.sourceHashes?.[file]!==hashes[file])throw new Error('Review source/asset differs from the baked clip: '+file);
   const verification = motionModule.validateRecitalMotion(piece, hashes['public/assets/r1/performer.glb'], clip);
@@ -550,7 +554,7 @@ try {
         checks.push({hand:hand.side,time,interval,ids:row.digits.map(digit=>digit.id),reasons,
           maxFiniteCapGapMM:Math.max(0,...row.digits.filter(digit=>digit.realCapContact).map(digit=>Math.abs(digit.realCapContact.gapMM))),
           maxTargetToSurfaceMM:Math.max(0,...row.digits.map(digit=>digit.actualSurfaceMM??0)),
-          maxVertexPenetrationMM:row.maximumPositivePenetrationMM,maxSampledFacePenetrationMM:surface.maximumSampledInteriorDepthMM,
+          maxVertexPenetrationMM:row.maximumPositivePenetrationMM,maxSampledFacePenetrationMM:surface.maximumSampledInteriorDepthMM,maxCompleteFacePenetrationMM:surface.maximumTriangleDepthMM,
           crossingPairs:surface.crossingPairs,coplanarPairs:surface.coplanarPairs,selfIntersectionPairs:row.selfIntersections.pairs,
           wrist:row.wrist,forearmPalmDegrees:row.wristRelativeToForearm.actualAxisDegrees});
         if(reasons.length)failures.push({time,interval,reasons,...row});
