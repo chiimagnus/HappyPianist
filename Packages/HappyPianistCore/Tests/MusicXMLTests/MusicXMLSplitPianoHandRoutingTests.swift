@@ -1,0 +1,122 @@
+import Foundation
+import Testing
+@testable import MusicXML
+
+@Suite struct MusicXMLSplitPianoHandRoutingTests {
+    @Test(arguments: [true, false])
+    func splitPianoUsesItsExistingPartRolesAcrossOverlappingRegisters(namedHands: Bool) throws {
+        let raw = try MusicXMLParser().parse(data: scoreData(namedHands: namedHands))
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: raw)
+        let instrument = try #require(score.logicalInstruments.first)
+        #expect(instrument.memberPartIDs.count == 2)
+        #expect(instrument.grandStaffPartAssignments.count == 2)
+        let routing = MusicXMLHandRouter().assignments(for: score)
+        for note in score.notes where !note.isRest {
+            let assignment = routing.assignment(for: note)
+            #expect(assignment.hand == (note.partID == "upper" ? .right : .left))
+            #expect(assignment.provenance == .heuristic)
+        }
+        #expect(score.notes.map(\.sourceID) == raw.notes.map(\.sourceID))
+        #expect(score.notes.map(\.staff) == raw.notes.map(\.staff))
+        #expect(score.notes.map(\.voice) == raw.notes.map(\.voice))
+        #expect(score.notes.map(\.midiNote) == raw.notes.map(\.midiNote))
+    }
+
+    @Test func splitPianoHandRoutingDoesNotChangeWithLaterChromaticMaterial() throws {
+        let full = MusicXMLPianoGrandStaffNormalizer().normalize(score: try MusicXMLParser().parse(data: scoreData()))
+        var prefix = full
+        prefix.notes = Array(full.notes.filter { $0.measureNumber == 1 })
+        let early = MusicXMLHandRouter().assignments(for: prefix)
+        let complete = MusicXMLHandRouter().assignments(for: full)
+        for note in prefix.notes {
+            #expect(early.assignment(for: note) == complete.assignment(for: note))
+        }
+    }
+
+    @Test func restingUpperPartKeepsItsLogicalRoleBeforeTheFirstPitchedEntry() throws {
+        let raw = try MusicXMLParser().parse(data: scoreData(namedHands: false, upperRests: true))
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: raw)
+        let piano = try #require(score.logicalInstruments.first)
+        #expect(piano.memberPartIDs.count == 2)
+        #expect(piano.grandStaffPartAssignments.count == 2)
+        let routing = MusicXMLHandRouter().assignments(for: score)
+        for note in score.notes where !note.isRest {
+            #expect(note.partID == "lower")
+            #expect(routing.assignment(for: note).hand == .left)
+        }
+        #expect(score.notes == raw.notes)
+    }
+
+    @Test func explicitFingeringHandIsNotOverruledByPartRole() throws {
+        let raw = try MusicXMLParser().parse(data: scoreData(manualHand: true))
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: raw)
+        let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
+        #expect(note.partID == "upper")
+        #expect(note.fingerings.first?.hand == .left)
+        let assignment = MusicXMLHandRouter().assignments(for: score).assignment(for: note)
+        #expect(assignment == ScoreHandAssignment(hand: .left, provenance: .score))
+        #expect(note.fingerings == raw.notes.first { !$0.fingerings.isEmpty }?.fingerings)
+    }
+
+    @Test(arguments: [1, 2])
+    func explicitHandIsPreservedOnEitherWrittenStaff(staff: Int) throws {
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: try MusicXMLParser().parse(
+            data: scoreData(manualHand: true, staff: staff)
+        ))
+        let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
+        #expect(MusicXMLHandRouter().assignments(for: score).assignment(for: note)
+            == ScoreHandAssignment(hand: .left, provenance: .score))
+        #expect(note.staff == staff)
+    }
+
+    @Test func conflictingExplicitHandsRemainUnresolved() throws {
+        let xml = String(decoding: scoreData(manualHand: true), as: UTF8.self)
+            .replacingOccurrences(of: "<fingering hand=\"left\">1</fingering>",
+                                  with: "<fingering hand=\"left\">1</fingering><fingering hand=\"right\">2</fingering>")
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: try MusicXMLParser().parse(data: Data(xml.utf8)))
+        let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
+        #expect(note.fingerings.count == 2)
+        #expect(MusicXMLHandRouter().assignments(for: score).assignment(for: note) == .unknown)
+    }
+
+    @Test func existingMultiStaffSourceStillKeepsItsWrittenStaffFacts() throws {
+        let score = MusicXMLPianoGrandStaffNormalizer().normalize(score: try MusicXMLParser().parse(data: scoreData(staff: 2)))
+        let ids = score.notes.map(\.sourceID)
+        #expect(MusicXMLHandRouter().assignments(for: score).assignmentsBySourceNoteID.isEmpty)
+        #expect(score.notes[0].staff == 2)
+        #expect(score.notes.map(\.sourceID) == ids)
+    }
+
+    private func scoreData(namedHands: Bool = true, manualHand: Bool = false, staff: Int? = nil, upperRests: Bool = false) -> Data {
+        func note(_ step: String, _ octave: Int, manual: Bool = false) -> String {
+            let fingering = manual ? "<notations><technical><fingering hand=\"left\">1</fingering></technical></notations>" : ""
+            let writtenStaff = staff.map { "<staff>\($0)</staff>" } ?? ""
+            return "<note><pitch><step>\(step)</step><octave>\(octave)</octave></pitch><duration>1</duration><type>quarter</type>\(writtenStaff)\(fingering)</note>"
+        }
+        let upperName = namedHands ? "Piano RH" : "Piano"
+        let lowerName = namedHands ? "Piano LH" : "Piano"
+        let rests = String(repeating: "<note><rest/><duration>1</duration><type>quarter</type></note>", count: 3)
+        let upperFirst = upperRests ? rests : note("C", 4, manual: manualHand) + note("C", 5) + note("C", 3)
+        let upperSecond = upperRests ? rests : note("D", 4) + note("E", 4) + note("F", 4)
+        return Data("""
+        <score-partwise version="4.0">
+          <part-list>
+            <score-part id="upper"><part-name>\(upperName)</part-name></score-part>
+            <score-part id="lower"><part-name>\(lowerName)</part-name></score-part>
+          </part-list>
+          <part id="upper">
+            <measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+              \(upperFirst)
+            </measure>
+            <measure number="2">\(upperSecond)</measure>
+          </part>
+          <part id="lower">
+            <measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>
+              \(note("C", 3))\(note("C", 2))\(note("C", 6))
+            </measure>
+            <measure number="2">\(note("G", 4))\(note("A", 4))\(note("B", 4))</measure>
+          </part>
+        </score-partwise>
+        """.utf8)
+    }
+}

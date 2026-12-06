@@ -13,9 +13,14 @@ public struct PracticeSongIdentity: Codable, Equatable, Hashable, Sendable {
 
 public struct PracticePreparationOptions: Equatable, Sendable {
     public let scoreOrder: MusicXMLScoreOrder
+    public let interpretationProfile: MusicXMLInterpretationProfile
+    public let pianoPerformancePlanning: PianoPerformancePlanningRequest?
 
-    public init(scoreOrder: MusicXMLScoreOrder) {
+    public init(scoreOrder: MusicXMLScoreOrder, interpretationProfile: MusicXMLInterpretationProfile = .generic,
+                pianoPerformancePlanning: PianoPerformancePlanningRequest? = nil) {
         self.scoreOrder = scoreOrder
+        self.interpretationProfile = interpretationProfile
+        self.pianoPerformancePlanning = pianoPerformancePlanning
     }
 
     public static let practice = PracticePreparationOptions(
@@ -23,5 +28,9 @@ public struct PracticePreparationOptions: Equatable, Sendable {
     )
     public static let referencePlayback = PracticePreparationOptions(
         scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder
+    )
+    public static let r1ReferencePlayback = PracticePreparationOptions(
+        scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+        interpretationProfile: .r1PianoReference
     )
 }

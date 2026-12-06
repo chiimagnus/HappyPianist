@@ -60,7 +60,7 @@ struct MusicXMLParserMXLTests {
 }
 
 @Test
-func repeatedMXLParsingKeepsSourceIdentityAndWrittenPitchStable() throws {
+func repeatedMXLParsingKeepsSourceIdentityWrittenPitchAndExplicitTimingStable() throws {
     let baseURL = FileManager.default.temporaryDirectory
         .appending(path: "MusicXMLParserMXLIdentityTests")
         .appending(path: UUID().uuidString)
@@ -72,7 +72,11 @@ func repeatedMXLParsingKeepsSourceIdentityAndWrittenPitchStable() throws {
         .write(to: metaInfURL.appending(path: "container.xml"))
     let xml = """
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
-    <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>
+    <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>
+    <note attack="0" release="0"><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    <note attack="invalid" release="NaN"><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure></part></score-partwise>
     """
     try Data(xml.utf8).write(to: baseURL.appending(path: "score.xml"))
     let mxlURL = baseURL.appending(path: "identity.mxl")
@@ -84,4 +88,8 @@ func repeatedMXLParsingKeepsSourceIdentityAndWrittenPitchStable() throws {
     let second = try MusicXMLParser().parse(fileURL: mxlURL)
     #expect(first.notes.map(\.sourceID) == second.notes.map(\.sourceID))
     #expect(first.notes.map(\.writtenPitch) == second.notes.map(\.writtenPitch))
+    #expect(first.notes.map(\.attackTicks) == [0, nil, nil])
+    #expect(first.notes.map(\.releaseTicks) == [0, nil, nil])
+    #expect(first.notes.map(\.attackTicks) == second.notes.map(\.attackTicks))
+    #expect(first.notes.map(\.releaseTicks) == second.notes.map(\.releaseTicks))
 }
