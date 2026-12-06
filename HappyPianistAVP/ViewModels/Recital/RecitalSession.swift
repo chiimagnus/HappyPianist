@@ -87,6 +87,7 @@ final class RecitalSession {
     }
 
     func select(_ entry: RecitalCatalog.Entry) {
+        let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
         spatialProgramID = UUID()
         spatialError = nil
         selectedID = entry.id
@@ -100,7 +101,7 @@ final class RecitalSession {
         audio = nil
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
-            let loaded = try await loader.load(entry)
+            let loaded = try await loader.load(entry, reusing: previousPreparation)
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
             do {

@@ -41,8 +41,12 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 `RecitalArchiveLoader` 在非主 actor 校验归档路径、文件大小、SHA-256 与曲目身份，
 manifest version 2 必须包含原始键盘几何及 SHA-256。
-加载器用原有 `PracticePreparationService`、同一 MusicXML、几何字节及记录的联合规划配置重建完整计划，
+首次加载用原有 `PracticePreparationService`、同一 MusicXML、几何字节及记录的联合规划配置重建完整计划，
 并与归档中的 `ScorePerformancePlan` 精确比较。
+再次选曲时，可复用当前演出已成功准备的纯值；歌曲身份、完整源字节 SHA、导入文件、
+全部准备选项（包括键盘布局）与完整计划必须相等。
+每次仍重新读取并校验归档、音频及空间资源，不保留全局缓存；来源变化就重新准备。
+关闭或载入失败后，当前演出清空，后续选择重新准备；取消与迟到结果仍受原有代次和资源交接约束。
 物理击键、完整起音组、分段所有者、力度、手别、指法、机械区间、CC64、小节及时间须一致；不一致就拒绝演出。
 R1 物理表采用 schema 3 / `r1-piano-physical-ownership-v6`：
 同一键、同一演奏 tick 的多个逻辑起音共享一次物理攻击，`attackEventIDs` 完整分区所有逻辑起音。

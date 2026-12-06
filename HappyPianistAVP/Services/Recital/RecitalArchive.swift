@@ -107,6 +107,7 @@ struct LoadedRecital: Sendable {
     let manifest: RecitalManifest
     let performance: RecitalPerformance
     let prepared: PreparedPractice
+    let preparationOptions: PracticePreparationOptions
     let audioURL: URL
     let timeline: AutoplayPerformanceTimeline
     let schedule: AutoplayTimelineTimeSchedule
@@ -188,7 +189,8 @@ actor RecitalArchiveLoader {
         return catalog.pieces
     }
 
-    func load(_ entry: RecitalCatalog.Entry) async throws -> LoadedRecital {
+    func load(_ entry: RecitalCatalog.Entry,
+              reusing previous: (prepared: PreparedPractice, options: PracticePreparationOptions)? = nil) async throws -> LoadedRecital {
         guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
@@ -233,13 +235,22 @@ actor RecitalArchiveLoader {
               Double(manifest.audio.frameCount) / manifest.audio.sampleRate >= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let prepared = try await preparation.prepare(songID: plan.sourceScoreIdentity.songID, from: scoreURL,
-            file: ImportedMusicXMLFile(fileName: scoreURL.lastPathComponent, storedURL: scoreURL,
-                                       importedAt: Date(timeIntervalSince1970: 0)),
-            options: .init(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
-                interpretationProfile: .r1PianoReference,
-                pianoPerformancePlanning: .init(configuration: performance.source.jointPlanning,
-                    keyboardLayout: keyboardLayout)))
+        let file = ImportedMusicXMLFile(fileName: scoreURL.lastPathComponent, storedURL: scoreURL,
+                                        importedAt: Date(timeIntervalSince1970: 0))
+        let options = PracticePreparationOptions(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+            interpretationProfile: .r1PianoReference,
+            pianoPerformancePlanning: .init(configuration: performance.source.jointPlanning, keyboardLayout: keyboardLayout))
+        let prepared: PreparedPractice
+        // ponytail: 仅复用当前演出已验证的纯值；来源、完整选项与计划变化必须重新准备。
+        if let previous, previous.options == options,
+           previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
+           previous.prepared.identity.scoreRevision == manifest.score.sha256,
+           previous.prepared.file == file, previous.prepared.performancePlan == plan {
+            prepared = previous.prepared
+        } else {
+            prepared = try await preparation.prepare(songID: plan.sourceScoreIdentity.songID, from: scoreURL,
+                file: file, options: options)
+        }
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
@@ -268,7 +279,7 @@ actor RecitalArchiveLoader {
                             keyboardHash: keyboardHash)
         }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
-                             audioURL: audioURL, timeline: timeline, schedule: schedule,
+                             preparationOptions: options, audioURL: audioURL, timeline: timeline, schedule: schedule,
                              contactTimeline: contacts, notationIntervals: intervals, spatial: spatial)
     }
 
