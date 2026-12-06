@@ -32,17 +32,20 @@
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/performer.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-base
-/Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-base/performer.blend \
-  --threads 2 --python-exit-code 1 \
+/Applications/Blender.app/Contents/MacOS/Blender -b \
+  --threads 2 --disable-autoexec --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/subdivide-performer-hands.py -- \
-  --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-subdiv2
+  --source /path/to/human_base_meshes_bundle.blend \
+  --reference-dir /tmp/hp-performer-base --output-dir /tmp/hp-performer-subdiv2
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-subdiv2/performer.blend \
   --threads 2 --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/refine-performer-face.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-candidate
 ```
 
-以上依次生成完整源场景、真实手部细分与面部修整；前两步是中间产物。
+以上依次生成完整源场景、重新绑定的完整人体源手及面部修整；前两步是中间产物。
+手部候选入口从官方完整人体提取手部，独立手源仍供原始完整人物生成器使用。
+这条生成链输出待验收候选，不会继承参考人物的手部动作或解剖通过状态。
 最后可在相同机械表面上应用手／脸／织物的光学修整，并导出匹配的 USD：
 
 ```sh
@@ -61,8 +64,9 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 生成器只写本原型的人物文件，不修改原生资产或原生手部生成器。
 
 双手的掌背以官方未涂装网格的大鱼际、掌凹和掌骨背侧形状确认。
-源手转换为琴键坐标后，须绕指向轴转 180°，再只对左手做镜像；
-代码用精确的轴置换和符号表达这组变换，避免浮点角度带来的无关变化。
+原始完整人物生成器使用独立手源：该源转换为琴键坐标后，须绕指向轴转 180°，再只对左手做镜像；
+完整人体手部候选使用自身的刚体标定，不复用这组独立手转换。
+代码用精确的轴置换和符号表达独立手的这组变换，避免浮点角度带来的无关变化。
 中立姿态下，拇指朝身体中线、掌面朝键，大鱼际位于掌侧。
 骨名、辅助法线和后绘指甲都不能独立证明源网格的掌背方向。
 改变这组变换时须重新测量腕部中心、拟合真实指骨轴、生成蒙皮和指腹标记，
@@ -263,34 +267,67 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
   --source /path/to/human_base_meshes_bundle.blend
 ```
 
-## 独立的手部表面细分候选
+## 独立的手部生成候选
 
-近景可见的指尖折线来自原 CC0 控制网格的采样密度。
-原资产只有一级 Multires；增加三角划分或材质法线不会改变这条外轮廓。
-需要修改真实表面时，使用独立候选命令：
+手部入口直接读取官方 CC0 完整男性人体、已有腕线标定及明确指定的参考人物目录。
+无需私有研究脚本或预先生成的手部 blend。
+原 blend 的 SHA-256 必须为
+`660e245812ef56768bc71293bd4c8bc1fd19a63710e16aafc8258a7351cbc35e`；
+参考目录须包含同版 `performer.blend`、`performer.glb` 和 `performer-rig.json`。
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
+/Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
   --python website/prototype/tools/r1-assets/subdivide-performer-hands.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
-  --output-dir /path/to/subdivision-candidate
+  --reference-dir /path/to/reviewed \
+  --output-dir /path/to/new-hand-candidate
 ```
 
-脚本保留参考人物的实际关节帧、骨长、成年手统一尺度及非手网格。
-它在原始一级 Multires 表面上建立已校准的蒙皮场，
-再一起执行一级 Catmull–Clark 表面细分，避免在更密网格上把权重平滑范围无意缩小。
-每只手的源顶点从 3,300 增加到 13,194；插值后保留并归一化最大的四项蒙皮影响。
-十个指腹标记从新表面重新选取，因此这是机械版本变化，不能沿用旧曲目的接触结果。
-`mechanicalRevision` 与 `surfaceSubdivision` 记录具体参数、被舍弃影响的最大值和验证范围。
+输出目录必须尚不存在；参考目录和网页默认资产目录不能作为输出。
+工具记录所有实际输入和生成源码的摘要，并在完成时再次核对输入未变。
+创建候选输出之前，入口解析完整 GLB 容器与所有访问器，并复用 Blender glTF 模式检查。
+参考合同的骨帧、父子关系、足接触位置／局部偏移／法线须与实际 GLB 和 blend 一致；
+全部 15 个可编辑表面、形态和原生导出后的骨／权重／材质还要通过现有完整机械比对。
+源 blend 的微小权重可能被 glTF 导出器舍弃并重新归一化，因此校验实际导出结果，不放宽原权重门值或静默修复错误参考。
+这验证本项目实际嵌入式 GLB 子集及三份输入的一致性，不宣称任意 glTF 扩展的通用规范认证。
+候选只生成新人物、骨架和诊断资料，不生成或继承曲目轨道，也不发布网页资产。
 
-新的姿态检查应比较真实蒙皮的绝对边长变化、非相邻三角形交线和关节截面，
-并保留相同机位的轮廓／屈曲对照。
-旧／新表面的顶点编号不同；不能把旧顶点采样包直接套用为新资产通过证据。
-仅查看新几何的中立姿态时，可给复核器使用
-`--neutral-only --details hand-detail --lighting side-key`；
-它明确输出中立渲染记录，不声称复现了实际演奏。
-生产采用及全曲验收仍以[质量边界](../../../../docs/piano-performance-quality.md)中的当前状态为准。
+处理顺序为源手提取、腕部截断封口、手指截面定轴、原生热权重绑定、
+一级 Catmull–Clark 细分与四影响归一化、静止姿态烘焙、指腹重测和实际 GLB 导出。
+提取使用刚体变换，源手尺度不拉伸；8° 掌面校准和指骨初始点属于工程设定。
+CMC 使用独立的腕参考姿态轴，MCP／IP 使用实际拇指远节表面截面确定的参考方向；
+这些表面测量不等同于人体内部关节影像。
+运行时必须读取新的静止骨帧、接触点与网格身份，不能套用旧拇指 Euler 角或接触缓存。
+
+参考人物的腕骨及其他非手指骨、非手网格、袖口和整件衣袖保持原样。
+手部绑定保留原生前臂影响，仅将第一掌骨近端的部分影响连续转给既有手掌骨，
+避免拇指根部单独拖动腕下皮肤；衣袖间隙仍须在新动作下重新验证。
+原生自动绑定若缺失权重或失败会直接报错，没有备用绑定路径。
+每手 7,504 个源顶点在封口和一级细分后为 29,966 个源顶点；
+导出会因材质、UV 等重新拆分顶点，源编号不能直接当 GLB 编号。
+原始 UV 保留，腕截面新封口使用独立纹理区域；材质按实际 UV 范围映射。
+
+`--cmc-source-correctives` 只用于复现已有、尚未通过的 J6／J8 形态对照：
+每手 27 个形变目标以静止帧相对旋转向量驱动，中立权重全部为零。
+不带该参数时不生成这组额外手部形态。
+它的有限参数立方体不是人体活动许可域；当前正式接触求解器尚不消费这组动态形态，
+完整人物的 RealityKit 资源成本也未通过，不能由生成成功推断可正式演出或原生迁移。
+人物合同会明确记录解剖、完整演出及原生验收未通过。
+
+保留的源提取与真实入口边界回归：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b \
+  --threads 2 --disable-autoexec --python-exit-code 1 \
+  --python website/prototype/tools/r1-assets/test-performer-hand-source.py -- \
+  --source /path/to/human_base_meshes_bundle.blend \
+  --reference-dir /path/to/reviewed --work-dir /path/to/new-test-output
+```
+
+这些回归使用隔离工具和参考文件副本检查失败路径，不写默认资产或真实参考目录。
+完整动作还须逐 primitive 检查实际蒙皮、掌根折叠、指间接触及衣袖，并看同姿态的掌背画面。
+数值和孤立图像都不能代替[质量边界](../../../../docs/piano-performance-quality.md)要求的同版全曲演出。
 
 ## 独立的面部修正候选
 
@@ -372,3 +409,16 @@ Performer_Brow_l / Performer_Brow_r 各自还有 brow_up，用于同步眉毛几
 
 人物只是乐谱与演奏时钟的呈现对象，不产生用户演奏证据。
 动作仍需由实际音符、键面接触目标与连续关节限制驱动。
+
+## 共享 GLB 读取器边界回归
+
+纯 Python 入口使用实际生成 GLB，检查严格整数、正计数、索引范围、类型、稀疏索引与字节对齐。
+不启动 Blender，也不生成或替换资产。
+
+```sh
+python3 website/prototype/tools/r1-assets/test-performer-mechanics.py \
+  --reference /path/to/reviewed/performer.glb
+```
+
+可传 --baseline-reader 与 --additional-asset，在同一实际输入上逐 accessor 对照 raw 字节与 decoded 数值。
+检查器只覆盖项目嵌入式生成 GLB 子集，不是任意 glTF 扩展的一致性认证。

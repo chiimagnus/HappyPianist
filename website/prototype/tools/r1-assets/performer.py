@@ -44,6 +44,8 @@ HAND_SCALE = HAND_CALIBRATION["sourceScale"]
 HAND_LEGACY_SCALE = HAND_CALIBRATION["legacySourceScale"]
 HAND_WRIST_CENTER = tuple(HAND_CALIBRATION["legacyWristCenter"])
 HAND_FITS = {}
+CALIBRATED_HAND_TEMPLATE = None
+SOURCE_CALIBRATION = None
 CUFF_FITS = {}
 SKIN = None
 NAIL = None
@@ -712,8 +714,281 @@ def finger_shaft_flexions(names,side):
     return [first,hinge(shafts[0],shafts[1],bones[1]),hinge(shafts[1],shafts[2],bones[2])]
 
 
+def configure_whole_body_hand(source_path):
+    """Prepare one explicit candidate source; the full-body generator retains its own input."""
+    global CALIBRATED_HAND_TEMPLATE,SOURCE_CALIBRATION,FINGERS
+    global HAND_SCALE,HAND_LEGACY_SCALE,HAND_WRIST_CENTER,HAND_CALIBRATION_RECORD,HAND_CALIBRATION
+    if CALIBRATED_HAND_TEMPLATE is not None:raise RuntimeError("Whole-body source already configured")
+    path=Path(__file__).with_name("whole_body_hand_source.py")
+    spec=importlib.util.spec_from_file_location("whole_body_hand_source",path)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    hand,record=module.extract(source_path,HAND_CALIBRATION_RECORD)
+    HAND_SCALE=HAND_LEGACY_SCALE=1.;HAND_WRIST_CENTER=(0.,0.,0.)
+    FINGERS=record["landmarks"]
+    fitted=fit_finger_axes(hand,"r")
+    clear_source_weights(hand)
+    hand.data.materials.clear();hand.data.materials.append(material("Source anatomical skin",(.52,.285,.185),.62));smooth(hand)
+    hand["sourceObject"]="GEO-body_male_realistic";hand["sourceLicense"]="CC0-1.0"
+    hand["sourceSelection"]="Right hand, exact incision 25mm proximal to measured wrist; no scale or reshape"
+    record["fitted"]={k:[list(v) for v in points] for k,points in fitted.items()}
+    record["shaftCheck"]=HAND_FITS["r"]
+    record["rawPointSHA256"]=hashlib.sha256(np.asarray([tuple(v.co) for v in hand.data.vertices],dtype="<f8").tobytes()).hexdigest()
+    record["rawEdgeSHA256"]=hashlib.sha256(np.asarray([tuple(e.vertices) for e in hand.data.edges],dtype="<i8").tobytes()).hexdigest()
+    archive=OUT/"calibrated-hand-source.blend"
+    bpy.data.libraries.write(str(archive),{hand})
+    record["calibratedSourceSHA256"]=hashlib.sha256(archive.read_bytes()).hexdigest()
+    record["calibrationSourceSHA256"]=hashlib.sha256(path.read_bytes()).hexdigest()
+    (OUT/"hand-source-calibration.json").write_text(json.dumps(record,indent=2)+"\n")
+    SOURCE_CALIBRATION=record;FINGERS=record["fitted"];CALIBRATED_HAND_TEMPLATE=hand
+    for collection in list(hand.users_collection):collection.objects.unlink(hand)
+    HAND_CALIBRATION_RECORD={
+        "version":4,"source":{"url":SOURCE_URL,"zipSha256":SOURCE_SHA256,"license":"CC0-1.0",
+            "objects":["GEO-body_male_realistic"],"sourceBlendSHA256":record["sourceSHA256"],
+            "calibratedSourceSHA256":record["calibratedSourceSHA256"],"rawPointSHA256":record["rawPointSHA256"]},
+        "handSourceFrame":{"id":"whole-body-source-original-nails-dorsal-right-left-mirror-x",
+            "rightRotation":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],"dorsal":"+Z","palm":"-Z",
+            "sourceToCanonical":record["sourceToCanonical"]},
+        "calibration":{"sourceScale":1.,"legacySourceScale":1.,"legacyWristCenter":[0,0,0],
+            "method":"Whole-body CC0 source, measured distal thumb surface frame and original thumb rest",
+            "nonUniformMeshStretch":False},
+        "scope":"Source-geometry calibration; no measured internal CMC axes or performance acceptance."}
+    HAND_CALIBRATION=HAND_CALIBRATION_RECORD["calibration"]
+    return record
+
+
+def load_calibrated_hand():
+    if CALIBRATED_HAND_TEMPLATE is None:raise RuntimeError("Whole-body source not configured")
+    hand=CALIBRATED_HAND_TEMPLATE.copy();hand.data=CALIBRATED_HAND_TEMPLATE.data.copy()
+    bpy.context.collection.objects.link(hand)
+    if len(hand.data.vertices)!=SOURCE_CALIBRATION["handVertices"]:
+        raise RuntimeError("Calibrated hand source identity mismatch")
+    before=[tuple(v.co) for v in hand.data.vertices]
+    bm=bmesh.new();bm.from_mesh(hand.data)
+    boundary=[edge for edge in bm.edges if edge.is_boundary]
+    if len(boundary)!=48:raise RuntimeError("Unexpected source incision")
+    filled=bmesh.ops.holes_fill(bm,edges=boundary,sides=0)["faces"]
+    if len(filled)!=1 or len(filled[0].verts)!=48:raise RuntimeError("Wrist cap changed")
+    layer=bm.loops.layers.uv.active
+    axis=Vector((0,-.13917310096,.99026806874))
+    points=np.array([[loop.vert.co.x,loop.vert.co.dot(axis)] for loop in filled[0].loops])
+    low,high=points.min(axis=0),points.max(axis=0)
+    for loop,point in zip(filled[0].loops,points):
+        loop[layer].uv=tuple((point-low)/(high-low)*np.array((.08,.2))+np.array((1.02,.4)))
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    if not all(edge.is_manifold for edge in bm.edges):raise RuntimeError("Wrist cap not closed")
+    bm.to_mesh(hand.data);bm.free();hand.data.update()
+    if before!=[tuple(v.co) for v in hand.data.vertices]:raise RuntimeError("Source cap moved surface")
+    return hand
+
+def measure_thumb_surface_axes(hand,points,side):
+    """Fit the actual distal cross-section, not the global palm normal."""
+    head,tail=points[2:]
+    length=(tail-head).length
+    longitudinal=(tail-head).normalized()
+    dorsal=Vector((0,0,1));dorsal=(dorsal-longitudinal*dorsal.dot(longitudinal)).normalized()
+    across=longitudinal.cross(dorsal).normalized()
+    samples=[];areas=[]
+    hand.data.calc_loop_triangles()
+    for triangle in hand.data.loop_triangles:
+        vertices=[hand.data.vertices[index].co for index in triangle.vertices]
+        center=sum(vertices,Vector())/3
+        delta=center-head;fraction=delta.dot(longitudinal)/length
+        radial=delta-longitudinal*delta.dot(longitudinal)
+        if .15<fraction<.8 and radial.length<.018:
+            samples.append((radial.dot(across),radial.dot(dorsal)))
+            areas.append((vertices[1]-vertices[0]).cross(vertices[2]-vertices[0]).length*.5)
+    if len(samples)<20:raise RuntimeError("No distal source cross-section")
+    values=np.asarray(samples);weights=np.asarray(areas);weights/=weights.sum()
+    center=(values*weights[:,None]).sum(axis=0)
+    covariance=(values-center).T@((values-center)*weights[:,None])
+    eigenvalues,eigenvectors=np.linalg.eigh(covariance)
+    minor=eigenvectors[:,0]
+    measured=(across*float(minor[0])+dorsal*float(minor[1])).normalized()
+    if measured.z<0:measured=-measured
+    if eigenvalues[1]/eigenvalues[0]<1.08:
+        raise RuntimeError("Source thumb section too circular to resolve surface frame")
+    frames=[]
+    for a,b in zip(points,points[1:]):
+        direction=(b-a).normalized()
+        frame=longitudinal.rotation_difference(direction)@measured
+        frames.append((frame-direction*frame.dot(direction)).normalized())
+    transported=[list(v) for v in frames]
+    # ponytail: CMC 仍是腕参考姿态代理；取得人物内部关节测量后才能替换为偏轴和平移模型。
+    mc_axis=(points[1]-points[0]).normalized()
+    palm_dorsal=Vector((0,0,1))
+    frames[0]=(palm_dorsal-mc_axis*palm_dorsal.dot(mc_axis)).normalized()
+    HAND_FITS[side]["thumbSurfaceFrame"]={
+        "method":"Area-weighted second moment of the actual distal CC0 surface section; minor radial axis with visually verified dorsal sign",
+        "sampleTriangles":len(samples),"longitudinalWindow":[.15,.8],
+        "eigenvaluesM2":eigenvalues.tolist(),"anisotropy":float(eigenvalues[1]/eigenvalues[0]),
+        "sourceDistalDorsal":list(measured),
+        "oldPalmAlignedDistalDorsal":list(dorsal),
+        "dorsalDifferenceDegrees":math.degrees(measured.angle(dorsal)),
+        "distalFrameTransportCandidates":transported,
+        "runtimeBoneDorsals":[list(v) for v in frames],
+        "cmcBasis":"Wrist-referenced orthonormal orientation proxy; independent from MCP/IP surface hinge frames",
+        "limitations":"MCP/IP use surface-shape frames, not internal bone imaging. CMC uses a separate wrist-referenced 3D orientation proxy; no fixed physiological Euler-axis claim.",
+    }
+    return frames
+
+def bind_hand(hand,side,origin,chains,positions):
+    """Conditioned native binding with explicit palm supports and retained forearm field."""
+    global RIG,HEAT_HELPER_NAMES
+    if CALIBRATED_HAND_TEMPLATE is None:return bind_legacy_hand(hand,side,origin,chains,positions)
+    actual=RIG
+    palm=actual.data.bones["hand_"+side]
+    axis=(palm.tail_local-palm.head_local).normalized()
+    cmc=actual.data.bones[chains["thumb"][0]].head_local.copy()
+    carpal=palm.head_local+axis*(cmc-palm.head_local).dot(axis)
+    proxy=actual.copy();proxy.data=actual.data.copy();proxy.name="J native palm supports "+side
+    bpy.context.collection.objects.link(proxy)
+    active(proxy);bpy.ops.object.mode_set(mode="EDIT")
+    helpers=[]
+    for finger in ("index","middle","ring","little"):
+        name="authoring_"+finger+"_metacarpal_"+side
+        bone=proxy.data.edit_bones.new(name);bone.head=carpal
+        bone.tail=actual.data.bones[chains[finger][0]].head_local.copy()
+        bone.parent=proxy.data.edit_bones[palm.name];bone.use_connect=False;bone.use_deform=True
+        bone.align_roll(palm.matrix_local.to_3x3().col[2]);helpers.append(name)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    points=[tuple(v.co) for v in hand.data.vertices]
+    world=hand.matrix_world.copy();rig_world=proxy.matrix_world.copy()
+    try:
+        RIG=proxy;HEAT_HELPER_NAMES={side:helpers}
+        proxy.matrix_world=Matrix.Scale(10.,4)@rig_world
+        hand.matrix_world=Matrix.Scale(10.,4)@world
+        bpy.context.view_layer.update()
+        _bind_hand_native(hand,side,origin,chains,positions)
+        proxy.matrix_world=rig_world;hand.matrix_world=world
+        groups={g.index:g.name for g in hand.vertex_groups}
+        rows=[{groups[g.group]:g.weight for g in v.groups} for v in hand.data.vertices]
+        totals=[sum(row.values()) for row in rows]
+        merged=[row.get(palm.name,0)+sum(row.get(n,0) for n in helpers) for row in rows]
+        for name in helpers:hand.vertex_groups.remove(hand.vertex_groups[name])
+        group=hand.vertex_groups[palm.name]
+        for index,weight in enumerate(merged):
+            if weight>0:group.add([index],min(float(weight),1.),"REPLACE")
+        # ponytail: 腕下皮肤和衣袖共用既有 forearm 过渡；只消除近端 MC1 拖动，不能单方重划腕带。
+        local_from_mesh=actual.matrix_world.inverted()@world
+        points_rig=[local_from_mesh@v.co for v in hand.data.vertices]
+        caps=[p for p in hand.data.polygons if len(p.vertices)==48]
+        if len(caps)!=1:raise RuntimeError("Expected the original 48-edge wrist incision")
+        incision=tuple(caps[0].vertices)
+        mc_axis=actual.data.bones[chains["thumb"][0]].tail_local-cmc
+        mc_length=mc_axis.length;mc_axis.normalize()
+        forearm="forearm_"+side;thumb=chains["thumb"][0]
+        touched=0;maximum_transfer=0.
+        def ease(value):
+            value=max(0.,min(1.,value));return value*value*(3-2*value)
+        for i,point in enumerate(points_rig):
+            original_thumb=rows[i].get(thumb,0.)
+            native_share=ease((point-cmc).dot(mc_axis)/(mc_length*.25))
+            transfer=original_thumb*(1-native_share)
+            if transfer>1e-7:touched+=1
+            maximum_transfer=max(maximum_transfer,transfer)
+            for name,value in ((palm.name,merged[i]+transfer),(thumb,original_thumb-transfer)):
+                if value>0:hand.vertex_groups[name].add([i],float(value),"REPLACE")
+                else:hand.vertex_groups[name].remove([i])
+        preserved_forearm=[]
+        for i,vertex in enumerate(hand.data.vertices):
+            value=sum(g.weight for g in vertex.groups if hand.vertex_groups[g.group].name==forearm)
+            preserved_forearm.append(abs(value-rows[i].get(forearm,0.)))
+        if max(preserved_forearm)!=0.:raise RuntimeError("Proximal MC1 transfer changed forearm ownership")
+        incision_forearm=[]
+        for i in incision:
+            values={hand.vertex_groups[g.group].name:g.weight for g in hand.data.vertices[i].groups}
+            incision_forearm.append(values.get(forearm,0.)/sum(values.values()))
+        boundary_record={"incisionVertices":list(incision),"MC1TransitionFraction":.25,"verticesChanged":touched,
+            "maximumTransferredRawThumbWeight":maximum_transfer,
+            "forearmRawFieldMaximumDifference":max(preserved_forearm),
+            "incisionNormalizedForearmRange":[min(incision_forearm),max(incision_forearm)],
+            "construction":"Preserve the raw native forearm field exactly. Transfer only proximal MC1 raw mass continuously to the existing hand owner, matching the garment helper's finger-to-hand responsibility. Distal native MC1 field resumes by one quarter of the actual source MC1 shaft. Normalization remains owned by subdivision and export.",
+            "sourceGeometryChanged":False,"physiologicalCalibration":False}
+        (OUT/("wrist-ownership-control-"+side+".json")).write_text(json.dumps(boundary_record,indent=2)+"\n")
+        after=[sum(g.weight for g in v.groups) for v in hand.data.vertices]
+        error=max(abs(a-b) for a,b in zip(totals,after))
+        if error>2e-7:raise RuntimeError("Palm support aggregation changed total")
+        for modifier in hand.modifiers:
+            if modifier.type=="ARMATURE":modifier.object=actual
+        hand.parent=actual;hand.matrix_world=world
+        if points!=[tuple(v.co) for v in hand.data.vertices]:raise RuntimeError("Binding moved source")
+        HAND_FITS[side]["binding"].update({
+            "method":"Native digit and four metacarpal fields; preserved forearm ownership and continuous proximal MC1-to-hand transfer; source-derived thumb surface frame",
+            "authoringHelpers":helpers,"wristTissueBoundary":boundary_record,"runtimeExtraBones":0,"worldScaleConditioning":10.,
+            "rawTotalPreservationMaxDifference":error,"sourceGeometryUnchanged":True})
+    finally:
+        RIG=actual;HEAT_HELPER_NAMES={}
+        if bpy.context.object is not None and bpy.context.object.mode!="OBJECT":bpy.ops.object.mode_set(mode="OBJECT")
+        data=proxy.data;bpy.data.objects.remove(proxy,do_unlink=True)
+        if data.users==0:bpy.data.armatures.remove(data)
+
+def _bind_hand_native(hand,side,origin,chains,positions):
+    """Native Blender heat binding on the unchanged actual hand skeleton.
+
+    This field intentionally remains raw until the existing surface subdivision
+    retains and normalizes its four influences. No alternate binding fallback.
+    """
+    import ctypes
+    import os
+    allowed={"forearm_"+side,"hand_"+side,*(name for chain in chains.values() for name in chain)}
+    helpers=globals().get("HEAT_HELPER_NAMES",{}).get(side,())
+    allowed.update(helpers)
+    if len(allowed)!=17+len(helpers) or hand.vertex_groups:
+        raise RuntimeError("Heat binding requires the unchanged unbound 17-bone hand")
+    flags={bone.name:bone.use_deform for bone in RIG.data.bones}
+    if any(not flags.get(name,False) for name in allowed):
+        raise RuntimeError("Heat binding palette contains missing or nondeforming joints")
+    before=[tuple(vertex.co) for vertex in hand.data.vertices]
+    world=hand.matrix_world.copy()
+    log=OUT/("auto-heat-"+side+"-operator.log")
+    if log.exists():raise RuntimeError("Refusing to overwrite native binding evidence")
+    libc=ctypes.CDLL(None)
+    sys.stdout.flush();sys.stderr.flush();libc.fflush(None)
+    saved=[os.dup(1),os.dup(2)]
+    for bone in RIG.data.bones:bone.use_deform=bone.name in allowed
+    try:
+        with log.open("wb") as stream:
+            os.dup2(stream.fileno(),1);os.dup2(stream.fileno(),2)
+            try:
+                active(hand);RIG.select_set(True);bpy.context.view_layer.objects.active=RIG
+                bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+            finally:
+                sys.stdout.flush();sys.stderr.flush();libc.fflush(None)
+                for fd,saved_fd in zip((1,2),saved):os.dup2(saved_fd,fd);os.close(saved_fd)
+    finally:
+        for bone in RIG.data.bones:bone.use_deform=flags[bone.name]
+    bpy.context.view_layer.update()
+    messages=log.read_text(errors="replace")
+    if "failed" in messages.lower() or "error:" in messages.lower():
+        raise RuntimeError("Native automatic binding reported failure: "+str(log))
+    groups={group.index:group.name for group in hand.vertex_groups}
+    rows=[[(groups.get(weight.group),weight.weight) for weight in vertex.groups] for vertex in hand.data.vertices]
+    totals=[sum(weight for _,weight in row) for row in rows]
+    if before!=[tuple(vertex.co) for vertex in hand.data.vertices] or world!=hand.matrix_world:
+        raise RuntimeError("Automatic parenting changed source geometry or placement")
+    if any(not math.isfinite(total) or total<=0 for total in totals) or any(
+        name not in allowed or not math.isfinite(weight) or weight<0 or weight>1
+        for row in rows for name,weight in row):
+        raise RuntimeError("Native heat field has missing, invalid or foreign influence")
+    if any(bone.use_deform!=flags[bone.name] for bone in RIG.data.bones):
+        raise RuntimeError("Automatic binding failed to restore the original deform palette")
+    modifiers=[modifier for modifier in hand.modifiers if modifier.type=="ARMATURE"]
+    if len(modifiers)!=1 or modifiers[0].object!=RIG or not modifiers[0].use_vertex_groups or modifiers[0].use_bone_envelopes:
+        raise RuntimeError("Automatic binding did not produce a single vertex-group armature")
+    modifiers[0].use_deform_preserve_volume=True
+    HAND_FITS[side]["binding"]={
+        "method":"Blender native ARMATURE_AUTO with explicit deform palette and raw-field validation",
+        "nativeOperator":"bpy.ops.object.parent_set(type=ARMATURE_AUTO)",
+        "bonePalette":sorted(allowed),"rawVertices":len(rows),
+        "rawWeightSumRange":[min(totals),max(totals)],
+        "rawMaximumInfluences":max(sum(weight>0 for _,weight in row) for row in rows),
+        "rawFieldContract":"Finite nonnegative native field with positive total at every vertex; final normalization is owned by the existing Catmull-Clark retain-four step, then strict ensure_weights",
+        "fallbackUsed":False,"geometryAndWorldTransformUnchanged":True,
+        "operatorLog":log.name,"operatorLogSha256":hashlib.sha256(log.read_bytes()).hexdigest(),
+        "validationScope":"Binding generation only; actual GLB contact and complete motion require new validation"}
+
 def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
-    hand = load_object(source,"Hand  - Realistic")
+    hand = load_calibrated_hand() if CALIBRATED_HAND_TEMPLATE is not None else load_object(source,"Hand  - Realistic")
     hand.name = "Performer_Hand_"+side
     hand.location = (0,0,0)
     hand.rotation_euler = (0,0,0)
@@ -731,6 +1006,7 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
         bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
         bm.to_mesh(hand.data); bm.free()
     fitted=fit_finger_axes(hand,side)
+    thumb_axes=measure_thumb_surface_axes(hand,fitted["thumb"],side) if CALIBRATED_HAND_TEMPLATE is not None else None
     ratio=HAND_SCALE/HAND_LEGACY_SCALE
     source_wrist=Vector((HAND_WRIST_CENTER[0]*(1 if side=="r" else -1),HAND_WRIST_CENTER[1],HAND_WRIST_CENTER[2]))*ratio
     wrist_world=RIG.data.bones["hand_"+side].head_local.copy() if preserve_wrist else Vector((sign*.17,-.25,.8))
@@ -753,7 +1029,7 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
         for n in range(3):
             name = f"{finger}_{n+1}_{side}"
             bone = add_bone(name,positions[n],positions[n+1],"hand_"+side if n==0 else names[-1])
-            bone.align_roll(Vector((0,0,1)))
+            bone.align_roll(thumb_axes[n] if thumb_axes is not None and finger=="thumb" else Vector((0,0,1)))
             names.append(name)
         chains[finger] = names
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -795,21 +1071,34 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
                     if clearance<.0005:raise RuntimeError("Refined hand axis left its real skin tube")
                     clearances.append(clearance)
         HAND_FITS[side]["surfaceSubdivision"]={"sourceMultiresLevel":1,"extraCatmullClarkLevels":1,"vertices":len(hand.data.vertices),"weightMethod":"Interpolate the established continuous field with the same surface subdivision, then retain and normalize four influences","maxDiscardedInfluence":max_discarded,"minimumShaftSkinClearanceM":min(clearances),"shaftSamples":len(clearances)}
-    # Assign the dorsal nail islands by actual surface region, retaining their topology.
-    for polygon in hand.data.polygons:
-        c = polygon.center-origin
-        if polygon.normal.z > .35:
-            for finger,points in fitted.items():
-                tip = points[3]
-                if abs(c.x-tip.x)<(.006 if finger!="thumb" else .007) and tip.y-.019<c.y<tip.y-.003:
+    if CALIBRATED_HAND_TEMPLATE is not None:
+        # Thumb nail material follows the fitted distal source-surface frame.
+        for polygon in hand.data.polygons:
+            polygon.material_index=0
+            for finger,names in chains.items():
+                bone=RIG.data.bones[names[-1]]
+                inverse=bone.matrix_local.inverted()
+                c=inverse@polygon.center
+                normal=(inverse.to_3x3()@polygon.normal).normalized()
+                if normal.z>.35 and abs(c.x)<(.007 if finger=="thumb" else .006) and .002<c.y<bone.length-.002:
                     polygon.material_index=1
+                    break
+    else:
+        # Assign the dorsal nail islands by actual surface region, retaining their topology.
+        for polygon in hand.data.polygons:
+            c = polygon.center-origin
+            if polygon.normal.z > .35:
+                for finger,points in fitted.items():
+                    tip = points[3]
+                    if abs(c.x-tip.x)<(.006 if finger!="thumb" else .007) and tip.y-.019<c.y<tip.y-.003:
+                        polygon.material_index=1
     rest={}
     for finger,names in chains.items():
         raw=finger_shaft_flexions(names,side)
         target=None if finger=="thumb" else [math.radians(value) for value in (20,25,15)]
         # This is an authored rest seed, not a physiological bound or an approval
         # of motion. Fit the actual shaft angles instead of adding old curl values.
-        angles=(-.12,-.23,-.18) if target is None else [before-after for before,after in zip(raw,target)]
+        angles=((0.,0.,0.) if CALIBRATED_HAND_TEMPLATE is not None else (-.12,-.23,-.18)) if target is None else [before-after for before,after in zip(raw,target)]
         rest[finger]={"rawShaftDegrees":[math.degrees(value) for value in raw],
             "targetShaftDegrees":None if target is None else [20,25,15],"appliedLocalXRadians":list(angles)}
         for name,angle in zip(names,angles):
@@ -825,7 +1114,7 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
         error=None if target is None else max(abs(value-math.radians(goal)) for value,goal in zip(actual,target))
         rest[finger]["maximumTargetErrorRadians"]=error
         if error is not None and error>1e-5:raise RuntimeError("Actual rest shaft target missed: "+side+"/"+finger)
-    HAND_FITS[side]["authoredRest"]={"scope":"Engineering seed from actual shaft angles; not anatomical limits or performance acceptance. Thumb retains its separately reviewed v35 seed.","digits":rest}
+    HAND_FITS[side]["authoredRest"]={"scope":"Engineering seed from actual shaft angles; not anatomical limits or performance acceptance. The candidate source preserves original thumb rest; legacy source retains its historical engineering seed.","digits":rest}
     return hand,chains
 
 
@@ -858,7 +1147,7 @@ def fit_finger_axes(hand,side):
     return fitted
 
 
-def bind_hand(hand,side,origin,chains,positions):
+def bind_legacy_hand(hand,side,origin,chains,positions):
     def ease(value):
         t=max(0,min(1,value));return t*t*(3-2*t)
     ratio=HAND_SCALE/HAND_LEGACY_SCALE
@@ -934,12 +1223,13 @@ def add_contact_markers(hands,chains,update_existing=False):
             bone=RIG.data.edit_bones[names[-1]]
             # Pad is sampled from the final skinned anatomical surface, not the bone tip.
             # The closest underside to the distal tip is stable under rigid distal motion.
-            target=bone.tail.copy()-Vector((0,0,.0045))
+            dorsal=bone.matrix.to_3x3().col[2].normalized() if CALIBRATED_HAND_TEMPLATE is not None else Vector((0,0,1))
+            target=bone.tail.copy()-dorsal*.0045
             eligible=[]
             group=hand.vertex_groups[names[-1]].index
             for v in hand.data.vertices:
                 weight=sum(g.weight for g in v.groups if g.group==group)
-                if weight>.99999 and v.normal.z<-.10:
+                if weight>.99999 and v.normal.dot(dorsal)<-.10:
                     eligible.append((v.index,v.co.copy()))
             if not eligible:
                 raise RuntimeError("No anatomical pad surface: "+finger+" "+side)
@@ -1639,7 +1929,7 @@ def validate_digit_deformation(hands,contacts):
             if row["maxEdgeStretch"]>4:
                 restorer={name:matrix for name,matrix in saved.items()}
                 for name,matrix in restorer.items():RIG.pose.bones[name].matrix_basis=matrix
-                bpy.ops.wm.save_as_mainfile(filepath="/tmp/hp-performer-skin-diagnostic.blend")
+                bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"skin-diagnostic-failed.blend"))
                 raise RuntimeError("Finger skin tears across weight groups: "+str(row))
     for name,matrix in saved.items():RIG.pose.bones[name].matrix_basis=matrix
     bpy.context.view_layer.update()
