@@ -161,11 +161,24 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(output.exists())
                 self.assertEqual(json.loads(candidate.read_text()), value)
+                if name == 'finger':
+                    self.assertIn('finger', result.stderr)
+                    self.assertIn(original['notes'][0]['id'], result.stderr)
         wrong_source = self.root / 'wrong-source.musicxml'
         wrong_source.write_text(source.read_text().replace('<step>C</step>', '<step>D</step>'))
         output = self.root / 'wrong-source-plan.json'
         result = self.run_tool(['--recital-plan', wrong_source, piece, base.GEOMETRY, output])
         self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+
+    def test_recital_plan_checks_declared_keyboard_identity_before_replanning(self):
+        source, piece, _ = self.mechanical_fixture(self.native_note())
+        altered = self.root / 'same-geometry-different-bytes.json'
+        altered.write_bytes(base.GEOMETRY.read_bytes() + b'\n')
+        output = self.root / 'wrong-keyboard-plan.json'
+        result = self.run_tool(['--recital-plan', source, piece, altered, output])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Frozen keyboard identity', result.stderr)
         self.assertFalse(output.exists())
 
     def test_recital_plan_duration_covers_final_rest_and_control_events(self):
