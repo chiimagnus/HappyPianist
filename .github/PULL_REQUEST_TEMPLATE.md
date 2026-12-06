@@ -1,27 +1,20 @@
-## Related issue
-
-Closes #
-
 ## What changed
 
-<!-- Describe the user-visible change and rationale. For fixes, include the reproducible trigger, broken invariant, and evidenced root cause. Link relevant plans rather than copying them. -->
+<!-- 简要说明改了什么、为什么，以及用户能看到的变化。修复问题时说明复现条件、预期行为和已证实的根因；细节链接已有文档。 -->
 
-## Memory footprint
+## Tests
 
-<!-- Only for performance, memory, or lifecycle changes: compare idle, peak, and settled memory after closing under the same conditions; report leak checks. Delete otherwise. -->
+<!--
+按 docs/testing.md 尽可能覆盖全部适用环境、条件、异常、极端情况及可行组合。
+简要写明实际测试命令、环境、完整退出状态和最终效果；必要时链接夹具、修复前后对照及详细证据。
+逐项说明未验证的适用场景、原因、影响、替代证据、补验与是否阻塞合并；CI 通过不等于完整验收。
+-->
 
-## Demo
-
-<!-- For visual, spatial, audio, or interaction changes, show comparable before/after recordings under the same conditions; screenshots supplement the recording. Delete for unrelated changes. -->
-
-## Trade-offs & limitations
-
-<!-- Accepted design decisions and usage boundaries: explain their impact and rationale. Do not list unresolved bugs here. Write None if not applicable. -->
-
-## Unresolved issues
-
-<!-- Confirmed unfixed bugs or blockers: user impact, tracking issue, and whether they prevent merging. Write None if there are none. -->
-
-## Tests & validation
-
-<!-- Follow docs/testing.md. Cover all identified applicable environments, configurations, inputs, failures, extreme cases and feasible combinations; do not stop at representative cases. Record commands, exit outcomes, fixture preconditions, Red -> Green and final side effects where applicable. Distinguish component, integration, Simulator, real Vision Pro and expert evaluation. Itemize each untested condition, reason, impact, alternative evidence, follow-up and merge blocker status. Do not share private user data. -->
+<!--
+只有相关时才添加下面的小节；无关内容直接省略，不填“无”或占位符。
+- Related issue：完成并验收写 Closes #编号；部分交付写 Refs #编号。
+- Performance：同等条件下前后实测；涉及内存时写空闲、峰值、关闭后稳定值及泄漏检查。
+- Demo：视觉、音频或交互变化附同条件前后录屏；截图作为补充，未录制如实说明。
+- Risks：说明实际影响的取舍、兼容变化或使用限制。
+- Unresolved issues：说明已知缺陷、用户影响、跟踪 Issue 及是否阻塞合并；不把缺陷写成取舍。
+-->
