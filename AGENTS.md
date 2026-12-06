@@ -9,6 +9,11 @@
 - 使用 CodeGraph 定位真实职责、调用链和最终副作用；修改 Apple API 前使用 Apple Docs Skill 核对目标 SDK 的可用性与行为。
 - App 与测试 target 支持 visionOS 26.0+、Swift 6。不得擅自提高部署目标、扩展平台或引入通用 Web 宿主。
   共享核心、浏览器设计原型和可选 Python 后端各自遵循实际工具链；原型不是原生运行时。
+- Vision Pro Simulator 的交互式开发、调试和验收统一使用 Roamer CLI（命令 `roamer`）：
+  App 操控、AX 检查、点击、手势、空间位姿调整、截图和音画录制均通过 Roamer，
+  禁止使用 Peekaboo CLI、Computer Use CLI 或其他宿主桌面自动化工具操作模拟器窗口或 Device Hub。
+  Roamer 能力缺失或失败时先诊断并修复，不得绕回宿主桌面操控。构建、安装及自动化测试仍使用原生 Xcode 工具链，
+  不影响浏览器原型的独立验收。
 
 ## 架构与工程
 
