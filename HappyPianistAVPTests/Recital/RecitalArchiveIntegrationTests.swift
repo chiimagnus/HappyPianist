@@ -398,6 +398,6 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
     }
 }
 
-private func recitalTestHash(_ data: Data) -> String {
+func recitalTestHash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }

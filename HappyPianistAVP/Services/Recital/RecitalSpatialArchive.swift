@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 struct RecitalSpatialAssets: Codable, Sendable {
     struct Joint: Codable, Sendable {
@@ -33,6 +34,54 @@ struct RecitalSpatialAssets: Codable, Sendable {
     let pianoSourceSha256: String
     let joints: [Joint]
     var motion: RecitalManifest.File? = nil
+    var environment: Environment? = nil
+
+    struct Environment: Codable, Sendable {
+        struct Light: Codable, Sendable {
+            let color: [Float]
+            let position: [Float]
+            let target: [Float]
+            let intensity: Float
+        }
+        struct Accent: Codable, Sendable {
+            let light: Light
+            let innerAngleDegrees: Float
+            let outerAngleDegrees: Float
+            let attenuationRadius: Float
+        }
+        let room: RecitalManifest.File
+        let radiance: RecitalManifest.File
+        let sourceSha256: String
+        let meshCount: Int
+        let triangleCount: Int
+        let radianceWidth: Int
+        let radianceHeight: Int
+        // Native units: sun intensity is lux; accent intensity is lumens.
+        let sun: Light
+        let accent: Accent
+
+        func validate() throws {
+            func vector(_ value: [Float]) -> Bool {
+                value.count == 3 && value.allSatisfy { $0.isFinite && abs($0) <= 100 }
+            }
+            func light(_ value: Light) -> Bool {
+                vector(value.color) && value.color.allSatisfy { (0...1).contains($0) }
+                    && vector(value.position) && vector(value.target) && value.position != value.target
+                    && value.intensity.isFinite && (0...100_000).contains(value.intensity)
+            }
+            guard !room.file.isEmpty, RecitalSpatialAssets.isDigest(room.sha256),
+                  !radiance.file.isEmpty, RecitalSpatialAssets.isDigest(radiance.sha256),
+                  RecitalSpatialAssets.isDigest(sourceSha256),
+                  (1...512).contains(meshCount), (1...2_000_000).contains(triangleCount),
+                  (1...1_024).contains(radianceHeight), radianceWidth == 2 * radianceHeight,
+                  light(sun), light(accent.light),
+                  accent.innerAngleDegrees.isFinite, accent.outerAngleDegrees.isFinite,
+                  accent.innerAngleDegrees >= 0, accent.innerAngleDegrees <= accent.outerAngleDegrees,
+                  accent.outerAngleDegrees > 0, accent.outerAngleDegrees <= 90,
+                  accent.attenuationRadius.isFinite, accent.attenuationRadius > 0,
+                  accent.attenuationRadius <= 100 else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        }
+    }
 
     func validate(keyboardHash: String?) throws {
         guard version == 2, units == "metres", upAxis == "Y", pianistDirection == "+Z",
@@ -62,6 +111,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
                   rest: .init(position: joint.translation.map(Double.init),
                               rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)))
         }, morphs: []).jointPaths()
+        try environment?.validate()
         if let motion {
             guard !motion.file.isEmpty, Self.isDigest(motion.sha256) else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
@@ -130,12 +180,18 @@ struct RecitalPianoGeometry: Codable, Sendable {
     }
 }
 
+struct LoadedRecitalEnvironment: Sendable {
+    let roomURL: URL
+    let radiance: CGImage
+}
+
 struct LoadedRecitalSpatial: Sendable {
     let assets: RecitalSpatialAssets
     let performerURL: URL
     let pianoURL: URL
     let geometry: RecitalPianoGeometry
     var motion: RecitalCompleteMotion? = nil
+    var environment: LoadedRecitalEnvironment? = nil
 }
 
 extension RecitalArchiveLoader {
@@ -163,6 +219,38 @@ extension RecitalArchiveLoader {
         } else {
             motion = nil
         }
-        return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano, geometry: geometry, motion: motion)
+
+        let environment: LoadedRecitalEnvironment?
+        if let spec = assets.environment {
+            let room = try validated(spec.room, relativeTo: assetDirectory, root: root, limit: 64 * 1_048_576)
+            let radiance = try validated(spec.radiance, relativeTo: assetDirectory, root: root, limit: 32 * 1_048_576)
+            guard room.pathExtension == "usdz", radiance.pathExtension == "exr" else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            let bytes = try limitedData(radiance, limit: 32 * 1_048_576)
+            guard bytes.starts(with: [0x76, 0x2f, 0x31, 0x01]),
+                  let imageSource = CGImageSourceCreateWithData(bytes as CFData, nil),
+                  CGImageSourceGetCount(imageSource) == 1,
+                  let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
+                  (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue == spec.radianceWidth,
+                  (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue == spec.radianceHeight else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            // Decode the bounded HDR on the archive actor. ImageIO defaults to non-float, deferred decoding.
+            let options: [CFString: Any] = [kCGImageSourceShouldAllowFloat: true,
+                                           kCGImageSourceShouldCacheImmediately: true]
+            guard let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary),
+                  image.width == spec.radianceWidth, image.height == spec.radianceHeight,
+                  image.bitsPerComponent >= 16, image.bitmapInfo.contains(.floatComponents) else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            try Task.checkCancellation()
+            environment = LoadedRecitalEnvironment(roomURL: room, radiance: image)
+        } else {
+            environment = nil
+        }
+
+        return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano,
+                                    geometry: geometry, motion: motion, environment: environment)
     }
 }

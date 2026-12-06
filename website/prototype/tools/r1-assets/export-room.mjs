@@ -29,6 +29,10 @@ const inputNames = [
   'tools/r1-assets/export-room.mjs', 'tools/r1-assets/export-room.tsx',
   'node_modules/three/examples/jsm/exporters/GLTFExporter.js',
   'node_modules/three/examples/jsm/loaders/GLTFLoader.js',
+  'node_modules/three/examples/jsm/exporters/EXRExporter.js',
+  'node_modules/three/examples/jsm/loaders/EXRLoader.js',
+  'node_modules/three/examples/jsm/libs/fflate.module.js',
+  'node_modules/three/src/renderers/shaders/ShaderChunk/cube_uv_reflection_fragment.glsl.js',
   'node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js',
   ...(await readdir(join(root, 'public/assets/environment'))).sort().map(name => 'public/assets/environment/' + name),
 ];
@@ -69,7 +73,7 @@ const plugin = { name: 'recital-room-output', configureServer(vite) {
     }
     const name = path.slice(route.length);
     if (req.method !== 'POST' || !path.startsWith(route)
-      || !['environment.glb', 'environment-review.json'].includes(name)) { next(); return; }
+      || !['environment.glb', 'environment.exr', 'environment-review.json'].includes(name)) { next(); return; }
     if (req.headers.origin !== origin || busy) {
       res.statusCode = 403; res.end('Invalid origin or concurrent export'); return;
     }
@@ -87,8 +91,17 @@ const plugin = { name: 'recital-room-output', configureServer(vite) {
         if (receipt.outputs.length || bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF'
           || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length)
           throw Error('Invalid or repeated GLB export');
+      } else if (name === 'environment.exr') {
+        if (receipt.outputs.length !== 1 || receipt.outputs[0].name !== 'environment.glb'
+          || bytes.length < 16 || bytes.readUInt32LE(0) !== 20000630)
+          throw Error('Invalid, repeated or unordered OpenEXR environment export');
       } else {
         const report = JSON.parse(bytes);
+        const probe = receipt.outputs.find(output => output.name === 'environment.exr');
+        if (!probe || report.environmentProbe?.sha256 !== probe.sha256 || report.environmentProbe?.bytes !== probe.bytes
+          || report.environmentProbe?.width !== 1024 || report.environmentProbe?.height !== 512
+          || report.environmentProbe?.roundTripMaximumError !== 0)
+          throw Error('Missing or mismatched captured environment');
         const glb = receipt.outputs.find(output => output.name === 'environment.glb');
         if (!glb || report.state !== 'complete' || report.atmosphere !== values.atmosphere
           || report.sha256 !== glb.sha256 || report.bytes !== glb.bytes
@@ -103,6 +116,7 @@ const plugin = { name: 'recital-room-output', configureServer(vite) {
         receipt.meshes = report.meshes;
         receipt.triangles = report.triangles;
         receipt.renderComparison = report.renderComparison;
+        receipt.environmentProbe = report.environmentProbe;
         receipt.inputsUnchanged = true;
         receipt.state = 'exported';
       }

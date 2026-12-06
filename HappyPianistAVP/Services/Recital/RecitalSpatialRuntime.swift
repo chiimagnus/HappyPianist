@@ -1,5 +1,6 @@
 import Foundation
 import RealityKit
+import UIKit
 import simd
 
 struct RecitalPianoMotion: Sendable {
@@ -83,6 +84,9 @@ final class RecitalSpatialRuntime {
         var maximumApplySeconds = 0.0
         var lastMusicSeconds = 0.0
         var modelCount = 0
+        var roomMeshCount = 0
+        var roomTriangleCount = 0
+        var loadSeconds = 0.0
         var maximumFrameGap = 0.0
         var totalSnapshotSeconds = 0.0
         var totalApplySeconds = 0.0
@@ -115,12 +119,29 @@ final class RecitalSpatialRuntime {
     func load() async throws {
         guard let spatial = program.spatial else { throw RecitalArchiveError.inconsistentSpatialAssets }
         let currentGeneration = generation
+        let clock = ContinuousClock(), started = clock.now
+        var complete = false
+        defer { if !complete { stop() } }
+        func current() throws {
+            try Task.checkCancellation()
+            guard !stopped, generation == currentGeneration,
+                  session?.spatialProgramID == programID else { throw CancellationError() }
+        }
+        try current()
         let piano = try await Entity(contentsOf: spatial.pianoURL)
-        try Task.checkCancellation()
+        try current()
         let performer = try await Entity(contentsOf: spatial.performerURL)
-        try Task.checkCancellation()
-        guard !stopped, generation == currentGeneration,
-              session?.spatialProgramID == programID else { throw CancellationError() }
+        try current()
+
+        var room: Entity?, radiance: EnvironmentResource?
+        if let environment = spatial.environment {
+            room = try await Entity(contentsOf: environment.roomURL)
+            try current()
+            // The options overload requires visionOS 27; this async initializer supports our 26 deployment target.
+            radiance = try await EnvironmentResource(equirectangular: environment.radiance, withName: nil)
+            try current()
+        }
+
         let geometry = spatial.geometry
         keys = try geometry.keys.map { spec in
             let entity = try Self.required(spec.node, in: piano)
@@ -178,23 +199,98 @@ final class RecitalSpatialRuntime {
         self.performer = performer
         root.addChild(piano)
         root.addChild(performer)
-        let light = DirectionalLight()
-        light.light.intensity = 1_200
-        light.look(at: [0, 0.8, -0.5], from: [-2, 4, 3], relativeTo: nil)
-        root.addChild(light)
+
+        if let room, let radiance, let spec = spatial.assets.environment {
+            var meshCount = 0, triangleCount = 0
+            func inspectRoom(_ entity: Entity) throws {
+                if let component = entity.components[ModelComponent.self] {
+                    for mesh in component.mesh.contents.models {
+                        meshCount += 1
+                        for part in mesh.parts {
+                            guard part.skeletonID == nil, part.positions.count > 0,
+                                  component.materials.indices.contains(part.materialIndex) else {
+                                throw RecitalArchiveError.inconsistentSpatialAssets
+                            }
+                            triangleCount += (part.triangleIndices?.count ?? 0) / 3
+                        }
+                    }
+                }
+                for child in entity.children { try inspectRoom(child) }
+            }
+            try inspectRoom(room)
+            guard meshCount == spec.meshCount, triangleCount == spec.triangleCount else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            metrics.roomMeshCount = meshCount
+            metrics.roomTriangleCount = triangleCount
+            room.name = "RecitalEnvironment"
+            root.addChild(room)
+            let lighting = Entity()
+            lighting.name = "RecitalEnvironmentLighting"
+            lighting.position = [0, 1.1, -0.65]
+            var ibl = ImageBasedLightComponent(source: .single(radiance), intensityExponent: 0)
+            ibl.inheritsRotation = true
+            lighting.components.set(ibl)
+            root.addChild(lighting)
+            func bindLight(_ entity: Entity) {
+                if entity.components[ModelComponent.self] != nil {
+                    entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: lighting))
+                }
+                for child in entity.children { bindLight(child) }
+            }
+            // Receivers refer to a sibling light, never their owning root, so stop can release the complete graph.
+            for entity in [room, piano, performer] { bindLight(entity) }
+            func color(_ value: [Float]) throws -> UIColor {
+                guard let space = CGColorSpace(name: CGColorSpace.linearSRGB),
+                      let color = CGColor(colorSpace: space, components: value.map(CGFloat.init) + [1]) else {
+                    throw RecitalArchiveError.inconsistentSpatialAssets
+                }
+                return UIColor(cgColor: color)
+            }
+            let sun = DirectionalLight()
+            sun.name = "RecitalSun"
+            sun.light.color = try color(spec.sun.color)
+            sun.light.intensity = spec.sun.intensity
+            sun.shadow = .init(maximumDistance: 18, depthBias: 1)
+            sun.look(at: SIMD3(spec.sun.target), from: SIMD3(spec.sun.position), relativeTo: root)
+            root.addChild(sun)
+            let accent = SpotLight()
+            accent.name = "RecitalAccent"
+            accent.light.color = try color(spec.accent.light.color)
+            accent.light.intensity = spec.accent.light.intensity
+            accent.light.innerAngleInDegrees = spec.accent.innerAngleDegrees
+            accent.light.outerAngleInDegrees = spec.accent.outerAngleDegrees
+            accent.light.attenuationRadius = spec.accent.attenuationRadius
+            accent.look(at: SIMD3(spec.accent.light.target), from: SIMD3(spec.accent.light.position), relativeTo: root)
+            root.addChild(accent)
+        } else {
+            let light = DirectionalLight()
+            light.light.intensity = 1_200
+            light.look(at: [0, 0.8, -0.5], from: [-2, 4, 3], relativeTo: nil)
+            root.addChild(light)
+        }
+
         setViewpoint(session?.spatialViewpoint ?? .audience)
         root.components.set(RecitalFrameComponent(runtime: self))
         try apply(at: session?.positionSeconds ?? 0)
+        metrics.loadSeconds = Self.seconds(started.duration(to: clock.now))
+        complete = true
     }
 
     func setViewpoint(_ viewpoint: RecitalSession.SpatialViewpoint) {
-        let angle: Float
+        root.transform = Self.viewpointTransform(viewpoint)
+    }
+
+    static func viewpointTransform(_ viewpoint: RecitalSession.SpatialViewpoint) -> Transform {
+        let eye: SIMD3<Float>, target: SIMD3<Float>
         switch viewpoint {
-        case .audience: root.position = [2.2, 0, -4.8]; angle = 2.4
-        case .keyboard: root.position = [1.6, 0, -3.6]; angle = 0.2
-        case .side: root.position = [2.0, 0, -4.2]; angle = .pi / 2
+        case .audience: eye = [3.8, 0, 2.9]; target = [0, 0, -0.64]
+        case .keyboard: eye = [2.4, 0, 1.8375]; target = [0, 0, 0.075]
+        case .side: eye = [1.7, 0, -0.24]; target = [0, 0, 0.55]
         }
-        root.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
+        // Use source room positions only in the floor plane. The system retains the user's actual height and head pose.
+        let rotation = simd_quatf(angle: -atan2(eye.x - target.x, eye.z - target.z), axis: [0, 1, 0])
+        return Transform(rotation: rotation, translation: -rotation.act(eye))
     }
 
     func requestFrame(deltaTime: Double) {
