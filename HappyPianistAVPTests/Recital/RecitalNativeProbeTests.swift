@@ -177,6 +177,420 @@ struct RecitalNativeProbeTests {
         await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
     }
 
+    private let nativeImportContractDigest = "a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72"
+
+    private func nativeImportContractData() throws -> Data {
+        let root = try #require(Bundle.main.resourceURL).appendingPathComponent("R1NativeImportContracts.bundle")
+        return try Data(contentsOf: root.appendingPathComponent("J8-warm-native-import-contract.json"))
+    }
+
+    @MainActor @Test func publicNativeBindingChecksReleaseEightFreshImports() async throws {
+        let data = try nativeImportContractData()
+        let contract = try RecitalNativeImportContract.verified(data: data, expectedSHA256: nativeImportContractDigest)
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let references = ReadbackWeakReferences()
+        let before = try physicalFootprint()
+        var samples: [[String: Any]] = []
+        for cycle in 0..<8 {
+            var value = try await publicNativeBindingCycle(spatial, contract: contract, references: references)
+            // The entity, prepared mapping and mesh wrapper are out of scope before the memory sample.
+            try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+            try await Task.sleep(for: .milliseconds(50))
+            value["cycle"] = cycle
+            value["releasedBytes"] = try physicalFootprint()
+            value["entityReleased"] = references.entity == nil
+            value["meshWrapperReleased"] = references.mesh == nil
+            samples.append(value)
+        }
+        print("R1_PUBLIC_NATIVE_BINDING_LIFECYCLE " + String(decoding: try JSONSerialization.data(
+            withJSONObject: ["beforeBytes": before, "releasedBytes": try physicalFootprint(),
+                "samples": samples, "contractSHA256": nativeImportContractDigest,
+                "scope": "Eight fresh original J8 imports; actual public part, joint, rest and morph mapping checks; no contents getter, scene, audio, complete motion or device budget claim."],
+            options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    @MainActor
+    private func publicNativeBindingCycle(_ spatial: LoadedRecitalSpatial, contract: RecitalNativeImportContract,
+                                          references: ReadbackWeakReferences) async throws -> [String: Any] {
+        let entity = try await Entity(contentsOf: spatial.performerURL)
+        references.entity = entity
+        let prepared = try contract.prepare(entity, assets: spatial.assets)
+        #expect(prepared.models.count == 1 && prepared.partCount == 22 && prepared.morphGroupCount == 8)
+        let model = try #require(prepared.models.first)
+        references.mesh = model.entity.model?.mesh
+        let jointCount = model.entity.jointNames.count
+        let channelCount = prepared.models.reduce(0) { count, model in
+            count + model.component.weightSet.reduce(0) { $0 + $1.weightNames.count }
+        }
+        #expect(jointCount == 61 && channelCount == 118)
+        #expect(prepared.maximumRestWorldCoefficientError <= 0.0001)
+        return ["modelEntities": prepared.models.count, "parts": prepared.partCount,
+                "bones": jointCount, "morphGroups": prepared.morphGroupCount, "physicalChannels": channelCount,
+                "maximumRestWorldCoefficientError": prepared.maximumRestWorldCoefficientError]
+    }
+
+    @Test func nativeImportContractRejectsUntrustedContractData() throws {
+        let data = try nativeImportContractData()
+        #expect(throws: (any Error).self) {
+            _ = try RecitalNativeImportContract.verified(data: data, expectedSHA256: String(repeating: "0", count: 64))
+        }
+        #expect(throws: (any Error).self) {
+            _ = try RecitalNativeImportContract.verified(data: Data(data.dropLast()), expectedSHA256: nativeImportContractDigest)
+        }
+        let accepted = try RecitalNativeImportContract.verified(data: data, expectedSHA256: nativeImportContractDigest)
+        #expect(accepted.models.count == 1 && accepted.sourceMeshes.count == 22 && accepted.sourceJoints.count == 61)
+    }
+
+    @MainActor @Test func nativeImportContractRejectsSelfConsistentWrongArchiveAndRecovers() async throws {
+        let contract = try RecitalNativeImportContract.verified(
+            data: nativeImportContractData(), expectedSHA256: nativeImportContractDigest)
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let resource = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle/warm")
+        let directory = fixture.directory.appendingPathComponent("spatial")
+        let descriptorURL = directory.appendingPathComponent("spatial-assets.json")
+        let originalDescriptor = try Data(contentsOf: descriptorURL)
+        let wrongAsset = try Data(contentsOf: directory.appendingPathComponent("piano.usdz"))
+        try wrongAsset.write(to: directory.appendingPathComponent("performer.usdz"))
+        var descriptor = try #require(JSONSerialization.jsonObject(with: originalDescriptor) as? [String: Any])
+        descriptor["performer"] = ["file": "performer.usdz", "sha256": recitalTestHash(wrongAsset)]
+        let changed = try JSONSerialization.data(withJSONObject: descriptor, options: [.sortedKeys])
+        try changed.write(to: descriptorURL)
+        try setSpatialManifest(fixture.directory, data: changed)
+        // Even matching archive-local hashes cannot authorize a different package.
+        await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
+        // Restore the original bytes and loader descriptor; the next actual import must remain usable.
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("performer.usdz"))
+        try FileManager.default.copyItem(at: resource.appendingPathComponent("performer.usdz"),
+                                        to: directory.appendingPathComponent("performer.usdz"))
+        try originalDescriptor.write(to: descriptorURL)
+        try setSpatialManifest(fixture.directory, data: originalDescriptor)
+        let valid = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let references = ReadbackWeakReferences()
+        _ = try await publicNativeBindingCycle(valid, contract: contract, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+    }
+
+    @MainActor @Test(arguments: ["entityName", "missingModel", "localRest", "materialCount", "partIdentity", "morphIdentity"])
+    func nativeImportContractRejectsChangedBindingsAndRecovers(_ change: String) async throws {
+        let contractData = try nativeImportContractData()
+        let contract = try RecitalNativeImportContract.verified(
+            data: contractData, expectedSHA256: nativeImportContractDigest)
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let references = ReadbackWeakReferences()
+        try await rejectedPublicBindingCycle(spatial, contract: contract, contractData: contractData,
+                                             change: change, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+        _ = try await publicNativeBindingCycle(spatial, contract: contract, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+        print("R1_NATIVE_CONTRACT_RECOVERY " + change)
+    }
+
+    @MainActor
+    private func rejectedPublicBindingCycle(_ spatial: LoadedRecitalSpatial, contract: RecitalNativeImportContract,
+                                            contractData: Data, change: String,
+                                            references: ReadbackWeakReferences) async throws {
+        let entity = try await Entity(contentsOf: spatial.performerURL)
+        references.entity = entity
+        let model = try #require(models(in: entity).first)
+        references.mesh = model.model?.mesh
+        var candidate = contract
+        switch change {
+        case "entityName": model.name = "UnreviewedModel"
+        case "missingModel": model.model = nil
+        case "localRest":
+            var transforms = model.jointTransforms
+            transforms[0].translation.x += 0.01
+            model.jointTransforms = transforms
+        case "materialCount":
+            var component = try #require(model.model)
+            component.materials = Array(component.materials.dropLast())
+            model.model = component
+        default:
+            // Deliberately bypass the digest only inside this negative test to reach the actual SDK lookup/mapping gate.
+            var document = try #require(JSONSerialization.jsonObject(with: contractData) as? [String: Any])
+            var modelSpecs = try #require(document["models"] as? [[String: Any]])
+            if change == "partIdentity" {
+                var parts = try #require(modelSpecs[0]["parts"] as? [[String: Any]])
+                parts[0]["partID"] = "UnreviewedPart"
+                modelSpecs[0]["parts"] = parts
+            } else {
+                var groups = try #require(modelSpecs[0]["groups"] as? [[String: Any]])
+                groups[0]["id"] = (try #require(groups[0]["id"] as? String)) + "-UnreviewedGroup"
+                modelSpecs[0]["groups"] = groups
+            }
+            document["models"] = modelSpecs
+            candidate = try JSONDecoder().decode(RecitalNativeImportContract.self,
+                from: JSONSerialization.data(withJSONObject: document, options: [.sortedKeys]))
+            try candidate.validate(assets: spatial.assets)
+        }
+        #expect(throws: (any Error).self) { _ = try candidate.prepare(entity, assets: spatial.assets) }
+        #expect(entity.scene == nil)
+    }
+
+
+    @MainActor @Test(arguments: ["missing", "wrongPin", "corrupt", "duplicate"])
+    func nativeImportContractRejectsUnavailableIndependentResourcesAndRecovers(_ mutation: String) async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let contractData = try nativeImportContractData()
+        let source = try #require(RecitalNativeImportContract.bundledSources().first)
+        let temporary = fixture.directory.appendingPathComponent("independent-contract-test.json")
+        if mutation != "missing" {
+            try (mutation == "corrupt" ? Data(contractData.dropLast()) : contractData).write(to: temporary)
+        }
+        let candidate = RecitalNativeImportContract.Source(
+            performerSHA256: source.performerSHA256, url: temporary,
+            sha256: mutation == "wrongPin" ? String(repeating: "0", count: 64) : source.sha256)
+        let loader = RecitalArchiveLoader(rootURL: fixture.directory,
+            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            nativeImportContractSources: mutation == "duplicate" ? [candidate, candidate] : [candidate])
+        await #expect(throws: (any Error).self) { _ = try await loader.load(fixture.entry) }
+        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let contract = try #require(spatial.nativeImportContract)
+        let references = ReadbackWeakReferences()
+        _ = try await publicNativeBindingCycle(spatial, contract: contract, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+    }
+
+    private final class NativePoseFixtureBundle: NSObject {}
+
+    @MainActor @Test(arguments: ["window", "dynamic"])
+    func samePreparedMappingAppliesEveryActualDiagnosticPose(_ variant: String) async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let references = ReadbackWeakReferences()
+        let measured = try await actualDiagnosticPoseCycle(spatial, variant: variant, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+        print("R1_PREPARED_ACTUAL_POSES " + String(decoding: try JSONSerialization.data(
+            withJSONObject: measured, options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    @MainActor
+    private func actualDiagnosticPoseCycle(_ spatial: LoadedRecitalSpatial, variant: String,
+                                           references: ReadbackWeakReferences) async throws -> [String: Any] {
+        let root = try #require(Bundle(for: NativePoseFixtureBundle.self)
+            .url(forResource: "RecitalCompleteMotion", withExtension: "bundle"))
+        let dynamic = variant == "dynamic"
+        let motionData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-motion.json"))
+        let expectedData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-expected.json"))
+        #expect(recitalTestHash(motionData) == (dynamic
+            ? "da9b52b014bef009aa236e42e3e0bec69fef6cadce7e17a6088aef6c86e6354d"
+            : "d065d9d270c40d238e3f035dbdcef566d675251f21ae1d9429f643b449c84c67"))
+        #expect(recitalTestHash(expectedData) == (dynamic
+            ? "545e7c98893b0030b3e6c88440a3dd4464eb51796dc3369049919bedec4decd3"
+            : "a1b24b56f30f92ddf8ab61b6828741519a3a8ba3b2bcdbc7b560f1935400bb91"))
+        let document = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: motionData)
+        let track = try RecitalPerformerTrack(document: document)
+        let expected = try JSONDecoder().decode([RecitalCompleteMotionDocument.Pose].self, from: expectedData)
+        #expect(expected.count == (dynamic ? 19 : 13))
+        #expect(throws: RecitalCompleteMotionError.unreviewed) { try document.validateQuality() }
+        let contract = try #require(spatial.nativeImportContract)
+        let entity = try await Entity(contentsOf: spatial.performerURL)
+        references.entity = entity
+        let prepared = try contract.prepare(entity, assets: spatial.assets)
+        references.mesh = prepared.models.first?.entity.model?.mesh
+        let consumer = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: track)
+        #expect(consumer.morphGroupCount == 8)
+        let joints = Dictionary(uniqueKeysWithValues: track.jointPaths.enumerated().map { ($0.element, $0.offset) })
+        let rows = Dictionary(uniqueKeysWithValues: track.binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
+        let specs = Dictionary(uniqueKeysWithValues: spatial.assets.meshes.map { ($0.nativeID, $0) })
+        var maximumMatrixError = 0.0
+        var checkedWeights = 0
+        for pose in expected {
+            try consumer.apply(pose)
+            for native in prepared.models {
+                let actual = native.entity
+                for (name, transform) in zip(actual.jointNames, actual.jointTransforms) {
+                    let index = try #require(joints[name])
+                    let expectedMatrix = pose.joints[index].matrix
+                    for column in 0..<4 { for row in 0..<4 {
+                        maximumMatrixError = max(maximumMatrixError,
+                            abs(Double(transform.matrix[column][row]) - expectedMatrix[column][row]))
+                    }}
+                }
+                let component = try #require(actual.components[BlendShapeWeightsComponent.self])
+                for part in native.contract.parts {
+                    let spec = try #require(specs[part.modelID])
+                    guard !spec.morphChannels.isEmpty else { continue }
+                    let row = try #require(rows[spec.source])
+                    let group = try #require(component.weightSet.first { $0.id.hasPrefix(part.modelID + "/") })
+                    let indexes = Dictionary(uniqueKeysWithValues: spec.morphChannels.enumerated().map { ($0.element.nativeName, $0.offset) })
+                    for (name, weight) in zip(group.weightNames, group.weights) {
+                        let channel = try #require(indexes[name])
+                        #expect(weight.bitPattern == Float(pose.morphs[row][channel]).bitPattern)
+                        checkedWeights += 1
+                    }
+                }
+            }
+        }
+        #expect(maximumMatrixError <= 0.00001 && checkedWeights == expected.count * 118)
+        let last = try #require(expected.last)
+        let before = nativePoseSnapshot(prepared.models.map(\.entity))
+        var brokenMorphs = last.morphs
+        brokenMorphs[0][0] = .infinity
+        #expect(throws: RecitalCompleteMotionError.shape) {
+            try consumer.apply(.init(time: last.time, joints: last.joints, morphs: brokenMorphs))
+        }
+        #expect(nativePoseSnapshot(prepared.models.map(\.entity)) == before)
+        return ["variant": variant, "poses": expected.count, "bones": 61, "morphGroups": 8,
+                "checkedPhysicalWeights": checkedWeights, "maximumMatrixError": maximumMatrixError,
+                "maximumRestWorldCoefficientError": consumer.maximumRestWorldCoefficientError,
+                "scope": "Existing quality-blocked actual pose fixtures; complete native binding/application diagnostics only. Not a production recital, continuous performance or accepted rendering."]
+    }
+
+    @MainActor
+    private func nativePoseSnapshot(_ models: [ModelEntity]) -> [[UInt32]] {
+        models.map { model in
+            var values = model.jointTransforms.flatMap { transform in
+                (0..<4).flatMap { column in (0..<4).map { row in transform.matrix[column][row].bitPattern } }
+            }
+            if let component = model.components[BlendShapeWeightsComponent.self] {
+                for group in component.weightSet { values.append(contentsOf: group.weights.map(\.bitPattern)) }
+            }
+            return values
+        }
+    }
+
+
+
+    @Test(arguments: ["piano", "pianoSource", "geometry", "duplicateMesh", "duplicateJoint", "missingMorph", "wrongParent"])
+    func nativeImportContractRejectsChangedBoundMetadata(_ mutation: String) throws {
+        let contract = try RecitalNativeImportContract.verified(
+            data: nativeImportContractData(), expectedSHA256: nativeImportContractDigest)
+        let url = try #require(Bundle.main.resourceURL)
+            .appendingPathComponent("R1RoomAssets.bundle/warm/spatial-assets.json")
+        let data = try Data(contentsOf: url)
+        let original = try JSONDecoder().decode(RecitalSpatialAssets.self, from: data)
+        try contract.validate(assets: original)
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        switch mutation {
+        case "piano", "geometry":
+            var value = try #require(json[mutation] as? [String: Any])
+            value["sha256"] = String(repeating: "0", count: 64)
+            json[mutation] = value
+        case "pianoSource": json["pianoSourceSha256"] = String(repeating: "0", count: 64)
+        case "duplicateMesh", "missingMorph":
+            var meshes = try #require(json["meshes"] as? [[String: Any]])
+            if mutation == "duplicateMesh" { meshes[1] = meshes[0] }
+            else {
+                let index = try #require(meshes.firstIndex { (($0["morphChannels"] as? [Any])?.count ?? 0) > 0 })
+                meshes[index]["morphChannels"] = []
+            }
+            json["meshes"] = meshes
+        default:
+            var joints = try #require(json["joints"] as? [[String: Any]])
+            if mutation == "duplicateJoint" { joints[1] = joints[0] }
+            else { joints[1]["parent"] = "UnknownParent" }
+            json["joints"] = joints
+        }
+        let changed = try JSONDecoder().decode(RecitalSpatialAssets.self,
+            from: JSONSerialization.data(withJSONObject: json))
+        #expect(throws: (any Error).self) { try contract.validate(assets: changed) }
+        try contract.validate(assets: original)
+    }
+
+    @MainActor @Test func nativeImportContractRejectsSelfConsistentWrongPianoAndRecovers() async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let directory = fixture.directory.appendingPathComponent("spatial")
+        let descriptorURL = directory.appendingPathComponent("spatial-assets.json")
+        let originalDescriptor = try Data(contentsOf: descriptorURL)
+        let wrongAsset = try Data(contentsOf: directory.appendingPathComponent("performer.usdz"))
+        try wrongAsset.write(to: directory.appendingPathComponent("piano.usdz"))
+        var json = try #require(JSONSerialization.jsonObject(with: originalDescriptor) as? [String: Any])
+        json["piano"] = ["file": "piano.usdz", "sha256": recitalTestHash(wrongAsset)]
+        let changed = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+        try changed.write(to: descriptorURL)
+        try setSpatialManifest(fixture.directory, data: changed)
+        await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
+        let resource = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle/warm/piano.usdz")
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("piano.usdz"))
+        try FileManager.default.copyItem(at: resource, to: directory.appendingPathComponent("piano.usdz"))
+        try originalDescriptor.write(to: descriptorURL)
+        try setSpatialManifest(fixture.directory, data: originalDescriptor)
+        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let references = ReadbackWeakReferences()
+        _ = try await publicNativeBindingCycle(spatial, contract: #require(spatial.nativeImportContract), references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+    }
+
+    @MainActor
+    private final class ReadbackWeakReferences {
+        weak var entity: Entity?
+        weak var mesh: MeshResource?
+    }
+
+    @MainActor @Test(arguments: ["loadedOnly", "staticRuntime", "frameRuntime"])
+    func runtimeStagesReportFootprintAfterTheirOwnersReturn(_ stage: String) async throws {
+        let fixture = try await roomFixture("warm")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        var samples: [[String: Any]] = []
+        for cycle in 0..<4 {
+            let before = try physicalFootprint()
+            var sample = try await runtimeStageCycle(stage, fixture: fixture, session: session)
+            sample["cycle"] = cycle
+            sample["beforeBytes"] = before
+            sample["releasedBytes"] = try physicalFootprint()
+            samples.append(sample)
+        }
+        print("R1_ROOM_RUNTIME_CONTROL " + String(decoding: try JSONSerialization.data(
+            withJSONObject: ["stage": stage, "samples": samples,
+                "scope": "Actual runtime load, lighting and paused frame controls; no accepted visual rendering, body motion or full performance."],
+            options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    @MainActor
+    private func runtimeStageCycle(_ stage: String, fixture: RecitalArchiveFixture,
+                                   session: RecitalSession) async throws -> [String: Any] {
+        session.select(fixture.entry)
+        try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
+        session.spatialState = .open
+        var runtime: RecitalSpatialRuntime? = try RecitalSpatialRuntime(program: #require(session.program), session: session)
+        try await runtime!.load()
+        weak var weakRuntime = runtime
+        weak var weakRoot = runtime?.root
+        let loaded = try physicalFootprint()
+        var updates = 0
+        var window: UIWindow?
+        weak var weakWindow: UIWindow?
+        weak var weakController: UIViewController?
+        if stage != "loadedOnly" {
+            if stage == "staticRuntime" { runtime!.root.components.remove(RecitalFrameComponent.self) }
+            runtime!.root.transform = Transform(scale: .init(repeating: 0.1), translation: [0, -0.12, 0])
+            window = try host(runtime!.root, title: "Runtime stage control: " + stage)
+            weakWindow = window
+            weakController = window?.rootViewController
+            try await waitForRecitalState { runtime?.root.scene != nil }
+            let scene = try #require(runtime?.root.scene)
+            let subscription = scene.subscribe(to: SceneEvents.Update.self) { _ in updates += 1 }
+            try await waitForRecitalState({ updates >= 60 }, timeout: .seconds(20))
+            subscription.cancel()
+            if stage == "staticRuntime" { #expect(runtime!.metrics.frames == 0) }
+            else { #expect(runtime!.metrics.frames > 0) }
+        }
+        let active = try physicalFootprint()
+        let metrics = runtime!.metrics
+        runtime!.stop()
+        window?.isHidden = true
+        window?.rootViewController = nil
+        window = nil
+        runtime = nil
+        await session.close()
+        try await waitForRecitalState {
+            weakRuntime == nil && weakRoot == nil && weakWindow == nil && weakController == nil
+        }
+        return ["loadedBytes": loaded, "activeBytes": active, "sceneUpdates": updates,
+                "runtimeFrames": metrics.frames, "logicalOwnersReleased": true]
+    }
+
     private func roomFixture(_ atmosphere: String) async throws -> RecitalArchiveFixture {
         let fixture = try await makeRecitalArchiveFixture()
         do {
@@ -327,6 +741,7 @@ struct RecitalNativeProbeTests {
         session.select(entry)
         try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
         let program = try #require(session.program)
+        let expectedMeshCount = try #require(program.spatial?.assets.meshes.count)
         session.spatialState = .open
         var runtime: RecitalSpatialRuntime? = try RecitalSpatialRuntime(program: program, session: session)
         do { try await runtime!.load() } catch {
@@ -339,7 +754,7 @@ struct RecitalNativeProbeTests {
             }
             throw error
         }
-        #expect(runtime!.metrics.modelCount == 15)
+        #expect(runtime!.metrics.modelCount == expectedMeshCount)
         #expect(runtime!.models.allSatisfy { $0.jointNames.count == 61 })
         runtime!.root.transform = Transform(scale: .init(repeating: 0.2), translation: [0, -0.2, 0])
         let window = try host(runtime!.root, title: "R1 native source / clock / lifecycle probe")
@@ -373,7 +788,7 @@ struct RecitalNativeProbeTests {
         runtime = nil
         await session.close()
         try await waitForRecitalState { weakRuntime == nil && weakRoot == nil }
-        #expect(session.lastSpatialMetrics?.modelCount == 15)
+        #expect(session.lastSpatialMetrics?.modelCount == expectedMeshCount)
     }
 
     @MainActor @Test(arguments: ["motion-probe", "motion-glb-probe"])

@@ -2,15 +2,15 @@ import Foundation
 import ImageIO
 
 struct RecitalSpatialAssets: Codable, Sendable {
-    struct Joint: Codable, Sendable {
+    struct Joint: Codable, Equatable, Sendable {
         let name: String
         let parent: String?
         let translation: [Float]
         let rotation: [Float]
         let scale: [Float]
     }
-    struct Mesh: Codable, Sendable {
-        struct MorphChannel: Codable, Sendable {
+    struct Mesh: Codable, Equatable, Sendable {
+        struct MorphChannel: Codable, Equatable, Sendable {
             let name: String
             let nativeName: String
         }
@@ -192,6 +192,7 @@ struct LoadedRecitalSpatial: Sendable {
     let geometry: RecitalPianoGeometry
     var motion: RecitalCompleteMotion? = nil
     var environment: LoadedRecitalEnvironment? = nil
+    var nativeImportContract: RecitalNativeImportContract? = nil
 }
 
 extension RecitalArchiveLoader {
@@ -200,6 +201,13 @@ extension RecitalArchiveLoader {
         let url = try validated(reference, relativeTo: directory, root: root, limit: 1_048_576)
         let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: limitedData(url, limit: 1_048_576))
         try assets.validate(keyboardHash: keyboardHash)
+        let sources = nativeImportContractSources.filter { $0.performerSHA256 == assets.performer.sha256 }
+        guard sources.count == 1, let source = sources.first else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        let nativeImportContract = try RecitalNativeImportContract.verified(
+            data: limitedData(source.url, limit: 1_048_576), expectedSHA256: source.sha256)
+        try nativeImportContract.validate(assets: assets)
         let assetDirectory = url.deletingLastPathComponent()
         // ponytail: 资源是离线冻结的 USDZ；每个上限为 256 MiB，不能在运行时解包任意引用。
         let performer = try validated(assets.performer, relativeTo: assetDirectory, root: root, limit: 256 * 1_048_576)
@@ -251,6 +259,7 @@ extension RecitalArchiveLoader {
         }
 
         return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano,
-                                    geometry: geometry, motion: motion, environment: environment)
+                                    geometry: geometry, motion: motion, environment: environment,
+                                    nativeImportContract: nativeImportContract)
     }
 }
