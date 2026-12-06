@@ -34,6 +34,7 @@ struct RecitalManifest: Codable, Sendable {
     let performance: File
     let score: File
     let plan: File
+    let keyboard: File
     let audio: Audio
     var spatial: File? = nil
 }
@@ -55,11 +56,15 @@ struct RecitalPerformance: Decodable, Sendable {
         let nativeRelease: Double
         let velocity: Double
         let hand: String
+        let sourceHandAssignment: ScoreHandAssignment
+        let performanceHandAssignment: ScoreHandAssignment
+        let handAssignmentReason: String
+        let finger: Int
+        let fingeringSource: PianoFingeringPlanner.Source
         let tick: Int
         let offTick: Int
         let owners: [Owner]
         let attackStart: Double?
-        let releaseStart: Double?
         let releaseEnd: Double?
     }
     struct Pedal: Decodable, Sendable { let time: Double; let value: Double }
@@ -79,6 +84,7 @@ struct RecitalPerformance: Decodable, Sendable {
         let nativePlanID: String
         let interpretationProfile: String
         let physicalKeyPlanSchemaVersion: Int
+        let jointPlanning: PianoPerformancePlanningConfiguration
     }
     let performanceSchemaVersion: Int
     let id: String
@@ -183,7 +189,7 @@ actor RecitalArchiveLoader {
         guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
-        guard manifest.version == 1, manifest.id == entry.id,
+        guard manifest.version == 2, manifest.id == entry.id,
               manifest.leadInSeconds.isFinite, manifest.leadInSeconds >= 0,
               manifest.audio.sampleRate.isFinite, manifest.audio.sampleRate > 0,
               (1...2).contains(manifest.audio.channels), manifest.audio.frameCount > 0,
@@ -194,6 +200,13 @@ actor RecitalArchiveLoader {
         let performanceURL = try validated(manifest.performance, relativeTo: directory, root: rootURL)
         let scoreURL = try validated(manifest.score, relativeTo: directory, root: rootURL)
         let planURL = try validated(manifest.plan, relativeTo: directory, root: rootURL)
+        let keyboardURL = try validated(manifest.keyboard, relativeTo: directory, root: rootURL, limit: 1_048_576)
+        let keyboardBytes = try limitedData(keyboardURL, limit: 1_048_576)
+        let keyboardHash = SHA256.hash(data: keyboardBytes).map { String(format: "%02x", $0) }.joined()
+        guard keyboardHash == manifest.keyboard.sha256 else {
+            throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
+        }
+        let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let audioURL = try validated(.init(file: manifest.audio.file, sha256: manifest.audio.sha256),
                                      relativeTo: directory, root: rootURL,
                                      limit: manifest.audio.frameCount * Int64(manifest.audio.channels) * 8 + 1_048_576)
@@ -208,13 +221,22 @@ actor RecitalArchiveLoader {
               performance.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id,
               plan.physicalKeyPlan != nil, plan.physicalKeyValidationIssues.isEmpty,
               performance.source.physicalKeyPlanSchemaVersion == plan.physicalKeyPlan?.schemaVersion,
+              performance.source.jointPlanning.isValid,
+              performance.source.jointPlanning == plan.physicalKeyPlan?.planning?.configuration,
+              performance.source.jointPlanning.keyboardSHA256 == keyboardHash,
+              performance.source.jointPlanning.leadInSeconds == manifest.leadInSeconds,
+              performance.source.handAllocation?.keyboardSHA256 == keyboardHash,
               performance.duration.isFinite, performance.duration > 0,
               Double(manifest.audio.frameCount) / manifest.audio.sampleRate >= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let prepared = try await preparation.prepare(songID: plan.sourceScoreIdentity.songID, from: scoreURL,
             file: ImportedMusicXMLFile(fileName: scoreURL.lastPathComponent, storedURL: scoreURL,
-                                       importedAt: Date(timeIntervalSince1970: 0)), options: .r1ReferencePlayback)
+                                       importedAt: Date(timeIntervalSince1970: 0)),
+            options: .init(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
+                interpretationProfile: .r1PianoReference,
+                pianoPerformancePlanning: .init(configuration: performance.source.jointPlanning,
+                    keyboardLayout: keyboardLayout)))
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
         let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
@@ -240,7 +262,7 @@ actor RecitalArchiveLoader {
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performanceHash: manifest.performance.sha256, duration: performance.duration,
-                            keyboardHash: performance.source.handAllocation?.keyboardSHA256)
+                            keyboardHash: keyboardHash)
         }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
                              audioURL: audioURL, timeline: timeline, schedule: schedule,
@@ -325,6 +347,15 @@ actor RecitalArchiveLoader {
                   note.offTick == stroke.physicalReleaseTick,
                   abs(note.velocity * 127 - Double(contact.velocity)) < 1e-7,
                   note.hand == contact.hand.rawValue,
+                  note.sourceHandAssignment == stroke.sourceHandAssignment,
+                  note.performanceHandAssignment == stroke.handAssignment,
+                  note.handAssignmentReason == "native-joint-hand-fingering",
+                  let decision = stroke.performance,
+                  note.finger == decision.finger, note.fingeringSource == decision.fingeringSource,
+                  note.attackStart == decision.mechanicalGate.attackStart,
+                  note.releaseEnd == decision.mechanicalGate.releaseEnd,
+                  abs(note.time - decision.mechanicalGate.noteOn) < 1e-7,
+                  abs(note.release - decision.mechanicalGate.noteOff) < 1e-7,
                   note.owners.count == stroke.owners.count,
                   zip(note.owners, stroke.owners).allSatisfy({ owner, expected in
                       owner.noteEventID == expected.noteEventID.description && owner.startTick == expected.startTick && owner.endTick == expected.endTick

@@ -1,5 +1,6 @@
 """Strict schema-4 mechanical-event contracts shared by the offline snapshot CLI."""
 import math
+import re
 
 KINDS = ('attack-start', 'attack-end', 'release-start', 'release-end')
 SOURCE_KEYS = {
@@ -125,6 +126,8 @@ def event_pairs(events):
 def validate_performance_schema(piece):
     """Check the wire identity; musical interpretation remains owned by the native plan."""
     source = piece.get('source', {})
+    if not isinstance(source, dict):
+        raise ValueError('Performance source must be an object')
     version = piece.get('performanceSchemaVersion')
     fields = ('attackEventID', 'attackEventIDs', 'owners', 'handSourceEventID', 'rearmForEventID', 'physicalProvenance')
     legacy = ('writtenOnTick', 'writtenOffTick', 'writtenPitch', 'timingProvenance', 'velocityResolution')
@@ -133,7 +136,7 @@ def validate_performance_schema(piece):
         raise ValueError('Performance must contain complete note objects')
     if version is None:
         if ('performanceSchemaVersion' in piece or 'logicalNotes' in piece
-                or 'physicalKeyPlanSchemaVersion' in source
+                or 'physicalKeyPlanSchemaVersion' in source or 'jointPlanning' in source
                 or source.get('interpretationProfile') not in (None, 'generic-score-v1')
                 or any(any(key in n for key in fields) for n in notes)):
             raise ValueError('Legacy performance cannot consume canonical physical ownership')
@@ -141,10 +144,42 @@ def validate_performance_schema(piece):
     logical = piece.get('logicalNotes')
     if (type(version) is not int or version != 2
             or type(source.get('physicalKeyPlanSchemaVersion')) is not int
-            or source['physicalKeyPlanSchemaVersion'] != 2
-            or source.get('interpretationProfile') != 'r1-piano-physical-ownership-v5'
+            or source['physicalKeyPlanSchemaVersion'] != 3
+            or source.get('interpretationProfile') != 'r1-piano-physical-ownership-v6'
+            or not isinstance(source.get('nativePlanID'), str)
+            or not source['nativePlanID'].endswith('|r1-piano-physical-ownership-v6')
             or not isinstance(logical, list) or not logical):
         raise ValueError('Performance schema 2 requires the complete canonical physical plan and logical notes')
+    planning = source.get('jointPlanning')
+    if not isinstance(planning, dict):
+        raise ValueError('Canonical performance requires explicit Core joint-planning inputs')
+    search, motion = planning.get('search'), planning.get('motionLimits')
+    keyboard = planning.get('keyboardSHA256')
+    if (planning.get('algorithmID') != 'r1-bimanual-fingering-v1'
+            or not isinstance(keyboard, str) or len(keyboard) != 64 or any(c not in '0123456789abcdef' for c in keyboard)
+            or not isinstance(source.get('handAllocation'), dict)
+            or source['handAllocation'].get('keyboardSHA256') != keyboard
+            or not finite(planning.get('leadInSeconds')) or planning['leadInSeconds'] != piece.get('leadInSeconds')
+            or planning['leadInSeconds'] < .035
+            or planning.get('mechanicalTiming') != {'attackSeconds': .035, 'releaseSeconds': .045}
+            or motion != {'maximumHandSpanMeters': .2}
+            or not isinstance(search, dict)
+            or any(type(search.get(key)) is not int for key in ('maximumStates', 'maximumStatesPerHandConfiguration',
+                                                               'maximumCandidates', 'maximumTransitions'))
+            or not 1 <= search['maximumStates'] <= 1024
+            or not 1 <= search['maximumStatesPerHandConfiguration'] <= search['maximumStates']
+            or not 1 <= search['maximumCandidates'] <= search['maximumStates']
+            or not 1 <= search['maximumTransitions'] <= 50_000_000
+            or not finite(search.get('changedHeuristicHandCost')) or search['changedHeuristicHandCost'] < 0
+            or type(planning.get('candidateIndex')) is not int
+            or not 0 <= planning['candidateIndex'] < search['maximumCandidates']):
+        raise ValueError('Canonical joint-planning identity or immutable mechanical constraints differ')
+    exploration = search.get('explorationOccurrenceIDs')
+    if (not isinstance(exploration, list) or len(exploration) > 32
+            or any(not isinstance(value, str) or not value for value in exploration)
+            or len(set(exploration)) != len(exploration)
+            or not set(exploration).issubset({note.get('id') for note in notes})):
+        raise ValueError('Joint exploration must name existing physical occurrences')
     by_id, logical_keys = {}, {}
     for event in logical:
         required = ('id', 'sourceNoteID', 'performedNoteID', 'contributingSourceNoteIDs',
@@ -163,7 +198,14 @@ def validate_performance_schema(piece):
                 or type(event['velocityResolution'].get('velocity')) is not int
                 or not 1 <= event['velocityResolution']['velocity'] <= 127
                 or not isinstance(event['handAssignment'], dict)
-                or not isinstance(event['fingerings'], list) or not isinstance(event['timingProvenance'], list)):
+                or event['handAssignment'].get('hand') not in ('left', 'right', 'unknown')
+                or event['handAssignment'].get('provenance') not in ('score', 'user', 'teacher', 'heuristic', 'unresolved')
+                or 'confidence' in event['handAssignment'] and (not finite(event['handAssignment']['confidence'])
+                    or not 0 <= event['handAssignment']['confidence'] <= 1)
+                or not isinstance(event['fingerings'], list)
+                or any(not isinstance(f, dict) or not isinstance(f.get('text'), str)
+                    or f.get('provenance') not in ('score', 'user', 'teacher') for f in event['fingerings'])
+                or not isinstance(event['timingProvenance'], list)):
             raise ValueError('Canonical logical note facts are missing, duplicated or malformed')
         for key in ('contributingSourceNoteIDs', 'contributingPerformedNoteIDs'):
             values = event[key]
@@ -200,10 +242,11 @@ def validate_performance_schema(piece):
                 and provenance.get('kind') == 'interpretationProfile'
                 and provenance.get('sourceIdentity') == note['id']
                 and provenance.get('detail') ==
-                    'shared-unison-attack:r1-piano-physical-ownership-v5;velocity=maximum-source'
+                    'shared-unison-attack:r1-piano-physical-ownership-v6;velocity=maximum-source'
                 for provenance in provenance_rows):
             raise ValueError('Canonical shared-unison attack provenance is missing')
-        values = ('time', 'release', 'nativeTime', 'nativeRelease', 'physicalRelease', 'duration', 'soundOff', 'velocity')
+        values = ('time', 'release', 'nativeTime', 'nativeRelease', 'physicalRelease', 'duration', 'soundOff', 'velocity',
+                  'attackStart', 'releaseEnd')
         if (note.get('attackEventID') != note['id'] or note.get('occurrenceID') != note['id']
                 or note.get('sourceID') != event['sourceNoteID'] or note.get('midi') != event['midiNote']
                 or note.get('staff') != event['staff'] or note.get('voice') != event['voice']
@@ -214,15 +257,26 @@ def validate_performance_schema(piece):
                 or not 0 <= note['nativeTime'] < note['nativeRelease']
                 or abs(note['time']-(note['nativeTime']+lead)) > 1e-8
                 or abs(note['release']-(note['nativeRelease']+lead)) > 1e-8
+                or not 0 <= note['attackStart'] < note['time'] < note['release'] < note['releaseEnd']
                 or abs(note['physicalRelease']-note['release']) > 1e-8
                 or abs(note['duration']-(note['release']-note['time'])) > 1e-8
                 or abs(note['velocity']-velocity/127) > 1e-8
                 or note['soundOff'] < note['release'] or note.get('releaseSource') != 'native-physical-key-plan'):
             raise ValueError('Canonical physical stroke differs from its logical attack or native timing')
-        assignment = note.get('sourceHandAssignment')
-        if (not isinstance(assignment, dict) or assignment.get('hand') != note.get('hand')
+        assignment, performed = note.get('sourceHandAssignment'), note.get('performanceHandAssignment')
+        if (not isinstance(assignment, dict) or assignment.get('hand') not in ('left', 'right')
+                or assignment.get('provenance') not in ('score', 'user', 'teacher', 'heuristic', 'unresolved')
+                or 'confidence' in assignment and (not finite(assignment['confidence']) or not 0 <= assignment['confidence'] <= 1)
                 or note.get('hand') not in ('left', 'right')
-                or note.get('performanceHandAssignment', assignment) != assignment):
+                or performed != (assignment if assignment['hand'] == note['hand']
+                                 else {'hand': note['hand'], 'provenance': 'heuristic'})
+                or assignment['provenance'] in ('score', 'user', 'teacher') and assignment['hand'] != note['hand']
+                or note.get('handAssignmentReason') != 'native-joint-hand-fingering'
+                or type(note.get('finger')) is not int or not 1 <= note['finger'] <= 5
+                or not any(isinstance(row, dict) and row.get('kind') == 'interpretationProfile'
+                    and row.get('sourceIdentity') == note['id']
+                    and row.get('detail') == 'joint-hand-fingering:' + planning['algorithmID']
+                    for row in provenance_rows)):
             raise ValueError('Canonical physical hand ownership cannot be changed outside the native plan')
         expected = {owner['id']: (max(note['tick'], owner['performedOnTick']), min(note['offTick'], owner['performedOffTick']))
                     for owner in logical_keys[note['midi']]
@@ -239,9 +293,50 @@ def validate_performance_schema(piece):
                 or not isinstance(hand_source, str) or hand_source not in actual
                 or not actual[hand_source][0] <= note['tick'] < actual[hand_source][1]):
             raise ValueError('Canonical physical owner intersections or active hand source differ')
+        manual = []
         for owner in owners:
+            logical_owner = by_id[owner['noteEventID']]
+            hard = logical_owner['handAssignment']
+            if hard.get('provenance') in ('score', 'user', 'teacher') and hard.get('hand') not in ('unknown', note['hand']):
+                raise ValueError('Core performance cannot change a hard logical owner hand')
+            for fingering in logical_owner['fingerings']:
+                if not isinstance(fingering, dict) or not isinstance(fingering.get('text'), str):
+                    raise ValueError('Logical source fingering is malformed')
+                if not fingering['text']:
+                    continue
+                manual.append(fingering)
+                if (not re.fullmatch(r'[+-]?[0-9]+', fingering['text'])
+                        or int(fingering['text']) != note['finger']
+                        or fingering.get('hand') not in ({'unspecified': {}}, {note['hand']: {}})
+                        or fingering.get('substitution') not in ({'unspecified': {}}, {'disabled': {}})
+                        or fingering.get('alternate') not in ({'unspecified': {}}, {'disabled': {}})):
+                    raise ValueError('Core performance cannot change a hard logical source fingering')
             owned.setdefault(owner['noteEventID'], []).append((note, owner))
+        if note.get('fingeringSource') != ('score' if manual else 'planned'):
+            raise ValueError('Selected performance fingering must retain its separate source identity')
         keys.setdefault(note['midi'], []).append(note)
+    timing = planning['mechanicalTiming']
+    rearm_duration = timing['attackSeconds'] + timing['releaseSeconds']
+    for members in keys.values():
+        ordered = sorted(members, key=lambda note: (note['time'], note['id']))
+        for index, note in enumerate(ordered):
+            attack_start, release_end = note['time'] - timing['attackSeconds'], note['release'] + timing['releaseSeconds']
+            if index:
+                previous = ordered[index-1]
+                gap = note['time'] - previous['release']
+                if gap <= 0:
+                    raise ValueError('Canonical same-key strokes need a positive native rearm interval')
+                if gap < rearm_duration:
+                    attack_start = max(attack_start, previous['release'] + gap * timing['releaseSeconds'] / rearm_duration)
+            if index+1 < len(ordered):
+                gap = ordered[index+1]['time'] - note['release']
+                if gap <= 0:
+                    raise ValueError('Canonical same-key strokes need a positive native rearm interval')
+                if gap < rearm_duration:
+                    release_end = min(release_end, note['release'] + gap * timing['releaseSeconds'] / rearm_duration)
+            if abs(note['attackStart']-attack_start) > 1e-8 or abs(note['releaseEnd']-release_end) > 1e-8:
+                raise ValueError('Canonical physical gates differ from the native mechanical timeline')
+    expected_events({note['id']: note for note in notes})
     if len(attack_partition) != len(by_id) or set(attack_partition) != set(by_id):
         raise ValueError('Canonical physical attack groups must partition every logical attack exactly once')
     for members in keys.values():

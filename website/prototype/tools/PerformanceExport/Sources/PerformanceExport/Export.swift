@@ -10,34 +10,19 @@ let exportPrototypeRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
 let exportKeyboardGeometryURL = exportPrototypeRoot.appendingPathComponent("public/assets/r1/piano-geometry.json")
 
-private struct ExportKeyboardGeometry: Decodable {
-    struct Key: Decodable { let midi: Int; let black: Bool; let x: Double }
-    let version: Int
-    let units: String
-    let keys: [Key]
-}
-
 func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboardLayout {
-    let geometry = try JSONDecoder().decode(ExportKeyboardGeometry.self,
-        from: data ?? Data(contentsOf: exportKeyboardGeometryURL))
-    let keys = geometry.keys.sorted { $0.midi < $1.midi }
-    guard geometry.version == 1, geometry.units == "metres", keys.map(\.midi) == Array(21...108),
-          keys.allSatisfy({ $0.x.isFinite && $0.black == [1, 3, 6, 8, 10].contains($0.midi % 12) }),
-          zip(keys, keys.dropFirst()).allSatisfy({ left, right in left.x < right.x }) else {
-        throw NSError(domain: "PerformanceExport", code: 4,
-            userInfo: [NSLocalizedDescriptionKey: "Invalid canonical 88-key geometry"])
-    }
-    return PianoFingeringKeyboardLayout(keys: keys.map {
-        .init(midiNote: $0.midi, kind: $0.black ? .black : .white, localX: $0.x)
-    })
+    try PianoFingeringKeyboardLayout.fromPianoGeometry(data ?? Data(contentsOf: exportKeyboardGeometryURL))
 }
 
 func prepareExportSource(at input: URL, interpretationProfileID: String? = nil,
-                         requireMechanicalSourceSupport: Bool = false) async throws -> PreparedPractice {
+                         requireMechanicalSourceSupport: Bool = false,
+                         pianoPerformancePlanning: PianoPerformancePlanningRequest? = nil) async throws -> PreparedPractice {
     let options: PracticePreparationOptions
     switch interpretationProfileID {
     case nil, MusicXMLInterpretationProfile.generic.id: options = .referencePlayback
-    case MusicXMLInterpretationProfile.r1PianoReference.id: options = .r1ReferencePlayback
+    case MusicXMLInterpretationProfile.r1PianoReference.id:
+        options = .init(scoreOrder: PracticePreparationOptions.r1ReferencePlayback.scoreOrder,
+            interpretationProfile: .r1PianoReference, pianoPerformancePlanning: pianoPerformancePlanning)
     default: throw PerformancePreparation.failure("Unsupported interpretation profile")
     }
     if requireMechanicalSourceSupport || interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id {
@@ -363,6 +348,7 @@ struct ExportSource: Codable {
     var releaseInitialization: ReleaseInitializationSource? = nil
     var interpretationProfile: String? = nil
     var physicalKeyPlanSchemaVersion: Int? = nil
+    var jointPlanning: PianoPerformancePlanningConfiguration? = nil
 }
 struct ExportPiece: Codable {
     let id: String
@@ -387,6 +373,14 @@ private struct PerformanceExport {
     static func main() async {
         do { try await run() }
         catch {
+            if let failure = error as? PianoPerformancePlanningFailure,
+               case let .search(diagnostic) = failure {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                if let bytes = try? encoder.encode(diagnostic) {
+                    FileHandle.standardError.write(bytes + Data("\n".utf8))
+                }
+            }
             var message = error.localizedDescription
             if let native = error as? PracticePreparationError {
                 switch native {

@@ -66,7 +66,7 @@ class MechanicalContracts(base.ExportContracts):
         }
         return piece, report
 
-    def mechanical_fixture(self, notes=None, profile='r1-piano-physical-ownership-v5'):
+    def mechanical_fixture(self, notes=None, profile='r1-piano-physical-ownership-v6'):
         if notes is None:
             held = self.native_note(duration=8, kind='quarter', notations='<technical><fingering>1</fingering></technical>')
             rest = '<note><rest/><duration>1</duration><type>32nd</type><staff>1</staff></note>'
@@ -162,7 +162,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertFalse(output.exists())
                 self.assertEqual(json.loads(candidate.read_text()), value)
                 if name == 'finger':
-                    self.assertIn('finger', result.stderr)
+                    self.assertIn('Frozen canonical physical stroke', result.stderr)
                     self.assertIn(original['notes'][0]['id'], result.stderr)
         wrong_source = self.root / 'wrong-source.musicxml'
         wrong_source.write_text(source.read_text().replace('<step>C</step>', '<step>D</step>'))
@@ -290,11 +290,11 @@ class MechanicalContracts(base.ExportContracts):
         self.assertNotEqual(protected.returncode, 0)
         self.assertIn('production performance', protected.stderr)
 
-    def test_v5_physical_wire_is_complete_and_tampering_cannot_reach_formal_output(self):
+    def test_v6_physical_wire_is_complete_and_tampering_cannot_reach_formal_output(self):
         source, piece, report = self.mechanical_fixture()
         original = json.loads(piece.read_text())
         self.assertEqual(original['performanceSchemaVersion'], 2)
-        self.assertEqual(original['source']['physicalKeyPlanSchemaVersion'], 2)
+        self.assertEqual(original['source']['physicalKeyPlanSchemaVersion'], 3)
         self.assertEqual(len(original['logicalNotes']), len(original['notes']))
         structural = [
             ('missing-schema', lambda p: p.pop('performanceSchemaVersion')),
@@ -305,6 +305,29 @@ class MechanicalContracts(base.ExportContracts):
             ('boolean-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=True)),
             ('retired-profile', lambda p: p['source'].update(interpretationProfile='r1-piano-physical-ownership-v4')),
             ('wrong-profile', lambda p: p['source'].update(interpretationProfile='generic-score-v1')),
+            ('retired-v5-profile', lambda p: p['source'].update(interpretationProfile='r1-piano-physical-ownership-v5')),
+            ('retired-v5-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=2)),
+            ('missing-joint-planning', lambda p: p['source'].pop('jointPlanning')),
+            ('null-hand-allocation', lambda p: p['source'].update(handAllocation=None)),
+            ('unknown-joint-algorithm', lambda p: p['source']['jointPlanning'].update(algorithmID='unknown')),
+            ('foreign-joint-keyboard', lambda p: p['source']['jointPlanning'].update(keyboardSHA256='b'*64)),
+            ('wrong-joint-lead', lambda p: p['source']['jointPlanning'].update(leadInSeconds=2)),
+            ('changed-joint-attack', lambda p: p['source']['jointPlanning']['mechanicalTiming'].update(attackSeconds=.03)),
+            ('changed-joint-release', lambda p: p['source']['jointPlanning']['mechanicalTiming'].update(releaseSeconds=.04)),
+            ('changed-joint-span', lambda p: p['source']['jointPlanning']['motionLimits'].update(maximumHandSpanMeters=.201)),
+            ('retired-proxy-speed', lambda p: p['source']['jointPlanning']['motionLimits'].update(maximumHandTravelMetersPerSecond=1.2)),
+            ('boolean-joint-states', lambda p: p['source']['jointPlanning']['search'].update(maximumStates=True)),
+            ('zero-joint-states', lambda p: p['source']['jointPlanning']['search'].update(maximumStates=0)),
+            ('out-of-range-joint-candidate', lambda p: p['source']['jointPlanning'].update(candidateIndex=8)),
+            ('foreign-exploration-id', lambda p: p['source']['jointPlanning']['search'].update(explorationOccurrenceIDs=['foreign'])),
+            ('duplicate-exploration-id', lambda p: p['source']['jointPlanning']['search'].update(explorationOccurrenceIDs=[p['notes'][0]['id']]*2)),
+            ('missing-selected-hand', lambda p: p['notes'][0].pop('performanceHandAssignment')),
+            ('changed-source-finger', lambda p: p['notes'][0].update(finger=2)),
+            ('changed-finger-source', lambda p: p['notes'][0].update(fingeringSource='planned')),
+            ('changed-attack-gate', lambda p: p['notes'][0].update(attackStart=p['notes'][0]['attackStart']+.001)),
+            ('changed-release-gate', lambda p: p['notes'][0].update(releaseEnd=p['notes'][0]['releaseEnd']+.001)),
+            ('missing-joint-provenance', lambda p: p['notes'][0].update(physicalProvenance=[
+                row for row in p['notes'][0]['physicalProvenance'] if not row.get('detail', '').startswith('joint-hand-fingering:')])),
             ('missing-logical', lambda p: p.pop('logicalNotes')),
             ('missing-logical-attack', lambda p: p['logicalNotes'].pop()),
             ('duplicate-logical', lambda p: p['logicalNotes'].__setitem__(1, copy.deepcopy(p['logicalNotes'][0]))),
@@ -341,7 +364,7 @@ class MechanicalContracts(base.ExportContracts):
                 evidence = self.raw_snapshot(changed_piece, changed_report)
                 self.native_check(source, changed_piece, evidence, expected=False)
 
-    def test_v5_unison_polyphony_reaches_one_complete_physical_event_stream(self):
+    def test_v6_unison_polyphony_reaches_one_complete_physical_event_stream(self):
         source, piece, report = self.mechanical_fixture(self.native_unison_notes())
         original = json.loads(piece.read_text())
         self.assertEqual((len(original['logicalNotes']), len(original['notes'])), (3, 2))
@@ -380,7 +403,7 @@ class MechanicalContracts(base.ExportContracts):
         self.assertEqual(len(plan['noteEvents']), 3)
         self.assertEqual(len(plan['physicalKeyPlan']['strokes']), 2)
 
-    def test_v5_unison_partition_rejects_incomplete_duplicate_foreign_and_extra_attacks(self):
+    def test_v6_unison_partition_rejects_incomplete_duplicate_foreign_and_extra_attacks(self):
         source, piece, _ = self.mechanical_fixture(self.native_unison_notes())
         original = json.loads(piece.read_text())
         shared_index = next(i for i, note in enumerate(original['notes']) if len(note['attackEventIDs']) == 2)
@@ -417,7 +440,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.native_check(source, changed_piece, self.raw_snapshot(changed_piece, report), expected=False)
                 self.assertEqual(changed_piece.read_bytes(), frozen)
 
-    def test_v5_grouped_attacks_cannot_hide_in_the_legacy_schema(self):
+    def test_v6_grouped_attacks_cannot_hide_in_the_legacy_schema(self):
         legacy = copy.deepcopy(self.original)
         legacy['notes'][0]['attackEventIDs'] = [legacy['notes'][0]['id']]
         piece, report = self.transfer_fixture(legacy)
@@ -427,10 +450,10 @@ class MechanicalContracts(base.ExportContracts):
         self.assertIn('Legacy performance cannot consume canonical physical ownership', result.stderr)
         self.assertFalse(output.exists())
 
-    def test_v5_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
+    def test_v6_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
         initial = self.root / 'actual-satie-physical.json'
         result = self.run_tool(['--source-candidate', base.LEGACY_SOURCE, initial,
-                                '--interpretation-profile', 'r1-piano-physical-ownership-v5'])
+                                '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(result.returncode, 0, result.stderr)
         original = json.loads(initial.read_text())
         self.assertEqual(len(original['notes']), 455)
@@ -466,7 +489,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertIn(reason, rejected.stderr)
                 self.assertFalse(output.exists())
 
-    def test_v5_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
+    def test_v6_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
         source, piece, _ = self.mechanical_fixture()
         original = json.loads(piece.read_text())
         for policy, initialize in (('wide-chord-highest-note/v1', False), ('native-source/v1', True)):
@@ -476,7 +499,7 @@ class MechanicalContracts(base.ExportContracts):
                 self.assertIn('Canonical physical ownership requires native-source/v1', rejected.stderr)
                 self.assertFalse(candidate.exists())
                 self.assertFalse(report.exists())
-        # Even deleting gates cannot make a v5 physical release a legacy helper input.
+        # Even deleting gates cannot make a v6 physical release a legacy helper input.
         stripped = copy.deepcopy(original)
         for note in stripped['notes']:
             note.pop('attackStart')
@@ -493,6 +516,13 @@ class MechanicalContracts(base.ExportContracts):
     def test_v3_shared_rearm_keeps_release_end_witness_and_idle_hand(self):
         note = self.native_note(notations='<technical><fingering>2</fingering></technical>')
         source, piece, report = self.mechanical_fixture(note*4)
+        original = json.loads(piece.read_text())
+        for first, following in zip(original['notes'], original['notes'][1:]):
+            self.assertGreater(following['time']-first['release'], 0)
+            self.assertLess(following['time']-first['release'], .08)
+            self.assertEqual(first['releaseEnd'], following['attackStart'])
+            self.assertLess(first['releaseEnd'], first['release']+.045)
+            self.assertGreater(following['attackStart'], following['time']-.035)
         _, evidence = self.snapshot(piece, report)
         self.assertEqual(evidence['tracks'][0]['samples'][0]['events'], [])
         self.assertEqual(evidence['tracks'][0]['samples'][0]['time'], 0)
@@ -506,6 +536,15 @@ class MechanicalContracts(base.ExportContracts):
         row['contactIDs'] = row['occupiedIDs'][:]
         row['contacts'] = [c for c in row['contacts'] if c['id'] in row['occupiedIDs']]
         self.native_check(source, piece, broken, expected=False)
+        stale = copy.deepcopy(original)
+        stale['notes'][1]['attackStart'] = stale['notes'][1]['time']-.035
+        stale_piece, stale_report = self.mechanical_report(stale)
+        rejected_output = self.root / 'uncompressed-rearm-snapshot.json'
+        rejected = self.run_transfer(stale_piece, stale_report, rejected_output)
+        self.assertNotEqual(rejected.returncode, 0, rejected.stdout)
+        self.assertFalse(rejected_output.exists())
+        self.assertIn('native mechanical timeline', rejected.stderr)
+        self.native_check(source, stale_piece, self.raw_snapshot(stale_piece, stale_report), expected=False)
 
     def test_v3_report_requires_complete_actual_events_not_runtime_or_legacy_rows(self):
         _, piece, original = self.mechanical_fixture()
@@ -610,7 +649,9 @@ class MechanicalContracts(base.ExportContracts):
         fingering = '<technical><fingering>2</fingering></technical>'
         rest = '<note><rest/><duration>2</duration><type>16th</type></note>'
         notes = self.native_note(notations=fingering) + rest + self.native_note('D', notations=fingering)
-        source, initial, _ = self.mechanical_fixture(notes)
+        # Arbitrary timing is allowed only in this generic diagnostic fixture.
+        # Canonical R1 gate tampering is rejected separately before motion checks.
+        source, initial, _ = self.mechanical_fixture(notes, profile='generic-score-v1')
         value = json.loads(initial.read_text())
         self.assertEqual([n['finger'] for n in value['notes']], [2, 2])
         value['notes'][0]['releaseEnd'] = value['notes'][1]['attackStart']
@@ -655,7 +696,9 @@ class MechanicalContracts(base.ExportContracts):
             self.native_check(source, piece, self.raw_snapshot(piece, report), expected=accepted)
 
     def test_v3_near_angle_nlerp_peak_and_thumb_clamp_derivative_are_not_euler_shortcuts(self):
-        source, initial, _ = self.mechanical_fixture(self.native_note())
+        # Kinematic boundary controls deliberately vary time; they are generic
+        # diagnostics, not native R1 timing or performance acceptance.
+        source, initial, _ = self.mechanical_fixture(self.native_note(), profile='generic-score-v1')
         value = json.loads(initial.read_text())
         # SO(3) angle is just below the wrist budget, but Three's nlerp peak exceeds it.
         value['notes'][0]['attackStart'] = value['notes'][0]['time']-.02
@@ -670,7 +713,7 @@ class MechanicalContracts(base.ExportContracts):
         # Thumb opposition crosses its moving abduction clamp: travel is sqrt(1.25), not 1.
         for hand, sign in (('left', -1), ('right', 1)):
             note = self.native_note(notations=f'<technical><fingering hand="{hand}">2</fingering></technical>')
-            source, initial, _ = self.mechanical_fixture(note)
+            source, initial, _ = self.mechanical_fixture(note, profile='generic-score-v1')
             for duration, accepted in ((.215, False), (.24, True)):
                 with self.subTest(hand=hand, duration=duration):
                     value = json.loads(initial.read_text())
@@ -686,7 +729,9 @@ class MechanicalContracts(base.ExportContracts):
                     self.native_check(source, piece, self.raw_snapshot(piece, report), expected=accepted)
 
     def test_v3_speed_matches_actual_three_with_tolerated_quaternion_norm_error(self):
-        source, initial, _ = self.mechanical_fixture(self.native_note())
+        # These measured quaternion boundaries use diagnostic timing; canonical
+        # R1 consumers must retain their unchanged Core mechanical gates.
+        source, initial, _ = self.mechanical_fixture(self.native_note(), profile='generic-score-v1')
         value = json.loads(initial.read_text())
         first_scale, last_scale = math.sqrt(1+8e-6), math.sqrt(1-6e-6)
         cases = [
@@ -731,7 +776,7 @@ process.stdout.write(JSON.stringify(peak));
         notes = '<direction><sound damper-pedal="100"/></direction>'
         notes += self.native_note(duration=8, kind='quarter') + self.native_note('D', duration=8, kind='quarter')
         notes += '<direction><sound damper-pedal="0"/></direction>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v5'):
+        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
             with self.subTest(profile=profile):
                 source, initial, _ = self.mechanical_fixture(notes, profile=profile)
                 value = json.loads(initial.read_text())
@@ -745,14 +790,14 @@ process.stdout.write(JSON.stringify(peak));
                 piece, report = self.mechanical_report(value)
                 result = self.run_transfer(piece, report, self.root/'forbidden-old-off.json')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Canonical physical stroke differs' if profile.endswith('v5')
+                self.assertIn('Canonical physical stroke differs' if profile.endswith('v6')
                               else 'unique native plan release', result.stderr)
                 evidence = self.raw_snapshot(piece, report)
                 wrist = base.save(self.root/'old-off-wrist.json', evidence)
                 output = self.root/'old-off-promoted.json'
                 result = self.run_export(source, piece, wrist, output, policy='native-source/v1')
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Frozen canonical physical stroke differs' if profile.endswith('v5')
+                self.assertIn('Frozen canonical physical stroke differs' if profile.endswith('v6')
                               else 'unique native plan release', result.stderr)
                 self.assertFalse(output.exists())
 

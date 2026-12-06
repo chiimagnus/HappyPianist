@@ -3,7 +3,7 @@ import MusicXML
 
 /// A bounded, deterministic dynamic-programming planner for one transport contact line.
 public struct PianoFingeringPlanner: Sendable {
-    public enum Source: String, Equatable, Sendable {
+    public enum Source: String, Codable, Equatable, Sendable {
         case score
         case planned
     }
@@ -52,18 +52,12 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    public struct MotionLimits: Equatable, Sendable {
+    public struct MotionLimits: Codable, Equatable, Sendable {
         public let maximumHandSpanMeters: Double
-        public let maximumHandTravelMetersPerSecond: Double
 
-        public init(
-            maximumHandSpanMeters: Double = 0.20,
-            maximumHandTravelMetersPerSecond: Double = 1.2
-        ) {
+        /// An engineering contact-span model, not a universal anatomical reach limit.
+        public init(maximumHandSpanMeters: Double = 0.20) {
             self.maximumHandSpanMeters = maximumHandSpanMeters.isFinite ? max(0, maximumHandSpanMeters) : 0
-            self.maximumHandTravelMetersPerSecond = maximumHandTravelMetersPerSecond.isFinite
-                ? max(0, maximumHandTravelMetersPerSecond)
-                : 0
         }
     }
 
@@ -72,7 +66,7 @@ public struct PianoFingeringPlanner: Sendable {
     private static let phraseBreakSeconds: TimeInterval = 0.8
     private static let neutralFingerSpacingMeters = 0.02
     private static let fingerPreferenceCost = 0.04
-    private let motionLimits: MotionLimits
+    let motionLimits: MotionLimits
 
     public init(motionLimits: MotionLimits = MotionLimits()) {
         self.motionLimits = motionLimits
@@ -190,7 +184,8 @@ public struct PianoFingeringPlanner: Sendable {
             }
             for shape in shapes {
                 for assignment in shape.assignments where assignment.contact.onsetSeconds == shape.onsetSeconds {
-                    let source: Source = assignment.contact.manualFinger == nil ? .planned : .score
+                    let source = assignment.contact.contact.performance?.fingeringSource
+                        ?? (assignment.contact.manualFinger == nil ? Source.planned : .score)
                     resolutionByOccurrenceID[assignment.contact.contact.occurrenceID] = .planned(
                         hand: hand,
                         finger: assignment.finger,
@@ -250,7 +245,7 @@ public struct PianoFingeringPlanner: Sendable {
         return groups
     }
 
-    private func candidateGroup(
+    func candidateGroup(
         from group: ContactGroup,
         hand: ScoreHand
     ) -> CandidateGroupResult {
@@ -262,9 +257,8 @@ public struct PianoFingeringPlanner: Sendable {
         guard Set(sortedContacts.map { $0.contact.midiNote }).count == sortedContacts.count else {
             return .unplanned(.fingeringConflict)
         }
-        guard let minimumX = sortedContacts.first?.key.localX,
-              let maximumX = sortedContacts.last?.key.localX,
-              maximumX - minimumX <= motionLimits.maximumHandSpanMeters
+        guard let span = PianoFingeringKeyboardLayout.minimumContactSpan(of: sortedContacts.map(\.key)),
+              span <= motionLimits.maximumHandSpanMeters
         else {
             return .unplanned(.spanExceeded)
         }
@@ -405,7 +399,7 @@ public struct PianoFingeringPlanner: Sendable {
         return cost
     }
 
-    private func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
+    func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
         for held in previous.assignments where held.contact.releaseSeconds > current.onsetSeconds {
             guard let continuation = current.assignments.first(where: {
                 $0.contact.contact.occurrenceID == held.contact.contact.occurrenceID
@@ -414,7 +408,7 @@ public struct PianoFingeringPlanner: Sendable {
         // Occupancy is enforced here; continuous skin reach remains a clip-validation responsibility.
         let availableSeconds = max(0.01, current.onsetSeconds - previous.onsetSeconds)
         let travel = abs(current.anchorX - previous.anchorX)
-        guard travel / availableSeconds <= motionLimits.maximumHandTravelMetersPerSecond else { return nil }
+        // ponytail: 20 mm 中性指距只能排序，均值不是实际腕位；速度硬门归连续轨迹的真实 FK 所有者。
         var cost = travel / availableSeconds * 0.02
 
         let previousAttacks = previous.assignments.filter { $0.contact.onsetSeconds == previous.onsetSeconds }
@@ -479,7 +473,7 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     private func resolvedHand(for contact: PianoKeyContactTimeline.Contact) -> HandResolution {
-        let manualHands = contact.fingerings.compactMap { fingering -> ScoreHand? in
+        let manualHands = contact.fingerings.filter { !$0.text.isEmpty }.compactMap { fingering -> ScoreHand? in
             switch fingering.hand {
             case .left: return .left
             case .right: return .right
@@ -511,13 +505,17 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    private func manualFingering(
+    func manualFingering(
         for contact: PianoKeyContactTimeline.Contact,
         hand: ScoreHand
     ) -> ManualFingering {
-        guard contact.fingerings.isEmpty == false else { return .finger(nil) }
+        if let performance = contact.performance, !(1...5).contains(performance.finger) {
+            return .unplanned(.invalidManualFingering)
+        }
+        let manual = contact.fingerings.filter { !$0.text.isEmpty }
+        guard !manual.isEmpty else { return .finger(contact.performance?.finger) }
         var values: [Int] = []
-        for fingering in contact.fingerings {
+        for fingering in manual {
             switch fingering.hand {
             case .left where hand != .left, .right where hand != .right:
                 return .unplanned(.manualHandConflict)
@@ -536,11 +534,14 @@ public struct PianoFingeringPlanner: Sendable {
         guard distinctValues.count == 1, let value = distinctValues.first else {
             return .unplanned(.ambiguousManualFingering)
         }
+        if let performance = contact.performance, performance.finger != value {
+            return .unplanned(.fingeringConflict)
+        }
         return .finger(value)
     }
 }
 
-private extension PianoFingeringPlanner {
+extension PianoFingeringPlanner {
     struct ResolvedContact: Sendable {
         let contact: PianoKeyContactTimeline.Contact
         let hand: ScoreHand

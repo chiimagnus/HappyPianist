@@ -35,12 +35,16 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 ## R1 欣赏归档与播放
 
 `RecitalArchiveLoader` 在非主 actor 校验归档路径、文件大小、SHA-256 与曲目身份，
-用原有 `PracticePreparationService` 从同一 MusicXML 重新生成计划，并与归档中的完整 `ScorePerformancePlan` 精确比较。
-物理击键、完整起音组、分段所有者、力度、手别、CC64、小节及时间须与该计划一致；不一致就拒绝演出。
-R1 物理表采用 schema 2 / `r1-piano-physical-ownership-v5`：
+manifest version 2 必须包含原始键盘几何及 SHA-256。
+加载器用原有 `PracticePreparationService`、同一 MusicXML、几何字节及记录的联合规划配置重建完整计划，
+并与归档中的 `ScorePerformancePlan` 精确比较。
+物理击键、完整起音组、分段所有者、力度、手别、指法、机械区间、CC64、小节及时间须一致；不一致就拒绝演出。
+R1 物理表采用 schema 3 / `r1-piano-physical-ownership-v6`：
 同一键、同一演奏 tick 的多个逻辑起音共享一次物理攻击，`attackEventIDs` 完整分区所有逻辑起音。
 该次攻击采用组内最大的来源力度，每个声部仍保留独立力度、记谱、解释后的时值和谱面身份。
 显式手别或指法相互矛盾时拒绝，不能以合并物理击键抹去源约束。
+Core 在准备返回前根据完整机械占位联合选择双手与指法；来源手别和原谱指法保持不变，
+实际选择另存于物理表，默认谱表手别只作偏好。候选身份包含键盘哈希和完整规划配置。
 浏览器、机械事件工具、MIDI／音频、接触及范围恢复消费这张物理表；
 谱面继续消费完整逻辑音符。旧物理 schema 不能只改版本字段后沿用。
 归档的音频哈希与实际采样率、声道、帧数也须一致，但这只能证明文件身份，音乐内容仍需独立听评。

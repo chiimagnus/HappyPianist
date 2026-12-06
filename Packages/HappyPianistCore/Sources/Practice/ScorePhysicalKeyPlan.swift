@@ -8,13 +8,16 @@ public struct ScorePhysicalKeyPlan: Codable, Equatable, Sendable {
     public let interpretationProfileID: String
     public let strokes: [ScorePhysicalKeyStroke]
     public let issues: [ScorePerformanceApproximation]
+    public let planning: PianoPerformancePlanningRecord?
 
-    public init(schemaVersion: Int = 2, interpretationProfileID: String,
-                strokes: [ScorePhysicalKeyStroke], issues: [ScorePerformanceApproximation] = []) {
+    public init(schemaVersion: Int = 3, interpretationProfileID: String,
+                strokes: [ScorePhysicalKeyStroke], issues: [ScorePerformanceApproximation] = [],
+                planning: PianoPerformancePlanningRecord? = nil) {
         self.schemaVersion = schemaVersion
         self.interpretationProfileID = interpretationProfileID
         self.strokes = strokes
         self.issues = issues
+        self.planning = planning
     }
 }
 
@@ -42,6 +45,8 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
     /// Half-open intersections of logical demand with this physical hold.
     public let owners: [ScorePhysicalKeyOwner]
     public let handAssignment: ScoreHandAssignment
+    public let sourceHandAssignment: ScoreHandAssignment
+    public let performance: ScorePhysicalKeyPerformance?
     public let handSourceEventID: ScorePerformanceNoteEventID
     public let fingerings: [MusicXMLFingering]
     /// The immediately following same-key attack requiring this physical release.
@@ -53,7 +58,9 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
                 onTick: Int, physicalReleaseTick: Int, owners: [ScorePhysicalKeyOwner],
                 handAssignment: ScoreHandAssignment, handSourceEventID: ScorePerformanceNoteEventID,
                 fingerings: [MusicXMLFingering], rearmForEventID: ScorePerformanceNoteEventID?,
-                provenance: [ScorePerformanceProvenance]) {
+                provenance: [ScorePerformanceProvenance],
+                sourceHandAssignment: ScoreHandAssignment? = nil,
+                performance: ScorePhysicalKeyPerformance? = nil) {
         self.id = id
         self.attackEventIDs = attackEventIDs ?? [id]
         self.midiNote = midiNote
@@ -62,6 +69,8 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
         self.physicalReleaseTick = physicalReleaseTick
         self.owners = owners
         self.handAssignment = handAssignment
+        self.sourceHandAssignment = sourceHandAssignment ?? handAssignment
+        self.performance = performance
         self.handSourceEventID = handSourceEventID
         self.fingerings = fingerings
         self.rearmForEventID = rearmForEventID
@@ -82,7 +91,7 @@ public extension ScorePerformancePlan {
             issues.append(.init(scope: eventID == nil ? .plan : .note,
                 eventIdentity: eventID?.description, reason: reason))
         }
-        if physicalKeyPlan.schemaVersion != 2 { issue("physical-key-schema-unsupported") }
+        if physicalKeyPlan.schemaVersion != 3 { issue("physical-key-schema-unsupported") }
         if physicalKeyPlan.interpretationProfileID != profileID || !id.rawValue.hasSuffix("|" + profileID) {
             issue("physical-key-profile-mismatch")
         }
@@ -91,6 +100,13 @@ public extension ScorePerformancePlan {
             return issues
         }
         let strokes = physicalKeyPlan.strokes
+        if let planning = physicalKeyPlan.planning {
+            if !planning.configuration.isValid || planning.examinedTransitions < 0 || planning.prunedStates < 0
+                || planning.availableCandidates <= planning.configuration.candidateIndex
+                || planning.availableCandidates > planning.configuration.search.maximumCandidates {
+                issue("physical-key-planning-input-invalid")
+            }
+        }
         guard Set(strokes.map(\.id)).count == strokes.count else {
             issue("physical-key-stroke-identity-duplicate")
             return issues
@@ -147,16 +163,46 @@ public extension ScorePerformancePlan {
             if let source = notesByID[stroke.handSourceEventID],
                expectedOwners.contains(where: { $0.noteEventID == source.id && $0.startTick == stroke.onTick }),
                let resolved = ScorePhysicalKeyPlan.resolvedHandAssignment(for: source),
-               resolved == stroke.handAssignment {
+               resolved == stroke.sourceHandAssignment {
                 if ownerNotes.contains(where: { note in
                     note.handAssignment.hand != .unknown
                         && [ScoreHandAssignmentProvenance.score, .user, .teacher].contains(note.handAssignment.provenance)
-                        && note.handAssignment.hand != resolved.hand
+                        && note.handAssignment.hand != stroke.handAssignment.hand
                 }) {
                     issue("physical-key-explicit-hand-conflict", stroke.id)
                 }
             } else {
                 issue("physical-key-hand-source-invalid", stroke.id)
+            }
+            if physicalKeyPlan.planning == nil {
+                if stroke.handAssignment != stroke.sourceHandAssignment || stroke.performance != nil {
+                    issue("physical-key-unplanned-decision-invalid", stroke.id)
+                }
+            } else if let performance = stroke.performance {
+                let gate = performance.mechanicalGate
+                let sourceFingers = Set(stroke.fingerings.compactMap { Int($0.text) })
+                if !(1...5).contains(performance.finger)
+                    || performance.fingeringSource != (sourceFingers.isEmpty ? .planned : .score)
+                    || (!sourceFingers.isEmpty && sourceFingers != Set([performance.finger]))
+                    || ![ScoreHand.left, .right].contains(stroke.handAssignment.hand)
+                    || ([ScoreHandAssignmentProvenance.score, .user, .teacher].contains(stroke.sourceHandAssignment.provenance)
+                        && stroke.handAssignment.hand != stroke.sourceHandAssignment.hand) {
+                    issue("physical-key-selected-fingering-invalid", stroke.id)
+                }
+                if gate.occurrenceID != stroke.id.description
+                    || ![gate.attackStart, gate.noteOn, gate.noteOff, gate.releaseEnd].allSatisfy(\.isFinite)
+                    || gate.attackStart < 0 || gate.attackStart >= gate.noteOn
+                    || gate.noteOn >= gate.noteOff || gate.noteOff >= gate.releaseEnd {
+                    issue("physical-key-mechanical-gate-invalid", stroke.id)
+                }
+                if !stroke.provenance.contains(where: {
+                    $0.kind == .interpretationProfile && $0.sourceIdentity == stroke.id.description
+                        && $0.detail == "joint-hand-fingering:" + PianoPerformancePlanningConfiguration.currentAlgorithmID
+                }) {
+                    issue("physical-key-planning-provenance-missing", stroke.id)
+                }
+            } else {
+                issue("physical-key-selected-fingering-missing", stroke.id)
             }
             let requiredFingerings = Set(ownerNotes.flatMap(\.fingerings))
             if Set(stroke.fingerings) != requiredFingerings

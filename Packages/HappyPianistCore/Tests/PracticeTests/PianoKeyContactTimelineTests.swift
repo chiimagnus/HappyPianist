@@ -304,23 +304,24 @@ private func physicalPlanFixture(defect: String? = nil) throws -> ScorePerforman
             "id": idObjects[index], "attackEventIDs": [idObjects[index]], "midiNote": 66, "velocity": 96, "onTick": note.performedOnTick,
             "physicalReleaseTick": [360, 760, 1200][index], "owners": ownerRows[index],
             "handAssignment": ["hand": "right", "provenance": "heuristic"],
+            "sourceHandAssignment": ["hand": "right", "provenance": "heuristic"],
             "handSourceEventID": idObjects[0], "fingerings": [],
             "provenance": [["kind": "interpretationProfile", "sourceIdentity": notes[0].id.description,
-                "detail": "retained-key-owner:r1-piano-physical-ownership-v5"]]
+                "detail": "retained-key-owner:r1-piano-physical-ownership-v6"]]
         ]
         if index < 2 { stroke["rearmForEventID"] = idObjects[index + 1] }
         return stroke
     }
     var root = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(performancePlan(notes: notes))) as? [String: Any])
-    root["id"] = ["rawValue": "physical-consumer-fixture|r1-piano-physical-ownership-v5"]
+    root["id"] = ["rawValue": "physical-consumer-fixture|r1-piano-physical-ownership-v6"]
     root["controllerEvents"] = try [0, 720, 730, 1120, 1130, 1300].enumerated().map { index, tick in
         let event = ScorePerformanceControllerEvent(sourceDirectionID: nil, performedOccurrenceIndex: 0,
             tick: tick, controllerNumber: 64, value: index.isMultiple(of: 2) ? 127 : 0,
             outputCapabilityRequirement: .continuousControlChange)
         return try JSONSerialization.jsonObject(with: JSONEncoder().encode(event))
     }
-    var physical: [String: Any] = ["schemaVersion": 2,
-        "interpretationProfileID": "r1-piano-physical-ownership-v5", "issues": []]
+    var physical: [String: Any] = ["schemaVersion": 3,
+        "interpretationProfileID": "r1-piano-physical-ownership-v6", "issues": []]
     switch defect {
     case "declared-unresolved":
         physical["issues"] = [["scope": "plan", "reason": "r1-physical-unresolved"]]

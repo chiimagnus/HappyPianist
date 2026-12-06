@@ -28,6 +28,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         public let stepIndex: Int?
         public let carriedIn: Bool
         public let timing: Timing
+        public let performance: ScorePhysicalKeyPerformance?
 
         public var id: String {
             occurrenceID
@@ -57,7 +58,8 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             guideID: Int?,
             stepIndex: Int?,
             carriedIn: Bool,
-            timing: Timing
+            timing: Timing,
+            performance: ScorePhysicalKeyPerformance? = nil
         ) {
             self.occurrenceID = occurrenceID
             self.midiNote = midiNote
@@ -69,6 +71,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             self.stepIndex = stepIndex
             self.carriedIn = carriedIn
             self.timing = timing
+            self.performance = performance
         }
     }
 
@@ -148,7 +151,8 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
                 guideID: guideIDByOccurrenceID[occurrenceID],
                 stepIndex: Self.stepIndex(atOrBefore: contactTick, from: stepEvents),
                 carriedIn: noteOnEvent.map { $0.tick != note.performedOnTick } ?? false,
-                timing: timing
+                timing: timing,
+                performance: stroke.performance
             )
         }
         .sorted(by: Self.areInPresentationOrder)
