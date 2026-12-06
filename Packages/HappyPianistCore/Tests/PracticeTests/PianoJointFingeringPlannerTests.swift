@@ -324,3 +324,87 @@ func mechanicalProjectionPreservesNativeFactsAndSharesARealRearmBoundary() throw
     #expect(result.gates[1].attackStart < result.gates[1].noteOn)
     #expect(source.contacts[0].releaseSeconds == 0.05)
 }
+
+@Test(arguments: [ScoreHand.left, .right], [1.2, 1.8])
+func jointPlanningKeepsCompleteCandidateOrderAndLogicalBudget(_ hand: ScoreHand, _ heldRelease: Double) throws {
+    let contacts = PianoKeyContactTimeline(contacts: [
+        jointContact("a;b", 60, hand, 1, heldRelease),
+        jointContact("c", 62, hand, 1.2, 1.6),
+        jointContact("a", 64, hand, 1.2, 1.4),
+        jointContact("b;c", 65, hand, 1.4, 1.7),
+        jointContact("tail", 67, hand, 2, 2.2,
+            fingerings: [.init(text: "3", hand: hand == .left ? .left : .right, provenance: .teacher)]),
+    ])
+    let layout = jointLayout([(60, 0), (62, 0.0235), (64, 0.047), (65, 0.05875), (67, 0.08225)])
+    let planner = PianoFingeringPlanner()
+    for budget in [1, 128] {
+        let exhausted = try planner.jointPlans(contacts: contacts, keyboardLayout: layout,
+                                              options: .init(maximumTransitions: budget))
+        #expect(exhausted.status == .searchBudgetExhausted && exhausted.candidates.isEmpty)
+        #expect(exhausted.examinedTransitions == budget + 1 && exhausted.prunedStates == 0)
+        #expect(exhausted.failedOccurrenceIDs == (budget == 1 ? ["a;b"] : ["a", "c"]))
+    }
+    let result = try planner.jointPlans(contacts: contacts, keyboardLayout: layout)
+    #expect(result.status == .complete && result.issues.isEmpty && result.failedOccurrenceIDs.isEmpty)
+    #expect(result.constraintWitness == nil)
+    #expect(result.examinedTransitions == (heldRelease == 1.2 ? 1146 : 1594))
+    #expect(result.prunedStates == (heldRelease == 1.2 ? 350 : 1094) + (hand == .left ? 10 : 0))
+    // Frozen original output: l/r is hand, * retains the explicit source fingering.
+    let expected: [String]
+    switch (hand, heldRelease == 1.8) {
+    case (.left, false):
+        expected = [
+            "l2 l4 l1 l3 l3*",
+            "l2 l3 l1 r1 l3*",
+            "l2 l3 l1 r2 l3*",
+            "l2 l3 l1 r3 l3*",
+            "l2 l3 l1 r4 l3*",
+            "l2 l3 l1 r5 l3*",
+            "r1 l3 l1 l2 l3*",
+            "r2 l3 l1 l2 l3*",
+        ]
+    case (.left, true):
+        expected = [
+            "l2 l4 l1 l3 l3*",
+            "r1 l3 l1 l2 l3*",
+            "r2 l3 l1 l2 l3*",
+            "r3 l3 l1 l2 l3*",
+            "r4 l3 l1 l2 l3*",
+            "r5 l3 l1 l2 l3*",
+            "l2 l3 l1 r1 l3*",
+            "l2 l3 l1 r2 l3*",
+        ]
+    case (.right, false):
+        expected = [
+            "r3 r2 r2 r1 r3*",
+            "r2 r1 r3 l1 r3*",
+            "r2 r1 r3 l2 r3*",
+            "r2 r1 r3 l3 r3*",
+            "r2 r1 r3 l4 r3*",
+            "l1 r1 r3 r2 r3*",
+            "l2 r1 r3 r2 r3*",
+            "l3 r1 r3 r2 r3*",
+        ]
+    case (.right, true):
+        expected = [
+            "r3 r1 r4 r2 r3*",
+            "l1 r1 r3 r2 r3*",
+            "l2 r1 r3 r2 r3*",
+            "l3 r1 r3 r2 r3*",
+            "l4 r1 r3 r2 r3*",
+            "r2 r1 r3 l1 r3*",
+            "r2 r1 r3 l2 r3*",
+            "r2 r1 r3 l3 r3*",
+        ]
+    default: Issue.record("Unsupported test hand"); return
+    }
+    var actual: [String] = []
+    for plan in result.candidates {
+        #expect(plan.results.map(\.occurrenceID) == ["a", "a;b", "b;c", "c", "tail"])
+        actual.append(plan.results.map { value in
+            guard case let .planned(hand, finger, source) = value.resolution else { return "unplanned" }
+            return (hand == .left ? "l" : "r") + String(finger) + (source == .score ? "*" : "")
+        }.joined(separator: " "))
+    }
+    #expect(actual == expected)
+}
