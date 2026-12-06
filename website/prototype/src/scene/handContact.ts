@@ -360,7 +360,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
   const baseHits:Hit[]=[],probeHits:Hit[]=[],probeMarks:number[]=[];
   let indexedSkin=0,probeGeneration=0,baseParameters:number[]|undefined,baseSkinCount=0;
   const targetMIDIs=Array.from({length:6},(_,number)=>targets.find(target=>target.finger.number===number)?.key.midi);
-  type OwnerCollision={cost:number;maximumMM:number;caseMM:number;ownMM:number;neighborMM:number;neighborSample?:SkinSample;neighborMIDI:number};
+  type OwnerCollision={maximumMM:number;caseMM:number;ownMM:number;neighborMM:number;neighborSample?:SkinSample;neighborMIDI:number};
   let baseOwners:OwnerCollision[]=[];
   const relaxedFlexions=new Map(handFingers.map(finger=>[finger.number,fingerJointFlexions(finger,finger.rotations)]));
   type SupportCache={candidates:SkinSupport[];count:number;key:Key;piano:PianoCollision;depth:number;normalWeight:number;
@@ -481,10 +481,10 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
         }
         const owners=ownerSamples.map((indices,owner)=>{
           if(!changedOwners[owner])return baseOwners[owner];
-          const summary:OwnerCollision={cost:0,maximumMM:0,caseMM:0,ownMM:0,neighborMM:0,neighborMIDI:-1};
+          const summary:OwnerCollision={maximumMM:0,caseMM:0,ownMM:0,neighborMM:0,neighborMIDI:-1};
           for(const index of indices) {
             const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index],sample=skin[index],millimetres=hit.depth*1000;
-            summary.cost+=hit.surfacePenalty*hit.surfacePenalty;summary.maximumMM=Math.max(summary.maximumMM,millimetres);
+            summary.maximumMM=Math.max(summary.maximumMM,millimetres);
             if(hit.midi<0)summary.caseMM=Math.max(summary.caseMM,millimetres);
             if(targetMIDIs[owner]===hit.midi)summary.ownMM=Math.max(summary.ownMM,millimetres);
             else if(millimetres>summary.neighborMM){summary.neighborMM=millimetres;summary.neighborSample=sample;summary.neighborMIDI=hit.midi;}
@@ -503,7 +503,10 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
           if(summary.neighborSample)Object.assign(finger.collision,{neighborMM:summary.neighborMM,
             vertex:summary.neighborSample.surfaceWitness?-1:summary.neighborSample.index,midi:summary.neighborMIDI,surfaceWitness:summary.neighborSample.surfaceWitness});
         }
-        const collisionResidual=owners.map(owner=>Math.sqrt(owner.cost)*(search.collisionWeight??6));
+        const collisionResidual=skin.map((_,index)=>{
+          const hit=probeMarks[index]===generation?probeHits[index]:baseHits[index];
+          return hit.surfacePenalty*(search.collisionWeight??6);
+        });
         residual.push(...collisionResidual);feasibilityResidual.push(...collisionResidual);
       }
       // A patch's triangle membership and row count are fixed between inspect() calls, including every finite difference.
