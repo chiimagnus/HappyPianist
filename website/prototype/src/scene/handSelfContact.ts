@@ -58,10 +58,11 @@ export function actualFingerIntersections(mesh:InspectableSkinSurface,onHit?:(hi
     for(let x=low.x;x<=high.x;x++)for(let y=low.y;y<=high.y;y++)for(let z=low.z;z<=high.z;z++){
       const cell=x+','+y+','+z,prior=grid.get(cell)??[];
       for(const j of prior){
-        if(faces[i].finger===faces[j].finger||faces[i].weld.some(value=>faces[j].weld.includes(value)))continue;
-        const pair=j+':'+i;if(tested.has(pair))continue;tested.add(pair);
+        if(faces[i].finger===faces[j].finger)continue;
         const other=boxes[j];
         if(box.min.x>other.max.x||box.max.x<other.min.x||box.min.y>other.max.y||box.max.y<other.min.y||box.min.z>other.max.z||box.max.z<other.min.z)continue;
+        if(faces[i].weld.some(value=>faces[j].weld.includes(value)))continue;
+        const pair=j+':'+i;if(tested.has(pair))continue;tested.add(pair);
         const crossing=intersections(i,j);
         if(crossing.length>.00005) {
           const hit:FingerSurfaceIntersection={a:faces[i].indices,b:faces[j].indices,fingers:[faces[i].finger+1,faces[j].finger+1],
