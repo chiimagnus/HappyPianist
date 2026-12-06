@@ -20,7 +20,6 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
-from mathutils.geometry import intersect_ray_tri
 
 SOURCE_URL = "https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip"
 SOURCE_SHA256 = "46a912c0524072ac3b78c35d5d2471df7b8df102394a050ca8cd7184e3393648"
@@ -119,25 +118,64 @@ def smooth_boundary(obj):
     bm.to_mesh(obj.data);bm.free()
 
 
+def noncoplanar_triangle_crossing(first,second):
+    epsilon=np.finfo(np.float64).eps
+    vertices=np.asarray([first,second],dtype=np.float64)
+    if vertices.shape!=(2,3,3) or not np.isfinite(vertices).all():
+        raise ValueError('Two finite 3D triangles required')
+    origin=vertices.mean(axis=(0,1))
+    scale=float(np.linalg.norm(np.ptp(vertices.reshape((-1,3)),axis=0)))
+    if scale<=0:raise ValueError('Degenerate zero-size triangle pair')
+    vertices=(vertices-origin)/scale
+    hits=[]
+    for edges,target in ((vertices[0],vertices[1]),(vertices[1],vertices[0])):
+        e1=target[1]-target[0];e2=target[2]-target[0]
+        normal=np.cross(e1,e2);nlength=float(np.linalg.norm(normal))
+        if nlength<=64*epsilon*float(np.linalg.norm(e1)*np.linalg.norm(e2)):
+            raise ValueError('Degenerate target triangle')
+        # Project onto the plane with the largest signed area. This avoids
+        # squaring a small Gram determinant for skinny surface triangles.
+        axis=int(np.argmax(np.abs(normal)));u=(axis+1)%3;v=(axis+2)%3
+        denominator=float(e1[u]*e2[v]-e1[v]*e2[u])
+        for i in range(3):
+            start=edges[i];delta=edges[(i+1)%3]-start
+            distance=float(np.dot(start-target[0],normal));rate=float(np.dot(delta,normal))
+            if abs(rate)<=64*epsilon*nlength*float(np.linalg.norm(delta)):continue
+            parameter=-distance/rate
+            if parameter < -128*epsilon or parameter > 1+128*epsilon:continue
+            point=start+delta*parameter;offset=point-target[0]
+            b=float((offset[u]*e2[v]-offset[v]*e2[u])/denominator)
+            c=float((e1[u]*offset[v]-e1[v]*offset[u])/denominator)
+            tolerance=256*epsilon
+            if b < -tolerance or c < -tolerance or b+c > 1+tolerance:continue
+            if not any(np.linalg.norm(point-old)<=256*epsilon for old in hits):hits.append(point)
+    length=max((float(np.linalg.norm(a-b))*scale for a in hits for b in hits),default=0.)
+    return length,[tuple(float(x) for x in point*scale+origin) for point in hits]
+
+
 def garment_crossings(points, triangles):
-    """Actual nonadjacent triangle crossings used to limit source cloth offset."""
-    surface=BVHTree.FromPolygons(points,triangles,all_triangles=True)
-    pairs=[];affected=set()
-    for first,second in surface.overlap(surface):
-        if first>=second:continue
-        a,b=triangles[first],triangles[second]
-        if set(a)&set(b):continue
-        ta=[points[i] for i in a];tb=[points[i] for i in b];hits=[]
-        for edges,target in ((ta,tb),(tb,ta)):
-            for i in range(3):
-                start,end=edges[i],edges[(i+1)%3];edge=end-start;length=edge.length
-                if length<1e-9:continue
-                hit=intersect_ray_tri(*target,edge/length,start,True)
-                if hit is not None and -1e-7<=(hit-start).dot(edge/length)<=length+1e-7:
-                    if not any((hit-old).length<1e-7 for old in hits):hits.append(hit)
-        if len(hits)>1 and max((p-q).length for p in hits for q in hits)>1e-6:
-            pairs.append((first,second));affected.update(a);affected.update(b)
-    return pairs,affected
+    """Actual nonadjacent crossings; the source threshold remains 0.001 mm."""
+    vertices = np.asarray(points, dtype=np.float64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
+        raise ValueError("Finite garment vertices required")
+    center = vertices.mean(axis=0)
+    original = BVHTree.FromPolygons(points, triangles, all_triangles=True)
+    conditioned = BVHTree.FromPolygons(
+        [Vector((point-center)*1000) for point in vertices], triangles, all_triangles=True)
+    candidates = set(original.overlap(original)) | set(conditioned.overlap(conditioned))
+    pairs = []; affected = set()
+    for first, second in sorted(candidates):
+        if first >= second:
+            continue
+        a, b = triangles[first], triangles[second]
+        if set(a) & set(b):
+            continue
+        # Blender's ray/triangle helper has an absolute determinant epsilon:
+        # millimetre skin triangles can be classified as parallel in metres.
+        length, _ = noncoplanar_triangle_crossing(vertices[list(a)], vertices[list(b)])
+        if length > 1e-6:
+            pairs.append((first, second)); affected.update(a); affected.update(b)
+    return pairs, affected
 
 
 def subset(obj, name, predicate, mat, offset=0, smooth_iterations=0, boundary_smooth=True, limit_offset_by_clearance=False):
