@@ -2,6 +2,7 @@
 """Render one natively validated R1 performance with the pinned complete Salamander source."""
 from pathlib import Path
 import argparse
+import array
 import hashlib
 import json
 import math
@@ -118,6 +119,123 @@ def run(command, output, name, timeout):
         raise RuntimeError(f"{name} exited {result.returncode}; see its retained logs")
 
 
+def require_current_plan(piece, plan, source_hash, keyboard_hash):
+    """Check the archive version/identity after the actual Core reconstruction has succeeded."""
+    if not isinstance(piece, dict) or not isinstance(plan, dict):
+        raise ValueError("Native archive metadata must be JSON objects")
+    source = piece.get("source")
+    physical = plan.get("physicalKeyPlan")
+    if not isinstance(source, dict) or not isinstance(physical, dict):
+        raise ValueError("Native archive is missing source or physical ownership")
+    record = physical.get("planning")
+    configuration = source.get("jointPlanning")
+    if (not isinstance(record, dict) or not isinstance(source.get("handAllocation"), dict) or
+            not isinstance(plan.get("sourceScoreIdentity"), dict) or not isinstance(plan.get("id"), dict) or
+            not isinstance(source.get("nativePlanID"), str) or not source["nativePlanID"]):
+        raise ValueError("Native archive is missing canonical planning identities")
+    if (piece.get("performanceSchemaVersion") != 2 or
+            source.get("interpretationProfile") != "r1-piano-physical-ownership-v6" or
+            source.get("physicalKeyPlanSchemaVersion") != 3 or
+            physical.get("schemaVersion") != 3 or
+            physical.get("interpretationProfileID") != source.get("interpretationProfile") or
+            not isinstance(configuration, dict) or configuration != record.get("configuration") or
+            configuration.get("keyboardSHA256") != keyboard_hash or
+            configuration.get("leadInSeconds") != piece.get("leadInSeconds") or
+            source.get("handAllocation", {}).get("keyboardSHA256") != keyboard_hash or
+            source.get("sha256") != source_hash or
+            plan.get("sourceScoreIdentity", {}).get("scoreRevision") != source_hash or
+            source.get("nativePlanID") != plan.get("id", {}).get("rawValue") or
+            any(not isinstance(piece.get(key), str) for key in ("id", "title", "composer")) or
+            not piece["id"] or not piece["title"]):
+        raise ValueError("Native archive requires the current complete Core planning contract and identical inputs")
+
+
+def inspect_audio(path, result, minimum_seconds):
+    """Inspect the renderer's exact float32 WAV; frame metadata never comes from a guessed duration."""
+    if not isinstance(result, dict):
+        raise ValueError("Missing complete audio render result")
+    frames = result.get("frames")
+    if (type(frames) is not int or not 0 < frames <= (0xffffffff - 36) // 8 or
+            result.get("complete") is not True or result.get("finalActiveVoices") != 0 or
+            frames / RATE < minimum_seconds or path.stat().st_size != 44 + frames * 8):
+        raise ValueError("Incomplete audio or inconsistent frame count")
+    with path.open("rb") as stream:
+        header = stream.read(44)
+        expected = (b"RIFF", 36 + frames * 8, b"WAVE", b"fmt ", 16, 3, 2,
+                    RATE, RATE * 8, 8, 32, b"data", frames * 8)
+        if len(header) != 44 or struct.unpack("<4sI4s4sIHHIIHH4sI", header) != expected:
+            raise ValueError("Audio differs from the renderer's declared float32 stereo WAV")
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            samples = array.array("f")
+            samples.frombytes(chunk)
+            if sys.byteorder != "little":
+                samples.byteswap()
+            if not all(math.isfinite(value) for value in samples):
+                raise ValueError("Nonfinite audio cannot enter a native archive")
+    return {"sampleRate": RATE, "channels": 2, "frameCount": frames}
+
+
+def write_new_json(path, value):
+    # Publish only a fully written JSON file and never replace an existing result.
+    partial = path.with_name(path.name + ".partial")
+    with partial.open("x") as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        stream.write("\n")
+    os.link(partial, path)
+    partial.unlink()
+
+
+def assemble_native_archive(output, paths, piece, inputs, native_plan_hash, audio_hash, result):
+    """Publish the private catalog last; a failed assembly retains evidence without a usable catalog."""
+    plan_path = output / "native-plan.json"
+    plan = read_json(plan_path)
+    require_current_plan(piece, plan, inputs["source"]["sha256"], inputs["keyboard"]["sha256"])
+    audio_path = output / "audio.wav"
+    audio = inspect_audio(audio_path, result, piece["duration"])
+    source_name = "score.mxl" if paths["source"].suffix.lower() == ".mxl" else "score.musicxml"
+    files = {
+        source_name: (paths["source"], inputs["source"]["sha256"]),
+        "performance.json": (paths["performance"], inputs["performance"]["sha256"]),
+        "piano-geometry.json": (paths["keyboard"], inputs["keyboard"]["sha256"]),
+        "plan.json": (plan_path, native_plan_hash),
+        "audio.wav": (audio_path, audio_hash),
+    }
+    archive = output / "R1Recitals.bundle"
+    archive.mkdir(exist_ok=False)
+    copied = {}
+    for name, (source, expected) in files.items():
+        destination = archive / name
+        checksum = hashlib.sha256()
+        with source.open("rb") as reader, destination.open("xb") as writer:
+            for chunk in iter(lambda: reader.read(1024 * 1024), b""):
+                writer.write(chunk)
+                checksum.update(chunk)
+        if checksum.hexdigest() != expected or digest(destination) != expected:
+            raise ValueError("Archive input changed while copying: " + name)
+        copied[name] = expected
+    if any(digest(paths[key]) != item["sha256"] for key, item in inputs.items()):
+        raise ValueError("A performance input or executable changed during archive assembly")
+    for name, (source, expected) in files.items():
+        if digest(source) != expected:
+            raise ValueError("Archive source changed before catalog publication: " + name)
+    def reference(name):
+        return {"file": name, "sha256": copied[name]}
+    manifest = {
+        "version": 2, "id": piece["id"], "leadInSeconds": piece["leadInSeconds"],
+        "performance": reference("performance.json"), "score": reference(source_name),
+        "plan": reference("plan.json"), "keyboard": reference("piano-geometry.json"),
+        "audio": {**reference("audio.wav"), **audio},
+    }
+    write_new_json(archive / "manifest.json", manifest)
+    write_new_json(archive / "catalog.json", {"version": 1, "pieces": [{
+        "id": piece["id"], "title": piece["title"], "composer": piece["composer"], "manifest": "manifest.json",
+    }]})
+    return {"path": str(archive), "manifestVersion": 2,
+            "scope": "Same-source audio, keys and notation archive; no spatial assets or R1 completion claim",
+            "files": {**copied, "manifest.json": digest(archive / "manifest.json"),
+                      "catalog.json": digest(archive / "catalog.json")}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "performance", "keyboard", "samples", "performance-export", "renderer", "output"):
@@ -147,6 +265,7 @@ def main():
         run([paths["performance_export"], "--recital-plan", paths["source"], paths["performance"],
              paths["keyboard"], output / "native-plan.json"], output, "native-plan", 300)
         piece = read_json(paths["performance"])
+        require_current_plan(piece, read_json(output / "native-plan.json"), inputs["source"]["sha256"], inputs["keyboard"]["sha256"])
         midi, ledger, details = projection(piece)
         (output / "performance.mid").write_bytes(midi)
         (output / "events.tsv").write_text(ledger)
@@ -169,7 +288,8 @@ def main():
         audio_hash = digest(partial)
         os.link(partial, output / "audio.wav")
         partial.unlink()
-        receipt.update(status="rendered", result=result, audioSHA256=audio_hash,
+        archive = assemble_native_archive(output, paths, piece, inputs, receipt["nativePlanSHA256"], audio_hash, result)
+        receipt.update(status="rendered", result=result, audioSHA256=audio_hash, nativeArchive=archive,
                        midiSHA256=digest(output / "performance.mid"), ledgerSHA256=digest(output / "events.tsv"))
     except Exception as error:
         receipt.update(status="failed", error=str(error))
@@ -177,7 +297,8 @@ def main():
     finally:
         receipt_path.write_text(json.dumps(receipt, indent=2) + "\n")
     print(f"Rendered complete audio candidate: {output / 'audio.wav'}")
-    print("Review raw audio and loudness-matched listening before product acceptance.")
+    print(f"Assembled private native audio/keys/notation archive: {output / 'R1Recitals.bundle'}")
+    print("Review raw audio and loudness-matched listening before product acceptance; spatial performance remains separate.")
 
 
 if __name__ == "__main__":

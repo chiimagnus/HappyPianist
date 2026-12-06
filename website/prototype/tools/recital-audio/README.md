@@ -1,4 +1,4 @@
-# 完整钢琴音源的离线渲染
+# 完整钢琴音源与原生演出归档
 
 从同一份原生 R1 演奏计划生成完整音频候选，用于音源比较和原生演出资源准备。
 工具先调用现有 `PerformanceExport --recital-plan` 重建并核对演奏事实，
@@ -75,6 +75,39 @@ python3 website/prototype/tools/recital-audio/render.py \
 只有输入、工具和完整采样再次核对一致后，才生成 `audio.wav`。
 失败保留日志、`receipt.json` 及已有的 `audio.partial.wav`，不会覆盖既有音频。
 渲染不替换浏览器默认采样或原生曲库。
+
+## 原生音频、琴键与乐谱归档
+
+成功渲染后，同一入口在输出目录内生成 `R1Recitals.bundle`。
+它只接受当前 R1 profile v6、physical schema 3 及 Core 已选定的联合分手、指法与机械时序配置。
+`PerformanceExport --recital-plan` 必须先从同一原谱和键盘字节重建完整计划；
+这里不运行另一个规划器，也不把原谱指法改写成自动选择的指法。
+
+归档包含原始曲谱、原始 performance JSON、完整原生 plan、实际 `piano-geometry.json` 和未经增益处理的 `audio.wav`。
+MusicXML 压缩输入保留 `.mxl` 后缀。
+manifest version 2 对这些文件逐项记录 SHA-256，`keyboard` 是必需项；
+音频的采样率、通道数和 frameCount 从实际 float32 WAV 头及有效 PCM 长度核验，拒绝非有限 PCM。
+catalog version 1 在文件复制及所有输入复查成功后最后发布，不覆盖现有归档。
+
+若中途失败，工具保留 receipt、日志和已有文件；不发布可用于选曲的 catalog。
+这个归档只证明同源音频、琴键和记谱资源可被重建与校验。
+它不包含人物动作或空间资产，不安装默认曲库，也不代表完整 R1 验收。
+后续空间资源必须与同一 performance 身份通过独立全曲验收后接入。
+
+归档事务测试先调用真实 Core 重建，再使用明确标记的静音 PCM 控制样本检查文件格式和失败边界：
+
+```sh
+python3 website/prototype/tools/recital-audio/test_archive.py \
+  --source /path/to/matched-source.musicxml \
+  --performance /path/to/performance.json \
+  --keyboard /path/to/matched-piano-geometry.json \
+  --performance-export /path/to/built/PerformanceExport \
+  --output .build/recital-archive-tests -v
+```
+
+这些测试覆盖旧契约拒绝、几何或计划身份不一致、源文件缺失或改动、WAV 元数据与实际帧数不符、
+非有限 PCM、复制后校验失败以及已有归档不覆盖。静音控制样本不用于听感或音乐质量结论；
+真实整曲音频仍由上面的完整采样入口生成和验收。
 
 ## 验证与听感
 
