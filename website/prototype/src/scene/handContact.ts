@@ -252,14 +252,22 @@ const normalRestoration=(keyDot:number,worldY?:number)=>Math.max(keyDot>normalLi
 /** Continuous recovery cost; the covered witness and every final contact gate remain separate. */
 function finiteKeyApproach(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision,normalWeight:number) {
   const direction=new Vector3(0,Math.cos(key.maxAngle*depth),Math.sin(key.maxAngle*depth)),point=new Vector3(),normal=new Vector3();
-  const normalMatrix=new Matrix3().getNormalMatrix(matrix);let minimum=Infinity;
+  const normalMatrix=new Matrix3().getNormalMatrix(matrix),recovery={closest:new Vector3(),footprint:new Vector3()};
+  let minimum=Infinity,components:number[]|undefined;
   for(const candidate of candidates) {
     point.copy(candidate.local).applyMatrix4(matrix);normal.copy(candidate.normal).applyNormalMatrix(normalMatrix);
-    const {distanceSquared,footprintSquared}=piano.contactRegionDistance(key.midi,point,depth,(contactLimitMM-restorationInsetMM)/1000,1e-6);
+    const {distanceSquared,footprintSquared}=piano.contactRegionDistance(key.midi,point,depth,(contactLimitMM-restorationInsetMM)/1000,1e-6,recovery);
     const normalPenalty=normalRestoration(normal.dot(direction),normal.y)*normalWeight;
-    minimum=Math.min(minimum,distanceSquared+footprintSquared+normalPenalty*normalPenalty);
+    const squared=distanceSquared+footprintSquared+normalPenalty*normalPenalty;
+    // Preserve the exact support selection and squared objective. Separate geometric rows retain
+    // independent recovery directions in Gauss–Newton instead of one norm's rank-one curvature.
+    if(squared<minimum) {
+      minimum=squared;recovery.closest.sub(point);
+      components=[...recovery.closest.toArray(),normalPenalty,recovery.footprint.x,recovery.footprint.z];
+    }
   }
-  return Math.sqrt(minimum);
+  if(!components)throw new Error('Missing finite key-contact restoration support.');
+  return components;
 }
 export function finiteKeySupport(candidates:readonly SkinSupport[],matrix:Matrix4,key:Key,depth:number,piano:PianoCollision) {
   const c=Math.cos(key.maxAngle*depth),s=Math.sin(key.maxAngle*depth);
@@ -373,7 +381,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
   let baseOwners:OwnerCollision[]=[];
   const relaxedFlexions=new Map(handFingers.map(finger=>[finger.number,fingerJointFlexions(finger,finger.rotations)]));
   type SupportCache={candidates:SkinSupport[];count:number;key:Key;piano:PianoCollision;depth:number;normalWeight:number;
-    matrix:number[];support:SkinSupport|undefined;recovery:number};
+    matrix:number[];support:SkinSupport|undefined;recovery:number[]};
   // ponytail: 只保留每个target的上一姿态；bind接触点和琴体拓扑在本problem生命周期内固定。
   const supportCache:(SupportCache|undefined)[]=[];
   let forearmParameters:number[]|undefined,forearmResult:ReturnType<ContactDomain['forearm']>|undefined;
@@ -405,7 +413,7 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       const {matrix,local}=posed.get(finger.number)!;
       let support={local:finger.pad,normal:finger.normal,index:undefined as number|undefined};
       const direction=new Vector3(0,Math.cos(key.maxAngle*contactDepth),Math.sin(key.maxAngle*contactDepth));
-      let recovery:number|undefined;
+      let recovery:number[]|undefined;
       if(search.skinSupport&&finger.surface?.contact.length) {
         const candidates=finger.surface.contact,piano=search.domain!.piano,normalWeight=search.padNormalWeight??.012;
         let cached=supportCache[targetIndex];
@@ -439,11 +447,13 @@ export function contactProblem(targets: FingerTarget[], handRotation: Quaternion
       const contactValid=capContactValid&&normalDot<=normalLimit+normalTolerance&&distance*1000<contactLimitMM;
       // Rejected contacts aim inside a real triangle, avoiding ray/triangle roundoff at its boundary.
       // The shrunken triangles are only restoration targets: even shared-edge contacts passing the original ray stay zero.
-      if(recovery!==undefined)feasibilityResidual.push(contactValid?0:recovery,0,0);
+      if(recovery!==undefined)feasibilityResidual.push(...(contactValid?[0,0,0]:recovery.slice(0,3)));
       else feasibilityResidual.push(...difference.multiplyScalar(distance?(capContactValid?strictRestoration(distance*1000,contactLimitMM)/1000:distance)/distance:0).toArray());
       const normalWeight=search.padNormalWeight??.012,normalResidual=-Math.max(0,restoringNormal+(search.skinSupport?.2:.85))*normalWeight;
       const normalViolation=-normalRestoration(normalDot,search.skinSupport?worldNormal:undefined)*normalWeight;
-      residual.push(normalResidual);feasibilityResidual.push(recovery===undefined?normalViolation:0);
+      residual.push(normalResidual,0,0);
+      feasibilityResidual.push(recovery===undefined?normalViolation:contactValid?0:recovery[3],
+        recovery!==undefined&&!contactValid?recovery[4]:0,recovery!==undefined&&!contactValid?recovery[5]:0);
       return {number:finger.number,rotations:local,contactRest,residualMM:point.distanceTo(target)*1000,
         surfaceIndex:support.index,normalDot,capContactValid,collision:{ownMM:0,neighborMM:0,vertex:-1,midi:-1}};
     });
