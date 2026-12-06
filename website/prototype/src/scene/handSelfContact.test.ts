@@ -210,6 +210,8 @@ async function witnessGrowthControl(schedule:number[],pianoFailure=false) {
   assert.ok(start>=0&&end>start);
   const changedStart=source.indexOf('const witnessesChanged='),feasibleStart=source.indexOf('const feasible=',changedStart),postureStart=source.indexOf('\nfunction postureCost(',feasibleStart);
   const accepted=source.match(/export function contactPoseAccepted[^\n]+/)![0];
+  const {pianoContactLimitMM,pianoPenetrationLimitMM}=await import('./pianoCollision.ts');
+  assert.equal(pianoContactLimitMM,.4);assert.equal(pianoPenetrationLimitMM,.05);
   const limits=source.match(/^const contactLimitMM=.*;$/m);assert.ok(limits,'The consumer keeps the production acceptance limits.');
   const consumer=stripTypeScriptTypes(limits[0]+'\n'+source.slice(changedStart,postureStart)+'\n'+source.slice(start,end)+'\n'+accepted).replaceAll('export function','function');
   const triangles=Array.from({length:6},(_,index)=>first.map(p=>p.clone().add(new Vector3(index*.05,0,0))));
@@ -235,7 +237,7 @@ async function witnessGrowthControl(schedule:number[],pianoFailure=false) {
     records.push({actual:actual.pairs,witness:after.size,added,piano});
     return {passed:actual.pairs===0&&!piano,addedWitnesses:piano,selfIntersections:{pairs:actual.pairs,witnessPairs:after.size,addedPairs:added,removedPairs:0,constraintsChanged:added>0}};
   }};
-  const api=new Function('contactProblem','minimise','postureCost','fingerAngularSpeed',consumer+'\nreturn {solveContactPose,contactPoseAccepted};')(()=>problem,minimise,()=>0,12);
+  const api=new Function('contactProblem','minimise','postureCost','fingerAngularSpeed','pianoContactLimitMM','pianoPenetrationLimitMM',consumer+'\nreturn {solveContactPose,contactPoseAccepted};')(()=>problem,minimise,()=>0,12,pianoContactLimitMM,pianoPenetrationLimitMM);
   const pose=api.solveContactPose([],new Quaternion(),true,0,undefined,{continuation:true,skinSupport:true,domain},{parameters:Array(6).fill(0)},[]);
   return {pose,accepted:api.contactPoseAccepted(pose),calls,inspections,records};
 }

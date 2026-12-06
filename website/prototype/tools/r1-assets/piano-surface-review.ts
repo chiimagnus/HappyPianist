@@ -1,5 +1,6 @@
 import { Matrix4, Triangle, Vector3, type Mesh, type Object3D, type SkinnedMesh } from 'three';
-import type { Key } from '../../src/scene/pianoCollision.ts';
+import {PianoCollision,pianoPenetrationLimitMM,type Key} from '../../src/scene/pianoCollision.ts';
+import {compareExactDepthMillimetres,type ExactDyadicDepth} from '../../src/scene/triangleDepth.ts';
 
 type Points=[Vector3,Vector3,Vector3];
 interface Face {points:Points;shape:Triangle;normal:Vector3;constant:number;min:Vector3;max:Vector3;object:string;triangle:number;}
@@ -61,6 +62,7 @@ function contact(a:Face,b:Face) {
   return {kind:straddles(da)&&straddles(db)?'crossing' as const:'touch' as const,points,length,area:0};
 }
 
+export interface SurfaceDepthWitness {skinTriangle:number;skinVertices:number[];midi:number;depthMM:number;exactDepth:ExactDyadicDepth;maximumVertexDepthMM:number;point:number[];barycentric:number[];insideBarycentric:number[];oneSided:boolean;exitObject?:string;exitTriangle?:number;requiresAnalyticWitness:boolean;}
 class SurfaceIndex {
   private cells=new Map<string,Face[]>();
   readonly faces:Face[]=[];
@@ -114,17 +116,33 @@ export class PianoSurfaceReviewer {
     }
     this.evidence={staticTriangles:this.fixed.faces.length,keyTriangles:this.moving.reduce((sum,entry)=>sum+entry.index.faces.length,0),cellMetres:.02};
   }
-  inspect(mesh:Mesh,inside:(point:Vector3)=>{depth:number;midi:number},retainAllWitnesses=false) {
+  inspect(mesh:Mesh,solid:PianoCollision,depths:ReadonlyMap<number,number>,retainAllWitnesses=false) {
+    const inside=(point:Vector3)=>solid.penetration(point,depths);
     if((mesh as SkinnedMesh).isSkinnedMesh)(mesh as SkinnedMesh).skeleton.update();
     const vertices=Array.from({length:mesh.geometry.attributes.position.count},(_,i)=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld));
     const indices=mesh.geometry.index;if(!indices)throw new Error('Surface inspection requires indexed exported hand triangles.');
     this.moving.forEach(entry=>entry.inverse.copy(entry.node.matrixWorld).invert());
     let crossingPairs=0,touchPairs=0,coplanarPairs=0,maximumLineMM=0,maximumCoplanarAreaMM2=0,maximumSampledInteriorDepthMM=0,interiorWitnessesAboveTolerance=0;
     const crossedSkin=new Set<number>(),worst:any[]=[],deepest:any[]=[],unresolvedSkin:number[]=[];
-    let witnessQueries=0;
+    let witnessQueries=0,maximumTriangleDepthMM=0,analyticQueries=0,analyticCells=0,maximumAnalyticCells=0,analyticDepthViolations=0;
+    const suprema:SurfaceDepthWitness[]=[],degenerateSkinTriangles:number[]=[];
     for(let offset=0;offset<indices.count;offset+=3) {
       const ids=[indices.getX(offset),indices.getX(offset+1),indices.getX(offset+2)],points=ids.map(i=>vertices[i]) as Points,skin=face(points,mesh.name,offset/3);
-      const boundary:Vector3[]=[];
+      if(skin.normal.lengthSq()<.5){degenerateSkinTriangles.push(offset/3);continue;}
+      const boundary:Vector3[]=[];let trianglePositive=false;
+      const inspectSolid=(midi:number)=>{
+        const result=solid.trianglePenetration(midi,points,depths.get(midi)??0),depthMM=result.depth*1000;analyticQueries++;analyticCells+=result.cells;maximumAnalyticCells=Math.max(maximumAnalyticCells,result.cells);
+        maximumTriangleDepthMM=Math.max(maximumTriangleDepthMM,depthMM);
+        if(result.exactDepth.numerator!=='0')trianglePositive=true;
+        if(compareExactDepthMillimetres(result.exactDepth,pianoPenetrationLimitMM)>=0){
+          analyticDepthViolations++;
+          if(!result.witness)throw Error('A positive actual triangle depth requires its geometric witness.');
+          const w=result.witness,vertexMaximum=Math.max(...points.map(p=>solid.solidPenetration(midi,p,depths.get(midi)??0).depth*1000));
+          const vertexOnly=w.barycentric.filter(v=>v!==0).length===1;
+          suprema.push({skinTriangle:offset/3,skinVertices:ids,midi,depthMM,exactDepth:result.exactDepth,maximumVertexDepthMM:vertexMaximum,point:w.point,barycentric:w.barycentric,insideBarycentric:w.insideBarycentric,oneSided:w.oneSided,
+            exitObject:w.exitObject,exitTriangle:w.exitTriangle,requiresAnalyticWitness:!vertexOnly||w.oneSided||depthMM!==vertexMaximum});
+        }
+      };
       const check=(probe:Face,index:SurfaceIndex,midi:number,toWorld?:Matrix4)=>{
         for(const other of index.candidates(probe)) {
           const hit=contact(probe,other);if(!hit)continue;
@@ -133,33 +151,34 @@ export class PianoSurfaceReviewer {
           crossingPairs++;crossedSkin.add(offset/3);maximumLineMM=Math.max(maximumLineMM,hit.length*1000);
           const world=hit.points.map(p=>toWorld?p.clone().applyMatrix4(toWorld):p);
           for(const p of world)if(!boundary.some(q=>q.distanceToSquared(p)<1e-14))boundary.push(p);
-          worst.push({skinTriangle:offset/3,skinVertices:ids,pianoTriangle:other.triangle,object:other.object,midi,lineMM:hit.length*1000,points:world.map(p=>p.toArray())});
+          worst.push({skinTriangle:offset/3,skinVertices:ids,pianoTriangle:other.triangle,object:other.object,midi,lineMM:hit.length*1000,points:world.map(p=>p.toArray()),pianoPoints:other.points.map(p=>(toWorld?p.clone().applyMatrix4(toWorld):p).toArray())});
         }
       };
-      check(skin,this.fixed,-1);
+      check(skin,this.fixed,-1);inspectSolid(-1);
       const nearby=new Set<typeof this.moving[number]>();
       for(let bin=Math.floor(skin.min.x/.02);bin<=Math.floor(skin.max.x/.02);bin++)for(const entry of this.keyBins.get(bin)??[])nearby.add(entry);
       for(const entry of nearby) {
         if(skin.min.x>entry.key.x+entry.index.max.x||skin.max.x<entry.key.x+entry.index.min.x)continue;
         const transformed=face(points.map(point=>point.clone().applyMatrix4(entry.inverse)) as Points);
-        check(transformed,entry.index,entry.key.midi,entry.node.matrixWorld);
+        check(transformed,entry.index,entry.key.midi,entry.node.matrixWorld);inspectSolid(entry.key.midi);
       }
       if(!boundary.length)continue;
       let maximum=0;
       const sample=(p:Vector3)=>{
         witnessQueries++;const hit=inside(p),depthMM=hit.depth*1000;maximum=Math.max(maximum,depthMM);
         maximumSampledInteriorDepthMM=Math.max(maximumSampledInteriorDepthMM,depthMM);
-        if(depthMM>.5){interiorWitnessesAboveTolerance++;deepest.push({skinTriangle:offset/3,skinVertices:ids,midi:hit.midi,depthMM,point:p.toArray()});}
+        if(!hit.depthAccepted){interiorWitnessesAboveTolerance++;deepest.push({skinTriangle:offset/3,skinVertices:ids,midi:hit.midi,depthMM,exactDepth:hit.exactDepth,point:p.toArray()});}
       };
       points.forEach(sample);
       sample(boundary.reduce((sum,p)=>sum.add(p),new Vector3()).divideScalar(boundary.length));
       for(const edgePoint of boundary)for(const vertex of points)sample(edgePoint.clone().lerp(vertex,.5));
       for(let i=0;i<boundary.length;i++)for(let j=i+1;j<boundary.length;j++)sample(boundary[i].clone().lerp(boundary[j],.5));
-      if(maximum<=1e-5)unresolvedSkin.push(offset/3);
+      if(maximum<=1e-5&&!trianglePositive)unresolvedSkin.push(offset/3);
     }
     return {crossingPairs,crossedSkinTriangles:crossedSkin.size,touchPairs,coplanarPairs,maximumLineMM,maximumCoplanarAreaMM2,
-      maximumSampledInteriorDepthMM,interiorWitnessesAboveTolerance,witnessQueries,unresolvedSkinTriangles:unresolvedSkin,
-      worst:worst.sort((a,b)=>b.lineMM-a.lineMM).slice(0,6),deepest:deepest.sort((a,b)=>b.depthMM-a.depthMM).slice(0,retainAllWitnesses?undefined:6),
-      scope:'Every exported hand triangle against actual fixed piano and moving key triangles, with both edge directions. Coplanar overlap and boundary touch are separate. Intersection-line length is not depth. Skin vertices and interior midpoint samples between triangle vertices and intersection points are actual inside witnesses, not a continuous maximum-depth bound.'};
+      maximumSampledInteriorDepthMM,maximumTriangleDepthMM,analyticDepthViolations,analyticQueries,analyticCells,maximumAnalyticCells,degenerateSkinTriangles,
+      suprema:suprema.sort((a,b)=>b.depthMM-a.depthMM).slice(0,retainAllWitnesses?undefined:6),interiorWitnessesAboveTolerance,witnessQueries,unresolvedSkinTriangles:unresolvedSkin,
+      worst:worst.sort((a,b)=>b.lineMM-a.lineMM).slice(0,retainAllWitnesses?undefined:6),deepest:deepest.sort((a,b)=>b.depthMM-a.depthMM).slice(0,retainAllWitnesses?undefined:6),
+      scope:'Every exported skin triangle against actual fixed piano and moving key solids. The maximum triangle depth is the one-sided upward-exit supremum of positive-area barycentric cells under exact dyadic projected facets, rational event heights and strict local 3D interior/first-exit classification; the strict depth gate compares the exact rational in millimetres, independently of the rounded display value; key depths use key-local Y and fixed solids use world Y. Coplanar overlap, boundary touch, line length and old midpoint samples remain separate diagnostics. This is a spatial surface check at one frame, not a swept-time certificate.'};
   }
 }

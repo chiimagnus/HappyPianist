@@ -36,7 +36,7 @@ for (const file of capturedFiles) {
 }
 const sources = ['tools/r1-assets/review-observed-motion.ts', 'tools/r1-assets/observed-motion.ts',
   'tools/r1-assets/glb-for-review.ts', 'tools/r1-assets/hand-frame-review.ts',
-  'tools/r1-assets/piano-surface-review.ts', 'src/scene/pianoCollision.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts',
+  'tools/r1-assets/piano-surface-review.ts', 'src/scene/pianoCollision.ts', 'src/scene/triangleDepth.ts', 'src/scene/handContact.ts', 'src/scene/handSelfContact.ts', 'src/scene/handSurfaces.ts',
   'src/scene/motion.ts', 'src/scene/expression.ts', 'src/music.ts', 'src/data/satie-gymnopedie-1.json',
   'public/assets/r1/recital-motion.json', 'public/assets/r1/piano-geometry.json', 'package.json', 'package-lock.json'];
 const inspectionSources = new Map<string, Buffer>();
@@ -90,7 +90,7 @@ try {
   let maximumMatrixResidual = 0, maximumKeyDepthDifference = 0, missingActiveContacts = 0;
   let maximumActiveGapMM = 0, maximumPositivePenetrationMM = 0, framesWithDeepPenetration = 0;
   let framesWithFingerIntersections = 0, activeContacts = 0;
-  let maximumSampledSurfacePenetrationMM = 0, framesWithSurfaceCrossings = 0, framesWithUnresolvedSurfaceCrossings = 0;
+  let maximumSampledSurfacePenetrationMM = 0, maximumCompleteSurfacePenetrationMM = 0, framesWithSurfaceCrossings = 0, framesWithUnresolvedSurfaceCrossings = 0;
   const relative = new Matrix4();
   for (let frame = first; frame < last; frame++) {
     const observed = apply(frame);
@@ -123,10 +123,11 @@ try {
       maximumPositivePenetrationMM = Math.max(maximumPositivePenetrationMM, result.maximumPositivePenetrationMM);
       maximumSampledSurfacePenetrationMM = Math.max(maximumSampledSurfacePenetrationMM,
         result.pianoSurfaceIntersections.maximumSampledInteriorDepthMM);
+      maximumCompleteSurfacePenetrationMM = Math.max(maximumCompleteSurfacePenetrationMM,result.pianoSurfaceIntersections.maximumTriangleDepthMM);
       handResults.push(result);
     }
     if (handResults.some(result => result.fullHandCollisionCount > 0
-      || result.pianoSurfaceIntersections.interiorWitnessesAboveTolerance > 0)) framesWithDeepPenetration++;
+      || result.pianoSurfaceIntersections.analyticDepthViolations > 0)) framesWithDeepPenetration++;
     if (handResults.some(result => result.pianoSurfaceIntersections.crossingPairs > 0)) framesWithSurfaceCrossings++;
     if (handResults.some(result => result.pianoSurfaceIntersections.unresolvedSkinTriangles.length > 0)) framesWithUnresolvedSurfaceCrossings++;
     if (handResults.some(result => result.selfIntersections.pairs > 0)) framesWithFingerIntersections++;
@@ -148,7 +149,7 @@ try {
       temporal: 'Only the actual submitted frames in frameRange are inspected, using their recorded wall/music times. The capture is sampled at most 60 Hz. No synthetic 120 Hz, event-boundary or knot samples are added. observedJointMotion reports actual adjacent-frame finite differences, not continuous speed bounds.',
     },
     summary: { maximumMatrixResidual, maximumKeyDepthDifference, activeContacts, missingActiveContacts,
-      maximumActiveGapMM, maximumPositivePenetrationMM, maximumSampledSurfacePenetrationMM,
+      maximumActiveGapMM, maximumPositivePenetrationMM, maximumSampledSurfacePenetrationMM, maximumCompleteSurfacePenetrationMM,
       framesWithDeepPenetration, framesWithSurfaceCrossings, framesWithUnresolvedSurfaceCrossings, framesWithFingerIntersections },
     limitations: [
       'Submitted frames are not physical display timestamps or acoustic output measurements.',

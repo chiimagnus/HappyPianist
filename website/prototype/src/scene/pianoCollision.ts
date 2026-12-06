@@ -1,13 +1,16 @@
 import { Matrix4, Quaternion, Ray, Triangle, Vector3, type Mesh, type Object3D } from 'three';
 import type geometry from '../../public/assets/r1/piano-geometry.json';
+import {triangleUpwardDepth,compilePointDepth,projectedFacetOrientation,compareExactDepths,compareExactDepthMillimetres,type VerticalFacet,type TriangleDepthResult,type PointDepthResult,type CompiledPointDepth} from './triangleDepth.ts';
+export const pianoPenetrationLimitMM=.05,pianoContactLimitMM=.4;
 
 export type Key = (typeof geometry.keys)[number];
 
-interface Face { ax:number;az:number;ay:number;bx:number;bz:number;by:number;cx:number;cz:number;cy:number;det:number;sign:number; }
+type Face=VerticalFacet;
 interface SurfaceFace {shape:Triangle;min:Vector3;max:Vector3;query:number;cap:boolean;}
 interface CapFace {object:Object3D;face:number;surface:SurfaceFace;flat:boolean;}
-interface Cell { top:number;bottom:number;faces:Face[];surfaces:SurfaceFace[]; }
+interface Cell { top:number;bottom:number;faces:Face[];surfaces:SurfaceFace[];pointDepth?:CompiledPointDepth; }
 const contactClearance=.00002;
+const zeroPointDepth:PointDepthResult=Object.freeze({depth:0,exactDepth:Object.freeze({numerator:'0',denominator:'1',binaryExponent:0})});
 
 /** Vertical solid queries built from the exported triangles, including bevels.
  * Oriented crossings retain the union of overlapping closed parts after material merging.
@@ -38,15 +41,14 @@ class VerticalSolid {
         vertices.forEach((point,i)=>point.fromBufferAttribute(positions,index?index.getX(offset+i):offset+i).applyMatrix4(transform));
         const [a,b,c]=vertices;
         vertices.forEach(point=>{this.bounds.min.min(point);this.bounds.max.max(point);});
-        const det=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
+        const points=vertices.map(point=>point.toArray()),orientation=projectedFacetOrientation(points);
         const shape=new Triangle(a.clone(),b.clone(),c.clone());
-        if(shape.getArea()<1e-14)continue;
-        const flat=capTopY!==undefined&&det< -1e-14&&vertices.every(point=>Math.abs(point.y-capTopY)<1e-6);
+        const flat=capTopY!==undefined&&orientation<0&&vertices.every(point=>Math.abs(point.y-capTopY)<1e-6);
         if(flat)this.capTop.push(shape);
         const surface:SurfaceFace={shape,min:new Vector3().copy(a).min(b).min(c),max:new Vector3().copy(a).max(b).max(c),query:0,cap:false};
         if(capTopY!==undefined)capFaces.push({object,face:offset/3,surface,flat});
-        const face:Face|undefined=Math.abs(det)<1e-14?undefined:
-          {ax:a.x,az:a.z,ay:a.y,bx:b.x,bz:b.z,by:b.y,cx:c.x,cz:c.z,cy:c.y,det,sign:det<0?1:-1};
+        // Keep every authored facet. Zero projection is decided exactly by the compiled query.
+        const face:Face={points,object:mesh.name,triangle:offset/3};
         const minX=Math.floor(Math.min(a.x,b.x,c.x)/cellSize),maxX=Math.floor(Math.max(a.x,b.x,c.x)/cellSize);
         const minZ=Math.floor(Math.min(a.z,b.z,c.z)/cellSize),maxZ=Math.floor(Math.max(a.z,b.z,c.z)/cellSize);
         for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++) {
@@ -55,9 +57,9 @@ class VerticalSolid {
           let cell=column.get(z);
           if(!cell){cell={top:-Infinity,bottom:Infinity,faces:[],surfaces:[]};column.set(z,cell);}
           cell.top=Math.max(cell.top,a.y,b.y,c.y);cell.bottom=Math.min(cell.bottom,a.y,b.y,c.y);
-          if(face)cell.faces.push(face);cell.surfaces.push(surface);
+          cell.faces.push(face);cell.surfaces.push(surface);
         }
-        if(face)this.triangles++;
+        if(orientation!==0)this.triangles++;
       }
     }
     if(capTopY!==undefined)this.classifyCap(capFaces);
@@ -147,6 +149,13 @@ class VerticalSolid {
     if(!Number.isFinite(nearest))throw new Error('Missing actual finite upper key-contact region.');
     return nearest;
   }
+  trianglePenetration(points:[Vector3,Vector3,Vector3]):TriangleDepthResult {
+    const min=new Vector3().copy(points[0]).min(points[1]).min(points[2]),max=new Vector3().copy(points[0]).max(points[1]).max(points[2]),candidates=new Set<Face>();
+    if(min.x<this.bounds.max.x&&max.x>this.bounds.min.x&&min.y<this.bounds.max.y&&max.y>this.bounds.min.y&&min.z<this.bounds.max.z&&max.z>this.bounds.min.z)
+      for(let x=Math.floor(min.x/this.cellSize);x<=Math.floor(max.x/this.cellSize);x++)for(let z=Math.floor(min.z/this.cellSize);z<=Math.floor(max.z/this.cellSize);z++)
+        for(const face of this.cells.get(x)?.get(z)?.faces??[])candidates.add(face);
+    return triangleUpwardDepth(points.map(p=>p.toArray()),[...candidates],{min:this.bounds.min.toArray(),max:this.bounds.max.toArray()});
+  }
   /** Downward ray against only the static upper cap and its upper rim bevels. */
   capBelow(ray:Ray,output:Vector3) {
     const far=.14;
@@ -188,36 +197,21 @@ class VerticalSolid {
           if(upwardDepth>0) {
             if(distance>1e-20)escape.copy(closest).sub(point).multiplyScalar(1e-7/Math.sqrt(distance)).add(closest);
             else escape.copy(closest).addScaledVector(surface.shape.getNormal(this.normal),1e-7);
-            if(this.penetration(escape.x,escape.y,escape.z)>0)continue;
+            if(this.penetration(escape.x,escape.y,escape.z).depth>0)continue;
           }
           nearest=distance;
         }
       }
     return Math.max(0,contactClearance+(upwardDepth>0?1:-1)*Math.sqrt(nearest));
   }
-  penetration(x:number,y:number,z:number) {
-    if(x<this.bounds.min.x||x>this.bounds.max.x||y<this.bounds.min.y||y>this.bounds.max.y||z<this.bounds.min.z||z>this.bounds.max.z)return 0;
+  penetration(x:number,y:number,z:number):PointDepthResult {
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))throw Error('Finite actual point required.');
+    if(x<this.bounds.min.x||x>this.bounds.max.x||y<this.bounds.min.y||y>this.bounds.max.y||z<this.bounds.min.z||z>this.bounds.max.z)return zeroPointDepth;
     const cell=this.cells.get(Math.floor(x/this.cellSize))?.get(Math.floor(z/this.cellSize));
-    if(!cell||y>=cell.top||y<=cell.bottom)return 0;
-    // Nanometre offset resolves shared triangle edges without moving the inspected skin.
-    x+=1.324e-9;z+=.812e-9;
-    const crossings:{y:number;sign:number}[]=[];
-    let winding=0;
-    for(const face of cell.faces) {
-      const dx=x-face.ax,dz=z-face.az;
-      const u=(dx*(face.cz-face.az)-dz*(face.cx-face.ax))/face.det;
-      const v=((face.bx-face.ax)*dz-(face.bz-face.az)*dx)/face.det;
-      if(u<0||v<0||u+v>1)continue;
-      const height=face.ay+u*(face.by-face.ay)+v*(face.cy-face.ay);
-      if(height>y){winding+=face.sign;crossings.push({y:height,sign:face.sign});}
-    }
-    if(winding<=0)return 0;
-    crossings.sort((a,b)=>a.y-b.y);
-    for(const crossing of crossings) {
-      winding-=crossing.sign;
-      if(winding<=0)return Math.max(0,crossing.y-y);
-    }
-    throw new Error('Piano collision surface does not close above the inspected point.');
+    if(!cell||y>=cell.top||y<=cell.bottom)return zeroPointDepth;
+    // The immutable cell owns its compiled planes for this solid's lifetime.
+    cell.pointDepth??=compilePointDepth(cell.faces,{min:this.bounds.min.toArray(),max:this.bounds.max.toArray()});
+    return cell.pointDepth.query([x,y,z]);
   }
 }
 
@@ -260,14 +254,9 @@ export class PianoCollision {
   }
   /** Project onto this key's exported cap, then retain its undeformed contact coordinate. */
   closestKeyTop(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
-    const entry=this.capByMIDI.get(midi);if(!entry)throw new Error('Missing actual piano key '+midi);
-    const {key,solid}=entry,angle=key.maxAngle*depth,c=Math.cos(angle),s=Math.sin(angle);
-    const y=point.y-key.pivot[1],z=point.z-key.pivot[2];
-    const squared=solid.closestCapTop(point.x-key.pivot[0],y*c+z*s,-y*s+z*c,output);
-    const x=output.x+key.pivot[0],localY=output.y,localZ=output.z;
-    rest?.set(x,key.pivot[1]+localY,key.pivot[2]+localZ);
-    output.set(x,key.pivot[1]+localY*c-localZ*s,key.pivot[2]+localY*s+localZ*c);
-    return squared;
+    const entry=this.keyPose(midi,depth),local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
+    const squared=entry.solid.closestCapTop(local.x,local.y,local.z,output);
+    rest?.copy(output).applyMatrix4(entry.rest);output.applyMatrix4(entry.posed);return squared;
   }
   private keyPose(midi:number,depth:number) {
     const entry=this.capByMIDI.get(midi);if(!entry)throw new Error('Missing actual piano key '+midi);
@@ -295,6 +284,20 @@ export class PianoCollision {
       local.z < -key.pivot[2]?local.z+key.pivot[2]:Math.max(local.z-(key.front-key.pivot[2]),0));
     return {distanceSquared:solid.contactRegionDistance(point,entry.posed,gap,interiorFraction,recovery?.closest),footprintSquared};
   }
+  trianglePenetration(midi:number,points:[Vector3,Vector3,Vector3],depth:number):TriangleDepthResult {
+    if(midi<0)return this.fixed.trianglePenetration(points);
+    const entry=this.keyPose(midi,depth),local=points.map(p=>p.clone().applyMatrix4(entry.inverse)) as [Vector3,Vector3,Vector3],result=entry.solid.trianglePenetration(local);
+    if(result.witness){
+      const point=new Vector3().fromArray(result.witness.point),exit=point.clone();exit.y+=result.depth;
+      result.witness.point=point.applyMatrix4(entry.posed).toArray();result.witness.exitPoint=exit.applyMatrix4(entry.posed).toArray();
+    }
+    return result;
+  }
+  solidPenetration(midi:number,point:Vector3,depth:number) {
+    if(midi<0)return this.fixed.penetration(point.x,point.y,point.z);
+    const entry=this.keyPose(midi,depth),local=this.capPoint.copy(point).applyMatrix4(entry.inverse);
+    return entry.solid.penetration(local.x,local.y,local.z);
+  }
   /** Actual finite vertical contact; nearness outside the key footprint is not contact. */
   keySurfaceContact(midi:number,point:Vector3,depth:number,output:Vector3,rest?:Vector3) {
     const entry=this.keyPose(midi,depth),{key,solid}=entry;
@@ -307,18 +310,17 @@ export class PianoCollision {
     return true;
   }
   penetration(point:Vector3,depths:ReadonlyMap<number,number>,continuousPenalty=false) {
-    let depth=this.fixed.penetration(point.x,point.y,point.z),midi=-1;
-    let surfacePenalty=continuousPenalty?this.fixed.contactPenalty(point.x,point.y,point.z,depth):0;
+    let result=this.fixed.penetration(point.x,point.y,point.z),midi=-1;
+    let surfacePenalty=continuousPenalty?this.fixed.contactPenalty(point.x,point.y,point.z,result.depth):0;
     for(const {key,solid} of this.keyBins.get(Math.floor(point.x/.012))??[]) {
-      const angle=key.maxAngle*(depths.get(key.midi)??0),c=Math.cos(angle),s=Math.sin(angle);
-      const y=point.y-key.pivot[1],z=point.z-key.pivot[2];
-      const x=point.x-key.pivot[0],localY=y*c+z*s,localZ=-y*s+z*c;
+      const e=this.keyPose(key.midi,depths.get(key.midi)??0).inverse.elements;
+      const x=e[0]*point.x+e[4]*point.y+e[8]*point.z+e[12],localY=e[1]*point.x+e[5]*point.y+e[9]*point.z+e[13],localZ=e[2]*point.x+e[6]*point.y+e[10]*point.z+e[14];
       const value=solid.penetration(x,localY,localZ);
-      if(continuousPenalty)surfacePenalty=Math.max(surfacePenalty,solid.contactPenalty(x,localY,localZ,value));
-      if(value>depth){depth=value;midi=key.midi;}
+      if(continuousPenalty)surfacePenalty=Math.max(surfacePenalty,solid.contactPenalty(x,localY,localZ,value.depth));
+      if(value.exactDepth.numerator!=='0'&&(result.exactDepth.numerator==='0'||compareExactDepths(value.exactDepth,result.exactDepth)>0)){result=value;midi=key.midi;}
     }
-    // Clearance is an ordinary posture preference; restoration must stop at the actual solid boundary.
-    const interiorPenalty=Math.max(0,surfacePenalty-contactClearance);
-    return {depth,midi,surfacePenalty,interiorPenalty};
+    // Clearance is an ordinary posture preference; exact interior depth owns the final gate.
+    const interiorPenalty=Math.max(0,surfacePenalty-contactClearance),depthAccepted=result.exactDepth.numerator==='0'||compareExactDepthMillimetres(result.exactDepth,pianoPenetrationLimitMM)<0;
+    return {...result,midi,surfacePenalty,interiorPenalty,depthAccepted};
   }
 }

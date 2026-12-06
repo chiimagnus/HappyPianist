@@ -2,7 +2,7 @@
  * Construct in bind pose, then apply SSR poses or captured browser matrices before evaluate().
  */
 import { Euler, Matrix3, Matrix4, Mesh, Quaternion, Raycaster, Triangle, Vector3, type Object3D, type SkinnedMesh } from 'three';
-import { PianoCollision } from '../../src/scene/pianoCollision.ts';
+import {PianoCollision,pianoContactLimitMM} from '../../src/scene/pianoCollision.ts';
 import { PianoSurfaceReviewer } from './piano-surface-review.ts';
 import type { ContactNote, HandRig, Key } from '../../src/scene/motion.ts';
 
@@ -22,10 +22,10 @@ export const measurementDefinitions={
   finiteCapVolarGapMM:'Signed vertical separation from a rigid distal volar-skin vertex to an actual finite key-cap triangle; positive is air. Minimum absolute witness among classified volar vertices with a downward world normal. Not the global Euclidean distance between surfaces.',
   targetToSurfaceMM:'Euclidean distance from the planned contact target to actual skinned distal triangles; a target-fit diagnostic, not by itself valid volar contact.',
   targetToPickedSkinMM:'Euclidean residual of an explicitly supplied skin vertex against the planned target; null without a discrete witness for this frame. Actual rolling contact is measured separately by finiteCapVolarGapMM.',
-  maximumPositivePenetrationMM:'Maximum upward exit depth of every actual hand-skin vertex inside the complete closed piano mesh domain, including depths below 0.5 mm. No palm, MCP, wrist, height or target-key proximity exclusion. This point test alone does not prove that skin edges or faces are outside.',
-  fullHandCollisionCount:'Number of actual hand-skin vertices whose deepest piano intersection exceeds 0.5 mm. A zero count does not mean geometric penetration is exactly zero.',
+  maximumPositivePenetrationMM:'Maximum upward exit depth of every actual hand-skin vertex inside the complete closed piano mesh domain, including depths below 0.05 mm. No palm, MCP, wrist, height or target-key proximity exclusion. This point test alone does not prove that skin edges or faces are outside.',
+  fullHandCollisionCount:'Number of actual hand-skin vertices whose exact upward depth fails the strict 0.05 mm gate. The rounded displayed maximum is not used to decide this count.',
   selfIntersections:'Noncoplanar crossing lines between nonadjacent triangles assigned to different fingers; line length is not penetration depth.',
-  pianoSurfaceIntersections:'All exported hand triangles against the complete piano triangle domain, testing edges in both directions. Coplanar overlap, tangent contact, crossing lines and sampled actual interior depths are reported separately; no continuous maximum-depth bound is claimed.',
+  pianoSurfaceIntersections:'All exported hand triangles against the complete piano solids. Exact dyadic/rational cell partitions report the one-sided upward-depth supremum and its strict 0.05 mm verdict. Boundary crossings and midpoint samples are separate diagnostics; this single frame does not prove a swept-time path.',
   wristRelativeToForearm:'Bind-relative rotation currentLocal * inverse(bindLocal), expressed in the forearm parent frame. Axial twist uses the actual scale-adjusted elbow-to-wrist axis in that frame; undefined 180-degree swing is reported as null. These rig angles are not anatomical certification.',
   temporal:'Actual sampled world wrist displacement/angular change and local bone quaternion changes. Rates are measured against playback wall seconds at 120 Hz, with exact mechanical boundaries and baked knot probes added. They are descriptive, not medical limits.',
 };
@@ -153,14 +153,14 @@ export class HandFrameReviewer {
         mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
         const hit=this.collision.penetration(point,depths),depthMM=hit.depth*1000;
         maximumPositivePenetrationMM=Math.max(maximumPositivePenetrationMM,depthMM);
-        if(depthMM>.5)fullHandCollisions.push({mesh:mesh.name,index,source:{mesh:mesh.vertexSource(index).primitive.mesh.name,index:mesh.vertexSource(index).index},kind:hit.midi<0?'case':'key',midi:hit.midi,depthMM,point:point.toArray(),
+        if(!hit.depthAccepted)fullHandCollisions.push({mesh:mesh.name,index,source:{mesh:mesh.vertexSource(index).primitive.mesh.name,index:mesh.vertexSource(index).index},kind:hit.midi<0?'case':'key',midi:hit.midi,depthMM,exactDepth:hit.exactDepth,point:point.toArray(),
           influences:[0,1,2,3].map(component=>({bone:mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getComponent(index,component)]?.name,
             weight:mesh.geometry.attributes.skinWeight.getComponent(index,component)})).filter(entry=>entry.weight>0)});
       }
       const wristDelta=hand.wrist.quaternion.clone().multiply(this.rest.get(hand.wrist)!.q.clone().invert()).normalize();
       const forearmAxis=hand.wrist.position.clone().multiply(hand.forearm.scale).normalize();
       const axial=wristDelta.x*forearmAxis.x+wristDelta.y*forearmAxis.y+wristDelta.z*forearmAxis.z;
-      return {hand:hand.side,pianoSurfaceIntersections:this.pianoSurface.inspect(mesh,point=>this.collision.penetration(point,depths)), selfIntersections:actualFingerIntersections(mesh), surfacePrimitives:mesh.provenance(), fullHandCollisionCount:fullHandCollisions.length,maximumPositivePenetrationMM,
+      return {hand:hand.side,pianoSurfaceIntersections:this.pianoSurface.inspect(mesh,this.collision,depths), selfIntersections:actualFingerIntersections(mesh), surfacePrimitives:mesh.provenance(), fullHandCollisionCount:fullHandCollisions.length,maximumPositivePenetrationMM,
         wristRelativeToForearm:{frame:'forearm-parent',forearmAxis:forearmAxis.toArray(),bindRelativeZYX:new Euler().setFromQuaternion(wristDelta,'ZYX').toArray(),
           angleDegrees:2*Math.acos(Math.min(1,Math.abs(wristDelta.w)))*180/Math.PI,
           swingDegrees:forearmAxis.angleTo(forearmAxis.clone().applyQuaternion(wristDelta))*180/Math.PI,
@@ -180,10 +180,11 @@ export function assessmentFailures(row:ReturnType<HandFrameReviewer['evaluate']>
   const active=row.digits.filter(digit=>digit.active),surface=row.pianoSurfaceIntersections;
   return [
     ...(active.some(digit=>!digit.realCapContact)?['missing-volar-contact']:[]),
-    ...(active.some(digit=>digit.realCapContact&&(!Number.isFinite(digit.realCapContact.gapMM)||Math.abs(digit.realCapContact.gapMM)>.5))?['volar-gap']:[]),
-    ...(active.some(digit=>digit.actualSurfaceMM===null||!Number.isFinite(digit.actualSurfaceMM)||digit.actualSurfaceMM>.5)?['target-surface-gap']:[]),
-    ...(row.maximumPositivePenetrationMM>.5?['skin-vertex-inside-piano']:[]),
-    ...(surface.maximumSampledInteriorDepthMM>.5?['skin-face-inside-piano']:[]),
+    ...(active.some(digit=>digit.realCapContact&&(!Number.isFinite(digit.realCapContact.gapMM)||Math.abs(digit.realCapContact.gapMM)>=pianoContactLimitMM))?['volar-gap']:[]),
+    ...(active.some(digit=>digit.actualSurfaceMM===null||!Number.isFinite(digit.actualSurfaceMM)||digit.actualSurfaceMM>=pianoContactLimitMM)?['target-surface-gap']:[]),
+    ...(row.fullHandCollisionCount>0?['skin-vertex-inside-piano']:[]),
+    ...(surface.analyticDepthViolations>0?['skin-face-inside-piano']:[]),
+    ...(surface.degenerateSkinTriangles.length?['degenerate-skin-surface']:[]),
     ...(surface.unresolvedSkinTriangles.length?['unresolved-surface-crossing']:[]),
     ...(row.selfIntersections.pairs?['finger-surface-intersection']:[]),
   ];
