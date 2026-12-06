@@ -148,7 +148,9 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
 
 - `tools/r1-assets/performer.blend`：可编辑的完整人物源场景。
-- `public/assets/r1/performer.glb`：供浏览器加载的蒙皮人物。
+- `public/assets/r1/performer.glb`：正式演奏与共享研究输入的蒙皮人物，同版验收后替换。
+- `.build/r1-current-preview/`：本地开发页唯一当前人物预览，由[发布流程](../../README.md#发布当前开发预览)从冻结候选生成；
+  不参与动作求解与正式导出，替换时清理上一份预览副本。
 - `public/assets/r1/performer-rig.json`：从实际 GLB 节点矩阵生成的运行时合同。
 - `public/assets/r1/performer-preview.png`：可选的 Blender 审查图。
 - `performer.usdc` 与同目录的 `textures/`：选择 `--usd` 时生成的完整 USD 人物和依赖纹理。
