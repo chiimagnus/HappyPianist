@@ -34,6 +34,27 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
   虚拟琴所需的 world sensing，以及所选网络 AI 后端所需的 Local Network / Bonjour。
   修改前按目标 SDK 核对实际权限；WorldTrackingProvider 本身不等于 world-sensing 授权。
 
+## R1 欣赏资源
+
+原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`；该 bundle 当前未随仓库发布。
+缺少 bundle 时入口显示「暂无完整演出」，不加载旧人物或临时音源冒充已验收曲目。
+开发验证可在隔离构建副本中加入明确标为候选的 bundle，不能把候选复制进正式默认资源。
+
+目录与每首曲目的 manifest 均为版本 1。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
+manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。
+
+| 资源 | 契约 |
+| --- | --- |
+| `score` | 实际演奏版 MusicXML 文件和 SHA-256。 |
+| `plan` | PerformanceExport `--recital-plan` 导出的完整原生计划 JSON 与 SHA-256；必须能从同一谱面精确重建。 |
+| `performance` | schema 2 的物理演奏 JSON 与 SHA-256，含物理击键、所有者、踏板、小节与解释配置身份。 |
+| `audio` | 同一计划渲染的完整音频与 SHA-256、实际采样率、1–2 声道、准确帧数；须覆盖演奏及完整踏板尾音。 |
+
+路径必须留在 bundle 内，拒绝绝对路径、越级与符号链接逃逸。
+目录及 manifest 上限 1 MiB，谱面与计划等文档上限 64 MiB；音频按声明帧数限制文件大小并流式校验、播放。
+曲目接入步骤和音源、资产、完整演出及真机质量门必须一起核销，格式校验成功不等于验收通过。
+运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
+
 ## 空间设计原型
 
 `website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。

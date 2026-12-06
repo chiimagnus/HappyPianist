@@ -38,6 +38,10 @@ struct LibraryWindowRootView: View {
                 guard pianoSetupCoordinator.isSetupReady else { return }
                 practiceLaunchViewModel.request(songID: songID)
                 pushWindow(id: WindowID.practice)
+            },
+            onStartRecital: {
+                songLibraryViewModel.stopListening()
+                pushWindow(id: WindowID.recital)
             }
         )
         .onChange(of: scenePhase) {
@@ -56,6 +60,7 @@ struct LibraryContentView: View {
     let isPracticeSetupReady: Bool
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
+    let onStartRecital: @MainActor () -> Void
 
     var body: some View {
         SongLibraryView(
@@ -63,7 +68,8 @@ struct LibraryContentView: View {
             diagnosticsViewModel: diagnosticsViewModel,
             isPracticeSetupReady: isPracticeSetupReady,
             onChoosePiano: onChoosePiano,
-            onStartPractice: onStartPractice
+            onStartPractice: onStartPractice,
+            onStartRecital: onStartRecital
         )
         .fileImporter(
             isPresented: $songLibraryViewModel.isMusicXMLImporterPresented,

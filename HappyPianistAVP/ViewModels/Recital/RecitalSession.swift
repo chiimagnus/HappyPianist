@@ -1,0 +1,253 @@
+import Diagnostics
+import Foundation
+import Observation
+import Practice
+
+@MainActor
+@Observable
+final class RecitalSession {
+    private(set) var catalog: [RecitalCatalog.Entry] = []
+    private(set) var selectedID: String?
+    private(set) var program: LoadedRecital?
+    private(set) var isLoading = false
+    private(set) var isPlaying = false
+    private(set) var isBusy = false
+    private(set) var positionSeconds = 0.0
+    private(set) var playbackRate = 1.0
+    private(set) var isMuted = false
+    private(set) var errorMessage: String?
+    private(set) var measuredOutputLatency = 0.0
+
+    @ObservationIgnored private let loader: RecitalArchiveLoader
+    @ObservationIgnored private let diagnostics: any DiagnosticsReporting
+    @ObservationIgnored private let userDefaults: UserDefaults
+    @ObservationIgnored private var audio: RecitalAudioPlayer?
+    @ObservationIgnored private var operationTask: Task<Void, Never>?
+    @ObservationIgnored private var observationTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+
+    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, userDefaults: UserDefaults = .standard) {
+        self.loader = loader
+        self.diagnostics = diagnostics
+        self.userDefaults = userDefaults
+    }
+
+    var durationSeconds: Double { program?.duration ?? 0 }
+    var canPlay: Bool { program != nil && !isBusy }
+
+    func loadCatalog() async {
+        let requestGeneration = generation
+        do {
+            let entries = try await loader.catalog()
+            guard !Task.isCancelled, requestGeneration == generation else { return }
+            catalog = entries
+            errorMessage = nil
+            if selectedID == nil, let first = entries.first { select(first) }
+        } catch {
+            guard !Task.isCancelled, requestGeneration == generation else { return }
+            errorMessage = error.localizedDescription
+            record(error, stage: "recital.catalog")
+        }
+    }
+
+    func select(_ entry: RecitalCatalog.Entry) {
+        selectedID = entry.id
+        isLoading = true
+        program = nil
+        positionSeconds = 0
+        isPlaying = false
+        observationTask?.cancel()
+        observationTask = nil
+        let oldAudio = audio
+        audio = nil
+        enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
+            guard let self else { return }
+            let loaded = try await loader.load(entry)
+            try Task.checkCancellation()
+            let nextAudio = RecitalAudioPlayer()
+            do {
+                try await nextAudio.load(url: loaded.audioURL, expected: loaded.manifest.audio.format)
+                try Task.checkCancellation()
+                try await nextAudio.setRate(playbackRate)
+                await nextAudio.setVolume(outputVolume)
+                try Task.checkCancellation()
+            } catch {
+                await nextAudio.close()
+                throw error
+            }
+            audio = nextAudio
+            program = loaded
+            isLoading = false
+            try await refresh(nextAudio)
+        }
+    }
+
+    func togglePlayback() {
+        guard let audio, program != nil else { return }
+        let pause = isPlaying
+        enqueue { [weak self] in
+            guard let self else { return }
+            if pause { await audio.pause() }
+            else {
+                await audio.setVolume(outputVolume)
+                try await audio.play()
+            }
+            try Task.checkCancellation()
+            try await refresh(audio)
+        }
+    }
+
+    func seek(to seconds: Double) {
+        guard let audio, seconds.isFinite, seconds >= 0, program != nil else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            await audio.setVolume(outputVolume)
+            try await audio.seek(to: min(seconds, durationSeconds))
+            try Task.checkCancellation()
+            try await refresh(audio)
+        }
+    }
+
+    func replay() {
+        guard let audio else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            await audio.setVolume(outputVolume)
+            try await audio.seek(to: 0)
+            try Task.checkCancellation()
+            try await audio.play()
+            try Task.checkCancellation()
+            try await refresh(audio)
+        }
+    }
+
+    func setRate(_ rate: Double) {
+        guard let audio, rate.isFinite, (0.5...1.25).contains(rate) else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            try await audio.setRate(rate)
+            try Task.checkCancellation()
+            playbackRate = rate
+            try await refresh(audio)
+        }
+    }
+
+    func setMuted(_ muted: Bool) {
+        isMuted = muted
+        guard let audio else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            try await refresh(audio)
+        }
+    }
+
+    func suspend() {
+        guard let audio else { return }
+        observationTask?.cancel()
+        observationTask = nil
+        enqueue { [weak self] in
+            await audio.pause()
+            guard let self else { return }
+            try await refresh(audio)
+        }
+    }
+
+    func close() async {
+        observationTask?.cancel()
+        observationTask = nil
+        let oldAudio = audio
+        audio = nil
+        program = nil
+        selectedID = nil
+        isPlaying = false
+        isLoading = false
+        positionSeconds = 0
+        enqueue(cleanup: { await oldAudio?.close() }) {}
+        await operationTask?.value
+    }
+
+    func retry() {
+        if let selectedID, let entry = catalog.first(where: { $0.id == selectedID }) { select(entry) }
+        else { Task { await loadCatalog() } }
+    }
+
+    private var outputVolume: Float {
+        isMuted ? 0 : AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
+    }
+
+    private func enqueue(cleanup: (@Sendable () async -> Void)? = nil,
+                         _ action: @escaping @MainActor () async throws -> Void) {
+        generation &+= 1
+        let currentGeneration = generation
+        let previous = operationTask
+        previous?.cancel()
+        observationTask?.cancel()
+        observationTask = nil
+        isBusy = true
+        errorMessage = nil
+        operationTask = Task { [weak self] in
+            await previous?.value
+            // Resource hand-off must finish even if a later command cancels this
+            // action before it starts (including consecutive window closes).
+            await cleanup?()
+            guard let self, !Task.isCancelled else { return }
+            do {
+                try await action()
+                try Task.checkCancellation()
+            } catch is CancellationError {
+                return
+            } catch {
+                guard currentGeneration == generation else { return }
+                await audio?.pause()
+                guard currentGeneration == generation, !Task.isCancelled else { return }
+                isPlaying = false
+                isLoading = false
+                errorMessage = error.localizedDescription
+                record(error, stage: "recital.playback")
+            }
+            guard currentGeneration == generation else { return }
+            isBusy = false
+        }
+    }
+
+    private func refresh(_ audio: RecitalAudioPlayer) async throws {
+        try Task.checkCancellation()
+        guard self.audio === audio else { throw CancellationError() }
+        await audio.setVolume(outputVolume)
+        let snapshot = await audio.snapshot()
+        // Check after the final suspension, immediately before any UI write or
+        // observation restart; a close/select can have replaced this owner.
+        try Task.checkCancellation()
+        guard self.audio === audio else { throw CancellationError() }
+        apply(snapshot)
+        if snapshot.playing { observe(audio) }
+    }
+
+    private func observe(_ audio: RecitalAudioPlayer) {
+        observationTask?.cancel()
+        let currentGeneration = generation
+        observationTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let snapshot = await audio.snapshot()
+                guard let self, currentGeneration == generation, self.audio === audio, !Task.isCancelled else { return }
+                apply(snapshot)
+                if !snapshot.playing { return }
+                do { try await Task.sleep(for: .milliseconds(33)) }
+                catch { return }
+            }
+        }
+    }
+
+    private func apply(_ snapshot: RecitalAudioSnapshot) {
+        positionSeconds = snapshot.seconds
+        isPlaying = snapshot.playing
+        playbackRate = snapshot.rate
+        measuredOutputLatency = snapshot.outputLatency
+        if let issue = snapshot.issue { errorMessage = issue }
+    }
+
+    private func record(_ error: Error, stage: String) {
+        diagnostics.recordSystem(severity: .error, category: .audio, stage: stage,
+                                 summary: "原生欣赏暂时无法播放", reason: String(reflecting: type(of: error)))
+    }
+}

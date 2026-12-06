@@ -14,6 +14,7 @@ struct LiveAppGraph {
     let practiceLaunchViewModel: PracticeLaunchViewModel
     let practiceSessionRecorder: PracticeSessionRecorder
     let diagnosticsViewModel: DiagnosticsViewModel
+    let recitalSession: RecitalSession
 
     static func make() -> LiveAppGraph {
         let diagnosticsStore: any DiagnosticsStoreProtocol = FileDiagnosticsStore()
@@ -38,6 +39,13 @@ struct LiveAppGraph {
                 parser: parser,
                 stepBuilder: stepBuilder
             )
+        let recitalSession = RecitalSession(
+            loader: RecitalArchiveLoader(
+                rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+                preparation: practicePreparationService
+            ),
+            diagnostics: diagnosticsReporter
+        )
         let songLibraryIndexStore = SongLibraryIndexStore()
         let songFileStore: SongFileStoreProtocol = SongFileStore()
         let audioImportService: AudioImportServiceProtocol = AudioImportService()
@@ -275,7 +283,8 @@ struct LiveAppGraph {
             songLibraryViewModel: songLibraryViewModel,
             practiceLaunchViewModel: practiceLaunchViewModel,
             practiceSessionRecorder: practiceSessionRecorder,
-            diagnosticsViewModel: diagnosticsViewModel
+            diagnosticsViewModel: diagnosticsViewModel,
+            recitalSession: recitalSession
         )
     }
 }

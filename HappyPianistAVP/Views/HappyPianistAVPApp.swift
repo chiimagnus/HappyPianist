@@ -65,6 +65,11 @@ struct HappyPianistAVPApp: App {
         }
         .windowResizability(.contentSize)
 
+        Window("欣赏", id: WindowID.recital) {
+            RecitalWindowView(session: graph.recitalSession)
+        }
+        .windowResizability(.contentSize)
+
         Window("Preparation", id: WindowID.preparation) {
             PreparationWindowRootView(arGuideViewModel: graph.arGuideViewModel)
                 .environment(graph.pianoSetupCoordinator)
