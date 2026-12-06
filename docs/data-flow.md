@@ -13,6 +13,10 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 - 正式练习目前只接受 `.musicxml`、`.xml`、`.mxl`。
   MIDI 设备事件、录音与 MIDI 导出已存在，但不等价于任意 MIDI 文件导入为正式练习曲谱。
+- PDF／扫描文件不直接生成正式演奏计划；网页原型可展示原始 PDF 谱页。
+  OMR（光学乐谱识别）目前采用外部本地工具试验，输出须校正声部、节奏、连音线与反复，
+  再以新的来源身份进入同一 MusicXML/MXL 准备链及完整演出验收。
+  实测差异、工具选择和未覆盖条件见[曲谱说明](../website/prototype/scores/README.md#pdf扫描谱与-omr)；不阻塞已有曲目的演出。
 - 外部 MusicXML/MXL 在导入持久化前验证普通文件和大小；MXL 另验证 archive 路径、条目数、
   解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
   普通 note/rest 需要标准 written note type，非 grace note 必须有显式 duration；
