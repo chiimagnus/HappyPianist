@@ -9,6 +9,7 @@ No third-party packages are required.
 import argparse
 import hashlib
 import json
+import math
 import struct
 from pathlib import Path
 
@@ -19,35 +20,120 @@ TRANSFORMS = ("translation", "rotation", "scale", "matrix")
 
 
 def load_glb(path):
+    """Read the complete embedded GLB subset used by the generated assets."""
     raw = path.read_bytes()
-    length = struct.unpack_from("<I", raw, 12)[0]
-    return json.loads(raw[20:20+length]), raw[28+length:]
+    if len(raw)<20 or raw[:4]!=b"glTF":
+        raise ValueError("Invalid GLB header")
+    version,total=struct.unpack_from("<II",raw,4)
+    if version!=2 or total!=len(raw):raise ValueError("Invalid GLB version or total length")
+    chunks=[];offset=12
+    while offset<len(raw):
+        if offset+8>len(raw):raise ValueError("Truncated GLB chunk header")
+        length,kind=struct.unpack_from("<II",raw,offset);offset+=8
+        if length%4 or offset+length>len(raw):raise ValueError("Invalid GLB chunk length")
+        chunks.append((kind,raw[offset:offset+length]));offset+=length
+    if len(chunks)!=2 or [c[0] for c in chunks]!=[0x4E4F534A,0x004E4942]:
+        raise ValueError("Expected complete JSON and embedded BIN GLB chunks")
+    def reject_constant(value):raise ValueError("Nonfinite GLB JSON constant: "+value)
+    document=json.loads(chunks[0][1],parse_constant=reject_constant);binary=chunks[1][1]
+    if not isinstance(document,dict) or document.get("asset",{}).get("version")!="2.0":
+        raise ValueError("Unsupported glTF asset version")
+    if document["asset"].get("minVersion","2.0")!="2.0":raise ValueError("Unsupported glTF minimum version")
+    buffers=document.get("buffers",[])
+    if len(buffers)!=1 or "uri" in buffers[0]:raise ValueError("Expected one embedded GLB buffer")
+    size=buffers[0]["byteLength"]
+    if type(size) is not int or size<=0 or not 0<=len(binary)-size<=3:
+        raise ValueError("GLB buffer length differs from complete BIN chunk")
+    for view in document.get("bufferViews",[]):
+        start,length=view.get("byteOffset",0),view["byteLength"]
+        if type(view.get("buffer")) is not int or view["buffer"]!=0 or type(start) is not int or type(length) is not int or start<0 or length<=0 or start+length>size:
+            raise ValueError("GLB buffer view is out of range")
+    return document,binary
 
 
 def accessor(asset, index):
     document, binary = asset
-    item = document["accessors"][index]
-    fmt, size = FORMATS[item["componentType"]]
-    width = WIDTHS[item["type"]]
+    items = document["accessors"]
+    if type(index) is not int or not 0 <= index < len(items):
+        raise ValueError("Invalid GLB accessor index")
+    item = items[index]
+    component, kind = item.get("componentType"), item.get("type")
+    if type(component) is not int or component not in FORMATS:
+        raise ValueError("Unsupported GLB accessor component type")
+    if type(kind) is not str or kind not in WIDTHS:
+        raise ValueError("Unsupported GLB accessor type")
+    if "normalized" in item and (type(item["normalized"]) is not bool or
+            item["normalized"] and component in (5125, 5126)):
+        raise ValueError("Invalid GLB accessor normalization")
+    fmt, size = FORMATS[component]
+    width = WIDTHS[kind]
     span = size * width
+    count = item.get("count")
+    if type(count) is not int or count <= 0:
+        raise ValueError("Invalid GLB accessor count")
+
+    def checked_range(view_id, offset, count, width, alignment, sparse=False):
+        views = document.get("bufferViews", [])
+        if type(view_id) is not int or not 0 <= view_id < len(views):
+            raise ValueError("Invalid GLB accessor buffer view")
+        view = views[view_id]
+        start, length = view.get("byteOffset", 0), view.get("byteLength")
+        buffer_id = view.get("buffer")
+        buffer_size = document["buffers"][0]["byteLength"]
+        if (type(buffer_id) is not int or buffer_id != 0 or
+                type(start) is not int or start < 0 or
+                type(length) is not int or length <= 0 or
+                type(buffer_size) is not int or buffer_size <= 0 or
+                start + length > min(buffer_size, len(binary))):
+            raise ValueError("GLB buffer view is out of range")
+        if type(offset) is not int or offset < 0 or offset % alignment or start % alignment:
+            raise ValueError("Invalid GLB accessor offset alignment")
+        stride = view.get("byteStride", width)
+        if type(stride) is not int or stride < width or stride % alignment:
+            raise ValueError("Invalid GLB accessor stride")
+        if "byteStride" in view and (sparse or not 4 <= stride <= 252 or stride % 4):
+            raise ValueError("Invalid GLB buffer view stride")
+        if view.get("target") == 34962 and (offset % 4 or stride % 4):
+            raise ValueError("Invalid GLB vertex attribute alignment")
+        if offset + (count - 1) * stride + width > length:
+            raise ValueError("GLB accessor exceeds its buffer view")
+        return start + offset, stride
+
     if "bufferView" in item:
-        view = document["bufferViews"][item["bufferView"]]
-        start = view.get("byteOffset", 0) + item.get("byteOffset", 0)
-        stride = view.get("byteStride", span)
-        raw = bytearray(b"".join(binary[start+i*stride:start+i*stride+span] for i in range(item["count"])))
+        start, stride = checked_range(item["bufferView"], item.get("byteOffset", 0),
+                                      count, span, size)
+        raw = bytearray(b"".join(binary[start+i*stride:start+i*stride+span] for i in range(count)))
     else:
-        raw = bytearray(item["count"] * span)
+        offset = item.get("byteOffset", 0)
+        if type(offset) is not int or offset != 0:
+            raise ValueError("GLB accessor without buffer view must have zero offset")
+        raw = bytearray(count * span)
     if "sparse" in item:
         sparse = item["sparse"]
         indices, values = sparse["indices"], sparse["values"]
-        index_fmt, index_size = FORMATS[indices["componentType"]]
-        index_start = document["bufferViews"][indices["bufferView"]].get("byteOffset", 0) + indices.get("byteOffset", 0)
-        value_start = document["bufferViews"][values["bufferView"]].get("byteOffset", 0) + values.get("byteOffset", 0)
-        for i in range(sparse["count"]):
+        index_component = indices.get("componentType")
+        if type(index_component) is not int or index_component not in (5121, 5123, 5125):
+            raise ValueError("Invalid GLB sparse index component type")
+        index_fmt, index_size = FORMATS[index_component]
+        sparse_count = sparse.get("count")
+        if type(sparse_count) is not int or not 0 < sparse_count <= count:
+            raise ValueError("Invalid GLB sparse count")
+        index_start, _ = checked_range(indices["bufferView"], indices.get("byteOffset", 0),
+                                        sparse_count, index_size, index_size, sparse=True)
+        value_start, _ = checked_range(values["bufferView"], values.get("byteOffset", 0),
+                                        sparse_count, span, size, sparse=True)
+        previous = -1
+        for i in range(sparse_count):
             vertex = struct.unpack_from("<"+index_fmt, binary, index_start+i*index_size)[0]
+            if not previous < vertex < count:
+                raise ValueError("GLB sparse indices must be ordered and in range")
+            previous = vertex
             raw[vertex*span:(vertex+1)*span] = binary[value_start+i*span:value_start+(i+1)*span]
     raw = bytes(raw)
-    return raw, [struct.unpack_from("<"+fmt*width, raw, i*span) for i in range(item["count"])]
+    decoded = [struct.unpack_from("<"+fmt*width, raw, i*span) for i in range(count)]
+    if any(not math.isfinite(value) for row in decoded for value in row):
+        raise ValueError("Nonfinite GLB accessor")
+    return raw, decoded
 
 
 def parents(document):

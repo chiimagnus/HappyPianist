@@ -41,7 +41,7 @@ def packed_image(name, values, color_space):
     return image
 
 
-def surface_material(name, color_image, finish_image, normal_image, uv_name):
+def surface_material(name, color_image, finish_image, normal_image, uv_name, uv_mapping):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     material.diffuse_color = (1, 1, 1, 1)
@@ -53,6 +53,14 @@ def surface_material(name, color_image, finish_image, normal_image, uv_name):
     shader.inputs["Specular IOR Level"].default_value = .27
     material.node_tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
     uv = nodes.new("ShaderNodeUVMap"); uv.uv_map = uv_name
+    coordinate_output = uv.outputs[0]
+    uv_offset, uv_span = np.array(uv_mapping["uvOffset"]), np.array(uv_mapping["uvSpan"])
+    if np.any(uv_offset != 0) or np.any(uv_span != 1):
+        mapping = nodes.new("ShaderNodeMapping"); mapping.vector_type = "POINT"
+        mapping.inputs["Scale"].default_value = (*list(1/uv_span), 1)
+        mapping.inputs["Location"].default_value = (*list(-uv_offset/uv_span), 0)
+        material.node_tree.links.new(coordinate_output, mapping.inputs["Vector"])
+        coordinate_output = mapping.outputs["Vector"]
     color = nodes.new("ShaderNodeTexImage"); color.image = color_image; color.extension = "EXTEND"
     finish = nodes.new("ShaderNodeTexImage"); finish.image = finish_image; finish.extension = "EXTEND"
     normal = nodes.new("ShaderNodeTexImage"); normal.image = normal_image; normal.extension = "EXTEND"
@@ -60,7 +68,7 @@ def surface_material(name, color_image, finish_image, normal_image, uv_name):
     normal_map = nodes.new("ShaderNodeNormalMap"); normal_map.space = "TANGENT"; normal_map.uv_map = uv_name
     normal_map.name = "Authored metric relief"
     for texture in (color, finish, normal):
-        material.node_tree.links.new(uv.outputs[0], texture.inputs["Vector"])
+        material.node_tree.links.new(coordinate_output, texture.inputs["Vector"])
     material.node_tree.links.new(color.outputs["Color"], shader.inputs["Base Color"])
     material.node_tree.links.new(finish.outputs["Color"], separate.inputs[0])
     material.node_tree.links.new(separate.outputs[1], shader.inputs["Roughness"])
@@ -202,6 +210,13 @@ def bake_uv(hand, context, size=1024):
     if not mesh.uv_layers:
         raise RuntimeError("Reviewed CC0 hand is missing its original UV map")
     uv = mesh.uv_layers[0]
+    uv_points = np.array([tuple(item.uv) for item in uv.data])
+    if not np.isfinite(uv_points).all():
+        raise RuntimeError("Source hand UV is nonfinite")
+    # Same original-UV transform already used by assign_roughness_texture.
+    uv_offset = np.minimum(np.floor(uv_points.min(axis=0)), 0) if np.all(uv_points.max(axis=0) <= 1) else np.floor(uv_points.min(axis=0))
+    uv_span = np.maximum(1, np.ceil(uv_points.max(axis=0))-uv_offset)
+    uv_mapping = {"uvOffset": uv_offset.tolist(), "uvSpan": uv_span.tolist(), "originalUVUnchanged": True}
     mesh.calc_loop_triangles()
     vertices = np.array([tuple(vertex.co) for vertex in mesh.vertices])
     normals = np.array([tuple(vertex.normal) for vertex in mesh.vertices])
@@ -217,7 +232,7 @@ def bake_uv(hand, context, size=1024):
     valid = np.zeros((size, size), dtype=bool)
     overlap = 0
     for triangle in mesh.loop_triangles:
-        tex = np.array([tuple(uv.data[index].uv) for index in triangle.loops])*size-.5
+        tex = (np.array([tuple(uv.data[index].uv) for index in triangle.loops])-uv_offset)/uv_span*size-.5
         minimum = np.maximum(np.ceil(tex.min(axis=0)).astype(int), 0)
         maximum = np.minimum(np.floor(tex.max(axis=0)).astype(int), size-1)
         if np.any(maximum < minimum):
@@ -253,6 +268,8 @@ def bake_uv(hand, context, size=1024):
         valid[y, x] = True
     if overlap:
         raise RuntimeError("Original hand UV has conflicting surfaces at " + str(overlap) + " texels")
+    if not valid.any():
+        raise RuntimeError("Original hand UV has no rasterizable surface: "+hand.name)
     color = np.empty((size, size, 3), dtype=np.float32); color[:] = (.52, .285, .185)
     roughness = np.full((size, size), .62, dtype=np.float32)
     optical_normal = np.empty_like(color); optical_normal[:] = (.5,.5,1)
@@ -273,7 +290,7 @@ def bake_uv(hand, context, size=1024):
         packed[added] = total[added]/count[added, None]
         filled |= added
     orm = np.ones((size, size, 3)); orm[:, :, 1] = packed[:, :, 3]; orm[:, :, 2] = 0
-    return packed[:, :, :3], orm, packed[:,:,4:7], uv.name, counts, int(valid.sum()), detail
+    return packed[:, :, :3], orm, packed[:,:,4:7], uv.name, counts, int(valid.sum()), detail, uv_mapping
 
 
 def assign_roughness_texture(obj, material, values, name, size=1024, cloth_relief=False):
@@ -428,7 +445,7 @@ def refine_hands(rig, hands):
     report = {}
     fingers = ("thumb", "index", "middle", "ring", "little")
     for side, hand in hands.items():
-        if hand.get("anatomicalSourceFrame") != "right-ry180-rx90-left-mirror-x":
+        if hand.get("anatomicalSourceFrame") not in ("right-ry180-rx90-left-mirror-x", "whole-body-source-original-nails-dorsal-right-left-mirror-x"):
             raise RuntimeError("Hand optics require the corrected raw-source anatomy: "+side)
         frames, joints = [], []
         to_hand = hand.matrix_world.inverted() @ rig.matrix_world
@@ -475,7 +492,7 @@ def refine_hands(rig, hands):
         knuckles = np.array([tuple(to_hand @ rig.data.bones[finger+"_1_"+side].head_local) for finger in fingers[1:]])
         context = {"nails":frames,"joints":joints,"palm":np.array(palm),"knuckles":knuckles,
                    "palmKnuckles":np.array([tuple(palm @ Vector(point)) for point in knuckles])}
-        color, finish, normal, uv_name, counts, texels, detail = bake_uv(hand, context)
+        color, finish, normal, uv_name, counts, texels, detail, uv_mapping = bake_uv(hand, context)
         color_image = packed_image("Authored hand color "+side, color, "sRGB")
         finish_image = packed_image("Authored hand finish "+side, finish, "Non-Color")
         normal_image = packed_image("Authored hand relief "+side, normal, "Non-Color")
@@ -486,9 +503,9 @@ def refine_hands(rig, hands):
         if optical_uv:
             hand.data.uv_layers.remove(optical_uv)
         for index in range(len(hand.data.materials)):
-            hand.data.materials[index] = surface_material("Hand surface "+side+" partition "+str(index), color_image, finish_image, normal_image, uv_name)
+            hand.data.materials[index] = surface_material("Hand surface "+side+" partition "+str(index), color_image, finish_image, normal_image, uv_name, uv_mapping)
         report[side] = {"anatomicalSourceFrame":hand["anatomicalSourceFrame"],
-                        "textureSize": [1024,1024], "surfaceTexels":texels,"uvMap":uv_name,"relief":detail,
+                        "textureSize": [1024,1024], "surfaceTexels":texels,"uvMap":uv_name,"uvMapping":uv_mapping,"relief":detail,
                         "nails":[{key:value for key,value in frame.items() if key not in ("array","group","digitGroups")} |
                                  {"nailTexels":count} for frame,count in zip(frames,counts)]}
         hand["opticalDetail"] = "Authored original-UV nail, joint and tendon PBR shading; unchanged mechanical surface"
