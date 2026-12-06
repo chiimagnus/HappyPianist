@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  assertPerformanceFacts, noteSoundOff, pedalAt, PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, type PerformanceClock,
+  assertPerformanceFacts, noteSoundOff, pedalAt, PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, type PerformanceClock, type Piece,
 } from '../music.ts';
 import { PianoAudio } from './PianoAudio.ts';
+import type { SolverStudy } from '../scene/completePerformerPose.ts';
 export type { PerformanceClock } from '../music.ts';
 
 interface Runtime {
   audio?: PianoAudio;
+  programs: readonly Piece[];
+  studyRange?: [number, number];
   timeline: PerformanceTimeline;
   pieceIndex: number;
   muted: boolean;
@@ -18,11 +21,13 @@ interface Runtime {
   audioError: string | null;
 }
 
+const clockNow = (r: Runtime) => r.studyRange ? performance.now() / 1000 : r.audio?.context.currentTime ?? 0;
+
 function schedulePerformance(r: Runtime, now: number) {
   if (!r.timeline.playing || !r.audio) return;
   const position = r.timeline.position(now);
   const rate = r.timeline.rate;
-  const notes = pieces[r.pieceIndex].notes;
+  const notes = r.programs[r.pieceIndex].notes;
   while (r.nextNote < notes.length && notes[r.nextNote].time < position + .2 * rate) {
     const note = notes[r.nextNote];
     // A blocked main thread must not burst a backlog of attacks or silently skip score events.
@@ -33,13 +38,19 @@ function schedulePerformance(r: Runtime, now: number) {
   }
 }
 
-export function usePerformance() {
-  const clock = useRef<PerformanceClock>({ time: 0, playing: false, pedal: 0, rate: 1 });
-  const runtime = useRef<Runtime>({ timeline: new PerformanceTimeline(pieces[0].duration),
-    pieceIndex: 0, muted: false, nextNote: 0, generation: 0, starting: false,
-    loadProgress: 0, mounted: true, audioError: null });
-  const [snapshot, setSnapshot] = useState({ pieceIndex: 0, playing: false, elapsed: 0,
-    muted: false, rate: 1, loading: false, loadProgress: 0, audioError: null as string | null });
+export function usePerformance(study?: SolverStudy) {
+  const start = study?.range[0] ?? 0;
+  const clock = useRef<PerformanceClock>({ time: start, playing: false, pedal: 0, rate: 1 });
+  const [initial] = useState<Runtime>(() => {
+    const programs = study ? [study.piece] : pieces;
+    const timeline = new PerformanceTimeline(study?.range[1] ?? programs[0].duration);
+    timeline.seek(start, 0);
+    return { programs, studyRange: study?.range, timeline, pieceIndex: 0, muted: !!study,
+      nextNote: 0, generation: 0, starting: false, loadProgress: 0, mounted: true, audioError: null };
+  });
+  const runtime = useRef(initial);
+  const [snapshot, setSnapshot] = useState({ pieceIndex: 0, playing: false, elapsed: start,
+    muted: !!study, rate: 1, loading: false, loadProgress: 0, audioError: null as string | null });
 
   const publish = useCallback(() => {
     const r = runtime.current;
@@ -56,9 +67,9 @@ export function usePerformance() {
 
   const syncClock = useCallback(() => {
     const r = runtime.current, c = clock.current;
-    c.time = r.timeline.presentationPosition(r.audio?.presentationTime() ?? 0);
+    c.time = r.studyRange ? r.timeline.position(clockNow(r)) : r.timeline.presentationPosition(r.audio?.presentationTime() ?? 0);
     c.playing = r.timeline.playing;
-    c.pedal = pedalAt(pieces[r.pieceIndex].pedals, c.time);
+    c.pedal = pedalAt(r.programs[r.pieceIndex].pedals, c.time);
     c.rate = r.timeline.rate;
   }, []);
 
@@ -72,7 +83,7 @@ export function usePerformance() {
 
   const stopPlayback = useCallback((immediate: boolean) => {
     const r = runtime.current;
-    r.timeline.pause(r.audio?.context.currentTime ?? 0, immediate);
+    r.timeline.pause(clockNow(r), immediate);
     clearOutput();
     syncClock();
     publish();
@@ -83,11 +94,11 @@ export function usePerformance() {
   const ensureAudio = useCallback(async () => {
     const r = runtime.current;
     const generation = r.generation;
-    const notes = pieces[r.pieceIndex].notes;
+    const notes = r.programs[r.pieceIndex].notes;
     r.audioError = null;
     r.loadProgress = 0;
     publish();
-    try { assertPerformanceFacts(pieces[r.pieceIndex]); }
+    try { assertPerformanceFacts(r.programs[r.pieceIndex]); }
     catch {
       r.starting = false;
       r.audioError = '演奏数据不完整或版本不匹配，请从曲谱重新生成并验收后播放。';
@@ -130,9 +141,9 @@ export function usePerformance() {
 
   const prepareSchedule = useCallback(() => {
     const r = runtime.current;
-    const now = r.audio?.context.currentTime ?? 0;
+    const now = clockNow(r);
     const position = r.timeline.position(now);
-    const piece = pieces[r.pieceIndex];
+    const piece = r.programs[r.pieceIndex];
     const next = piece.notes.findIndex((note) => note.time >= position - .0001);
     r.nextNote = next < 0 ? piece.notes.length : next;
     try {
@@ -155,7 +166,13 @@ export function usePerformance() {
   const togglePlay = useCallback(async () => {
     const r = runtime.current;
     if (r.timeline.playing || r.starting) { pause(); return; }
-    clearOutput(r.timeline.position(r.audio?.context.currentTime ?? 0) >= r.timeline.duration);
+    if (r.studyRange) {
+      const now = clockNow(r);
+      if (r.timeline.position(now) >= r.studyRange[1]) r.timeline.seek(r.studyRange[0], now);
+      r.timeline.play(now);
+      syncClock(); publish(); return;
+    }
+    clearOutput(r.timeline.position(clockNow(r)) >= r.timeline.duration);
     r.starting = true;
     const generation = r.generation;
     const audio = await ensureAudio();
@@ -167,26 +184,26 @@ export function usePerformance() {
     r.timeline.play(audio.context.currentTime);
     prepareSchedule();
     publish();
-  }, [clearOutput, ensureAudio, pause, prepareSchedule, publish]);
+  }, [clearOutput, ensureAudio, pause, prepareSchedule, publish, syncClock]);
 
   const seek = useCallback((seconds: number) => {
     if (!Number.isFinite(seconds)) return;
     const r = runtime.current;
     clearOutput(true);
-    r.timeline.seek(seconds, r.audio?.context.currentTime ?? 0);
+    r.timeline.seek(Math.max(r.studyRange?.[0] ?? 0, seconds), clockNow(r));
     prepareSchedule();
     publish();
   }, [clearOutput, prepareSchedule, publish]);
-  const restart = useCallback(() => seek(0), [seek]);
+  const restart = useCallback(() => seek(runtime.current.studyRange?.[0] ?? 0), [seek]);
 
   const selectPiece = useCallback((index: number) => {
     const r = runtime.current;
-    if (!Number.isInteger(index) || index < 0 || index >= pieces.length || index === r.pieceIndex) return;
+    if (!Number.isInteger(index) || index < 0 || index >= r.programs.length || index === r.pieceIndex) return;
     suspend();
     clearOutput(true);
     const rate = r.timeline.rate;
     r.pieceIndex = index;
-    r.timeline = new PerformanceTimeline(pieces[index].duration);
+    r.timeline = new PerformanceTimeline(r.programs[index].duration);
     r.timeline.setRate(rate, 0);
     clock.current.time = 0;
     clock.current.pedal = 0;
@@ -198,6 +215,7 @@ export function usePerformance() {
 
   const setMuted = useCallback((muted: boolean) => {
     const r = runtime.current;
+    if (r.studyRange) return;
     r.muted = muted;
     r.audio?.mute(muted);
     publish();
@@ -208,13 +226,13 @@ export function usePerformance() {
     const r = runtime.current;
     const nextRate = Math.max(.5, Math.min(1.25, rate));
     if (nextRate === r.timeline.rate) return;
-    const now = r.audio?.context.currentTime ?? 0;
+    const now = clockNow(r);
     try {
       if (r.timeline.playing && r.audio) {
         schedulePerformance(r, now);
         r.timeline.setRate(nextRate, now);
         const position = r.timeline.position(now);
-        r.audio.retime(new Map(soundingNotesAt(pieces[r.pieceIndex].notes, position)
+        r.audio.retime(new Map(soundingNotesAt(r.programs[r.pieceIndex].notes, position)
           .map((note) => [note.id, (noteSoundOff(note) - position) / nextRate])));
       } else {
         clearOutput();
@@ -260,7 +278,7 @@ export function usePerformance() {
       r.mounted = false;
       r.generation += 1;
       r.starting = false;
-      r.timeline.pause(r.audio?.context.currentTime ?? 0, true);
+      r.timeline.pause(clockNow(r), true);
       r.audio?.dispose();
       r.audio = undefined;
       clock.current.playing = false;
@@ -271,6 +289,6 @@ export function usePerformance() {
     };
   }, [pause, suspend, syncClock, publish]);
 
-  return { ...snapshot, piece: pieces[snapshot.pieceIndex], clock,
+  return { ...snapshot, piece: runtime.current.programs[snapshot.pieceIndex], programs: runtime.current.programs, clock,
     selectPiece, togglePlay, pause, suspend, restart, seek, setMuted, setRate };
 }

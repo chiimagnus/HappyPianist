@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { PerformanceClock, Piece } from '../music.ts';
 import { PianoScene } from './PianoScene.tsx';
 import { Performer, type MotionReadiness } from './Performer.tsx';
+import type { SolverStudy } from './completePerformerPose.ts';
 import { Room, type Atmosphere } from './Room.tsx';
 
 export type CameraView = 'audience' | 'portrait' | 'hands' | 'overhead' | 'pedal';
@@ -125,6 +126,7 @@ interface SpatialSceneProps {
   onSuspend: () => void;
   onReadinessChange: (ready: boolean) => void;
   onMotionChange: (status: MotionReadiness) => void;
+  study?: SolverStudy;
 }
 export function SpatialScene(props: SpatialSceneProps) {
   const [lost, setLost] = useState(false);
@@ -156,7 +158,7 @@ export function SpatialScene(props: SpatialSceneProps) {
       <Suspense fallback={null}>
         <Room atmosphere={props.atmosphere} />
         <PianoScene piece={props.piece} clock={props.clock} illuminate={props.illuminate} />
-        <Performer piece={props.piece} clock={props.clock} onMotionChange={props.onMotionChange} />
+        <Performer piece={props.piece} clock={props.clock} onMotionChange={props.onMotionChange} study={props.study} />
         <Ready complete={onReady} />
       </Suspense>
     </Canvas>

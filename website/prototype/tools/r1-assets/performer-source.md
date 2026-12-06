@@ -164,8 +164,8 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
 
 - `tools/r1-assets/performer.blend`：当前网页人物的可编辑完整源场景。
-- `public/assets/r1/performer.glb`、`performer-rig.json`、`recital-motion.json`：唯一当前网页人物、骨架与同版双手全曲轨道。
-  使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；实验轨道不作为正式接触验收证据。
+- `public/assets/r1/performer.glb`、`performer-rig.json`、`recital-motion.json`：唯一当前网页人物、骨架与同版正式求解器的实际全身姿态。
+  使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；未完成片段不作为正式接触验收证据。
 - `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不进入网页公开资源目录。
 - 原生静态候选中的 `performer.usdc`、`performer.usdz`、`piano.usdz` 与 `textures/`：由下述独立转换入口生成，尚不包含演奏轨迹。
 
