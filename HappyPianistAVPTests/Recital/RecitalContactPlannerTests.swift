@@ -52,6 +52,35 @@ struct RecitalContactPlannerTests {
             let initial: Double
             let final: Double
         }
+        struct ConstraintTrial: Encodable, Sendable {
+            let iteration: Int
+            let trial: Int
+            let proposedValues: [Double]
+            let evaluatedValues: [Double]?
+            let fractions: [Double]
+            let rejectedCMCDrivers: [Int]
+            let rejectedMaterialIndices: [Int]
+            let rejectedMaterialDistances: [Double]
+            let physicalMerits: [Double]?
+            let retainedBlocks: [Bool]
+            let accepted: Bool
+            let rejection: String?
+
+            init(_ value: PianoHandContactSolver.ConstraintTrialTrace) {
+                iteration = value.iteration
+                trial = value.trial
+                proposedValues = value.proposedValues
+                evaluatedValues = value.evaluatedValues
+                fractions = value.fractions
+                rejectedCMCDrivers = value.rejectedCMCDrivers
+                rejectedMaterialIndices = value.rejectedMaterialIndices
+                rejectedMaterialDistances = value.rejectedMaterialDistances
+                physicalMerits = value.physicalMerits
+                retainedBlocks = value.retainedBlocks
+                accepted = value.accepted
+                rejection = value.rejection
+            }
+        }
         /// Numerical search steps only; these are not a continuous performance trajectory.
         struct Step: Encodable, Sendable {
             struct Block: Encodable, Sendable {
@@ -77,6 +106,33 @@ struct RecitalContactPlannerTests {
                     maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
                 }
             }
+            struct Constraint: Encodable, Sendable {
+                let parameterIndices: [Int]
+                let physicalRowCount: Int
+                let physicalProgress: Double
+                let phaseOneIterations: Int
+                let preferenceIterations: Int
+                let preferenceAccepted: Bool
+                let preferenceFailure: String?
+                let supportPlaneCount: Int
+                let maximumLinearMaterialStepMeters: Double
+                let maximumLinearPhysicalBackwardError: Double
+                let maximumNormalizedKKTResidual: Double
+
+                init(_ value: PianoHandContactSolver.ConstraintStepTrace) {
+                    parameterIndices = value.parameterIndices
+                    physicalRowCount = value.physicalRowCount
+                    physicalProgress = value.physicalProgress
+                    phaseOneIterations = value.phaseOneIterations
+                    preferenceIterations = value.preferenceIterations
+                    preferenceAccepted = value.preferenceAccepted
+                    preferenceFailure = value.preferenceFailure
+                    supportPlaneCount = value.supportPlaneCount
+                    maximumLinearMaterialStepMeters = value.maximumLinearMaterialStepMeters
+                    maximumLinearPhysicalBackwardError = value.maximumLinearPhysicalBackwardError
+                    maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
+                }
+            }
 
             let iteration: Int
             let quadraticStep: [Double]
@@ -92,6 +148,8 @@ struct RecitalContactPlannerTests {
             let maximumRejectedMaterialStepMeters: Double?
             let objectiveBefore: Double
             let objectiveAfter: Double
+            let constraintSteps: [Constraint]
+            let constraintFailures: [String?]
 
             init(_ value: PianoHandContactSolver.StepTrace) {
                 iteration = value.iteration
@@ -108,6 +166,8 @@ struct RecitalContactPlannerTests {
                 maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
                 objectiveBefore = value.objectiveBefore
                 objectiveAfter = value.objectiveAfter
+                constraintSteps = value.constraintSteps.map(Constraint.init)
+                constraintFailures = value.constraintFailures
             }
         }
         struct SkinReview: Encodable, Sendable {
@@ -425,6 +485,8 @@ struct RecitalContactPlannerTests {
         let parameters: [Parameter]
         let progress: [Progress]
         let lastSearchInput: LastSearchInput
+        /// Only the final pass's actual Core result; earlier passes retain their accepted steps in progress.
+        let constraintTrials: [ConstraintTrial]
         let parts: [Part]
         let staticMaterialVertexIDs: [[Int]]
         let skinSurfaceReview: SkinReview
@@ -1182,6 +1244,7 @@ struct RecitalContactPlannerTests {
                         skinSurfaceReview: .init(item.skinSurfaceReport))
                 },
                 lastSearchInput: searchCapture,
+                constraintTrials: candidate.search.constraintTrials.map(Capture.ConstraintTrial.init),
                 parts: actualSkin.map { .init(id: $0.id, hand: $0.hand.rawValue,
                     positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
                 staticMaterialVertexIDs: skin.materialVertexIDs, skinSurfaceReview: .init(publishedSkinReview),
