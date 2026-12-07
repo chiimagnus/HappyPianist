@@ -1202,6 +1202,7 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
             pb.rotation_euler.x=angle
     bpy.context.view_layer.update()
     bake_rest([hand],bone_names=[name for names in chains.values() for name in names])
+    HAND_FITS[side]["interphalangealBinding"] = bind_interphalangeal_weights(hand, side)
     for finger,names in chains.items():
         actual=finger_shaft_flexions(names,side)
         rest[finger]["measuredShaftDegrees"]=[math.degrees(value) for value in actual]
@@ -1211,6 +1212,100 @@ def make_hand(source, side, sign, extra_subdivision=0, preserve_wrist=False):
         if error is not None and error>1e-5:raise RuntimeError("Actual rest shaft target missed: "+side+"/"+finger)
     HAND_FITS[side]["authoredRest"]={"scope":"Engineering seed from actual shaft angles; not anatomical limits or performance acceptance. The candidate source preserves original thumb rest; legacy source retains its historical engineering seed.","digits":rest}
     return hand,chains
+
+
+def bind_interphalangeal_weights(hand, side):
+    """Build the post-rest LBS field from the actual source shafts and surface."""
+    names = [bone.name for bone in RIG.data.bones]
+    lookup = {name: i for i, name in enumerate(names)}
+    points = np.asarray([tuple(hand.matrix_world @ vertex.co) for vertex in hand.data.vertices])
+    frames = np.asarray([np.asarray(RIG.matrix_world @ bone.matrix_local) for bone in RIG.data.bones])
+    before = np.zeros((len(points), len(names)), dtype=np.float64)
+    for vertex in hand.data.vertices:
+        for value in vertex.groups:
+            name = hand.vertex_groups[value.group].name
+            if value.weight > 0:
+                if name not in lookup:
+                    raise RuntimeError("Interphalangeal field has a foreign influence: " + name)
+                before[vertex.index, lookup[name]] = value.weight
+    if (not np.isfinite(points).all() or not np.isfinite(before).all()
+            or np.min(before) < 0 or np.max(before) > 1
+            or np.max(np.abs(before.sum(axis=1) - 1)) > 2e-6
+            or np.max(np.count_nonzero(before, axis=1)) > 4):
+        raise RuntimeError("Interphalangeal field requires the reviewed four-influence source")
+    result = before.copy()
+    fields = []
+    for finger in ("thumb", "index", "middle", "ring", "little"):
+        joints = [lookup[f"{finger}_{i}_{side}"] for i in (1, 2, 3)]
+        mass = before[:, joints].sum(axis=1)
+        owned = (mass > .99) & np.isin(np.argmax(before, axis=1), joints)
+        fractions = []
+        for segment in (1, 2):
+            joint, previous = joints[segment], joints[segment-1]
+            center = frames[joint, :3, 3]
+            incoming = center - frames[previous, :3, 3]
+            incoming /= np.linalg.norm(incoming)
+            outgoing = frames[joint, :3, 1].copy()
+            outgoing /= np.linalg.norm(outgoing)
+            longitudinal = incoming + outgoing
+            longitudinal /= np.linalg.norm(longitudinal)
+            distance = (points-center) @ longitudinal
+            inverse = np.linalg.inv(frames[joint])
+            local = points @ inverse[:3, :3].T + inverse[:3, 3]
+            near = owned & (np.abs(distance) < .002)
+            if np.count_nonzero(near) < 8:
+                raise RuntimeError("Insufficient source hinge section: " + names[joint])
+            # ponytail: X 为局部屈伸轴，YZ 是旋转力臂；crossSectionVertices 计数前后各 2 mm 的有限材料带。
+            # 1.25 倍半宽仅是当前同源 LBS 候选的工程规则，不是解剖范围或无碰撞证明。
+            radius = float(np.linalg.norm(local[near, 1:3], axis=1).max())
+            half_width = 1.25 * radius
+            if not np.isfinite(half_width) or half_width <= 0:
+                raise RuntimeError("Invalid source hinge radius")
+            parameter = np.clip((distance+half_width)/(2*half_width), 0, 1)
+            fractions.append(parameter*parameter*(3-2*parameter))
+            fields.append({"joint": names[joint], "applied": finger != "thumb" or segment == 2,
+                           "radiusMeters": radius, "halfWidthMeters": half_width,
+                           "crossSectionVertices": int(near.sum())})
+        proximal, distal = fractions
+        if finger == "thumb":
+            proximal = np.divide(before[:, joints[1]]+before[:, joints[2]], mass,
+                                 out=np.zeros_like(mass), where=mass > 0)
+        result[:, joints[0]] = mass*(1-proximal)
+        result[:, joints[1]] = mass*proximal*(1-distal)
+        result[:, joints[2]] = mass*proximal*distal
+    if (not np.isfinite(result).all() or np.min(result) < 0
+            or np.max(result) > 1+2e-6 or np.max(np.count_nonzero(result, axis=1)) > 4
+            or np.max(np.abs(result.sum(axis=1)-before.sum(axis=1))) > 1e-12):
+        raise RuntimeError("Interphalangeal field cannot be stored without losing influences")
+    # ponytail: 原 Float 总量可略超 1；显式采用 Blender 的 [0,1] 存储值并逐项回读，不把保存前字段当成作者事实。
+    stored = np.clip(result, 0, 1).astype(np.float32)
+    groups = {group.name: group for group in hand.vertex_groups}
+    changed = np.flatnonzero(np.any(stored.astype(np.float64) != before, axis=1))
+    for index in changed:
+        for column in np.flatnonzero((before[index] > 0) | (stored[index] > 0)):
+            name, weight = names[column], float(stored[index, column])
+            if weight:
+                group = groups.get(name)
+                if group is None:
+                    group = hand.vertex_groups.new(name=name)
+                    groups[name] = group
+                group.add([int(index)], weight, "REPLACE")
+            else:
+                groups[name].remove([int(index)])
+    actual = np.zeros_like(stored)
+    for vertex in hand.data.vertices:
+        for value in vertex.groups:
+            if value.weight > 0:
+                actual[vertex.index, lookup[hand.vertex_groups[value.group].name]] = value.weight
+    if not np.array_equal(actual, stored) or np.max(np.abs(actual.sum(axis=1, dtype=np.float64)-1)) > 2e-6:
+        raise RuntimeError("Stored interphalangeal field differs from its intended Float values")
+    return {"method": "Post-rest compact cubic shaft-angle-bisector interphalangeal field",
+            "scope": "Engineering LBS field; radius factor 1.25 is not a physiological parameter or a collision certificate.",
+            "hinges": sum(value["applied"] for value in fields), "fields": fields,
+            "changedVertices": len(changed), "maximumInfluences": int(np.count_nonzero(actual, axis=1).max()),
+            "maximumStorageAdjustment": float(np.abs(result-actual).max()),
+            "storedWeightSHA256": hashlib.sha256(actual.astype("<f4").tobytes()).hexdigest(),
+            "boneNames": names, "sourceTopologyUnchanged": True, "nativeImportVerified": False}
 
 
 def fit_finger_axes(hand,side):
