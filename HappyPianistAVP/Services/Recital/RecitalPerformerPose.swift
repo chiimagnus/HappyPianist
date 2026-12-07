@@ -1,6 +1,15 @@
 import RealityKit
 import simd
 
+extension RecitalCompleteMotionDocument.JointTransform {
+    /// Shared by candidate measurement and the actual native publisher, including Float conversion order.
+    var nativeTransform: Transform {
+        Transform(scale: SIMD3(scale.map(Float.init)),
+                  rotation: simd_quatf(vector: SIMD4(rotation.map(Float.init))),
+                  translation: SIMD3(position.map(Float.init)))
+    }
+}
+
 /// Binds the reviewed full pose to the actual imported skeleton and every primitive's own weight set.
 @MainActor
 final class RecitalPerformerPose {
@@ -21,10 +30,19 @@ final class RecitalPerformerPose {
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
 
-    init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets, track: RecitalPerformerTrack) throws {
+    convenience init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets, track: RecitalPerformerTrack) throws {
         try track.document.validateBinding(assets)
-        binding = track.binding
-        let expectedPaths = Dictionary(uniqueKeysWithValues: track.jointPaths.enumerated().map { ($0.element, $0.offset) })
+        try self.init(imported: imported, assets: assets, binding: track.binding)
+    }
+
+    /// The same atomic native publisher also serves measured pose preparation. This does not
+    /// bypass RecitalCompleteMotion's separate identity, full-coverage and quality gates.
+    init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets,
+         binding: RecitalCompleteMotionDocument.Binding) throws {
+        try binding.validateAssets(assets)
+        let paths = try binding.jointPaths()
+        self.binding = binding
+        let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
         let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
@@ -48,6 +66,7 @@ final class RecitalPerformerPose {
                 actualRest[jointMap[index]] = .init(position: [Double(transform.translation.x), Double(transform.translation.y), Double(transform.translation.z)],
                     rotation: [Double(q.x), Double(q.y), Double(q.z), Double(q.w)],
                     scale: [Double(transform.scale.x), Double(transform.scale.y), Double(transform.scale.z)])
+                guard actualRest[jointMap[index]].isValid else { throw RecitalCompleteMotionError.binding }
             }
             for (source, actual) in zip(restWorlds, binding.worldMatrices(actualRest)) {
                 maximumError = max(maximumError, RecitalCompleteMotionDocument.maximumDifference(source, actual))
@@ -96,11 +115,7 @@ final class RecitalPerformerPose {
     /// Validate the complete transaction before mutating any native joint or weight.
     func apply(_ pose: RecitalCompleteMotionDocument.Pose) throws {
         try binding.validate(pose)
-        let transforms = pose.joints.map { value in
-            Transform(scale: SIMD3(value.scale.map(Float.init)),
-                      rotation: simd_quatf(vector: SIMD4(value.rotation.map(Float.init))),
-                      translation: SIMD3(value.position.map(Float.init)))
-        }
+        let transforms = pose.joints.map(\.nativeTransform)
         for target in targets {
             var component = target.component
             for morph in target.morphs {

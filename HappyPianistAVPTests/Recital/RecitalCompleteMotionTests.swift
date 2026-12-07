@@ -189,6 +189,71 @@ struct RecitalCompleteMotionTests {
     }
 
 
+    @Test(arguments: ["root", "child"], [0.00005, 0.01])
+    func directBindingKeepsTheAuthoredRestTolerance(_ kind: String, _ displacement: Double) throws {
+        let fixture = try completeMotionFixture()
+        let original = fixture.document.binding
+        try original.validateAssets(fixture.assets)
+        let index = try #require(original.joints.firstIndex { ($0.parent == nil) == (kind == "root") })
+        let joint = original.joints[index]
+        var position = joint.rest.position
+        position[0] += displacement
+        var joints = original.joints
+        joints[index] = .init(name: joint.name, parent: joint.parent,
+                             rest: .init(position: position, rotation: joint.rest.rotation, scale: joint.rest.scale))
+        let candidate = RecitalCompleteMotionDocument.Binding(joints: joints, morphs: original.morphs)
+        _ = try candidate.jointPaths()
+        // A self-consistent pose cannot redefine the independently authored rest binding.
+        try candidate.validate(.init(time: 0, joints: joints.map(\.rest),
+                                     morphs: candidate.morphs.map { Array(repeating: 0, count: $0.names.count) }))
+        if displacement < 0.0001 {
+            try candidate.validateAssets(fixture.assets)
+        } else {
+            #expect(throws: RecitalCompleteMotionError.binding) { try candidate.validateAssets(fixture.assets) }
+        }
+    }
+
+    @Test(arguments: ["duplicateJoint", "missingParent", "cycle", "invalidRest", "duplicateMorphSource",
+                     "duplicateMorphMesh", "emptyMorphMesh", "missingMorphRow", "invalidMorphSource",
+                     "changedMorphSource", "emptyMorphNames", "duplicateMorphName", "changedMorphName", "reorderedMorphNames"])
+    func directBindingRejectsInvalidStructureAndMorphIdentity(_ mutation: String) throws {
+        let fixture = try completeMotionFixture()
+        let binding = fixture.document.binding
+        try binding.validateAssets(fixture.assets)
+        let change: ([String], Any)
+        switch mutation {
+        case "duplicateJoint": change = (["binding", "joints", "1", "name"], binding.joints[0].name)
+        case "missingParent": change = (["binding", "joints", "1", "parent"], "absent")
+        case "cycle": change = (["binding", "joints", "1", "parent"], binding.joints[1].name)
+        case "invalidRest": change = (["binding", "joints", "0", "rest", "rotation"], [0, 0, 0, 0])
+        case "duplicateMorphSource":
+            let source = binding.morphs[0].source
+            change = (["binding", "morphs", "1", "source"], ["nodeIndex": source.nodeIndex,
+                       "meshIndex": source.meshIndex, "primitiveIndex": source.primitiveIndex])
+        case "duplicateMorphMesh": change = (["binding", "morphs", "1", "mesh"], binding.morphs[0].mesh)
+        case "emptyMorphMesh": change = (["binding", "morphs", "0", "mesh"], "")
+        case "missingMorphRow": change = (["binding", "morphs"], [])
+        case "invalidMorphSource": change = (["binding", "morphs", "0", "source", "primitiveIndex"], -1)
+        case "changedMorphSource": change = (["binding", "morphs", "0", "source", "nodeIndex"], 999)
+        case "emptyMorphNames": change = (["binding", "morphs", "0", "names"], [])
+        case "duplicateMorphName": change = (["binding", "morphs", "0", "names", "1"], binding.morphs[0].names[0])
+        case "changedMorphName": change = (["binding", "morphs", "0", "names", "0"], "not-the-authored-channel")
+        default: change = (["binding", "morphs", "0", "names"], Array(binding.morphs[0].names.reversed()))
+        }
+        let data = try mutateCompleteJSON(fixture.data, replacements: [change])
+        let candidate = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
+        // Exercise the bare-binding entry without relying on a track's validateShape call.
+        #expect(throws: RecitalCompleteMotionError.binding) { try candidate.binding.validateAssets(fixture.assets) }
+    }
+
+    @Test func directBindingMatchesSourceIdentityAcrossIndependentRowOrder() throws {
+        let fixture = try completeMotionFixture()
+        let binding = fixture.document.binding
+        let reordered = RecitalCompleteMotionDocument.Binding(
+            joints: Array(binding.joints.reversed()), morphs: Array(binding.morphs.reversed()))
+        try reordered.validateAssets(fixture.assets)
+    }
+
     @Test(arguments: ["attackStart", "noteOn", "noteOff", "releaseEnd"], ["before", "after", "both"])
     func exactEventFrameWinsOverNearbyFrames(_ boundary: String, _ neighbors: String) throws {
         let offsets: [Double] = neighbors == "both" ? [-5e-9, 5e-9] : [neighbors == "before" ? -5e-9 : 5e-9]

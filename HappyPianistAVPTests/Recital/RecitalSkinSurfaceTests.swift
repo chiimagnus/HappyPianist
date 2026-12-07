@@ -1,4 +1,5 @@
 import Foundation
+import Practice
 import RealityKit
 import simd
 import Testing
@@ -82,6 +83,12 @@ struct RecitalSkinSurfaceTests {
             expectClose(actual, original + [0, 3, 0])
         }
         #expect(binding.parts[0].influences[0].weight == 0.25)
+        let material = try binding.materialPoints(morphWeights: [:])
+        #expect(material.map(\.count) == binding.parts.map { $0.positions.count })
+        for point in material[0] {
+            #expect(point.influences.map(\.joint) == [0, 1])
+            #expect(point.influences.map(\.weight) == [0.25, 0.75])
+        }
     }
 
     @Test func morphsArePerPrimitiveAndAppliedBeforeSkinning() throws {
@@ -158,6 +165,125 @@ struct RecitalSkinSurfaceTests {
         #expect(throws: Skin.Failure.self) { try binding.deform(pose(output: output)) }
     }
 
+    @Test func materialBindingMatchesFloatDeformWithMorphsMultipleInfluencesAndScaledParents() throws {
+        let left: [SIMD3<Float>] = [[-0.02, 0.03, 0.01], [-0.01, 0.03, 0.01], [-0.02, 0.04, 0.01]]
+        let right = left.map { SIMD3(-$0.x, $0.y, $0.z) }
+        let morphs: [Skin.Morph] = [
+            .init(name: "compression", offsets: [[0.0012, -0.0003, 0.0008], [0.001, 0.0002, 0], [0, -0.0007, 0.0004]]),
+            .init(name: "spread", offsets: [[-0.0004, 0.0006, 0.0001], [0.0008, 0, -0.0002], [0.0002, 0.0005, 0]])
+        ]
+        let mixed = Array(repeating: [Skin.Influence(joint: 0, weight: 0.25),
+            Skin.Influence(joint: 1, weight: 0.749999), Skin.Influence(joint: 99, weight: 0)], count: 3).flatMap { $0 }
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: translation([-0.2, 0.1, 0.04])
+                * simd_float4x4(simd_quatf(angle: 0.13, axis: [0, 1, 0]))),
+            .init(name: "root/finger", parent: 0, inverseBind: translation([-0.25, -0.05, 0.01])
+                * simd_float4x4(diagonal: [1.1, 0.9, 1.2, 1]))
+        ], parts: [
+            part("left/skin", .left, positions: left, influences: mixed, width: 3, morphGroup: "left/skin", morphs: morphs),
+            part("left/nails", .left, joint: 1, positions: left.map { $0 + [0, 0, 0.003] },
+                 morphGroup: "left/nails", morphs: morphs),
+            part("right/skin", .right, positions: right, influences: mixed, width: 3, morphGroup: "right/skin", morphs: morphs)
+        ])
+        let weights: [String: [String: Float]] = [
+            "left/skin": ["compression": 0.4, "spread": -0.3],
+            "left/nails": ["compression": 0.2, "spread": 0.1],
+            "right/skin": ["compression": 0, "spread": 0.6]
+        ]
+        let material = try binding.materialPoints(morphWeights: weights)
+        #expect(material.map(\.count) == binding.parts.map { $0.positions.count })
+        for (partIndex, source) in binding.parts.enumerated() {
+            for vertex in source.positions.indices {
+                var morphed = source.positions[vertex]
+                for morph in source.morphs {
+                    let weight = weights[source.morphGroupID!]![morph.name]!
+                    if weight != 0 { morphed += weight * morph.offsets[vertex] }
+                }
+                let start = vertex * source.influencesPerVertex
+                let nonzero = source.influences[start..<(start + source.influencesPerVertex)].filter { $0.weight != 0 }
+                let actual = material[partIndex][vertex].influences
+                #expect(actual.count == nonzero.count)
+                for (exported, original) in zip(actual, nonzero) {
+                    #expect(exported.joint == original.joint && exported.weight == Double(original.weight))
+                    #expect(exported.localPosition == SIMD4<Double>(binding.joints[original.joint].inverseBind * SIMD4(morphed, 1)))
+                }
+            }
+        }
+        let root = Transform(scale: [1.2, 0.8, 1.1],
+            rotation: simd_quatf(angle: 0.23, axis: simd_normalize(SIMD3<Float>(1, 2, -1))), translation: [0.25, 0.5, -0.15])
+        let finger = Transform(scale: [0.7, 1.4, 0.9], rotation: simd_quatf(angle: -0.31, axis: [0, 0, 1]),
+                               translation: [0.02, 0.11, -0.03])
+        let kinematics = try PianoHandKinematics(joints: [
+            .init(parent: nil, translation: SIMD3<Double>(root.translation),
+                  rotation: simd_quatd(vector: SIMD4<Double>(root.rotation.vector)), scale: SIMD3<Double>(root.scale)),
+            .init(parent: 0, translation: SIMD3<Double>(finger.translation),
+                  rotation: simd_quatd(vector: SIMD4<Double>(finger.rotation.vector)), scale: SIMD3<Double>(finger.scale))
+        ], rotations: [
+            .init(joint: 1, axis: [0, 0, 1], range: -1...1),
+            .init(joint: 0, axis: [1, 0, 0], range: -1...1),
+            .init(joint: 1, axis: [0, 1, 0], range: -1...1)
+        ])
+        let values = [0.17, -0.12, 0.07]
+        let evaluated = try kinematics.evaluate(values: values, points: material.flatMap { $0 })
+        var posedRoot = root, posedFinger = finger
+        posedRoot.rotation = root.rotation * simd_quatf(angle: Float(values[1]), axis: [1, 0, 0])
+        posedFinger.rotation = finger.rotation * simd_quatf(angle: Float(values[0]), axis: [0, 0, 1])
+            * simd_quatf(angle: Float(values[2]), axis: [0, 1, 0])
+        let deformed = try binding.deform(pose([posedFinger.matrix, posedRoot.matrix],
+            names: ["root/finger", "root"], morphs: weights)).flatMap(\.positions)
+        let maximumError = zip(evaluated.pointPositions, deformed).map { pair in
+            simd_distance(pair.0, SIMD3<Double>(pair.1))
+        }.max() ?? 0
+        // Meter-scale fixture: Float deformation and Double kinematics use different multiplication grouping.
+        let tolerance = 2e-6
+        print("R1_MATERIAL_BINDING_FLOAT_COMPARISON maxDifferenceMeters=\(maximumError) toleranceMeters=\(tolerance)")
+        #expect(maximumError <= tolerance)
+    }
+
+    @Test func materialBindingPreservesNonunitWeightSumAndInverseBindHomogeneousW() throws {
+        var inverseBind = identity
+        inverseBind[3].w = 1 + 2 * Float.ulpOfOne
+        let weight: Float = 1 - 4e-6
+        let influences = Array(repeating: Skin.Influence(joint: 0, weight: weight), count: 3)
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: inverseBind)], parts: [
+            part("left", .left, influences: influences), part("right", .right, influences: influences)
+        ])
+        let material = try binding.materialPoints(morphWeights: [:])
+        let influence = try #require(material.first?.first?.influences.first)
+        #expect(influence.weight == Double(weight))
+        #expect(influence.localPosition.w == Double(inverseBind[3].w))
+        let rootPosition = SIMD3<Double>(4, -3, 2)
+        let kinematics = try PianoHandKinematics(joints: [
+            .init(parent: nil, translation: rootPosition, rotation: simd_quatd(real: 1, imag: .zero), scale: SIMD3(repeating: 1))
+        ], rotations: [])
+        let evaluated = try kinematics.evaluate(values: [], points: material.flatMap { $0 })
+        let p = influence.localPosition
+        let source = SIMD3(p.x, p.y, p.z)
+        let expected = (source + rootPosition * p.w) * influence.weight
+        #expect(simd_distance(evaluated.pointPositions[0], expected) < 1e-12)
+        #expect(simd_distance(evaluated.pointPositions[0], expected / influence.weight) > 1e-6)
+        #expect(simd_distance(evaluated.pointPositions[0], (source + rootPosition) * influence.weight) > 1e-8)
+        let deformed = try binding.deform(pose([translation(SIMD3<Float>(rootPosition))])).flatMap(\.positions)
+        for (actual, reference) in zip(evaluated.pointPositions, deformed) {
+            #expect(simd_distance(actual, SIMD3<Double>(reference)) <= 2e-6)
+        }
+    }
+
+    @Test func materialBindingAndDeformRejectNonfiniteMorphOrBindProducts() throws {
+        let morph = Skin.Morph(name: "overflow", offsets: Array(repeating: [.greatestFiniteMagnitude, 0, 0], count: 3))
+        let morphed = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [
+            part("left", .left, morphGroup: "left", morphs: [morph]), part("right", .right)
+        ])
+        let weights: [String: [String: Float]] = ["left": ["overflow": 2]]
+        #expect(throws: Skin.Failure.self) { try morphed.materialPoints(morphWeights: weights) }
+        #expect(throws: Skin.Failure.self) { try morphed.deform(pose(morphs: weights)) }
+        let bound = try Skin(joints: [.init(name: "root", parent: nil,
+            inverseBind: simd_float4x4(diagonal: [.greatestFiniteMagnitude, 1, 1, 1]))],
+            parts: [part("left", .left), part("right", .right)])
+        #expect(throws: Skin.Failure.self) { try bound.materialPoints(morphWeights: [:]) }
+        #expect(throws: Skin.Failure.self) { try bound.deform(pose()) }
+    }
+
     @Test func contactsUsePosedTriangleAndRejectInvalidWitnesses() throws {
         let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
                                parts: [part("left", .left), part("right", .right)])
@@ -208,6 +334,7 @@ struct RecitalSkinSurfaceTests {
         default: weights["left"]?["compression"] = .nan
         }
         #expect(throws: Skin.Failure.self) { try binding.deform(pose(morphs: weights)) }
+        #expect(throws: Skin.Failure.self) { try binding.materialPoints(morphWeights: weights) }
     }
 
     @Test(arguments: ["empty", "nonfinite", "indices", "indexShape", "weightShape", "weightSum", "negativeWeight",

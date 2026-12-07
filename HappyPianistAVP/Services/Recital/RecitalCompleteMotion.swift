@@ -99,6 +99,42 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             return try joints.indices.map(visit)
         }
 
+        /// Checks the authored binding independently of a native entity's current pose.
+        func validateAssets(_ assets: RecitalSpatialAssets) throws {
+            _ = try jointPaths()
+            try assets.validate(keyboardHash: assets.geometry.sha256)
+            guard morphs.count <= 128,
+                  Set(morphs.map(\.source)).count == morphs.count,
+                  Set(morphs.map(\.mesh)).count == morphs.count,
+                  morphs.allSatisfy({ !$0.mesh.isEmpty && $0.source.isValid && !$0.names.isEmpty
+                      && $0.names.allSatisfy({ !$0.isEmpty }) && Set($0.names).count == $0.names.count })
+            else { throw RecitalCompleteMotionError.binding }
+            let declaredJoints = Dictionary(uniqueKeysWithValues: assets.joints.map { ($0.name, $0) })
+            guard Set(declaredJoints.keys) == Set(joints.map(\.name)) else {
+                throw RecitalCompleteMotionError.binding
+            }
+            var nativeRest: [JointTransform] = []
+            for joint in joints {
+                guard let source = declaredJoints[joint.name], source.parent == joint.parent else {
+                    throw RecitalCompleteMotionError.binding
+                }
+                nativeRest.append(.init(position: source.translation.map(Double.init),
+                                        rotation: source.rotation.map(Double.init), scale: source.scale.map(Double.init)))
+            }
+            let sourceWorlds = worldMatrices(joints.map(\.rest))
+            let nativeWorlds = worldMatrices(nativeRest)
+            for (source, native) in zip(sourceWorlds, nativeWorlds) {
+                guard RecitalCompleteMotionDocument.maximumDifference(source, native) <= 0.0001 else {
+                    throw RecitalCompleteMotionError.binding
+                }
+            }
+            let meshes = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.source, $0) })
+            guard Set(morphs.map(\.source)) == Set(assets.meshes.filter { !$0.morphChannels.isEmpty }.map(\.source)),
+                  morphs.allSatisfy({ meshes[$0.source]?.morphChannels.map(\.name) == $0.names }) else {
+                throw RecitalCompleteMotionError.binding
+            }
+        }
+
         func validate(_ pose: Pose) throws {
             guard pose.time.isFinite, pose.time >= 0, pose.joints.count == joints.count,
                   pose.morphs.count == morphs.count else { throw RecitalCompleteMotionError.shape }
@@ -240,26 +276,8 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     }
 
     func validateBinding(_ assets: RecitalSpatialAssets) throws {
-        try assets.validate(keyboardHash: assets.geometry.sha256)
-        let joints = Dictionary(uniqueKeysWithValues: assets.joints.map { ($0.name, $0) })
-        guard Set(joints.keys) == Set(binding.joints.map(\.name)) else { throw RecitalCompleteMotionError.binding }
-        var nativeRest: [JointTransform] = []
-        for joint in binding.joints {
-            guard let source = joints[joint.name], source.parent == joint.parent else { throw RecitalCompleteMotionError.binding }
-            nativeRest.append(JointTransform(position: source.translation.map(Double.init),
-                                             rotation: source.rotation.map(Double.init), scale: source.scale.map(Double.init)))
-        }
-        let sourceWorlds = binding.worldMatrices(binding.joints.map(\.rest))
-        let nativeWorlds = binding.worldMatrices(nativeRest)
-        for (source, native) in zip(sourceWorlds, nativeWorlds) {
-            guard Self.maximumDifference(source, native) <= 0.0001 else { throw RecitalCompleteMotionError.binding }
-        }
+        try binding.validateAssets(assets)
         let meshes = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.source, $0) })
-        guard Set(binding.morphs.map(\.source)) == Set(assets.meshes.filter { !$0.morphChannels.isEmpty }.map(\.source))
-        else { throw RecitalCompleteMotionError.binding }
-        for morph in binding.morphs {
-            guard meshes[morph.source]?.morphChannels.map(\.name) == morph.names else { throw RecitalCompleteMotionError.binding }
-        }
         for (handIndex, hand) in hands.enumerated() {
             for (digitIndex, digit) in hand.digits.enumerated() {
                 guard let mesh = meshes[digit.surface.source], digit.surface.index < mesh.vertices else {
