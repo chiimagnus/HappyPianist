@@ -474,6 +474,245 @@ struct RecitalSkinSurfaceTests {
         #expect(throws: PianoSkinSurfaceReview.InputError.duplicateMaterialTriangle) { try binding.makeSurfaceReviewer() }
     }
 
+    @Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
+    func namedMorphAccumulationIsIndependentOfNativeEnumeration(_ order: [Int]) throws {
+        let offsets: [Float] = [1, Float.ulpOfOne, -1]
+        let names = ["a", "b", "c"]
+        let morphs = zip(names, offsets).map { Skin.Morph(name: $0.0,
+            offsets: Array(repeating: SIMD3<Float>(0, 0, $0.1), count: 3)) }
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [
+            part("a", .left, positions: [[0, 0, 1], [1, 0, 1], [0, 1, 1]],
+                 morphGroup: "a", morphs: morphs),
+            part("b", .left, positions: [[1, 0, 1], [1, 1, 1], [0, 1, 1]],
+                 morphGroup: "b", morphs: order.map { morphs[$0] }),
+            part("right", .right, positions: [[5, 0, 0], [6, 0, 0], [5, 1, 0]])
+        ])
+        let weights = Dictionary(uniqueKeysWithValues: names.map { ($0, Float(1)) })
+        let posed = try binding.deform(pose(morphs: ["a": weights, "b": weights]))
+        #expect(posed[0].positions[1] == posed[1].positions[0])
+        #expect(posed[0].positions[2] == posed[1].positions[2])
+        #expect(binding.parts[1].morphs.map(\.name) == order.map { names[$0] })
+        if order == [1, 2, 0] {
+            let unprescribed = order.reduce(Float(1)) { $0 + offsets[$1] }
+            #expect(unprescribed == 1 + Float.ulpOfOne)
+            #expect(posed[1].positions[0].z == 1)
+        }
+        let review = try binding.makeSurfaceReviewer().review(vertices: posed.flatMap(\.positions))
+        #expect(review.status == .clear && review.metrics.sharedEdgePairs == 1)
+        var changed = weights
+        changed["c"] = 0
+        let separated = try binding.deform(pose(morphs: ["a": weights, "b": changed]))
+        #expect(try binding.makeSurfaceReviewer().review(vertices: separated.flatMap(\.positions)).status == .unresolved)
+    }
+
+    @Test func dynamicCMCMaterialsKeepEveryInfluenceAndDoNotBakeCurrentWeightsTwice() throws {
+        let names = (0..<27).map { "native_\($0)" }
+        let morphs = names.enumerated().map { channel, name in
+            Skin.Morph(name: name, offsets: [
+                SIMD3<Float>(Float(channel - 13) * 0.0001, Float(channel % 3) * 0.0002, -0.0003),
+                .zero, SIMD3<Float>(0.0001, -Float(channel) * 0.00002, 0.0003)])
+        }
+        let mixed = Array(repeating: [Skin.Influence(joint: 0, weight: 0.3),
+            .init(joint: 1, weight: 0.699999), .init(joint: 99, weight: 0)], count: 3).flatMap { $0 }
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: translation([0.1, -0.2, 0.03])),
+            .init(name: "root/skin", parent: 0, inverseBind: simd_float4x4(diagonal: [1.1, 0.9, 1.2, 1])),
+            .init(name: "root/cmc", parent: 0, inverseBind: identity)
+        ], parts: [
+            part("left", .left, positions: [[-0.02, 0.01, 0], [-0.01, 0.01, 0], [-0.02, 0.02, 0]],
+                 influences: mixed, width: 3, morphGroup: "left", morphs: Array(morphs.reversed())),
+            part("right", .right)
+        ])
+        let driver = PianoCMCCorrectiveField.Driver(joint: 2, restLocalRotation: simd_quatd(real: 1, imag: .zero), side: .left)
+        let kinematics = try PianoHandKinematics(joints: [
+            .init(parent: nil, translation: .zero, rotation: simd_quatd(real: 1, imag: .zero), scale: [1, 1, 1]),
+            .init(parent: 0, translation: [0.01, 0, 0], rotation: simd_quatd(real: 1, imag: .zero), scale: [1, 1, 1]),
+            .init(parent: 0, translation: .zero, rotation: simd_quatd(real: 1, imag: .zero), scale: [1, 1, 1])
+        ], rotations: [.init(joint: 2, axis: [0, 0, 1], range: -0.4...0.4)], cmcDrivers: [driver])
+        let weights = try kinematics.cmcWeights(values: [0.21])[0]
+        let current = ["left": Dictionary(uniqueKeysWithValues: zip(names, weights.map(Float.init)))]
+        let zero = ["left": Dictionary(uniqueKeysWithValues: names.map { ($0, Float(0)) })]
+        let mapping = ["left": Skin.CMCCorrection(driver: 0, morphNames: names)]
+        let material = try binding.materialPoints(morphWeights: current, cmcCorrections: mapping)
+        let neutralMaterial = try binding.materialPoints(morphWeights: zero, cmcCorrections: mapping)
+        #expect(material[0][1].cmcCorrection == nil)
+        #expect(material[1].allSatisfy { $0.cmcCorrection == nil })
+        for vertex in [0, 2] {
+            let point = material[0][vertex]
+            #expect(point.influences.map(\.joint) == [0, 1])
+            #expect(point.influences.map(\.weight) == [Double(Float(0.3)), Double(Float(0.699999))])
+            #expect(point.influences.map(\.localPosition) == neutralMaterial[0][vertex].influences.map(\.localPosition))
+            let correction = try #require(point.cmcCorrection)
+            for (index, influence) in point.influences.enumerated() {
+                for channel in 0..<27 {
+                    #expect(correction.influenceOffsets[index][channel]
+                        == SIMD4<Double>(binding.joints[influence.joint].inverseBind * SIMD4(morphs[channel].offsets[vertex], 0)))
+                }
+            }
+            #expect(try kinematics.parameterDependencies(of: point) == [0])
+        }
+        let calculated = try kinematics.evaluate(values: [0.21], points: material.flatMap { $0 })
+        let actual = try binding.deform(pose([identity, translation([0.01, 0, 0]),
+            simd_float4x4(simd_quatf(angle: 0.21, axis: [0, 0, 1]))],
+            names: ["root", "root/skin", "root/cmc"], morphs: current)).flatMap(\.positions)
+        for (expected, observed) in zip(calculated.pointPositions, actual) {
+            #expect(simd_distance(expected, SIMD3<Double>(observed)) < 0.0000003)
+        }
+        #expect(simd_length(calculated.pointJacobians[0][0]) > 0)
+    }
+
+    @Test(arguments: ["unknownPart", "negativeDriver", "short", "duplicate", "missing", "nanWeight"])
+    func dynamicCMCMaterialMappingRejectsIncompleteFields(_ invalid: String) throws {
+        let names = (0..<27).map { "m\($0)" }
+        let morphs = names.map { Skin.Morph(name: $0, offsets: Array(repeating: SIMD3<Float>.zero, count: 3)) }
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [
+            part("left", .left, morphGroup: "left", morphs: morphs), part("right", .right)
+        ])
+        var mappedNames = names
+        if invalid == "short" { mappedNames.removeLast() }
+        if invalid == "duplicate" { mappedNames[26] = names[0] }
+        if invalid == "missing" { mappedNames[26] = "absent" }
+        var weights = ["left": Dictionary(uniqueKeysWithValues: names.map { ($0, Float(0)) })]
+        if invalid == "nanWeight" { weights["left"]?[names[0]] = .nan }
+        let map = [invalid == "unknownPart" ? "absent" : "left":
+            Skin.CMCCorrection(driver: invalid == "negativeDriver" ? -1 : 0, morphNames: mappedNames)]
+        #expect(throws: Skin.Failure.self) { try binding.materialPoints(morphWeights: weights, cmcCorrections: map) }
+    }
+
+    private func cmcFixture(sourceChannelChange: Bool = false, missingDriver: Bool = false) throws
+        -> (RecitalPerformerSkinBinding, RecitalCompleteMotionDocument.Pose) {
+        let sourceNames = RecitalPerformerSkinBinding.CMCCorrectives.sourceNames
+        let identityQ = simd_quatd(real: 1, imag: .zero)
+        func transform(_ rotation: simd_quatd) -> RecitalCompleteMotionDocument.JointTransform {
+            let q = rotation.vector
+            return .init(position: [0, 0, 0], rotation: [q.x, q.y, q.z, q.w], scale: [1, 1, 1])
+        }
+        let leftRest = simd_quatd(angle: 0.13, axis: [0, 1, 0])
+        let rightRest = simd_quatd(angle: -0.17, axis: [1, 0, 0])
+        let joints: [RecitalCompleteMotionDocument.Binding.Joint] = [
+            .init(name: "root", parent: nil, rest: transform(identityQ)),
+            .init(name: missingDriver ? "other" : "thumb_1_l", parent: "root", rest: transform(leftRest)),
+            .init(name: "thumb_1_r", parent: "root", rest: transform(rightRest))
+        ]
+        let nativeJoints: [Skin.Joint] = [
+            .init(name: "root", parent: nil, inverseBind: identity),
+            .init(name: "root/thumb_1_r", parent: 0, inverseBind: identity),
+            .init(name: missingDriver ? "root/other" : "root/thumb_1_l", parent: 0, inverseBind: identity)
+        ]
+        var rows: [RecitalCompleteMotionDocument.Binding.Morph] = [
+            .init(mesh: "face", source: .init(nodeIndex: 0, meshIndex: 0, primitiveIndex: 0), names: ["expression"])
+        ]
+        var mappings: [RecitalPerformerSkinBinding.Morph] = [
+            .init(row: 0, groupID: "face", names: ["nativeExpression"], channels: [0])
+        ]
+        var parts: [Skin.Part] = []
+        for index in 0..<4 {
+            let sourceOrder = index.isMultiple(of: 2) ? Array((0..<27).reversed()) : Array(1..<27) + [0]
+            let nativeOrder = Array(3..<27) + [0, 1, 2]
+            let nativeNames = (0..<27).map { "native_\($0)" }
+            var names = sourceOrder.map { sourceNames[$0] }
+            if sourceChannelChange && index == 0 { names[0] = "differentSource" }
+            rows.append(.init(mesh: "hand\(index)",
+                source: .init(nodeIndex: index + 1, meshIndex: index + 1, primitiveIndex: 0), names: names))
+            mappings.append(.init(row: index + 1, groupID: "hand\(index)",
+                names: nativeOrder.map { nativeNames[$0] }, channels: nativeOrder.map { sourceOrder.firstIndex(of: $0)! }))
+            let hand: Skin.Hand = index < 2 ? .left : .right
+            let morphs = nativeOrder.reversed().map { channel in
+                Skin.Morph(name: nativeNames[channel], offsets: Array(repeating: SIMD3<Float>(0, 0, Float(channel) * 0.00001), count: 3))
+            }
+            parts.append(part("hand\(index)", hand, joint: hand == .left ? 2 : 1,
+                morphGroup: "hand\(index)", morphs: morphs))
+        }
+        let binding = RecitalCompleteMotionDocument.Binding(joints: joints, morphs: rows)
+        let performer = try RecitalPerformerSkinBinding(skin: Skin(joints: nativeJoints, parts: parts),
+            binding: binding, morphs: mappings)
+        var posed = joints.map(\.rest)
+        posed[0] = transform(simd_quatd(angle: 0.32, axis: [0, 0, 1]))
+        posed[1] = transform(leftRest * simd_quatd(angle: 0.21, axis: [0, 0, 1]))
+        posed[2] = transform(rightRest * simd_quatd(angle: -0.19, axis: [0, 1, 0]))
+        return (performer, .init(time: 1, joints: posed,
+            morphs: [[0.37]] + Array(repeating: Array(repeating: 0, count: 27), count: 4)))
+    }
+
+    @Test func sourceCMCMappingUsesAuthorRestAndPerPrimitiveChannelPermutations() throws {
+        let (performer, seed) = try cmcFixture()
+        let cmc = try RecitalPerformerSkinBinding.CMCCorrectives(performer: performer)
+        #expect(cmc.drivers.map(\.joint) == [2, 1])
+        let result = try cmc.applying(to: seed)
+        try cmc.validate(result)
+        #expect(result.morphs[0] == [0.37])
+        #expect(result.joints.map(\.rotation) == seed.joints.map(\.rotation))
+        let weights = try performer.morphWeights(for: result)
+        for part in performer.skin.parts {
+            let map = try #require(cmc.materialCorrections[part.id])
+            let sourceJoint = part.hand == .left ? 1 : 2
+            let driver = cmc.drivers[map.driver]
+            #expect(driver.restLocalRotation.vector == SIMD4(performer.binding.joints[sourceJoint].rest.rotation))
+            let expected = try PianoCMCCorrectiveField.evaluate(driver: driver,
+                currentLocalRotation: simd_quatd(vector: SIMD4(seed.joints[sourceJoint].rotation))).weights
+            let group = try #require(weights[part.morphGroupID!])
+            #expect(map.morphNames == (0..<27).map { "native_\($0)" })
+            #expect(map.morphNames.map { group[$0]! } == expected.map(Float.init))
+        }
+        let neutral = try cmc.applying(to: .init(time: 0, joints: performer.binding.joints.map(\.rest), morphs: seed.morphs))
+        #expect(neutral.morphs.dropFirst().allSatisfy { $0.allSatisfy { $0 == 0 } })
+        #expect(throws: RecitalCompleteMotionError.binding) { try cmc.validate(seed) }
+        let outOfDomain = simd_quatd(vector: SIMD4(performer.binding.joints[1].rest.rotation))
+            * simd_quatd(angle: 0.9, axis: [1, 0, 0])
+        var joints = seed.joints
+        let q = outOfDomain.vector, old = joints[1]
+        joints[1] = .init(position: old.position, rotation: [q.x, q.y, q.z, q.w], scale: old.scale)
+        #expect(throws: PianoCMCCorrectiveField.Failure.self) {
+            try cmc.applying(to: .init(time: seed.time, joints: joints, morphs: seed.morphs))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func sourceCMCCannotGuessMissingDriverOrChannelIdentity(_ missingDriver: Bool) throws {
+        let (performer, _) = try cmcFixture(sourceChannelChange: !missingDriver, missingDriver: missingDriver)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try RecitalPerformerSkinBinding.CMCCorrectives(performer: performer)
+        }
+    }
+
+    @Test func materialWitnessPreservesDynamicFieldsAndTheirBarycentricDerivative() throws {
+        let identityQ = simd_quatd(real: 1, imag: .zero)
+        let channels = (0..<27).map { SIMD4<Double>(Double($0 - 13) * 0.001, Double($0 % 3) * 0.002, 0, 0) }
+        let dynamic = PianoHandKinematics.MaterialPoint(influences: [
+            .init(joint: 0, localPosition: [0.1, 0.02, 0, 1], weight: 0.4),
+            .init(joint: 0, localPosition: [0.2, 0.03, 0, 1.0000001], weight: 0.6)
+        ], cmcCorrection: .init(driver: 0, influenceOffsets: [channels, channels]))
+        let fixed = PianoHandKinematics.MaterialPoint(influences: [
+            .init(joint: 0, localPosition: [-0.03, 0.01, 0, 1], weight: 1)
+        ])
+        let witness = try RecitalContactPlanner.materialWitness([dynamic, fixed], weights: [0.25, 0.75])
+        #expect(witness.influences.map(\.weight) == [0.1, 0.15, 0.75])
+        #expect(witness.cmcCorrection?.influenceOffsets[2] == Array(repeating: .zero, count: 27))
+        let kinematics = try PianoHandKinematics(joints: [
+            .init(parent: nil, translation: .zero, rotation: identityQ, scale: [1, 1, 1]),
+            .init(parent: 0, translation: .zero, rotation: identityQ, scale: [1, 1, 1])
+        ], rotations: [.init(joint: 1, axis: [1, 0, 0], range: -0.4...0.4)],
+            cmcDrivers: [.init(joint: 1, restLocalRotation: identityQ, side: .right)])
+        for value in [-0.3, 0, 0.25] {
+            let result = try kinematics.evaluate(values: [value], points: [dynamic, fixed, witness])
+            #expect(simd_distance(result.pointPositions[2],
+                0.25 * result.pointPositions[0] + 0.75 * result.pointPositions[1]) < 1e-15)
+            #expect(simd_distance(result.pointJacobians[2][0],
+                0.25 * result.pointJacobians[0][0] + 0.75 * result.pointJacobians[1][0]) < 1e-15)
+        }
+        let other = PianoHandKinematics.MaterialPoint(influences: fixed.influences,
+            cmcCorrection: .init(driver: 1, influenceOffsets: [channels]))
+        #expect(throws: RecitalContactPlanner.Failure.self) {
+            try RecitalContactPlanner.materialWitness([dynamic, other], weights: [0.5, 0.5])
+        }
+        #expect(try RecitalContactPlanner.materialWitness([dynamic, other], weights: [1, 0]).cmcCorrection?.driver == 0)
+        for weights in [[Double.nan, 1], [-0.1, 1.1], [0, 0], [1]] {
+            #expect(throws: RecitalContactPlanner.Failure.self) {
+                try RecitalContactPlanner.materialWitness([dynamic, fixed], weights: weights)
+            }
+        }
+    }
+
     @Test func computationCrossesAnActorBoundaryWithoutHoldingRealityKitObjects() async throws {
         let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
                                parts: [part("left", .left), part("right", .right)])
