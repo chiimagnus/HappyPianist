@@ -84,6 +84,18 @@ public enum PianoHandContactSolver {
         case linearSolveFailure(info: Int)
     }
 
+    public struct BlockStepTrace: Equatable, Sendable {
+        public let parameterIndices: [Int]
+        /// Zero means no advance (possibly the final shared-trial fallback), not satisfied constraints.
+        public let acceptedFraction: Double
+        /// Actual reductions in the accepted damping attempt, including a final reduction to zero.
+        public let backtrackingReductions: Int
+        /// Rejections across all damping attempts of this iteration; several blocks can fail one trial.
+        public let materialStepRejections: Int
+        public let maximumRejectedMaterialPointIndex: Int?
+        public let maximumRejectedMaterialStepMeters: Double?
+    }
+
     /// Diagnostics of accepted nonlinear search steps, not a performance motion track.
     public struct StepTrace: Equatable, Sendable {
         public let iteration: Int
@@ -93,9 +105,12 @@ public enum PianoHandContactSolver {
         public let quadraticIterations: Int
         public let maximumNormalizedKKTResidual: Double
         public let values: [Double]
-        public let acceptedFraction: Double
+        public let blocks: [BlockStepTrace]
+        /// One shared budget, at most 16 trials in the accepted damping attempt.
+        public let sharedBacktrackingTrials: Int
+        /// Cumulative across this iteration's damping attempts, not only the accepted quadratic direction.
         public let materialStepRejections: Int
-        /// Index in ClearanceGeometry.points, with no contact/target prefix.
+        /// Strongest cumulative veto; index in ClearanceGeometry.points, with no contact/target prefix.
         public let maximumRejectedMaterialPointIndex: Int?
         public let maximumRejectedMaterialStepMeters: Double?
         public let objectiveBefore: Double
@@ -154,6 +169,9 @@ public enum PianoHandContactSolver {
         if current.thresholdsMet { return result(values, current, 0, .residualThresholdsReached) }
         if maximumIterations == 0 { return result(values, current, 0, .iterationLimit) }
         guard count > 0 else { return result(values, current, 0, .noEffectiveStep) }
+        // Initial evaluation validates every influence before structural indices are inspected.
+        let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactCount: contacts.count)
+        guard !dependencies.parameters.isEmpty else { return result(values, current, 0, .noEffectiveStep) }
 
         var damping = 0.001
         var steps: [StepTrace] = []
@@ -178,9 +196,12 @@ public enum PianoHandContactSolver {
             let upper = values.indices.map {
                 min(maximumAngularStepRadians, kinematics.rotations[$0].range.upperBound - values[$0])
             }
+            let currentObjectives = current.blockObjectives(dependencies)
             var next: (values: [Double], state: State)?
             var materialStepRejections = 0
             var maximumRejectedMaterial: (index: Int, distance: Double)?
+            var blockMaterialRejections = Array(repeating: 0, count: dependencies.parameters.count)
+            var blockMaximumRejected = Array<(index: Int, distance: Double)?>(repeating: nil, count: dependencies.parameters.count)
             for _ in 0..<8 {
                 var damped = normal
                 for i in 0..<count {
@@ -201,66 +222,114 @@ public enum PianoHandContactSolver {
                     throw Failure.nonfiniteEvaluation
                 }
                 if quadratic.step.allSatisfy({ $0 == 0 }) { break }
-                // A squared one-sided penalty plus the weak pose term can settle just outside
-                // a strict feasible side. Preserve over-relaxation only along this verified
-                // bounded direction, within the same joint/angular box.
-                var fraction = 2.0
-                for i in 0..<count {
-                    let value = quadratic.step[i]
-                    if value > 0, fraction * value > upper[i] {
-                        fraction = min(fraction, upper[i] / value)
-                    } else if value < 0, fraction * value < lower[i] {
-                        fraction = min(fraction, lower[i] / value)
+                // Each structural block relaxes the same verified quadratic direction, within its original box.
+                var fractions = dependencies.parameters.map { parameters -> Double in
+                    guard parameters.contains(where: { quadratic.step[$0] != 0 }) else { return 0 }
+                    var fraction = 2.0
+                    for i in parameters {
+                        let value = quadratic.step[i]
+                        if value > 0, fraction * value > upper[i] {
+                            fraction = min(fraction, upper[i] / value)
+                        } else if value < 0, fraction * value < lower[i] {
+                            fraction = min(fraction, lower[i] / value)
+                        }
                     }
+                    while fraction > 1, parameters.contains(where: {
+                        let value = fraction * quadratic.step[$0]
+                        return value < lower[$0] || value > upper[$0]
+                    }) { fraction = fraction.nextDown }
+                    return fraction
                 }
-                // A rounded ratio must not move any component outside the box.
-                while fraction > 1, (0..<count).contains(where: {
-                    let value = fraction * quadratic.step[$0]
-                    return value < lower[$0] || value > upper[$0]
-                }) { fraction = fraction.nextDown }
-                for _ in 0..<16 {
+                var retained = fractions.map { $0 == 0 }
+                var reductions = Array(repeating: 0, count: fractions.count)
+                func reduce(_ block: Int) {
+                    guard fractions[block] > 0 else { return }
+                    fractions[block] = fractions[block] > 1 ? 1 : fractions[block] * 0.5
+                    reductions[block] += 1
+                    retained[block] = false
+                }
+                for backtrack in 0..<16 {
                     try Task.checkCancellation()
+                    // ponytail: 只在第16次开始前保留已证下降块；未决块归零后仍占用这唯一一次合成验收。
+                    if backtrack == 15, retained.indices.contains(where: { retained[$0] && fractions[$0] > 0 }) {
+                        for block in fractions.indices where !retained[block] {
+                            if fractions[block] > 0 { reductions[block] += 1 }
+                            fractions[block] = 0
+                            retained[block] = true
+                        }
+                    }
                     let trialValues = values.indices.map { i in
+                        guard let block = dependencies.parameterBlocks[i] else { return values[i] }
                         let domain = kinematics.rotations[i].range
-                        // The quadratic step already satisfies the joint box; min/max only rounds its interpolation into that same box.
-                        return min(domain.upperBound, max(domain.lowerBound, values[i] + fraction * quadratic.step[i]))
+                        // Only interpolation rounding is clamped; the direction already satisfies the same joint/angular box.
+                        return min(domain.upperBound, max(domain.lowerBound,
+                            values[i] + fractions[block] * quadratic.step[i]))
                     }
                     if trialValues == values { break }
                     do {
-                        // Every actual material position, violated constraint and finite-cap branch is re-evaluated.
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
                             contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
-                            modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions)
+                            modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions,
+                            dependencies: dependencies)
+                        let trialObjectives = trial.blockObjectives(dependencies)
+                        for block in fractions.indices {
+                            let parameters = dependencies.parameters[block]
+                            if parameters.allSatisfy({ trialValues[$0] == values[$0] }) {
+                                fractions[block] = 0
+                                retained[block] = true
+                            } else {
+                                let directionalChange = parameters.reduce(0.0) {
+                                    $0 + gradient[$1] * (trialValues[$1] - values[$1])
+                                }
+                                retained[block] = sufficientDecrease(before: currentObjectives[block],
+                                    after: trialObjectives[block], directionalChange: directionalChange)
+                            }
+                        }
                         let directionalChange = values.indices.reduce(0.0) {
                             $0 + gradient[$1] * (trialValues[$1] - values[$1])
                         }
-                        // ponytail: 至少兑现线性预测下降的 10%，避免近两倍步长仅微降却反复越过目标。
-                        let sufficientDecrease = directionalChange.isFinite && directionalChange < 0
-                            && trial.objective < current.objective
-                            && trial.objective <= current.objective + 0.1 * directionalChange
-                        if trial.thresholdsMet || sufficientDecrease {
+                        // Constant rows remain in this original global gate, and global feasibility keeps its original priority.
+                        if trial.thresholdsMet || (retained.allSatisfy { $0 }
+                            && sufficientDecrease(before: current.objective, after: trial.objective,
+                                                  directionalChange: directionalChange)) {
                             next = (trialValues, trial)
+                            let blockTraces = fractions.indices.map { block in
+                                BlockStepTrace(parameterIndices: dependencies.parameters[block],
+                                    acceptedFraction: fractions[block], backtrackingReductions: reductions[block],
+                                    materialStepRejections: blockMaterialRejections[block],
+                                    maximumRejectedMaterialPointIndex: blockMaximumRejected[block]?.index,
+                                    maximumRejectedMaterialStepMeters: blockMaximumRejected[block]?.distance)
+                            }
                             steps.append(.init(iteration: iteration + 1, damping: damping,
                                 quadraticStep: quadratic.step, quadraticIterations: quadratic.iterations,
                                 maximumNormalizedKKTResidual: quadratic.maximumNormalizedKKTResidual,
-                                values: trialValues, acceptedFraction: fraction,
+                                values: trialValues, blocks: blockTraces, sharedBacktrackingTrials: backtrack + 1,
                                 materialStepRejections: materialStepRejections,
                                 maximumRejectedMaterialPointIndex: maximumRejectedMaterial?.index,
                                 maximumRejectedMaterialStepMeters: maximumRejectedMaterial?.distance,
                                 objectiveBefore: current.objective, objectiveAfter: trial.objective))
                             break
                         }
-                    } catch {
-                        if case let TrialFailure.materialStep(index, distance) = error {
-                            materialStepRejections += 1
-                            if distance > (maximumRejectedMaterial?.distance ?? 0) {
-                                maximumRejectedMaterial = (index, distance)
+                        // A failed combined global gate is never replaced by the separately rounded block sums.
+                        if retained.allSatisfy({ $0 }) { break }
+                        for block in fractions.indices where !retained[block] { reduce(block) }
+                    } catch let TrialFailure.materialSteps(failures) {
+                        materialStepRejections += 1
+                        for failure in failures {
+                            blockMaterialRejections[failure.block] += 1
+                            if failure.distance > (blockMaximumRejected[failure.block]?.distance ?? 0) {
+                                blockMaximumRejected[failure.block] = (failure.index, failure.distance)
                             }
+                            if failure.distance > (maximumRejectedMaterial?.distance ?? 0) {
+                                maximumRejectedMaterial = (failure.index, failure.distance)
+                            }
+                            reduce(failure.block)
                         }
+                    } catch {
                         guard invalidTrial(error) else { throw error }
+                        // An unattributed nonfinite/degenerate trial is not evidence that any block may be retained.
+                        for block in fractions.indices { reduce(block) }
                     }
-                    // Try the actual quadratic minimizer before backtracking below it.
-                    fraction = fraction > 1 ? 1 : fraction * 0.5
                 }
                 if next != nil { break }
                 damping *= 10
@@ -274,9 +343,100 @@ public enum PianoHandContactSolver {
         return result(values, current, maximumIterations, .iterationLimit, steps)
     }
 
+    private enum RowDependency {
+        case point(Int), contact(Int), parameter(Int)
+    }
+
     private struct Row {
         let value: Double
         let gradient: [Double]
+        let dependency: RowDependency
+    }
+
+    /// Structural support is pose-independent; zero Jacobians and inactive penalties never remove an edge.
+    private struct SearchDependencies {
+        let parameters: [[Int]]
+        let parameterBlocks: [Int?]
+        let pointBlocks: [Int?]
+        let contactBlocks: [Int?]
+
+        init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactCount: Int) throws {
+            let rotations = kinematics.rotations
+            var byJoint = Array(repeating: [Int](), count: kinematics.joints.count)
+            for (index, rotation) in rotations.enumerated() where rotation.range.lowerBound < rotation.range.upperBound {
+                byJoint[rotation.joint].append(index)
+            }
+            var ancestors: [[Int]] = []
+            for (index, joint) in kinematics.joints.enumerated() {
+                ancestors.append((joint.parent.map { ancestors[$0] } ?? []) + byJoint[index])
+            }
+            var roots = Array(rotations.indices)
+            func root(_ index: Int) -> Int {
+                var current = index
+                while roots[current] != current { current = roots[current] }
+                var previous = index
+                while roots[previous] != previous {
+                    let next = roots[previous]
+                    roots[previous] = current
+                    previous = next
+                }
+                return current
+            }
+            func join(_ first: Int, _ second: Int) {
+                let a = root(first), b = root(second)
+                roots[max(a, b)] = min(a, b)
+            }
+            var pointRepresentatives: [Int?] = []
+            for (index, point) in points.enumerated() {
+                if index % 1024 == 0 { try Task.checkCancellation() }
+                var representative: Int?
+                for influence in point.influences where influence.weight != 0 {
+                    for parameter in ancestors[influence.joint] {
+                        if let representative { join(representative, parameter) }
+                        else { representative = parameter }
+                    }
+                }
+                pointRepresentatives.append(representative)
+            }
+            var contactRepresentatives: [Int?] = []
+            for contact in 0..<contactCount {
+                var representative: Int?
+                // All three vertices determine the normal, even with zero barycentric weight or inactive normal penalties.
+                for vertex in (contact * 3)..<(contact * 3 + 3) {
+                    if let parameter = pointRepresentatives[vertex] {
+                        if let representative { join(representative, parameter) }
+                        else { representative = parameter }
+                    }
+                }
+                contactRepresentatives.append(representative)
+            }
+            var blocks: [[Int]] = [], rootBlocks: [Int: Int] = [:]
+            var parameterBlocks = Array<Int?>(repeating: nil, count: rotations.count)
+            for (index, rotation) in rotations.enumerated() where rotation.range.lowerBound < rotation.range.upperBound {
+                let ancestor = root(index)
+                let block: Int
+                if let existing = rootBlocks[ancestor] { block = existing }
+                else {
+                    block = blocks.count
+                    rootBlocks[ancestor] = block
+                    blocks.append([])
+                }
+                blocks[block].append(index)
+                parameterBlocks[index] = block
+            }
+            parameters = blocks
+            self.parameterBlocks = parameterBlocks
+            pointBlocks = pointRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
+            contactBlocks = contactRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
+        }
+
+        func block(_ dependency: RowDependency) -> Int? {
+            switch dependency {
+            case .point(let index): pointBlocks[index]
+            case .contact(let index): contactBlocks[index]
+            case .parameter(let index): parameterBlocks[index]
+            }
+        }
     }
 
     private struct State {
@@ -296,9 +456,25 @@ public enum PianoHandContactSolver {
                 && targetDistance <= contactDistanceScaleMeters
                 && normalViolation == 0 && clearanceDeficit == 0 && upwardRecovery == 0
         }
+
+        func blockObjectives(_ dependencies: SearchDependencies) -> [Double] {
+            var objectives = Array(repeating: 0.0, count: dependencies.parameters.count)
+            for row in rows {
+                if let block = dependencies.block(row.dependency) {
+                    objectives[block] += 0.5 * row.value * row.value
+                }
+            }
+            return objectives
+        }
     }
 
-    private enum TrialFailure: Error { case materialStep(pointIndex: Int, distanceMeters: Double) }
+    private struct MaterialStepFailure {
+        let block: Int
+        let index: Int
+        let distance: Double
+    }
+
+    private enum TrialFailure: Error { case materialSteps([MaterialStepFailure]) }
 
     private struct MaterialRow {
         let pointIndex: Int
@@ -386,7 +562,8 @@ public enum PianoHandContactSolver {
     private static func evaluate(
         _ kinematics: PianoHandKinematics, values: [Double], initial: [Double], points: [MaterialPoint],
         contacts: [Contact], clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
-        modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil
+        modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil,
+        dependencies: SearchDependencies? = nil
     ) throws -> State {
         let targetOffset = contacts.count * 3
         let clearanceOffset = targetOffset + targets.count
@@ -398,16 +575,22 @@ public enum PianoHandContactSolver {
             return value
         }
         if let previousPositions {
-            guard previousPositions.count == positions.count else { throw Failure.nonfiniteEvaluation }
-            var largest: (index: Int, distance: Double)?
+            guard previousPositions.count == positions.count, let dependencies else {
+                throw Failure.nonfiniteEvaluation
+            }
+            var largest = Array<MaterialStepFailure?>(repeating: nil, count: dependencies.parameters.count)
             for index in clearanceOffset..<positions.count {
                 let distance = simd_distance(previousPositions[index], positions[index])
                 guard distance.isFinite else { throw Failure.nonfiniteEvaluation }
-                if distance > (largest?.distance ?? 0) { largest = (index - clearanceOffset, distance) }
+                if distance > maximumMaterialStepMeters {
+                    guard let block = dependencies.pointBlocks[index] else { throw Failure.nonfiniteEvaluation }
+                    if distance > (largest[block]?.distance ?? 0) {
+                        largest[block] = .init(block: block, index: index - clearanceOffset, distance: distance)
+                    }
+                }
             }
-            if let largest, largest.distance > maximumMaterialStepMeters {
-                throw TrialFailure.materialStep(pointIndex: largest.index, distanceMeters: largest.distance)
-            }
+            let failures = largest.compactMap { $0 }
+            if !failures.isEmpty { throw TrialFailure.materialSteps(failures) }
         }
         let count = values.count
         var materialRows: [MaterialRow] = []
@@ -488,11 +671,11 @@ public enum PianoHandContactSolver {
         var rows: [Row] = []
         var contactDistance = 0.0, targetDistance = 0.0, normalViolation = 0.0
         var contactProjectionsInside = true
-        func append(_ value: Double, _ gradient: [Double]) throws {
+        func append(_ value: Double, _ gradient: [Double], _ dependency: RowDependency) throws {
             guard value.isFinite, gradient.count == count, gradient.allSatisfy(\.isFinite) else {
                 throw Failure.nonfiniteEvaluation
             }
-            rows.append(.init(value: value, gradient: gradient))
+            rows.append(.init(value: value, gradient: gradient, dependency: dependency))
         }
         for (index, contact) in contacts.enumerated() {
             let offset = index * 3
@@ -528,12 +711,12 @@ public enum PianoHandContactSolver {
                 }
                 if upwardViolation > 0 { upwardRow[parameter] = normalDerivative.y / 0.2 }
             }
-            try append(nearest.distanceMeters / contactDistanceScaleMeters, distanceRow)
-            try append(oppositionViolation / 0.2, normalRow)
-            try append(upwardViolation / 0.2, upwardRow)
+            try append(nearest.distanceMeters / contactDistanceScaleMeters, distanceRow, .contact(index))
+            try append(oppositionViolation / 0.2, normalRow, .contact(index))
+            try append(upwardViolation / 0.2, upwardRow, .contact(index))
         }
         for row in materialRows {
-            try append(row.value, jacobians[row.pointIndex]!.map { simd_dot(row.gradient, $0) })
+            try append(row.value, jacobians[row.pointIndex]!.map { simd_dot(row.gradient, $0) }, .point(row.pointIndex))
         }
         for (index, target) in targets.enumerated() {
             let pointIndex = targetOffset + index
@@ -543,14 +726,14 @@ public enum PianoHandContactSolver {
             targetDistance = max(targetDistance, distance)
             for axis in 0..<3 {
                 try append(delta[axis] / contactDistanceScaleMeters,
-                           jacobians[pointIndex]!.map { $0[axis] / contactDistanceScaleMeters })
+                           jacobians[pointIndex]!.map { $0[axis] / contactDistanceScaleMeters }, .point(pointIndex))
             }
         }
         // A weak pose preference is excluded from all physical/search threshold metrics.
         for index in values.indices {
             var row = Array(repeating: 0.0, count: count)
             row[index] = 0.001
-            try append((values[index] - initial[index]) * 0.001, row)
+            try append((values[index] - initial[index]) * 0.001, row, .parameter(index))
         }
         let objective = rows.reduce(0.0) { $0 + 0.5 * $1.value * $1.value }
         guard objective.isFinite else { throw Failure.nonfiniteEvaluation }
@@ -697,6 +880,11 @@ public enum PianoHandContactSolver {
             la_matrix_to_double_buffer($0.baseAddress!, 1, solution)
         }
         return (values, status)
+    }
+
+    private static func sufficientDecrease(before: Double, after: Double, directionalChange: Double) -> Bool {
+        directionalChange.isFinite && directionalChange < 0 && after < before
+            && after <= before + 0.1 * directionalChange
     }
 
     private static func invalidTrial(_ error: Error) -> Bool {
