@@ -66,6 +66,7 @@ final class RecitalPerformerPose {
     }
     private struct Target {
         let entity: ModelEntity
+        let contract: RecitalNativeImportContract.Model
         let joints: [Int]
         let component: BlendShapeWeightsComponent
         let morphs: [MorphTarget]
@@ -150,7 +151,8 @@ final class RecitalPerformerPose {
             }
             guard usedGroups.count == groups.count else { throw RecitalCompleteMotionError.binding }
             groupCount += mapped.count
-            prepared.append(Target(entity: model, joints: jointMap, component: component, morphs: mapped))
+            prepared.append(Target(entity: model, contract: nativeModel.contract, joints: jointMap,
+                                   component: component, morphs: mapped))
         }
         guard !prepared.isEmpty, seenMeshes == Set(meshSpecs.keys), seenMorphs == Set(morphRows.keys) else {
             throw RecitalCompleteMotionError.binding
@@ -160,13 +162,26 @@ final class RecitalPerformerPose {
         morphGroupCount = groupCount
     }
 
-    /// Capture both values from the selected owned model; group IDs are never merged across models.
-    func skinBinding(for model: ModelEntity) throws -> RecitalPerformerSkinBinding {
+    /// A solver binding requires full geometry evidence for this owned model. Metadata-only
+    /// preparation and general pose publication do not claim this stronger verification.
+    func skinBinding(for model: ModelEntity) async throws -> RecitalPerformerSkinBinding {
         guard let target = targets.first(where: { $0.entity === model }) else {
             throw RecitalCompleteMotionError.binding
         }
-        return try .init(skin: RecitalSkinSurface(model: model), binding: binding,
-                         morphs: target.morphs.map(\.mapping))
+        try target.contract.requireGeometryIdentity()
+        try Task.checkCancellation()
+        let capture = try RecitalSkinSurface.capture(model: model)
+        let contract = target.contract
+        let verification = Task.detached(priority: .userInitiated) {
+            try contract.validateGeometry(capture.geometry)
+        }
+        try await withTaskCancellationHandler {
+            try await verification.value
+        } onCancel: {
+            verification.cancel()
+        }
+        try Task.checkCancellation()
+        return try .init(skin: capture.skin, binding: binding, morphs: target.morphs.map(\.mapping))
     }
 
     /// Validate the complete transaction before mutating any native joint or weight.

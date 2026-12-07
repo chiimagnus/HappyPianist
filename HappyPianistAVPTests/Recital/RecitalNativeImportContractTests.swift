@@ -1,0 +1,270 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import HappyPianistAVP
+
+struct RecitalNativeImportContractTests {
+    private typealias Contract = RecitalNativeImportContract
+
+    // Independent packed little-endian fixtures: three Float32 xyz values (36 bytes),
+    // not three padded SIMD3 values. The first POSITION includes negative zero.
+    private let positionSHA = "70340bcaddefe6782419ce4f960096ec9992dfd088d3303ace88f50e3ce5e2d3"
+    private let normalSHA = "4e9f1cf63b19853749924b2a375e24a50a592abda0f4737bbc04ff0ae2cba3f7"
+    private let triangleSHA = "ad5dc1478de06a4c2728ea528bd9361a4b945e92a414bf4d180cedaaeaa5f4cc"
+    private let curlSHA = "ad7284d938ef234458fae8f5d395ac93c51ba2636a96aeea2bbd8bde50ee3a42"
+    private let spreadSHA = "2041cc448a7b6ef1948de3b161ee4727881784572da914f222cd77fa25f7a645"
+
+    private let hashFields = [
+        "positionBufferSHA256", "normalBufferSHA256",
+        "triangleIndexBufferSHA256", "blendShapePositionBufferSHA256"
+    ]
+
+    private func partObject(_ id: String = "mesh", evidenceMask: Int = 15) -> [String: Any] {
+        var object: [String: Any] = [
+            "modelID": id, "partID": "part", "vertices": 3, "triangles": 1,
+            "materialIndex": 0, "skeletonID": "skeleton",
+            "blendShapeNames": ["curl", "spread"], "blendShapeOffsetCounts": ["curl": 3, "spread": 3]
+        ]
+        let values: [Any] = [positionSHA, normalSHA, triangleSHA, ["curl": curlSHA, "spread": spreadSHA]]
+        for (index, field) in hashFields.enumerated() where evidenceMask & (1 << index) != 0 {
+            object[field] = values[index]
+        }
+        return object
+    }
+
+    private func decodePart(_ object: [String: Any]) throws -> Contract.Part {
+        try JSONDecoder().decode(Contract.Part.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    private func model(_ parts: [Contract.Part], name: String = "performer") -> Contract.Model {
+        .init(entityName: name, materialCount: 1, expectedMaterialCount: 1,
+              parts: parts, groups: [], jointPaths: [])
+    }
+
+    /// Evidence-only fixture; empty source bindings intentionally do not describe a usable asset.
+    private func contract(_ models: [Contract.Model]) -> Contract {
+        let digest = String(repeating: "0", count: 64)
+        return .init(version: 2, performerSHA256: digest, performerSourceSha256: digest,
+            rigSourceSha256: digest, pianoSHA256: digest, pianoSourceSha256: digest,
+            geometrySHA256: digest, units: "meters", upAxis: "Y", pianistDirection: "-Z",
+            sourceMeshes: [], sourceJoints: [], models: models)
+    }
+
+    private func verifyEncodedEvidence(_ value: Contract) throws -> Contract {
+        let data = try JSONEncoder().encode(value)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return try Contract.verified(data: data, expectedSHA256: digest)
+    }
+
+    private func geometry(_ id: String = "mesh", change: String = "") -> Contract.PartGeometry {
+        var modelID = id, partID = "part", materialIndex = 0
+        var skeletonID: String? = "skeleton"
+        var positions: [SIMD3<Float>] = [[1, -0.0, -2.5], [0, 1, 0], [0, 0, 1]]
+        var normals = Array(repeating: SIMD3<Float>(0, 1, 0), count: 3)
+        var indices: [UInt32] = [0, 1, 2]
+        var morphs = [
+            "curl": Array(repeating: SIMD3<Float>(0, 0.125, 0), count: 3),
+            "spread": Array(repeating: SIMD3<Float>(0.25, 0, 0), count: 3)
+        ]
+        switch change {
+        case "position": positions[0].x = 1.0001
+        case "positionOrder": positions.swapAt(0, 1)
+        case "signedZero": positions[0].y = 0
+        case "normal": normals[0].y = -1
+        case "indices": indices.swapAt(1, 2)
+        case "morph": morphs["curl"]?[1].z = 0.03125
+        case "morphNames":
+            let curl = morphs["curl"]
+            morphs["curl"] = morphs["spread"]
+            morphs["spread"] = curl
+        case "positionCount": positions.removeLast()
+        case "normalCount": normals.removeLast()
+        case "indexCount": indices.append(0)
+        case "missingMorph": morphs.removeValue(forKey: "spread")
+        case "extraMorph": morphs["unknown"] = morphs["spread"]
+        case "morphCount": morphs["curl"]?.removeLast()
+        case "modelID": modelID = "unknown"
+        case "partID": partID = "unknown"
+        case "material": materialIndex = 1
+        case "skeleton": skeletonID = "otherSkeleton"
+        case "missingSkeleton": skeletonID = nil
+        default: break
+        }
+        return .init(modelID: modelID, partID: partID, materialIndex: materialIndex,
+            skeletonID: skeletonID, positions: positions, normals: normals,
+            triangleIndices: indices, morphs: morphs)
+    }
+
+    @Test func packedNativeBuffersMatchIndependentKnownDigests() throws {
+        let expected = model([try decodePart(partObject())])
+        try expected.validateGeometry([geometry()])
+        _ = try verifyEncodedEvidence(contract([expected]))
+    }
+
+    @Test func streamingHashesPreserveBytesAcrossChunkBoundaries() throws {
+        let count = 1_025
+        var object = partObject()
+        object["vertices"] = count
+        object["triangles"] = count
+        object["blendShapeOffsetCounts"] = ["curl": count, "spread": count]
+        // Independent contiguous-byte digests include a final partial vector chunk and
+        // a final partial index chunk, so dropped, repeated or padded boundary bytes cannot pass.
+        object["positionBufferSHA256"] = "ab23160c9e1985d0e048c657cfa02a4fa7531836ee8a3cb002c0299b29fde07f"
+        object["normalBufferSHA256"] = "787d2853ea648296e890abd501ddcdaf35fbf31647d1f53b599b0892b63f2ebf"
+        object["triangleIndexBufferSHA256"] = "0f54b235859c7d18b6250c48d339374688c44db7f49b354f971f7cccfb5bfa0b"
+        object["blendShapePositionBufferSHA256"] = [
+            "curl": "a07e07ee2bd2736ee80c7ba30d2b8ac895dbe53e0b0b5e028af7dfea9064aafb",
+            "spread": "390340135ea0ab91eaa0cff0ddf937140570b946f0ffcc3d7baba4ec6f4573ae"
+        ]
+        let positions = (0..<count).map { index -> SIMD3<Float> in
+            let x = Float(index % 17) / 8
+            let y: Float = index % 3 == 0 ? -0.0 : -Float(index % 19) / 16
+            let z = Float((index * 7) % 23) / 32
+            return [x, y, z]
+        }
+        let actual = Contract.PartGeometry(modelID: "mesh", partID: "part", materialIndex: 0,
+            skeletonID: "skeleton", positions: positions,
+            normals: Array(repeating: SIMD3<Float>(0, 1, 0), count: count),
+            triangleIndices: (0..<(3 * count)).map { UInt32($0 % count) },
+            morphs: ["curl": Array(repeating: SIMD3<Float>(0, 0.125, 0), count: count),
+                     "spread": Array(repeating: SIMD3<Float>(0.25, 0, 0), count: count)])
+        try model([decodePart(object)]).validateGeometry([actual])
+    }
+
+    @Test(arguments: [
+        "position", "positionOrder", "signedZero", "normal", "indices", "morph", "morphNames"
+    ])
+    func sameCountsCannotHideChangedGeometry(change: String) throws {
+        let expected = model([try decodePart(partObject())])
+        let actual = geometry(change: change)
+        #expect(actual.positions.count == 3)
+        #expect(actual.normals.count == 3)
+        #expect(actual.triangleIndices.count == 3)
+        #expect(actual.morphs.count == 2)
+        #expect(actual.morphs.values.allSatisfy { $0.count == 3 })
+        #expect(throws: Contract.GeometryFailure.self) { try expected.validateGeometry([actual]) }
+    }
+
+    @Test(arguments: [
+        "positionCount", "normalCount", "indexCount", "missingMorph", "extraMorph", "morphCount",
+        "modelID", "partID", "material", "skeleton", "missingSkeleton"
+    ])
+    func changedNativeStructureCannotBind(change: String) throws {
+        let expected = model([try decodePart(partObject())])
+        #expect(throws: Contract.GeometryFailure.self) {
+            try expected.validateGeometry([geometry(change: change)])
+        }
+    }
+
+    @Test func absentEvidenceRemainsMetadataOnlyAndCannotBind() throws {
+        let expected = model([try decodePart(partObject(evidenceMask: 0))])
+        let metadata = try verifyEncodedEvidence(contract([expected]))
+        try metadata.validateGeometryEvidence()
+        #expect(throws: Contract.GeometryFailure.missingEvidence("mesh/part")) {
+            try expected.requireGeometryIdentity()
+        }
+        #expect(throws: Contract.GeometryFailure.missingEvidence("mesh/part")) {
+            try expected.validateGeometry([geometry()])
+        }
+    }
+
+    @Test(arguments: Array(1..<15))
+    func everyPartialHashDeclarationIsRejected(mask: Int) throws {
+        let expected = model([try decodePart(partObject(evidenceMask: mask))])
+        #expect(throws: Contract.GeometryFailure.invalidEvidence("mesh/part")) {
+            _ = try verifyEncodedEvidence(contract([expected]))
+        }
+    }
+
+    @Test func aMissingPartOrModelCannotHideBehindCompleteNeighborEvidence() throws {
+        let complete = try decodePart(partObject())
+        let absent = try decodePart(partObject("unverified", evidenceMask: 0))
+        for models in [[model([complete, absent])],
+                       [model([complete]), model([absent], name: "other")]] {
+            #expect(throws: Contract.GeometryFailure.missingEvidence("unverified/part")) {
+                _ = try verifyEncodedEvidence(contract(models))
+            }
+        }
+    }
+
+    @Test(arguments: ["positionBufferSHA256", "normalBufferSHA256", "triangleIndexBufferSHA256"],
+          ["", "bad", String(repeating: "a", count: 63), String(repeating: "a", count: 65),
+           String(repeating: "A", count: 64)])
+    func malformedBufferDigestsAreRejected(field: String, invalid: String) throws {
+        var object = partObject()
+        object[field] = invalid
+        let expected = model([try decodePart(object)])
+        #expect(throws: Contract.GeometryFailure.invalidEvidence("mesh/part")) {
+            _ = try verifyEncodedEvidence(contract([expected]))
+        }
+    }
+
+    @Test(arguments: ["missing", "extra", "renamed", "malformed", "duplicateName"])
+    func morphEvidenceMustCoverUniqueNativeNames(change: String) throws {
+        var object = partObject()
+        var hashes = ["curl": curlSHA, "spread": spreadSHA]
+        switch change {
+        case "missing": hashes.removeValue(forKey: "curl")
+        case "extra": hashes["unknown"] = curlSHA
+        case "renamed":
+            hashes["unknown"] = hashes.removeValue(forKey: "curl")
+        case "malformed": hashes["curl"] = "invalid"
+        case "duplicateName": object["blendShapeNames"] = ["curl", "curl"]
+        default: break
+        }
+        object["blendShapePositionBufferSHA256"] = hashes
+        let expected = model([try decodePart(object)])
+        #expect(throws: Contract.GeometryFailure.invalidEvidence("mesh/part")) {
+            _ = try verifyEncodedEvidence(contract([expected]))
+        }
+    }
+
+    @Test func namedMorphsAndNativePartsMayArriveInDifferentOrders() throws {
+        var object = partObject()
+        object["blendShapeNames"] = ["spread", "curl"]
+        let expected = model([try decodePart(object), try decodePart(partObject("second"))])
+        try expected.validateGeometry([geometry("second"), geometry()])
+    }
+
+    @Test func aPartWithoutMorphsStillRequiresExplicitEmptyMorphEvidence() throws {
+        var object = partObject()
+        object["blendShapeNames"] = [String]()
+        object["blendShapeOffsetCounts"] = [String: Int]()
+        object["blendShapePositionBufferSHA256"] = [String: String]()
+        let source = geometry()
+        let actual = Contract.PartGeometry(modelID: source.modelID, partID: source.partID,
+            materialIndex: source.materialIndex, skeletonID: source.skeletonID,
+            positions: source.positions, normals: source.normals,
+            triangleIndices: source.triangleIndices, morphs: [:])
+        let expected = model([try decodePart(object)])
+        try expected.validateGeometry([actual])
+        object.removeValue(forKey: "blendShapePositionBufferSHA256")
+        #expect(throws: Contract.GeometryFailure.invalidEvidence("mesh/part")) {
+            _ = try verifyEncodedEvidence(contract([model([try decodePart(object)])]))
+        }
+    }
+
+    @Test func actualPartCoverageIsExactAndCannotCollapseDuplicates() throws {
+        let expected = model([try decodePart(partObject()), try decodePart(partObject("second"))])
+        for actual in [[geometry()], [geometry(), geometry()],
+                       [geometry(), geometry("second"), geometry("extra")]] {
+            #expect(throws: Contract.GeometryFailure.mismatch("performer")) {
+                try expected.validateGeometry(actual)
+            }
+        }
+        let duplicate = model([try decodePart(partObject()), try decodePart(partObject())])
+        #expect(throws: Contract.GeometryFailure.invalidEvidence("performer")) {
+            try duplicate.requireGeometryIdentity()
+        }
+    }
+
+    @Test @MainActor
+    func cancelledVerificationCannotReturnAValidatedResult() async throws {
+        let expected = model([try decodePart(partObject())])
+        let actual = geometry()
+        // Inherits this actor: cancellation is set before the task can start its synchronous check.
+        let verification = Task { try expected.validateGeometry([actual]) }
+        verification.cancel()
+        await #expect(throws: CancellationError.self) { try await verification.value }
+    }
+}

@@ -286,10 +286,10 @@ struct RecitalContactPlannerTests {
         }
         let initial = RecitalCompleteMotionDocument.Pose(time: time, joints: initialJoints, morphs: morphs)
         try binding.validate(initial)
-        let performerBinding = try publisher.skinBinding(for: model)
+        let performerBinding = try await publisher.skinBinding(for: model)
         let skin = performerBinding.skin
-        #expect(throws: RecitalCompleteMotionError.binding) {
-            try publisher.skinBinding(for: ModelEntity())
+        await #expect(throws: RecitalCompleteMotionError.binding) {
+            try await publisher.skinBinding(for: ModelEntity())
         }
         let keyboard = try await RecitalPianoContactSurface(piano: piano, geometry: geometry)
         let depths = try RecitalPianoMotion(performance: performance).keyDepths(at: time)
