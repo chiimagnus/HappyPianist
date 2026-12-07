@@ -8,7 +8,29 @@ import simd
 struct RecitalContactPlanner: Sendable {
     enum Failure: Error {
         case binding, initialPose, unsupportedCoordinateSpace, missingPad(String)
-        case jointDomain(String), conflictingContacts, invalidTime, landingGeometry(Int)
+        case jointDomain(String), conflictingContacts, invalidTime, landingGeometry(Int), invalidPadRegion(String)
+    }
+
+    struct SourceVertex: Hashable, Sendable {
+        let part: Int
+        let vertex: Int
+    }
+
+    struct SourceTriangle: Hashable, Sendable {
+        let part: Int
+        let triangle: Int
+    }
+
+    struct PadRegion: Sendable {
+        let markerName: String
+        let hand: RecitalSkinSurface.Hand
+        let marker: SourceVertex
+        /// Original native vertices remain distinct; static equivalence is used only for adjacency.
+        let vertices: [SourceVertex]
+        let triangles: [SIMD3<Int>]
+        let sourceTriangles: [SourceTriangle]
+        let referenceTriangle: Int
+        let barycentric: SIMD3<Double>
     }
 
     struct Contact: Sendable {
@@ -16,14 +38,25 @@ struct RecitalContactPlanner: Sendable {
         let hand: RecitalSkinSurface.Hand
         let finger: Int
         let midi: Int
-        let part: Int
-        let triangle: Int
-        let barycentric: SIMD3<Double>
+        let region: PadRegion
+    }
+
+    struct SearchContact: Sendable {
+        let contact: Contact
+        /// Region vertex order into the unchanged flattened original clearance-material prefix.
+        let materialPointIndices: [Int]
     }
 
     struct ContactMeasurement: Sendable {
         let contact: Contact
+        let part: Int
+        let triangle: Int
+        let regionTriangle: Int
+        let barycentric: SIMD3<Double>
+        let position: SIMD3<Double>
+        let normal: SIMD3<Double>
         let distanceMeters: Double
+        let signedNormalGapMeters: Double
         let projectionInside: Bool
         let normalDot: Double
         let normalY: Double
@@ -63,6 +96,7 @@ struct RecitalContactPlanner: Sendable {
         let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
         /// Finite contact caps and complete obstacle bodies from the exact same posed key geometry.
         let posedKeys: [RecitalPianoContactSurface.PosedKey]
+        let contacts: [SearchContact]
         let tangentialPreferences: [PianoHandContactSolver.TangentialPreference?]
     }
 
@@ -141,10 +175,27 @@ struct RecitalContactPlanner: Sendable {
         }
     }
 
-    private struct Pad: Sendable {
-        let part: Int
-        let triangle: Int
-        let barycentric: SIMD3<Double>
+    private struct StaticInfluence: Hashable {
+        let joint: Int
+        let weight: Float
+    }
+
+    private struct StaticVertex: Hashable {
+        let hand: String
+        let position: SIMD3<Float>
+        let influences: [StaticInfluence]
+        let morphNames: [String]
+        let morphOffsets: [SIMD3<Float>]
+    }
+
+    private struct MaterialEdge: Hashable {
+        let lower: Int
+        let upper: Int
+
+        init(_ a: Int, _ b: Int) {
+            lower = min(a, b)
+            upper = max(a, b)
+        }
     }
 
     private struct MaterialID: Hashable {
@@ -167,7 +218,7 @@ struct RecitalContactPlanner: Sendable {
     private let shortNames: [String]
     private let indexes: [String: Int]
     private let rest: [PianoHandKinematics.Joint]
-    private let pads: [String: Pad]
+    let padRegions: [String: PadRegion]
     private let reviewers: [PianoSurfaceContactReview]
 
     init(performer: RecitalPerformerSkinBinding, piano: RecitalPianoContactSurface) throws {
@@ -188,58 +239,244 @@ struct RecitalContactPlanner: Sendable {
                 translation: SIMD3(value.position), rotation: simd_quatd(vector: SIMD4(value.rotation)),
                 scale: SIMD3(value.scale))
         }
-        let neutral = try PianoHandKinematics(joints: rest, rotations: []).evaluate(values: [], points: [])
-        let zeroMorphs = Dictionary(uniqueKeysWithValues: skin.parts.compactMap { part in
-            part.morphGroupID.map { ($0, Dictionary(uniqueKeysWithValues: part.morphs.map { ($0.name, Float.zero) })) }
-        })
-        let restPose = RecitalSkinSurface.Pose(jointNames: skin.joints.map(\.name),
-            jointTransforms: sourceOrder.map { binding.joints[$0].rest.nativeTransform.matrix }, morphWeights: zeroMorphs)
-        let surfaces = try skin.deform(restPose)
-        var pads: [String: Pad] = [:]
-        for side in ["l", "r"] {
-            let hand: RecitalSkinSurface.Hand = side == "l" ? .left : .right
-            for digit in ["thumb", "index", "middle", "ring", "little"] {
-                let tipName = "\(digit)_tip_\(side)", distalName = "\(digit)_3_\(side)"
-                guard let tip = indexes[tipName], let distal = indexes[distalName] else { throw Failure.binding }
-                let tipPoint = Self.position(neutral.worldMatrices[tip])
-                var closest: (part: Int, vertex: Int, distance: Double)?
-                for (partIndex, part) in skin.parts.enumerated() where part.hand == hand {
-                    for vertex in part.positions.indices {
-                        let influences = part.influences[
-                            vertex * part.influencesPerVertex..<(vertex + 1) * part.influencesPerVertex]
-                        guard influences.contains(where: { $0.joint == distal && $0.weight > 0.5 }) else { continue }
-                        let distance = simd_distance(SIMD3<Double>(surfaces[partIndex].positions[vertex]), tipPoint)
-                        if closest == nil || distance < closest!.distance { closest = (partIndex, vertex, distance) }
-                    }
-                }
-                // The authored marker locates a real material vertex; it never substitutes for that skin.
-                guard let closest, closest.distance < 0.000002 else { throw Failure.missingPad(tipName) }
-                let surface = surfaces[closest.part]
-                let palmar = simd_normalize(Self.direction([0, 0, -1], neutral.worldMatrices[distal]))
-                var chosen: (triangle: Int, corner: Int, alignment: Double)?
-                for triangle in 0..<surface.triangles.count / 3 {
-                    let ids = (0..<3).map { Int(surface.triangles[triangle * 3 + $0]) }
-                    guard let corner = ids.firstIndex(of: closest.vertex) else { continue }
-                    var bary = SIMD3<Float>.zero
-                    bary[corner] = 1
-                    let contact = try surface.contact(triangle: triangle, barycentric: bary)
-                    let alignment = simd_dot(SIMD3<Double>(contact.geometricNormal), palmar)
-                    if chosen == nil || alignment > chosen!.alignment { chosen = (triangle, corner, alignment) }
-                }
-                guard let chosen, chosen.alignment > 0 else { throw Failure.missingPad(tipName) }
-                var bary = SIMD3<Double>.zero
-                bary[chosen.corner] = 1
-                pads[tipName] = .init(part: closest.part, triangle: chosen.triangle, barycentric: bary)
-            }
-        }
+        let padRegions = try Self.calibratePadRegions(skin: skin, rest: rest, jointNames: names)
         self.performer = performer
         self.piano = piano
         self.sourceOrder = sourceOrder
         self.shortNames = names
         self.indexes = indexes
         self.rest = rest
-        self.pads = pads
+        self.padRegions = padRegions
         reviewers = try piano.keys.map { try .init(keyTriangles: $0.triangles) }
+    }
+
+    private static func staticVertex(_ vertex: Int, part: RecitalSkinSurface.Part,
+                                     morphs: [RecitalSkinSurface.Morph]) -> StaticVertex {
+        let start = vertex * part.influencesPerVertex
+        let end = start + part.influencesPerVertex
+        var influences: [StaticInfluence] = []
+        for influence in part.influences[start..<end] where influence.weight != 0 {
+            influences.append(.init(joint: influence.joint, weight: influence.weight))
+        }
+        influences.sort { $0.joint == $1.joint ? $0.weight < $1.weight : $0.joint < $1.joint }
+        return .init(hand: part.hand.rawValue, position: part.positions[vertex], influences: influences,
+            morphNames: morphs.map(\.name), morphOffsets: morphs.map { $0.offsets[vertex] })
+    }
+
+    static func calibratePadRegions(skin: RecitalSkinSurface, rest: [PianoHandKinematics.Joint],
+                                    jointNames: [String]) throws -> [String: PadRegion] {
+        guard rest.count == skin.joints.count, jointNames.count == rest.count,
+              Set(jointNames).count == jointNames.count,
+              zip(rest, skin.joints).allSatisfy({ $0.parent == $1.parent }),
+              zip(jointNames, skin.joints).allSatisfy({ $0 == $1.name.split(separator: "/").last?.description }) else {
+            throw Failure.binding
+        }
+        let indexes = Dictionary(uniqueKeysWithValues: jointNames.enumerated().map { ($0.element, $0.offset) })
+        var zeroMorphs: [String: [String: Float]] = [:]
+        for part in skin.parts {
+            guard let group = part.morphGroupID else { continue }
+            let row = Dictionary(uniqueKeysWithValues: part.morphs.map { ($0.name, Float.zero) })
+            if let previous = zeroMorphs[group], previous != row { throw Failure.binding }
+            zeroMorphs[group] = row
+        }
+        // Preserve the native Float morph/inverse-bind arithmetic before the sole Core Double rest LBS.
+        // Distal-local signs are measured after this rest deformation; do not substitute a direct bind-space point.
+        let materials = try skin.materialPoints(morphWeights: zeroMorphs)
+        let neutral = try PianoHandKinematics(joints: rest, rotations: [])
+            .evaluate(values: [], points: materials.flatMap { $0 })
+        var offsets: [Int] = []
+        var offset = 0
+        for part in skin.parts { offsets.append(offset); offset += part.positions.count }
+
+        // ponytail: 只用同手完整静态绑定属性恢复作者UV拆点的邻接；不按当前姿态焊接或替代原材料身份。
+        var signatures: [StaticVertex: Int] = [:]
+        let classes = skin.parts.map { part -> [Int] in
+            let morphs = part.morphs.sorted { $0.name < $1.name }
+            return part.positions.indices.map { vertex in
+                let signature = staticVertex(vertex, part: part, morphs: morphs)
+                if let index = signatures[signature] { return index }
+                let index = signatures.count
+                signatures[signature] = index
+                return index
+            }
+        }
+        var regions: [String: PadRegion] = [:]
+        for side in ["l", "r"] {
+            let hand: RecitalSkinSurface.Hand = side == "l" ? .left : .right
+            for digit in ["thumb", "index", "middle", "ring", "little"] {
+                try Task.checkCancellation()
+                let name = "\(digit)_tip_\(side)"
+                guard let tip = indexes[name], let distal = indexes["\(digit)_3_\(side)"] else {
+                    throw Failure.missingPad(name)
+                }
+                let tipPoint = position(neutral.worldMatrices[tip])
+                let inverse = simd_inverse(neutral.worldMatrices[distal])
+                let palmarVector = direction([0, 0, -1], neutral.worldMatrices[distal])
+                let palmarLength = simd_length(palmarVector)
+                guard palmarLength.isFinite, palmarLength > 0 else { throw Failure.binding }
+                let palmar = palmarVector / palmarLength
+                var closest: (vertex: SourceVertex, distance: Double)?
+                var eligible: [(source: SourceTriangle, classes: SIMD3<Int>)] = []
+                for (partIndex, part) in skin.parts.enumerated() where part.hand == hand {
+                    let allowed = try part.positions.indices.map { vertex -> Bool in
+                        let weight = materials[partIndex][vertex].influences.reduce(0.0) {
+                            $0 + ($1.joint == distal ? $1.weight : 0)
+                        }
+                        let restPoint = neutral.pointPositions[offsets[partIndex] + vertex]
+                        if weight > 0.5 {
+                            let distance = simd_distance(restPoint, tipPoint)
+                            if closest == nil || distance < closest!.distance {
+                                closest = (.init(part: partIndex, vertex: vertex), distance)
+                            }
+                        }
+                        // Author distal rigid skin, distal half-space, palmar half-space, and palmar-facing original faces.
+                        // No posed key, target distance, world-down test, or chord-dependent radius selects this region.
+                        guard weight > 0.99999 else { return false }
+                        let local = point(restPoint, inverse)
+                        guard local.x.isFinite, local.y.isFinite, local.z.isFinite else { throw Failure.binding }
+                        return local.y >= 0 && local.z <= 0
+                    }
+                    for triangle in 0..<part.triangles.count / 3 {
+                        let ids = (0..<3).map { Int(part.triangles[triangle * 3 + $0]) }
+                        guard ids.allSatisfy({ allowed[$0] }) else { continue }
+                        let points = ids.map { neutral.pointPositions[offsets[partIndex] + $0] }
+                        let cross = simd_cross(points[1] - points[0], points[2] - points[0])
+                        let length = simd_length(cross)
+                        guard length.isFinite, length > 0 else { throw Failure.invalidPadRegion(name) }
+                        guard simd_dot(cross / length, palmar) > 0 else { continue }
+                        eligible.append((.init(part: partIndex, triangle: triangle),
+                            SIMD3(classes[partIndex][ids[0]], classes[partIndex][ids[1]], classes[partIndex][ids[2]])))
+                    }
+                }
+                guard let closest, closest.distance < 0.000002 else { throw Failure.missingPad(name) }
+                let markerClass = classes[closest.vertex.part][closest.vertex.vertex]
+                let seeds = eligible.indices.filter { index in
+                    (0..<3).contains { eligible[index].classes[$0] == markerClass }
+                }
+                guard let first = seeds.first else { throw Failure.missingPad(name) }
+                var edges: [MaterialEdge: [Int]] = [:]
+                for (index, face) in eligible.enumerated() {
+                    for corner in 0..<3 {
+                        edges[.init(face.classes[corner], face.classes[(corner + 1) % 3]), default: []].append(index)
+                    }
+                }
+                var connected: Set<Int> = [first], queue = [first], cursor = 0
+                while cursor < queue.count {
+                    let face = eligible[queue[cursor]]
+                    cursor += 1
+                    for corner in 0..<3 {
+                        let edge = MaterialEdge(face.classes[corner], face.classes[(corner + 1) % 3])
+                        for neighbor in edges[edge, default: []] where connected.insert(neighbor).inserted {
+                            queue.append(neighbor)
+                        }
+                    }
+                }
+                // Multiple edge components touching only the marker cannot be selected arbitrarily.
+                guard seeds.allSatisfy({ connected.contains($0) }) else { throw Failure.invalidPadRegion(name) }
+                let faces = connected.sorted().map { eligible[$0].source }
+                var vertexSet: Set<SourceVertex> = []
+                for face in faces {
+                    for corner in 0..<3 {
+                        let vertex = Int(skin.parts[face.part].triangles[face.triangle * 3 + corner])
+                        vertexSet.insert(.init(part: face.part, vertex: vertex))
+                    }
+                }
+                let vertices = vertexSet.sorted { $0.part == $1.part ? $0.vertex < $1.vertex : $0.part < $1.part }
+                let vertexIndexes: [SourceVertex: Int] = Dictionary(
+                    uniqueKeysWithValues: vertices.enumerated().map { ($0.element, $0.offset) })
+                let triangles = faces.map { face in
+                    let ids = (0..<3).map { SourceVertex(part: face.part,
+                        vertex: Int(skin.parts[face.part].triangles[face.triangle * 3 + $0])) }
+                    return SIMD3(vertexIndexes[ids[0]]!, vertexIndexes[ids[1]]!, vertexIndexes[ids[2]]!)
+                }
+                guard let reference = faces.firstIndex(where: { face in
+                    (0..<3).contains { classes[face.part][Int(skin.parts[face.part].triangles[face.triangle * 3 + $0])] == markerClass }
+                }), let corner = (0..<3).first(where: {
+                    let vertex = vertices[triangles[reference][$0]]
+                    return classes[vertex.part][vertex.vertex] == markerClass
+                }) else { throw Failure.missingPad(name) }
+                var barycentric = SIMD3<Double>.zero
+                barycentric[corner] = 1
+                let region = PadRegion(markerName: name, hand: hand, marker: closest.vertex,
+                    vertices: vertices, triangles: triangles, sourceTriangles: faces,
+                    referenceTriangle: reference, barycentric: barycentric)
+                try validatePadRegion(region, skin: skin)
+                regions[name] = region
+            }
+        }
+        return regions
+    }
+
+    static func validatePadRegion(_ region: PadRegion, skin: RecitalSkinSurface) throws {
+        func valid(_ vertex: SourceVertex) -> Bool {
+            skin.parts.indices.contains(vertex.part) && skin.parts[vertex.part].hand == region.hand
+                && skin.parts[vertex.part].positions.indices.contains(vertex.vertex)
+        }
+        guard !region.markerName.isEmpty, valid(region.marker), region.vertices.count >= 3,
+              region.vertices.allSatisfy(valid), Set(region.vertices).count == region.vertices.count,
+              !region.triangles.isEmpty, region.triangles.count == region.sourceTriangles.count,
+              region.triangles.indices.contains(region.referenceTriangle),
+              Set(region.sourceTriangles).count == region.sourceTriangles.count,
+              region.sourceTriangles == region.sourceTriangles.sorted(by: {
+                  $0.part == $1.part ? $0.triangle < $1.triangle : $0.part < $1.part
+              }) else { throw Failure.invalidPadRegion(region.markerName) }
+        var used: Set<Int> = []
+        for (ids, face) in zip(region.triangles, region.sourceTriangles) {
+            guard skin.parts.indices.contains(face.part), skin.parts[face.part].hand == region.hand,
+                  face.triangle >= 0, face.triangle < skin.parts[face.part].triangles.count / 3,
+                  (0..<3).allSatisfy({ region.vertices.indices.contains(ids[$0]) }),
+                  ids.x != ids.y, ids.y != ids.z, ids.z != ids.x else {
+                throw Failure.invalidPadRegion(region.markerName)
+            }
+            for corner in 0..<3 {
+                used.insert(ids[corner])
+                guard region.vertices[ids[corner]] == SourceVertex(part: face.part,
+                    vertex: Int(skin.parts[face.part].triangles[face.triangle * 3 + corner])) else {
+                    throw Failure.invalidPadRegion(region.markerName)
+                }
+            }
+        }
+        guard used.count == region.vertices.count,
+              let corner = (0..<3).first(where: { region.barycentric[$0] == 1 }),
+              (0..<3).allSatisfy({ region.barycentric[$0] == ($0 == corner ? 1 : 0) }) else {
+            throw Failure.invalidPadRegion(region.markerName)
+        }
+        let anchor = region.vertices[region.triangles[region.referenceTriangle][corner]]
+        let markerPart = skin.parts[region.marker.part], anchorPart = skin.parts[anchor.part]
+        guard staticVertex(region.marker.vertex, part: markerPart, morphs: markerPart.morphs.sorted { $0.name < $1.name })
+            == staticVertex(anchor.vertex, part: anchorPart, morphs: anchorPart.morphs.sorted { $0.name < $1.name }) else {
+            throw Failure.invalidPadRegion(region.markerName)
+        }
+    }
+
+    static func measureContacts(_ contacts: [Contact], skin: RecitalSkinSurface,
+                                surfaces: [RecitalSkinSurface.Surface], caps: [PianoContactGeometry.KeyCap]) throws
+        -> [ContactMeasurement] {
+        guard caps.count == 88, surfaces.count == skin.parts.count,
+              zip(surfaces, skin.parts).allSatisfy({ actual, source in
+                  actual.id == source.id && actual.hand == source.hand
+                      && actual.positions.count == source.positions.count && actual.triangles == source.triangles
+                      && actual.positions.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
+              }) else { throw Failure.binding }
+        return try contacts.map { contact in
+            guard (1...5).contains(contact.finger), (21...108).contains(contact.midi),
+                  contact.hand == contact.region.hand else { throw Failure.binding }
+            let digit = ["thumb", "index", "middle", "ring", "little"][contact.finger - 1]
+            let side = contact.hand == .left ? "l" : "r"
+            guard contact.region.markerName == "\(digit)_tip_\(side)" else { throw Failure.binding }
+            try validatePadRegion(contact.region, skin: skin)
+            let vertices = contact.region.vertices.map { SIMD3<Double>(surfaces[$0.part].positions[$0.vertex]) }
+            let sample = try PianoHandContactSolver.measureContact(vertices: vertices,
+                triangles: contact.region.triangles, cap: caps[contact.midi - 21])
+            let face = contact.region.sourceTriangles[sample.triangleIndex]
+            return .init(contact: contact, part: face.part, triangle: face.triangle,
+                regionTriangle: sample.triangleIndex, barycentric: sample.capContact.skinBarycentric,
+                position: sample.capContact.skinPoint, normal: sample.normal,
+                distanceMeters: sample.capContact.distanceMeters,
+                signedNormalGapMeters: sample.capContact.signedNormalGapMeters,
+                projectionInside: sample.projectionInside,
+                normalDot: simd_dot(sample.normal, sample.capContact.geometricNormal), normalY: sample.normal.y)
+        }
     }
 
     private func neutralPose(body: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
@@ -419,16 +656,16 @@ struct RecitalContactPlanner: Sendable {
             guard ["left", "right"].contains(note.hand), (1...5).contains(note.finger) else { throw Failure.binding }
             let side = note.hand == "left" ? "l" : "r"
             let name = "\(digits[note.finger - 1])_tip_\(side)"
-            guard let pad = pads[name] else { throw Failure.binding }
+            guard let pad = padRegions[name] else { throw Failure.binding }
             if let index = occupied[name] {
                 let prior = contacts[index]
                 guard prior.midi == note.midi else { throw Failure.conflictingContacts }
                 contacts[index] = .init(ids: prior.ids + [note.id], hand: prior.hand, finger: prior.finger,
-                    midi: prior.midi, part: prior.part, triangle: prior.triangle, barycentric: prior.barycentric)
+                    midi: prior.midi, region: prior.region)
             } else {
                 occupied[name] = contacts.count
                 contacts.append(.init(ids: [note.id], hand: side == "l" ? .left : .right,
-                    finger: note.finger, midi: note.midi, part: pad.part, triangle: pad.triangle, barycentric: pad.barycentric))
+                    finger: note.finger, midi: note.midi, region: pad))
             }
         }
         return contacts
@@ -553,20 +790,29 @@ struct RecitalContactPlanner: Sendable {
             let affectedJoints = Set(affected.indices.filter { affected[$0] })
             let footprint = try Self.footprintIndices(originalPoints, affectedJoints: affectedJoints)
                 .map { restPositions[$0] }
-            let vertexIndices = (0..<3).map {
-                partOffsets[contact.part] + Int(skin.parts[contact.part].triangles[contact.triangle * 3 + $0])
+            let reference = contact.region.triangles[contact.region.referenceTriangle]
+            let vertexIndices = (0..<3).map { corner in
+                let vertex = contact.region.vertices[reference[corner]]
+                return partOffsets[vertex.part] + vertex.vertex
             }
-            let pad = restPositions[vertexIndices[0]] * contact.barycentric.x
-                + restPositions[vertexIndices[1]] * contact.barycentric.y
-                + restPositions[vertexIndices[2]] * contact.barycentric.z
+            let pad = restPositions[vertexIndices[0]] * contact.region.barycentric.x
+                + restPositions[vertexIndices[1]] * contact.region.barycentric.y
+                + restPositions[vertexIndices[2]] * contact.region.barycentric.z
             return .init(hand: contact.hand, capIndex: contact.midi - 21, restPad: pad, footprint: footprint)
         }
         let preferences = try Self.tangentialPreferences(landings, caps: caps, triangles: posed.map(\.capTriangles))
-        let demands = contacts.enumerated().map { index, contact in
-            PianoHandContactSolver.Contact(vertices: (0..<3).map {
-                materials[contact.part][Int(skin.parts[contact.part].triangles[contact.triangle * 3 + $0])]
-            }, barycentric: contact.barycentric, cap: caps[contact.midi - 21],
-               tangentialPreference: preferences[index])
+        let searchContacts = try contacts.map { contact -> SearchContact in
+            try Self.validatePadRegion(contact.region, skin: skin)
+            return .init(contact: contact, materialPointIndices: contact.region.vertices.map {
+                partOffsets[$0.part] + $0.vertex
+            })
+        }
+        let demands = searchContacts.enumerated().map { index, input in
+            let region = input.contact.region
+            return PianoHandContactSolver.Contact(vertices: input.materialPointIndices.map { originalPoints[$0] },
+                triangles: region.triangles, referenceTriangle: region.referenceTriangle,
+                barycentric: region.barycentric, cap: caps[input.contact.midi - 21],
+                tangentialPreference: preferences[index])
         }
         func pose(_ values: [Double]) -> RecitalCompleteMotionDocument.Pose {
             var angles = joints.map(\.rotation)
@@ -668,7 +914,7 @@ struct RecitalContactPlanner: Sendable {
             }
             let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, surfaces: posed.map(\.surface))
             let lastSearchInput = LastSearchInput(initialValues: values, modelToContact: modelMap,
-                clearanceGeometry: clearanceGeometry, posedKeys: posed,
+                clearanceGeometry: clearanceGeometry, posedKeys: posed, contacts: searchContacts,
                 tangentialPreferences: demands.map(\.tangentialPreference))
             let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                 contacts: demands, clearanceGeometry: clearanceGeometry, modelToContact: modelMap,
@@ -678,18 +924,7 @@ struct RecitalContactPlanner: Sendable {
             try binding.validate(frame)
             let posedSkin = skinPose(frame, output: modelToPiano)
             let surfaces = try skin.deform(posedSkin)
-            let measurements = try contacts.map { contact in
-                let skinContact = try surfaces[contact.part].contact(triangle: contact.triangle,
-                    barycentric: SIMD3<Float>(contact.barycentric))
-                let cap = posed[contact.midi - 21].cap
-                let p = SIMD3<Double>(skinContact.position)
-                let actualCap = try cap.closestContact(to: p)
-                let projection = try cap.projectedMargin(at: p)
-                let n = SIMD3<Double>(skinContact.geometricNormal)
-                return ContactMeasurement(contact: contact, distanceMeters: actualCap.distanceMeters,
-                    projectionInside: projection.projectionInside,
-                    normalDot: simd_dot(n, actualCap.geometricNormal), normalY: n.y)
-            }
+            let measurements = try Self.measureContacts(contacts, skin: skin, surfaces: surfaces, caps: caps)
             let reviews = try surfaceReviews(surfaces, inverseKeys: inverseKeys)
             progress.append(.init(pass: pass, clearanceGroupCount: clearanceGeometry.groups.count,
                 materialPointCount: clearanceGeometry.points.count,
