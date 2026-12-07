@@ -3,16 +3,24 @@
 ## 原生 App
 
 当前工程为 `HappyPianist.xcodeproj`，App scheme 为 `HappyPianistAVP`。
-App 与测试 target 使用 Swift 6、visionOS 26.0+；共享包以 SwiftPM 6.2 为工具链基线。
+当前唯一原生开发与验收基线为 Xcode 27.2、visionOS 27.2；App 与测试 target 使用 Swift 6，
+共享包以 SwiftPM 6.2 为工具链基线。
+现有 Xcode 与 SwiftPM 的最低部署目标仍是 visionOS 26.0，这只是构建配置，不代表已验证或承诺旧系统兼容。
+不为兼容验收下载、安装、创建或启动旧版本 runtime／Simulator，也不将旧系统列为待补测试。
+变更验收基线或最低部署目标须由用户明确决定。
 App target 当前默认 actor 隔离为 nonisolated，需按实际类型及调用边界判断隔离，
 不能假设整个 target 都在 MainActor。具体 SDK、签名和依赖以 Xcode 与 SwiftPM 配置为准。
 
 ```sh
 make doctor
 make destinations
-make run:simulator
+xcrun simctl list devices available
+make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 ```
 
+从 visionOS 27.2 分组选择现有 Apple Vision Pro 设备的 UDID，替换上述占位符。
+Makefile 默认按可用设备顺序选择，不能保证选中目标 runtime；模拟器构建、运行、测试及日志命令须显式传入已核对的 SIMULATOR_ID。
+缺少目标设备时报告，不为本项目安装或启动旧系统。
 使用 `make help` 查看构建、运行、日志及配置覆盖选项；
 真机须已配对并具备相应签名与权限，使用 `make run:device DEVICE_ID=<udid>`。
 测试命令和证据要求见[测试](testing.md)。
@@ -74,7 +82,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 只准备一次映射供完整姿态消费者复用。
 完整拓扑依赖独立固定的导入证据；此路径不逐次读取人物的 `MeshResource.contents`。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
-当前两份 J8 布局仅在 visionOS Simulator 27.2 实测；visionOS 26 和 Vision Pro 真机仍待验证。
+当前两份 J8 布局仅在 visionOS Simulator 27.2 实测；同一系统基线的 Vision Pro 真机仍待验证。
 静态转换可以不含 motion，但它只供静态候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 

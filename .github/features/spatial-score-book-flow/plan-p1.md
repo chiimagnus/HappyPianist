@@ -99,7 +99,10 @@
 
 **成本/停止条件：** 只做以上对象、局部交互与一轮必要的表面实现比较，不做资产商城/厚书物理/整页 UI。得到可复现的空间性与可读性结论就停止；不能成立则改 3D 表面/尺度重新验证，不能退回先重做 2D。没有真机，报告明确 pending，不能放行“空间视觉已验收”。
 
-**验证：** 本机 SDK 核对 RealityView/attachments/targeted gesture 的 visionOS 26 可用性；当前 App 临时实验真实运行；physical AVP 测量 world stability、可读性、坐站姿/远距捏合。报告明确 Simulator 与真机各自证明的内容。
+**验证：** 按当前部署配置核对 RealityView/attachments/targeted gesture 的 SDK 可用性，
+遵循[当前验收基线](../../../docs/configuration.md#原生-app)（目前仅 visionOS 27.2）。
+当前 App 临时实验真实运行；physical AVP 测量 world stability、可读性、坐站姿/远距捏合。
+报告明确 Simulator 与真机各自证明的内容。
 
 **Gate：** 参数和动作决定有证据，临时代码已撤回；未验证内容不写成实现事实。若关键空间结论 No-Go，先修改设计，不启动依赖该结论的正式 UI。
 

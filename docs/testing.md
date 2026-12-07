@@ -3,13 +3,18 @@
 测试以实际用户需求、失效不变量与最终可观察结果为准。
 构建、自动化、模拟器、真机、音乐听评和教学研究证明不同的事实，不能相互替代。
 
+当前原生验收范围仅为 visionOS 27.2（Xcode 27.2）。
+旧系统的向后兼容性不在本阶段测试范围，不下载、安装或启动旧版 runtime，不把旧版未测列为验收阻塞或补测事项。
+在当前基线上仍须完整覆盖适用的用户操作、异常恢复、性能、资源生命周期及真机条件；
+不得以缩小 OS 矩阵为由减少其它验收。
+
 ## 运行入口
 
 | 范围 | 命令 |
 | --- | --- |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
-| visionOS Simulator | `make build:simulator`、`make test:simulator` |
+| visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
@@ -18,13 +23,14 @@
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 
-在仓库根执行以下命令，选择 `-showdestinations` 列出的可用 visionOS Simulator（示例为 27.0）：
+按[配置](configuration.md#原生-app)核对设备 UDID 与实际 runtime。
+在仓库根执行以下命令，只选择 `-showdestinations` 列出的 visionOS 27.2 Simulator：
 
 ```sh
 cd Packages/HappyPianistCore
 xcodebuild -showdestinations -scheme HappyPianistCore-Package
 xcodebuild test -scheme HappyPianistCore-Package \
-  -destination 'platform=visionOS Simulator,name=Apple Vision Pro,OS=27.0' \
+  -destination 'platform=visionOS Simulator,name=Apple Vision Pro,OS=27.2' \
   -destination-timeout 60 -parallel-testing-enabled NO \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
   -maximum-test-execution-time-allowance 300 CODE_SIGNING_ALLOWED=NO
@@ -47,7 +53,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 | 维度 | 适用条件示例 |
 | --- | --- |
-| 环境与配置 | 最低/当前支持 OS、SDK、Simulator/真机、权限拒绝/撤销、设置与输出设备、局域网。 |
+| 环境与配置 | 当前 visionOS 27.2、SDK、Simulator/真机、权限拒绝/撤销、设置与输出设备、局域网。 |
 | 数据与规模 | 合法/损坏/缺失/冲突谱面、特殊文件名、复调、密集和弦、长曲、资源缺失。 |
 | 状态与恢复 | 首次与已有数据、保存失败、暂停/seek/结束、断线/重连、取消/重试、前后台。 |
 | 时序与空间 | 并发、乱序、切换曲目、手部丢失、实际帧时间、坐标、遮挡、资源释放。 |
@@ -138,7 +144,7 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 真实绑定改变后的拒绝与恢复，以及原生关节／形态权重的完整写入和多次加载释放。
 内存探针记录物理占用及弱引用，不自动证明设备预算；仍须连续 Scene、音频和真机复验。
 完整曲目等待超时时保留实际状态与分阶段耗时，区分谱面准备、归档和音频加载，不用增加等待替代修复。
-GPU 管线、完整人物演出、长期预算和最低支持系统的结果仍分别验收。
+GPU 管线、完整人物演出及长期资源预算仍须在当前系统基线上分别验收。
 实际视角还需转头查看完整控制窗、操作后再看回琴键；窗口暂时超出头部视野不等于其内容布局被裁切。
 同一空间内分别在暂停与播放时切换正面／键盘／侧面，核对场景立即改变，不能只检查控件选中态。
 播放位置应持续推进，切换视角不应重新加载模型或重置音频；加载中切换以资源完成时的最新选择为准，退出重进也须保留选择。

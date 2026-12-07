@@ -171,4 +171,5 @@ attachment 不可读或双面/遮挡不成立时，修改 3D 表面实现并重�
 - [Spatial layout](https://developer.apple.com/design/human-interface-guidelines/spatial-layout)：深度线索、尺度与重要性影响舒适；独立薄书与实测参数是本项目设计决定，不是 Apple 指定书本模板。
 - [Design for spatial input](https://developer.apple.com/videos/play/wwdc2023/10073/)：舒适视野与空间输入支持本项目无需探身/悬臂的验收。
 
-visionOS 26 部署目标不变。具体 hover/manipulation/attachment overload 在 owning task 用本机 SDK 核对、编译，不顺手提高部署版本。
+部署目标以当前工程配置为准。恢复实施时遵循[当前验收基线](../../../docs/configuration.md#原生-app)，
+具体 hover/manipulation/attachment overload 在 owning task 用本机 SDK 核对、编译；不安排旧系统兼容测试。

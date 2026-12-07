@@ -52,6 +52,6 @@ body:
     id: environment
     attributes:
       label: visionOS + device + input method
-      placeholder: visionOS 26.0 · Apple Vision Pro · Bluetooth MIDI
+      placeholder: visionOS 27.2 · Apple Vision Pro · Bluetooth MIDI
     validations:
       required: true
