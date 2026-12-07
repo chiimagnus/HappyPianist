@@ -53,13 +53,32 @@ struct RecitalContactPlannerTests {
         }
         /// Numerical search steps only; these are not a continuous performance trajectory.
         struct Step: Encodable, Sendable {
+            struct Block: Encodable, Sendable {
+                let parameterIndices: [Int]
+                let acceptedFraction: Double
+                let backtrackingReductions: Int
+                let materialStepRejections: Int
+                let maximumRejectedMaterialPointIndex: Int?
+                let maximumRejectedMaterialStepMeters: Double?
+
+                init(_ value: PianoHandContactSolver.BlockStepTrace) {
+                    parameterIndices = value.parameterIndices
+                    acceptedFraction = value.acceptedFraction
+                    backtrackingReductions = value.backtrackingReductions
+                    materialStepRejections = value.materialStepRejections
+                    maximumRejectedMaterialPointIndex = value.maximumRejectedMaterialPointIndex
+                    maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
+                }
+            }
+
             let iteration: Int
             let damping: Double
             let quadraticStep: [Double]
             let quadraticIterations: Int
             let maximumNormalizedKKTResidual: Double
             let values: [Double]
-            let acceptedFraction: Double
+            let blocks: [Block]
+            let sharedBacktrackingTrials: Int
             let materialStepRejections: Int
             let maximumRejectedMaterialPointIndex: Int?
             let maximumRejectedMaterialStepMeters: Double?
@@ -73,7 +92,8 @@ struct RecitalContactPlannerTests {
                 quadraticIterations = value.quadraticIterations
                 maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
                 values = value.values
-                acceptedFraction = value.acceptedFraction
+                blocks = value.blocks.map(Block.init)
+                sharedBacktrackingTrials = value.sharedBacktrackingTrials
                 materialStepRejections = value.materialStepRejections
                 maximumRejectedMaterialPointIndex = value.maximumRejectedMaterialPointIndex
                 maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
