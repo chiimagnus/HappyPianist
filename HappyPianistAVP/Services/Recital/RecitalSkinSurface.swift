@@ -118,11 +118,23 @@ struct RecitalSkinSurface: Sendable {
     let joints: [Joint]
     let parts: [Part]
 
-    /// Copies the four authored hand primitives (or all primitives in a revised hand asset).
-    /// No MeshResource, Contents, MeshBuffer, Entity or component is retained after this call.
+    /// Raw import diagnostics only; this does not verify an independently pinned contract.
+    /// Solver consumers must obtain their surface through RecitalPerformerPose.skinBinding.
     @MainActor
     init(model: ModelEntity) throws {
-        self = try autoreleasepool {
+        self = try Self.capture(model: model).skin
+    }
+
+    struct Capture: Sendable {
+        let skin: RecitalSkinSurface
+        let geometry: [RecitalNativeImportContract.PartGeometry]
+    }
+
+    /// A single native Contents read supplies both the hand surface and all-part identity.
+    /// Hand arrays are shared by value with the geometry snapshot. No RealityKit object escapes.
+    @MainActor
+    static func capture(model: ModelEntity) throws -> Capture {
+        try autoreleasepool {
             guard let mesh = model.model?.mesh else { throw Failure.binding("Missing model mesh") }
             let contents = mesh.contents
             let skeletons = Array(contents.skeletons)
@@ -136,30 +148,27 @@ struct RecitalSkinSurface: Sendable {
             let mapping = BlendShapeWeightsComponent(weightsMapping: BlendShapeWeightsMapping(meshResource: mesh))
             let weightGroups = Array(mapping.weightSet)
             var parts: [Part] = []
+            var geometry: [RecitalNativeImportContract.PartGeometry] = []
             for item in contents.models {
-                let hand: Hand
+                let hand: Hand?
                 if item.id.hasPrefix("Performer_Hand_l_P") { hand = .left }
                 else if item.id.hasPrefix("Performer_Hand_r_P") { hand = .right }
-                else { continue }
-                let instances = contents.instances.filter { $0.model == item.id }
-                // ponytail: 当前导出源 geomBind=identity，实际导入每 primitive 一个 identity instance。
-                // 未验证的实例变换不能猜乘法顺序；该资产合同改变时先核对实际 GPU 再扩展。
-                guard instances.count == 1, instances.first?.transform == matrix_identity_float4x4 else {
-                    throw Failure.binding("Unsupported hand instance transform: \(item.id)")
+                else { hand = nil }
+                if hand != nil {
+                    let instances = contents.instances.filter { $0.model == item.id }
+                    // ponytail: 当前导出源 geomBind=identity，实际导入每 primitive 一个 identity instance。
+                    // 未验证的实例变换不能猜乘法顺序；该资产合同改变时先核对实际 GPU 再扩展。
+                    guard instances.count == 1, instances.first?.transform == matrix_identity_float4x4 else {
+                        throw Failure.binding("Unsupported hand instance transform: \(item.id)")
+                    }
                 }
                 for part in item.parts {
-                    guard part.skeletonID == skeleton.id, let skin = part.jointInfluences,
-                          let triangles = part.triangleIndices, !part.positions.elements.isEmpty,
-                          skin.influences.count % part.positions.count == 0 else {
-                        throw Failure.binding("Incomplete skin or triangle topology: \(item.id)")
+                    guard let normals = part.normals, let triangles = part.triangleIndices else {
+                        throw Failure.binding("Missing native geometry buffers: \(item.id)/\(part.id)")
                     }
                     let names = part.blendShapeNames
-                    let matches = weightGroups.filter {
-                        $0.id.hasPrefix(item.id + "/") && Set($0.weightNames) == Set(names)
-                            && $0.weightNames.count == names.count
-                    }
-                    guard names.isEmpty || matches.count == 1 else {
-                        throw Failure.binding("Ambiguous morph group: \(item.id)")
+                    guard Set(names).count == names.count else {
+                        throw Failure.binding("Duplicate POSITION morph: \(item.id)/\(part.id)")
                     }
                     let morphs = try names.map { name -> Morph in
                         guard let offsets = part.blendShapeOffsets(named: name) else {
@@ -167,14 +176,32 @@ struct RecitalSkinSurface: Sendable {
                         }
                         return .init(name: name, offsets: offsets.elements.map { $0 })
                     }
+                    let positions = part.positions.elements.map { $0 }
+                    let indices = triangles.elements.map { $0 }
+                    geometry.append(.init(modelID: item.id, partID: part.id,
+                        materialIndex: part.materialIndex, skeletonID: part.skeletonID,
+                        positions: positions, normals: normals.elements.map { $0 }, triangleIndices: indices,
+                        morphs: Dictionary(uniqueKeysWithValues: morphs.map { ($0.name, $0.offsets) })))
+                    guard let hand else { continue }
+                    guard part.skeletonID == skeleton.id, let skin = part.jointInfluences,
+                          !positions.isEmpty, skin.influences.count % positions.count == 0 else {
+                        throw Failure.binding("Incomplete skin or triangle topology: \(item.id)")
+                    }
+                    let matches = weightGroups.filter {
+                        $0.id.hasPrefix(item.id + "/") && Set($0.weightNames) == Set(names)
+                            && $0.weightNames.count == names.count
+                    }
+                    guard names.isEmpty || matches.count == 1 else {
+                        throw Failure.binding("Ambiguous morph group: \(item.id)")
+                    }
                     parts.append(.init(id: item.id + "/" + part.id, hand: hand,
-                        positions: part.positions.elements.map { $0 }, triangles: triangles.elements.map { $0 },
+                        positions: positions, triangles: indices,
                         influences: skin.influences.elements.map { .init(joint: $0.jointIndex, weight: $0.weight) },
-                        influencesPerVertex: skin.influences.count / part.positions.count,
+                        influencesPerVertex: skin.influences.count / positions.count,
                         morphGroupID: names.isEmpty ? nil : matches.first?.id, morphs: morphs))
                 }
             }
-            return try Self(joints: joints, parts: parts)
+            return try Capture(skin: Self(joints: joints, parts: parts), geometry: geometry)
         }
     }
 

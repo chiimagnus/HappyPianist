@@ -162,8 +162,8 @@ final class RecitalSpatialRuntime {
         guard let contract = spatial.nativeImportContract else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        // One verified native binding per load. The independently pinned import contract owns
-        // full topology validation; actual part IDs, skeleton/rest and morph mapping remain checked.
+        // One native metadata binding per load: part IDs, skeleton/rest and morph mapping are checked.
+        // This playback path does not read or verify the actual geometry buffers.
         let prepared = try contract.prepare(performer, assets: spatial.assets)
         models = prepared.models.map(\.entity)
         metrics.modelCount = prepared.partCount

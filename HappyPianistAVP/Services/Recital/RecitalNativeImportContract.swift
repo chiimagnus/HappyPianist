@@ -34,6 +34,114 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let skeletonID: String
         let blendShapeNames: [String]
         let blendShapeOffsetCounts: [String: Int]
+
+        // Some pinned imports contain metadata only. Absence is unverified geometry,
+        // never permission for the solver to bind a raw surface.
+        let positionBufferSHA256: String?
+        let normalBufferSHA256: String?
+        let triangleIndexBufferSHA256: String?
+        let blendShapePositionBufferSHA256: [String: String]?
+
+        fileprivate var hasGeometryEvidence: Bool {
+            positionBufferSHA256 != nil || normalBufferSHA256 != nil
+                || triangleIndexBufferSHA256 != nil || blendShapePositionBufferSHA256 != nil
+        }
+
+        fileprivate func requireGeometryIdentity() throws {
+            let id = modelID + "/" + partID
+            guard hasGeometryEvidence else { throw GeometryFailure.missingEvidence(id) }
+            guard let positions = positionBufferSHA256, let normals = normalBufferSHA256,
+                  let triangles = triangleIndexBufferSHA256, let morphs = blendShapePositionBufferSHA256,
+                  [positions, normals, triangles].allSatisfy(RecitalSpatialAssets.isDigest),
+                  Set(blendShapeNames).count == blendShapeNames.count,
+                  Set(morphs.keys) == Set(blendShapeNames),
+                  morphs.values.allSatisfy(RecitalSpatialAssets.isDigest) else {
+                throw GeometryFailure.invalidEvidence(id)
+            }
+        }
+
+        fileprivate func validateGeometry(_ actual: PartGeometry) throws {
+            try requireGeometryIdentity()
+            let id = modelID + "/" + partID
+            guard actual.modelID == modelID, actual.partID == partID,
+                  actual.materialIndex == materialIndex, actual.skeletonID == skeletonID,
+                  actual.positions.count == vertices, actual.normals.count == vertices,
+                  actual.triangleIndices.count % 3 == 0,
+                  actual.triangleIndices.count / 3 == triangles,
+                  Set(actual.morphs.keys) == Set(blendShapeNames),
+                  actual.morphs.allSatisfy({ blendShapeOffsetCounts[$0.key] == $0.value.count }) else {
+                throw GeometryFailure.mismatch(id)
+            }
+            guard try Self.vectorsSHA256(actual.positions) == positionBufferSHA256 else {
+                throw GeometryFailure.mismatch(id + "/POSITION")
+            }
+            guard try Self.vectorsSHA256(actual.normals) == normalBufferSHA256 else {
+                throw GeometryFailure.mismatch(id + "/NORMAL")
+            }
+            guard try Self.indicesSHA256(actual.triangleIndices) == triangleIndexBufferSHA256 else {
+                throw GeometryFailure.mismatch(id + "/indices")
+            }
+            for name in blendShapeNames {
+                try Task.checkCancellation()
+                guard let offsets = actual.morphs[name],
+                      try Self.vectorsSHA256(offsets) == blendShapePositionBufferSHA256?[name] else {
+                    throw GeometryFailure.mismatch(id + "/POSITION/" + name)
+                }
+            }
+        }
+
+        private static func vectorsSHA256(_ values: [SIMD3<Float>]) throws -> String {
+            // The reviewed v2 capture packs xyz Float32 bits, not SIMD3's padded memory.
+            // Keep little-endian bit patterns, including signed zero, exactly as captured.
+            var digest = SHA256()
+            var words: [UInt32] = []
+            words.reserveCapacity(3 * 1_024)
+            for start in stride(from: 0, to: values.count, by: 1_024) {
+                try Task.checkCancellation()
+                words.removeAll(keepingCapacity: true)
+                for value in values[start..<min(start + 1_024, values.count)] {
+                    words.append(value.x.bitPattern.littleEndian)
+                    words.append(value.y.bitPattern.littleEndian)
+                    words.append(value.z.bitPattern.littleEndian)
+                }
+                words.withUnsafeBytes { digest.update(bufferPointer: $0) }
+            }
+            return digest.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+
+        private static func indicesSHA256(_ values: [UInt32]) throws -> String {
+            var digest = SHA256()
+            var words: [UInt32] = []
+            words.reserveCapacity(1_024)
+            for start in stride(from: 0, to: values.count, by: 1_024) {
+                try Task.checkCancellation()
+                words.removeAll(keepingCapacity: true)
+                for value in values[start..<min(start + 1_024, values.count)] {
+                    words.append(value.littleEndian)
+                }
+                words.withUnsafeBytes { digest.update(bufferPointer: $0) }
+            }
+            return digest.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    enum GeometryFailure: Error, Equatable {
+        case missingEvidence(String)
+        case invalidEvidence(String)
+        case mismatch(String)
+    }
+
+    /// Owned values from the same native Contents read as the solver's hand surface.
+    /// This is a transient snapshot, not another asset or persisted contract format.
+    struct PartGeometry: Sendable {
+        let modelID: String
+        let partID: String
+        let materialIndex: Int
+        let skeletonID: String?
+        let positions: [SIMD3<Float>]
+        let normals: [SIMD3<Float>]
+        let triangleIndices: [UInt32]
+        let morphs: [String: [SIMD3<Float>]]
     }
 
     struct Group: Codable, Sendable {
@@ -49,6 +157,29 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let parts: [Part]
         let groups: [Group]
         let jointPaths: [String]
+
+        func requireGeometryIdentity() throws {
+            guard !parts.isEmpty, Set(parts.map(\.modelID)).count == parts.count else {
+                throw GeometryFailure.invalidEvidence(entityName)
+            }
+            for part in parts { try part.requireGeometryIdentity() }
+        }
+
+        func validateGeometry(_ actual: [PartGeometry]) throws {
+            try requireGeometryIdentity()
+            guard actual.count == parts.count, Set(actual.map(\.modelID)).count == actual.count,
+                  Set(actual.map(\.modelID)) == Set(parts.map(\.modelID)) else {
+                throw GeometryFailure.mismatch(entityName)
+            }
+            let byModel = Dictionary(uniqueKeysWithValues: actual.map { ($0.modelID, $0) })
+            for part in parts {
+                try Task.checkCancellation()
+                guard let imported = byModel[part.modelID] else {
+                    throw GeometryFailure.mismatch(part.modelID)
+                }
+                try part.validateGeometry(imported)
+            }
+        }
     }
 
     let version: Int
@@ -71,11 +202,20 @@ struct RecitalNativeImportContract: Codable, Sendable {
         }
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == expectedSHA256 else { throw RecitalArchiveError.hashMismatch("native-import-contract.json") }
-        return try JSONDecoder().decode(Self.self, from: data)
+        let contract = try JSONDecoder().decode(Self.self, from: data)
+        try contract.validateGeometryEvidence()
+        return contract
+    }
+
+    /// Entirely absent evidence is metadata-only. Partial or malformed evidence is invalid.
+    func validateGeometryEvidence() throws {
+        guard models.contains(where: { $0.parts.contains(where: \.hasGeometryEvidence) }) else { return }
+        for model in models { try model.requireGeometryIdentity() }
     }
 
     func validate(assets: RecitalSpatialAssets) throws {
         try assets.validate(keyboardHash: assets.geometry.sha256)
+        try validateGeometryEvidence()
         guard version == 2, performerSHA256 == assets.performer.sha256,
               performerSourceSha256 == assets.performerSourceSha256, rigSourceSha256 == assets.rigSourceSha256,
               pianoSHA256 == assets.piano.sha256, pianoSourceSha256 == assets.pianoSourceSha256,
@@ -150,8 +290,8 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let maximumRestWorldCoefficientError: Double
     }
 
-    /// Checks the actual imported binding through public identity/mapping APIs.
-    /// Full topology belongs to the independently pinned import contract.
+    /// Checks metadata through public identity/mapping APIs, without reading MeshResource.contents.
+    /// Only skinBinding verifies actual geometry against complete independently pinned evidence.
     @MainActor
     func prepare(_ performer: Entity, assets: RecitalSpatialAssets) throws -> Prepared {
         try validate(assets: assets)
