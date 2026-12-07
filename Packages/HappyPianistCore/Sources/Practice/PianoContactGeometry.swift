@@ -74,6 +74,9 @@ public enum PianoContactGeometry {
     /// final collision checks still own physical acceptance, especially for overlapping components.
     /// Shared vertices must match exactly. At facet ties or on the surface the derivative is not unique.
     public struct ClosedSurface: Sendable {
+        /// Bounds of every authored closed component in the query coordinate system, not just the cap.
+        public let minimum: SIMD3<Double>
+        public let maximum: SIMD3<Double>
         private let mesh: Mesh
 
         public init(triangles: [Triangle]) throws {
@@ -82,6 +85,8 @@ public enum PianoContactGeometry {
                 throw GeometryError.inconsistentTopology
             }
             self.mesh = mesh
+            minimum = mesh.vertices.reduce(mesh.vertices[0]) { simd_min($0, $1) }
+            maximum = mesh.vertices.reduce(mesh.vertices[0]) { simd_max($0, $1) }
         }
 
         public func signedDistance(to point: SIMD3<Double>) throws -> SurfaceDistance {

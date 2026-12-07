@@ -76,6 +76,70 @@ func overlappingClosedPartsAreSearchDistanceToAuthoredFacetsNotUnionPenetration(
     #expect(result.gradient.x == -1)
 }
 
+
+@Test
+func closedSurfaceBoundsIncludeAllAuthoredComponentsUnderAffineTransforms() throws {
+    let second = contactBox().map { Triangle($0.a + [4, 0, 0], $0.b + [4, 0, 0], $0.c + [4, 0, 0]) }
+    let transforms = [matrix_identity_double4x4,
+        simd_double4x4([2, 0.6, 0, 0], [0.2, 3, 0.1, 0], [0, -0.4, 0.5, 0], [0.03, 0.7, -0.02, 1]),
+        simd_double4x4([-2, 0.6, 0, 0], [0.2, 3, 0.1, 0], [0, -0.4, 0.5, 0], [0.03, 0.7, -0.02, 1])]
+    for transform in transforms {
+        func mapped(_ point: SIMD3<Double>) -> SIMD3<Double> {
+            let p = transform * SIMD4(point, 1)
+            return [p.x, p.y, p.z]
+        }
+        let source = (contactBox() + second).map { Triangle(mapped($0.a), mapped($0.b), mapped($0.c)) }
+        let surface = try Geometry.ClosedSurface(triangles: source)
+        let center = mapped([2, 0, 0])
+        let extent = SIMD3<Double>(3, 1, 1)
+        let radius = SIMD3(
+            simd_dot(simd_abs(SIMD3(transform[0].x, transform[1].x, transform[2].x)), extent),
+            simd_dot(simd_abs(SIMD3(transform[0].y, transform[1].y, transform[2].y)), extent),
+            simd_dot(simd_abs(SIMD3(transform[0].z, transform[1].z, transform[2].z)), extent))
+        #expect(simd_distance(surface.minimum, center - radius) < 1e-14)
+        #expect(simd_distance(surface.maximum, center + radius) < 1e-14)
+        #expect(try surface.signedDistance(to: mapped([0, 0, 0])).isInside)
+        #expect(try surface.signedDistance(to: mapped([4, 0, 0])).isInside)
+        #expect(try !surface.signedDistance(to: mapped([2, 0, 0])).isInside)
+    }
+}
+
+@Test
+func closedSurfaceFindsTheMeasuredFiniteKeyFrontFacetOutsideACapSubset() throws {
+    // Original key 58 facet 185 and material 24820 in key-local metres; a widened back closes only this control.
+    // The archived actual-asset query separately validates the complete 376 original key triangles.
+    let a = SIMD3(0.005063436925411224, 0.031699955463409424, 0.4000000059604645)
+    let b = SIMD3(-0.005815103650093079, 0.015299975872039795, 0.4000000059604645)
+    let c = SIMD3(0.005815103650093079, 0.015299975872039795, 0.4000000059604645)
+    let center = (a + b + c) / 3
+    let A = center + 10 * (a - center) + SIMD3(0, 0, -0.02)
+    let B = center + 10 * (b - center) + SIMD3(0, 0, -0.02)
+    let C = center + 10 * (c - center) + SIMD3(0, 0, -0.02)
+    let surface = try Geometry.ClosedSurface(triangles: [
+        .init(a, b, c), .init(A, C, B), .init(a, A, B), .init(a, B, b),
+        .init(b, B, C), .init(b, C, c), .init(c, C, A), .init(c, A, a)
+    ])
+    let point = SIMD3(0.005509414107168542, 0.01896596645163906, 0.39983795541870437)
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -0.005...0.005, z: 0.306...0.4, y: 0.032))
+    #expect(try !cap.projectedMargin(at: point).projectionInside)
+    for offset in [0.0, 0.0003] {
+        let query = point + SIMD3(0, 0, offset)
+        let result = try surface.signedDistance(to: query)
+        #expect(result.triangleIndex == 0)
+        #expect(result.isInside == (offset == 0))
+        #expect(abs(result.signedDistanceMeters - (query.z - a.z)) < 1e-14)
+        #expect(simd_distance(result.gradient, [0, 0, 1]) < 1e-11)
+        for axis in 0..<3 {
+            var plus = query, minus = query
+            plus[axis] += 1e-6
+            minus[axis] -= 1e-6
+            let slope = try (surface.signedDistance(to: plus).signedDistanceMeters
+                - surface.signedDistance(to: minus).signedDistanceMeters) / 2e-6
+            #expect(abs(slope - result.gradient[axis]) < 1e-9)
+        }
+    }
+}
+
 @Test
 func keyCapProjectionIgnoresInternalTriangulationAndQueryHeight() throws {
     let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))

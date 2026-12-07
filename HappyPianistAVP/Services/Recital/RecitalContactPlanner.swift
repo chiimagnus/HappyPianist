@@ -49,7 +49,6 @@ struct RecitalContactPlanner: Sendable {
         let maximumNormalViolation: Double
         let minimumSearchMarginLowerBoundMeters: Double?
         let maximumClearanceDeficitMeters: Double
-        let maximumUpwardRecoveryMeters: Double
         /// Accepted solver iterations, not sampled performance motion.
         let steps: [PianoHandContactSolver.StepTrace]
         let contacts: [ContactMeasurement]
@@ -62,7 +61,8 @@ struct RecitalContactPlanner: Sendable {
         let initialValues: [Double]
         let modelToContact: simd_double4x4
         let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
-        let capTriangles: [[PianoContactGeometry.Triangle]]
+        /// Finite contact caps and complete obstacle bodies from the exact same posed key geometry.
+        let posedKeys: [RecitalPianoContactSurface.PosedKey]
         let tangentialPreferences: [PianoHandContactSolver.TangentialPreference?]
     }
 
@@ -120,7 +120,7 @@ struct RecitalContactPlanner: Sendable {
         let skinPose: RecitalSkinSurface.Pose
         let kinematics: PianoHandKinematics
         let search: PianoHandContactSolver.Result
-        /// All original materials constrain numerical step length; preparation has no obstacle-search groups or caps.
+        /// All original materials constrain numerical step length; preparation has no obstacle-search groups or surfaces.
         let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
         /// Actual posed keyboard geometry used for the separate height and whole-surface acceptance checks.
         let capTriangles: [[PianoContactGeometry.Triangle]]
@@ -156,7 +156,7 @@ struct RecitalContactPlanner: Sendable {
     private struct ClearanceGroupID: Hashable {
         let part: Int
         let joint: Int
-        let capIndex: Int
+        let surfaceIndex: Int
     }
 
     private let performer: RecitalPerformerSkinBinding
@@ -354,7 +354,7 @@ struct RecitalContactPlanner: Sendable {
         let kinematics = try PianoHandKinematics(joints: joints, rotations: rotations)
         // ponytail: 全部真实材料只约束每步2mm；此非时间化起点准备不沿穿透rest规划演奏路径。
         // 键盘障碍不进入准备目标；锚、真实高度和全部原面后验仍必须通过后才允许触键。
-        let geometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: [], caps: [])
+        let geometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: [], surfaces: [])
         let targets = definitions.map { PianoHandContactSolver.PointTarget(point: $0.point, target: $0.target) }
         // ponytail: 仅一次24步腕臂准备，指关节固定；它是数值起点，不是演奏轨迹或触键预算的一部分。
         let search = try PianoHandContactSolver.solve(kinematics: kinematics,
@@ -586,7 +586,7 @@ struct RecitalContactPlanner: Sendable {
                 jointTransforms: sourceOrder.map { frame.joints[$0].nativeTransform.matrix },
                 morphWeights: morphWeights, modelToOutput: output)
         }
-        let baseClearance = try clearanceGroups(materials: materials, capCount: caps.count)
+        let baseClearance = try clearanceGroups(materials: materials, surfaceCount: posed.count)
         let baseGroups = baseClearance.groups, baseGroupIndexes = baseClearance.indexes
         let initialValues = values
         var progress: [Progress] = []
@@ -615,11 +615,11 @@ struct RecitalContactPlanner: Sendable {
                 guard !ids.isEmpty, combinedWeights.allSatisfy({ $0.isFinite && $0 > 0 }) else {
                     throw Failure.binding
                 }
-                let capIndex = midi - 21
+                let surfaceIndex = midi - 21
                 if ids.count == 1, combinedWeights[0] == 1 {
                     let index = partOffsets[part] + ids[0]
                     let owner = try Self.dominantJoint(originalPoints[index])
-                    let groupID = ClearanceGroupID(part: part, joint: owner, capIndex: capIndex)
+                    let groupID = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
                     guard let groupIndex = groupIndexes[groupID], groups[groupIndex].pointIndices.contains(index) else {
                         throw Failure.binding
                     }
@@ -642,19 +642,19 @@ struct RecitalContactPlanner: Sendable {
                     points.append(point)
                     witnessPoints[id] = material
                 }
-                let groupID = ClearanceGroupID(part: part, joint: material.owner, capIndex: capIndex)
+                let groupID = ClearanceGroupID(part: part, joint: material.owner, surfaceIndex: surfaceIndex)
                 if let groupIndex = groupIndexes[groupID] {
                     if witnessMembers[groupIndex, default: []].insert(material.index).inserted {
                         let previous = groups[groupIndex]
                         var members = previous.pointIndices
                         members.append(material.index)
-                        groups[groupIndex] = .init(pointIndices: members, capIndex: capIndex)
+                        groups[groupIndex] = .init(pointIndices: members, surfaceIndex: surfaceIndex)
                     }
                 } else {
                     let groupIndex = groups.count
                     groupIndexes[groupID] = groupIndex
                     witnessMembers[groupIndex] = [material.index]
-                    groups.append(.init(pointIndices: [material.index], capIndex: capIndex))
+                    groups.append(.init(pointIndices: [material.index], surfaceIndex: surfaceIndex))
                 }
             }
             for item in previousReviews {
@@ -665,9 +665,9 @@ struct RecitalContactPlanner: Sendable {
                         weights: [witness.barycentric.x, witness.barycentric.y, witness.barycentric.z])
                 }
             }
-            let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, caps: caps)
+            let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, surfaces: posed.map(\.surface))
             let lastSearchInput = LastSearchInput(initialValues: values, modelToContact: modelMap,
-                clearanceGeometry: clearanceGeometry, capTriangles: posed.map(\.capTriangles),
+                clearanceGeometry: clearanceGeometry, posedKeys: posed,
                 tangentialPreferences: demands.map(\.tangentialPreference))
             let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                 contacts: demands, clearanceGeometry: clearanceGeometry, modelToContact: modelMap,
@@ -697,7 +697,6 @@ struct RecitalContactPlanner: Sendable {
                 maximumNormalViolation: search.maximumNormalViolation,
                 minimumSearchMarginLowerBoundMeters: search.minimumSearchMarginLowerBoundMeters,
                 maximumClearanceDeficitMeters: search.maximumClearanceDeficitMeters,
-                maximumUpwardRecoveryMeters: search.maximumUpwardRecoveryMeters,
                 steps: search.steps, contacts: measurements,
                 violatingTriangles: reviews.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles }))
@@ -807,9 +806,9 @@ struct RecitalContactPlanner: Sendable {
         }
     }
 
-    private func clearanceGroups(materials: [[PianoHandKinematics.MaterialPoint]], capCount: Int) throws
+    private func clearanceGroups(materials: [[PianoHandKinematics.MaterialPoint]], surfaceCount: Int) throws
         -> (groups: [PianoHandContactSolver.ClearanceGroup], indexes: [ClearanceGroupID: Int]) {
-        guard capCount > 0 else { throw Failure.binding }
+        guard surfaceCount > 0 else { throw Failure.binding }
         var groups: [PianoHandContactSolver.ClearanceGroup] = []
         var indexes: [ClearanceGroupID: Int] = [:]
         var offset = 0
@@ -820,10 +819,10 @@ struct RecitalContactPlanner: Sendable {
             }
             for owner in members.keys.sorted() {
                 let indices = members[owner]!
-                for capIndex in 0..<capCount {
-                    let id = ClearanceGroupID(part: part, joint: owner, capIndex: capIndex)
+                for surfaceIndex in 0..<surfaceCount {
+                    let id = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
                     indexes[id] = groups.count
-                    groups.append(.init(pointIndices: indices, capIndex: capIndex))
+                    groups.append(.init(pointIndices: indices, surfaceIndex: surfaceIndex))
                 }
             }
             offset += points.count
