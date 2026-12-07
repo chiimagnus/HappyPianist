@@ -55,11 +55,10 @@ struct RecitalContactPlannerTests {
         struct Step: Encodable, Sendable {
             let iteration: Int
             let damping: Double
-            let rawStep: [Double]
+            let quadraticStep: [Double]
+            let quadraticIterations: Int
+            let maximumNormalizedKKTResidual: Double
             let values: [Double]
-            let maximumUnscaledAngleStepRadians: Double
-            let maximumUnscaledAngleStepParameterIndex: Int
-            let angleScale: Double
             let acceptedFraction: Double
             let materialStepRejections: Int
             let maximumRejectedMaterialPointIndex: Int?
@@ -70,11 +69,10 @@ struct RecitalContactPlannerTests {
             init(_ value: PianoHandContactSolver.StepTrace) {
                 iteration = value.iteration
                 damping = value.damping
-                rawStep = value.rawStep
+                quadraticStep = value.quadraticStep
+                quadraticIterations = value.quadraticIterations
+                maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
                 values = value.values
-                maximumUnscaledAngleStepRadians = value.maximumUnscaledAngleStepRadians
-                maximumUnscaledAngleStepParameterIndex = value.maximumUnscaledAngleStepParameterIndex
-                angleScale = value.angleScale
                 acceptedFraction = value.acceptedFraction
                 materialStepRejections = value.materialStepRejections
                 maximumRejectedMaterialPointIndex = value.maximumRejectedMaterialPointIndex
