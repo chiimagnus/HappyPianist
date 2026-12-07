@@ -49,6 +49,21 @@ public enum PianoContactGeometry {
         public let signedNormalGapMeters: Double
     }
 
+    /// Closest pair between one actual skin triangle and the authored finite key cap.
+    /// Zero distance means the surfaces touch or intersect; it does not certify nonpenetration.
+    public struct KeyCapTriangleContact: Equatable, Sendable {
+        public let skinPoint: SIMD3<Double>
+        /// Closest point on the selected finite cap facet.
+        public let point: SIMD3<Double>
+        /// Material coordinates in the supplied skin triangle, in a/b/c order.
+        public let skinBarycentric: SIMD3<Double>
+        public let geometricNormal: SIMD3<Double>
+        public let distanceMeters: Double
+        /// Index in the cap's original authored triangle order.
+        public let triangleIndex: Int
+        public let signedNormalGapMeters: Double
+    }
+
     public struct VerticalCapContact: Equatable, Sendable {
         public let point: SIMD3<Double>
         public let geometricNormal: SIMD3<Double>
@@ -95,7 +110,7 @@ public enum PianoContactGeometry {
             var nearest = Double.infinity
             var index = 0
             for (i, face) in mesh.faces.enumerated() {
-                let candidate = closestPoint(point, on: face.triangle)
+                let candidate = try closestPoint(point, on: face.triangle, normal: face.normal)
                 let squared = simd_length_squared(point - candidate)
                 guard squared.isFinite else { throw GeometryError.nonfiniteGeometry }
                 if squared < nearest {
@@ -189,11 +204,11 @@ public enum PianoContactGeometry {
             var closest = SIMD3<Double>.zero
             var selected = 0
             for (index, face) in faces.enumerated() {
-                let candidate = closestPoint(point, on: face.triangle)
-                let squared = simd_length_squared(point - candidate)
-                guard squared.isFinite else { throw GeometryError.nonfiniteGeometry }
-                if squared < nearest {
-                    nearest = squared
+                let candidate = try closestPoint(point, on: face.triangle, normal: face.normal)
+                let distance = separationLength(point - candidate)
+                guard distance.isFinite else { throw GeometryError.nonfiniteGeometry }
+                if distance < nearest {
+                    nearest = distance
                     closest = candidate
                     selected = index
                 }
@@ -201,7 +216,74 @@ public enum PianoContactGeometry {
             let normal = faces[selected].normal
             let gap = simd_dot(point - closest, normal)
             guard gap.isFinite else { throw GeometryError.nonfiniteGeometry }
-            return .init(point: closest, geometricNormal: normal, distanceMeters: nearest.squareRoot(),
+            return .init(point: closest, geometricNormal: normal, distanceMeters: nearest,
+                         triangleIndex: selected, signedNormalGapMeters: gap)
+        }
+
+        /// Finds the closest pair on the complete skin triangle and the finite cap, including
+        /// edge/face intersections and coplanar containment. Holes and concavities remain empty.
+        /// Equal distances retain the first authored cap facet and then the first feature visited.
+        /// For a unique positive-distance pair, the distance derivative of skin vertex i is
+        /// skinBarycentric[i] * (skinPoint - point) / distanceMeters. At ties or zero distance the
+        /// distance need not be differentiable; the selected pair is not a clearance certificate.
+        public func closestContact(to skin: Triangle) throws -> KeyCapTriangleContact {
+            let skinNormal = try validatedNormal(skin)
+            let skinVertices = [skin.a, skin.b, skin.c]
+            let corners: [SIMD3<Double>] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+            var nearest = Double.infinity
+            var selected = 0
+            var skinPoint = SIMD3<Double>.zero
+            var capPoint = SIMD3<Double>.zero
+            var barycentric = SIMD3<Double>.zero
+            func include(_ onSkin: SIMD3<Double>, _ onCap: SIMD3<Double>,
+                         _ weights: SIMD3<Double>, _ faceIndex: Int) throws {
+                try requireFinite(onSkin)
+                try requireFinite(onCap)
+                try requireFinite(weights)
+                let distance = separationLength(onSkin - onCap)
+                guard distance.isFinite else { throw GeometryError.nonfiniteGeometry }
+                if distance < nearest {
+                    nearest = distance
+                    selected = faceIndex
+                    skinPoint = onSkin
+                    capPoint = onCap
+                    barycentric = weights
+                }
+            }
+            for (faceIndex, face) in faces.enumerated() {
+                let capVertices = [face.triangle.a, face.triangle.b, face.triangle.c]
+                for i in 0..<3 {
+                    try include(skinVertices[i],
+                                closestPoint(skinVertices[i], on: face.triangle, normal: face.normal),
+                                corners[i], faceIndex)
+                    let support = try closestTrianglePoint(capVertices[i], on: skin, normal: skinNormal)
+                    try include(support.point, capVertices[i], support.barycentric, faceIndex)
+                }
+                for i in 0..<3 {
+                    let next = (i + 1) % 3
+                    if let hit = try segmentIntersection(skinVertices[i], skinVertices[next],
+                                                        with: face.triangle, normal: face.normal) {
+                        let weights = (1 - hit.fraction) * corners[i] + hit.fraction * corners[next]
+                        try include(hit.point, hit.point, weights, faceIndex)
+                    }
+                    if let hit = try segmentIntersection(capVertices[i], capVertices[next],
+                                                        with: skin, normal: skinNormal) {
+                        try include(hit.point, hit.point, hit.barycentric, faceIndex)
+                    }
+                    for j in 0..<3 {
+                        let pair = try closestSegments(skinVertices[i], skinVertices[next],
+                                                       capVertices[j], capVertices[(j + 1) % 3])
+                        let weights = (1 - pair.fraction) * corners[i] + pair.fraction * corners[next]
+                        try include(pair.first, pair.second, weights, faceIndex)
+                    }
+                }
+                if nearest == 0 { break }
+            }
+            let normal = faces[selected].normal
+            let gap = simd_dot(skinPoint - capPoint, normal)
+            guard nearest.isFinite, gap.isFinite else { throw GeometryError.nonfiniteGeometry }
+            return .init(skinPoint: skinPoint, point: capPoint, skinBarycentric: barycentric,
+                         geometricNormal: normal, distanceMeters: nearest,
                          triangleIndex: selected, signedNormalGapMeters: gap)
         }
 
@@ -298,12 +380,8 @@ private extension PianoContactGeometry {
             var edgeIDs: [EdgeKey: Int] = [:]
             for triangle in triangles {
                 let points = [triangle.a, triangle.b, triangle.c]
-                for point in points { try requireFinite(point) }
-                let cross = simd_cross(triangle.b - triangle.a, triangle.c - triangle.a)
-                let length = simd_length(cross)
-                guard length.isFinite else { throw GeometryError.nonfiniteGeometry }
-                guard length > 0 else { throw GeometryError.degenerateTriangle }
-                faces.append(.init(triangle: triangle, normal: cross / length,
+                let normal = try validatedNormal(triangle)
+                faces.append(.init(triangle: triangle, normal: normal,
                                    minimum: SIMD2(points.map(\.x).min()!, points.map(\.z).min()!),
                                    maximum: SIMD2(points.map(\.x).max()!, points.map(\.z).max()!)))
                 var ids: [Int] = []
@@ -340,24 +418,160 @@ private extension PianoContactGeometry {
         guard point.x.isFinite, point.y.isFinite, point.z.isFinite else { throw GeometryError.nonfiniteGeometry }
     }
 
-    static func closestPoint(_ point: SIMD3<Double>, on t: Triangle) -> SIMD3<Double> {
-        let ab = t.b - t.a, ac = t.c - t.a, ap = point - t.a
-        let d1 = simd_dot(ab, ap), d2 = simd_dot(ac, ap)
-        if d1 <= 0, d2 <= 0 { return t.a }
-        let bp = point - t.b, d3 = simd_dot(ab, bp), d4 = simd_dot(ac, bp)
-        if d3 >= 0, d4 <= d3 { return t.b }
-        let vc = d1 * d4 - d3 * d2
-        if vc <= 0, d1 >= 0, d3 <= 0 { return t.a + (d1 / (d1 - d3)) * ab }
-        let cp = point - t.c, d5 = simd_dot(ab, cp), d6 = simd_dot(ac, cp)
-        if d6 >= 0, d5 <= d6 { return t.c }
-        let vb = d5 * d2 - d1 * d6
-        if vb <= 0, d2 >= 0, d6 <= 0 { return t.a + (d2 / (d2 - d6)) * ac }
-        let va = d3 * d6 - d5 * d4
-        if va <= 0, d4 - d3 >= 0, d5 - d6 >= 0 {
-            return t.b + ((d4 - d3) / ((d4 - d3) + (d5 - d6))) * (t.c - t.b)
+    struct TrianglePoint {
+        let point: SIMD3<Double>
+        let barycentric: SIMD3<Double>
+    }
+
+    static func validatedNormal(_ triangle: Triangle) throws -> SIMD3<Double> {
+        for point in [triangle.a, triangle.b, triangle.c] { try requireFinite(point) }
+        let cross = simd_cross(triangle.b - triangle.a, triangle.c - triangle.a)
+        let length = simd_length(cross)
+        guard length.isFinite else { throw GeometryError.nonfiniteGeometry }
+        guard length > 0 else { throw GeometryError.degenerateTriangle }
+        return cross / length
+    }
+
+    /// Keep representable positive separations even when their square is subnormal or zero.
+    /// Ordinary asset distances retain the fast squared-norm path; overflow remains an error.
+    static func separationLength(_ delta: SIMD3<Double>) -> Double {
+        let squared = simd_length_squared(delta)
+        if squared >= Double.leastNormalMagnitude { return squared.squareRoot() }
+        return hypot(hypot(delta.x, delta.y), delta.z)
+    }
+
+    static func closestPoint(_ point: SIMD3<Double>, on t: Triangle,
+                             normal: SIMD3<Double>) throws -> SIMD3<Double> {
+        try closestTrianglePoint(point, on: t, normal: normal).point
+    }
+
+    /// Plane projection plus finite boundary segments avoids subtracting nearly equal Gram
+    /// products on slender, otherwise valid triangles. The same primitive serves all callers.
+    static func closestTrianglePoint(_ point: SIMD3<Double>, on t: Triangle,
+                                     normal: SIMD3<Double>) throws -> TrianglePoint {
+        // Exact authored endpoints already have a known support. Projecting them again can
+        // introduce roundoff distance and change the first authored facet at a true tie.
+        if point == t.a { return .init(point: t.a, barycentric: [1, 0, 0]) }
+        if point == t.b { return .init(point: t.b, barycentric: [0, 1, 0]) }
+        if point == t.c { return .init(point: t.c, barycentric: [0, 0, 1]) }
+        let projection = point - simd_dot(point - t.a, normal) * normal
+        try requireFinite(projection)
+        let weights = try projectedBarycentric(projection, on: t, normal: normal)
+        if weights.x >= 0, weights.y >= 0, weights.z >= 0 {
+            let sum = weights.x + weights.y + weights.z
+            guard sum.isFinite, sum > 0 else { throw GeometryError.nonfiniteGeometry }
+            return .init(point: projection, barycentric: weights / sum)
         }
-        let denominator = 1 / (va + vb + vc)
-        return t.a + (vb * denominator) * ab + (vc * denominator) * ac
+        let vertices = [t.a, t.b, t.c]
+        let corners: [SIMD3<Double>] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        var closest = TrianglePoint(point: t.a, barycentric: corners[0])
+        var nearest = Double.infinity
+        for i in 0..<3 {
+            let next = (i + 1) % 3
+            let direction = vertices[next] - vertices[i]
+            let lengthSquared = simd_length_squared(direction)
+            let numerator = simd_dot(point - vertices[i], direction)
+            guard lengthSquared.isFinite, numerator.isFinite else { throw GeometryError.nonfiniteGeometry }
+            guard lengthSquared > 0 else { throw GeometryError.degenerateTriangle }
+            let fraction = min(1, max(0, numerator / lengthSquared))
+            let candidate = vertices[i] + fraction * direction
+            let distance = separationLength(point - candidate)
+            guard distance.isFinite else { throw GeometryError.nonfiniteGeometry }
+            if distance < nearest {
+                nearest = distance
+                closest = .init(point: candidate,
+                                barycentric: (1 - fraction) * corners[i] + fraction * corners[next])
+            }
+        }
+        return closest
+    }
+
+    /// Signed subareas on the strongest plane coordinate retain a slender triangle's width.
+    /// Calculate each weight directly instead of subtracting two weights from one near an edge.
+    static func projectedBarycentric(_ point: SIMD3<Double>, on triangle: Triangle,
+                                     normal: SIMD3<Double>) throws -> SIMD3<Double> {
+        let n = simd_abs(normal)
+        let axis = n.x >= n.y && n.x >= n.z ? 0 : (n.y >= n.z ? 1 : 2)
+        let i = (axis + 1) % 3, j = (axis + 2) % 3
+        func area(_ u: SIMD3<Double>, _ v: SIMD3<Double>) -> Double { u[i] * v[j] - u[j] * v[i] }
+        let total = area(triangle.b - triangle.a, triangle.c - triangle.a)
+        guard total.isFinite, total != 0 else { throw GeometryError.nonfiniteGeometry }
+        let a = triangle.a - point, b = triangle.b - point, c = triangle.c - point
+        // Retain an original edge in each cross product. Two distant offsets can round to
+        // the same vector, erasing all three subareas even for a nondegenerate finite face.
+        let weights = SIMD3(area(b, triangle.c - triangle.b),
+                            area(c, triangle.a - triangle.c),
+                            area(a, triangle.b - triangle.a)) / total
+        try requireFinite(weights)
+        return weights
+    }
+
+    /// Segment endpoints come from validated, nondegenerate triangles.
+    static func closestSegments(_ p: SIMD3<Double>, _ p1: SIMD3<Double>,
+                                _ q: SIMD3<Double>, _ q1: SIMD3<Double>) throws
+        -> (first: SIMD3<Double>, second: SIMD3<Double>, fraction: Double) {
+        let u = p1 - p, v = q1 - q, r = p - q
+        let a = simd_dot(u, u), b = simd_dot(u, v), c = simd_dot(u, r)
+        let e = simd_dot(v, v), f = simd_dot(v, r)
+        let normal = simd_cross(u, v)
+        let denominator = simd_length_squared(normal)
+        guard [a, b, c, e, f, denominator].allSatisfy(\.isFinite) else {
+            throw GeometryError.nonfiniteGeometry
+        }
+        guard a > 0, e > 0 else { throw GeometryError.degenerateTriangle }
+        // Cross products avoid cancellation in a*e-b*b for almost parallel edges.
+        var s = denominator > 0 ? simd_dot(simd_cross(v, r), normal) / denominator : 0
+        guard s.isFinite else { throw GeometryError.nonfiniteGeometry }
+        s = min(1, max(0, s))
+        var t = (b * s + f) / e
+        guard t.isFinite else { throw GeometryError.nonfiniteGeometry }
+        if t < 0 { t = 0; s = min(1, max(0, -c / a)) }
+        else if t > 1 { t = 1; s = min(1, max(0, (b - c) / a)) }
+        return (p + s * u, q + t * v, s)
+    }
+
+    /// No proximity epsilon: a small positive separation must not become an intersection.
+    static func segmentIntersection(_ a: SIMD3<Double>, _ b: SIMD3<Double>,
+                                    with triangle: Triangle, normal: SIMD3<Double>) throws
+        -> (point: SIMD3<Double>, fraction: Double, barycentric: SIMD3<Double>)? {
+        let first = simd_dot(a - triangle.a, normal), second = simd_dot(b - triangle.a, normal)
+        guard first.isFinite, second.isFinite else { throw GeometryError.nonfiniteGeometry }
+        if first > 0 && second > 0 || first < 0 && second < 0 { return nil }
+        let denominator = first - second
+        guard denominator.isFinite else { throw GeometryError.nonfiniteGeometry }
+        func barycentric(_ point: SIMD3<Double>) throws -> SIMD3<Double> {
+            try projectedBarycentric(point, on: triangle, normal: normal)
+        }
+        if denominator == 0 {
+            guard first == 0 else { return nil }
+            // Clip the exactly coplanar segment by the three barycentric half-spaces.
+            let start = try barycentric(a), end = try barycentric(b)
+            var lower = 0.0, upper = 1.0
+            for component in 0..<3 {
+                if start[component] < 0 && end[component] < 0 { return nil }
+                if start[component] >= 0 && end[component] >= 0 { continue }
+                let crossing = start[component] / (start[component] - end[component])
+                if start[component] < 0 { lower = max(lower, crossing) }
+                else { upper = min(upper, crossing) }
+            }
+            guard lower <= upper else { return nil }
+            // Clipping already proves inclusion. Remove only roundoff at the selected boundary,
+            // without widening the triangle or classifying a noncoplanar gap as contact.
+            var weights = simd_max(.zero, (1 - lower) * start + lower * end)
+            let sum = weights.x + weights.y + weights.z
+            guard sum.isFinite, sum > 0 else { throw GeometryError.nonfiniteGeometry }
+            weights /= sum
+            try requireFinite(weights)
+            return (a + lower * (b - a), lower, weights)
+        }
+        let fraction = first / denominator
+        let point = a + fraction * (b - a)
+        try requireFinite(point)
+        let weights = try barycentric(point)
+        guard weights.x >= 0, weights.y >= 0, weights.z >= 0 else { return nil }
+        let sum = weights.x + weights.y + weights.z
+        guard sum.isFinite, sum > 0 else { throw GeometryError.nonfiniteGeometry }
+        return (point, fraction, weights / sum)
     }
 
     static func orientation(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ p: SIMD3<Double>) -> Double {

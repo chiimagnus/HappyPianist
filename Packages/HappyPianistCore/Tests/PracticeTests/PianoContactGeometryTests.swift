@@ -444,6 +444,285 @@ func contactGeometryRejectsInvalidAndAmbiguousInputs() throws {
     }
 }
 
+
+@Test
+func keyCapTriangleContactFindsBothVertexFaceDirections() throws {
+    let cap = try Geometry.KeyCap(triangles: [.init([0, 0, 0], [0, 0, 1], [1, 0, 0])])
+    let vertex = Triangle([0.2, 0.1, 0.2], [0.2, 0.4, 0.3], [0.3, 0.4, 0.2])
+    let a = try cap.closestContact(to: vertex)
+    #expect(abs(a.distanceMeters - 0.1) < 1e-14)
+    #expect(a.skinBarycentric == [1, 0, 0])
+    #expect(simd_length(a.point - SIMD3(0.2, 0, 0.2)) < 1e-14)
+    let covering = Triangle([-2, 0.2, -2], [3, 0.2, -2], [-2, 0.2, 3])
+    let b = try cap.closestContact(to: covering)
+    #expect(abs(b.distanceMeters - 0.2) < 1e-14)
+    #expect(simd_length(b.skinBarycentric - SIMD3(0.2, 0.4, 0.4)) < 1e-14)
+    #expect(b.point == .zero)
+    for p in [covering.a, covering.b, covering.c] {
+        #expect(try cap.closestContact(to: p).distanceMeters > b.distanceMeters)
+    }
+    try expectTriangleContactSupport(b, on: covering, cap: cap)
+}
+
+@Test
+func keyCapTriangleContactFindsInteriorEdgePairAndItsMaterialDerivative() throws {
+    let cap = try Geometry.KeyCap(triangles: [.init([-1, 0, 0], [1, 0, 0], [0, 0, -1])])
+    let skin = Triangle([0, -0.8, 1.2], [0, 1.2, -0.8], [1, 1.2, 1.2])
+    let result = try cap.closestContact(to: skin)
+    #expect(abs(result.distanceMeters - 0.08.squareRoot()) < 1e-14)
+    #expect(simd_length(result.skinPoint - SIMD3(0, 0.2, 0.2)) < 1e-14)
+    #expect(simd_length(result.point) < 1e-14)
+    #expect(simd_length(result.skinBarycentric - SIMD3(0.5, 0.5, 0)) < 1e-14)
+    #expect(abs(result.signedNormalGapMeters - 0.2) < 1e-14)
+    try expectTriangleContactSupport(result, on: skin, cap: cap)
+    let gradient = (result.skinPoint - result.point) / result.distanceMeters
+    for vertex in 0..<3 {
+        for axis in 0..<3 {
+            var plus = [skin.a, skin.b, skin.c], minus = plus
+            plus[vertex][axis] += 1e-6
+            minus[vertex][axis] -= 1e-6
+            let above = try cap.closestContact(to: Triangle(plus[0], plus[1], plus[2])).distanceMeters
+            let below = try cap.closestContact(to: Triangle(minus[0], minus[1], minus[2])).distanceMeters
+            #expect(abs((above - below) / 2e-6 - result.skinBarycentric[vertex] * gradient[axis]) < 1e-8)
+        }
+    }
+}
+
+@Test
+func keyCapTriangleContactFindsEdgeFaceCrossingsInBothDirections() throws {
+    let cap = try Geometry.KeyCap(triangles: [.init([-1, 0, -1], [-1, 0, 1], [1, 0, -1])])
+    let skins = [
+        Triangle([-0.2, -1, -0.2], [-0.2, 1, -0.2], [0.2, 1, 0.2]),
+        Triangle([-3, -1, 0], [3, -1, 0], [0, 3, 0])
+    ]
+    for skin in skins {
+        let result = try cap.closestContact(to: skin)
+        #expect(result.distanceMeters < 1e-14)
+        #expect(abs(result.signedNormalGapMeters) < 1e-14)
+        for p in [skin.a, skin.b, skin.c] {
+            #expect(try cap.closestContact(to: p).distanceMeters > 0.1)
+        }
+        try expectTriangleContactSupport(result, on: skin, cap: cap)
+        let reversed = try cap.closestContact(to: Triangle(skin.a, skin.c, skin.b))
+        #expect(reversed.distanceMeters < 1e-14)
+    }
+}
+
+@Test
+func keyCapTriangleContactKeepsCoplanarContainmentCrossingsAndSmallPositiveGaps() throws {
+    let cap = try Geometry.KeyCap(triangles: [.init([-1, 0, -1], [0, 0, 1], [1, 0, -1])])
+    let skins = [
+        Triangle([-0.1, 0, -0.1], [0.1, 0, -0.1], [0, 0, 0.1]),
+        Triangle([-3, 0, -3], [3, 0, -3], [0, 0, 3]),
+        Triangle([-1, 0, 0.5], [1, 0, 0.5], [0, 0, -1.5])
+    ]
+    for skin in skins {
+        let result = try cap.closestContact(to: skin)
+        #expect(result.distanceMeters == 0)
+        try expectTriangleContactSupport(result, on: skin, cap: cap)
+    }
+    // Dyadic in-plane coordinates isolate the positive gap from projection roundoff.
+    let above = Triangle([-0.125, 1e-12, -0.125], [0.125, 1e-12, -0.125], [0, 1e-12, 0.125])
+    let result = try cap.closestContact(to: above)
+    #expect(result.distanceMeters > 0)
+    #expect(abs(result.distanceMeters - 1e-12) < 1e-24)
+}
+
+@Test
+func keyCapTriangleContactPreservesFiniteConcaveNotchesAndHoles() throws {
+    let notch = try Geometry.KeyCap(triangles:
+        contactRectangle(x: 0...1, z: 0...1) + contactRectangle(x: 1...2, z: 0...1)
+        + contactRectangle(x: 0...1, z: 1...2))
+    let insideNotch = Triangle([1.4, 0, 1.4], [1.6, 0, 1.4], [1.5, 0, 1.6])
+    let notchResult = try notch.closestContact(to: insideNotch)
+    #expect(abs(notchResult.distanceMeters - 0.4) < 1e-14)
+    try expectTriangleContactSupport(notchResult, on: insideNotch, cap: notch)
+    let outer: [SIMD3<Double>] = [[-2, 0, -2], [2, 0, -2], [2, 0, 2], [-2, 0, 2]]
+    let inner: [SIMD3<Double>] = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]
+    let hole = try Geometry.KeyCap(triangles: (0..<4).flatMap { i in
+        contactQuad(outer[i], outer[(i + 1) % 4], inner[(i + 1) % 4], inner[i])
+    })
+    let insideHole = Triangle([-0.2, 0.1, -0.2], [0.2, 0.1, -0.2], [0, 0.1, 0.2])
+    let holeResult = try hole.closestContact(to: insideHole)
+    #expect(abs(holeResult.distanceMeters - 0.65.squareRoot()) < 1e-14)
+    #expect(try !hole.projectedMargin(at: holeResult.skinPoint).projectionInside)
+    try expectTriangleContactSupport(holeResult, on: insideHole, cap: hole)
+}
+
+@Test(arguments: [1e-6, 1.0, 1e6])
+func keyCapTriangleContactRetainsMetresBarycentricsAndNormalThroughTransforms(_ scale: Double) throws {
+    let capTriangle = Triangle([-1, 0, 0], [1, 0, 0], [0, 0, -1])
+    let skin = Triangle([0, -0.8, 1.2], [0, 1.2, -0.8], [1, 1.2, 1.2])
+    let rotation = simd_quatd(angle: 0.31, axis: [1, 0, 0])
+    for mirror in [false, true] {
+        func transform(_ p: SIMD3<Double>) -> SIMD3<Double> {
+            rotation.act(SIMD3(mirror ? -p.x : p.x, p.y, p.z)) * scale + SIMD3(0.2, 0.74, -0.1) * scale
+        }
+        let cap = try Geometry.KeyCap(triangles: [.init(transform(capTriangle.a),
+            transform(mirror ? capTriangle.c : capTriangle.b), transform(mirror ? capTriangle.b : capTriangle.c))])
+        let actual = Triangle(transform(skin.a), transform(skin.b), transform(skin.c))
+        let result = try cap.closestContact(to: actual)
+        #expect(abs(result.distanceMeters / scale - 0.08.squareRoot()) < 1e-12)
+        #expect(simd_length(result.skinBarycentric - SIMD3(0.5, 0.5, 0)) < 1e-12)
+        #expect(simd_length(result.geometricNormal - rotation.act([0, 1, 0])) < 1e-12)
+        #expect(simd_length(result.point - transform(.zero)) / scale < 1e-12)
+        #expect(simd_length(result.skinPoint - transform([0, 0.2, 0.2])) / scale < 1e-12)
+    }
+}
+
+@Test(arguments: [0.0, 1e-9, 1e-5])
+func keyCapTriangleContactHandlesParallelAndAlmostParallelEdges(_ skew: Double) throws {
+    let cap = try Geometry.KeyCap(triangles: [.init([-1, 0, 0], [1, 0, 0], [0, 0, -1])])
+    let skin = Triangle([-1, 0.2 - skew, 0.2 + skew], [1, 0.2 + skew, 0.2 - skew], [0, 1, 1])
+    let result = try cap.closestContact(to: skin)
+    #expect(abs(result.distanceMeters - 0.08.squareRoot()) < 1e-12)
+    try expectTriangleContactSupport(result, on: skin, cap: cap)
+}
+
+@Test
+func keyCapTriangleContactRetainsAuthoredFacetOnAnExactTie() throws {
+    let a = SIMD3(-1.0, 0.0, 0.0), c = SIMD3(1.0, 0.0, 0.0)
+    let faces: [Triangle] = [.init(a, c, [0, -1, -1]), .init(c, a, [0, -1, 1])]
+    let skin = Triangle([0, 0.25, 0], [0, 0.5, 0.2], [0.1, 0.5, 0])
+    for source in [faces, Array(faces.reversed())] {
+        let cap = try Geometry.KeyCap(triangles: source)
+        let result = try cap.closestContact(to: skin)
+        #expect(result.triangleIndex == 0)
+        #expect(result.distanceMeters == 0.25)
+        #expect(result.point == .zero)
+        #expect(result.skinBarycentric == [1, 0, 0])
+        let selected = source[0]
+        #expect(simd_length(result.geometricNormal - simd_normalize(simd_cross(selected.b - selected.a, selected.c - selected.a))) < 1e-14)
+    }
+}
+
+@Test
+func keyCapTriangleContactUsesMeasuredNativeSkinRatherThanTheFixedPadMarker() throws {
+    // contact-retained-witnesses-capture.json SHA256 7fbcd65bb916d3e276065bcfe194e85370dc5e46266e5f6ee57a8f148176d69b.
+    // Right P0 skin triangle 24034, vertices [26522,19309,7005], and authored MIDI 66 top facets 76/77.
+    // This is a geometric counterexample to a fixed marker; it does not certify the hand or motion.
+    let skin = Triangle([0.01765182428061962, 0.744096040725708, 0.046421244740486145],
+                        [0.0174462478607893, 0.7440627813339233, 0.04548303782939911],
+                        [0.018313197419047356, 0.7440366744995117, 0.0452239066362381])
+    let a = SIMD3(0.01436999998986721, 0.743006717189198, 0.09031835159251189)
+    let b = SIMD3(0.024469999596476555, 0.743006717189198, 0.09031835159251189)
+    let c = SIMD3(0.024469999596476555, 0.7451063290251535, -0.0030580455399760176)
+    let d = SIMD3(0.01436999998986721, 0.7451063290251535, -0.0030580455399760176)
+    let cap = try Geometry.KeyCap(triangles: [.init(a, b, c), .init(a, c, d)])
+    let marker = SIMD3(0.01929466240108013, 0.7445275783538818, 0.0489075630903244)
+    #expect(try cap.closestContact(to: marker).distanceMeters > 0.0004)
+    let result = try cap.closestContact(to: skin)
+    #expect(result.distanceMeters > 0)
+    #expect(result.distanceMeters < 0.00003)
+    try expectTriangleContactSupport(result, on: skin, cap: cap)
+}
+
+@Test
+func keyCapTriangleContactRejectsDegenerateNonfiniteAndOverflowedQueries() throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))
+    for t in [Triangle(.zero, .zero, [1, 0, 0]), Triangle(.zero, [1, 0, 0], [2, 0, 0])] {
+        #expect(throws: Geometry.GeometryError.degenerateTriangle) { try cap.closestContact(to: t) }
+    }
+    for value in [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude] {
+        #expect(throws: Geometry.GeometryError.nonfiniteGeometry) {
+            try cap.closestContact(to: Triangle([value, 0, 0], [0, 0.1, 1], [1, 0.1, 0]))
+        }
+    }
+}
+
+
+@Test(arguments: [1e-6, 1e-8, 1e-10], [0.01, 1.0, 1e6])
+func keyCapTriangleContactKeepsInteriorSupportsOnSlenderFaces(_ width: Double, _ scale: Double) throws {
+    // Independent review counterexample: Gram-product cancellation formerly moved this
+    // projected interior support to the long edge, overestimating the distance by up to 5.15%.
+    let skin = Triangle([0, 0, 0], [scale, 0, 0], [scale, 0, width * scale])
+    let gap = width * scale, x = 0.75 * scale, z = 0.375 * width * scale
+    let half = 0.05 * width * scale
+    let capFace = Triangle([x - half, gap, z - half], [x - half, gap, z + half], [x + half, gap, z - half])
+    let cap = try Geometry.KeyCap(triangles: [capFace])
+    let result = try cap.closestContact(to: skin)
+    #expect(abs(result.distanceMeters / gap - 1) < 1e-12)
+    #expect(result.skinBarycentric.x > 0 && result.skinBarycentric.y > 0 && result.skinBarycentric.z > 0)
+    let reconstructed = result.skinBarycentric.x * skin.a + result.skinBarycentric.y * skin.b + result.skinBarycentric.z * skin.c
+    #expect(simd_length(reconstructed - result.skinPoint) / scale < 1e-14)
+    // The point API and triangle API share the same corrected primitive.
+    let longCap = try Geometry.KeyCap(triangles: [.init(skin.a, skin.c, skin.b)])
+    let point = try longCap.closestContact(to: capFace.a)
+    #expect(abs(point.distanceMeters / gap - 1) < 1e-12)
+    #expect(abs(point.point.x - capFace.a.x) / scale < 1e-14)
+    #expect(abs(point.point.z - capFace.a.z) / scale < 1e-14)
+}
+
+@Test(arguments: [1e-160, 1e-200, 1e-300])
+func keyCapContactDoesNotTurnRepresentablePositiveGapsIntoZeroBySquaring(_ gap: Double) throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))
+    let skin = Triangle([-0.125, gap, -0.125], [0.125, gap, -0.125], [0, gap, 0.125])
+    let triangleContact = try cap.closestContact(to: skin)
+    #expect(triangleContact.distanceMeters > 0)
+    #expect(abs(triangleContact.distanceMeters / gap - 1) < 1e-14)
+    #expect(triangleContact.signedNormalGapMeters == gap)
+    let pointContact = try cap.closestContact(to: skin.a)
+    #expect(pointContact.distanceMeters > 0)
+    #expect(abs(pointContact.distanceMeters / gap - 1) < 1e-14)
+    #expect(pointContact.signedNormalGapMeters == gap)
+}
+
+@Test(arguments: [0, 1])
+func keyCapContactRetainsExactAuthorVerticesAndFirstFacetAfterTransforms(_ fixture: Int) throws {
+    // Captured Double bit patterns from the reviewed rotated box: a micrometre-scale vertex
+    // acquired nonzero distance; a translated unit-scale vertex changed its first authored facet.
+    let bits: [[SIMD3<UInt64>]] = [
+        [
+            [0xbeb0c6f7a0b5ed8d, 0xbea5b80ca1a1d1e0, 0xbeb5187559fe1ef4],
+            [0x3eb0c6f7a0b5ed8d, 0xbea5b80ca1a1d1e0, 0xbeb5187559fe1ef4],
+            [0x3eb0c6f7a0b5ed8d, 0xbeb5187559fe1ef4, 0x3ea5b80ca1a1d1e0],
+            [0xbeb0c6f7a0b5ed8d, 0xbeb5187559fe1ef4, 0x3ea5b80ca1a1d1e0],
+            [0xbeb0c6f7a0b5ed8d, 0x3eb5187559fe1ef4, 0xbea5b80ca1a1d1e0],
+            [0x3eb0c6f7a0b5ed8d, 0x3eb5187559fe1ef4, 0xbea5b80ca1a1d1e0],
+            [0x3eb0c6f7a0b5ed8d, 0x3ea5b80ca1a1d1e0, 0x3eb5187559fe1ef4],
+            [0xbeb0c6f7a0b5ed8d, 0x3ea5b80ca1a1d1e0, 0x3eb5187559fe1ef4]
+        ],
+        [
+            [0x400115207da9aab0, 0xc009780fe3b6a5bb, 0x40184f2a8c4b4576],
+            [0x401009de915572f0, 0xc004ace164581a12, 0x4016e100f100e260],
+            [0x4011b36ddf2965e6, 0xc005c1f273d42556, 0x401eaf8186e39525],
+            [0x4004683f1951909e, 0xc00a8d20f332b0ff, 0x40200ed59116fc1d],
+            [0x3ff93248835a6866, 0xbff47c1b1857b555, 0x4019507e791c6adb],
+            [0x400b97c0e6ae6f62, 0xbfe5cb7c33353c04, 0x4017e254ddd207c5],
+            [0x400eeadf82565550, 0xbfea1fc071256914, 0x401fb0d573b4ba8a],
+            [0x3fffd885baaa3441, 0xbff6a63d374fcbdc, 0x40208f7f877f8ed0]
+        ]
+    ]
+    let indices: [[SIMD3<Int>]] = [
+        [[4, 7, 6], [4, 6, 5], [0, 4, 5], [0, 5, 1]],
+        [[4, 7, 6], [4, 6, 5], [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2]]
+    ]
+    let vertices = bits[fixture].map {
+        SIMD3(Double(bitPattern: $0.x), Double(bitPattern: $0.y), Double(bitPattern: $0.z))
+    }
+    let triangles = indices[fixture].map { Triangle(vertices[$0.x], vertices[$0.y], vertices[$0.z]) }
+    let cap = try Geometry.KeyCap(triangles: triangles)
+    for query in vertices {
+        guard let first = triangles.firstIndex(where: { $0.a == query || $0.b == query || $0.c == query }) else { continue }
+        let contact = try cap.closestContact(to: query)
+        #expect(contact.point == query)
+        #expect(contact.distanceMeters == 0)
+        #expect(contact.signedNormalGapMeters == 0)
+        #expect(contact.triangleIndex == first)
+    }
+}
+
+private func expectTriangleContactSupport(_ result: Geometry.KeyCapTriangleContact,
+                                          on skin: Triangle, cap: Geometry.KeyCap) throws {
+    let weights = result.skinBarycentric
+    #expect(weights.x >= 0 && weights.y >= 0 && weights.z >= 0)
+    #expect(abs(weights.x + weights.y + weights.z - 1) < 1e-14)
+    #expect(simd_length(result.skinPoint - (weights.x * skin.a + weights.y * skin.b + weights.z * skin.c)) < 1e-12)
+    #expect(abs(simd_length(result.skinPoint - result.point) - result.distanceMeters) < 1e-12)
+    #expect(try cap.closestContact(to: result.point).distanceMeters < 1e-12)
+    #expect(abs(simd_dot(result.skinPoint - result.point, result.geometricNormal) - result.signedNormalGapMeters) < 1e-12)
+}
+
 private func contactQuad(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ c: SIMD3<Double>, _ d: SIMD3<Double>) -> [Triangle] {
     [.init(a, d, c), .init(a, c, b)]
 }
@@ -461,4 +740,27 @@ private func contactBox() -> [Triangle] {
     return [.init(a, b, c), .init(a, c, d), .init(A, D, C), .init(A, C, B),
             .init(a, A, B), .init(a, B, b), .init(d, c, C), .init(d, C, D),
             .init(a, d, D), .init(a, D, A), .init(b, B, C), .init(b, C, c)]
+}
+
+
+@Test(arguments: [1e-18, 1e-20])
+func keyCapContactKeepsDistantQueriesOnTheActualTinyFiniteCap(scale: Double) throws {
+    let cap = try PianoContactGeometry.KeyCap(triangles: [
+        .init(.zero, [0, 0, scale], [scale, 0, 0])
+    ])
+    let query = SIMD3<Double>(1, 0, 1)
+    let point = try cap.closestContact(to: query)
+    #expect(abs(point.distanceMeters - sqrt(2)) < 1e-14)
+    #expect(point.point.x >= 0 && point.point.x <= scale)
+    #expect(point.point.z >= 0 && point.point.z <= scale)
+    #expect(point.point.x + point.point.z <= scale * (1 + 1e-14))
+
+    let skin = PianoContactGeometry.Triangle(query, [1, 0, 2], [2, 0, 1])
+    let contact = try cap.closestContact(to: skin)
+    #expect(abs(contact.distanceMeters - sqrt(2)) < 1e-14)
+    #expect(contact.skinPoint == query)
+    #expect(contact.point.x >= 0 && contact.point.x <= scale)
+    #expect(contact.point.z >= 0 && contact.point.z <= scale)
+    #expect(contact.point.x + contact.point.z <= scale * (1 + 1e-14))
+    #expect(contact.skinBarycentric == SIMD3<Double>(1, 0, 0))
 }
