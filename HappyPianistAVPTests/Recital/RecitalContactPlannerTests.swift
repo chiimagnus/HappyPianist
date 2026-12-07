@@ -499,12 +499,12 @@ struct RecitalContactPlannerTests {
                 try decoder.decode(RecitalPianoGeometry.self, from: bytes["piano-geometry.json"]!),
                 try decoder.decode(Seed.self, from: bytes["contact-seed.json"]!),
                 try RecitalNativeImportContract.verified(data: bytes["native-import-contract.json"]!,
-                    expectedSHA256: "491fde4ab4e4895398ea25c140a7b51ba6b93c41d35edef882b140b1c1d03458"))
+                    expectedSHA256: "0fd8159c3f2498d994846600862c45251d06a0f171066bdb2bcb9c3da89f0c3d"))
         }.value
         let (assets, performance, geometry, seed, contract) = decoded
         try #require(recitalTestHash(try data("performer.usdz")) == assets.performer.sha256)
         try #require(recitalTestHash(try data("piano.usdz")) == assets.piano.sha256)
-        try #require(assets.performerSourceSha256 == "b85f63094905821e378f10c4ea7f53b2c729832fccfd8ec2d5836bb05c6ccb9a")
+        try #require(assets.performerSourceSha256 == "a7894a0dd3005e755dd2c0fef29c7640272dfee48a3ee41ece3affdf2d3e0b2a")
         try #require(performance.source.sha256 == "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085")
         let performer = try await Entity(contentsOf: resources.appendingPathComponent("performer.usdz"))
         let piano = try await Entity(contentsOf: resources.appendingPathComponent("piano.usdz"))
@@ -630,19 +630,19 @@ struct RecitalContactPlannerTests {
         let preparationSeconds = Double(preparationElapsed.components.seconds)
             + Double(preparationElapsed.components.attoseconds) / 1e18
         let timingScope = "wall/preparationSeconds=planner-construction-neutral-shape-and-single-24-step-target-arm-approach-with-all-material-2mm-and-full-surface-review/elapsedSeconds=planner.solve-only/excludes-asset-import-scene-readback-input-checks-publication"
-        // Independent, same-version author-surface fixture: every ordered native face is covered by its digest.
+        // Reviewed C4 native materials: all ordered original faces independently reproduced from raw buffers.
         // These are probe expectations, never production region-selection data.
         let expectedRegions: [(String, Int, String)] = [
-            ("thumb_tip_l", 749, "5175193302ea5a82c40b73a453764b91811ccab88675fe3f4822cd448b7c38bc"),
-            ("index_tip_l", 950, "8f1eae8d5a01d42fe566e8f600144a2ff48abd18d91c0e69f7b6c1a6c95a925b"),
-            ("middle_tip_l", 1136, "3c21b649b862a201f6c488619c40e5d8eb985744db52fd1a3be445a5248efc22"),
-            ("ring_tip_l", 1065, "10abcc2a31f007a50536d83992d5f95d1040ee3300578414ac620eaf38f0f65a"),
-            ("little_tip_l", 1194, "402bed82af0e168917dc2ee7db464ae1d852a811a1a9844d04b944c35115ebc0"),
-            ("thumb_tip_r", 749, "03a49d1a2b3e239bd58beb533531269b371755903fd4cec944db11b11a25a16e"),
-            ("index_tip_r", 950, "ab704bbadbda858cecf1f9246d21e9a8f750aa0ffcfe4ed03d6a14cc94a89253"),
-            ("middle_tip_r", 1136, "8e107c531a2497b50eb8a89d4af3c811bf4072a6bedb612195bd625b1021d9e6"),
-            ("ring_tip_r", 1065, "2a53c26b53e510be5cb477511668a4e7d13084cdd8818a6817afb2be4e707368"),
-            ("little_tip_r", 1194, "ced466588dc8effc8e5a7d2d467a8595110112edd511fbba06cc3d49b753b5d2")
+            ("thumb_tip_l", 918, "36537ef0562dfd85978f9dcbe5c8c0890595028ffb9dfb369edd16080f499c9e"),
+            ("index_tip_l", 1027, "a15fbb0ecd964ba4c039165fc2ec4a9a4fbe54491164c2cf160092916093eab0"),
+            ("middle_tip_l", 1172, "c939df1a485388d318a798ec620dc9b5b6ad49679a28560daf5624aa40db7f16"),
+            ("ring_tip_l", 1194, "9e9e1141cc303a1691c2aae6c69550f031b2b28e050f17f62aff261a981272bf"),
+            ("little_tip_l", 1365, "88d0243351b0f9c4f076b90cd33f2040990b8c90fb6118516e86f4d7d9fae43a"),
+            ("thumb_tip_r", 918, "09d513a1241dbe79a01da77af738d01d115ec6704a4ec52b8e91f1a283cb3b15"),
+            ("index_tip_r", 1027, "2d9f0bfb1f41784d73a7c8d46f6945cac22e9c186d72b11aae7ff76c32e42b33"),
+            ("middle_tip_r", 1172, "893183c732854c180321e2cad1fb21b494e42b56639babc555df676c413b29f6"),
+            ("ring_tip_r", 1194, "1d810a111bcadfeace47b8ceb72f98706a01c2a97ea54d5b0484394db06aadc4"),
+            ("little_tip_r", 1365, "2c20caa8fb1aed570d70102cb32ce5fc0da62ce5e9cde9f9ba35ebc25f1ffde6")
         ]
         try #require(planner.padRegions.count == expectedRegions.count)
         let padCalibration = try expectedRegions.map { name, faceCount, expectedSHA -> Capture.PadCalibration in
