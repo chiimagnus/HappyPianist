@@ -93,13 +93,17 @@ function clip(poly:bigint[][],line:bigint[],direction=1n):bigint[][]{
  return tidy(out);
 }
 const determinant=(a:bigint[],b:bigint[],c:bigint[])=>a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
-function interior(poly:bigint[][]):bigint[]|null{
+function interiorTriangle(poly:bigint[][]):bigint[][]|null{
  if(poly.length<3)return null;const a=poly[0];
  for(let i=1;i+1<poly.length;i++){
-  const b=poly[i],c=poly[i+1];if(!determinant(a,b,c))continue;
-  return point(a[0]*b[2]*c[2]+b[0]*a[2]*c[2]+c[0]*a[2]*b[2],a[1]*b[2]*c[2]+b[1]*a[2]*c[2]+c[1]*a[2]*b[2],3n*a[2]*b[2]*c[2]);
+  const b=poly[i],c=poly[i+1];if(determinant(a,b,c))return [a,b,c];
  }
  return null;
+}
+function interior(poly:bigint[][]):bigint[]|null{
+ const triangle=interiorTriangle(poly);if(!triangle)return null;
+ const [a,b,c]=triangle;
+ return point(a[0]*b[2]*c[2]+b[0]*a[2]*c[2]+c[0]*a[2]*b[2],a[1]*b[2]*c[2]+b[1]*a[2]*c[2]+c[1]*a[2]*b[2],3n*a[2]*b[2]*c[2]);
 }
 function fractionAdd(a:Rational,b:Rational):Rational{
  const common=gcd(a[1],b[1]),n=a[0]*(b[1]/common)+b[0]*(a[1]/common),d=a[1]/common*b[1],reduce=gcd(n,d);
@@ -143,7 +147,7 @@ export function triangleUpwardDepth(triangle:number[][],allFaces:readonly Vertic
   const source=allFaces[index];if(source.points.length!==3||source.points.some(p=>p.length!==3))throw Error('Complete actual facet required.');
   const [a,b,c]=source.points.map(p=>p.map(integer)),det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
   if(!det)continue;const orientation=det>0n?1n:-1n,den=abs(det),coverage=[[a,b],[b,c],[c,a]].map(([p,q])=>sharedEdge(p,q,orientation));
-  let poly=base();for(const edge of coverage){poly=clip(poly,edge.line);if(!interior(poly))break;}if(!interior(poly))continue;
+  let poly=base();for(const edge of coverage){poly=clip(poly,edge.line);if(!interiorTriangle(poly))break;}if(!interiorTriangle(poly))continue;
   const height=coeff(skin.map(s=>{const x=s[0]+offset[0]-a[0],z=s[2]+offset[1]-a[2];return orientation*(a[1]*det+(x*(c[2]-a[2])-z*(c[0]-a[0]))*(b[1]-a[1])+((b[0]-a[0])*z-(b[2]-a[2])*x)*(c[1]-a[1]));})),delta=subtract(height,multiply(skinY,den));
   if(poly.every(p=>dot(delta,p)<0n))continue;
   const heightGradient=[orientation*((c[2]-a[2])*(b[1]-a[1])-(b[2]-a[2])*(c[1]-a[1])),orientation*((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))];
@@ -152,12 +156,12 @@ export function triangleUpwardDepth(triangle:number[][],allFaces:readonly Vertic
  let orderLines=0;
  for(let i=0;i<faces.length;i++)for(let j=0;j<i;j++){
   const a=faces[i],b=faces[j],line=subtract(multiply(a.height,b.den),multiply(b.height,a.den));if(!canonical(line))continue;
-  let common=a.poly;for(const edge of b.coverage){common=clip(common,edge.line);if(!interior(common))break;}if(!interior(common))continue;
+  let common=a.poly;for(const edge of b.coverage){common=clip(common,edge.line);if(!interiorTriangle(common))break;}if(!interiorTriangle(common))continue;
   const values=common.map(p=>dot(line,p));if(values.some(v=>v<0n)&&values.some(v=>v>0n)){addLine(line);orderLines++;}
  }
  let cells=[base()];
  for(const line of lines){
-  const split=[];for(const poly of cells){const values=poly.map(p=>dot(line,p));if(values.some(v=>v<0n)&&values.some(v=>v>0n)){for(const direction of [1n,-1n]){const part=clip(poly,line,direction);if(interior(part))split.push(part);}}else split.push(poly);}
+  const split=[];for(const poly of cells){const values=poly.map(p=>dot(line,p));if(values.some(v=>v<0n)&&values.some(v=>v>0n)){for(const direction of [1n,-1n]){const part=clip(poly,line,direction);if(interiorTriangle(part))split.push(part);}}else split.push(poly);}
   cells=split;if(cells.length>maximumCells)throw Error('Actual exact vertical partition exceeded the declared cell budget: '+cells.length);
  }
  const compareHeights=(a:ExactFacet,b:ExactFacet,p:bigint[])=>sign(dot(a.height,p)*b.den-dot(b.height,p)*a.den);
