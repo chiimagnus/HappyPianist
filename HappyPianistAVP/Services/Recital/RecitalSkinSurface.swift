@@ -308,7 +308,7 @@ struct RecitalSkinSurface: Sendable {
         value.x.isFinite && value.y.isFinite && value.z.isFinite
     }
 
-    private static func affine(_ value: simd_float4x4) -> Bool {
+    static func affine(_ value: simd_float4x4) -> Bool {
         // RealityKit relative-space inversion can return the affine constant as 1 + Float.ulpOfOne.
         // Allow bounded homogeneous rounding only; any perspective term remains unsupported.
         (0..<4).allSatisfy { index in
