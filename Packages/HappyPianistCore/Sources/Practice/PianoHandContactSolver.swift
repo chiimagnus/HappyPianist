@@ -16,15 +16,29 @@ public enum PianoHandContactSolver {
     public static let maximumMaterialStepMeters = 0.002
     public static let maximumAngularStepRadians = 0.25
 
+    /// Soft landing preference in the canonical contact space; never a physical acceptance gate.
+    public struct TangentialPreference: Sendable {
+        public let locationXZ: SIMD2<Double>
+        public let scaleMeters: Double
+
+        public init(locationXZ: SIMD2<Double>, scaleMeters: Double) {
+            self.locationXZ = locationXZ
+            self.scaleMeters = scaleMeters
+        }
+    }
+
     public struct Contact: Sendable {
         public let vertices: [MaterialPoint]
         public let barycentric: SIMD3<Double>
         public let cap: KeyCap
+        public let tangentialPreference: TangentialPreference?
 
-        public init(vertices: [MaterialPoint], barycentric: SIMD3<Double>, cap: KeyCap) {
+        public init(vertices: [MaterialPoint], barycentric: SIMD3<Double>, cap: KeyCap,
+                    tangentialPreference: TangentialPreference? = nil) {
             self.vertices = vertices
             self.barycentric = barycentric
             self.cap = cap
+            self.tangentialPreference = tangentialPreference
         }
     }
 
@@ -148,11 +162,24 @@ public enum PianoHandContactSolver {
         try validate(modelToContact)
         let geometry = try clearanceGeometry.map { try validated($0) }
         guard !contacts.isEmpty || geometry != nil || !pointTargets.isEmpty else { throw Failure.emptyProblem }
+        var tangentialReferences: [TangentialReference?] = []
         for (index, contact) in contacts.enumerated() {
             guard contact.vertices.count == 3, finite(contact.barycentric),
                   simd_reduce_min(contact.barycentric) >= 0,
                   abs(simd_reduce_add(contact.barycentric) - 1) <= 1e-10 else {
                 throw Failure.invalidContact(index)
+            }
+            if let preference = contact.tangentialPreference {
+                guard preference.locationXZ.x.isFinite, preference.locationXZ.y.isFinite,
+                      preference.scaleMeters.isFinite, preference.scaleMeters > 0,
+                      let reference = try? contact.cap.verticalContact(at:
+                        [preference.locationXZ.x, 0, preference.locationXZ.y]) else {
+                    throw Failure.invalidContact(index)
+                }
+                tangentialReferences.append(.init(point: reference.point, normal: reference.geometricNormal,
+                                                  scaleMeters: preference.scaleMeters))
+            } else {
+                tangentialReferences.append(nil)
             }
         }
         for (index, target) in pointTargets.enumerated() where !finite(target.target) {
@@ -164,8 +191,8 @@ public enum PianoHandContactSolver {
         guard !squaredCount.overflow else { throw Failure.nonfiniteEvaluation }
         var values = initial
         var current = try evaluate(kinematics, values: values, initial: initial, points: points,
-                                   contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
-                                   modelToContact: modelToContact)
+                                   contacts: contacts, tangentialReferences: tangentialReferences,
+                                   clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact)
         if current.thresholdsMet { return result(values, current, 0, .residualThresholdsReached) }
         if maximumIterations == 0 { return result(values, current, 0, .iterationLimit) }
         guard count > 0 else { return result(values, current, 0, .noEffectiveStep) }
@@ -268,7 +295,8 @@ public enum PianoHandContactSolver {
                     if trialValues == values { break }
                     do {
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
-                            contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
+                            contacts: contacts, tangentialReferences: tangentialReferences,
+                            clearanceGeometry: geometry, targets: pointTargets,
                             modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions,
                             dependencies: dependencies)
                         let trialObjectives = trial.blockObjectives(dependencies)
@@ -345,6 +373,12 @@ public enum PianoHandContactSolver {
 
     private enum RowDependency {
         case point(Int), contact(Int), parameter(Int)
+    }
+
+    private struct TangentialReference {
+        let point: SIMD3<Double>
+        let normal: SIMD3<Double>
+        let scaleMeters: Double
     }
 
     private struct Row {
@@ -561,7 +595,8 @@ public enum PianoHandContactSolver {
 
     private static func evaluate(
         _ kinematics: PianoHandKinematics, values: [Double], initial: [Double], points: [MaterialPoint],
-        contacts: [Contact], clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
+        contacts: [Contact], tangentialReferences: [TangentialReference?],
+        clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
         modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil,
         dependencies: SearchDependencies? = nil
     ) throws -> State {
@@ -695,6 +730,9 @@ public enum PianoHandContactSolver {
             var distanceRow = Array(repeating: 0.0, count: count)
             var normalRow = Array(repeating: 0.0, count: count)
             var upwardRow = Array(repeating: 0.0, count: count)
+            let reference = tangentialReferences[index]
+            var tangentRows = Array(repeating: Array(repeating: 0.0, count: count),
+                                    count: reference == nil ? 0 : 3)
             let oppositionViolation = max(0, simd_dot(normal, nearest.geometricNormal) - maximumNormalDot)
             let upwardViolation = max(0, normal.y - maximumNormalDot)
             normalViolation = max(normalViolation, max(oppositionViolation, upwardViolation))
@@ -704,6 +742,11 @@ public enum PianoHandContactSolver {
                 let dc = jacobians[offset + 2]![parameter]
                 let derivative = da * weights.x + db * weights.y + dc * weights.z
                 distanceRow[parameter] = simd_dot(distanceGradient, derivative) / contactDistanceScaleMeters
+                if let reference {
+                    let tangent = (derivative - reference.normal * simd_dot(reference.normal, derivative))
+                        / reference.scaleMeters
+                    for axis in 0..<3 { tangentRows[axis][parameter] = tangent[axis] }
+                }
                 let crossDerivative = simd_cross(db - da, second) + simd_cross(first, dc - da)
                 let normalDerivative = (crossDerivative - normal * simd_dot(normal, crossDerivative)) / length
                 if oppositionViolation > 0 {
@@ -714,6 +757,11 @@ public enum PianoHandContactSolver {
             try append(nearest.distanceMeters / contactDistanceScaleMeters, distanceRow, .contact(index))
             try append(oppositionViolation / 0.2, normalRow, .contact(index))
             try append(upwardViolation / 0.2, upwardRow, .contact(index))
+            if let reference {
+                let delta = point - reference.point
+                let tangent = (delta - reference.normal * simd_dot(reference.normal, delta)) / reference.scaleMeters
+                for axis in 0..<3 { try append(tangent[axis], tangentRows[axis], .contact(index)) }
+            }
         }
         for row in materialRows {
             try append(row.value, jacobians[row.pointIndex]!.map { simd_dot(row.gradient, $0) }, .point(row.pointIndex))
