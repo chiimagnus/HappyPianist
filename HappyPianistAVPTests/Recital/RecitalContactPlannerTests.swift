@@ -36,6 +36,7 @@ struct RecitalContactPlannerTests {
             let finger: Int
             let part: Int
             let triangle: Int
+            let regionTriangle: Int
             let barycentric: [Double]
             let position: [Double]
             let normal: [Double]
@@ -150,6 +151,43 @@ struct RecitalContactPlannerTests {
             let referencePoint: [Double]
             let referenceNormal: [Double]
         }
+        struct PadRegion: Encodable, Sendable {
+            let markerName: String
+            let hand: String
+            let marker: [Int]
+            /// Native part/vertex order is never welded; only calibration adjacency uses static signatures.
+            let vertices: [[Int]]
+            let triangles: [[Int]]
+            let sourceTriangles: [[Int]]
+            let referenceTriangle: Int
+            let barycentric: [Double]
+
+            init(_ value: RecitalContactPlanner.PadRegion) {
+                markerName = value.markerName
+                hand = value.hand.rawValue
+                marker = [value.marker.part, value.marker.vertex]
+                vertices = value.vertices.map { [$0.part, $0.vertex] }
+                triangles = value.triangles.map { [$0.x, $0.y, $0.z] }
+                sourceTriangles = value.sourceTriangles.map { [$0.part, $0.triangle] }
+                referenceTriangle = value.referenceTriangle
+                barycentric = [value.barycentric.x, value.barycentric.y, value.barycentric.z]
+            }
+        }
+        struct PadCalibration: Encodable, Sendable {
+            let markerName: String
+            let faceCount: Int
+            let materialVertexCount: Int
+            let sortedPartTriangleUInt32LESHA256: String
+        }
+        struct SearchContact: Encodable, Sendable {
+            let ids: [String]
+            let hand: String
+            let finger: Int
+            let midi: Int
+            let region: PadRegion
+            /// Region vertex order into LastSearchInput.materialPoints' original-material prefix.
+            let materialPointIndices: [Int]
+        }
         struct LastSearchInput: Encodable, Sendable {
             let scope: String
             let pass: Int
@@ -167,6 +205,7 @@ struct RecitalContactPlannerTests {
             /// Finite contact caps and complete closed obstacle bodies retain their respective original face order.
             let caps: [KeyTriangles]
             let surfaces: [KeyTriangles]
+            let contacts: [SearchContact]
             let tangentialPreferences: [TangentialPreference?]
         }
         struct Preparation: Encodable, Sendable {
@@ -306,6 +345,7 @@ struct RecitalContactPlannerTests {
         let bindingRestTRS: [[[Double]]]
         let initialPoseDefinition: String
         let preparation: Preparation
+        let padRegionCalibration: [PadCalibration]
         let initialSourceJointTRS: [[[Double]]]
         let initialJointLocalMatrices: [[Float]]
         let initialParts: [Part]
@@ -492,6 +532,36 @@ struct RecitalContactPlannerTests {
         let preparationSeconds = Double(preparationElapsed.components.seconds)
             + Double(preparationElapsed.components.attoseconds) / 1e18
         let timingScope = "wall/preparationSeconds=planner-construction-neutral-shape-and-single-24-step-target-arm-approach-with-all-material-2mm-and-full-surface-review/elapsedSeconds=planner.solve-only/excludes-asset-import-scene-readback-input-checks-publication"
+        // Independent, same-version author-surface fixture: every ordered native face is covered by its digest.
+        // These are probe expectations, never production region-selection data.
+        let expectedRegions: [(String, Int, String)] = [
+            ("thumb_tip_l", 749, "5175193302ea5a82c40b73a453764b91811ccab88675fe3f4822cd448b7c38bc"),
+            ("index_tip_l", 950, "8f1eae8d5a01d42fe566e8f600144a2ff48abd18d91c0e69f7b6c1a6c95a925b"),
+            ("middle_tip_l", 1136, "3c21b649b862a201f6c488619c40e5d8eb985744db52fd1a3be445a5248efc22"),
+            ("ring_tip_l", 1065, "10abcc2a31f007a50536d83992d5f95d1040ee3300578414ac620eaf38f0f65a"),
+            ("little_tip_l", 1194, "402bed82af0e168917dc2ee7db464ae1d852a811a1a9844d04b944c35115ebc0"),
+            ("thumb_tip_r", 749, "03a49d1a2b3e239bd58beb533531269b371755903fd4cec944db11b11a25a16e"),
+            ("index_tip_r", 950, "ab704bbadbda858cecf1f9246d21e9a8f750aa0ffcfe4ed03d6a14cc94a89253"),
+            ("middle_tip_r", 1136, "8e107c531a2497b50eb8a89d4af3c811bf4072a6bedb612195bd625b1021d9e6"),
+            ("ring_tip_r", 1065, "2a53c26b53e510be5cb477511668a4e7d13084cdd8818a6817afb2be4e707368"),
+            ("little_tip_r", 1194, "ced466588dc8effc8e5a7d2d467a8595110112edd511fbba06cc3d49b753b5d2")
+        ]
+        try #require(planner.padRegions.count == expectedRegions.count)
+        let padCalibration = try expectedRegions.map { name, faceCount, expectedSHA -> Capture.PadCalibration in
+            let region = try #require(planner.padRegions[name])
+            var bytes = Data()
+            for face in region.sourceTriangles {
+                for value in [face.part, face.triangle] {
+                    var integer = UInt32(value).littleEndian
+                    withUnsafeBytes(of: &integer) { bytes.append(contentsOf: $0) }
+                }
+            }
+            let sha = recitalTestHash(bytes)
+            print("R1_PAD_REGION name=\(name) faces=\(region.sourceTriangles.count) vertices=\(region.vertices.count) sha256=\(sha)")
+            try #require(region.sourceTriangles.count == faceCount && sha == expectedSHA)
+            return .init(markerName: name, faceCount: region.sourceTriangles.count,
+                materialVertexCount: region.vertices.count, sortedPartTriangleUInt32LESHA256: sha)
+        }
         let initial = preparation.pose
         let fingerNames = Set(["l", "r"].flatMap { side in
             ["thumb", "index", "middle", "ring", "little"].flatMap { digit in
@@ -763,20 +833,24 @@ struct RecitalContactPlannerTests {
         #expect(maximumPublishedMatrixDifference == 0)
         #expect(observed.morphWeights == candidate.skinPose.morphWeights)
         #expect(observed.modelToOutput == candidate.skinPose.modelToOutput)
-        let actualContacts = try candidate.contacts.map { item -> Capture.Contact in
-            let contact = item.contact
-            let sample = try actualSkin[contact.part].contact(triangle: contact.triangle,
-                barycentric: SIMD3<Float>(contact.barycentric))
-            let cap = try keyboard.posedKey(midi: contact.midi, depth: depths[contact.midi - 21]).cap
-            let p = SIMD3<Double>(sample.position), n = SIMD3<Double>(sample.geometricNormal)
-            let nearest = try cap.closestContact(to: p)
-            let projection = try cap.projectedMargin(at: p)
+        let publishedMeasurements = try await Task.detached(priority: .userInitiated) {
+            try RecitalContactPlanner.measureContacts(candidate.contacts.map(\.contact),
+                skin: skin, surfaces: actualSkin, caps: candidate.lastSearchInput.posedKeys.map(\.cap))
+        }.value
+        for (planned, published) in zip(candidate.contacts, publishedMeasurements) {
+            #expect(planned.part == published.part && planned.triangle == published.triangle)
+            #expect(planned.regionTriangle == published.regionTriangle && planned.barycentric == published.barycentric)
+            #expect(planned.position == published.position && planned.normal == published.normal)
+            #expect(planned.distanceMeters == published.distanceMeters)
+        }
+        let actualContacts = publishedMeasurements.map { item -> Capture.Contact in
+            let contact = item.contact, p = item.position, n = item.normal
             return .init(ids: contact.ids, midi: contact.midi, hand: contact.hand.rawValue, finger: contact.finger,
-                part: contact.part, triangle: contact.triangle,
-                barycentric: [contact.barycentric.x, contact.barycentric.y, contact.barycentric.z],
+                part: item.part, triangle: item.triangle, regionTriangle: item.regionTriangle,
+                barycentric: [item.barycentric.x, item.barycentric.y, item.barycentric.z],
                 position: [p.x, p.y, p.z], normal: [n.x, n.y, n.z],
-                distanceMeters: nearest.distanceMeters, signedNormalGapMeters: nearest.signedNormalGapMeters,
-                projectionInside: projection.projectionInside, normalDot: simd_dot(n, nearest.geometricNormal))
+                distanceMeters: item.distanceMeters, signedNormalGapMeters: item.signedNormalGapMeters,
+                projectionInside: item.projectionInside, normalDot: item.normalDot)
         }
         var maximumKeyMatrixDifference = 0.0
         let keyMatrices = try geometry.keys.map { key -> [Double] in
@@ -898,8 +972,19 @@ struct RecitalContactPlannerTests {
                     referencePoint: [reference.point.x, reference.point.y, reference.point.z],
                     referenceNormal: [reference.geometricNormal.x, reference.geometricNormal.y, reference.geometricNormal.z])
             }
+            try #require(searchInput.contacts.count == candidate.contacts.count)
+            var partOffsets: [Int] = [], partOffset = 0
+            for part in skin.parts { partOffsets.append(partOffset); partOffset += part.positions.count }
+            let searchContacts = try searchInput.contacts.map { input -> Capture.SearchContact in
+                let contact = input.contact, region = contact.region
+                try RecitalContactPlanner.validatePadRegion(region, skin: skin)
+                try #require(input.materialPointIndices == region.vertices.map { partOffsets[$0.part] + $0.vertex })
+                try #require(input.materialPointIndices.allSatisfy { $0 >= 0 && $0 < originalCount })
+                return .init(ids: contact.ids, hand: contact.hand.rawValue, finger: contact.finger, midi: contact.midi,
+                    region: .init(region), materialPointIndices: input.materialPointIndices)
+            }
             let searchCapture = Capture.LastSearchInput(
-                scope: "last-pass-only/actual-native-search-input/finite-contact-caps-and-complete-key-bodies/no-acceptance", pass: candidate.passes,
+                scope: "last-pass-only/actual-native-search-input/full-authored-pad-regions/finite-contact-caps-and-complete-key-bodies/no-acceptance", pass: candidate.passes,
                 jointNames: jointNames,
                 baseJoints: candidate.kinematics.joints.map { joint in
                     let q = joint.rotation.vector
@@ -923,7 +1008,7 @@ struct RecitalContactPlannerTests {
                     .init(midi: key.midi, triangles: key.triangles.map {
                         [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
                     })
-                }, tangentialPreferences: preferences)
+                }, contacts: searchContacts, tangentialPreferences: preferences)
             let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-only/no-performance-acceptance",
                 performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
                 performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
@@ -935,7 +1020,7 @@ struct RecitalContactPlannerTests {
                 sourceMorphRows: candidate.pose.morphs,
                 bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
                 initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/exact-27-CMC-channels-per-hand-part-neutral-zero/fixed-morphs-during-search",
-                preparation: preparationCapture,
+                preparation: preparationCapture, padRegionCalibration: padCalibration,
                 initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
                 initialJointLocalMatrices: initialNative.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
                 initialParts: comparison.surfaces.map { .init(id: $0.id, hand: $0.hand.rawValue,
@@ -999,6 +1084,250 @@ struct RecitalContactPlannerTests {
             $0.projectionInside && $0.distanceMeters < 0.0004 && $0.normalDot <= -0.2 + 1e-8 && $0.normal[1] <= -0.2
         })
         if visible > 0 { try await Task.sleep(for: .seconds(min(visible, 60))) }
+    }
+}
+
+
+@Suite struct RecitalPadRegionTests {
+    private typealias Planner = RecitalContactPlanner
+    private typealias Skin = RecitalSkinSurface
+    private struct Fixture {
+        let skin: Skin
+        let rest: [PianoHandKinematics.Joint]
+        let names: [String]
+
+        func regions() throws -> [String: Planner.PadRegion] {
+            try Planner.calibratePadRegions(skin: skin, rest: rest, jointNames: names)
+        }
+    }
+
+    /// Two original parts meet along a UV seam. Other fully distal faces are dorsal,
+    /// proximal, or disconnected, so distal influence alone cannot define a pad.
+    private func fixture(change: String = "") throws -> Fixture {
+        var joints: [Skin.Joint] = [.init(name: "root", parent: nil, inverseBind: matrix_identity_float4x4)]
+        var rest: [PianoHandKinematics.Joint] = [
+            .init(parent: nil, translation: .zero, rotation: simd_quatd(vector: [0, 0, 0, 1]), scale: .one)
+        ]
+        var names = ["root"], parts: [Skin.Part] = []
+        let marker = SIMD3<Float>(0, 0.03125, -0.0078125)
+        for side in ["l", "r"] {
+            let hand: Skin.Hand = side == "l" ? .left : .right
+            var p0: [SIMD3<Float>] = [], p1: [SIMD3<Float>] = []
+            var t0: [UInt32] = [], t1: [UInt32] = []
+            var w0: [Skin.Influence] = [], w1: [Skin.Influence] = []
+            for (digitIndex, digit) in ["thumb", "index", "middle", "ring", "little"].enumerated() {
+                let distal = joints.count, tip = distal + 1
+                let q = side == "l" ? SIMD4<Double>(0, 0, 0, 1) : SIMD4<Double>(0, 1, 0, 0)
+                let translation = SIMD3<Double>(Double(digitIndex) * 0.125, side == "l" ? 0 : 1, 0)
+                var world = simd_float4x4(simd_quatf(vector: SIMD4<Float>(q)))
+                world.columns.3 = SIMD4(SIMD3<Float>(translation), 1)
+                var tipWorld = world
+                tipWorld.columns.3 = world * SIMD4(marker, 1)
+                names += ["\(digit)_3_\(side)", "\(digit)_tip_\(side)"]
+                joints += [
+                    .init(name: names[distal], parent: 0, inverseBind: simd_inverse(world)),
+                    .init(name: names[tip], parent: distal, inverseBind: simd_inverse(tipWorld))
+                ]
+                rest += [
+                    .init(parent: 0, translation: translation, rotation: simd_quatd(vector: q), scale: .one),
+                    .init(parent: distal, translation: SIMD3<Double>(marker),
+                        rotation: simd_quatd(vector: [0, 0, 0, 1]), scale: .one)
+                ]
+                func transformed(_ point: SIMD3<Float>) -> SIMD3<Float> {
+                    let p = world * SIMD4(point, 1)
+                    return [p.x, p.y, p.z]
+                }
+                let a = marker, b = marker + SIMD3<Float>(0.015625, 0, 0)
+                let c = marker + SIMD3<Float>(0, 0.015625, 0), d = b + SIMD3<Float>(0, 0.015625, 0)
+                let base0 = UInt32(p0.count)
+                p0 += [a, c, b].map(transformed)
+                t0 += [base0, base0 + 1, base0 + 2]
+                for _ in 0..<3 { w0 += [.init(joint: distal, weight: 1), .init(joint: 999, weight: 0)] }
+                let base1 = UInt32(p1.count)
+                let disconnected = [a, c, b].map { $0 + SIMD3<Float>(0.0625, 0, 0) }
+                let dorsal = [a, c, b].map { SIMD3<Float>($0.x, $0.y, -$0.z) }
+                let proximal = [a, c, b].map { $0 - SIMD3<Float>(0, 0.09375, 0) }
+                let points = [b, c, d] + disconnected + dorsal + proximal
+                p1 += points.map(transformed)
+                for triangle in 0..<4 {
+                    let start = base1 + UInt32(triangle * 3)
+                    t1 += [start, start + 1, start + 2]
+                }
+                for _ in points { w1 += [.init(joint: distal, weight: 1), .init(joint: 777, weight: 0)] }
+            }
+            var offsets = Array(repeating: SIMD3<Float>.zero, count: p1.count)
+            if side == "l" {
+                if change == "position" { p1[0].x += 0.000001 }
+                if change == "weight" {
+                    w1[0] = .init(joint: 1, weight: 0.999999)
+                    w1[1] = .init(joint: 2, weight: 0.000001)
+                }
+                if change == "morph" { offsets[0].x = 0.000001 }
+                if change == "normal" { t0.swapAt(1, 2) }
+                if change == "missing-marker" { names[2] = "missing"; joints[2] = .init(name: "missing", parent: 1, inverseBind: joints[2].inverseBind) }
+                if change == "missing-distal" { names[1] = "missing"; joints[1] = .init(name: "missing", parent: 0, inverseBind: joints[1].inverseBind) }
+                if change == "misplaced-marker" {
+                    rest[2] = .init(parent: 1, translation: [0, 0.125, 0],
+                        rotation: rest[2].rotation, scale: rest[2].scale)
+                }
+            }
+            if change == "pinched-marker" && side == "l" {
+                // A second valid palmar component touches only the same marker material class.
+                let base = UInt32(p0.count)
+                p0 += [p0[0], p0[1] + SIMD3<Float>(0, 0.03125, 0), p0[2] + SIMD3<Float>(0.03125, 0, 0)]
+                t0 += [base, base + 1, base + 2]
+                for _ in 0..<3 { w0 += [.init(joint: 1, weight: 1), .init(joint: 999, weight: 0)] }
+            }
+            let morphName = change == "morph-name" && side == "l" ? "different-shape" : "shape-A"
+            parts += [
+                .init(id: "hand-\(side)-P0", hand: hand, positions: p0, triangles: t0, influences: w0,
+                    influencesPerVertex: 2, morphGroupID: "\(side)-P0",
+                    morphs: [.init(name: "shape-A", offsets: Array(repeating: .zero, count: p0.count)),
+                             .init(name: "shape-B", offsets: Array(repeating: .zero, count: p0.count))]),
+                .init(id: "hand-\(side)-P1", hand: hand, positions: p1, triangles: t1, influences: w1,
+                    influencesPerVertex: 2, morphGroupID: "\(side)-P1",
+                    morphs: [.init(name: "shape-B", offsets: Array(repeating: .zero, count: p1.count)),
+                             .init(name: morphName, offsets: offsets)])
+            ]
+        }
+        return .init(skin: try Skin(joints: joints, parts: parts), rest: rest, names: names)
+    }
+
+    @Test func mirroredDigitsKeepOriginalFacesAndMaterialVerticesAcrossUVSeams() throws {
+        let value = try fixture(), regions = try value.regions()
+        #expect(regions.count == 10)
+        for side in ["l", "r"] {
+            let part = side == "l" ? 0 : 2
+            for (digit, name) in ["thumb", "index", "middle", "ring", "little"].enumerated() {
+                let region = try #require(regions["\(name)_tip_\(side)"])
+                #expect(region.sourceTriangles == [
+                    .init(part: part, triangle: digit), .init(part: part + 1, triangle: digit * 4)
+                ])
+                #expect(region.vertices.count == 6) // Four static classes, six original native vertices.
+                #expect(region.referenceTriangle == 0 && region.barycentric == [1, 0, 0])
+                #expect(region.marker == .init(part: part, vertex: digit * 3))
+                try Planner.validatePadRegion(region, skin: value.skin)
+            }
+        }
+    }
+
+    @Test(arguments: ["position", "weight", "morph", "morph-name"])
+    func staticMaterialDifferencesCannotBeWeldedEvenWithZeroMorphWeights(_ change: String) throws {
+        let value = try fixture(change: change), regions = try value.regions()
+        let region = try #require(regions["thumb_tip_l"])
+        #expect(region.sourceTriangles == [.init(part: 0, triangle: 0)])
+        #expect(region.vertices.count == 3)
+        #expect(regions["thumb_tip_r"]?.sourceTriangles.count == 2)
+    }
+
+    @Test(arguments: ["missing-marker", "missing-distal", "misplaced-marker", "normal", "pinched-marker"])
+    func missingMarkersAndEmptyPalmarSeedAreRejected(_ change: String) throws {
+        let value = try fixture(change: change)
+        #expect(throws: Planner.Failure.self) { try value.regions() }
+    }
+
+    @Test func mismatchedJointOrderAndParentIdentityAreRejected() throws {
+        let value = try fixture()
+        var names = value.names
+        names.swapAt(1, 3)
+        #expect(throws: Planner.Failure.self) {
+            try Planner.calibratePadRegions(skin: value.skin, rest: value.rest, jointNames: names)
+        }
+        var rest = value.rest
+        rest[2] = .init(parent: 0, translation: rest[2].translation, rotation: rest[2].rotation, scale: rest[2].scale)
+        #expect(throws: Planner.Failure.self) {
+            try Planner.calibratePadRegions(skin: value.skin, rest: rest, jointNames: value.names)
+        }
+    }
+
+    @Test(arguments: ["part", "vertex", "face", "index", "corner-order", "duplicate-face",
+                       "unused-vertex", "reference", "barycentric", "hand", "marker-material"])
+    func malformedRegionIdentityIsRejectedBeforeIndexing(_ change: String) throws {
+        let value = try fixture(), valid = try #require(value.regions()["thumb_tip_l"])
+        var vertices = valid.vertices, triangles = valid.triangles, faces = valid.sourceTriangles
+        var marker = valid.marker, reference = valid.referenceTriangle, barycentric = valid.barycentric
+        var hand = valid.hand
+        switch change {
+        case "part": vertices[0] = .init(part: 999, vertex: 0)
+        case "vertex": vertices[0] = .init(part: 0, vertex: 999)
+        case "face": faces[0] = .init(part: 0, triangle: 999)
+        case "index": triangles[0].x = 999
+        case "corner-order": let x = triangles[0].x; triangles[0].x = triangles[0].y; triangles[0].y = x
+        case "duplicate-face": faces[1] = faces[0]
+        case "unused-vertex": vertices.append(.init(part: 0, vertex: 3))
+        case "reference": reference = 999
+        case "barycentric": barycentric.x = .nan
+        case "hand": hand = .right
+        case "marker-material": marker = .init(part: 0, vertex: 3)
+        default: Issue.record("Unexpected malformed fixture")
+        }
+        let invalid = Planner.PadRegion(markerName: valid.markerName, hand: hand, marker: marker,
+            vertices: vertices, triangles: triangles, sourceTriangles: faces,
+            referenceTriangle: reference, barycentric: barycentric)
+        #expect(throws: Planner.Failure.self) { try Planner.validatePadRegion(invalid, skin: value.skin) }
+    }
+
+    private func cap() throws -> PianoContactGeometry.KeyCap {
+        try PianoContactGeometry.KeyCap(triangles: [
+            .init([-0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, -0.5]),
+            .init([0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5])
+        ])
+    }
+
+    @Test func actualFloatSurfaceSelectsAnotherOriginalFaceThroughTheSoleCoreQuery() throws {
+        let value = try fixture(), region = try #require(value.regions()["thumb_tip_l"])
+        let contact = Planner.Contact(ids: ["note"], hand: .left, finger: 1, midi: 60, region: region)
+        let surfaces = value.skin.parts.enumerated().map { index, part -> Skin.Surface in
+            var positions = part.positions
+            if index == 0 {
+                positions[0] = [-0.25, 0.02, -0.25]
+                positions[1] = [0.25, 0.02, -0.25]
+                positions[2] = [-0.25, 0.02, 0.25]
+            } else if index == 1 {
+                positions[0] = [-0.25, 0.02, 0.25]
+                positions[1] = [0.25, 0.02, -0.25]
+                positions[2] = [0.25, 0.005, 0.25]
+            }
+            return .init(id: part.id, hand: part.hand, positions: positions, triangles: part.triangles)
+        }
+        let cap = try cap()
+        let measured = try #require(Planner.measureContacts([contact], skin: value.skin, surfaces: surfaces,
+            caps: Array(repeating: cap, count: 88)).first)
+        let direct = try PianoHandContactSolver.measureContact(
+            vertices: region.vertices.map { SIMD3<Double>(surfaces[$0.part].positions[$0.vertex]) },
+            triangles: region.triangles, cap: cap)
+        #expect(measured.regionTriangle == 1 && measured.part == 1 && measured.triangle == 0)
+        #expect(measured.barycentric == [0, 0, 1])
+        #expect(measured.position == direct.capContact.skinPoint && measured.normal == direct.normal)
+        #expect(measured.distanceMeters == Double(Float(0.005)))
+        #expect(measured.distanceMeters == direct.capContact.distanceMeters)
+        #expect(measured.signedNormalGapMeters == direct.capContact.signedNormalGapMeters)
+        #expect(measured.projectionInside && measured.normalDot < -0.99)
+        #expect(region.referenceTriangle == 0) // The author anchor never became the physical witness.
+    }
+
+    @Test(arguments: ["surface-id", "surface-hand", "surface-face-order", "surface-count",
+                       "surface-vertex-count", "surface-nonfinite", "caps", "finger", "hand", "midi"])
+    func nativeSurfaceAndMusicalIdentityMismatchesAreRejected(_ change: String) throws {
+        let value = try fixture(), region = try #require(value.regions()["thumb_tip_l"])
+        var surfaces = value.skin.parts.map {
+            Skin.Surface(id: $0.id, hand: $0.hand, positions: $0.positions, triangles: $0.triangles)
+        }
+        var id = surfaces[0].id, hand = surfaces[0].hand
+        var positions = surfaces[0].positions, triangles = surfaces[0].triangles
+        if change == "surface-id" { id = "other" }
+        if change == "surface-hand" { hand = .right }
+        if change == "surface-face-order" { triangles.swapAt(0, 1) }
+        if change == "surface-vertex-count" { positions.removeLast() }
+        if change == "surface-nonfinite" { positions[0].x = .nan }
+        surfaces[0] = .init(id: id, hand: hand, positions: positions, triangles: triangles)
+        if change == "surface-count" { surfaces.removeLast() }
+        let contact = Planner.Contact(ids: ["note"], hand: change == "hand" ? .right : .left,
+            finger: change == "finger" ? 2 : 1, midi: change == "midi" ? 200 : 60, region: region)
+        let caps = Array(repeating: try cap(), count: change == "caps" ? 87 : 88)
+        #expect(throws: Planner.Failure.self) {
+            try Planner.measureContacts([contact], skin: value.skin, surfaces: surfaces, caps: caps)
+        }
     }
 }
 

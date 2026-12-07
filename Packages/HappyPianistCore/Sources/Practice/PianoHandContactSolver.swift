@@ -28,18 +28,41 @@ public enum PianoHandContactSolver {
     }
 
     public struct Contact: Sendable {
+        /// Original material vertices of one calibrated palmar region; no convex hull or point proxy.
         public let vertices: [MaterialPoint]
+        public let triangles: [SIMD3<Int>]
+        /// A stable material anchor for the optional tangential preference only.
+        public let referenceTriangle: Int
         public let barycentric: SIMD3<Double>
         public let cap: KeyCap
         public let tangentialPreference: TangentialPreference?
 
-        public init(vertices: [MaterialPoint], barycentric: SIMD3<Double>, cap: KeyCap,
-                    tangentialPreference: TangentialPreference? = nil) {
+        public init(vertices: [MaterialPoint], triangles: [SIMD3<Int>] = [[0, 1, 2]],
+                    referenceTriangle: Int = 0, barycentric: SIMD3<Double> = SIMD3(repeating: 1.0 / 3),
+                    cap: KeyCap, tangentialPreference: TangentialPreference? = nil) {
             self.vertices = vertices
+            self.triangles = triangles
+            self.referenceTriangle = referenceTriangle
             self.barycentric = barycentric
             self.cap = cap
             self.tangentialPreference = tangentialPreference
         }
+    }
+
+    public struct ContactSample: Sendable {
+        /// Index in the supplied region's original triangle order, distinct from the cap facet index.
+        public let triangleIndex: Int
+        public let capContact: PianoContactGeometry.KeyCapTriangleContact
+        public let normal: SIMD3<Double>
+        public let projectionInside: Bool
+    }
+
+    /// Shared region query for nonlinear search and actual native Float-skin verification.
+    /// Equal distances retain the first supplied skin triangle. Zero distance is not nonpenetration.
+    public static func measureContact(vertices: [SIMD3<Double>], triangles: [SIMD3<Int>],
+                                      cap: KeyCap) throws -> ContactSample {
+        guard validTriangles(vertexCount: vertices.count, triangles: triangles) else { throw Failure.invalidContact(0) }
+        return try sampleContact(vertices: vertices[...], triangles: triangles, cap: cap)
     }
 
     public struct ClearanceGroup: Hashable, Sendable {
@@ -169,7 +192,8 @@ public enum PianoHandContactSolver {
         }
         var tangentialReferences: [TangentialReference?] = []
         for (index, contact) in contacts.enumerated() {
-            guard contact.vertices.count == 3, finite(contact.barycentric),
+            guard validTriangles(vertexCount: contact.vertices.count, triangles: contact.triangles),
+                  contact.triangles.indices.contains(contact.referenceTriangle), finite(contact.barycentric),
                   simd_reduce_min(contact.barycentric) >= 0,
                   abs(simd_reduce_add(contact.barycentric) - 1) <= 1e-10 else {
                 throw Failure.invalidContact(index)
@@ -191,18 +215,24 @@ public enum PianoHandContactSolver {
             throw Failure.invalidPointTarget(index)
         }
         let points = contacts.flatMap(\.vertices) + pointTargets.map(\.point) + (geometry?.points ?? [])
+        var contactRanges: [Range<Int>] = []
+        var contactOffset = 0
+        for contact in contacts {
+            contactRanges.append(contactOffset..<(contactOffset + contact.vertices.count))
+            contactOffset += contact.vertices.count
+        }
         let count = kinematics.rotations.count
         let squaredCount = count.multipliedReportingOverflow(by: count)
         guard !squaredCount.overflow else { throw Failure.nonfiniteEvaluation }
         var values = initial
         var current = try evaluate(kinematics, values: values, initial: initial, points: points,
-                                   contacts: contacts, tangentialReferences: tangentialReferences,
+                                   contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact)
         if current.thresholdsMet { return result(values, current, 0, .residualThresholdsReached) }
         if maximumIterations == 0 { return result(values, current, 0, .iterationLimit) }
         guard count > 0 else { return result(values, current, 0, .noEffectiveStep) }
         // Initial evaluation validates every influence before structural indices are inspected.
-        let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactCount: contacts.count)
+        let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges)
         guard !dependencies.parameters.isEmpty else { return result(values, current, 0, .noEffectiveStep) }
 
         var damping = Array(repeating: 0.001, count: dependencies.parameters.count)
@@ -301,7 +331,7 @@ public enum PianoHandContactSolver {
                     if trialValues == values { break }
                     do {
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
-                            contacts: contacts, tangentialReferences: tangentialReferences,
+                            contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                             clearanceGeometry: geometry, targets: pointTargets,
                             modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions,
                             dependencies: dependencies)
@@ -413,7 +443,7 @@ public enum PianoHandContactSolver {
         let pointBlocks: [Int?]
         let contactBlocks: [Int?]
 
-        init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactCount: Int) throws {
+        init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactRanges: [Range<Int>]) throws {
             let rotations = kinematics.rotations
             var byJoint = Array(repeating: [Int](), count: kinematics.joints.count)
             for (index, rotation) in rotations.enumerated() where rotation.range.lowerBound < rotation.range.upperBound {
@@ -452,10 +482,10 @@ public enum PianoHandContactSolver {
                 pointRepresentatives.append(representative)
             }
             var contactRepresentatives: [Int?] = []
-            for contact in 0..<contactCount {
+            for vertices in contactRanges {
                 var representative: Int?
-                // All three vertices determine the normal, even with zero barycentric weight or inactive normal penalties.
-                for vertex in (contact * 3)..<(contact * 3 + 3) {
+                // Any region facet may become closest. Inactive facets and the soft anchor retain structural support.
+                for vertex in vertices {
                     if let parameter = pointRepresentatives[vertex] {
                         if let representative { join(representative, parameter) }
                         else { representative = parameter }
@@ -611,14 +641,45 @@ public enum PianoHandContactSolver {
               determinant.isFinite, determinant != 0 else { throw Failure.invalidModelToContact }
     }
 
+    private static func validTriangles(vertexCount: Int, triangles: [SIMD3<Int>]) -> Bool {
+        vertexCount >= 3 && !triangles.isEmpty && triangles.allSatisfy { triangle in
+            (0..<3).allSatisfy { (0..<vertexCount).contains(triangle[$0]) }
+                && triangle.x != triangle.y && triangle.y != triangle.z && triangle.z != triangle.x
+        }
+    }
+
+    private static func sampleContact(vertices: ArraySlice<SIMD3<Double>>, triangles: [SIMD3<Int>],
+                                      cap: KeyCap) throws -> ContactSample {
+        guard vertices.allSatisfy(finite) else { throw Failure.nonfiniteEvaluation }
+        let start = vertices.startIndex
+        var chosen: (index: Int, contact: PianoContactGeometry.KeyCapTriangleContact)?
+        for (index, ids) in triangles.enumerated() {
+            if index % 128 == 0 { try Task.checkCancellation() }
+            let triangle = PianoContactGeometry.Triangle(vertices[start + ids.x], vertices[start + ids.y], vertices[start + ids.z])
+            let candidate = try cap.closestContact(to: triangle)
+            if chosen == nil || candidate.distanceMeters < chosen!.contact.distanceMeters {
+                chosen = (index, candidate)
+            }
+        }
+        guard let chosen else { throw Failure.invalidContact(0) }
+        let ids = triangles[chosen.index]
+        let cross = simd_cross(vertices[start + ids.y] - vertices[start + ids.x],
+                               vertices[start + ids.z] - vertices[start + ids.x])
+        let length = simd_length(cross)
+        guard length.isFinite, length > 0 else { throw PianoContactGeometry.GeometryError.degenerateTriangle }
+        let projection = try cap.projectedMargin(at: chosen.contact.skinPoint)
+        return .init(triangleIndex: chosen.index, capContact: chosen.contact, normal: cross / length,
+                     projectionInside: projection.projectionInside)
+    }
+
     private static func evaluate(
         _ kinematics: PianoHandKinematics, values: [Double], initial: [Double], points: [MaterialPoint],
-        contacts: [Contact], tangentialReferences: [TangentialReference?],
+        contacts: [Contact], contactRanges: [Range<Int>], tangentialReferences: [TangentialReference?],
         clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
         modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil,
         dependencies: SearchDependencies? = nil
     ) throws -> State {
-        let targetOffset = contacts.count * 3
+        let targetOffset = contactRanges.last?.upperBound ?? 0
         let clearanceOffset = targetOffset + targets.count
         // ponytail: LBS先按原合同累计并取xyz，再施加唯一仿射输出；非单位累计w不能再次缩放平移。
         let positions = try kinematics.positions(values: values, points: points).map { point in
@@ -696,8 +757,22 @@ public enum PianoHandContactSolver {
         }
         // ponytail: 超步长块只屏蔽自身；同次FK仍供其它独立块判断，不能用提前抛出浪费它们的回溯机会。
         var selected = Set<Int>()
+        var contactSamples = Array<ContactSample?>(repeating: nil, count: contacts.count)
         for index in contacts.indices where isEvaluated(.contact(index)) {
-            selected.formUnion((index * 3)..<(index * 3 + 3))
+            let contact = contacts[index], range = contactRanges[index]
+            let sample: ContactSample
+            do {
+                sample = try sampleContact(vertices: positions[range], triangles: contact.triangles, cap: contact.cap)
+            } catch PianoContactGeometry.GeometryError.degenerateTriangle {
+                throw Failure.degenerateContact(index)
+            }
+            contactSamples[index] = sample
+            let ids = contact.triangles[sample.triangleIndex]
+            for corner in 0..<3 { selected.insert(range.lowerBound + ids[corner]) }
+            if tangentialReferences[index] != nil {
+                let referenceIDs = contact.triangles[contact.referenceTriangle]
+                for corner in 0..<3 { selected.insert(range.lowerBound + referenceIDs[corner]) }
+            }
         }
         for index in targets.indices where isEvaluated(.point(targetOffset + index)) {
             selected.insert(targetOffset + index)
@@ -726,17 +801,17 @@ public enum PianoHandContactSolver {
             rows.append(.init(value: value, gradient: gradient, dependency: dependency))
         }
         for (index, contact) in contacts.enumerated() where isEvaluated(.contact(index)) {
-            let offset = index * 3
-            let a = positions[offset], b = positions[offset + 1], c = positions[offset + 2]
+            let offset = contactRanges[index].lowerBound
+            let sample = contactSamples[index]!
+            let ids = contact.triangles[sample.triangleIndex] &+ SIMD3(repeating: offset)
+            let a = positions[ids.x], b = positions[ids.y], c = positions[ids.z]
             let first = b - a, second = c - a
             let cross = simd_cross(first, second), length = simd_length(cross)
             guard finite(cross), length.isFinite, length > 0 else { throw Failure.degenerateContact(index) }
-            let normal = cross / length
-            let weights = contact.barycentric
-            let point = a * weights.x + b * weights.y + c * weights.z
-            let nearest = try contact.cap.closestContact(to: point)
-            let projection = try contact.cap.projectedMargin(at: point)
-            contactProjectionsInside = contactProjectionsInside && projection.projectionInside
+            let normal = sample.normal
+            let nearest = sample.capContact, weights = nearest.skinBarycentric
+            let point = nearest.skinPoint
+            contactProjectionsInside = contactProjectionsInside && sample.projectionInside
             let distanceGradient = nearest.distanceMeters > 0
                 ? (point - nearest.point) / nearest.distanceMeters : nearest.geometricNormal
             contactDistance = max(contactDistance, nearest.distanceMeters)
@@ -744,19 +819,27 @@ public enum PianoHandContactSolver {
             var normalRow = Array(repeating: 0.0, count: count)
             var upwardRow = Array(repeating: 0.0, count: count)
             let reference = tangentialReferences[index]
+            let referenceIDs = contact.triangles[contact.referenceTriangle] &+ SIMD3(repeating: offset)
+            let referenceWeights = contact.barycentric
+            let referencePoint = positions[referenceIDs.x] * referenceWeights.x
+                + positions[referenceIDs.y] * referenceWeights.y + positions[referenceIDs.z] * referenceWeights.z
             var tangentRows = Array(repeating: Array(repeating: 0.0, count: count),
                                     count: reference == nil ? 0 : 3)
             let oppositionViolation = max(0, simd_dot(normal, nearest.geometricNormal) - maximumNormalDot)
             let upwardViolation = max(0, normal.y - maximumNormalDot)
             normalViolation = max(normalViolation, max(oppositionViolation, upwardViolation))
             for parameter in 0..<count {
-                let da = jacobians[offset]![parameter]
-                let db = jacobians[offset + 1]![parameter]
-                let dc = jacobians[offset + 2]![parameter]
+                let da = jacobians[ids.x]![parameter]
+                let db = jacobians[ids.y]![parameter]
+                let dc = jacobians[ids.z]![parameter]
                 let derivative = da * weights.x + db * weights.y + dc * weights.z
                 distanceRow[parameter] = simd_dot(distanceGradient, derivative) / contactDistanceScaleMeters
                 if let reference {
-                    let tangent = (derivative - reference.normal * simd_dot(reference.normal, derivative))
+                    // The nearest barycentric location may slide. The soft landing anchor remains fixed material.
+                    let anchorDerivative = jacobians[referenceIDs.x]![parameter] * referenceWeights.x
+                        + jacobians[referenceIDs.y]![parameter] * referenceWeights.y
+                        + jacobians[referenceIDs.z]![parameter] * referenceWeights.z
+                    let tangent = (anchorDerivative - reference.normal * simd_dot(reference.normal, anchorDerivative))
                         / reference.scaleMeters
                     for axis in 0..<3 { tangentRows[axis][parameter] = tangent[axis] }
                 }
@@ -771,7 +854,7 @@ public enum PianoHandContactSolver {
             try append(oppositionViolation / 0.2, normalRow, .contact(index))
             try append(upwardViolation / 0.2, upwardRow, .contact(index))
             if let reference {
-                let delta = point - reference.point
+                let delta = referencePoint - reference.point
                 let tangent = (delta - reference.normal * simd_dot(reference.normal, delta)) / reference.scaleMeters
                 for axis in 0..<3 { try append(tangent[axis], tangentRows[axis], .contact(index)) }
             }

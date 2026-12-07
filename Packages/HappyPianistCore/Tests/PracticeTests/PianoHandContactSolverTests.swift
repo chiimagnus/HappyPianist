@@ -47,8 +47,7 @@ func handContactSolverUsesActualMaterialTriangleAndFiniteCapFromDifferentInitial
         #expect(result.maximumContactDistanceMeters <= ContactSolver.contactDistanceScaleMeters)
         #expect(result.maximumNormalViolation == 0)
         let vertices = try kinematics.positions(values: result.values, points: contact.vertices)
-        let point = (vertices[0] + vertices[1] + vertices[2]) / 3
-        let actual = try cap.closestContact(to: point)
+        let actual = try cap.closestContact(to: PianoContactGeometry.Triangle(vertices[0], vertices[1], vertices[2]))
         #expect(abs(actual.distanceMeters - result.maximumContactDistanceMeters) < 1e-12)
         let normal = simd_normalize(simd_cross(vertices[1] - vertices[0], vertices[2] - vertices[0]))
         #expect(simd_dot(normal, actual.geometricNormal) <= ContactSolver.maximumNormalDot)
@@ -63,10 +62,10 @@ func handContactSolverDoesNotReplaceFiniteCapEdgeOrHoleWithAnInfinitePlane() thr
     let edge = try solverCap(x: -0.01...0.01, z: -0.01...0.01)
     let hole = try solverRingCap()
     let fixtures: [(ContactSolver.Contact, Double)] = [
-        (solverContact(center: [0.03, 0, 0], cap: edge), 0.02),
-        (solverContact(center: [0.0101, 0, 0], cap: edge, size: 0.00005), 0.0001),
-        (solverContact(center: .zero, cap: hole, size: 0.0005), 0.005),
-        (solverContact(center: [0.0049, 0, 0], cap: hole, size: 0.00005), 0.0001)
+        (solverContact(center: [0.03, 0, 0], cap: edge), 0.018),
+        (solverContact(center: [0.0101, 0, 0], cap: edge, size: 0.00005), 0.00005),
+        (solverContact(center: .zero, cap: hole, size: 0.0005), 0.004),
+        (solverContact(center: [0.0049, 0, 0], cap: hole, size: 0.00005), 0.00005)
     ]
     for (contact, expectedDistance) in fixtures {
         let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [contact])
@@ -88,14 +87,15 @@ func handContactSolverMovesAlongFiniteCapEdgeGradient() throws {
     let kinematics = try solverHinge(axis: [0, 1, 0], range: 0...1.2)
     let cap = try solverCap(x: -0.05...0.05, z: -0.2...0.2)
     let contact = solverContact(center: [0.1, 0, 0], cap: cap)
-    for initial in [0.4, acos(0.501)] {
+    for initial in [0.4, acos(0.55)] {
         let result = try ContactSolver.solve(kinematics: kinematics, initial: [initial], contacts: [contact])
         #expect(result.termination == .residualThresholdsReached)
         #expect(result.values[0] > initial)
         #expect(result.maximumContactDistanceMeters <= ContactSolver.contactDistanceScaleMeters)
         #expect(result.maximumNormalViolation == 0)
-        let p = try kinematics.positions(values: result.values, points: contact.vertices).reduce(SIMD3<Double>.zero, +) / 3
-        #expect(try cap.projectedMargin(at: p).projectionInside)
+        let vertices = try kinematics.positions(values: result.values, points: contact.vertices)
+        let pair = try cap.closestContact(to: PianoContactGeometry.Triangle(vertices[0], vertices[1], vertices[2]))
+        #expect(try cap.projectedMargin(at: pair.skinPoint).projectionInside)
     }
 }
 
@@ -1130,7 +1130,7 @@ func handContactSolverUsesAllInfluenceAncestorsEvenForUnqueriedStationaryMateria
 }
 
 @Test
-func handContactSolverContactNormalJoinsZeroBarycentricVerticesBeforeItIsActive() throws {
+func handContactSolverRegionNormalJoinsAllFacetVerticesBeforeItIsActive() throws {
     let kinematics = try solverIndependentBranches()
     let vertices = [solverPoint([0.1, 0.02, -0.01]), solverPoint([0.11, 0.02, -0.01], joint: 1),
                     solverPoint([0.1, 0.02, 0.01], joint: 2)]
@@ -1146,7 +1146,10 @@ func handContactSolverContactNormalJoinsZeroBarycentricVerticesBeforeItIsActive(
         pointTargets: targets, maximumIterations: 1)
     let trace = try #require(result.steps.first)
     #expect(trace.blocks.map(\.parameterIndices) == [[0, 1]])
-    #expect(result.maximumContactDistanceMeters == initial.maximumContactDistanceMeters)
+    let posed = try kinematics.positions(values: result.values, points: vertices)
+    let actual = try cap.closestContact(to: PianoContactGeometry.Triangle(posed[0], posed[1], posed[2]))
+    #expect(abs(result.maximumContactDistanceMeters - actual.distanceMeters) < 1e-12)
+    #expect(result.maximumContactDistanceMeters < initial.maximumContactDistanceMeters)
     #expect(result.termination != .residualThresholdsReached)
 }
 
@@ -1665,7 +1668,7 @@ func handContactSolverOverlongBlockDoesNotEvaluateItsDegenerateContactWhileAnoth
     let alone = try #require(isolated.steps.first), together = try #require(combined.steps.first)
     #expect(together.quadraticStep[0] == 0.25)
     #expect(try kinematics.positions(values: [together.quadraticStep[0], 0], points: [moving])[0] == coincident)
-    // The contact belongs to its moving vertex's block, even though the barycentric contact point is fixed.
+    // The whole region belongs to its moving vertex's block, even though its soft material anchor is fixed.
     #expect(together.blocks.map(\.parameterIndices) == [[0], [1]])
     #expect(together.blocks[0].materialStepRejections > 0)
     #expect(together.blocks[1].materialStepRejections == 0)
@@ -1706,6 +1709,130 @@ func handContactSolverIdleBlockRetainsDampingWhileOtherBlocksDiverge() throws {
     #expect(result.steps.allSatisfy { $0.quadraticStep[2] == 0 && $0.values[2] == 0 })
     #expect(result.steps.allSatisfy { $0.sharedBacktrackingTrials <= 16 })
     #expect(result.termination == .iterationLimit)
+}
+
+@Test
+func handContactSolverAcceptsActualPalmarTriangleWithoutPinningAuthoredMarker() throws {
+    let vertices = [SIMD3<Double>(-0.005, 0.008, 0), SIMD3(0.005, 0.00005, -0.005), SIMD3(0.005, 0.00005, 0.005)]
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let contact = try ContactSolver.Contact(vertices: vertices.map { solverPoint($0) },
+        barycentric: [1, 0, 0], cap: solverCap())
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [contact])
+    // The authored marker is 8 mm above the cap; the same real palmar face is 50 µm above it.
+    #expect(result.termination == .residualThresholdsReached)
+    #expect(abs(result.maximumContactDistanceMeters - 0.00005) < 1e-14)
+    #expect(result.maximumNormalViolation == 0)
+}
+
+@Test
+func handContactSolverRegionLayoutsKeepTargetsClearanceAndAuthoredFacetIdentitySeparate() throws {
+    let cap = try solverCap()
+    let first = solverTriangle(center: [0, 0.003, 0]) + solverTriangle(center: [0, 0.0001, 0])
+    let contacts = [ContactSolver.Contact(vertices: first, triangles: [[0, 1, 2], [3, 4, 5]], cap: cap),
+                    solverContact(center: [0.03, 0.0002, 0], cap: cap)]
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: contacts,
+        clearanceGeometry: solverClearanceGeometry([solverPoint([1, 1, 1])], surface: solverBody()),
+        pointTargets: [.init(point: solverPoint([0.5, 0.5, 0.5]), target: [0.5, 0.5, 0.5])])
+    #expect(result.termination == .residualThresholdsReached)
+    #expect(abs(result.maximumContactDistanceMeters - 0.0002) < 1e-14)
+    #expect(result.maximumPointTargetDistanceMeters == 0)
+    #expect(result.maximumClearanceDeficitMeters == 0)
+    let positions = try kinematics.positions(values: [], points: first)
+    let actual = try ContactSolver.measureContact(vertices: positions, triangles: contacts[0].triangles, cap: cap)
+    #expect(actual.triangleIndex == 1)
+    #expect(abs(actual.capContact.distanceMeters - 0.0001) < 1e-14)
+    #expect(actual.projectionInside && actual.normal.y == -1)
+    let ids = contacts[0].triangles[actual.triangleIndex], bary = actual.capContact.skinBarycentric
+    let rebuilt = positions[ids.x] * bary.x + positions[ids.y] * bary.y + positions[ids.z] * bary.z
+    #expect(simd_distance(rebuilt, actual.capContact.skinPoint) < 1e-14)
+}
+
+@Test
+func handContactSolverRejectsInvalidRegionTopologyAndReferenceIdentity() throws {
+    let cap = try solverCap(), kinematics = try solverHinge()
+    let points = solverTriangle(center: [0.1, 0.01, 0])
+    let positions = try kinematics.positions(values: [0], points: points)
+    let invalid: [[SIMD3<Int>]] = [[], [[0, 1, 3]], [[0, 0, 2]], [[-1, 1, 2]]]
+    for triangles in invalid {
+        #expect(throws: ContactSolver.Failure.invalidContact(0)) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [
+                .init(vertices: points, triangles: triangles, cap: cap)])
+        }
+        #expect(throws: ContactSolver.Failure.invalidContact(0)) {
+            try ContactSolver.measureContact(vertices: positions, triangles: triangles, cap: cap)
+        }
+    }
+    for reference in [-1, 1] {
+        #expect(throws: ContactSolver.Failure.invalidContact(0)) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [
+                .init(vertices: points, referenceTriangle: reference, cap: cap)])
+        }
+    }
+    #expect(throws: ContactSolver.Failure.nonfiniteEvaluation) {
+        try ContactSolver.measureContact(vertices: [.zero, [.nan, 0, 0], [1, 0, 1]], triangles: [[0, 1, 2]], cap: cap)
+    }
+}
+
+@Test
+func handContactSolverUnselectedRegionFacetsKeepTheirStructuralDependencies() throws {
+    let kinematics = try solverIndependentBranches(), cap = try solverCap()
+    let first = solverTriangle(center: [0.05, 0.01, 0]).map { point in
+        ContactKinematics.MaterialPoint(influences: point.influences.map {
+            .init(joint: 1, localPosition: $0.localPosition, weight: $0.weight)
+        })
+    }
+    let second = solverTriangle(center: [0.1, 0.04, 0]).map { point in
+        ContactKinematics.MaterialPoint(influences: point.influences.map {
+            .init(joint: 2, localPosition: $0.localPosition, weight: $0.weight)
+        })
+    }
+    let contact = ContactSolver.Contact(vertices: first + second, triangles: [[0, 1, 2], [3, 4, 5]], cap: cap)
+    let positions = try kinematics.positions(values: [0, 0], points: contact.vertices)
+    #expect(try ContactSolver.measureContact(vertices: positions, triangles: contact.triangles, cap: cap).triangleIndex == 0)
+    let target = ContactSolver.PointTarget(point: second[0], target: solverRotateZ([0.098, 0.04, -0.002], -0.02))
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contact],
+        pointTargets: [target], maximumIterations: 1)
+    let step = try #require(result.steps.first)
+    #expect(step.blocks.map(\.parameterIndices) == [[0, 1]])
+    #expect(step.sharedBacktrackingTrials <= 16)
+}
+
+@Test
+func handContactSolverTangentialAnchorStaysOnItsAuthoredMaterialWhenTheClosestFacetDiffers() throws {
+    let cap = try solverCap()
+    let kinematics = try solverHinge(axis: [0, 1, 0], range: -0.5...0.5)
+    let vertices = solverTriangle(center: [0.04, 0.01, 0]) + solverTriangle(center: [0, 0.001, 0])
+    let contact = ContactSolver.Contact(vertices: vertices, triangles: [[0, 1, 2], [3, 4, 5]],
+        referenceTriangle: 0, cap: cap, tangentialPreference: .init(locationXZ: [0.02, 0.01], scaleMeters: 0.001))
+    let initial = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [contact], maximumIterations: 0)
+    let expectedObjective = 0.5 * (pow(0.001 / 0.0004, 2) + pow(0.02 / 0.001, 2) + pow(0.01 / 0.001, 2))
+    #expect(abs(initial.objective - expectedObjective) < 1e-10)
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [contact], maximumIterations: 1)
+    let first = try #require(result.steps.first)
+    // At zero, the stable reference derivative is (0, 0, -0.04); both flat facets retain a constant height.
+    let expectedQuadraticStep = -400 / ((1600 + 0.000001) * 1.001)
+    #expect(abs(first.quadraticStep[0] - expectedQuadraticStep) < 1e-12)
+    #expect(result.objective < initial.objective)
+    #expect(abs(result.maximumContactDistanceMeters - 0.001) < 1e-13)
+}
+
+@Test
+func handContactSolverRegionTiesRetainAuthoredOrderWithoutTreatingIntersectionAsClearance() throws {
+    let cap = try solverCap()
+    let first: [SIMD3<Double>] = [[-0.01, 0.0001, -0.01], [0, 0.0001, -0.01], [-0.005, 0.0001, 0.01]]
+    let second = first.map { $0 + SIMD3(0.02, 0, 0) }
+    let sample = try ContactSolver.measureContact(vertices: first + second, triangles: [[0, 1, 2], [3, 4, 5]], cap: cap)
+    #expect(sample.triangleIndex == 0)
+    let crossing: [SIMD3<Double>] = [[-0.01, -0.001, -0.01], [0.01, 0.001, -0.01], [0, 0.001, 0.01]]
+    let intersection = try ContactSolver.measureContact(vertices: crossing, triangles: [[0, 1, 2]], cap: cap)
+    #expect(intersection.capContact.distanceMeters == 0)
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [],
+        contacts: [.init(vertices: crossing.map { solverPoint($0) }, cap: cap)],
+        clearanceGeometry: solverClearanceGeometry(crossing.map { solverPoint($0) }, surface: solverBody()))
+    #expect(result.termination != .residualThresholdsReached)
+    #expect(result.maximumClearanceDeficitMeters > 0.001)
 }
 
 private func solverIndependentBranches() throws -> ContactKinematics {
