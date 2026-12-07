@@ -297,6 +297,114 @@ func handContactSolverRecoversUpwardFromANarrowCapWhereLateralMarginIsFlatInY() 
 }
 
 @Test
+func handContactSolverRecoveryCostIsContinuousAcrossFiniteOuterHoleAndConcaveEdges() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let notch = try PianoContactGeometry.KeyCap(triangles:
+        solverCapTriangles(x: -0.02...0, z: -0.02...0)
+        + solverCapTriangles(x: -0.02...0, z: 0...0.02)
+        + solverCapTriangles(x: 0...0.02, z: -0.02...0))
+    let fixtures: [(PianoContactGeometry.KeyCap, SIMD3<Double>, SIMD3<Double>)] = [
+        (try solverCap(x: 0...0.02), .zero, [1, 0, 0]),
+        (try solverRingCap(), [0.005, 0, 0], [1, 0, 0]),
+        (notch, [0, 0, 0.01], [-1, 0, 0])
+    ]
+    let clearance = ContactSolver.minimumSearchClearanceMeters
+    let scale = ContactSolver.clearanceDeficitScaleMeters
+    let depth = 0.000222
+    for (cap, edge, inward) in fixtures {
+        var boundaryObjective = 0.0
+        for margin in [0.0, -1e-8, 1e-8, clearance - 1e-9, clearance, clearance + 1e-9, 2 * clearance] {
+            let point = edge + inward * margin - SIMD3(0, depth, 0)
+            let actualProjection = try cap.projectedMargin(at: point)
+            #expect(abs(actualProjection.signedMarginMeters - margin) < 1e-12)
+            let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+                clearanceGeometry: solverClearanceGeometry([solverPoint(point)], cap: cap), maximumIterations: 0)
+            // On this flat finite edge, g = -margin and d is constant: an independent scalar reference.
+            let recovery = depth * min(1, max(0, margin / clearance))
+            let expected = 0.5 * pow((clearance + margin) / scale, 2) + 0.5 * pow(recovery / scale, 2)
+            #expect(abs(result.objective - expected) < 1e-10)
+            #expect(result.termination == .iterationLimit)
+            #expect(abs(result.maximumUpwardRecoveryMeters - (margin >= 0 ? depth : 0)) < 1e-12)
+            if margin == 0 { boundaryObjective = result.objective }
+            if abs(margin) == 1e-8 { #expect(abs(result.objective - boundaryObjective) < 0.001) }
+        }
+    }
+}
+
+@Test(arguments: [0.0, 0.3])
+func handContactSolverRecoveryWindowDifferentiatesDepthAndFiniteMargin(_ slope: Double) throws {
+    let clearance = ContactSolver.minimumSearchClearanceMeters
+    let scale = ContactSolver.clearanceDeficitScaleMeters
+    let margin = clearance / 2, depth = 0.000222, lever = 0.1
+    func capPoint(_ x: Double, _ z: Double) -> SIMD3<Double> { [x, slope * x, z] }
+    let a = capPoint(0, -0.2), b = capPoint(0, 0.2), c = capPoint(0.02, 0.2), d = capPoint(0.02, -0.2)
+    let cap = try PianoContactGeometry.KeyCap(triangles: [.init(a, b, c), .init(a, c, d)])
+    let kinematics = try solverHinge(axis: [0, 1, 0], range: -0.1...0.1)
+    let material = solverPoint([margin, slope * margin - depth, lever])
+    let geometry = solverClearanceGeometry([material], cap: cap)
+    func at(_ angle: Double) throws -> ContactSolver.Result {
+        try ContactSolver.solve(kinematics: kinematics, initial: [angle], contacts: [],
+            clearanceGeometry: geometry, maximumIterations: 0)
+    }
+    // A Y rotation gives x'=lever, y'=0; the sloped cap gives depth'=slope*lever.
+    let gapResidual = (clearance + margin) / scale, gapDerivative = lever / scale
+    let recoveryResidual = depth * margin / clearance / scale
+    let recoveryDerivative = (slope * lever * margin + depth * lever) / clearance / scale
+    let gradient = gapResidual * gapDerivative + recoveryResidual * recoveryDerivative
+    let hessian = gapDerivative * gapDerivative + recoveryDerivative * recoveryDerivative + 0.001 * 0.001
+    let epsilon = 1e-8
+    let finiteDifference = try (at(epsilon).objective - at(-epsilon).objective) / (2 * epsilon)
+    #expect(abs(finiteDifference - gradient) < abs(gradient) * 1e-6)
+
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, maximumIterations: 1)
+    let step = try #require(result.steps.first)
+    let expectedStep = -gradient / (hessian * (1 + step.damping))
+    #expect(abs(step.quadraticStep[0] - expectedStep) < 1e-13)
+    #expect(step.values[0] < 0 && step.objectiveAfter < step.objectiveBefore)
+}
+
+@Test
+func handContactSolverCanTakeADescentStepThroughTheProjectionRecoveryBoundary() throws {
+    let depth = 0.000222
+    let kinematics = try solverHinge(axis: [0, 1, 0], range: -0.1...0.1)
+    let material = solverPoint([-1e-17, -depth, 0.1])
+    let cap = try solverCap(x: 0...0.02)
+    let geometry = solverClearanceGeometry([material], cap: cap)
+    let before = try kinematics.positions(values: [0], points: [material])[0]
+    #expect(try !cap.projectedMargin(at: before).projectionInside)
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, pointTargets: [.init(point: material, target: [0.002, -depth, 0.1])],
+        maximumIterations: 1)
+    let step = try #require(result.steps.first)
+    let after = try kinematics.positions(values: result.values, points: [material])[0]
+    #expect(result.values[0] > 0)
+    #expect(try cap.projectedMargin(at: after).projectionInside)
+    #expect(step.objectiveAfter < step.objectiveBefore)
+    #expect(abs(result.maximumUpwardRecoveryMeters - depth) < 1e-12)
+    #expect(result.termination == .iterationLimit)
+    #expect(simd_distance(before, after) <= ContactSolver.maximumMaterialStepMeters)
+}
+
+@Test
+func handContactSolverWindowedCostNeverReplacesTheTrueVerticalRecoveryGate() throws {
+    let high = solverCapTriangles(x: -0.02...0, z: -0.2...0.2).map {
+        PianoContactGeometry.Triangle($0.a + SIMD3(0, 0.02, 0), $0.b + SIMD3(0, 0.02, 0), $0.c + SIMD3(0, 0.02, 0))
+    }
+    let cap = try PianoContactGeometry.KeyCap(triangles: high + solverCapTriangles(x: 0.001...0.02, z: -0.2...0.2))
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    for margin in [0.0, 1e-12] {
+        let point = SIMD3(-margin, 0.001, 0.1)
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+            clearanceGeometry: solverClearanceGeometry([solverPoint(point)], cap: cap))
+        #expect(result.maximumClearanceDeficitMeters == 0)
+        #expect(abs(result.maximumUpwardRecoveryMeters - 0.019) < 1e-12)
+        #expect(result.objective < 1e-9)
+        #expect(result.termination == .noEffectiveStep)
+    }
+}
+
+@Test
 func handContactSolverDoesNotStopWhenANearbyLowerCapHidesVerticalBurial() throws {
     let high = solverCapTriangles(x: -0.02...0, z: -0.2...0.2).map {
         PianoContactGeometry.Triangle($0.a + SIMD3(0, 0.02, 0), $0.b + SIMD3(0, 0.02, 0), $0.c + SIMD3(0, 0.02, 0))
@@ -939,8 +1047,10 @@ private func solverEnumeratedClearance(_ points: [SIMD3<Double>], geometry: Cont
             let margin = try solverMargin(point, cap: cap)
             let deficit = max(0, ContactSolver.minimumSearchClearanceMeters - margin)
             let recovery = max(0, -(try cap.verticalContact(at: point)?.signedVerticalGapMeters ?? 0))
+            let insideMargin = try cap.projectedMargin(at: point).signedMarginMeters
+            let weight = min(1, max(0, insideMargin / ContactSolver.minimumSearchClearanceMeters))
             objective += 0.5 * pow(deficit / ContactSolver.clearanceDeficitScaleMeters, 2)
-                + 0.5 * pow(recovery / ContactSolver.clearanceDeficitScaleMeters, 2)
+                + 0.5 * pow(recovery * weight / ContactSolver.clearanceDeficitScaleMeters, 2)
             minimum = min(minimum, margin)
             maximumDeficit = max(maximumDeficit, deficit)
             maximumRecovery = max(maximumRecovery, recovery)

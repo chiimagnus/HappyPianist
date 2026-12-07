@@ -457,9 +457,15 @@ public enum PianoHandContactSolver {
                         let depth = -vertical.signedVerticalGapMeters
                         guard depth.isFinite, finite(vertical.gradient) else { throw Failure.nonfiniteEvaluation }
                         upwardRecovery = max(upwardRecovery, depth)
-                        // 真实竖直深度只提供恢复方向，不替代原g或完整碰撞验收。
-                        materialRows.append(.init(pointIndex: index, value: depth / clearanceDeficitScaleMeters,
-                            gradient: -vertical.gradient / clearanceDeficitScaleMeters))
+                        // ponytail: 用既有20µm间隙渐入恢复代价，消除投影边缘跳跃；真实深度仍决定停止。
+                        let insideMargin = projected.signedMarginMeters
+                        let weight = min(1, max(0, insideMargin / minimumSearchClearanceMeters))
+                        var recoveryGradient = -vertical.gradient * weight
+                        if insideMargin > 0, insideMargin < minimumSearchClearanceMeters {
+                            recoveryGradient += projected.gradient * (depth / minimumSearchClearanceMeters)
+                        }
+                        materialRows.append(.init(pointIndex: index, value: depth * weight / clearanceDeficitScaleMeters,
+                            gradient: recoveryGradient / clearanceDeficitScaleMeters))
                     }
                 }
             }
