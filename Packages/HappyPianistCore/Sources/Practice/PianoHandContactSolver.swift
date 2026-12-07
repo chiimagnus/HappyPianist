@@ -40,7 +40,7 @@ public enum PianoHandContactSolver {
 
     public struct ClearanceGeometry: Sendable {
         public let points: [MaterialPoint]
-        /// Static material membership. The worst current points are selected again on every trial.
+        /// Static broad-phase membership. Every currently violated material point is differentiated.
         public let groups: [ClearanceGroup]
         public let caps: [KeyCap]
 
@@ -227,7 +227,7 @@ public enum PianoHandContactSolver {
                     }
                     if trialValues == values { break }
                     do {
-                        // Every actual material position, group winner and finite-cap branch is re-evaluated.
+                        // Every actual material position, violated constraint and finite-cap branch is re-evaluated.
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
                             contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
                             modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions)
@@ -344,7 +344,32 @@ public enum PianoHandContactSolver {
             let canonical = ClearanceGroup(pointIndices: memberships[membership], capIndex: group.capIndex)
             if unique.insert(canonical).inserted { groups.append((group.capIndex, membership)) }
         }
-        return .init(points: geometry.points, caps: geometry.caps, memberships: memberships, groups: groups)
+        // Groups only accelerate queries. The same material/key constraint is counted once,
+        // including when two different groups overlap. Keep memory bounded to one key's IDs.
+        var retainedGroups = groups.map { Optional($0) }
+        for capIndex in geometry.caps.indices {
+            var seen = Set<Int>()
+            for (index, group) in groups.enumerated() where group.capIndex == capIndex {
+                let members = memberships[group.membership]
+                let retained = members.filter { seen.insert($0).inserted }
+                guard retained.count != members.count else { continue }
+                guard !retained.isEmpty else {
+                    retainedGroups[index] = nil
+                    continue
+                }
+                let membership: Int
+                if let existing = membershipIndexes[retained] {
+                    membership = existing
+                } else {
+                    membership = memberships.count
+                    memberships.append(retained)
+                    membershipIndexes[retained] = membership
+                }
+                retainedGroups[index] = (capIndex, membership)
+            }
+        }
+        return .init(points: geometry.points, caps: geometry.caps, memberships: memberships,
+            groups: retainedGroups.compactMap { $0 })
     }
 
     private static func validate(_ matrix: simd_double4x4) throws {
@@ -405,12 +430,13 @@ public enum PianoHandContactSolver {
                     minimumMargin = minimumMargin.map { min($0, groupLowerBound) } ?? groupLowerBound
                     continue
                 }
-                var worst: (index: Int, margin: Double, gradient: SIMD3<Double>)?
-                var deepest: (index: Int, depth: Double, gradient: SIMD3<Double>)?
                 for member in geometry.memberships[group.membership] {
                     let index = clearanceOffset + member, point = positions[index]
                     let outsideLowerBound = try outsideXZLowerBound(minimum: point, maximum: point, cap: cap)
-                    if outsideLowerBound > 0, let worst, outsideLowerBound >= worst.margin { continue }
+                    if outsideLowerBound >= minimumSearchClearanceMeters {
+                        minimumMargin = minimumMargin.map { min($0, outsideLowerBound) } ?? outsideLowerBound
+                        continue
+                    }
                     let nearest = try cap.closestContact(to: point)
                     let projected = try cap.projectedMargin(at: point)
                     let outside = -projected.signedMarginMeters
@@ -418,27 +444,23 @@ public enum PianoHandContactSolver {
                     let margin = max(gap, outside)
                     let gradient = gap >= outside ? nearest.geometricNormal : -projected.gradient
                     guard margin.isFinite, finite(gradient) else { throw Failure.nonfiniteEvaluation }
-                    if worst == nil || margin < worst!.margin { worst = (index, margin, gradient) }
+                    minimumMargin = minimumMargin.map { min($0, margin) } ?? margin
+                    let deficit = max(0, minimumSearchClearanceMeters - margin)
+                    clearanceDeficit = max(clearanceDeficit, deficit)
+                    // ponytail: 单一最差点的导数会漏掉同时活动的材料约束，导致可行抬升也被回溯拒绝。
+                    if deficit > 0 {
+                        materialRows.append(.init(pointIndex: index, value: deficit / clearanceDeficitScaleMeters,
+                            gradient: -gradient / clearanceDeficitScaleMeters))
+                    }
                     if projected.projectionInside, point.y < cap.maximum.y,
                        let vertical = try cap.verticalContact(at: point), vertical.signedVerticalGapMeters < 0 {
                         let depth = -vertical.signedVerticalGapMeters
                         guard depth.isFinite, finite(vertical.gradient) else { throw Failure.nonfiniteEvaluation }
-                        if deepest == nil || depth > deepest!.depth { deepest = (index, depth, vertical.gradient) }
+                        upwardRecovery = max(upwardRecovery, depth)
+                        // 真实竖直深度只提供恢复方向，不替代原g或完整碰撞验收。
+                        materialRows.append(.init(pointIndex: index, value: depth / clearanceDeficitScaleMeters,
+                            gradient: -vertical.gradient / clearanceDeficitScaleMeters))
                     }
-                }
-                guard let worst else { throw Failure.nonfiniteEvaluation }
-                minimumMargin = minimumMargin.map { min($0, worst.margin) } ?? worst.margin
-                let deficit = max(0, minimumSearchClearanceMeters - worst.margin)
-                clearanceDeficit = max(clearanceDeficit, deficit)
-                if deficit > 0 {
-                    materialRows.append(.init(pointIndex: worst.index, value: deficit / clearanceDeficitScaleMeters,
-                        gradient: -worst.gradient / clearanceDeficitScaleMeters))
-                }
-                if let deepest {
-                    upwardRecovery = max(upwardRecovery, deepest.depth)
-                    // ponytail: 真实竖直深度只为已埋入候选提供上抬恢复方向，不替代原g或完整碰撞验收。
-                    materialRows.append(.init(pointIndex: deepest.index, value: deepest.depth / clearanceDeficitScaleMeters,
-                        gradient: -deepest.gradient / clearanceDeficitScaleMeters))
                 }
             }
         }
