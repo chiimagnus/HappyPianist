@@ -158,6 +158,25 @@ public enum PianoHandContactSolver {
         public let retainedBlocks: [Bool]
         public let accepted: Bool
         public let rejection: String?
+        /// Corrections included in this trial's proposed values; their source trials retain their own original evidence.
+        public var corrections: [ConstraintCorrectionTrace] = []
+        /// Proposals queued for a later trial in the same shared budget, not already accepted or evaluated.
+        public var correctionProposals: [ConstraintCorrectionTrace] = []
+        public var correctionFailures: [String?] = []
+    }
+
+    public struct ConstraintCorrectionTrace: Equatable, Sendable {
+        public let parameterIndices: [Int]
+        public let sourceTrial: Int
+        public let correction: [Double]
+        public let physicalRowCount: Int
+        /// Dimensionless raw-row scale; only a proposal target, never an acceptance tolerance.
+        public let maximumInwardProposalResidual: Double
+        public let iterations: Int
+        /// Projected correction verified against its own original unscaled QP rows.
+        public let maximumLinearPhysicalBackwardError: Double
+        /// Original correction QP, before box projection; no certificate for the composed nonlinear step.
+        public let maximumNormalizedKKTResidual: Double
     }
 
     public struct ConstraintStepTrace: Equatable, Sendable {
@@ -181,7 +200,8 @@ public enum PianoHandContactSolver {
     /// Diagnostics of accepted nonlinear search steps, not a performance motion track.
     public struct StepTrace: Equatable, Sendable {
         public let iteration: Int
-        /// Linear subproblem direction, before nonlinear relaxation. Constraint traces also record material contraction.
+        /// Linear subproblem direction, before nonlinear relaxation or separately recorded corrections.
+        /// Constraint traces also record material contraction.
         public let quadraticStep: [Double]
         public let quadraticIterations: Int
         public let maximumNormalizedKKTResidual: Double
@@ -202,6 +222,7 @@ public enum PianoHandContactSolver {
         public let objectiveAfter: Double
         public var constraintSteps: [ConstraintStepTrace] = []
         public var constraintFailures: [String?] = []
+        public var constraintCorrections: [ConstraintCorrectionTrace] = []
     }
 
     public struct Result: Sendable {
@@ -719,6 +740,72 @@ public enum PianoHandContactSolver {
             maximumNormalizedKKTResidual: maximumKKT)))
     }
 
+
+    private struct PhysicalCorrection {
+        let step: [Double]
+        let trace: ConstraintCorrectionTrace
+    }
+
+    private static func secondOrderCorrection(
+        parameters: [Int], rows: [PhysicalRow], originalRows: [PhysicalRowID: Double],
+        originalValues: [Double], trialValues: [Double], lower: [Double], upper: [Double],
+        sourceTrial: Int
+    ) throws -> Swift.Result<PhysicalCorrection, PianoContactQP.Failure> {
+        try Task.checkCancellation()
+        let count = parameters.count
+        guard count > 0 else { return .failure(.invalidInput) }
+        var matrix = Array(repeating: 0.0, count: count * count)
+        for i in 0..<count { matrix[i * count + i] = 1 }
+        let correctionLower = parameters.map { originalValues[$0] + lower[$0] - trialValues[$0] }
+        let correctionUpper = parameters.map { originalValues[$0] + upper[$0] - trialValues[$0] }
+        var constraints: [PianoContactQP.Constraint] = []
+        for i in 0..<count {
+            var coefficients = Array(repeating: 0.0, count: count)
+            coefficients[i] = 1
+            constraints.append(.init(coefficients: coefficients, lower: correctionLower[i], upper: correctionUpper[i]))
+        }
+        var maximumReserve = 0.0
+        for physical in rows {
+            let row = physical.row
+            let reserve = (originalRows[physical.id] ?? 0) <= 0 ? max(0, row.value) : 0
+            maximumReserve = max(maximumReserve, reserve)
+            // The observed nonlinear residual supplies an O(step²) inward proposal target.
+            // This is not physical tolerance: the unchanged nonlinear gate still requires no new violation.
+            let ceiling = (originalRows[physical.id] ?? 0) > 0 ? max(0, row.value) : -reserve
+            constraints.append(.init(coefficients: parameters.map { row.gradient[$0] },
+                lower: -PianoContactQP.unbounded, upper: ceiling - row.value))
+        }
+        guard maximumReserve > 0 else { return .failure(.invalidInput) }
+        let solved = try PianoContactQP.solve(matrix: matrix, gradient: Array(repeating: 0, count: count),
+                                               constraints: constraints)
+        switch solved {
+        case .failure(let failure): return .failure(failure)
+        case .success(let solution):
+            let correction = (0..<count).map {
+                min(correctionUpper[$0], max(correctionLower[$0], solution.values[$0]))
+            }
+            var error = 0.0
+            for row in constraints {
+                var actual = 0.0, products = 0.0
+                for (coefficient, value) in zip(row.coefficients, correction) {
+                    actual += coefficient * value
+                    products += abs(coefficient * value)
+                }
+                error = max(error, PianoContactQP.primalBackwardError(actual: actual,
+                    absoluteProducts: products, lower: row.lower, upper: row.upper))
+            }
+            guard error <= PianoContactQP.primalBackwardErrorLimit else {
+                return .failure(.unverifiedResult("second-order correction after exact original-step box projection"))
+            }
+            return .success(.init(step: correction, trace: .init(parameterIndices: parameters,
+                sourceTrial: sourceTrial, correction: correction, physicalRowCount: rows.count,
+                maximumInwardProposalResidual: maximumReserve, iterations: solution.iterations,
+                maximumLinearPhysicalBackwardError: error,
+                maximumNormalizedKKTResidual: max(solution.maximumPrimalBackwardError,
+                    max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError)))))
+        }
+    }
+
     private static func solvePhysical(
         kinematics: PianoHandKinematics, initial: [Double], contacts: [Contact],
         geometry: PreparedClearanceGeometry?, modelToContact: simd_double4x4, pointTargets: [PointTarget],
@@ -815,6 +902,9 @@ public enum PianoHandContactSolver {
                 }) ? 0 : fraction
             }
             var retained = fractions.map { $0 == 0 }, reductions = Array(repeating: 0, count: blockCount)
+            var correctionUsed = Array(repeating: false, count: blockCount)
+            var activeCorrections = Array<PhysicalCorrection?>(repeating: nil, count: blockCount)
+            var correctionOffsets = Array(repeating: 0.0, count: count)
             var blockMaterialRejections = Array(repeating: 0, count: blockCount)
             var blockCMCRejections = Array(repeating: 0, count: blockCount)
             var blockCMCDrivers = Array(repeating: Set<Int>(), count: blockCount)
@@ -828,6 +918,8 @@ public enum PianoHandContactSolver {
                 fractions[block] = fractions[block] > 1 ? 1 : fractions[block] * 0.5
                 reductions[block] += 1
                 retained[block] = false
+                activeCorrections[block] = nil
+                for parameter in dependencies.parameters[block] { correctionOffsets[parameter] = 0 }
             }
             for backtrack in 0..<16 {
                 try Task.checkCancellation()
@@ -835,17 +927,25 @@ public enum PianoHandContactSolver {
                     for block in fractions.indices where !retained[block] {
                         if fractions[block] > 0 { reductions[block] += 1 }
                         fractions[block] = 0
+                        activeCorrections[block] = nil
+                        for parameter in dependencies.parameters[block] { correctionOffsets[parameter] = 0 }
                         retained[block] = true
                     }
                 }
                 var trialValues = values.indices.map { parameter in
                     guard let block = dependencies.parameterBlocks[parameter] else { return values[parameter] }
                     let domain = kinematics.rotations[parameter].range
-                    return min(domain.upperBound, max(domain.lowerBound,
-                        values[parameter] + fractions[block] * direction[parameter]))
+                    var proposed = min(domain.upperBound, max(domain.lowerBound,
+                        values[parameter] + fractions[block] * direction[parameter] + correctionOffsets[parameter]))
+                    if activeCorrections[block] != nil {
+                        if proposed - values[parameter] > maximumAngularStepRadians { proposed = proposed.nextDown }
+                        if proposed - values[parameter] < -maximumAngularStepRadians { proposed = proposed.nextUp }
+                    }
+                    return proposed
                 }
                 if trialValues == values { break }
                 let proposedValues = trialValues
+                let appliedCorrections = activeCorrections.compactMap { $0?.trace }
                 var trialRejectedDrivers = Set<Int>()
                 do {
                     var domainRejected = Set<Int>()
@@ -871,6 +971,7 @@ public enum PianoHandContactSolver {
                                 rejectedCMCDrivers: trialRejectedDrivers.sorted(), rejectedMaterialIndices: [],
                                 rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
                                 accepted: false, rejection: "CMC domain"))
+                            trials[trials.count - 1].corrections = appliedCorrections
                             for block in domainRejected { reduce(block) }
                             continue
                         }
@@ -910,6 +1011,28 @@ public enum PianoHandContactSolver {
                     }
                     let accepted = trial.thresholdsMet
                         || (trial.materialStepFailures.isEmpty && retained.allSatisfy({ $0 }))
+                    var proposedCorrections = Array<PhysicalCorrection?>(repeating: nil, count: blockCount)
+                    var correctionFailures = Array<String?>(repeating: nil, count: blockCount)
+                    // One correction QP per structural block/iteration; its full FK consumes the next
+                    // existing trial slot. The final slot remains available to preserve independent blocks.
+                    if !accepted, backtrack < 14 {
+                        for block in 0..<blockCount where !retained[block] && !rejected.contains(block) && !correctionUsed[block] {
+                            let after = merit(trial, block)
+                            let createsViolation = trial.physicalRows.contains {
+                                dependencies.block($0.row.dependency) == block && $0.row.value > 0 && (oldRows[$0.id] ?? 0) <= 0
+                            }
+                            guard before[block] > 0, createsViolation, after < before[block],
+                                  after <= before[block] * (1 - 1e-4 * fractions[block] * progress[block]) else { continue }
+                            correctionUsed[block] = true
+                            switch try secondOrderCorrection(parameters: dependencies.parameters[block],
+                                rows: trial.physicalRows.filter { dependencies.block($0.row.dependency) == block },
+                                originalRows: oldRows, originalValues: values, trialValues: trialValues,
+                                lower: lower, upper: upper, sourceTrial: backtrack + 1) {
+                            case .failure(let failure): correctionFailures[block] = String(describing: failure)
+                            case .success(let correction): proposedCorrections[block] = correction
+                            }
+                        }
+                    }
                     trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
                         proposedValues: proposedValues, evaluatedValues: trialValues, fractions: fractions,
                         rejectedCMCDrivers: trialRejectedDrivers.sorted(),
@@ -918,6 +1041,9 @@ public enum PianoHandContactSolver {
                         physicalMerits: (0..<blockCount).map { merit(trial, $0) },
                         retainedBlocks: retained, accepted: accepted,
                         rejection: accepted ? nil : "material, new physical violation, or insufficient physical progress"))
+                    trials[trials.count - 1].corrections = appliedCorrections
+                    trials[trials.count - 1].correctionProposals = proposedCorrections.compactMap { $0?.trace }
+                    trials[trials.count - 1].correctionFailures = correctionFailures
                     if accepted {
                         for block in domainRejected {
                             if fractions[block] > 0 { reductions[block] += 1 }
@@ -942,10 +1068,20 @@ public enum PianoHandContactSolver {
                             maximumRejectedMaterialPointIndex: maximumRejected?.index,
                             maximumRejectedMaterialStepMeters: maximumRejected?.distance,
                             objectiveBefore: current.objective, objectiveAfter: trial.objective,
-                            constraintSteps: constraintTraces, constraintFailures: blockFailures))
+                            constraintSteps: constraintTraces, constraintFailures: blockFailures,
+                            constraintCorrections: appliedCorrections.filter { trace in
+                                trace.parameterIndices.contains { trialValues[$0] != values[$0] }
+                            }))
                         break
                     }
-                    for block in 0..<blockCount where !retained[block] { reduce(block) }
+                    for block in 0..<blockCount where !retained[block] {
+                        if let correction = proposedCorrections[block] {
+                            activeCorrections[block] = correction
+                            for (local, parameter) in dependencies.parameters[block].enumerated() {
+                                correctionOffsets[parameter] = correction.step[local]
+                            }
+                        } else { reduce(block) }
+                    }
                 } catch {
                     guard invalidTrial(error) else { throw error }
                     trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
@@ -953,6 +1089,7 @@ public enum PianoHandContactSolver {
                         rejectedCMCDrivers: trialRejectedDrivers.sorted(), rejectedMaterialIndices: [],
                         rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
                         accepted: false, rejection: String(describing: error)))
+                    trials[trials.count - 1].corrections = appliedCorrections
                     for block in 0..<blockCount { reduce(block) }
                 }
             }

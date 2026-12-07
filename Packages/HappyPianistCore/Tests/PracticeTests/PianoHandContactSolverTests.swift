@@ -1975,3 +1975,29 @@ private func solverRingBody() throws -> PianoContactGeometry.ClosedSurface {
     }
     return try .init(triangles: triangles)
 }
+
+@Test func physicalSearchCorrectsCurvedClearanceWithoutRelaxingTheSafeMaterialGate() throws {
+    typealias K=PianoHandKinematics
+    typealias S=PianoHandContactSolver
+    let kinematics=try K(joints:[.init(parent:nil,translation:.zero,rotation:simd_quatd(angle:0,axis:[0,0,1]),scale:SIMD3(repeating:1)),.init(parent:0,translation:.zero,rotation:simd_quatd(angle:0,axis:[0,0,1]),scale:SIMD3(repeating:1)),.init(parent:0,translation:.zero,rotation:simd_quatd(angle:0,axis:[0,0,1]),scale:SIMD3(repeating:1))],
+        rotations:[.init(joint:1,axis:[0,0,1],range:-0.5...0.5),.init(joint:2,axis:[0,0,1],range:-0.5...0.5)])
+    let targetMaterial=K.MaterialPoint(influences:[.init(joint:1,localPosition:[0,0.02,0,1],weight:1)])
+    let clearanceMaterial=K.MaterialPoint(influences:[
+        .init(joint:1,localPosition:[0,0.04,0,1],weight:0.5),
+        .init(joint:2,localPosition:[0.04,0,0,1],weight:0.5)])
+    let p: [SIMD3<Double>]=[[-0.1,-0.1,-0.1],[0.1,-0.1,-0.1],[0.1,-0.1,0.1],[-0.1,-0.1,0.1],
+        [-0.1,0.019979999,-0.1],[0.1,0.019979999,-0.1],[0.1,0.019979999,0.1],[-0.1,0.019979999,0.1]]
+    let ids=[[0,1,2],[0,2,3],[4,7,6],[4,6,5],[0,4,5],[0,5,1],[3,2,6],[3,6,7],[0,3,7],[0,7,4],[1,5,6],[1,6,2]]
+    let body=try PianoContactGeometry.ClosedSurface(triangles:ids.map{.init(p[$0[0]],p[$0[1]],p[$0[2]])})
+    let geometry=S.ClearanceGeometry(points:[clearanceMaterial],groups:[.init(pointIndices:[0],surfaceIndex:0)],surfaces:[body])
+    let before=try kinematics.positions(values:[0,0],points:[clearanceMaterial])[0]
+    let solved=try S.solve(kinematics:kinematics,initial:[0,0],contacts:[],clearanceGeometry:geometry,
+        pointTargets:[.init(point:targetMaterial,target:[-0.001,0.019975,0])],maximumIterations:1)
+    let after=try kinematics.positions(values:solved.values,points:[clearanceMaterial])[0]
+    #expect(solved.maximumPointTargetDistanceMeters <= S.contactDistanceScaleMeters)
+    #expect(try body.signedDistance(to:after).signedDistanceMeters >= S.minimumSearchClearanceMeters)
+    #expect(simd_distance(before,after) <= S.maximumMaterialStepMeters)
+    #expect(solved.values.allSatisfy{abs($0)<=S.maximumAngularStepRadians})
+    #expect(solved.steps.count == 1)
+    #expect(solved.steps[0].sharedBacktrackingTrials <= 16)
+}
