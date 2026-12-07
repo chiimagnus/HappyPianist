@@ -8,7 +8,7 @@ import simd
 struct RecitalContactPlanner: Sendable {
     enum Failure: Error {
         case binding, initialPose, unsupportedCoordinateSpace, missingPad(String)
-        case jointDomain(String), conflictingContacts, invalidTime
+        case jointDomain(String), conflictingContacts, invalidTime, landingGeometry(Int)
     }
 
     struct Contact: Sendable {
@@ -63,6 +63,7 @@ struct RecitalContactPlanner: Sendable {
         let modelToContact: simd_double4x4
         let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
         let capTriangles: [[PianoContactGeometry.Triangle]]
+        let tangentialPreferences: [PianoHandContactSolver.TangentialPreference?]
     }
 
     struct Candidate: Sendable {
@@ -83,6 +84,60 @@ struct RecitalContactPlanner: Sendable {
                 $0.projectionInside && $0.distanceMeters < 0.0004
                     && $0.normalDot <= -0.2 + 1e-8 && $0.normalY <= -0.2
             } && surfaces.allSatisfy { $0.report.status == .clear }
+        }
+    }
+
+    struct LandingInput: Sendable {
+        let hand: RecitalSkinSurface.Hand
+        let capIndex: Int
+        let restPad: SIMD3<Double>
+        let footprint: [SIMD3<Double>]
+    }
+
+    struct PreparationAnchor: Sendable {
+        let hand: RecitalSkinSurface.Hand
+        let joint: String
+        let point: PianoHandKinematics.MaterialPoint
+        let initial: SIMD3<Double>
+        let target: SIMD3<Double>
+        let actual: SIMD3<Double>
+        let actualFloat: SIMD3<Double>
+    }
+
+    struct PreparationHand: Sendable {
+        let hand: RecitalSkinSurface.Hand
+        let requestedLiftMeters: Double
+        let initialMinimumY: Double
+        let initialFloatMinimumY: Double
+        let finalMinimumY: Double
+        let finalFloatMinimumY: Double
+    }
+
+    struct InitialPreparation: Sendable {
+        let pose: RecitalCompleteMotionDocument.Pose
+        let neutralPose: RecitalCompleteMotionDocument.Pose
+        let armReference: RecitalCompleteMotionDocument.Pose
+        let skinPose: RecitalSkinSurface.Pose
+        let kinematics: PianoHandKinematics
+        let search: PianoHandContactSolver.Result
+        /// All original materials constrain numerical step length; preparation has no obstacle-search groups or caps.
+        let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
+        /// Actual posed keyboard geometry used for the separate height and whole-surface acceptance checks.
+        let capTriangles: [[PianoContactGeometry.Triangle]]
+        let modelToContact: simd_double4x4
+        let highestCapY: Double
+        let hands: [PreparationHand]
+        let anchors: [PreparationAnchor]
+        let surfaces: [SurfaceReview]
+
+        var readyForContactSearch: Bool {
+            search.termination == .residualThresholdsReached
+                && anchors.allSatisfy {
+                    simd_distance($0.actual, $0.target) <= PianoHandContactSolver.contactDistanceScaleMeters
+                        && simd_distance($0.actualFloat, $0.target) <= PianoHandContactSolver.contactDistanceScaleMeters
+                }
+                && hands.allSatisfy { $0.finalMinimumY > highestCapY && $0.finalFloatMinimumY > highestCapY }
+                && surfaces.allSatisfy { $0.report.status == .clear }
         }
     }
 
@@ -187,26 +242,174 @@ struct RecitalContactPlanner: Sendable {
         reviewers = try piano.keys.map { try .init(keyTriangles: $0.triangles) }
     }
 
-    /// Uses the actual physical-note gates. A failed candidate is returned with its measurements;
-    /// it is not inserted into an accepted motion track or used to fill an unsolved interval.
-    func solve(at time: Double, performance: RecitalPerformance,
-               initial: RecitalCompleteMotionDocument.Pose,
-               modelToPiano: simd_float4x4 = matrix_identity_float4x4,
-               maximumPasses: Int = 6) throws -> Candidate {
-        guard time.isFinite, time >= 0, time <= performance.duration, maximumPasses > 0 else {
-            throw Failure.invalidTime
+    private func neutralPose(body: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
+        try validateFixedGeometry(body)
+        var joints = body.joints
+        for side in ["l", "r"] {
+            for digit in ["thumb", "index", "middle", "ring", "little"] {
+                for segment in 1...3 {
+                    guard let index = indexes["\(digit)_\(segment)_\(side)"] else { throw Failure.binding }
+                    let source = sourceOrder[index], old = joints[source]
+                    joints[source] = .init(position: old.position, rotation: binding.joints[source].rest.rotation,
+                        scale: old.scale)
+                }
+            }
         }
-        let morphWeights = try performer.morphWeights(for: initial)
+        let handMeshes: Set<String> = ["Performer_Hand_l_P0", "Performer_Hand_l_P1",
+            "Performer_Hand_r_P0", "Performer_Hand_r_P1"]
+        let channels = Set((0...2).flatMap { x in (0...2).flatMap { y in
+            (0...2).map { "CMC_SourceDetail_\(x)\(y)\($0)" }
+        } })
+        let rows = binding.morphs.indices.filter { handMeshes.contains(binding.morphs[$0].mesh) }
+        guard rows.count == handMeshes.count, Set(rows.map { binding.morphs[$0].mesh }) == handMeshes else {
+            throw Failure.binding
+        }
+        var morphs = body.morphs
+        for row in rows {
+            guard binding.morphs[row].names.count == channels.count,
+                  Set(binding.morphs[row].names) == channels else { throw Failure.binding }
+            // ponytail: 作者CMC旋转向量场的27个明确通道在rest全为0；本轮固定中性形态，不伪称动态corrective。
+            morphs[row] = Array(repeating: 0, count: channels.count)
+        }
+        return .init(time: body.time, joints: joints, morphs: morphs)
+    }
+
+    func prepareInitial(at time: Double, performance: RecitalPerformance,
+                        body: RecitalCompleteMotionDocument.Pose,
+                        modelToPiano: simd_float4x4) throws -> InitialPreparation {
+        try Task.checkCancellation()
+        guard time.isFinite, time >= 0, time <= performance.duration else { throw Failure.invalidTime }
+        let neutral = try neutralPose(body: body)
+        let morphWeights = try performer.morphWeights(for: neutral)
         let modelMap = try Self.cartesianMatrix(modelToPiano)
-        let motion = try RecitalPianoMotion(performance: performance)
-        let depths = motion.keyDepths(at: time)
+        let depths = try RecitalPianoMotion(performance: performance).keyDepths(at: time)
         let posed = try piano.keys.map { try piano.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
         let caps = posed.map(\.cap)
-        let keyMatrices = try piano.keys.map { key in
-            try Self.cartesianMatrix(key.restTransform
-                * simd_float4x4(simd_quatf(angle: key.maxAngle * depths[key.midi - 21], axis: [1, 0, 0])))
+        guard let highest = caps.map({ $0.maximum.y }).max(), highest.isFinite else { throw Failure.initialPose }
+        let materials = try skin.materialPoints(morphWeights: morphWeights)
+        let points = materials.flatMap { $0 }
+        let joints = sourceOrder.enumerated().map { index, source -> PianoHandKinematics.Joint in
+            let value = neutral.joints[source]
+            return .init(parent: rest[index].parent, translation: SIMD3(value.position),
+                rotation: simd_quatd(vector: SIMD4(value.rotation)), scale: SIMD3(value.scale))
         }
-        let inverseKeys = keyMatrices.map(simd_inverse)
+        let base = try PianoHandKinematics(joints: joints, rotations: [])
+        let before = try base.evaluate(values: [], points: points)
+        let initialPositions = before.pointPositions.map { Self.point($0, modelMap) }
+        func nativePose(_ frame: RecitalCompleteMotionDocument.Pose) -> RecitalSkinSurface.Pose {
+            .init(jointNames: skin.joints.map(\.name),
+                jointTransforms: sourceOrder.map { frame.joints[$0].nativeTransform.matrix },
+                morphWeights: morphWeights, modelToOutput: modelToPiano)
+        }
+        let initialSurfaces = try skin.deform(nativePose(neutral))
+        var offsets: [Int] = [], offset = 0
+        for part in materials { offsets.append(offset); offset += part.count }
+        let members = RecitalSkinSurface.Hand.allCases.map { hand in
+            skin.parts.indices.filter { skin.parts[$0].hand == hand }.flatMap { part in
+                Array(offsets[part]..<(offsets[part] + materials[part].count))
+            }
+        }
+        var rotations: [PianoHandKinematics.Rotation] = []
+        var definitions: [(hand: RecitalSkinSurface.Hand, joint: Int, point: PianoHandKinematics.MaterialPoint,
+                           initial: SIMD3<Double>, target: SIMD3<Double>)] = []
+        func appendAnchors(hand: RecitalSkinSurface.Hand, lift: Double) throws {
+            let side = hand == .left ? "l" : "r"
+            let anchors = try ["hand", "index_1", "little_1"].map { stem -> Int in
+                guard let joint = indexes["\(stem)_\(side)"] else { throw Failure.binding }
+                return joint
+            }
+            let starts = anchors.map { Self.point(Self.position(before.worldMatrices[$0]), modelMap) }
+            let area = simd_length_squared(simd_cross(starts[1] - starts[0], starts[2] - starts[0]))
+            guard area.isFinite, area > 0 else { throw Failure.initialPose }
+            for (joint, start) in zip(anchors, starts) {
+                let point = PianoHandKinematics.MaterialPoint(influences: [
+                    .init(joint: joint, localPosition: [0, 0, 0, 1], weight: 1)
+                ])
+                definitions.append((hand, joint, point, start, start + SIMD3(0, lift, 0)))
+            }
+        }
+        var initialMinimums: [(Double, Double, Double)] = []
+        for (handIndex, hand) in RecitalSkinSurface.Hand.allCases.enumerated() {
+            try Task.checkCancellation()
+            guard let minimum = members[handIndex].map({ initialPositions[$0].y }).min(),
+                  let floatMinimum = initialSurfaces.filter({ $0.hand == hand })
+                    .flatMap({ $0.positions.map { Double($0.y) } }).min() else { throw Failure.initialPose }
+            // ponytail: 2mm只定义准备目标的正余量，复用现有材料信赖域尺度；实际高度与原全表面另行验收。
+            let lift = max(0, highest + PianoHandContactSolver.maximumMaterialStepMeters - min(minimum, floatMinimum))
+            initialMinimums.append((minimum, floatMinimum, lift))
+            guard lift > 0 else { continue }
+            let side = hand == .left ? "l" : "r"
+            for stem in ["upperarm", "forearm", "hand"] {
+                guard let joint = indexes["\(stem)_\(side)"] else { throw Failure.binding }
+                for axis in [SIMD3<Double>(0, 0, 1), SIMD3<Double>(0, 1, 0), SIMD3<Double>(1, 0, 0)] {
+                    rotations.append(.init(joint: joint, axis: axis, range: -0.18...0.18))
+                }
+            }
+            try appendAnchors(hand: hand, lift: lift)
+        }
+        if definitions.isEmpty {
+            // ponytail: 两手已安全时以真实三锚恒等目标验证原姿态；无旋转变量，不把空问题当成功。
+            for hand in RecitalSkinSurface.Hand.allCases { try appendAnchors(hand: hand, lift: 0) }
+        }
+        let kinematics = try PianoHandKinematics(joints: joints, rotations: rotations)
+        // ponytail: 全部真实材料只约束每步2mm；此非时间化起点准备不沿穿透rest规划演奏路径。
+        // 键盘障碍不进入准备目标；锚、真实高度和全部原面后验仍必须通过后才允许触键。
+        let geometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: [], caps: [])
+        let targets = definitions.map { PianoHandContactSolver.PointTarget(point: $0.point, target: $0.target) }
+        // ponytail: 仅一次24步腕臂准备，指关节固定；它是数值起点，不是演奏轨迹或触键预算的一部分。
+        let search = try PianoHandContactSolver.solve(kinematics: kinematics,
+            initial: Array(repeating: 0, count: rotations.count), contacts: [],
+            clearanceGeometry: geometry, modelToContact: modelMap, pointTargets: targets, maximumIterations: 24)
+        try Task.checkCancellation()
+        var angles = joints.map(\.rotation)
+        for (index, variable) in rotations.enumerated() {
+            angles[variable.joint] = angles[variable.joint] * simd_quatd(angle: search.values[index], axis: variable.axis)
+        }
+        var output = neutral.joints
+        for joint in Set(rotations.map(\.joint)) {
+            let source = sourceOrder[joint], previous = output[source], q = simd_normalize(angles[joint]).vector
+            output[source] = .init(position: previous.position, rotation: [q.x, q.y, q.z, q.w], scale: previous.scale)
+        }
+        let frame = RecitalCompleteMotionDocument.Pose(time: time, joints: output, morphs: neutral.morphs)
+        try binding.validate(frame)
+        let skinPose = nativePose(frame)
+        let finalSurfaces = try skin.deform(skinPose)
+        let finalPositions = try kinematics.positions(values: search.values, points: points).map { Self.point($0, modelMap) }
+        let actualAnchors = try kinematics.positions(values: search.values, points: definitions.map(\.point))
+            .map { Self.point($0, modelMap) }
+        var nativeWorlds: [simd_float4x4] = []
+        for (index, joint) in joints.enumerated() {
+            let local = skinPose.jointTransforms[index]
+            nativeWorlds.append(joint.parent.map { nativeWorlds[$0] * local } ?? local)
+        }
+        let anchorResults = definitions.enumerated().map { index, item -> PreparationAnchor in
+            let actual = modelToPiano * nativeWorlds[item.joint][3]
+            return .init(hand: item.hand, joint: skin.joints[item.joint].name, point: item.point,
+                initial: item.initial, target: item.target, actual: actualAnchors[index],
+                actualFloat: SIMD3(Double(actual.x), Double(actual.y), Double(actual.z)))
+        }
+        let hands = try RecitalSkinSurface.Hand.allCases.enumerated().map { index, hand -> PreparationHand in
+            guard let minimum = members[index].map({ finalPositions[$0].y }).min(),
+                  let floatMinimum = finalSurfaces.filter({ $0.hand == hand })
+                    .flatMap({ $0.positions.map { Double($0.y) } }).min() else { throw Failure.initialPose }
+            let before = initialMinimums[index]
+            return .init(hand: hand, requestedLiftMeters: before.2,
+                initialMinimumY: before.0, initialFloatMinimumY: before.1,
+                finalMinimumY: minimum, finalFloatMinimumY: floatMinimum)
+        }
+        let inverseKeys = try piano.keys.map { key in
+            simd_inverse(try Self.cartesianMatrix(key.restTransform
+                * simd_float4x4(simd_quatf(angle: key.maxAngle * depths[key.midi - 21], axis: [1, 0, 0]))))
+        }
+        return .init(pose: frame, neutralPose: neutral, armReference: body, skinPose: skinPose,
+            kinematics: kinematics, search: search, clearanceGeometry: geometry,
+            capTriangles: posed.map(\.capTriangles), modelToContact: modelMap, highestCapY: highest,
+            hands: hands, anchors: anchorResults,
+            surfaces: try surfaceReviews(finalSurfaces, inverseKeys: inverseKeys))
+    }
+
+    func contacts(at time: Double, performance: RecitalPerformance) throws -> [Contact] {
+        guard time.isFinite, time >= 0, time <= performance.duration else { throw Failure.invalidTime }
         let digits = ["thumb", "index", "middle", "ring", "little"]
         var contacts: [Contact] = []
         var occupied: [String: Int] = [:]
@@ -228,6 +431,34 @@ struct RecitalContactPlanner: Sendable {
                     finger: note.finger, midi: note.midi, part: pad.part, triangle: pad.triangle, barycentric: pad.barycentric))
             }
         }
+        return contacts
+    }
+
+    /// Uses the actual physical-note gates. A failed candidate is returned with its measurements;
+    /// it is not inserted into an accepted motion track or used to fill an unsolved interval.
+    func solve(at time: Double, performance: RecitalPerformance,
+               initial: RecitalCompleteMotionDocument.Pose,
+               armReference: RecitalCompleteMotionDocument.Pose,
+               modelToPiano: simd_float4x4,
+               maximumPasses: Int = 6) throws -> Candidate {
+        guard time.isFinite, time >= 0, time <= performance.duration, maximumPasses > 0 else {
+            throw Failure.invalidTime
+        }
+        try validateFixedGeometry(initial)
+        try validateFixedGeometry(armReference)
+        let morphWeights = try performer.morphWeights(for: initial)
+        let modelMap = try Self.cartesianMatrix(modelToPiano)
+        let motion = try RecitalPianoMotion(performance: performance)
+        let depths = motion.keyDepths(at: time)
+        let posed = try piano.keys.map { try piano.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
+        let caps = posed.map(\.cap)
+        let keyMatrices = try piano.keys.map { key in
+            try Self.cartesianMatrix(key.restTransform
+                * simd_float4x4(simd_quatf(angle: key.maxAngle * depths[key.midi - 21], axis: [1, 0, 0])))
+        }
+        let inverseKeys = keyMatrices.map(simd_inverse)
+        let digits = ["thumb", "index", "middle", "ring", "little"]
+        let contacts = try contacts(at: time, performance: performance)
         let materials = try skin.materialPoints(morphWeights: morphWeights)
         var joints = rest
         for (index, source) in sourceOrder.enumerated() {
@@ -238,6 +469,7 @@ struct RecitalContactPlanner: Sendable {
         }
         var rotations: [PianoHandKinematics.Rotation] = []
         var values: [Double] = []
+        var armParameters = Set<Int>()
         func append(_ joint: Int, axis: SIMD3<Double>, range: ClosedRange<Double>, value: Double) throws {
             guard value.isFinite, value >= range.lowerBound - 2e-6, value <= range.upperBound + 2e-6 else {
                 throw Failure.jointDomain(shortNames[joint])
@@ -248,12 +480,18 @@ struct RecitalContactPlanner: Sendable {
         }
         let restWorlds = try PianoHandKinematics(joints: rest, rotations: []).evaluate(values: [], points: []).worldMatrices
         for side in ["l", "r"] {
-            // A local search neighbourhood around the supplied body pose, not physiological limits.
-            // Wrist position is always produced by the fixed-length shoulder/forearm chain.
+            // ponytail: 准备与触键共用原bodySeed的腕臂域；warm start只分解当前角，不重新居中或复位。
             for stem in ["upperarm", "forearm", "hand"] {
                 guard let joint = indexes["\(stem)_\(side)"] else { throw Failure.binding }
-                for axis in [SIMD3<Double>(0, 0, 1), SIMD3<Double>(0, 1, 0), SIMD3<Double>(1, 0, 0)] {
-                    try append(joint, axis: axis, range: -0.18...0.18, value: 0)
+                let reference = simd_quatd(vector: SIMD4(armReference.joints[sourceOrder[joint]].rotation))
+                let current = Self.angles(reference.inverse * joints[joint].rotation)
+                joints[joint] = .init(parent: joints[joint].parent, translation: joints[joint].translation,
+                    rotation: reference, scale: joints[joint].scale)
+                for (axis, value) in [(SIMD3<Double>(0, 0, 1), current.z),
+                                      (SIMD3<Double>(0, 1, 0), current.y),
+                                      (SIMD3<Double>(1, 0, 0), current.x)] {
+                    armParameters.insert(rotations.count)
+                    try append(joint, axis: axis, range: -0.18...0.18, value: value)
                 }
             }
             for (digitIndex, digit) in digits.enumerated() {
@@ -294,10 +532,41 @@ struct RecitalContactPlanner: Sendable {
             }
         }
         let kinematics = try PianoHandKinematics(joints: joints, rotations: rotations)
-        let demands = contacts.map { contact in
+        let originalPoints = materials.flatMap { $0 }
+        var partOffsets: [Int] = []
+        var offset = 0
+        for points in materials {
+            partOffsets.append(offset)
+            offset += points.count
+        }
+        let landingValues = values.indices.map { armParameters.contains($0) ? values[$0] : 0 }
+        let restPositions = try kinematics.positions(values: landingValues,
+            points: originalPoints).map { Self.point($0, modelMap) }
+        let landings = try contacts.map { contact -> LandingInput in
+            let side = contact.hand == .left ? "l" : "r"
+            guard let distal = indexes["\(digits[contact.finger - 1])_3_\(side)"] else { throw Failure.binding }
+            var affected = Array(repeating: false, count: joints.count)
+            affected[distal] = true
+            for index in joints.indices {
+                if let parent = joints[index].parent, affected[parent] { affected[index] = true }
+            }
+            let affectedJoints = Set(affected.indices.filter { affected[$0] })
+            let footprint = try Self.footprintIndices(originalPoints, affectedJoints: affectedJoints)
+                .map { restPositions[$0] }
+            let vertexIndices = (0..<3).map {
+                partOffsets[contact.part] + Int(skin.parts[contact.part].triangles[contact.triangle * 3 + $0])
+            }
+            let pad = restPositions[vertexIndices[0]] * contact.barycentric.x
+                + restPositions[vertexIndices[1]] * contact.barycentric.y
+                + restPositions[vertexIndices[2]] * contact.barycentric.z
+            return .init(hand: contact.hand, capIndex: contact.midi - 21, restPad: pad, footprint: footprint)
+        }
+        let preferences = try Self.tangentialPreferences(landings, caps: caps, triangles: posed.map(\.capTriangles))
+        let demands = contacts.enumerated().map { index, contact in
             PianoHandContactSolver.Contact(vertices: (0..<3).map {
                 materials[contact.part][Int(skin.parts[contact.part].triangles[contact.triangle * 3 + $0])]
-            }, barycentric: contact.barycentric, cap: caps[contact.midi - 21])
+            }, barycentric: contact.barycentric, cap: caps[contact.midi - 21],
+               tangentialPreference: preferences[index])
         }
         func pose(_ values: [Double]) -> RecitalCompleteMotionDocument.Pose {
             var angles = joints.map(\.rotation)
@@ -317,29 +586,8 @@ struct RecitalContactPlanner: Sendable {
                 jointTransforms: sourceOrder.map { frame.joints[$0].nativeTransform.matrix },
                 morphWeights: morphWeights, modelToOutput: output)
         }
-        let originalPoints = materials.flatMap { $0 }
-        var partOffsets: [Int] = []
-        var offset = 0
-        var baseGroups: [PianoHandContactSolver.ClearanceGroup] = []
-        var baseGroupIndexes: [ClearanceGroupID: Int] = [:]
-        for (part, points) in materials.enumerated() {
-            partOffsets.append(offset)
-            var members: [Int: [Int]] = [:]
-            for (vertex, point) in points.enumerated() {
-                let owner = try Self.dominantJoint(point)
-                members[owner, default: []].append(offset + vertex)
-            }
-            for owner in members.keys.sorted() {
-                let indices = members[owner]!
-                for capIndex in caps.indices {
-                    let id = ClearanceGroupID(part: part, joint: owner, capIndex: capIndex)
-                    baseGroupIndexes[id] = baseGroups.count
-                    // Array values share their immutable member storage across caps.
-                    baseGroups.append(.init(pointIndices: indices, capIndex: capIndex))
-                }
-            }
-            offset += points.count
-        }
+        let baseClearance = try clearanceGroups(materials: materials, capCount: caps.count)
+        let baseGroups = baseClearance.groups, baseGroupIndexes = baseClearance.indexes
         let initialValues = values
         var progress: [Progress] = []
         var previousReviews: [SurfaceReview] = []
@@ -419,7 +667,8 @@ struct RecitalContactPlanner: Sendable {
             }
             let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, caps: caps)
             let lastSearchInput = LastSearchInput(initialValues: values, modelToContact: modelMap,
-                clearanceGeometry: clearanceGeometry, capTriangles: posed.map(\.capTriangles))
+                clearanceGeometry: clearanceGeometry, capTriangles: posed.map(\.capTriangles),
+                tangentialPreferences: demands.map(\.tangentialPreference))
             let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                 contacts: demands, clearanceGeometry: clearanceGeometry, modelToContact: modelMap,
                 maximumIterations: 24)
@@ -440,19 +689,7 @@ struct RecitalContactPlanner: Sendable {
                     projectionInside: projection.projectionInside,
                     normalDot: simd_dot(n, actualCap.geometricNormal), normalY: n.y)
             }
-            var reviews: [SurfaceReview] = []
-            for (partIndex, surface) in surfaces.enumerated() {
-                for key in piano.keys {
-                    try Task.checkCancellation()
-                    let points = surface.positions.map { Self.point(SIMD3<Double>($0), inverseKeys[key.midi - 21]) }
-                    let triangles = stride(from: 0, to: surface.triangles.count, by: 3).map { i in
-                        PianoContactGeometry.Triangle(points[Int(surface.triangles[i])],
-                            points[Int(surface.triangles[i + 1])], points[Int(surface.triangles[i + 2])])
-                    }
-                    reviews.append(.init(part: partIndex, midi: key.midi,
-                        report: reviewers[key.midi - 21].review(skinTriangles: triangles)))
-                }
-            }
+            let reviews = try surfaceReviews(surfaces, inverseKeys: inverseKeys)
             progress.append(.init(pass: pass, clearanceGroupCount: clearanceGeometry.groups.count,
                 materialPointCount: clearanceGeometry.points.count,
                 iterations: search.iterations, termination: search.termination, values: search.values,
@@ -473,6 +710,143 @@ struct RecitalContactPlanner: Sendable {
         }
         guard let candidate else { throw Failure.initialPose }
         return candidate
+    }
+
+    static func tangentialPreferences(_ inputs: [LandingInput], caps: [PianoContactGeometry.KeyCap],
+                                      triangles: [[PianoContactGeometry.Triangle]]) throws
+        -> [PianoHandContactSolver.TangentialPreference] {
+        guard caps.count == triangles.count else { throw Failure.landingGeometry(-1) }
+        struct Band { let x: Double; let lower: Double; let upper: Double }
+        let bands = try inputs.map { input -> Band in
+            guard caps.indices.contains(input.capIndex), !input.footprint.isEmpty,
+                  input.restPad.x.isFinite, input.restPad.y.isFinite, input.restPad.z.isFinite,
+                  input.footprint.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
+                throw Failure.landingGeometry(input.capIndex)
+            }
+            let cap = caps[input.capIndex]
+            var minimum = input.footprint[0] - input.restPad, maximum = minimum
+            for point in input.footprint.dropFirst() {
+                minimum = simd_min(minimum, point - input.restPad)
+                maximum = simd_max(maximum, point - input.restPad)
+            }
+            let x = (cap.minimum.x + cap.maximum.x - minimum.x - maximum.x) / 2
+            let insetLower = cap.minimum.z - minimum.z, insetUpper = cap.maximum.z - maximum.z
+            let lower = insetLower <= insetUpper ? insetLower : cap.minimum.z
+            let upper = insetLower <= insetUpper ? insetUpper : cap.maximum.z
+            var preferredLower = lower
+            // ponytail: footprint盒只选软落点，不能证明整指避碰；长邻键无法前绕时仍交原全表面门。
+            for (index, obstacle) in caps.enumerated() where index != input.capIndex {
+                guard x + minimum.x <= obstacle.maximum.x, x + maximum.x >= obstacle.minimum.x,
+                      obstacle.maximum.y > cap.maximum.y + minimum.y else { continue }
+                let beyond = obstacle.maximum.z - minimum.z
+                if beyond <= upper { preferredLower = max(preferredLower, beyond) }
+            }
+            guard x.isFinite, preferredLower.isFinite, upper.isFinite, preferredLower <= upper else {
+                throw Failure.landingGeometry(input.capIndex)
+            }
+            return .init(x: x, lower: preferredLower, upper: upper)
+        }
+        var shifts = Array(repeating: 0.0, count: inputs.count)
+        for hand in [RecitalSkinSurface.Hand.left, .right] {
+            let indices = inputs.indices.filter { inputs[$0].hand == hand }
+            guard !indices.isEmpty else { continue }
+            let lower = indices.map { bands[$0].lower - inputs[$0].restPad.z }.max()!
+            let upper = indices.map { bands[$0].upper - inputs[$0].restPad.z }.min()!
+            let shift: Double
+            if lower <= upper {
+                shift = lower + (upper - lower) / 2
+            } else {
+                shift = indices.reduce(0.0) { sum, index in
+                    sum + (bands[index].lower + (bands[index].upper - bands[index].lower) / 2
+                        - inputs[index].restPad.z) / Double(indices.count)
+                }
+            }
+            guard shift.isFinite else { throw Failure.landingGeometry(-1) }
+            for index in indices { shifts[index] = shift }
+        }
+        return try inputs.indices.map { index in
+            let input = inputs[index], band = bands[index], cap = caps[input.capIndex]
+            let z = min(band.upper, max(band.lower, input.restPad.z + shifts[index]))
+            var location = SIMD2(band.x, z)
+            if try cap.verticalContact(at: [location.x, 0, location.y]) == nil {
+                var nearest: (location: SIMD2<Double>, squaredDistance: Double)?
+                for triangle in triangles[input.capIndex] {
+                    let center = triangle.a / 3 + triangle.b / 3 + triangle.c / 3
+                    let candidate = SIMD2(center.x, center.z)
+                    guard try cap.verticalContact(at: [candidate.x, 0, candidate.y]) != nil else { continue }
+                    let distance = simd_length_squared(candidate - location)
+                    guard distance.isFinite else { throw Failure.landingGeometry(input.capIndex) }
+                    if nearest == nil || distance < nearest!.squaredDistance { nearest = (candidate, distance) }
+                }
+                guard let nearest else { throw Failure.landingGeometry(input.capIndex) }
+                location = nearest.location
+            }
+            let scale = cap.maximum.x - cap.minimum.x
+            guard scale.isFinite, scale > 0,
+                  try cap.verticalContact(at: [location.x, 0, location.y]) != nil else {
+                throw Failure.landingGeometry(input.capIndex)
+            }
+            return .init(locationXZ: location, scaleMeters: scale)
+        }
+    }
+
+    static func footprintIndices(_ points: [PianoHandKinematics.MaterialPoint],
+                                 affectedJoints: Set<Int>) throws -> [Int] {
+        // ponytail: 仅软落点按主要骨归属取形状；完整碰撞材料及其所有原始权重从不经此筛选。
+        try points.indices.filter { affectedJoints.contains(try dominantJoint(points[$0])) }
+    }
+
+    private func validateFixedGeometry(_ frame: RecitalCompleteMotionDocument.Pose) throws {
+        try binding.validate(frame)
+        for (index, joint) in binding.joints.enumerated() {
+            guard frame.joints[index].scale == joint.rest.scale,
+                  joint.parent == nil || frame.joints[index].position == joint.rest.position else {
+                throw Failure.initialPose
+            }
+        }
+    }
+
+    private func clearanceGroups(materials: [[PianoHandKinematics.MaterialPoint]], capCount: Int) throws
+        -> (groups: [PianoHandContactSolver.ClearanceGroup], indexes: [ClearanceGroupID: Int]) {
+        guard capCount > 0 else { throw Failure.binding }
+        var groups: [PianoHandContactSolver.ClearanceGroup] = []
+        var indexes: [ClearanceGroupID: Int] = [:]
+        var offset = 0
+        for (part, points) in materials.enumerated() {
+            var members: [Int: [Int]] = [:]
+            for (vertex, point) in points.enumerated() {
+                members[try Self.dominantJoint(point), default: []].append(offset + vertex)
+            }
+            for owner in members.keys.sorted() {
+                let indices = members[owner]!
+                for capIndex in 0..<capCount {
+                    let id = ClearanceGroupID(part: part, joint: owner, capIndex: capIndex)
+                    indexes[id] = groups.count
+                    groups.append(.init(pointIndices: indices, capIndex: capIndex))
+                }
+            }
+            offset += points.count
+        }
+        return (groups, indexes)
+    }
+
+    private func surfaceReviews(_ surfaces: [RecitalSkinSurface.Surface], inverseKeys: [simd_double4x4]) throws
+        -> [SurfaceReview] {
+        guard inverseKeys.count == piano.keys.count else { throw Failure.binding }
+        var reviews: [SurfaceReview] = []
+        for (partIndex, surface) in surfaces.enumerated() {
+            for key in piano.keys {
+                try Task.checkCancellation()
+                let points = surface.positions.map { Self.point(SIMD3<Double>($0), inverseKeys[key.midi - 21]) }
+                let triangles = stride(from: 0, to: surface.triangles.count, by: 3).map { i in
+                    PianoContactGeometry.Triangle(points[Int(surface.triangles[i])],
+                        points[Int(surface.triangles[i + 1])], points[Int(surface.triangles[i + 2])])
+                }
+                reviews.append(.init(part: partIndex, midi: key.midi,
+                    report: reviewers[key.midi - 21].review(skinTriangles: triangles)))
+            }
+        }
+        return reviews
     }
 
     private static func dominantJoint(_ point: PianoHandKinematics.MaterialPoint) throws -> Int {
