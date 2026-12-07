@@ -1,0 +1,212 @@
+import simd
+import Testing
+@testable import Practice
+
+private typealias Geometry = PianoContactGeometry
+private typealias Triangle = Geometry.Triangle
+
+@Test
+func closedContactSurfaceKeepsSearchGradientsOutsideBeforeCollision() throws {
+    let surface = try Geometry.ClosedSurface(triangles: contactBox())
+    for point in [SIMD3(1.02, 0.13, 0.27), SIMD3(0.8, 0.13, 0.27),
+                  SIMD3(1.2, 1.3, 0.27), SIMD3(1.2, 1.3, 1.4)] {
+        let result = try surface.signedDistance(to: point)
+        #expect(abs(simd_length(result.gradient) - 1) < 1e-12)
+        #expect(abs(simd_length(result.faceNormal) - 1) < 1e-12)
+        for axis in 0..<3 {
+            var plus = point, minus = point
+            plus[axis] += 1e-7
+            minus[axis] -= 1e-7
+            let slope = try (surface.signedDistance(to: plus).signedDistanceMeters
+                             - surface.signedDistance(to: minus).signedDistanceMeters) / 2e-7
+            #expect(abs(slope - result.gradient[axis]) < 1e-8)
+        }
+    }
+    let outside = try surface.signedDistance(to: [1.02, 0.13, 0.27])
+    #expect(abs(outside.signedDistanceMeters - 0.02) < 1e-14)
+    #expect(simd_length(outside.gradient - [1, 0, 0]) < 1e-12)
+    #expect(!outside.isInside)
+    let inside = try surface.signedDistance(to: [0.8, 0.13, 0.27])
+    #expect(abs(inside.signedDistanceMeters + 0.2) < 1e-14)
+    #expect(simd_length(inside.gradient - [1, 0, 0]) < 1e-12)
+    #expect(inside.isInside)
+}
+
+@Test
+func closedContactSurfaceHandlesFacesEdgesVerticesAndBothWindingDirections() throws {
+    let triangles = contactBox()
+    for source in [triangles, triangles.map { .init($0.a, $0.c, $0.b) }] {
+        let surface = try Geometry.ClosedSurface(triangles: source)
+        for point: SIMD3<Double> in [[1, 0, 0], [1, 1, 0], [1, 1, 1]] {
+            let result = try surface.signedDistance(to: point)
+            #expect(result.signedDistanceMeters == 0)
+            #expect(result.closestPoint == point)
+            #expect(simd_length(result.gradient) == 1)
+        }
+        #expect(try surface.signedDistance(to: .zero).isInside)
+        #expect(try !surface.signedDistance(to: [1.001, 0, 0]).isInside)
+    }
+}
+
+@Test(arguments: [1e-6, 1.0, 1e6])
+func contactGeometryPreservesMetresAcrossScaleMirrorRotationAndTranslation(_ scale: Double) throws {
+    let rotation = simd_quatd(angle: 0.37, axis: simd_normalize(SIMD3(1, 2, 3)))
+    let translation = SIMD3(3.0, -2.0, 7.0) * scale
+    func transform(_ p: SIMD3<Double>) -> SIMD3<Double> {
+        rotation.act(SIMD3(-p.x, p.y, p.z) * scale) + translation
+    }
+    let surface = try Geometry.ClosedSurface(triangles: contactBox().map {
+        .init(transform($0.a), transform($0.c), transform($0.b))
+    })
+    let result = try surface.signedDistance(to: transform([1.2, 0.1, 0.3]))
+    #expect(abs(result.signedDistanceMeters / scale - 0.2) < 1e-12)
+    #expect(simd_length(result.gradient - rotation.act([-1, 0, 0])) < 1e-12)
+    #expect(simd_length(result.closestPoint - transform([1, 0.1, 0.3])) / scale < 1e-12)
+}
+
+@Test
+func overlappingClosedPartsAreSearchDistanceToAuthoredFacetsNotUnionPenetration() throws {
+    let second = contactBox().map { Triangle($0.a + [1.5, 0, 0], $0.b + [1.5, 0, 0], $0.c + [1.5, 0, 0]) }
+    let surface = try Geometry.ClosedSurface(triangles: contactBox() + second)
+    let result = try surface.signedDistance(to: [0.6, 0.1, 0.2])
+    #expect(result.isInside)
+    #expect(abs(result.signedDistanceMeters + 0.1) < 1e-14)
+    #expect(result.closestPoint.x == 0.5)
+    // The actual union extends to x=-1 and x=2.5. Its interior face at x=0.5 is not an exit.
+    #expect(result.gradient.x == -1)
+}
+
+@Test
+func keyCapProjectionIgnoresInternalTriangulationAndQueryHeight() throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))
+    for point: SIMD3<Double> in [[0, 0, 0], [0, 100, 0], [0, -100, 0], [-0.4, 0, -0.4]] {
+        let result = try cap.projectedMargin(at: point)
+        #expect(result.projectionInside)
+        #expect(abs(result.signedMarginMeters - (1 - abs(point.x))) < 1e-14)
+        #expect(result.gradient.y == 0)
+    }
+    for point: SIMD3<Double> in [[-1, 2, 0], [1, 2, 1]] {
+        let result = try cap.projectedMargin(at: point)
+        #expect(result.projectionInside)
+        #expect(result.signedMarginMeters == 0)
+        #expect(simd_length(result.gradient) == 1)
+    }
+}
+
+@Test
+func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
+    let notch = try Geometry.KeyCap(triangles:
+        contactRectangle(x: 0...1, z: 0...1) + contactRectangle(x: 1...2, z: 0...1)
+        + contactRectangle(x: 0...1, z: 1...2))
+    #expect(try notch.projectedMargin(at: [1.5, 0, 1.5]).signedMarginMeters == -0.5)
+    #expect(try notch.projectedMargin(at: [0.5, 0, 1.5]).signedMarginMeters == 0.5)
+    let outer: [SIMD3<Double>] = [[-2, 0, -2], [2, 0, -2], [2, 0, 2], [-2, 0, 2]]
+    let inner: [SIMD3<Double>] = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]
+    let ring = (0..<4).flatMap { i in
+        contactQuad(outer[i], outer[(i + 1) % 4], inner[(i + 1) % 4], inner[i])
+    }
+    let hole = try Geometry.KeyCap(triangles: ring)
+    #expect(try hole.projectedMargin(at: [0, 0, 0]).signedMarginMeters == -1)
+    #expect(try hole.projectedMargin(at: [1.5, 0, 0]).signedMarginMeters == 0.5)
+    #expect(try hole.projectedMargin(at: [2.1, 0, 0]).signedMarginMeters < 0)
+}
+
+@Test
+func pressedKeyProjectionRejectsAKeyLocalPointWhoseVerticalRayMissesTheActualCap() throws {
+    let pivot = SIMD3(0.0, 0.72, -0.09)
+    let rotation = simd_quatd(angle: 0.1, axis: [1, 0, 0])
+    func press(_ p: SIMD3<Double>) -> SIMD3<Double> { pivot + rotation.act(p - pivot) }
+    let triangles = contactRectangle(x: -0.011...0.011, z: -0.003...0.15, y: 0.74)
+    let cap = try Geometry.KeyCap(triangles: triangles.map { .init(press($0.a), press($0.b), press($0.c)) })
+    let localPoint = SIMD3(0.002, 0.741, 0.14995)
+    #expect(localPoint.z < 0.15)
+    let actual = try cap.projectedMargin(at: press(localPoint))
+    #expect(!actual.projectionInside)
+    #expect(actual.signedMarginMeters < 0)
+    let expectedMiss = 0.001 * sin(0.1) - 0.00005 * cos(0.1)
+    #expect(abs(actual.signedMarginMeters + expectedMiss) < 1e-14)
+    #expect(actual.gradient == [0, 0, -1])
+}
+
+@Test
+func keyCapGradientMatchesActualFiniteDifferenceBeforeAndAfterItsBoundary() throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))
+    for point in [SIMD3(0.8, 0.37, 0.1), SIMD3(1.2, 0.37, 0.1), SIMD3(1.2, 0.37, 1.3)] {
+        let result = try cap.projectedMargin(at: point)
+        #expect(abs(simd_length(result.gradient) - 1) < 1e-12)
+        for axis in 0..<3 {
+            var plus = point, minus = point
+            plus[axis] += 1e-7
+            minus[axis] -= 1e-7
+            let slope = try (cap.projectedMargin(at: plus).signedMarginMeters
+                             - cap.projectedMargin(at: minus).signedMarginMeters) / 2e-7
+            #expect(abs(slope - result.gradient[axis]) < 1e-8)
+        }
+    }
+}
+
+@Test
+func mirroredKeyCapsKeepTheSameWorldVerticalMeaning() throws {
+    let triangles = contactRectangle(x: -0.02...0.01, z: -0.003...0.15, y: 0.74)
+    func mirror(_ p: SIMD3<Double>) -> SIMD3<Double> { [-p.x, p.y, p.z] }
+    let left = try Geometry.KeyCap(triangles: triangles)
+    let right = try Geometry.KeyCap(triangles: triangles.map { .init(mirror($0.a), mirror($0.c), mirror($0.b)) })
+    for point in [SIMD3(-0.019, 0.75, 0.07), SIMD3(-0.025, 0.72, 0.17)] {
+        let a = try left.projectedMargin(at: point), b = try right.projectedMargin(at: mirror(point))
+        #expect(a.signedMarginMeters == b.signedMarginMeters)
+        #expect(a.projectionInside == b.projectionInside)
+        #expect(simd_length(b.gradient - mirror(a.gradient)) < 1e-12)
+    }
+}
+
+@Test
+func contactGeometryRejectsInvalidAndAmbiguousInputs() throws {
+    #expect(throws: Geometry.GeometryError.emptySurface) { try Geometry.ClosedSurface(triangles: []) }
+    #expect(throws: Geometry.GeometryError.emptySurface) { try Geometry.KeyCap(triangles: []) }
+    #expect(throws: Geometry.GeometryError.degenerateTriangle) {
+        try Geometry.KeyCap(triangles: [.init(.zero, [1, 0, 0], [2, 0, 0])])
+    }
+    #expect(throws: Geometry.GeometryError.nonfiniteGeometry) {
+        try Geometry.ClosedSurface(triangles: [.init([.nan, 0, 0], [1, 0, 0], [0, 0, 1])])
+    }
+    #expect(throws: Geometry.GeometryError.inconsistentTopology) {
+        try Geometry.ClosedSurface(triangles: Array(contactBox().dropLast()))
+    }
+    var reversed = contactBox()
+    reversed[0] = .init(reversed[0].a, reversed[0].c, reversed[0].b)
+    #expect(throws: Geometry.GeometryError.inconsistentTopology) { try Geometry.ClosedSurface(triangles: reversed) }
+    let square = contactRectangle(x: -1...1, z: -1...1)
+    #expect(throws: Geometry.GeometryError.inconsistentTopology) { try Geometry.KeyCap(triangles: square + square) }
+    #expect(throws: Geometry.GeometryError.invalidKeyCap) {
+        try Geometry.KeyCap(triangles: square.map { .init($0.a, $0.c, $0.b) })
+    }
+    #expect(throws: Geometry.GeometryError.invalidKeyCap) {
+        try Geometry.KeyCap(triangles: square + contactRectangle(x: -0.5...1.5, z: -0.5...1.5))
+    }
+    #expect(throws: Geometry.GeometryError.invalidKeyCap) {
+        try Geometry.KeyCap(triangles: square + contactRectangle(x: -1...1, z: -1...1, y: 1))
+    }
+    let surface = try Geometry.ClosedSurface(triangles: contactBox())
+    let cap = try Geometry.KeyCap(triangles: square)
+    #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try surface.signedDistance(to: [.infinity, 0, 0]) }
+    #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.projectedMargin(at: [0, .nan, 0]) }
+}
+
+private func contactQuad(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ c: SIMD3<Double>, _ d: SIMD3<Double>) -> [Triangle] {
+    [.init(a, d, c), .init(a, c, b)]
+}
+
+private func contactRectangle(x: ClosedRange<Double>, z: ClosedRange<Double>, y: Double = 0) -> [Triangle] {
+    contactQuad([x.lowerBound, y, z.lowerBound], [x.upperBound, y, z.lowerBound],
+                [x.upperBound, y, z.upperBound], [x.lowerBound, y, z.upperBound])
+}
+
+private func contactBox() -> [Triangle] {
+    let a = SIMD3(-1.0, -1.0, -1.0), b = SIMD3(1.0, -1.0, -1.0)
+    let c = SIMD3(1.0, -1.0, 1.0), d = SIMD3(-1.0, -1.0, 1.0)
+    let A = SIMD3(-1.0, 1.0, -1.0), B = SIMD3(1.0, 1.0, -1.0)
+    let C = SIMD3(1.0, 1.0, 1.0), D = SIMD3(-1.0, 1.0, 1.0)
+    return [.init(a, b, c), .init(a, c, d), .init(A, D, C), .init(A, C, B),
+            .init(a, A, B), .init(a, B, b), .init(d, c, C), .init(d, C, D),
+            .init(a, d, D), .init(a, D, A), .init(b, B, C), .init(b, C, c)]
+}
