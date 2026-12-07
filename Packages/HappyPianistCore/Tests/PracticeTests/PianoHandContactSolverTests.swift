@@ -1272,6 +1272,221 @@ func handContactSolverStructuralPreparationPreservesInvalidInputAndCancellationE
     }
 }
 
+@Test
+func handContactSolverTangentialPreferenceHasNoNormalCostOnSlopedAffineCaps() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let transforms = [matrix_identity_double4x4,
+        simd_double4x4([2, 0.6, 0, 0], [0.2, 3, 0.1, 0], [0, -0.4, 0.5, 0], [0.03, 0.7, -0.02, 1])]
+    for transform in transforms {
+        let x = SIMD3(transform[0].x, transform[0].y, transform[0].z)
+        let z = SIMD3(transform[2].x, transform[2].y, transform[2].z)
+        let normal = simd_normalize(simd_cross(z, x))
+        let u = simd_normalize(x), v = simd_normalize(simd_cross(normal, u))
+        let reference = solverMapped([0.02, 0, -0.03], by: transform)
+        let cap = try PianoContactGeometry.KeyCap(triangles:
+            solverCapTriangles(x: -0.2...0.2, z: -0.2...0.2).map {
+                .init(solverMapped($0.a, by: transform), solverMapped($0.b, by: transform), solverMapped($0.c, by: transform))
+            })
+        for height in [-0.01, 0, 0.01] {
+            for tangentLength in [0.0, 0.011] {
+                let center = reference + height * normal + tangentLength * u + (tangentLength / 2) * v
+                let modelCenter = solverMapped(center, by: simd_inverse(transform))
+                let contact = solverContact(center: modelCenter, cap: cap, size: 0.0005)
+                let baseline = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [contact],
+                                                      modelToContact: transform, maximumIterations: 0)
+                for scale in [0.01, 0.03] {
+                    let preferred = ContactSolver.Contact(vertices: contact.vertices, barycentric: contact.barycentric,
+                        cap: cap, tangentialPreference: .init(locationXZ: [reference.x, reference.z], scaleMeters: scale))
+                    let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [preferred],
+                                                        modelToContact: transform, maximumIterations: 0)
+                    // The two orthonormal tangent coordinates give an independent scalar cost.
+                    let expected = 0.5 * (pow(tangentLength, 2) + pow(tangentLength / 2, 2)) / pow(scale, 2)
+                    #expect(abs(result.objective - baseline.objective - expected) < 1e-9)
+                    #expect(result.maximumContactDistanceMeters == baseline.maximumContactDistanceMeters)
+                    #expect(result.maximumNormalViolation == baseline.maximumNormalViolation)
+                    #expect(result.termination == baseline.termination && result.values == baseline.values)
+                }
+            }
+        }
+    }
+}
+
+@Test
+func handContactSolverTangentialPreferenceDifferentiatesTheActualAffineMaterialPoint() throws {
+    let kinematics = try solverHinge(axis: [0, 1, 0])
+    let radius = 0.1, height = 0.004, targetAngle = 0.13, scale = 0.025
+    let transforms = [matrix_identity_double4x4,
+        simd_double4x4([2, 0.6, 0, 0], [0.2, 3, 0.1, 0], [0, -0.4, 0.5, 0], [0.03, 0.7, -0.02, 1])]
+    for transform in transforms {
+        let x = SIMD3(transform[0].x, transform[0].y, transform[0].z)
+        let z = SIMD3(transform[2].x, transform[2].y, transform[2].z)
+        let n = simd_normalize(simd_cross(z, x)), u = simd_normalize(x)
+        let v = simd_normalize(simd_cross(n, u))
+        let cap = try PianoContactGeometry.KeyCap(triangles:
+            solverCapTriangles(x: -0.2...0.2, z: -0.2...0.2).map {
+                .init(solverMapped($0.a, by: transform), solverMapped($0.b, by: transform), solverMapped($0.c, by: transform))
+            })
+        let reference = solverMapped([radius * cos(targetAngle), 0, -radius * sin(targetAngle)], by: transform)
+        let plain = solverContact(center: [radius, height, 0], cap: cap)
+        let contact = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: cap,
+            tangentialPreference: .init(locationXZ: [reference.x, reference.z], scaleMeters: scale))
+        for angle in [-0.07, 0.2] {
+            let p = solverMapped([radius * cos(angle), height, -radius * sin(angle)], by: transform)
+            let d4 = transform * SIMD4(-radius * sin(angle), 0, -radius * cos(angle), 0)
+            let dp = SIMD3(d4.x, d4.y, d4.z)
+            let error = SIMD2(simd_dot(p - reference, u), simd_dot(p - reference, v)) / scale
+            let derivative = SIMD2(simd_dot(dp, u), simd_dot(dp, v)) / scale
+            let gradient = simd_dot(error, derivative)
+            let epsilon = 1e-6
+            let plus = try ContactSolver.solve(kinematics: kinematics, initial: [angle + epsilon],
+                contacts: [contact], modelToContact: transform, maximumIterations: 0)
+            let minus = try ContactSolver.solve(kinematics: kinematics, initial: [angle - epsilon],
+                contacts: [contact], modelToContact: transform, maximumIterations: 0)
+            let plainPlus = try ContactSolver.solve(kinematics: kinematics, initial: [angle + epsilon],
+                contacts: [plain], modelToContact: transform, maximumIterations: 0)
+            let plainMinus = try ContactSolver.solve(kinematics: kinematics, initial: [angle - epsilon],
+                contacts: [plain], modelToContact: transform, maximumIterations: 0)
+            // Isolate the added soft cost; finite-cap distance rounding at fixed normal height is unrelated.
+            let addedDerivative = ((plus.objective - plainPlus.objective) - (minus.objective - plainMinus.objective))
+                / (2 * epsilon)
+            #expect(abs(addedDerivative - gradient) < 1e-6)
+            let one = try ContactSolver.solve(kinematics: kinematics, initial: [angle],
+                contacts: [contact], modelToContact: transform, maximumIterations: 1)
+            let step = try #require(one.steps.first)
+            let hessian = simd_dot(derivative, derivative) + 1e-6
+            let expected = -gradient / (hessian + step.damping * max(1, hessian))
+            #expect(abs(step.quadraticStep[0] - min(0.25, max(-0.25, expected))) < 1e-9)
+            #expect(step.objectiveAfter < step.objectiveBefore)
+            #expect(one.maximumContactDistanceMeters > ContactSolver.contactDistanceScaleMeters)
+            #expect(one.termination == .iterationLimit)
+        }
+    }
+}
+
+@Test
+func handContactSolverRejectsInvalidOrUnsupportedTangentialReferences() throws {
+    let kinematics = try solverHinge()
+    let cap = try solverCap()
+    let plain = solverContact(center: .zero, cap: cap)
+    var locations: [SIMD2<Double>] = [[0.201, 0], [0, -0.201], [.greatestFiniteMagnitude, 0]]
+    for value in [Double.nan, Double.infinity, -Double.infinity] {
+        locations += [[value, 0], [0, value]]
+    }
+    for location in locations {
+        let contact = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: cap,
+            tangentialPreference: .init(locationXZ: location, scaleMeters: 0.01))
+        #expect(throws: ContactSolver.Failure.invalidContact(1)) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [plain, contact])
+        }
+    }
+    for scale in [0.0, -0.0, -0.01, .nan, .infinity, -.infinity] {
+        let contact = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: cap,
+            tangentialPreference: .init(locationXZ: .zero, scaleMeters: scale))
+        #expect(throws: ContactSolver.Failure.invalidContact(0)) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [contact])
+        }
+    }
+    let hole = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: try solverRingCap(),
+        tangentialPreference: .init(locationXZ: .zero, scaleMeters: 0.01))
+    #expect(throws: ContactSolver.Failure.invalidContact(0)) {
+        try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [hole])
+    }
+    for location: SIMD2<Double> in [[-0.2, -0.2], [0.2, 0], [0, 0.2]] {
+        let contact = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: cap,
+            tangentialPreference: .init(locationXZ: location, scaleMeters: 0.01))
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [contact])
+        #expect(result.termination == .residualThresholdsReached && result.iterations == 0)
+    }
+    let overflow = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric, cap: cap,
+        tangentialPreference: .init(locationXZ: [0.01, 0], scaleMeters: .leastNonzeroMagnitude))
+    #expect(throws: ContactSolver.Failure.nonfiniteEvaluation) {
+        try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [overflow])
+    }
+}
+
+@Test
+func handContactSolverTangentialPreferenceNeverBecomesAPhysicalGate() throws {
+    let cap = try solverCap()
+    let plain = solverContact(center: [0.1, 0, 0], cap: cap)
+    let preference = ContactSolver.TangentialPreference(locationXZ: [-0.1, 0.1], scaleMeters: 0.001)
+    let preferred = ContactSolver.Contact(vertices: plain.vertices, barycentric: plain.barycentric,
+                                         cap: cap, tangentialPreference: preference)
+    let configurations: [(ContactKinematics, [Double])] = [
+        (try ContactKinematics(joints: [solverJoint()], rotations: []), []),
+        (try solverHinge(range: 0...0), [0]), (try solverHinge(), [0])
+    ]
+    for (kinematics, initial) in configurations {
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [preferred])
+        #expect(result.termination == .residualThresholdsReached && result.iterations == 0)
+        #expect(result.values == initial && result.steps.isEmpty && result.objective > 20_000)
+    }
+    let fixed = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    for center: SIMD3<Double> in [[0, 0.01, 0], [0.21, 0, 0]] {
+        let contact = solverContact(center: center, cap: cap)
+        let withPreference = ContactSolver.Contact(vertices: contact.vertices, barycentric: contact.barycentric, cap: cap,
+            tangentialPreference: .init(locationXZ: .zero, scaleMeters: 0.01))
+        let result = try ContactSolver.solve(kinematics: fixed, initial: [], contacts: [withPreference])
+        #expect(result.termination == .noEffectiveStep)
+        #expect(result.maximumContactDistanceMeters > ContactSolver.contactDistanceScaleMeters)
+    }
+    let upward = ContactSolver.Contact(vertices: [plain.vertices[0], plain.vertices[2], plain.vertices[1]],
+        barycentric: plain.barycentric, cap: cap, tangentialPreference: preference)
+    let badNormal = try ContactSolver.solve(kinematics: fixed, initial: [], contacts: [upward])
+    #expect(badNormal.termination == .noEffectiveStep && badNormal.maximumNormalViolation > 0)
+    let buried = try ContactSolver.solve(kinematics: fixed, initial: [], contacts: [preferred],
+        clearanceGeometry: solverClearanceGeometry([solverPoint([0, -0.01, 0])], cap: cap))
+    #expect(buried.termination == .noEffectiveStep && buried.maximumUpwardRecoveryMeters > 0)
+    let target = ContactSolver.PointTarget(point: solverPoint(.zero), target: [0.01, 0, 0])
+    let unmetTarget = try ContactSolver.solve(kinematics: fixed, initial: [], contacts: [preferred], pointTargets: [target])
+    #expect(unmetTarget.termination == .noEffectiveStep && unmetTarget.maximumPointTargetDistanceMeters == 0.01)
+}
+
+@Test
+func handContactSolverTangentialRowsKeepIndependentArmijoAndFullMaterialStepLimits() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint(), solverJoint(parent: 0), solverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [0, 1, 0], range: -0.5...0.5),
+                    .init(joint: 2, axis: [0, 1, 0], range: -0.5...0.5)])
+    let cap = try solverCap(x: -0.4...0.4, z: -0.4...0.4)
+    let radii = [0.1, 0.2], angles = [0.015, 0.04], scale = 0.01
+    let contacts = (0..<2).map { index -> ContactSolver.Contact in
+        let vertices = solverTriangle(center: [radii[index], 0.01, 0]).map { point in
+            ContactKinematics.MaterialPoint(influences: point.influences.map {
+                .init(joint: index + 1, localPosition: $0.localPosition, weight: $0.weight)
+            })
+        }
+        return .init(vertices: vertices, barycentric: SIMD3(repeating: 1.0 / 3), cap: cap,
+            tangentialPreference: .init(locationXZ: [radii[index] * cos(angles[index]), -radii[index] * sin(angles[index])],
+                                       scaleMeters: scale))
+    }
+    let materials = contacts.flatMap(\.vertices)
+    let geometry = solverClearanceGeometry(materials, cap: cap)
+    let initial = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: contacts,
+                                         clearanceGeometry: geometry, maximumIterations: 0)
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: contacts,
+                                        clearanceGeometry: geometry, maximumIterations: 1)
+    let trace = try #require(result.steps.first)
+    #expect(trace.blocks.map(\.parameterIndices) == [[0], [1]])
+    #expect(trace.blocks[0].acceptedFraction != trace.blocks[1].acceptedFraction)
+    #expect(trace.sharedBacktrackingTrials <= 16 && trace.materialStepRejections > 0)
+    let before = try kinematics.positions(values: [0, 0], points: materials)
+    let after = try kinematics.positions(values: result.values, points: materials)
+    #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= ContactSolver.maximumMaterialStepMeters })
+    var directionalChange = 0.0
+    for index in 0..<2 {
+        let alone = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contacts[index]],
+                                           clearanceGeometry: geometry, maximumIterations: 1)
+        #expect(result.values[index] == alone.values[index])
+        let gradient = -pow(radii[index] / scale, 2) * sin(angles[index])
+        let oldCost = pow(radii[index] / scale, 2) * (1 - cos(angles[index]))
+        let newCost = pow(radii[index] / scale, 2) * (1 - cos(result.values[index] - angles[index]))
+            + 0.5 * pow(result.values[index] * 0.001, 2)
+        #expect(newCost <= oldCost + 0.1 * gradient * result.values[index])
+        directionalChange += gradient * result.values[index]
+    }
+    #expect(result.objective <= initial.objective + 0.1 * directionalChange)
+    #expect(result.termination == .iterationLimit && result.maximumContactDistanceMeters > 0.009)
+}
+
 private func solverIndependentBranches() throws -> ContactKinematics {
     try .init(joints: [solverJoint(), solverJoint(parent: 0), solverJoint(parent: 0)],
         rotations: [.init(joint: 1, axis: [0, 0, 1], range: -0.5...0.5),
