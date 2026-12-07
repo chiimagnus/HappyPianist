@@ -60,6 +60,8 @@ struct RecitalContactPlannerTests {
                 let acceptedFraction: Double
                 let backtrackingReductions: Int
                 let materialStepRejections: Int
+                let cmcDomainRejections: Int
+                let rejectedCMCDriverIndices: [Int]
                 let maximumRejectedMaterialPointIndex: Int?
                 let maximumRejectedMaterialStepMeters: Double?
 
@@ -69,6 +71,8 @@ struct RecitalContactPlannerTests {
                     acceptedFraction = value.acceptedFraction
                     backtrackingReductions = value.backtrackingReductions
                     materialStepRejections = value.materialStepRejections
+                    cmcDomainRejections = value.cmcDomainRejections
+                    rejectedCMCDriverIndices = value.rejectedCMCDriverIndices
                     maximumRejectedMaterialPointIndex = value.maximumRejectedMaterialPointIndex
                     maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
                 }
@@ -82,6 +86,8 @@ struct RecitalContactPlannerTests {
             let blocks: [Block]
             let sharedBacktrackingTrials: Int
             let materialStepRejections: Int
+            let cmcDomainRejections: Int
+            let rejectedCMCDriverIndices: [Int]
             let maximumRejectedMaterialPointIndex: Int?
             let maximumRejectedMaterialStepMeters: Double?
             let objectiveBefore: Double
@@ -96,6 +102,8 @@ struct RecitalContactPlannerTests {
                 blocks = value.blocks.map(Block.init)
                 sharedBacktrackingTrials = value.sharedBacktrackingTrials
                 materialStepRejections = value.materialStepRejections
+                cmcDomainRejections = value.cmcDomainRejections
+                rejectedCMCDriverIndices = value.rejectedCMCDriverIndices
                 maximumRejectedMaterialPointIndex = value.maximumRejectedMaterialPointIndex
                 maximumRejectedMaterialStepMeters = value.maximumRejectedMaterialStepMeters
                 objectiveBefore = value.objectiveBefore
@@ -148,6 +156,7 @@ struct RecitalContactPlannerTests {
             let iterations: Int
             let termination: String
             let values: [Double]
+            let sourceMorphRows: [[Double]]
             let objective: Double
             let maximumContactDistanceMeters: Double
             let maximumNormalViolation: Double
@@ -170,6 +179,23 @@ struct RecitalContactPlannerTests {
                 localPosition = [value.localPosition.x, value.localPosition.y, value.localPosition.z, value.localPosition.w]
                 weight = value.weight
             }
+        }
+        struct CMCDriver: Encodable, Sendable {
+            let joint: Int
+            let restLocalRotation: [Double]
+            let side: String
+
+            init(_ value: PianoCMCCorrectiveField.Driver) {
+                joint = value.joint
+                let q = value.restLocalRotation.vector
+                restLocalRotation = [q.x, q.y, q.z, q.w]
+                side = value.side == .left ? "left" : "right"
+            }
+        }
+        struct CMCMaterial: Encodable, Sendable {
+            let pointIndex: Int
+            let driver: Int
+            let influenceOffsets: [[[Double]]]
         }
         struct BaseJoint: Encodable, Sendable {
             let parent: Int?
@@ -240,6 +266,10 @@ struct RecitalContactPlannerTests {
             /// Prefix is flattened in captured parts/vertex order; remaining points are actual appended witnesses.
             let originalMaterialPointCount: Int
             let materialPoints: [[Influence]]
+            let cmcDrivers: [CMCDriver]
+            let cmcSourceChannels: [String]
+            /// Sparse by exact material index; absent means all 27 offsets are identically zero.
+            let cmcMaterials: [CMCMaterial]
             let memberships: [[Int]]
             let groups: [SearchGroup]
             /// Finite contact caps and complete closed obstacle bodies retain their respective original face order.
@@ -389,6 +419,7 @@ struct RecitalContactPlannerTests {
         let preparation: Preparation
         let padRegionCalibration: [PadCalibration]
         let initialSourceJointTRS: [[[Double]]]
+        let initialSourceMorphRows: [[Double]]
         let initialJointLocalMatrices: [[Float]]
         let initialParts: [Part]
         let parameters: [Parameter]
@@ -411,6 +442,26 @@ struct RecitalContactPlannerTests {
         let preparationSeconds: Double
         let elapsedSeconds: Double
         let timingScope: String
+    }
+
+    private static func sameMaterial(_ lhs: PianoHandKinematics.MaterialPoint,
+                                     _ rhs: PianoHandKinematics.MaterialPoint) -> Bool {
+        guard lhs.influences.count == rhs.influences.count,
+              zip(lhs.influences, rhs.influences).allSatisfy({ a, b in
+                  a.joint == b.joint && a.weight.bitPattern == b.weight.bitPattern
+                      && (0..<4).allSatisfy { a.localPosition[$0].bitPattern == b.localPosition[$0].bitPattern }
+              }) else { return false }
+        switch (lhs.cmcCorrection, rhs.cmcCorrection) {
+        case (nil, nil): return true
+        case let (a?, b?):
+            return a.driver == b.driver && a.influenceOffsets.count == b.influenceOffsets.count
+                && zip(a.influenceOffsets, b.influenceOffsets).allSatisfy { x, y in
+                    x.count == y.count && zip(x, y).allSatisfy { p, q in
+                        (0..<4).allSatisfy { p[$0].bitPattern == q[$0].bitPattern }
+                    }
+                }
+        default: return false
+        }
     }
 
     @MainActor private final class Frames { var count = 0 }
@@ -518,6 +569,7 @@ struct RecitalContactPlannerTests {
         try binding.validate(bodySeed)
         let performerBinding = try await publisher.skinBinding(for: model)
         let skin = performerBinding.skin
+        let cmc = try RecitalPerformerSkinBinding.CMCCorrectives(performer: performerBinding)
         await #expect(throws: RecitalCompleteMotionError.binding) {
             try await publisher.skinBinding(for: ModelEntity())
         }
@@ -742,17 +794,11 @@ struct RecitalContactPlannerTests {
             let nativeIndexes = Dictionary(uniqueKeysWithValues: initialNative.jointNames.enumerated().map { ($0.element, $0.offset) })
             let sourceIndexes = Dictionary(uniqueKeysWithValues: sourcePaths.enumerated().map { ($0.element, $0.offset) })
             let actual = try skin.deform(initialNative)
-            let materials = try skin.materialPoints(morphWeights: inputWeights)
+            let materials = try skin.materialPoints(morphWeights: inputWeights, cmcCorrections: cmc.materialCorrections)
             let originalPoints = materials.flatMap { $0 }
             let preparationPoints = preparation.clearanceGeometry.points
             let exactPreparationMaterials = originalPoints.count == preparationPoints.count
-                && zip(originalPoints, preparationPoints).allSatisfy { lhs, rhs in
-                    lhs.influences.count == rhs.influences.count
-                        && zip(lhs.influences, rhs.influences).allSatisfy { a, b in
-                            a.joint == b.joint && a.weight.bitPattern == b.weight.bitPattern
-                                && (0..<4).allSatisfy { a.localPosition[$0].bitPattern == b.localPosition[$0].bitPattern }
-                        }
-                }
+                && zip(originalPoints, preparationPoints).allSatisfy { Self.sameMaterial($0, $1) }
             try #require(exactPreparationMaterials)
             try #require(originalPoints.count == 64_278)
             try #require(preparation.clearanceGeometry.surfaces.isEmpty)
@@ -780,7 +826,7 @@ struct RecitalContactPlannerTests {
                     rotation: simd_quatd(vector: SIMD4(source.rotation)), scale: SIMD3(source.scale))
             }
             try #require(nativeIndexes.count == joints.count)
-            let kinematics = try PianoHandKinematics(joints: joints, rotations: [])
+            let kinematics = try PianoHandKinematics(joints: joints, rotations: [], cmcDrivers: cmc.drivers)
             let result = try kinematics.evaluate(values: [], points: materials.flatMap { $0 })
             var offset = 0, error = 0.0
             for surface in actual {
@@ -950,7 +996,20 @@ struct RecitalContactPlannerTests {
             try #require(candidate.skinPose.jointNames == jointNames)
             try #require(candidate.kinematics.joints.count == jointNames.count)
             try #require(zip(candidate.kinematics.joints, skin.joints).allSatisfy { $0.parent == $1.parent })
-            try #require(candidate.skinPose.morphWeights == inputWeights)
+            try cmc.validate(candidate.pose)
+            let publishedWeights = try performerBinding.morphWeights(for: candidate.pose)
+            try #require(candidate.skinPose.morphWeights == publishedWeights)
+            try #require(candidate.kinematics.cmcDrivers.count == 2)
+            let finalCorePositions = try candidate.kinematics.positions(values: candidate.search.values,
+                points: Array(clearance.points.prefix(64_278)))
+            var maximumDynamicMaterialError = 0.0
+            for (point, actual) in zip(finalCorePositions, actualSkin.flatMap(\.positions)) {
+                let output = searchInput.modelToContact * SIMD4(point, 1)
+                maximumDynamicMaterialError = max(maximumDynamicMaterialError,
+                    simd_distance(SIMD3(output.x, output.y, output.z), SIMD3<Double>(actual)))
+            }
+            try #require(maximumDynamicMaterialError < 0.000002)
+            print("R1_CMC_MATERIAL dynamicPoints=\(clearance.points.filter { $0.cmcCorrection != nil }.count) maxDifferenceMeters=\(maximumDynamicMaterialError)")
             try #require(lastProgress.pass == candidate.passes)
             try #require(lastProgress.materialPointCount == clearance.points.count)
             try #require(lastProgress.clearanceGroupCount == clearance.groups.count)
@@ -994,15 +1053,7 @@ struct RecitalContactPlannerTests {
                 try #require(original.count == source.positions.count)
                 try #require(before.positions.count == original.count && after.positions.count == original.count)
                 let prefix = clearance.points[offset..<(offset + original.count)]
-                let identical = zip(original, prefix).allSatisfy { expected, supplied in
-                    expected.influences.count == supplied.influences.count
-                        && zip(expected.influences, supplied.influences).allSatisfy { lhs, rhs in
-                            lhs.joint == rhs.joint && lhs.weight.bitPattern == rhs.weight.bitPattern
-                                && (0..<4).allSatisfy {
-                                    lhs.localPosition[$0].bitPattern == rhs.localPosition[$0].bitPattern
-                                }
-                        }
-                }
+                let identical = zip(original, prefix).allSatisfy { Self.sameMaterial($0, $1) }
                 try #require(identical, "Last search must retain the exact native material prefix, including w and weight bits.")
                 offset += original.count
             }
@@ -1075,6 +1126,13 @@ struct RecitalContactPlannerTests {
                 },
                 originalMaterialPointCount: originalCount,
                 materialPoints: clearance.points.map { $0.influences.map(Capture.Influence.init) },
+                cmcDrivers: candidate.kinematics.cmcDrivers.map(Capture.CMCDriver.init),
+                cmcSourceChannels: RecitalPerformerSkinBinding.CMCCorrectives.sourceNames,
+                cmcMaterials: clearance.points.enumerated().compactMap { index, point in
+                    guard let correction = point.cmcCorrection else { return nil }
+                    return .init(pointIndex: index, driver: correction.driver,
+                        influenceOffsets: correction.influenceOffsets.map { row in row.map { [$0.x, $0.y, $0.z, $0.w] } })
+                },
                 memberships: memberships, groups: groups,
                 caps: posedKeys.map { key in
                     .init(midi: key.midi, triangles: key.capTriangles.map {
@@ -1095,9 +1153,10 @@ struct RecitalContactPlannerTests {
                 sourceJointTRS: candidate.pose.joints.map { [$0.position, $0.rotation, $0.scale] },
                 sourceMorphRows: candidate.pose.morphs,
                 bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
-                initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/exact-27-CMC-channels-per-hand-part-neutral-zero/fixed-morphs-during-search",
+                initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/dynamic-author-rest-relative-27-CMC-source-field/canonical-named-Float-morph-accumulation",
                 preparation: preparationCapture, padRegionCalibration: padCalibration,
                 initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
+                initialSourceMorphRows: initial.morphs,
                 initialJointLocalMatrices: initialNative.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
                 initialParts: comparison.surfaces.map { .init(id: $0.id, hand: $0.hand.rawValue,
                     positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
@@ -1110,7 +1169,8 @@ struct RecitalContactPlannerTests {
                 progress: candidate.progress.map { item in
                     .init(pass: item.pass, clearanceGroupCount: item.clearanceGroupCount,
                         materialPointCount: item.materialPointCount, iterations: item.iterations,
-                        termination: String(describing: item.termination), values: item.values, objective: item.objective,
+                        termination: String(describing: item.termination), values: item.values,
+                        sourceMorphRows: item.sourceMorphRows, objective: item.objective,
                         maximumContactDistanceMeters: item.maximumContactDistanceMeters,
                         maximumNormalViolation: item.maximumNormalViolation,
                         minimumSearchMarginLowerBoundMeters: item.minimumSearchMarginLowerBoundMeters,

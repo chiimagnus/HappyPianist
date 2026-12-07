@@ -1,3 +1,4 @@
+import Practice
 import RealityKit
 import simd
 
@@ -12,7 +13,7 @@ extension RecitalCompleteMotionDocument.JointTransform {
 
 /// One actual model's skin and the publisher's already resolved morph mapping cross the actor together.
 struct RecitalPerformerSkinBinding: Sendable {
-    fileprivate struct Morph: Sendable {
+    struct Morph: Sendable {
         let row: Int
         let groupID: String
         let names: [String]
@@ -24,11 +25,95 @@ struct RecitalPerformerSkinBinding: Sendable {
         }
     }
 
+    struct CMCCorrectives: Sendable {
+        static let sourceNames = (0...2).flatMap { x in
+            (0...2).flatMap { y in (0...2).map { "CMC_SourceDetail_\(x)\(y)\($0)" } }
+        }
+        let drivers: [PianoCMCCorrectiveField.Driver]
+        let materialCorrections: [String: RecitalSkinSurface.CMCCorrection]
+        private let binding: RecitalCompleteMotionDocument.Binding
+        private let sourceJoints: [Int]
+        private let rows: [(index: Int, driver: Int, channels: [Int])]
+
+        init(performer: RecitalPerformerSkinBinding) throws {
+            let binding = performer.binding, skin = performer.skin
+            let paths = try binding.jointPaths()
+            let nativeJoints = Dictionary(uniqueKeysWithValues: skin.joints.enumerated().map { ($0.element.name, $0.offset) })
+            var drivers: [PianoCMCCorrectiveField.Driver] = []
+            var sourceJoints: [Int] = []
+            for (side, suffix) in [(PianoCMCCorrectiveField.Side.left, "l"), (.right, "r")] {
+                guard let source = binding.joints.firstIndex(where: { $0.name == "thumb_1_\(suffix)" }),
+                      let native = nativeJoints[paths[source]] else { throw RecitalCompleteMotionError.binding }
+                drivers.append(.init(joint: native,
+                    restLocalRotation: simd_quatd(vector: SIMD4(binding.joints[source].rest.rotation)), side: side))
+                sourceJoints.append(source)
+            }
+            let groups = Dictionary(uniqueKeysWithValues: performer.morphs.map { ($0.groupID, $0) })
+            var materialCorrections: [String: RecitalSkinSurface.CMCCorrection] = [:]
+            var rowDrivers: [Int: Int] = [:]
+            for part in skin.parts {
+                guard let groupID = part.morphGroupID, let group = groups[groupID] else {
+                    throw RecitalCompleteMotionError.binding
+                }
+                let names = binding.morphs[group.row].names
+                guard names.count == Self.sourceNames.count, Set(names) == Set(Self.sourceNames) else {
+                    throw RecitalCompleteMotionError.binding
+                }
+                let driver = part.hand == .left ? 0 : 1
+                if let prior = rowDrivers[group.row], prior != driver { throw RecitalCompleteMotionError.binding }
+                rowDrivers[group.row] = driver
+                let nativeNames = try Self.sourceNames.map { name -> String in
+                    guard let source = names.firstIndex(of: name),
+                          let native = group.channels.firstIndex(of: source) else {
+                        throw RecitalCompleteMotionError.binding
+                    }
+                    return group.names[native]
+                }
+                materialCorrections[part.id] = .init(driver: driver, morphNames: nativeNames)
+            }
+            guard Set(rowDrivers.values) == [0, 1] else { throw RecitalCompleteMotionError.binding }
+            self.drivers = drivers
+            self.sourceJoints = sourceJoints
+            self.binding = binding
+            self.materialCorrections = materialCorrections
+            rows = try rowDrivers.keys.sorted().map { row in
+                let names = binding.morphs[row].names
+                let channels = try Self.sourceNames.map { name -> Int in
+                    guard let index = names.firstIndex(of: name) else { throw RecitalCompleteMotionError.binding }
+                    return index
+                }
+                return (row, rowDrivers[row]!, channels)
+            }
+        }
+
+        func applying(to pose: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
+            try binding.validate(pose)
+            let weights = try drivers.enumerated().map { index, driver in
+                try PianoCMCCorrectiveField.evaluate(driver: driver,
+                    currentLocalRotation: simd_quatd(vector: SIMD4(pose.joints[sourceJoints[index]].rotation))).weights
+            }
+            var morphs = pose.morphs
+            for row in rows {
+                for (channel, source) in row.channels.enumerated() { morphs[row.index][source] = weights[row.driver][channel] }
+            }
+            return .init(time: pose.time, joints: pose.joints, morphs: morphs)
+        }
+
+        func validate(_ pose: RecitalCompleteMotionDocument.Pose) throws {
+            let expected = try applying(to: pose)
+            for row in rows {
+                guard pose.morphs[row.index].map(Float.init) == expected.morphs[row.index].map(Float.init) else {
+                    throw RecitalCompleteMotionError.binding
+                }
+            }
+        }
+    }
+
     let skin: RecitalSkinSurface
     let binding: RecitalCompleteMotionDocument.Binding
     private let morphs: [Morph]
 
-    fileprivate init(skin: RecitalSkinSurface, binding: RecitalCompleteMotionDocument.Binding,
+    init(skin: RecitalSkinSurface, binding: RecitalCompleteMotionDocument.Binding,
                      morphs: [Morph]) throws {
         guard Set(morphs.map(\.groupID)).count == morphs.count,
               Set(morphs.map(\.row)).count == morphs.count,

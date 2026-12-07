@@ -44,13 +44,30 @@ public struct PianoHandKinematics: Sendable {
         }
     }
 
+    public struct CMCCorrection: Sendable {
+        /// Index into this kinematics value's cmcDrivers, not a skeletal joint index.
+        public let driver: Int
+        /// Outer index matches every original influence. Inner index is the 27 source channels 000...222.
+        /// Each offset has already passed through that influence's inverse bind matrix with input w = 0.
+        /// The resulting four components, including w, must be preserved without normalization.
+        public let influenceOffsets: [[SIMD4<Double>]]
+
+        public init(driver: Int, influenceOffsets: [[SIMD4<Double>]]) {
+            self.driver = driver
+            self.influenceOffsets = influenceOffsets
+        }
+    }
+
     public struct MaterialPoint: Sendable {
         public let influences: [Influence]
+        public let cmcCorrection: CMCCorrection?
 
         /// Nonnegative weights need a finite positive total, but need not sum to one.
         /// Repeated joints are retained, as are zero weights; nothing is normalized or merged.
-        public init(influences: [Influence]) {
+        /// Dynamic CMC offsets are added to these base positions; do not bake the current CMC weights into both.
+        public init(influences: [Influence], cmcCorrection: CMCCorrection? = nil) {
             self.influences = influences
+            self.cmcCorrection = cmcCorrection
         }
     }
 
@@ -62,10 +79,19 @@ public struct PianoHandKinematics: Sendable {
         public let pointJacobians: [[SIMD3<Double>]]
     }
 
+    public struct CMCDomainViolation: Equatable, Sendable {
+        /// Index into cmcDrivers, with the same identity used by each material correction.
+        public let driver: Int
+        public let joint: Int
+        /// The unclamped shortest rotation vector, after the author's left-hand reflection.
+        public let canonicalRotationVector: SIMD3<Double>
+    }
+
     public enum Failure: Error, Equatable, Sendable {
         case invalidSkeleton
         case invalidJoint(Int)
         case invalidRotation(Int)
+        case invalidCMCDriver(Int)
         case valueCount(expected: Int, actual: Int)
         case invalidValue(Int)
         case invalidMaterialPoint(Int)
@@ -74,6 +100,8 @@ public struct PianoHandKinematics: Sendable {
 
     public let joints: [Joint]
     public let rotations: [Rotation]
+    public let cmcDrivers: [PianoCMCCorrectiveField.Driver]
+    private let movableAncestors: [[Int]]
     private let restMatrices: [simd_double4x4]
     private let scaleMatrices: [simd_double4x4]
     private let rotationsByJoint: [[Int]]
@@ -81,7 +109,9 @@ public struct PianoHandKinematics: Sendable {
     /// Exactly one root is required; each parent must precede its child.
     /// Quaternion squared-norm tolerance is 1e-6 for preserved Float imports; axis tolerance is 1e-12.
     /// Accepted quaternions, axes, offsets and nonzero scales are used unchanged.
-    public init(joints: [Joint], rotations: [Rotation]) throws {
+    public init(joints: [Joint], rotations: [Rotation],
+                cmcDrivers: [PianoCMCCorrectiveField.Driver] = []) throws {
+        try Task.checkCancellation()
         guard !joints.isEmpty, joints.filter({ $0.parent == nil }).count == 1 else {
             throw Failure.invalidSkeleton
         }
@@ -105,8 +135,23 @@ public struct PianoHandKinematics: Sendable {
             }
             grouped[rotation.joint].append(index)
         }
+        var driverJoints: Set<Int> = []
+        for (index, driver) in cmcDrivers.enumerated() {
+            guard joints.indices.contains(driver.joint),
+                  driverJoints.insert(driver.joint).inserted,
+                  PianoCMCCorrectiveField.validRotation(driver.restLocalRotation) else {
+                throw Failure.invalidCMCDriver(index)
+            }
+        }
+        var ancestors: [[Int]] = []
+        for (index, joint) in joints.enumerated() {
+            ancestors.append((joint.parent.map { ancestors[$0] } ?? [])
+                + grouped[index].filter { rotations[$0].range.lowerBound < rotations[$0].range.upperBound })
+        }
         self.joints = joints
         self.rotations = rotations
+        self.cmcDrivers = cmcDrivers
+        movableAncestors = ancestors
         rotationsByJoint = grouped
         restMatrices = joints.map { joint in
             var matrix = simd_double4x4(joint.rotation)
@@ -128,7 +173,51 @@ public struct PianoHandKinematics: Sendable {
         try evaluate(values: values, points: points, includingJacobians: false).pointPositions
     }
 
-    private func evaluate(values: [Double], points: [MaterialPoint], includingJacobians: Bool) throws -> Evaluation {
+    /// The same ordered local-quaternion drivers used by evaluate, in cmcDrivers order.
+    /// The caller maps these 27 source-order values to native channels by verified names.
+    public func cmcWeights(values: [Double]) throws -> [[Double]] {
+        try validate(values: values)
+        return try cmcStates(values: values, includingJacobians: false).map(\.weights)
+    }
+
+    /// Reports all unsupported CMC drivers without evaluating a partial material pose.
+    /// Uses the same ordered quaternion and field evaluation as positions, Jacobians and native weights.
+    /// Invalid values, configuration errors, nonfinite evaluations and cancellation still throw.
+    public func cmcDomainViolations(values: [Double]) throws -> [CMCDomainViolation] {
+        try validate(values: values)
+        var violations: [CMCDomainViolation] = []
+        for (index, driver) in cmcDrivers.enumerated() {
+            try Task.checkCancellation()
+            do {
+                _ = try cmcState(driver: driver, values: values, includingJacobians: false)
+            } catch PianoCMCCorrectiveField.Failure.outOfDomain(let coordinates) {
+                violations.append(.init(driver: index, joint: driver.joint, canonicalRotationVector: coordinates))
+            }
+        }
+        return violations
+    }
+
+    /// Structural support, independent of today's numerical derivative or current morph weight.
+    /// CMC depends on its driver's local rotations even when the point has no weight on that joint.
+    /// Fixed-domain parameters and zero-weight skin influences do not join movable search blocks.
+    public func parameterDependencies(of point: MaterialPoint) throws -> [Int] {
+        try Task.checkCancellation()
+        try validate(point, at: 0)
+        var parameters: Set<Int> = []
+        for influence in point.influences where influence.weight != 0 {
+            parameters.formUnion(movableAncestors[influence.joint])
+        }
+        if let correction = point.cmcCorrection {
+            for parameter in rotationsByJoint[cmcDrivers[correction.driver].joint]
+                where rotations[parameter].range.lowerBound < rotations[parameter].range.upperBound {
+                parameters.insert(parameter)
+            }
+        }
+        return parameters.sorted()
+    }
+
+    private func validate(values: [Double]) throws {
+        try Task.checkCancellation()
         guard values.count == rotations.count else {
             throw Failure.valueCount(expected: rotations.count, actual: values.count)
         }
@@ -137,18 +226,73 @@ public struct PianoHandKinematics: Sendable {
                 throw Failure.invalidValue(index)
             }
         }
-        for (index, point) in points.enumerated() {
-            var total = 0.0
-            guard !point.influences.isEmpty else { throw Failure.invalidMaterialPoint(index) }
-            for influence in point.influences {
-                guard joints.indices.contains(influence.joint), Self.finite(influence.localPosition),
-                      influence.weight.isFinite, influence.weight >= 0 else {
-                    throw Failure.invalidMaterialPoint(index)
-                }
-                total += influence.weight
+    }
+
+    private func validate(_ point: MaterialPoint, at index: Int) throws {
+        var total = 0.0
+        guard !point.influences.isEmpty else { throw Failure.invalidMaterialPoint(index) }
+        for influence in point.influences {
+            guard joints.indices.contains(influence.joint), Self.finite(influence.localPosition),
+                  influence.weight.isFinite, influence.weight >= 0 else {
+                throw Failure.invalidMaterialPoint(index)
             }
-            guard total.isFinite, total > 0 else { throw Failure.invalidMaterialPoint(index) }
+            total += influence.weight
         }
+        guard total.isFinite, total > 0 else { throw Failure.invalidMaterialPoint(index) }
+        if let correction = point.cmcCorrection {
+            guard cmcDrivers.indices.contains(correction.driver),
+                  correction.influenceOffsets.count == point.influences.count,
+                  correction.influenceOffsets.allSatisfy({ row in
+                      row.count == PianoCMCCorrectiveField.channelCount && row.allSatisfy { Self.finite($0) }
+                  }) else { throw Failure.invalidMaterialPoint(index) }
+        }
+    }
+
+    private struct CMCState {
+        let weights: [Double]
+        let parameters: [Int]
+        /// Outer index is the driver's local parameter order; inner index is source channel order.
+        let derivatives: [[Double]]
+    }
+
+    private func cmcStates(values: [Double], includingJacobians: Bool) throws -> [CMCState] {
+        try cmcDrivers.map { try cmcState(driver: $0, values: values, includingJacobians: includingJacobians) }
+    }
+
+    private func cmcState(driver: PianoCMCCorrectiveField.Driver, values: [Double],
+                          includingJacobians: Bool) throws -> CMCState {
+        let parameters = rotationsByJoint[driver.joint]
+        var current = joints[driver.joint].rotation
+        var derivatives: [simd_quatd] = []
+        if includingJacobians { derivatives.reserveCapacity(parameters.count) }
+        for parameter in parameters {
+            let angle = values[parameter] / 2
+            let axis = rotations[parameter].axis
+            let rotation = simd_quatd(vector: SIMD4(sin(angle) * axis, cos(angle)))
+            if includingJacobians {
+                for index in derivatives.indices { derivatives[index] = derivatives[index] * rotation }
+                let derivative = simd_quatd(vector: SIMD4((0.5 * cos(angle)) * axis, -0.5 * sin(angle)))
+                derivatives.append(current * derivative)
+            }
+            current = current * rotation
+        }
+        let field = try PianoCMCCorrectiveField.evaluate(driver: driver, currentLocalRotation: current)
+        let weightDerivatives = derivatives.map { derivative in
+            field.weightGradients.map { simd_dot($0, derivative.vector) }
+        }
+        guard weightDerivatives.allSatisfy({ $0.allSatisfy(\.isFinite) }) else {
+            throw Failure.nonfiniteEvaluation
+        }
+        return CMCState(weights: field.weights, parameters: parameters, derivatives: weightDerivatives)
+    }
+
+    private func evaluate(values: [Double], points: [MaterialPoint], includingJacobians: Bool) throws -> Evaluation {
+        try validate(values: values)
+        for (index, point) in points.enumerated() {
+            if index % 1024 == 0 { try Task.checkCancellation() }
+            try validate(point, at: index)
+        }
+        let corrections = try cmcStates(values: values, includingJacobians: includingJacobians)
 
         let zero = simd_double4x4(diagonal: .zero)
         let derivativeCount = includingJacobians ? rotations.count : 0
@@ -191,14 +335,41 @@ public struct PianoHandKinematics: Sendable {
         var positions: [SIMD3<Double>] = [], jacobians: [[SIMD3<Double>]] = []
         positions.reserveCapacity(points.count)
         if includingJacobians { jacobians.reserveCapacity(points.count) }
-        for point in points {
+        for (pointIndex, point) in points.enumerated() {
+            if pointIndex % 1024 == 0 { try Task.checkCancellation() }
             var position = SIMD4<Double>.zero
             var derivatives = Array(repeating: SIMD4<Double>.zero, count: derivativeCount)
-            for influence in point.influences where influence.weight != 0 {
-                position += influence.weight * (worldMatrices[influence.joint] * influence.localPosition)
-                for parameter in 0..<derivativeCount {
-                    derivatives[parameter] += influence.weight
-                        * (worldDerivatives[influence.joint][parameter] * influence.localPosition)
+            if let correction = point.cmcCorrection {
+                let state = corrections[correction.driver]
+                for (index, influence) in point.influences.enumerated() where influence.weight != 0 {
+                    let offsets = correction.influenceOffsets[index]
+                    var local = influence.localPosition
+                    for channel in 0..<PianoCMCCorrectiveField.channelCount where state.weights[channel] != 0 {
+                        local += state.weights[channel] * offsets[channel]
+                    }
+                    position += influence.weight * (worldMatrices[influence.joint] * local)
+                    for parameter in 0..<derivativeCount {
+                        derivatives[parameter] += influence.weight * (worldDerivatives[influence.joint][parameter] * local)
+                    }
+                    if includingJacobians {
+                        for (index, parameter) in state.parameters.enumerated() {
+                            var localDerivative = SIMD4<Double>.zero
+                            for channel in 0..<PianoCMCCorrectiveField.channelCount
+                                where state.derivatives[index][channel] != 0 {
+                                localDerivative += state.derivatives[index][channel] * offsets[channel]
+                            }
+                            derivatives[parameter] += influence.weight * (worldMatrices[influence.joint] * localDerivative)
+                        }
+                    }
+                }
+            } else {
+                // Keep the original static FK/LBS accumulation order exactly.
+                for influence in point.influences where influence.weight != 0 {
+                    position += influence.weight * (worldMatrices[influence.joint] * influence.localPosition)
+                    for parameter in 0..<derivativeCount {
+                        derivatives[parameter] += influence.weight
+                            * (worldDerivatives[influence.joint][parameter] * influence.localPosition)
+                    }
                 }
             }
             guard Self.finite(position), derivatives.allSatisfy({ Self.finite($0) }) else {

@@ -41,6 +41,12 @@ struct RecitalSkinSurface: Sendable {
         let morphs: [Morph]
     }
 
+    struct CMCCorrection: Sendable {
+        let driver: Int
+        /// Native names resolved in canonical source-channel order, 000...222.
+        let morphNames: [String]
+    }
+
     struct Pose: Sendable {
         let jointNames: [String]
         let jointTransforms: [simd_float4x4]
@@ -295,24 +301,63 @@ struct RecitalSkinSurface: Sendable {
     /// Morph accumulation and inverse-bind multiplication use the imported Float values before conversion.
     /// Zero-weight padding is omitted; joint indices, weights and homogeneous w are otherwise unchanged.
     /// The consumer supplies the complete matching skeleton and any model-to-output transform.
-    func materialPoints(morphWeights: [String: [String: Float]]) throws -> [[PianoHandKinematics.MaterialPoint]] {
-        try parts.map { part in
-            let morphed = try morphedPositions(in: part, weights: morphWeights)
+    func materialPoints(morphWeights: [String: [String: Float]],
+                        cmcCorrections: [String: CMCCorrection] = [:]) throws -> [[PianoHandKinematics.MaterialPoint]] {
+        guard Set(cmcCorrections.keys).isSubset(of: Set(parts.map(\.id))) else {
+            throw Failure.binding("Unknown CMC material part")
+        }
+        return try parts.map { part in
+            var baseWeights = morphWeights
+            let correction = cmcCorrections[part.id]
+            var channels: [Morph] = []
+            if let correction {
+                guard correction.driver >= 0, let group = part.morphGroupID,
+                      let weights = morphWeights[group], Set(weights.keys) == Set(part.morphs.map(\.name)),
+                      weights.values.allSatisfy(\.isFinite),
+                      correction.morphNames.count == PianoCMCCorrectiveField.channelCount,
+                      Set(correction.morphNames).count == correction.morphNames.count else {
+                    throw Failure.binding("Invalid CMC material mapping: \(part.id)")
+                }
+                let byName = Dictionary(uniqueKeysWithValues: part.morphs.map { ($0.name, $0) })
+                channels = try correction.morphNames.map { name in
+                    guard let morph = byName[name] else {
+                        throw Failure.binding("Missing CMC material channel: \(name)")
+                    }
+                    baseWeights[group]?[name] = 0
+                    return morph
+                }
+            }
+            let morphed = try morphedPositions(in: part, weights: baseWeights)
             return try morphed.enumerated().map { vertex, point in
+                if vertex % 1024 == 0 { try Task.checkCancellation() }
+                let dynamic = channels.contains { $0.offsets[vertex] != .zero }
                 var influences: [PianoHandKinematics.Influence] = []
+                var offsets: [[SIMD4<Double>]] = []
                 influences.reserveCapacity(part.influencesPerVertex)
                 for index in vertex * part.influencesPerVertex..<(vertex + 1) * part.influencesPerVertex {
                     let influence = part.influences[index]
-                    // The imported binding permits arbitrary joint indices only in zero-weight padding.
                     guard influence.weight != 0 else { continue }
-                    let local = joints[influence.joint].inverseBind * SIMD4(point, 1)
+                    let inverseBind = joints[influence.joint].inverseBind
+                    let local = inverseBind * SIMD4(point, 1)
                     guard (0..<4).allSatisfy({ local[$0].isFinite }) else {
                         throw Failure.pose("Nonfinite material binding: \(part.id)")
                     }
                     influences.append(.init(joint: influence.joint, localPosition: SIMD4<Double>(local),
                                             weight: Double(influence.weight)))
+                    if dynamic {
+                        offsets.append(try channels.map { morph in
+                            let value = inverseBind * SIMD4(morph.offsets[vertex], 0)
+                            guard (0..<4).allSatisfy({ value[$0].isFinite }) else {
+                                throw Failure.pose("Nonfinite CMC material binding: \(part.id)")
+                            }
+                            return SIMD4<Double>(value)
+                        })
+                    }
                 }
-                return PianoHandKinematics.MaterialPoint(influences: influences)
+                let field = dynamic ? correction.map {
+                    PianoHandKinematics.CMCCorrection(driver: $0.driver, influenceOffsets: offsets)
+                } : nil
+                return PianoHandKinematics.MaterialPoint(influences: influences, cmcCorrection: field)
             }
         }
     }
@@ -362,7 +407,9 @@ struct RecitalSkinSurface: Sendable {
                   values.values.allSatisfy(\.isFinite) else {
                 throw Failure.pose("Missing or mismatched morph weights: \(groupID)")
             }
-            for morph in part.morphs {
+            // ponytail: 实际 blendShapeNames 枚举跨进程会变；固定具名累加次序，避免同原材料拆点因Float结合律分离。
+            // 这是CPU后验的确定性约定，不声称与未公开的GPU累加次序逐位相同。
+            for morph in part.morphs.sorted(by: { $0.name < $1.name }) {
                 guard let weight = values[morph.name] else { throw Failure.pose("Missing morph: \(morph.name)") }
                 if weight != 0 { active.append((weight, morph.offsets)) }
             }

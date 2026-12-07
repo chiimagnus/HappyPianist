@@ -133,6 +133,10 @@ public enum PianoHandContactSolver {
         public let backtrackingReductions: Int
         /// Rejections across all damping attempts of this iteration; several blocks can fail one trial.
         public let materialStepRejections: Int
+        /// Shared trials rejected by this block's CMC domain, across all damping attempts of this iteration.
+        public let cmcDomainRejections: Int
+        /// Sorted unique indices into the supplied kinematics.cmcDrivers.
+        public let rejectedCMCDriverIndices: [Int]
         public let maximumRejectedMaterialPointIndex: Int?
         public let maximumRejectedMaterialStepMeters: Double?
     }
@@ -150,6 +154,10 @@ public enum PianoHandContactSolver {
         public let sharedBacktrackingTrials: Int
         /// Cumulative across this iteration's damping attempts, not only the accepted quadratic direction.
         public let materialStepRejections: Int
+        /// Shared trials containing at least one unsupported CMC driver, across all damping attempts.
+        public let cmcDomainRejections: Int
+        /// Sorted unique indices into the supplied kinematics.cmcDrivers.
+        public let rejectedCMCDriverIndices: [Int]
         /// Strongest cumulative veto; index in ClearanceGeometry.points, with no contact/target prefix.
         public let maximumRejectedMaterialPointIndex: Int?
         public let maximumRejectedMaterialStepMeters: Double?
@@ -261,6 +269,10 @@ public enum PianoHandContactSolver {
             let currentObjectives = current.blockObjectives(dependencies)
             var next: (values: [Double], state: State)?
             var materialStepRejections = 0
+            var cmcDomainRejections = 0
+            var rejectedCMCDrivers: Set<Int> = []
+            var blockCMCDomainRejections = Array(repeating: 0, count: dependencies.parameters.count)
+            var blockRejectedCMCDrivers = Array(repeating: Set<Int>(), count: dependencies.parameters.count)
             var maximumRejectedMaterial: (index: Int, distance: Double)?
             var blockMaterialRejections = Array(repeating: 0, count: dependencies.parameters.count)
             var blockMaximumRejected = Array<(index: Int, distance: Double)?>(repeating: nil, count: dependencies.parameters.count)
@@ -321,7 +333,7 @@ public enum PianoHandContactSolver {
                             retained[block] = true
                         }
                     }
-                    let trialValues = values.indices.map { i in
+                    var trialValues = values.indices.map { i in
                         guard let block = dependencies.parameterBlocks[i] else { return values[i] }
                         let domain = kinematics.rotations[i].range
                         // Only interpolation rounding is clamped; the direction already satisfies the same joint/angular box.
@@ -330,13 +342,37 @@ public enum PianoHandContactSolver {
                     }
                     if trialValues == values { break }
                     do {
+                        let domainViolations = try kinematics.cmcDomainViolations(values: trialValues)
+                        var domainRejectedBlocks: Set<Int> = []
+                        for violation in domainViolations {
+                            guard let block = dependencies.cmcDriverBlocks[violation.driver] else {
+                                // A fixed driver's pose cannot change after the fully validated initial evaluation.
+                                throw PianoCMCCorrectiveField.Failure.outOfDomain(violation.canonicalRotationVector)
+                            }
+                            domainRejectedBlocks.insert(block)
+                            rejectedCMCDrivers.insert(violation.driver)
+                            blockRejectedCMCDrivers[block].insert(violation.driver)
+                        }
+                        if !domainRejectedBlocks.isEmpty {
+                            cmcDomainRejections += 1
+                            for block in domainRejectedBlocks {
+                                blockCMCDomainRejections[block] += 1
+                                retained[block] = false
+                                for parameter in dependencies.parameters[block] { trialValues[parameter] = values[parameter] }
+                            }
+                            // ponytail: 域外块恢复当前合法值后仍完整求值；本次共享试探保留独立块的真实下降证据。
+                            if trialValues == values {
+                                for block in domainRejectedBlocks { reduce(block) }
+                                continue
+                            }
+                        }
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
                             contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                             clearanceGeometry: geometry, targets: pointTargets,
                             modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions,
                             dependencies: dependencies)
                         let trialObjectives = trial.blockObjectives(dependencies)
-                        let rejectedBlocks = Set(trial.materialStepFailures.map(\.block))
+                        let rejectedBlocks = Set(trial.materialStepFailures.map(\.block)).union(domainRejectedBlocks)
                         if !trial.materialStepFailures.isEmpty {
                             materialStepRejections += 1
                             for failure in trial.materialStepFailures {
@@ -371,11 +407,18 @@ public enum PianoHandContactSolver {
                         if trial.thresholdsMet || (retained.allSatisfy { $0 }
                             && sufficientDecrease(before: current.objective, after: trial.objective,
                                                   directionalChange: directionalChange)) {
+                            // Global threshold success still wins, but the trace must describe the complete legal pose evaluated.
+                            for block in domainRejectedBlocks {
+                                if fractions[block] > 0 { reductions[block] += 1 }
+                                fractions[block] = 0
+                            }
                             next = (trialValues, trial)
                             let blockTraces = fractions.indices.map { block in
                                 BlockStepTrace(parameterIndices: dependencies.parameters[block], damping: damping[block],
                                     acceptedFraction: fractions[block], backtrackingReductions: reductions[block],
                                     materialStepRejections: blockMaterialRejections[block],
+                                    cmcDomainRejections: blockCMCDomainRejections[block],
+                                    rejectedCMCDriverIndices: blockRejectedCMCDrivers[block].sorted(),
                                     maximumRejectedMaterialPointIndex: blockMaximumRejected[block]?.index,
                                     maximumRejectedMaterialStepMeters: blockMaximumRejected[block]?.distance)
                             }
@@ -384,6 +427,8 @@ public enum PianoHandContactSolver {
                                 maximumNormalizedKKTResidual: quadratic.maximumNormalizedKKTResidual,
                                 values: trialValues, blocks: blockTraces, sharedBacktrackingTrials: backtrack + 1,
                                 materialStepRejections: materialStepRejections,
+                                cmcDomainRejections: cmcDomainRejections,
+                                rejectedCMCDriverIndices: rejectedCMCDrivers.sorted(),
                                 maximumRejectedMaterialPointIndex: maximumRejectedMaterial?.index,
                                 maximumRejectedMaterialStepMeters: maximumRejectedMaterial?.distance,
                                 objectiveBefore: current.objective, objectiveAfter: trial.objective))
@@ -442,17 +487,10 @@ public enum PianoHandContactSolver {
         let parameterBlocks: [Int?]
         let pointBlocks: [Int?]
         let contactBlocks: [Int?]
+        let cmcDriverBlocks: [Int?]
 
         init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactRanges: [Range<Int>]) throws {
             let rotations = kinematics.rotations
-            var byJoint = Array(repeating: [Int](), count: kinematics.joints.count)
-            for (index, rotation) in rotations.enumerated() where rotation.range.lowerBound < rotation.range.upperBound {
-                byJoint[rotation.joint].append(index)
-            }
-            var ancestors: [[Int]] = []
-            for (index, joint) in kinematics.joints.enumerated() {
-                ancestors.append((joint.parent.map { ancestors[$0] } ?? []) + byJoint[index])
-            }
             var roots = Array(rotations.indices)
             func root(_ index: Int) -> Int {
                 var current = index
@@ -469,15 +507,25 @@ public enum PianoHandContactSolver {
                 let a = root(first), b = root(second)
                 roots[max(a, b)] = min(a, b)
             }
+            var driverRepresentatives: [Int?] = []
+            for driver in kinematics.cmcDrivers {
+                try Task.checkCancellation()
+                let parameters = rotations.indices.filter {
+                    rotations[$0].joint == driver.joint && rotations[$0].range.lowerBound < rotations[$0].range.upperBound
+                }
+                if let first = parameters.first {
+                    // The supported field domain constrains the ordered local rotation, even without a skin influence.
+                    for parameter in parameters.dropFirst() { join(first, parameter) }
+                }
+                driverRepresentatives.append(parameters.first)
+            }
             var pointRepresentatives: [Int?] = []
             for (index, point) in points.enumerated() {
                 if index % 1024 == 0 { try Task.checkCancellation() }
                 var representative: Int?
-                for influence in point.influences where influence.weight != 0 {
-                    for parameter in ancestors[influence.joint] {
-                        if let representative { join(representative, parameter) }
-                        else { representative = parameter }
-                    }
+                for parameter in try kinematics.parameterDependencies(of: point) {
+                    if let representative { join(representative, parameter) }
+                    else { representative = parameter }
                 }
                 pointRepresentatives.append(representative)
             }
@@ -511,6 +559,7 @@ public enum PianoHandContactSolver {
             self.parameterBlocks = parameterBlocks
             pointBlocks = pointRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
             contactBlocks = contactRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
+            cmcDriverBlocks = driverRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
         }
 
         func block(_ dependency: RowDependency) -> Int? {
@@ -1040,6 +1089,12 @@ public enum PianoHandContactSolver {
             }
         }
         if let error = error as? PianoHandKinematics.Failure, error == .nonfiniteEvaluation { return true }
+        if let error = error as? PianoCMCCorrectiveField.Failure {
+            switch error {
+            case .nonfiniteEvaluation: return true
+            default: return false
+            }
+        }
         if let error = error as? PianoContactGeometry.GeometryError, error == .nonfiniteGeometry { return true }
         return false
     }
