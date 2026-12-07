@@ -1,4 +1,5 @@
 import Foundation
+import Practice
 import RealityKit
 import simd
 
@@ -218,6 +219,32 @@ struct RecitalSkinSurface: Sendable {
         self.parts = parts
     }
 
+    /// Original part/vertex order, with each nonzero skin influence expressed in its joint's bind space.
+    /// Morph accumulation and inverse-bind multiplication use the imported Float values before conversion.
+    /// Zero-weight padding is omitted; joint indices, weights and homogeneous w are otherwise unchanged.
+    /// The consumer supplies the complete matching skeleton and any model-to-output transform.
+    func materialPoints(morphWeights: [String: [String: Float]]) throws -> [[PianoHandKinematics.MaterialPoint]] {
+        try parts.map { part in
+            let morphed = try morphedPositions(in: part, weights: morphWeights)
+            return try morphed.enumerated().map { vertex, point in
+                var influences: [PianoHandKinematics.Influence] = []
+                influences.reserveCapacity(part.influencesPerVertex)
+                for index in vertex * part.influencesPerVertex..<(vertex + 1) * part.influencesPerVertex {
+                    let influence = part.influences[index]
+                    // The imported binding permits arbitrary joint indices only in zero-weight padding.
+                    guard influence.weight != 0 else { continue }
+                    let local = joints[influence.joint].inverseBind * SIMD4(point, 1)
+                    guard (0..<4).allSatisfy({ local[$0].isFinite }) else {
+                        throw Failure.pose("Nonfinite material binding: \(part.id)")
+                    }
+                    influences.append(.init(joint: influence.joint, localPosition: SIMD4<Double>(local),
+                                            weight: Double(influence.weight)))
+                }
+                return PianoHandKinematics.MaterialPoint(influences: influences)
+            }
+        }
+    }
+
     func deform(_ pose: Pose) throws -> [Surface] {
         guard pose.jointNames.count == joints.count, pose.jointTransforms.count == joints.count,
               Set(pose.jointNames).count == joints.count, Set(pose.jointNames) == Set(joints.map(\.name)),
@@ -235,22 +262,10 @@ struct RecitalSkinSurface: Sendable {
             skin.append(world * joint.inverseBind)
         }
         return try parts.map { part in
-            var active: [(Float, [SIMD3<Float>])] = []
-            if let groupID = part.morphGroupID {
-                guard let weights = pose.morphWeights[groupID], Set(weights.keys) == Set(part.morphs.map(\.name)),
-                      weights.values.allSatisfy(\.isFinite) else {
-                    throw Failure.pose("Missing or mismatched morph weights: \(groupID)")
-                }
-                for morph in part.morphs {
-                    guard let weight = weights[morph.name] else { throw Failure.pose("Missing morph: \(morph.name)") }
-                    if weight != 0 { active.append((weight, morph.offsets)) }
-                }
-            }
+            let morphed = try morphedPositions(in: part, weights: pose.morphWeights)
             var positions: [SIMD3<Float>] = []
             positions.reserveCapacity(part.positions.count)
-            for vertex in part.positions.indices {
-                var point = part.positions[vertex]
-                for (weight, offsets) in active { point += weight * offsets[vertex] }
+            for (vertex, point) in morphed.enumerated() {
                 var deformed = SIMD4<Float>.zero
                 for index in vertex * part.influencesPerVertex..<(vertex + 1) * part.influencesPerVertex {
                     let influence = part.influences[index]
@@ -265,6 +280,27 @@ struct RecitalSkinSurface: Sendable {
                 positions.append(position)
             }
             return Surface(id: part.id, hand: part.hand, positions: positions, triangles: part.triangles)
+        }
+    }
+
+    private func morphedPositions(in part: Part, weights: [String: [String: Float]]) throws -> [SIMD3<Float>] {
+        var active: [(Float, [SIMD3<Float>])] = []
+        if let groupID = part.morphGroupID {
+            guard let values = weights[groupID], Set(values.keys) == Set(part.morphs.map(\.name)),
+                  values.values.allSatisfy(\.isFinite) else {
+                throw Failure.pose("Missing or mismatched morph weights: \(groupID)")
+            }
+            for morph in part.morphs {
+                guard let weight = values[morph.name] else { throw Failure.pose("Missing morph: \(morph.name)") }
+                if weight != 0 { active.append((weight, morph.offsets)) }
+            }
+        }
+        guard !active.isEmpty else { return part.positions }
+        return try part.positions.enumerated().map { vertex, original in
+            var point = original
+            for (weight, offsets) in active { point += weight * offsets[vertex] }
+            guard Self.finite(point) else { throw Failure.pose("Nonfinite morphed surface: \(part.id)") }
+            return point
         }
     }
 
