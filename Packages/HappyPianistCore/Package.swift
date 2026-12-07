@@ -46,8 +46,20 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CPianoContactQP",
+            exclude: ["Vendor"],
+            sources: ["Guard.c", "Compiled"],
+            publicHeadersPath: "include",
+            cSettings: [
+                .define("PROFILING"),
+                .headerSearchPath("Vendor/include"),
+                .headerSearchPath("Vendor/codegen"),
+            ]
+        ),
+        .target(
             name: "Practice",
             dependencies: [
+                "CPianoContactQP",
                 "Diagnostics",
                 "MusicXML",
                 "MIDI",

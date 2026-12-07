@@ -553,7 +553,8 @@ func handContactSolverCMCAttributedDomainFailureDoesNotHideAnUnattributedDegener
         clearanceGeometry: .init(points: [blocked] + vertices, groups: [], surfaces: []),
         pointTargets: [.init(point: blocked, target: [0.02, 0, 0]), target], maximumIterations: 1)
     let step = try #require(result.steps.first)
-    #expect(step.quadraticStep[1] == 0.25)
+    #expect(result.constraintTrials.contains { $0.proposedValues[1] == 0.25
+        && $0.rejection?.contains("degenerateContact") == true })
     #expect(result.values[0] == initial[0])
     #expect(abs(result.values[1] - isolated.values[1]) < 1e-14)
     #expect(result.values[1] > 0 && result.values[1] < 0.25)
@@ -589,4 +590,135 @@ func handContactSolverCMCAttributedDomainFailureCannotAcceptOtherNonfiniteMateri
     #expect(result.steps.isEmpty)
     #expect(result.termination == .noEffectiveStep)
     #expect(result.maximumPointTargetDistanceMeters > CMCSolver.contactDistanceScaleMeters)
+}
+
+
+
+@Test(arguments: ["linear", "quadratic"])
+func handContactSolverPhysicalCMCTrustUsesPureMorphMotionAndActualAffineMeters(_ mode: String) throws {
+    let kinematics = try CMCSolverKinematics(
+        joints: [cmcSolverJoint(), cmcSolverJoint(parent: 0), cmcSolverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [1, 0, 0], range: -1...1),
+                    .init(joint: 2, axis: [1, 0, 0], range: -1...1)],
+        cmcDrivers: [.init(joint: 1, restLocalRotation: .init(vector: [0, 0, 0, 1]), side: .right)])
+    let morph = cmcSolverPoint(.zero, joint: 0, mode: mode, direction: [0.32, 0, 0, 0])
+    let first = cmcSolverPoint([0, 0.02, 0], joint: 1), other = cmcSolverPoint([0, 0.02, 0], joint: 2)
+    let fixed = cmcSolverTriangle(center: [0, 0.0002, 0], joint: 0)
+    let materials = [morph, first, other] + fixed
+    let contact = try CMCSolver.Contact(vertices: fixed, cap: cmcSolverCap())
+    let transform = simd_double4x4(diagonal: [4, 1, 1, 1])
+    let result = try CMCSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contact],
+        clearanceGeometry: .init(points: materials, groups: [], surfaces: []), modelToContact: transform,
+        pointTargets: [.init(point: first, target: [0, 0.02 * cos(0.3), 0.02 * sin(0.3)]),
+                       .init(point: other, target: [0, 0.02 * cos(0.05), 0.02 * sin(0.05)])], maximumIterations: 2)
+    #expect(try kinematics.parameterDependencies(of: morph) == [0])
+    let initial = try kinematics.evaluate(values: [0, 0], points: [morph])
+    if mode == "quadratic" { #expect(initial.pointJacobians[0][0] == .zero) }
+    else { #expect(simd_length(initial.pointJacobians[0][0]) > 0.1) }
+    #expect(!result.steps.isEmpty)
+    #expect(result.steps.allSatisfy { !$0.constraintSteps.isEmpty && $0.sharedBacktrackingTrials <= 16 })
+    func positions(_ values: [Double]) throws -> [SIMD3<Double>] {
+        try kinematics.positions(values: values, points: materials).map {
+            let p = transform * SIMD4($0, 1); return SIMD3(p.x, p.y, p.z)
+        }
+    }
+    var previous = try positions([0, 0])
+    for step in result.steps {
+        let current = try positions(step.values)
+        #expect(zip(previous, current).allSatisfy { simd_distance($0, $1) <= CMCSolver.maximumMaterialStepMeters })
+        #expect(try kinematics.cmcDomainViolations(values: step.values).isEmpty)
+        previous = current
+    }
+    #expect(result.values[0] > 0 && result.values[1] > 0)
+}
+
+@Test(arguments: [-1.0, 1.0], [false, true])
+func handContactSolverPhysicalCMCDomainRetainsIndependentBlocksAndSharedMaterialCoupling(_ sign: Double, _ shared: Bool) throws {
+    let kinematics = try CMCSolverKinematics(
+        joints: [cmcSolverJoint(), cmcSolverJoint(parent: 0), cmcSolverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [1, 0, 0], range: -1...1),
+                    .init(joint: 2, axis: [1, 0, 0], range: -1...1)],
+        cmcDrivers: [.init(joint: 1, restLocalRotation: .init(vector: [0, 0, 0, 1]), side: .right)])
+    let first = cmcSolverPoint([0, 0.02, 0], joint: 1), other = cmcSolverPoint([0, 0.02, 0], joint: 2)
+    let morph = cmcSolverPoint(.zero, joint: shared ? 2 : 0, mode: "linear", direction: [0.2, 0, 0, 0])
+    let fixed = cmcSolverTriangle(center: [0, 0.0002, 0], joint: 0)
+    let materials = [morph, first, other] + fixed
+    let contact = try CMCSolver.Contact(vertices: fixed, cap: cmcSolverCap())
+    let initial = [sign * 0.8, 0.0]
+    let transform = simd_double4x4(diagonal: [4, 1, 1, 1])
+    let otherTarget = CMCSolver.PointTarget(point: other, target: [0, 0.02 * cos(0.05), 0.02 * sin(0.05)])
+    let geometry = CMCSolver.ClearanceGeometry(points: materials, groups: [], surfaces: [])
+    let result = try CMCSolver.solve(kinematics: kinematics, initial: initial, contacts: [contact],
+        clearanceGeometry: geometry, modelToContact: transform,
+        pointTargets: [.init(point: first, target: [0, 0.02 * cos(sign * 0.9), 0.02 * sin(sign * 0.9)]), otherTarget],
+        maximumIterations: 1)
+    #expect(result.values[0] == initial[0])
+    #expect(try kinematics.cmcDomainViolations(values: result.values).isEmpty)
+    if shared {
+        #expect(try kinematics.parameterDependencies(of: morph) == [0, 1])
+        #expect(result.values == initial && result.steps.isEmpty)
+        #expect(result.termination == .noEffectiveStep)
+        #expect(result.constraintTrials.count == 16)
+        #expect(result.constraintTrials.allSatisfy { !$0.accepted && $0.rejectedCMCDrivers == [0] })
+    } else {
+        let step = try #require(result.steps.first)
+        let isolated = try CMCSolver.solve(kinematics: kinematics, initial: initial, contacts: [contact],
+            clearanceGeometry: geometry, modelToContact: transform, pointTargets: [otherTarget], maximumIterations: 1)
+        #expect(step.blocks.map(\.parameterIndices) == [[0], [1]])
+        #expect(step.constraintSteps.count == 2)
+        #expect(step.sharedBacktrackingTrials == 16 && step.cmcDomainRejections == 15)
+        #expect(step.blocks[0].acceptedFraction == 0 && step.blocks[1].acceptedFraction > 0)
+        #expect(result.values[1] == isolated.values[1] && result.values[1] > 0)
+        let before = try kinematics.positions(values: initial, points: materials)
+        let after = try kinematics.positions(values: result.values, points: materials)
+        for (a, b) in zip(before, after) {
+            let delta = transform * SIMD4(b - a, 0)
+            #expect(simd_length(SIMD3(delta.x, delta.y, delta.z)) <= CMCSolver.maximumMaterialStepMeters)
+        }
+        #expect(result.termination == .iterationLimit)
+    }
+}
+
+@Test
+func handContactSolverPhysicalCMCOverlongMaterialMasksItsExactDegeneracyWithoutHidingAnotherBlock() throws {
+    let kinematics = try CMCSolverKinematics(
+        joints: [cmcSolverJoint(), cmcSolverJoint(parent: 0), cmcSolverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [1, 0, 0], range: 0...0.25),
+                    .init(joint: 2, axis: [1, 0, 0], range: 0...0.2)],
+        cmcDrivers: [.init(joint: 1, restLocalRotation: .init(vector: [0, 0, 0, 1]), side: .right)])
+    let moving = cmcSolverPoint([0, 0.001, 0], joint: 0, mode: "quadratic", direction: [0.32, 0, 0, 0])
+    let coincident = try kinematics.positions(values: [0.25, 0], points: [moving])[0]
+    let vertices = [moving, cmcSolverPoint(coincident, joint: 0), cmcSolverPoint([0, 0.001, 0.01], joint: 0)]
+    let contact = try CMCSolver.Contact(vertices: vertices, cap: cmcSolverCap())
+    let driven = cmcSolverPoint([0, 0.001, 0], joint: 1), other = cmcSolverPoint([0, 0.02, 0], joint: 2)
+    let materials = vertices + [driven, other]
+    let geometry = CMCSolver.ClearanceGeometry(points: materials, groups: [], surfaces: [])
+    let otherTarget = CMCSolver.PointTarget(point: other, target: [0, 0.02 * cos(0.05), 0.02 * sin(0.05)])
+    let initial = try kinematics.evaluate(values: [0, 0], points: [moving])
+    #expect(initial.pointJacobians[0].allSatisfy { $0 == .zero })
+    #expect(try kinematics.parameterDependencies(of: moving) == [0])
+    let degenerate = try kinematics.positions(values: [0.25, 0], points: vertices)
+    #expect(degenerate[0] == degenerate[1])
+    #expect(throws: PianoContactGeometry.GeometryError.degenerateTriangle) {
+        try CMCSolver.measureContact(vertices: degenerate, triangles: contact.triangles, cap: contact.cap)
+    }
+    let isolated = try CMCSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contact],
+        clearanceGeometry: geometry, pointTargets: [otherTarget], maximumIterations: 1)
+    let result = try CMCSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contact],
+        clearanceGeometry: geometry, pointTargets: [
+            .init(point: driven, target: [0, 0.001 * cos(1), 0.001 * sin(1)]), otherTarget], maximumIterations: 1)
+    let first = try #require(result.constraintTrials.first)
+    #expect(first.proposedValues[0] == 0.25)
+    #expect(first.rejectedMaterialIndices == [0] && first.rejectedMaterialDistances[0] > 0.019)
+    #expect(first.retainedBlocks == [false, true] && !first.accepted)
+    #expect(first.rejection?.contains("degenerate") == false)
+    let step = try #require(result.steps.first)
+    #expect(step.sharedBacktrackingTrials == 3 && step.materialStepRejections == 2)
+    #expect(step.blocks[0].materialStepRejections == 2 && step.blocks[1].materialStepRejections == 0)
+    #expect(result.values[1] == isolated.values[1] && result.values[1] > 0)
+    let before = try kinematics.positions(values: [0, 0], points: materials)
+    let after = try kinematics.positions(values: result.values, points: materials)
+    #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= CMCSolver.maximumMaterialStepMeters })
+    #expect(result.maximumContactDistanceMeters > CMCSolver.contactDistanceScaleMeters)
+    #expect(result.termination == .iterationLimit)
 }

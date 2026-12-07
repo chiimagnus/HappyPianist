@@ -121,6 +121,10 @@ public enum PianoHandContactSolver {
         case boundedStepOptimalityFailure
         /// The actual Accelerate status; no substitute factorization is attempted.
         case linearSolveFailure(info: Int)
+        case constraintSolveFailure(status: Int)
+        case constraintVerificationFailure
+        case constraintResourceLimit
+        case constraintDeadlineExceeded
     }
 
     public struct BlockStepTrace: Equatable, Sendable {
@@ -141,10 +145,43 @@ public enum PianoHandContactSolver {
         public let maximumRejectedMaterialStepMeters: Double?
     }
 
+    public struct ConstraintTrialTrace: Equatable, Sendable {
+        public let iteration: Int
+        public let trial: Int
+        public let proposedValues: [Double]
+        public let evaluatedValues: [Double]?
+        public let fractions: [Double]
+        public let rejectedCMCDrivers: [Int]
+        public let rejectedMaterialIndices: [Int]
+        public let rejectedMaterialDistances: [Double]
+        public let physicalMerits: [Double]?
+        public let retainedBlocks: [Bool]
+        public let accepted: Bool
+        public let rejection: String?
+    }
+
+    public struct ConstraintStepTrace: Equatable, Sendable {
+        public let parameterIndices: [Int]
+        public let physicalRowCount: Int
+        public let physicalProgress: Double
+        public let phaseOneIterations: Int
+        public let preferenceIterations: Int
+        public let preferenceAccepted: Bool
+        public let preferenceFailure: String?
+        public let supportPlaneCount: Int
+        public let maximumLinearMaterialStepMeters: Double
+        /// Original physical rows after box projection and material contraction.
+        /// Uses fixed-progress bounds when preferences are accepted; does not certify optimality.
+        public let maximumLinearPhysicalBackwardError: Double
+        /// Original QP outputs, before exact box projection or physical radial contraction.
+        /// This is not an optimality certificate for the final nonlinear direction.
+        public let maximumNormalizedKKTResidual: Double
+    }
+
     /// Diagnostics of accepted nonlinear search steps, not a performance motion track.
     public struct StepTrace: Equatable, Sendable {
         public let iteration: Int
-        /// KKT applies to this box-constrained quadratic minimizer, before nonlinear relaxation/backtracking.
+        /// Linear subproblem direction, before nonlinear relaxation. Constraint traces also record material contraction.
         public let quadraticStep: [Double]
         public let quadraticIterations: Int
         public let maximumNormalizedKKTResidual: Double
@@ -163,6 +200,8 @@ public enum PianoHandContactSolver {
         public let maximumRejectedMaterialStepMeters: Double?
         public let objectiveBefore: Double
         public let objectiveAfter: Double
+        public var constraintSteps: [ConstraintStepTrace] = []
+        public var constraintFailures: [String?] = []
     }
 
     public struct Result: Sendable {
@@ -179,6 +218,7 @@ public enum PianoHandContactSolver {
         public let maximumClearanceDeficitMeters: Double
         public let objective: Double
         public let steps: [StepTrace]
+        public var constraintTrials: [ConstraintTrialTrace] = []
     }
 
     /// Caps, targets, normals and metre thresholds use the canonical affine modelToContact output space.
@@ -243,6 +283,14 @@ public enum PianoHandContactSolver {
         let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges)
         guard !dependencies.parameters.isEmpty else { return result(values, current, 0, .noEffectiveStep) }
 
+        if !contacts.isEmpty || geometry?.groups.isEmpty == false {
+            return try solvePhysical(kinematics: kinematics, initial: initial, contacts: contacts,
+                geometry: geometry, modelToContact: modelToContact, pointTargets: pointTargets,
+                points: points, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                dependencies: dependencies, current: current, maximumIterations: maximumIterations)
+        }
+        // Pure point-anchor preparation retains its existing bounded least-squares path.
+        // A rejected contact search never enters this branch.
         var damping = Array(repeating: 0.001, count: dependencies.parameters.count)
         var steps: [StepTrace] = []
         for iteration in 0..<maximumIterations {
@@ -465,6 +513,457 @@ public enum PianoHandContactSolver {
         return result(values, current, maximumIterations, .iterationLimit, steps)
     }
 
+    private struct PhysicalDirection {
+        let step: [Double]
+        let trace: ConstraintStepTrace
+    }
+
+    private static func constraintTermination(_ failure: PianoContactQP.Failure) -> Termination {
+        switch failure {
+        case .resourceLimit, .allocationFailure: .constraintResourceLimit
+        case .deadlineExceeded: .constraintDeadlineExceeded
+        case .libraryStatus(let status): .constraintSolveFailure(status: status)
+        case .invalidInput, .nonfiniteResult, .unverifiedResult: .constraintVerificationFailure
+        }
+    }
+
+    private static func physicalDirection(
+        parameters: [Int], rows: [PhysicalRow], preferences: [Row],
+        lower: [Double], upper: [Double], materialIndices: [Int],
+        materialJacobians: [[SIMD3<Double>]]
+    ) throws -> Swift.Result<PhysicalDirection, PianoContactQP.Failure> {
+        let count = parameters.count
+        guard count <= PianoContactQP.maximumVariables,
+              rows.count + count <= PianoContactQP.maximumConstraints else {
+            return .failure(.resourceLimit)
+        }
+        let physical = rows.map(\.row)
+        let violations = physical.map { max(0, $0.value) }
+        func bounds(_ variableCount: Int) -> [PianoContactQP.Constraint] {
+            parameters.enumerated().map { local, global in
+                var row = Array(repeating: 0.0, count: variableCount)
+                row[local] = 1
+                return .init(coefficients: row, lower: lower[global], upper: upper[global])
+            }
+        }
+        func materialReview(_ step: [Double]) throws -> (distance: Double, index: Int?, movement: SIMD3<Double>) {
+            var worst = (distance: 0.0, index: Optional<Int>.none, movement: SIMD3<Double>.zero)
+            for (ordinal, index) in materialIndices.enumerated() {
+                if ordinal % 1_024 == 0 { try Task.checkCancellation() }
+                var movement = SIMD3<Double>.zero
+                for (local, parameter) in parameters.enumerated() {
+                    movement += materialJacobians[index][parameter] * step[local]
+                }
+                let distance = simd_length(movement)
+                guard finite(movement), distance.isFinite else { throw Failure.nonfiniteEvaluation }
+                if distance > worst.distance { worst = (distance, index, movement) }
+            }
+            return worst
+        }
+        func projectToStepBox(_ step: [Double]) -> [Double] {
+            parameters.enumerated().map { local, global in min(upper[global], max(lower[global], step[local])) }
+        }
+        func linearPhysicsBackwardError(_ step: [Double], limits: [Double]) -> Double {
+            var maximum = 0.0
+            for (index, row) in physical.enumerated() {
+                var change = 0.0, absoluteProducts = 0.0
+                for (local, parameter) in parameters.enumerated() {
+                    let product = row.gradient[parameter] * step[local]
+                    change += product
+                    absoluteProducts += abs(product)
+                }
+                let error = PianoContactQP.primalBackwardError(actual: change,
+                    absoluteProducts: absoluteProducts,
+                    lower: -PianoContactQP.unbounded, upper: limits[index])
+                guard error.isFinite else { return .infinity }
+                maximum = max(maximum, error)
+            }
+            return maximum
+        }
+        let physicalLimits = physical.map { max(0, -$0.value) }
+        var direction = Array(repeating: 0.0, count: count)
+        var progress = 0.0, phaseOneIterations = 0, maximumKKT = 0.0
+        if violations.contains(where: { $0 > 0 }) {
+            var hessian = Array(repeating: 0.0, count: count * count)
+            var gradient = Array(repeating: 0.0, count: count)
+            for (index, row) in physical.enumerated() where violations[index] > 0 {
+                for i in 0..<count {
+                    let first = row.gradient[parameters[i]]
+                    gradient[i] += first * violations[index]
+                    for j in 0..<count { hessian[i * count + j] += first * row.gradient[parameters[j]] }
+                }
+            }
+            for i in 0..<count { hessian[i * count + i] += 0.001 * max(1, hessian[i * count + i]) }
+            var constraints = physical.map { row in
+                PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
+                    lower: -PianoContactQP.unbounded, upper: max(0, -row.value))
+            }
+            constraints += bounds(count)
+            switch try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: constraints) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let solution):
+                direction = projectToStepBox(solution.values)
+                phaseOneIterations = solution.iterations
+                maximumKKT = max(solution.maximumPrimalBackwardError,
+                    max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError))
+            }
+        }
+        // The parameter box is exact. Recheck modified directions against the
+        // original linear rows using the same numerical error model as the QP.
+        // An exact-zero dot-product gate can freeze a block on roundoff; the
+        // subsequent nonlinear physical gates have no such numerical allowance.
+        let projectedError = linearPhysicsBackwardError(direction, limits: physicalLimits)
+        guard projectedError <= PianoContactQP.primalBackwardErrorLimit else {
+            return .failure(.unverifiedResult("physical rows after exact step-box projection: \(projectedError)"))
+        }
+        // The first stage minimizes only positive physical residuals while preserving
+        // every already-safe row and never increasing an existing violation linearly.
+        // A stationary row cannot suppress attainable improvement in other rows.
+        // Radial contraction preserves these nonnegative-right-hand-side constraints.
+        var material = try materialReview(direction)
+        for _ in 0..<8 where material.distance > maximumMaterialStepMeters {
+            let factor = (maximumMaterialStepMeters / material.distance).nextDown
+            guard factor.isFinite, factor >= 0, factor < 1 else { return .failure(.nonfiniteResult) }
+            direction = direction.map { $0 * factor }
+            material = try materialReview(direction)
+        }
+        guard material.distance <= maximumMaterialStepMeters else { return .failure(.unverifiedResult("complete linear material norm \(material.distance)")) }
+        let physicalBackwardError = linearPhysicsBackwardError(direction, limits: physicalLimits)
+        guard physicalBackwardError <= PianoContactQP.primalBackwardErrorLimit else {
+            return .failure(.unverifiedResult("physical rows after full-material contraction: \(physicalBackwardError)"))
+        }
+        var finalBackwardError = physicalBackwardError
+        let physicalDirection = direction
+        let physicalMaterial = material
+        let realizedChanges = physical.map { row in
+            zip(parameters, direction).reduce(0.0) { $0 + row.gradient[$1.0] * $1.1 }
+        }
+        let beforeMerit = violations.reduce(0) { $0 + $1 * $1 }
+        let afterMerit = physical.indices.reduce(0.0) { sum, index in
+            let violation = max(0, physical[index].value + realizedChanges[index])
+            return sum + violation * violation
+        }
+        progress = beforeMerit > 0 ? max(0, 1 - afterMerit / beforeMerit) : 0
+        let fixedProgressLimits = physical.enumerated().map { index, row in
+            violations[index] > 0 ? min(0, realizedChanges[index]) : -row.value
+        }
+        var constraints = physical.enumerated().map { index, row in
+            PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
+                lower: -PianoContactQP.unbounded, upper: fixedProgressLimits[index])
+        }
+        constraints += bounds(count)
+        var hessian = Array(repeating: 0.0, count: count * count)
+        var gradient = Array(repeating: 0.0, count: count)
+        for row in preferences {
+            for i in 0..<count {
+                let first = row.gradient[parameters[i]]
+                gradient[i] += first * row.value
+                for j in 0..<count { hessian[i * count + j] += first * row.gradient[parameters[j]] }
+            }
+        }
+        for i in 0..<count { hessian[i * count + i] += 0.001 * max(1, hessian[i * count + i]) }
+        var supports: [[Double]] = []
+        func support(_ review: (distance: Double, index: Int?, movement: SIMD3<Double>)) -> [Double]? {
+            guard let index = review.index, review.distance > 0 else { return nil }
+            let normal = review.movement / review.distance
+            return parameters.map { simd_dot(normal, materialJacobians[index][$0]) / maximumMaterialStepMeters }
+        }
+        if let plane = support(material) {
+            supports.append(plane)
+            constraints.append(.init(coefficients: plane, lower: -PianoContactQP.unbounded, upper: 1))
+        }
+        var preferenceAccepted = false, preferenceIterations = 0
+        var preferenceFailure: String?
+        // A bounded separation phase optimizes preferences at the already attainable progress.
+        // Failure retains the verified physical direction, never the old penalty search.
+        for _ in 0..<8 {
+            try Task.checkCancellation()
+            guard constraints.count <= PianoContactQP.maximumConstraints else { break }
+            let answer = try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: constraints)
+            guard case .success(let solution) = answer else {
+                if case .failure(let reason) = answer { preferenceFailure = String(describing: reason) }
+                break
+            }
+            preferenceIterations += solution.iterations
+            let candidate = projectToStepBox(solution.values)
+            let candidateError = linearPhysicsBackwardError(candidate, limits: fixedProgressLimits)
+            guard candidateError <= PianoContactQP.primalBackwardErrorLimit else {
+                preferenceFailure = "fixed physical progress after exact step-box projection: \(candidateError)"
+                break
+            }
+            let trial = try materialReview(candidate)
+            if trial.distance <= maximumMaterialStepMeters {
+                direction = candidate
+                material = trial
+                finalBackwardError = candidateError
+                preferenceAccepted = true
+                maximumKKT = max(maximumKKT, max(solution.maximumPrimalBackwardError,
+                    max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError)))
+                break
+            }
+            guard let plane = support(trial), !supports.contains(plane) else { break }
+            supports.append(plane)
+            constraints.append(.init(coefficients: plane, lower: -PianoContactQP.unbounded, upper: 1))
+        }
+        if !preferenceAccepted {
+            direction = physicalDirection
+            material = physicalMaterial
+            if preferenceFailure == nil { preferenceFailure = "complete material support iteration limit" }
+        }
+        return .success(.init(step: direction, trace: .init(parameterIndices: parameters,
+            physicalRowCount: rows.count, physicalProgress: progress, phaseOneIterations: phaseOneIterations,
+            preferenceIterations: preferenceIterations, preferenceAccepted: preferenceAccepted,
+            preferenceFailure: preferenceFailure,
+            supportPlaneCount: supports.count, maximumLinearMaterialStepMeters: material.distance,
+            maximumLinearPhysicalBackwardError: finalBackwardError,
+            maximumNormalizedKKTResidual: maximumKKT)))
+    }
+
+    private static func solvePhysical(
+        kinematics: PianoHandKinematics, initial: [Double], contacts: [Contact],
+        geometry: PreparedClearanceGeometry?, modelToContact: simd_double4x4, pointTargets: [PointTarget],
+        points: [MaterialPoint], contactRanges: [Range<Int>], tangentialReferences: [TangentialReference?],
+        dependencies: SearchDependencies, current initialState: State, maximumIterations: Int
+    ) throws -> Result {
+        var values = initial, current = initialState
+        var steps: [StepTrace] = [], trials: [ConstraintTrialTrace] = []
+        func finish(_ iterations: Int, _ termination: Termination) -> Result {
+            var answer = result(values, current, iterations, termination, steps)
+            answer.constraintTrials = trials
+            return answer
+        }
+        let count = initial.count, blockCount = dependencies.parameters.count
+        let clearanceOffset = (contactRanges.last?.upperBound ?? 0) + pointTargets.count
+        let materialIndices = (0..<blockCount).map { block in
+            (geometry?.points.indices ?? 0..<0).filter { dependencies.pointBlocks[clearanceOffset + $0] == block }
+        }
+        for iteration in 0..<maximumIterations {
+            try Task.checkCancellation()
+            let lower = values.indices.map {
+                max(-maximumAngularStepRadians, kinematics.rotations[$0].range.lowerBound - values[$0])
+            }
+            let upper = values.indices.map {
+                min(maximumAngularStepRadians, kinematics.rotations[$0].range.upperBound - values[$0])
+            }
+            var materialJacobians: [[SIMD3<Double>]] = []
+            if let geometry {
+                let evaluation = try kinematics.evaluate(values: values, points: geometry.points)
+                materialJacobians = try evaluation.pointJacobians.map { derivatives in
+                    try derivatives.map {
+                        let mapped = modelToContact * SIMD4($0, 0)
+                        let result = SIMD3(mapped.x, mapped.y, mapped.z)
+                        guard finite(result) else { throw Failure.nonfiniteEvaluation }
+                        return result
+                    }
+                }
+            }
+            var direction = Array(repeating: 0.0, count: count)
+            var constraintTraces: [ConstraintStepTrace] = []
+            var progress = Array(repeating: 0.0, count: blockCount)
+            var failure: PianoContactQP.Failure?
+            var blockFailures = Array<String?>(repeating: nil, count: blockCount)
+            for block in 0..<blockCount {
+                let parameters = dependencies.parameters[block]
+                let answer = try physicalDirection(parameters: parameters,
+                    rows: current.physicalRows.filter { dependencies.block($0.row.dependency) == block },
+                    preferences: current.preferences.filter { dependencies.block($0.dependency) == block },
+                    lower: lower, upper: upper, materialIndices: materialIndices[block],
+                    materialJacobians: materialJacobians)
+                switch answer {
+                case .failure(let reason):
+                    failure = reason
+                    blockFailures[block] = String(describing: reason)
+                case .success(let candidate):
+                    for (local, parameter) in parameters.enumerated() { direction[parameter] = candidate.step[local] }
+                    progress[block] = candidate.trace.physicalProgress
+                    constraintTraces.append(candidate.trace)
+                }
+            }
+            guard direction.contains(where: { $0 != 0 }) else {
+                return finish(iteration, failure.map(constraintTermination) ?? .noEffectiveStep)
+            }
+            let oldRows = Dictionary(uniqueKeysWithValues: current.physicalRows.map { ($0.id, $0.row.value) })
+            func merit(_ state: State, _ block: Int) -> Double {
+                state.physicalRows.reduce(0) { sum, physical in
+                    guard dependencies.block(physical.row.dependency) == block else { return sum }
+                    let violation = max(0, physical.row.value)
+                    return sum + 0.5 * violation * violation
+                }
+            }
+            func preference(_ state: State, _ block: Int) -> Double {
+                state.preferences.reduce(0) { sum, row in
+                    dependencies.block(row.dependency) == block ? sum + 0.5 * row.value * row.value : sum
+                }
+            }
+            let before = (0..<blockCount).map { merit(current, $0) }
+            var fractions = dependencies.parameters.map { parameters -> Double in
+                guard parameters.contains(where: { direction[$0] != 0 }) else { return 0 }
+                var fraction = 2.0
+                for parameter in parameters {
+                    let delta = direction[parameter]
+                    if delta > 0, fraction * delta > upper[parameter] {
+                        fraction = min(fraction, upper[parameter] / delta)
+                    } else if delta < 0, fraction * delta < lower[parameter] {
+                        fraction = min(fraction, lower[parameter] / delta)
+                    }
+                }
+                for _ in 0..<8 where fraction > 0 && parameters.contains(where: {
+                    fraction * direction[$0] < lower[$0] || fraction * direction[$0] > upper[$0]
+                }) { fraction = fraction.nextDown }
+                return parameters.contains(where: {
+                    fraction * direction[$0] < lower[$0] || fraction * direction[$0] > upper[$0]
+                }) ? 0 : fraction
+            }
+            var retained = fractions.map { $0 == 0 }, reductions = Array(repeating: 0, count: blockCount)
+            var blockMaterialRejections = Array(repeating: 0, count: blockCount)
+            var blockCMCRejections = Array(repeating: 0, count: blockCount)
+            var blockCMCDrivers = Array(repeating: Set<Int>(), count: blockCount)
+            var blockMaximumRejected = Array<(index: Int, distance: Double)?>(repeating: nil, count: blockCount)
+            var materialRejections = 0, cmcRejections = 0
+            var rejectedDrivers = Set<Int>()
+            var maximumRejected: (index: Int, distance: Double)?
+            var next: (values: [Double], state: State)?
+            func reduce(_ block: Int) {
+                guard fractions[block] > 0 else { return }
+                fractions[block] = fractions[block] > 1 ? 1 : fractions[block] * 0.5
+                reductions[block] += 1
+                retained[block] = false
+            }
+            for backtrack in 0..<16 {
+                try Task.checkCancellation()
+                if backtrack == 15, retained.indices.contains(where: { retained[$0] && fractions[$0] > 0 }) {
+                    for block in fractions.indices where !retained[block] {
+                        if fractions[block] > 0 { reductions[block] += 1 }
+                        fractions[block] = 0
+                        retained[block] = true
+                    }
+                }
+                var trialValues = values.indices.map { parameter in
+                    guard let block = dependencies.parameterBlocks[parameter] else { return values[parameter] }
+                    let domain = kinematics.rotations[parameter].range
+                    return min(domain.upperBound, max(domain.lowerBound,
+                        values[parameter] + fractions[block] * direction[parameter]))
+                }
+                if trialValues == values { break }
+                let proposedValues = trialValues
+                var trialRejectedDrivers = Set<Int>()
+                do {
+                    var domainRejected = Set<Int>()
+                    for violation in try kinematics.cmcDomainViolations(values: trialValues) {
+                        guard let block = dependencies.cmcDriverBlocks[violation.driver] else {
+                            throw PianoCMCCorrectiveField.Failure.outOfDomain(violation.canonicalRotationVector)
+                        }
+                        domainRejected.insert(block)
+                        rejectedDrivers.insert(violation.driver)
+                        trialRejectedDrivers.insert(violation.driver)
+                        blockCMCDrivers[block].insert(violation.driver)
+                    }
+                    if !domainRejected.isEmpty {
+                        cmcRejections += 1
+                        for block in domainRejected {
+                            blockCMCRejections[block] += 1
+                            retained[block] = false
+                            for parameter in dependencies.parameters[block] { trialValues[parameter] = values[parameter] }
+                        }
+                        if trialValues == values {
+                            trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
+                                proposedValues: proposedValues, evaluatedValues: nil, fractions: fractions,
+                                rejectedCMCDrivers: trialRejectedDrivers.sorted(), rejectedMaterialIndices: [],
+                                rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
+                                accepted: false, rejection: "CMC domain"))
+                            for block in domainRejected { reduce(block) }
+                            continue
+                        }
+                    }
+                    let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
+                        contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                        clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                        previousPositions: geometry == nil ? nil : current.positions, dependencies: dependencies)
+                    let rejected = Set(trial.materialStepFailures.map(\.block)).union(domainRejected)
+                    if !trial.materialStepFailures.isEmpty { materialRejections += 1 }
+                    for veto in trial.materialStepFailures {
+                        blockMaterialRejections[veto.block] += 1
+                        if veto.distance > (blockMaximumRejected[veto.block]?.distance ?? 0) {
+                            blockMaximumRejected[veto.block] = (veto.index, veto.distance)
+                        }
+                        if veto.distance > (maximumRejected?.distance ?? 0) {
+                            maximumRejected = (veto.index, veto.distance)
+                        }
+                    }
+                    for block in 0..<blockCount {
+                        if rejected.contains(block) { retained[block] = false; continue }
+                        if dependencies.parameters[block].allSatisfy({ trialValues[$0] == values[$0] }) {
+                            fractions[block] = 0; retained[block] = true; continue
+                        }
+                        let createsViolation = trial.physicalRows.contains {
+                            dependencies.block($0.row.dependency) == block && $0.row.value > 0
+                                && (oldRows[$0.id] ?? 0) <= 0
+                        }
+                        let after = merit(trial, block)
+                        if before[block] > 0 {
+                            retained[block] = !createsViolation && after < before[block]
+                                && after <= before[block] * (1 - 1e-4 * fractions[block] * progress[block])
+                        } else {
+                            retained[block] = after == 0 && !createsViolation
+                                && preference(trial, block) < preference(current, block)
+                        }
+                    }
+                    let accepted = trial.thresholdsMet
+                        || (trial.materialStepFailures.isEmpty && retained.allSatisfy({ $0 }))
+                    trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
+                        proposedValues: proposedValues, evaluatedValues: trialValues, fractions: fractions,
+                        rejectedCMCDrivers: trialRejectedDrivers.sorted(),
+                        rejectedMaterialIndices: trial.materialStepFailures.map(\.index),
+                        rejectedMaterialDistances: trial.materialStepFailures.map(\.distance),
+                        physicalMerits: (0..<blockCount).map { merit(trial, $0) },
+                        retainedBlocks: retained, accepted: accepted,
+                        rejection: accepted ? nil : "material, new physical violation, or insufficient physical progress"))
+                    if accepted {
+                        for block in domainRejected {
+                            if fractions[block] > 0 { reductions[block] += 1 }
+                            fractions[block] = 0
+                        }
+                        next = (trialValues, trial)
+                        let blockTraces = (0..<blockCount).map { block in
+                            BlockStepTrace(parameterIndices: dependencies.parameters[block], damping: 0.001,
+                                acceptedFraction: fractions[block], backtrackingReductions: reductions[block],
+                                materialStepRejections: blockMaterialRejections[block],
+                                cmcDomainRejections: blockCMCRejections[block],
+                                rejectedCMCDriverIndices: blockCMCDrivers[block].sorted(),
+                                maximumRejectedMaterialPointIndex: blockMaximumRejected[block]?.index,
+                                maximumRejectedMaterialStepMeters: blockMaximumRejected[block]?.distance)
+                        }
+                        steps.append(.init(iteration: iteration + 1, quadraticStep: direction,
+                            quadraticIterations: constraintTraces.reduce(0) { $0 + $1.phaseOneIterations + $1.preferenceIterations },
+                            maximumNormalizedKKTResidual: constraintTraces.map(\.maximumNormalizedKKTResidual).max() ?? 0,
+                            values: trialValues, blocks: blockTraces, sharedBacktrackingTrials: backtrack + 1,
+                            materialStepRejections: materialRejections, cmcDomainRejections: cmcRejections,
+                            rejectedCMCDriverIndices: rejectedDrivers.sorted(),
+                            maximumRejectedMaterialPointIndex: maximumRejected?.index,
+                            maximumRejectedMaterialStepMeters: maximumRejected?.distance,
+                            objectiveBefore: current.objective, objectiveAfter: trial.objective,
+                            constraintSteps: constraintTraces, constraintFailures: blockFailures))
+                        break
+                    }
+                    for block in 0..<blockCount where !retained[block] { reduce(block) }
+                } catch {
+                    guard invalidTrial(error) else { throw error }
+                    trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
+                        proposedValues: proposedValues, evaluatedValues: trialValues, fractions: fractions,
+                        rejectedCMCDrivers: trialRejectedDrivers.sorted(), rejectedMaterialIndices: [],
+                        rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
+                        accepted: false, rejection: String(describing: error)))
+                    for block in 0..<blockCount { reduce(block) }
+                }
+            }
+            guard let next else { return finish(iteration, .noEffectiveStep) }
+            values = next.values
+            current = next.state
+            if current.thresholdsMet { return finish(iteration + 1, .residualThresholdsReached) }
+        }
+        return finish(maximumIterations, .iterationLimit)
+    }
+
     private enum RowDependency {
         case point(Int), contact(Int), parameter(Int)
     }
@@ -479,6 +978,17 @@ public enum PianoHandContactSolver {
         let value: Double
         let gradient: [Double]
         let dependency: RowDependency
+    }
+
+    private enum PhysicalRowID: Hashable {
+        case contact(Int, Int)
+        case clearance(Int, Int)
+        case target(Int)
+    }
+
+    private struct PhysicalRow {
+        let id: PhysicalRowID
+        let row: Row
     }
 
     /// Structural support is pose-independent; zero Jacobians and inactive penalties never remove an edge.
@@ -574,6 +1084,8 @@ public enum PianoHandContactSolver {
     private struct State {
         let positions: [SIMD3<Double>]
         let rows: [Row]
+        let preferences: [Row]
+        let physicalRows: [PhysicalRow]
         let contactDistance: Double
         let contactProjectionsInside: Bool
         let targetDistance: Double
@@ -609,6 +1121,7 @@ public enum PianoHandContactSolver {
 
     private struct MaterialRow {
         let pointIndex: Int
+        let surfaceIndex: Int
         let value: Double
         let gradient: SIMD3<Double>
     }
@@ -761,6 +1274,8 @@ public enum PianoHandContactSolver {
             return !rejectedBlocks.contains(block)
         }
         let count = values.count
+        let usesPhysicalConstraints = !contacts.isEmpty || clearanceGeometry?.groups.isEmpty == false
+        let queryMargin = minimumSearchClearanceMeters + (usesPhysicalConstraints ? maximumMaterialStepMeters : 0)
         var materialRows: [MaterialRow] = []
         var minimumMargin: Double?, clearanceDeficit = 0.0
         if let geometry = clearanceGeometry {
@@ -776,8 +1291,9 @@ public enum PianoHandContactSolver {
                 try Task.checkCancellation()
                 let surface = geometry.surfaces[group.surfaceIndex], range = bounds[group.membership]
                 let groupLowerBound = try outsideLowerBound(minimum: range.minimum, maximum: range.maximum, surface: surface)
-                // ponytail: 每次试探重算全XYZ范围；只有完整键体分离下界达20µm时才省略原面距离查询。
-                if groupLowerBound >= minimumSearchClearanceMeters {
+                // The complete 2 mm material step bound proves that more distant groups
+                // cannot become newly active during this trial. Nearby safe rows remain explicit.
+                if groupLowerBound >= queryMargin {
                     minimumMargin = minimumMargin.map { min($0, groupLowerBound) } ?? groupLowerBound
                     continue
                 }
@@ -785,7 +1301,7 @@ public enum PianoHandContactSolver {
                     let index = clearanceOffset + member, point = positions[index]
                     guard isEvaluated(.point(index)) else { continue }
                     let pointLowerBound = try outsideLowerBound(minimum: point, maximum: point, surface: surface)
-                    if pointLowerBound >= minimumSearchClearanceMeters {
+                    if pointLowerBound >= queryMargin {
                         minimumMargin = minimumMargin.map { min($0, pointLowerBound) } ?? pointLowerBound
                         continue
                     }
@@ -797,8 +1313,9 @@ public enum PianoHandContactSolver {
                     let deficit = max(0, minimumSearchClearanceMeters - margin)
                     clearanceDeficit = max(clearanceDeficit, deficit)
                     // ponytail: 单一最差点的导数会漏掉同时活动的材料约束，导致可行抬升也被回溯拒绝。
-                    if deficit > 0 {
-                        materialRows.append(.init(pointIndex: index, value: deficit / clearanceDeficitScaleMeters,
+                    if usesPhysicalConstraints || deficit > 0 {
+                        materialRows.append(.init(pointIndex: index, surfaceIndex: group.surfaceIndex,
+                            value: (minimumSearchClearanceMeters - margin) / clearanceDeficitScaleMeters,
                             gradient: -gradient / clearanceDeficitScaleMeters))
                     }
                 }
@@ -840,7 +1357,8 @@ public enum PianoHandContactSolver {
                 }
             }
         }
-        var rows: [Row] = []
+        var rows: [Row] = [], preferences: [Row] = [], physicalRows: [PhysicalRow] = []
+        var physicalIDs = Set<PhysicalRowID>()
         var contactDistance = 0.0, targetDistance = 0.0, normalViolation = 0.0
         var contactProjectionsInside = true
         func append(_ value: Double, _ gradient: [Double], _ dependency: RowDependency) throws {
@@ -848,6 +1366,18 @@ public enum PianoHandContactSolver {
                 throw Failure.nonfiniteEvaluation
             }
             rows.append(.init(value: value, gradient: gradient, dependency: dependency))
+        }
+        func appendPhysical(_ id: PhysicalRowID, _ value: Double, _ gradient: [Double], _ dependency: RowDependency) throws {
+            guard value.isFinite, gradient.count == count, gradient.allSatisfy(\.isFinite) else {
+                throw Failure.nonfiniteEvaluation
+            }
+            if physicalIDs.insert(id).inserted {
+                physicalRows.append(.init(id: id, row: .init(value: value, gradient: gradient, dependency: dependency)))
+            }
+        }
+        func appendPreference(_ value: Double, _ gradient: [Double], _ dependency: RowDependency) throws {
+            try append(value, gradient, dependency)
+            preferences.append(.init(value: value, gradient: gradient, dependency: dependency))
         }
         for (index, contact) in contacts.enumerated() where isEvaluated(.contact(index)) {
             let offset = contactRanges[index].lowerBound
@@ -867,6 +1397,8 @@ public enum PianoHandContactSolver {
             var distanceRow = Array(repeating: 0.0, count: count)
             var normalRow = Array(repeating: 0.0, count: count)
             var upwardRow = Array(repeating: 0.0, count: count)
+            var projectionRow = Array(repeating: 0.0, count: count)
+            let projection = try contact.cap.projectedMargin(at: point)
             let reference = tangentialReferences[index]
             let referenceIDs = contact.triangles[contact.referenceTriangle] &+ SIMD3(repeating: offset)
             let referenceWeights = contact.barycentric
@@ -883,6 +1415,7 @@ public enum PianoHandContactSolver {
                 let dc = jacobians[ids.z]![parameter]
                 let derivative = da * weights.x + db * weights.y + dc * weights.z
                 distanceRow[parameter] = simd_dot(distanceGradient, derivative) / contactDistanceScaleMeters
+                projectionRow[parameter] = -simd_dot(projection.gradient, derivative) / contactDistanceScaleMeters
                 if let reference {
                     // The nearest barycentric location may slide. The soft landing anchor remains fixed material.
                     let anchorDerivative = jacobians[referenceIDs.x]![parameter] * referenceWeights.x
@@ -894,22 +1427,31 @@ public enum PianoHandContactSolver {
                 }
                 let crossDerivative = simd_cross(db - da, second) + simd_cross(first, dc - da)
                 let normalDerivative = (crossDerivative - normal * simd_dot(normal, crossDerivative)) / length
-                if oppositionViolation > 0 {
-                    normalRow[parameter] = simd_dot(normalDerivative, nearest.geometricNormal) / 0.2
-                }
-                if upwardViolation > 0 { upwardRow[parameter] = normalDerivative.y / 0.2 }
+                normalRow[parameter] = simd_dot(normalDerivative, nearest.geometricNormal) / 0.2
+                upwardRow[parameter] = normalDerivative.y / 0.2
             }
             try append(nearest.distanceMeters / contactDistanceScaleMeters, distanceRow, .contact(index))
-            try append(oppositionViolation / 0.2, normalRow, .contact(index))
-            try append(upwardViolation / 0.2, upwardRow, .contact(index))
+            try append(oppositionViolation / 0.2,
+                oppositionViolation > 0 ? normalRow : Array(repeating: 0, count: count), .contact(index))
+            try append(upwardViolation / 0.2,
+                upwardViolation > 0 ? upwardRow : Array(repeating: 0, count: count), .contact(index))
+            try appendPhysical(.contact(index, 0), nearest.distanceMeters / contactDistanceScaleMeters - 1,
+                distanceRow, .contact(index))
+            try appendPhysical(.contact(index, 1),
+                (simd_dot(normal, nearest.geometricNormal) - maximumNormalDot) / 0.2, normalRow, .contact(index))
+            try appendPhysical(.contact(index, 2), (normal.y - maximumNormalDot) / 0.2, upwardRow, .contact(index))
+            try appendPhysical(.contact(index, 3), -projection.signedMarginMeters / contactDistanceScaleMeters,
+                projectionRow, .contact(index))
             if let reference {
                 let delta = referencePoint - reference.point
                 let tangent = (delta - reference.normal * simd_dot(reference.normal, delta)) / reference.scaleMeters
-                for axis in 0..<3 { try append(tangent[axis], tangentRows[axis], .contact(index)) }
+                for axis in 0..<3 { try appendPreference(tangent[axis], tangentRows[axis], .contact(index)) }
             }
         }
         for row in materialRows {
-            try append(row.value, jacobians[row.pointIndex]!.map { simd_dot(row.gradient, $0) }, .point(row.pointIndex))
+            let derivative = jacobians[row.pointIndex]!.map { simd_dot(row.gradient, $0) }
+            if row.value > 0 { try append(row.value, derivative, .point(row.pointIndex)) }
+            try appendPhysical(.clearance(row.pointIndex, row.surfaceIndex), row.value, derivative, .point(row.pointIndex))
         }
         for (index, target) in targets.enumerated() where isEvaluated(.point(targetOffset + index)) {
             let pointIndex = targetOffset + index
@@ -917,6 +1459,9 @@ public enum PianoHandContactSolver {
             let distance = simd_length(delta)
             guard distance.isFinite else { throw Failure.nonfiniteEvaluation }
             targetDistance = max(targetDistance, distance)
+            let direction = distance > 0 ? delta / distance : SIMD3<Double>.zero
+            try appendPhysical(.target(index), distance / contactDistanceScaleMeters - 1,
+                jacobians[pointIndex]!.map { simd_dot(direction, $0) / contactDistanceScaleMeters }, .point(pointIndex))
             for axis in 0..<3 {
                 try append(delta[axis] / contactDistanceScaleMeters,
                            jacobians[pointIndex]!.map { $0[axis] / contactDistanceScaleMeters }, .point(pointIndex))
@@ -926,11 +1471,12 @@ public enum PianoHandContactSolver {
         for index in values.indices where isEvaluated(.parameter(index)) {
             var row = Array(repeating: 0.0, count: count)
             row[index] = 0.001
-            try append((values[index] - initial[index]) * 0.001, row, .parameter(index))
+            try appendPreference((values[index] - initial[index]) * 0.001, row, .parameter(index))
         }
         let objective = rows.reduce(0.0) { $0 + 0.5 * $1.value * $1.value }
         guard objective.isFinite else { throw Failure.nonfiniteEvaluation }
-        return .init(positions: positions, rows: rows, contactDistance: contactDistance,
+        return .init(positions: positions, rows: rows, preferences: preferences, physicalRows: physicalRows,
+                     contactDistance: contactDistance,
                      contactProjectionsInside: contactProjectionsInside, targetDistance: targetDistance,
                      normalViolation: normalViolation, minimumMargin: minimumMargin,
                      clearanceDeficit: clearanceDeficit, objective: objective,
