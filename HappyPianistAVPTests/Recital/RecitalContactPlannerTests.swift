@@ -145,6 +145,12 @@ struct RecitalContactPlannerTests {
             let midi: Int
             let triangles: [[[Double]]]
         }
+        struct TangentialPreference: Encodable, Sendable {
+            let locationXZ: [Double]
+            let scaleMeters: Double
+            let referencePoint: [Double]
+            let referenceNormal: [Double]
+        }
         struct LastSearchInput: Encodable, Sendable {
             let scope: String
             let pass: Int
@@ -161,6 +167,122 @@ struct RecitalContactPlannerTests {
             let groups: [SearchGroup]
             /// Same source triangles and order used to construct the actual search caps.
             let caps: [SearchCap]
+            let tangentialPreferences: [TangentialPreference?]
+        }
+        struct Preparation: Encodable, Sendable {
+            struct Anchor: Encodable, Sendable {
+                let hand: String
+                let joint: String
+                let point: [Influence]
+                let initial: [Double]
+                let target: [Double]
+                let actual: [Double]
+                let actualFloat: [Double]
+            }
+            struct Hand: Encodable, Sendable {
+                let hand: String
+                let requestedLiftMeters: Double
+                let initialMinimumY: Double
+                let initialFloatMinimumY: Double
+                let finalMinimumY: Double
+                let finalFloatMinimumY: Double
+            }
+            struct Surface: Encodable, Sendable {
+                let part: Int
+                let midi: Int
+                let status: String
+                let violatingTriangles: Int
+                let unresolvedTriangles: Int
+            }
+            let scope: String
+            let readyForContactSearch: Bool
+            let maximumIterations: Int
+            let requestedClearanceMeters: Double
+            let highestCapY: Double
+            let sourceJointNames: [String]
+            let bodySeedSourceJointTRS: [[[Double]]]
+            let bodySeedMorphRows: [[Double]]
+            let neutralSourceJointTRS: [[[Double]]]
+            let preparedSourceJointTRS: [[[Double]]]
+            let neutralMorphRows: [[Double]]
+            let modelToContact: [Double]
+            let jointNames: [String]
+            let baseJoints: [BaseJoint]
+            let parameters: [Parameter]
+            let anchors: [Anchor]
+            let hands: [Hand]
+            let materialPointCount: Int
+            /// Actual numerical search inputs; both counts are zero for target-only arm preparation.
+            let clearanceGroupCount: Int
+            let searchCapCount: Int
+            /// All posed keyboard caps checked by the independent height and whole-surface gates.
+            let capCount: Int
+            let iterations: Int
+            let termination: String
+            let objective: Double
+            let maximumPointTargetDistanceMeters: Double
+            let minimumSearchMarginLowerBoundMeters: Double?
+            let maximumClearanceDeficitMeters: Double
+            let maximumUpwardRecoveryMeters: Double
+            let steps: [Step]
+            let surfaces: [Surface]
+
+            init(_ value: RecitalContactPlanner.InitialPreparation, jointNames: [String], sourceJointNames: [String]) {
+                func array(_ point: SIMD3<Double>) -> [Double] { [point.x, point.y, point.z] }
+                scope = "single-24-step-fixed-finger-arm-preparation/all-original-material-2mm-trust-region/no-obstacle-search/numerical-start-not-performance-motion/full-original-hand-key-surface-gate"
+                readyForContactSearch = value.readyForContactSearch
+                maximumIterations = 24
+                requestedClearanceMeters = PianoHandContactSolver.maximumMaterialStepMeters
+                highestCapY = value.highestCapY
+                self.sourceJointNames = sourceJointNames
+                bodySeedSourceJointTRS = value.armReference.joints.map { [$0.position, $0.rotation, $0.scale] }
+                bodySeedMorphRows = value.armReference.morphs
+                neutralSourceJointTRS = value.neutralPose.joints.map { [$0.position, $0.rotation, $0.scale] }
+                preparedSourceJointTRS = value.pose.joints.map { [$0.position, $0.rotation, $0.scale] }
+                neutralMorphRows = value.neutralPose.morphs
+                modelToContact = (0..<4).flatMap { index in
+                    let c = value.modelToContact[index]
+                    return [c.x, c.y, c.z, c.w]
+                }
+                self.jointNames = jointNames
+                baseJoints = value.kinematics.joints.map { joint in
+                    let q = joint.rotation.vector
+                    return .init(parent: joint.parent, translation: array(joint.translation),
+                        rotation: [q.x, q.y, q.z, q.w], scale: array(joint.scale))
+                }
+                parameters = value.kinematics.rotations.enumerated().map { index, variable in
+                    .init(joint: jointNames[variable.joint], axis: array(variable.axis),
+                        range: [variable.range.lowerBound, variable.range.upperBound], initial: 0,
+                        final: value.search.values[index])
+                }
+                anchors = value.anchors.map {
+                    .init(hand: $0.hand.rawValue, joint: $0.joint, point: $0.point.influences.map(Influence.init),
+                        initial: array($0.initial), target: array($0.target), actual: array($0.actual),
+                        actualFloat: array($0.actualFloat))
+                }
+                hands = value.hands.map {
+                    .init(hand: $0.hand.rawValue, requestedLiftMeters: $0.requestedLiftMeters,
+                        initialMinimumY: $0.initialMinimumY, initialFloatMinimumY: $0.initialFloatMinimumY,
+                        finalMinimumY: $0.finalMinimumY, finalFloatMinimumY: $0.finalFloatMinimumY)
+                }
+                materialPointCount = value.clearanceGeometry.points.count
+                clearanceGroupCount = value.clearanceGeometry.groups.count
+                searchCapCount = value.clearanceGeometry.caps.count
+                capCount = value.capTriangles.count
+                iterations = value.search.iterations
+                termination = String(describing: value.search.termination)
+                objective = value.search.objective
+                maximumPointTargetDistanceMeters = value.search.maximumPointTargetDistanceMeters
+                minimumSearchMarginLowerBoundMeters = value.search.minimumSearchMarginLowerBoundMeters
+                maximumClearanceDeficitMeters = value.search.maximumClearanceDeficitMeters
+                maximumUpwardRecoveryMeters = value.search.maximumUpwardRecoveryMeters
+                steps = value.search.steps.map(Step.init)
+                surfaces = value.surfaces.map { item in
+                    .init(part: item.part, midi: item.midi, status: String(describing: item.report.status),
+                        violatingTriangles: item.report.metrics.violatingTriangles,
+                        unresolvedTriangles: item.report.metrics.unresolvedTriangles)
+                }
+            }
         }
         struct Pin: Encodable, Sendable {
             let joint: String
@@ -184,6 +306,8 @@ struct RecitalContactPlannerTests {
         let sourceJointTRS: [[[Double]]]
         let sourceMorphRows: [[Double]]
         let bindingRestTRS: [[[Double]]]
+        let initialPoseDefinition: String
+        let preparation: Preparation
         let initialSourceJointTRS: [[[Double]]]
         let initialJointLocalMatrices: [[Float]]
         let initialParts: [Part]
@@ -200,7 +324,9 @@ struct RecitalContactPlannerTests {
         let candidateKeyboardChecksPass: Bool
         let candidateViolatingTriangles: Int
         let candidateUnresolvedTriangles: Int
+        let preparationSeconds: Double
         let elapsedSeconds: Double
+        let timingScope: String
     }
 
     @MainActor private final class Frames { var count = 0 }
@@ -304,8 +430,8 @@ struct RecitalContactPlannerTests {
             return .init(position: joint.parent == nil ? old.position : joint.rest.position,
                 rotation: old.rotation, scale: joint.rest.scale)
         }
-        let initial = RecitalCompleteMotionDocument.Pose(time: time, joints: initialJoints, morphs: morphs)
-        try binding.validate(initial)
+        let bodySeed = RecitalCompleteMotionDocument.Pose(time: time, joints: initialJoints, morphs: morphs)
+        try binding.validate(bodySeed)
         let performerBinding = try await publisher.skinBinding(for: model)
         let skin = performerBinding.skin
         await #expect(throws: RecitalCompleteMotionError.binding) {
@@ -321,7 +447,7 @@ struct RecitalContactPlannerTests {
         scene.addChild(piano)
         scene.addChild(performer)
         scene.scale = .init(repeating: 0.6)
-        scene.orientation = simd_quatf(angle: 4 * .pi / 9, axis: [1, 0, 0])
+        scene.orientation = simd_quatf(angle: .pi / 3, axis: [1, 0, 0])
         scene.position = SIMD3<Float>(0, 0, 0.12) - scene.orientation.act(SIMD3<Float>(0, 0.76, 0.12) * 0.6)
         stage.addChild(scene)
         let light = DirectionalLight()
@@ -349,6 +475,92 @@ struct RecitalContactPlannerTests {
             (name, model.pins.set(named: "r1_contact_\(name)", skeletalJointName: path))
         })
         defer { for name in pins.keys { model.pins.remove(named: "r1_contact_\(name)") } }
+        let preparationModelToPiano = model.transformMatrix(relativeTo: piano)
+        let preparationStarted = ContinuousClock.now
+        let preparationWork = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let planner = try RecitalContactPlanner(performer: performerBinding, piano: keyboard)
+            let result = try planner.prepareInitial(at: time, performance: performance,
+                body: bodySeed, modelToPiano: preparationModelToPiano)
+            return (planner, result)
+        }
+        let (planner, preparation) = try await withTaskCancellationHandler {
+            try await preparationWork.value
+        } onCancel: {
+            preparationWork.cancel()
+        }
+        try Task.checkCancellation()
+        let preparationElapsed = preparationStarted.duration(to: .now)
+        let preparationSeconds = Double(preparationElapsed.components.seconds)
+            + Double(preparationElapsed.components.attoseconds) / 1e18
+        let timingScope = "wall/preparationSeconds=planner-construction-neutral-shape-and-single-24-step-target-arm-approach-with-all-material-2mm-and-full-surface-review/elapsedSeconds=planner.solve-only/excludes-asset-import-scene-readback-input-checks-publication"
+        let initial = preparation.pose
+        let fingerNames = Set(["l", "r"].flatMap { side in
+            ["thumb", "index", "middle", "ring", "little"].flatMap { digit in
+                (1...3).map { "\(digit)_\($0)_\(side)" }
+            }
+        })
+        let preparedArmNames = Set(preparation.kinematics.rotations.map {
+            skin.joints[$0.joint].name.split(separator: "/").last!.description
+        })
+        let armNames = Set(["l", "r"].flatMap { side in ["upperarm", "forearm", "hand"].map { "\($0)_\(side)" } })
+        #expect(preparedArmNames.isSubset(of: armNames))
+        #expect(preparation.kinematics.rotations.allSatisfy { $0.range == (-0.18...0.18) })
+        for index in binding.joints.indices {
+            #expect(initial.joints[index].position == bodySeed.joints[index].position)
+            #expect(initial.joints[index].scale == bodySeed.joints[index].scale)
+            if fingerNames.contains(binding.joints[index].name) {
+                #expect(initial.joints[index].rotation == binding.joints[index].rest.rotation)
+            } else if !preparedArmNames.contains(binding.joints[index].name) {
+                #expect(initial.joints[index].rotation == bodySeed.joints[index].rotation)
+            }
+        }
+        let fixedJoint = try #require(binding.joints.firstIndex { $0.parent != nil })
+        for changesScale in [false, true] {
+            var invalid = bodySeed.joints
+            let old = invalid[fixedJoint]
+            var position = old.position, scale = old.scale
+            if changesScale { scale[0] += 0.000001 } else { position[0] += 0.000001 }
+            invalid[fixedJoint] = .init(position: position, rotation: old.rotation, scale: scale)
+            let frame = RecitalCompleteMotionDocument.Pose(time: time, joints: invalid, morphs: bodySeed.morphs)
+            #expect(throws: RecitalCompleteMotionError.binding) {
+                try planner.prepareInitial(at: time, performance: performance, body: frame, modelToPiano: preparationModelToPiano)
+            }
+            #expect(throws: RecitalCompleteMotionError.binding) {
+                try planner.solve(at: time, performance: performance, initial: frame,
+                    armReference: bodySeed, modelToPiano: preparationModelToPiano)
+            }
+        }
+        let handMeshes: Set<String> = ["Performer_Hand_l_P0", "Performer_Hand_l_P1",
+            "Performer_Hand_r_P0", "Performer_Hand_r_P1"]
+        var neutralHandRows = 0
+        for index in binding.morphs.indices {
+            if handMeshes.contains(binding.morphs[index].mesh) {
+                #expect(initial.morphs[index].count == 27)
+                #expect(initial.morphs[index].allSatisfy { $0 == 0 })
+                neutralHandRows += 1
+            } else {
+                #expect(initial.morphs[index] == bodySeed.morphs[index])
+            }
+        }
+        #expect(neutralHandRows == 4)
+        let active = try planner.contacts(at: time, performance: performance)
+        #expect(Set(active.flatMap(\.ids)) == Set(currentNotes.map(\.id)))
+        let held = try #require(currentNotes.first)
+        func withNotes(_ notes: [RecitalPerformance.Note]) -> RecitalPerformance {
+            .init(performanceSchemaVersion: performance.performanceSchemaVersion, id: performance.id,
+                leadInSeconds: performance.leadInSeconds, duration: performance.duration, source: performance.source,
+                notes: notes, pedals: performance.pedals, measures: performance.measures)
+        }
+        let oneNote = withNotes([held])
+        let begin = try #require(held.attackStart), end = try #require(held.releaseEnd)
+        for value in [begin, begin + (end - begin) / 2, end] {
+            #expect(try planner.contacts(at: value, performance: oneNote).flatMap(\.ids) == [held.id])
+        }
+        if begin > 0 { #expect(try planner.contacts(at: begin.nextDown, performance: oneNote).isEmpty) }
+        if end < performance.duration { #expect(try planner.contacts(at: end.nextUp, performance: oneNote).isEmpty) }
+        let emptyNotes = withNotes([])
+        #expect(try planner.contacts(at: time, performance: emptyNotes).isEmpty)
         func expectMorphRows(_ rows: [[Double]]) throws {
             let groups = Array(try #require(model.components[BlendShapeWeightsComponent.self]).weightSet)
             #expect(groups.count == binding.morphs.count)
@@ -403,6 +615,13 @@ struct RecitalContactPlannerTests {
         let modelToPiano = initialNative.modelToOutput
         let mappedInitial = try performerBinding.morphWeights(for: initial)
         try #require(mappedInitial == inputWeights)
+        try #require(modelToPiano == preparationModelToPiano)
+        let initialNativeIndexes = Dictionary(uniqueKeysWithValues: initialNative.jointNames.enumerated().map { ($0.element, $0.offset) })
+        try #require(preparation.skinPose.morphWeights == initialNative.morphWeights)
+        for (index, name) in preparation.skinPose.jointNames.enumerated() {
+            let observedIndex = try #require(initialNativeIndexes[name])
+            try #require(preparation.skinPose.jointTransforms[index] == initialNative.jointTransforms[observedIndex])
+        }
 
         // All actual material vertices must agree with the independent Float skin path.
         let comparison = try await Task.detached(priority: .userInitiated) {
@@ -410,6 +629,38 @@ struct RecitalContactPlannerTests {
             let sourceIndexes = Dictionary(uniqueKeysWithValues: sourcePaths.enumerated().map { ($0.element, $0.offset) })
             let actual = try skin.deform(initialNative)
             let materials = try skin.materialPoints(morphWeights: inputWeights)
+            let originalPoints = materials.flatMap { $0 }
+            let preparationPoints = preparation.clearanceGeometry.points
+            let exactPreparationMaterials = originalPoints.count == preparationPoints.count
+                && zip(originalPoints, preparationPoints).allSatisfy { lhs, rhs in
+                    lhs.influences.count == rhs.influences.count
+                        && zip(lhs.influences, rhs.influences).allSatisfy { a, b in
+                            a.joint == b.joint && a.weight.bitPattern == b.weight.bitPattern
+                                && (0..<4).allSatisfy { a.localPosition[$0].bitPattern == b.localPosition[$0].bitPattern }
+                        }
+                }
+            try #require(exactPreparationMaterials)
+            try #require(originalPoints.count == 64_278)
+            try #require(preparation.clearanceGeometry.caps.isEmpty)
+            try #require(preparation.clearanceGeometry.groups.isEmpty)
+            try #require(preparation.search.minimumSearchMarginLowerBoundMeters == nil,
+                "No preparation obstacle query was executed; nil is not a collision-clearance certificate.")
+            try #require(preparation.search.maximumClearanceDeficitMeters == 0)
+            try #require(preparation.search.maximumUpwardRecoveryMeters == 0)
+            try #require(skin.parts.count == 4 && keyboard.keys.map(\.midi) == Array(21...108))
+            try #require(preparation.capTriangles.count == keyboard.keys.count)
+            try #require(preparation.capTriangles.allSatisfy { !$0.isEmpty })
+            try #require(preparation.surfaces.count == skin.parts.count * keyboard.keys.count)
+            for part in skin.parts.indices {
+                let reviewed = preparation.surfaces.filter { $0.part == part }
+                try #require(reviewed.map(\.midi) == keyboard.keys.map(\.midi),
+                    "Each original hand part must be reviewed against all 88 actual keys after preparation.")
+            }
+            try #require(actual.count == skin.parts.count)
+            for (observed, source) in zip(actual, skin.parts) {
+                try #require(observed.id == source.id && observed.hand == source.hand)
+                try #require(observed.triangles == source.triangles && observed.positions.count == source.positions.count)
+            }
             let joints = try skin.joints.map { joint -> PianoHandKinematics.Joint in
                 let source = initial.joints[try #require(sourceIndexes[joint.name])]
                 return .init(parent: joint.parent, translation: SIMD3(source.position),
@@ -434,11 +685,37 @@ struct RecitalContactPlannerTests {
         #expect(materialError < 0.000002)
         print("R1_CONTACT_INPUT materialVertices=64278 maxMaterialDifferenceMeters=\(materialError) maxSeedOffsetDifferenceMeters=\(maximumSeedOffsetDifference) nativeParts=\(prepared.partCount) nativeMorphGroups=\(prepared.morphGroupCount)")
 
+        let preparationURL = FileManager.default.temporaryDirectory.appendingPathComponent("R1ContactPreparation.json")
+        let preparationCaptureWork = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let capture = Capture.Preparation(preparation, jointNames: skin.joints.map(\.name),
+                sourceJointNames: binding.joints.map(\.name))
+            let bytes = try JSONEncoder().encode(capture)
+            try Task.checkCancellation()
+            try bytes.write(to: preparationURL, options: .atomic)
+            return (capture: capture, bytes: bytes.count, sha256: recitalTestHash(bytes))
+        }
+        let preparationReceipt = try await withTaskCancellationHandler {
+            try await preparationCaptureWork.value
+        } onCancel: {
+            preparationCaptureWork.cancel()
+        }
+        try Task.checkCancellation()
+        let preparationCapture = preparationReceipt.capture
+        let preparationReady = preparation.readyForContactSearch
+        print("R1_CONTACT_PREPARATION path=\(preparationURL.path) bytes=\(preparationReceipt.bytes) sha256=\(preparationReceipt.sha256) ready=\(preparationReady) seconds=\(preparationSeconds) termination=\(preparation.search.termination) maximumAnchorErrorMeters=\(preparation.search.maximumPointTargetDistanceMeters)")
+        let visible = Double(ProcessInfo.processInfo.environment["R1_NATIVE_CONTACT_VISIBLE_SECONDS"] ?? "0") ?? 0
+        #expect(preparationReady,
+            "The fixed-finger arm preparation failed its real target/height/full-surface checks; no contact solve or old-pose fallback is permitted.")
+        if !preparationReady {
+            if visible > 0 { try await Task.sleep(for: .seconds(min(visible, 60))) }
+            return
+        }
+
         let start = ContinuousClock.now
         let work = Task.detached(priority: .userInitiated) {
-            let planner = try RecitalContactPlanner(performer: performerBinding, piano: keyboard)
             return try planner.solve(at: time, performance: performance, initial: initial,
-                modelToPiano: modelToPiano)
+                armReference: preparation.armReference, modelToPiano: modelToPiano)
         }
         let candidate = try await withTaskCancellationHandler {
             try await work.value
@@ -447,6 +724,16 @@ struct RecitalContactPlannerTests {
         }
         let elapsed = start.duration(to: .now)
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        try Task.checkCancellation()
+        let sourceIndexes = Dictionary(uniqueKeysWithValues: sourcePaths.enumerated().map { ($0.element, $0.offset) })
+        for parameter in candidate.kinematics.rotations {
+            let name = skin.joints[parameter.joint].name
+            guard armNames.contains(name.split(separator: "/").last!.description) else { continue }
+            let source = try #require(sourceIndexes[name])
+            let q = candidate.kinematics.joints[parameter.joint].rotation.vector
+            #expect([q.x, q.y, q.z, q.w] == bodySeed.joints[source].rotation)
+            #expect(parameter.range == (-0.18...0.18))
+        }
         try publisher.apply(candidate.pose)
         let publishFrame = frames.count
         try await waitForRecitalState({ frames.count >= publishFrame + 3 }, timeout: .seconds(20))
@@ -559,6 +846,13 @@ struct RecitalContactPlannerTests {
                         && influence.weight >= 0 && (0..<4).allSatisfy { influence.localPosition[$0].isFinite }
                 }
             })
+            let allOriginalIndices = Set(0..<originalCount)
+            for cap in clearance.caps.indices {
+                let originals = clearance.groups.filter { $0.capIndex == cap }.flatMap(\.pointIndices)
+                    .filter { $0 < originalCount }
+                try #require(originals.count == originalCount && Set(originals) == allOriginalIndices,
+                    "Contact search must retain every original material point in each of the 88 key constraint sets.")
+            }
 
             // ponytail: 同一组成员跨 88 键共享；只压缩完全相同的原序数组，含 witness 的组仍保留实际顺序。
             var memberships: [[Int]] = []
@@ -575,6 +869,18 @@ struct RecitalContactPlannerTests {
                     membershipIndexes[group.pointIndices] = index
                 }
                 return .init(membershipIndex: index, capIndex: group.capIndex)
+            }
+            try #require(searchInput.tangentialPreferences.count == candidate.contacts.count)
+            let preferences = try searchInput.tangentialPreferences.enumerated().map { index, preference -> Capture.TangentialPreference? in
+                guard let preference else { return nil }
+                let midi = candidate.contacts[index].contact.midi
+                let cap = clearance.caps[midi - 21]
+                let reference = try #require(try cap.verticalContact(at: [preference.locationXZ.x, 0, preference.locationXZ.y]))
+                try #require(preference.scaleMeters == cap.maximum.x - cap.minimum.x)
+                return .init(locationXZ: [preference.locationXZ.x, preference.locationXZ.y],
+                    scaleMeters: preference.scaleMeters,
+                    referencePoint: [reference.point.x, reference.point.y, reference.point.z],
+                    referenceNormal: [reference.geometricNormal.x, reference.geometricNormal.y, reference.geometricNormal.z])
             }
             let searchCapture = Capture.LastSearchInput(
                 scope: "last-pass-only/actual-native-search-input/no-acceptance", pass: candidate.passes,
@@ -597,7 +903,7 @@ struct RecitalContactPlannerTests {
                     .init(midi: keyboard.keys[index].midi, triangles: triangles.map {
                         [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
                     })
-                })
+                }, tangentialPreferences: preferences)
             let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-only/no-performance-acceptance",
                 performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
                 performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
@@ -608,6 +914,8 @@ struct RecitalContactPlannerTests {
                 sourceJointTRS: candidate.pose.joints.map { [$0.position, $0.rotation, $0.scale] },
                 sourceMorphRows: candidate.pose.morphs,
                 bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
+                initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/exact-27-CMC-channels-per-hand-part-neutral-zero/fixed-morphs-during-search",
+                preparation: preparationCapture,
                 initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
                 initialJointLocalMatrices: initialNative.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
                 initialParts: comparison.surfaces.map { .init(id: $0.id, hand: $0.hand.rawValue,
@@ -640,14 +948,14 @@ struct RecitalContactPlannerTests {
                 searchObjective: candidate.search.objective, candidateKeyboardChecksPass: candidate.keyboardContactChecksPass,
                 candidateViolatingTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 candidateUnresolvedTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
-                elapsedSeconds: seconds)
+                preparationSeconds: preparationSeconds, elapsedSeconds: seconds, timingScope: timingScope)
             let encoded = try JSONEncoder().encode(capture)
             try encoded.write(to: output, options: .atomic)
             return (bytes: encoded.count, sha256: recitalTestHash(encoded),
                 violations: capture.candidateViolatingTriangles, unresolved: capture.candidateUnresolvedTriangles)
         }.value
         print("R1_CONTACT_CAPTURE path=\(output.path) bytes=\(receipt.bytes) sha256=\(receipt.sha256)")
-        print("R1_CONTACT_RESULT passes=\(candidate.passes) termination=\(candidate.search.termination) seconds=\(seconds) violations=\(receipt.violations) unresolved=\(receipt.unresolved) publishedMatrixDifference=\(maximumPublishedMatrixDifference) contacts=\(actualContacts.map { [$0.distanceMeters, $0.normalDot, $0.projectionInside ? 1 : 0] })")
+        print("R1_CONTACT_RESULT passes=\(candidate.passes) termination=\(candidate.search.termination) preparationSeconds=\(preparationSeconds) seconds=\(seconds) timingScope=\(timingScope) violations=\(receipt.violations) unresolved=\(receipt.unresolved) publishedMatrixDifference=\(maximumPublishedMatrixDifference) contacts=\(actualContacts.map { [$0.distanceMeters, $0.normalDot, $0.projectionInside ? 1 : 0] })")
 
         // Malformed transactions must leave the complete last native pose untouched.
         let before = model.jointTransforms.map(\.matrix)
@@ -671,7 +979,148 @@ struct RecitalContactPlannerTests {
         #expect(actualContacts.allSatisfy {
             $0.projectionInside && $0.distanceMeters < 0.0004 && $0.normalDot <= -0.2 + 1e-8 && $0.normal[1] <= -0.2
         })
-        let visible = Double(ProcessInfo.processInfo.environment["R1_NATIVE_CONTACT_VISIBLE_SECONDS"] ?? "0") ?? 0
         if visible > 0 { try await Task.sleep(for: .seconds(min(visible, 60))) }
+    }
+}
+
+@Suite struct RecitalContactLandingTests {
+    private typealias Triangle = PianoContactGeometry.Triangle
+    private typealias Input = RecitalContactPlanner.LandingInput
+
+    private func rectangle(x: ClosedRange<Double>, z: ClosedRange<Double>, y: Double) -> [Triangle] {
+        let a = SIMD3(x.lowerBound, y, z.lowerBound), b = SIMD3(x.lowerBound, y, z.upperBound)
+        let c = SIMD3(x.upperBound, y, z.upperBound), d = SIMD3(x.upperBound, y, z.lowerBound)
+        return [.init(a, b, c), .init(a, c, d)]
+    }
+
+    private func input(_ hand: RecitalSkinSurface.Hand, _ cap: Int, _ z: Double,
+                       halfWidth: Double = 0.008, back: Double = 0.005, front: Double = 0.015) -> Input {
+        let pad = SIMD3<Double>(0, 0, z)
+        return .init(hand: hand, capIndex: cap, restPad: pad,
+            footprint: [pad + [-halfWidth, 0, -back], pad + [halfWidth, 0, front]])
+    }
+
+    private func plan(_ inputs: [Input], _ triangles: [[Triangle]]) throws
+        -> [PianoHandContactSolver.TangentialPreference] {
+        let caps = try triangles.map { try PianoContactGeometry.KeyCap(triangles: $0) }
+        let result = try RecitalContactPlanner.tangentialPreferences(inputs, caps: caps, triangles: triangles)
+        #expect(result.count == inputs.count)
+        for (value, input) in zip(result, inputs) {
+            let cap = caps[input.capIndex]
+            let reference = try #require(try cap.verticalContact(at: [value.locationXZ.x, 0, value.locationXZ.y]))
+            #expect(reference.point.x == value.locationXZ.x)
+            #expect(reference.point.z == value.locationXZ.y)
+            #expect(value.scaleMeters == cap.maximum.x - cap.minimum.x)
+        }
+        return result
+    }
+
+    @Test func whiteContactsCoordinateRestOffsetsBeyondRaisedShortCaps() throws {
+        let faces = [
+            rectangle(x: -0.01135...0.01135, z: 0...0.15, y: 0),
+            rectangle(x: 0.01215...0.03485, z: 0...0.15, y: 0),
+            rectangle(x: -0.014 ... -0.004, z: 0...0.09, y: 0.012),
+            rectangle(x: 0.0095...0.0195, z: 0...0.09, y: 0.012)
+        ]
+        let values = try plan([input(.left, 0, 0.08), input(.left, 1, 0.12)], faces)
+        #expect(values[0].locationXZ.y >= 0.095)
+        #expect(values[1].locationXZ.y <= 0.135)
+        #expect(abs(values[1].locationXZ.y - values[0].locationXZ.y - 0.04) < 1e-12)
+    }
+
+    @Test func blackContactsUseTheirOwnFiniteCapsForMultipleFingers() throws {
+        let faces = (0..<3).map { index in
+            rectangle(x: (Double(index) * 0.02)...(Double(index) * 0.02 + 0.01), z: 0...0.09, y: 0.012)
+        }
+        let inputs = [0.04, 0.045, 0.06].enumerated().map {
+            input(.right, $0.offset, $0.element, halfWidth: 0.003, back: 0.004, front: 0.01)
+        }
+        let values = try plan(inputs, faces)
+        #expect(values.allSatisfy { $0.locationXZ.y >= 0.004 && $0.locationXZ.y <= 0.08 })
+        #expect(abs(values[2].locationXZ.y - values[0].locationXZ.y - 0.02) < 1e-12)
+    }
+
+    @Test func mixedContactsKeepDifferentWhiteAndBlackLandingRanges() throws {
+        let faces = [
+            rectangle(x: -0.01135...0.01135, z: 0...0.15, y: 0),
+            rectangle(x: -0.014 ... -0.004, z: 0...0.09, y: 0.012)
+        ]
+        let values = try plan([input(.left, 0, 0.12),
+            input(.left, 1, 0.04, halfWidth: 0.003, back: 0.004, front: 0.01)], faces)
+        #expect(values[0].locationXZ.y >= 0.095)
+        #expect(values[1].locationXZ.y < 0.09)
+        #expect(abs(values[0].locationXZ.y - values[1].locationXZ.y - 0.08) < 1e-12)
+    }
+
+    @Test func disjointHandIntervalsStaySoftAndOtherHandDoesNotMoveThem() throws {
+        let faces = [rectangle(x: -0.01135...0.01135, z: 0...0.15, y: 0)]
+        let alone = try plan([input(.left, 0, 0), input(.left, 0, 1)], faces)
+        let together = try plan([input(.left, 0, 0), input(.left, 0, 1), input(.right, 0, -10)], faces)
+        #expect(alone[0].locationXZ.y == 0.005)
+        #expect(abs(alone[1].locationXZ.y - 0.135) < 1e-12)
+        #expect(together[0].locationXZ == alone[0].locationXZ)
+        #expect(together[1].locationXZ == alone[1].locationXZ)
+        #expect(together[0].scaleMeters == alone[0].scaleMeters)
+        #expect(together[1].scaleMeters == alone[1].scaleMeters)
+    }
+
+    @Test func concaveCapUsesOnlyAnActuallyCoveredFallback() throws {
+        let faces = rectangle(x: 0...0.01, z: 0...0.01, y: 0)
+            + rectangle(x: 0.01...0.02, z: 0...0.01, y: 0)
+            + rectangle(x: 0...0.01, z: 0.01...0.02, y: 0)
+        let pad = SIMD3<Double>(0, 0, 0)
+        let values = try plan([.init(hand: .left, capIndex: 0, restPad: pad,
+            footprint: [[-0.005, 0, -0.005]])], [faces])
+        #expect(values[0].locationXZ != SIMD2<Double>(0.015, 0.015))
+        #expect(values[0].locationXZ.x < 0.01 || values[0].locationXZ.y < 0.01)
+    }
+
+    @Test func dominantFootprintExcludesWeakRemoteInfluenceButCollisionRetainsIt() throws {
+        typealias Point = PianoHandKinematics.MaterialPoint
+        func material(_ position: SIMD3<Double>, _ weights: [(Int, Double)]) -> Point {
+            .init(influences: weights.map { .init(joint: $0.0, localPosition: SIMD4(position, 1), weight: $0.1) })
+        }
+        let points = [
+            material([-0.006, 0.01, 0.05], [(1, 1)]),
+            material([0.006, 0.01, 0.06], [(2, 1)]),
+            material([0.2, -0.001, 0.05], [(0, 0.999), (1, 0.001)]),
+            material([0.01, 0.01, 0.06], [(0, 0.45), (1, 0.3), (1, 0.25)])
+        ]
+        let indices = try RecitalContactPlanner.footprintIndices(points, affectedJoints: [1, 2])
+        #expect(indices == [0, 1, 3])
+        let joints: [PianoHandKinematics.Joint] = (0..<3).map { index in
+            .init(parent: index == 0 ? nil : 0, translation: .zero,
+                rotation: simd_quatd(angle: 0, axis: [1, 0, 0]), scale: .init(repeating: 1))
+        }
+        let kinematics = try PianoHandKinematics(joints: joints, rotations: [])
+        let positions = try kinematics.positions(values: [], points: points)
+        let capFaces = rectangle(x: -0.01135...0.01135, z: 0...0.15, y: 0)
+        let landing = try plan([.init(hand: .left, capIndex: 0, restPad: [0, 0.01, 0.05],
+            footprint: indices.map { positions[$0] })], [capFaces])
+        #expect(abs(landing[0].locationXZ.x + 0.002) < 1e-12)
+        let wideCap = try PianoContactGeometry.KeyCap(triangles: rectangle(x: -0.3...0.3, z: 0...0.1, y: 0))
+        let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+            clearanceGeometry: .init(points: points, groups: [.init(pointIndices: Array(points.indices), capIndex: 0)], caps: [wideCap]),
+            maximumIterations: 24)
+        #expect(search.termination == .noEffectiveStep)
+        #expect(abs(search.maximumUpwardRecoveryMeters - 0.001) < 1e-12)
+        #expect(search.maximumClearanceDeficitMeters > 0.001)
+        #expect(points[2].influences[1].weight == 0.001)
+    }
+
+    @Test func emptyAndMalformedLandingInputsHaveExplicitContracts() throws {
+        #expect(try RecitalContactPlanner.tangentialPreferences([], caps: [], triangles: []).isEmpty)
+        let faces = rectangle(x: -0.01...0.01, z: 0...0.1, y: 0)
+        let cap = try PianoContactGeometry.KeyCap(triangles: faces)
+        for value in [
+            Input(hand: .left, capIndex: 1, restPad: .zero, footprint: [.zero]),
+            Input(hand: .left, capIndex: 0, restPad: .zero, footprint: []),
+            Input(hand: .left, capIndex: 0, restPad: [.nan, 0, 0], footprint: [.zero]),
+            Input(hand: .left, capIndex: 0, restPad: .zero, footprint: [[0, .infinity, 0]])
+        ] {
+            #expect(throws: RecitalContactPlanner.Failure.self) {
+                try RecitalContactPlanner.tangentialPreferences([value], caps: [cap], triangles: [faces])
+            }
+        }
     }
 }
