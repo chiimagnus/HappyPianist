@@ -94,12 +94,83 @@ func keyCapProjectionIgnoresInternalTriangulationAndQueryHeight() throws {
 }
 
 @Test
+func keyCapClosestContactUsesFiniteFacesEdgesAndCorners() throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1))
+    let cases: [(query: SIMD3<Double>, support: SIMD3<Double>, distance: Double, gap: Double)] = [
+        ([0.25, 0.4, -0.5], [0.25, 0, -0.5], 0.4, 0.4),
+        ([0.25, -0.3, -0.5], [0.25, 0, -0.5], 0.3, -0.3),
+        ([1.5, 0.4, 0.25], [1, 0, 0.25], 0.41.squareRoot(), 0.4),
+        ([1.5, -0.4, 1.5], [1, 0, 1], 0.66.squareRoot(), -0.4),
+        ([1.25, 0, 0], [1, 0, 0], 0.25, 0),
+        ([0.25, 0, -0.5], [0.25, 0, -0.5], 0, 0),
+        ([1, 0, 1], [1, 0, 1], 0, 0)
+    ]
+    for item in cases {
+        let result = try cap.closestContact(to: item.query)
+        #expect(simd_length(result.point - item.support) < 1e-14)
+        #expect(result.geometricNormal == [0, 1, 0])
+        #expect(abs(result.distanceMeters - item.distance) < 1e-14)
+        #expect(abs(result.signedNormalGapMeters - item.gap) < 1e-14)
+    }
+    // A zero normal gap outside the outline is not contact with the finite cap.
+    #expect(try !cap.projectedMargin(at: [1.25, 0, 0]).projectionInside)
+}
+
+@Test
+func keyCapClosestContactFollowsTheActualSlopingSurface() throws {
+    let rotation = simd_quatd(angle: 0.31, axis: [1, 0, 0])
+    let translation = SIMD3(0.2, 0.74, -0.1)
+    func transform(_ point: SIMD3<Double>) -> SIMD3<Double> { rotation.act(point) + translation }
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -2...2, z: -1...1).map {
+        .init(transform($0.a), transform($0.b), transform($0.c))
+    })
+    let normal = rotation.act([0, 1, 0])
+    let support = transform([0.25, 0, -0.4])
+    for gap in [0.037, -0.023, 0] {
+        let result = try cap.closestContact(to: support + gap * normal)
+        #expect(simd_length(result.point - support) < 1e-12)
+        #expect(simd_length(result.geometricNormal - normal) < 1e-12)
+        #expect(abs(result.distanceMeters - abs(gap)) < 1e-12)
+        #expect(abs(result.signedNormalGapMeters - gap) < 1e-12)
+        #expect(result.triangleIndex == 1)
+    }
+    let edge = try cap.closestContact(to: transform([2.2, 0.04, 0.3]))
+    #expect(simd_length(edge.point - transform([2, 0, 0.3])) < 1e-12)
+    #expect(abs(edge.distanceMeters - 0.0416.squareRoot()) < 1e-12)
+    #expect(abs(edge.signedNormalGapMeters - 0.04) < 1e-12)
+}
+
+@Test
+func keyCapClosestContactPreservesTheSelectedTriangleAtSharedEdges() throws {
+    let a = SIMD3(-1.0, 0.0, 0.0), c = SIMD3(1.0, 0.0, 0.0)
+    let triangles: [Triangle] = [.init(a, c, [0, -1, -1]), .init(c, a, [0, -1, 1])]
+    let cases = [(triangles, simd_normalize(SIMD3(0.0, 1.0, -1.0))),
+                 (Array(triangles.reversed()), simd_normalize(SIMD3(0.0, 1.0, 1.0)))]
+    for (source, normal) in cases {
+        let cap = try Geometry.KeyCap(triangles: source)
+        for height in [0.0, 0.25] {
+            let result = try cap.closestContact(to: [0, height, 0])
+            #expect(result.point == .zero)
+            #expect(result.triangleIndex == 0)
+            #expect(simd_length(result.geometricNormal - normal) < 1e-14)
+            #expect(result.distanceMeters == height)
+            #expect(abs(result.signedNormalGapMeters - height * normal.y) < 1e-14)
+        }
+    }
+}
+
+@Test
 func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
     let notch = try Geometry.KeyCap(triangles:
         contactRectangle(x: 0...1, z: 0...1) + contactRectangle(x: 1...2, z: 0...1)
         + contactRectangle(x: 0...1, z: 1...2))
     #expect(try notch.projectedMargin(at: [1.5, 0, 1.5]).signedMarginMeters == -0.5)
     #expect(try notch.projectedMargin(at: [0.5, 0, 1.5]).signedMarginMeters == 0.5)
+    let notchContact = try notch.closestContact(to: [1.5, 0.25, 1.5])
+    #expect(notchContact.point == [1.5, 0, 1])
+    #expect(notchContact.triangleIndex == 2)
+    #expect(abs(notchContact.distanceMeters - 0.3125.squareRoot()) < 1e-14)
+    #expect(notchContact.signedNormalGapMeters == 0.25)
     let outer: [SIMD3<Double>] = [[-2, 0, -2], [2, 0, -2], [2, 0, 2], [-2, 0, 2]]
     let inner: [SIMD3<Double>] = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]
     let ring = (0..<4).flatMap { i in
@@ -109,6 +180,11 @@ func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
     #expect(try hole.projectedMargin(at: [0, 0, 0]).signedMarginMeters == -1)
     #expect(try hole.projectedMargin(at: [1.5, 0, 0]).signedMarginMeters == 0.5)
     #expect(try hole.projectedMargin(at: [2.1, 0, 0]).signedMarginMeters < 0)
+    let holeContact = try hole.closestContact(to: [0, 0.2, 0])
+    #expect(holeContact.point == [0, 0, -1])
+    #expect(holeContact.triangleIndex == 0)
+    #expect(abs(holeContact.distanceMeters - 1.04.squareRoot()) < 1e-14)
+    #expect(holeContact.signedNormalGapMeters == 0.2)
 }
 
 @Test
@@ -190,6 +266,10 @@ func contactGeometryRejectsInvalidAndAmbiguousInputs() throws {
     let cap = try Geometry.KeyCap(triangles: square)
     #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try surface.signedDistance(to: [.infinity, 0, 0]) }
     #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.projectedMargin(at: [0, .nan, 0]) }
+    for point: SIMD3<Double> in [[.nan, 0, 0], [0, .infinity, 0], [0, 0, -.infinity],
+                               [Double.greatestFiniteMagnitude, 0, 0]] {
+        #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.closestContact(to: point) }
+    }
 }
 
 private func contactQuad(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ c: SIMD3<Double>, _ d: SIMD3<Double>) -> [Triangle] {

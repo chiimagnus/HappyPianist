@@ -37,6 +37,18 @@ public enum PianoContactGeometry {
         public let isInside: Bool
     }
 
+    public struct KeyCapContact: Equatable, Sendable {
+        public let point: SIMD3<Double>
+        /// Unit normal of the selected authored triangle, including at an edge or vertex.
+        public let geometricNormal: SIMD3<Double>
+        /// Euclidean distance to the finite cap, not to an infinite support plane.
+        public let distanceMeters: Double
+        public let triangleIndex: Int
+        /// dot(query - point, geometricNormal). This alone proves neither finite-cap coverage
+        /// nor absence of penetration; it can be zero outside the cap's outline.
+        public let signedNormalGapMeters: Double
+    }
+
     public struct ProjectedMargin: Equatable, Sendable {
         /// Positive inside the finite cap projection, negative outside, zero on its boundary.
         public let signedMarginMeters: Double
@@ -147,6 +159,30 @@ public enum PianoContactGeometry {
             }
             faces = mesh.faces
             self.boundary = boundary
+        }
+
+        /// Returns the nearest point on the actual finite cap triangles, retaining holes and notches.
+        /// Equal distances select the first input triangle; its normal is not an averaged edge normal.
+        public func closestContact(to point: SIMD3<Double>) throws -> KeyCapContact {
+            try requireFinite(point)
+            var nearest = Double.infinity
+            var closest = SIMD3<Double>.zero
+            var selected = 0
+            for (index, face) in faces.enumerated() {
+                let candidate = closestPoint(point, on: face.triangle)
+                let squared = simd_length_squared(point - candidate)
+                guard squared.isFinite else { throw GeometryError.nonfiniteGeometry }
+                if squared < nearest {
+                    nearest = squared
+                    closest = candidate
+                    selected = index
+                }
+            }
+            let normal = faces[selected].normal
+            let gap = simd_dot(point - closest, normal)
+            guard gap.isFinite else { throw GeometryError.nonfiniteGeometry }
+            return .init(point: closest, geometricNormal: normal, distanceMeters: nearest.squareRoot(),
+                         triangleIndex: selected, signedNormalGapMeters: gap)
         }
 
         public func projectedMargin(at point: SIMD3<Double>) throws -> ProjectedMargin {
