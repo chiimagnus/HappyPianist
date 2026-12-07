@@ -32,7 +32,7 @@ func handContactSolverRecoversKnownReachableTwoJointFKFromDifferentInitialPoses(
         #expect(abs(result.values[1] + 0.55) < 0.015)
         #expect(result.values.allSatisfy { $0.isFinite && (-1.4...1.4).contains($0) })
         #expect(result.objective.isFinite)
-        #expect(result.minimumSearchMarginMeters == nil)
+        #expect(result.minimumSearchMarginLowerBoundMeters == nil)
     }
 }
 
@@ -78,7 +78,7 @@ func handContactSolverDoesNotReplaceFiniteCapEdgeOrHoleWithAnInfinitePlane() thr
     let throughHole = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
         clearanceGeometry: solverClearanceGeometry([solverPoint([0, -0.01, 0])], cap: hole))
     #expect(throughHole.termination == .residualThresholdsReached)
-    let holeMargin = try #require(throughHole.minimumSearchMarginMeters)
+    let holeMargin = try #require(throughHole.minimumSearchMarginLowerBoundMeters)
     #expect(abs(holeMargin - 0.005) < 1e-12)
     #expect(throughHole.maximumClearanceDeficitMeters == 0)
 }
@@ -149,7 +149,7 @@ func handContactSolverDeepPenetrationEscapesTowardCapTopRatherThanKeyBottom() th
     let point = try kinematics.positions(values: result.values, points: materials)[0]
     #expect(point.y >= ContactSolver.minimumSearchClearanceMeters)
     #expect(try cap.projectedMargin(at: point).projectionInside)
-    let margin = try #require(result.minimumSearchMarginMeters)
+    let margin = try #require(result.minimumSearchMarginLowerBoundMeters)
     #expect(margin >= ContactSolver.minimumSearchClearanceMeters)
     #expect(result.maximumClearanceDeficitMeters == 0)
     #expect(result.objective.isFinite)
@@ -427,6 +427,274 @@ func handContactSolverCanonicalizesDuplicateGroupMembersAndRejectsInvalidGroups(
             try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [], clearanceGeometry: geometry)
         }
     }
+}
+
+@Test
+func handContactSolverSharedGroupBroadPhaseMatchesEnumerationAndUnprunedSteps() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint(), solverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [0, 0, 1], range: -0.3...0.3)])
+    let materials = [solverPoint([0.1, 0.005, 0], joint: 1), solverPoint([0.2, 0.01, 0], joint: 1)]
+    let caps = try [solverCap(x: 0.08...0.12), solverCap(x: 0.8...1), solverCap(x: -1...(-0.8))]
+    let groups = caps.indices.map { ContactSolver.ClearanceGroup(pointIndices: [0, 1], capIndex: $0) }
+    let geometry = ContactSolver.ClearanceGeometry(points: materials, groups: groups, caps: caps)
+    let angle = -0.06
+    let target = SIMD3(0.1 * cos(angle) - 0.005 * sin(angle), 0.1 * sin(angle) + 0.005 * cos(angle), 0)
+    let targets = [ContactSolver.PointTarget(point: materials[0], target: target)]
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, pointTargets: targets, maximumIterations: 24)
+
+    // ponytail: 固定高处点只让每组XZ范围跨进帽面；它不移动且不产生罚行，因此强制窄相参考不改变原问题。
+    let reference = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: solverForceGroupQueries(geometry), pointTargets: targets, maximumIterations: 24)
+    #expect(result.values == reference.values)
+    #expect(result.steps == reference.steps)
+    #expect(result.objective == reference.objective)
+    #expect(result.maximumClearanceDeficitMeters == reference.maximumClearanceDeficitMeters)
+    #expect(result.maximumUpwardRecoveryMeters == reference.maximumUpwardRecoveryMeters)
+
+    let points = try kinematics.positions(values: result.values, points: materials)
+    let enumerated = try solverEnumeratedClearance(points, geometry: geometry)
+    let expected = enumerated.objective + 0.5 * pow(simd_distance(points[0], target) / 0.0004, 2)
+        + 0.5 * pow(result.values[0] * 0.001, 2)
+    #expect(abs(result.objective - expected) < 1e-8)
+    #expect(result.maximumClearanceDeficitMeters == enumerated.deficit)
+    #expect(result.maximumUpwardRecoveryMeters == enumerated.recovery)
+    let lowerBound = try #require(result.minimumSearchMarginLowerBoundMeters)
+    #expect(lowerBound <= enumerated.margin)
+}
+
+@Test
+func handContactSolverBroadPhasePreservesTheExactClearanceBoundary() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let cap = try solverCap(x: -0.1...0)
+    let threshold = ContactSolver.minimumSearchClearanceMeters
+    for margin in [threshold.nextDown, threshold, threshold.nextUp, 0.001] {
+        let point = SIMD3(margin, -0.01, 0)
+        let geometry = solverClearanceGeometry([solverPoint(point)], cap: cap)
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [], clearanceGeometry: geometry)
+        let enumerated = try solverEnumeratedClearance([point], geometry: geometry)
+        #expect(result.objective == enumerated.objective)
+        #expect(result.maximumClearanceDeficitMeters == enumerated.deficit)
+        #expect(result.maximumUpwardRecoveryMeters == 0)
+        let lowerBound = try #require(result.minimumSearchMarginLowerBoundMeters)
+        #expect(lowerBound <= enumerated.margin)
+        #expect(result.termination == (margin < threshold ? .noEffectiveStep : .residualThresholdsReached))
+        #expect(result.steps.isEmpty)
+    }
+}
+
+@Test
+func handContactSolverRecomputesSharedBoundsWhenMembersEnterTheCapProjection() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint(), solverJoint(parent: 0)],
+        rotations: [.init(joint: 1, axis: [0, 1, 0], range: 0...0.3)])
+    let material = solverPoint([0.1, -0.001, 0], joint: 1)
+    let cap = try solverCap(x: 0.095...0.099, z: -0.03...0.03)
+    let geometry = solverClearanceGeometry([material], cap: cap)
+    let target = SIMD3(0.1 * cos(0.2), -0.001, -0.1 * sin(0.2))
+    let targets = [ContactSolver.PointTarget(point: material, target: target)]
+    let before = try kinematics.positions(values: [0], points: [material])[0]
+    #expect(before.x - cap.maximum.x > 0.0009)
+    #expect(try cap.projectedMargin(at: target).projectionInside)
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, pointTargets: targets, maximumIterations: 24)
+    let reference = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: solverForceGroupQueries(geometry), pointTargets: targets, maximumIterations: 24)
+    #expect(result.values == reference.values)
+    #expect(result.steps == reference.steps)
+    #expect(result.objective == reference.objective)
+    #expect(result.termination != .residualThresholdsReached)
+    #expect(result.maximumPointTargetDistanceMeters > 0.003)
+    let points = try kinematics.positions(values: result.values, points: [material])
+    let enumerated = try solverEnumeratedClearance(points, geometry: geometry)
+    #expect(result.maximumClearanceDeficitMeters == enumerated.deficit)
+    #expect(result.maximumUpwardRecoveryMeters == enumerated.recovery)
+    let expected = enumerated.objective + 0.5 * pow(simd_distance(points[0], target) / 0.0004, 2)
+        + 0.5 * pow(result.values[0] * 0.001, 2)
+    #expect(abs(result.objective - expected) < 1e-8)
+}
+
+@Test
+func handContactSolverAppliesAffineOutputAfterTheNonunitHomogeneousSkinSum() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint(translation: [0.01, 0.02, 0.03])], rotations: [])
+    let point = ContactKinematics.MaterialPoint(influences: [
+        .init(joint: 0, localPosition: [0.1, 0.2, 0.3, 2], weight: 2),
+        .init(joint: 0, localPosition: [0.2, 0.1, -0.1, 0.5], weight: 0.5)
+    ])
+    let transform = simd_double4x4([2, 0.1, 0, 0], [0.3, 0.5, 0.2, 0], [0, 0.4, 1.5, 0], [1, -0.2, 0.3, 1])
+    // LBS xyz=[.3425,.535,.6775], accumulated w=4.25. The output translation is applied exactly once.
+    let expected = SIMD3(1.8455, 0.37275, 1.42325)
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+        modelToContact: transform, pointTargets: [.init(point: point, target: expected)])
+    #expect(result.termination == .residualThresholdsReached)
+    #expect(result.maximumPointTargetDistanceMeters < 1e-12)
+    #expect(result.steps.isEmpty)
+}
+
+@Test
+func handContactSolverTransformsJacobiansAndTracesTheActualDampedStep() throws {
+    let kinematics = try solverHinge()
+    let point = ContactKinematics.MaterialPoint(influences: [
+        .init(joint: 0, localPosition: [0.1, 0, 0, 1], weight: 2)
+    ])
+    let transform = simd_double4x4([-2, 0.15, 0.05, 0], [0.4, 0.5, -0.1, 0], [0.2, 0.05, 1.5, 0], [0.15, 0.2, -0.05, 1])
+    func position(_ angle: Double) -> SIMD3<Double> {
+        solverMapped(SIMD3(0.2 * cos(angle), 0.2 * sin(angle), 0), by: transform)
+    }
+    let target = position(0.35)
+    for initial in [-0.25, 0.6] {
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [initial], contacts: [],
+            modelToContact: transform, pointTargets: [.init(point: point, target: target)])
+        #expect(result.termination == .residualThresholdsReached)
+        #expect(simd_distance(position(result.values[0]), target) <= ContactSolver.contactDistanceScaleMeters)
+        let first = try #require(result.steps.first)
+        let derivative4 = transform * SIMD4(-0.2 * sin(initial), 0.2 * cos(initial), 0, 0)
+        let derivative = SIMD3(derivative4.x, derivative4.y, derivative4.z) / 0.0004
+        let residual = (position(initial) - target) / 0.0004
+        let normal = simd_dot(derivative, derivative) + 0.000001
+        let expectedRawStep = -simd_dot(derivative, residual) / (normal + first.damping * max(1, normal))
+        #expect(abs(first.rawStep[0] - expectedRawStep) < 1e-10)
+        #expect(first.maximumUnscaledAngleStepParameterIndex == 0)
+        #expect(first.maximumUnscaledAngleStepRadians == abs(first.rawStep[0]))
+        #expect(abs(first.values[0] - (initial + first.rawStep[0] * first.angleScale * first.acceptedFraction)) < 1e-14)
+        #expect(abs(first.objectiveBefore - 0.5 * simd_dot(residual, residual)) < 1e-8)
+        #expect(result.steps.count == result.iterations)
+        #expect(result.steps.last?.values == result.values)
+        #expect(result.steps.last?.objectiveAfter == result.objective)
+        for (index, step) in result.steps.enumerated() {
+            #expect(step.iteration == index + 1)
+            #expect(step.materialStepRejections == 0)
+            #expect(step.maximumRejectedMaterialPointIndex == nil)
+            #expect(step.maximumRejectedMaterialStepMeters == nil)
+            if index > 0 { #expect(step.objectiveBefore == result.steps[index - 1].objectiveAfter) }
+        }
+    }
+}
+
+@Test
+func handContactSolverMeasuresTriangleNormalsAfterShearAndReflection() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let contact = try solverContact(center: .zero, cap: solverCap())
+    let fixtures: [(simd_double4x4, Double)] = [
+        (.init([1, 10, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]), 0.2 - 1 / sqrt(101)),
+        (.init([-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]), 1.2)
+    ]
+    for (transform, expectedViolation) in fixtures {
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [contact], modelToContact: transform)
+        #expect(result.termination == .noEffectiveStep)
+        #expect(result.maximumContactDistanceMeters < 1e-12)
+        #expect(abs(result.maximumNormalViolation - expectedViolation) < 1e-12)
+        #expect(result.steps.isEmpty)
+    }
+}
+
+@Test
+func handContactSolverPhysicalTrustRegionAndRejectionTraceUseContactMeters() throws {
+    let kinematics = try solverHinge()
+    let materials = [solverPoint([0.1, 0.02, 0]), solverPoint([0.3, 0.02, 0])]
+    let transform = simd_double4x4([3, 0.5, 0, 0], [0.4, 8, 0, 0], [0, 0, 2, 0], [0.5, 0.7, -0.2, 1])
+    let geometry = solverClearanceGeometry(materials, cap: try solverCap(x: -1...(-0.8)))
+    let targetModel = SIMD3(0.1 * cos(0.3) - 0.02 * sin(0.3), 0.1 * sin(0.3) + 0.02 * cos(0.3), 0)
+    let target = ContactSolver.PointTarget(point: materials[0], target: solverMapped(targetModel, by: transform))
+    func positions(_ values: [Double]) throws -> [SIMD3<Double>] {
+        try kinematics.positions(values: values, points: materials).map { solverMapped($0, by: transform) }
+    }
+    let before = try positions([0])
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, modelToContact: transform, pointTargets: [target], maximumIterations: 1)
+    let after = try positions(result.values)
+    #expect(result.iterations == 1)
+    #expect(zip(before, after).allSatisfy { simd_distance($0.0, $0.1) <= ContactSolver.maximumMaterialStepMeters })
+    let step = try #require(result.steps.first)
+    #expect(step.materialStepRejections > 0)
+    #expect(step.maximumRejectedMaterialPointIndex == 1)
+    let rejectedDistance = try #require(step.maximumRejectedMaterialStepMeters)
+    #expect(rejectedDistance > ContactSolver.maximumMaterialStepMeters)
+    let firstTrial = min(1.2, max(-1.2, 2 * step.angleScale * step.rawStep[0]))
+    let rejectedPositions = try positions([firstTrial])
+    #expect(abs(rejectedDistance - simd_distance(before[1], rejectedPositions[1])) < 1e-12)
+    #expect(step.values == result.values)
+    #expect(step.objectiveAfter == result.objective)
+    let withoutGeometry = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        modelToContact: transform, pointTargets: [target], maximumIterations: 1)
+    let unrestricted = try positions(withoutGeometry.values)
+    #expect(simd_distance(before[1], unrestricted[1]) > ContactSolver.maximumMaterialStepMeters)
+}
+
+@Test
+func handContactSolverRejectsNoncanonicalSingularAndNonfiniteOutputTransforms() throws {
+    let kinematics = try solverHinge()
+    let target = ContactSolver.PointTarget(point: solverPoint(.zero), target: .zero)
+    var invalid: [simd_double4x4] = []
+    for column in 0..<4 {
+        var matrix = matrix_identity_double4x4
+        matrix[column].w = column == 3 ? 0.9999998211860657 : 0.0001
+        invalid.append(matrix)
+    }
+    var singular = matrix_identity_double4x4
+    singular[1] = singular[0]
+    invalid.append(singular)
+    for column in 0..<4 {
+        for row in 0..<4 {
+            for value in [Double.nan, Double.infinity, -Double.infinity] {
+                var matrix = matrix_identity_double4x4
+                matrix[column][row] = value
+                invalid.append(matrix)
+            }
+        }
+    }
+    for transform in invalid {
+        #expect(throws: ContactSolver.Failure.invalidModelToContact) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+                modelToContact: transform, pointTargets: [target])
+        }
+    }
+    var large = matrix_identity_double4x4
+    large[0].x = 2
+    #expect(throws: ContactSolver.Failure.nonfiniteEvaluation) {
+        try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            modelToContact: large,
+            pointTargets: [.init(point: solverPoint([.greatestFiniteMagnitude, 0, 0]), target: .zero)])
+    }
+}
+
+private func solverMapped(_ point: SIMD3<Double>, by transform: simd_double4x4) -> SIMD3<Double> {
+    let value = transform * SIMD4(point, 1)
+    return [value.x, value.y, value.z]
+}
+
+private func solverForceGroupQueries(_ geometry: ContactSolver.ClearanceGeometry) -> ContactSolver.ClearanceGeometry {
+    var points = geometry.points
+    let groups = geometry.groups.map { group in
+        let cap = geometry.caps[group.capIndex]
+        let center = (cap.minimum + cap.maximum) / 2
+        let marker = points.count
+        points.append(solverPoint([center.x, 10, center.z]))
+        return ContactSolver.ClearanceGroup(pointIndices: group.pointIndices + [marker], capIndex: group.capIndex)
+    }
+    return .init(points: points, groups: groups, caps: geometry.caps)
+}
+
+private func solverEnumeratedClearance(_ points: [SIMD3<Double>], geometry: ContactSolver.ClearanceGeometry) throws
+    -> (objective: Double, margin: Double, deficit: Double, recovery: Double) {
+    var objective = 0.0, minimum = Double.infinity, maximumDeficit = 0.0, maximumRecovery = 0.0
+    for group in geometry.groups {
+        let cap = geometry.caps[group.capIndex]
+        var margin = Double.infinity, recovery = 0.0
+        for member in group.pointIndices {
+            let point = points[member]
+            margin = min(margin, try solverMargin(point, cap: cap))
+            if let vertical = try cap.verticalContact(at: point) {
+                recovery = max(recovery, -vertical.signedVerticalGapMeters)
+            }
+        }
+        let deficit = max(0, ContactSolver.minimumSearchClearanceMeters - margin)
+        objective += 0.5 * pow(deficit / ContactSolver.clearanceDeficitScaleMeters, 2)
+            + 0.5 * pow(recovery / ContactSolver.clearanceDeficitScaleMeters, 2)
+        minimum = min(minimum, margin)
+        maximumDeficit = max(maximumDeficit, deficit)
+        maximumRecovery = max(maximumRecovery, recovery)
+    }
+    return (objective, minimum, maximumDeficit, maximumRecovery)
 }
 
 private func solverMargin(_ point: SIMD3<Double>, cap: PianoContactGeometry.KeyCap) throws -> Double {

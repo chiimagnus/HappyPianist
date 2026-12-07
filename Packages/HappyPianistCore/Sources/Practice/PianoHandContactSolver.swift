@@ -63,6 +63,7 @@ public enum PianoHandContactSolver {
     public enum Failure: Error, Equatable, Sendable {
         case emptyProblem
         case invalidIterationBudget
+        case invalidModelToContact
         case invalidContact(Int)
         case invalidPointTarget(Int)
         case invalidClearanceGeometry
@@ -80,6 +81,24 @@ public enum PianoHandContactSolver {
         case linearSolveFailure(info: Int)
     }
 
+    /// Diagnostics of accepted nonlinear search steps, not a performance motion track.
+    public struct StepTrace: Equatable, Sendable {
+        public let iteration: Int
+        public let damping: Double
+        public let rawStep: [Double]
+        public let values: [Double]
+        public let maximumUnscaledAngleStepRadians: Double
+        public let maximumUnscaledAngleStepParameterIndex: Int
+        public let angleScale: Double
+        public let acceptedFraction: Double
+        public let materialStepRejections: Int
+        /// Index in ClearanceGeometry.points, with no contact/target prefix.
+        public let maximumRejectedMaterialPointIndex: Int?
+        public let maximumRejectedMaterialStepMeters: Double?
+        public let objectiveBefore: Double
+        public let objectiveAfter: Double
+    }
+
     public struct Result: Sendable {
         public let values: [Double]
         public let iterations: Int
@@ -87,23 +106,28 @@ public enum PianoHandContactSolver {
         public let maximumContactDistanceMeters: Double
         public let maximumPointTargetDistanceMeters: Double
         public let maximumNormalViolation: Double
-        public let minimumSearchMarginMeters: Double?
+        /// Conservative minimum: skipped safe groups contribute their current XZ separation lower bound.
+        public let minimumSearchMarginLowerBoundMeters: Double?
         public let maximumClearanceDeficitMeters: Double
         /// Vertical recovery depth of projected material points; not a geometric distance or collision certificate.
         public let maximumUpwardRecoveryMeters: Double
         public let objective: Double
+        public let steps: [StepTrace]
     }
 
+    /// Caps, targets, normals and metre thresholds use the canonical affine modelToContact output space.
     public static func solve(
         kinematics: PianoHandKinematics,
         initial: [Double],
         contacts: [Contact],
         clearanceGeometry: ClearanceGeometry? = nil,
+        modelToContact: simd_double4x4 = matrix_identity_double4x4,
         pointTargets: [PointTarget] = [],
         maximumIterations: Int = 80
     ) throws -> Result {
         try Task.checkCancellation()
         guard maximumIterations >= 0 else { throw Failure.invalidIterationBudget }
+        try validate(modelToContact)
         let geometry = try clearanceGeometry.map { try validated($0) }
         guard !contacts.isEmpty || geometry != nil || !pointTargets.isEmpty else { throw Failure.emptyProblem }
         for (index, contact) in contacts.enumerated() {
@@ -122,12 +146,14 @@ public enum PianoHandContactSolver {
         guard !squaredCount.overflow else { throw Failure.nonfiniteEvaluation }
         var values = initial
         var current = try evaluate(kinematics, values: values, initial: initial, points: points,
-                                   contacts: contacts, clearanceGeometry: geometry, targets: pointTargets)
+                                   contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
+                                   modelToContact: modelToContact)
         if current.thresholdsMet { return result(values, current, 0, .residualThresholdsReached) }
         if maximumIterations == 0 { return result(values, current, 0, .iterationLimit) }
         guard count > 0 else { return result(values, current, 0, .noEffectiveStep) }
 
         var damping = 0.001
+        var steps: [StepTrace] = []
         for iteration in 0..<maximumIterations {
             try Task.checkCancellation()
             var gradient = Array(repeating: 0.0, count: count)
@@ -157,6 +183,8 @@ public enum PianoHandContactSolver {
                 }
             }
             var next: (values: [Double], state: State)?
+            var materialStepRejections = 0
+            var maximumRejectedMaterial: (index: Int, distance: Double)?
             for _ in 0..<8 {
                 var damped = normal
                 for i in 0..<count {
@@ -165,10 +193,11 @@ public enum PianoHandContactSolver {
                 guard damped.allSatisfy(\.isFinite) else { throw Failure.nonfiniteEvaluation }
                 let linear = linearStep(damped, right: gradient.map { -$0 }, count: count)
                 guard linear.status == LA_SUCCESS else {
-                    return result(values, current, iteration, .linearSolveFailure(info: Int(linear.status)))
+                    return result(values, current, iteration, .linearSolveFailure(info: Int(linear.status)), steps)
                 }
                 guard linear.step.allSatisfy(\.isFinite) else { throw Failure.nonfiniteEvaluation }
-                let largest = linear.step.map(abs).max() ?? 0
+                let largestIndex = linear.step.indices.max { abs(linear.step[$0]) < abs(linear.step[$1]) }!
+                let largest = abs(linear.step[largestIndex])
                 if largest == 0 { break }
                 let factor = min(1, 0.125 / largest)
                 let step = linear.step.map { $0 * factor }
@@ -185,7 +214,7 @@ public enum PianoHandContactSolver {
                         // Every actual material position, group winner and finite-cap branch is re-evaluated.
                         let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
                             contacts: contacts, clearanceGeometry: geometry, targets: pointTargets,
-                            previousPositions: geometry == nil ? nil : current.positions)
+                            modelToContact: modelToContact, previousPositions: geometry == nil ? nil : current.positions)
                         let directionalChange = values.indices.reduce(0.0) {
                             $0 + gradient[$1] * (trialValues[$1] - values[$1])
                         }
@@ -195,9 +224,24 @@ public enum PianoHandContactSolver {
                             && trial.objective <= current.objective + 0.1 * directionalChange
                         if trial.thresholdsMet || sufficientDecrease {
                             next = (trialValues, trial)
+                            steps.append(.init(iteration: iteration + 1, damping: damping,
+                                rawStep: linear.step, values: trialValues,
+                                maximumUnscaledAngleStepRadians: largest,
+                                maximumUnscaledAngleStepParameterIndex: largestIndex,
+                                angleScale: factor, acceptedFraction: fraction,
+                                materialStepRejections: materialStepRejections,
+                                maximumRejectedMaterialPointIndex: maximumRejectedMaterial?.index,
+                                maximumRejectedMaterialStepMeters: maximumRejectedMaterial?.distance,
+                                objectiveBefore: current.objective, objectiveAfter: trial.objective))
                             break
                         }
                     } catch {
+                        if case let TrialFailure.materialStep(index, distance) = error {
+                            materialStepRejections += 1
+                            if distance > (maximumRejectedMaterial?.distance ?? 0) {
+                                maximumRejectedMaterial = (index, distance)
+                            }
+                        }
                         guard invalidTrial(error) else { throw error }
                     }
                     fraction *= 0.5
@@ -205,13 +249,13 @@ public enum PianoHandContactSolver {
                 if next != nil { break }
                 damping *= 10
             }
-            guard let next else { return result(values, current, iteration, .noEffectiveStep) }
+            guard let next else { return result(values, current, iteration, .noEffectiveStep, steps) }
             values = next.values
             current = next.state
-            if current.thresholdsMet { return result(values, current, iteration + 1, .residualThresholdsReached) }
+            if current.thresholdsMet { return result(values, current, iteration + 1, .residualThresholdsReached, steps) }
             damping = max(1e-9, damping * 0.3)
         }
-        return result(values, current, maximumIterations, .iterationLimit)
+        return result(values, current, maximumIterations, .iterationLimit, steps)
     }
 
     private struct Row {
@@ -238,7 +282,7 @@ public enum PianoHandContactSolver {
         }
     }
 
-    private enum TrialFailure: Error { case materialStep }
+    private enum TrialFailure: Error { case materialStep(pointIndex: Int, distanceMeters: Double) }
 
     private struct MaterialRow {
         let pointIndex: Int
@@ -246,54 +290,110 @@ public enum PianoHandContactSolver {
         let gradient: SIMD3<Double>
     }
 
-    private static func validated(_ geometry: ClearanceGeometry) throws -> ClearanceGeometry {
+    private struct PreparedClearanceGeometry {
+        let points: [MaterialPoint]
+        let caps: [KeyCap]
+        let memberships: [[Int]]
+        let groups: [(capIndex: Int, membership: Int)]
+    }
+
+    private static func validated(_ geometry: ClearanceGeometry) throws -> PreparedClearanceGeometry {
         guard !geometry.points.isEmpty, !geometry.groups.isEmpty, !geometry.caps.isEmpty else {
             throw Failure.invalidClearanceGeometry
         }
-        var unique = Set<ClearanceGroup>(), groups: [ClearanceGroup] = []
+        var unique = Set<ClearanceGroup>()
+        var memberships: [[Int]] = [], membershipIndexes: [[Int]: Int] = [:]
+        var groups: [(capIndex: Int, membership: Int)] = []
         for (index, group) in geometry.groups.enumerated() {
-            guard geometry.caps.indices.contains(group.capIndex), !group.pointIndices.isEmpty,
-                  group.pointIndices.allSatisfy({ geometry.points.indices.contains($0) }) else {
+            guard geometry.caps.indices.contains(group.capIndex), !group.pointIndices.isEmpty else {
                 throw Failure.invalidClearanceGroup(index)
             }
-            let canonical = ClearanceGroup(pointIndices: Set(group.pointIndices).sorted(), capIndex: group.capIndex)
-            if unique.insert(canonical).inserted { groups.append(canonical) }
+            let membership: Int
+            if let existing = membershipIndexes[group.pointIndices] {
+                membership = existing
+            } else {
+                guard group.pointIndices.allSatisfy({ geometry.points.indices.contains($0) }) else {
+                    throw Failure.invalidClearanceGroup(index)
+                }
+                let canonical = Set(group.pointIndices).sorted()
+                if let existing = membershipIndexes[canonical] {
+                    membership = existing
+                } else {
+                    membership = memberships.count
+                    memberships.append(canonical)
+                    membershipIndexes[canonical] = membership
+                }
+                membershipIndexes[group.pointIndices] = membership
+            }
+            let canonical = ClearanceGroup(pointIndices: memberships[membership], capIndex: group.capIndex)
+            if unique.insert(canonical).inserted { groups.append((group.capIndex, membership)) }
         }
-        return .init(points: geometry.points, groups: groups, caps: geometry.caps)
+        return .init(points: geometry.points, caps: geometry.caps, memberships: memberships, groups: groups)
+    }
+
+    private static func validate(_ matrix: simd_double4x4) throws {
+        let linear = simd_double3x3(SIMD3(matrix[0].x, matrix[0].y, matrix[0].z),
+                                  SIMD3(matrix[1].x, matrix[1].y, matrix[1].z),
+                                  SIMD3(matrix[2].x, matrix[2].y, matrix[2].z))
+        let determinant = simd_determinant(linear)
+        guard finite(linear[0]), finite(linear[1]), finite(linear[2]),
+              finite(SIMD3(matrix[3].x, matrix[3].y, matrix[3].z)),
+              matrix[0].w == 0, matrix[1].w == 0, matrix[2].w == 0, matrix[3].w == 1,
+              determinant.isFinite, determinant != 0 else { throw Failure.invalidModelToContact }
     }
 
     private static func evaluate(
         _ kinematics: PianoHandKinematics, values: [Double], initial: [Double], points: [MaterialPoint],
-        contacts: [Contact], clearanceGeometry: ClearanceGeometry?, targets: [PointTarget],
-        previousPositions: [SIMD3<Double>]? = nil
+        contacts: [Contact], clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
+        modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil
     ) throws -> State {
         let targetOffset = contacts.count * 3
         let clearanceOffset = targetOffset + targets.count
-        let positions = try kinematics.positions(values: values, points: points)
+        // ponytail: LBS先按原合同累计并取xyz，再施加唯一仿射输出；非单位累计w不能再次缩放平移。
+        let positions = try kinematics.positions(values: values, points: points).map { point in
+            let mapped = modelToContact * SIMD4(point, 1)
+            let value = SIMD3(mapped.x, mapped.y, mapped.z)
+            guard finite(value) else { throw Failure.nonfiniteEvaluation }
+            return value
+        }
         if let previousPositions {
             guard previousPositions.count == positions.count else { throw Failure.nonfiniteEvaluation }
+            var largest: (index: Int, distance: Double)?
             for index in clearanceOffset..<positions.count {
                 let distance = simd_distance(previousPositions[index], positions[index])
                 guard distance.isFinite else { throw Failure.nonfiniteEvaluation }
-                if distance > maximumMaterialStepMeters { throw TrialFailure.materialStep }
+                if distance > (largest?.distance ?? 0) { largest = (index - clearanceOffset, distance) }
+            }
+            if let largest, largest.distance > maximumMaterialStepMeters {
+                throw TrialFailure.materialStep(pointIndex: largest.index, distanceMeters: largest.distance)
             }
         }
         let count = values.count
         var materialRows: [MaterialRow] = []
         var minimumMargin: Double?, clearanceDeficit = 0.0, upwardRecovery = 0.0
         if let geometry = clearanceGeometry {
+            let bounds = geometry.memberships.map { members in
+                var minimum = positions[clearanceOffset + members[0]], maximum = minimum
+                for member in members.dropFirst() {
+                    minimum = simd_min(minimum, positions[clearanceOffset + member])
+                    maximum = simd_max(maximum, positions[clearanceOffset + member])
+                }
+                return (minimum: minimum, maximum: maximum)
+            }
             for group in geometry.groups {
                 try Task.checkCancellation()
-                let cap = geometry.caps[group.capIndex]
+                let cap = geometry.caps[group.capIndex], range = bounds[group.membership]
+                let groupLowerBound = try outsideXZLowerBound(minimum: range.minimum, maximum: range.maximum, cap: cap)
+                // ponytail: 同成员组每次试探重算范围；投影分离下界已达20µm时原g必满足且无竖直恢复。
+                if groupLowerBound >= minimumSearchClearanceMeters {
+                    minimumMargin = minimumMargin.map { min($0, groupLowerBound) } ?? groupLowerBound
+                    continue
+                }
                 var worst: (index: Int, margin: Double, gradient: SIMD3<Double>)?
                 var deepest: (index: Int, depth: Double, gradient: SIMD3<Double>)?
-                for member in group.pointIndices {
+                for member in geometry.memberships[group.membership] {
                     let index = clearanceOffset + member, point = positions[index]
-                    let dx = max(0, max(cap.minimum.x - point.x, point.x - cap.maximum.x))
-                    let dz = max(0, max(cap.minimum.z - point.z, point.z - cap.maximum.z))
-                    let outsideLowerBound = max(dx, dz)
-                    guard outsideLowerBound.isFinite else { throw Failure.nonfiniteEvaluation }
-                    // ponytail: XZ范围外的投影距离至少为此下界；仅证明不能更差才跳过，绝不冻结旧邻近集合。
+                    let outsideLowerBound = try outsideXZLowerBound(minimum: point, maximum: point, cap: cap)
                     if outsideLowerBound > 0, let worst, outsideLowerBound >= worst.margin { continue }
                     let nearest = try cap.closestContact(to: point)
                     let projected = try cap.projectedMargin(at: point)
@@ -332,7 +432,14 @@ public enum PianoHandContactSolver {
         var jacobians: [Int: [SIMD3<Double>]] = [:]
         if !selectedIndices.isEmpty {
             let geometry = try kinematics.evaluate(values: values, points: selectedIndices.map { points[$0] })
-            jacobians = Dictionary(uniqueKeysWithValues: zip(selectedIndices, geometry.pointJacobians))
+            for (index, derivatives) in zip(selectedIndices, geometry.pointJacobians) {
+                jacobians[index] = try derivatives.map { derivative in
+                    let mapped = modelToContact * SIMD4(derivative, 0)
+                    let value = SIMD3(mapped.x, mapped.y, mapped.z)
+                    guard finite(value) else { throw Failure.nonfiniteEvaluation }
+                    return value
+                }
+            }
         }
         var rows: [Row] = []
         var contactDistance = 0.0, targetDistance = 0.0, normalViolation = 0.0
@@ -440,12 +547,21 @@ public enum PianoHandContactSolver {
         return false
     }
 
-    private static func result(_ values: [Double], _ state: State, _ iterations: Int, _ termination: Termination) -> Result {
+    private static func result(_ values: [Double], _ state: State, _ iterations: Int, _ termination: Termination,
+                               _ steps: [StepTrace] = []) -> Result {
         .init(values: values, iterations: iterations, termination: termination,
               maximumContactDistanceMeters: state.contactDistance, maximumPointTargetDistanceMeters: state.targetDistance,
-              maximumNormalViolation: state.normalViolation, minimumSearchMarginMeters: state.minimumMargin,
+              maximumNormalViolation: state.normalViolation, minimumSearchMarginLowerBoundMeters: state.minimumMargin,
               maximumClearanceDeficitMeters: state.clearanceDeficit,
-              maximumUpwardRecoveryMeters: state.upwardRecovery, objective: state.objective)
+              maximumUpwardRecoveryMeters: state.upwardRecovery, objective: state.objective, steps: steps)
+    }
+
+    private static func outsideXZLowerBound(minimum: SIMD3<Double>, maximum: SIMD3<Double>, cap: KeyCap) throws -> Double {
+        let value = max(0, max(max(cap.minimum.x - maximum.x, minimum.x - cap.maximum.x),
+                               max(cap.minimum.z - maximum.z, minimum.z - cap.maximum.z)))
+        guard value.isFinite else { throw Failure.nonfiniteEvaluation }
+        // One downward rounding keeps a positive subtraction bound conservative at the exact clearance threshold.
+        return value > 0 ? value.nextDown : 0
     }
 
     private static func finite(_ value: SIMD3<Double>) -> Bool {
