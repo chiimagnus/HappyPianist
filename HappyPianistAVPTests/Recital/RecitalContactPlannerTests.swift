@@ -100,6 +100,48 @@ struct RecitalContactPlannerTests {
             let violatingTriangles: Int
             let unresolvedTriangles: Int
         }
+        struct Influence: Encodable, Sendable {
+            let joint: Int
+            let localPosition: [Double]
+            let weight: Double
+
+            init(_ value: PianoHandKinematics.Influence) {
+                joint = value.joint
+                localPosition = [value.localPosition.x, value.localPosition.y, value.localPosition.z, value.localPosition.w]
+                weight = value.weight
+            }
+        }
+        struct BaseJoint: Encodable, Sendable {
+            let parent: Int?
+            let translation: [Double]
+            let rotation: [Double]
+            let scale: [Double]
+        }
+        struct SearchGroup: Encodable, Sendable {
+            let membershipIndex: Int
+            let capIndex: Int
+        }
+        struct SearchCap: Encodable, Sendable {
+            let midi: Int
+            let triangles: [[[Double]]]
+        }
+        struct LastSearchInput: Encodable, Sendable {
+            let scope: String
+            let pass: Int
+            /// Native skin joint order; base-joint rotations are xyzw.
+            let jointNames: [String]
+            let baseJoints: [BaseJoint]
+            let initialValues: [Double]
+            /// Actual solver input, 16 column-major Doubles with canonical affine bottom row.
+            let modelToContact: [Double]
+            /// Prefix is flattened in captured parts/vertex order; remaining points are actual appended witnesses.
+            let originalMaterialPointCount: Int
+            let materialPoints: [[Influence]]
+            let memberships: [[Int]]
+            let groups: [SearchGroup]
+            /// Same source triangles and order used to construct the actual search caps.
+            let caps: [SearchCap]
+        }
         struct Pin: Encodable, Sendable {
             let joint: String
             let position: [Float]
@@ -127,6 +169,7 @@ struct RecitalContactPlannerTests {
         let initialParts: [Part]
         let parameters: [Parameter]
         let progress: [Progress]
+        let lastSearchInput: LastSearchInput
         let parts: [Part]
         let contacts: [Contact]
         let pins: [Pin]
@@ -339,7 +382,7 @@ struct RecitalContactPlannerTests {
         let inputWeights = initialNative.morphWeights
         let modelToPiano = initialNative.modelToOutput
         let mappedInitial = try performerBinding.morphWeights(for: initial)
-        #expect(mappedInitial == inputWeights)
+        try #require(mappedInitial == inputWeights)
 
         // All actual material vertices must agree with the independent Float skin path.
         let comparison = try await Task.detached(priority: .userInitiated) {
@@ -365,7 +408,7 @@ struct RecitalContactPlannerTests {
                 }
             }
             try #require(offset == 64_278)
-            return (error: error, surfaces: actual)
+            return (error: error, surfaces: actual, materials: materials)
         }.value
         let materialError = comparison.error
         #expect(materialError < 0.000002)
@@ -444,56 +487,147 @@ struct RecitalContactPlannerTests {
         }
         #expect(maximumKeyMatrixDifference < 0.000001)
         print("R1_CONTACT_KEY_READBACK maximumMatrixDifference=\(maximumKeyMatrixDifference)")
-        let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-only/no-performance-acceptance",
-            performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
-            performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
-            keyDepths: depths, keyLocalToPianoMatrices: keyMatrices, jointNames: observed.jointNames,
-            jointLocalMatrices: observed.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
-            modelToPiano: (0..<4).flatMap { i in [modelToPiano[i].x, modelToPiano[i].y, modelToPiano[i].z, modelToPiano[i].w] },
-            morphWeights: observed.morphWeights, sourceJointNames: binding.joints.map(\.name),
-            sourceJointTRS: candidate.pose.joints.map { [$0.position, $0.rotation, $0.scale] },
-            sourceMorphRows: candidate.pose.morphs,
-            bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
-            initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
-            initialJointLocalMatrices: initialNative.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
-            initialParts: comparison.surfaces.map { .init(id: $0.id, hand: $0.hand.rawValue,
-                positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
-            parameters: candidate.kinematics.rotations.enumerated().map { index, parameter in
-                .init(joint: skin.joints[parameter.joint].name,
-                    axis: [parameter.axis.x, parameter.axis.y, parameter.axis.z],
-                    range: [parameter.range.lowerBound, parameter.range.upperBound],
-                    initial: candidate.initialValues[index], final: candidate.search.values[index])
-            },
-            progress: candidate.progress.map { item in
-                .init(pass: item.pass, clearanceGroupCount: item.clearanceGroupCount,
-                    materialPointCount: item.materialPointCount, iterations: item.iterations,
-                    termination: String(describing: item.termination), values: item.values, objective: item.objective,
-                    maximumContactDistanceMeters: item.maximumContactDistanceMeters,
-                    maximumNormalViolation: item.maximumNormalViolation,
-                    minimumSearchMarginLowerBoundMeters: item.minimumSearchMarginLowerBoundMeters,
-                    maximumClearanceDeficitMeters: item.maximumClearanceDeficitMeters,
-                    maximumUpwardRecoveryMeters: item.maximumUpwardRecoveryMeters,
-                    steps: item.steps.map(Capture.Step.init),
-                    contactDistancesMeters: item.contacts.map(\.distanceMeters),
-                    contactProjectionsInside: item.contacts.map(\.projectionInside),
-                    violatingTriangles: item.violatingTriangles, unresolvedTriangles: item.unresolvedTriangles)
-            },
-            parts: actualSkin.map { .init(id: $0.id, hand: $0.hand.rawValue,
-                positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
-            contacts: actualContacts, pins: pinResults, passes: candidate.passes,
-            searchIterations: candidate.search.iterations, searchTermination: String(describing: candidate.search.termination),
-            searchObjective: candidate.search.objective, candidateKeyboardChecksPass: candidate.keyboardContactChecksPass,
-            candidateViolatingTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
-            candidateUnresolvedTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
-            elapsedSeconds: seconds)
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("R1ContactCandidateSkin.json")
         let receipt = try await Task.detached(priority: .userInitiated) {
+            let searchInput = candidate.lastSearchInput
+            let clearance = searchInput.clearanceGeometry
+            let lastProgress = try #require(candidate.progress.last)
+            let jointNames = skin.joints.map(\.name)
+            try #require(candidate.skinPose.jointNames == jointNames)
+            try #require(candidate.kinematics.joints.count == jointNames.count)
+            try #require(zip(candidate.kinematics.joints, skin.joints).allSatisfy { $0.parent == $1.parent })
+            try #require(candidate.skinPose.morphWeights == inputWeights)
+            try #require(lastProgress.pass == candidate.passes)
+            try #require(lastProgress.materialPointCount == clearance.points.count)
+            try #require(lastProgress.clearanceGroupCount == clearance.groups.count)
+            let expectedInitial = candidate.progress.dropLast().last?.values ?? candidate.initialValues
+            try #require(searchInput.initialValues.map(\.bitPattern) == expectedInitial.map(\.bitPattern))
+            try #require(searchInput.initialValues.count == candidate.kinematics.rotations.count)
+            try #require(keyboard.keys.map(\.midi) == Array(21...108))
+            try #require(clearance.caps.count == keyboard.keys.count)
+            try #require(searchInput.capTriangles.count == clearance.caps.count)
+            try #require(searchInput.capTriangles.allSatisfy { !$0.isEmpty })
+            try #require(comparison.materials.count == skin.parts.count)
+            try #require(comparison.surfaces.count == skin.parts.count && actualSkin.count == skin.parts.count)
+            let originalCount = comparison.materials.reduce(0) { $0 + $1.count }
+            try #require(originalCount == 64_278 && clearance.points.count >= originalCount)
+            var offset = 0
+            for part in skin.parts.indices {
+                let original = comparison.materials[part]
+                let before = comparison.surfaces[part], after = actualSkin[part], source = skin.parts[part]
+                try #require(before.id == source.id && after.id == source.id)
+                try #require(before.hand == source.hand && after.hand == source.hand)
+                try #require(before.triangles == source.triangles && after.triangles == source.triangles)
+                try #require(original.count == source.positions.count)
+                try #require(before.positions.count == original.count && after.positions.count == original.count)
+                let prefix = clearance.points[offset..<(offset + original.count)]
+                let identical = zip(original, prefix).allSatisfy { expected, supplied in
+                    expected.influences.count == supplied.influences.count
+                        && zip(expected.influences, supplied.influences).allSatisfy { lhs, rhs in
+                            lhs.joint == rhs.joint && lhs.weight.bitPattern == rhs.weight.bitPattern
+                                && (0..<4).allSatisfy {
+                                    lhs.localPosition[$0].bitPattern == rhs.localPosition[$0].bitPattern
+                                }
+                        }
+                }
+                try #require(identical, "Last search must retain the exact native material prefix, including w and weight bits.")
+                offset += original.count
+            }
+            try #require(clearance.points.allSatisfy { point in
+                !point.influences.isEmpty && point.influences.allSatisfy { influence in
+                    jointNames.indices.contains(influence.joint) && influence.weight.isFinite
+                        && influence.weight >= 0 && (0..<4).allSatisfy { influence.localPosition[$0].isFinite }
+                }
+            })
+
+            // ponytail: 同一组成员跨 88 键共享；只压缩完全相同的原序数组，含 witness 的组仍保留实际顺序。
+            var memberships: [[Int]] = []
+            var membershipIndexes: [[Int]: Int] = [:]
+            let groups = try clearance.groups.map { group -> Capture.SearchGroup in
+                try #require(clearance.caps.indices.contains(group.capIndex))
+                try #require(!group.pointIndices.isEmpty && group.pointIndices.allSatisfy { clearance.points.indices.contains($0) })
+                let index: Int
+                if let existing = membershipIndexes[group.pointIndices] {
+                    index = existing
+                } else {
+                    index = memberships.count
+                    memberships.append(group.pointIndices)
+                    membershipIndexes[group.pointIndices] = index
+                }
+                return .init(membershipIndex: index, capIndex: group.capIndex)
+            }
+            let searchCapture = Capture.LastSearchInput(
+                scope: "last-pass-only/actual-native-search-input/no-acceptance", pass: candidate.passes,
+                jointNames: jointNames,
+                baseJoints: candidate.kinematics.joints.map { joint in
+                    let q = joint.rotation.vector
+                    return .init(parent: joint.parent,
+                        translation: [joint.translation.x, joint.translation.y, joint.translation.z],
+                        rotation: [q.x, q.y, q.z, q.w], scale: [joint.scale.x, joint.scale.y, joint.scale.z])
+                },
+                initialValues: searchInput.initialValues,
+                modelToContact: (0..<4).flatMap { i in
+                    let c = searchInput.modelToContact[i]
+                    return [c.x, c.y, c.z, c.w]
+                },
+                originalMaterialPointCount: originalCount,
+                materialPoints: clearance.points.map { $0.influences.map(Capture.Influence.init) },
+                memberships: memberships, groups: groups,
+                caps: searchInput.capTriangles.enumerated().map { index, triangles in
+                    .init(midi: keyboard.keys[index].midi, triangles: triangles.map {
+                        [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
+                    })
+                })
+            let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-only/no-performance-acceptance",
+                performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
+                performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
+                keyDepths: depths, keyLocalToPianoMatrices: keyMatrices, jointNames: observed.jointNames,
+                jointLocalMatrices: observed.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
+                modelToPiano: (0..<4).flatMap { i in [modelToPiano[i].x, modelToPiano[i].y, modelToPiano[i].z, modelToPiano[i].w] },
+                morphWeights: observed.morphWeights, sourceJointNames: binding.joints.map(\.name),
+                sourceJointTRS: candidate.pose.joints.map { [$0.position, $0.rotation, $0.scale] },
+                sourceMorphRows: candidate.pose.morphs,
+                bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
+                initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
+                initialJointLocalMatrices: initialNative.jointTransforms.map { m in (0..<4).flatMap { i in [m[i].x, m[i].y, m[i].z, m[i].w] } },
+                initialParts: comparison.surfaces.map { .init(id: $0.id, hand: $0.hand.rawValue,
+                    positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
+                parameters: candidate.kinematics.rotations.enumerated().map { index, parameter in
+                    .init(joint: skin.joints[parameter.joint].name,
+                        axis: [parameter.axis.x, parameter.axis.y, parameter.axis.z],
+                        range: [parameter.range.lowerBound, parameter.range.upperBound],
+                        initial: candidate.initialValues[index], final: candidate.search.values[index])
+                },
+                progress: candidate.progress.map { item in
+                    .init(pass: item.pass, clearanceGroupCount: item.clearanceGroupCount,
+                        materialPointCount: item.materialPointCount, iterations: item.iterations,
+                        termination: String(describing: item.termination), values: item.values, objective: item.objective,
+                        maximumContactDistanceMeters: item.maximumContactDistanceMeters,
+                        maximumNormalViolation: item.maximumNormalViolation,
+                        minimumSearchMarginLowerBoundMeters: item.minimumSearchMarginLowerBoundMeters,
+                        maximumClearanceDeficitMeters: item.maximumClearanceDeficitMeters,
+                        maximumUpwardRecoveryMeters: item.maximumUpwardRecoveryMeters,
+                        steps: item.steps.map(Capture.Step.init),
+                        contactDistancesMeters: item.contacts.map(\.distanceMeters),
+                        contactProjectionsInside: item.contacts.map(\.projectionInside),
+                        violatingTriangles: item.violatingTriangles, unresolvedTriangles: item.unresolvedTriangles)
+                },
+                lastSearchInput: searchCapture,
+                parts: actualSkin.map { .init(id: $0.id, hand: $0.hand.rawValue,
+                    positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
+                contacts: actualContacts, pins: pinResults, passes: candidate.passes,
+                searchIterations: candidate.search.iterations, searchTermination: String(describing: candidate.search.termination),
+                searchObjective: candidate.search.objective, candidateKeyboardChecksPass: candidate.keyboardContactChecksPass,
+                candidateViolatingTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
+                candidateUnresolvedTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
+                elapsedSeconds: seconds)
             let encoded = try JSONEncoder().encode(capture)
             try encoded.write(to: output, options: .atomic)
-            return (encoded.count, recitalTestHash(encoded))
+            return (bytes: encoded.count, sha256: recitalTestHash(encoded),
+                violations: capture.candidateViolatingTriangles, unresolved: capture.candidateUnresolvedTriangles)
         }.value
-        print("R1_CONTACT_CAPTURE path=\(output.path) bytes=\(receipt.0) sha256=\(receipt.1)")
-        print("R1_CONTACT_RESULT passes=\(candidate.passes) termination=\(candidate.search.termination) seconds=\(seconds) violations=\(capture.candidateViolatingTriangles) unresolved=\(capture.candidateUnresolvedTriangles) publishedMatrixDifference=\(maximumPublishedMatrixDifference) contacts=\(actualContacts.map { [$0.distanceMeters, $0.normalDot, $0.projectionInside ? 1 : 0] })")
+        print("R1_CONTACT_CAPTURE path=\(output.path) bytes=\(receipt.bytes) sha256=\(receipt.sha256)")
+        print("R1_CONTACT_RESULT passes=\(candidate.passes) termination=\(candidate.search.termination) seconds=\(seconds) violations=\(receipt.violations) unresolved=\(receipt.unresolved) publishedMatrixDifference=\(maximumPublishedMatrixDifference) contacts=\(actualContacts.map { [$0.distanceMeters, $0.normalDot, $0.projectionInside ? 1 : 0] })")
 
         // Malformed transactions must leave the complete last native pose untouched.
         let before = model.jointTransforms.map(\.matrix)

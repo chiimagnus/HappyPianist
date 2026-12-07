@@ -57,12 +57,21 @@ struct RecitalContactPlanner: Sendable {
         let unresolvedTriangles: Int
     }
 
+    /// ponytail: 仅保留最后一次调用的真实输入；共享值数组，不保存各轮几何历史。
+    struct LastSearchInput: Sendable {
+        let initialValues: [Double]
+        let modelToContact: simd_double4x4
+        let clearanceGeometry: PianoHandContactSolver.ClearanceGeometry
+        let capTriangles: [[PianoContactGeometry.Triangle]]
+    }
+
     struct Candidate: Sendable {
         let pose: RecitalCompleteMotionDocument.Pose
         let skinPose: RecitalSkinSurface.Pose
         let search: PianoHandContactSolver.Result
         let kinematics: PianoHandKinematics
         let initialValues: [Double]
+        let lastSearchInput: LastSearchInput
         let progress: [Progress]
         let contacts: [ContactMeasurement]
         let surfaces: [SurfaceReview]
@@ -409,6 +418,8 @@ struct RecitalContactPlanner: Sendable {
                 }
             }
             let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, caps: caps)
+            let lastSearchInput = LastSearchInput(initialValues: values, modelToContact: modelMap,
+                clearanceGeometry: clearanceGeometry, capTriangles: posed.map(\.capTriangles))
             let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                 contacts: demands, clearanceGeometry: clearanceGeometry, modelToContact: modelMap,
                 maximumIterations: 24)
@@ -454,7 +465,7 @@ struct RecitalContactPlanner: Sendable {
                 violatingTriangles: reviews.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles }))
             let result = Candidate(pose: frame, skinPose: posedSkin, search: search,
-                kinematics: kinematics, initialValues: initialValues, progress: progress,
+                kinematics: kinematics, initialValues: initialValues, lastSearchInput: lastSearchInput, progress: progress,
                 contacts: measurements, surfaces: reviews, passes: pass)
             candidate = result
             if result.keyboardContactChecksPass { return result }
