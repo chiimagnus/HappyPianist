@@ -320,8 +320,82 @@ func handContactSolverDoesNotStopWhenANearbyLowerCapHidesVerticalBurial() throws
     #expect(after.y >= 0.02 + ContactSolver.minimumSearchClearanceMeters)
 }
 
+@Test(arguments: [2, 5, 10], [0.0, 1e-10, 0.0002])
+func handContactSolverRaisesAllSimultaneouslyBlockedMaterialPoints(_ count: Int, _ depthIncrement: Double) throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()] + (0..<count).map { _ in solverJoint(parent: 0) },
+        rotations: (1...count).map { .init(joint: $0, axis: [0, 0, 1], range: -0.1...0.1) })
+    let materials = (0..<count).map { solverPoint([0.1, -0.001 - Double($0) * depthIncrement, 0], joint: $0 + 1) }
+    let cap = try solverCap()
+    let initial = Array(repeating: 0.0, count: count)
+    let before = try kinematics.positions(values: initial, points: materials)
+    // Grouping accelerates queries; it must not prevent jointly feasible motion at tied or near-tied depths.
+    let partitions = [[Array(materials.indices)], materials.indices.map { [$0] }]
+    var groupedValues: [Double]?
+    for partition in partitions {
+        let geometry = ContactSolver.ClearanceGeometry(points: materials,
+            groups: partition.map { .init(pointIndices: $0, capIndex: 0) }, caps: [cap])
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [],
+            clearanceGeometry: geometry, maximumIterations: 24)
+        #expect(result.termination == .residualThresholdsReached)
+        #expect(!result.steps.isEmpty)
+        #expect(result.maximumClearanceDeficitMeters == 0 && result.maximumUpwardRecoveryMeters == 0)
+        #expect(result.values.allSatisfy { $0 > 0 && $0 <= 0.1 })
+        let after = try kinematics.positions(values: result.values, points: materials)
+        for point in after {
+            #expect(point.y >= ContactSolver.minimumSearchClearanceMeters)
+            #expect(try cap.projectedMargin(at: point).projectionInside)
+        }
+        var previous = before
+        for step in result.steps {
+            let positions = try kinematics.positions(values: step.values, points: materials)
+            #expect(zip(previous, positions).allSatisfy {
+                simd_distance($0.0, $0.1) <= ContactSolver.maximumMaterialStepMeters
+            })
+            previous = positions
+        }
+        if let groupedValues { #expect(result.values == groupedValues) }
+        else { groupedValues = result.values }
+    }
+}
+
 @Test
-func handContactSolverRecomputesTheWorstGroupMemberAndItsNonlinearObjective() throws {
+func handContactSolverCountsOverlappingGroupsOncePerMaterialAndKey() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()] + (0..<3).map { _ in solverJoint(parent: 0) },
+        rotations: (1...3).map { .init(joint: $0, axis: [0, 0, 1], range: -0.1...0.1) })
+    let materials = (0..<3).map { solverPoint([0.1, -0.001 - Double($0) * 0.0001, 0], joint: $0 + 1) }
+    let cap = try solverCap()
+    let initial = [0.0, 0.0, 0.0]
+    let merged = solverClearanceGeometry(materials, cap: cap)
+    let overlapping = ContactSolver.ClearanceGeometry(points: materials, groups: [
+        .init(pointIndices: [0, 1], capIndex: 0),
+        .init(pointIndices: [1, 2], capIndex: 0),
+        .init(pointIndices: [0, 1, 2], capIndex: 0)
+    ], caps: [cap])
+    for budget in [0, 24] {
+        let first = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [],
+            clearanceGeometry: merged, maximumIterations: budget)
+        let second = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [],
+            clearanceGeometry: overlapping, maximumIterations: budget)
+        #expect(first.values == second.values && first.steps == second.steps)
+        #expect(first.objective == second.objective)
+        #expect(first.maximumClearanceDeficitMeters == second.maximumClearanceDeficitMeters)
+        #expect(first.maximumUpwardRecoveryMeters == second.maximumUpwardRecoveryMeters)
+        if budget > 0 { #expect(second.termination == .residualThresholdsReached) }
+    }
+    // Cap identity also belongs to the constraint: a different key is not deduplicated.
+    let twoKeys = ContactSolver.ClearanceGeometry(points: materials, groups: [
+        .init(pointIndices: [0, 1, 2], capIndex: 0),
+        .init(pointIndices: [0, 1, 2], capIndex: 1)
+    ], caps: [cap, cap])
+    let one = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [],
+        clearanceGeometry: merged, maximumIterations: 0)
+    let two = try ContactSolver.solve(kinematics: kinematics, initial: initial, contacts: [],
+        clearanceGeometry: twoKeys, maximumIterations: 0)
+    #expect(abs(two.objective - 2 * one.objective) < 1e-10)
+}
+
+@Test
+func handContactSolverRecomputesEveryViolatedGroupMemberAndItsNonlinearObjective() throws {
     let kinematics = try ContactKinematics(joints: [solverJoint(translation: [0, 0.002, 0])],
         rotations: [.init(joint: 0, axis: [0, 0, 1], range: -0.1...0.1)])
     let materials = [solverPoint([0.1, -0.003, 0]), solverPoint([-0.1, 0.003, 0])]
@@ -336,12 +410,14 @@ func handContactSolverRecomputesTheWorstGroupMemberAndItsNonlinearObjective() th
     let after = try kinematics.positions(values: result.values, points: materials)
     let margins = try after.map { try solverMargin($0, cap: cap) }
     #expect(margins[1] < margins[0])
-    let deficit = max(0, ContactSolver.minimumSearchClearanceMeters - margins.min()!)
-    let recovery = max(0, -after.map(\.y).min()!)
+    let deficits = margins.map { max(0, ContactSolver.minimumSearchClearanceMeters - $0) }
+    let recoveries = after.map { max(0, -$0.y) }
+    let deficit = deficits.max()!, recovery = recoveries.max()!
     let distance = simd_distance(after[0], target)
-    let expected = 0.5 * pow(deficit / ContactSolver.clearanceDeficitScaleMeters, 2)
-        + 0.5 * pow(recovery / ContactSolver.clearanceDeficitScaleMeters, 2)
-        + 0.5 * pow(distance / ContactSolver.contactDistanceScaleMeters, 2)
+    let expected = zip(deficits, recoveries).reduce(0.0) {
+        $0 + 0.5 * pow($1.0 / ContactSolver.clearanceDeficitScaleMeters, 2)
+            + 0.5 * pow($1.1 / ContactSolver.clearanceDeficitScaleMeters, 2)
+    } + 0.5 * pow(distance / ContactSolver.contactDistanceScaleMeters, 2)
         + 0.5 * pow(result.values[0] * 0.001, 2)
     #expect(abs(result.maximumClearanceDeficitMeters - deficit) < 1e-12)
     #expect(abs(result.maximumUpwardRecoveryMeters - recovery) < 1e-12)
@@ -397,14 +473,15 @@ func handContactSolverCanonicalizesDuplicateGroupMembersAndRejectsInvalidGroups(
     let cap = try solverCap()
     let base = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
         clearanceGeometry: solverClearanceGeometry([point], cap: cap))
-    let duplicates: [ContactSolver.ClearanceGeometry] = [
-        .init(points: [point], groups: [.init(pointIndices: [0, 0], capIndex: 0), .init(pointIndices: [0], capIndex: 0)], caps: [cap]),
-        .init(points: [point, point], groups: [.init(pointIndices: [1, 0, 1], capIndex: 0)], caps: [cap])
+    let duplicates: [(ContactSolver.ClearanceGeometry, Double)] = [
+        (.init(points: [point], groups: [.init(pointIndices: [0, 0], capIndex: 0), .init(pointIndices: [0], capIndex: 0)], caps: [cap]), 1),
+        // Distinct supplied material IDs remain distinct; they are not welded by coincident positions.
+        (.init(points: [point, point], groups: [.init(pointIndices: [1, 0, 1], capIndex: 0)], caps: [cap]), 2)
     ]
-    for geometry in duplicates {
+    for (geometry, materialCount) in duplicates {
         let result = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [], clearanceGeometry: geometry)
         #expect(result.termination == .noEffectiveStep)
-        #expect(result.objective == base.objective)
+        #expect(result.objective == materialCount * base.objective)
         #expect(result.maximumClearanceDeficitMeters == base.maximumClearanceDeficitMeters)
         #expect(result.maximumUpwardRecoveryMeters == base.maximumUpwardRecoveryMeters)
     }
@@ -857,20 +934,17 @@ private func solverEnumeratedClearance(_ points: [SIMD3<Double>], geometry: Cont
     var objective = 0.0, minimum = Double.infinity, maximumDeficit = 0.0, maximumRecovery = 0.0
     for group in geometry.groups {
         let cap = geometry.caps[group.capIndex]
-        var margin = Double.infinity, recovery = 0.0
         for member in group.pointIndices {
             let point = points[member]
-            margin = min(margin, try solverMargin(point, cap: cap))
-            if let vertical = try cap.verticalContact(at: point) {
-                recovery = max(recovery, -vertical.signedVerticalGapMeters)
-            }
+            let margin = try solverMargin(point, cap: cap)
+            let deficit = max(0, ContactSolver.minimumSearchClearanceMeters - margin)
+            let recovery = max(0, -(try cap.verticalContact(at: point)?.signedVerticalGapMeters ?? 0))
+            objective += 0.5 * pow(deficit / ContactSolver.clearanceDeficitScaleMeters, 2)
+                + 0.5 * pow(recovery / ContactSolver.clearanceDeficitScaleMeters, 2)
+            minimum = min(minimum, margin)
+            maximumDeficit = max(maximumDeficit, deficit)
+            maximumRecovery = max(maximumRecovery, recovery)
         }
-        let deficit = max(0, ContactSolver.minimumSearchClearanceMeters - margin)
-        objective += 0.5 * pow(deficit / ContactSolver.clearanceDeficitScaleMeters, 2)
-            + 0.5 * pow(recovery / ContactSolver.clearanceDeficitScaleMeters, 2)
-        minimum = min(minimum, margin)
-        maximumDeficit = max(maximumDeficit, deficit)
-        maximumRecovery = max(maximumRecovery, recovery)
     }
     return (objective, minimum, maximumDeficit, maximumRecovery)
 }
