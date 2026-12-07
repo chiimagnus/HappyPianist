@@ -186,14 +186,19 @@ public enum PianoHandContactSolver {
         public let phaseOneIterations: Int
         public let preferenceIterations: Int
         public let preferenceAccepted: Bool
+        /// Non-nil only for a separately verified convex combination after support exhaustion.
+        /// The last source QP can still report support exhaustion in preferenceFailure.
+        public let preferenceCombinationFraction: Double?
+        /// Decrease in the original linear preference residual objective relative to the physical direction.
+        public let preferenceCombinationObjectiveDecrease: Double?
         public let preferenceFailure: String?
         public let supportPlaneCount: Int
         public let maximumLinearMaterialStepMeters: Double
         /// Original physical rows after box projection and material contraction.
         /// Uses fixed-progress bounds when preferences are accepted; does not certify optimality.
         public let maximumLinearPhysicalBackwardError: Double
-        /// Original QP outputs, before exact box projection or physical radial contraction.
-        /// This is not an optimality certificate for the final nonlinear direction.
+        /// Original source QP outputs, before box projection, contraction, or preference combination.
+        /// This is not an optimality certificate for the modified or nonlinear direction.
         public let maximumNormalizedKKTResidual: Double
     }
 
@@ -548,6 +553,46 @@ public enum PianoHandContactSolver {
         }
     }
 
+    /// Upper end of the feasible segment from a verified material movement to a preference movement.
+    /// Returning nil discards the proposal. The caller must recheck the actual J * combined direction.
+    static func materialPreferenceFraction(
+        physical: SIMD3<Double>, preference: SIMD3<Double>
+    ) -> Double? {
+        guard finite(physical), finite(preference) else { return nil }
+        let radius = maximumMaterialStepMeters
+        let length = simd_length(physical)
+        guard length.isFinite, length <= radius else { return nil }
+        let preferenceScale = max(abs(preference.x), max(abs(preference.y), abs(preference.z)))
+        if preferenceScale <= radius, simd_length(preference) <= radius { return 1 }
+        let difference = preference - physical
+        guard finite(difference) else { return nil }
+        let scale = max(abs(difference.x), max(abs(difference.y), abs(difference.z)))
+        guard scale > 0 else { return 1 }
+        // Solve in t = beta * scale / radius. All quadratic coefficients are O(1);
+        // neither a huge preference vector nor a very short segment is squared unscaled.
+        let origin = physical / radius
+        let tangent = difference / scale
+        let a = simd_dot(tangent, tangent)
+        let h = simd_dot(origin, tangent)
+        let c = -((radius - length) / radius) * (1 + length / radius)
+        guard a.isFinite, a > 0, h.isFinite, c.isFinite, c <= 0 else { return nil }
+        if c == 0, h >= 0 { return 0 }
+        let discriminant = h * h - a * c
+        guard discriminant.isFinite, discriminant >= 0 else { return nil }
+        let root = sqrt(discriminant)
+        let end: Double
+        if h >= 0 {
+            let denominator = root + h
+            guard denominator > 0 else { return nil }
+            end = -c / denominator
+        } else {
+            end = (root - h) / a
+        }
+        let fraction = (end * radius) / scale
+        guard fraction.isFinite, fraction >= 0 else { return nil }
+        return min(1, fraction)
+    }
+
     private static func physicalDirection(
         parameters: [Int], rows: [PhysicalRow], preferences: [Row],
         lower: [Double], upper: [Double], materialIndices: [Int],
@@ -695,9 +740,11 @@ public enum PianoHandContactSolver {
         }
         var preferenceAccepted = false, preferenceIterations = 0
         var preferenceFailure: String?
+        var exhaustedPreference: (step: [Double], sourceKKT: Double)?
+        var combinationFraction: Double?, combinationDecrease: Double?
         // A bounded separation phase optimizes preferences at the already attainable progress.
-        // Failure retains the verified physical direction, never the old penalty search.
-        for _ in 0..<8 {
+        // After exhaustion, only a fully certified useful segment can replace the physical direction.
+        for attempt in 0..<8 {
             try Task.checkCancellation()
             guard constraints.count <= PianoContactQP.maximumConstraints else { break }
             let answer = try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: constraints)
@@ -722,7 +769,17 @@ public enum PianoHandContactSolver {
                     max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError)))
                 break
             }
-            guard let plane = support(trial), !supports.contains(plane) else { break }
+            if attempt == 7 {
+                exhaustedPreference = (candidate, max(solution.maximumPrimalBackwardError,
+                    max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError)))
+            }
+            guard let plane = support(trial) else { break }
+            guard !supports.contains(plane) else {
+                exhaustedPreference = (candidate, max(solution.maximumPrimalBackwardError,
+                    max(solution.maximumStationarityBackwardError, solution.maximumComplementarityBackwardError)))
+                preferenceFailure = "complete material support repeated"
+                break
+            }
             supports.append(plane)
             constraints.append(.init(coefficients: plane, lower: -PianoContactQP.unbounded, upper: 1))
         }
@@ -730,10 +787,75 @@ public enum PianoHandContactSolver {
             direction = physicalDirection
             material = physicalMaterial
             if preferenceFailure == nil { preferenceFailure = "complete material support iteration limit" }
+            if let proposal = exhaustedPreference {
+                var fraction = 1.0
+                for (ordinal, index) in materialIndices.enumerated() {
+                    if ordinal % 1_024 == 0 { try Task.checkCancellation() }
+                    var first = SIMD3<Double>.zero, last = SIMD3<Double>.zero
+                    for (local, parameter) in parameters.enumerated() {
+                        first += materialJacobians[index][parameter] * physicalDirection[local]
+                        last += materialJacobians[index][parameter] * proposal.step[local]
+                    }
+                    guard let end = materialPreferenceFraction(physical: first, preference: last) else {
+                        fraction = 0
+                        break
+                    }
+                    fraction = min(fraction, end)
+                    if fraction == 0 { break }
+                }
+                // Stay on the feasible side of a computed root; no additional QP or FK trial.
+                if fraction > 0, fraction < 1 { fraction = fraction.nextDown }
+                if fraction > 0 {
+                    let combined = zip(physicalDirection, proposal.step).map {
+                        $0 == $1 ? $0 : (1 - fraction) * $0 + fraction * $1
+                    }
+                    let inBox = parameters.enumerated().allSatisfy {
+                        combined[$0.offset].isFinite &&
+                            lower[$0.element] <= combined[$0.offset] && combined[$0.offset] <= upper[$0.element]
+                    }
+                    if inBox, combined != physicalDirection, combined.contains(where: { $0 != 0 }) {
+                        do {
+                            let review = try materialReview(combined)
+                            let error = linearPhysicsBackwardError(combined, limits: fixedProgressLimits)
+                            func preferenceObjective(_ step: [Double]) -> Double {
+                                var objective = 0.0
+                                for row in preferences {
+                                    var residual = row.value
+                                    for (local, parameter) in parameters.enumerated() {
+                                        residual += row.gradient[parameter] * step[local]
+                                    }
+                                    guard residual.isFinite else { return .infinity }
+                                    objective += 0.5 * residual * residual
+                                    guard objective.isFinite else { return .infinity }
+                                }
+                                return objective
+                            }
+                            let before = preferenceObjective(physicalDirection)
+                            let after = preferenceObjective(combined)
+                            if review.distance <= maximumMaterialStepMeters,
+                               error <= PianoContactQP.primalBackwardErrorLimit,
+                               before.isFinite, after.isFinite, after < before {
+                                direction = combined
+                                material = review
+                                finalBackwardError = error
+                                preferenceAccepted = true
+                                combinationFraction = fraction
+                                combinationDecrease = before - after
+                                maximumKKT = max(maximumKKT, proposal.sourceKKT)
+                            }
+                        } catch Failure.nonfiniteEvaluation {
+                            // An unrepresentable combination is rejected; the certified physical direction remains.
+                            // Cancellation and all other errors still propagate.
+                        }
+                    }
+                }
+            }
         }
         return .success(.init(step: direction, trace: .init(parameterIndices: parameters,
             physicalRowCount: rows.count, physicalProgress: progress, phaseOneIterations: phaseOneIterations,
             preferenceIterations: preferenceIterations, preferenceAccepted: preferenceAccepted,
+            preferenceCombinationFraction: combinationFraction,
+            preferenceCombinationObjectiveDecrease: combinationDecrease,
             preferenceFailure: preferenceFailure,
             supportPlaneCount: supports.count, maximumLinearMaterialStepMeters: material.distance,
             maximumLinearPhysicalBackwardError: finalBackwardError,

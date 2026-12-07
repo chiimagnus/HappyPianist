@@ -142,6 +142,8 @@ struct RecitalContactPlannerTests {
                 let phaseOneIterations: Int
                 let preferenceIterations: Int
                 let preferenceAccepted: Bool
+                let preferenceCombinationFraction: Double?
+                let preferenceCombinationObjectiveDecrease: Double?
                 let preferenceFailure: String?
                 let supportPlaneCount: Int
                 let maximumLinearMaterialStepMeters: Double
@@ -155,6 +157,8 @@ struct RecitalContactPlannerTests {
                     phaseOneIterations = value.phaseOneIterations
                     preferenceIterations = value.preferenceIterations
                     preferenceAccepted = value.preferenceAccepted
+                    preferenceCombinationFraction = value.preferenceCombinationFraction
+                    preferenceCombinationObjectiveDecrease = value.preferenceCombinationObjectiveDecrease
                     preferenceFailure = value.preferenceFailure
                     supportPlaneCount = value.supportPlaneCount
                     maximumLinearMaterialStepMeters = value.maximumLinearMaterialStepMeters
