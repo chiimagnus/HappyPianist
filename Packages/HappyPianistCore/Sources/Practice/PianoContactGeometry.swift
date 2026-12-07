@@ -49,6 +49,16 @@ public enum PianoContactGeometry {
         public let signedNormalGapMeters: Double
     }
 
+    public struct VerticalCapContact: Equatable, Sendable {
+        public let point: SIMD3<Double>
+        public let geometricNormal: SIMD3<Double>
+        public let triangleIndex: Int
+        /// query.y - point.y, measured along world +Y rather than the nearest facet normal.
+        public let signedVerticalGapMeters: Double
+        /// Selected-facet derivative n / n.y; Y is exactly one. It is not unique at a crease.
+        public let gradient: SIMD3<Double>
+    }
+
     public struct ProjectedMargin: Equatable, Sendable {
         /// Positive inside the finite cap projection, negative outside, zero on its boundary.
         public let signedMarginMeters: Double
@@ -125,6 +135,9 @@ public enum PianoContactGeometry {
     /// Requires a conforming height surface: unmatched subdivisions or overlapping projections are rejected.
     /// At nearest-boundary ties the returned gradient follows the first authored boundary branch.
     public struct KeyCap: Sendable {
+        /// Bounds of the actual input vertices in the same coordinate system as queries.
+        public let minimum: SIMD3<Double>
+        public let maximum: SIMD3<Double>
         private let faces: [Face]
         private let boundary: [Edge]
 
@@ -157,6 +170,8 @@ public enum PianoContactGeometry {
                     if overlaps(a.triangle, b.triangle) { throw GeometryError.invalidKeyCap }
                 }
             }
+            minimum = mesh.vertices.reduce(mesh.vertices[0]) { simd_min($0, $1) }
+            maximum = mesh.vertices.reduce(mesh.vertices[0]) { simd_max($0, $1) }
             faces = mesh.faces
             self.boundary = boundary
         }
@@ -183,6 +198,30 @@ public enum PianoContactGeometry {
             guard gap.isFinite else { throw GeometryError.nonfiniteGeometry }
             return .init(point: closest, geometricNormal: normal, distanceMeters: nearest.squareRoot(),
                          triangleIndex: selected, signedNormalGapMeters: gap)
+        }
+
+        /// Intersects world vertical with the finite cap, including its edges and excluding holes.
+        /// Selects the highest covering facet; equal heights retain the first input triangle.
+        /// The derivative belongs to that facet, not an outline or crease transition.
+        /// This recovery direction does not certify closed-body penetration or continuous motion.
+        public func verticalContact(at point: SIMD3<Double>) throws -> VerticalCapContact? {
+            try requireFinite(point)
+            guard point.x >= minimum.x, point.x <= maximum.x,
+                  point.z >= minimum.z, point.z <= maximum.z else { return nil }
+            var selected: VerticalCapContact?
+            for (index, face) in faces.enumerated() where containsProjection(face.triangle, point) {
+                let normal = face.normal
+                let gradient = SIMD3(normal.x / normal.y, 1, normal.z / normal.y)
+                try requireFinite(gradient)
+                let origin = face.triangle.a
+                let height = origin.y - gradient.x * (point.x - origin.x) - gradient.z * (point.z - origin.z)
+                let gap = point.y - height
+                guard height.isFinite, gap.isFinite else { throw GeometryError.nonfiniteGeometry }
+                if let selected, height <= selected.point.y { continue }
+                selected = .init(point: SIMD3(point.x, height, point.z), geometricNormal: normal,
+                                 triangleIndex: index, signedVerticalGapMeters: gap, gradient: gradient)
+            }
+            return selected
         }
 
         public func projectedMargin(at point: SIMD3<Double>) throws -> ProjectedMargin {
