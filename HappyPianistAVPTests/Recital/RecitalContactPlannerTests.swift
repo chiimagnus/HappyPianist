@@ -55,6 +55,7 @@ struct RecitalContactPlannerTests {
         struct Step: Encodable, Sendable {
             struct Block: Encodable, Sendable {
                 let parameterIndices: [Int]
+                let damping: Double
                 let acceptedFraction: Double
                 let backtrackingReductions: Int
                 let materialStepRejections: Int
@@ -63,6 +64,7 @@ struct RecitalContactPlannerTests {
 
                 init(_ value: PianoHandContactSolver.BlockStepTrace) {
                     parameterIndices = value.parameterIndices
+                    damping = value.damping
                     acceptedFraction = value.acceptedFraction
                     backtrackingReductions = value.backtrackingReductions
                     materialStepRejections = value.materialStepRejections
@@ -72,7 +74,6 @@ struct RecitalContactPlannerTests {
             }
 
             let iteration: Int
-            let damping: Double
             let quadraticStep: [Double]
             let quadraticIterations: Int
             let maximumNormalizedKKTResidual: Double
@@ -87,7 +88,6 @@ struct RecitalContactPlannerTests {
 
             init(_ value: PianoHandContactSolver.StepTrace) {
                 iteration = value.iteration
-                damping = value.damping
                 quadraticStep = value.quadraticStep
                 quadraticIterations = value.quadraticIterations
                 maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
