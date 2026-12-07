@@ -876,7 +876,7 @@ struct RecitalContactPlannerTests {
                 let midi = candidate.contacts[index].contact.midi
                 let cap = clearance.caps[midi - 21]
                 let reference = try #require(try cap.verticalContact(at: [preference.locationXZ.x, 0, preference.locationXZ.y]))
-                try #require(preference.scaleMeters == cap.maximum.x - cap.minimum.x)
+                try #require(preference.scaleMeters == PianoHandContactSolver.contactDistanceScaleMeters)
                 return .init(locationXZ: [preference.locationXZ.x, preference.locationXZ.y],
                     scaleMeters: preference.scaleMeters,
                     referencePoint: [reference.point.x, reference.point.y, reference.point.z],
@@ -1010,9 +1010,42 @@ struct RecitalContactPlannerTests {
             let reference = try #require(try cap.verticalContact(at: [value.locationXZ.x, 0, value.locationXZ.y]))
             #expect(reference.point.x == value.locationXZ.x)
             #expect(reference.point.z == value.locationXZ.y)
-            #expect(value.scaleMeters == cap.maximum.x - cap.minimum.x)
+            #expect(value.scaleMeters == PianoHandContactSolver.contactDistanceScaleMeters)
         }
         return result
+    }
+
+    @Test func equalSpatialErrorsHaveEqualCostOnDifferentWidthCaps() throws {
+        let faces = [
+            rectangle(x: -0.005...0.005, z: 0...0.09, y: 0.012),
+            rectangle(x: -0.01135...0.01135, z: 0...0.09, y: 0)
+        ]
+        let caps = try faces.map { try PianoContactGeometry.KeyCap(triangles: $0) }
+        let preferences = try plan([input(.left, 0, 0.05, halfWidth: 0.003),
+            input(.right, 1, 0.05, halfWidth: 0.003)], faces)
+        #expect(preferences[0].locationXZ == preferences[1].locationXZ)
+        let kinematics = try PianoHandKinematics(joints: [
+            .init(parent: nil, translation: .zero, rotation: simd_quatd(angle: 0, axis: [1, 0, 0]),
+                scale: .init(repeating: 1))
+        ], rotations: [])
+        var costs: [Double] = []
+        for (cap, preference) in zip(caps, preferences) {
+            let reference = try #require(try cap.verticalContact(at:
+                [preference.locationXZ.x, 0, preference.locationXZ.y]))
+            let point = reference.point + SIMD3<Double>(0, 0.001, 0.003)
+            let vertices = [point + [-0.001, 0, -0.001], point + [0.001, 0, -0.001], point].map {
+                PianoHandKinematics.MaterialPoint(influences: [.init(joint: 0, localPosition: SIMD4($0, 1), weight: 1)])
+            }
+            let result = try PianoHandContactSolver.solve(kinematics: kinematics, initial: [],
+                contacts: [.init(vertices: vertices, barycentric: [0, 0, 1], cap: cap,
+                    tangentialPreference: preference)], maximumIterations: 0)
+            #expect(result.termination == .iterationLimit)
+            #expect(abs(result.maximumContactDistanceMeters - 0.001) < 1e-12)
+            costs.append(result.objective)
+        }
+        // ponytail: 同一1mm法向、3mm切向位移在黑白键帽上有相同代价；固定姿态仍未通过触键门。
+        #expect(abs(costs[0] - costs[1]) < 1e-12)
+        #expect(abs(costs[0] - 31.25) < 1e-10)
     }
 
     @Test func whiteContactsCoordinateRestOffsetsBeyondRaisedShortCaps() throws {

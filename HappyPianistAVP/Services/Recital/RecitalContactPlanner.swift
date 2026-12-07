@@ -781,12 +781,13 @@ struct RecitalContactPlanner: Sendable {
                 guard let nearest else { throw Failure.landingGeometry(input.capIndex) }
                 location = nearest.location
             }
-            let scale = cap.maximum.x - cap.minimum.x
-            guard scale.isFinite, scale > 0,
+            let width = cap.maximum.x - cap.minimum.x
+            guard width.isFinite, width > 0,
                   try cap.verticalContact(at: [location.x, 0, location.y]) != nil else {
                 throw Failure.landingGeometry(input.capIndex)
             }
-            return .init(locationXZ: location, scaleMeters: scale)
+            // ponytail: 法向距离与切向软落点统一用钢琴空间米制尺度；不增加物理接受条件。
+            return .init(locationXZ: location, scaleMeters: PianoHandContactSolver.contactDistanceScaleMeters)
         }
     }
 
