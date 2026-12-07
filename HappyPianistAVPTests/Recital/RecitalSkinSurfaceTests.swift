@@ -1,0 +1,263 @@
+import Foundation
+import RealityKit
+import simd
+import Testing
+@testable import HappyPianistAVP
+
+struct RecitalSkinSurfaceTests {
+    private typealias Skin = RecitalSkinSurface
+    private let identity = matrix_identity_float4x4
+
+    private func translation(_ value: SIMD3<Float>) -> simd_float4x4 {
+        var matrix = matrix_identity_float4x4
+        matrix.columns.3 = SIMD4(value, 1)
+        return matrix
+    }
+
+    private func part(_ id: String, _ hand: Skin.Hand, joint: Int = 0,
+                      positions: [SIMD3<Float>]? = nil, triangles: [UInt32] = [0, 1, 2],
+                      influences: [Skin.Influence]? = nil, width: Int = 1,
+                      morphGroup: String? = nil, morphs: [Skin.Morph] = []) -> Skin.Part {
+        let points = positions ?? (hand == .left
+            ? [SIMD3(-2, 0, 0), SIMD3(-1, 0, 0), SIMD3(-2, 1, 0)]
+            : [SIMD3(2, 0, 0), SIMD3(1, 0, 0), SIMD3(2, 1, 0)])
+        return .init(id: id, hand: hand, positions: points, triangles: triangles,
+                     influences: influences ?? Array(repeating: .init(joint: joint, weight: 1), count: points.count),
+                     influencesPerVertex: width, morphGroupID: morphGroup, morphs: morphs)
+    }
+
+    private func pose(_ transforms: [simd_float4x4] = [matrix_identity_float4x4],
+                      names: [String] = ["root"], morphs: [String: [String: Float]] = [:],
+                      output: simd_float4x4 = matrix_identity_float4x4) -> Skin.Pose {
+        .init(jointNames: names, jointTransforms: transforms, morphWeights: morphs, modelToOutput: output)
+    }
+
+    private func expectClose(_ actual: SIMD3<Float>, _ expected: SIMD3<Float>,
+                             tolerance: Float = 1e-6, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(simd_distance(actual, expected) <= tolerance, sourceLocation: sourceLocation)
+    }
+
+    @Test func restPreservesBothHandsAndAllMaterialPrimitives() throws {
+        let parts = [part("left/skin", .left), part("left/nails", .left),
+                     part("right/skin", .right), part("right/nails", .right)]
+        let surface = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: parts)
+        let result = try surface.deform(pose())
+        #expect(result.map(\.id) == parts.map(\.id))
+        #expect(result.map(\.hand) == [.left, .left, .right, .right])
+        for (actual, original) in zip(result, parts) {
+            #expect(actual.positions == original.positions)
+            #expect(actual.triangles == original.triangles)
+        }
+    }
+
+    @Test func inverseBindHierarchyAndReorderedPoseGiveKnownSingleBoneMotion() throws {
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: translation([-1, 0, 0])),
+            .init(name: "finger", parent: 0, inverseBind: translation([-1, -2, 0]))
+        ], parts: [part("left", .left, joint: 1), part("right", .right)])
+        let rest = try binding.deform(pose([translation([1, 0, 0]), translation([0, 2, 0])], names: ["root", "finger"]))
+        #expect(rest[0].positions == binding.parts[0].positions)
+        #expect(rest[1].positions == binding.parts[1].positions)
+        // Rotate the child 90 degrees about the known bind pivot (1, 2, 0).
+        var rotated = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [0, 0, 1]))
+        rotated.columns.3 = [0, 2, 0, 1]
+        let result = try binding.deform(pose([rotated, translation([1, 0, 0])], names: ["finger", "root"]))
+        for (original, actual) in zip(binding.parts[0].positions, result[0].positions) {
+            expectClose(actual, [3 - original.y, original.x + 1, original.z])
+        }
+        #expect(result[1].positions == binding.parts[1].positions)
+    }
+
+    @Test func mixedSkinWeightsRemainAuthoredAndZeroPaddingNeedsNoJoint() throws {
+        let influences = Array(repeating: [
+            Skin.Influence(joint: 0, weight: 0.25), Skin.Influence(joint: 1, weight: 0.75),
+            Skin.Influence(joint: 99, weight: 0)
+        ], count: 3).flatMap { $0 }
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: identity),
+            .init(name: "finger", parent: 0, inverseBind: identity)
+        ], parts: [part("left", .left, influences: influences, width: 3), part("right", .right)])
+        let result = try binding.deform(pose([identity, translation([0, 4, 0])], names: ["root", "finger"]))
+        for (original, actual) in zip(binding.parts[0].positions, result[0].positions) {
+            expectClose(actual, original + [0, 3, 0])
+        }
+        #expect(binding.parts[0].influences[0].weight == 0.25)
+    }
+
+    @Test func morphsArePerPrimitiveAndAppliedBeforeSkinning() throws {
+        let offsets = Array(repeating: SIMD3<Float>(1, 0, 0), count: 3)
+        let morph = Skin.Morph(name: "compression", offsets: offsets)
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [
+            part("left/skin", .left, morphGroup: "left/skin", morphs: [morph]),
+            part("left/nails", .left, morphGroup: "left/nails", morphs: [morph]),
+            part("right/skin", .right, morphGroup: "right/skin", morphs: [morph])
+        ])
+        let rotation = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [0, 0, 1]))
+        let weights: [String: [String: Float]] = [
+            "left/skin": ["compression": 1], "left/nails": ["compression": 0.5],
+            "right/skin": ["compression": 0]
+        ]
+        let result = try binding.deform(pose([rotation], morphs: weights))
+        for (index, amount) in [Float(1), 0.5, 0].enumerated() {
+            for (original, actual) in zip(binding.parts[index].positions, result[index].positions) {
+                expectClose(actual, [-original.y, original.x + amount, original.z])
+            }
+        }
+    }
+
+    @Test func commonMeasurementSpaceIsAppliedAfterSkinningAndKeepsMirrors() throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        let mirrored = try binding.deform(pose([translation([0, 0, 2])]))
+        for (left, right) in zip(mirrored[0].positions, mirrored[1].positions) {
+            expectClose(left, [-right.x, right.y, right.z])
+        }
+        let outer = translation([5, 0, 0]) * simd_float4x4(simd_quatf(angle: .pi / 2, axis: [0, 1, 0]))
+        let transformed = try binding.deform(pose([translation([0, 0, 2])], output: outer))
+        for (source, result) in zip(binding.parts, transformed) {
+            for (original, actual) in zip(source.positions, result.positions) {
+                expectClose(actual, [7 + original.z, original.y, -original.x])
+            }
+        }
+    }
+
+    @MainActor @Test func sharedNativeParentTransformKeepsTheMeasurementSpaceValid() throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        let stage = Entity()
+        let model = ModelEntity()
+        let reference = Entity()
+        stage.addChild(model)
+        stage.addChild(reference)
+        stage.scale = SIMD3(repeating: 0.28)
+        stage.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
+        stage.position = [0, -0.19, 0.12]
+        // The imported scene uses this same shared parent. RealityKit's relative-space inverse
+        // returns m33 = 1 + Float.ulpOfOne on the observed SDK, despite cancelling that parent.
+        let output = model.transformMatrix(relativeTo: reference)
+        let actual = try binding.deform(pose(output: output))
+        for (source, result) in zip(binding.parts, actual) {
+            for (expected, position) in zip(source.positions, result.positions) {
+                expectClose(position, expected)
+            }
+        }
+    }
+
+    @Test(arguments: ["projectiveX", "projectiveY", "projectiveZ", "nonunitHomogeneous", "nonfinite"])
+    func invalidMeasurementTransformsRemainRejected(_ invalid: String) throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        var output = identity
+        switch invalid {
+        case "projectiveX": output[0].w = Float.ulpOfOne
+        case "projectiveY": output[1].w = Float.ulpOfOne
+        case "projectiveZ": output[2].w = Float.ulpOfOne
+        case "nonunitHomogeneous": output[3].w = 1.001
+        default: output[3].w = .infinity
+        }
+        #expect(throws: Skin.Failure.self) { try binding.deform(pose(output: output)) }
+    }
+
+    @Test func contactsUsePosedTriangleAndRejectInvalidWitnesses() throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        let surfaces = try binding.deform(pose([translation([0, 0, 2])]))
+        let contact = try surfaces[0].contact(triangle: 0, barycentric: [0.25, 0.25, 0.5])
+        expectClose(contact.position, [-1.75, 0.5, 2])
+        expectClose(contact.geometricNormal, [0, 0, 1])
+        for barycentric: SIMD3<Float> in [[1, 1, 1], [-0.1, 0.1, 1], [.nan, 0, 1]] {
+            #expect(throws: Skin.Failure.self) { try surfaces[0].contact(triangle: 0, barycentric: barycentric) }
+        }
+        #expect(throws: Skin.Failure.self) { try surfaces[0].contact(triangle: -1, barycentric: [1, 0, 0]) }
+        #expect(throws: Skin.Failure.self) { try surfaces[0].contact(triangle: 1, barycentric: [1, 0, 0]) }
+        let degenerate = Skin.Surface(id: "collapsed", hand: .left,
+                                     positions: [.zero, .zero, .zero], triangles: [0, 1, 2])
+        #expect(throws: Skin.Failure.self) { try degenerate.contact(triangle: 0, barycentric: [1, 0, 0]) }
+    }
+
+    @Test(arguments: ["missing", "duplicate", "wrongName", "extra", "transformCount", "nonfinite", "perspective"])
+    func incompleteOrInvalidPosesAreRejected(_ invalid: String) throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        var names = ["root"]
+        var transforms = [identity]
+        switch invalid {
+        case "missing": names = []; transforms = []
+        case "duplicate": names = ["root", "root"]; transforms = [identity, identity]
+        case "wrongName": names = ["unknown"]
+        case "extra": names = ["root", "unknown"]; transforms = [identity, identity]
+        case "transformCount": transforms = []
+        case "nonfinite": transforms[0][3].x = .infinity
+        default: transforms[0][0].w = 0.1
+        }
+        #expect(throws: Skin.Failure.self) { try binding.deform(pose(transforms, names: names)) }
+        #expect(try binding.deform(pose())[0].positions == binding.parts[0].positions)
+    }
+
+    @Test(arguments: ["missingGroup", "missingName", "wrongName", "extraName", "nonfinite"])
+    func ambiguousOrPartialMorphWeightsAreRejected(_ invalid: String) throws {
+        let morph = Skin.Morph(name: "compression", offsets: Array(repeating: .zero, count: 3))
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left, morphGroup: "left", morphs: [morph]), part("right", .right)])
+        var weights: [String: [String: Float]] = ["left": ["compression": 0]]
+        switch invalid {
+        case "missingGroup": weights = [:]
+        case "missingName": weights["left"] = [:]
+        case "wrongName": weights["left"] = ["unknown": 0]
+        case "extraName": weights["left"]?["extra"] = 0
+        default: weights["left"]?["compression"] = .nan
+        }
+        #expect(throws: Skin.Failure.self) { try binding.deform(pose(morphs: weights)) }
+    }
+
+    @Test(arguments: ["empty", "nonfinite", "indices", "indexShape", "weightShape", "weightSum", "negativeWeight",
+                      "invalidJoint", "morphShape", "morphGroup", "duplicateMorph", "missingHand", "duplicatePart"])
+    func invalidSurfaceBindingsAreRejected(_ invalid: String) throws {
+        var left = part("left", .left)
+        var right = part("right", .right)
+        switch invalid {
+        case "empty": left = part("left", .left, positions: [])
+        case "nonfinite": left = part("left", .left, positions: [[.nan, 0, 0], .zero, .zero])
+        case "indices": left = part("left", .left, triangles: [0, 1, 3])
+        case "indexShape": left = part("left", .left, triangles: [0, 1])
+        case "weightShape": left = part("left", .left, width: 2)
+        case "weightSum": left = part("left", .left, influences: Array(repeating: .init(joint: 0, weight: 0.9), count: 3))
+        case "negativeWeight": left = part("left", .left, influences: Array(repeating: .init(joint: 0, weight: -1), count: 3))
+        case "invalidJoint": left = part("left", .left, joint: 1)
+        case "morphShape": left = part("left", .left, morphGroup: "left", morphs: [.init(name: "m", offsets: [])])
+        case "morphGroup": left = part("left", .left, morphGroup: "left")
+        case "duplicateMorph":
+            let morph = Skin.Morph(name: "m", offsets: Array(repeating: .zero, count: 3))
+            left = part("left", .left, morphGroup: "left", morphs: [morph, morph])
+        case "missingHand": right = part("other", .left)
+        default: right = part("left", .right)
+        }
+        #expect(throws: Skin.Failure.self) {
+            try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [left, right])
+        }
+    }
+
+    @Test(arguments: ["empty", "duplicateName", "unknownParent", "cycle", "invalidBind"])
+    func invalidSkeletonsAreRejected(_ invalid: String) {
+        var joints: [Skin.Joint] = [.init(name: "root", parent: nil, inverseBind: identity)]
+        switch invalid {
+        case "empty": joints = []
+        case "duplicateName": joints.append(.init(name: "root", parent: 0, inverseBind: identity))
+        case "unknownParent": joints.append(.init(name: "finger", parent: 2, inverseBind: identity))
+        case "cycle": joints[0] = .init(name: "root", parent: 0, inverseBind: identity)
+        default:
+            var invalidMatrix = identity
+            invalidMatrix[3].y = .nan
+            joints[0] = .init(name: "root", parent: nil, inverseBind: invalidMatrix)
+        }
+        #expect(throws: Skin.Failure.self) { try Skin(joints: joints, parts: [part("left", .left), part("right", .right)]) }
+    }
+
+    @Test func computationCrossesAnActorBoundaryWithoutHoldingRealityKitObjects() async throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+                               parts: [part("left", .left), part("right", .right)])
+        let input = pose()
+        let result = try await Task.detached { try binding.deform(input) }.value
+        #expect(result[0].positions == binding.parts[0].positions)
+    }
+}
