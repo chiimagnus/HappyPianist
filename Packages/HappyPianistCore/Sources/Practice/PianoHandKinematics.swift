@@ -120,6 +120,15 @@ public struct PianoHandKinematics: Sendable {
     /// Material positions are sum(weight * Wjoint * localPosition). No division by w is performed.
     /// Values outside the supplied closed domains are rejected, never clamped.
     public func evaluate(values: [Double], points: [MaterialPoint]) throws -> Evaluation {
+        try evaluate(values: values, points: points, includingJacobians: true)
+    }
+
+    /// Uses the same FK, material validation and LBS path, without allocating or computing Jacobians.
+    public func positions(values: [Double], points: [MaterialPoint]) throws -> [SIMD3<Double>] {
+        try evaluate(values: values, points: points, includingJacobians: false).pointPositions
+    }
+
+    private func evaluate(values: [Double], points: [MaterialPoint], includingJacobians: Bool) throws -> Evaluation {
         guard values.count == rotations.count else {
             throw Failure.valueCount(expected: rotations.count, actual: values.count)
         }
@@ -142,21 +151,24 @@ public struct PianoHandKinematics: Sendable {
         }
 
         let zero = simd_double4x4(diagonal: .zero)
+        let derivativeCount = includingJacobians ? rotations.count : 0
         var localMatrices: [simd_double4x4] = [], worldMatrices: [simd_double4x4] = []
         var worldDerivatives: [[simd_double4x4]] = []
         localMatrices.reserveCapacity(joints.count)
         worldMatrices.reserveCapacity(joints.count)
-        worldDerivatives.reserveCapacity(joints.count)
+        if includingJacobians { worldDerivatives.reserveCapacity(joints.count) }
         for index in joints.indices {
             var local = restMatrices[index]
-            var localDerivatives = Array(repeating: zero, count: rotations.count)
+            var localDerivatives = Array(repeating: zero, count: derivativeCount)
             var preceding: [Int] = []
             for parameter in rotationsByJoint[index] {
                 let (rotation, derivative) = Self.rotation(values[parameter], about: rotations[parameter].axis)
-                for prior in preceding { localDerivatives[prior] = localDerivatives[prior] * rotation }
-                localDerivatives[parameter] = local * derivative
+                if includingJacobians {
+                    for prior in preceding { localDerivatives[prior] = localDerivatives[prior] * rotation }
+                    localDerivatives[parameter] = local * derivative
+                    preceding.append(parameter)
+                }
                 local = local * rotation
-                preceding.append(parameter)
             }
             local = local * scaleMatrices[index]
             for parameter in preceding { localDerivatives[parameter] = localDerivatives[parameter] * scaleMatrices[index] }
@@ -164,8 +176,8 @@ public struct PianoHandKinematics: Sendable {
             let parentWorld = parent.map { worldMatrices[$0] } ?? matrix_identity_double4x4
             let world = parentWorld * local
             guard Self.finite(local), Self.finite(world) else { throw Failure.nonfiniteEvaluation }
-            var derivatives = Array(repeating: zero, count: rotations.count)
-            for parameter in rotations.indices {
+            var derivatives = Array(repeating: zero, count: derivativeCount)
+            for parameter in 0..<derivativeCount {
                 let inherited = parent.map { worldDerivatives[$0][parameter] * local } ?? zero
                 let derivative = inherited + parentWorld * localDerivatives[parameter]
                 guard Self.finite(derivative) else { throw Failure.nonfiniteEvaluation }
@@ -173,18 +185,18 @@ public struct PianoHandKinematics: Sendable {
             }
             localMatrices.append(local)
             worldMatrices.append(world)
-            worldDerivatives.append(derivatives)
+            if includingJacobians { worldDerivatives.append(derivatives) }
         }
 
         var positions: [SIMD3<Double>] = [], jacobians: [[SIMD3<Double>]] = []
         positions.reserveCapacity(points.count)
-        jacobians.reserveCapacity(points.count)
+        if includingJacobians { jacobians.reserveCapacity(points.count) }
         for point in points {
             var position = SIMD4<Double>.zero
-            var derivatives = Array(repeating: SIMD4<Double>.zero, count: rotations.count)
+            var derivatives = Array(repeating: SIMD4<Double>.zero, count: derivativeCount)
             for influence in point.influences where influence.weight != 0 {
                 position += influence.weight * (worldMatrices[influence.joint] * influence.localPosition)
-                for parameter in rotations.indices {
+                for parameter in 0..<derivativeCount {
                     derivatives[parameter] += influence.weight
                         * (worldDerivatives[influence.joint][parameter] * influence.localPosition)
                 }
@@ -193,7 +205,7 @@ public struct PianoHandKinematics: Sendable {
                 throw Failure.nonfiniteEvaluation
             }
             positions.append(SIMD3(position.x, position.y, position.z))
-            jacobians.append(derivatives.map { SIMD3($0.x, $0.y, $0.z) })
+            if includingJacobians { jacobians.append(derivatives.map { SIMD3($0.x, $0.y, $0.z) }) }
         }
         return Evaluation(localMatrices: localMatrices, worldMatrices: worldMatrices,
                           pointPositions: positions, pointJacobians: jacobians)

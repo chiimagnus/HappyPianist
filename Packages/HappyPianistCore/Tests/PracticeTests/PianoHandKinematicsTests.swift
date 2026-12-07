@@ -234,6 +234,27 @@ func handKinematicsRejectsNonfiniteComputedTransformsAndMaterialPositions() thro
     }
 }
 
+@Test
+func handKinematicsPositionOnlyPathPreservesExactFKLBSAndValidation() throws {
+    let fixture = handKinematicsFixture()
+    let kinematics = try Kinematics(joints: fixture.joints, rotations: fixture.rotations)
+    for values in [[0.17, -0.11, 0.23, -0.19, 0.13, 0.07], Array(repeating: 0.0, count: 6)] {
+        let positions = try kinematics.positions(values: values, points: fixture.points)
+        let evaluated = try kinematics.evaluate(values: values, points: fixture.points)
+        #expect(positions == evaluated.pointPositions)
+    }
+    #expect(try kinematics.positions(values: Array(repeating: 0, count: 6), points: []).isEmpty)
+    #expect(throws: Kinematics.Failure.valueCount(expected: 6, actual: 0)) {
+        try kinematics.positions(values: [], points: fixture.points)
+    }
+    #expect(throws: Kinematics.Failure.invalidValue(0)) {
+        try kinematics.positions(values: [.nan, 0, 0, 0, 0, 0], points: fixture.points)
+    }
+    #expect(throws: Kinematics.Failure.invalidMaterialPoint(0)) {
+        try kinematics.positions(values: Array(repeating: 0, count: 6), points: [.init(influences: [])])
+    }
+}
+
 private func handJoint(parent: Int? = nil, translation: SIMD3<Double> = .zero,
                        rotation: simd_quatd = simd_quatd(real: 1, imag: .zero),
                        scale: SIMD3<Double> = SIMD3(repeating: 1)) -> Kinematics.Joint {

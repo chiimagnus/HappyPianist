@@ -160,6 +160,93 @@ func keyCapClosestContactPreservesTheSelectedTriangleAtSharedEdges() throws {
 }
 
 @Test
+func keyCapVerticalContactUsesWorldHeightAndActualFiniteBounds() throws {
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -2...2, y: 0.74))
+    #expect(cap.minimum == [-1, 0.74, -2])
+    #expect(cap.maximum == [1, 0.74, 2])
+    for point: SIMD3<Double> in [[0.2, -0.3, -0.4], [0.2, 0.74, -0.4], [0.2, 1.4, -0.4],
+                                [-1, -0.3, 0], [1, 1.4, 2], [0.2, 1e100, -0.4]] {
+        let result = try #require(try cap.verticalContact(at: point))
+        #expect(result.point == [point.x, 0.74, point.z])
+        #expect(result.geometricNormal == [0, 1, 0])
+        #expect(result.signedVerticalGapMeters == point.y - 0.74)
+        #expect(result.gradient == [0, 1, 0])
+    }
+    for point: SIMD3<Double> in [[1.000001, 0.74, 0], [0, -100, -2.000001],
+                                [Double.greatestFiniteMagnitude, 0, 0]] {
+        #expect(try cap.verticalContact(at: point) == nil)
+    }
+}
+
+@Test(arguments: [-0.25, 0.25])
+func keyCapVerticalContactMatchesSlopingFacetFiniteDifferences(_ xSlope: Double) throws {
+    func height(_ point: SIMD3<Double>) -> SIMD3<Double> {
+        [point.x, 0.74 + xSlope * point.x - 0.5 * point.z, point.z]
+    }
+    let cap = try Geometry.KeyCap(triangles: contactRectangle(x: -1...1, z: -1...1).map {
+        .init(height($0.a), height($0.b), height($0.c))
+    })
+    let point = SIMD3(0.2, -0.03, -0.4)
+    let result = try #require(try cap.verticalContact(at: point))
+    let expectedGradient = SIMD3(-xSlope, 1, 0.5)
+    #expect(simd_length(result.point - height(point)) < 1e-14)
+    #expect(result.triangleIndex == 1)
+    #expect(abs(result.signedVerticalGapMeters - (point.y - height(point).y)) < 1e-14)
+    #expect(simd_length(result.geometricNormal - simd_normalize(expectedGradient)) < 1e-14)
+    #expect(simd_length(result.gradient - expectedGradient) < 1e-14)
+    #expect(result.gradient.y == 1)
+    #expect(abs(cap.minimum.y - (0.74 - abs(xSlope) - 0.5)) < 1e-14)
+    #expect(abs(cap.maximum.y - (0.74 + abs(xSlope) + 0.5)) < 1e-14)
+    for axis in 0..<3 {
+        var plus = point, minus = point
+        plus[axis] += 1e-6
+        minus[axis] -= 1e-6
+        let above = try #require(try cap.verticalContact(at: plus))
+        let below = try #require(try cap.verticalContact(at: minus))
+        let derivative = (above.signedVerticalGapMeters - below.signedVerticalGapMeters) / 2e-6
+        #expect(abs(derivative - result.gradient[axis]) < 1e-9)
+    }
+}
+
+@Test
+func keyCapVerticalContactDoesNotUseTheNearestBevelNormalGap() throws {
+    let cap = try Geometry.KeyCap(triangles:
+        contactRectangle(x: -1...0, z: -1...1, y: 1)
+        + contactQuad([0, 1, -1], [1, 0.5, -1], [1, 0.5, 1], [0, 1, 1]))
+    let point = SIMD3(-0.1, -1.0, 0.0)
+    let nearest = try cap.closestContact(to: point)
+    let vertical = try #require(try cap.verticalContact(at: point))
+    #expect(nearest.triangleIndex >= 2)
+    #expect(nearest.geometricNormal.y < 1)
+    #expect(abs(nearest.signedNormalGapMeters) < 2)
+    #expect(vertical.point == [-0.1, 1, 0])
+    #expect(vertical.signedVerticalGapMeters == -2)
+    #expect(vertical.gradient == [0, 1, 0])
+    let bevel = try #require(try cap.verticalContact(at: [0.5, -1, 0]))
+    #expect(bevel.point == [0.5, 0.75, 0])
+    #expect(bevel.signedVerticalGapMeters == -1.75)
+    #expect(bevel.gradient == [0.5, 1, 0])
+}
+
+@Test
+func keyCapVerticalContactKeepsAuthoredFacetAtCreasesAndVertices() throws {
+    let a = SIMD3(-1.0, 0.0, 0.0), c = SIMD3(1.0, 0.0, 0.0)
+    let triangles: [Triangle] = [.init(a, c, [0, -1, -1]), .init(c, a, [0, -1, 1])]
+    let cases = [(triangles, SIMD3(0.0, 1.0, -1.0)),
+                 (Array(triangles.reversed()), SIMD3(0.0, 1.0, 1.0))]
+    for (source, gradient) in cases {
+        let cap = try Geometry.KeyCap(triangles: source)
+        for point: SIMD3<Double> in [[0, -2, 0], [-1, 3, 0], [1, -2, 0]] {
+            let result = try #require(try cap.verticalContact(at: point))
+            #expect(result.point == [point.x, 0, point.z])
+            #expect(result.triangleIndex == 0)
+            #expect(result.signedVerticalGapMeters == point.y)
+            #expect(result.gradient == gradient)
+        }
+    }
+}
+
+@Test
 func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
     let notch = try Geometry.KeyCap(triangles:
         contactRectangle(x: 0...1, z: 0...1) + contactRectangle(x: 1...2, z: 0...1)
@@ -171,6 +258,10 @@ func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
     #expect(notchContact.triangleIndex == 2)
     #expect(abs(notchContact.distanceMeters - 0.3125.squareRoot()) < 1e-14)
     #expect(notchContact.signedNormalGapMeters == 0.25)
+    #expect(try notch.verticalContact(at: [1.5, 0.25, 1.5]) == nil)
+    let notchVertical = try #require(try notch.verticalContact(at: [0.5, -2, 1.5]))
+    #expect(notchVertical.point == [0.5, 0, 1.5])
+    #expect(notchVertical.signedVerticalGapMeters == -2)
     let outer: [SIMD3<Double>] = [[-2, 0, -2], [2, 0, -2], [2, 0, 2], [-2, 0, 2]]
     let inner: [SIMD3<Double>] = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]
     let ring = (0..<4).flatMap { i in
@@ -185,6 +276,10 @@ func keyCapProjectionKeepsConcaveNotchesAndHoles() throws {
     #expect(holeContact.triangleIndex == 0)
     #expect(abs(holeContact.distanceMeters - 1.04.squareRoot()) < 1e-14)
     #expect(holeContact.signedNormalGapMeters == 0.2)
+    #expect(try hole.verticalContact(at: [0, 0.2, 0]) == nil)
+    let holeBoundary = try #require(try hole.verticalContact(at: [1, -0.3, 0]))
+    #expect(holeBoundary.point == [1, 0, 0])
+    #expect(holeBoundary.signedVerticalGapMeters == -0.3)
 }
 
 @Test
@@ -202,6 +297,12 @@ func pressedKeyProjectionRejectsAKeyLocalPointWhoseVerticalRayMissesTheActualCap
     let expectedMiss = 0.001 * sin(0.1) - 0.00005 * cos(0.1)
     #expect(abs(actual.signedMarginMeters + expectedMiss) < 1e-14)
     #expect(actual.gradient == [0, 0, -1])
+    #expect(try cap.verticalContact(at: press(localPoint)) == nil)
+    let surface = press([0.002, 0.74, 0.07])
+    let vertical = try #require(try cap.verticalContact(at: surface + [0, -0.01, 0]))
+    #expect(simd_length(vertical.point - surface) < 1e-14)
+    #expect(abs(vertical.signedVerticalGapMeters + 0.01) < 1e-14)
+    #expect(simd_length(vertical.gradient - SIMD3(0, 1, tan(0.1))) < 1e-14)
 }
 
 @Test
@@ -266,6 +367,13 @@ func contactGeometryRejectsInvalidAndAmbiguousInputs() throws {
     let cap = try Geometry.KeyCap(triangles: square)
     #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try surface.signedDistance(to: [.infinity, 0, 0]) }
     #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.projectedMargin(at: [0, .nan, 0]) }
+    for axis in 0..<3 {
+        for value in [Double.nan, .infinity, -.infinity] {
+            var point = SIMD3<Double>.zero
+            point[axis] = value
+            #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.verticalContact(at: point) }
+        }
+    }
     for point: SIMD3<Double> in [[.nan, 0, 0], [0, .infinity, 0], [0, 0, -.infinity],
                                [Double.greatestFiniteMagnitude, 0, 0]] {
         #expect(throws: Geometry.GeometryError.nonfiniteGeometry) { try cap.closestContact(to: point) }
