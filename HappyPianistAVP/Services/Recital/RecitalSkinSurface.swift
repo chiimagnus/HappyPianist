@@ -117,9 +117,25 @@ struct RecitalSkinSurface: Sendable {
 
     let joints: [Joint]
     let parts: [Part]
+    /// Static material equivalence across native render seams; original vertices and faces stay distinct.
+    let materialVertexIDs: [[Int]]
+
+    private struct StaticInfluence: Hashable {
+        let joint: Int
+        let weight: Float
+    }
+
+    private struct StaticVertex: Hashable {
+        let hand: String
+        let position: SIMD3<Float>
+        let influences: [StaticInfluence]
+        let morphNames: [String]
+        let morphOffsets: [SIMD3<Float>]
+    }
 
     struct Capture: Sendable {
-        let skin: RecitalSkinSurface
+        let joints: [Joint]
+        let parts: [Part]
         let geometry: [RecitalNativeImportContract.PartGeometry]
     }
 
@@ -194,11 +210,12 @@ struct RecitalSkinSurface: Sendable {
                         morphGroupID: names.isEmpty ? nil : matches.first?.id, morphs: morphs))
                 }
             }
-            return try Capture(skin: Self(joints: joints, parts: parts), geometry: geometry)
+            return Capture(joints: joints, parts: parts, geometry: geometry)
         }
     }
 
     init(joints: [Joint], parts: [Part]) throws {
+        try Task.checkCancellation()
         guard !joints.isEmpty, Set(joints.map(\.name)).count == joints.count,
               Set(parts.map(\.hand)) == Set(Hand.allCases), Set(parts.map(\.id)).count == parts.count else {
             throw Failure.binding("Incomplete or duplicate skeleton/hand parts")
@@ -210,6 +227,7 @@ struct RecitalSkinSurface: Sendable {
             }
         }
         for part in parts {
+            try Task.checkCancellation()
             guard !part.id.isEmpty, !part.positions.isEmpty, part.positions.allSatisfy(Self.finite),
                   !part.triangles.isEmpty, part.triangles.count % 3 == 0,
                   part.triangles.allSatisfy({ Int($0) < part.positions.count }),
@@ -237,6 +255,40 @@ struct RecitalSkinSurface: Sendable {
         }
         self.joints = joints
         self.parts = parts
+        // ponytail: 只由同手完整静态绑定恢复作者UV拆点邻接；不按当前姿态焊接，不删除原面。
+        var signatures: [StaticVertex: Int] = [:]
+        materialVertexIDs = try parts.map { part in
+            let morphs = part.morphs.sorted { $0.name < $1.name }
+            return try part.positions.indices.map { vertex in
+                if vertex % 1024 == 0 { try Task.checkCancellation() }
+                let start = vertex * part.influencesPerVertex
+                let end = start + part.influencesPerVertex
+                var influences: [StaticInfluence] = []
+                for influence in part.influences[start..<end] where influence.weight != 0 {
+                    influences.append(.init(joint: influence.joint, weight: influence.weight))
+                }
+                influences.sort { $0.joint == $1.joint ? $0.weight < $1.weight : $0.joint < $1.joint }
+                let signature = StaticVertex(hand: part.hand.rawValue, position: part.positions[vertex],
+                    influences: influences, morphNames: morphs.map(\.name), morphOffsets: morphs.map { $0.offsets[vertex] })
+                if let index = signatures[signature] { return index }
+                let index = signatures.count
+                signatures[signature] = index
+                return index
+            }
+        }
+    }
+
+    /// Original part/triangle order is also the report's flattened triangle order.
+    func makeSurfaceReviewer() throws -> PianoSkinSurfaceReview {
+        var offset = 0
+        let triangles: [SIMD3<Int>] = parts.flatMap { part in
+            defer { offset += part.positions.count }
+            return stride(from: 0, to: part.triangles.count, by: 3).map { index in
+                SIMD3(Int(part.triangles[index]) + offset, Int(part.triangles[index + 1]) + offset,
+                      Int(part.triangles[index + 2]) + offset)
+            }
+        }
+        return try .init(triangles: triangles, materialVertexIDs: materialVertexIDs.flatMap { $0 })
     }
 
     /// Original part/vertex order, with each nonzero skin influence expressed in its joint's bind space.

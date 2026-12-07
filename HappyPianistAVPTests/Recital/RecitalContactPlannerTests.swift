@@ -102,6 +102,45 @@ struct RecitalContactPlannerTests {
                 objectiveAfter = value.objectiveAfter
             }
         }
+        struct SkinReview: Encodable, Sendable {
+            struct Intersection: Encodable, Sendable {
+                let firstTriangle: Int
+                let secondTriangle: Int
+                let kind: String
+            }
+            struct Issue: Encodable, Equatable, Sendable {
+                let firstTriangle: Int?
+                let secondTriangle: Int?
+                let vertex: Int?
+                let reason: String
+            }
+            let scope: String
+            let status: String
+            let metrics: [String: Int]
+            let elapsedSeconds: Double
+            /// Flattened original part/triangle indices, including shared-vertex pairs.
+            let intersections: [Intersection]
+            let issues: [Issue]
+
+            init(_ value: PianoSkinSurfaceReview.Report) {
+                let m = value.metrics
+                scope = PianoSkinSurfaceReview.scope
+                status = value.status.rawValue
+                metrics = ["originalVertices": m.originalVertices, "originalTriangles": m.originalTriangles,
+                    "aabbCandidatePairs": m.aabbCandidatePairs, "separatedPairs": m.separatedPairs,
+                    "sharedVertexPairs": m.sharedVertexPairs, "sharedEdgePairs": m.sharedEdgePairs,
+                    "crossingPairs": m.crossingPairs, "coplanarOverlapPairs": m.coplanarOverlapPairs,
+                    "boundaryContactPairs": m.boundaryContactPairs, "unresolvedPairs": m.unresolvedPairs]
+                elapsedSeconds = m.elapsedSeconds
+                intersections = value.intersections.map {
+                    .init(firstTriangle: $0.firstTriangleIndex, secondTriangle: $0.secondTriangleIndex, kind: $0.kind.rawValue)
+                }
+                issues = value.issues.map {
+                    .init(firstTriangle: $0.firstTriangleIndex, secondTriangle: $0.secondTriangleIndex,
+                          vertex: $0.vertexIndex, reason: $0.reason.rawValue)
+                }
+            }
+        }
         struct Progress: Encodable, Sendable {
             let pass: Int
             let clearanceGroupCount: Int
@@ -119,6 +158,7 @@ struct RecitalContactPlannerTests {
             let contactProjectionsInside: [Bool]
             let violatingTriangles: Int
             let unresolvedTriangles: Int
+            let skinSurfaceReview: SkinReview
         }
         struct Influence: Encodable, Sendable {
             let joint: Int
@@ -264,10 +304,11 @@ struct RecitalContactPlannerTests {
             let maximumClearanceDeficitMeters: Double
             let steps: [Step]
             let surfaces: [Surface]
+            let skinSurfaceReview: SkinReview
 
             init(_ value: RecitalContactPlanner.InitialPreparation, jointNames: [String], sourceJointNames: [String]) {
                 func array(_ point: SIMD3<Double>) -> [Double] { [point.x, point.y, point.z] }
-                scope = "single-24-step-fixed-finger-arm-preparation/all-original-material-2mm-trust-region/no-obstacle-search/numerical-start-not-performance-motion/full-original-hand-key-surface-gate"
+                scope = "single-24-step-fixed-finger-arm-preparation/all-original-material-2mm-trust-region/no-obstacle-search/numerical-start-not-performance-motion/full-original-hand-key-and-hand-intersection-gates"
                 readyForContactSearch = value.readyForContactSearch
                 maximumIterations = 24
                 requestedClearanceMeters = PianoHandContactSolver.maximumMaterialStepMeters
@@ -314,6 +355,7 @@ struct RecitalContactPlannerTests {
                 minimumSearchMarginLowerBoundMeters = value.search.minimumSearchMarginLowerBoundMeters
                 maximumClearanceDeficitMeters = value.search.maximumClearanceDeficitMeters
                 steps = value.search.steps.map(Step.init)
+                skinSurfaceReview = .init(value.skinSurfaceReport)
                 surfaces = value.surfaces.map { item in
                     .init(part: item.part, midi: item.midi, status: String(describing: item.report.status),
                         violatingTriangles: item.report.metrics.violatingTriangles,
@@ -353,6 +395,8 @@ struct RecitalContactPlannerTests {
         let progress: [Progress]
         let lastSearchInput: LastSearchInput
         let parts: [Part]
+        let staticMaterialVertexIDs: [[Int]]
+        let skinSurfaceReview: SkinReview
         let contacts: [Contact]
         let pins: [Pin]
         let passes: Int
@@ -360,6 +404,8 @@ struct RecitalContactPlannerTests {
         let searchTermination: String
         let searchObjective: Double
         let candidateKeyboardChecksPass: Bool
+        let candidateHandSurfaceChecksPass: Bool
+        let candidateStaticHandChecksPass: Bool
         let candidateViolatingTriangles: Int
         let candidateUnresolvedTriangles: Int
         let preparationSeconds: Double
@@ -746,6 +792,13 @@ struct RecitalContactPlannerTests {
                 }
             }
             try #require(offset == 64_278)
+            let review = try planner.reviewSkinSurfaces(actual)
+            try #require(skin.materialVertexIDs.map(\.count) == skin.parts.map { $0.positions.count })
+            try #require(Set(skin.materialVertexIDs.flatMap { $0 }).count == 59_932)
+            try #require(review.metrics.originalVertices == 64_278 && review.metrics.originalTriangles == 119_856)
+            try #require(review.status == preparation.skinSurfaceReport.status)
+            try #require(review.intersections == preparation.skinSurfaceReport.intersections)
+            try #require(Capture.SkinReview(review).issues == Capture.SkinReview(preparation.skinSurfaceReport).issues)
             return (error: error, surfaces: actual, materials: materials)
         }.value
         let materialError = comparison.error
@@ -842,6 +895,29 @@ struct RecitalContactPlannerTests {
             #expect(planned.regionTriangle == published.regionTriangle && planned.barycentric == published.barycentric)
             #expect(planned.position == published.position && planned.normal == published.normal)
             #expect(planned.distanceMeters == published.distanceMeters)
+        }
+        let publishedSkinReview = try await Task.detached(priority: .userInitiated) {
+            try planner.reviewSkinSurfaces(actualSkin)
+        }.value
+        #expect(publishedSkinReview.status == candidate.skinSurfaceReport.status)
+        #expect(publishedSkinReview.intersections == candidate.skinSurfaceReport.intersections)
+        #expect(Capture.SkinReview(publishedSkinReview).metrics == Capture.SkinReview(candidate.skinSurfaceReport).metrics)
+        #expect(Capture.SkinReview(publishedSkinReview).issues == Capture.SkinReview(candidate.skinSurfaceReport).issues)
+        for invalid in ["missingPart", "partOrder", "partID", "hand", "vertexCount", "triangleOrder"] {
+            var surfaces = actualSkin
+            let source = surfaces[0]
+            switch invalid {
+            case "missingPart": surfaces.removeLast()
+            case "partOrder": surfaces.swapAt(0, 1)
+            case "partID": surfaces[0] = .init(id: "wrong", hand: source.hand, positions: source.positions, triangles: source.triangles)
+            case "hand": surfaces[0] = .init(id: source.id, hand: .right, positions: source.positions, triangles: source.triangles)
+            case "vertexCount": surfaces[0] = .init(id: source.id, hand: source.hand, positions: Array(source.positions.dropLast()), triangles: source.triangles)
+            default:
+                var triangles = source.triangles
+                triangles.swapAt(0, 1)
+                surfaces[0] = .init(id: source.id, hand: source.hand, positions: source.positions, triangles: triangles)
+            }
+            #expect(throws: RecitalContactPlanner.Failure.self) { try planner.reviewSkinSurfaces(surfaces) }
         }
         let actualContacts = publishedMeasurements.map { item -> Capture.Contact in
             let contact = item.contact, p = item.position, n = item.normal
@@ -1009,7 +1085,7 @@ struct RecitalContactPlannerTests {
                         [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
                     })
                 }, contacts: searchContacts, tangentialPreferences: preferences)
-            let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-only/no-performance-acceptance",
+            let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-and-original-hand-intersections/no-body-or-performance-acceptance",
                 performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
                 performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
                 keyDepths: depths, keyLocalToPianoMatrices: keyMatrices, jointNames: observed.jointNames,
@@ -1042,14 +1118,18 @@ struct RecitalContactPlannerTests {
                         steps: item.steps.map(Capture.Step.init),
                         contactDistancesMeters: item.contacts.map(\.distanceMeters),
                         contactProjectionsInside: item.contacts.map(\.projectionInside),
-                        violatingTriangles: item.violatingTriangles, unresolvedTriangles: item.unresolvedTriangles)
+                        violatingTriangles: item.violatingTriangles, unresolvedTriangles: item.unresolvedTriangles,
+                        skinSurfaceReview: .init(item.skinSurfaceReport))
                 },
                 lastSearchInput: searchCapture,
                 parts: actualSkin.map { .init(id: $0.id, hand: $0.hand.rawValue,
                     positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
+                staticMaterialVertexIDs: skin.materialVertexIDs, skinSurfaceReview: .init(publishedSkinReview),
                 contacts: actualContacts, pins: pinResults, passes: candidate.passes,
                 searchIterations: candidate.search.iterations, searchTermination: String(describing: candidate.search.termination),
                 searchObjective: candidate.search.objective, candidateKeyboardChecksPass: candidate.keyboardContactChecksPass,
+                candidateHandSurfaceChecksPass: candidate.handSurfaceChecksPass,
+                candidateStaticHandChecksPass: candidate.staticHandChecksPass,
                 candidateViolatingTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 candidateUnresolvedTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
                 preparationSeconds: preparationSeconds, elapsedSeconds: seconds, timingScope: timingScope)
@@ -1078,6 +1158,10 @@ struct RecitalContactPlannerTests {
         #expect(model.jointTransforms.map(\.matrix) == before)
         try expectMorphRows(candidate.pose.morphs)
 
+        print("R1_SKIN_SURFACE_RESULT status=\(publishedSkinReview.status.rawValue) metrics=\(Capture.SkinReview(publishedSkinReview).metrics) seconds=\(publishedSkinReview.metrics.elapsedSeconds)")
+        let handSurfaceChecksPass = candidate.handSurfaceChecksPass
+        #expect(handSurfaceChecksPass, "Candidate remains failed until every original hand surface passes crossing, coplanar-overlap and unresolved checks.")
+        #expect(candidate.staticHandChecksPass == (candidate.keyboardContactChecksPass && handSurfaceChecksPass))
         let keyboardChecksPass = candidate.keyboardContactChecksPass
         #expect(keyboardChecksPass, "Candidate remains failed until finite contact and every original hand/key face pass.")
         #expect(actualContacts.allSatisfy {

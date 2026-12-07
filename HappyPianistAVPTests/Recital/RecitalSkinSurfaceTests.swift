@@ -38,6 +38,18 @@ struct RecitalSkinSurfaceTests {
         #expect(simd_distance(actual, expected) <= tolerance, sourceLocation: sourceLocation)
     }
 
+    @Test func cancelledBindingCannotReturnMaterialIdentity() async throws {
+        let joints = [Skin.Joint(name: "root", parent: nil, inverseBind: identity)]
+        let parts = [part("left", .left), part("right", .right)]
+        let cancelled = Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try Skin(joints: joints, parts: parts)
+        }
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+        let fresh = try Skin(joints: joints, parts: parts)
+        #expect(fresh.materialVertexIDs.flatMap { $0 }.count == 6)
+    }
+
     @Test func restPreservesBothHandsAndAllMaterialPrimitives() throws {
         let parts = [part("left/skin", .left), part("left/nails", .left),
                      part("right/skin", .right), part("right/nails", .right)]
@@ -378,6 +390,88 @@ struct RecitalSkinSurfaceTests {
             joints[0] = .init(name: "root", parent: nil, inverseBind: invalidMatrix)
         }
         #expect(throws: Skin.Failure.self) { try Skin(joints: joints, parts: [part("left", .left), part("right", .right)]) }
+    }
+
+    @Test(arguments: ["equivalent", "weight", "offset", "name", "hand", "position"])
+    func staticMaterialIdentityUsesTheCompleteBinding(_ change: String) throws {
+        let points: [SIMD3<Float>] = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+        let offsets = Array(repeating: SIMD3<Float>(0, 0, 0.125), count: 3)
+        let morphs: [Skin.Morph] = [.init(name: "a", offsets: offsets), .init(name: "b", offsets: offsets)]
+        let weights = Array(repeating: [Skin.Influence(joint: 0, weight: 0.25),
+            .init(joint: 1, weight: 0.75), .init(joint: 99, weight: 0)], count: 3).flatMap { $0 }
+        var changedPoints = points, changedMorphs = Array(morphs.reversed())
+        let firstWeight: Float = change == "weight" ? 0.5 : 0.25
+        let changedWeights = Array(repeating: [Skin.Influence(joint: -9, weight: 0),
+            .init(joint: 1, weight: 1 - firstWeight), .init(joint: 0, weight: firstWeight)], count: 3).flatMap { $0 }
+        if change == "position" { changedPoints[0].x = 0.125 }
+        if change == "offset" {
+            var values = offsets
+            values[0].y = 0.125
+            changedMorphs[0] = .init(name: "b", offsets: values)
+        }
+        if change == "name" { changedMorphs[0] = .init(name: "different", offsets: offsets) }
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: identity),
+            .init(name: "finger", parent: 0, inverseBind: identity)
+        ], parts: [
+            part("source", .left, positions: points, influences: weights, width: 3, morphGroup: "source", morphs: morphs),
+            part("seam", change == "hand" ? .right : .left, positions: changedPoints,
+                 influences: changedWeights, width: 3, morphGroup: "seam", morphs: changedMorphs),
+            part("right", .right)
+        ])
+        #expect((binding.materialVertexIDs[0][0] == binding.materialVertexIDs[1][0]) == (change == "equivalent"))
+        #expect(binding.parts[1].influences[0].joint == -9)
+        #expect(binding.parts[1].morphs.map(\.name) == changedMorphs.map(\.name))
+    }
+
+    @Test func posedSeamDisagreementRemainsUnresolved() throws {
+        let offsets = Array(repeating: SIMD3<Float>(0, 0, 1), count: 3)
+        let morph = Skin.Morph(name: "m", offsets: offsets)
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)], parts: [
+            part("a", .left, positions: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], morphGroup: "a", morphs: [morph]),
+            part("b", .left, positions: [[1, 0, 0], [1, 1, 0], [0, 1, 0]], morphGroup: "b", morphs: [morph]),
+            part("right", .right, positions: [[5, 0, 0], [6, 0, 0], [5, 1, 0]])
+        ])
+        #expect(binding.materialVertexIDs[0][1] == binding.materialVertexIDs[1][0])
+        #expect(binding.materialVertexIDs[0][2] == binding.materialVertexIDs[1][2])
+        #expect(Set(binding.materialVertexIDs.flatMap { $0 }).count == 7)
+        let reviewer = try binding.makeSurfaceReviewer()
+        let joined = try binding.deform(pose(morphs: ["a": ["m": 1], "b": ["m": 1]]))
+        let clear = reviewer.review(vertices: joined.flatMap(\.positions))
+        #expect(clear.status == .clear && clear.metrics.sharedEdgePairs == 1)
+        let separated = try binding.deform(pose(morphs: ["a": ["m": 0], "b": ["m": 1]]))
+        let rejected = reviewer.review(vertices: separated.flatMap(\.positions))
+        #expect(rejected.status == .unresolved)
+        #expect(rejected.issues.first?.reason == .materialPositionMismatch)
+    }
+
+    @Test(arguments: [false, true])
+    func reviewIncludesBothHandsAfterActualSkinMotion(_ crossing: Bool) throws {
+        let right: [SIMD3<Float>] = crossing
+            ? [[0.5, 0.5, 3], [1.5, 0.5, 1], [0.5, 1.5, 1]]
+            : [[0.5, 0.5, 2], [1.5, 0.5, 2], [0.5, 1.5, 2]]
+        let binding = try Skin(joints: [
+            .init(name: "root", parent: nil, inverseBind: identity),
+            .init(name: "right", parent: 0, inverseBind: identity)
+        ], parts: [part("left", .left, positions: [[0, 0, 0], [2, 0, 0], [0, 2, 0]]),
+                   part("right", .right, joint: 1, positions: right)])
+        let reviewer = try binding.makeSurfaceReviewer()
+        let initial = try binding.deform(pose([identity, identity], names: ["root", "right"]))
+        #expect(reviewer.review(vertices: initial.flatMap(\.positions)).status == .clear)
+        let final = try binding.deform(pose([identity, translation([0, 0, -2])], names: ["root", "right"]))
+        let result = reviewer.review(vertices: final.flatMap(\.positions))
+        #expect(result.status == .violation)
+        #expect(result.metrics.originalVertices == 6 && result.metrics.originalTriangles == 2)
+        let pair = try #require(result.intersections.first)
+        #expect(pair.firstTriangleIndex == 0 && pair.secondTriangleIndex == 1)
+        #expect(pair.kind == (crossing ? .crossing : .coplanarOverlap))
+    }
+
+    @Test func reviewRejectsDuplicateAuthoredFacesWithoutDiscardingRenderParts() throws {
+        let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
+            parts: [part("a", .left), part("b", .left), part("right", .right)])
+        #expect(try binding.deform(pose()).count == 3)
+        #expect(throws: PianoSkinSurfaceReview.InputError.duplicateMaterialTriangle) { try binding.makeSurfaceReviewer() }
     }
 
     @Test func computationCrossesAnActorBoundaryWithoutHoldingRealityKitObjects() async throws {
