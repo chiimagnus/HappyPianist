@@ -68,6 +68,13 @@ struct RecitalContactPlanner: Sendable {
         let report: PianoSurfaceContactReview.Report
     }
 
+    /// Existing whole-key posterior counters, identified by original hand part and posed MIDI.
+    struct SurfaceDepthBound: Sendable {
+        let part: Int
+        let midi: Int
+        let depthBoundFacetTests: Int
+    }
+
     struct Progress: Sendable {
         let pass: Int
         /// Groups supplied for this pass, not active constraint rows.
@@ -85,9 +92,12 @@ struct RecitalContactPlanner: Sendable {
         let maximumClearanceDeficitMeters: Double
         /// Accepted solver iterations, not sampled performance motion.
         let steps: [PianoHandContactSolver.StepTrace]
+        /// Every actual shared trial from this pass, including unevaluated correction proposals.
+        let constraintTrials: [PianoHandContactSolver.ConstraintTrialTrace]
         let contacts: [ContactMeasurement]
         let violatingTriangles: Int
         let unresolvedTriangles: Int
+        let surfaceDepthBounds: [SurfaceDepthBound]
         let skinSurfaceReport: PianoSkinSurfaceReview.Report
     }
 
@@ -898,9 +908,12 @@ struct RecitalContactPlanner: Sendable {
                 maximumNormalViolation: search.maximumNormalViolation,
                 minimumSearchMarginLowerBoundMeters: search.minimumSearchMarginLowerBoundMeters,
                 maximumClearanceDeficitMeters: search.maximumClearanceDeficitMeters,
-                steps: search.steps, contacts: measurements,
+                steps: search.steps, constraintTrials: search.constraintTrials, contacts: measurements,
                 violatingTriangles: reviews.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
+                surfaceDepthBounds: reviews.map {
+                    .init(part: $0.part, midi: $0.midi, depthBoundFacetTests: $0.report.metrics.depthBoundFacetTests)
+                },
                 skinSurfaceReport: skinSurfaceReport))
             let result = Candidate(pose: frame, skinPose: posedSkin, search: search,
                 kinematics: kinematics, initialValues: initialValues, lastSearchInput: lastSearchInput, progress: progress,

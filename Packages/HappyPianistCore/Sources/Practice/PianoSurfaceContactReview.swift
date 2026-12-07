@@ -43,6 +43,7 @@ public struct PianoSurfaceContactReview: Sendable {
         public fileprivate(set) var pointQueries = 0
         public fileprivate(set) var pointFacetTests = 0
         public fileprivate(set) var separationFacetTests = 0
+        public fileprivate(set) var depthBoundFacetTests = 0
         public fileprivate(set) var subdividedPatches = 0
         public fileprivate(set) var pointQuerySeconds = 0.0
         public fileprivate(set) var separationSeconds = 0.0
@@ -257,7 +258,7 @@ private extension PianoSurfaceContactReview {
     struct Work {
         let maximumFacetTests: Int
         var metrics = Metrics()
-        var exhausted: Bool { metrics.pointFacetTests + metrics.separationFacetTests >= maximumFacetTests }
+        var exhausted: Bool { metrics.pointFacetTests + metrics.separationFacetTests + metrics.depthBoundFacetTests >= maximumFacetTests }
     }
     struct Event {
         let height: Interval
@@ -384,7 +385,11 @@ private extension PianoSurfaceContactReview {
             if separated && hasOutsideAnchor { continue }
             allSeparated = false
             if state.exhausted { return .unresolved(.workLimit) }
-            if patch.depth == maximumDepth { unresolved = true }
+            if patch.depth == maximumDepth {
+                if locallyShallow(points, bounds: bounds, state: &state) { usedDepthBound = true }
+                else if state.exhausted { return .unresolved(.workLimit) }
+                else { unresolved = true }
+            }
             else {
                 state.metrics.subdividedPatches += 1
                 queue.append(contentsOf: patch.children)
@@ -392,6 +397,93 @@ private extension PianoSurfaceContactReview {
         }
         return unresolved ? .unresolved(.ambiguousBoundary)
             : .clear(separated: allSeparated, bounded: usedDepthBound)
+    }
+
+
+    // Any interior point exits on an authored facet above the patch's XZ projection.
+    // Bound every possible exit, including overlapping components; no winding sample is promoted to a proof.
+    func locallyShallow(_ points: [Point], bounds: Bounds, state: inout Work) -> Bool {
+        var queue = [0]
+        func projectedMiss(_ b: Bounds) -> Bool {
+            bounds.minimum.x > b.maximum.x || bounds.maximum.x < b.minimum.x
+                || bounds.minimum.z > b.maximum.z || bounds.maximum.z < b.minimum.z
+                || bounds.minimum.y > b.maximum.y
+        }
+        while let index = queue.popLast() {
+            let node = nodes[index]
+            if projectedMiss(node.bounds) { continue }
+            if node.left >= 0 { queue.append(node.left); queue.append(node.right); continue }
+            for i in node.indices {
+                let face = faces[i]
+                if projectedMiss(face.bounds) { continue }
+                if state.exhausted { return false }
+                state.metrics.depthBoundFacetTests += 1
+                let box = Interval(face.bounds.maximum.y) - Interval(bounds.minimum.y)
+                guard box.finite else { return false }
+                var upper = box.high
+                let ny = face.normal.y
+                if ny.finite, !ny.hasZero {
+                    let heights = points.map { Point.dot(face.normal, face.points[0] - $0) / ny }
+                    guard heights.allSatisfy(\.finite) else { return false }
+                    upper = min(upper, heights.map(\.high).max()!)
+                    if (Interval(upper) * Interval(1000)).high >= Self.penetrationLimitMillimeters,
+                       let projected = Self.projectedHeightUpper(points, face: face, heights: heights) {
+                        upper = min(upper, projected)
+                    }
+                }
+                let millimeters = Interval(upper) * Interval(1000)
+                guard millimeters.finite, millimeters.high < Self.penetrationLimitMillimeters else { return false }
+            }
+        }
+        return true
+    }
+
+    // Maximize the affine exit height on the two projected triangles' intersection.
+    // In patch barycentric coordinates it is a bounded polygon. Every possible vertex is
+    // an intersection of two boundary lines; interval Cramer's rule encloses its location.
+    // An uncertain parallel pair falls back to the coarser whole-patch bound.
+    static func projectedHeightUpper(_ points: [Point], face: Face, heights: [Interval]) -> Double? {
+        struct HalfPlane {
+            let a: Interval
+            let b: Interval
+            let c: Interval
+            func at(_ u: Interval, _ v: Interval) -> Interval { a * u + b * v + c }
+        }
+        var rows = [
+            HalfPlane(a: .init(1), b: .init(0), c: .init(0)),
+            HalfPlane(a: .init(0), b: .init(1), c: .init(0)),
+            HalfPlane(a: .init(-1), b: .init(-1), c: .init(1))
+        ]
+        let sign = Interval(face.normal.y.high < 0 ? 1 : -1)
+        for i in 0..<3 {
+            let side = points.map { orientation(face.points[i], face.points[(i + 1) % 3], $0) * sign }
+            guard side.allSatisfy(\.finite) else { return nil }
+            if side.allSatisfy({ $0.high < 0 }) { return 0 }
+            if side.allSatisfy({ $0.low >= 0 }) { continue }
+            rows.append(.init(a: side[1] - side[0], b: side[2] - side[0], c: side[0]))
+        }
+        var upper = 0.0
+        for i in rows.indices {
+            for j in rows.indices where j > i {
+                let x = rows[i], y = rows[j], determinant = x.a * y.b - y.a * x.b
+                guard determinant.finite else { return nil }
+                if determinant.zero { continue }
+                guard !determinant.hasZero else { return nil }
+                let rawU = (x.b * y.c - y.b * x.c) / determinant
+                let rawV = (x.c * y.a - y.c * x.a) / determinant
+                guard rawU.finite, rawV.finite else { return nil }
+                if rawU.high < 0 || rawU.low > 1 || rawV.high < 0 || rawV.low > 1 { continue }
+                let u = Interval(max(0, rawU.low), min(1, rawU.high))
+                let v = Interval(max(0, rawV.low), min(1, rawV.high))
+                let sides = rows.map { $0.at(u, v) }
+                guard sides.allSatisfy(\.finite) else { return nil }
+                if sides.contains(where: { $0.high < 0 }) { continue }
+                let height = heights[0] + (heights[1] - heights[0]) * u + (heights[2] - heights[0]) * v
+                guard height.finite else { return nil }
+                upper = max(upper, height.high)
+            }
+        }
+        return upper
     }
 
     func boundarySeparated(_ points: [Point], bounds: Bounds, state: inout Work) -> Bool {

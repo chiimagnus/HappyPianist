@@ -1,3 +1,6 @@
+import Foundation
+import CryptoKit
+import HappyPianistTestFixtures
 import simd
 import Testing
 @testable import Practice
@@ -199,4 +202,126 @@ private func reviewBox(
     return [.init(a, b, c), .init(a, c, d), .init(A, D, C), .init(A, C, B),
             .init(a, A, B), .init(a, B, b), .init(d, c, C), .init(d, C, D),
             .init(a, d, D), .init(a, D, A), .init(b, B, C), .init(b, C, c)]
+}
+
+private typealias DepthReview = PianoSurfaceContactReview
+private typealias DepthTriangle = PianoContactGeometry.Triangle
+private func depthBox(_ top: Double = 0.01) -> [DepthTriangle] {
+    let p: [SIMD3<Double>] = [[-0.01,-0.01,-0.01],[0.01,-0.01,-0.01],[0.01,-0.01,0.01],[-0.01,-0.01,0.01],
+                              [-0.01,top,-0.01],[0.01,top,-0.01],[0.01,top,0.01],[-0.01,top,0.01]]
+    let triangles = [[0,1,2],[0,2,3],[4,7,6],[4,6,5],[0,4,5],[0,5,1],
+                     [3,2,6],[3,6,7],[0,3,7],[0,7,4],[1,5,6],[1,6,2]]
+    return triangles.map { .init(p[$0[0]],p[$0[1]],p[$0[2]]) }
+}
+private func depthShear(_ t: DepthTriangle, mirror: Bool = false, translation: SIMD3<Double> = .zero) -> DepthTriangle {
+    func p(_ v: SIMD3<Double>) -> SIMD3<Double> {
+        [mirror ? -v.x+translation.x : v.x+translation.x, v.y+0.4*v.x+translation.y, v.z+translation.z]
+    }
+    return mirror ? .init(p(t.a),p(t.c),p(t.b)) : .init(p(t.a),p(t.b),p(t.c))
+}
+private func depthPatch(_ d: Double) -> DepthTriangle {
+    .init([0.001,0.01-d,0.002],[0.002,0.01-d,0.002],[0.001,0.01-d,0.003])
+}
+
+@Test func localUpwardBoundCertifiesInclinedShallowInteriorWithoutExtraSubdivision() throws {
+    for mirror in [false,true] {
+        for translation: SIMD3<Double> in [.zero,[0.25,-0.5,0.125]] {
+            let key = depthBox().map {depthShear($0,mirror:mirror,translation:translation)}
+            let reviewer = try DepthReview(keyTriangles:key)
+            for depth in [0.0,0.00002,0.0000499] {
+                let skin=depthShear(depthPatch(depth),mirror:mirror,translation:translation)
+                let result=reviewer.review(skinTriangles:[skin],maximumSubdivisionDepth:0)
+                #expect(result.status == .clear)
+                #expect(result.metrics.depthBoundedTriangles == 1)
+                #expect(result.metrics.subdividedPatches == 0)
+                #expect(result.witnesses.isEmpty)
+            }
+            let deep=reviewer.review(skinTriangles:[depthShear(depthPatch(0.0000501),mirror:mirror,translation:translation)],maximumSubdivisionDepth:0)
+            #expect(deep.status == .violation)
+        }
+    }
+}
+
+@Test func localUpwardBoundDoesNotUseOneInternalFacetAsTheExit() throws {
+    let first=depthBox()
+    let overlapping=depthBox(0.012).map { t in
+        let shift=SIMD3<Double>(0,0.001,0)
+        return DepthTriangle(t.a+shift,t.b+shift,t.c+shift)
+    }
+    let key=(first+overlapping).map {depthShear($0)}
+    let result=try DepthReview(keyTriangles:key).review(skinTriangles:[depthShear(depthPatch(0.00002))],maximumSubdivisionDepth:0)
+    #expect(result.status == .violation)
+    #expect(try #require(result.witnesses.first).depthLowerBoundMeters > 0.002)
+}
+
+@Test func localUpwardBoundKeepsExhaustionAndStrictDepthBoundaryUnresolved() throws {
+    let key=depthBox().map {depthShear($0)}
+    let reviewer=try DepthReview(keyTriangles:key)
+    let skin=depthShear(depthPatch(0.00002))
+    let exhausted=reviewer.review(skinTriangles:[skin],maximumSubdivisionDepth:0,maximumFacetTests:1)
+    #expect(exhausted.status == .unresolved)
+    #expect(exhausted.issues.first?.reason == .workLimit)
+    let flat=try DepthReview(keyTriangles:depthBox(0))
+    let boundary=DepthTriangle([0.001,-0.00005,0.002],[0.002,-0.00005,0.002],[0.001,-0.00005,0.003])
+    #expect(flat.review(skinTriangles:[boundary],maximumSubdivisionDepth:0).status != .clear)
+}
+
+private struct DepthInput: Decodable {
+    struct Source: Decodable { let captureSHA256: String; let keySourceSHA256: String; let querySHA256: String }
+    struct Key: Decodable { let midi: Int; let triangles: [[[Double]]]; let keyToPiano: [Double] }
+    struct Case: Decodable {
+        let part: Int; let triangle: Int; let vertices: [Int]; let midi: Int
+        let points: [[Double]]; let expectedStatus: String
+    }
+    let schemaVersion: Int; let source: Source; let keys: [Key]; let cases: [Case]
+}
+@Test func localUpwardBoundPreservesActualNativeViolationsAndResolvesOnlyProvedShallowFaces() throws {
+    let url = HappyPianistTestFixtures.url(named: "R1KeySurfaceDepth.json")
+    let data = try Data(contentsOf: url)
+    #expect(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == "e1f56e7d26a3a9b82c2674ee990df1c0ed87c6e71c00ee7fee50ef1138e06eac")
+    let input = try JSONDecoder().decode(DepthInput.self, from: data)
+    #expect(input.schemaVersion == 1)
+    #expect(input.source.captureSHA256 == "5aa22d8d4c9fe4444739da0457583fd2a67165a06a650e81b9ef97fb328e90c5")
+    #expect(input.source.keySourceSHA256 == "a7803dc5f5d01f9f5e1320ac83fe9fe1bafa06f20d6a5457c987043a91762d91")
+    #expect(input.source.querySHA256 == "872675929162c6d822086745e6642d6bb83ddc37c325e75f47ee577e7f268216")
+    #expect(input.keys.map(\.midi) == [58, 60, 63, 70])
+    #expect(input.cases.count == 14)
+    func v(_ a: [Double]) -> SIMD3<Double> { [a[0], a[1], a[2]] }
+    var clear = 0, violating = 0, unresolved = 0
+    for q in input.cases {
+        let k = try #require(input.keys.first { $0.midi == q.midi })
+        // Every needed key keeps its entire closed authored body, not only a selected exit facet.
+        let review = try DepthReview(keyTriangles: k.triangles.map { .init(v($0[0]), v($0[1]), v($0[2])) })
+        let m = k.keyToPiano
+        let matrix = simd_double4x4(columns: (.init(m[0],m[1],m[2],m[3]), .init(m[4],m[5],m[6],m[7]),
+                                             .init(m[8],m[9],m[10],m[11]), .init(m[12],m[13],m[14],m[15])))
+        let inv = simd_inverse(matrix)
+        let points = q.points.map { p -> SIMD3<Double> in
+            let a = inv * SIMD4(v(p), 1); return [a.x / a.w, a.y / a.w, a.z / a.w]
+        }
+        let result = review.review(skinTriangles: [.init(points[0], points[1], points[2])])
+        if result.status == .clear { clear += 1 }
+        else if result.status == .violation { violating += 1 }
+        else { unresolved += 1 }
+        #expect(result.status.rawValue == q.expectedStatus)
+        #expect(result.metrics.originalSkinTriangles == 1)
+    }
+    #expect(clear == 11)
+    #expect(violating == 3)
+    #expect(unresolved == 0)
+}
+
+@Test func localUpwardBoundCannotClearWhenItsOwnFacetBudgetIsExhausted() throws {
+    let review=try DepthReview(keyTriangles:depthBox().map{depthShear($0)})
+    let triangle=depthShear(depthPatch(0.00002))
+    let full=review.review(skinTriangles:[triangle],maximumSubdivisionDepth:0)
+    #expect(full.status == .clear)
+    #expect(full.metrics.depthBoundFacetTests >= 2)
+    let beforeBound=full.metrics.pointFacetTests+full.metrics.separationFacetTests
+    let limited=review.review(skinTriangles:[triangle],maximumSubdivisionDepth:0,maximumFacetTests:beforeBound+1)
+    #expect(limited.metrics.pointFacetTests+limited.metrics.separationFacetTests == beforeBound)
+    #expect(limited.metrics.depthBoundFacetTests == 1)
+    #expect(limited.metrics.pointFacetTests+limited.metrics.separationFacetTests+limited.metrics.depthBoundFacetTests == beforeBound+1)
+    #expect(limited.status == .unresolved)
+    #expect(limited.issues.first?.reason == .workLimit)
 }

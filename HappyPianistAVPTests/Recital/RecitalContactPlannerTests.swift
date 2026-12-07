@@ -52,6 +52,29 @@ struct RecitalContactPlannerTests {
             let initial: Double
             let final: Double
         }
+        struct ConstraintCorrection: Encodable, Sendable {
+            let parameterIndices: [Int]
+            let sourceTrial: Int
+            let correction: [Double]
+            let physicalRowCount: Int
+            let maximumInwardProposalResidual: Double
+            let iterations: Int
+            /// Projected correction against its own original unscaled rows.
+            let maximumLinearPhysicalBackwardError: Double
+            /// Original correction QP; no optimality certificate for the composed nonlinear step.
+            let maximumNormalizedKKTResidual: Double
+
+            init(_ value: PianoHandContactSolver.ConstraintCorrectionTrace) {
+                parameterIndices = value.parameterIndices
+                sourceTrial = value.sourceTrial
+                correction = value.correction
+                physicalRowCount = value.physicalRowCount
+                maximumInwardProposalResidual = value.maximumInwardProposalResidual
+                iterations = value.iterations
+                maximumLinearPhysicalBackwardError = value.maximumLinearPhysicalBackwardError
+                maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
+            }
+        }
         struct ConstraintTrial: Encodable, Sendable {
             let iteration: Int
             let trial: Int
@@ -65,6 +88,9 @@ struct RecitalContactPlannerTests {
             let retainedBlocks: [Bool]
             let accepted: Bool
             let rejection: String?
+            let corrections: [ConstraintCorrection]
+            let correctionProposals: [ConstraintCorrection]
+            let correctionFailures: [String?]
 
             init(_ value: PianoHandContactSolver.ConstraintTrialTrace) {
                 iteration = value.iteration
@@ -79,6 +105,9 @@ struct RecitalContactPlannerTests {
                 retainedBlocks = value.retainedBlocks
                 accepted = value.accepted
                 rejection = value.rejection
+                corrections = value.corrections.map(ConstraintCorrection.init)
+                correctionProposals = value.correctionProposals.map(ConstraintCorrection.init)
+                correctionFailures = value.correctionFailures
             }
         }
         /// Numerical search steps only; these are not a continuous performance trajectory.
@@ -150,6 +179,7 @@ struct RecitalContactPlannerTests {
             let objectiveAfter: Double
             let constraintSteps: [Constraint]
             let constraintFailures: [String?]
+            let constraintCorrections: [ConstraintCorrection]
 
             init(_ value: PianoHandContactSolver.StepTrace) {
                 iteration = value.iteration
@@ -168,6 +198,7 @@ struct RecitalContactPlannerTests {
                 objectiveAfter = value.objectiveAfter
                 constraintSteps = value.constraintSteps.map(Constraint.init)
                 constraintFailures = value.constraintFailures
+                constraintCorrections = value.constraintCorrections.map(ConstraintCorrection.init)
             }
         }
         struct SkinReview: Encodable, Sendable {
@@ -209,6 +240,11 @@ struct RecitalContactPlannerTests {
                 }
             }
         }
+        struct SurfaceDepthBound: Encodable, Sendable {
+            let part: Int
+            let midi: Int
+            let depthBoundFacetTests: Int
+        }
         struct Progress: Encodable, Sendable {
             let pass: Int
             let clearanceGroupCount: Int
@@ -223,6 +259,8 @@ struct RecitalContactPlannerTests {
             let minimumSearchMarginLowerBoundMeters: Double?
             let maximumClearanceDeficitMeters: Double
             let steps: [Step]
+            let constraintTrials: [ConstraintTrial]
+            let surfaceDepthBounds: [SurfaceDepthBound]
             let contactDistancesMeters: [Double]
             let contactProjectionsInside: [Bool]
             let violatingTriangles: Int
@@ -362,6 +400,7 @@ struct RecitalContactPlannerTests {
                 let status: String
                 let violatingTriangles: Int
                 let unresolvedTriangles: Int
+                let depthBoundFacetTests: Int
             }
             let scope: String
             let readyForContactSearch: Bool
@@ -449,7 +488,8 @@ struct RecitalContactPlannerTests {
                 surfaces = value.surfaces.map { item in
                     .init(part: item.part, midi: item.midi, status: String(describing: item.report.status),
                         violatingTriangles: item.report.metrics.violatingTriangles,
-                        unresolvedTriangles: item.report.metrics.unresolvedTriangles)
+                        unresolvedTriangles: item.report.metrics.unresolvedTriangles,
+                        depthBoundFacetTests: item.report.metrics.depthBoundFacetTests)
                 }
             }
         }
@@ -485,7 +525,7 @@ struct RecitalContactPlannerTests {
         let parameters: [Parameter]
         let progress: [Progress]
         let lastSearchInput: LastSearchInput
-        /// Only the final pass's actual Core result; earlier passes retain their accepted steps in progress.
+        /// Final pass's actual Core result; every pass also retains its own actual trials in progress.
         let constraintTrials: [ConstraintTrial]
         let parts: [Part]
         let staticMaterialVertexIDs: [[Int]]
@@ -501,6 +541,7 @@ struct RecitalContactPlannerTests {
         let candidateStaticHandChecksPass: Bool
         let candidateViolatingTriangles: Int
         let candidateUnresolvedTriangles: Int
+        let surfaceDepthBounds: [SurfaceDepthBound]
         let preparationSeconds: Double
         let elapsedSeconds: Double
         let timingScope: String
@@ -1238,6 +1279,10 @@ struct RecitalContactPlannerTests {
                         minimumSearchMarginLowerBoundMeters: item.minimumSearchMarginLowerBoundMeters,
                         maximumClearanceDeficitMeters: item.maximumClearanceDeficitMeters,
                         steps: item.steps.map(Capture.Step.init),
+                        constraintTrials: item.constraintTrials.map(Capture.ConstraintTrial.init),
+                        surfaceDepthBounds: item.surfaceDepthBounds.map {
+                            .init(part: $0.part, midi: $0.midi, depthBoundFacetTests: $0.depthBoundFacetTests)
+                        },
                         contactDistancesMeters: item.contacts.map(\.distanceMeters),
                         contactProjectionsInside: item.contacts.map(\.projectionInside),
                         violatingTriangles: item.violatingTriangles, unresolvedTriangles: item.unresolvedTriangles,
@@ -1255,6 +1300,9 @@ struct RecitalContactPlannerTests {
                 candidateStaticHandChecksPass: candidate.staticHandChecksPass,
                 candidateViolatingTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 candidateUnresolvedTriangles: candidate.surfaces.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
+                surfaceDepthBounds: candidate.surfaces.map {
+                    .init(part: $0.part, midi: $0.midi, depthBoundFacetTests: $0.report.metrics.depthBoundFacetTests)
+                },
                 preparationSeconds: preparationSeconds, elapsedSeconds: seconds, timingScope: timingScope)
             let encoded = try JSONEncoder().encode(capture)
             try encoded.write(to: output, options: .atomic)
