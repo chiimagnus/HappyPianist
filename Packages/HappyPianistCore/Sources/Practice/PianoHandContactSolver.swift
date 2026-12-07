@@ -53,7 +53,9 @@ public enum PianoHandContactSolver {
     }
 
     public struct ClearanceGeometry: Sendable {
+        /// Nonempty material points always participate in the nonlinear 2 mm trust region.
         public let points: [MaterialPoint]
+        /// Groups and caps may both be empty to omit obstacle queries; this does not certify clearance.
         /// Static broad-phase membership. Every currently violated material point is differentiated.
         public let groups: [ClearanceGroup]
         public let caps: [KeyCap]
@@ -139,6 +141,7 @@ public enum PianoHandContactSolver {
         public let maximumPointTargetDistanceMeters: Double
         public let maximumNormalViolation: Double
         /// Conservative minimum: skipped safe groups contribute their current XZ separation lower bound.
+        /// Nil when no obstacle groups are supplied, including a material-only trust region.
         public let minimumSearchMarginLowerBoundMeters: Double?
         public let maximumClearanceDeficitMeters: Double
         /// Vertical recovery depth of projected material points; not a geometric distance or collision certificate.
@@ -161,7 +164,9 @@ public enum PianoHandContactSolver {
         guard maximumIterations >= 0 else { throw Failure.invalidIterationBudget }
         try validate(modelToContact)
         let geometry = try clearanceGeometry.map { try validated($0) }
-        guard !contacts.isEmpty || geometry != nil || !pointTargets.isEmpty else { throw Failure.emptyProblem }
+        guard !contacts.isEmpty || !pointTargets.isEmpty || geometry?.groups.isEmpty == false else {
+            throw Failure.emptyProblem
+        }
         var tangentialReferences: [TangentialReference?] = []
         for (index, contact) in contacts.enumerated() {
             guard contact.vertices.count == 3, finite(contact.barycentric),
@@ -524,7 +529,7 @@ public enum PianoHandContactSolver {
     }
 
     private static func validated(_ geometry: ClearanceGeometry) throws -> PreparedClearanceGeometry {
-        guard !geometry.points.isEmpty, !geometry.groups.isEmpty, !geometry.caps.isEmpty else {
+        guard !geometry.points.isEmpty, geometry.groups.isEmpty == geometry.caps.isEmpty else {
             throw Failure.invalidClearanceGeometry
         }
         var unique = Set<ClearanceGroup>()

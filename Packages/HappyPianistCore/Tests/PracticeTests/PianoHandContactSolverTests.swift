@@ -575,6 +575,147 @@ func handContactSolverLimitsEveryMaterialPointStepOnlyWhenGeometryIsPresent() th
 }
 
 @Test
+func handContactSolverTrustOnlyGeometryLimitsRemoteMaterialsInContactMeters() throws {
+    let kinematics = try solverHinge()
+    let local = [SIMD3<Double>(0.02, 0, 0), SIMD3<Double>(0.2, 0, 0)]
+    let materials = local.map { solverPoint($0) }
+    let transforms = [matrix_identity_double4x4,
+        simd_double4x4([2, 0.3, 0, 0], [0.2, 3, 0, 0], [0, 0, 0.5, 0], [0.03, 0.7, -0.02, 1])]
+    for transform in transforms {
+        let target = ContactSolver.PointTarget(point: materials[0],
+            target: solverMapped(solverRotateZ(local[0], 0.06), by: transform))
+        let geometry = ContactSolver.ClearanceGeometry(points: materials, groups: [], caps: [])
+        let before = local.map { solverMapped($0, by: transform) }
+        let limited = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            clearanceGeometry: geometry, modelToContact: transform, pointTargets: [target], maximumIterations: 1)
+        #expect(limited.termination == .iterationLimit)
+        #expect(limited.maximumPointTargetDistanceMeters > ContactSolver.contactDistanceScaleMeters)
+        let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            clearanceGeometry: geometry, modelToContact: transform, pointTargets: [target], maximumIterations: 24)
+        #expect(result.termination == .residualThresholdsReached)
+        #expect(result.iterations > 1 && result.iterations <= 24)
+        #expect(result.minimumSearchMarginLowerBoundMeters == nil)
+        #expect(result.maximumClearanceDeficitMeters == 0 && result.maximumUpwardRecoveryMeters == 0)
+        #expect(result.steps.contains { $0.materialStepRejections > 0 })
+        var previous = before
+        for step in result.steps {
+            let current = try kinematics.positions(values: step.values, points: materials)
+                .map { solverMapped($0, by: transform) }
+            let moves = zip(previous, current).map { simd_distance($0, $1) }
+            #expect(moves[1] > moves[0] && moves[0] > 0)
+            #expect(moves.max()! <= ContactSolver.maximumMaterialStepMeters)
+            if step.materialStepRejections > 0 {
+                #expect(step.maximumRejectedMaterialPointIndex == 1)
+                let rejectedStep = try #require(step.maximumRejectedMaterialStepMeters)
+                #expect(rejectedStep > ContactSolver.maximumMaterialStepMeters)
+            }
+            previous = current
+        }
+        let actualError = simd_distance(previous[0], target.target)
+        #expect(actualError <= ContactSolver.contactDistanceScaleMeters)
+        #expect(abs(actualError - result.maximumPointTargetDistanceMeters) < 1e-12)
+
+        let withoutMaterials = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            modelToContact: transform, pointTargets: [target], maximumIterations: 1)
+        let unrestricted = try kinematics.positions(values: withoutMaterials.values, points: materials)
+            .map { solverMapped($0, by: transform) }
+        #expect(simd_distance(before[1], unrestricted[1]) > ContactSolver.maximumMaterialStepMeters)
+    }
+}
+
+@Test
+func handContactSolverTrustOnlyTargetSuccessDoesNotCertifyAnUnqueriedObstacle() throws {
+    let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
+    let point = solverPoint([0, -0.001, 0])
+    let target = ContactSolver.PointTarget(point: point, target: [0, -0.001, 0])
+    let materialOnly = ContactSolver.ClearanceGeometry(points: [point], groups: [], caps: [])
+    let unqueried = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+        clearanceGeometry: materialOnly, pointTargets: [target], maximumIterations: 24)
+    #expect(unqueried.termination == .residualThresholdsReached && unqueried.iterations == 0)
+    #expect(unqueried.maximumPointTargetDistanceMeters == 0)
+    #expect(unqueried.minimumSearchMarginLowerBoundMeters == nil)
+    #expect(unqueried.maximumClearanceDeficitMeters == 0 && unqueried.maximumUpwardRecoveryMeters == 0)
+
+    let unmet = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+        clearanceGeometry: materialOnly, pointTargets: [.init(point: point, target: [0, 0.001, 0])])
+    #expect(unmet.termination == .noEffectiveStep)
+    #expect(unmet.maximumPointTargetDistanceMeters == 0.002 && unmet.minimumSearchMarginLowerBoundMeters == nil)
+
+    let queried = try ContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
+        clearanceGeometry: solverClearanceGeometry([point], cap: solverCap()), pointTargets: [target])
+    #expect(queried.termination == .noEffectiveStep)
+    let queriedMargin = try #require(queried.minimumSearchMarginLowerBoundMeters)
+    #expect(queriedMargin < 0)
+    #expect(queried.maximumUpwardRecoveryMeters == 0.001 && queried.maximumClearanceDeficitMeters > 0)
+}
+
+@Test
+func handContactSolverTrustOnlyGeometryRequiresATargetAndCompleteEmptyQueryPair() throws {
+    let kinematics = try solverHinge()
+    let point = solverPoint(.zero)
+    let target = ContactSolver.PointTarget(point: point, target: .zero)
+    #expect(throws: ContactSolver.Failure.emptyProblem) {
+        try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            clearanceGeometry: .init(points: [point], groups: [], caps: []), maximumIterations: 0)
+    }
+    let cap = try solverCap()
+    for invalid in [
+        ContactSolver.ClearanceGeometry(points: [], groups: [], caps: []),
+        .init(points: [point], groups: [], caps: [cap]),
+        .init(points: [point], groups: [.init(pointIndices: [0], capIndex: 0)], caps: [])
+    ] {
+        #expect(throws: ContactSolver.Failure.invalidClearanceGeometry) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+                clearanceGeometry: invalid, pointTargets: [target])
+        }
+    }
+}
+
+@Test
+func handContactSolverTrustOnlyGeometryValidatesAllMaterialsTransformsAndCancellation() async throws {
+    let kinematics = try solverHinge()
+    let target = ContactSolver.PointTarget(point: solverPoint(.zero), target: .zero)
+    let invalidPoints: [ContactKinematics.MaterialPoint] = [
+        .init(influences: []),
+        .init(influences: [.init(joint: Int.max, localPosition: [0, 0, 0, 1], weight: 0),
+                           .init(joint: 0, localPosition: [0, 0, 0, 1], weight: 1)]),
+        .init(influences: [.init(joint: 0, localPosition: [0, 0, 0, 1], weight: -1)]),
+        .init(influences: [.init(joint: 0, localPosition: [0, 0, 0, 1], weight: 0)]),
+        .init(influences: [.init(joint: 0, localPosition: [0, 0, 0, 1], weight: .nan)]),
+        .init(influences: [.init(joint: 0, localPosition: [0, 0, 0, 1], weight: .infinity)]),
+        .init(influences: [.init(joint: 0, localPosition: [0, 0, 0, .nan], weight: 1)])
+    ]
+    for point in invalidPoints {
+        #expect(throws: ContactKinematics.Failure.invalidMaterialPoint(1)) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+                clearanceGeometry: .init(points: [point], groups: [], caps: []), pointTargets: [target])
+        }
+    }
+    let geometry = ContactSolver.ClearanceGeometry(points: [solverPoint([0.1, 0, 0])], groups: [], caps: [])
+    var noncanonical = matrix_identity_double4x4
+    noncanonical[3].w = 2
+    var nonfinite = matrix_identity_double4x4
+    nonfinite[0].x = .nan
+    for transform in [noncanonical, nonfinite, simd_double4x4(diagonal: SIMD4(0, 1, 1, 1))] {
+        #expect(throws: ContactSolver.Failure.invalidModelToContact) {
+            try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+                clearanceGeometry: geometry, modelToContact: transform, pointTargets: [target])
+        }
+    }
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+            clearanceGeometry: geometry, pointTargets: [target])
+    }
+    do {
+        _ = try await task.value
+        Issue.record("Cancellation must not return a successful target-only preparation.")
+    } catch is CancellationError {
+        // Cancellation remains checked before target acceptance.
+    }
+}
+
+@Test
 func handContactSolverCanonicalizesDuplicateGroupMembersAndRejectsInvalidGroups() throws {
     let kinematics = try ContactKinematics(joints: [solverJoint()], rotations: [])
     let point = solverPoint([0, -0.001, 0])
