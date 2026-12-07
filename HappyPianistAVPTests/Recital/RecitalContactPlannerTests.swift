@@ -113,7 +113,6 @@ struct RecitalContactPlannerTests {
             let maximumNormalViolation: Double
             let minimumSearchMarginLowerBoundMeters: Double?
             let maximumClearanceDeficitMeters: Double
-            let maximumUpwardRecoveryMeters: Double
             let steps: [Step]
             let contactDistancesMeters: [Double]
             let contactProjectionsInside: [Bool]
@@ -139,9 +138,9 @@ struct RecitalContactPlannerTests {
         }
         struct SearchGroup: Encodable, Sendable {
             let membershipIndex: Int
-            let capIndex: Int
+            let surfaceIndex: Int
         }
-        struct SearchCap: Encodable, Sendable {
+        struct KeyTriangles: Encodable, Sendable {
             let midi: Int
             let triangles: [[[Double]]]
         }
@@ -165,8 +164,9 @@ struct RecitalContactPlannerTests {
             let materialPoints: [[Influence]]
             let memberships: [[Int]]
             let groups: [SearchGroup]
-            /// Same source triangles and order used to construct the actual search caps.
-            let caps: [SearchCap]
+            /// Finite contact caps and complete closed obstacle bodies retain their respective original face order.
+            let caps: [KeyTriangles]
+            let surfaces: [KeyTriangles]
             let tangentialPreferences: [TangentialPreference?]
         }
         struct Preparation: Encodable, Sendable {
@@ -214,7 +214,7 @@ struct RecitalContactPlannerTests {
             let materialPointCount: Int
             /// Actual numerical search inputs; both counts are zero for target-only arm preparation.
             let clearanceGroupCount: Int
-            let searchCapCount: Int
+            let searchSurfaceCount: Int
             /// All posed keyboard caps checked by the independent height and whole-surface gates.
             let capCount: Int
             let iterations: Int
@@ -223,7 +223,6 @@ struct RecitalContactPlannerTests {
             let maximumPointTargetDistanceMeters: Double
             let minimumSearchMarginLowerBoundMeters: Double?
             let maximumClearanceDeficitMeters: Double
-            let maximumUpwardRecoveryMeters: Double
             let steps: [Step]
             let surfaces: [Surface]
 
@@ -267,7 +266,7 @@ struct RecitalContactPlannerTests {
                 }
                 materialPointCount = value.clearanceGeometry.points.count
                 clearanceGroupCount = value.clearanceGeometry.groups.count
-                searchCapCount = value.clearanceGeometry.caps.count
+                searchSurfaceCount = value.clearanceGeometry.surfaces.count
                 capCount = value.capTriangles.count
                 iterations = value.search.iterations
                 termination = String(describing: value.search.termination)
@@ -275,7 +274,6 @@ struct RecitalContactPlannerTests {
                 maximumPointTargetDistanceMeters = value.search.maximumPointTargetDistanceMeters
                 minimumSearchMarginLowerBoundMeters = value.search.minimumSearchMarginLowerBoundMeters
                 maximumClearanceDeficitMeters = value.search.maximumClearanceDeficitMeters
-                maximumUpwardRecoveryMeters = value.search.maximumUpwardRecoveryMeters
                 steps = value.search.steps.map(Step.init)
                 surfaces = value.surfaces.map { item in
                     .init(part: item.part, midi: item.midi, status: String(describing: item.report.status),
@@ -641,12 +639,11 @@ struct RecitalContactPlannerTests {
                 }
             try #require(exactPreparationMaterials)
             try #require(originalPoints.count == 64_278)
-            try #require(preparation.clearanceGeometry.caps.isEmpty)
+            try #require(preparation.clearanceGeometry.surfaces.isEmpty)
             try #require(preparation.clearanceGeometry.groups.isEmpty)
             try #require(preparation.search.minimumSearchMarginLowerBoundMeters == nil,
                 "No preparation obstacle query was executed; nil is not a collision-clearance certificate.")
             try #require(preparation.search.maximumClearanceDeficitMeters == 0)
-            try #require(preparation.search.maximumUpwardRecoveryMeters == 0)
             try #require(skin.parts.count == 4 && keyboard.keys.map(\.midi) == Array(21...108))
             try #require(preparation.capTriangles.count == keyboard.keys.count)
             try #require(preparation.capTriangles.allSatisfy { !$0.isEmpty })
@@ -811,9 +808,28 @@ struct RecitalContactPlannerTests {
             try #require(searchInput.initialValues.map(\.bitPattern) == expectedInitial.map(\.bitPattern))
             try #require(searchInput.initialValues.count == candidate.kinematics.rotations.count)
             try #require(keyboard.keys.map(\.midi) == Array(21...108))
-            try #require(clearance.caps.count == keyboard.keys.count)
-            try #require(searchInput.capTriangles.count == clearance.caps.count)
-            try #require(searchInput.capTriangles.allSatisfy { !$0.isEmpty })
+            let posedKeys = searchInput.posedKeys
+            try #require(clearance.surfaces.count == keyboard.keys.count)
+            try #require(posedKeys.map(\.midi) == keyboard.keys.map(\.midi))
+            func sameTriangle(_ lhs: PianoContactGeometry.Triangle, _ rhs: PianoContactGeometry.Triangle) -> Bool {
+                (0..<3).allSatisfy { lhs.a[$0].bitPattern == rhs.a[$0].bitPattern
+                    && lhs.b[$0].bitPattern == rhs.b[$0].bitPattern && lhs.c[$0].bitPattern == rhs.c[$0].bitPattern }
+            }
+            for index in posedKeys.indices {
+                let posed = posedKeys[index], original = keyboard.keys[index]
+                try #require(posed.depth.bitPattern == depths[index].bitPattern)
+                try #require(!posed.triangles.isEmpty && posed.triangles.count == original.triangles.count,
+                    "Every original key face, including sides, bottom and separate closed components, must enter the obstacle input.")
+                try #require(posed.capTriangles.count == original.capTriangleIndices.count)
+                try #require(zip(posed.capTriangles, original.capTriangleIndices).allSatisfy {
+                    sameTriangle($0.0, posed.triangles[$0.1])
+                }, "Finite contact caps must remain the exact subset of this same posed complete key body.")
+                let vertices = posed.triangles.flatMap { [$0.a, $0.b, $0.c] }
+                let minimum = vertices.dropFirst().reduce(vertices[0]) { simd_min($0, $1) }
+                let maximum = vertices.dropFirst().reduce(vertices[0]) { simd_max($0, $1) }
+                try #require(clearance.surfaces[index].minimum == minimum && clearance.surfaces[index].maximum == maximum,
+                    "Obstacle broad phase must span the complete posed key in all three axes.")
+            }
             try #require(comparison.materials.count == skin.parts.count)
             try #require(comparison.surfaces.count == skin.parts.count && actualSkin.count == skin.parts.count)
             let originalCount = comparison.materials.reduce(0) { $0 + $1.count }
@@ -847,8 +863,8 @@ struct RecitalContactPlannerTests {
                 }
             })
             let allOriginalIndices = Set(0..<originalCount)
-            for cap in clearance.caps.indices {
-                let originals = clearance.groups.filter { $0.capIndex == cap }.flatMap(\.pointIndices)
+            for surface in clearance.surfaces.indices {
+                let originals = clearance.groups.filter { $0.surfaceIndex == surface }.flatMap(\.pointIndices)
                     .filter { $0 < originalCount }
                 try #require(originals.count == originalCount && Set(originals) == allOriginalIndices,
                     "Contact search must retain every original material point in each of the 88 key constraint sets.")
@@ -858,7 +874,7 @@ struct RecitalContactPlannerTests {
             var memberships: [[Int]] = []
             var membershipIndexes: [[Int]: Int] = [:]
             let groups = try clearance.groups.map { group -> Capture.SearchGroup in
-                try #require(clearance.caps.indices.contains(group.capIndex))
+                try #require(clearance.surfaces.indices.contains(group.surfaceIndex))
                 try #require(!group.pointIndices.isEmpty && group.pointIndices.allSatisfy { clearance.points.indices.contains($0) })
                 let index: Int
                 if let existing = membershipIndexes[group.pointIndices] {
@@ -868,13 +884,13 @@ struct RecitalContactPlannerTests {
                     memberships.append(group.pointIndices)
                     membershipIndexes[group.pointIndices] = index
                 }
-                return .init(membershipIndex: index, capIndex: group.capIndex)
+                return .init(membershipIndex: index, surfaceIndex: group.surfaceIndex)
             }
             try #require(searchInput.tangentialPreferences.count == candidate.contacts.count)
             let preferences = try searchInput.tangentialPreferences.enumerated().map { index, preference -> Capture.TangentialPreference? in
                 guard let preference else { return nil }
                 let midi = candidate.contacts[index].contact.midi
-                let cap = clearance.caps[midi - 21]
+                let cap = posedKeys[midi - 21].cap
                 let reference = try #require(try cap.verticalContact(at: [preference.locationXZ.x, 0, preference.locationXZ.y]))
                 try #require(preference.scaleMeters == PianoHandContactSolver.contactDistanceScaleMeters)
                 return .init(locationXZ: [preference.locationXZ.x, preference.locationXZ.y],
@@ -883,7 +899,7 @@ struct RecitalContactPlannerTests {
                     referenceNormal: [reference.geometricNormal.x, reference.geometricNormal.y, reference.geometricNormal.z])
             }
             let searchCapture = Capture.LastSearchInput(
-                scope: "last-pass-only/actual-native-search-input/no-acceptance", pass: candidate.passes,
+                scope: "last-pass-only/actual-native-search-input/finite-contact-caps-and-complete-key-bodies/no-acceptance", pass: candidate.passes,
                 jointNames: jointNames,
                 baseJoints: candidate.kinematics.joints.map { joint in
                     let q = joint.rotation.vector
@@ -899,8 +915,12 @@ struct RecitalContactPlannerTests {
                 originalMaterialPointCount: originalCount,
                 materialPoints: clearance.points.map { $0.influences.map(Capture.Influence.init) },
                 memberships: memberships, groups: groups,
-                caps: searchInput.capTriangles.enumerated().map { index, triangles in
-                    .init(midi: keyboard.keys[index].midi, triangles: triangles.map {
+                caps: posedKeys.map { key in
+                    .init(midi: key.midi, triangles: key.capTriangles.map {
+                        [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
+                    })
+                }, surfaces: posedKeys.map { key in
+                    .init(midi: key.midi, triangles: key.triangles.map {
                         [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
                     })
                 }, tangentialPreferences: preferences)
@@ -934,7 +954,6 @@ struct RecitalContactPlannerTests {
                         maximumNormalViolation: item.maximumNormalViolation,
                         minimumSearchMarginLowerBoundMeters: item.minimumSearchMarginLowerBoundMeters,
                         maximumClearanceDeficitMeters: item.maximumClearanceDeficitMeters,
-                        maximumUpwardRecoveryMeters: item.maximumUpwardRecoveryMeters,
                         steps: item.steps.map(Capture.Step.init),
                         contactDistancesMeters: item.contacts.map(\.distanceMeters),
                         contactProjectionsInside: item.contacts.map(\.projectionInside),
@@ -1131,12 +1150,22 @@ struct RecitalContactPlannerTests {
         let landing = try plan([.init(hand: .left, capIndex: 0, restPad: [0, 0.01, 0.05],
             footprint: indices.map { positions[$0] })], [capFaces])
         #expect(abs(landing[0].locationXZ.x + 0.002) < 1e-12)
-        let wideCap = try PianoContactGeometry.KeyCap(triangles: rectangle(x: -0.3...0.3, z: 0...0.1, y: 0))
+        let a = SIMD3<Double>(-0.3, 0, 0), b = SIMD3<Double>(-0.3, 0, 0.1)
+        let c = SIMD3<Double>(0.3, 0, 0.1), d = SIMD3<Double>(0.3, 0, 0)
+        let e = a - SIMD3<Double>(0, 0.02, 0), f = b - SIMD3<Double>(0, 0.02, 0)
+        let g = c - SIMD3<Double>(0, 0.02, 0), h = d - SIMD3<Double>(0, 0.02, 0)
+        let body = try PianoContactGeometry.ClosedSurface(triangles: [
+            .init(a, b, c), .init(a, c, d), .init(e, g, f), .init(e, h, g),
+            .init(a, e, f), .init(a, f, b), .init(d, c, g), .init(d, g, h),
+            .init(a, d, h), .init(a, h, e), .init(b, f, g), .init(b, g, c)
+        ])
         let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: [], contacts: [],
-            clearanceGeometry: .init(points: points, groups: [.init(pointIndices: Array(points.indices), capIndex: 0)], caps: [wideCap]),
+            clearanceGeometry: .init(points: points,
+                groups: [.init(pointIndices: Array(points.indices), surfaceIndex: 0)], surfaces: [body]),
             maximumIterations: 24)
         #expect(search.termination == .noEffectiveStep)
-        #expect(abs(search.maximumUpwardRecoveryMeters - 0.001) < 1e-12)
+        let remotePoint = try body.signedDistance(to: positions[2])
+        #expect(abs(remotePoint.signedDistanceMeters + 0.001) < 1e-12)
         #expect(search.maximumClearanceDeficitMeters > 0.001)
         #expect(points[2].influences[1].weight == 0.001)
     }

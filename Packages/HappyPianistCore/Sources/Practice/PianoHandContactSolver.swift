@@ -44,26 +44,26 @@ public enum PianoHandContactSolver {
 
     public struct ClearanceGroup: Hashable, Sendable {
         public let pointIndices: [Int]
-        public let capIndex: Int
+        public let surfaceIndex: Int
 
-        public init(pointIndices: [Int], capIndex: Int) {
+        public init(pointIndices: [Int], surfaceIndex: Int) {
             self.pointIndices = pointIndices
-            self.capIndex = capIndex
+            self.surfaceIndex = surfaceIndex
         }
     }
 
     public struct ClearanceGeometry: Sendable {
         /// Nonempty material points always participate in the nonlinear 2 mm trust region.
         public let points: [MaterialPoint]
-        /// Groups and caps may both be empty to omit obstacle queries; this does not certify clearance.
+        /// Groups and surfaces may both be empty to omit obstacle queries; this does not certify clearance.
         /// Static broad-phase membership. Every currently violated material point is differentiated.
         public let groups: [ClearanceGroup]
-        public let caps: [KeyCap]
+        public let surfaces: [PianoContactGeometry.ClosedSurface]
 
-        public init(points: [MaterialPoint], groups: [ClearanceGroup], caps: [KeyCap]) {
+        public init(points: [MaterialPoint], groups: [ClearanceGroup], surfaces: [PianoContactGeometry.ClosedSurface]) {
             self.points = points
             self.groups = groups
-            self.caps = caps
+            self.surfaces = surfaces
         }
     }
 
@@ -140,12 +140,11 @@ public enum PianoHandContactSolver {
         public let maximumContactDistanceMeters: Double
         public let maximumPointTargetDistanceMeters: Double
         public let maximumNormalViolation: Double
-        /// Conservative minimum: skipped safe groups contribute their current XZ separation lower bound.
+        /// Signed margin to complete authored surfaces; not a Boolean-union penetration distance.
+        /// Skipped safe groups contribute their current XYZ separation lower bound.
         /// Nil when no obstacle groups are supplied, including a material-only trust region.
         public let minimumSearchMarginLowerBoundMeters: Double?
         public let maximumClearanceDeficitMeters: Double
-        /// Vertical recovery depth of projected material points; not a geometric distance or collision certificate.
-        public let maximumUpwardRecoveryMeters: Double
         public let objective: Double
         public let steps: [StepTrace]
     }
@@ -487,13 +486,12 @@ public enum PianoHandContactSolver {
         let normalViolation: Double
         let minimumMargin: Double?
         let clearanceDeficit: Double
-        let upwardRecovery: Double
         let objective: Double
 
         var thresholdsMet: Bool {
             contactProjectionsInside && contactDistance <= contactDistanceScaleMeters
                 && targetDistance <= contactDistanceScaleMeters
-                && normalViolation == 0 && clearanceDeficit == 0 && upwardRecovery == 0
+                && normalViolation == 0 && clearanceDeficit == 0
         }
 
         func blockObjectives(_ dependencies: SearchDependencies) -> [Double] {
@@ -523,20 +521,20 @@ public enum PianoHandContactSolver {
 
     private struct PreparedClearanceGeometry {
         let points: [MaterialPoint]
-        let caps: [KeyCap]
+        let surfaces: [PianoContactGeometry.ClosedSurface]
         let memberships: [[Int]]
-        let groups: [(capIndex: Int, membership: Int)]
+        let groups: [(surfaceIndex: Int, membership: Int)]
     }
 
     private static func validated(_ geometry: ClearanceGeometry) throws -> PreparedClearanceGeometry {
-        guard !geometry.points.isEmpty, geometry.groups.isEmpty == geometry.caps.isEmpty else {
+        guard !geometry.points.isEmpty, geometry.groups.isEmpty == geometry.surfaces.isEmpty else {
             throw Failure.invalidClearanceGeometry
         }
         var unique = Set<ClearanceGroup>()
         var memberships: [[Int]] = [], membershipIndexes: [[Int]: Int] = [:]
-        var groups: [(capIndex: Int, membership: Int)] = []
+        var groups: [(surfaceIndex: Int, membership: Int)] = []
         for (index, group) in geometry.groups.enumerated() {
-            guard geometry.caps.indices.contains(group.capIndex), !group.pointIndices.isEmpty else {
+            guard geometry.surfaces.indices.contains(group.surfaceIndex), !group.pointIndices.isEmpty else {
                 throw Failure.invalidClearanceGroup(index)
             }
             let membership: Int
@@ -556,15 +554,15 @@ public enum PianoHandContactSolver {
                 }
                 membershipIndexes[group.pointIndices] = membership
             }
-            let canonical = ClearanceGroup(pointIndices: memberships[membership], capIndex: group.capIndex)
-            if unique.insert(canonical).inserted { groups.append((group.capIndex, membership)) }
+            let canonical = ClearanceGroup(pointIndices: memberships[membership], surfaceIndex: group.surfaceIndex)
+            if unique.insert(canonical).inserted { groups.append((group.surfaceIndex, membership)) }
         }
         // Groups only accelerate queries. The same material/key constraint is counted once,
         // including when two different groups overlap. Keep memory bounded to one key's IDs.
         var retainedGroups = groups.map { Optional($0) }
-        for capIndex in geometry.caps.indices {
+        for surfaceIndex in geometry.surfaces.indices {
             var seen = Set<Int>()
-            for (index, group) in groups.enumerated() where group.capIndex == capIndex {
+            for (index, group) in groups.enumerated() where group.surfaceIndex == surfaceIndex {
                 let members = memberships[group.membership]
                 let retained = members.filter { seen.insert($0).inserted }
                 guard retained.count != members.count else { continue }
@@ -580,10 +578,10 @@ public enum PianoHandContactSolver {
                     memberships.append(retained)
                     membershipIndexes[retained] = membership
                 }
-                retainedGroups[index] = (capIndex, membership)
+                retainedGroups[index] = (surfaceIndex, membership)
             }
         }
-        return .init(points: geometry.points, caps: geometry.caps, memberships: memberships,
+        return .init(points: geometry.points, surfaces: geometry.surfaces, memberships: memberships,
             groups: retainedGroups.compactMap { $0 })
     }
 
@@ -634,7 +632,7 @@ public enum PianoHandContactSolver {
         }
         let count = values.count
         var materialRows: [MaterialRow] = []
-        var minimumMargin: Double?, clearanceDeficit = 0.0, upwardRecovery = 0.0
+        var minimumMargin: Double?, clearanceDeficit = 0.0
         if let geometry = clearanceGeometry {
             let bounds = geometry.memberships.map { members in
                 var minimum = positions[clearanceOffset + members[0]], maximum = minimum
@@ -646,26 +644,23 @@ public enum PianoHandContactSolver {
             }
             for group in geometry.groups {
                 try Task.checkCancellation()
-                let cap = geometry.caps[group.capIndex], range = bounds[group.membership]
-                let groupLowerBound = try outsideXZLowerBound(minimum: range.minimum, maximum: range.maximum, cap: cap)
-                // ponytail: 同成员组每次试探重算范围；投影分离下界已达20µm时原g必满足且无竖直恢复。
+                let surface = geometry.surfaces[group.surfaceIndex], range = bounds[group.membership]
+                let groupLowerBound = try outsideLowerBound(minimum: range.minimum, maximum: range.maximum, surface: surface)
+                // ponytail: 每次试探重算全XYZ范围；只有完整键体分离下界达20µm时才省略原面距离查询。
                 if groupLowerBound >= minimumSearchClearanceMeters {
                     minimumMargin = minimumMargin.map { min($0, groupLowerBound) } ?? groupLowerBound
                     continue
                 }
                 for member in geometry.memberships[group.membership] {
                     let index = clearanceOffset + member, point = positions[index]
-                    let outsideLowerBound = try outsideXZLowerBound(minimum: point, maximum: point, cap: cap)
-                    if outsideLowerBound >= minimumSearchClearanceMeters {
-                        minimumMargin = minimumMargin.map { min($0, outsideLowerBound) } ?? outsideLowerBound
+                    let pointLowerBound = try outsideLowerBound(minimum: point, maximum: point, surface: surface)
+                    if pointLowerBound >= minimumSearchClearanceMeters {
+                        minimumMargin = minimumMargin.map { min($0, pointLowerBound) } ?? pointLowerBound
                         continue
                     }
-                    let nearest = try cap.closestContact(to: point)
-                    let projected = try cap.projectedMargin(at: point)
-                    let outside = -projected.signedMarginMeters
-                    let gap = nearest.signedNormalGapMeters
-                    let margin = max(gap, outside)
-                    let gradient = gap >= outside ? nearest.geometricNormal : -projected.gradient
+                    let distance = try surface.signedDistance(to: point)
+                    let margin = distance.signedDistanceMeters
+                    let gradient = distance.gradient
                     guard margin.isFinite, finite(gradient) else { throw Failure.nonfiniteEvaluation }
                     minimumMargin = minimumMargin.map { min($0, margin) } ?? margin
                     let deficit = max(0, minimumSearchClearanceMeters - margin)
@@ -674,21 +669,6 @@ public enum PianoHandContactSolver {
                     if deficit > 0 {
                         materialRows.append(.init(pointIndex: index, value: deficit / clearanceDeficitScaleMeters,
                             gradient: -gradient / clearanceDeficitScaleMeters))
-                    }
-                    if projected.projectionInside, point.y < cap.maximum.y,
-                       let vertical = try cap.verticalContact(at: point), vertical.signedVerticalGapMeters < 0 {
-                        let depth = -vertical.signedVerticalGapMeters
-                        guard depth.isFinite, finite(vertical.gradient) else { throw Failure.nonfiniteEvaluation }
-                        upwardRecovery = max(upwardRecovery, depth)
-                        // ponytail: 用既有20µm间隙渐入恢复代价，消除投影边缘跳跃；真实深度仍决定停止。
-                        let insideMargin = projected.signedMarginMeters
-                        let weight = min(1, max(0, insideMargin / minimumSearchClearanceMeters))
-                        var recoveryGradient = -vertical.gradient * weight
-                        if insideMargin > 0, insideMargin < minimumSearchClearanceMeters {
-                            recoveryGradient += projected.gradient * (depth / minimumSearchClearanceMeters)
-                        }
-                        materialRows.append(.init(pointIndex: index, value: depth * weight / clearanceDeficitScaleMeters,
-                            gradient: recoveryGradient / clearanceDeficitScaleMeters))
                     }
                 }
             }
@@ -793,7 +773,7 @@ public enum PianoHandContactSolver {
         return .init(positions: positions, rows: rows, contactDistance: contactDistance,
                      contactProjectionsInside: contactProjectionsInside, targetDistance: targetDistance,
                      normalViolation: normalViolation, minimumMargin: minimumMargin,
-                     clearanceDeficit: clearanceDeficit, upwardRecovery: upwardRecovery, objective: objective)
+                     clearanceDeficit: clearanceDeficit, objective: objective)
     }
 
     struct BoundedStep {
@@ -959,12 +939,13 @@ public enum PianoHandContactSolver {
               maximumContactDistanceMeters: state.contactDistance, maximumPointTargetDistanceMeters: state.targetDistance,
               maximumNormalViolation: state.normalViolation, minimumSearchMarginLowerBoundMeters: state.minimumMargin,
               maximumClearanceDeficitMeters: state.clearanceDeficit,
-              maximumUpwardRecoveryMeters: state.upwardRecovery, objective: state.objective, steps: steps)
+              objective: state.objective, steps: steps)
     }
 
-    private static func outsideXZLowerBound(minimum: SIMD3<Double>, maximum: SIMD3<Double>, cap: KeyCap) throws -> Double {
-        let value = max(0, max(max(cap.minimum.x - maximum.x, minimum.x - cap.maximum.x),
-                               max(cap.minimum.z - maximum.z, minimum.z - cap.maximum.z)))
+    private static func outsideLowerBound(minimum: SIMD3<Double>, maximum: SIMD3<Double>,
+                                          surface: PianoContactGeometry.ClosedSurface) throws -> Double {
+        let below = surface.minimum - maximum, above = minimum - surface.maximum
+        let value = max(0, max(simd_reduce_max(below), simd_reduce_max(above)))
         guard value.isFinite else { throw Failure.nonfiniteEvaluation }
         // One downward rounding keeps a positive subtraction bound conservative at the exact clearance threshold.
         return value > 0 ? value.nextDown : 0
