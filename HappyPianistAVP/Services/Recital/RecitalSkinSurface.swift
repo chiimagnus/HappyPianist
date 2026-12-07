@@ -118,13 +118,6 @@ struct RecitalSkinSurface: Sendable {
     let joints: [Joint]
     let parts: [Part]
 
-    /// Raw import diagnostics only; this does not verify an independently pinned contract.
-    /// Solver consumers must obtain their surface through RecitalPerformerPose.skinBinding.
-    @MainActor
-    init(model: ModelEntity) throws {
-        self = try Self.capture(model: model).skin
-    }
-
     struct Capture: Sendable {
         let skin: RecitalSkinSurface
         let geometry: [RecitalNativeImportContract.PartGeometry]
