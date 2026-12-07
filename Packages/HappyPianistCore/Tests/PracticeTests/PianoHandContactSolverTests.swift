@@ -715,7 +715,7 @@ func handContactSolverTransformsJacobiansAndTracesTheActualDampedStep() throws {
         let derivative = SIMD3(derivative4.x, derivative4.y, derivative4.z) / 0.0004
         let residual = (position(initial) - target) / 0.0004
         let normal = simd_dot(derivative, derivative) + 0.000001
-        let expectedRawStep = -simd_dot(derivative, residual) / (normal + first.damping * max(1, normal))
+        let expectedRawStep = -simd_dot(derivative, residual) / (normal + first.blocks[0].damping * max(1, normal))
         let expectedBoundedStep = min(0.25, max(-0.25, expectedRawStep))
         #expect(abs(first.quadraticStep[0] - expectedBoundedStep) < 1e-10)
         #expect(first.quadraticIterations > 0)
@@ -1333,7 +1333,7 @@ func handContactSolverTangentialPreferenceDifferentiatesTheActualAffineMaterialP
                 contacts: [contact], modelToContact: transform, maximumIterations: 1)
             let step = try #require(one.steps.first)
             let hessian = simd_dot(derivative, derivative) + 1e-6
-            let expected = -gradient / (hessian + step.damping * max(1, hessian))
+            let expected = -gradient / (hessian + step.blocks[0].damping * max(1, hessian))
             #expect(abs(step.quadraticStep[0] - min(0.25, max(-0.25, expected))) < 1e-9)
             #expect(step.objectiveAfter < step.objectiveBefore)
             #expect(one.maximumContactDistanceMeters > ContactSolver.contactDistanceScaleMeters)
@@ -1571,12 +1571,141 @@ func handContactSolverCompleteBodyMarginDifferentiatesTheActualAffineMaterialPoi
             clearanceGeometry: geometry, modelToContact: transform, maximumIterations: 1)
         let step = try #require(result.steps.first)
         let hessian = row * row + 1e-6
-        let expected = -gradient / (hessian + step.damping * max(1, hessian))
+        let expected = -gradient / (hessian + step.blocks[0].damping * max(1, hessian))
         #expect(abs(step.quadraticStep[0] - min(0.25, max(-0.25, expected))) < 1e-10)
         #expect(step.objectiveAfter < step.objectiveBefore)
         let after = solverMapped(try kinematics.positions(values: result.values, points: [material])[0], by: transform)
         #expect(simd_distance(point, after) <= ContactSolver.maximumMaterialStepMeters)
     }
+}
+
+@Test(arguments: [false, true])
+func handContactSolverMaterialVetoDoesNotConsumeAnotherBlocksDescentChecks(_ reverse: Bool) throws {
+    let kinematics = try solverIndependentBranches()
+    let hardJoint = reverse ? 2 : 1, longJoint = reverse ? 1 : 2
+    let hardMaterial = solverPoint([-0.1, 0.00002, 0], joint: hardJoint)
+    let longMaterial = solverPoint([1, 0, 0], joint: longJoint)
+    let hardTarget = ContactSolver.PointTarget(point: solverPoint([0.01, 0, 0], joint: hardJoint),
+        target: solverRotateZ([0.01, 0, 0], 0.1))
+    let longTarget = ContactSolver.PointTarget(point: solverPoint([0.1, 0, 0], joint: longJoint),
+        target: solverRotateZ([0.1, 0, 0], 0.04))
+    let surface = try solverBody(x: -0.11...(-0.09))
+    let isolated = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        clearanceGeometry: solverClearanceGeometry([hardMaterial], surface: surface),
+        pointTargets: [hardTarget], maximumIterations: 1)
+    let materials = [hardMaterial, longMaterial]
+    let combined = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        clearanceGeometry: solverClearanceGeometry(materials, surface: surface),
+        pointTargets: [hardTarget, longTarget], maximumIterations: 1)
+    let hard = hardJoint - 1
+    let alone = try #require(isolated.steps.first), together = try #require(combined.steps.first)
+    // ponytail: 障碍刚激活的一侧需多次下降检查；另一侧较长材料臂不能吃掉这些独立判断。
+    #expect(isolated.values[hard] > 0)
+    #expect(combined.values[hard] > 0)
+    #expect(abs(together.quadraticStep[hard] - alone.quadraticStep[hard]) < 1e-14)
+    #expect(abs(combined.values[hard] - isolated.values[hard]) < 1e-14)
+    #expect(together.sharedBacktrackingTrials <= 16)
+    #expect(together.blocks[longJoint - 1].materialStepRejections > alone.blocks[hard].materialStepRejections)
+    let before = try kinematics.positions(values: [0, 0], points: materials)
+    let after = try kinematics.positions(values: combined.values, points: materials)
+    #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= ContactSolver.maximumMaterialStepMeters })
+    #expect(combined.termination == .iterationLimit)
+}
+
+@Test(arguments: [false, true])
+func handContactSolverRejectedBlockDoesNotBorrowTheOtherBlocksDampingSuccess(_ reverse: Bool) throws {
+    let kinematics = try solverIndependentBranches()
+    let stalledJoint = reverse ? 2 : 1, advancingJoint = reverse ? 1 : 2
+    let materials = [solverPoint([-1, 0.00002, 0], joint: stalledJoint),
+                     solverPoint([0.1, 0.02, 0], joint: advancingJoint)]
+    let targets: [ContactSolver.PointTarget] = [
+        .init(point: solverPoint([0.01, 0, 0], joint: stalledJoint),
+              target: solverRotateZ([0.01, 0, 0], 0.1)),
+        .init(point: materials[1], target: solverRotateZ([0.1, 0.02, 0], 0.1))
+    ]
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        clearanceGeometry: solverClearanceGeometry(materials, surface: solverBody(x: -1.01...(-0.99))),
+        pointTargets: targets, maximumIterations: 2)
+    let first = try #require(result.steps.first)
+    let second = try #require(result.steps.count == 2 ? result.steps.last : nil)
+    let stalled = stalledJoint - 1, advancing = advancingJoint - 1
+    #expect(first.blocks[stalled].acceptedFraction == 0)
+    #expect(first.blocks[advancing].acceptedFraction > 0)
+    // The stalled branch has identical geometry and gradient on the next iteration.
+    // Its previously rejected quadratic direction must be regularized, not enlarged by the other branch's success.
+    #expect(second.quadraticStep[stalled] < first.quadraticStep[stalled])
+    #expect(first.blocks.allSatisfy { $0.damping == 0.001 })
+    #expect(second.blocks[stalled].damping == 0.01)
+    #expect(abs(second.blocks[advancing].damping - 0.0003) < 1e-18)
+    #expect(second.values[advancing] > first.values[advancing])
+    #expect(result.steps.allSatisfy { $0.sharedBacktrackingTrials <= 16 })
+    #expect(result.termination == .iterationLimit)
+}
+
+@Test
+func handContactSolverOverlongBlockDoesNotEvaluateItsDegenerateContactWhileAnotherBlockAdvances() throws {
+    let kinematics = try solverIndependentBranches()
+    let moving = solverPoint([1, 0, 0], joint: 1)
+    // At the first boxed trial the moving vertex exactly meets this fixed vertex.
+    let coincident = try kinematics.positions(values: [0.25, 0], points: [moving])[0]
+    let contact = try ContactSolver.Contact(
+        vertices: [solverPoint(.zero), moving, solverPoint(coincident)],
+        barycentric: [1, 0, 0], cap: solverCap())
+    let otherMaterial = solverPoint([0.1, 0, 0], joint: 2)
+    let otherTarget = ContactSolver.PointTarget(point: otherMaterial,
+        target: solverRotateZ([0.1, 0, 0], 0.01))
+    let isolated = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        clearanceGeometry: .init(points: [otherMaterial], groups: [], surfaces: []),
+        pointTargets: [otherTarget], maximumIterations: 1)
+    let materials = [moving, otherMaterial]
+    let combined = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [contact],
+        clearanceGeometry: .init(points: materials, groups: [], surfaces: []),
+        pointTargets: [.init(point: moving, target: solverRotateZ([1, 0, 0], 1)), otherTarget],
+        maximumIterations: 1)
+    let alone = try #require(isolated.steps.first), together = try #require(combined.steps.first)
+    #expect(together.quadraticStep[0] == 0.25)
+    #expect(try kinematics.positions(values: [together.quadraticStep[0], 0], points: [moving])[0] == coincident)
+    // The contact belongs to its moving vertex's block, even though the barycentric contact point is fixed.
+    #expect(together.blocks.map(\.parameterIndices) == [[0], [1]])
+    #expect(together.blocks[0].materialStepRejections > 0)
+    #expect(together.blocks[1].materialStepRejections == 0)
+    #expect(together.blocks[1].acceptedFraction == alone.blocks[1].acceptedFraction)
+    #expect(abs(combined.values[1] - isolated.values[1]) < 1e-14)
+    #expect(together.sharedBacktrackingTrials <= 16)
+    let before = try kinematics.positions(values: [0, 0], points: materials)
+    let after = try kinematics.positions(values: combined.values, points: materials)
+    #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= ContactSolver.maximumMaterialStepMeters })
+    #expect(combined.termination == .iterationLimit)
+}
+
+@Test
+func handContactSolverIdleBlockRetainsDampingWhileOtherBlocksDiverge() throws {
+    let kinematics = try ContactKinematics(
+        joints: [solverJoint(), solverJoint(parent: 0), solverJoint(parent: 0), solverJoint(parent: 0)],
+        rotations: (1...3).map { .init(joint: $0, axis: [0, 0, 1], range: -0.5...0.5) })
+    let materials = [solverPoint([-1, 0.00002, 0], joint: 1),
+                     solverPoint([0.1, 0.02, 0], joint: 2),
+                     solverPoint([0.05, 0.04, 0], joint: 3)]
+    let targets: [ContactSolver.PointTarget] = [
+        .init(point: solverPoint([0.01, 0, 0], joint: 1), target: solverRotateZ([0.01, 0, 0], 0.1)),
+        .init(point: materials[1], target: solverRotateZ([0.1, 0.02, 0], 0.1)),
+        .init(point: materials[2], target: [0.05, 0.04, 0])
+    ]
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0, 0], contacts: [],
+        clearanceGeometry: solverClearanceGeometry(materials, surface: solverBody(x: -1.01...(-0.99))),
+        pointTargets: targets, maximumIterations: 2)
+    let first = try #require(result.steps.first)
+    let second = try #require(result.steps.count == 2 ? result.steps.last : nil)
+    #expect(first.blocks.map(\.parameterIndices) == [[0], [1], [2]])
+    #expect(first.blocks[0].acceptedFraction == 0)
+    #expect(first.blocks[1].acceptedFraction > 0)
+    #expect(first.blocks[2].acceptedFraction == 0)
+    #expect(second.blocks[0].damping == 0.01)
+    #expect(abs(second.blocks[1].damping - 0.0003) < 1e-18)
+    #expect(second.blocks[2].damping == 0.001)
+    #expect(result.steps.allSatisfy { $0.quadraticStep[2] == 0 && $0.values[2] == 0 })
+    #expect(result.steps.allSatisfy { $0.sharedBacktrackingTrials <= 16 })
+    #expect(result.termination == .iterationLimit)
 }
 
 private func solverIndependentBranches() throws -> ContactKinematics {
