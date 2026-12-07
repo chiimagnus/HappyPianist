@@ -87,6 +87,7 @@ struct RecitalContactPlanner: Sendable {
         let contacts: [ContactMeasurement]
         let violatingTriangles: Int
         let unresolvedTriangles: Int
+        let skinSurfaceReport: PianoSkinSurfaceReview.Report
     }
 
     /// ponytail: 仅保留最后一次调用的真实输入；共享值数组，不保存各轮几何历史。
@@ -110,6 +111,7 @@ struct RecitalContactPlanner: Sendable {
         let progress: [Progress]
         let contacts: [ContactMeasurement]
         let surfaces: [SurfaceReview]
+        let skinSurfaceReport: PianoSkinSurfaceReview.Report
         let passes: Int
 
         /// Only these particular finite-cap and whole-key, single-frame checks are covered.
@@ -119,6 +121,10 @@ struct RecitalContactPlanner: Sendable {
                     && $0.normalDot <= -0.2 + 1e-8 && $0.normalY <= -0.2
             } && surfaces.allSatisfy { $0.report.status == .clear }
         }
+
+        /// Same-frame original hand surfaces only; this does not cover body containment or motion between frames.
+        var handSurfaceChecksPass: Bool { skinSurfaceReport.status == .clear }
+        var staticHandChecksPass: Bool { keyboardContactChecksPass && handSurfaceChecksPass }
     }
 
     struct LandingInput: Sendable {
@@ -163,6 +169,7 @@ struct RecitalContactPlanner: Sendable {
         let hands: [PreparationHand]
         let anchors: [PreparationAnchor]
         let surfaces: [SurfaceReview]
+        let skinSurfaceReport: PianoSkinSurfaceReview.Report
 
         var readyForContactSearch: Bool {
             search.termination == .residualThresholdsReached
@@ -172,20 +179,8 @@ struct RecitalContactPlanner: Sendable {
                 }
                 && hands.allSatisfy { $0.finalMinimumY > highestCapY && $0.finalFloatMinimumY > highestCapY }
                 && surfaces.allSatisfy { $0.report.status == .clear }
+                && skinSurfaceReport.status == .clear
         }
-    }
-
-    private struct StaticInfluence: Hashable {
-        let joint: Int
-        let weight: Float
-    }
-
-    private struct StaticVertex: Hashable {
-        let hand: String
-        let position: SIMD3<Float>
-        let influences: [StaticInfluence]
-        let morphNames: [String]
-        let morphOffsets: [SIMD3<Float>]
     }
 
     private struct MaterialEdge: Hashable {
@@ -220,6 +215,7 @@ struct RecitalContactPlanner: Sendable {
     private let rest: [PianoHandKinematics.Joint]
     let padRegions: [String: PadRegion]
     private let reviewers: [PianoSurfaceContactReview]
+    private let skinReviewer: PianoSkinSurfaceReview
 
     init(performer: RecitalPerformerSkinBinding, piano: RecitalPianoContactSurface) throws {
         let skin = performer.skin, binding = performer.binding
@@ -248,19 +244,16 @@ struct RecitalContactPlanner: Sendable {
         self.rest = rest
         self.padRegions = padRegions
         reviewers = try piano.keys.map { try .init(keyTriangles: $0.triangles) }
+        skinReviewer = try skin.makeSurfaceReviewer()
     }
 
-    private static func staticVertex(_ vertex: Int, part: RecitalSkinSurface.Part,
-                                     morphs: [RecitalSkinSurface.Morph]) -> StaticVertex {
-        let start = vertex * part.influencesPerVertex
-        let end = start + part.influencesPerVertex
-        var influences: [StaticInfluence] = []
-        for influence in part.influences[start..<end] where influence.weight != 0 {
-            influences.append(.init(joint: influence.joint, weight: influence.weight))
-        }
-        influences.sort { $0.joint == $1.joint ? $0.weight < $1.weight : $0.joint < $1.joint }
-        return .init(hand: part.hand.rawValue, position: part.positions[vertex], influences: influences,
-            morphNames: morphs.map(\.name), morphOffsets: morphs.map { $0.offsets[vertex] })
+    func reviewSkinSurfaces(_ surfaces: [RecitalSkinSurface.Surface]) throws -> PianoSkinSurfaceReview.Report {
+        guard surfaces.count == skin.parts.count,
+              zip(surfaces, skin.parts).allSatisfy({ actual, source in
+                  actual.id == source.id && actual.hand == source.hand
+                      && actual.positions.count == source.positions.count && actual.triangles == source.triangles
+              }) else { throw Failure.binding }
+        return skinReviewer.review(vertices: surfaces.flatMap(\.positions))
     }
 
     static func calibratePadRegions(skin: RecitalSkinSurface, rest: [PianoHandKinematics.Joint],
@@ -288,18 +281,7 @@ struct RecitalContactPlanner: Sendable {
         var offset = 0
         for part in skin.parts { offsets.append(offset); offset += part.positions.count }
 
-        // ponytail: 只用同手完整静态绑定属性恢复作者UV拆点的邻接；不按当前姿态焊接或替代原材料身份。
-        var signatures: [StaticVertex: Int] = [:]
-        let classes = skin.parts.map { part -> [Int] in
-            let morphs = part.morphs.sorted { $0.name < $1.name }
-            return part.positions.indices.map { vertex in
-                let signature = staticVertex(vertex, part: part, morphs: morphs)
-                if let index = signatures[signature] { return index }
-                let index = signatures.count
-                signatures[signature] = index
-                return index
-            }
-        }
+        let classes = skin.materialVertexIDs
         var regions: [String: PadRegion] = [:]
         for side in ["l", "r"] {
             let hand: RecitalSkinSurface.Hand = side == "l" ? .left : .right
@@ -442,9 +424,8 @@ struct RecitalContactPlanner: Sendable {
             throw Failure.invalidPadRegion(region.markerName)
         }
         let anchor = region.vertices[region.triangles[region.referenceTriangle][corner]]
-        let markerPart = skin.parts[region.marker.part], anchorPart = skin.parts[anchor.part]
-        guard staticVertex(region.marker.vertex, part: markerPart, morphs: markerPart.morphs.sorted { $0.name < $1.name })
-            == staticVertex(anchor.vertex, part: anchorPart, morphs: anchorPart.morphs.sorted { $0.name < $1.name }) else {
+        guard skin.materialVertexIDs[region.marker.part][region.marker.vertex]
+            == skin.materialVertexIDs[anchor.part][anchor.vertex] else {
             throw Failure.invalidPadRegion(region.markerName)
         }
     }
@@ -642,7 +623,8 @@ struct RecitalContactPlanner: Sendable {
             kinematics: kinematics, search: search, clearanceGeometry: geometry,
             capTriangles: posed.map(\.capTriangles), modelToContact: modelMap, highestCapY: highest,
             hands: hands, anchors: anchorResults,
-            surfaces: try surfaceReviews(finalSurfaces, inverseKeys: inverseKeys))
+            surfaces: try surfaceReviews(finalSurfaces, inverseKeys: inverseKeys),
+            skinSurfaceReport: try reviewSkinSurfaces(finalSurfaces))
     }
 
     func contacts(at time: Double, performance: RecitalPerformance) throws -> [Contact] {
@@ -926,6 +908,7 @@ struct RecitalContactPlanner: Sendable {
             let surfaces = try skin.deform(posedSkin)
             let measurements = try Self.measureContacts(contacts, skin: skin, surfaces: surfaces, caps: caps)
             let reviews = try surfaceReviews(surfaces, inverseKeys: inverseKeys)
+            let skinSurfaceReport = try reviewSkinSurfaces(surfaces)
             progress.append(.init(pass: pass, clearanceGroupCount: clearanceGeometry.groups.count,
                 materialPointCount: clearanceGeometry.points.count,
                 iterations: search.iterations, termination: search.termination, values: search.values,
@@ -935,12 +918,13 @@ struct RecitalContactPlanner: Sendable {
                 maximumClearanceDeficitMeters: search.maximumClearanceDeficitMeters,
                 steps: search.steps, contacts: measurements,
                 violatingTriangles: reviews.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
-                unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles }))
+                unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
+                skinSurfaceReport: skinSurfaceReport))
             let result = Candidate(pose: frame, skinPose: posedSkin, search: search,
                 kinematics: kinematics, initialValues: initialValues, lastSearchInput: lastSearchInput, progress: progress,
-                contacts: measurements, surfaces: reviews, passes: pass)
+                contacts: measurements, surfaces: reviews, skinSurfaceReport: skinSurfaceReport, passes: pass)
             candidate = result
-            if result.keyboardContactChecksPass { return result }
+            if result.staticHandChecksPass { return result }
             previousReviews = reviews.filter { $0.report.status != .clear }
         }
         guard let candidate else { throw Failure.initialPose }

@@ -174,14 +174,15 @@ final class RecitalPerformerPose {
         let contract = target.contract
         let verification = Task.detached(priority: .userInitiated) {
             try contract.validateGeometry(capture.geometry)
+            return try RecitalSkinSurface(joints: capture.joints, parts: capture.parts)
         }
-        try await withTaskCancellationHandler {
+        let skin = try await withTaskCancellationHandler {
             try await verification.value
         } onCancel: {
             verification.cancel()
         }
         try Task.checkCancellation()
-        return try .init(skin: capture.skin, binding: binding, morphs: target.morphs.map(\.mapping))
+        return try .init(skin: skin, binding: binding, morphs: target.morphs.map(\.mapping))
     }
 
     /// Validate the complete transaction before mutating any native joint or weight.

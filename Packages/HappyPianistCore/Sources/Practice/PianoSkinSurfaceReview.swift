@@ -1,0 +1,463 @@
+import Foundation
+import simd
+
+/// Original-triangle intersections in one actually deformed native Float surface.
+/// This checks all supplied parts together, including same-finger folds and coplanar overlap.
+/// It does not prove solid containment, clearance, body coverage, or safety between frames.
+public struct PianoSkinSurfaceReview: Sendable {
+    public static let scope = "native-float-surface-intersections/single-frame"
+
+    public enum InputError: Error, Equatable, Sendable {
+        case emptyMesh, invalidMaterialIdentity, invalidTriangleIndex
+        case repeatedMaterialVertex, duplicateMaterialTriangle
+    }
+    public enum Status: String, Sendable { case clear, violation, unresolved }
+    public enum Kind: String, Sendable {
+        case crossing, coplanarOverlap, boundaryContact
+    }
+    public enum UnresolvedReason: String, Sendable {
+        case vertexCountMismatch, nonfiniteVertex, materialPositionMismatch
+        case degenerateTriangle, exactArithmeticCapacity
+    }
+    public struct Intersection: Equatable, Sendable {
+        public let firstTriangleIndex: Int
+        public let secondTriangleIndex: Int
+        public let kind: Kind
+    }
+    public struct Issue: Sendable {
+        public let firstTriangleIndex: Int?
+        public let secondTriangleIndex: Int?
+        public let vertexIndex: Int?
+        public let reason: UnresolvedReason
+    }
+    public struct Metrics: Sendable {
+        public fileprivate(set) var originalVertices = 0
+        public fileprivate(set) var originalTriangles = 0
+        public fileprivate(set) var aabbCandidatePairs = 0
+        public fileprivate(set) var separatedPairs = 0
+        public fileprivate(set) var sharedVertexPairs = 0
+        public fileprivate(set) var sharedEdgePairs = 0
+        public fileprivate(set) var crossingPairs = 0
+        public fileprivate(set) var coplanarOverlapPairs = 0
+        public fileprivate(set) var boundaryContactPairs = 0
+        public fileprivate(set) var unresolvedPairs = 0
+        public fileprivate(set) var elapsedSeconds = 0.0
+    }
+    public struct Report: Sendable {
+        public let status: Status
+        public let metrics: Metrics
+        /// All non-adjacent contacts and violations, in original triangle identities.
+        public let intersections: [Intersection]
+        public let issues: [Issue]
+    }
+
+    private let triangles: [SIMD3<Int>]
+    private let materialIDs: [Int]
+    private let materialRepresentatives: [Int]
+
+    /// Material identities must come from the static source binding, never from posed positions.
+    /// Separate render vertices at a real material seam may share an identity.
+    public init(triangles: [SIMD3<Int>], materialVertexIDs: [Int]) throws {
+        guard !triangles.isEmpty, !materialVertexIDs.isEmpty else { throw InputError.emptyMesh }
+        guard materialVertexIDs.allSatisfy({ $0 >= 0 }) else { throw InputError.invalidMaterialIdentity }
+        var representatives: [Int: Int] = [:]
+        materialRepresentatives = materialVertexIDs.enumerated().map { index, id in
+            if let existing = representatives[id] { return existing }
+            representatives[id] = index
+            return index
+        }
+        var authoredFaces = Set<[Int]>()
+        for triangle in triangles {
+            let indices = [triangle.x, triangle.y, triangle.z]
+            guard indices.allSatisfy(materialVertexIDs.indices.contains) else {
+                throw InputError.invalidTriangleIndex
+            }
+            let ids = indices.map { materialVertexIDs[$0] }.sorted()
+            guard ids[0] != ids[1], ids[1] != ids[2] else { throw InputError.repeatedMaterialVertex }
+            guard authoredFaces.insert(ids).inserted else { throw InputError.duplicateMaterialTriangle }
+        }
+        self.triangles = triangles
+        materialIDs = materialVertexIDs
+    }
+
+    /// Uses exact dyadic predicates for Float coordinates. No distance, area, or adjacency epsilon.
+    /// Checked integer overflow remains unresolved; it can never certify a separated pair.
+    public func review(vertices: [SIMD3<Float>]) -> Report {
+        let start = ContinuousClock.now
+        var metrics = Metrics()
+        metrics.originalVertices = vertices.count
+        metrics.originalTriangles = triangles.count
+        var intersections: [Intersection] = [], issues: [Issue] = []
+        func finish() -> Report {
+            let duration = start.duration(to: .now).components
+            metrics.elapsedSeconds = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
+            let status: Status = metrics.crossingPairs > 0 || metrics.coplanarOverlapPairs > 0
+                ? .violation : issues.isEmpty ? .clear : .unresolved
+            return .init(status: status, metrics: metrics, intersections: intersections, issues: issues)
+        }
+        guard vertices.count == materialIDs.count else {
+            issues.append(.init(firstTriangleIndex: nil, secondTriangleIndex: nil,
+                                vertexIndex: nil, reason: .vertexCountMismatch))
+            return finish()
+        }
+        for index in vertices.indices {
+            let value = vertices[index]
+            guard value.x.isFinite, value.y.isFinite, value.z.isFinite else {
+                issues.append(.init(firstTriangleIndex: nil, secondTriangleIndex: nil,
+                                    vertexIndex: index, reason: .nonfiniteVertex))
+                return finish()
+            }
+            guard value == vertices[materialRepresentatives[index]] else {
+                issues.append(.init(firstTriangleIndex: nil, secondTriangleIndex: nil,
+                                    vertexIndex: index, reason: .materialPositionMismatch))
+                return finish()
+            }
+        }
+        var faces: [Face] = []
+        faces.reserveCapacity(triangles.count)
+        for (index, indices) in triangles.enumerated() {
+            let points = [vertices[indices.x], vertices[indices.y], vertices[indices.z]]
+            do {
+                let exact = try Self.lattice(points)
+                guard try !Self.normal(exact).isZero else {
+                    issues.append(.init(firstTriangleIndex: index, secondTriangleIndex: nil,
+                                        vertexIndex: nil, reason: .degenerateTriangle))
+                    return finish()
+                }
+            } catch {
+                issues.append(.init(firstTriangleIndex: index, secondTriangleIndex: nil,
+                                    vertexIndex: nil, reason: .exactArithmeticCapacity))
+                return finish()
+            }
+            faces.append(.init(points: points,
+                materialIDs: [materialIDs[indices.x], materialIDs[indices.y], materialIDs[indices.z]]))
+        }
+        let (nodes, order) = Self.tree(faces)
+        var pending = [(0, 0)]
+        func inspect(_ a: Int, _ b: Int) {
+            let first = min(a, b), second = max(a, b)
+            guard !faces[first].bounds.separated(from: faces[second].bounds) else { return }
+            metrics.aabbCandidatePairs += 1
+            do {
+                switch try Self.classify(faces[first], faces[second]) {
+                case .separated: metrics.separatedPairs += 1
+                case .sharedVertex: metrics.sharedVertexPairs += 1
+                case .sharedEdge: metrics.sharedEdgePairs += 1
+                case .contact(let kind):
+                    switch kind {
+                    case .crossing: metrics.crossingPairs += 1
+                    case .coplanarOverlap: metrics.coplanarOverlapPairs += 1
+                    case .boundaryContact: metrics.boundaryContactPairs += 1
+                    }
+                    intersections.append(.init(firstTriangleIndex: first,
+                                               secondTriangleIndex: second, kind: kind))
+                }
+            } catch {
+                metrics.unresolvedPairs += 1
+                issues.append(.init(firstTriangleIndex: first, secondTriangleIndex: second,
+                                    vertexIndex: nil, reason: .exactArithmeticCapacity))
+            }
+        }
+        while let (first, second) = pending.popLast() {
+            let a = nodes[first], b = nodes[second]
+            if a.bounds.separated(from: b.bounds) { continue }
+            if first == second {
+                if a.left >= 0 {
+                    pending.append((a.left, a.left))
+                    pending.append((a.left, a.right))
+                    pending.append((a.right, a.right))
+                } else {
+                    for i in a.range {
+                        for j in (i + 1)..<a.range.upperBound { inspect(order[i], order[j]) }
+                    }
+                }
+            } else if a.left < 0 && b.left < 0 {
+                for i in a.range { for j in b.range { inspect(order[i], order[j]) } }
+            } else if a.left >= 0 && (b.left < 0 || a.range.count >= b.range.count) {
+                pending.append((a.left, second)); pending.append((a.right, second))
+            } else {
+                pending.append((first, b.left)); pending.append((first, b.right))
+            }
+        }
+        intersections.sort {
+            $0.firstTriangleIndex == $1.firstTriangleIndex
+                ? $0.secondTriangleIndex < $1.secondTriangleIndex
+                : $0.firstTriangleIndex < $1.firstTriangleIndex
+        }
+        return finish()
+    }
+}
+
+private extension PianoSkinSurfaceReview {
+    struct Bounds: Sendable {
+        let minimum: SIMD3<Float>
+        let maximum: SIMD3<Float>
+        init(_ points: [SIMD3<Float>]) {
+            minimum = points.reduce(SIMD3(repeating: .infinity), simd_min)
+            maximum = points.reduce(SIMD3(repeating: -.infinity), simd_max)
+        }
+        init(_ first: Self, _ second: Self) {
+            minimum = simd_min(first.minimum, second.minimum)
+            maximum = simd_max(first.maximum, second.maximum)
+        }
+        func separated(from other: Self) -> Bool {
+            minimum.x > other.maximum.x || maximum.x < other.minimum.x
+                || minimum.y > other.maximum.y || maximum.y < other.minimum.y
+                || minimum.z > other.maximum.z || maximum.z < other.minimum.z
+        }
+    }
+    struct Face: Sendable {
+        let points: [SIMD3<Float>]
+        let materialIDs: [Int]
+        let bounds: Bounds
+        init(points: [SIMD3<Float>], materialIDs: [Int]) {
+            self.points = points
+            self.materialIDs = materialIDs
+            bounds = Bounds(points)
+        }
+    }
+    struct Node {
+        let bounds: Bounds
+        let range: Range<Int>
+        let left: Int
+        let right: Int
+    }
+    static func tree(_ faces: [Face]) -> ([Node], [Int]) {
+        var nodes: [Node] = [], order = Array(faces.indices)
+        func build(_ range: Range<Int>) -> Int {
+            var bounds = faces[order[range.lowerBound]].bounds
+            for i in range.dropFirst() { bounds = Bounds(bounds, faces[order[i]].bounds) }
+            let index = nodes.count
+            nodes.append(.init(bounds: bounds, range: range, left: -1, right: -1))
+            if range.count > 8 {
+                let span = SIMD3<Double>(bounds.maximum) - SIMD3<Double>(bounds.minimum)
+                let axis = span.x >= span.y && span.x >= span.z ? 0 : span.y >= span.z ? 1 : 2
+                let sorted = order[range].sorted {
+                    let a = faces[$0].bounds, b = faces[$1].bounds
+                    let x = Double(a.minimum[axis]) + Double(a.maximum[axis])
+                    let y = Double(b.minimum[axis]) + Double(b.maximum[axis])
+                    return x == y ? $0 < $1 : x < y
+                }
+                order.replaceSubrange(range, with: sorted)
+                let middle = range.lowerBound + range.count / 2
+                let left = build(range.lowerBound..<middle), right = build(middle..<range.upperBound)
+                nodes[index] = .init(bounds: bounds, range: range, left: left, right: right)
+            }
+            return index
+        }
+        _ = build(order.indices)
+        return (nodes, order)
+    }
+
+    enum ArithmeticError: Error { case capacity }
+    struct Vector {
+        let x: Int128
+        let y: Int128
+        let z: Int128
+        subscript(_ axis: Int) -> Int128 { axis == 0 ? x : axis == 1 ? y : z }
+        var isZero: Bool { x == 0 && y == 0 && z == 0 }
+    }
+    static func add(_ a: Int128, _ b: Int128) throws -> Int128 {
+        let (result, overflow) = a.addingReportingOverflow(b)
+        guard !overflow, result != .min else { throw ArithmeticError.capacity }
+        return result
+    }
+    static func subtract(_ a: Int128, _ b: Int128) throws -> Int128 {
+        let (result, overflow) = a.subtractingReportingOverflow(b)
+        guard !overflow, result != .min else { throw ArithmeticError.capacity }
+        return result
+    }
+    static func multiply(_ a: Int128, _ b: Int128) throws -> Int128 {
+        let (result, overflow) = a.multipliedReportingOverflow(by: b)
+        guard !overflow, result != .min else { throw ArithmeticError.capacity }
+        return result
+    }
+    static func difference(_ a: Vector, _ b: Vector) throws -> Vector {
+        try .init(x: subtract(a.x, b.x), y: subtract(a.y, b.y), z: subtract(a.z, b.z))
+    }
+    static func cross(_ a: Vector, _ b: Vector) throws -> Vector {
+        try .init(x: subtract(multiply(a.y, b.z), multiply(a.z, b.y)),
+                  y: subtract(multiply(a.z, b.x), multiply(a.x, b.z)),
+                  z: subtract(multiply(a.x, b.y), multiply(a.y, b.x)))
+    }
+    static func dot(_ a: Vector, _ b: Vector) throws -> Int128 {
+        try add(add(multiply(a.x, b.x), multiply(a.y, b.y)), multiply(a.z, b.z))
+    }
+    static func normal(_ triangle: [Vector]) throws -> Vector {
+        try cross(difference(triangle[1], triangle[0]), difference(triangle[2], triangle[0]))
+    }
+
+    /// Independent positive powers of two per axis preserve all incidence and orientation signs.
+    /// Translate and remove exact common powers before predicates, keeping native mesh values small.
+    /// ponytail: 极端指数跨度或整数乘积超出 Int128 时明确未决，不以浮点回退放行。
+    static func lattice(_ points: [SIMD3<Float>]) throws -> [Vector] {
+        var axes: [[Int128]] = []
+        for axis in 0..<3 {
+            let components = points.map { point -> (Int128, Int) in
+                let bits = point[axis].bitPattern
+                let exponentBits = Int((bits >> 23) & 255)
+                let fraction = bits & 0x7fffff
+                let mantissa = Int128(exponentBits == 0 ? fraction : fraction | 0x800000)
+                return (bits >> 31 == 0 ? mantissa : -mantissa,
+                        exponentBits == 0 ? -149 : exponentBits - 150)
+            }
+            let exponent = components.filter { $0.0 != 0 }.map(\.1).min() ?? 0
+            var values: [Int128] = []
+            for (mantissa, power) in components {
+                if mantissa == 0 { values.append(0); continue }
+                let shift = power - exponent
+                guard shift >= 0, shift < 127, abs(mantissa) <= Int128.max >> shift else {
+                    throw ArithmeticError.capacity
+                }
+                let magnitude = abs(mantissa) << shift
+                values.append(mantissa < 0 ? -magnitude : magnitude)
+            }
+            let origin = values[0]
+            values = try values.map { try subtract($0, origin) }
+            let shift = values.filter { $0 != 0 }.map { $0.magnitude.trailingZeroBitCount }.min() ?? 0
+            axes.append(values.map { $0 >> shift })
+        }
+        return points.indices.map { .init(x: axes[0][$0], y: axes[1][$0], z: axes[2][$0]) }
+    }
+
+    enum PairResult { case separated, sharedVertex, sharedEdge, contact(Kind) }
+    static func straddles(_ values: [Int128]) -> Bool {
+        values.contains { $0 < 0 } && values.contains { $0 > 0 }
+    }
+    static func sameStrictSide(_ values: [Int128]) -> Bool {
+        values.allSatisfy { $0 < 0 } || values.allSatisfy { $0 > 0 }
+    }
+    static func classify(_ first: Face, _ second: Face) throws -> PairResult {
+        let exact = try lattice(first.points + second.points)
+        let a = Array(exact[..<3]), b = Array(exact[3...])
+        let na = try normal(a), nb = try normal(b)
+        let da = try a.map { try dot(nb, difference($0, b[0])) }
+        let db = try b.map { try dot(na, difference($0, a[0])) }
+        if sameStrictSide(da) || sameStrictSide(db) { return .separated }
+        let shared = first.materialIDs.indices.filter { second.materialIDs.contains(first.materialIDs[$0]) }
+        if da.allSatisfy({ $0 == 0 }) {
+            return try coplanar(a, b, normal: na, shared: shared)
+        }
+        if shared.count == 2 { return .sharedEdge }
+        if shared.count == 1 {
+            let sharedID = first.materialIDs[shared[0]]
+            for (ids, distances) in [(first.materialIDs, da), (second.materialIDs, db)] {
+                let zeroIndices = distances.indices.filter { distances[$0] == 0 }
+                if zeroIndices.count == 1, ids[zeroIndices[0]] == sharedID, !straddles(distances) {
+                    return .sharedVertex
+                }
+            }
+        }
+        let direction = try cross(na, nb)
+        guard let axis = (0..<3).first(where: { direction[$0] != 0 }) else {
+            // Parallel distinct planes were already separated by their exact signed distances.
+            throw ArithmeticError.capacity
+        }
+        let sa = try slice(a, distances: da, axis: axis)
+        let sb = try slice(b, distances: db, axis: axis)
+        guard let amin = sa.min(), let amax = sa.max(), let bmin = sb.min(), let bmax = sb.max() else {
+            return .separated
+        }
+        let lower = max(amin, bmin), upper = min(amax, bmax)
+        if lower > upper { return .separated }
+        if shared.count == 1, lower == upper, lower == Fraction(a[shared[0]][axis]) {
+            return .sharedVertex
+        }
+        return .contact(lower < upper && straddles(da) && straddles(db) ? .crossing : .boundaryContact)
+    }
+    static func orientation(_ a: Vector, _ b: Vector, _ p: Vector, axes: (Int, Int)) throws -> Int128 {
+        let (i, j) = axes
+        return try subtract(multiply(subtract(b[i], a[i]), subtract(p[j], a[j])),
+                            multiply(subtract(b[j], a[j]), subtract(p[i], a[i])))
+    }
+    static func coplanar(_ a: [Vector], _ b: [Vector], normal: Vector,
+                         shared: [Int]) throws -> PairResult {
+        guard let axis = (0..<3).first(where: { normal[$0] != 0 }) else { throw ArithmeticError.capacity }
+        let axes = ((axis + 1) % 3, (axis + 2) % 3)
+        var touchesBoundary = false
+        for (first, second) in [(a, b), (b, a)] {
+            let sign = try orientation(first[0], first[1], first[2], axes: axes) > 0 ? 1 : -1
+            for edge in 0..<3 {
+                let values = try second.map { point -> Int128 in
+                    let value = try orientation(first[edge], first[(edge + 1) % 3], point, axes: axes)
+                    return sign > 0 ? value : -value
+                }
+                let maximum = values.max()!
+                if maximum < 0 { return .separated }
+                if maximum == 0 { touchesBoundary = true }
+            }
+        }
+        if !touchesBoundary { return .contact(.coplanarOverlap) }
+        if shared.count == 2 { return .sharedEdge }
+        if shared.count == 1 {
+            let common = a[shared[0]]
+            func samePoint(_ p: Vector, _ q: Vector) -> Bool { p.x == q.x && p.y == q.y && p.z == q.z }
+            func contains(_ p: Vector, _ triangle: [Vector]) throws -> Bool {
+                let sign = try orientation(triangle[0], triangle[1], triangle[2], axes: axes) > 0
+                for i in 0..<3 {
+                    let value = try orientation(triangle[i], triangle[(i + 1) % 3], p, axes: axes)
+                    if sign ? value < 0 : value > 0 { return false }
+                }
+                return true
+            }
+            var extends = false
+            for point in a where !samePoint(point, common) { if try contains(point, b) { extends = true } }
+            for point in b where !samePoint(point, common) { if try contains(point, a) { extends = true } }
+            if !extends { return .sharedVertex }
+        }
+        return .contact(.boundaryContact)
+    }
+
+    static func gcd(_ first: Int128, _ second: Int128) -> Int128 {
+        var a = abs(first), b = abs(second)
+        while b != 0 { let remainder = a % b; a = b; b = remainder }
+        return a
+    }
+    struct Fraction: Comparable {
+        let numerator: Int128
+        let denominator: Int128
+        init(_ integer: Int128) { numerator = integer; denominator = 1 }
+        init(_ numerator: Int128, _ denominator: Int128) {
+            let divisor = PianoSkinSurfaceReview.gcd(numerator, denominator)
+            let sign: Int128 = denominator < 0 ? -1 : 1
+            self.numerator = numerator / divisor * sign
+            self.denominator = denominator / divisor * sign
+        }
+        static func < (a: Self, b: Self) -> Bool {
+            if a.numerator < 0 && b.numerator >= 0 { return true }
+            if a.numerator >= 0 && b.numerator < 0 { return false }
+            let order = comparePositive(abs(a.numerator), a.denominator,
+                                        abs(b.numerator), b.denominator)
+            return a.numerator < 0 ? order > 0 : order < 0
+        }
+        /// Continued fractions compare exact ratios without an overflowing cross product.
+        static func comparePositive(_ an: Int128, _ ad: Int128, _ bn: Int128, _ bd: Int128) -> Int {
+            var an = an, ad = ad, bn = bn, bd = bd, direction = 1
+            while true {
+                let aq = an / ad, bq = bn / bd
+                if aq != bq { return (aq < bq ? -1 : 1) * direction }
+                let ar = an % ad, br = bn % bd
+                if ar == 0 || br == 0 {
+                    if ar == br { return 0 }
+                    return (ar == 0 ? -1 : 1) * direction
+                }
+                an = ad; ad = ar; bn = bd; bd = br; direction = -direction
+            }
+        }
+    }
+    static func slice(_ triangle: [Vector], distances: [Int128], axis: Int) throws -> [Fraction] {
+        var points = triangle.indices.filter { distances[$0] == 0 }.map { Fraction(triangle[$0][axis]) }
+        for i in 0..<3 {
+            let j = (i + 1) % 3, first = distances[i], second = distances[j]
+            guard first < 0 && second > 0 || first > 0 && second < 0 else { continue }
+            let fraction = try Fraction(first, subtract(first, second))
+            let delta = try subtract(triangle[j][axis], triangle[i][axis])
+            let divisor = gcd(delta, fraction.denominator)
+            let denominator = fraction.denominator / divisor
+            let numerator = try add(multiply(triangle[i][axis], denominator),
+                                    multiply(delta / divisor, fraction.numerator))
+            points.append(Fraction(numerator, denominator))
+        }
+        return points
+    }
+}
