@@ -5,6 +5,7 @@
 HappyPianist is a native spatial piano app for Apple Vision Pro.
 It currently provides score-based practice, spatial guidance, and performance playback.
 See the [roadmap](docs/roadmap.md) for the product direction.
+Development and acceptance currently target visionOS 27.2 only; compatibility with older releases is not promised.
 
 ![scene](docs/assets/scene1.jpg)
 
@@ -38,11 +39,12 @@ See [configuration](docs/configuration.md#r1-欣赏资源) for development candi
 
 ## Development
 
-Install Xcode and the visionOS SDK. Check the local [resources and configuration](docs/configuration.md) first.
+Use Xcode 27.2 and its SDK. Check the local [resources and configuration](docs/configuration.md) first.
 
 ```sh
 make doctor
-make run:simulator
+xcrun simctl list devices available
+make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 ```
 
 [Project documentation](docs/overview.md) · [Testing](docs/testing.md) · [Development rules](AGENTS.md)

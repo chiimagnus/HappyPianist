@@ -228,7 +228,7 @@ python3 website/prototype/tools/r1-assets/verify-performer-mechanics.py \
 UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜色贴图倍率均明确拒绝，不能静默近似。
 高光映射尚未证明与 glTF 的完整反射公式等价。
 原生实际颜色与 UV 对照已有证据，完整人物在多骨及形态变形下仍有法线差异，尚未通过画面验收。
-数据回读、生成成功和 Simulator 运行都不能代替完整曲目、最低支持版本及 Vision Pro 真机验收。
+数据回读、生成成功和 Simulator 运行都不能代替完整曲目及当前系统基线的 Vision Pro 真机验收。
 
 该入口当前只转换静态候选，不接受 `--motion`，也不替换默认资产。
 完整同版轨迹的原生导出继续单独开发和验收。

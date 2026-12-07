@@ -7,7 +7,11 @@
 
 - 核对 Roadmap 与相关 Feature 的需求、非目标和验收；原型、旧计划及历史验证不代表当前交付。
 - 使用 CodeGraph 定位真实职责、调用链和最终副作用；修改 Apple API 前使用 Apple Docs Skill 核对目标 SDK 的可用性与行为。
-- App 与测试 target 支持 visionOS 26.0+、Swift 6。不得擅自提高部署目标、扩展平台或引入通用 Web 宿主。
+- 当前原生开发与验收仅面向 visionOS 27.2（Xcode 27.2、Swift 6）。
+  **禁止为向后兼容测试下载、安装或启动 visionOS 26.x、27.0 等旧版 Simulator runtime；不安排旧系统兼容验收。**
+  执行前确认实际设备与 OS 为当前基线；缺失时报告，不自动切换或安装其它版本。
+  现有最低部署目标不是兼容性承诺；未经用户明确决定，不更改部署目标、扩展平台或引入通用 Web 宿主。
+  基线与运行入口见[配置](docs/configuration.md)、[测试](docs/testing.md)。
   共享核心、浏览器设计原型和可选 Python 后端各自遵循实际工具链；原型不是原生运行时。
 - Vision Pro Simulator 的交互式开发、调试和验收统一使用 Roamer CLI（命令 `roamer`）：
   App 操控、AX 检查、点击、手势、空间位姿调整、截图和音画录制均通过 Roamer，
