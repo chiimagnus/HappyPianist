@@ -592,71 +592,72 @@ struct RecitalContactPlanner: Sendable {
         var progress: [Progress] = []
         var previousReviews: [SurfaceReview] = []
         var candidate: Candidate?
-        for pass in 1...maximumPasses {
-            try Task.checkCancellation()
-            var points = originalPoints
-            var groups = baseGroups
-            var groupIndexes = baseGroupIndexes
-            var witnessPoints: [MaterialID: (index: Int, owner: Int)] = [:]
-            var witnessMembers: [Int: Set<Int>] = [:]
-            func appendWitness(part: Int, midi: Int, vertices: [Int], weights: [Double]) throws {
-                guard materials.indices.contains(part), (21...108).contains(midi),
-                      !vertices.isEmpty, vertices.count == weights.count,
-                      vertices.allSatisfy({ materials[part].indices.contains($0) }),
-                      weights.allSatisfy({ $0.isFinite && $0 >= 0 }) else { throw Failure.binding }
-                // ponytail: 材料身份不含琴键，不按位置焊接；不同键仍保留独立的固定成员组。
-                let entries = zip(vertices, weights).filter { $0.1 != 0 }.sorted {
-                    $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0
-                }
-                var combined: [Int: Double] = [:]
-                for (vertex, weight) in entries { combined[vertex, default: 0] += weight }
-                let ids = combined.keys.sorted()
-                let combinedWeights = ids.map { combined[$0]! }
-                guard !ids.isEmpty, combinedWeights.allSatisfy({ $0.isFinite && $0 > 0 }) else {
+        // ponytail: 同一姿态问题的材料见证必须跨外层保留；暂时脱离键体不代表该面约束永久消失。
+        var points = originalPoints
+        var groups = baseGroups
+        var groupIndexes = baseGroupIndexes
+        var witnessPoints: [MaterialID: (index: Int, owner: Int)] = [:]
+        var witnessMembers: [Int: Set<Int>] = [:]
+        func appendWitness(part: Int, midi: Int, vertices: [Int], weights: [Double]) throws {
+            guard materials.indices.contains(part), (21...108).contains(midi),
+                  !vertices.isEmpty, vertices.count == weights.count,
+                  vertices.allSatisfy({ materials[part].indices.contains($0) }),
+                  weights.allSatisfy({ $0.isFinite && $0 >= 0 }) else { throw Failure.binding }
+            // ponytail: 材料身份不含琴键，不按位置焊接；不同键仍保留独立的固定成员组。
+            let entries = zip(vertices, weights).filter { $0.1 != 0 }.sorted {
+                $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0
+            }
+            var combined: [Int: Double] = [:]
+            for (vertex, weight) in entries { combined[vertex, default: 0] += weight }
+            let ids = combined.keys.sorted()
+            let combinedWeights = ids.map { combined[$0]! }
+            guard !ids.isEmpty, combinedWeights.allSatisfy({ $0.isFinite && $0 > 0 }) else {
+                throw Failure.binding
+            }
+            let surfaceIndex = midi - 21
+            if ids.count == 1, combinedWeights[0] == 1 {
+                let index = partOffsets[part] + ids[0]
+                let owner = try Self.dominantJoint(originalPoints[index])
+                let groupID = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
+                guard let groupIndex = groupIndexes[groupID], groups[groupIndex].pointIndices.contains(index) else {
                     throw Failure.binding
                 }
-                let surfaceIndex = midi - 21
-                if ids.count == 1, combinedWeights[0] == 1 {
-                    let index = partOffsets[part] + ids[0]
-                    let owner = try Self.dominantJoint(originalPoints[index])
-                    let groupID = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
-                    guard let groupIndex = groupIndexes[groupID], groups[groupIndex].pointIndices.contains(index) else {
-                        throw Failure.binding
-                    }
-                    return
-                }
-                let id = MaterialID(part: part, vertices: ids, weights: combinedWeights)
-                let material: (index: Int, owner: Int)
-                if let existing = witnessPoints[id] {
-                    material = existing
-                } else {
-                    let influences = zip(ids, combinedWeights).flatMap { vertex, barycentric in
-                        materials[part][vertex].influences.compactMap { influence -> PianoHandKinematics.Influence? in
-                            let weight = influence.weight * barycentric
-                            return weight == 0 ? nil : .init(joint: influence.joint,
-                                localPosition: influence.localPosition, weight: weight)
-                        }
-                    }
-                    let point = PianoHandKinematics.MaterialPoint(influences: influences)
-                    material = (points.count, try Self.dominantJoint(point))
-                    points.append(point)
-                    witnessPoints[id] = material
-                }
-                let groupID = ClearanceGroupID(part: part, joint: material.owner, surfaceIndex: surfaceIndex)
-                if let groupIndex = groupIndexes[groupID] {
-                    if witnessMembers[groupIndex, default: []].insert(material.index).inserted {
-                        let previous = groups[groupIndex]
-                        var members = previous.pointIndices
-                        members.append(material.index)
-                        groups[groupIndex] = .init(pointIndices: members, surfaceIndex: surfaceIndex)
-                    }
-                } else {
-                    let groupIndex = groups.count
-                    groupIndexes[groupID] = groupIndex
-                    witnessMembers[groupIndex] = [material.index]
-                    groups.append(.init(pointIndices: [material.index], surfaceIndex: surfaceIndex))
-                }
+                return
             }
+            let id = MaterialID(part: part, vertices: ids, weights: combinedWeights)
+            let material: (index: Int, owner: Int)
+            if let existing = witnessPoints[id] {
+                material = existing
+            } else {
+                let influences = zip(ids, combinedWeights).flatMap { vertex, barycentric in
+                    materials[part][vertex].influences.compactMap { influence -> PianoHandKinematics.Influence? in
+                        let weight = influence.weight * barycentric
+                        return weight == 0 ? nil : .init(joint: influence.joint,
+                            localPosition: influence.localPosition, weight: weight)
+                    }
+                }
+                let point = PianoHandKinematics.MaterialPoint(influences: influences)
+                material = (points.count, try Self.dominantJoint(point))
+                points.append(point)
+                witnessPoints[id] = material
+            }
+            let groupID = ClearanceGroupID(part: part, joint: material.owner, surfaceIndex: surfaceIndex)
+            if let groupIndex = groupIndexes[groupID] {
+                if witnessMembers[groupIndex, default: []].insert(material.index).inserted {
+                    let previous = groups[groupIndex]
+                    var members = previous.pointIndices
+                    members.append(material.index)
+                    groups[groupIndex] = .init(pointIndices: members, surfaceIndex: surfaceIndex)
+                }
+            } else {
+                let groupIndex = groups.count
+                groupIndexes[groupID] = groupIndex
+                witnessMembers[groupIndex] = [material.index]
+                groups.append(.init(pointIndices: [material.index], surfaceIndex: surfaceIndex))
+            }
+        }
+        for pass in 1...maximumPasses {
+            try Task.checkCancellation()
             for item in previousReviews {
                 let part = skin.parts[item.part]
                 for witness in item.report.witnesses {
