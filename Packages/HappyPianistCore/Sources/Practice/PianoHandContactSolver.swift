@@ -14,6 +14,7 @@ public enum PianoHandContactSolver {
     public static let maximumNormalDot = -0.2
     /// A nonlinear search trust region, not a performance velocity limit.
     public static let maximumMaterialStepMeters = 0.002
+    public static let maximumAngularStepRadians = 0.25
 
     public struct Contact: Sendable {
         public let vertices: [MaterialPoint]
@@ -77,6 +78,8 @@ public enum PianoHandContactSolver {
         case residualThresholdsReached
         case noEffectiveStep
         case iterationLimit
+        case boundedStepIterationLimit
+        case boundedStepOptimalityFailure
         /// The actual Accelerate status; no substitute factorization is attempted.
         case linearSolveFailure(info: Int)
     }
@@ -85,11 +88,11 @@ public enum PianoHandContactSolver {
     public struct StepTrace: Equatable, Sendable {
         public let iteration: Int
         public let damping: Double
-        public let rawStep: [Double]
+        /// KKT applies to this box-constrained quadratic minimizer, before nonlinear relaxation/backtracking.
+        public let quadraticStep: [Double]
+        public let quadraticIterations: Int
+        public let maximumNormalizedKKTResidual: Double
         public let values: [Double]
-        public let maximumUnscaledAngleStepRadians: Double
-        public let maximumUnscaledAngleStepParameterIndex: Int
-        public let angleScale: Double
         public let acceptedFraction: Double
         public let materialStepRejections: Int
         /// Index in ClearanceGeometry.points, with no contact/target prefix.
@@ -169,18 +172,11 @@ public enum PianoHandContactSolver {
             guard gradient.allSatisfy(\.isFinite), normal.allSatisfy(\.isFinite) else {
                 throw Failure.nonfiniteEvaluation
             }
-            // Fixed and outward-facing bound coordinates cannot absorb the linear correction.
-            for i in 0..<count {
-                let domain = kinematics.rotations[i].range
-                if domain.lowerBound == domain.upperBound
-                    || (values[i] == domain.lowerBound && gradient[i] > 0)
-                    || (values[i] == domain.upperBound && gradient[i] < 0) {
-                    gradient[i] = 0
-                    for j in 0..<count {
-                        normal[i * count + j] = 0
-                        normal[j * count + i] = 0
-                    }
-                }
+            let lower = values.indices.map {
+                max(-maximumAngularStepRadians, kinematics.rotations[$0].range.lowerBound - values[$0])
+            }
+            let upper = values.indices.map {
+                min(maximumAngularStepRadians, kinematics.rotations[$0].range.upperBound - values[$0])
             }
             var next: (values: [Double], state: State)?
             var materialStepRejections = 0
@@ -191,23 +187,43 @@ public enum PianoHandContactSolver {
                     damped[i * count + i] += damping * max(1, normal[i * count + i])
                 }
                 guard damped.allSatisfy(\.isFinite) else { throw Failure.nonfiniteEvaluation }
-                let linear = linearStep(damped, right: gradient.map { -$0 }, count: count)
-                guard linear.status == LA_SUCCESS else {
-                    return result(values, current, iteration, .linearSolveFailure(info: Int(linear.status)), steps)
+                let quadratic: BoundedStep
+                switch boundedStep(matrix: damped, gradient: gradient, lower: lower, upper: upper) {
+                case .success(let solution):
+                    quadratic = solution
+                case .failure(.linearSolveFailure(let info)):
+                    return result(values, current, iteration, .linearSolveFailure(info: info), steps)
+                case .failure(.iterationLimit):
+                    return result(values, current, iteration, .boundedStepIterationLimit, steps)
+                case .failure(.optimalityNotResolved):
+                    return result(values, current, iteration, .boundedStepOptimalityFailure, steps)
+                case .failure(.invalidInput), .failure(.nonfinite):
+                    throw Failure.nonfiniteEvaluation
                 }
-                guard linear.step.allSatisfy(\.isFinite) else { throw Failure.nonfiniteEvaluation }
-                let largestIndex = linear.step.indices.max { abs(linear.step[$0]) < abs(linear.step[$1]) }!
-                let largest = abs(linear.step[largestIndex])
-                if largest == 0 { break }
-                let factor = min(1, 0.125 / largest)
-                let step = linear.step.map { $0 * factor }
-                // ponytail: 回溯包含 2、1、1/2 倍，最大仍为 0.25 rad；实际重算才可跨到不等式可行侧。
+                if quadratic.step.allSatisfy({ $0 == 0 }) { break }
+                // A squared one-sided penalty plus the weak pose term can settle just outside
+                // a strict feasible side. Preserve over-relaxation only along this verified
+                // bounded direction, within the same joint/angular box.
                 var fraction = 2.0
+                for i in 0..<count {
+                    let value = quadratic.step[i]
+                    if value > 0, fraction * value > upper[i] {
+                        fraction = min(fraction, upper[i] / value)
+                    } else if value < 0, fraction * value < lower[i] {
+                        fraction = min(fraction, lower[i] / value)
+                    }
+                }
+                // A rounded ratio must not move any component outside the box.
+                while fraction > 1, (0..<count).contains(where: {
+                    let value = fraction * quadratic.step[$0]
+                    return value < lower[$0] || value > upper[$0]
+                }) { fraction = fraction.nextDown }
                 for _ in 0..<16 {
                     try Task.checkCancellation()
                     let trialValues = values.indices.map { i in
                         let domain = kinematics.rotations[i].range
-                        return min(domain.upperBound, max(domain.lowerBound, values[i] + fraction * step[i]))
+                        // The quadratic step already satisfies the joint box; min/max only rounds its interpolation into that same box.
+                        return min(domain.upperBound, max(domain.lowerBound, values[i] + fraction * quadratic.step[i]))
                     }
                     if trialValues == values { break }
                     do {
@@ -225,10 +241,9 @@ public enum PianoHandContactSolver {
                         if trial.thresholdsMet || sufficientDecrease {
                             next = (trialValues, trial)
                             steps.append(.init(iteration: iteration + 1, damping: damping,
-                                rawStep: linear.step, values: trialValues,
-                                maximumUnscaledAngleStepRadians: largest,
-                                maximumUnscaledAngleStepParameterIndex: largestIndex,
-                                angleScale: factor, acceptedFraction: fraction,
+                                quadraticStep: quadratic.step, quadraticIterations: quadratic.iterations,
+                                maximumNormalizedKKTResidual: quadratic.maximumNormalizedKKTResidual,
+                                values: trialValues, acceptedFraction: fraction,
                                 materialStepRejections: materialStepRejections,
                                 maximumRejectedMaterialPointIndex: maximumRejectedMaterial?.index,
                                 maximumRejectedMaterialStepMeters: maximumRejectedMaterial?.distance,
@@ -244,7 +259,8 @@ public enum PianoHandContactSolver {
                         }
                         guard invalidTrial(error) else { throw error }
                     }
-                    fraction *= 0.5
+                    // Try the actual quadratic minimizer before backtracking below it.
+                    fraction = fraction > 1 ? 1 : fraction * 0.5
                 }
                 if next != nil { break }
                 damping *= 10
@@ -514,6 +530,127 @@ public enum PianoHandContactSolver {
                      contactProjectionsInside: contactProjectionsInside, targetDistance: targetDistance,
                      normalViolation: normalViolation, minimumMargin: minimumMargin,
                      clearanceDeficit: clearanceDeficit, upwardRecovery: upwardRecovery, objective: objective)
+    }
+
+    struct BoundedStep {
+        let step: [Double]
+        let iterations: Int
+        let maximumNormalizedKKTResidual: Double
+    }
+
+    enum BoundedStepFailure: Error, Equatable {
+        case invalidInput
+        case nonfinite
+        case linearSolveFailure(info: Int)
+        case iterationLimit
+        case optimalityNotResolved
+    }
+
+    /// The regularized normal matrix from this hand solver; not a general quadratic-programming API.
+    static func boundedStep(matrix: [Double], gradient: [Double], lower: [Double], upper: [Double],
+                            maximumIterations: Int? = nil) -> Swift.Result<BoundedStep, BoundedStepFailure> {
+        let count = gradient.count
+        let squared = count.multipliedReportingOverflow(by: count)
+        let budgetSize = count.multipliedReportingOverflow(by: 8)
+        guard !squared.overflow, !budgetSize.overflow, matrix.count == squared.partialValue,
+              lower.count == count, upper.count == count, (maximumIterations ?? 0) >= 0 else {
+            return .failure(.invalidInput)
+        }
+        guard matrix.allSatisfy({ $0.isFinite }), gradient.allSatisfy({ $0.isFinite }),
+              lower.allSatisfy({ $0.isFinite }), upper.allSatisfy({ $0.isFinite }) else {
+            return .failure(.nonfinite)
+        }
+        for i in 0..<count {
+            guard lower[i] <= 0, upper[i] >= 0, lower[i] <= upper[i] else { return .failure(.invalidInput) }
+            for j in 0..<i where matrix[i * count + j] != matrix[j * count + i] {
+                return .failure(.invalidInput)
+            }
+        }
+        if count == 0 { return .success(.init(step: [], iterations: 0, maximumNormalizedKKTResidual: 0)) }
+        let budget = maximumIterations ?? max(16, budgetSize.partialValue)
+        // -1 lower, 0 free, 1 upper, 2 fixed; an active coordinate can be released by the complete gradient.
+        var active = (0..<count).map { lower[$0] == upper[$0] ? 2 : lower[$0] == 0 ? -1 : upper[$0] == 0 ? 1 : 0 }
+        var step = Array(repeating: 0.0, count: count)
+        let roundoff = 64 * Double(count + 2) * Double.ulpOfOne
+
+        for iteration in 0..<budget {
+            let free = (0..<count).filter { active[$0] == 0 }
+            if !free.isEmpty {
+                var reduced: [Double] = [], right: [Double] = []
+                reduced.reserveCapacity(free.count * free.count)
+                for i in free {
+                    var value = -gradient[i]
+                    for j in 0..<count where active[j] != 0 {
+                        value -= matrix[i * count + j] * step[j]
+                    }
+                    guard value.isFinite else { return .failure(.nonfinite) }
+                    right.append(value)
+                    for j in free { reduced.append(matrix[i * count + j]) }
+                }
+                let solution = linearStep(reduced, right: right, count: free.count)
+                guard solution.status == LA_SUCCESS else {
+                    return .failure(.linearSolveFailure(info: Int(solution.status)))
+                }
+                guard solution.step.allSatisfy({ $0.isFinite }) else { return .failure(.nonfinite) }
+                var candidate = step
+                for (index, value) in zip(free, solution.step) { candidate[index] = value }
+                var blockers: [(index: Int, side: Int, fraction: Double)] = []
+                for i in free {
+                    let side = candidate[i] < lower[i] ? -1 : candidate[i] > upper[i] ? 1 : 0
+                    if side != 0 {
+                        let boundary = side < 0 ? lower[i] : upper[i]
+                        let fraction = (boundary - step[i]) / (candidate[i] - step[i])
+                        guard fraction.isFinite, fraction >= 0, fraction <= 1 else {
+                            return .failure(.nonfinite)
+                        }
+                        blockers.append((i, side, fraction))
+                    }
+                }
+                if let first = blockers.map(\.fraction).min() {
+                    for i in free {
+                        let value = step[i] + first * (candidate[i] - step[i])
+                        guard value.isFinite else { return .failure(.nonfinite) }
+                        step[i] = min(upper[i], max(lower[i], value))
+                    }
+                    for blocker in blockers where blocker.fraction == first {
+                        active[blocker.index] = blocker.side
+                        step[blocker.index] = blocker.side < 0 ? lower[blocker.index] : upper[blocker.index]
+                    }
+                    continue
+                }
+                step = candidate
+            }
+
+            var release: Int?, largestRelease = 0.0, maximumViolation = 0.0
+            for i in 0..<count {
+                var value = gradient[i], scale = abs(gradient[i])
+                for j in 0..<count {
+                    let term = matrix[i * count + j] * step[j]
+                    value += term
+                    scale += abs(term)
+                }
+                guard value.isFinite, scale.isFinite else { return .failure(.nonfinite) }
+                // ponytail: 逐行backward-error只容纳浮点求和舍入，不改变接触/碰撞等物理误差门。
+                scale = max(scale, Double.leastNormalMagnitude)
+                let violation = active[i] == 2 ? 0 : active[i] == -1 ? max(0, -value)
+                    : active[i] == 1 ? max(0, value) : abs(value)
+                let normalized = violation / scale
+                guard normalized.isFinite else { return .failure(.nonfinite) }
+                maximumViolation = max(maximumViolation, normalized)
+                if active[i] == 0, normalized > roundoff { return .failure(.optimalityNotResolved) }
+                if active[i] != 0, active[i] != 2, normalized > roundoff, normalized > largestRelease {
+                    release = i
+                    largestRelease = normalized
+                }
+            }
+            if let release {
+                active[release] = 0
+            } else {
+                return .success(.init(step: step, iterations: iteration + 1,
+                                      maximumNormalizedKKTResidual: maximumViolation))
+            }
+        }
+        return .failure(.iterationLimit)
     }
 
     /// Accelerate copies these row-major buffers; no native object or input pointer escapes.

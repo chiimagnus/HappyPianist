@@ -1,7 +1,7 @@
 import Foundation
 import simd
 import Testing
-import Practice
+@testable import Practice
 
 private typealias ContactSolver = PianoHandContactSolver
 private typealias ContactKinematics = PianoHandKinematics
@@ -541,7 +541,7 @@ func handContactSolverTransformsJacobiansAndTracesTheActualDampedStep() throws {
         solverMapped(SIMD3(0.2 * cos(angle), 0.2 * sin(angle), 0), by: transform)
     }
     let target = position(0.35)
-    for initial in [-0.25, 0.6] {
+    for initial in [0.2, 0.6] {
         let result = try ContactSolver.solve(kinematics: kinematics, initial: [initial], contacts: [],
             modelToContact: transform, pointTargets: [.init(point: point, target: target)])
         #expect(result.termination == .residualThresholdsReached)
@@ -552,10 +552,11 @@ func handContactSolverTransformsJacobiansAndTracesTheActualDampedStep() throws {
         let residual = (position(initial) - target) / 0.0004
         let normal = simd_dot(derivative, derivative) + 0.000001
         let expectedRawStep = -simd_dot(derivative, residual) / (normal + first.damping * max(1, normal))
-        #expect(abs(first.rawStep[0] - expectedRawStep) < 1e-10)
-        #expect(first.maximumUnscaledAngleStepParameterIndex == 0)
-        #expect(first.maximumUnscaledAngleStepRadians == abs(first.rawStep[0]))
-        #expect(abs(first.values[0] - (initial + first.rawStep[0] * first.angleScale * first.acceptedFraction)) < 1e-14)
+        let expectedBoundedStep = min(0.25, max(-0.25, expectedRawStep))
+        #expect(abs(first.quadraticStep[0] - expectedBoundedStep) < 1e-10)
+        #expect(first.quadraticIterations > 0)
+        #expect(first.maximumNormalizedKKTResidual <= 64 * 3 * Double.ulpOfOne)
+        #expect(abs(first.values[0] - (initial + first.quadraticStep[0] * first.acceptedFraction)) < 1e-14)
         #expect(abs(first.objectiveBefore - 0.5 * simd_dot(residual, residual)) < 1e-8)
         #expect(result.steps.count == result.iterations)
         #expect(result.steps.last?.values == result.values)
@@ -609,7 +610,7 @@ func handContactSolverPhysicalTrustRegionAndRejectionTraceUseContactMeters() thr
     #expect(step.maximumRejectedMaterialPointIndex == 1)
     let rejectedDistance = try #require(step.maximumRejectedMaterialStepMeters)
     #expect(rejectedDistance > ContactSolver.maximumMaterialStepMeters)
-    let firstTrial = min(1.2, max(-1.2, 2 * step.angleScale * step.rawStep[0]))
+    let firstTrial = step.quadraticStep[0]
     let rejectedPositions = try positions([firstTrial])
     #expect(abs(rejectedDistance - simd_distance(before[1], rejectedPositions[1])) < 1e-12)
     #expect(step.values == result.values)
@@ -654,6 +655,183 @@ func handContactSolverRejectsNoncanonicalSingularAndNonfiniteOutputTransforms() 
         try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
             modelToContact: large,
             pointTargets: [.init(point: solverPoint([.greatestFiniteMagnitude, 0, 0]), target: .zero)])
+    }
+}
+
+@Test
+func handContactSolverBoundedStepReleasesInitialActiveCoordinatesAndPreservesMatrixScaling() throws {
+    let matrix = [1.001, -0.9, -0.9, 1.001]
+    let gradient = [0.001, -0.01]
+    let determinant = 1.001 * 1.001 - 0.9 * 0.9
+    let expected = [(0.009 - 0.001001) / determinant, (0.01001 - 0.0009) / determinant]
+    for scale in [1e-12, 1.0, 1e12] {
+        let result = try ContactSolver.boundedStep(matrix: matrix.map { $0 * scale },
+            gradient: gradient.map { $0 * scale }, lower: [0, -0.1], upper: [0.1, 0.1]).get()
+        #expect(zip(result.step, expected).allSatisfy { abs($0 - $1) < 1e-12 })
+        #expect(result.step[0] > 0)
+        #expect(result.iterations > 1)
+        #expect(result.maximumNormalizedKKTResidual <= 64 * 4 * Double.ulpOfOne)
+    }
+
+    // Different physical row scales must not become a global absolute KKT tolerance.
+    let unequal = [0.0001, 0.9, 0.9, 10000.0]
+    let desired = [0.04, 0.03]
+    let unequalGradient = [-(unequal[0] * desired[0] + unequal[1] * desired[1]),
+                           -(unequal[2] * desired[0] + unequal[3] * desired[1])]
+    let result = try ContactSolver.boundedStep(matrix: unequal, gradient: unequalGradient,
+        lower: [-0.1, -0.1], upper: [0.1, 0.1]).get()
+    #expect(zip(result.step, desired).allSatisfy { abs($0 - $1) < 1e-8 })
+    #expect(result.maximumNormalizedKKTResidual <= 64 * 4 * Double.ulpOfOne)
+}
+
+@Test
+func handContactSolverBoundedStepReleasesACoordinateAfterTwoNewBoundaryHits() throws {
+    // Unconstrained [.05,.25] first hits x=.025, then y=.225.
+    // The full gradient at [.025,.225] requires releasing x again.
+    let result = try ContactSolver.boundedStep(matrix: [1, -2, -2, 5],
+        gradient: [0.45, -1.15], lower: [-0.025, -0.025], upper: [0.025, 0.225]).get()
+    #expect(abs(result.step[0]) < 1e-14)
+    #expect(result.step[1] == 0.225)
+    #expect(result.iterations >= 4)
+    #expect(result.maximumNormalizedKKTResidual <= 64 * 4 * Double.ulpOfOne)
+}
+
+@Test
+func handContactSolverBoundedStepSolvesTheCoupledRemainingJointDomain() throws {
+    let result = try ContactSolver.boundedStep(matrix: [1.001, 0.9, 0.9, 1.001],
+        gradient: [-1, -0.1], lower: [-0.1, -0.1], upper: [1e-9, 0.1]).get()
+    let expectedSecond = (0.1 - 0.9e-9) / 1.001
+    #expect(result.step[0] == 1e-9)
+    #expect(abs(result.step[1] - expectedSecond) < 1e-14)
+    #expect(-result.step[0] - 0.1 * result.step[1] < 0)
+    #expect(result.maximumNormalizedKKTResidual <= 64 * 4 * Double.ulpOfOne)
+}
+
+@Test
+func handContactSolverBoundedStepDoesNotScaleAnIndependentHandByTheOtherRawStep() throws {
+    let result = try ContactSolver.boundedStep(matrix: [1, 0, 0, 1],
+        gradient: [-79.31674626993656, -0.06096341537291039],
+        lower: [-0.25, -0.25], upper: [0.25, 0.25]).get()
+    #expect(result.step == [0.25, 0.06096341537291039])
+    #expect(result.maximumNormalizedKKTResidual <= 64 * 4 * Double.ulpOfOne)
+}
+
+@Test
+func handContactSolverIndependentHandAdvancesWithAPathologicalOtherBlockAndStillHonorsTwoMillimeters() throws {
+    let kinematics = try ContactKinematics(joints: [
+        solverJoint(), solverJoint(parent: 0), solverJoint(parent: 0)
+    ], rotations: [
+        .init(joint: 1, axis: [0, 0, 1], range: -0.5...0.5),
+        .init(joint: 2, axis: [0, 0, 1], range: -0.5...0.5)
+    ])
+    let materials = [solverPoint([0.000001, 0, 0], joint: 1), solverPoint([0.1, 0, 0], joint: 2)]
+    let targets: [ContactSolver.PointTarget] = [
+        .init(point: materials[0], target: [0.000001, 0.01, 0]),
+        .init(point: materials[1], target: [0.1 * cos(0.2), 0.1 * sin(0.2), 0])
+    ]
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        pointTargets: targets, maximumIterations: 1)
+    #expect(result.termination == .iterationLimit)
+    let step = try #require(result.steps.first)
+    #expect(step.quadraticStep[0] == 0.25)
+    #expect(step.quadraticStep[1] > 0.19 && step.quadraticStep[1] < 0.2)
+    let positions = try kinematics.positions(values: result.values, points: materials)
+    #expect(simd_distance(positions[1], targets[1].target) < ContactSolver.contactDistanceScaleMeters)
+    #expect(simd_distance(positions[0], targets[0].target) > 0.009)
+    #expect(step.acceptedFraction == 1)
+
+    // The same independent solve with actual material geometry still uses the physical trust region.
+    let geometry = solverClearanceGeometry(materials, cap: try solverCap(x: -1...(-0.8)))
+    let limited = try ContactSolver.solve(kinematics: kinematics, initial: [0, 0], contacts: [],
+        clearanceGeometry: geometry, pointTargets: targets, maximumIterations: 1)
+    let limitedStep = try #require(limited.steps.first)
+    let before = try kinematics.positions(values: [0, 0], points: materials)
+    let after = try kinematics.positions(values: limited.values, points: materials)
+    #expect(limited.termination == .iterationLimit)
+    #expect(limited.values[1] > 0)
+    #expect(limitedStep.quadraticStep == step.quadraticStep)
+    #expect(limitedStep.materialStepRejections > 0)
+    #expect(limitedStep.maximumRejectedMaterialPointIndex == 1)
+    #expect(limitedStep.acceptedFraction < 1)
+    #expect(zip(before, after).allSatisfy { simd_distance($0.0, $0.1) <= ContactSolver.maximumMaterialStepMeters })
+}
+
+@Test
+func handContactSolverTriesTheQuadraticStepAfterABoxLimitedRelaxationFailsTheMaterialLimit() throws {
+    let kinematics = try solverHinge(range: -0.1...0.024)
+    let point = solverPoint([0.1, 0, 0])
+    let target = ContactSolver.PointTarget(point: point, target: [0.1 * cos(0.015), 0.1 * sin(0.015), 0])
+    let geometry = solverClearanceGeometry([point], cap: try solverCap(x: -1...(-0.8)))
+    let result = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        clearanceGeometry: geometry, pointTargets: [target], maximumIterations: 1)
+    let step = try #require(result.steps.first)
+    let initialFraction = 0.024 / step.quadraticStep[0]
+    #expect(initialFraction > 1 && initialFraction < 2)
+    #expect(step.materialStepRejections == 1)
+    #expect(step.acceptedFraction == 1)
+    #expect(step.values[0] == step.quadraticStep[0])
+    #expect(result.termination == .residualThresholdsReached)
+    #expect(result.maximumPointTargetDistanceMeters <= ContactSolver.contactDistanceScaleMeters)
+    let rejectedDistance = try #require(step.maximumRejectedMaterialStepMeters)
+    #expect(abs(rejectedDistance - 0.2 * sin(0.024 / 2)) < 1e-12)
+
+    let unrestricted = try ContactSolver.solve(kinematics: kinematics, initial: [0], contacts: [],
+        pointTargets: [target], maximumIterations: 1)
+    let relaxed = try #require(unrestricted.steps.first)
+    #expect(relaxed.acceptedFraction > 1 && relaxed.acceptedFraction < 2)
+    #expect(relaxed.values[0] <= 0.024)
+    #expect(abs(relaxed.values[0] - relaxed.acceptedFraction * relaxed.quadraticStep[0]) < 1e-14)
+}
+
+@Test
+func handContactSolverBoundedStepHandlesSimultaneousBoundsFixedDomainsAndNegativeZero() throws {
+    let simultaneous = try ContactSolver.boundedStep(matrix: [1, 0, 0, 1],
+        gradient: [-1, -1], lower: [-0.25, -0.25], upper: [0.25, 0.25]).get()
+    #expect(simultaneous.step == [0.25, 0.25])
+    #expect(simultaneous.maximumNormalizedKKTResidual == 0)
+    let stationary = try ContactSolver.boundedStep(matrix: [1, 0, 0, 1],
+        gradient: [1, 2], lower: [-0.0, 0], upper: [0.25, 0.25]).get()
+    #expect(stationary.step == [0, 0])
+    #expect(stationary.maximumNormalizedKKTResidual == 0)
+    let fixed = try ContactSolver.boundedStep(matrix: [1, 0, 0, 1],
+        gradient: [10, -20], lower: [0, -0.0], upper: [0, 0]).get()
+    #expect(fixed.step == [0, 0])
+    #expect(fixed.maximumNormalizedKKTResidual == 0)
+}
+
+@Test
+func handContactSolverBoundedStepNeverReturnsAnUncheckedBudgetOrInvalidLinearSolve() throws {
+    for budget in [0, 1] {
+        #expect(throws: ContactSolver.BoundedStepFailure.iterationLimit) {
+            try ContactSolver.boundedStep(matrix: [1.001, -0.9, -0.9, 1.001],
+                gradient: [0.001, -0.01], lower: [0, -0.1], upper: [0.1, 0.1],
+                maximumIterations: budget).get()
+        }
+    }
+    let singular = ContactSolver.boundedStep(matrix: [0], gradient: [1], lower: [-0.25], upper: [0.25])
+    switch singular {
+    case .failure(.linearSolveFailure(let status)):
+        #expect(status != 0)
+    case .failure(.optimalityNotResolved):
+        // Accelerate can return a buffer for this singular system; complete KKT must still reject it.
+        break
+    default:
+        #expect(Bool(false))
+    }
+    for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+        #expect(throws: ContactSolver.BoundedStepFailure.nonfinite) {
+            try ContactSolver.boundedStep(matrix: [invalid], gradient: [1], lower: [-0.25], upper: [0.25]).get()
+        }
+    }
+    #expect(throws: ContactSolver.BoundedStepFailure.invalidInput) {
+        try ContactSolver.boundedStep(matrix: [1], gradient: [1], lower: [0.1], upper: [0.25]).get()
+    }
+    #expect(throws: ContactSolver.BoundedStepFailure.invalidInput) {
+        try ContactSolver.boundedStep(matrix: [1, 0, 0.1, 1], gradient: [0, 0],
+            lower: [-0.25, -0.25], upper: [0.25, 0.25]).get()
+    }
+    #expect(throws: ContactSolver.BoundedStepFailure.invalidInput) {
+        try ContactSolver.boundedStep(matrix: [], gradient: [1], lower: [-0.25], upper: [0.25]).get()
     }
 }
 
