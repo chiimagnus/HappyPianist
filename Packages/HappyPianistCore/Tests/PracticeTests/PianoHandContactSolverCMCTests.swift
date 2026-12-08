@@ -713,12 +713,17 @@ func handContactSolverPhysicalCMCOverlongMaterialMasksItsExactDegeneracyWithoutH
     #expect(first.retainedBlocks == [false, true] && !first.accepted)
     #expect(first.rejection?.contains("degenerate") == false)
     let step = try #require(result.steps.first)
+    // A quadratic displacement must not skip the useful step found by the original binary path.
+    // An unclamped cap/distance proposal regressed this same fixture to 0.025 rad and 0.20 mm.
     #expect(step.sharedBacktrackingTrials == 3 && step.materialStepRejections == 2)
     #expect(step.blocks[0].materialStepRejections == 2 && step.blocks[1].materialStepRejections == 0)
+    #expect(result.constraintTrials[2].accepted && result.constraintTrials[2].rejectedMaterialIndices.isEmpty)
+    #expect(result.values[0] >= 0.0625)
     #expect(result.values[1] == isolated.values[1] && result.values[1] > 0)
     let before = try kinematics.positions(values: [0, 0], points: materials)
     let after = try kinematics.positions(values: result.values, points: materials)
     #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= CMCSolver.maximumMaterialStepMeters })
+    #expect(simd_distance(before[0], after[0]) >= 0.00125)
     #expect(result.maximumContactDistanceMeters > CMCSolver.contactDistanceScaleMeters)
     #expect(result.termination == .iterationLimit)
 }
