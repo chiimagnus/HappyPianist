@@ -714,6 +714,220 @@ struct RecitalContactPlannerTests {
         }
     }
 
+
+    /// A same-chain endpoint checkpoint, not a published frame or a continuous-motion certificate.
+    private struct PassCheckpoint: Encodable, Sendable {
+        let scope: String
+        let performanceSHA256: String
+        let seedSHA256: String
+        let pass: Int
+        let values: [Double]
+        let iterations: Int
+        let termination: String
+        let materialPointCount: Int
+        let clearanceGroupCount: Int
+        let acceptedStepCount: Int
+        let sharedTrialCount: Int
+        let maximumAcceptedSharedTrials: Int
+        /// Lower bounds from accepted step records; failed/replanned QP calls are not all recorded here.
+        let acceptedRecordQPStatistics: [String: Int]
+        let maximumAcceptedKKTResidual: Double
+        let objective: Double
+        let coreMaximumContactDistanceMeters: Double
+        let coreMaximumNormalViolation: Double
+        let coreMinimumSearchMarginLowerBoundMeters: Double?
+        let coreMaximumClearanceDeficitMeters: Double
+        let actualFloatContacts: [Capture.Contact]
+        let hasCompleteSurfaceReview: Bool
+        let actualFloatSurfaceCounts: [String: Int]
+        let actualFloatSkinStatus: String
+        let actualFloatSkinCounts: [String: Int]
+        let maximumAcceptedActualFloatMaterialStepMeters: Double?
+        let surfaceFeatures: Capture.SurfaceFeatures?
+
+        init(_ value: RecitalContactPlanner.Progress, scope: String,
+             performanceSHA256: String, seedSHA256: String) {
+            self.scope = scope; self.performanceSHA256 = performanceSHA256; self.seedSHA256 = seedSHA256
+            pass = value.pass; values = value.values; iterations = value.iterations
+            termination = String(describing: value.termination)
+            materialPointCount = value.materialPointCount; clearanceGroupCount = value.clearanceGroupCount
+            acceptedStepCount = value.steps.count; sharedTrialCount = value.constraintTrials.count
+            maximumAcceptedSharedTrials = value.steps.map(\.sharedBacktrackingTrials).max() ?? 0
+            let directions = value.steps.flatMap(\.constraintSteps)
+            let corrections = value.steps.flatMap(\.constraintCorrections)
+            acceptedRecordQPStatistics = [
+                "quadraticIterationsLowerBound": value.steps.reduce(0) { $0 + $1.quadraticIterations },
+                "phaseOneIterationsLowerBound": directions.reduce(0) { $0 + $1.phaseOneIterations },
+                "preferenceIterationsLowerBound": directions.reduce(0) { $0 + $1.preferenceIterations },
+                "correctionIterationsLowerBound": corrections.reduce(0) { $0 + $1.iterations },
+                "directionRecords": directions.count, "correctionRecords": corrections.count,
+                "maximumPhysicalRows": (directions.map(\.physicalRowCount) + corrections.map(\.physicalRowCount)).max() ?? 0
+            ]
+            maximumAcceptedKKTResidual = value.steps.map(\.maximumNormalizedKKTResidual).max() ?? 0
+            objective = value.objective; coreMaximumContactDistanceMeters = value.maximumContactDistanceMeters
+            coreMaximumNormalViolation = value.maximumNormalViolation
+            coreMinimumSearchMarginLowerBoundMeters = value.minimumSearchMarginLowerBoundMeters
+            coreMaximumClearanceDeficitMeters = value.maximumClearanceDeficitMeters
+            actualFloatContacts = value.contacts.map(Self.contact)
+            let surface = value.surfaceReview
+            hasCompleteSurfaceReview = surface != nil
+            actualFloatSurfaceCounts = [
+                "originalVertices": surface?.vertexCount ?? 0, "originalTriangles": surface?.triangleCount ?? 0,
+                "reviewedKeyFaces": surface?.reviewedKeyFaceCount ?? 0,
+                "depthBoundFacetTests": surface?.depthBoundFacetTests ?? 0,
+                "surfacePairs": surface?.pairs.count ?? 0, "keyWitnesses": surface?.keyWitnesses.count ?? 0,
+                "surfaceIssues": surface?.issues.count ?? 0, "materialStepViolations": surface?.materialStepViolations.count ?? 0,
+                "violatingTriangles": value.violatingTriangles, "unresolvedTriangles": value.unresolvedTriangles
+            ]
+            let metrics = value.skinSurfaceReport.metrics
+            actualFloatSkinStatus = value.skinSurfaceReport.status.rawValue
+            actualFloatSkinCounts = [
+                "originalVertices": metrics.originalVertices, "originalTriangles": metrics.originalTriangles,
+                "aabbCandidatePairs": metrics.aabbCandidatePairs, "separatedPairs": metrics.separatedPairs,
+                "sharedVertexPairs": metrics.sharedVertexPairs, "sharedEdgePairs": metrics.sharedEdgePairs,
+                "crossingPairs": metrics.crossingPairs, "coplanarOverlapPairs": metrics.coplanarOverlapPairs,
+                "boundaryContactPairs": metrics.boundaryContactPairs, "unresolvedPairs": metrics.unresolvedPairs,
+                "issues": value.skinSurfaceReport.issues.count
+            ]
+            maximumAcceptedActualFloatMaterialStepMeters = value.steps.compactMap {
+                $0.surfaceReview?.maximumMaterialStep?.distanceMeters
+            }.max()
+            surfaceFeatures = value.surfaceFeatures.map(Capture.SurfaceFeatures.init)
+        }
+
+        static func contact(_ item: RecitalContactPlanner.ContactMeasurement) -> Capture.Contact {
+            let contact = item.contact, p = item.position, n = item.normal
+            return .init(ids: contact.ids, midi: contact.midi, hand: contact.hand.rawValue, finger: contact.finger,
+                part: item.part, triangle: item.triangle, regionTriangle: item.regionTriangle,
+                barycentric: [item.barycentric.x, item.barycentric.y, item.barycentric.z],
+                position: [p.x, p.y, p.z], normal: [n.x, n.y, n.z],
+                distanceMeters: item.distanceMeters, signedNormalGapMeters: item.signedNormalGapMeters,
+                projectionInside: item.projectionInside, normalDot: item.normalDot)
+        }
+
+        func encoded() throws -> Data {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            return try encoder.encode(self)
+        }
+
+        func write(to directory: URL, logReceipt: Bool) throws {
+            try Task.checkCancellation()
+            let bytes = try encoded()
+            let url = directory.appendingPathComponent("pass-\(pass).json")
+            try #require((1...6).contains(pass) && !FileManager.default.fileExists(atPath: url.path))
+            try Task.checkCancellation()
+            try bytes.write(to: url, options: .atomic)
+            if logReceipt {
+                print("R1_CONTACT_PASS pass=\(pass) path=\(url.path) bytes=\(bytes.count) sha256=\(recitalTestHash(bytes))")
+            }
+        }
+    }
+
+    /// Empty-contact controls exercise callback semantics only. They are not musical contact evidence.
+    private static func checkPassCallbackSemantics(planner: RecitalContactPlanner, time: Double,
+        emptyNotes: RecitalPerformance, initial: RecitalCompleteMotionDocument.Pose,
+        armReference: RecitalCompleteMotionDocument.Pose, modelToPiano: simd_float4x4,
+        performanceSHA256: String, seedSHA256: String) async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("R1PassCallbackControls-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scope = "empty-contact-hook-semantics/not-musical-evidence"
+        let plain = try planner.solve(at: time, performance: emptyNotes, initial: initial,
+            armReference: armReference, modelToPiano: modelToPiano)
+        let collected = try planner.solve(at: time, performance: emptyNotes, initial: initial,
+            armReference: armReference, modelToPiano: modelToPiano) { progress in
+                try PassCheckpoint(progress, scope: scope, performanceSHA256: performanceSHA256,
+                    seedSHA256: seedSHA256).write(to: directory, logReceipt: false)
+            }
+        try #require(plain.staticHandChecksPass && collected.staticHandChecksPass)
+        try #require(plain.passes == 1 && collected.passes == 1)
+        #expect(plain.search.values == collected.search.values)
+        #expect(plain.search.termination == collected.search.termination)
+        #expect(plain.search.steps == collected.search.steps)
+        #expect(plain.search.constraintTrials == collected.search.constraintTrials)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        #expect(try encoder.encode(plain.search.surfaceFeatures.map(Capture.SurfaceFeatures.init))
+            == encoder.encode(collected.search.surfaceFeatures.map(Capture.SurfaceFeatures.init)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["pass-1.json"])
+        #expect(try Data(contentsOf: directory.appendingPathComponent("pass-1.json"))
+            == PassCheckpoint(try #require(collected.progress.first), scope: scope,
+                performanceSHA256: performanceSHA256, seedSHA256: seedSHA256).encoded())
+
+        // A real filesystem error must escape solve; no successful candidate substitutes for lost evidence.
+        let blocker = directory.appendingPathComponent("regular-file")
+        try Data([0]).write(to: blocker, options: .atomic)
+        do {
+            _ = try planner.solve(at: time, performance: emptyNotes, initial: initial,
+                armReference: armReference, modelToPiano: modelToPiano) { progress in
+                    try PassCheckpoint(progress, scope: scope, performanceSHA256: performanceSHA256,
+                        seedSHA256: seedSHA256).write(to: blocker, logReceipt: false)
+                }
+            Issue.record("The pass callback's filesystem error did not propagate.")
+        } catch {
+            #expect((error as NSError).domain == NSCocoaErrorDomain)
+        }
+
+        for cancelAfterCallback in [false, true] {
+            let cancelledDirectory = directory.appendingPathComponent(cancelAfterCallback ? "after" : "before")
+            try FileManager.default.createDirectory(at: cancelledDirectory, withIntermediateDirectories: false)
+            let cancelled = Task.detached {
+                if !cancelAfterCallback { withUnsafeCurrentTask { $0?.cancel() } }
+                return try planner.solve(at: time, performance: emptyNotes, initial: initial,
+                    armReference: armReference, modelToPiano: modelToPiano) { progress in
+                        try PassCheckpoint(progress, scope: scope, performanceSHA256: performanceSHA256,
+                            seedSHA256: seedSHA256).write(to: cancelledDirectory, logReceipt: false)
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+            }
+            do {
+                _ = try await withTaskCancellationHandler { try await cancelled.value } onCancel: { cancelled.cancel() }
+                Issue.record("A cancelled pass callback returned a candidate.")
+            } catch {
+                #expect(error is CancellationError)
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: cancelledDirectory.path)
+                == (cancelAfterCallback ? ["pass-1.json"] : []))
+        }
+        print("R1_CONTACT_PASS_CONTROLS scope=\(scope) nil-equivalence=checked early-return=checked io-error=checked cancellation=checked")
+    }
+
+    private static func checkPassReceipts(_ candidate: RecitalContactPlanner.Candidate, directory: URL,
+        scope: String, performanceSHA256: String, seedSHA256: String) throws {
+        try #require(candidate.progress.count == candidate.passes && (1...6).contains(candidate.passes))
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+        #expect(files == (1...candidate.passes).map { "pass-\($0).json" })
+        for (index, progress) in candidate.progress.enumerated() {
+            #expect(progress.pass == index + 1 && progress.values.count == 68)
+            let surface = try #require(progress.surfaceReview)
+            #expect(surface.vertexCount == progress.materialPointCount && surface.vertexCount == 64_278)
+            #expect(surface.triangleCount == 119_856)
+            #expect(try Data(contentsOf: directory.appendingPathComponent("pass-\(progress.pass).json"))
+                == PassCheckpoint(progress, scope: scope, performanceSHA256: performanceSHA256,
+                    seedSHA256: seedSHA256).encoded())
+            guard index > 0 else { continue }
+            let previous = try #require(candidate.progress[index - 1].surfaceFeatures)
+            let learned = try #require(progress.surfaceFeatures)
+            #expect(Set(previous.pairs).isSubset(of: Set(learned.pairs)))
+            let keys = Dictionary(uniqueKeysWithValues: learned.keys.map {
+                (PianoHandSurfaceConstraints.RowID.key(surface: $0.surfaceIndex, support: $0.support), Set($0.sourceTriangles))
+            })
+            for key in previous.keys {
+                let retained = try #require(keys[.key(surface: key.surfaceIndex, support: key.support)])
+                #expect(Set(key.sourceTriangles).isSubset(of: retained))
+            }
+        }
+        if candidate.passes > 1 {
+            let previous = try #require(candidate.progress[candidate.passes - 2].surfaceFeatures)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            #expect(try encoder.encode(Capture.SurfaceFeatures(previous))
+                == encoder.encode(Capture.SurfaceFeatures(candidate.lastSearchInput.surfaceFeatures)))
+        }
+    }
+
     @MainActor private final class Frames { var count = 0 }
 
     private struct ProbeView: View {
@@ -732,15 +946,16 @@ struct RecitalContactPlannerTests {
         let resources = try #require(Bundle.main.resourceURL).appendingPathComponent("R1NativeIKAssets.bundle")
         let bytes = try await Task.detached(priority: .userInitiated) {
             try Dictionary(uniqueKeysWithValues: [
-                "spatial-assets.json", "performance.json", "piano-geometry.json",
+                "spatial-assets.json", "performance.json", "piano-geometry.json", "plan.json",
                 "performer.usdz", "piano.usdz", "native-import-contract.json", "contact-seed.json"
             ].map { ($0, try Data(contentsOf: resources.appendingPathComponent($0))) })
         }.value
         func data(_ name: String) throws -> Data { try #require(bytes[name]) }
         let seedSHA = "844cd6ac4ed2759df76a950ccb31989957c796aa448cf203b6c8dca1c7959437"
-        let performanceSHA = "e31bec9fc05075cf1ee6f169e750bd2d65512638b7ee777fda69931353659448"
+        let performanceSHA = "8d7ca1ac5e5502566ffde6e848332d234892e7f21a1803a578b296c636cc93e3"
         try #require(recitalTestHash(try data("contact-seed.json")) == seedSHA)
         try #require(recitalTestHash(try data("performance.json")) == performanceSHA)
+        try #require(recitalTestHash(try data("plan.json")) == "23f2e8f49e04d591c530c318fd6f959ea45c3a3507187c54533ffd37f3b0def6")
         let decoded = try await Task.detached(priority: .userInitiated) {
             let decoder = JSONDecoder()
             return (
@@ -749,9 +964,17 @@ struct RecitalContactPlannerTests {
                 try decoder.decode(RecitalPianoGeometry.self, from: bytes["piano-geometry.json"]!),
                 try decoder.decode(Seed.self, from: bytes["contact-seed.json"]!),
                 try RecitalNativeImportContract.verified(data: bytes["native-import-contract.json"]!,
-                    expectedSHA256: "0fd8159c3f2498d994846600862c45251d06a0f171066bdb2bcb9c3da89f0c3d"))
+                    expectedSHA256: "0fd8159c3f2498d994846600862c45251d06a0f171066bdb2bcb9c3da89f0c3d"),
+                try decoder.decode(ScorePerformancePlan.self, from: bytes["plan.json"]!))
         }.value
-        let (assets, performance, geometry, seed, contract) = decoded
+        let (assets, performance, geometry, seed, contract, plan) = decoded
+        try #require(plan.physicalKeyValidationIssues.isEmpty)
+        try #require(plan.id.rawValue == performance.source.nativePlanID)
+        let planning = try #require(plan.physicalKeyPlan?.planning)
+        try #require(planning.configuration == performance.source.jointPlanning)
+        try #require(planning.configuration.algorithmID == "r1-bimanual-fingering-v2" && planning.configuration.candidateIndex == 7)
+        try #require(plan.noteEvents.count == 455 && plan.physicalKeyPlan?.strokes.count == 455)
+        try #require(performance.notes.count == 455 && performance.pedals.count == 157)
         try #require(recitalTestHash(try data("performer.usdz")) == assets.performer.sha256)
         try #require(recitalTestHash(try data("piano.usdz")) == assets.piano.sha256)
         try #require(assets.performerSourceSha256 == "a7894a0dd3005e755dd2c0fef29c7640272dfee48a3ee41ece3affdf2d3e0b2a")
@@ -802,6 +1025,8 @@ struct RecitalContactPlannerTests {
         let time = 1.8333333333333335
         let currentNotes = performance.notes.filter { abs($0.time - time) < 1e-9 }
         try #require(currentNotes.count == 3 && Set(currentNotes.map(\.midi)) == Set([59, 62, 66]))
+        try #require(currentNotes.allSatisfy { $0.hand == "right" })
+        try #require(currentNotes.sorted { $0.midi < $1.midi }.map(\.finger) == [1, 3, 5])
         var maximumSeedOffsetDifference = 0.0
         let initialJoints = try binding.joints.map { joint -> RecitalCompleteMotionDocument.JointTransform in
             let old = seedFrame.joints[try #require(seedIndexes[joint.name])]
@@ -1128,10 +1353,31 @@ struct RecitalContactPlannerTests {
             return
         }
 
+        let callbackControls = Task.detached(priority: .userInitiated) {
+            try await Self.checkPassCallbackSemantics(planner: planner, time: time, emptyNotes: emptyNotes,
+                initial: initial, armReference: preparation.armReference, modelToPiano: modelToPiano,
+                performanceSHA256: performanceSHA, seedSHA256: seedSHA)
+        }
+        try await withTaskCancellationHandler { try await callbackControls.value } onCancel: { callbackControls.cancel() }
         let start = ContinuousClock.now
         let work = Task.detached(priority: .userInitiated) {
-            return try planner.solve(at: time, performance: performance, initial: initial,
-                armReference: preparation.armReference, modelToPiano: modelToPiano)
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("R1ContactPasses-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let scope = "solver-pass/actual-Float-endpoint/not-native-published-or-continuous"
+            let candidate = try planner.solve(at: time, performance: performance, initial: initial,
+                armReference: preparation.armReference, modelToPiano: modelToPiano) { progress in
+                    do {
+                        try PassCheckpoint(progress, scope: scope, performanceSHA256: performanceSHA,
+                            seedSHA256: seedSHA).write(to: directory, logReceipt: true)
+                    } catch {
+                        print("R1_CONTACT_PASS_EVIDENCE_FAILURE pass=\(progress.pass) error=\(error)")
+                        throw error
+                    }
+                }
+            try Self.checkPassReceipts(candidate, directory: directory, scope: scope,
+                performanceSHA256: performanceSHA, seedSHA256: seedSHA)
+            return candidate
         }
         let candidate = try await withTaskCancellationHandler {
             try await work.value
@@ -1215,15 +1461,7 @@ struct RecitalContactPlannerTests {
             }
             #expect(throws: RecitalContactPlanner.Failure.self) { try planner.reviewSkinSurfaces(surfaces) }
         }
-        let actualContacts = publishedMeasurements.map { item -> Capture.Contact in
-            let contact = item.contact, p = item.position, n = item.normal
-            return .init(ids: contact.ids, midi: contact.midi, hand: contact.hand.rawValue, finger: contact.finger,
-                part: item.part, triangle: item.triangle, regionTriangle: item.regionTriangle,
-                barycentric: [item.barycentric.x, item.barycentric.y, item.barycentric.z],
-                position: [p.x, p.y, p.z], normal: [n.x, n.y, n.z],
-                distanceMeters: item.distanceMeters, signedNormalGapMeters: item.signedNormalGapMeters,
-                projectionInside: item.projectionInside, normalDot: item.normalDot)
-        }
+        let actualContacts = publishedMeasurements.map(PassCheckpoint.contact)
         var maximumKeyMatrixDifference = 0.0
         let keyMatrices = try geometry.keys.map { key -> [Double] in
             let matrix = try #require(piano.findEntity(named: key.node)).transformMatrix(relativeTo: piano)

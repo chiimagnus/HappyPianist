@@ -648,7 +648,8 @@ struct RecitalContactPlanner: Sendable {
                initial: RecitalCompleteMotionDocument.Pose,
                armReference: RecitalCompleteMotionDocument.Pose,
                modelToPiano: simd_float4x4,
-               maximumPasses: Int = 6) throws -> Candidate {
+               maximumPasses: Int = 6,
+               onPass: (@Sendable (Progress) throws -> Void)? = nil) throws -> Candidate {
         guard time.isFinite, time >= 0, time <= performance.duration, maximumPasses > 0 else {
             throw Failure.invalidTime
         }
@@ -867,6 +868,11 @@ struct RecitalContactPlanner: Sendable {
                 kinematics: kinematics, initialValues: initialValues, lastSearchInput: lastSearchInput, progress: progress,
                 contacts: measurements, surfaces: reviews, skinSurfaceReport: skinSurfaceReport, passes: pass)
             candidate = result
+            if let onPass {
+                try Task.checkCancellation()
+                try onPass(progress[progress.count - 1])
+                try Task.checkCancellation()
+            }
             if result.staticHandChecksPass { return result }
         }
         guard let candidate else { throw Failure.initialPose }
