@@ -84,6 +84,43 @@ struct RecitalArchiveIntegrationTests {
         #expect(!session.isBusy)
     }
 
+    @MainActor @Test func volumeReturnCommandsRequireCurrentWindowOwnership() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        var commands: [String] = []
+        let openLibrary = { commands.append("library") }
+        let dismissRecital = { commands.append("recital") }
+
+        session.requestLibrarySong(songID: UUID(), title: "First")
+        let first = try #require(session.libraryRequest)
+        session.requestLibrarySong(songID: UUID(), title: "Second")
+        let second = try #require(session.libraryRequest)
+        RecitalWindowView.returnToLibrary(session: session, presentationID: nil,
+                                          openLibrary: openLibrary, dismissRecital: dismissRecital)
+        RecitalWindowView.returnToLibrary(session: session, presentationID: first.id,
+                                          openLibrary: openLibrary, dismissRecital: dismissRecital)
+        #expect(commands.isEmpty)
+        #expect(session.libraryRequest == second)
+        #expect(session.windowPresentationID == second.id)
+
+        RecitalWindowView.returnToLibrary(session: session, presentationID: second.id,
+                                          openLibrary: openLibrary, dismissRecital: dismissRecital)
+        #expect(commands == ["library", "recital"])
+        #expect(session.libraryRequest == nil && session.windowPresentationID == nil)
+        RecitalWindowView.returnToLibrary(session: session, presentationID: second.id,
+                                          openLibrary: openLibrary, dismissRecital: dismissRecital)
+        #expect(commands == ["library", "recital"])
+
+        session.requestLibrarySong(songID: UUID(), title: "Third")
+        let third = try #require(session.libraryRequest)
+        RecitalWindowView.returnToLibrary(session: session, presentationID: third.id, openLibrary: openLibrary)
+        RecitalWindowView.returnToLibrary(session: session, presentationID: third.id, openLibrary: openLibrary)
+        #expect(commands == ["library", "recital", "library"])
+        #expect(session.libraryRequest == nil && session.windowPresentationID == nil)
+        await session.close()
+    }
+
     @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

@@ -65,8 +65,8 @@ struct LibraryWindowRootView: View {
     }
 
     private func closeRecital() {
-        guard let request = recitalSession.libraryRequest else { return }
-        recitalSession.closeLibraryWindow(request.id)
+        guard let request = recitalSession.libraryRequest,
+              recitalSession.closeLibraryWindow(request.id) != nil else { return }
         dismissWindow(id: WindowID.recital)
     }
 }
