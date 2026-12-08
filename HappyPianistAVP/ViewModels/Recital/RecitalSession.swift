@@ -13,7 +13,6 @@ final class RecitalSession {
     private(set) var isPlaying = false
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
-    private(set) var playbackRate = 1.0
     private(set) var isMuted = false
     private(set) var errorMessage: String?
     private(set) var measuredOutputLatency = 0.0
@@ -149,7 +148,6 @@ final class RecitalSession {
             do {
                 try await nextAudio.load(url: loaded.audioURL, expected: loaded.manifest.audio.format)
                 try Task.checkCancellation()
-                try await nextAudio.setRate(playbackRate)
                 await nextAudio.setVolume(outputVolume)
                 try Task.checkCancellation()
             } catch {
@@ -198,17 +196,6 @@ final class RecitalSession {
             try Task.checkCancellation()
             try await audio.play()
             try Task.checkCancellation()
-            try await refresh(audio)
-        }
-    }
-
-    func setRate(_ rate: Double) {
-        guard let audio, rate.isFinite, (0.5...1.25).contains(rate) else { return }
-        enqueue { [weak self] in
-            guard let self else { return }
-            try await audio.setRate(rate)
-            try Task.checkCancellation()
-            playbackRate = rate
             try await refresh(audio)
         }
     }
@@ -339,7 +326,6 @@ final class RecitalSession {
     private func apply(_ snapshot: RecitalAudioSnapshot) {
         positionSeconds = snapshot.seconds
         isPlaying = snapshot.playing
-        playbackRate = snapshot.rate
         measuredOutputLatency = snapshot.outputLatency
         if let issue = snapshot.issue { errorMessage = issue }
     }

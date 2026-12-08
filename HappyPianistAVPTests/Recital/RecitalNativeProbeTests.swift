@@ -64,8 +64,6 @@ struct RecitalNativeProbeTests {
         try await waitForRecitalState { !session.isBusy && !session.isPlaying }
         session.seek(to: 2)
         try await waitForRecitalState { !session.isBusy && abs((runtime?.metrics.lastMusicSeconds ?? 0) - 2) < 0.001 }
-        session.setRate(1.25)
-        try await waitForRecitalState { !session.isBusy }
         session.togglePlayback()
         try await waitForRecitalState { !session.isBusy && (runtime?.metrics.lastMusicSeconds ?? 0) > 2.1 }
         let snapshot = try #require(await session.spatialSnapshot(programID: session.spatialProgramID))
@@ -596,8 +594,6 @@ struct RecitalNativeProbeTests {
         try await waitForRecitalState { !session.isBusy && !session.isPlaying }
         session.seek(to: 120)
         try await waitForRecitalState { !session.isBusy && abs((runtime?.metrics.lastMusicSeconds ?? 0) - 120) < 0.001 }
-        session.setRate(1.25)
-        try await waitForRecitalState { !session.isBusy }
         session.togglePlayback()
         try await waitForRecitalState { !session.isBusy && (runtime?.metrics.lastMusicSeconds ?? 0) > 120.1 }
         let current = try #require(await session.spatialSnapshot(programID: session.spatialProgramID))

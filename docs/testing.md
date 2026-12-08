@@ -145,8 +145,9 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 
 `RecitalArchiveTests` 覆盖归档路径、大小、文件身份与缺失资源；`RecitalArchiveIntegrationTests`
 通过真实 MusicXML 准备链验证计划、物理演奏、谱面属性与延长记号后的尾休止边界，并验证取消换曲和连续关闭。
-`RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证样本位置、暂停、跳转、变速、结束与关闭，
-Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探针不是额外受支持的 App 宿主。
+`RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证常速样本位置、暂停、跳转、尾音、自然结束与关闭。
+模拟通知单独验证中断、输出变化和媒体服务重启后的暂停与显式恢复，不替代物理音路切换。
+历史 Mac PCM v3 探针与实测数据保存在该功能的本地研究档案 `research/2026-12-06/native-r1/`，不属于产品运行链或额外受支持的 App 宿主。
 
 `RecitalSpatialTests` 核对空间 schema、几何身份、机械窗口、琴键／踏板行为与过时音频时钟请求。
 `RecitalCMCSamplingTests` 用同一组合法端点复现旧版形态线性插值与 CMC 场不一致，
