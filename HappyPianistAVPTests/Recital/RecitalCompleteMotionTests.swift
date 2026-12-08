@@ -4,61 +4,27 @@ import simd
 import Testing
 @testable import HappyPianistAVP
 
-// Actual quality-blocked source frames exercise the contract; they are never a recital catalog entry.
+// Frozen v4 captures remain historical binding/publication evidence. Current shape/event
+// checks use explicit unit-only v5 poses and never claim a recital or a geometry certificate.
 @Suite(.serialized)
 struct RecitalCompleteMotionTests {
     @Test(arguments: ["window", "dynamic"])
-    func actualCompleteFrameInterpolationPreservesAuthoredTRSAndSignedMorphs(_ variant: String) throws {
+    func historicalLinearCMCContractCannotBeReadAsV5Motion(_ variant: String) throws {
         let fixture = try completeMotionFixture(variant)
-        let track = try RecitalPerformerTrack(document: fixture.document)
+        #expect(fixture.document.version == 4)
+        #expect(fixture.document.motionContract.interpolation == "linear-position-and-morph/slerp-local-rotation")
+        #expect(fixture.expected.count == (variant == "dynamic" ? 19 : 13))
+        #expect(fixture.document.binding.joints.count == 61 && fixture.document.binding.morphs.count == 8)
         try fixture.document.validateAssets(fixture.assets, performanceHash: fixture.performanceHash,
                                             keyboardHash: fixture.document.hashes.geometryDocument)
-        var maximumLocal = 0.0, maximumWorld = 0.0, maximumMorph = 0.0
-        for expected in fixture.expected {
-            let actual = try #require(track.pose(at: expected.time))
-            try track.binding.validate(actual)
-            for (a, e) in zip(actual.joints, expected.joints) {
-                #expect(a.scale == e.scale)
-                for (left, right) in zip(a.position + a.rotation, e.position + e.rotation) {
-                    maximumLocal = max(maximumLocal, abs(left - right))
-                }
-            }
-            for (a, e) in zip(track.binding.worldMatrices(actual.joints), track.binding.worldMatrices(expected.joints)) {
-                maximumWorld = max(maximumWorld, RecitalCompleteMotionDocument.maximumDifference(a, e))
-            }
-            for (a, e) in zip(actual.morphs, expected.morphs) {
-                for (left, right) in zip(a, e) { maximumMorph = max(maximumMorph, abs(left - right)) }
-            }
-        }
-        if let worlds = fixture.worlds {
-            for expected in worlds {
-                let actual = try #require(track.pose(at: expected.time))
-                let matrices = track.binding.worldMatrices(actual.joints)
-                #expect(expected.joints.map(\.name) == track.binding.joints.map(\.name))
-                for (matrix, joint) in zip(matrices, expected.joints) {
-                    #expect(joint.matrix.count == 16)
-                    for column in 0..<4 { for row in 0..<4 {
-                        maximumWorld = max(maximumWorld, abs(matrix[column][row] - joint.matrix[column * 4 + row]))
-                    }}
-                }
-            }
-        }
-        #expect(fixture.expected.count == (variant == "dynamic" ? 19 : 13))
-        #expect(track.binding.joints.count == 61)
-        #expect(track.binding.morphs.count == 8)
-        #expect(maximumLocal <= 0.000001)
-        #expect(maximumWorld <= 0.00001)
-        #expect(maximumMorph <= 1e-12)
-        #expect(track.pose(at: .nan) == nil)
-        #expect(track.pose(at: .infinity) == nil)
-        #expect(track.pose(at: -.infinity) == nil)
-        #expect(track.pose(at: -1)?.time == fixture.expected.first?.time)
-        #expect(track.pose(at: 1_000)?.time == fixture.expected.last?.time)
-        print("R1_COMPLETE_INTERPOLATION variant=\(variant) local=\(maximumLocal) world=\(maximumWorld) morph=\(maximumMorph) poses=\(fixture.expected.count) bones=61 morphRows=8")
+        for pose in fixture.expected { try fixture.document.binding.validate(pose) }
+        #expect(throws: RecitalCompleteMotionError.unreviewed) { try fixture.document.validateQuality() }
+        #expect(throws: RecitalCompleteMotionError.shape) { try RecitalPerformerTrack(document: fixture.document) }
+        print("R1_HISTORICAL_MOTION variant=\(variant) poses=\(fixture.expected.count) originalV4Retained=true acceptedAsV5=false")
     }
 
-    @Test func actualPartialMotionCannotEnterProductionEvenWithClearedQualityFlags() throws {
-        let fixture = try completeMotionFixture()
+    @Test func partialCoverageCannotEnterProductionEvenWithClearedQualityFlags() throws {
+        let fixture = try completeMotionShapeFixture()
         #expect(throws: RecitalCompleteMotionError.unreviewed) { try fixture.document.validateQuality() }
         #expect(throws: RecitalCompleteMotionError.coverage) {
             _ = try RecitalCompleteMotion(data: fixture.data, assets: fixture.assets, performance: fixture.performance,
@@ -79,7 +45,7 @@ struct RecitalCompleteMotionTests {
                      "negativeTime", "unorderedTime", "hands", "digit", "normal", "negativeSurface",
                      "contactIDs", "contactMIDI", "contactSurface", "intervalCount", "sampleCount"])
     func malformedCompleteMotionIsRefusedBeforeNativeMutation(_ mutation: String) throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         let document = fixture.document
         _ = try RecitalPerformerTrack(document: document)
         let change: ([String], Any)
@@ -120,14 +86,24 @@ struct RecitalCompleteMotionTests {
         default: change = (["review", "actualFrameSamples"], 0)
         }
         let data = try mutateCompleteJSON(fixture.data, replacements: [change])
-        #expect(throws: (any Error).self) {
-            let candidate = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
-            _ = try RecitalPerformerTrack(document: candidate)
+        if mutation == "booleanRotation" {
+            #expect(throws: DecodingError.self) {
+                _ = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
+            }
+        } else {
+            let expected: RecitalCompleteMotionError = [
+                "jointName", "missingParent", "cycle", "zeroRotation", "floatOverflow",
+                "scale", "changedScale", "childOffset"
+            ].contains(mutation) ? .binding : .shape
+            #expect(throws: expected) {
+                let candidate = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
+                _ = try RecitalPerformerTrack(document: candidate)
+            }
         }
     }
 
     @Test func nearbyFrameCannotOmitTheCanonicalAttackContact() throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         let notes = Dictionary(uniqueKeysWithValues: fixture.performance.notes.filter { $0.hand == "left" }.map { ($0.id, $0) })
         for isAttack in [true, false] {
             let index = try #require(fixture.document.frames.indices.first { index in
@@ -158,7 +134,7 @@ struct RecitalCompleteMotionTests {
 
     @Test(arguments: ["performer", "rig", "piano", "performanceDocument", "geometryDocument"])
     func completeMotionRejectsAChangedActualInput(_ field: String) throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         try fixture.document.validateAssets(fixture.assets, performanceHash: fixture.performanceHash,
                                             keyboardHash: fixture.document.hashes.geometryDocument)
         let data = try mutateCompleteJSON(fixture.data, replacements: [(["hashes", field], String(repeating: "f", count: 64))])
@@ -172,7 +148,8 @@ struct RecitalCompleteMotionTests {
 
     @Test(arguments: ["morphSource", "morphName", "surfaceSource", "surfaceIndex", "frameSurfaceIndex"])
     func completeMotionRejectsAChangedPrimitiveBinding(_ field: String) throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
+        _ = try RecitalPerformerTrack(document: fixture.document)
         try fixture.document.validateBinding(fixture.assets)
         let change: ([String], Any)
         switch field {
@@ -184,14 +161,16 @@ struct RecitalCompleteMotionTests {
         }
         let data = try mutateCompleteJSON(fixture.data, replacements: [change])
         let candidate = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
-        _ = try RecitalPerformerTrack(document: candidate)
-        #expect(throws: RecitalCompleteMotionError.binding) { try candidate.validateBinding(fixture.assets) }
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            _ = try RecitalPerformerTrack(document: candidate)
+            try candidate.validateBinding(fixture.assets)
+        }
     }
 
 
     @Test(arguments: ["root", "child"], [0.00005, 0.01])
     func directBindingKeepsTheAuthoredRestTolerance(_ kind: String, _ displacement: Double) throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         let original = fixture.document.binding
         try original.validateAssets(fixture.assets)
         let index = try #require(original.joints.firstIndex { ($0.parent == nil) == (kind == "root") })
@@ -217,7 +196,7 @@ struct RecitalCompleteMotionTests {
                      "duplicateMorphMesh", "emptyMorphMesh", "missingMorphRow", "invalidMorphSource",
                      "changedMorphSource", "emptyMorphNames", "duplicateMorphName", "changedMorphName", "reorderedMorphNames"])
     func directBindingRejectsInvalidStructureAndMorphIdentity(_ mutation: String) throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         let binding = fixture.document.binding
         try binding.validateAssets(fixture.assets)
         let change: ([String], Any)
@@ -247,7 +226,7 @@ struct RecitalCompleteMotionTests {
     }
 
     @Test func directBindingMatchesSourceIdentityAcrossIndependentRowOrder() throws {
-        let fixture = try completeMotionFixture()
+        let fixture = try completeMotionShapeFixture()
         let binding = fixture.document.binding
         let reordered = RecitalCompleteMotionDocument.Binding(
             joints: Array(binding.joints.reversed()), morphs: Array(binding.morphs.reversed()))
@@ -341,6 +320,36 @@ private func completeMotionFixture(_ variant: String = "window") throws -> Compl
         worlds: worlds, performanceHash: performanceHash)
 }
 
+/// Only schema, source bindings and musical event identities are under test here.
+/// All joint poses are the authored rest and all CMC rows are neutral. Original failed
+/// review flags and partial coverage stay intact; these poses are not geometry-accepted motion.
+private func completeMotionShapeFixture() throws -> CompleteMotionFixture {
+    let original = try completeMotionFixture()
+    var object = try #require(JSONSerialization.jsonObject(with: original.data) as? [String: Any])
+    object["version"] = 5
+    object["motionContract"] = ["kind": "complete-local-trs/v1", "maximumPlaybackRate": 1.25,
+        "interpolation": "linear-position-and-non-cmc-morph/slerp-local-rotation/pose-driven-cmc"]
+    var frames = try #require(object["frames"] as? [[String: Any]])
+    let rest: [[String: Any]] = original.document.binding.joints.map {
+        ["position": $0.rest.position, "rotation": $0.rest.rotation, "scale": $0.rest.scale]
+    }
+    for index in frames.indices {
+        frames[index]["joints"] = rest
+        var morphs = original.document.frames[index].pose.morphs
+        for row in original.document.binding.morphs.indices
+            where original.document.binding.morphs[row].names.contains(where: { $0.hasPrefix("CMC_SourceDetail_") }) {
+            morphs[row] = Array(repeating: 0, count: morphs[row].count)
+        }
+        frames[index]["morphs"] = morphs
+    }
+    object["frames"] = frames
+    let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    return CompleteMotionFixture(data: data,
+        document: try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data),
+        assets: original.assets, performance: original.performance, expected: [], worlds: nil,
+        performanceHash: original.performanceHash)
+}
+
 private func mutateCompleteJSON(_ data: Data, replacements: [([String], Any)]) throws -> Data {
     func replace(_ object: Any, path: ArraySlice<String>, value: Any) -> Any {
         guard let key = path.first else { return value }
@@ -363,7 +372,7 @@ private func mutateCompleteJSON(_ data: Data, replacements: [([String], Any)]) t
 private func completeEventFixture(boundary: String, offsets: [Double], includeExact: Bool,
                                   mutation: String? = nil) throws
     -> (document: RecitalCompleteMotionDocument, performance: RecitalPerformance) {
-    let source = try completeMotionFixture()
+    let source = try completeMotionShapeFixture()
     let contact = try #require(source.document.frames.flatMap(\.contacts).flatMap { $0 }.compactMap { $0 }.first)
     let note = try #require(source.performance.notes.first { contact.ids.contains($0.id) })
     let start = try #require(note.attackStart), end = try #require(note.releaseEnd)

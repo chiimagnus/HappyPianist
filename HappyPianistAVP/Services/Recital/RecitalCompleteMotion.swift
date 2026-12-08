@@ -1,4 +1,5 @@
 import Foundation
+import Practice
 import simd
 
 struct RecitalSourcePrimitive: Codable, Hashable, Sendable {
@@ -229,9 +230,9 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     let review: Review
 
     func validateShape() throws -> [String] {
-        guard version == 4, motionContract.kind == "complete-local-trs/v1",
+        guard version == 5, motionContract.kind == "complete-local-trs/v1",
               motionContract.maximumPlaybackRate == 1.25,
-              motionContract.interpolation == "linear-position-and-morph/slerp-local-rotation",
+              motionContract.interpolation == "linear-position-and-non-cmc-morph/slerp-local-rotation/pose-driven-cmc",
               hashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               !sourceHashes.isEmpty, sourceHashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               frames.count >= 2, binding.morphs.count <= 128,
@@ -275,12 +276,49 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         try validateBinding(assets)
     }
 
+    /// Every primitive of an authored hand mesh instance uses the same thumb driver.
+    /// Source node/mesh identity is explicit; display names and morph row order are not bindings.
+    func cmcRowDrivers() throws -> [Int: Int] {
+        guard hands.map(\.side) == ["left", "right"] else { throw RecitalCompleteMotionError.binding }
+        let instances = try hands.map { hand -> RecitalSourcePrimitive in
+            guard let first = hand.digits.first?.surface.source,
+                  hand.digits.allSatisfy({ $0.surface.source.nodeIndex == first.nodeIndex
+                      && $0.surface.source.meshIndex == first.meshIndex }) else {
+                throw RecitalCompleteMotionError.binding
+            }
+            return first
+        }
+        guard instances[0].nodeIndex != instances[1].nodeIndex
+                || instances[0].meshIndex != instances[1].meshIndex else {
+            throw RecitalCompleteMotionError.binding
+        }
+        var rows: [Int: Int] = [:]
+        for (row, morph) in binding.morphs.enumerated() {
+            let matches = instances.indices.filter { index in
+                instances[index].nodeIndex == morph.source.nodeIndex
+                    && instances[index].meshIndex == morph.source.meshIndex
+            }
+            if let driver = matches.first {
+                guard matches.count == 1 else { throw RecitalCompleteMotionError.binding }
+                rows[row] = driver
+            }
+        }
+        return rows
+    }
+
     func validateBinding(_ assets: RecitalSpatialAssets) throws {
         try binding.validateAssets(assets)
         let meshes = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.source, $0) })
+        for (row, driver) in try cmcRowDrivers() {
+            guard let mesh = meshes[binding.morphs[row].source],
+                  mesh.nativeID.hasPrefix(driver == 0 ? "Performer_Hand_l_P" : "Performer_Hand_r_P") else {
+                throw RecitalCompleteMotionError.binding
+            }
+        }
         for (handIndex, hand) in hands.enumerated() {
             for (digitIndex, digit) in hand.digits.enumerated() {
-                guard let mesh = meshes[digit.surface.source], digit.surface.index < mesh.vertices else {
+                guard let mesh = meshes[digit.surface.source], digit.surface.index < mesh.vertices,
+                      mesh.nativeID.hasPrefix(handIndex == 0 ? "Performer_Hand_l_P" : "Performer_Hand_r_P") else {
                     throw RecitalCompleteMotionError.binding
                 }
                 if let morph = binding.morphs.first(where: { $0.source == digit.surface.source }), morph.mesh != digit.surface.mesh {
@@ -363,19 +401,91 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     }
 }
 
+/// One authored CMC field for numerical candidates and the sampled motion pose.
+/// Native joint indices and native channel names remain the skin binding's responsibility.
+struct RecitalCMCCorrectives: Sendable {
+    static let sourceNames = (0...2).flatMap { x in
+        (0...2).flatMap { y in (0...2).map { "CMC_SourceDetail_\(x)\(y)\($0)" } }
+    }
+    let drivers: [PianoCMCCorrectiveField.Driver]
+    private let binding: RecitalCompleteMotionDocument.Binding
+    private let rows: [(index: Int, driver: Int, channels: [Int])]
+
+    init(binding: RecitalCompleteMotionDocument.Binding, rowDrivers: [Int: Int]) throws {
+        _ = try binding.jointPaths()
+        guard Set(rowDrivers.values) == [0, 1],
+              rowDrivers.keys.allSatisfy({ binding.morphs.indices.contains($0) }) else {
+            throw RecitalCompleteMotionError.binding
+        }
+        for (index, morph) in binding.morphs.enumerated() {
+            if morph.names.contains(where: { $0.hasPrefix("CMC_SourceDetail_") }),
+               rowDrivers[index] == nil { throw RecitalCompleteMotionError.binding }
+        }
+        var drivers: [PianoCMCCorrectiveField.Driver] = []
+        for (side, suffix) in [(PianoCMCCorrectiveField.Side.left, "l"), (.right, "r")] {
+            guard let joint = binding.joints.firstIndex(where: { $0.name == "thumb_1_\(suffix)" }) else {
+                throw RecitalCompleteMotionError.binding
+            }
+            drivers.append(.init(joint: joint,
+                restLocalRotation: simd_quatd(vector: SIMD4(binding.joints[joint].rest.rotation)), side: side))
+        }
+        self.drivers = drivers
+        self.binding = binding
+        rows = try rowDrivers.keys.sorted().map { row in
+            let names = binding.morphs[row].names
+            guard names.count == Self.sourceNames.count, Set(names) == Set(Self.sourceNames) else {
+                throw RecitalCompleteMotionError.binding
+            }
+            let channels = try Self.sourceNames.map { name -> Int in
+                guard let index = names.firstIndex(of: name) else { throw RecitalCompleteMotionError.binding }
+                return index
+            }
+            return (row, rowDrivers[row]!, channels)
+        }
+    }
+
+    func applying(to pose: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
+        try binding.validate(pose)
+        let weights = try drivers.map { driver in
+            try PianoCMCCorrectiveField.evaluate(driver: driver,
+                currentLocalRotation: simd_quatd(vector: SIMD4(pose.joints[driver.joint].rotation))).weights
+        }
+        var morphs = pose.morphs
+        for row in rows {
+            for (channel, source) in row.channels.enumerated() {
+                morphs[row.index][source] = weights[row.driver][channel]
+            }
+        }
+        return .init(time: pose.time, joints: pose.joints, morphs: morphs)
+    }
+
+    func validate(_ pose: RecitalCompleteMotionDocument.Pose) throws {
+        let expected = try applying(to: pose)
+        for row in rows {
+            guard pose.morphs[row.index].map(Float.init) == expected.morphs[row.index].map(Float.init) else {
+                throw RecitalCompleteMotionError.binding
+            }
+        }
+    }
+}
+
 /// Validates representation once; offline tests may inspect a track that fails production quality gates.
 struct RecitalPerformerTrack: Sendable {
     let document: RecitalCompleteMotionDocument
     let jointPaths: [String]
+    private let cmc: RecitalCMCCorrectives
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
 
     init(document: RecitalCompleteMotionDocument) throws {
         jointPaths = try document.validateShape()
+        cmc = try .init(binding: document.binding, rowDrivers: document.cmcRowDrivers())
+        for frame in document.frames { try cmc.validate(frame.pose) }
         self.document = document
     }
 
-    func pose(at time: Double) -> RecitalCompleteMotionDocument.Pose? {
+    func pose(at time: Double) throws -> RecitalCompleteMotionDocument.Pose? {
         guard time.isFinite else { return nil }
+        try Task.checkCancellation()
         let frames = document.frames
         if time <= frames[0].pose.time { return frames[0].pose }
         if time >= frames[frames.count - 1].pose.time { return frames[frames.count - 1].pose }
@@ -393,7 +503,7 @@ struct RecitalPerformerTrack: Sendable {
         let morphs = zip(a.morphs, b.morphs).map { left, right in
             zip(left, right).map { (1 - u) * $0 + u * $1 }
         }
-        return RecitalCompleteMotionDocument.Pose(time: time, joints: joints, morphs: morphs)
+        return try cmc.applying(to: .init(time: time, joints: joints, morphs: morphs))
     }
 }
 

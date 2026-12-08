@@ -126,8 +126,11 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探针不是额外受支持的 App 宿主。
 
 `RecitalSpatialTests` 核对空间 schema、几何身份、机械窗口、琴键／踏板行为与过时音频时钟请求。
-`RecitalCompleteMotionTests` 使用同源失败窗口及固定 SHA 的真实 JSON 资源，覆盖完整局部 TRS／形态插值、
-原始关键帧保真、骨骼拓扑／primitive 映射、非有限数、实际文件身份、全曲覆盖及质量拒绝。
+`RecitalCMCSamplingTests` 用同一组合法端点复现旧版形态线性插值与 CMC 场不一致，
+并覆盖 v5 的左右镜像、通道重排、四元数符号、关键帧逐位保真、非 CMC 插值、坏绑定、域外中间姿态和取消。
+`RecitalCompleteMotionTests` 保留固定 SHA 的原 v4 JSON 与 13／19 帧期望，明确拒绝把历史合同当作 v5。
+形状、事件、文件身份、全曲覆盖和质量负控使用显式派生的中性 v5 单元夹具，先确认合法基准能进入所测门；
+这些姿态不构成已通过触键或演出质量的正例。
 事件选择回归另以真实音符的四个机械时刻构造仅用于单元测试的接触序列，检查精确帧、±5 ns 邻帧、缺帧、
 重复／乱序及缺失接触；原始质量失败标记保留，这些重复姿态不构成真实演出或正式全曲正例。
 
@@ -143,6 +146,16 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 
 `RecitalNativeProbeTests` 仅在显式设置 `R1_NATIVE_ASSET_PROBE=1` 且安装相应冻结私有资源时执行。
 它检查完整模型覆盖、实际样本时钟与释放、原生 USD 关节／形态寻址及材质渲染；普通运行跳过这些私有探针不算通过。
+`RecitalNativePoseDiagnosticTests` 独立承载原完整姿态绑定诊断，使用 `-only-testing:HappyPianistAVPTests/RecitalNativePoseDiagnosticTests` 选择整个 Suite，
+向 `xcodebuild` 进程传入 `TEST_RUNNER_R1_NATIVE_ASSET_PROBE=1`，并在被测 App 的 `R1CompletePoseDiagnostic.bundle` 放入原 `performer.usdz` 与 `spatial-assets.json`。
+来源为本 Feature 研究的 `2026-12-06/native-room-lifecycle-v1/completed-batch-16/source-inputs/` 中
+`04-performer.usdz`（SHA-256 `4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb`）与
+`05-spatial-assets.json`（`3701fa061f37360e0967425201ec1d9aa5ea038cf2c6e6ff3cb785a200012e33`）。
+同时使用 App 独立固定的 `R1NativeImportContracts.bundle/J8-warm-native-import-contract.json`
+（`a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`），不能换成后续人物版本。
+准备与安装后分别核对实际 bundle 身份；原七份 `RecitalCompleteMotion.bundle` 测试资源保持原 SHA。
+此入口只加载诊断实际消费的人物、空间绑定元数据和独立合同；13／19 帧、61 骨、8 组、118 权重、矩阵、坏形态原子性与弱引用释放门全部保留。
+资源从已归档原件恢复，不重复提交生成的人物资产；其它房间和加载器探针仍按各自完整资源要求运行。
 资源验证须保留源与 USD 哈希、全部 POSITION／NORMAL 形态、组合权重、蒙皮与非均匀比例的实际结果。
 关节或形态属性读回只证明状态，不能代替 GPU 输出；`visualBounds` 也不能证明形态后的可见几何。
 历史 USD 控制器探针须实测 `startsPaused`、速率零与往返 seek；当前正式人物路径直接写完整帧，不能用该探针代替验证。
