@@ -147,8 +147,13 @@ private extension PianoSurfaceContactReview {
         }
         static func * (a: Self, b: Self) -> Self {
             if a.zero || b.zero { return .init(0) }
-            let products = [a.low * b.low, a.low * b.high, a.high * b.low, a.high * b.high]
-            return .init(products.min()!.nextDown, products.max()!.nextUp)
+            let p0 = a.low * b.low, p1 = a.low * b.high
+            let p2 = a.high * b.low, p3 = a.high * b.high
+            var low = p0, high = p0
+            if p1 < low { low = p1 }; if high < p1 { high = p1 }
+            if p2 < low { low = p2 }; if high < p2 { high = p2 }
+            if p3 < low { low = p3 }; if high < p3 { high = p3 }
+            return .init(low.nextDown, high.nextUp)
         }
         static func / (a: Self, b: Self) -> Self {
             guard !b.hasZero else { return .init(-.infinity, .infinity) }
@@ -184,6 +189,10 @@ private extension PianoSurfaceContactReview {
         init(_ points: [Point]) {
             minimum = points.reduce(SIMD3(repeating: .infinity)) { simd_min($0, $1.lower) }
             maximum = points.reduce(SIMD3(repeating: -.infinity)) { simd_max($0, $1.upper) }
+        }
+        init(_ triangle: Triangle) {
+            minimum = simd_min(simd_min(triangle.a, triangle.b), triangle.c)
+            maximum = simd_max(simd_max(triangle.a, triangle.b), triangle.c)
         }
         init(_ values: [Bounds]) {
             minimum = values.reduce(SIMD3(repeating: .infinity)) { simd_min($0, $1.minimum) }
@@ -276,9 +285,9 @@ private extension PianoSurfaceContactReview {
     }
 
     static func validSkin(_ t: Triangle) -> Bool {
-        let p = [Point(t.a), Point(t.b), Point(t.c)]
-        guard p.allSatisfy(\.finite) else { return false }
-        let n = Point.cross(p[1] - p[0], p[2] - p[0])
+        let a = Point(t.a), b = Point(t.b), c = Point(t.c)
+        guard a.finite, b.finite, c.finite else { return false }
+        let n = Point.cross(b - a, c - a)
         return n.finite && (!n.x.hasZero || !n.y.hasZero || !n.z.hasZero)
     }
 
@@ -342,6 +351,14 @@ private extension PianoSurfaceContactReview {
     }
 
     func inspect(_ triangle: Triangle, index: Int, maximumDepth: Int, state: inout Work) -> Outcome {
+        // The original root patch uses these exact vertices. Prove its existing fast exits
+        // before allocating subdivision work; validSkin has already rejected invalid facets.
+        let rootBounds = Bounds(triangle)
+        if rootBounds.separated(from: nodes[0].bounds) { return .clear(separated: true, bounded: false) }
+        let rootDepthMM = (Interval(nodes[0].bounds.maximum.y) - Interval(rootBounds.minimum.y)) * Interval(1000)
+        if rootDepthMM.finite, rootDepthMM.high < Self.penetrationLimitMillimeters {
+            return .clear(separated: false, bounded: true)
+        }
         var queue = [Patch(barycentric: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], depth: 0)]
         var cache: [SIMD3<Double>: PointResult] = [:]
         var unresolved = false, allSeparated = true, usedDepthBound = false
