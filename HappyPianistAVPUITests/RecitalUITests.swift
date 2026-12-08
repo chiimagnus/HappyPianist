@@ -67,24 +67,35 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    private func selectedRecord(_ app: XCUIApplication, title: String) -> XCUIElement {
+        // The LazyHStack may expose off-screen buttons with invalid activation points.
+        // Resolve only the centered, selected record instead of hit-testing all records.
+        let record = records(app).matching(NSPredicate(format: "label == %@ AND selected == YES", title)).firstMatch
+        ready(record)
+        return record
+    }
+
+    @MainActor
+    private func swipeRecord(_ app: XCUIApplication, towardStart: Bool) -> String {
+        let selected = element(app, "library.selectedTitle")
+        XCTAssertTrue(selected.waitForExistence(timeout: 30))
+        let previous = selected.label
+        let current = selectedRecord(app, title: previous)
+        if towardStart { current.swipeRight() } else { current.swipeLeft() }
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@ AND label != ''", previous), object: selected)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 30), .completed, "Carousel selection did not change")
+        return selected.label
+    }
+
+    @MainActor
     private func selectReference(_ app: XCUIApplication) {
         let selected = element(app, "library.selectedTitle")
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
-        if selected.label == referenceTitle { return }
         for _ in 0..<8 {
-            let visibleRecords = records(app).allElementsBoundByIndex.filter(\.isHittable)
-            if let record = visibleRecords.first(where: { $0.label == referenceTitle }) {
-                tap(record)
-                assertLabel(selected, referenceTitle)
-                return
-            }
-            guard let current = visibleRecords.first(where: { $0.label == selected.label }) else {
-                XCTFail("Current library record is not reachable")
-                return
-            }
-            current.swipeRight()
+            if selected.label == referenceTitle { return }
+            _ = swipeRecord(app, towardStart: true)
         }
-        XCTFail("Could not reach the first bundled reference score")
+        XCTAssertEqual(selected.label, referenceTitle, "Could not reach the first bundled reference score")
     }
 
     @MainActor
@@ -103,12 +114,7 @@ final class RecitalUITests: XCTestCase {
         let selected = element(app, "library.selectedTitle")
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
         if selected.label == referenceTitle {
-            let item = try XCTUnwrap(records(app).allElementsBoundByIndex.first {
-                $0.label != referenceTitle && $0.isHittable
-            }, "Requires a second bundled score without an archive")
-            let title = item.label
-            tap(item)
-            assertLabel(selected, title)
+            _ = swipeRecord(app, towardStart: false)
         }
         let title = openRecital(app)
         XCTAssertNotEqual(title, referenceTitle)
@@ -244,11 +250,8 @@ final class RecitalUITests: XCTestCase {
         let app = launch()
         selectReference(app)
         let selected = element(app, "library.selectedTitle")
-        guard let record = records(app).allElementsBoundByIndex.first(where: { $0.label == referenceTitle && $0.isHittable }) else {
-            XCTFail("The selected reference record must be reachable")
-            return
-        }
-        tap(record)
+        // Use the actual accessibility label (which may use decomposed Unicode).
+        tap(selectedRecord(app, title: selected.label))
         assertLabel(selected, referenceTitle)
         for label in ["播放", "暂停", "导入音频"] {
             XCTAssertFalse(app.buttons[label].exists)
@@ -278,16 +281,9 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testSelectedRecordChangesRecitalTitle() throws {
         let app = launch()
-        let libraryTitle = element(app, "library.selectedTitle")
-        XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30))
-        let original = libraryTitle.label
-        let records = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record."))
-        let other = try XCTUnwrap(records.allElementsBoundByIndex.first { $0.label != original && $0.isHittable },
-                                  "Requires at least two visible bundled scores")
-        let title = other.label
-        other.tap()
-        XCTAssertTrue(libraryTitle.wait(for: \.label, toEqual: title, timeout: 30))
-        XCTAssertNotEqual(title, original)
+        selectReference(app)
+        let title = swipeRecord(app, towardStart: false)
+        XCTAssertNotEqual(title, referenceTitle)
         XCTAssertEqual(openRecital(app), title)
         closeRecital(app, title: title)
     }
