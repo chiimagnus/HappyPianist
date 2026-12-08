@@ -336,7 +336,8 @@ public enum PianoHandContactSolver {
             surfaceSnapshot = snapshot
             current.surfaceReview = snapshot.trace
             guard snapshot.trace.clear else { return result(values, current, 0, .initialSurfaceNotClear) }
-            try surfaceRuntime?.refresh(reference: snapshot)
+            try surfaceRuntime?.refresh(reference: snapshot, corePositions: current.positions,
+                offset: (contactRanges.last?.upperBound ?? 0) + pointTargets.count)
             current = try evaluate(kinematics, values: values, initial: initial, points: points,
                 contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                 clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
@@ -1077,7 +1078,7 @@ public enum PianoHandContactSolver {
         for iteration in 0..<maximumIterations {
             try Task.checkCancellation()
             if let snapshot = surfaceSnapshot {
-                try surfaceRuntime?.refresh(reference: snapshot)
+                try surfaceRuntime?.refresh(reference: snapshot, corePositions: current.positions, offset: clearanceOffset)
                 dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges,
                     surfaceSupports: surfaceSupports(surfaceRuntime, offset: clearanceOffset),
                     additionalCouplings: surfaceCouplings(surfaceRuntime, offset: clearanceOffset))
@@ -1351,7 +1352,7 @@ public enum PianoHandContactSolver {
                             let changed = surfaceRuntime!.learn(snapshot.trace)
                             if !changed.isEmpty, let reference = surfaceSnapshot {
                                 let oldDefinitions = Set(runtime.definitions.map(\.id))
-                                try surfaceRuntime?.refresh(reference: reference)
+                                try surfaceRuntime?.refresh(reference: reference, corePositions: current.positions, offset: clearanceOffset)
                                 let added = surfaceRuntime!.definitions.map(\.id).filter { !oldDefinitions.contains($0) }
                                 let oldDependencies = dependencies
                                 let oldFractions = fractions, oldRetained = retained

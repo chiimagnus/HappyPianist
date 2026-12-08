@@ -107,7 +107,7 @@ struct PianoHandSurfaceConstraintsTests {
         var runtime = PianoHandSurfaceConstraints.Runtime(model)
         let changed = runtime.learn(end.trace)
         #expect(!changed.isEmpty)
-        try runtime.refresh(reference: start)
+        try runtime.refresh(reference: start, corePositions: e0.positions, offset: 0)
         #expect(runtime.learned.pairs.count == 61)
         let values = try runtime.definitions.map {
             try runtime.evaluate($0, positions: e1.positions, jacobians: e1.jacobians, offset: 0, surfaces: [], parameterCount: f.q0.count).value
@@ -116,7 +116,7 @@ struct PianoHandSurfaceConstraintsTests {
         let pair = PianoHandSurfaceConstraints.Pair(first: f.originalTriangles.firstIndex(of: 21949)!,
             second: f.originalTriangles.firstIndex(of: 40020)!)
         let selected = runtime.definitions.filter { if case .pair(let p, _) = $0.id { return p == pair }; return false }
-        #expect(selected.count == 15)
+        #expect(selected.count == 1)
         var maximumFD = 0.0, maximumSecondOnly = 0.0, rows: [[String: Any]] = []
         for row in selected {
             let reference = try runtime.evaluate(row, positions: e0.positions, jacobians: e0.jacobians, offset: 0, surfaces: [], parameterCount: f.q0.count)
@@ -192,7 +192,7 @@ struct PianoHandSurfaceConstraintsTests {
         #expect(start.trace.clear)
         #expect(end.trace.pairs.contains { $0.kind == "crossing" })
         var runtime = PianoHandSurfaceConstraints.Runtime(model)
-        _ = runtime.learn(end.trace); try runtime.refresh(reference: start)
+        _ = runtime.learn(end.trace); try runtime.refresh(reference: start, corePositions: f.evaluated(f.q0).positions, offset: 0)
         let pair = PianoHandSurfaceConstraints.Pair(first: f.originalTriangles.firstIndex(of: 46779)!,
             second: f.originalTriangles.firstIndex(of: 52036)!)
         #expect(runtime.learned.pairs.contains(pair))
@@ -210,13 +210,9 @@ struct PianoHandSurfaceConstraintsTests {
         var learned = PianoHandSurfaceConstraints.Runtime(simple)
         #expect(learned.learn(clear.trace).isEmpty)
         #expect(learned.definitions.isEmpty)
-        _ = learned.learn(bad.trace);try learned.refresh(reference: clear)
-        for row in learned.definitions {
-            if case .relative(let a, let b, _) = row.kind {
-                #expect(a != b)
-                #expect(!(a.vertices.count == 1 && b.vertices.count == 1 && a.vertices == b.vertices))
-            }
-        }
+        _ = learned.learn(bad.trace);try learned.refresh(reference: clear, corePositions: p.map { SIMD3<Double>($0) }, offset: 0)
+        #expect(learned.definitions.isEmpty)
+        #expect(learned.learned.pairs.count == 1)
     }
 
     @Test func liveTrialLearnsFiniteSupportsAndAllAcceptedEndpointsStayClear() throws {
@@ -240,7 +236,8 @@ struct PianoHandSurfaceConstraintsTests {
         #expect(answer.iterations <= 3)
         let retained = try model.retaining(answer.surfaceFeatures!)
         var runtime = PianoHandSurfaceConstraints.Runtime(retained)
-        try runtime.refresh(reference: try retained.review(values: answer.values))
+        try runtime.refresh(reference: retained.review(values: answer.values),
+            corePositions: k.positions(values: answer.values, points: points), offset: 0)
         #expect(!runtime.definitions.isEmpty)
     }
 

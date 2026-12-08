@@ -285,33 +285,94 @@ public struct PianoHandSurfaceConstraints: Sendable {
             return changed.sorted()
         }
 
-        mutating func refresh(reference: Snapshot) throws {
+        mutating func refresh(reference: Snapshot, corePositions: [SIMD3<Double>], offset: Int) throws {
             guard reference.trace.clear else { throw Failure.invalidTopology }
             var rows: [RowDefinition] = []
             func triangle(_ index: Int) -> PianoContactGeometry.Triangle {
                 let t = geometry.triangles[index]
                 return .init(SIMD3(reference.vertices[t.x]), SIMD3(reference.vertices[t.y]), SIMD3(reference.vertices[t.z]))
             }
+            func coreTriangle(_ t: SIMD3<Int>) throws -> PianoContactGeometry.Triangle {
+                func point(_ vertex: Int) throws -> SIMD3<Double> {
+                    let (index, overflow) = offset.addingReportingOverflow(geometry.pointIndices[vertex])
+                    guard !overflow, corePositions.indices.contains(index) else { throw Failure.invalidMaterialMapping }
+                    return corePositions[index]
+                }
+                return try .init(point(t.x), point(t.y), point(t.z))
+            }
             for pair in learned.pairs {
                 try Task.checkCancellation()
                 let a = geometry.triangles[pair.first], b = geometry.triangles[pair.second]
-                let features = try PianoContactGeometry.finiteFeatures(first: triangle(pair.first), second: triangle(pair.second),
-                    firstMaterialIDs: [geometry.materialVertexIDs[a.x], geometry.materialVertexIDs[a.y], geometry.materialVertexIDs[a.z]],
-                    secondMaterialIDs: [geometry.materialVertexIDs[b.x], geometry.materialVertexIDs[b.y], geometry.materialVertexIDs[b.z]])
-                for feature in features where feature.distanceMeters > 0 {
-                    rows.append(.init(id: .pair(pair, feature: feature.ordinal),
-                        kind: .relative(geometry.support(a, feature.firstBarycentric),
-                            geometry.support(b, feature.secondBarycentric),
-                            (feature.firstPoint - feature.secondPoint) / feature.distanceMeters)))
-                }
-                // A genuine zero-distance boundary has no invented normal or positive-gap constraint.
-                // Its exact complete-face gate remains authoritative for every subsequent trial.
+                let firstIDs = [geometry.materialVertexIDs[a.x], geometry.materialVertexIDs[a.y], geometry.materialVertexIDs[a.z]]
+                let secondIDs = [geometry.materialVertexIDs[b.x], geometry.materialVertexIDs[b.y], geometry.materialVertexIDs[b.z]]
+                // Shared material has no strict separating gap; a frozen plane can lock legal rigid motion.
+                guard !firstIDs.contains(where: { secondIDs.contains($0) }) else { continue }
+                let first = triangle(pair.first), second = triangle(pair.second)
+                let features = try PianoContactGeometry.finiteFeatures(first: first, second: second,
+                    firstMaterialIDs: .init(firstIDs), secondMaterialIDs: .init(secondIDs))
+                // Only the globally shortest enumerated feature is considered, with a stable original ordinal.
+                // Do not substitute a farther feature when its normal cannot be certified for the whole pair.
+                guard let feature = features.min(by: {
+                    $0.distanceMeters == $1.distanceMeters ? $0.ordinal < $1.ordinal : $0.distanceMeters < $1.distanceMeters
+                }), feature.distanceMeters.isFinite, feature.distanceMeters > 0 else { continue }
+                let normal = (feature.firstPoint - feature.secondPoint) / feature.distanceMeters
+                guard Self.certifiesStrictSeparation(first: first, second: second, normal: normal),
+                      try Self.certifiesStrictSeparation(first: coreTriangle(a), second: coreTriangle(b), normal: normal)
+                else { continue }
+                let firstSupport = geometry.support(a, feature.firstBarycentric)
+                let secondSupport = geometry.support(b, feature.secondBarycentric)
+                let firstPosition = try materialPosition(firstSupport, positions: corePositions, offset: offset)
+                let secondPosition = try materialPosition(secondSupport, positions: corePositions, offset: offset)
+                let freshGap = simd_dot(normal, firstPosition - secondPosition)
+                guard freshGap.isFinite, freshGap > 0 else { continue }
+                rows.append(.init(id: .pair(pair, feature: feature.ordinal),
+                    kind: .relative(firstSupport, secondSupport, normal)))
+                // The nine vertex differences certify this reference normal, not nine frozen hard constraints.
+                // This single row remains a local search model; the complete Float face gate is authoritative.
             }
+            // Zero gap, adjacency or an uncertified normal creates no invented proxy. Learned pair identity
+            // and all six structural dependencies remain intact, including when this list has no pair row.
             for key in learned.keys {
                 guard geometry.valid(key.support) else { throw Failure.invalidMaterialMapping }
                 rows.append(.init(id: .key(surface: key.surfaceIndex, support: key.support), kind: .key(key.support, key.surfaceIndex)))
             }
             definitions = rows
+        }
+
+        /// A fixed Double normal strictly separates both convex triangles only if every vertex difference
+        /// has a positive lower bound. Round each subtraction, product and addition outward; no gap epsilon.
+        static func certifiesStrictSeparation(first: PianoContactGeometry.Triangle,
+                                             second: PianoContactGeometry.Triangle, normal: SIMD3<Double>) -> Bool {
+            guard normal.x.isFinite, normal.y.isFinite, normal.z.isFinite else { return false }
+            for a in [first.a, first.b, first.c] {
+                for b in [second.a, second.b, second.c] {
+                    guard a.x.isFinite, a.y.isFinite, a.z.isFinite,
+                          b.x.isFinite, b.y.isFinite, b.z.isFinite else { return false }
+                    var lower = 0.0
+                    for axis in 0..<3 {
+                        if normal[axis] == 0 || a[axis] == b[axis] { continue }
+                        let difference = a[axis] - b[axis]
+                        guard difference.isFinite else { return false }
+                        let bound = normal[axis] > 0 ? difference.nextDown : difference.nextUp
+                        let product = (normal[axis] * bound).nextDown
+                        lower = (lower + product).nextDown
+                        guard product.isFinite, lower.isFinite else { return false }
+                    }
+                    guard lower > 0 else { return false }
+                }
+            }
+            return true
+        }
+
+        /// The same summation order supplies the reference guard and every later physical row evaluation.
+        private func materialPosition(_ support: Support, positions: [SIMD3<Double>], offset: Int) throws -> SIMD3<Double> {
+            var position = SIMD3<Double>.zero
+            for (vertex, weight) in zip(support.vertices, support.weights) {
+                let (index, overflow) = offset.addingReportingOverflow(geometry.pointIndices[vertex])
+                guard !overflow, positions.indices.contains(index) else { throw Failure.invalidMaterialMapping }
+                position += weight * positions[index]
+            }
+            return position
         }
 
         /// Original Core material derivatives on both sides, including their CMC field terms.
@@ -320,12 +381,12 @@ public struct PianoHandSurfaceConstraints: Sendable {
                       surfaces: [PianoContactGeometry.ClosedSurface], parameterCount: Int) throws
             -> (value: Double, gradient: [Double]) {
             func material(_ support: Support) throws -> (SIMD3<Double>, [SIMD3<Double>]) {
-                var p = SIMD3<Double>.zero, j = Array(repeating: SIMD3<Double>.zero, count: parameterCount)
+                let p = try materialPosition(support, positions: positions, offset: offset)
+                var j = Array(repeating: SIMD3<Double>.zero, count: parameterCount)
                 for (vertex, weight) in zip(support.vertices, support.weights) {
                     let index = offset + geometry.pointIndices[vertex]
-                    guard positions.indices.contains(index), let derivatives = jacobians[index],
+                    guard let derivatives = jacobians[index],
                           derivatives.count == parameterCount else { throw Failure.invalidMaterialMapping }
-                    p += weight * positions[index]
                     for k in 0..<parameterCount { j[k] += weight * derivatives[k] }
                 }
                 return (p, j)
