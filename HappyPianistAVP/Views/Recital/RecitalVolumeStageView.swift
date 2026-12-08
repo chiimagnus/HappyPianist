@@ -74,9 +74,19 @@ enum RecitalVolumeLayout {
         return result
     }
 
-    static func requestedSize(bounds: Bounds?, settings: RecitalVolumeSettings) -> SIMD3<Float> {
-        guard settings.lifeSize, let bounds else { return previewSize }
-        return bounds.extents + SIMD3<Float>(repeating: 0.06)
+    /// Every supported angle fits the same physical window without moving or resizing it.
+    static func envelope(of bounds: [RecitalVolumeSettings.Viewpoint: Bounds]) -> SIMD3<Float>? {
+        guard !bounds.isEmpty else { return nil }
+        return bounds.values.reduce(SIMD3<Float>.zero) { extents, bounds in
+            SIMD3(max(extents.x, bounds.extents.x),
+                  max(extents.y, bounds.extents.y),
+                  max(extents.z, bounds.extents.z))
+        }
+    }
+
+    static func requestedSize(envelope: SIMD3<Float>?, lifeSize: Bool) -> SIMD3<Float> {
+        guard lifeSize, let envelope else { return previewSize }
+        return envelope + SIMD3<Float>(repeating: 0.06)
     }
 
     static func windowSize(requested: SIMD3<Float>, maximum: Float) -> SIMD3<Float> {
@@ -88,13 +98,13 @@ enum RecitalVolumeLayout {
         window + SIMD3(2 * max(0, horizontal), 0, 2 * max(0, depth))
     }
 
-    static func placement(bounds: Bounds, available: SIMD3<Float>, settings: RecitalVolumeSettings) -> Placement? {
+    static func placement(bounds: Bounds, envelope: SIMD3<Float>, available: SIMD3<Float>, settings: RecitalVolumeSettings) -> Placement? {
         guard available.x.isFinite, available.y.isFinite, available.z.isFinite,
               available.x > 0, available.y > 0, available.z > 0 else { return nil }
-        let ratios = available / bounds.extents
+        let ratios = available / envelope
         let maximum = min(ratios.x, ratios.y, ratios.z)
         // Do not report 1:1 if the system clamps the volume to a smaller physical size.
-        let insetRatios = (available - SIMD3<Float>(repeating: 0.06)) / bounds.extents
+        let insetRatios = (available - SIMD3<Float>(repeating: 0.06)) / envelope
         let insetMaximum = min(insetRatios.x, insetRatios.y, insetRatios.z)
         let scale = settings.lifeSize ? min(1, max(0, insetMaximum)) : 0.86 * min(1, maximum)
         guard scale > 0 else { return nil }
@@ -124,7 +134,8 @@ struct RecitalVolumeStageView: View {
         let identity = StageIdentity(requestID: requestID,
             programID: session.program?.spatial != nil ? session.spatialProgramID : nil, attempt: attempt)
         let bounds = stageBounds[settings.viewpoint]
-        let desired = RecitalVolumeLayout.requestedSize(bounds: bounds, settings: settings)
+        let envelope = RecitalVolumeLayout.envelope(of: stageBounds)
+        let desired = RecitalVolumeLayout.requestedSize(envelope: envelope, lifeSize: settings.lifeSize)
         // Keep physical metres invariant as the system scales the window.
         let worldMetrics = physicalMetrics.worldScalingCompensation(.unscaled)
         let sceneMetrics = physicalMetrics.worldScalingCompensation(.scaled)
@@ -140,7 +151,11 @@ struct RecitalVolumeStageView: View {
             let meters = worldMetrics.convert(geometry.size, to: .meters)
             let window = RecitalVolumeLayout.windowSize(requested: SIMD3(Float(meters.width), Float(meters.height), Float(meters.depth)), maximum: maximum)
             let available = RecitalVolumeLayout.drawableSize(window: window, horizontal: horizontalGrant, depth: depthGrant)
-            let placement = bounds.flatMap { RecitalVolumeLayout.placement(bounds: $0, available: available, settings: settings) }
+            let placement = bounds.flatMap { bounds in
+                envelope.flatMap {
+                    RecitalVolumeLayout.placement(bounds: bounds, envelope: $0, available: available, settings: settings)
+                }
+            }
             RealityView { content in
                 content.add(container)
             } update: { content in
