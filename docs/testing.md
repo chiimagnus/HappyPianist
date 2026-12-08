@@ -39,8 +39,9 @@ xcodebuild test -scheme HappyPianistCore-Package \
 ```
 
 测试入口、timeout、日志和资源配置以 Makefile、Package.swift、package.json 和 Xcode scheme 为准。
-`make test:simulator` 限制 Simulator boot（180 秒）、destination 查找（60 秒）及整次 action（900 秒）；
+`make test:simulator` 限制 Simulator boot（180 秒）、destination 查找（60 秒）及整次 action（默认 900 秒）；
 `make test:device` 使用相同 destination 查找和单测试 timeout（默认 120 秒、最大 300 秒）。
+独立 UI scheme 默认单测试 300 秒、整次 action 1800 秒，以覆盖约 204 秒的完整基准曲目播放及连续真实窗口交互。
 Simulator 超时会终止独立进程组并保留诊断；受控异步测试使用有界等待，不用无界 `Task.yield()` 轮询。
 需要时覆盖相应 Make 变量，不移除边界掩盖卡死；完整日志使用 `XCODEBUILD_FLAGS=`。
 Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App scheme 与本地测试报告。
