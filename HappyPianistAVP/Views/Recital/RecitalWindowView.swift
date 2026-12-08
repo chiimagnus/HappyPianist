@@ -52,13 +52,21 @@ struct RecitalWindowView: View {
             guard let presentationID, phase == .background else { return }
             session.suspend(window: presentationID)
         }
-        .onDisappear { returnToLibrary() }
+        .onDisappear {
+            Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
+                presentationID = nil
+                openWindow(id: WindowID.library)
+            })
+        }
     }
 
-    private func returnToLibrary() {
+    /// Claim the current session before dispatching either window command.
+    @MainActor
+    static func returnToLibrary(session: RecitalSession, presentationID: UUID?,
+                                openLibrary: () -> Void, dismissRecital: (() -> Void)? = nil) {
         guard let identity = presentationID, session.closeLibraryWindow(identity) != nil else { return }
-        presentationID = nil
-        openWindow(id: WindowID.library)
+        openLibrary()
+        dismissRecital?()
     }
 
     private var controls: some View {
@@ -78,8 +86,12 @@ struct RecitalWindowView: View {
                 }
                 Spacer()
                 Button("关闭", systemImage: "xmark") {
-                    returnToLibrary()
-                    dismissWindow(id: WindowID.recital)
+                    Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
+                        presentationID = nil
+                        openWindow(id: WindowID.library)
+                    }, dismissRecital: {
+                        dismissWindow(id: WindowID.recital)
+                    })
                 }
                 .labelStyle(.iconOnly)
                 .accessibilityIdentifier("recital.close")
