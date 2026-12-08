@@ -43,16 +43,14 @@ final class RecitalSession {
 
     @ObservationIgnored private let loader: RecitalArchiveLoader
     @ObservationIgnored private let diagnostics: any DiagnosticsReporting
-    @ObservationIgnored private let userDefaults: UserDefaults
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, userDefaults: UserDefaults = .standard) {
+    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting) {
         self.loader = loader
         self.diagnostics = diagnostics
-        self.userDefaults = userDefaults
     }
 
     var durationSeconds: Double { program?.duration ?? 0 }
@@ -285,7 +283,7 @@ final class RecitalSession {
     }
 
     private var outputVolume: Float {
-        isMuted ? 0 : AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
+        isMuted ? 0 : 1
     }
 
     private func enqueue(cleanup: (@Sendable () async -> Void)? = nil,

@@ -30,7 +30,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ## 资源与权限
 
-- `Resources/SeedScores` 是 Xcode 引用的本地曲谱资源目录；其内容不随 Git 分发。
+- `Resources/SeedScores` 是 Xcode 引用的本地曲谱资源目录；其内容不随 Git 分发。仅在该目录放置 MusicXML 曲谱；原本的独立音频、MIDI、PDF 等辅助资料可保存在不参与构建的 `Resources/SeedScoresArchive`。
   缺少目录时先补齐实际构建所需资源，不伪造曲谱。
 - 本地 SoundFont、CoreML 模型和 `xiaocheng.usdz` 等部分资源未分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
@@ -45,7 +45,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 ## R1 欣赏资源
 
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于本地 `Resources/SeedScores`，不覆盖用户已保存的选曲。
-曲库试听与欣赏直接读取同一份 MusicXML 和 48 kHz 双声道 WAV（9,775,616 帧，203.658667 秒）；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
+曲库仅读取 MusicXML，欣赏从同版归档读取 48 kHz 双声道 WAV（9,775,616 帧，203.658667 秒）；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
 同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
 `R1StageAssets.bundle` 内置同源 J8 人物与钢琴 USDZ，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。

@@ -25,6 +25,7 @@ struct RecitalVolumeSettings: Equatable {
 
     var lifeSize = false
     var viewpoint: Viewpoint = .audience
+    var illuminateKeys = false
 }
 
 enum RecitalVolumeLayout {
@@ -122,6 +123,7 @@ struct RecitalVolumeStageView: View {
     @Environment(\.windowClippingMargins) private var clippingMargins
     @State private var container = Entity()
     @State private var runtime: RecitalSpatialRuntime?
+    @State private var presentation: RecitalVolumePresentation?
     @State private var stageBounds: [RecitalVolumeSettings.Viewpoint: RecitalVolumeLayout.Bounds] = [:]
 
     private struct StageIdentity: Equatable {
@@ -163,9 +165,16 @@ struct RecitalVolumeStageView: View {
                 // The entities are children of the RealityView, not of the scene's
                 // floor origin. Convert the actual local frame into that root space.
                 let viewBounds = content.convert(geometry.frame(in: .local), from: .local, to: container)
-                root.transform = placement.transform(worldScale: worldScale)
-                root.position += viewBounds.center
-                root.isEnabled = true
+                var transform = placement.transform(worldScale: worldScale)
+                transform.translation += viewBounds.center
+                if root.transform.matrix != transform.matrix {
+                    root.transform = transform
+                }
+                if !root.isEnabled { root.isEnabled = true }
+                let activeKeys = settings.illuminateKeys
+                    ? session.program?.activeKeys(at: session.positionSeconds) ?? []
+                    : []
+                presentation?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
                 renderedScale = placement?.scale
@@ -179,6 +188,7 @@ struct RecitalVolumeStageView: View {
         .task(id: identity) {
             runtime?.stop()
             runtime = nil
+            presentation = nil
             stageBounds = [:]
             renderedScale = nil
             container.children.removeAll()
@@ -202,11 +212,13 @@ struct RecitalVolumeStageView: View {
                     pending?.stop()
                     return
                 }
+                let nextPresentation = try RecitalVolumePresentation(root: root)
                 container.addChild(root)
                 let measured = try RecitalVolumeLayout.measure(root, in: container)
                 root.isEnabled = false
                 stageBounds = measured
                 runtime = pending
+                presentation = nextPresentation
                 session.spatialState = .open
             } catch is CancellationError {
                 pending?.stop()
@@ -224,6 +236,7 @@ struct RecitalVolumeStageView: View {
         .onDisappear {
             runtime?.stop()
             runtime = nil
+            presentation = nil
             container.children.removeAll()
         }
     }

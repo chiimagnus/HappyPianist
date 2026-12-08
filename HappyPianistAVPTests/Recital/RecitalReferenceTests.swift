@@ -1,0 +1,77 @@
+import AVFAudio
+import Diagnostics
+import Foundation
+import Library
+import Practice
+import RealityKit
+import Testing
+@testable import HappyPianistAVP
+
+struct RecitalReferenceTests {
+    @Test func bundledReferenceResolvesSameScoreAndRecitalAudio() async throws {
+        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let resources = try #require(Bundle.main.resourceURL)
+        let library = BundledSongLibraryProvider(seedRootURLs: [
+            root.appending(path: "SeedScores"), resources.appending(path: "SeedScores")
+        ])
+        let first = try #require(library.bundledEntries().first)
+        #expect(first.displayName == "Gymnopédie n° 1")
+        let score = try #require(library.musicXMLURL(fileName: first.musicXMLFileName))
+        #expect(first.audioFileName == nil)
+        let loader = RecitalArchiveLoader(rootURL: root, preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
+        let matches = try await loader.catalog(matching: score)
+        #expect(matches.count == 1)
+        let entry = try #require(matches.first)
+        let program = try await loader.load(entry)
+        let waveform = score.deletingPathExtension().appendingPathExtension("wav")
+        #expect(program.audioURL.resolvingSymlinksInPath() == waveform.resolvingSymlinksInPath())
+        #expect(program.entry.composer == "Erik Satie")
+        #expect(program.performance.notes.count == 455)
+        #expect(program.performance.pedals.count == 157)
+        #expect(program.performance.measures.count == 78)
+        #expect(program.duration == 9_775_616.0 / 48_000)
+        #expect(program.spatial == nil)
+        let audio = try AVAudioFile(forReading: waveform)
+        #expect(audio.length == 9_775_616)
+        #expect(audio.processingFormat.sampleRate == 48_000)
+        #expect(audio.processingFormat.channelCount == 2)
+        #expect(program.activeKeys(at: 0).isEmpty)
+        for note in program.performance.notes {
+            #expect(program.activeKeys(at: note.time).contains(note.midi))
+        }
+        #expect(program.activeKeys(at: program.duration).isEmpty)
+        #expect(program.notationOverlay(at: 0).activeEventIDs.isEmpty)
+        let firstNote = try #require(program.performance.notes.first)
+        #expect(!program.notationOverlay(at: firstNote.time).activeEventIDs.isEmpty)
+    }
+
+    @MainActor @Test func actualPianoSupportsEveryHintAndRestoresMaterials() async throws {
+        let bundle = try #require(Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle"))
+        let piano = try await Entity(contentsOf: bundle.appending(path: "piano.usdz"))
+        let root = Entity()
+        root.addChild(piano)
+        func models(in entity: Entity) -> [Entity] {
+            (entity.components[ModelComponent.self] != nil ? [entity] : []) + entity.children.flatMap { models(in: $0) }
+        }
+        let keys = try (21...108).map { try #require(piano.findEntity(named: "key_\($0)")) }
+        let transforms = keys.map(\.transform)
+        let originalTypes = keys.map { key in models(in: key).flatMap {
+            $0.components[ModelComponent.self]?.materials.map { String(reflecting: type(of: $0)) } ?? []
+        }}
+        let presentation = try RecitalVolumePresentation(root: root)
+        for active in [Set(21...108), Set([21, 60, 108]), Set<Int>()] {
+            presentation.apply(activeKeys: active)
+            #expect(presentation.activeKeys == active)
+            for (index, key) in keys.enumerated() {
+                let materials = models(in: key).flatMap { $0.components[ModelComponent.self]?.materials ?? [] }
+                if active.contains(index + 21) {
+                    #expect(!materials.isEmpty)
+                    #expect(materials.allSatisfy { $0 is UnlitMaterial })
+                } else {
+                    #expect(materials.map { String(reflecting: type(of: $0)) } == originalTypes[index])
+                }
+                #expect(key.transform.matrix == transforms[index].matrix)
+            }
+        }
+    }
+}

@@ -117,6 +117,11 @@ struct LoadedRecital: Sendable {
 
     var duration: Double { Double(manifest.audio.frameCount) / manifest.audio.sampleRate }
 
+    /// The physical key interval, not a sustained audio tail, determines the hint.
+    func activeKeys(at seconds: Double) -> Set<Int> {
+        Set(performance.notes.lazy.filter { $0.time <= seconds && seconds < $0.release }.map(\.midi))
+    }
+
     func notationOverlay(at seconds: Double) -> ScoreNotationProjection.Overlay {
         ScoreNotationProjection.Overlay(
             activeEventIDs: Set(notationIntervals.lazy.filter { $0.start <= seconds && seconds < $0.end }.map(\.eventID)),
