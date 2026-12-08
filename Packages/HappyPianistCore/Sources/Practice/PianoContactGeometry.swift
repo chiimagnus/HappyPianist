@@ -150,6 +150,54 @@ public enum PianoContactGeometry {
         }
     }
 
+    /// Both finite material supports. Positive endpoint distance is not a non-crossing certificate.
+    public struct FiniteFeature: Sendable {
+        /// Stable order: first VF 0,2,4; reverse VF 1,3,5; EE 6...14.
+        public let ordinal: Int
+        public let firstPoint: SIMD3<Double>
+        public let secondPoint: SIMD3<Double>
+        public let firstBarycentric: SIMD3<Double>
+        public let secondBarycentric: SIMD3<Double>
+        public let distanceMeters: Double
+    }
+
+    /// Nonincident primitives only; shared materials retain their allowed common simplex.
+    /// The complete original-triangle predicate must still inspect the triangle pair.
+    public static func finiteFeatures(first: Triangle, second: Triangle,
+                                      firstMaterialIDs: SIMD3<Int>, secondMaterialIDs: SIMD3<Int>) throws -> [FiniteFeature] {
+        let a = [first.a, first.b, first.c], b = [second.a, second.b, second.c]
+        let na = try validatedNormal(first), nb = try validatedNormal(second)
+        let corners: [SIMD3<Double>] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        var result: [FiniteFeature] = []
+        func append(_ ordinal: Int, _ p: SIMD3<Double>, _ q: SIMD3<Double>,
+                    _ u: SIMD3<Double>, _ v: SIMD3<Double>) throws {
+            let distance = separationLength(p - q)
+            guard distance.isFinite else { throw GeometryError.nonfiniteGeometry }
+            result.append(.init(ordinal: ordinal, firstPoint: p, secondPoint: q,
+                firstBarycentric: u, secondBarycentric: v, distanceMeters: distance))
+        }
+        for i in 0..<3 {
+            if !(0..<3).contains(where: { secondMaterialIDs[$0] == firstMaterialIDs[i] }) {
+                let q = try closestTrianglePoint(a[i], on: second, normal: nb)
+                try append(2 * i, a[i], q.point, corners[i], q.barycentric)
+            }
+            if !(0..<3).contains(where: { firstMaterialIDs[$0] == secondMaterialIDs[i] }) {
+                let p = try closestTrianglePoint(b[i], on: first, normal: na)
+                try append(2 * i + 1, p.point, b[i], p.barycentric, corners[i])
+            }
+        }
+        for i in 0..<3 { for j in 0..<3 {
+            let ni = (i + 1) % 3, nj = (j + 1) % 3
+            guard firstMaterialIDs[i] != secondMaterialIDs[j], firstMaterialIDs[i] != secondMaterialIDs[nj],
+                  firstMaterialIDs[ni] != secondMaterialIDs[j], firstMaterialIDs[ni] != secondMaterialIDs[nj] else { continue }
+            let pair = try closestSegments(a[i], a[ni], b[j], b[nj])
+            try append(6 + 3 * i + j, pair.first, pair.second,
+                (1 - pair.fraction) * corners[i] + pair.fraction * corners[ni],
+                (1 - pair.secondFraction) * corners[j] + pair.secondFraction * corners[nj])
+        } }
+        return result
+    }
+
     /// The actual upper key-cap triangles after the key transform, facing world +Y.
     /// Concave outlines and holes are retained. Shared triangulation edges are not boundaries.
     /// Requires a conforming height surface: unmatched subdivisions or overlapping projections are rejected.
@@ -509,7 +557,7 @@ private extension PianoContactGeometry {
     /// Segment endpoints come from validated, nondegenerate triangles.
     static func closestSegments(_ p: SIMD3<Double>, _ p1: SIMD3<Double>,
                                 _ q: SIMD3<Double>, _ q1: SIMD3<Double>) throws
-        -> (first: SIMD3<Double>, second: SIMD3<Double>, fraction: Double) {
+        -> (first: SIMD3<Double>, second: SIMD3<Double>, fraction: Double, secondFraction: Double) {
         let u = p1 - p, v = q1 - q, r = p - q
         let a = simd_dot(u, u), b = simd_dot(u, v), c = simd_dot(u, r)
         let e = simd_dot(v, v), f = simd_dot(v, r)
@@ -527,7 +575,7 @@ private extension PianoContactGeometry {
         guard t.isFinite else { throw GeometryError.nonfiniteGeometry }
         if t < 0 { t = 0; s = min(1, max(0, -c / a)) }
         else if t > 1 { t = 1; s = min(1, max(0, (b - c) / a)) }
-        return (p + s * u, q + t * v, s)
+        return (p + s * u, q + t * v, s, t)
     }
 
     /// No proximity epsilon: a small positive separation must not become an intersection.

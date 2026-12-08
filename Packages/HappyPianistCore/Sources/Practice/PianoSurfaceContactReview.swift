@@ -53,9 +53,9 @@ public struct PianoSurfaceContactReview: Sendable {
     public struct Report: Sendable {
         public let status: Status
         public let metrics: Metrics
-        /// At most 32 strongest proved witnesses; these are not a whole-surface maximum.
+        /// Strongest proved witnesses up to maximumStoredResults (32 by default); not a whole-surface maximum.
         public let witnesses: [Witness]
-        /// At most 32 unresolved examples; metrics retains the complete unresolved count.
+        /// Unresolved examples up to maximumStoredResults; metrics retains the complete unresolved count.
         public let issues: [Issue]
     }
 
@@ -78,7 +78,8 @@ public struct PianoSurfaceContactReview: Sendable {
     public func review(
         skinTriangles: [Triangle],
         maximumSubdivisionDepth: Int = 4,
-        maximumFacetTests: Int = 2_000_000
+        maximumFacetTests: Int = 2_000_000,
+        maximumStoredResults: Int = 32
     ) -> Report {
         let start = ContinuousClock.now
         var state = Work(maximumFacetTests: maximumFacetTests)
@@ -88,7 +89,7 @@ public struct PianoSurfaceContactReview: Sendable {
             return .init(status: .unresolved, metrics: state.metrics, witnesses: [],
                          issues: [.init(skinTriangleIndex: -1, reason: .emptySkin)])
         }
-        guard (0...10).contains(maximumSubdivisionDepth), maximumFacetTests > 0 else {
+        guard (0...10).contains(maximumSubdivisionDepth), maximumFacetTests > 0, maximumStoredResults > 0 else {
             return .init(status: .unresolved, metrics: state.metrics, witnesses: [],
                          issues: [.init(skinTriangleIndex: -1, reason: .invalidLimits)])
         }
@@ -109,13 +110,16 @@ public struct PianoSurfaceContactReview: Sendable {
             case .violation(let witness):
                 state.metrics.violatingTriangles += 1
                 witnesses.append(witness)
-                witnesses.sort { $0.depthLowerBoundMeters > $1.depthLowerBoundMeters }
-                if witnesses.count > 32 { witnesses.removeLast() }
+                if maximumStoredResults != Int.max {
+                    witnesses.sort { $0.depthLowerBoundMeters > $1.depthLowerBoundMeters }
+                    if witnesses.count > maximumStoredResults { witnesses.removeLast() }
+                }
             case .unresolved(let reason):
                 state.metrics.unresolvedTriangles += 1
-                if issues.count < 32 { issues.append(.init(skinTriangleIndex: index, reason: reason)) }
+                if issues.count < maximumStoredResults { issues.append(.init(skinTriangleIndex: index, reason: reason)) }
             }
         }
+        if maximumStoredResults == Int.max { witnesses.sort { $0.depthLowerBoundMeters > $1.depthLowerBoundMeters } }
         state.metrics.elapsedSeconds = Self.seconds(start.duration(to: .now))
         let status: Status = !witnesses.isEmpty ? .violation
             : state.metrics.unresolvedTriangles > 0 ? .unresolved : .clear

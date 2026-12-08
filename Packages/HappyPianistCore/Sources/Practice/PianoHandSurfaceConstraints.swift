@@ -1,0 +1,359 @@
+import Foundation
+import simd
+
+/// Complete original endpoint geometry, driven by the caller's verified native Float deformation.
+/// It does not certify the path between endpoints, solid containment, or hand/body coverage.
+public struct PianoHandSurfaceConstraints: Sendable {
+    public enum Failure: Error, Equatable, Sendable {
+        case invalidTopology, invalidKey, invalidMaterialMapping, inconsistentMaterialIdentity
+    }
+    public struct Part: Sendable {
+        public let id: String
+        public let triangles: Range<Int>
+        public init(id: String, triangles: Range<Int>) { self.id = id; self.triangles = triangles }
+    }
+    public struct Key: Sendable {
+        public let surfaceIndex: Int
+        public let contactToKey: simd_double4x4
+        let review: PianoSurfaceContactReview
+        public init(surfaceIndex: Int, contactToKey: simd_double4x4,
+                    originalLocalTriangles: [PianoContactGeometry.Triangle]) throws {
+            guard surfaceIndex >= 0, (0..<4).allSatisfy({ i in (0..<4).allSatisfy { contactToKey[i][$0].isFinite } }),
+                  contactToKey[0].w == 0, contactToKey[1].w == 0, contactToKey[2].w == 0,
+                  // The queried XYZ uses affine multiplication without dividing by w. Inversion may
+                  // round its unused homogeneous constant; perspective entries still require exact zero.
+                  abs(contactToKey[3].w - 1) <= 4 * Double.ulpOfOne, simd_determinant(contactToKey).isFinite,
+                  simd_determinant(contactToKey) != 0 else { throw Failure.invalidKey }
+            self.surfaceIndex = surfaceIndex; self.contactToKey = contactToKey
+            review = try .init(keyTriangles: originalLocalTriangles)
+        }
+    }
+    public struct Support: Hashable, Sendable {
+        /// Indices in the complete native vertex order, not skeletal joint indices.
+        public let vertices: [Int]
+        public let weights: [Double]
+    }
+    public struct Pair: Hashable, Sendable {
+        public let first: Int
+        public let second: Int
+    }
+    public struct PairEvent: Equatable, Sendable {
+        public let pair: Pair
+        public let kind: String
+    }
+    public struct KeyWitness: Equatable, Sendable {
+        public let surfaceIndex: Int
+        public let part: Int
+        public let triangle: Int
+        public let support: Support
+        public let pointInKey: SIMD3<Double>
+        public let depthLowerBoundMeters: Double
+        public let depthUpperBoundMeters: Double
+    }
+    public struct Issue: Equatable, Sendable {
+        public let surfaceIndex: Int?
+        public let part: Int?
+        public let triangle: Int?
+        public let secondTriangle: Int?
+        public let vertex: Int?
+        public let reason: String
+    }
+    public struct MaterialStep: Equatable, Sendable {
+        public let vertex: Int
+        public let distanceMeters: Double
+    }
+    public struct Trace: Equatable, Sendable {
+        public let vertexCount: Int
+        public let triangleCount: Int
+        public let skinStatus: String
+        public let pairs: [PairEvent]
+        public let keyWitnesses: [KeyWitness]
+        public let issues: [Issue]
+        public let reviewedKeyFaceCount: Int
+        public let depthBoundFacetTests: Int
+        public let maximumMaterialStep: MaterialStep?
+        public let materialStepViolations: [MaterialStep]
+        public var clear: Bool {
+            skinStatus == "clear" && keyWitnesses.isEmpty && issues.isEmpty && materialStepViolations.isEmpty
+        }
+    }
+    public struct Snapshot: Sendable {
+        public let vertices: [SIMD3<Float>]
+        public let trace: Trace
+    }
+    public struct KeyFeature: Sendable {
+        public let surfaceIndex: Int
+        public let support: Support
+        public var sourceTriangles: [Int]
+    }
+    public struct Learned: Sendable {
+        public var pairs: [Pair] = []
+        public var keys: [KeyFeature] = []
+        public init() {}
+    }
+    public enum RowID: Hashable, Sendable {
+        case pair(Pair, feature: Int)
+        case key(surface: Int, support: Support)
+    }
+    struct RowDefinition: Sendable {
+        enum Kind: Sendable {
+            case relative(Support, Support, SIMD3<Double>)
+            case key(Support, Int)
+        }
+        let id: RowID
+        let kind: Kind
+        var vertices: [Int] {
+            switch kind {
+            case .relative(let a, let b, _): return Array(Set(a.vertices + b.vertices)).sorted()
+            case .key(let support, _): return support.vertices
+            }
+        }
+    }
+
+    public let pointIndices: [Int]
+    public let triangles: [SIMD3<Int>]
+    public let materialVertexIDs: [Int]
+    public let parts: [Part]
+    public let keys: [Key]
+    public let learned: Learned
+    private let skinReview: PianoSkinSurfaceReview
+    private let representatives: [Int]
+    private let nativeVertices: @Sendable ([Double]) throws -> [SIMD3<Float>]
+
+    public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int],
+                parts: [Part], keys: [Key], learned: Learned = .init(),
+                nativeVertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws {
+        guard pointIndices.count == materialVertexIDs.count, !parts.isEmpty,
+              pointIndices.allSatisfy({ $0 >= 0 }), Set(pointIndices).count == pointIndices.count,
+              Set(parts.map(\.id)).count == parts.count, parts.allSatisfy({ !$0.id.isEmpty }),
+              Set(keys.map(\.surfaceIndex)).count == keys.count else { throw Failure.invalidTopology }
+        var offset = 0
+        for part in parts {
+            guard part.triangles.lowerBound == offset, !part.triangles.isEmpty else { throw Failure.invalidTopology }
+            offset = part.triangles.upperBound
+        }
+        guard offset == triangles.count else { throw Failure.invalidTopology }
+        skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs)
+        var first: [Int: Int] = [:]
+        representatives = materialVertexIDs.enumerated().map { i, id in
+            if let old = first[id] { return old }; first[id] = i; return i
+        }
+        self.pointIndices = pointIndices; self.triangles = triangles; self.materialVertexIDs = materialVertexIDs
+        self.parts = parts; self.keys = keys; self.learned = learned; self.nativeVertices = nativeVertices
+        guard Set(learned.pairs).count == learned.pairs.count,
+              learned.pairs.allSatisfy({ triangles.indices.contains($0.first) && triangles.indices.contains($0.second) && $0.first < $0.second }),
+              Set(learned.keys.map { RowID.key(surface: $0.surfaceIndex, support: $0.support) }).count == learned.keys.count,
+              learned.keys.allSatisfy({ k in keys.contains { $0.surfaceIndex == k.surfaceIndex } && valid(k.support) &&
+                  k.sourceTriangles.allSatisfy(triangles.indices.contains) }) else { throw Failure.invalidTopology }
+    }
+
+    public func retaining(_ learned: Learned) throws -> Self {
+        try .init(pointIndices: pointIndices, triangles: triangles, materialVertexIDs: materialVertexIDs,
+            parts: parts, keys: keys, learned: learned, nativeVertices: nativeVertices)
+    }
+
+    func validate(points: [PianoHandKinematics.MaterialPoint], surfaceCount: Int) throws {
+        guard surfaceCount >= 0, pointIndices.allSatisfy(points.indices.contains),
+              Set(keys.map(\.surfaceIndex)) == Set(0..<surfaceCount) else {
+            throw Failure.invalidMaterialMapping
+        }
+        for vertex in pointIndices.indices {
+            if vertex % 1024 == 0 { try Task.checkCancellation() }
+            let a = points[pointIndices[vertex]], b = points[pointIndices[representatives[vertex]]]
+            guard Self.same(a, b) else { throw Failure.inconsistentMaterialIdentity }
+        }
+    }
+    private static func same(_ a: PianoHandKinematics.MaterialPoint, _ b: PianoHandKinematics.MaterialPoint) -> Bool {
+        guard a.influences.count == b.influences.count else { return false }
+        for (x, y) in zip(a.influences, b.influences) {
+            guard x.joint == y.joint, x.weight == y.weight, x.localPosition == y.localPosition else { return false }
+        }
+        switch (a.cmcCorrection, b.cmcCorrection) {
+        case (nil, nil): return true
+        case let (x?, y?): return x.driver == y.driver && x.influenceOffsets == y.influenceOffsets
+        default: return false
+        }
+    }
+    private func valid(_ support: Support) -> Bool {
+        support.vertices.count == support.weights.count && !support.vertices.isEmpty &&
+            support.vertices.allSatisfy(pointIndices.indices.contains) &&
+            support.weights.allSatisfy({ $0.isFinite && $0 > 0 }) &&
+            abs(support.weights.reduce(0, +) - 1) <= 1e-12
+    }
+    private func support(_ indices: SIMD3<Int>, _ weights: SIMD3<Double>) -> Support {
+        var joined: [Int: Double] = [:]
+        for i in 0..<3 where weights[i] != 0 { joined[representatives[indices[i]], default: 0] += weights[i] }
+        let ids = joined.keys.sorted()
+        return .init(vertices: ids, weights: ids.map { joined[$0]! })
+    }
+
+    /// Same source deformation for every potentially accepted original or corrected trial.
+    public func review(values: [Double], previous: Snapshot? = nil) throws -> Snapshot {
+        try Task.checkCancellation()
+        let vertices = try nativeVertices(values)
+        try Task.checkCancellation()
+        let report = skinReview.review(vertices: vertices)
+        try Task.checkCancellation()
+        let pairs = report.intersections.map {
+            PairEvent(pair: .init(first: $0.firstTriangleIndex, second: $0.secondTriangleIndex), kind: $0.kind.rawValue)
+        }
+        var issues = report.issues.map {
+            Issue(surfaceIndex: nil, part: nil, triangle: $0.firstTriangleIndex,
+                secondTriangle: $0.secondTriangleIndex, vertex: $0.vertexIndex, reason: $0.reason.rawValue)
+        }
+        var witnesses: [KeyWitness] = [], reviewed = 0, boundTests = 0
+        var maximumStep: MaterialStep?, rejectedSteps: [MaterialStep] = []
+        if let previous, issues.isEmpty {
+            guard previous.vertices.count == vertices.count else { throw Failure.invalidMaterialMapping }
+            for vertex in vertices.indices {
+                if vertex % 1024 == 0 { try Task.checkCancellation() }
+                let distance = simd_distance(SIMD3<Double>(vertices[vertex]), SIMD3<Double>(previous.vertices[vertex]))
+                let step = MaterialStep(vertex: vertex, distanceMeters: distance)
+                if distance > (maximumStep?.distanceMeters ?? -1) { maximumStep = step }
+                if distance > PianoHandContactSolver.maximumMaterialStepMeters { rejectedSteps.append(step) }
+            }
+        }
+        // Invalid native input cannot be passed to the independent key classifier.
+        if issues.isEmpty {
+            for key in keys {
+                let mapped = vertices.map { p -> SIMD3<Double> in
+                    let q = key.contactToKey * SIMD4(SIMD3<Double>(p), 1)
+                    return [q.x, q.y, q.z]
+                }
+                for (partIndex, part) in parts.enumerated() {
+                    try Task.checkCancellation()
+                    let faces = part.triangles.map { index -> PianoContactGeometry.Triangle in
+                        let ids = triangles[index]
+                        return .init(mapped[ids.x], mapped[ids.y], mapped[ids.z])
+                    }
+                    // Keep every identity; the original predicate, 0.05 mm limit, and work limit are unchanged.
+                    let result = key.review.review(skinTriangles: faces, maximumStoredResults: Int.max)
+                    reviewed += result.metrics.reviewedTriangles
+                    boundTests += result.metrics.depthBoundFacetTests
+                    witnesses += result.witnesses.map {
+                        let global = part.triangles.lowerBound + $0.skinTriangleIndex
+                        return .init(surfaceIndex: key.surfaceIndex, part: partIndex, triangle: global,
+                            support: support(triangles[global], $0.barycentric), pointInKey: $0.pointInKey,
+                            depthLowerBoundMeters: $0.depthLowerBoundMeters, depthUpperBoundMeters: $0.depthUpperBoundMeters)
+                    }
+                    issues += result.issues.map {
+                        .init(surfaceIndex: key.surfaceIndex, part: partIndex,
+                            triangle: $0.skinTriangleIndex < 0 ? nil : part.triangles.lowerBound + $0.skinTriangleIndex,
+                            secondTriangle: nil, vertex: nil, reason: $0.reason.rawValue)
+                    }
+                    try Task.checkCancellation()
+                }
+            }
+        }
+        return .init(vertices: vertices, trace: .init(vertexCount: vertices.count, triangleCount: triangles.count,
+            skinStatus: report.status.rawValue, pairs: pairs, keyWitnesses: witnesses, issues: issues,
+            reviewedKeyFaceCount: reviewed, depthBoundFacetTests: boundTests,
+            maximumMaterialStep: maximumStep, materialStepViolations: rejectedSteps))
+    }
+
+    struct Runtime {
+        let geometry: PianoHandSurfaceConstraints
+        var learned: Learned
+        var definitions: [RowDefinition] = []
+        init(_ geometry: PianoHandSurfaceConstraints) { self.geometry = geometry; learned = geometry.learned }
+
+        /// Returns the original vertices whose constraints changed, for structural coupling and relinearization.
+        mutating func learn(_ trace: Trace) -> [Int] {
+            var changed = Set<Int>()
+            var known = Set(learned.pairs)
+            for event in trace.pairs where event.kind == "crossing" || event.kind == "coplanarOverlap" {
+                if known.insert(event.pair).inserted {
+                    learned.pairs.append(event.pair)
+                    for face in [event.pair.first, event.pair.second] {
+                        let t = geometry.triangles[face];changed.formUnion([t.x, t.y, t.z])
+                    }
+                }
+            }
+            for witness in trace.keyWitnesses {
+                if let i = learned.keys.firstIndex(where: { $0.surfaceIndex == witness.surfaceIndex && $0.support == witness.support }) {
+                    if !learned.keys[i].sourceTriangles.contains(witness.triangle) {
+                        learned.keys[i].sourceTriangles.append(witness.triangle)
+                        learned.keys[i].sourceTriangles.sort()
+                    }
+                } else {
+                    learned.keys.append(.init(surfaceIndex: witness.surfaceIndex, support: witness.support,
+                        sourceTriangles: [witness.triangle]))
+                    changed.formUnion(witness.support.vertices)
+                }
+            }
+            learned.pairs.sort { $0.first == $1.first ? $0.second < $1.second : $0.first < $1.first }
+            return changed.sorted()
+        }
+
+        mutating func refresh(reference: Snapshot) throws {
+            guard reference.trace.clear else { throw Failure.invalidTopology }
+            var rows: [RowDefinition] = []
+            func triangle(_ index: Int) -> PianoContactGeometry.Triangle {
+                let t = geometry.triangles[index]
+                return .init(SIMD3(reference.vertices[t.x]), SIMD3(reference.vertices[t.y]), SIMD3(reference.vertices[t.z]))
+            }
+            for pair in learned.pairs {
+                try Task.checkCancellation()
+                let a = geometry.triangles[pair.first], b = geometry.triangles[pair.second]
+                let features = try PianoContactGeometry.finiteFeatures(first: triangle(pair.first), second: triangle(pair.second),
+                    firstMaterialIDs: [geometry.materialVertexIDs[a.x], geometry.materialVertexIDs[a.y], geometry.materialVertexIDs[a.z]],
+                    secondMaterialIDs: [geometry.materialVertexIDs[b.x], geometry.materialVertexIDs[b.y], geometry.materialVertexIDs[b.z]])
+                for feature in features where feature.distanceMeters > 0 {
+                    rows.append(.init(id: .pair(pair, feature: feature.ordinal),
+                        kind: .relative(geometry.support(a, feature.firstBarycentric),
+                            geometry.support(b, feature.secondBarycentric),
+                            (feature.firstPoint - feature.secondPoint) / feature.distanceMeters)))
+                }
+                // A genuine zero-distance boundary has no invented normal or positive-gap constraint.
+                // Its exact complete-face gate remains authoritative for every subsequent trial.
+            }
+            for key in learned.keys {
+                guard geometry.valid(key.support) else { throw Failure.invalidMaterialMapping }
+                rows.append(.init(id: .key(surface: key.surfaceIndex, support: key.support), kind: .key(key.support, key.surfaceIndex)))
+            }
+            definitions = rows
+        }
+
+        /// Original Core material derivatives on both sides, including their CMC field terms.
+        func evaluate(_ row: RowDefinition, positions: [SIMD3<Double>],
+                      jacobians: [Int: [SIMD3<Double>]], offset: Int,
+                      surfaces: [PianoContactGeometry.ClosedSurface], parameterCount: Int) throws
+            -> (value: Double, gradient: [Double]) {
+            func material(_ support: Support) throws -> (SIMD3<Double>, [SIMD3<Double>]) {
+                var p = SIMD3<Double>.zero, j = Array(repeating: SIMD3<Double>.zero, count: parameterCount)
+                for (vertex, weight) in zip(support.vertices, support.weights) {
+                    let index = offset + geometry.pointIndices[vertex]
+                    guard positions.indices.contains(index), let derivatives = jacobians[index],
+                          derivatives.count == parameterCount else { throw Failure.invalidMaterialMapping }
+                    p += weight * positions[index]
+                    for k in 0..<parameterCount { j[k] += weight * derivatives[k] }
+                }
+                return (p, j)
+            }
+            let scale = PianoHandContactSolver.clearanceDeficitScaleMeters
+            switch row.kind {
+            case .relative(let first, let second, let normal):
+                let (a, da) = try material(first), (b, db) = try material(second)
+                return (-simd_dot(normal, a - b) / scale,
+                    zip(da, db).map { -simd_dot(normal, $0 - $1) / scale })
+            case .key(let support, let surface):
+                guard surfaces.indices.contains(surface) else { throw Failure.invalidKey }
+                let (p, dp) = try material(support), distance = try surfaces[surface].signedDistance(to: p)
+                return ((PianoHandContactSolver.minimumSearchClearanceMeters - distance.signedDistanceMeters) / scale,
+                    dp.map { -simd_dot(distance.gradient, $0) / scale })
+            }
+        }
+
+        func affectedVertices(_ trace: Trace) -> [Int] {
+            if !trace.issues.isEmpty { return Array(geometry.pointIndices.indices) }
+            var ids = Set(trace.keyWitnesses.flatMap { $0.support.vertices })
+            ids.formUnion(trace.materialStepViolations.map(\.vertex))
+            for event in trace.pairs where event.kind == "crossing" || event.kind == "coplanarOverlap" {
+                for face in [event.pair.first, event.pair.second] {
+                    let t = geometry.triangles[face]; ids.formUnion([t.x, t.y, t.z])
+                }
+            }
+            return ids.sorted()
+        }
+    }
+}
