@@ -116,7 +116,8 @@ final class RecitalSpatialRuntime {
         root.name = "R1Recital"
     }
 
-    func load() async throws {
+    // Room loading remains available to the isolated native asset probes. The product volume never loads it.
+    func load(includeEnvironment: Bool = true) async throws {
         guard let spatial = program.spatial else { throw RecitalArchiveError.inconsistentSpatialAssets }
         let currentGeneration = generation
         let clock = ContinuousClock(), started = clock.now
@@ -134,7 +135,7 @@ final class RecitalSpatialRuntime {
         try current()
 
         var room: Entity?, radiance: EnvironmentResource?
-        if let environment = spatial.environment {
+        if includeEnvironment, let environment = spatial.environment {
             room = try await Entity(contentsOf: environment.roomURL)
             try current()
             // The options overload requires visionOS 27; this async initializer supports our 26 deployment target.
