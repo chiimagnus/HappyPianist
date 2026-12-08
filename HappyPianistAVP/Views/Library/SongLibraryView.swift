@@ -111,6 +111,7 @@ struct SongLibraryView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(viewModel.importState.isActive)
                         .accessibilityHint("欣赏当前选中的曲目")
+                        .accessibilityIdentifier("library.recital")
 
                     Button("开始练习", systemImage: "music.note") {
                         viewModel.startPractice(entryID: selectedEntry.id, perform: onStartPractice)

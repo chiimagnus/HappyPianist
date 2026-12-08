@@ -311,6 +311,9 @@ private struct LibraryRecordScrollItemView: View {
         }
         .offset(y: isSelected ? verticalOffset : 0)
         .zIndex(isSelected ? 1 : 0)
+        .accessibilityLabel(trackPresentation.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("library.record.\(entry.id.uuidString)")
     }
 }
 

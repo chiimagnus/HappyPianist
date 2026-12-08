@@ -15,11 +15,13 @@
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
+| 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
-现有 Xcode 测试 target 使用 Swift Testing。App scheme 和共享包各有测试目标，不能以 App 测试代替 package tests。
+App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
+三个测试入口分别验证不同层次，不能以 App 测试代替 package tests，也不能以 Host Tests 代替真实 UI 导航。
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 
@@ -42,6 +44,25 @@ xcodebuild test -scheme HappyPianistCore-Package \
 Simulator 超时会终止独立进程组并保留诊断；受控异步测试使用有界等待，不用无界 `Task.yield()` 轮询。
 需要时覆盖相应 Make 变量，不移除边界掩盖卡死；完整日志使用 `XCODEBUILD_FLAGS=`。
 Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App scheme 与本地测试报告。
+
+## 独立原生 UI 测试
+
+在 Xcode 选择共享 `HappyPianistAVPUITests` scheme，使用专用 visionOS 27.2 Simulator 执行 Test（⌘U）。
+也可在仓库根运行：
+
+```sh
+make test:simulator SCHEME=HappyPianistAVPUITests \
+  SIMULATOR_ID=<test-device-udid> \
+  SIMULATOR_RESULT_BUNDLE=.build/TestResults/HappyPianistAVPUITests.xcresult
+```
+
+必须选择测试专用设备，避免改变日常使用的曲库选择、窗口恢复状态和试听。
+测试沿真实曲库入口执行，使用稳定 Accessibility Identifier 和系统点击，不设固定屏幕坐标、不注入虚假的演出状态。
+准备至少两首标题不同且相邻可见的合法内置曲谱及对应 MP3（见[资源配置](configuration.md#资源与权限)）；
+当前静态预览验收使用无匹配 R1Recitals 归档的构建，不将本地私有曲谱提交到 Git。
+曲谱身份和数据校验、连续动作及布局组合仍在 Host／package tests 验证；
+XCUITest 核对实际选曲、试听交接、连续进入关闭、快速返回再进入、重新启动、尺寸及视角控制的用户可观察状态。
+实际三维渲染、真实世界米制尺寸、完整演奏和真机仍须独立验收。
 
 ## 最大可行覆盖
 
