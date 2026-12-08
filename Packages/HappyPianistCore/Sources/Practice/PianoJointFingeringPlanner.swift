@@ -171,7 +171,7 @@ public extension PianoFingeringPlanner {
                 examinedTransitions: 0, prunedStates: 0,
                 failedOccurrenceIDs: witness.contacts.map(\.occurrenceID), constraintWitness: witness)
         }
-        var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: [], key: "", handKey: "",
+        var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: nil, key: "", handKey: "",
                                  explorationKey: "", explorationHandKey: "")]
         var paths: [JointPath] = []
         let explorationIDs = Set(options.explorationOccurrenceIDs)
@@ -257,7 +257,7 @@ public extension PianoFingeringPlanner {
                             if let previous = nextByKey[key], previous.cost <= cost { continue }
                             let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationHandKey
                             nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
-                                path: state.path, added: added ?? jointAddedResults(left: l.shape, right: r.shape, onset: onset),
+                                path: state.path, added: added,
                                 key: key, handKey: handKey, explorationKey: explorationKey,
                                 explorationHandKey: explorationHandKey)
                         }
@@ -288,9 +288,11 @@ public extension PianoFingeringPlanner {
             }
             pruned += nextByKey.count - retained.count
             states = retained.map { candidate in
-                paths.append(.init(parent: candidate.path, results: candidate.added))
+                let added = candidate.added ?? jointAddedResults(
+                    left: candidate.left, right: candidate.right, onset: onset)
+                paths.append(.init(parent: candidate.path, results: added))
                 return JointState(left: candidate.left, right: candidate.right, cost: candidate.cost,
-                                  path: paths.count - 1, added: [], key: candidate.key, handKey: candidate.handKey,
+                                  path: paths.count - 1, added: nil, key: candidate.key, handKey: candidate.handKey,
                                   explorationKey: candidate.explorationKey,
                                   explorationHandKey: candidate.explorationHandKey)
             }
@@ -342,7 +344,7 @@ private extension PianoFingeringPlanner {
         let right: Shape?
         let cost: Double
         let path: Int?
-        let added: [Result]
+        let added: [Result]?
         let key: String
         let handKey: String
         let explorationKey: String
