@@ -17,7 +17,7 @@ struct PianoHandFullModelIntegrationTests {
         .init(influences: [.init(joint: joint, localPosition: SIMD4(p, 1), weight: 1)])
     }
 
-    private func make(_ mode: FullModelInteractionMode) throws
+    private func make(_ mode: FullModelInteractionMode, wallX: Double = -0.00027) throws
         -> (K, S.ClearanceGeometry, [S.PointTarget], PianoHandSurfaceConstraints) {
         let identity = simd_quatd(angle: 0, axis: SIMD3<Double>(0, 0, 1))
         let k = try K(joints: (0...5).map {
@@ -32,9 +32,9 @@ struct PianoHandFullModelIntegrationTests {
             clearance(1, 2), point([0, 0.02, 0], 1), point([10, 0, 0], 2),
             clearance(4, 5), point([0, 0.02, 0], 4), point([10, 0, 0], 5),
             point([0, 0.04, -0.001], 1), point([0, 0.05, 0], 1), point([0, 0.04, 0.001], 1),
-            point([-0.00017, 0.035, -0.003], mode == .merge ? 3 : 0),
-            point([-0.00017, 0.06, 0], mode == .merge ? 3 : 0),
-            point([-0.00017, 0.035, 0.003], mode == .merge ? 3 : 0),
+            point([wallX, 0.035, -0.003], mode == .merge ? 3 : 0),
+            point([wallX, 0.06, 0], mode == .merge ? 3 : 0),
+            point([wallX, 0.035, 0.003], mode == .merge ? 3 : 0),
             point([0, 0.04, 0], 4), point([0.002, 0.04, 0], 4), point([0, 0.042, 0], 4)
         ]
         let top = (0.02 - S.minimumSearchClearanceMeters).nextDown
@@ -95,8 +95,29 @@ struct PianoHandFullModelIntegrationTests {
             .write(to: URL(fileURLWithPath: folder).appendingPathComponent(mode.rawValue + ".json"))
     }
 
+    @Test
+    private func clearEndpointsDoNotCertifyTheOriginalThinBarrierPath() throws {
+        let (k, geometry, _, model) = try make(.sameBlock, wallX: -0.00017)
+        // This is the actual material-scaled endpoint recorded against the original fixture.
+        // It passes the endpoint gates after crossing the thin wall between those endpoints.
+        let end = [0.006001449119954155, 0.00018000000607004568, 0,
+                   0.006001449119954155, 0.00018000000607004568]
+        let start = Array(repeating: 0.0, count: end.count)
+        let reference = try model.review(values: start)
+        #expect(reference.trace.clear)
+        #expect(try model.review(values: end, previous: reference).trace.clear)
+        let between = try model.review(values: end.map { $0 * 0.625 }, previous: reference)
+        #expect(between.trace.materialStepViolations.isEmpty)
+        #expect(between.trace.pairs == [.init(pair: .init(first: 0, second: 1), kind: "crossing")])
+        let before = try k.positions(values: start, points: geometry.points)
+        let after = try k.positions(values: end, points: geometry.points)
+        #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= S.maximumMaterialStepMeters })
+    }
+
     @Test(arguments: FullModelInteractionMode.allCases)
     private func storedCorrectedPathsRespectNewSurfaceDependencies(_ mode: FullModelInteractionMode) throws {
+        // The wall intersects the actual material-scaled endpoint so learning is exercised.
+        // The unchanged original wall and its crossing path remain covered above.
         let (k, geometry, targets, model) = try make(mode)
         #expect(try model.review(values: [0, 0, 0, 0, 0]).trace.clear)
         let result = try S.solve(kinematics: k, initial: [0, 0, 0, 0, 0], contacts: [],

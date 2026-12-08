@@ -440,9 +440,9 @@ public enum PianoHandContactSolver {
                 }
                 var retained = fractions.map { $0 == 0 }
                 var reductions = Array(repeating: 0, count: fractions.count)
-                func reduce(_ block: Int) {
+                func reduce(_ block: Int, materialDistance: Double? = nil) {
                     guard fractions[block] > 0 else { return }
-                    fractions[block] = fractions[block] > 1 ? 1 : fractions[block] * 0.5
+                    fractions[block] = reducedFraction(fractions[block], materialDistance: materialDistance)
                     reductions[block] += 1
                     retained[block] = false
                 }
@@ -559,7 +559,9 @@ public enum PianoHandContactSolver {
                         }
                         // A failed combined global gate is never replaced by the separately rounded block sums.
                         if retained.allSatisfy({ $0 }) { break }
-                        for block in fractions.indices where !retained[block] { reduce(block) }
+                        for block in fractions.indices where !retained[block] {
+                            reduce(block, materialDistance: trial.materialStepFailures.first { $0.block == block }?.distance)
+                        }
                     } catch {
                         guard invalidTrial(error) else { throw error }
                         // An unattributed nonfinite/degenerate trial is not evidence that any block may be retained.
@@ -586,6 +588,19 @@ public enum PianoHandContactSolver {
             }
         }
         return result(values, current, maximumIterations, .iterationLimit, steps)
+    }
+
+    /// A measured displacement proposes a shorter trial; it never certifies nonlinear feasibility.
+    private static func reducedFraction(_ fraction: Double, materialDistance: Double?) -> Double {
+        let binary = fraction > 1 ? 1 : fraction * 0.5
+        guard let distance = materialDistance, distance.isFinite, distance > maximumMaterialStepMeters else {
+            return binary
+        }
+        // Preserve the binary step when nonlinear growth would propose a much smaller move.
+        // The 10% contraction at or below one avoids near-boundary/Float plateaus.
+        let upper = fraction > 1 ? 1 : fraction * 0.9
+        let measured = fraction * (maximumMaterialStepMeters / distance)
+        return max(0, min(upper, min(fraction.nextDown, max(binary, measured))))
     }
 
     private struct PhysicalDirection {
@@ -1124,10 +1139,10 @@ public enum PianoHandContactSolver {
             var maximumRejected: (index: Int, distance: Double)?
             var next: (values: [Double], state: State)?
             var nextSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
-            func reduce(_ block: Int) {
+            func reduce(_ block: Int, materialDistance: Double? = nil) {
                 guard fractions[block] > 0 else { return }
                 let previousFraction = fractions[block]
-                fractions[block] = previousFraction > 1 ? 1 : previousFraction * 0.5
+                fractions[block] = reducedFraction(previousFraction, materialDistance: materialDistance)
                 reductions[block] += 1
                 retained[block] = false
                 if correctedPathSources[block] != nil {
@@ -1212,6 +1227,22 @@ public enum PianoHandContactSolver {
                         previousPositions: geometry == nil ? nil : current.positions, dependencies: dependencies,
                         surfaceRuntime: surfaceRuntime)
                     let rejected = Set(trial.materialStepFailures.map(\.block)).union(domainRejected)
+                    var materialDistances = Dictionary(uniqueKeysWithValues: trial.materialStepFailures.map { ($0.block, $0.distance) })
+                    func retainCorrectionPath(_ block: Int) {
+                        guard activeCorrections[block] != nil, correctedPathSources[block] == nil,
+                              !domainRejected.contains(block),
+                              dependencies.parameters[block].allSatisfy({
+                                  let delta = trialValues[$0] - values[$0]
+                                  return delta.isFinite && delta >= lower[$0] && delta <= upper[$0]
+                              }) else { return }
+                        // Both Core and actual Float material rejection retain this same composed endpoint.
+                        // The next shared trial rechecks its total step from the original material reference.
+                        correctedPathSources[block] = backtrack + 1
+                        correctedPathFractions[block] = 1
+                        for parameter in dependencies.parameters[block] {
+                            correctedPathSteps[parameter] = trialValues[parameter] - values[parameter]
+                        }
+                    }
                     if !trial.materialStepFailures.isEmpty { materialRejections += 1 }
                     for veto in trial.materialStepFailures {
                         blockMaterialRejections[veto.block] += 1
@@ -1221,21 +1252,7 @@ public enum PianoHandContactSolver {
                         if veto.distance > (maximumRejected?.distance ?? 0) {
                             maximumRejected = (veto.index, veto.distance)
                         }
-                        let block = veto.block
-                        if activeCorrections[block] != nil, correctedPathSources[block] == nil,
-                           !domainRejected.contains(block),
-                           dependencies.parameters[block].allSatisfy({
-                               let delta = trialValues[$0] - values[$0]
-                               return delta.isFinite && delta >= lower[$0] && delta <= upper[$0]
-                           }) {
-                            // Keep the actual composed endpoint, including original box rounding.
-                            // Its next FK uses an existing shared slot and the same original material reference.
-                            correctedPathSources[block] = backtrack + 1
-                            correctedPathFractions[block] = 1
-                            for parameter in dependencies.parameters[block] {
-                                correctedPathSteps[parameter] = trialValues[parameter] - values[parameter]
-                            }
-                        }
+                        retainCorrectionPath(veto.block)
                     }
                     for block in 0..<blockCount {
                         if rejected.contains(block) { retained[block] = false; continue }
@@ -1264,6 +1281,22 @@ public enum PianoHandContactSolver {
                         trial.surfaceReview = snapshot.trace
                         accepted = snapshot.trace.clear
                         if !accepted {
+                            if trial.materialStepFailures.isEmpty && !snapshot.trace.materialStepViolations.isEmpty {
+                                materialRejections += 1
+                            }
+                            for failure in snapshot.trace.materialStepViolations {
+                                let index = runtime.geometry.pointIndices[failure.vertex]
+                                if failure.distanceMeters > (maximumRejected?.distance ?? 0) {
+                                    maximumRejected = (index, failure.distanceMeters)
+                                }
+                                guard let block = dependencies.pointBlocks[clearanceOffset + index] else { continue }
+                                if materialDistances[block] == nil { blockMaterialRejections[block] += 1 }
+                                if failure.distanceMeters > (blockMaximumRejected[block]?.distance ?? 0) {
+                                    blockMaximumRejected[block] = (index, failure.distanceMeters)
+                                }
+                                materialDistances[block] = max(materialDistances[block] ?? 0, failure.distanceMeters)
+                                retainCorrectionPath(block)
+                            }
                             let badVertices = runtime.affectedVertices(snapshot.trace)
                             let badBlocks = Set(badVertices.compactMap {
                                 dependencies.pointBlocks[clearanceOffset + runtime.geometry.pointIndices[$0]]
@@ -1458,7 +1491,7 @@ public enum PianoHandContactSolver {
                             for (local, parameter) in dependencies.parameters[block].enumerated() {
                                 correctionOffsets[parameter] = correction.step[local]
                             }
-                        } else { reduce(block) }
+                        } else { reduce(block, materialDistance: materialDistances[block]) }
                     }
                 } catch {
                     guard invalidTrial(error) else { throw error }
