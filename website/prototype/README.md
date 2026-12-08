@@ -94,7 +94,7 @@ node tools/r1-assets/export-room.mjs --out /tmp/happypianist-room-night --atmosp
 **钢琴。**
 Blender 生成的三角钢琴有独立 88 键、真实轴心、琴盖、谱架、弦列、铸铁框架、
 音板、制音器、踏板和琴凳。
-GLB 用于浏览器，USD 用于后续原生资产验证。
+GLB 是唯一的钢琴模型输入，浏览器直接读取；原生 USDZ 由 [原生资源转换入口](../../docs/configuration.md#r1-欣赏资源) 从同一 GLB 生成。
 `piano-geometry.json` 从生成源提供米制键面、接触点和踏板几何；
 运行时不根据屏幕位置猜测触键目标。
 69 个独立制音器消费同一琴键深度和踏板状态；

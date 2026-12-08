@@ -605,7 +605,7 @@ def write_contract(keys):
     (OUTPUT/"piano-geometry.json").write_text(json.dumps(geometry, indent=2)+"\n")
 
 
-def export(keys, string_count, usd):
+def export(keys, string_count):
     write_contract(keys)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.context.scene.objects:
@@ -615,26 +615,6 @@ def export(keys, string_count, usd):
     bpy.ops.export_scene.gltf(filepath=str(glb_path), export_format="GLB", use_selection=True,
         export_yup=True, export_apply=True, export_animations=False, export_extras=True,
         export_cameras=False, export_lights=False, export_materials="EXPORT")
-    if usd:
-        bpy.ops.wm.usd_export(filepath=str(OUTPUT/"piano.usdc"), selected_objects_only=True,
-            export_animation=False, export_materials=True, generate_preview_surface=True,
-            convert_scene_units="METERS", meters_per_unit=1, relative_paths=True,
-            convert_orientation=True, export_global_up_selection="Y", export_global_forward_selection="NEGATIVE_Z",
-            overwrite_textures=True)
-        from pxr import Usd, UsdGeom
-        stage = Usd.Stage.Open(str(OUTPUT/"piano.usdc"))
-        assert UsdGeom.GetStageUpAxis(stage) == "Y"
-        cache = UsdGeom.XformCache()
-        usd_keys = {str(prim.GetName()): prim for prim in stage.Traverse() if str(prim.GetName()).startswith("key_")}
-        for key in keys:
-            position = cache.GetLocalToWorldTransform(usd_keys[key["node"]]).ExtractTranslation()
-            assert np.allclose(position, key["pivot"], atol=1e-6), (key["node"], position)
-        usd_dampers = {str(prim.GetName()): prim for prim in stage.Traverse() if str(prim.GetName()).startswith("damper_")}
-        assert set(usd_dampers) == {damper_spec(i)["node"] for i in range(DAMPER_COUNT)}
-        for i in range(DAMPER_COUNT):
-            spec = damper_spec(i)
-            position = cache.GetLocalToWorldTransform(usd_dampers[spec["node"]]).ExtractTranslation()
-            assert np.allclose(position, spec["restPosition"], atol=1e-6)
     # Read the actual exported nodes, not just the authored Blender scene.
     raw = glb_path.read_bytes()
     length, chunk_type = struct.unpack_from("<II", raw, 12)
@@ -751,7 +731,6 @@ def export(keys, string_count, usd):
             "scope": "Key and sustain operation follows the cited acoustic mechanism; dimensions and regulation are this original model, not a replica."},
         "fileBytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
         "validated": ["88 independent key pivots", "52 natural and 36 accidental keys", "MIDI 21 through 108", "Y-up metre translations in exported GLB", "identity local rest rotations for keys", "key child meshes baked in pivot-local space", "exported cap top/front bounds match geometry contract", "separate lid, sustain pedal and 69 independent damper heads"],
-        "usdUpAxis": "Y" if usd else None,
     }
     (OUTPUT/"piano-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n")
     print("PIANO_EXPORTED", json.dumps(manifest, ensure_ascii=False))
@@ -817,7 +796,6 @@ def main():
     global ROOT_NODE, OUTPUT, PREVIEWS
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", action="store_true")
-    parser.add_argument("--usd", action="store_true")
     parser.add_argument("--contract-only", action="store_true")
     parser.add_argument("--output", type=Path, help="Isolated candidate asset directory; preserves the project assets")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
@@ -845,7 +823,7 @@ def main():
     print("PIANO_STAGE consolidate", flush=True)
     convert_and_merge()
     print("PIANO_STAGE export", flush=True)
-    export(keys, string_count, args.usd)
+    export(keys, string_count)
     if args.preview:
         preview()
 
