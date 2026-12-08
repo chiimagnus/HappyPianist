@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T4"
+current_task_id = "P1-T16"
 
 [[tasks]]
 id = "P1-T1"
@@ -31,7 +31,7 @@ title = "双手可达性与连续演奏"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = "当前关键路径：q66 首 G2／左4指静态接触通过，实际 Float 距离 .377176 mm，有限帽投影／法向及完整原面通过。首次按压阶段 1 方向／4 槽／0 接受失败；随后 raw 三点控制在冻结历史坐标下确认原中点自身有键面及皮肤碰撞，不能归为纯重建假拒，也不等于当前 Scene／GPU 验收。静态加阶段累计 67，phase 原 72 上限剩 71；保持、释放、困难和弦及连续／全曲未通过。同 episode 时间推进的 Core 26 项定义／30 次展开已通过；首次编译和 selector 失败原件均保留。四份 Native 候选源已接入私有冻结构建目录，唯一构建进行中；本轮 Native 新增方向仍为 0、剩余 71，C1/C2 及连续性未验。原安全行、学习身份与真实移动键态保持，不增加预算。CMC 47eaf516 与初态复用 b12cb643 的已验范围保持，100 倍未证明。准确结果、两次 raw 运行与全部失败身份统一见 research/2026-12-07/native-performance/README.md。"
+note = "当前关键路径：q66 首 G2／左4指静态接触通过，实际 Float 距离 .377176 mm，有限帽投影／法向及完整原面通过。首次按压阶段 1 方向／4 槽／0 接受失败；随后 raw 三点控制在冻结历史坐标下确认原中点自身有键面及皮肤碰撞，不能归为纯重建假拒，也不等于当前 Scene／GPU 验收。静态加阶段累计 67，phase 原 72 上限剩 71；保持、释放、困难和弦及连续／全曲未通过。同 episode 时间推进的 Core 26 项定义／30 次展开已通过；首次编译和 selector 失败原件均保留。历史私有构建与失败原件保留；本轮 v4 唯一构建因测试表达式诊断失败，最小类型绑定修复后的 v5 已自然构建 0／76.104827 s，完整编译及对象身份门通过。未知归属 App PID 89545 仍占同一 Simulator，原完整 own_idle 在 assets 前拒绝，安装镜像与 inode 前后不变；没有终止或操作该 App。本轮安装／枚举／测试／新增方向均为 0，剩余 71，C1/C2 及连续性未验。原安全行、学习身份与真实移动键态保持，不增加预算。CMC 47eaf516 与初态复用 b12cb643 的已验范围保持，100 倍未证明。准确结果、两次 raw 运行与全部失败身份统一见 research/2026-12-07/native-performance/README.md。"
 
 [[tasks]]
 id = "P1-T5"
@@ -55,7 +55,7 @@ title = "同源资产与轨迹迁移至RealityKit"
 status = "in_progress"
 plan = "plan-p1.md#p1-t7"
 commit = ""
-note = "2026-12-08：同源 RealityKit 绑定、实际发布/Scene Update 读回、逐 pass 观察及 CMC v5 已有各自原生证据。q66 首 G2 静态端点通过，首次后续 phase 失败且未到保持、释放或最终发布。独立 raw 三点控制已直接确认原中点碰撞；两次坐标失败／修正控制保留，历史坐标重放不充当当前 Scene／GPU 认证。时间推进 Native 接线正在私有构建，尚无新的阶段通过；Core 小控通过范围、准确结果及历史 candidate7／H／q48 边界统一见 T4 和 research/2026-12-07/native-performance/README.md。困难和弦、连续、实体及整曲未验收；身体 Mesh 私有实验在原 buffer 元数据检查中断，未完成转换控制或提升导入信任。0 步 API/makePose/H/phase/raw 及 Mesh 探针仍留私有冻结范围。"
+note = "2026-12-08：同源 RealityKit 绑定、实际发布/Scene Update 读回、逐 pass 观察及 CMC v5 已有各自原生证据。q66 首 G2 静态端点通过，首次后续 phase 失败且未到保持、释放或最终发布。独立 raw 三点控制已直接确认原中点碰撞；两次坐标失败／修正控制保留，历史坐标重放不充当当前 Scene／GPU 认证。时间推进 Native 本轮 v4 构建失败后，最小表达式类型绑定修复的 v5 已构建 0／76.104827 s，完整编译身份门通过；未知归属 App PID 89545 仍占用同一 Simulator，完整 own_idle 在 assets 前拒绝，0 安装／枚举／测试／新增方向，尚无新的阶段通过；Core 小控通过范围、准确结果及历史 candidate7／H／q48 边界统一见 T4 和 research/2026-12-07/native-performance/README.md。困难和弦、连续、实体及整曲未验收；身体 Mesh 私有实验在原 buffer 元数据检查中断，未完成转换控制或提升导入信任。0 步 API/makePose/H/phase/raw 及 Mesh 探针仍留私有冻结范围。"
 
 [[tasks]]
 id = "P1-T8"
@@ -87,47 +87,47 @@ title = "RealityKit 原生能力与同源困难动作对照"
 status = "in_progress"
 plan = "plan-p1.md#p1-t11"
 commit = ""
-note = "2026-12-08：旧 C0/C3、candidate7 首和弦及 q48 G2 失败保持历史输入身份；当前 q66 静态通过、首次后续 phase 失败统一见 T4 和 research/2026-12-07/native-performance/README.md。三点盒预测器未消费原安全行、时间 SLERP 与键深不一致已由源码及原 trace 证实；后续 raw 控制进一步确认原中点真实碰撞，未新增方向或放宽门。同 episode 时间推进 Core 有限控制现已通过，真实编译／selector 失败保留；当前 Native 仅构建中，新增方向仍为 0，C1/C2 与连续验收未通过。有限帽固定数组与材料缓存已按实际成本判否；b12cb643 同 v5 位一致、23/27 回归和单次 A/B 的限定不变，不外推系统倍率。公开 Mesh 实验仅完成 SDK 隔离修复编译，实际 Native 在未知 vertexAdjacencies rate 处失败，未进入新资源构造；按未解决问题保留，未解释权重漂移。困难和弦、连续、实体/全身、当前 GPU 与真机仍未验收，100 倍未证明。"
+note = "2026-12-08：旧 C0/C3、candidate7 首和弦及 q48 G2 失败保持历史输入身份；当前 q66 静态通过、首次后续 phase 失败统一见 T4 和 research/2026-12-07/native-performance/README.md。三点盒预测器未消费原安全行、时间 SLERP 与键深不一致已由源码及原 trace 证实；后续 raw 控制进一步确认原中点真实碰撞，未新增方向或放宽门。同 episode 时间推进 Core 有限控制现已通过，真实编译／selector 失败保留；本轮 Native v4 构建失败后，最小类型绑定修复的 v5 已自然构建 0／76.104827 s，完整编译／对象门通过；未知归属 App PID 89545 仍占同一 Simulator，完整 own_idle 在 assets 前拒绝，未终止或操作该 App。0 安装／枚举／测试／新增方向，C1/C2 与连续验收未通过。有限帽固定数组与材料缓存已按实际成本判否；b12cb643 同 v5 位一致、23/27 回归和单次 A/B 的限定不变，不外推系统倍率。公开 Mesh 实验仅完成 SDK 隔离修复编译，实际 Native 在未知 vertexAdjacencies rate 处失败，未进入新资源构造；按未解决问题保留，未解释权重漂移。困难和弦、连续、实体/全身、当前 GPU 与真机仍未验收，100 倍未证明。"
 
 [[tasks]]
 id = "P1-T12"
 title = "开源程序化钢琴演奏复现"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t12"
 commit = ""
-note = ""
+note = "2026-12-08 D：固定kaazu/vrm-piano 0ab71216，原12+4 tests及两原MIDI CLI自然0（235/222音）；Helium原evaluateFit两全曲原门实测miss16/45、float121/79、reach0，分母完整。5/9音提前离键，原score持音缺79/217个note×frame；未测GPU/声音/全皮肤/连续，无采用或倍率。详见既有native-performance/vrm-piano-20261208.md；第二候选document97/midi-to-PianoMotion固定3a74ae9a的16件源码已核：缺原作者场景/手部校准，本轮未安装或运行；不将纯几何规划等同完整动作。原autoFit改变琴键/reach，不追加为固定几何对照；共同输入适配仍未完成。"
 
 [[tasks]]
 id = "P1-T13"
 title = "成熟运动学、接触与灵巧控制复现"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t13"
 commit = ""
-note = ""
+note = "2026-12-08 C：固定mink1850518与官方mujoco-core4.1.0（86d5发布）的隔离CPU原测试已唯一运行：14方法自然0，0错误/失败/跳过/资产请求，42源后置不变；6原类方法＋8只省略无关机器人setup的原方法，15实际DAQP。worker含导入/计数墙时1.470739秒、CPU1.227299秒、峰RSS115834880B，不是原生性能倍率。实际结果809b3449及semantic90506538位于B/t13-mujoco-mink-source/runtime；D已读结果并复核全部源后置SHA。原mink/MuJoCo main只读研究保留身份；没有机器人资产、Swift采用、完整LBS皮肤或曲目通过。后续同条件适配仍未完成。 下一轮仅固定官方源码小范围调查：D 负责 RoboPianist/RP1M，C 负责 cuRobo/IsaacLab；先找能复用现有 CPU 环境的原入口，0 新依赖安装／模型数据下载／数值运行，不把孤立 Hungarian 矩阵当人物演奏。"
 
 [[tasks]]
 id = "P1-T14"
 title = "学习型动作与专业演奏先验复现"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t14"
 commit = ""
-note = ""
+note = "2026-12-08 Root：仅只读核官方发布、许可与可执行入口；本轮0模型/数据/权重下载、0推理，既有Lumikey实测保留且不重跑。尚无新的运行、采用或性能结论；与T12/T13并行，current_task_id仅焦点。"
 
 [[tasks]]
 id = "P1-T15"
 title = "自然十度手型与实际触键验收"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t15"
 commit = ""
-note = ""
+note = "2026-12-08 D：当前 a789 GLB／1f0 USD／898 空间资产的有限基线已自然完成，当前 v5 CMC 与原 50 手指轴域逐项核对。26 个固定姿态均过工程域／CMC，仅 0/1/7/13 四个姿态完整复查 119856 原手面且 clear；其余 22 个物理状态未知。左右有限最大真实指腹 3D 跨度均约 226.427 mm，固定 q66 腕态的横向最大为 144.497／211.345 mm，不是全域最大或双触键通过。实际白键八／九／十度有限帽面必要间隙约 141.8／165.3／188.8 mm；最大见证未满足共同高度／法向。唯一 worker 总墙 48.083958 s（测量 5.752316 s），27 次 Float 变形／4 次完整手面审查，0 求解／Native／缩放；原始权重不归一化。真实生成入口及来源、成本、原件 SHA 见 research/2026-12-07/native-performance/hand-span-20261208.md。下一步先用现有四姿态判别共同平面与腕态，不扩大角网格、不先做 10% 资产；自然十度、身体/琴体/连续/全曲均未验收。"
 
 [[tasks]]
 id = "P1-T16"
 title = "系统级同条件实证与百倍能力评估"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t16"
 commit = ""
-note = ""
+note = "2026-12-08 Root：开始复核已归档同条件基线、阶段成本和真实材料耦合反例，尚无新倍率或采用决定。既有 1.078969× 仅一次同 v5 零步 A/B；材料生成份额 .349006%，全部免费删尽的上界约 1.003502×；InlineArray 同条件慢 13.21147% 已否决。作者示例因输入／版本不同，仅记录其实际阶段，不与本项目作系统倍率比较；连续成功基线仍为 0。首失败 raw 中点键见证主导材料属于 little_3_l／ring_3_l，62 crossing 为 ring_2_l 与 little_3_l；仅归属诊断，未证充分因果，未据此缩几何或放宽门。沿既有专题收口，不建第二任务清单。"
 
 [[tasks]]
 id = "P1-T17"
