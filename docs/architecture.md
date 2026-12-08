@@ -9,7 +9,7 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 | 范围 | 职责与入口 |
 | --- | --- |
 | AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
-| 曲库 | `SongLibraryViewModel` 编排选择、导入、试听和历史；文件事务、索引和进度由共享包维护。 |
+| 曲库 | `SongLibraryViewModel` 编排选择、导入和历史；文件事务、索引和进度由共享包维护。 |
 | R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。`RecitalWindowView` 呈现唯一欣赏 Volume 的乐谱与控制，`RecitalVolumeStageView` 拥有当次 RealityKit 资源。 |
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
@@ -32,12 +32,13 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 入口在打开前保存自己的凭据，失败、取消、窗口消失及异步关闭只释放该凭据；
 关闭完成前不允许新的所有者接管，旧窗口或旧回调不能关闭新空间。
 
-曲库在所选曲目旁提供「欣赏」，停止曲库试听后直接打开唯一原生 Recital Volume，不要求练习校准或启动 R2 会话。
+曲库在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume，不要求练习校准或启动 R2 会话。
 通过同一个曲库解析器取得实际谱面，以 SHA-256 匹配演出归档；无匹配归档则仅呈现明确标注的静态人物和钢琴。
-播放控件和乐谱位于 Volume 的 Ornament 与弹出界面，不另开平面控制窗。
+共同基准曲优先从 `R1Recitals.bundle/SeedScores` 进入曲库，曲库读取谱面，欣赏从同版归档读取音频。无同版动作时，音频与乐谱仍可独立验收；人物保持静态。
+Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／暂停、重播、进度、乐谱、真实大小、四个视角、琴键提示与实际比例。曲目只在曲库选择；欣赏固定正常速度，使用系统音量，不提供静音、音量、日夜切换或独立素材说明面板。不另开平面控制窗。展示设置只更新已有实体；提示读取同版物理击键区间，恢复原材质，不改动作、琴键几何或音频时钟。
 隐藏原生 Volume 底板，保留系统窗口操作与 Ornament；不提供额外贴地或表面吸附。
 曲库与 Volume 分别打开和关闭，不在两种窗口样式之间使用 pushWindow 继承姿态；Volume 使用重力对齐，关闭后重新打开曲库。
-换曲先关闭旧音频，再装入新归档；取消代次阻止过时结果写回。返回或窗口消失时取消观察、排空资源交接并关闭音频图，
+关闭欣赏回到曲库后再选择新曲，先释放旧音频，再装入新归档；取消代次阻止过时结果写回。返回或窗口消失时取消观察、排空资源交接并关闭音频图，
 进入后台则暂停。每次窗口呈现另有身份，旧窗口的延迟退出不会清理重开的会话。
 
 含空间资源的归档复用欣赏 Volume。归档加载者先核对 App 独立固定的人物导入合同，

@@ -12,7 +12,6 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 ## How to use
 
 1. Import one or more MusicXML files (.musicxml, .xml, .mxl) into the library.
-   Use the playback control to attach MP3 or M4A listening audio to a user-imported piece.
 2. Choose a piano: an acoustic piano (microphone input) requires spatial calibration;
    a Bluetooth MIDI piano also requires a MIDI input connection;
    a virtual piano requires spatial placement.
@@ -31,8 +30,7 @@ Ordinary practice does not require a music model server.
 
 The practice library currently accepts MusicXML only; automatic PDF recognition and arbitrary MIDI
 file import as practice scores are not supported.
-The library's “欣赏” button opens the independent R1 window under development, with notation and playback controls.
-No piece has passed complete acceptance yet, so the default catalog shows “暂无完整演出” (no complete performance available).
+Select a score in the library and use “欣赏” to open the independent R1 volume. The bundled Satie reference supports synchronized audio and notation; pieces without a matching music archive show a static preview only. No complete performer has passed acceptance yet.
 The full performer, spatial recital, and spatial score book remain undelivered.
 See [configuration](docs/configuration.md#r1-欣赏资源) for development candidates and
 [quality boundaries](docs/piano-performance-quality.md) for the limits of the available evidence.
