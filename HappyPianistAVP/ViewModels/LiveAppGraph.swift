@@ -15,6 +15,7 @@ struct LiveAppGraph {
     let practiceSessionRecorder: PracticeSessionRecorder
     let diagnosticsViewModel: DiagnosticsViewModel
     let recitalSession: RecitalSession
+    let songLibraryEntryResolver: any SongLibraryEntryResolving
 
     static func make() -> LiveAppGraph {
         let diagnosticsStore: any DiagnosticsStoreProtocol = FileDiagnosticsStore()
@@ -284,7 +285,8 @@ struct LiveAppGraph {
             practiceLaunchViewModel: practiceLaunchViewModel,
             practiceSessionRecorder: practiceSessionRecorder,
             diagnosticsViewModel: diagnosticsViewModel,
-            recitalSession: recitalSession
+            recitalSession: recitalSession,
+            songLibraryEntryResolver: songLibraryEntryResolver
         )
     }
 }

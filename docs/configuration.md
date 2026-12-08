@@ -45,7 +45,9 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 ## R1 欣赏资源
 
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`；该 bundle 当前未随仓库发布。
-缺少 bundle 时入口显示「暂无完整演出」，不加载旧人物或临时音源冒充已验收曲目。
+以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。缺少匹配归档时只显示明确标注的静态预览。
+`R1StageAssets.bundle` 内置同源 J8 人物与钢琴 USDZ，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
+这些资产来自当前网页的 CC0 基础人体衍生模型与钢琴生成链，复用既有原生导出，不作为完整演出通过证据。
 开发验证可在隔离构建副本中加入明确标为候选的 bundle，不能把候选复制进正式默认资源。
 
 目录为版本 1，每首曲目的 manifest 为版本 2。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
@@ -83,7 +85,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 完整拓扑依赖独立固定的导入证据；此路径不逐次读取人物的 `MeshResource.contents`。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
 当前两份 J8 布局仅在 visionOS Simulator 27.2 实测；同一系统基线的 Vision Pro 真机仍待验证。
-静态转换可以不含 motion，但它只供静态候选审查；正式演出仍须通过同版完整动作与空间验收。
+静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
 静态钢琴与建筑使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，

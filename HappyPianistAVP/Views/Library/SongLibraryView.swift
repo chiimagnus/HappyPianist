@@ -11,6 +11,7 @@ struct SongLibraryView: View {
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
+    let isRecitalPresented: Bool
 
     @State private var isAudioImporterPresented = false
     @State private var pendingAudioBindingEntryID: UUID?
@@ -42,7 +43,7 @@ struct SongLibraryView: View {
         let requiresAudioImport =
             selectedEntry != nil && selectedEntry?.audioFileName == nil
                 && selectedEntry?.isBundled != true
-        let canPerformPlaybackAction = selectedEntry?.audioFileName != nil || requiresAudioImport
+        let canPerformPlaybackAction = !isRecitalPresented && (selectedEntry?.audioFileName != nil || requiresAudioImport)
 
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -50,8 +51,6 @@ struct SongLibraryView: View {
                 .padding()
                 
                 Spacer()
-                Button("欣赏", systemImage: "music.note", action: onStartRecital)
-                    .accessibilityHint("打开空间演奏曲目")
                 Button("诊断", systemImage: "stethoscope") {
                     isDiagnosticsPresented = true
                 }
@@ -107,6 +106,11 @@ struct SongLibraryView: View {
                             viewModel.seekListening(entryID: selectedEntry.id, progress: progress)
                         }
                     )
+
+                    Button("欣赏", systemImage: "pianokeys", action: onStartRecital)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(viewModel.importState.isActive)
+                        .accessibilityHint("欣赏当前选中的曲目")
 
                     Button("开始练习", systemImage: "music.note") {
                         viewModel.startPractice(entryID: selectedEntry.id, perform: onStartPractice)
@@ -295,6 +299,7 @@ struct SongLibraryView: View {
     }
 
     private func togglePlayback(_ entryID: UUID) {
+        guard !isRecitalPresented else { return }
         guard let entry = viewModel.entries.first(where: { $0.id == entryID }) else { return }
         guard entry.audioFileName != nil else {
             if entry.isBundled == true {
@@ -422,7 +427,8 @@ private struct LibraryImportStatusView: View {
         isPracticeSetupReady: true,
         onChoosePiano: {},
         onStartPractice: { _ in },
-        onStartRecital: {}
+        onStartRecital: {},
+        isRecitalPresented: false
     )
 }
 

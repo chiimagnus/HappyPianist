@@ -1,4 +1,5 @@
 import Diagnostics
+import Library
 import MusicXML
 import SwiftUI
 import UniformTypeIdentifiers
@@ -6,23 +7,28 @@ import UniformTypeIdentifiers
 struct LibraryWindowRootView: View {
     @Environment(PianoSetupCoordinator.self) private var pianoSetupCoordinator
     @Environment(\.pushWindow) private var pushWindow
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
 
     @Bindable var appState: AppState
     @State private var songLibraryViewModel: SongLibraryViewModel
     @State private var practiceLaunchViewModel: PracticeLaunchViewModel
     @State private var diagnosticsViewModel: DiagnosticsViewModel
+    let recitalSession: RecitalSession
 
     init(
         appState: AppState,
         songLibraryViewModel: SongLibraryViewModel,
         practiceLaunchViewModel: PracticeLaunchViewModel,
-        diagnosticsViewModel: DiagnosticsViewModel
+        diagnosticsViewModel: DiagnosticsViewModel,
+        recitalSession: RecitalSession
     ) {
         _appState = Bindable(wrappedValue: appState)
         _songLibraryViewModel = State(initialValue: songLibraryViewModel)
         _practiceLaunchViewModel = State(initialValue: practiceLaunchViewModel)
         _diagnosticsViewModel = State(initialValue: diagnosticsViewModel)
+        self.recitalSession = recitalSession
     }
 
     var body: some View {
@@ -31,18 +37,23 @@ struct LibraryWindowRootView: View {
             diagnosticsViewModel: diagnosticsViewModel,
             isPracticeSetupReady: pianoSetupCoordinator.isSetupReady,
             onChoosePiano: {
+                closeRecital()
                 pianoSetupCoordinator.reset()
                 pushWindow(id: WindowID.preparation)
             },
             onStartPractice: { songID in
                 guard pianoSetupCoordinator.isSetupReady else { return }
+                closeRecital()
                 practiceLaunchViewModel.request(songID: songID)
                 pushWindow(id: WindowID.practice)
             },
             onStartRecital: {
+                guard let entry = songLibraryViewModel.entries.first(where: { $0.id == songLibraryViewModel.selectedEntryID }) else { return }
                 songLibraryViewModel.stopListening()
-                pushWindow(id: WindowID.recital)
-            }
+                recitalSession.requestLibrarySong(songID: entry.id, title: entry.displayName)
+                openWindow(id: WindowID.recital)
+            },
+            isRecitalPresented: recitalSession.libraryRequest != nil
         )
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
@@ -51,6 +62,13 @@ struct LibraryWindowRootView: View {
         .onAppear {
             songLibraryViewModel.refreshSelectedPracticeSnapshot()
         }
+    }
+
+    private func closeRecital() {
+        guard let request = recitalSession.libraryRequest else { return }
+        recitalSession.suspend(window: request.id)
+        dismissWindow(id: WindowID.recital)
+        Task { await recitalSession.closeLibraryWindow(request.id) }
     }
 }
 
@@ -61,6 +79,7 @@ struct LibraryContentView: View {
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
+    let isRecitalPresented: Bool
 
     var body: some View {
         SongLibraryView(
@@ -69,7 +88,8 @@ struct LibraryContentView: View {
             isPracticeSetupReady: isPracticeSetupReady,
             onChoosePiano: onChoosePiano,
             onStartPractice: onStartPractice,
-            onStartRecital: onStartRecital
+            onStartRecital: onStartRecital,
+            isRecitalPresented: isRecitalPresented
         )
         .fileImporter(
             isPresented: $songLibraryViewModel.isMusicXMLImporterPresented,
@@ -95,7 +115,8 @@ struct LibraryContentView: View {
         appState: graph.appState,
         songLibraryViewModel: graph.songLibraryViewModel,
         practiceLaunchViewModel: graph.practiceLaunchViewModel,
-        diagnosticsViewModel: graph.diagnosticsViewModel
+        diagnosticsViewModel: graph.diagnosticsViewModel,
+        recitalSession: graph.recitalSession
     )
     .environment(graph.pianoSetupCoordinator)
 }
