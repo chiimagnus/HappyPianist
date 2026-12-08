@@ -56,6 +56,31 @@ struct RecitalArchiveIntegrationTests {
         #expect(try await fixture.loader.catalog(matching: renamed).isEmpty)
     }
 
+    @MainActor @Test func replacingLibraryRequestClearsPreviousProgramAndIgnoresStaleClose() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.requestLibrarySong(songID: UUID(), title: "First")
+        let first = try #require(session.libraryRequest)
+        session.select(fixture.entry)
+        let deadline = ContinuousClock().now.advanced(by: .seconds(5))
+        while session.isBusy, ContinuousClock().now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(session.program != nil)
+        session.requestLibrarySong(songID: UUID(), title: "Second")
+        let second = try #require(session.libraryRequest)
+        #expect(first.id != second.id)
+        #expect(session.program == nil)
+        #expect(session.selectedID == nil)
+        #expect(!session.canPlay)
+        await session.closeLibraryWindow(first.id)
+        #expect(session.libraryRequest == second)
+        await session.closeLibraryWindow(second.id)
+        #expect(session.libraryRequest == nil)
+        #expect(!session.isBusy)
+    }
+
     @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

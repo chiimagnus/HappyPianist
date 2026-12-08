@@ -1,5 +1,6 @@
 import Diagnostics
 import Foundation
+import Library
 import Observation
 import Practice
 
@@ -19,6 +20,13 @@ final class RecitalSession {
     private(set) var measuredOutputLatency = 0.0
     private(set) var spatialProgramID = UUID()
     private(set) var windowPresentationID: UUID?
+    struct LibraryRequest: Equatable, Sendable {
+        let id = UUID()
+        let songID: UUID
+        let title: String
+    }
+
+    private(set) var libraryRequest: LibraryRequest?
     var spatialState = SpatialState.closed
     var spatialError: String?
     var spatialViewpoint = SpatialViewpoint.audience
@@ -71,10 +79,49 @@ final class RecitalSession {
         return windowPresentationID == identity
     }
 
-    func loadCatalog() async {
+    func requestLibrarySong(songID: UUID, title: String) {
+        let request = LibraryRequest(songID: songID, title: title)
+        libraryRequest = request
+        presentWindow(request.id)
+        resetPlayback()
+        catalog = []
+        isLoading = true
+    }
+
+    func loadLibrarySong(_ request: LibraryRequest, resolver: any SongLibraryEntryResolving) async {
+        guard libraryRequest == request, windowPresentationID == request.id else { return }
+        await close(window: request.id)
+        guard !Task.isCancelled, libraryRequest == request, windowPresentationID == request.id else { return }
+        isLoading = true
+        defer {
+            if libraryRequest == request, selectedID == nil { isLoading = false }
+        }
+        switch await resolver.resolve(songID: request.songID) {
+        case .success(let resolved):
+            guard !Task.isCancelled, libraryRequest == request else { return }
+            await loadCatalog(matching: resolved.scoreURL)
+        case .failure:
+            guard !Task.isCancelled, libraryRequest == request else { return }
+            errorMessage = "无法读取所选曲谱，请返回曲库重试。"
+        }
+    }
+
+    func closeLibraryWindow(_ identity: UUID) async {
+        guard libraryRequest?.id == identity else { return }
+        libraryRequest = nil
+        spatialState = .closed
+        await close(window: identity)
+    }
+
+    func loadCatalog(matching scoreURL: URL? = nil) async {
         let requestGeneration = generation
         do {
-            let entries = try await loader.catalog()
+            let entries: [RecitalCatalog.Entry]
+            if let scoreURL {
+                entries = try await loader.catalog(matching: scoreURL)
+            } else {
+                entries = try await loader.catalog()
+            }
             guard !Task.isCancelled, requestGeneration == generation else { return }
             catalog = entries
             errorMessage = nil
@@ -192,6 +239,11 @@ final class RecitalSession {
     }
 
     func close() async {
+        resetPlayback()
+        await operationTask?.value
+    }
+
+    private func resetPlayback() {
         spatialProgramID = UUID()
         observationTask?.cancel()
         observationTask = nil
@@ -203,7 +255,6 @@ final class RecitalSession {
         isLoading = false
         positionSeconds = 0
         enqueue(cleanup: { await oldAudio?.close() }) {}
-        await operationTask?.value
     }
 
     func spatialSnapshot(programID: UUID) async -> RecitalAudioSnapshot? {
