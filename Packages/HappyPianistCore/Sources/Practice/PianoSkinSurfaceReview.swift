@@ -251,9 +251,9 @@ private extension PianoSkinSurfaceReview {
 
     enum ArithmeticError: Error { case capacity }
     struct Vector {
-        let x: Int128
-        let y: Int128
-        let z: Int128
+        var x: Int128
+        var y: Int128
+        var z: Int128
         subscript(_ axis: Int) -> Int128 { axis == 0 ? x : axis == 1 ? y : z }
         var isZero: Bool { x == 0 && y == 0 && z == 0 }
     }
@@ -291,33 +291,48 @@ private extension PianoSkinSurfaceReview {
     /// Translate and remove exact common powers before predicates, keeping native mesh values small.
     /// ponytail: 极端指数跨度或整数乘积超出 Int128 时明确未决，不以浮点回退放行。
     static func lattice(_ points: [SIMD3<Float>]) throws -> [Vector] {
-        var axes: [[Int128]] = []
+        var result = Array(repeating: Vector(x: 0, y: 0, z: 0), count: points.count)
+        var values = Array(repeating: Int128(0), count: points.count)
         for axis in 0..<3 {
-            let components = points.map { point -> (Int128, Int) in
+            var exponent = Int.max
+            for point in points {
+                let bits = point[axis].bitPattern
+                if bits & 0x7fffffff == 0 { continue }
+                let exponentBits = Int((bits >> 23) & 255)
+                exponent = min(exponent, exponentBits == 0 ? -149 : exponentBits - 150)
+            }
+            if exponent == Int.max { exponent = 0 }
+            for (index, point) in points.enumerated() {
                 let bits = point[axis].bitPattern
                 let exponentBits = Int((bits >> 23) & 255)
                 let fraction = bits & 0x7fffff
                 let mantissa = Int128(exponentBits == 0 ? fraction : fraction | 0x800000)
-                return (bits >> 31 == 0 ? mantissa : -mantissa,
-                        exponentBits == 0 ? -149 : exponentBits - 150)
-            }
-            let exponent = components.filter { $0.0 != 0 }.map(\.1).min() ?? 0
-            var values: [Int128] = []
-            for (mantissa, power) in components {
-                if mantissa == 0 { values.append(0); continue }
+                if mantissa == 0 { values[index] = 0; continue }
+                let power = exponentBits == 0 ? -149 : exponentBits - 150
                 let shift = power - exponent
-                guard shift >= 0, shift < 127, abs(mantissa) <= Int128.max >> shift else {
+                guard shift >= 0, shift < 127, mantissa <= Int128.max >> shift else {
                     throw ArithmeticError.capacity
                 }
-                let magnitude = abs(mantissa) << shift
-                values.append(mantissa < 0 ? -magnitude : magnitude)
+                let magnitude = mantissa << shift
+                values[index] = bits >> 31 == 0 ? magnitude : -magnitude
             }
             let origin = values[0]
-            values = try values.map { try subtract($0, origin) }
-            let shift = values.filter { $0 != 0 }.map { $0.magnitude.trailingZeroBitCount }.min() ?? 0
-            axes.append(values.map { $0 >> shift })
+            var shift = Int.max
+            for index in values.indices {
+                values[index] = try subtract(values[index], origin)
+                if values[index] != 0 { shift = min(shift, values[index].magnitude.trailingZeroBitCount) }
+            }
+            if shift == Int.max { shift = 0 }
+            for index in values.indices {
+                let value = values[index] >> shift
+                switch axis {
+                case 0: result[index].x = value
+                case 1: result[index].y = value
+                default: result[index].z = value
+                }
+            }
         }
-        return points.indices.map { .init(x: axes[0][$0], y: axes[1][$0], z: axes[2][$0]) }
+        return result
     }
 
     enum PairResult { case separated, sharedVertex, sharedEdge, contact(Kind) }

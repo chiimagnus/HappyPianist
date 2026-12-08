@@ -170,6 +170,38 @@ func surfaceReviewNeverAcceptsMissingSkinInvalidValuesOrExhaustedWork() throws {
 }
 
 @Test
+func surfaceReviewPreservesInvalidAndBudgetResultsOutsideTheKeyBounds() throws {
+    let review = try Review(keyTriangles: reviewBox())
+    for axis in 0..<3 { for side in [-1.0, 1.0] {
+        var offset = SIMD3<Double>.zero
+        offset[axis] = side
+        let valid = ReviewTriangle(offset, offset + [0.001, 0, 0], offset + [0, 0.001, 0])
+        let degenerate = ReviewTriangle(offset, offset, offset)
+        for invalid in [degenerate,
+                        ReviewTriangle(offset, offset + [1, 1, 1], offset + [2, 2, 2]),
+                        ReviewTriangle([.nan, offset.y, offset.z], offset, offset + [0, 0.001, 0])] {
+            let result = review.review(skinTriangles: [valid, invalid], maximumFacetTests: 1)
+            #expect(result.status == .unresolved)
+            #expect(result.metrics.reviewedTriangles == 2)
+            #expect(result.metrics.clearTriangles == 1)
+            #expect(result.metrics.whollySeparatedTriangles == 1)
+            #expect(result.metrics.unresolvedTriangles == 1)
+            #expect(result.issues.first?.skinTriangleIndex == 1)
+            #expect(result.issues.first?.reason == .invalidSkinTriangle)
+        }
+        #expect(review.review(skinTriangles: [valid], maximumFacetTests: 0).status == .unresolved)
+    }}
+    let inside = reviewPatch(y: 0), outside = reviewPatch(y: 1)
+    let result = review.review(skinTriangles: [inside, outside], maximumFacetTests: 1)
+    #expect(result.status == .unresolved)
+    #expect(result.metrics.reviewedTriangles == 2)
+    #expect(result.metrics.unresolvedTriangles == 1)
+    #expect(result.metrics.whollySeparatedTriangles == 1)
+    #expect(result.issues.first?.skinTriangleIndex == 0)
+    #expect(result.issues.first?.reason == .workLimit)
+}
+
+@Test
 func surfaceReviewKeepsFullCountsWhenWitnessExamplesAreLimited() throws {
     let review = try Review(keyTriangles: reviewBox())
     let result = review.review(skinTriangles: Array(repeating: reviewPatch(y: 0), count: 40))
