@@ -44,11 +44,13 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ## R1 欣赏资源
 
-原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`；该 bundle 当前未随仓库发布。
-以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。缺少匹配归档时只显示明确标注的静态预览。
+原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于本地 `Resources/SeedScores`，不覆盖用户已保存的选曲。
+曲库试听与欣赏直接读取同一份 MusicXML 和 48 kHz 双声道 WAV（9,775,616 帧，203.658667 秒）；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
+同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
+以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
 `R1StageAssets.bundle` 内置同源 J8 人物与钢琴 USDZ，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
 这些资产来自当前网页的 CC0 基础人体衍生模型与钢琴生成链，复用既有原生导出，不作为完整演出通过证据。
-开发验证可在隔离构建副本中加入明确标为候选的 bundle，不能把候选复制进正式默认资源。
+动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
 目录为版本 1，每首曲目的 manifest 为版本 2。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
 manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。

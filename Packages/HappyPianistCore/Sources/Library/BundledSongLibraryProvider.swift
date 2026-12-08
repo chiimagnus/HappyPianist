@@ -14,38 +14,30 @@ public struct BundledSongLibraryProvider: BundledSongLibraryProviderProtocol {
     }
 
     public func bundledEntries() -> [SongLibraryEntry] {
-        var byRelativePath: [String: URL] = [:]
-        for url in resourceURLs(withExtension: "musicxml") {
-            byRelativePath[relativeResourcePath(for: url)] = url
+        var seen = Set<String>()
+        return resourceURLs(withExtension: "musicxml").compactMap { musicXMLURL in
+            let relativePath = relativeResourcePath(for: musicXMLURL)
+            guard seen.insert(relativePath).inserted else { return nil }
+            let baseName = musicXMLURL.deletingPathExtension().lastPathComponent
+            let audioURL = ["mp3", "wav", "m4a"].lazy.map {
+                musicXMLURL.deletingPathExtension().appendingPathExtension($0)
+            }.first { FileManager.default.fileExists(atPath: $0.path) }
+
+            return SongLibraryEntry(
+                id: DeterministicUUID.make(name: "bundled:\(relativePath)"),
+                displayName: baseName,
+                musicXMLFileName: relativePath,
+                scoreFileVersionID: Self.scoreFileVersionID(
+                    fileName: relativePath,
+                    bundleIdentifier: bundle.bundleIdentifier,
+                    shortVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                    buildVersion: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+                ),
+                importedAt: Self.bundledImportedAt,
+                audioFileName: audioURL.map { relativeResourcePath(for: $0) },
+                isBundled: true
+            )
         }
-
-        return byRelativePath
-            .sorted { lhs, rhs in
-                lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
-            }
-            .map { relativePath, musicXMLURL in
-                let baseName = musicXMLURL.deletingPathExtension().lastPathComponent
-                let siblingAudioURL = musicXMLURL
-                    .deletingLastPathComponent()
-                    .appending(path: "\(baseName).mp3")
-                let audioRelativePath = relativeResourcePath(for: siblingAudioURL)
-                let audioExists = FileManager.default.fileExists(atPath: siblingAudioURL.path)
-
-                return SongLibraryEntry(
-                    id: DeterministicUUID.make(name: "bundled:\(relativePath)"),
-                    displayName: baseName,
-                    musicXMLFileName: relativePath,
-                    scoreFileVersionID: Self.scoreFileVersionID(
-                        fileName: relativePath,
-                        bundleIdentifier: bundle.bundleIdentifier,
-                        shortVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                        buildVersion: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-                    ),
-                    importedAt: Self.bundledImportedAt,
-                    audioFileName: audioExists ? audioRelativePath : nil,
-                    isBundled: true
-                )
-            }
     }
 
     public func musicXMLURL(fileName: String) -> URL? {
@@ -82,14 +74,12 @@ public struct BundledSongLibraryProvider: BundledSongLibraryProviderProtocol {
         let normalizedExtension = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard normalizedExtension.isEmpty == false else { return [] }
 
-        let urls = seedRootURLs().flatMap {
-            Self.recursiveResourceURLs(in: $0, withExtension: normalizedExtension)
-        }
-        var byPath: [String: URL] = [:]
-        for url in urls {
-            byPath[url.standardizedFileURL.path] = url
-        }
-        return byPath.values.sorted { $0.path < $1.path }
+        // Caller order is the library's priority order; keep each root's local ordering stable.
+        var seen = Set<String>()
+        return seedRootURLs().flatMap { root in
+            Self.recursiveResourceURLs(in: root, withExtension: normalizedExtension)
+                .sorted { relativeResourcePath(for: $0).localizedStandardCompare(relativeResourcePath(for: $1)) == .orderedAscending }
+        }.filter { seen.insert($0.standardizedFileURL.path).inserted }
     }
 
     private func seedRootURLs() -> [URL] {

@@ -119,3 +119,28 @@ func bundledScoreVersionUsesStableSentinelsForMissingBundleValues() {
 
     #expect(first == second)
 }
+
+@Test
+func preferredBundledRootComesFirstAndSharesItsWaveform() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let priority = root.appending(path: "reference")
+    let ordinary = root.appending(path: "ordinary")
+    for folder in [priority, ordinary] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    let score = priority.appending(path: "Z Reference.musicxml")
+    let audio = priority.appending(path: "Z Reference.wav")
+    try Data([1]).write(to: score)
+    try Data([2]).write(to: audio)
+    try Data([3]).write(to: ordinary.appending(path: "A Ordinary.musicxml"))
+    try Data([4]).write(to: ordinary.appending(path: score.lastPathComponent))
+    try Data([5]).write(to: ordinary.appending(path: audio.lastPathComponent))
+    let provider = BundledSongLibraryProvider(seedRootURLs: [priority, ordinary])
+    let entries = provider.bundledEntries()
+    #expect(entries.map(\.displayName) == ["Z Reference", "A Ordinary"])
+    let reference = try #require(entries.first)
+    #expect(reference.audioFileName == audio.lastPathComponent)
+    #expect(provider.musicXMLURL(fileName: reference.musicXMLFileName)?.standardizedFileURL == score.standardizedFileURL)
+    #expect(provider.audioURL(fileName: try #require(reference.audioFileName))?.standardizedFileURL == audio.standardizedFileURL)
+}

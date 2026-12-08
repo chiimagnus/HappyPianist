@@ -40,9 +40,10 @@ struct LiveAppGraph {
                 parser: parser,
                 stepBuilder: stepBuilder
             )
+        let recitalRoot = Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle")
         let recitalSession = RecitalSession(
             loader: RecitalArchiveLoader(
-                rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+                rootURL: recitalRoot,
                 preparation: practicePreparationService
             ),
             diagnostics: diagnosticsReporter
@@ -50,8 +51,12 @@ struct LiveAppGraph {
         let songLibraryIndexStore = SongLibraryIndexStore()
         let songFileStore: SongFileStoreProtocol = SongFileStore()
         let audioImportService: AudioImportServiceProtocol = AudioImportService()
+        let seedRoots = [
+            recitalRoot?.appending(path: "SeedScores", directoryHint: .isDirectory),
+            Bundle.main.resourceURL?.appending(path: "SeedScores", directoryHint: .isDirectory)
+        ].compactMap { $0 }
         let bundledSongLibraryProvider: BundledSongLibraryProviderProtocol =
-            BundledSongLibraryProvider()
+            BundledSongLibraryProvider(seedRootURLs: seedRoots)
         let songLibraryEntryResolver: any SongLibraryEntryResolving = SongLibraryEntryResolver(
             indexStore: songLibraryIndexStore,
             bundledProvider: bundledSongLibraryProvider,
