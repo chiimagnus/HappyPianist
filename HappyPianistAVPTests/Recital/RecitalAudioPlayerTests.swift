@@ -5,11 +5,13 @@ import Testing
 
 @Suite(.serialized)
 struct RecitalAudioPlayerTests {
-    @Test func filePlaybackPauseSeekRateAndCloseUseSourceSamples() async throws {
-        let url = try makeRecitalTestAudio()
+    @Test(arguments: [48_000.0, 44_100.0], [AVAudioChannelCount(1), AVAudioChannelCount(2)])
+    func filePlaybackPauseSeekAndCloseUseSourceSamples(_ sampleRate: Double, channels: AVAudioChannelCount) async throws {
+        let url = try makeRecitalTestAudio(sampleRate: sampleRate, channels: channels)
         defer { try? FileManager.default.removeItem(at: url) }
         let player = RecitalAudioPlayer()
-        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        try await player.load(url: url, expected: .init(sampleRate: sampleRate, channels: channels,
+                                                       frameCount: Int64(12 * sampleRate)))
         await player.setVolume(0)
         try await player.play()
         try await Task.sleep(for: .milliseconds(250))
@@ -33,22 +35,20 @@ struct RecitalAudioPlayerTests {
         await player.pause()
         try await player.seek(to: 8.125)
         let sought = await player.snapshot()
-        #expect(abs(sought.seconds - 8.125) <= 1.0 / 48_000)
+        #expect(abs(sought.seconds - 8.125) <= 1.0 / sampleRate)
         #expect(!sought.playing)
-        try await player.setRate(0.5)
         try await player.play()
-        try await Task.sleep(for: .milliseconds(300))
-        let slow = await player.snapshot()
-        #expect(slow.rate == 0.5)
-        #expect(slow.renderedSeconds > 8.125)
-        #expect(slow.renderedSeconds < 8.5)
-        try await player.setRate(1.25)
-        let changedRate = await player.snapshot()
-        #expect(changedRate.seconds >= slow.seconds)
-        try await Task.sleep(for: .milliseconds(200))
-        let fast = await player.snapshot()
-        #expect(fast.rate == 1.25)
-        #expect(fast.renderedSeconds > slow.renderedSeconds)
+        try await Task.sleep(for: .milliseconds(150))
+        let afterSeek = await player.snapshot()
+        #expect(afterSeek.playing)
+        #expect(afterSeek.renderedSeconds > 8.125)
+        #expect(afterSeek.seconds >= sought.seconds)
+        // Ending the short old segment must not finish the new, longer one.
+        try await player.seek(to: 11.8)
+        try await player.seek(to: 4.5)
+        let soughtWhilePlaying = try await snapshot(player) { $0.renderedSeconds > 4.85 }
+        #expect(soughtWhilePlaying.playing && !soughtWhilePlaying.finished)
+        #expect(soughtWhilePlaying.seconds >= 4.5 && soughtWhilePlaying.seconds < 8.125)
         try await player.seek(to: 1000)
         let end = await player.snapshot()
         #expect(end.finished)
@@ -98,6 +98,65 @@ struct RecitalAudioPlayerTests {
         await player.close()
     }
 
+    @Test(arguments: AudioChange.allCases)
+    func audioChangeRequiresExplicitResume(_ change: AudioChange) async throws {
+        let url = try makeRecitalTestAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = RecitalAudioPlayer()
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        await player.setVolume(0)
+        try await player.seek(to: 5.125)
+        try await player.play()
+        let before = try await snapshot(player) { $0.playing && $0.seconds > 5.2 }
+
+        // These exercise the actual observer/graph ownership path, not a physical route change.
+        switch change {
+        case .interruption:
+            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        case .route:
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
+                userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+        case .mediaReset:
+            NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        }
+        let suspended = try await snapshot(player) { !$0.playing && $0.issue != nil }
+        #expect(!suspended.finished)
+        #expect(suspended.seconds >= before.seconds)
+        if change == .interruption {
+            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+                           AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue])
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        let stillSuspended = await player.snapshot()
+        #expect(!stillSuspended.playing)
+        #expect(stillSuspended.seconds == suspended.seconds)
+
+        try await player.play()
+        let resumed = try await snapshot(player) { $0.playing && $0.seconds > suspended.seconds }
+        #expect(resumed.issue == nil)
+        #expect(resumed.seconds >= 5.125 && resumed.seconds < 12)
+        await player.close()
+        let closed = await player.snapshot()
+        #expect(!closed.playing && closed.seconds == 0 && closed.issue == nil)
+    }
+
+    enum AudioChange: CaseIterable, Sendable { case interruption, route, mediaReset }
+
+    private func snapshot(_ player: RecitalAudioPlayer, until predicate: (RecitalAudioSnapshot) -> Bool)
+        async throws -> RecitalAudioSnapshot {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(3))
+        var current = await player.snapshot()
+        while !predicate(current), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+            current = await player.snapshot()
+        }
+        try #require(predicate(current), "Audio did not reach the required playback state")
+        return current
+    }
+
     @Test func mismatchedAudioMetadataCannotPlay() async throws {
         let url = try makeRecitalTestAudio()
         defer { try? FileManager.default.removeItem(at: url) }
@@ -123,18 +182,18 @@ struct RecitalAudioPlayerTests {
     }
 }
 
-func makeRecitalTestAudio() throws -> URL {
+func makeRecitalTestAudio(sampleRate: Double = 48_000, channels: AVAudioChannelCount = 2) throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("recital-test-\(UUID().uuidString).caf")
-    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: channels))
     let file = try AVAudioFile(forWriting: url, settings: format.settings)
-    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 576_000))
-    buffer.frameLength = 576_000
-    let channels = try #require(buffer.floatChannelData)
-    for frame in 0..<576_000 {
-        let seconds = Double(frame) / 48_000
+    let frameCount = AVAudioFrameCount(12 * sampleRate)
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount))
+    buffer.frameLength = frameCount
+    let channelData = try #require(buffer.floatChannelData)
+    for frame in 0..<Int(frameCount) {
+        let seconds = Double(frame) / sampleRate
         let value = Float(sin(2 * .pi * 440 * seconds) * exp(-seconds / 4) * 0.15)
-        channels[0][frame] = value
-        channels[1][frame] = value
+        for channel in 0..<Int(channels) { channelData[channel][frame] = value }
     }
     try file.write(from: buffer)
     return url

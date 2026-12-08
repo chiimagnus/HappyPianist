@@ -1,6 +1,5 @@
 import AVFAudio
 import Foundation
-import Practice
 
 struct RecitalAudioFormat: Codable, Equatable, Sendable {
     let sampleRate: Double
@@ -14,7 +13,6 @@ struct RecitalAudioSnapshot: Sendable {
     let outputLatency: Double
     let playing: Bool
     let finished: Bool
-    let rate: Double
     let issue: String?
 }
 
@@ -33,22 +31,18 @@ enum RecitalAudioError: LocalizedError {
 }
 
 /// Owns one file and one native graph. The player's source-sample timeline is
-/// the only performance clock; the time-pitch node changes rate without pitch.
+/// the only performance clock at the source recording's speed.
 actor RecitalAudioPlayer {
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
-    private var timePitch: AVAudioUnitTimePitch?
     private var file: AVAudioFile?
     private var fileURL: URL?
     private var format: RecitalAudioFormat?
     private var segmentStart: Int64 = 0
     private var pausedFrame: Int64 = 0
     private var pausedPresentationSeconds = 0.0
-    // Rate boundaries are on the player's source timeline, never a second clock.
-    private var rateSegments: [(frame: Int64, rate: Double)] = []
     private var isPlaying = false
     private var isFinished = false
-    private var playbackRate = 1.0
     private var volume: Float = 1
     private var generation = 0
     private var issue: String?
@@ -130,18 +124,6 @@ actor RecitalAudioPlayer {
         else { engine?.pause() }
     }
 
-    func setRate(_ rate: Double) throws {
-        guard rate.isFinite, (0.5...1.25).contains(rate) else { throw PracticePlaybackRateError.invalidRate }
-        let boundary = isPlaying ? renderedFrame() : pausedFrame
-        if rateSegments.last?.frame == boundary {
-            rateSegments[rateSegments.count - 1].rate = rate
-        } else {
-            rateSegments.append((boundary, rate))
-        }
-        playbackRate = rate
-        timePitch?.rate = Float(rate)
-    }
-
     func setVolume(_ value: Float) {
         guard value.isFinite else { return }
         volume = min(1, max(0, value))
@@ -156,13 +138,9 @@ actor RecitalAudioPlayer {
         let heardSeconds = isPlaying
             ? presentationSeconds(for: rendered, outputLatency: latency)
             : pausedPresentationSeconds
-        if let index = rateSegments.lastIndex(where: { Double($0.frame) <= heardSeconds * sampleRate }), index > 0 {
-            // Retain only the boundary covering buffered output and later changes.
-            rateSegments.removeFirst(index)
-        }
         return RecitalAudioSnapshot(seconds: isFinished ? Double(format?.frameCount ?? 0) / sampleRate : heardSeconds,
                                     renderedSeconds: renderedSeconds, outputLatency: latency,
-                                    playing: isPlaying, finished: isFinished, rate: playbackRate, issue: issue)
+                                    playing: isPlaying, finished: isFinished, issue: issue)
     }
 
     func close() {
@@ -172,7 +150,6 @@ actor RecitalAudioPlayer {
         player?.stop()
         engine?.stop()
         player = nil
-        timePitch = nil
         engine = nil
         file = nil
         fileURL = nil
@@ -180,7 +157,6 @@ actor RecitalAudioPlayer {
         segmentStart = 0
         pausedFrame = 0
         pausedPresentationSeconds = 0
-        rateSegments.removeAll()
         isPlaying = false
         isFinished = false
         issue = nil
@@ -190,29 +166,22 @@ actor RecitalAudioPlayer {
         guard let file else { throw RecitalAudioError.notLoaded }
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
-        let timePitch = AVAudioUnitTimePitch()
-        timePitch.pitch = 0
-        timePitch.rate = Float(playbackRate)
         engine.attach(player)
-        engine.attach(timePitch)
-        engine.connect(player, to: timePitch, format: file.processingFormat)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: file.processingFormat)
+        // The mixer converts to the route format; the player stays on source samples.
+        engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
         engine.mainMixerNode.outputVolume = volume
         engine.prepare()
         self.engine = engine
         self.player = player
-        self.timePitch = timePitch
     }
 
     private func schedule(from frame: Int64) {
         generation &+= 1
         let currentGeneration = generation
         player?.stop()
-        timePitch?.reset()
         segmentStart = frame
         pausedFrame = frame
         pausedPresentationSeconds = Double(frame) / (format?.sampleRate ?? 1)
-        rateSegments = [(frame, playbackRate)]
         isPlaying = false
         isFinished = frame == format?.frameCount
         guard let player, let file, let format, frame < format.frameCount else { return }
@@ -226,21 +195,8 @@ actor RecitalAudioPlayer {
 
     private func presentationSeconds(for renderedFrame: Int64, outputLatency: Double) -> Double {
         guard let format else { return 0 }
-        var sourceFrame = Double(renderedFrame)
-        var remainingLatency = outputLatency
-        // The buffered output can straddle a rate change. Applying only the new
-        // rate to the entire latency would move the notation backwards on change.
-        for segment in rateSegments.reversed() where segment.frame <= renderedFrame {
-            let available = max(0, sourceFrame - Double(segment.frame)) / format.sampleRate / segment.rate
-            if remainingLatency <= available {
-                sourceFrame -= remainingLatency * segment.rate * format.sampleRate
-                remainingLatency = 0
-                break
-            }
-            remainingLatency -= available
-            sourceFrame = Double(segment.frame)
-        }
-        return max(Double(segmentStart), sourceFrame) / format.sampleRate
+        return max(Double(segmentStart), Double(renderedFrame) - outputLatency * format.sampleRate)
+            / format.sampleRate
     }
 
     private func renderedFrame() -> Int64 {
@@ -273,7 +229,6 @@ actor RecitalAudioPlayer {
             player?.stop()
             engine?.stop()
             player = nil
-            timePitch = nil
             engine = nil
         }
     }
