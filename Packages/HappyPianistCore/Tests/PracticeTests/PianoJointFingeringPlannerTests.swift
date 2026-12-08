@@ -18,6 +18,160 @@ private func jointLayout(_ keys: [(Int, Double)]) -> PianoFingeringKeyboardLayou
         kind: [1, 3, 6, 8, 10].contains($0.0 % 12) ? .black : .white, localX: $0.1) })
 }
 
+@Test(arguments: [1, 2, 4, 8, 16])
+func jointPlanningKeepsExploredHandAllocationsAheadOfFingerVariants(_ limit: Int) throws {
+    let ids = ["chord-low", "chord-middle", "chord-high"]
+    let contacts = PianoKeyContactTimeline(contacts: [
+        jointContact(ids[0], 59, .left, 1, 2),
+        jointContact(ids[1], 62, .left, 1, 2),
+        jointContact(ids[2], 66, .left, 1, 2),
+        jointContact("later", 72, .right, 3, 4, provenance: .teacher,
+                     fingerings: [.init(text: "3", hand: .right, provenance: .teacher)]),
+    ])
+    let layout = jointLayout([(59, 0), (62, 0.047), (66, 0.094), (72, 0.176)])
+    let result = try PianoFingeringPlanner().jointPlans(contacts: contacts, keyboardLayout: layout,
+        options: .init(maximumCandidates: limit, explorationOccurrenceIDs: ids))
+    #expect(result.status == .complete)
+    #expect(result.candidates.count == limit)
+    let handAllocations = result.candidates.map { plan in
+        ids.map { id in
+            guard case let .planned(hand, _, _) = plan.result(forOccurrenceID: id)?.resolution else {
+                Issue.record("An explored contact disappeared")
+                return "missing"
+            }
+            return hand.rawValue
+        }.joined(separator: "/")
+    }
+    // Three unconstrained notes fit either hand: all eight allocations are distinct alternatives.
+    #expect(Set(handAllocations.prefix(8)).count == min(limit, 8))
+    if limit >= 8 {
+        #expect(Set(handAllocations.prefix(8)) == Set([
+            "left/left/left", "left/left/right", "left/right/left", "left/right/right",
+            "right/left/left", "right/left/right", "right/right/left", "right/right/right",
+        ]))
+    }
+    for candidate in result.candidates {
+        #expect(candidate.results.count == contacts.contacts.count)
+        #expect(candidate.result(forOccurrenceID: "later")?.resolution == .planned(hand: .right, finger: 3, source: .score))
+    }
+    #expect(try PianoFingeringPlanner().jointPlans(contacts: contacts, keyboardLayout: layout,
+        options: .init(maximumCandidates: limit, explorationOccurrenceIDs: ids)) == result)
+}
+
+@Test(arguments: [ScoreHandAssignmentProvenance.score, .user, .teacher])
+func jointPlanningExplorationRetainsHardHandsAndFingers(_ provenance: ScoreHandAssignmentProvenance) throws {
+    let ids = ["low", "fixed-middle", "high"]
+    let contacts = PianoKeyContactTimeline(contacts: [
+        jointContact(ids[0], 59, .left, 1, 2),
+        jointContact(ids[1], 62, .left, 1, 2, provenance: provenance,
+                     fingerings: [.init(text: "3", hand: .left, provenance: .score)]),
+        jointContact(ids[2], 66, .left, 1, 2),
+    ])
+    let result = try PianoFingeringPlanner().jointPlans(contacts: contacts,
+        keyboardLayout: jointLayout([(59, 0), (62, 0.047), (66, 0.094)]),
+        options: .init(explorationOccurrenceIDs: ids))
+    #expect(result.status == .complete)
+    let allocations = result.candidates.map { plan in
+        #expect(plan.result(forOccurrenceID: ids[1])?.resolution == .planned(hand: .left, finger: 3, source: .score))
+        return ids.map { id in
+            guard case let .planned(hand, _, _) = plan.result(forOccurrenceID: id)?.resolution else { return "missing" }
+            return hand.rawValue
+        }.joined(separator: "/")
+    }
+    #expect(Set(allocations.prefix(4)) == Set([
+        "left/left/left", "left/left/right", "right/left/left", "right/left/right",
+    ]))
+}
+
+@Test(arguments: [1.0, 1.5])
+func jointPlanningExplorationSpansHeldContactsAndSeparateOnsets(_ secondOnset: Double) throws {
+    let ids = ["low", "middle", "high"]
+    let contacts = PianoKeyContactTimeline(contacts: [
+        jointContact("held-owner", 53, .left, 0.5, 1.8, provenance: .teacher,
+                     fingerings: [.init(text: "5", hand: .left, provenance: .teacher)]),
+        jointContact(ids[0], 59, .left, 1, 2),
+        jointContact(ids[1], 62, .left, secondOnset, 2.5),
+        jointContact(ids[2], 66, .left, secondOnset, 2.5),
+        jointContact("later", 72, .right, 3, 4, provenance: .user,
+                     fingerings: [.init(text: "3", hand: .right, provenance: .user)]),
+    ])
+    let layout = jointLayout([(53, -0.094), (59, 0), (62, 0.047), (66, 0.094), (72, 0.176)])
+    let result = try PianoFingeringPlanner().jointPlans(contacts: contacts, keyboardLayout: layout,
+        options: .init(explorationOccurrenceIDs: ids))
+    #expect(result.status == .complete)
+    #expect(result.candidates.count == 8)
+    let allocations = result.candidates.map { plan in
+        #expect(plan.results.count == contacts.contacts.count)
+        #expect(plan.result(forOccurrenceID: "held-owner")?.resolution == .planned(hand: .left, finger: 5, source: .score))
+        #expect(plan.result(forOccurrenceID: "later")?.resolution == .planned(hand: .right, finger: 3, source: .score))
+        return ids.map { id in
+            guard case let .planned(hand, _, _) = plan.result(forOccurrenceID: id)?.resolution else { return "missing" }
+            return hand.rawValue
+        }.joined(separator: "/")
+    }
+    #expect(Set(allocations).count == 8)
+}
+
+@Test(arguments: [8, 128])
+func jointPlanningExplorationSurvivesLaterAllocationPressure(_ stateLimit: Int) throws {
+    let ids = ["early-low", "early-middle", "early-high"]
+    var values = [
+        jointContact(ids[0], 59, .left, 1, 1.2),
+        jointContact(ids[1], 62, .left, 1, 1.2),
+        jointContact(ids[2], 66, .left, 1, 1.2),
+    ]
+    // Ten new notes require five fingers per hand and offer 252 active allocations.
+    // They must not erase the requested earlier hand histories from a smaller beam.
+    values += (48...57).map { jointContact("dense-" + String($0), $0, .left, 2, 2.3) }
+    let keys = (48...57).map { ($0, Double($0 - 48) * 0.01) }
+        + [(59, 0.11), (62, 0.14), (66, 0.18)]
+    let result = try PianoFingeringPlanner().jointPlans(contacts: .init(contacts: values),
+        keyboardLayout: jointLayout(keys),
+        options: .init(maximumStates: stateLimit, maximumStatesPerHandConfiguration: stateLimit == 8 ? 1 : 16,
+                       explorationOccurrenceIDs: ids))
+    #expect(result.status == .complete)
+    #expect(result.candidates.count == 8)
+    let allocations = result.candidates.map { plan in
+        #expect(plan.results.count == values.count)
+        return ids.map { id in
+            guard case let .planned(hand, _, _) = plan.result(forOccurrenceID: id)?.resolution else { return "missing" }
+            return hand.rawValue
+        }.joined(separator: "/")
+    }
+    #expect(Set(allocations).count == 8)
+}
+
+@Test
+func jointPlanningExplorationKeepsFailureAndCancellationSemantics() async throws {
+    let planner = PianoFingeringPlanner()
+    let layout = jointLayout([(60, 0), (62, 0.0235)])
+    let contacts = PianoKeyContactTimeline(contacts: [
+        jointContact("one", 60, .right, 1, 1.2), jointContact("two", 62, .right, 1.1, 1.3),
+    ])
+    let exhausted = try planner.jointPlans(contacts: contacts, keyboardLayout: layout,
+        options: .init(maximumTransitions: 1, explorationOccurrenceIDs: ["one"]))
+    #expect(exhausted.status == .searchBudgetExhausted)
+    #expect(exhausted.examinedTransitions == 2)
+    #expect(exhausted.candidates.isEmpty && exhausted.constraintWitness == nil)
+    let invalid = try planner.jointPlans(contacts: contacts, keyboardLayout: layout,
+        options: .init(explorationOccurrenceIDs: ["absent"]))
+    #expect(invalid.status == .invalidInput && invalid.examinedTransitions == 0)
+    let explicit: [MusicXMLFingering] = [.init(text: "2", hand: .right, provenance: .score)]
+    let impossible = PianoKeyContactTimeline(contacts: [
+        jointContact("one", 60, .right, 1, 1.2, fingerings: explicit),
+        jointContact("two", 62, .right, 1.2, 1.4, fingerings: explicit),
+    ])
+    let noSolution = try planner.jointPlans(contacts: impossible, keyboardLayout: layout,
+        options: .init(explorationOccurrenceIDs: ["one"]))
+    #expect(noSolution.status == .noDiscreteSolution && noSolution.candidates.isEmpty)
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try planner.jointPlans(contacts: contacts, keyboardLayout: layout,
+            options: .init(explorationOccurrenceIDs: ["one"]))
+    }
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+}
+
 @Test
 func jointPlanningUsesCompleteMechanicalOverlapAndPreservesTheSource() throws {
     // Deliberately degenerate point domains reproduce the retired center-only model; real caps are tested below.

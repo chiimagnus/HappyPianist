@@ -3,7 +3,7 @@ import Foundation
 import MusicXML
 
 public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
-    public static let currentAlgorithmID = "r1-bimanual-fingering-v1"
+    public static let currentAlgorithmID = "r1-bimanual-fingering-v2"
     public let algorithmID: String
     public let keyboardSHA256: String
     public let leadInSeconds: Double
