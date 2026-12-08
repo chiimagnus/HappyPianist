@@ -657,16 +657,45 @@ public enum PianoHandContactSolver {
         return min(1, fraction)
     }
 
+    private struct QPConstraintIdentity: Hashable {
+        let coefficients: [Double]
+        let lower: Double
+        let upper: Double
+    }
+
+    /// Preserve the first of strictly equal QP rows. Physical rows, objective weights,
+    /// source identities and structural dependencies remain with their original owners.
+    /// Different bounds, near-equal coefficients and distinct zero rows are never merged.
+    static func assembledQPConstraints(
+        _ constraints: [PianoContactQP.Constraint], variableCount: Int
+    ) throws -> Swift.Result<[PianoContactQP.Constraint], PianoContactQP.Failure> {
+        try Task.checkCancellation()
+        guard variableCount > 0 else { return .failure(.invalidInput) }
+        guard variableCount <= PianoContactQP.maximumVariables else { return .failure(.resourceLimit) }
+        var identities: Set<QPConstraintIdentity> = []
+        var result: [PianoContactQP.Constraint] = []
+        for (index, row) in constraints.enumerated() {
+            if index % 1_024 == 0 { try Task.checkCancellation() }
+            guard row.coefficients.count == variableCount, row.coefficients.allSatisfy(\.isFinite),
+                  row.lower.isFinite, row.upper.isFinite, row.lower <= row.upper else {
+                return .failure(.invalidInput)
+            }
+            let identity = QPConstraintIdentity(coefficients: row.coefficients, lower: row.lower, upper: row.upper)
+            if identities.insert(identity).inserted {
+                guard result.count < PianoContactQP.maximumConstraints else { return .failure(.resourceLimit) }
+                result.append(row)
+            }
+        }
+        return .success(result)
+    }
+
     private static func physicalDirection(
         parameters: [Int], rows: [PhysicalRow], preferences: [Row],
         lower: [Double], upper: [Double], materialIndices: [Int],
         materialJacobians: [[SIMD3<Double>]]
     ) throws -> Swift.Result<PhysicalDirection, PianoContactQP.Failure> {
         let count = parameters.count
-        guard count <= PianoContactQP.maximumVariables,
-              rows.count + count <= PianoContactQP.maximumConstraints else {
-            return .failure(.resourceLimit)
-        }
+        guard count <= PianoContactQP.maximumVariables else { return .failure(.resourceLimit) }
         let physical = rows.map(\.row)
         let violations = physical.map { max(0, $0.value) }
         func bounds(_ variableCount: Int) -> [PianoContactQP.Constraint] {
@@ -711,6 +740,16 @@ public enum PianoHandContactSolver {
             return maximum
         }
         let physicalLimits = physical.map { max(0, -$0.value) }
+        var initialConstraints = physical.enumerated().map { index, row in
+            PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
+                lower: -PianoContactQP.unbounded, upper: physicalLimits[index])
+        }
+        initialConstraints += bounds(count)
+        let phaseOneConstraints: [PianoContactQP.Constraint]
+        switch try assembledQPConstraints(initialConstraints, variableCount: count) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let assembled): phaseOneConstraints = assembled
+        }
         var direction = Array(repeating: 0.0, count: count)
         var progress = 0.0, phaseOneIterations = 0, maximumKKT = 0.0
         if violations.contains(where: { $0 > 0 }) {
@@ -724,12 +763,7 @@ public enum PianoHandContactSolver {
                 }
             }
             for i in 0..<count { hessian[i * count + i] += 0.001 * max(1, hessian[i * count + i]) }
-            var constraints = physical.map { row in
-                PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
-                    lower: -PianoContactQP.unbounded, upper: max(0, -row.value))
-            }
-            constraints += bounds(count)
-            switch try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: constraints) {
+            switch try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: phaseOneConstraints) {
             case .failure(let failure): return .failure(failure)
             case .success(let solution):
                 direction = projectToStepBox(solution.values)
@@ -810,8 +844,12 @@ public enum PianoHandContactSolver {
         // After exhaustion, only a fully certified useful segment can replace the physical direction.
         for attempt in 0..<8 {
             try Task.checkCancellation()
-            guard constraints.count <= PianoContactQP.maximumConstraints else { break }
-            let answer = try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: constraints)
+            let assembly = try assembledQPConstraints(constraints, variableCount: count)
+            guard case .success(let preferenceConstraints) = assembly else {
+                if case .failure(let failure) = assembly { preferenceFailure = String(describing: failure) }
+                break
+            }
+            let answer = try PianoContactQP.solve(matrix: hessian, gradient: gradient, constraints: preferenceConstraints)
             guard case .success(let solution) = answer else {
                 if case .failure(let reason) = answer { preferenceFailure = String(describing: reason) }
                 break
@@ -940,6 +978,7 @@ public enum PianoHandContactSolver {
         try Task.checkCancellation()
         let count = parameters.count
         guard count > 0 else { return .failure(.invalidInput) }
+        guard count <= PianoContactQP.maximumVariables else { return .failure(.resourceLimit) }
         var matrix = Array(repeating: 0.0, count: count * count)
         for i in 0..<count { matrix[i * count + i] = 1 }
         let correctionLower = parameters.map { originalValues[$0] + lower[$0] - trialValues[$0] }
@@ -962,8 +1001,13 @@ public enum PianoHandContactSolver {
                 lower: -PianoContactQP.unbounded, upper: ceiling - row.value))
         }
         guard maximumReserve > 0 else { return .failure(.invalidInput) }
+        let correctionConstraints: [PianoContactQP.Constraint]
+        switch try assembledQPConstraints(constraints, variableCount: count) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let assembled): correctionConstraints = assembled
+        }
         let solved = try PianoContactQP.solve(matrix: matrix, gradient: Array(repeating: 0, count: count),
-                                               constraints: constraints)
+                                               constraints: correctionConstraints)
         switch solved {
         case .failure(let failure): return .failure(failure)
         case .success(let solution):
