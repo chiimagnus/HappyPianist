@@ -31,7 +31,7 @@ title = "双手可达性与连续演奏"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = "2026-12-08 实验链收口：q66 首 G2／左4指静态接触通过，首次后续 phase 1方向／4槽失败及 raw 中点真实碰撞保留。同 episode Core26／30与 Native Clock6／6通过；唯一实际按压续进在原1260s时限结束，CancellationError、phases=[]，xcresult不完整。侧录仅证明局部接受进展，未完成attack／hold／release；当前68维q、实际新增方向与余额没有返回，不能由点数补算或重新承接71。8个Float接触超限与此前clearance失败分别记录，未改0.4mm门。完整终态、资源下界、源码／输入身份和冷核恢复统一见 research/2026-12-07/native-performance/README.md 及 time-continuation-and-kinematics-20261208-review.json。困难和弦、C1/C2、身体琴体、连续与整曲仍未通过；冻结source parent与live HEAD分开，不回填并行工作。"
+note = "2026-12-08 实验链收口：q66 首 G2／左4指静态接触通过，首次后续 phase 1方向／4槽失败及 raw 中点真实碰撞保留。同 episode Core26／30与 Native Clock6／6通过；唯一实际按压续进在原1260s时限结束，CancellationError、phases=[]，xcresult不完整。侧录仅证明局部接受进展，未完成attack／hold／release；当前68维q、实际新增方向与余额没有返回，不能由点数补算或重新承接71。8个Float接触超限与此前clearance失败分别记录，未改0.4mm门。完整终态、资源下界、源码／输入身份和冷核恢复统一见 research/2026-12-07/native-performance/README.md 及 time-continuation-and-kinematics-20261208-review.json。困难和弦、C1/C2、身体琴体、连续与整曲仍未通过；冻结source parent与live HEAD分开，不回填并行工作。 2026-12-09：四个原 raw 姿态以冻结同一有限帽和面序重现 Double／Float 距离逐位一致；各样本两路同一原手／帽面，边界反例 0.399987902→0.400006765 mm 与换面无关。只重测接触，0求解方向／0原生帧，不据此放宽门或恢复旧余额；详见 native-performance README 的同面归因与小回执。 同一 Float 反例的原 PIP／DIP 局部对照中，四个负向点通过接触距离，局部面和帽身份保持；PIP 方向在两档稳定。整面、清距和连续证书未由该对照重验，证据见同处。 固定左环指 PIP −0.02 mrad 后重跑该姿态的原后验：Float 0.3997745844 mm，清距／法向及全部 352 个键部原面报告通过；三个已知失败对照原门仍拒绝。0新增求解方向，不能插回旧轨迹或证明连续。下步先做可核对的前瞻续进状态与计费检查点。 冻结 q66 入场后原子写68个q位字、238个学习面对、34个键支持和1,955条有序安全行；取消后无 Result 仍能冷读，截断／串入／篡改均拒绝；0方向／槽。实际提升、在途恢复及新曲段未验证。"
 
 [[tasks]]
 id = "P1-T5"
@@ -47,7 +47,7 @@ title = "独立原生欣赏入口与播放会话"
 status = "in_progress"
 plan = "plan-p1.md#p1-t6"
 commit = ""
-note = "2026-12-08：并行欣赏 Volume 实现已由其他工作提交（860ec287→6e81aed1，随后工作继续）；本轮只记录其进展，尚未经本轮独立运行验收，不据构建或他人的演示认定 T6 完成。代码／idea／plan 保持他人原样。以下保留原入口历史证据： 2026-12-07 已恢复授权；复用已实现原生入口，按 P3 完善完整产品交互、异常恢复与资源验收。旧系统结果仅是历史，不再安排旧 runtime 测试。 以下保留既有证据与限制：独立原生欣赏入口、唯一归档/采样时钟、完整谱面与播放菜单已提交。eaefc9c0复用联合指法纯计算，38bc5bc6保留资源校验及新会话生命周期；19方法/76运行及原Probe通过。1d6eb3e7固定谱面准备移出主Actor并拒绝迟到写回，455事件/78演出小节在1106时刻逐值一致。fbf87631按真实字形宽度保护谱号/调号/拍号区，旧15参数全失败、新15参数在26与27.2均通过；上下极值音符分别检查。实际R1播放、暂停、跳转、返回曲库及共用Practice推进/停止已复核，34成功操作/17观察。最低系统26.0/23M336实际六套件56方法209执行全通过。8166710788修复视角选中却场景不更新；纯同版3方法/7执行和暖夜38条真实UI通过，暂停/播放实时切换与关闭重进均复验，35秒原音画完整解码并保留DTS告警；这不是整曲动态演出。此前四档速度、自然结束重播、准备中关闭/重进及235秒静态J8实录可复用各自范围。Slider最小复现异常保留；完整动态演奏、真机、VoiceOver及专业听感仍待验。见completed-batch-07、11、12、14与visionos26-runtime-root-v1/completed-minimum-os-v1。"
+note = "2026-12-08：并行欣赏 Volume 实现已由其他工作提交（860ec287→6e81aed1，随后工作继续）；本轮只记录其进展，尚未经本轮独立运行验收，不据构建或他人的演示认定 T6 完成。代码／idea／plan 保持他人原样。以下保留原入口历史证据： 2026-12-07 已恢复授权；复用已实现原生入口，按 P3 完善完整产品交互、异常恢复与资源验收。旧系统结果仅是历史，不再安排旧 runtime 测试。 以下保留既有证据与限制：独立原生欣赏入口、唯一归档/采样时钟、完整谱面与播放菜单已提交。eaefc9c0复用联合指法纯计算，38bc5bc6保留资源校验及新会话生命周期；19方法/76运行及原Probe通过。1d6eb3e7固定谱面准备移出主Actor并拒绝迟到写回，455事件/78演出小节在1106时刻逐值一致。fbf87631按真实字形宽度保护谱号/调号/拍号区，旧15参数全失败、新15参数在26与27.2均通过；上下极值音符分别检查。实际R1播放、暂停、跳转、返回曲库及共用Practice推进/停止已复核，34成功操作/17观察。最低系统26.0/23M336实际六套件56方法209执行全通过。8166710788修复视角选中却场景不更新；纯同版3方法/7执行和暖夜38条真实UI通过，暂停/播放实时切换与关闭重进均复验，35秒原音画完整解码并保留DTS告警；这不是整曲动态演出。此前四档速度、自然结束重播、准备中关闭/重进及235秒静态J8实录可复用各自范围。Slider最小复现异常保留；完整动态演奏、真机、VoiceOver及专业听感仍待验。见completed-batch-07、11、12、14与visionos26-runtime-root-v1/completed-minimum-os-v1。 2026-12-09：独占 27.2 Simulator／Roamer 0.3 从曲库实测暂停拖动 0→36.99088秒（第15小节，进度稳定），播放中 0:39 回拖至 0:15 后继续至 0:19，手动暂停第8小节，关闭回同曲。对应装机指纹而非并行 live HEAD；屏幕坐标映射、实际声音、真机与完整演出不在该证据内。见 native-performance/README.md 的模拟器回执。"
 
 [[tasks]]
 id = "P1-T7"
@@ -60,10 +60,10 @@ note = "2026-12-08：同源 RealityKit 绑定、实际发布／Scene Update 读�
 [[tasks]]
 id = "P1-T8"
 title = "多曲目音乐与完整采样音源验证"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t8"
 commit = ""
-note = "2026-12-08：联合规划升级r1-bimanual-fingering-v2并提交179d2ed8，原谱解释仍v6。原状态/候选/转移预算内优先保留探索手别历史；显式手别、指法、完整机械占位不放宽。当前9afe谱+0b5ba938键盘重建8套完整candidate与native plan，16次生产CLI均exit0；Host413定义通过，两次独审逐项核455逻辑音、455物理击键、157踏板音乐事实不变，旧v1配置明确拒绝。candidate7首困难和弦为右1/3/5，performance8d7ca1ac、plan23f2e8f4；离散规划已验；首 G2 静态 Native 端点结果统一见 T4，困难和弦与连续演奏尚未通过。当前谱既有203.658667秒音频保留原身份；旧归档及动作不得只改版本或SHA后冒充新候选。专业听感、多曲目与完整原生演出继续待验。此前完整音频、8套v1及曲谱研究保持各自历史证据范围，原完整任务备注保存在native-performance/contact-full-model-native-v1-evidence.zip。"
+note = "2026-12-08：联合规划升级r1-bimanual-fingering-v2并提交179d2ed8，原谱解释仍v6。原状态/候选/转移预算内优先保留探索手别历史；显式手别、指法、完整机械占位不放宽。当前9afe谱+0b5ba938键盘重建8套完整candidate与native plan，16次生产CLI均exit0；Host413定义通过，两次独审逐项核455逻辑音、455物理击键、157踏板音乐事实不变，旧v1配置明确拒绝。candidate7首困难和弦为右1/3/5，performance8d7ca1ac、plan23f2e8f4；离散规划已验；首 G2 静态 Native 端点结果统一见 T4，困难和弦与连续演奏尚未通过。当前谱既有203.658667秒音频保留原身份；旧归档及动作不得只改版本或SHA后冒充新候选。专业听感、多曲目与完整原生演出继续待验。此前完整音频、8套v1及曲谱研究保持各自历史证据范围，原完整任务备注保存在native-performance/contact-full-model-native-v1-evidence.zip。 2026-12-09：现有私用28小节谱本经同一原生导出链得到291次实际击键，逐音时刻／手指一致，同键及同指冲突0；最多同时两键、无踏板，不代替密集、踏板、听感或整曲。见 native-performance 的非萨蒂回执。"
 
 [[tasks]]
 id = "P1-T9"
@@ -87,7 +87,7 @@ title = "RealityKit 原生能力与同源困难动作对照"
 status = "in_progress"
 plan = "plan-p1.md#p1-t11"
 commit = ""
-note = "2026-12-08：旧C0/C3、candidate7首和弦、q48失败和q66静态通过各保原输入身份。时间推进Core小控及Native Clock已通过，唯一实际phase按原时限超时，完整结果、物理失败及不可恢复的68维q／未知方向余额统一见T4，不增加或重置预算。旧预测器安全行／SLERP问题与本次Float接触边界反馈缺口分开诊断，不放宽门。有限帽固定数组、材料缓存按实测判否；b12cb643单次零步A/B及T16函数局部计时均不外推系统倍率。公开Mesh实验未提升合同；困难和弦、全身、连续、当前GPU／真机及100倍仍未验收。"
+note = "2026-12-08：旧C0/C3、candidate7首和弦、q48失败和q66静态通过各保原输入身份。时间推进Core小控及Native Clock已通过，唯一实际phase按原时限超时，完整结果、物理失败及不可恢复的68维q／未知方向余额统一见T4，不增加或重置预算。旧预测器安全行／SLERP问题与本次Float接触边界反馈缺口分开诊断，不放宽门。有限帽固定数组、材料缓存按实测判否；b12cb643单次零步A/B及T16函数局部计时均不外推系统倍率。公开Mesh实验未提升合同；困难和弦、全身、连续、当前GPU／真机及100倍仍未验收。 2026-12-09：Room 清理候选 27.2 的两音测试仍有 RealityKit 31-buffer 诊断；真实产品旧候选仅静态舞台景物可见，不据此归因某材质或推定真机。"
 
 [[tasks]]
 id = "P1-T12"
@@ -95,7 +95,7 @@ title = "开源程序化钢琴演奏复现"
 status = "in_progress"
 plan = "plan-p1.md#p1-t12"
 commit = ""
-note = "2026-12-08：固定 kaazu 0ab71216 的原 16 tests、两原 MIDI CLI／Helium 原指标结果保留。新增当前 candidate7 455 音／5,959 帧的一次原 evaluateFit 已自然完成：58 miss／244 float／0 reach，全部 metric／按压采样对象对应；松键 626 个 note×frame 中 114 次为其他音或空槽，只是身份诊断。原人物与固定原 options、音乐双结束事实均保留；0 autoFit／重指法／正式人物皮肤／连续通过。报告及最小冷核增量统一见 research/2026-12-07/native-performance/vrm-piano-20261208.md。第二候选 midi-to-PianoMotion 只有固定最少源码研究，原人物／校准缺失，未运行；当前人物材料映射仍待闭合，T12 不标完成。"
+note = "2026-12-08：固定 kaazu 0ab71216 的原 16 tests、两原 MIDI CLI／Helium 原指标结果保留。新增当前 candidate7 455 音／5,959 帧的一次原 evaluateFit 已自然完成：58 miss／244 float／0 reach，全部 metric／按压采样对象对应；松键 626 个 note×frame 中 114 次为其他音或空槽，只是身份诊断。原人物与固定原 options、音乐双结束事实均保留；0 autoFit／重指法／正式人物皮肤／连续通过。报告及最小冷核增量统一见 research/2026-12-07/native-performance/vrm-piano-20261208.md。第二候选 midi-to-PianoMotion 只有固定最少源码研究，原人物／校准缺失，未运行；当前人物材料映射仍待闭合，T12 不标完成。 2026-12-09：补测作者 3a74ae9a 独立几何指法，公开 BWV 269 两轮222音全覆盖、负控有效；默认补188踏板事件，无踏板对照仍截短80音／9.28音秒，不直接接入。原人物、校准及连续动作未测，见 native-performance 的冷验包。"
 
 [[tasks]]
 id = "P1-T13"
@@ -127,7 +127,7 @@ title = "系统级同条件实证与百倍能力评估"
 status = "in_progress"
 plan = "plan-p1.md#p1-t16"
 commit = ""
-note = "2026-12-08：同条件基线继续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%免费删除上界1.003502×，InlineArray慢13.21147%已否。10,547,328为原面访问而非窄相，已有AABB/BVH，键审核份额仍未知。新增一次q66稀疏导数CPU对照保持全部记录指纹：evaluate墙时70.907833→60.074917ms，但整进程CPU .822959→.822697s基本不变、峰RSS增加1376256B；不采用、不扩测，不作端到端倍率。Native完整回调与Host函数／Float校准职责不同，不能交叉相除。连续成功基线仍0，原始成本与恢复统一见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08：同条件基线继续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%免费删除上界1.003502×，InlineArray慢13.21147%已否。10,547,328为原面访问而非窄相，已有AABB/BVH，键审核份额仍未知。新增一次q66稀疏导数CPU对照保持全部记录指纹：evaluate墙时70.907833→60.074917ms，但整进程CPU .822959→.822697s基本不变、峰RSS增加1376256B；不采用、不扩测，不作端到端倍率。Native完整回调与Host函数／Float校准职责不同，不能交叉相除。连续成功基线仍0，原始成本与恢复统一见 research/2026-12-07/native-performance/README.md。 2026-12-09：同冻结 q66 和原失败中点、等报告指纹的4轮 Mac Host ABBA证实原探针的重复后验；去重后验约−49%／−52%，两态Host CPU约−39%，RSS近似不变；未接入原生或完整续进，不外推百倍。原输入、回退限制与回执见 native-performance/README.md。"
 
 [[tasks]]
 id = "P1-T17"
@@ -135,4 +135,4 @@ title = "最新正式实现收敛与无兼容清理"
 status = "in_progress"
 plan = "plan-p1.md#p1-t17"
 commit = ""
-note = "2026-12-08：进入当前生成链只读核查。实际 a789 来自既有作者重建脚本，不能据当前 performer.main 推断已放大；main 的 legacy make_hand 仍有真实消费者，subdivide 候选链依赖完整 reference、原配置及可选27CMC，专属测试也仍消费。不能删一条分支宣称收敛；正式从零生成、候选采用与旧链清理均未执行。来源与入口事实并入既有 research/2026-12-07/native-performance/hand-span-20261208.md，不新建任务清单。"
+note = "2026-12-08：进入当前生成链只读核查。实际 a789 来自既有作者重建脚本，不能据当前 performer.main 推断已放大；main 的 legacy make_hand 仍有真实消费者，subdivide 候选链依赖完整 reference、原配置及可选27CMC，专属测试也仍消费。不能删一条分支宣称收敛；正式从零生成、候选采用与旧链清理均未执行。来源与入口事实并入既有 research/2026-12-07/native-performance/hand-span-20261208.md，不新建任务清单。 2026-12-09：3c31057d 删除不能展示的房间／EXR 原生加载导出。旧版真实 Red 抛 unsafePath，新版27.2原生3套27项／77次、Blender15/15、b85＋真实琴导出通过。未更换正式人物或删除历史研究；旧独立手链仍有消费者。"
