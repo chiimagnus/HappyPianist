@@ -1347,7 +1347,7 @@ struct RecitalContactPlannerTests {
         print("R1_CONTACT_PREPARATION path=\(preparationURL.path) bytes=\(preparationReceipt.bytes) sha256=\(preparationReceipt.sha256) ready=\(preparationReady) seconds=\(preparationSeconds) termination=\(preparation.search.termination) maximumAnchorErrorMeters=\(preparation.search.maximumPointTargetDistanceMeters)")
         let visible = Double(ProcessInfo.processInfo.environment["R1_NATIVE_CONTACT_VISIBLE_SECONDS"] ?? "0") ?? 0
         #expect(preparationReady,
-            "The fixed-finger arm preparation failed its real target/height/full-surface checks; no contact solve or old-pose fallback is permitted.")
+            "The fixed-finger arm preparation failed its actual height or full-surface checks; no contact solve or old-pose fallback is permitted.")
         if !preparationReady {
             if visible > 0 { try await Task.sleep(for: .seconds(min(visible, 60))) }
             return
