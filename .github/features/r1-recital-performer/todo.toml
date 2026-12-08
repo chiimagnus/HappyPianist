@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T16"
+current_task_id = "P1-T4"
 
 [[tasks]]
 id = "P1-T1"
@@ -111,7 +111,7 @@ title = "学习型动作与专业演奏先验复现"
 status = "in_progress"
 plan = "plan-p1.md#p1-t14"
 commit = ""
-note = "2026-12-08：官方模型／许可边界继续核查；当前准备 published Lumikey0.3.0 对 candidate7 全455音的有限外部先验对照。原 JSONDecoder／完整 PerformancePreparation.audit 的 audit-only 私有入口与四 wheel 精确锁已独审，原未改指法先过同入口基线；原8音阶一次桥接控制加455原推理共463调用，结果只按 id 写独立 sidecar，不回写音乐或复用 q66 轨迹。正在冻结实际私有编译闭包与只读复用 T13 NumPy 的独立 overlay；尚未下载／安装／编译／推理。旧四曲 Lumikey 不重跑，合法标签不等于可弹或有收益。"
+note = "2026-12-08：当前 candidate7 的455音／157踏板原完整 audit 为0 issues；published Lumikey0.3.0唯一8音阶控制＋455预测完成，178指法改变，候选产生12条审计记录（9个 occurrence；8活动手指冲突、1同起音交叉、3机械换指重叠），拒绝直接采用。原五logits、sidecar、完整issues、两次构建失败与逃逸成本缺口、直接链接恢复及复现入口见 research/2026-12-06/neural-fingering-lumikey-0.3.0/current455-20261208.md。0几何／Native／连续动作验收；G2改L5不能继承q66。T14继续进行中，旧四曲没有重跑，其它模型的许可／运行／采用仍分别开放。"
 
 [[tasks]]
 id = "P1-T15"
