@@ -8,32 +8,23 @@ struct LibraryRecordCarousel: View {
 
     let entries: [SongLibraryEntry]
     let selectedEntryID: UUID?
-    let playingEntryID: UUID?
-    let isPlaying: Bool
     let allowsDestructiveActions: Bool
     let onSelectEntry: (UUID) -> Void
-    let onTogglePlayback: (UUID) -> Void
     let onImportMusicXML: () -> Void
     let onImmediateDelete: (UUID) -> Void
 
     init(
         entries: [SongLibraryEntry],
         selectedEntryID: UUID?,
-        playingEntryID: UUID?,
-        isPlaying: Bool,
         allowsDestructiveActions: Bool,
         onSelectEntry: @escaping (UUID) -> Void,
-        onTogglePlayback: @escaping (UUID) -> Void,
         onImportMusicXML: @escaping () -> Void,
         onImmediateDelete: @escaping (UUID) -> Void
     ) {
         self.entries = entries
         self.selectedEntryID = selectedEntryID
-        self.playingEntryID = playingEntryID
-        self.isPlaying = isPlaying
         self.allowsDestructiveActions = allowsDestructiveActions
         self.onSelectEntry = onSelectEntry
-        self.onTogglePlayback = onTogglePlayback
         self.onImportMusicXML = onImportMusicXML
         self.onImmediateDelete = onImmediateDelete
     }
@@ -79,8 +70,6 @@ struct LibraryRecordCarousel: View {
                             entry: entry,
                             index: index,
                             selectedEntryID: selectedEntryID,
-                            playingEntryID: playingEntryID,
-                            isPlaying: isPlaying,
                             verticalOffset: downwardDragOffset - liftOffset,
                             crateWidth: crateWidth,
                             onTap: handleRecordTap
@@ -98,9 +87,6 @@ struct LibraryRecordCarousel: View {
                 guard newPhase == .idle else { return }
                 commitSettledScrollSelection()
             }
-
-            TurntableTonearmView(isPlaying: isPlaying)
-                .zIndex(30)
 
             VStack {
                 Spacer()
@@ -224,15 +210,8 @@ struct LibraryRecordCarousel: View {
     }
 
     private func handleRecordTap(entryID: UUID) {
-        switch LibraryRecordScrollSelectionDecision.action(
-            forTappedEntryID: entryID,
-            selectedEntryID: selectedEntryID
-        ) {
-        case .togglePlayback:
-            onTogglePlayback(entryID)
-        case .selectEntry:
-            select(entryID: entryID)
-        }
+        guard entryID != selectedEntryID else { return }
+        select(entryID: entryID)
     }
 
     private func select(entryID: UUID) {
@@ -269,8 +248,6 @@ private struct LibraryRecordScrollItemView: View {
     let entry: SongLibraryEntry
     let index: Int
     let selectedEntryID: UUID?
-    let playingEntryID: UUID?
-    let isPlaying: Bool
     let verticalOffset: CGFloat
     let crateWidth: CGFloat
     let onTap: (UUID) -> Void
@@ -287,10 +264,7 @@ private struct LibraryRecordScrollItemView: View {
         Button {
             onTap(entry.id)
         } label: {
-            VinylRecordView(
-                labelColor: trackPresentation.labelColor,
-                isPlaying: isSelected && playingEntryID == entry.id && isPlaying
-            )
+            VinylRecordView(labelColor: trackPresentation.labelColor)
         }
         .buttonStyle(.plain)
         #if os(visionOS)
@@ -330,19 +304,7 @@ struct LibraryRecordScrollPresentation: Equatable {
     }
 }
 
-enum LibraryRecordScrollTapAction: Equatable {
-    case togglePlayback
-    case selectEntry
-}
-
 enum LibraryRecordScrollSelectionDecision {
-    static func action(
-        forTappedEntryID entryID: UUID,
-        selectedEntryID: UUID?
-    ) -> LibraryRecordScrollTapAction {
-        entryID == selectedEntryID ? .togglePlayback : .selectEntry
-    }
-
     static func selectionToCommit(
         scrollTargetID: UUID?,
         selectedEntryID: UUID?
@@ -352,15 +314,12 @@ enum LibraryRecordScrollSelectionDecision {
     }
 }
 
-#Preview("正在播放的唱片架") {
+#Preview("曲谱架") {
     LibraryRecordCarousel(
         entries: LibraryCratePreviewFixture.entries,
         selectedEntryID: LibraryCratePreviewFixture.entries[1].id,
-        playingEntryID: LibraryCratePreviewFixture.entries[1].id,
-        isPlaying: true,
         allowsDestructiveActions: true,
         onSelectEntry: { _ in },
-        onTogglePlayback: { _ in },
         onImportMusicXML: {},
         onImmediateDelete: { _ in }
     )
@@ -381,7 +340,6 @@ private enum LibraryCratePreviewFixture {
             musicXMLFileName: "\(name).musicxml",
             scoreFileVersionID: UUID(),
             importedAt: .now,
-            audioFileName: "\(name).mp3",
             isBundled: true
         )
     }

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @Test
-func songFileStoreDeleteRemovesScoreAndAudioFiles() async throws {
+func songFileStoreDeleteRemovesOnlyScoreFiles() async throws {
     let documentsURL = try makeTemporaryDirectory(prefix: "SongFileStoreTests-delete")
     defer { try? FileManager.default.removeItem(at: documentsURL) }
 
@@ -15,7 +15,10 @@ func songFileStoreDeleteRemovesScoreAndAudioFiles() async throws {
     let audioFileName = "to-delete.m4a"
 
     let scoreURL = try paths.scoresDirectoryURL().appending(path: scoreFileName)
-    let audioURL = try paths.audioDirectoryURL().appending(path: audioFileName)
+    let audioDirectory = try paths.rootDirectoryURL().appending(path: "audio")
+    #expect(!FileManager.default.fileExists(atPath: audioDirectory.path))
+    try FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+    let audioURL = audioDirectory.appending(path: audioFileName)
 
     try Data("score".utf8).write(to: scoreURL)
     try Data("audio".utf8).write(to: audioURL)
@@ -23,10 +26,9 @@ func songFileStoreDeleteRemovesScoreAndAudioFiles() async throws {
     let fileStore = SongFileStore(fileManager: fileManager, paths: paths)
 
     try await fileStore.deleteScoreFile(named: scoreFileName)
-    try await fileStore.deleteAudioFile(named: audioFileName)
 
     #expect(FileManager.default.fileExists(atPath: scoreURL.path(percentEncoded: false)) == false)
-    #expect(FileManager.default.fileExists(atPath: audioURL.path(percentEncoded: false)) == false)
+    #expect(try Data(contentsOf: audioURL) == Data("audio".utf8))
 }
 
 @Test(arguments: ["", ".", "..", "../outside.musicxml", "folder/score.musicxml", "folder\\score.musicxml"])

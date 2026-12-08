@@ -244,16 +244,6 @@ private actor ResolverIndexStore: SongLibraryIndexStoreProtocol {
         return .applied(index: index, entry: index.entries.remove(at: entryIndex))
     }
 
-    func updateAudioFileName(
-        entryID: UUID,
-        expectedCurrentFileName _: String?,
-        newFileName _: String?
-    ) throws -> SongLibraryEntryMutationResult {
-        guard let entry = index.entries.first(where: { $0.id == entryID }) else {
-            return .notFound(index: index)
-        }
-        return .applied(index: index, entry: entry)
-    }
 }
 
 private actor ResolverFileStore: SongFileStoreProtocol {
@@ -271,12 +261,8 @@ private actor ResolverFileStore: SongFileStoreProtocol {
         }
     }
 
-    func audioFileURL(fileName _: String) async throws -> URL {
-        throw CocoaError(.fileNoSuchFile)
-    }
 
     func deleteScoreFile(named _: String) async throws {}
-    func deleteAudioFile(named _: String) async throws {}
 }
 
 private enum ResolverFileStoreResult {
@@ -297,9 +283,6 @@ private struct ResolverBundledProvider: BundledSongLibraryProviderProtocol {
         scoreURL
     }
 
-    func audioURL(fileName _: String) -> URL? {
-        nil
-    }
 }
 
 private func resolverTemporaryDirectory(prefix: String) throws -> URL {

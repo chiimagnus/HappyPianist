@@ -16,9 +16,7 @@ public enum SongFileStoreError: LocalizedError, Equatable {
 
 public protocol SongFileStoreProtocol: Actor {
     func scoreFileURL(fileName: String) async throws -> URL
-    func audioFileURL(fileName: String) async throws -> URL
     func deleteScoreFile(named fileName: String) async throws
-    func deleteAudioFile(named fileName: String) async throws
 }
 
 public actor SongFileStore: SongFileStoreProtocol {
@@ -44,19 +42,9 @@ public actor SongFileStore: SongFileStoreProtocol {
         return fileURL
     }
 
-    public func audioFileURL(fileName: String) async throws -> URL {
-        try paths.audioDirectoryURL().appending(path: validatedFileName(fileName))
-    }
-
     public func deleteScoreFile(named fileName: String) async throws {
         try removeFileIfExists(
             at: paths.scoresDirectoryURL().appending(path: validatedFileName(fileName))
-        )
-    }
-
-    public func deleteAudioFile(named fileName: String) async throws {
-        try removeFileIfExists(
-            at: paths.audioDirectoryURL().appending(path: validatedFileName(fileName))
         )
     }
 

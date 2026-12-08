@@ -50,7 +50,6 @@ struct LiveAppGraph {
         )
         let songLibraryIndexStore = SongLibraryIndexStore()
         let songFileStore: SongFileStoreProtocol = SongFileStore()
-        let audioImportService: AudioImportServiceProtocol = AudioImportService()
         let seedRoots = [
             recitalRoot?.appending(path: "SeedScores", directoryHint: .isDirectory),
             Bundle.main.resourceURL?.appending(path: "SeedScores", directoryHint: .isDirectory)
@@ -62,7 +61,6 @@ struct LiveAppGraph {
             bundledProvider: bundledSongLibraryProvider,
             fileStore: songFileStore
         )
-        let songAudioPlayer: SongAudioPlayerProtocol = SongAudioPlayer()
         let progressRepository = FilePracticeProgressRepository()
         let progressCoordinator = PracticeProgressCoordinator(
             repository: progressRepository,
@@ -236,9 +234,6 @@ struct LiveAppGraph {
             indexStore: songLibraryIndexStore,
             importTransactionService: importTransactionService,
             fileStore: songFileStore,
-            audioImportService: audioImportService,
-            bundledProvider: bundledSongLibraryProvider,
-            audioPlayer: songAudioPlayer,
             practiceProgressRepository: progressRepository,
             practiceProgressRecovery: progressRepository,
             diagnosticsReporter: diagnosticsReporter,

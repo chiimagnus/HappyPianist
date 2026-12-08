@@ -14,11 +14,10 @@ enum SongLibraryIndexStoreError: LocalizedError, Equatable {
 public enum SongLibraryEntryMutationResult: Equatable, Sendable {
     case applied(index: SongLibraryIndex, entry: SongLibraryEntry)
     case notFound(index: SongLibraryIndex)
-    case conflict(index: SongLibraryIndex, entry: SongLibraryEntry)
 
     public var index: SongLibraryIndex {
         switch self {
-        case let .applied(index, _), let .notFound(index), let .conflict(index, _):
+        case let .applied(index, _), let .notFound(index):
             index
         }
     }
@@ -31,11 +30,6 @@ public protocol SongLibraryIndexStoreProtocol: Actor {
     func removeUserEntry(
         id: UUID,
         fallbackLastSelectedEntryID: UUID?
-    ) throws -> SongLibraryEntryMutationResult
-    func updateAudioFileName(
-        entryID: UUID,
-        expectedCurrentFileName: String?,
-        newFileName: String?
     ) throws -> SongLibraryEntryMutationResult
 }
 
@@ -122,25 +116,6 @@ public actor SongLibraryIndexStore: SongLibraryImportIndexStoreProtocol {
         }
         try write(index)
         return .applied(index: index, entry: removedEntry)
-    }
-
-    public func updateAudioFileName(
-        entryID: UUID,
-        expectedCurrentFileName: String?,
-        newFileName: String?
-    ) throws -> SongLibraryEntryMutationResult {
-        var index = try loadLatest()
-        guard let entryIndex = index.entries.firstIndex(where: { $0.id == entryID }) else {
-            return .notFound(index: index)
-        }
-        guard index.entries[entryIndex].audioFileName == expectedCurrentFileName else {
-            return .conflict(index: index, entry: index.entries[entryIndex])
-        }
-
-        index.entries[entryIndex].audioFileName = newFileName
-        let updatedEntry = index.entries[entryIndex]
-        try write(index)
-        return .applied(index: index, entry: updatedEntry)
     }
 
     private func loadLatest() throws -> SongLibraryIndex {

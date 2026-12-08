@@ -10,6 +10,7 @@ Packages/HappyPianistCore/Package.resolved
 .derivedData-avp
 *.sf2
 Resources/SeedScores/
+Resources/SeedScoresArchive/
 Packages/RealityKitContent/Sources/RealityKitContent/RealityKitContent.rkassets/xiaocheng.usdz
 *.zip
 

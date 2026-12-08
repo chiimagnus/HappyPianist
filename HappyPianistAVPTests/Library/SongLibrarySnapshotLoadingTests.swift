@@ -784,12 +784,8 @@ private actor SnapshotScoreAccessSpy: SongFileStoreProtocol {
         return URL(fileURLWithPath: "/unexpected")
     }
 
-    func audioFileURL(fileName _: String) -> URL {
-        URL(fileURLWithPath: "/audio")
-    }
 
     func deleteScoreFile(named _: String) {}
-    func deleteAudioFile(named _: String) {}
 }
 
 private actor SnapshotDiagnosticsRecorder: DiagnosticsReporting {
