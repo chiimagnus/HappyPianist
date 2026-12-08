@@ -411,9 +411,13 @@ public struct PianoFingeringPlanner: Sendable {
         // ponytail: 20 mm 中性指距只能排序，均值不是实际腕位；速度硬门归连续轨迹的真实 FK 所有者。
         var cost = travel / availableSeconds * 0.02
 
-        let previousAttacks = previous.assignments.filter { $0.contact.onsetSeconds == previous.onsetSeconds }
-        let currentAttacks = current.assignments.filter { $0.contact.onsetSeconds == current.onsetSeconds }
-        for currentAssignment in currentAttacks {
+        var currentAttackCount = 0
+        var currentAttackIndex = 0
+        for index in current.assignments.indices where
+                current.assignments[index].contact.onsetSeconds == current.onsetSeconds {
+            currentAttackCount += 1
+            currentAttackIndex = index
+            let currentAssignment = current.assignments[index]
             guard let previousAssignment = previous.assignments.first(where: {
                 $0.contact.contact.midiNote == currentAssignment.contact.contact.midiNote
             }) else {
@@ -422,12 +426,16 @@ public struct PianoFingeringPlanner: Sendable {
             cost += previousAssignment.finger == currentAssignment.finger ? -0.12 : 0.08
         }
 
-        guard previousAttacks.count == 1, currentAttacks.count == 1,
-              let previousAssignment = previousAttacks.first,
-              let currentAssignment = currentAttacks.first
-        else {
-            return cost
+        guard currentAttackCount == 1 else { return cost }
+        var previousAttackIndex: Int?
+        for index in previous.assignments.indices where
+                previous.assignments[index].contact.onsetSeconds == previous.onsetSeconds {
+            guard previousAttackIndex == nil else { return cost }
+            previousAttackIndex = index
         }
+        guard let previousAttackIndex else { return cost }
+        let previousAssignment = previous.assignments[previousAttackIndex]
+        let currentAssignment = current.assignments[currentAttackIndex]
         let interval = currentAssignment.contact.contact.midiNote - previousAssignment.contact.contact.midiNote
         let previousFinger = orientedFinger(previousAssignment.finger, hand: hand)
         let currentFinger = orientedFinger(currentAssignment.finger, hand: hand)
