@@ -339,10 +339,13 @@ public enum PianoHandContactSolver {
             guard snapshot.trace.clear else { return result(values, current, 0, .initialSurfaceNotClear) }
             try surfaceRuntime?.refresh(reference: snapshot, corePositions: current.positions,
                 offset: (contactRanges.last?.upperBound ?? 0) + pointTargets.count)
-            current = try evaluate(kinematics, values: values, initial: initial, points: points,
-                contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
-                clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
-                surfaceRuntime: surfaceRuntime)
+            try Task.checkCancellation()
+            if surfaceRuntime?.definitions.isEmpty != true {
+                current = try evaluate(kinematics, values: values, initial: initial, points: points,
+                    contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                    surfaceRuntime: surfaceRuntime)
+            }
             current.surfaceReview = snapshot.trace
         }
         if current.thresholdsMet {
