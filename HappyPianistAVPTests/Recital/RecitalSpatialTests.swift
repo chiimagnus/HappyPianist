@@ -10,7 +10,7 @@ import RealityKit
 struct RecitalSpatialTests {
 
     @MainActor @Test(arguments: ["audience", "keyboard", "side"])
-    func roomViewpointsPreserveRealHeightAndKeepTheObserverInside(_ name: String) throws {
+    func stageViewpointsPreserveRealHeightAndFaceThePiano(_ name: String) throws {
         let viewpoint: RecitalSession.SpatialViewpoint
         let eye: SIMD3<Float>, target: SIMD3<Float>
         switch name {
@@ -28,45 +28,8 @@ struct RecitalSpatialTests {
         for height: Float in [0.9, 1.2, 1.6, 2.0] {
             let sourceEye = transform.matrix.inverse * SIMD4<Float>(0, height, 0, 1)
             #expect(abs(sourceEye.y - height) < 0.000001)
-            #expect(sourceEye.x > -4.45 && sourceEye.x < 4.45)
-            #expect(sourceEye.z > -5.1 && sourceEye.z < 3.7)
         }
     }
-
-    @Test(arguments: ["emptyRoom", "invalidProbeHash", "sourceHash", "emptyMesh", "triangles",
-                      "imageWidth", "imageLimit", "coincidentLight", "color", "intensity", "cone", "radius"])
-    func roomContractRejectsInvalidGeometryImageAndPhotometricValues(_ mutation: String) throws {
-        var value: [String: Any] = [
-            "room": ["file": "room.usdz", "sha256": hash],
-            "radiance": ["file": "room.exr", "sha256": hash],
-            "sourceSha256": hash, "meshCount": 79, "triangleCount": 21_624,
-            "radianceWidth": 1_024, "radianceHeight": 512,
-            "sun": ["color": [1, 0.9, 0.8], "position": [-4, 4, 0], "target": [0, 0, 0], "intensity": 2.6],
-            "accent": ["light": ["color": [1, 0.9, 0.8], "position": [2, 4, -2], "target": [0, 0, 0], "intensity": 100],
-                       "innerAngleDegrees": 5, "outerAngleDegrees": 35, "attenuationRadius": 12]
-        ]
-        var sun = try #require(value["sun"] as? [String: Any])
-        var accent = try #require(value["accent"] as? [String: Any])
-        switch mutation {
-        case "emptyRoom": value["room"] = ["file": "", "sha256": hash]
-        case "invalidProbeHash": value["radiance"] = ["file": "room.exr", "sha256": "unknown"]
-        case "sourceHash": value["sourceSha256"] = "wrong"
-        case "emptyMesh": value["meshCount"] = 0
-        case "triangles": value["triangleCount"] = 2_000_001
-        case "imageWidth": value["radianceWidth"] = 1_023
-        case "imageLimit": value["radianceWidth"] = 4_096; value["radianceHeight"] = 2_048
-        case "coincidentLight": sun["position"] = [0, 0, 0]
-        case "color": sun["color"] = [1, -0.1, 0.8]
-        case "intensity": sun["intensity"] = -1
-        case "cone": accent["innerAngleDegrees"] = 45
-        default: accent["attenuationRadius"] = 0
-        }
-        value["sun"] = sun; value["accent"] = accent
-        let environment = try JSONDecoder().decode(RecitalSpatialAssets.Environment.self,
-            from: JSONSerialization.data(withJSONObject: value))
-        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) { try environment.validate() }
-    }
-
 
     @Test func exactMechanicalWindowsDriveKeysThroughAttackHoldAndRelease() throws {
         let motion = try RecitalPianoMotion(performance: performance([note()]))

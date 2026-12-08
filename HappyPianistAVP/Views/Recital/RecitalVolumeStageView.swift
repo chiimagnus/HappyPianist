@@ -201,7 +201,7 @@ struct RecitalVolumeStageView: View {
                 if let program = session.program, program.spatial != nil {
                     let next = try RecitalSpatialRuntime(program: program, session: session)
                     pending = next
-                    try await next.load(includeEnvironment: false)
+                    try await next.load()
                     root = next.root
                 } else {
                     root = try await Self.loadStaticStage()

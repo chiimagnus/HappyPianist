@@ -167,8 +167,9 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。
 必须另外验证真实空间已打开时切曲：旧模型消失、加载完成后新模型出现并跟随新音频位置，不能只测旧 runtime 停止。
 
-`RecitalNativeProbeTests` 仅在显式设置 `R1_NATIVE_ASSET_PROBE=1` 且安装相应冻结私有资源时执行。
-它检查完整模型覆盖、实际样本时钟与释放、原生 USD 关节／形态寻址及材质渲染；普通运行跳过这些私有探针不算通过。
+`RecitalNativeProbeTests` 仅在显式设置 `R1_NATIVE_ASSET_PROBE=1` 时执行。
+舞台探针直接使用内置人物和钢琴及独立导入合同；检测实际样本时钟、完整模型绑定、加载取消、重进和释放。
+原生 USD 关节／形态寻址及材质渲染的其他探针仍需各自的冻结资源；跳过不算通过。
 `RecitalNativePoseDiagnosticTests` 独立承载原完整姿态绑定诊断，使用 `-only-testing:HappyPianistAVPTests/RecitalNativePoseDiagnosticTests` 选择整个 Suite，
 向 `xcodebuild` 进程传入 `TEST_RUNNER_R1_NATIVE_ASSET_PROBE=1`，并在被测 App 的 `R1CompletePoseDiagnostic.bundle` 放入原 `performer.usdz` 与 `spatial-assets.json`。
 来源为本 Feature 研究的 `2026-12-06/native-room-lifecycle-v1/completed-batch-16/source-inputs/` 中
@@ -178,14 +179,12 @@ Mac PCM 探针用于检测变速保音高、暂停续播和 seek 后尾音。探
 （`a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`），不能换成后续人物版本。
 准备与安装后分别核对实际 bundle 身份；原七份 `RecitalCompleteMotion.bundle` 测试资源保持原 SHA。
 此入口只加载诊断实际消费的人物、空间绑定元数据和独立合同；13／19 帧、61 骨、8 组、118 权重、矩阵、坏形态原子性与弱引用释放门全部保留。
-资源从已归档原件恢复，不重复提交生成的人物资产；其它房间和加载器探针仍按各自完整资源要求运行。
+资源从已归档原件恢复，不重复提交生成的人物资产。
 资源验证须保留源与 USD 哈希、全部 POSITION／NORMAL 形态、组合权重、蒙皮与非均匀比例的实际结果。
 关节或形态属性读回只证明状态，不能代替 GPU 输出；`visualBounds` 也不能证明形态后的可见几何。
 历史 USD 控制器探针须实测 `startsPaused`、速率零与往返 seek；当前正式人物路径直接写完整帧，不能用该探针代替验证。
 当前路径还须在实际 Scene 中验证暂停／跳转、代次取消和退出后的实体／形态资源释放。
-房间探针另需 `room-probe.usdz`、逐三角角点／矩阵期望 JSON，以及 `R1RoomAssets.bundle/warm`、`night` 两套完整静态描述。
 实际导入可能合并重复顶点，应核对展开后的三角面角点和世界矩阵，不能要求导入器保留源顶点数量。
-暖色与夜景资源分别验证同一音频时钟、停止／换曲／关闭、加载中取消及弱引用释放，并记录加载时间、帧开销和物理内存。
 两音合成夹具只用于时钟与生命周期；完整曲目、人物动作、渲染质量和真机预算仍须独立验收。
 不得删形态或网格、隐藏 Metal 编译错误、抬高部署版本，或放松几何阈值使探针通过。
 当前 J8 PBR 的部分 Metal 管线仍报 31-buffer 限制；整体人物可见不能证明每个 primitive 或 pass 正确。
@@ -203,10 +202,8 @@ GPU 管线、完整人物演出及长期资源预算仍须在当前系统基线�
 静态资产转换的输入回归使用 Blender 执行 `Packages/RealityKitContent/test_recital_static_assets.py`，
 加 `--python-exit-code 1` 使失败传递给调用者；覆盖七类曾被静默接受的非法输入和独立 UV 矩阵对照。
 真实资产仍须逐三角核对面序、每角点 POSITION/NORMAL/全部 UV、源矩阵、材质连接与原始贴图字节，
-并在 RealityKit 中检查实际外观与过滤。参考导出成功或小型夹具通过不代替完整房间／钢琴验收。
-`test_recital_performer_assets.py` 同时检查可选房间的九文件冻结与最终发布、缺失／中途变化的输入、
-真实小型 GLB 与浮点 EXR，以及尺寸、非有限值、来源、颜色、灯位、光锥与强度边界。
-环境导出须在实际 Helium 逐像素读回线性 EXR；这项保真检查与原 GLB 像素门、最终原生照明是不同验收。
+并在 RealityKit 中检查实际外观与过滤。参考导出成功或小型夹具通过不代替完整人物与钢琴验收。
+`test_recital_performer_assets.py` 同时检查人物与钢琴六个原件的冻结、缺失和中途变化，以及末尾发布空间描述的契约。
 
 必须从实际曲库入口进入 Recital Volume，验证所选曲目的按钮可见、候选身份、选曲、播放、暂停、进度拖动、重播及关闭。
 日常开发按[证据选择与录像](#证据选择与录像)使用 `roamer`；完整演出最终验收必须记录同版人物、钢琴、乐谱、动作与声音的整曲连续音画及资源采样，

@@ -1,7 +1,6 @@
 import Combine
 import Darwin
 import Diagnostics
-import ImageIO
 import Foundation
 import Practice
 import RealityKit
@@ -13,60 +12,45 @@ import UIKit
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["R1_NATIVE_ASSET_PROBE"] == "1"))
 struct RecitalNativeProbeTests {
 
-    @MainActor @Test(arguments: ["warm", "night"])
-    func actualRoomLightingAndPianoFollowTheClockAndRelease(_ atmosphere: String) async throws {
-        let fixture = try await roomFixture(atmosphere)
+    @MainActor @Test func actualStageFollowsTheClockAndReleasesItsOwners() async throws {
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
         session.setMuted(true)
         var samples: [[String: Any]] = []
         for cycle in 0..<3 {
             let before = try physicalFootprint()
-            var sample = try await roomLifecycleCycle(fixture, session: session, atmosphere: atmosphere, cycle: cycle)
-            // The helper has returned: its program, decoded image and UI host no longer affect this sample.
+            var sample = try await stageLifecycleCycle(fixture, session: session, cycle: cycle)
+            // The helper has returned: its program, models and UI host no longer affect this sample.
             sample["beforeBytes"] = before
             sample["releasedBytes"] = try physicalFootprint()
             samples.append(sample)
         }
-        print("R1_ROOM_LIFECYCLE " + String(decoding: try JSONSerialization.data(
-            withJSONObject: ["atmosphere": atmosphere, "samples": samples,
+        print("R1_STAGE_LIFECYCLE " + String(decoding: try JSONSerialization.data(
+            withJSONObject: ["samples": samples,
                 "scope": "Actual resources and rendered two-note clock/lifecycle fixture; no accepted body motion, musical quality or device budget."],
             options: [.sortedKeys]), as: UTF8.self))
     }
 
     @MainActor
-    private func roomLifecycleCycle(_ fixture: RecitalArchiveFixture, session: RecitalSession,
-                                    atmosphere: String, cycle: Int) async throws -> [String: Any] {
+    private func stageLifecycleCycle(_ fixture: RecitalArchiveFixture, session: RecitalSession,
+                                     cycle: Int) async throws -> [String: Any] {
         session.select(fixture.entry)
         try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
         session.spatialState = .open
         let program = try #require(session.program)
         let spatial = try #require(program.spatial)
         #expect(spatial.motion == nil)
-        let environment = try #require(spatial.environment)
-        #expect(environment.radiance.width == 1_024 && environment.radiance.height == 512)
-        #expect(environment.radiance.bitmapInfo.contains(.floatComponents))
         var runtime: RecitalSpatialRuntime? = try RecitalSpatialRuntime(program: program, session: session)
         try await runtime!.load()
         #expect(runtime!.metrics.modelCount == 22)
-        #expect(runtime!.metrics.roomMeshCount == 79)
-        #expect(runtime!.metrics.roomTriangleCount == 21_624)
-        weak var room = runtime!.root.findEntity(named: "RecitalEnvironment")
-        weak var lighting = runtime!.root.findEntity(named: "RecitalEnvironmentLighting")
-        weak var radiance: EnvironmentResource?
-        do {
-            let node = try #require(lighting)
-            let ibl = try #require(node.components[ImageBasedLightComponent.self])
-            #expect(ibl.inheritsRotation && ibl.intensityExponent == 0)
-            if case let .single(resource) = ibl.source { radiance = resource }
-            #expect(radiance != nil)
-            for model in models(in: runtime!.root) {
-                #expect(model.components[ImageBasedLightReceiverComponent.self]?.imageBasedLight === node)
-            }
-        }
+        #expect(runtime!.root.children.count == 3)
+        #expect(runtime!.root.children.filter { $0 is DirectionalLight }.count == 1)
+        weak var piano = runtime!.root.children.first
+        weak var performer = runtime!.root.children.dropFirst().first
         let loaded = try physicalFootprint()
         runtime!.root.transform = Transform(scale: .init(repeating: 0.1), translation: [0, -0.12, 0])
-        var window: UIWindow? = try host(runtime!.root, title: "Room \(atmosphere) / static J8 / two-note lifecycle fixture")
+        var window: UIWindow? = try host(runtime!.root, title: "Static J8 / two-note stage lifecycle fixture")
         weak var weakWindow = window
         weak var weakController = window?.rootViewController
         weak var weakRuntime = runtime
@@ -103,7 +87,7 @@ struct RecitalNativeProbeTests {
         runtime = nil
         await session.close()
         try await waitForRecitalState {
-            weakRuntime == nil && weakRoot == nil && room == nil && lighting == nil && radiance == nil
+            weakRuntime == nil && weakRoot == nil && piano == nil && performer == nil
                 && weakWindow == nil && weakController == nil
         }
         return ["cycle": cycle, "loadedBytes": loaded, "frames": metrics.frames,
@@ -115,8 +99,8 @@ struct RecitalNativeProbeTests {
     }
 
     @MainActor @Test(arguments: ["task", "stop", "switch", "close"])
-    func cancelledRoomLoadsNeverAttachOrRetainTheirOwners(_ trigger: String) async throws {
-        let fixture = try await roomFixture("warm")
+    func cancelledStageLoadsNeverAttachOrRetainTheirOwners(_ trigger: String) async throws {
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
         session.setMuted(true)
@@ -147,34 +131,27 @@ struct RecitalNativeProbeTests {
         try await waitForRecitalState { weakRuntime == nil && weakRoot == nil }
     }
 
-    @MainActor @Test(arguments: ["missingRoom", "roomHash", "probeHash", "wrongDimensions", "fakeEXR", "missingProbe"])
-    func roomArchiveRejectsBrokenResourcesBeforeRendering(_ mutation: String) async throws {
-        let fixture = try await roomFixture("warm")
+    @MainActor @Test func obsoleteRoomMetadataDoesNotGateStageLoading() async throws {
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let directory = fixture.directory.appendingPathComponent("spatial")
-        let descriptor = directory.appendingPathComponent("spatial-assets.json")
-        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: descriptor)) as? [String: Any])
-        var environment = try #require(json["environment"] as? [String: Any])
-        switch mutation {
-        case "missingRoom": try FileManager.default.removeItem(at: directory.appendingPathComponent("room.usdz"))
-        case "missingProbe": try FileManager.default.removeItem(at: directory.appendingPathComponent("room.exr"))
-        case "roomHash":
-            try Data("altered room".utf8).write(to: directory.appendingPathComponent("room.usdz"))
-        case "probeHash":
-            try Data("altered probe".utf8).write(to: directory.appendingPathComponent("room.exr"))
-        case "wrongDimensions":
-            environment["radianceWidth"] = 512
-            environment["radianceHeight"] = 256
-        default:
-            let data = Data([0x76, 0x2f, 0x31, 0x01] + Array(repeating: UInt8(0), count: 40))
-            try data.write(to: directory.appendingPathComponent("room.exr"))
-            environment["radiance"] = ["file": "room.exr", "sha256": recitalTestHash(data)]
-        }
-        json["environment"] = environment
-        let bytes = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
-        try bytes.write(to: descriptor)
-        try setSpatialManifest(fixture.directory, data: bytes)
-        await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
+        let baseline = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        let url = fixture.directory.appendingPathComponent("spatial/spatial-assets.json")
+        var descriptor = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let hash = String(repeating: "a", count: 64)
+        let light: [String: Any] = ["color": [1, 1, 1], "position": [1, 2, 3], "target": [0, 0, 0], "intensity": 10]
+        descriptor["environment"] = [
+            "room": ["file": "../unused.usdz", "sha256": hash],
+            "radiance": ["file": "absent.exr", "sha256": hash],
+            "sourceSha256": hash, "meshCount": 1, "triangleCount": 1,
+            "radianceWidth": 1_024, "radianceHeight": 512, "sun": light,
+            "accent": ["light": light, "innerAngleDegrees": 5, "outerAngleDegrees": 35, "attenuationRadius": 12]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: descriptor)
+        try data.write(to: url)
+        try setSpatialManifest(fixture.directory, data: data)
+        let stage = try #require((try await fixture.loader.load(fixture.entry)).spatial)
+        #expect(stage.performerURL == baseline.performerURL && stage.pianoURL == baseline.pianoURL)
+        #expect(stage.assets.geometry.sha256 == baseline.assets.geometry.sha256)
     }
 
     private let nativeImportContractDigest = "a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72"
@@ -187,7 +164,7 @@ struct RecitalNativeProbeTests {
     @MainActor @Test func publicNativeBindingChecksReleaseEightFreshImports() async throws {
         let data = try nativeImportContractData()
         let contract = try RecitalNativeImportContract.verified(data: data, expectedSHA256: nativeImportContractDigest)
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
         let references = ReadbackWeakReferences()
@@ -246,9 +223,9 @@ struct RecitalNativeProbeTests {
     @MainActor @Test func nativeImportContractRejectsSelfConsistentWrongArchiveAndRecovers() async throws {
         let contract = try RecitalNativeImportContract.verified(
             data: nativeImportContractData(), expectedSHA256: nativeImportContractDigest)
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let resource = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle/warm")
+        let resource = try bundledStageAssets()
         let directory = fixture.directory.appendingPathComponent("spatial")
         let descriptorURL = directory.appendingPathComponent("spatial-assets.json")
         let originalDescriptor = try Data(contentsOf: descriptorURL)
@@ -278,7 +255,7 @@ struct RecitalNativeProbeTests {
         let contractData = try nativeImportContractData()
         let contract = try RecitalNativeImportContract.verified(
             data: contractData, expectedSHA256: nativeImportContractDigest)
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
         let references = ReadbackWeakReferences()
@@ -335,7 +312,7 @@ struct RecitalNativeProbeTests {
 
     @MainActor @Test(arguments: ["missing", "wrongPin", "corrupt", "duplicate"])
     func nativeImportContractRejectsUnavailableIndependentResourcesAndRecovers(_ mutation: String) async throws {
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let contractData = try nativeImportContractData()
         let source = try #require(RecitalNativeImportContract.bundledSources().first)
@@ -361,9 +338,7 @@ struct RecitalNativeProbeTests {
     func nativeImportContractRejectsChangedBoundMetadata(_ mutation: String) throws {
         let contract = try RecitalNativeImportContract.verified(
             data: nativeImportContractData(), expectedSHA256: nativeImportContractDigest)
-        let url = try #require(Bundle.main.resourceURL)
-            .appendingPathComponent("R1RoomAssets.bundle/warm/spatial-assets.json")
-        let data = try Data(contentsOf: url)
+        let data = try stageDescriptor()
         let original = try JSONDecoder().decode(RecitalSpatialAssets.self, from: data)
         try contract.validate(assets: original)
         var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -394,7 +369,7 @@ struct RecitalNativeProbeTests {
     }
 
     @MainActor @Test func nativeImportContractRejectsSelfConsistentWrongPianoAndRecovers() async throws {
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let directory = fixture.directory.appendingPathComponent("spatial")
         let descriptorURL = directory.appendingPathComponent("spatial-assets.json")
@@ -407,7 +382,7 @@ struct RecitalNativeProbeTests {
         try changed.write(to: descriptorURL)
         try setSpatialManifest(fixture.directory, data: changed)
         await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
-        let resource = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle/warm/piano.usdz")
+        let resource = try bundledStageAssets().appendingPathComponent("piano.usdz")
         try FileManager.default.removeItem(at: directory.appendingPathComponent("piano.usdz"))
         try FileManager.default.copyItem(at: resource, to: directory.appendingPathComponent("piano.usdz"))
         try originalDescriptor.write(to: descriptorURL)
@@ -420,7 +395,7 @@ struct RecitalNativeProbeTests {
 
     @MainActor @Test(arguments: ["loadedOnly", "staticRuntime", "frameRuntime"])
     func runtimeStagesReportFootprintAfterTheirOwnersReturn(_ stage: String) async throws {
-        let fixture = try await roomFixture("warm")
+        let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
         session.setMuted(true)
@@ -433,7 +408,7 @@ struct RecitalNativeProbeTests {
             sample["releasedBytes"] = try physicalFootprint()
             samples.append(sample)
         }
-        print("R1_ROOM_RUNTIME_CONTROL " + String(decoding: try JSONSerialization.data(
+        print("R1_STAGE_RUNTIME_CONTROL " + String(decoding: try JSONSerialization.data(
             withJSONObject: ["stage": stage, "samples": samples,
                 "scope": "Actual runtime load, lighting and paused frame controls; no accepted visual rendering, body motion or full performance."],
             options: [.sortedKeys]), as: UTF8.self))
@@ -483,18 +458,39 @@ struct RecitalNativeProbeTests {
                 "runtimeFrames": metrics.frames, "logicalOwnersReleased": true]
     }
 
-    private func roomFixture(_ atmosphere: String) async throws -> RecitalArchiveFixture {
+    private func bundledStageAssets() throws -> URL {
+        try #require(Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle"))
+    }
+
+    private func stageDescriptor() throws -> Data {
+        let contract = try RecitalNativeImportContract.verified(
+            data: nativeImportContractData(), expectedSHA256: nativeImportContractDigest)
+        // Wrap the pinned, shipped assets for the two-note archive probes. This is not an exported performance.
+        let assets = RecitalSpatialAssets(version: contract.version, units: contract.units,
+            upAxis: contract.upAxis, pianistDirection: contract.pianistDirection,
+            performer: .init(file: "performer.usdz", sha256: contract.performerSHA256),
+            piano: .init(file: "piano.usdz", sha256: contract.pianoSHA256),
+            geometry: .init(file: "piano-geometry.json", sha256: contract.geometrySHA256),
+            performerSourceSha256: contract.performerSourceSha256, rigSourceSha256: contract.rigSourceSha256,
+            meshes: contract.sourceMeshes, pianoSourceSha256: contract.pianoSourceSha256, joints: contract.sourceJoints)
+        return try JSONEncoder().encode(assets)
+    }
+
+    private func stageFixture() async throws -> RecitalArchiveFixture {
         let fixture = try await makeRecitalArchiveFixture()
         do {
-            let resources = try #require(Bundle.main.resourceURL).appendingPathComponent("R1RoomAssets.bundle")
-            let assets = resources.appendingPathComponent(atmosphere)
+            let source = try bundledStageAssets()
             let destination = fixture.directory.appendingPathComponent("spatial")
-            try FileManager.default.copyItem(at: assets, to: destination)
-            let geometry = try Data(contentsOf: destination.appendingPathComponent("piano-geometry.json"))
-            let source = try Data(contentsOf: fixture.directory.appendingPathComponent("piano-geometry.json"))
-            #expect(recitalTestHash(geometry) == recitalTestHash(source))
-            let data = try Data(contentsOf: destination.appendingPathComponent("spatial-assets.json"))
-            try setSpatialManifest(fixture.directory, data: data)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            for file in ["performer.usdz", "piano.usdz"] {
+                try FileManager.default.copyItem(at: source.appendingPathComponent(file),
+                                                to: destination.appendingPathComponent(file))
+            }
+            try FileManager.default.copyItem(at: fixture.directory.appendingPathComponent("piano-geometry.json"),
+                                            to: destination.appendingPathComponent("piano-geometry.json"))
+            let descriptor = try stageDescriptor()
+            try descriptor.write(to: destination.appendingPathComponent("spatial-assets.json"))
+            try setSpatialManifest(fixture.directory, data: descriptor)
             return fixture
         } catch {
             try? FileManager.default.removeItem(at: fixture.directory)
@@ -522,67 +518,6 @@ struct RecitalNativeProbeTests {
         return info.phys_footprint
     }
 
-
-    @MainActor @Test func frozenRoomLoadsEveryMeshAndReleasesItsEntity() async throws {
-        let url = try #require(Bundle.main.url(forResource: "room-probe", withExtension: "usdz"))
-        struct Expected: Decodable {
-            struct Mesh: Decodable { let triangles: Int; let positionsSHA256: String; let matrix: [Float] }
-            let meshes: [String: Mesh]
-        }
-        let expectedURL = try #require(Bundle.main.url(forResource: "room-probe-expected", withExtension: "json"))
-        let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: expectedURL))
-        var checked = Set<String>()
-        let clock = ContinuousClock(), started = clock.now
-        var source: Entity? = try await Entity(contentsOf: url)
-        let elapsed = started.duration(to: clock.now).components
-        let loadedSeconds = Double(elapsed.attoseconds) / 1e18 + Double(elapsed.seconds)
-        var rows: [[String: Any]] = []
-        var meshCount = 0, triangles = 0, vertices = 0
-        for entity in models(in: try #require(source)) {
-            let component = try #require(entity.model)
-            var path = entity.name
-            var parent = entity.parent
-            while let node = parent { path = node.name + "/" + path; parent = node.parent }
-            let matrix = entity.transformMatrix(relativeTo: source)
-            let name = try #require(entity.parent?.name)
-            let specification = try #require(expected.meshes[name])
-            #expect(checked.insert(name).inserted)
-            let flatMatrix = (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } }
-            #expect(zip(flatMatrix, specification.matrix).allSatisfy { abs($0 - $1) < 0.000001 })
-            for mesh in component.mesh.contents.models {
-                meshCount += 1
-                let count = mesh.parts.reduce(0) { $0 + ($1.triangleIndices?.count ?? 0) / 3 }
-                let points = mesh.parts.reduce(0) { $0 + $1.positions.count }
-                triangles += count
-                vertices += points
-                var corners: [Float] = []
-                for part in mesh.parts {
-                    let indices = try #require(part.triangleIndices)
-                    let positions = part.positions.elements
-                    for index in indices {
-                        let point = positions[Int(index)]
-                        corners.append(contentsOf: [point.x, point.y, point.z])
-                    }
-                }
-                let cornerHash = corners.withUnsafeBytes { recitalTestHash(Data($0)) }
-                #expect(count == specification.triangles)
-                #expect(cornerHash == specification.positionsSHA256)
-                rows.append(["path": path, "id": mesh.id, "triangles": count, "vertices": points,
-                             "materials": component.materials.count, "parts": mesh.parts.count,
-                             "jointCount": entity.jointNames.count, "trianglePositionsSHA256": cornerHash,
-                             "matrix": (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } }])
-            }
-        }
-        let report: [String: Any] = ["loadSeconds": loadedSeconds, "meshes": meshCount,
-                                    "triangles": triangles, "vertices": vertices, "models": rows]
-        print("R1_ROOM_IMPORT " + String(decoding: try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]), as: UTF8.self))
-        #expect(meshCount == 79)
-        #expect(triangles == 21_624)
-        #expect(checked == Set(expected.meshes.keys))
-        weak var released = source
-        source = nil
-        try await waitForRecitalState { released == nil }
-    }
 
     @MainActor @Test func signedUSDWeightsRenderAgainstSeparateStaticReferences() async throws {
         let url = try #require(Bundle.main.url(forResource: "signed-probe", withExtension: "usdc"))

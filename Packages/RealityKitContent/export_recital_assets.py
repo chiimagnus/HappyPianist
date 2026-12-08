@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "website/prototype/tools/r1-assets"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
 PIANO_INPUTS = ("piano.glb", "piano-geometry.json", "piano-manifest.json")
-ROOM_INPUTS = ("environment.glb", "environment.exr", "environment-review.json")
 
 
 def module(name, path):
@@ -204,111 +203,16 @@ def performer(source, output, merge, reader):
 
 
 
-def room(source, output, reader):
-    glb, radiance, metadata = (source / name for name in ROOM_INPUTS)
-    review = source_json(metadata)
-    probe = review.get("environmentProbe", {})
-    source_environment = review.get("sourceEnvironment", {})
-    if not isinstance(probe, dict) or not isinstance(source_environment, dict):
-        raise ValueError("Invalid captured room environment metadata")
-    integer_fields = [(review, key) for key in ("bytes", "meshes", "triangles")]
-    integer_fields += [(probe, key) for key in ("bytes", "floatBits", "width", "height")]
-    if any(type(value.get(key)) is not int for value, key in integer_fields):
-        raise ValueError("Room sizes and counts must be integers")
-    if (review.get("state") != "complete" or review.get("atmosphere") not in ("warm", "night")
-            or review.get("sha256") != digest(glb) or review.get("bytes") != glb.stat().st_size
-            or review.get("coordinateSystem") != {"unit": "metre", "up": "+Y", "performerSide": "+Z"}
-            or probe.get("sha256") != digest(radiance) or probe.get("bytes") != radiance.stat().st_size
-            or probe.get("file") != "environment.exr" or probe.get("layout") != "equirectangular"
-            or probe.get("colorSpace") != "linear-srgb" or probe.get("floatBits") != 32
-            or probe.get("width") != 1024 or probe.get("height") != 512
-            or not finite_number(probe.get("roundTripMaximumError")) or probe["roundTripMaximumError"] != 0
-            or not finite_number(probe.get("alpha")) or probe["alpha"] != 1
-            or not finite_vector(source_environment.get("capturePosition"), 3)
-            or source_environment["capturePosition"] != [0, 1.1, -.65]
-            or not finite_number(source_environment.get("finalPMREMIntensity"))
-            or source_environment["finalPMREMIntensity"] != 1
-            or source_environment.get("finalRotation") != [0, 0, 0, "XYZ"]):
-        raise ValueError("Room and captured HDR must be a complete same-source browser export")
-    if not 0 < review["meshes"] <= 512 or not 0 < review["triangles"] <= 2_000_000:
-        raise ValueError("Captured room geometry exceeds the native archive budget")
-    if radiance.stat().st_size > 32 * 1_048_576:
-        raise ValueError("Captured room environment exceeds the native archive budget")
-    image = bpy.data.images.load(str(radiance), check_existing=False)
-    try:
-        if tuple(image.size) != (1024, 512) or not image.is_float:
-            raise ValueError("Captured room environment is not the declared floating-point image")
-        pixels = np.empty(1024 * 512 * 4, dtype=np.float32)
-        image.pixels.foreach_get(pixels)
-        pixels = pixels.reshape(-1, 4)
-        if not np.isfinite(pixels).all() or not np.all(pixels[:, 3] == 1) or np.min(pixels[:, :3]) < 0:
-            raise ValueError("Captured room environment contains invalid radiance")
-        decoded_range = [float(np.min(pixels[:, :3])), float(np.max(pixels[:, :3]))]
-    finally:
-        bpy.data.images.remove(image)
-    lights = review.get("sourceLights", [])
-    if not isinstance(lights, list) or any(not isinstance(value, dict) for value in lights):
-        raise ValueError("Room source lights must be objects")
-    suns = [value for value in lights if value.get("type") == "DirectionalLight"]
-    accents = [value for value in lights if value.get("type") == "SpotLight"]
-    if len(suns) != 1 or len(accents) != 1:
-        raise ValueError("Room lighting profile requires one source sun and spotlight")
-    def light(value, intensity):
-        matrix, color, target = value.get("matrixWorld"), value.get("color"), value.get("targetWorld")
-        if (not finite_vector(matrix, 16) or not finite_vector(color, 3) or not finite_vector(target, 3)
-                or not all(0 <= x <= 1 for x in color) or not finite_number(intensity)
-                or not 0 <= intensity <= 100_000 or matrix[12:15] == target
-                or any(abs(x) > 100 for x in matrix[12:15] + target)):
-            raise ValueError("Invalid source room light")
-        return {"color": color, "position": matrix[12:15], "target": target, "intensity": intensity}
-    sun, accent = suns[0], accents[0]
-    angle, penumbra, distance = (accent.get(key) for key in ("angle", "penumbra", "distance"))
-    if (not all(finite_number(x) for x in (angle, penumbra, distance))
-            or not 0 < angle <= np.pi / 2 or not 0 <= penumbra <= 1 or not 0 < distance <= 100
-            or not finite_number(accent.get("decay")) or accent["decay"] != 2
-            or not finite_number(accent.get("intensity"))):
-        raise ValueError("Invalid source spotlight cone or falloff")
-    stage_path = output / "room.usdc"
-    stage, _, _, report = export_static_glb(glb, stage_path, reader)
-    triangles = sum(sum(UsdGeom.Mesh(prim).GetFaceVertexCountsAttr().Get()) // 3
-                    for prim in stage.Traverse() if prim.IsA(UsdGeom.Mesh))
-    if report["meshes"] != review.get("meshes") or triangles != review.get("triangles"):
-        raise ValueError("Room export metadata differs from the actual converted meshes")
-    room_file = package(stage_path)
-    if room_file.stat().st_size > 64 * 1_048_576:
-        raise ValueError("Converted room exceeds the native archive budget")
-    probe_file = output / "room.exr"
-    shutil.copyfile(radiance, probe_file)
-    contract = {"room": reference(room_file), "radiance": reference(probe_file),
-        "sourceSha256": report["sourceGlbSha256"], "meshCount": report["meshes"], "triangleCount": triangles,
-        "radianceWidth": 1024, "radianceHeight": 512, "sun": light(sun, sun.get("intensity")),
-        "accent": {"light": light(accent, accent["intensity"] * float(np.pi)),
-            "innerAngleDegrees": angle * (1 - penumbra) * 180 / float(np.pi),
-            "outerAngleDegrees": angle * 180 / float(np.pi), "attenuationRadius": distance}}
-    report.update(sourceReportSha256=digest(metadata), sourceRadianceSha256=digest(radiance),
-        atmosphere=review["atmosphere"], sourceLights=lights, sourceEnvironment=source_environment,
-        sourcePixelGate=review.get("renderComparison", {}).get("conservativePixelGate"),
-        decodedRadianceRange=decoded_range,
-        lightingBoundary="Source sun magnitude is an initial native lux setting. Spotlight lumens follow Three SpotLight.power = intensity*pi. Captured radiance includes the source rectangle and hemisphere lights, but these are not native direct area emitters. Native exposure, shadows, materials and final pixels remain unaccepted.")
-    (output / "room-usd-validation.json").write_text(json.dumps(report, indent=2) + "\n")
-    return contract
-
-
-def export_sources(source, piano_source, requested_output, room_source=None):
+def export_sources(source, piano_source, requested_output):
     if requested_output.exists() or requested_output.is_symlink():
         raise RuntimeError("Output must be a new isolated directory")
     source, piano_source, output = source.resolve(), piano_source.resolve(), requested_output.resolve()
     if source == output or piano_source == output or source in output.parents or piano_source in output.parents:
         raise RuntimeError("Output must be outside both frozen source directories")
     bundles = [(source, PERFORMER_INPUTS), (piano_source, PIANO_INPUTS)]
-    if room_source is not None:
-        room_source = room_source.resolve()
-        if room_source == output or room_source in output.parents:
-            raise RuntimeError("Output must be outside the frozen room source")
-        bundles.append((room_source, ROOM_INPUTS))
     paths = {name: directory / name for directory, names in bundles for name in names}
     if any(not path.is_file() for path in paths.values()):
-        raise ValueError("Incomplete performer, piano or requested room source bundle")
+        raise ValueError("Incomplete performer or piano source bundle")
     before = {name: digest(path) for name, path in paths.items()}
     manifest = source_json(paths["piano-manifest.json"])
     if (manifest.get("sha256") != before["piano.glb"] or type(manifest.get("fileBytes")) is not int
@@ -322,12 +226,12 @@ def export_sources(source, piano_source, requested_output, room_source=None):
     # ponytail: 转换只读取校验后的私有副本；全部原件与副本复核后才发布 contract。
     with tempfile.TemporaryDirectory(prefix="." + output.name + "-", dir=output.parent) as temp:
         staging = Path(temp)
-        frozen_performer, frozen_piano, frozen_room, assets = (staging / name for name in ("performer", "piano", "room", "assets"))
-        for folder in (frozen_performer, frozen_piano, frozen_room, assets):
+        frozen_performer, frozen_piano, assets = (staging / name for name in ("performer", "piano", "assets"))
+        for folder in (frozen_performer, frozen_piano, assets):
             folder.mkdir()
         frozen = {}
         for name, path in paths.items():
-            directory = frozen_performer if name in PERFORMER_INPUTS else frozen_piano if name in PIANO_INPUTS else frozen_room
+            directory = frozen_performer if name in PERFORMER_INPUTS else frozen_piano
             target = directory / name
             shutil.copyfile(path, target)
             frozen[name] = target
@@ -335,7 +239,6 @@ def export_sources(source, piano_source, requested_output, room_source=None):
             raise RuntimeError("Source changed while freezing inputs")
         performer_file, joints, performer_report = performer(frozen_performer, assets, merge, reader)
         piano_file, piano_report = piano(frozen_piano, assets, reader)
-        environment = room(frozen_room, assets, reader) if room_source is not None else None
         if (before != {name: digest(path) for name, path in paths.items()}
                 or before != {name: digest(path) for name, path in frozen.items()}):
             raise RuntimeError("Source identity changed during conversion")
@@ -345,8 +248,6 @@ def export_sources(source, piano_source, requested_output, room_source=None):
             "performerSourceSha256": performer_report["sourceGlbSha256"],
             "rigSourceSha256": before["performer-rig.json"], "meshes": performer_report["nativeMeshes"],
             "pianoSourceSha256": piano_report["sourceGlbSha256"]}
-        if environment is not None:
-            contract["environment"] = environment
         proof = {"sources": {name: {"path": str(path), "sha256": before[name]} for name, path in paths.items()},
                  "allOriginalAndFrozenInputsUnchanged": True, "rigSkeleton": rig_proof,
                  "scope": "Static conversion only; rendered materials, deformation and complete performance require separate acceptance."}
@@ -370,9 +271,8 @@ def main():
     parser.add_argument("--performer", type=Path, required=True)
     parser.add_argument("--piano", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--room", type=Path, help="Complete same-source browser room GLB, captured EXR and review directory")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    contract = export_sources(args.performer, args.piano, args.output, args.room)
+    contract = export_sources(args.performer, args.piano, args.output)
     print("R1_NATIVE_ASSETS " + json.dumps({"output": str(args.output.resolve()), "performer": contract["performer"],
           "piano": contract["piano"], "joints": len(contract["joints"])}), flush=True)
 

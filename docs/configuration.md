@@ -72,9 +72,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 空间坐标为米、Y 向上、+Z 朝演奏者；键盘几何 SHA 必须等于该 performance 的手别分配输入身份。
 空间描述为 schema 2，记录骨骼父子关系，以及每个 GLB primitive 的 node／mesh／primitive 索引、顶点／三角形数和源／原生形态通道名。
 空间描述与几何各限 1 MiB，人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
-可选 `environment` 记录同源房间 USDZ、实际房间捕获的线性 EXR、文件身份、网格／三角形数和直接灯光。
-房间上限 64 MiB、512 网格、200 万三角形；EXR 上限 32 MiB，宽高 2:1、最高 1024 像素高。
-归档加载者校验字节、实际浮点像素格式及尺寸，再由当前空间所有者创建 RealityKit 环境光。
+原生空间归档不引用建筑、房间或捕获环境光；人物与钢琴使用同一舞台的必要照明。
 动作使用 v4 `complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
 绑定人物、rig、钢琴及实际 performance／geometry 文件 SHA，帧须覆盖 0 至同一演奏终点，并完整记录四个机械事件边界的接触。
 正式构造器拒绝缺失覆盖、未解决的质量问题和来源不一致；失败窗口夹具不能充当完整动作。
@@ -90,22 +88,17 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
-静态钢琴与建筑使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，
+静态钢琴使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，
 保留局部 double 矩阵、原始 POSITION/NORMAL、全部 UV、三角面序和材质身份，避免 Blender 往返的量化与节点丢失。
 当前明确支持实际资源中的单 primitive TRIANGLES、float32 顶点属性、UV0/UV1、嵌入 PNG/JPEG、
 不透明 PBR/clearcoat/unlit 及纹理变换；越界引用、缺失 UV、非法索引或非有限材质值直接拒绝。
 材质保留原贴图字节、颜色空间、倍率和法线强度；unlit 使用黑色金属反射项与源颜色发光项，仍须检查原生实际效果。
 用 Blender 的 `--python-exit-code 1 --python Packages/RealityKitContent/recital_static_assets.py -- --source PATH --output NEW_DIRECTORY`
 运行，输出同名 USD、USDZ 和来源校验报告；输出目录必须尚不存在。
-该静态入口不处理人物蒙皮或形态。原生灯光、HDR、采样过滤及实际空间画面另行验收。
+该静态入口不处理人物蒙皮或形态。原生照明、采样过滤及实际空间画面另行验收。
 
-完整静态源使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
-需要房间时加 `--room ROOM_EXPORT`，指向 `tools/r1-assets/export-room.mjs` 在实际 Helium 导出的
-`environment.glb`、`environment.exr` 与 `environment-review.json` 所在目录。
-工具冻结并复核全部源文件，最后才发布空间描述；不能把初始 studio HDR 当作房间捕获的环境光。
-该 EXR 保留实际 Room PMREM 的线性高动态值，不能反推原始未过滤光场。
-方向光强度目前只是原生 lux 初值；聚光灯按 Three 的 `power = intensity × π` 转为流明。
-源矩形灯和半球光包含于环境捕获，不等于原生直接面积光；曝光、阴影、材质及最终像素仍须联合验收。
+完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
+工具冻结并复核两组源文件，最后才发布空间描述。
 
 ## 空间设计原型
 
