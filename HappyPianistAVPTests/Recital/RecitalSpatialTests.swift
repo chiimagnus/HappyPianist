@@ -78,13 +78,100 @@ struct RecitalSpatialTests {
         #expect(motion.keyDepths(at: .infinity).allSatisfy { $0 == 0 })
     }
 
+
+    @Test func compressedRepeatedKeyWindowsReturnFullyBeforeNextAttack() throws {
+        let contacts = PianoKeyContactTimeline(contacts: [
+            .init(occurrenceID: "first", midiNote: 60, staff: 1,
+                  handAssignment: .init(hand: .right, provenance: .heuristic), fingerings: [],
+                  velocity: 64, guideID: nil, stepIndex: nil, carriedIn: false,
+                  timing: .scheduled(onsetSeconds: 0, releaseSeconds: 1)),
+            .init(occurrenceID: "second", midiNote: 60, staff: 1,
+                  handAssignment: .init(hand: .right, provenance: .heuristic), fingerings: [],
+                  velocity: 64, guideID: nil, stepIndex: nil, carriedIn: false,
+                  timing: .scheduled(onsetSeconds: 1 + 8e-8, releaseSeconds: 2))
+        ])
+        let mechanical = try PianoMechanicalContactTimeline(nativeContacts: contacts, leadInSeconds: 1)
+        let first = try #require(mechanical.gates.first { $0.occurrenceID == "first" })
+        let second = try #require(mechanical.gates.first { $0.occurrenceID == "second" })
+        try #require(first.releaseEnd == second.attackStart)
+        try #require(first.releaseEnd > first.noteOff && first.releaseEnd - first.noteOff < 1e-7)
+        try #require(second.noteOn > second.attackStart && second.noteOn - second.attackStart < 1e-7)
+        let motion = try RecitalPianoMotion(performance: performance(mechanical.gates.map {
+            note(time: $0.noteOn, release: $0.noteOff, attack: $0.attackStart, end: $0.releaseEnd)
+        }))
+        let boundary = first.releaseEnd
+        #expect(motion.keyDepths(at: first.noteOff)[39] == 1)
+        #expect(motion.keyDepths(at: second.noteOn)[39] == 1)
+        #expect(motion.keyDepths(at: boundary)[39].bitPattern == Float(0).bitPattern)
+        for time in [boundary.nextDown, boundary.nextUp] {
+            #expect(abs(motion.keyDepths(at: time)[39]) < 0.000001)
+        }
+    }
+
+    @Test(arguments: [Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 5e-8,
+                      Double(1e-7).nextDown, 1e-7, Double(1e-7).nextUp, 0.035, 0.045,
+                      Double.greatestFiniteMagnitude / 4])
+    func positiveMechanicalIntervalsUseTheirEntireDeclaredRange(_ duration: Double) throws {
+        let strike = duration, release = 2 * duration, end = 3 * duration
+        let motion = try RecitalPianoMotion(performance: performance([
+            note(time: strike, release: release, attack: 0, end: end)
+        ]))
+        let boundaries: [(Double, Float)] = [(0, 0), (strike, 1), (release, 1), (end, 0), (end.nextUp, 0)]
+        for (time, expected) in boundaries {
+            let depths = motion.keyDepths(at: time)
+            #expect(depths[39].bitPattern == expected.bitPattern)
+            #expect(depths.enumerated().allSatisfy { $0.offset == 39 || $0.element == 0 })
+            #expect(depths.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 })
+        }
+        let attackMidpoint = strike / 2
+        if attackMidpoint > 0 && attackMidpoint < strike {
+            #expect(abs(motion.keyDepths(at: attackMidpoint)[39] - 0.5) < 0.000001)
+        }
+        let releaseMidpoint = release + (end - release) / 2
+        if releaseMidpoint > release && releaseMidpoint < end {
+            #expect(abs(motion.keyDepths(at: releaseMidpoint)[39] - 0.5) < 0.000001)
+        }
+    }
+
+    @Test func adjacentRepresentableTimesKeepMechanicalEndpoints() throws {
+        for start in [0.0, 1.0] {
+            let strike = start.nextUp, release = strike.nextUp, end = release.nextUp
+            let motion = try RecitalPianoMotion(performance: performance([
+                note(time: strike, release: release, attack: start, end: end)
+            ]))
+            let boundaries: [(Double, Float)] = [
+                (start.nextDown, 0), (start, 0), (strike, 1), (release, 1), (end, 0), (end.nextUp, 0)
+            ]
+            for (time, expected) in boundaries {
+                #expect(motion.keyDepths(at: time)[39].bitPattern == expected.bitPattern)
+            }
+        }
+    }
+
+    @Test func ordinaryMechanicalWindowsPreserveExactDyadicPhaseSamples() throws {
+        let samples: [(Double, Float)] = [(0, 0), (0.25, 53.0 / 512.0), (0.5, 0.5),
+                                         (0.75, 459.0 / 512.0), (1, 1)]
+        for duration in [0.000001, 0.035, 0.045] {
+            let release = 2 * duration, end = 3 * duration
+            let motion = try RecitalPianoMotion(performance: performance([
+                note(time: duration, release: release, attack: 0, end: end)
+            ]))
+            for (phase, expected) in samples {
+                #expect(motion.keyDepths(at: duration * phase)[39].bitPattern == expected.bitPattern)
+                let time = release + (end - release) * phase
+                #expect(motion.keyDepths(at: time)[39].bitPattern == (1 - expected).bitPattern)
+            }
+        }
+    }
+
     @Test func allEightyEightKeyIndicesRemainIndependent() throws {
         let motion = try RecitalPianoMotion(performance: performance((21...108).map { note(midi: $0) }))
         #expect(motion.keyDepths(at: 1.1) == Array(repeating: Float(1), count: 88))
         #expect(motion.keyDepths(at: 0) == Array(repeating: Float(0), count: 88))
     }
 
-    @Test(arguments: ["attack", "end", "early", "negative", "release", "infinite", "outside", "zeroAttack", "zeroRelease", "earlyRelease"])
+    @Test(arguments: ["attack", "end", "early", "negative", "release", "infinite", "outside", "zeroAttack", "zeroRelease", "earlyRelease",
+                      "nanAttack", "nanStrike", "nanRelease", "nanEnd"])
     func invalidOrMissingMechanicalWindowsCannotEnterSpatialPlayback(_ mutation: String) {
         let source: RecitalPerformance.Note
         switch mutation {
@@ -97,6 +184,10 @@ struct RecitalSpatialTests {
         case "zeroAttack": source = note(attack: 1)
         case "zeroRelease": source = note(end: 1.4)
         case "earlyRelease": source = note(release: 0.9)
+        case "nanAttack": source = note(attack: .nan)
+        case "nanStrike": source = note(time: .nan)
+        case "nanRelease": source = note(release: .nan)
+        case "nanEnd": source = note(end: .nan)
         default: source = note(midi: 109)
         }
         #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {

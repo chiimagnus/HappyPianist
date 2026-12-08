@@ -42,11 +42,11 @@ struct RecitalPianoMotion: Sendable {
         for stroke in strokes where stroke.start <= seconds && seconds <= stroke.end {
             let depth: Double
             if seconds < stroke.strike {
-                depth = Self.smooth((seconds - stroke.start) / max(0.0000001, stroke.strike - stroke.start))
+                depth = Self.smooth((seconds - stroke.start) / (stroke.strike - stroke.start))
             } else if seconds <= stroke.release {
                 depth = 1
             } else {
-                depth = 1 - Self.smooth((seconds - stroke.release) / max(0.0000001, stroke.end - stroke.release))
+                depth = 1 - Self.smooth((seconds - stroke.release) / (stroke.end - stroke.release))
             }
             depths[stroke.midi - 21] = max(depths[stroke.midi - 21], Float(depth))
         }
