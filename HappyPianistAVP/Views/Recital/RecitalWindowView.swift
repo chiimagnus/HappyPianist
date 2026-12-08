@@ -69,6 +69,7 @@ struct RecitalWindowView: View {
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(session.libraryRequest?.title ?? "欣赏")
+                        .accessibilityIdentifier("recital.title")
                         .font(.headline)
                         .lineLimit(1)
                     if let program = session.program {
@@ -81,21 +82,25 @@ struct RecitalWindowView: View {
                     dismissWindow(id: WindowID.recital)
                 }
                 .labelStyle(.iconOnly)
+                .accessibilityIdentifier("recital.close")
             }
             if let error = session.errorMessage ?? session.spatialError {
                 HStack {
                     Text(error).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("重试") { attempt += 1 }
+                        .accessibilityIdentifier("recital.retry")
                 }
             } else if session.isLoading || session.isBusy || session.spatialState == .opening {
                 ProgressView("正在准备欣赏…")
             } else if session.program?.spatial?.assets.motion == nil {
                 Text("静态预览 · 人物动作尚未完成")
+                    .accessibilityIdentifier("recital.staticPreview")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if session.program == nil {
                     Text("当前曲谱尚无同版完整演出")
+                        .accessibilityIdentifier("recital.noArchive")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -143,11 +148,13 @@ struct RecitalWindowView: View {
             HStack(spacing: 12) {
                 Toggle("真实大小", systemImage: "ruler", isOn: $volumeSettings.lifeSize)
                     .toggleStyle(.button)
+                    .accessibilityIdentifier("recital.lifeSize")
                 Spacer()
                 if let renderedScale {
                     Text("实际比例 \(renderedScale, format: .percent.precision(.fractionLength(0)))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("recital.scale")
                         .accessibilityLabel("当前人物和钢琴的实际比例")
                         .accessibilityValue(renderedScale.formatted(.percent.precision(.fractionLength(0))))
                 }
@@ -159,10 +166,13 @@ struct RecitalWindowView: View {
             }
             Picker("观看角度", selection: $volumeSettings.viewpoint) {
                 ForEach(RecitalVolumeSettings.Viewpoint.allCases) { viewpoint in
-                    Text(viewpoint.rawValue).tag(viewpoint)
+                    Text(viewpoint.rawValue)
+                        .tag(viewpoint)
+                        .accessibilityIdentifier("recital.angle.\(viewpoint.rawValue)")
                 }
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("recital.viewpoint")
         }
         .disabled(session.spatialState != .open)
     }

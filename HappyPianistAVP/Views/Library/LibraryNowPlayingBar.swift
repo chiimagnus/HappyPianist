@@ -52,6 +52,7 @@ struct LibraryNowPlayingBar: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
+                    .accessibilityIdentifier("library.selectedTitle")
                     .font(.headline)
                     .lineLimit(1)
 
