@@ -171,7 +171,8 @@ public extension PianoFingeringPlanner {
                 examinedTransitions: 0, prunedStates: 0,
                 failedOccurrenceIDs: witness.contacts.map(\.occurrenceID), constraintWitness: witness)
         }
-        var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: [], key: "", handKey: "", explorationKey: "")]
+        var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: [], key: "", handKey: "",
+                                 explorationKey: "", explorationHandKey: "")]
         var paths: [JointPath] = []
         let explorationIDs = Set(options.explorationOccurrenceIDs)
         var examined = 0
@@ -227,27 +228,38 @@ public extension PianoFingeringPlanner {
                             }
                             var added: [Result]?
                             let explorationKey: String
+                            let explorationHandKey: String
                             if exploresGroup {
                                 let results = jointAddedResults(left: l.shape, right: r.shape, onset: onset)
                                 added = results
                                 let explored = results.filter { explorationIDs.contains($0.occurrenceID) }
-                                    .sorted { $0.occurrenceID < $1.occurrenceID }.map { result in
-                                        if case let .planned(hand, finger, _) = result.resolution {
-                                            return result.occurrenceID + "=" + hand.rawValue + ":" + String(finger)
-                                        }
-                                        return result.occurrenceID
-                                    }.joined(separator: ";")
-                                explorationKey = state.explorationKey + (explored.isEmpty ? "" : ";" + explored)
+                                    .sorted { $0.occurrenceID < $1.occurrenceID }
+                                let choices = explored.map { result in
+                                    if case let .planned(hand, finger, _) = result.resolution {
+                                        return result.occurrenceID + "=" + hand.rawValue + ":" + String(finger)
+                                    }
+                                    return result.occurrenceID
+                                }.joined(separator: ";")
+                                let hands = explored.map { result in
+                                    if case let .planned(hand, _, _) = result.resolution {
+                                        return result.occurrenceID + "=" + hand.rawValue
+                                    }
+                                    return result.occurrenceID
+                                }.joined(separator: ";")
+                                explorationKey = state.explorationKey + (choices.isEmpty ? "" : ";" + choices)
+                                explorationHandKey = state.explorationHandKey + (hands.isEmpty ? "" : ";" + hands)
                             } else {
                                 explorationKey = state.explorationKey
+                                explorationHandKey = state.explorationHandKey
                             }
                             let key = "L:" + l.tieBreak + "|R:" + r.tieBreak + "|E:" + explorationKey
                             let cost = state.cost + l.cost + r.cost + allocation.handCost
                             if let previous = nextByKey[key], previous.cost <= cost { continue }
-                            let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationKey
+                            let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationHandKey
                             nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
                                 path: state.path, added: added ?? jointAddedResults(left: l.shape, right: r.shape, onset: onset),
-                                key: key, handKey: handKey, explorationKey: explorationKey)
+                                key: key, handKey: handKey, explorationKey: explorationKey,
+                                explorationHandKey: explorationHandKey)
                         }
                     }
                 }
@@ -257,32 +269,46 @@ public extension PianoFingeringPlanner {
                     candidates: [], issues: [], examinedTransitions: examined, prunedStates: pruned,
                     failedOccurrenceIDs: group.map { $0.contact.occurrenceID })
             }
-            // Retain distinct active hand allocations before adding finger variants.
-            // A beam consisting only of the preferred staff split would erase the needed alternatives.
+            // ponytail: 先保留已请求的探索手别，再在各历史内轮转活动手别与指法；
+            // 后续复杂和弦不能凭活动分配数量挤掉早先的探索手别。
             let configurations = Dictionary(grouping: nextByKey.values, by: \.handKey).values.map {
                 $0.sorted(by: jointStateOrder)
             }.sorted { jointStateOrder($0[0], $1[0]) }
-            var retained: [JointState] = []
-            for rank in 0..<options.maximumStatesPerHandConfiguration {
-                for configuration in configurations where configuration.indices.contains(rank) {
-                    guard retained.count < options.maximumStates else { break }
-                    retained.append(configuration[rank])
-                }
-                if retained.count == options.maximumStates { break }
+            let retained: [JointState]
+            if explorationIDs.isEmpty {
+                retained = jointRoundRobin(configurations, maximum: options.maximumStates,
+                    perConfiguration: options.maximumStatesPerHandConfiguration)
+            } else {
+                let histories = Dictionary(grouping: configurations, by: { $0[0].explorationHandKey }).values.map {
+                    jointRoundRobin($0, maximum: options.maximumStates,
+                        perConfiguration: options.maximumStatesPerHandConfiguration)
+                }.sorted { jointStateOrder($0[0], $1[0]) }
+                retained = jointRoundRobin(histories, maximum: options.maximumStates,
+                    perConfiguration: options.maximumStates)
             }
             pruned += nextByKey.count - retained.count
             states = retained.map { candidate in
                 paths.append(.init(parent: candidate.path, results: candidate.added))
                 return JointState(left: candidate.left, right: candidate.right, cost: candidate.cost,
                                   path: paths.count - 1, added: [], key: candidate.key, handKey: candidate.handKey,
-                                  explorationKey: candidate.explorationKey)
+                                  explorationKey: candidate.explorationKey,
+                                  explorationHandKey: candidate.explorationHandKey)
             }
         }
         var seenExplorations = Set<String>()
         let finalStates = states.sorted(by: jointStateOrder).filter {
             explorationIDs.isEmpty || seenExplorations.insert($0.explorationKey).inserted
         }
-        let candidates = finalStates.prefix(options.maximumCandidates).map { state in
+        let selected: [JointState]
+        if explorationIDs.isEmpty {
+            selected = Array(finalStates.prefix(options.maximumCandidates))
+        } else {
+            let histories = Dictionary(grouping: finalStates, by: \.explorationHandKey).values
+                .sorted { jointStateOrder($0[0], $1[0]) }
+            selected = jointRoundRobin(histories, maximum: options.maximumCandidates,
+                perConfiguration: options.maximumCandidates)
+        }
+        let candidates = selected.map { state in
             var results: [Result] = []
             var cursor = state.path
             while let index = cursor {
@@ -320,6 +346,7 @@ private extension PianoFingeringPlanner {
         let key: String
         let handKey: String
         let explorationKey: String
+        let explorationHandKey: String
     }
     struct JointPath {
         let parent: Int?
@@ -335,6 +362,19 @@ private extension PianoFingeringPlanner {
         let shape: Shape
         let tieBreak: String
         let activeKey: String
+    }
+
+    /// ponytail: 各组及组内均已排序；每组先取一态，再轮转补充变体，始终遵守原上限。
+    func jointRoundRobin(_ configurations: [[JointState]], maximum: Int, perConfiguration: Int) -> [JointState] {
+        var retained: [JointState] = []
+        for rank in 0..<perConfiguration {
+            for configuration in configurations where configuration.indices.contains(rank) {
+                guard retained.count < maximum else { return retained }
+                retained.append(configuration[rank])
+            }
+            if retained.count == maximum { break }
+        }
+        return retained
     }
 
     func jointCapacityWitness(_ groups: [(key: Double, value: [JointInput])]) throws -> JointConstraintWitness? {

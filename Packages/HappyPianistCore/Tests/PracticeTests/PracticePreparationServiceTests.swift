@@ -193,6 +193,18 @@ func r1JointPreparationSelectsPerformanceFactsWithoutRewritingTheScore() async t
     obsolete["physicalKeyPlan"] = obsoletePhysical
     let stale = try JSONDecoder().decode(ScorePerformancePlan.self, from: JSONSerialization.data(withJSONObject: obsolete))
     #expect(stale.physicalKeyValidationIssues.contains { $0.reason == "physical-key-schema-unsupported" })
+    var retiredAlgorithm = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+    var retiredPhysical = retiredAlgorithm["physicalKeyPlan"] as! [String: Any]
+    var retiredPlanning = retiredPhysical["planning"] as! [String: Any]
+    var retiredConfiguration = retiredPlanning["configuration"] as! [String: Any]
+    retiredConfiguration["algorithmID"] = "r1-bimanual-fingering-v1"
+    retiredPlanning["configuration"] = retiredConfiguration
+    retiredPhysical["planning"] = retiredPlanning
+    retiredAlgorithm["physicalKeyPlan"] = retiredPhysical
+    let retired = try JSONDecoder().decode(ScorePerformancePlan.self,
+        from: JSONSerialization.data(withJSONObject: retiredAlgorithm))
+    #expect(retired.physicalKeyPlan?.planning?.configuration.isValid == false)
+    #expect(retired.physicalKeyValidationIssues.contains { $0.reason == "physical-key-planning-input-invalid" })
 }
 
 @Test
