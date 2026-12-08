@@ -49,3 +49,4 @@ HappyPianistAVP/Resources/Models/
 
 website/prototype/node_modules/
 website/prototype/dist/
+website/prototype/**/*.tsbuildinfo
