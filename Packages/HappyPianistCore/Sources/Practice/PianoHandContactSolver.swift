@@ -214,8 +214,9 @@ public enum PianoHandContactSolver {
         public let preferenceFailure: String?
         public let supportPlaneCount: Int
         public let maximumLinearMaterialStepMeters: Double
-        /// Original physical rows after box projection and material contraction.
-        /// Uses fixed-progress bounds when preferences are accepted; does not certify optimality.
+        /// Original safety bounds after box projection and material contraction.
+        /// Includes fixed-progress terminal bounds when preferences are accepted;
+        /// does not certify optimality or musical-time contact continuity.
         public let maximumLinearPhysicalBackwardError: Double
         /// Original source QP outputs, before box projection, contraction, or preference combination.
         /// This is not an optimality certificate for the modified or nonlinear direction.
@@ -698,6 +699,8 @@ public enum PianoHandContactSolver {
         let count = parameters.count
         guard count <= PianoContactQP.maximumVariables else { return .failure(.resourceLimit) }
         let physical = rows.map(\.row)
+        let safetyIndices = physical.indices.filter { rows[$0].isSafetyConstraint }
+        let allIndices = Array(physical.indices)
         let violations = physical.map { max(0, $0.value) }
         func bounds(_ variableCount: Int) -> [PianoContactQP.Constraint] {
             parameters.enumerated().map { local, global in
@@ -723,9 +726,10 @@ public enum PianoHandContactSolver {
         func projectToStepBox(_ step: [Double]) -> [Double] {
             parameters.enumerated().map { local, global in min(upper[global], max(lower[global], step[local])) }
         }
-        func linearPhysicsBackwardError(_ step: [Double], limits: [Double]) -> Double {
+        func linearPhysicsBackwardError(_ step: [Double], limits: [Double], indices: [Int]) -> Double {
             var maximum = 0.0
-            for (index, row) in physical.enumerated() {
+            for index in indices {
+                let row = physical[index]
                 var change = 0.0, absoluteProducts = 0.0
                 for (local, parameter) in parameters.enumerated() {
                     let product = row.gradient[parameter] * step[local]
@@ -741,8 +745,9 @@ public enum PianoHandContactSolver {
             return maximum
         }
         let physicalLimits = physical.map { max(0, -$0.value) }
-        var initialConstraints = physical.enumerated().map { index, row in
-            PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
+        var initialConstraints = safetyIndices.map { index in
+            let row = physical[index]
+            return PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
                 lower: -PianoContactQP.unbounded, upper: physicalLimits[index])
         }
         initialConstraints += bounds(count)
@@ -774,17 +779,17 @@ public enum PianoHandContactSolver {
             }
         }
         // The parameter box is exact. Recheck modified directions against the
-        // original linear rows using the same numerical error model as the QP.
+        // original safety bounds using the same numerical error model as the QP.
         // An exact-zero dot-product gate can freeze a block on roundoff; the
         // subsequent nonlinear physical gates have no such numerical allowance.
-        let projectedError = linearPhysicsBackwardError(direction, limits: physicalLimits)
+        let projectedError = linearPhysicsBackwardError(direction, limits: physicalLimits, indices: safetyIndices)
         guard projectedError <= PianoContactQP.primalBackwardErrorLimit else {
             return .failure(.unverifiedResult("physical rows after exact step-box projection: \(projectedError)"))
         }
-        // The first stage minimizes only positive physical residuals while preserving
-        // every already-safe row and never increasing an existing violation linearly.
-        // A stationary row cannot suppress attainable improvement in other rows.
-        // Radial contraction preserves these nonnegative-right-hand-side constraints.
+        // Contact and point-target rows describe the unplayed terminal pose. Their positive
+        // residuals share the original objective and may trade progress with one another.
+        // Clearance/surface rows retain their original per-iterate safety constraints.
+        // Radial contraction preserves those nonnegative-right-hand-side constraints.
         var material = try materialReview(direction)
         for _ in 0..<8 where material.distance > maximumMaterialStepMeters {
             let factor = (maximumMaterialStepMeters / material.distance).nextDown
@@ -793,7 +798,7 @@ public enum PianoHandContactSolver {
             material = try materialReview(direction)
         }
         guard material.distance <= maximumMaterialStepMeters else { return .failure(.unverifiedResult("complete linear material norm \(material.distance)")) }
-        let physicalBackwardError = linearPhysicsBackwardError(direction, limits: physicalLimits)
+        let physicalBackwardError = linearPhysicsBackwardError(direction, limits: physicalLimits, indices: safetyIndices)
         guard physicalBackwardError <= PianoContactQP.primalBackwardErrorLimit else {
             return .failure(.unverifiedResult("physical rows after full-material contraction: \(physicalBackwardError)"))
         }
@@ -810,7 +815,12 @@ public enum PianoHandContactSolver {
         }
         progress = beforeMerit > 0 ? max(0, 1 - afterMerit / beforeMerit) : 0
         let fixedProgressLimits = physical.enumerated().map { index, row in
-            violations[index] > 0 ? min(0, realizedChanges[index]) : -row.value
+            if !rows[index].isSafetyConstraint {
+                // Every terminal hinge stays no worse than phase one, including a goal
+                // that phase one temporarily worsened. The physical step remains feasible.
+                return max(-row.value, realizedChanges[index])
+            }
+            return violations[index] > 0 ? min(0, realizedChanges[index]) : -row.value
         }
         var constraints = physical.enumerated().map { index, row in
             PianoContactQP.Constraint(coefficients: parameters.map { row.gradient[$0] },
@@ -857,7 +867,7 @@ public enum PianoHandContactSolver {
             }
             preferenceIterations += solution.iterations
             let candidate = projectToStepBox(solution.values)
-            let candidateError = linearPhysicsBackwardError(candidate, limits: fixedProgressLimits)
+            let candidateError = linearPhysicsBackwardError(candidate, limits: fixedProgressLimits, indices: allIndices)
             guard candidateError <= PianoContactQP.primalBackwardErrorLimit else {
                 preferenceFailure = "fixed physical progress after exact step-box projection: \(candidateError)"
                 break
@@ -919,7 +929,7 @@ public enum PianoHandContactSolver {
                     if inBox, combined != physicalDirection, combined.contains(where: { $0 != 0 }) {
                         do {
                             let review = try materialReview(combined)
-                            let error = linearPhysicsBackwardError(combined, limits: fixedProgressLimits)
+                            let error = linearPhysicsBackwardError(combined, limits: fixedProgressLimits, indices: allIndices)
                             func preferenceObjective(_ step: [Double]) -> Double {
                                 var objective = 0.0
                                 for row in preferences {
@@ -993,11 +1003,14 @@ public enum PianoHandContactSolver {
         var maximumReserve = 0.0
         for physical in rows {
             let row = physical.row
-            let reserve = (originalRows[physical.id] ?? 0) <= 0 ? max(0, row.value) : 0
+            let previouslySafe = physical.isSafetyConstraint && (originalRows[physical.id] ?? 0) <= 0
+            let reserve = previouslySafe ? max(0, row.value) : 0
             maximumReserve = max(maximumReserve, reserve)
             // The observed nonlinear residual supplies an O(step²) inward proposal target.
             // This is not physical tolerance: the unchanged nonlinear gate still requires no new violation.
-            let ceiling = (originalRows[physical.id] ?? 0) > 0 ? max(0, row.value) : -reserve
+            // Terminal goals preserve the current trial's hinge, including an allowed tradeoff
+            // from the iteration origin. Only a newly violated safety row asks for inward repair.
+            let ceiling = previouslySafe ? -reserve : max(0, row.value)
             constraints.append(.init(coefficients: parameters.map { row.gradient[$0] },
                 lower: -PianoContactQP.unbounded, upper: ceiling - row.value))
         }
@@ -1305,7 +1318,7 @@ public enum PianoHandContactSolver {
                             fractions[block] = 0; retained[block] = true; continue
                         }
                         let createsViolation = trial.physicalRows.contains {
-                            dependencies.block($0.row.dependency) == block && $0.row.value > 0
+                            $0.isSafetyConstraint && dependencies.block($0.row.dependency) == block && $0.row.value > 0
                                 && (oldRows[$0.id] ?? 0) <= 0
                         }
                         let after = merit(trial, block)
@@ -1467,7 +1480,7 @@ public enum PianoHandContactSolver {
                         for block in 0..<blockCount where !retained[block] && !rejected.contains(block) && !correctionUsed[block] {
                             let after = merit(trial, block)
                             let createsViolation = trial.physicalRows.contains {
-                                dependencies.block($0.row.dependency) == block && $0.row.value > 0 && (oldRows[$0.id] ?? 0) <= 0
+                                $0.isSafetyConstraint && dependencies.block($0.row.dependency) == block && $0.row.value > 0 && (oldRows[$0.id] ?? 0) <= 0
                             }
                             guard before[block] > 0, createsViolation, after < before[block],
                                   after <= before[block] * (1 - 1e-4 * fractions[block] * progress[block]) else { continue }
@@ -1585,6 +1598,14 @@ public enum PianoHandContactSolver {
     private struct PhysicalRow {
         let id: PhysicalRowID
         let row: Row
+        /// Numerical iterates are not musical frames. Every final contact/target threshold
+        /// remains mandatory; clearance and learned surfaces are per-iterate safety constraints.
+        var isSafetyConstraint: Bool {
+            switch id {
+            case .contact, .target: return false
+            case .clearance, .surface: return true
+            }
+        }
     }
 
     /// Structural support is pose-independent; zero Jacobians and inactive penalties never remove an edge.
