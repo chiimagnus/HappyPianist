@@ -7,130 +7,134 @@ private typealias TerminalSolver = PianoHandContactSolver
 private typealias TerminalKinematics = PianoHandKinematics
 private typealias TerminalSurface = PianoHandSurfaceConstraints
 
-@Test(arguments: [false, true])
-func handContactTerminalGoalsTradeProgressAndReachEveryFinalContactWithinOnePass(
-    initiallySatisfiedFirstContact: Bool
-) throws {
-    let fixture = try TerminalContactFixture(initiallySatisfiedFirstContact: initiallySatisfiedFirstContact)
-    let start = try fixture.kinematics.evaluate(values: [0], points: fixture.materials)
-    let initialSamples = try fixture.samples(start.pointPositions)
-    let residuals = initialSamples.map { $0.capContact.distanceMeters / TerminalSolver.contactDistanceScaleMeters - 1 }
-    if initiallySatisfiedFirstContact {
-        #expect(residuals[0] < 0 && residuals[1] > 0)
-    } else {
-        #expect(residuals.allSatisfy { $0 > 0 })
-        let gradients = initialSamples.enumerated().map { index, sample in
-            let w = sample.capContact.skinBarycentric
-            let derivative = start.pointJacobians[index * 3][0] * w.x
-                + start.pointJacobians[index * 3 + 1][0] * w.y
-                + start.pointJacobians[index * 3 + 2][0] * w.z
-            let outward = (sample.capContact.skinPoint - sample.capContact.point) / sample.capContact.distanceMeters
-            return simd_dot(outward, derivative) / TerminalSolver.contactDistanceScaleMeters
+@Suite
+struct PianoHandContactTerminalGoalTests {
+    @Test(arguments: [false, true])
+    func handContactTerminalGoalsTradeProgressAndReachEveryFinalContactWithinOnePass(
+        initiallySatisfiedFirstContact: Bool
+    ) throws {
+        let fixture = try TerminalContactFixture(initiallySatisfiedFirstContact: initiallySatisfiedFirstContact)
+        let start = try fixture.kinematics.evaluate(values: [0], points: fixture.materials)
+        let initialSamples = try fixture.samples(start.pointPositions)
+        let residuals = initialSamples.map { $0.capContact.distanceMeters / TerminalSolver.contactDistanceScaleMeters - 1 }
+        if initiallySatisfiedFirstContact {
+            #expect(residuals[0] < 0 && residuals[1] > 0)
+        } else {
+            #expect(residuals.allSatisfy { $0 > 0 })
+            let gradients = initialSamples.enumerated().map { index, sample in
+                let w = sample.capContact.skinBarycentric
+                let derivative = start.pointJacobians[index * 3][0] * w.x
+                    + start.pointJacobians[index * 3 + 1][0] * w.y
+                    + start.pointJacobians[index * 3 + 2][0] * w.z
+                let outward = (sample.capContact.skinPoint - sample.capContact.point) / sample.capContact.distanceMeters
+                return simd_dot(outward, derivative) / TerminalSolver.contactDistanceScaleMeters
+            }
+            // Actual finite-contact Jacobians have opposite signs. Requiring each positive
+            // terminal residual to be nonincreasing leaves only d = 0, despite descent of their sum.
+            #expect(abs(gradients[0] - 1) < 1e-10)
+            #expect(abs(gradients[1] + 3) < 1e-10)
+            #expect(2 * zip(residuals, gradients).reduce(0) { $0 + $1.0 * $1.1 } < 0)
         }
-        // Actual finite-contact Jacobians have opposite signs. Requiring each positive
-        // terminal residual to be nonincreasing leaves only d = 0, despite descent of their sum.
-        #expect(abs(gradients[0] - 1) < 1e-10)
-        #expect(abs(gradients[1] + 3) < 1e-10)
-        #expect(2 * zip(residuals, gradients).reduce(0) { $0 + $1.0 * $1.1 } < 0)
-    }
 
-    // Known geometry supplies a feasible endpoint and bounded endpoint sequence independently
-    // of the optimizer. These safety checks do not certify interpolation or musical frames.
-    var previousFloat: TerminalSurface.Snapshot?
-    var previousCore: [SIMD3<Double>]?
-    for index in 0...8 {
-        let q = Double(index) * TerminalContactFixture.goalAngle / 8
-        let core = try fixture.kinematics.positions(values: [q], points: fixture.materials)
-        let actual = try fixture.surface.review(values: [q], previous: previousFloat)
-        #expect(actual.trace.clear)
-        #expect(try fixture.minimumClearance(core) >= TerminalSolver.minimumSearchClearanceMeters)
-        if let previousCore {
-            #expect(zip(previousCore, core).allSatisfy {
+        // Known geometry supplies a feasible endpoint and bounded endpoint sequence independently
+        // of the optimizer. These safety checks do not certify interpolation or musical frames.
+        var previousFloat: TerminalSurface.Snapshot?
+        var previousCore: [SIMD3<Double>]?
+        for index in 0...8 {
+            let q = Double(index) * TerminalContactFixture.goalAngle / 8
+            let core = try fixture.kinematics.positions(values: [q], points: fixture.materials)
+            let actual = try fixture.surface.review(values: [q], previous: previousFloat)
+            #expect(actual.trace.clear)
+            #expect(try fixture.minimumClearance(core) >= TerminalSolver.minimumSearchClearanceMeters)
+            if let previousCore {
+                #expect(zip(previousCore, core).allSatisfy {
+                    simd_distance($0, $1) <= TerminalSolver.maximumMaterialStepMeters
+                })
+            }
+            if index == 8 {
+                try fixture.expectContacts(core)
+                try fixture.expectContacts(actual.vertices.map { SIMD3<Double>($0) })
+            }
+            previousFloat = actual
+            previousCore = core
+        }
+
+        let one = try fixture.solve(iterations: 1)
+        #expect(one.steps.count == 1)
+        #expect(one.values[0] > 0)
+        #expect(one.constraintTrials.count <= 16)
+        #expect(one.termination == .iterationLimit)
+        #expect(one.maximumNormalViolation == 0 && one.maximumClearanceDeficitMeters == 0)
+        let firstActual = try fixture.surface.review(values: one.values,
+            previous: fixture.surface.review(values: [0]))
+        #expect(firstActual.trace.clear)
+        if initiallySatisfiedFirstContact {
+            // This is an unplayed search iterate. The originally satisfied terminal row is
+            // allowed to trade error with the other goal; it remains mandatory at the final pose.
+            let samples = try fixture.samples(firstActual.vertices.map { SIMD3<Double>($0) })
+            #expect(samples[0].capContact.distanceMeters > TerminalSolver.contactDistanceScaleMeters)
+        }
+
+        let solved = try fixture.solve(iterations: 24)
+        #expect(solved.termination == .residualThresholdsReached)
+        #expect(solved.steps.count <= 24)
+        #expect(solved.maximumContactDistanceMeters < TerminalSolver.contactDistanceScaleMeters)
+        #expect(solved.maximumNormalViolation == 0)
+        #expect(solved.maximumClearanceDeficitMeters == 0)
+        #expect(solved.constraintTrials.allSatisfy { (1...16).contains($0.trial) })
+        #expect(solved.constraintTrials.filter(\.accepted).allSatisfy { $0.surfaceReview?.clear == true })
+
+        var previousValues = [0.0]
+        var previousPositions = start.pointPositions
+        var previousSnapshot = try fixture.surface.review(values: previousValues)
+        for step in solved.steps {
+            #expect((-0.18...0.18).contains(step.values[0]))
+            #expect(abs(step.values[0] - previousValues[0]) <= TerminalSolver.maximumAngularStepRadians)
+            let positions = try fixture.kinematics.positions(values: step.values, points: fixture.materials)
+            #expect(zip(previousPositions, positions).allSatisfy {
                 simd_distance($0, $1) <= TerminalSolver.maximumMaterialStepMeters
             })
+            #expect(try fixture.minimumClearance(positions) >= TerminalSolver.minimumSearchClearanceMeters)
+            let snapshot = try fixture.surface.review(values: step.values, previous: previousSnapshot)
+            #expect(snapshot.trace.clear)
+            previousValues = step.values
+            previousPositions = positions
+            previousSnapshot = snapshot
         }
-        if index == 8 {
-            try fixture.expectContacts(core)
-            try fixture.expectContacts(actual.vertices.map { SIMD3<Double>($0) })
-        }
-        previousFloat = actual
-        previousCore = core
+        try fixture.expectContacts(previousPositions)
+        try fixture.expectContacts(previousSnapshot.vertices.map { SIMD3<Double>($0) })
     }
 
-    let one = try fixture.solve(iterations: 1)
-    #expect(one.steps.count == 1)
-    #expect(one.values[0] > 0)
-    #expect(one.constraintTrials.count <= 16)
-    #expect(one.termination == .iterationLimit)
-    #expect(one.maximumNormalViolation == 0 && one.maximumClearanceDeficitMeters == 0)
-    let firstActual = try fixture.surface.review(values: one.values,
-        previous: fixture.surface.review(values: [0]))
-    #expect(firstActual.trace.clear)
-    if initiallySatisfiedFirstContact {
-        // This is an unplayed search iterate. The originally satisfied terminal row is
-        // allowed to trade error with the other goal; it remains mandatory at the final pose.
-        let samples = try fixture.samples(firstActual.vertices.map { SIMD3<Double>($0) })
-        #expect(samples[0].capContact.distanceMeters > TerminalSolver.contactDistanceScaleMeters)
+    @Test
+    func handContactTerminalGoalsRemainMandatoryAtZeroIterationAcceptance() throws {
+        let fixture = try TerminalContactFixture()
+        let unmet = try fixture.solve(iterations: 0)
+        #expect(unmet.termination == .iterationLimit)
+        #expect(unmet.values == [0] && unmet.steps.isEmpty && unmet.constraintTrials.isEmpty)
+        #expect(unmet.maximumContactDistanceMeters > TerminalSolver.contactDistanceScaleMeters)
+        let reached = try fixture.solve(initial: [TerminalContactFixture.goalAngle], iterations: 0)
+        #expect(reached.termination == .residualThresholdsReached)
+        #expect(reached.steps.isEmpty && reached.constraintTrials.isEmpty)
+        let actual = try fixture.surface.review(values: reached.values)
+        #expect(actual.trace.clear)
+        try fixture.expectContacts(actual.vertices.map { SIMD3<Double>($0) })
     }
 
-    let solved = try fixture.solve(iterations: 24)
-    #expect(solved.termination == .residualThresholdsReached)
-    #expect(solved.steps.count <= 24)
-    #expect(solved.maximumContactDistanceMeters < TerminalSolver.contactDistanceScaleMeters)
-    #expect(solved.maximumNormalViolation == 0)
-    #expect(solved.maximumClearanceDeficitMeters == 0)
-    #expect(solved.constraintTrials.allSatisfy { (1...16).contains($0.trial) })
-    #expect(solved.constraintTrials.filter(\.accepted).allSatisfy { $0.surfaceReview?.clear == true })
-
-    var previousValues = [0.0]
-    var previousPositions = start.pointPositions
-    var previousSnapshot = try fixture.surface.review(values: previousValues)
-    for step in solved.steps {
-        #expect((-0.18...0.18).contains(step.values[0]))
-        #expect(abs(step.values[0] - previousValues[0]) <= TerminalSolver.maximumAngularStepRadians)
-        let positions = try fixture.kinematics.positions(values: step.values, points: fixture.materials)
-        #expect(zip(previousPositions, positions).allSatisfy {
-            simd_distance($0, $1) <= TerminalSolver.maximumMaterialStepMeters
-        })
-        #expect(try fixture.minimumClearance(positions) >= TerminalSolver.minimumSearchClearanceMeters)
-        let snapshot = try fixture.surface.review(values: step.values, previous: previousSnapshot)
-        #expect(snapshot.trace.clear)
-        previousValues = step.values
-        previousPositions = positions
-        previousSnapshot = snapshot
+    @Test
+    func handContactTerminalToleranceNeverAcceptsInitialOriginalSkinInsideAKey() throws {
+        let fixture = try TerminalContactFixture(downshift: 0.001)
+        let positions = try fixture.kinematics.positions(values: [0], points: fixture.materials)
+        // Unsigned contact distance alone is already within 0.4 mm, with correct normals and
+        // finite-cap projection. Original closed-body/Float geometry must still reject the pose.
+        try fixture.expectContacts(positions)
+        #expect(try fixture.minimumClearance(positions) < 0)
+        let result = try fixture.solve(iterations: 24)
+        #expect(result.termination == .initialSurfaceNotClear)
+        #expect(result.values == [0] && result.steps.isEmpty && result.constraintTrials.isEmpty)
+        #expect(result.surfaceReview?.clear == false)
+        #expect(result.surfaceReview?.keyWitnesses.isEmpty == false)
     }
-    try fixture.expectContacts(previousPositions)
-    try fixture.expectContacts(previousSnapshot.vertices.map { SIMD3<Double>($0) })
-}
 
-@Test
-func handContactTerminalGoalsRemainMandatoryAtZeroIterationAcceptance() throws {
-    let fixture = try TerminalContactFixture()
-    let unmet = try fixture.solve(iterations: 0)
-    #expect(unmet.termination == .iterationLimit)
-    #expect(unmet.values == [0] && unmet.steps.isEmpty && unmet.constraintTrials.isEmpty)
-    #expect(unmet.maximumContactDistanceMeters > TerminalSolver.contactDistanceScaleMeters)
-    let reached = try fixture.solve(initial: [TerminalContactFixture.goalAngle], iterations: 0)
-    #expect(reached.termination == .residualThresholdsReached)
-    #expect(reached.steps.isEmpty && reached.constraintTrials.isEmpty)
-    let actual = try fixture.surface.review(values: reached.values)
-    #expect(actual.trace.clear)
-    try fixture.expectContacts(actual.vertices.map { SIMD3<Double>($0) })
-}
-
-@Test
-func handContactTerminalToleranceNeverAcceptsInitialOriginalSkinInsideAKey() throws {
-    let fixture = try TerminalContactFixture(downshift: 0.001)
-    let positions = try fixture.kinematics.positions(values: [0], points: fixture.materials)
-    // Unsigned contact distance alone is already within 0.4 mm, with correct normals and
-    // finite-cap projection. Original closed-body/Float geometry must still reject the pose.
-    try fixture.expectContacts(positions)
-    #expect(try fixture.minimumClearance(positions) < 0)
-    let result = try fixture.solve(iterations: 24)
-    #expect(result.termination == .initialSurfaceNotClear)
-    #expect(result.values == [0] && result.steps.isEmpty && result.constraintTrials.isEmpty)
-    #expect(result.surfaceReview?.clear == false)
-    #expect(result.surfaceReview?.keyWitnesses.isEmpty == false)
 }
 
 private struct TerminalContactFixture {
