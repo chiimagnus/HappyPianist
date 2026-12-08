@@ -79,7 +79,7 @@ struct RecitalContactPlanner: Sendable {
         let pass: Int
         /// Groups supplied for this pass, not active constraint rows.
         let clearanceGroupCount: Int
-        /// Unique points in the clearance geometry, including original vertices and nonvertex witnesses.
+        /// Every original material point; finite virtual supports are retained separately by the Core surface model.
         let materialPointCount: Int
         let iterations: Int
         let termination: PianoHandContactSolver.Termination
@@ -94,6 +94,8 @@ struct RecitalContactPlanner: Sendable {
         let steps: [PianoHandContactSolver.StepTrace]
         /// Every actual shared trial from this pass, including unevaluated correction proposals.
         let constraintTrials: [PianoHandContactSolver.ConstraintTrialTrace]
+        let surfaceReview: PianoHandSurfaceConstraints.Trace?
+        let surfaceFeatures: PianoHandSurfaceConstraints.Learned?
         let contacts: [ContactMeasurement]
         let violatingTriangles: Int
         let unresolvedTriangles: Int
@@ -110,6 +112,8 @@ struct RecitalContactPlanner: Sendable {
         let posedKeys: [RecitalPianoContactSurface.PosedKey]
         let contacts: [SearchContact]
         let tangentialPreferences: [PianoHandContactSolver.TangentialPreference?]
+        /// Features retained before this particular call, not its final learned result.
+        let surfaceFeatures: PianoHandSurfaceConstraints.Learned
     }
 
     struct Candidate: Sendable {
@@ -202,18 +206,6 @@ struct RecitalContactPlanner: Sendable {
             lower = min(a, b)
             upper = max(a, b)
         }
-    }
-
-    private struct MaterialID: Hashable {
-        let part: Int
-        let vertices: [Int]
-        let weights: [Double]
-    }
-
-    private struct ClearanceGroupID: Hashable {
-        let part: Int
-        let joint: Int
-        let surfaceIndex: Int
     }
 
     private let performer: RecitalPerformerSkinBinding
@@ -794,104 +786,59 @@ struct RecitalContactPlanner: Sendable {
                 barycentric: region.barycentric, cap: caps[input.contact.midi - 21],
                 tangentialPreference: preferences[index])
         }
-        func pose(_ values: [Double]) throws -> RecitalCompleteMotionDocument.Pose {
-            var angles = joints.map(\.rotation)
-            for (index, variable) in rotations.enumerated() {
+        @Sendable func pose(_ values: [Double]) throws -> RecitalCompleteMotionDocument.Pose {
+            var angles = kinematics.joints.map(\.rotation)
+            for (index, variable) in kinematics.rotations.enumerated() {
                 angles[variable.joint] = angles[variable.joint] * simd_quatd(angle: values[index], axis: variable.axis)
             }
             var output = initial.joints
             for (index, source) in sourceOrder.enumerated() {
-                let value = joints[index], q = simd_normalize(angles[index]).vector
+                let value = kinematics.joints[index], q = simd_normalize(angles[index]).vector
                 output[source] = .init(position: [value.translation.x, value.translation.y, value.translation.z],
                     rotation: [q.x, q.y, q.z, q.w], scale: [value.scale.x, value.scale.y, value.scale.z])
             }
             return try cmc.applying(to: .init(time: time, joints: output, morphs: initial.morphs))
         }
-        func skinPose(_ frame: RecitalCompleteMotionDocument.Pose, output: simd_float4x4) throws -> RecitalSkinSurface.Pose {
+        @Sendable func skinPose(_ frame: RecitalCompleteMotionDocument.Pose, output: simd_float4x4) throws -> RecitalSkinSurface.Pose {
             .init(jointNames: skin.joints.map(\.name),
                 jointTransforms: sourceOrder.map { frame.joints[$0].nativeTransform.matrix },
                 morphWeights: try performer.morphWeights(for: frame), modelToOutput: output)
         }
-        let baseClearance = try clearanceGroups(materials: materials, surfaceCount: posed.count)
-        let baseGroups = baseClearance.groups, baseGroupIndexes = baseClearance.indexes
+        let groups = try clearanceGroups(materials: materials, surfaceCount: posed.count)
+        let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(
+            points: originalPoints, groups: groups, surfaces: posed.map(\.surface))
+        var triangles: [SIMD3<Int>] = []
+        var parts: [PianoHandSurfaceConstraints.Part] = []
+        for (index, part) in skin.parts.enumerated() {
+            let start = triangles.count
+            for corner in stride(from: 0, to: part.triangles.count, by: 3) {
+                triangles.append(SIMD3(Int(part.triangles[corner]) + partOffsets[index],
+                    Int(part.triangles[corner + 1]) + partOffsets[index],
+                    Int(part.triangles[corner + 2]) + partOffsets[index]))
+            }
+            parts.append(.init(id: part.id, triangles: start..<triangles.count))
+        }
+        let keys = try piano.keys.enumerated().map { index, key in
+            try PianoHandSurfaceConstraints.Key(surfaceIndex: index, contactToKey: inverseKeys[index],
+                originalLocalTriangles: key.triangles)
+        }
+        var surfaceConstraints = try PianoHandSurfaceConstraints(pointIndices: Array(originalPoints.indices),
+            triangles: triangles, materialVertexIDs: skin.materialVertexIDs.flatMap { $0 }, parts: parts, keys: keys) { q in
+                let frame = try pose(q)
+                return try skin.deform(skinPose(frame, output: modelToPiano)).flatMap(\.positions)
+            }
         let initialValues = values
         var progress: [Progress] = []
-        var previousReviews: [SurfaceReview] = []
         var candidate: Candidate?
-        // ponytail: 同一姿态问题的材料见证必须跨外层保留；暂时脱离键体不代表该面约束永久消失。
-        var points = originalPoints
-        var groups = baseGroups
-        var groupIndexes = baseGroupIndexes
-        var witnessPoints: [MaterialID: (index: Int, owner: Int)] = [:]
-        var witnessMembers: [Int: Set<Int>] = [:]
-        func appendWitness(part: Int, midi: Int, vertices: [Int], weights: [Double]) throws {
-            guard materials.indices.contains(part), (21...108).contains(midi),
-                  !vertices.isEmpty, vertices.count == weights.count,
-                  vertices.allSatisfy({ materials[part].indices.contains($0) }),
-                  weights.allSatisfy({ $0.isFinite && $0 >= 0 }) else { throw Failure.binding }
-            // ponytail: 材料身份不含琴键，不按位置焊接；不同键仍保留独立的固定成员组。
-            let entries = zip(vertices, weights).filter { $0.1 != 0 }.sorted {
-                $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0
-            }
-            var combined: [Int: Double] = [:]
-            for (vertex, weight) in entries { combined[vertex, default: 0] += weight }
-            let ids = combined.keys.sorted()
-            let combinedWeights = ids.map { combined[$0]! }
-            guard !ids.isEmpty, combinedWeights.allSatisfy({ $0.isFinite && $0 > 0 }) else {
-                throw Failure.binding
-            }
-            let surfaceIndex = midi - 21
-            if ids.count == 1, combinedWeights[0] == 1 {
-                let index = partOffsets[part] + ids[0]
-                let owner = try Self.dominantJoint(originalPoints[index])
-                let groupID = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
-                guard let groupIndex = groupIndexes[groupID], groups[groupIndex].pointIndices.contains(index) else {
-                    throw Failure.binding
-                }
-                return
-            }
-            let id = MaterialID(part: part, vertices: ids, weights: combinedWeights)
-            let material: (index: Int, owner: Int)
-            if let existing = witnessPoints[id] {
-                material = existing
-            } else {
-                let point = try Self.materialWitness(ids.map { materials[part][$0] }, weights: combinedWeights)
-                material = (points.count, try Self.dominantJoint(point))
-                points.append(point)
-                witnessPoints[id] = material
-            }
-            let groupID = ClearanceGroupID(part: part, joint: material.owner, surfaceIndex: surfaceIndex)
-            if let groupIndex = groupIndexes[groupID] {
-                if witnessMembers[groupIndex, default: []].insert(material.index).inserted {
-                    let previous = groups[groupIndex]
-                    var members = previous.pointIndices
-                    members.append(material.index)
-                    groups[groupIndex] = .init(pointIndices: members, surfaceIndex: surfaceIndex)
-                }
-            } else {
-                let groupIndex = groups.count
-                groupIndexes[groupID] = groupIndex
-                witnessMembers[groupIndex] = [material.index]
-                groups.append(.init(pointIndices: [material.index], surfaceIndex: surfaceIndex))
-            }
-        }
         for pass in 1...maximumPasses {
             try Task.checkCancellation()
-            for item in previousReviews {
-                let part = skin.parts[item.part]
-                for witness in item.report.witnesses {
-                    let ids = (0..<3).map { Int(part.triangles[witness.skinTriangleIndex * 3 + $0]) }
-                    try appendWitness(part: item.part, midi: item.midi, vertices: ids,
-                        weights: [witness.barycentric.x, witness.barycentric.y, witness.barycentric.z])
-                }
-            }
-            let clearanceGeometry = PianoHandContactSolver.ClearanceGeometry(points: points, groups: groups, surfaces: posed.map(\.surface))
             let lastSearchInput = LastSearchInput(initialValues: values, modelToContact: modelMap,
                 clearanceGeometry: clearanceGeometry, posedKeys: posed, contacts: searchContacts,
-                tangentialPreferences: demands.map(\.tangentialPreference))
+                tangentialPreferences: demands.map(\.tangentialPreference), surfaceFeatures: surfaceConstraints.learned)
             let search = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                 contacts: demands, clearanceGeometry: clearanceGeometry, modelToContact: modelMap,
-                maximumIterations: 24)
+                maximumIterations: 24, surfaceConstraints: surfaceConstraints)
+            if let learned = search.surfaceFeatures { surfaceConstraints = try surfaceConstraints.retaining(learned) }
             values = search.values
             let frame = try pose(values)
             try binding.validate(frame)
@@ -908,7 +855,8 @@ struct RecitalContactPlanner: Sendable {
                 maximumNormalViolation: search.maximumNormalViolation,
                 minimumSearchMarginLowerBoundMeters: search.minimumSearchMarginLowerBoundMeters,
                 maximumClearanceDeficitMeters: search.maximumClearanceDeficitMeters,
-                steps: search.steps, constraintTrials: search.constraintTrials, contacts: measurements,
+                steps: search.steps, constraintTrials: search.constraintTrials,
+                surfaceReview: search.surfaceReview, surfaceFeatures: search.surfaceFeatures, contacts: measurements,
                 violatingTriangles: reviews.reduce(0) { $0 + $1.report.metrics.violatingTriangles },
                 unresolvedTriangles: reviews.reduce(0) { $0 + $1.report.metrics.unresolvedTriangles },
                 surfaceDepthBounds: reviews.map {
@@ -920,45 +868,9 @@ struct RecitalContactPlanner: Sendable {
                 contacts: measurements, surfaces: reviews, skinSurfaceReport: skinSurfaceReport, passes: pass)
             candidate = result
             if result.staticHandChecksPass { return result }
-            previousReviews = reviews.filter { $0.report.status != .clear }
         }
         guard let candidate else { throw Failure.initialPose }
         return candidate
-    }
-
-    static func materialWitness(_ points: [PianoHandKinematics.MaterialPoint],
-                                weights: [Double]) throws -> PianoHandKinematics.MaterialPoint {
-        guard !points.isEmpty, points.count == weights.count,
-              weights.allSatisfy({ $0.isFinite && $0 >= 0 }), weights.contains(where: { $0 > 0 }) else {
-            throw Failure.binding
-        }
-        let active = zip(points, weights).filter { $0.1 != 0 }
-        let drivers = Set(active.compactMap { $0.0.cmcCorrection?.driver })
-        guard drivers.count <= 1 else { throw Failure.binding }
-        let driver = drivers.first
-        var influences: [PianoHandKinematics.Influence] = []
-        var offsets: [[SIMD4<Double>]] = []
-        for (point, barycentric) in active {
-            if let correction = point.cmcCorrection {
-                guard correction.influenceOffsets.count == point.influences.count,
-                      correction.influenceOffsets.allSatisfy({ $0.count == PianoCMCCorrectiveField.channelCount }) else {
-                    throw Failure.binding
-                }
-            }
-            for (index, influence) in point.influences.enumerated() {
-                let weight = influence.weight * barycentric
-                guard weight != 0 else { continue }
-                guard weight.isFinite, weight > 0 else { throw Failure.binding }
-                influences.append(.init(joint: influence.joint, localPosition: influence.localPosition, weight: weight))
-                if driver != nil {
-                    offsets.append(point.cmcCorrection?.influenceOffsets[index]
-                        ?? Array(repeating: .zero, count: PianoCMCCorrectiveField.channelCount))
-                }
-            }
-        }
-        return .init(influences: influences, cmcCorrection: driver.map {
-            .init(driver: $0, influenceOffsets: offsets)
-        })
     }
 
     static func tangentialPreferences(_ inputs: [LandingInput], caps: [PianoContactGeometry.KeyCap],
@@ -1057,12 +969,11 @@ struct RecitalContactPlanner: Sendable {
     }
 
     private func clearanceGroups(materials: [[PianoHandKinematics.MaterialPoint]], surfaceCount: Int) throws
-        -> (groups: [PianoHandContactSolver.ClearanceGroup], indexes: [ClearanceGroupID: Int]) {
+        -> [PianoHandContactSolver.ClearanceGroup] {
         guard surfaceCount > 0 else { throw Failure.binding }
         var groups: [PianoHandContactSolver.ClearanceGroup] = []
-        var indexes: [ClearanceGroupID: Int] = [:]
         var offset = 0
-        for (part, points) in materials.enumerated() {
+        for points in materials {
             var members: [Int: [Int]] = [:]
             for (vertex, point) in points.enumerated() {
                 members[try Self.dominantJoint(point), default: []].append(offset + vertex)
@@ -1070,14 +981,12 @@ struct RecitalContactPlanner: Sendable {
             for owner in members.keys.sorted() {
                 let indices = members[owner]!
                 for surfaceIndex in 0..<surfaceCount {
-                    let id = ClearanceGroupID(part: part, joint: owner, surfaceIndex: surfaceIndex)
-                    indexes[id] = groups.count
                     groups.append(.init(pointIndices: indices, surfaceIndex: surfaceIndex))
                 }
             }
             offset += points.count
         }
-        return (groups, indexes)
+        return groups
     }
 
     private func surfaceReviews(_ surfaces: [RecitalSkinSurface.Surface], inverseKeys: [simd_double4x4]) throws

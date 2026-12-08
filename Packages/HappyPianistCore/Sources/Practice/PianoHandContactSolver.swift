@@ -125,6 +125,8 @@ public enum PianoHandContactSolver {
         case constraintVerificationFailure
         case constraintResourceLimit
         case constraintDeadlineExceeded
+        /// A complete endpoint reference is required before learning local separating rows.
+        case initialSurfaceNotClear
     }
 
     public struct BlockStepTrace: Equatable, Sendable {
@@ -163,6 +165,24 @@ public enum PianoHandContactSolver {
         /// Proposals queued for a later trial in the same shared budget, not already accepted or evaluated.
         public var correctionProposals: [ConstraintCorrectionTrace] = []
         public var correctionFailures: [String?] = []
+        public var surfaceReview: PianoHandSurfaceConstraints.Trace? = nil
+        public var surfaceAddedRows: [PianoHandSurfaceConstraints.RowID] = []
+        public var surfaceBlocksBefore: [[Int]] = []
+        public var surfaceBlocksAfter: [[Int]] = []
+        public var surfaceDirections: [ConstraintStepTrace] = []
+        public var surfaceRelinearizedMerits: [Double] = []
+        /// A source correction's actual composed direction, scaled inside this same shared budget.
+        public var correctionPaths: [ConstraintCorrectionPathTrace] = []
+    }
+
+    public struct ConstraintCorrectionPathTrace: Equatable, Sendable {
+        public let parameterIndices: [Int]
+        /// Actual material-rejected shared trial that supplied this original-start total step.
+        public let sourceTrial: Int
+        /// Its composed, box-bounded values minus the iteration's original values.
+        public let totalStep: [Double]
+        /// Applies to totalStep, not to the source correction QP certificate.
+        public let fraction: Double
     }
 
     public struct ConstraintCorrectionTrace: Equatable, Sendable {
@@ -228,6 +248,8 @@ public enum PianoHandContactSolver {
         public var constraintSteps: [ConstraintStepTrace] = []
         public var constraintFailures: [String?] = []
         public var constraintCorrections: [ConstraintCorrectionTrace] = []
+        public var surfaceReview: PianoHandSurfaceConstraints.Trace? = nil
+        public var correctionPaths: [ConstraintCorrectionPathTrace] = []
     }
 
     public struct Result: Sendable {
@@ -245,6 +267,8 @@ public enum PianoHandContactSolver {
         public let objective: Double
         public let steps: [StepTrace]
         public var constraintTrials: [ConstraintTrialTrace] = []
+        public var surfaceReview: PianoHandSurfaceConstraints.Trace? = nil
+        public var surfaceFeatures: PianoHandSurfaceConstraints.Learned? = nil
     }
 
     /// Caps, targets, normals and metre thresholds use the canonical affine modelToContact output space.
@@ -255,13 +279,14 @@ public enum PianoHandContactSolver {
         clearanceGeometry: ClearanceGeometry? = nil,
         modelToContact: simd_double4x4 = matrix_identity_double4x4,
         pointTargets: [PointTarget] = [],
-        maximumIterations: Int = 80
+        maximumIterations: Int = 80,
+        surfaceConstraints: PianoHandSurfaceConstraints? = nil
     ) throws -> Result {
         try Task.checkCancellation()
         guard maximumIterations >= 0 else { throw Failure.invalidIterationBudget }
         try validate(modelToContact)
         let geometry = try clearanceGeometry.map { try validated($0) }
-        guard !contacts.isEmpty || !pointTargets.isEmpty || geometry?.groups.isEmpty == false else {
+        guard !contacts.isEmpty || !pointTargets.isEmpty || geometry?.groups.isEmpty == false || surfaceConstraints != nil else {
             throw Failure.emptyProblem
         }
         var tangentialReferences: [TangentialReference?] = []
@@ -302,18 +327,42 @@ public enum PianoHandContactSolver {
         var current = try evaluate(kinematics, values: values, initial: initial, points: points,
                                    contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact)
-        if current.thresholdsMet { return result(values, current, 0, .residualThresholdsReached) }
+        var surfaceRuntime = surfaceConstraints.map(PianoHandSurfaceConstraints.Runtime.init)
+        var surfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
+        if let surfaceConstraints {
+            guard let geometry else { throw Failure.invalidClearanceGeometry }
+            try surfaceConstraints.validate(points: geometry.points, surfaceCount: geometry.surfaces.count)
+            let snapshot = try surfaceConstraints.review(values: values)
+            surfaceSnapshot = snapshot
+            current.surfaceReview = snapshot.trace
+            guard snapshot.trace.clear else { return result(values, current, 0, .initialSurfaceNotClear) }
+            try surfaceRuntime?.refresh(reference: snapshot)
+            current = try evaluate(kinematics, values: values, initial: initial, points: points,
+                contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                surfaceRuntime: surfaceRuntime)
+            current.surfaceReview = snapshot.trace
+        }
+        if current.thresholdsMet {
+            var answer = result(values, current, 0, .residualThresholdsReached)
+            answer.surfaceFeatures = surfaceRuntime?.learned
+            return answer
+        }
         if maximumIterations == 0 { return result(values, current, 0, .iterationLimit) }
         guard count > 0 else { return result(values, current, 0, .noEffectiveStep) }
         // Initial evaluation validates every influence before structural indices are inspected.
-        let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges)
+        let surfaceOffset = (contactRanges.last?.upperBound ?? 0) + pointTargets.count
+        let dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges,
+            surfaceSupports: surfaceSupports(surfaceRuntime, offset: surfaceOffset),
+            additionalCouplings: surfaceCouplings(surfaceRuntime, offset: surfaceOffset))
         guard !dependencies.parameters.isEmpty else { return result(values, current, 0, .noEffectiveStep) }
 
-        if !contacts.isEmpty || geometry?.groups.isEmpty == false {
+        if !contacts.isEmpty || geometry?.groups.isEmpty == false || surfaceRuntime != nil {
             return try solvePhysical(kinematics: kinematics, initial: initial, contacts: contacts,
                 geometry: geometry, modelToContact: modelToContact, pointTargets: pointTargets,
                 points: points, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
-                dependencies: dependencies, current: current, maximumIterations: maximumIterations)
+                dependencies: dependencies, current: current, maximumIterations: maximumIterations,
+                surfaceRuntime: surfaceRuntime, surfaceSnapshot: surfaceSnapshot)
         }
         // Pure point-anchor preparation retains its existing bounded least-squares path.
         // A rejected contact search never enters this branch.
@@ -928,26 +977,61 @@ public enum PianoHandContactSolver {
         }
     }
 
+    private static func surfaceSupports(_ runtime: PianoHandSurfaceConstraints.Runtime?, offset: Int) -> [[Int]] {
+        guard let runtime else { return [] }
+        return runtime.definitions.map { row in row.vertices.map { offset + runtime.geometry.pointIndices[$0] } }
+    }
+    private static func surfaceCouplings(_ runtime: PianoHandSurfaceConstraints.Runtime?, offset: Int) -> [[Int]] {
+        guard let runtime else { return [] }
+        let geometry = runtime.geometry
+        let pairs = runtime.learned.pairs.map { pair -> [Int] in
+            let a = geometry.triangles[pair.first], b = geometry.triangles[pair.second]
+            return [a.x, a.y, a.z, b.x, b.y, b.z].map { offset + geometry.pointIndices[$0] }
+        }
+        return pairs + runtime.learned.keys.map { $0.support.vertices.map { offset + geometry.pointIndices[$0] } }
+    }
+
     private static func solvePhysical(
         kinematics: PianoHandKinematics, initial: [Double], contacts: [Contact],
         geometry: PreparedClearanceGeometry?, modelToContact: simd_double4x4, pointTargets: [PointTarget],
         points: [MaterialPoint], contactRanges: [Range<Int>], tangentialReferences: [TangentialReference?],
-        dependencies: SearchDependencies, current initialState: State, maximumIterations: Int
+        dependencies initialDependencies: SearchDependencies, current initialState: State, maximumIterations: Int,
+        surfaceRuntime initialSurfaceRuntime: PianoHandSurfaceConstraints.Runtime?,
+        surfaceSnapshot initialSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
     ) throws -> Result {
         var values = initial, current = initialState
+        var dependencies = initialDependencies, surfaceRuntime = initialSurfaceRuntime
+        var surfaceSnapshot = initialSurfaceSnapshot
         var steps: [StepTrace] = [], trials: [ConstraintTrialTrace] = []
         func finish(_ iterations: Int, _ termination: Termination) -> Result {
             var answer = result(values, current, iterations, termination, steps)
             answer.constraintTrials = trials
+            answer.surfaceFeatures = surfaceRuntime?.learned
             return answer
         }
-        let count = initial.count, blockCount = dependencies.parameters.count
+        let count = initial.count
+        var blockCount = dependencies.parameters.count
         let clearanceOffset = (contactRanges.last?.upperBound ?? 0) + pointTargets.count
-        let materialIndices = (0..<blockCount).map { block in
+        var materialIndices = (0..<blockCount).map { block in
             (geometry?.points.indices ?? 0..<0).filter { dependencies.pointBlocks[clearanceOffset + $0] == block }
         }
         for iteration in 0..<maximumIterations {
             try Task.checkCancellation()
+            if let snapshot = surfaceSnapshot {
+                try surfaceRuntime?.refresh(reference: snapshot)
+                dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges,
+                    surfaceSupports: surfaceSupports(surfaceRuntime, offset: clearanceOffset),
+                    additionalCouplings: surfaceCouplings(surfaceRuntime, offset: clearanceOffset))
+                blockCount = dependencies.parameters.count
+                materialIndices = (0..<blockCount).map { block in
+                    (geometry?.points.indices ?? 0..<0).filter { dependencies.pointBlocks[clearanceOffset + $0] == block }
+                }
+                current = try evaluate(kinematics, values: values, initial: initial, points: points,
+                    contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                    dependencies: dependencies, surfaceRuntime: surfaceRuntime)
+                current.surfaceReview = snapshot.trace
+            }
             let lower = values.indices.map {
                 max(-maximumAngularStepRadians, kinematics.rotations[$0].range.lowerBound - values[$0])
             }
@@ -991,7 +1075,7 @@ public enum PianoHandContactSolver {
             guard direction.contains(where: { $0 != 0 }) else {
                 return finish(iteration, failure.map(constraintTermination) ?? .noEffectiveStep)
             }
-            let oldRows = Dictionary(uniqueKeysWithValues: current.physicalRows.map { ($0.id, $0.row.value) })
+            var oldRows = Dictionary(uniqueKeysWithValues: current.physicalRows.map { ($0.id, $0.row.value) })
             func merit(_ state: State, _ block: Int) -> Double {
                 state.physicalRows.reduce(0) { sum, physical in
                     guard dependencies.block(physical.row.dependency) == block else { return sum }
@@ -1004,8 +1088,8 @@ public enum PianoHandContactSolver {
                     dependencies.block(row.dependency) == block ? sum + 0.5 * row.value * row.value : sum
                 }
             }
-            let before = (0..<blockCount).map { merit(current, $0) }
-            var fractions = dependencies.parameters.map { parameters -> Double in
+            var before = (0..<blockCount).map { merit(current, $0) }
+            func initialFraction(_ parameters: [Int]) -> Double {
                 guard parameters.contains(where: { direction[$0] != 0 }) else { return 0 }
                 var fraction = 2.0
                 for parameter in parameters {
@@ -1023,10 +1107,14 @@ public enum PianoHandContactSolver {
                     fraction * direction[$0] < lower[$0] || fraction * direction[$0] > upper[$0]
                 }) ? 0 : fraction
             }
+            var fractions = dependencies.parameters.map(initialFraction)
             var retained = fractions.map { $0 == 0 }, reductions = Array(repeating: 0, count: blockCount)
             var correctionUsed = Array(repeating: false, count: blockCount)
             var activeCorrections = Array<PhysicalCorrection?>(repeating: nil, count: blockCount)
             var correctionOffsets = Array(repeating: 0.0, count: count)
+            var correctedPathSteps = Array(repeating: 0.0, count: count)
+            var correctedPathFractions = Array(repeating: 1.0, count: blockCount)
+            var correctedPathSources = Array<Int?>(repeating: nil, count: blockCount)
             var blockMaterialRejections = Array(repeating: 0, count: blockCount)
             var blockCMCRejections = Array(repeating: 0, count: blockCount)
             var blockCMCDrivers = Array(repeating: Set<Int>(), count: blockCount)
@@ -1035,13 +1123,19 @@ public enum PianoHandContactSolver {
             var rejectedDrivers = Set<Int>()
             var maximumRejected: (index: Int, distance: Double)?
             var next: (values: [Double], state: State)?
+            var nextSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
             func reduce(_ block: Int) {
                 guard fractions[block] > 0 else { return }
-                fractions[block] = fractions[block] > 1 ? 1 : fractions[block] * 0.5
+                let previousFraction = fractions[block]
+                fractions[block] = previousFraction > 1 ? 1 : previousFraction * 0.5
                 reductions[block] += 1
                 retained[block] = false
-                activeCorrections[block] = nil
-                for parameter in dependencies.parameters[block] { correctionOffsets[parameter] = 0 }
+                if correctedPathSources[block] != nil {
+                    correctedPathFractions[block] *= fractions[block] / previousFraction
+                } else {
+                    activeCorrections[block] = nil
+                    for parameter in dependencies.parameters[block] { correctionOffsets[parameter] = 0 }
+                }
             }
             for backtrack in 0..<16 {
                 try Task.checkCancellation()
@@ -1050,6 +1144,8 @@ public enum PianoHandContactSolver {
                         if fractions[block] > 0 { reductions[block] += 1 }
                         fractions[block] = 0
                         activeCorrections[block] = nil
+                        correctedPathSources[block] = nil
+                        correctedPathFractions[block] = 1
                         for parameter in dependencies.parameters[block] { correctionOffsets[parameter] = 0 }
                         retained[block] = true
                     }
@@ -1057,8 +1153,13 @@ public enum PianoHandContactSolver {
                 var trialValues = values.indices.map { parameter in
                     guard let block = dependencies.parameterBlocks[parameter] else { return values[parameter] }
                     let domain = kinematics.rotations[parameter].range
-                    var proposed = min(domain.upperBound, max(domain.lowerBound,
-                        values[parameter] + fractions[block] * direction[parameter] + correctionOffsets[parameter]))
+                    let composed: Double
+                    if correctedPathSources[block] != nil {
+                        composed = values[parameter] + correctedPathFractions[block] * correctedPathSteps[parameter]
+                    } else {
+                        composed = values[parameter] + fractions[block] * direction[parameter] + correctionOffsets[parameter]
+                    }
+                    var proposed = min(domain.upperBound, max(domain.lowerBound, composed))
                     if activeCorrections[block] != nil {
                         if proposed - values[parameter] > maximumAngularStepRadians { proposed = proposed.nextDown }
                         if proposed - values[parameter] < -maximumAngularStepRadians { proposed = proposed.nextUp }
@@ -1068,6 +1169,12 @@ public enum PianoHandContactSolver {
                 if trialValues == values { break }
                 let proposedValues = trialValues
                 let appliedCorrections = activeCorrections.compactMap { $0?.trace }
+                let appliedCorrectionPaths = (0..<blockCount).compactMap { block -> ConstraintCorrectionPathTrace? in
+                    guard let source = correctedPathSources[block] else { return nil }
+                    return .init(parameterIndices: dependencies.parameters[block], sourceTrial: source,
+                        totalStep: dependencies.parameters[block].map { correctedPathSteps[$0] },
+                        fraction: correctedPathFractions[block])
+                }
                 var trialRejectedDrivers = Set<Int>()
                 do {
                     var domainRejected = Set<Int>()
@@ -1094,14 +1201,16 @@ public enum PianoHandContactSolver {
                                 rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
                                 accepted: false, rejection: "CMC domain"))
                             trials[trials.count - 1].corrections = appliedCorrections
+                            trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                             for block in domainRejected { reduce(block) }
                             continue
                         }
                     }
-                    let trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
+                    var trial = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
                         contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                         clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
-                        previousPositions: geometry == nil ? nil : current.positions, dependencies: dependencies)
+                        previousPositions: geometry == nil ? nil : current.positions, dependencies: dependencies,
+                        surfaceRuntime: surfaceRuntime)
                     let rejected = Set(trial.materialStepFailures.map(\.block)).union(domainRejected)
                     if !trial.materialStepFailures.isEmpty { materialRejections += 1 }
                     for veto in trial.materialStepFailures {
@@ -1111,6 +1220,21 @@ public enum PianoHandContactSolver {
                         }
                         if veto.distance > (maximumRejected?.distance ?? 0) {
                             maximumRejected = (veto.index, veto.distance)
+                        }
+                        let block = veto.block
+                        if activeCorrections[block] != nil, correctedPathSources[block] == nil,
+                           !domainRejected.contains(block),
+                           dependencies.parameters[block].allSatisfy({
+                               let delta = trialValues[$0] - values[$0]
+                               return delta.isFinite && delta >= lower[$0] && delta <= upper[$0]
+                           }) {
+                            // Keep the actual composed endpoint, including original box rounding.
+                            // Its next FK uses an existing shared slot and the same original material reference.
+                            correctedPathSources[block] = backtrack + 1
+                            correctedPathFractions[block] = 1
+                            for parameter in dependencies.parameters[block] {
+                                correctedPathSteps[parameter] = trialValues[parameter] - values[parameter]
+                            }
                         }
                     }
                     for block in 0..<blockCount {
@@ -1131,8 +1255,132 @@ public enum PianoHandContactSolver {
                                 && preference(trial, block) < preference(current, block)
                         }
                     }
-                    let accepted = trial.thresholdsMet
+                    var accepted = trial.thresholdsMet
                         || (trial.materialStepFailures.isEmpty && retained.allSatisfy({ $0 }))
+                    var trialSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
+                    if accepted, let runtime = surfaceRuntime {
+                        let snapshot = try runtime.geometry.review(values: trialValues, previous: surfaceSnapshot)
+                        trialSurfaceSnapshot = snapshot
+                        trial.surfaceReview = snapshot.trace
+                        accepted = snapshot.trace.clear
+                        if !accepted {
+                            let badVertices = runtime.affectedVertices(snapshot.trace)
+                            let badBlocks = Set(badVertices.compactMap {
+                                dependencies.pointBlocks[clearanceOffset + runtime.geometry.pointIndices[$0]]
+                            })
+                            for block in badBlocks { retained[block] = false }
+                            // The failing actual endpoint consumes this existing trial slot.
+                            // Newly discovered supports are evaluated at both actual q values before a new direction.
+                            let changed = surfaceRuntime!.learn(snapshot.trace)
+                            if !changed.isEmpty, let reference = surfaceSnapshot {
+                                let oldDefinitions = Set(runtime.definitions.map(\.id))
+                                try surfaceRuntime?.refresh(reference: reference)
+                                let added = surfaceRuntime!.definitions.map(\.id).filter { !oldDefinitions.contains($0) }
+                                let oldDependencies = dependencies
+                                let oldFractions = fractions, oldRetained = retained
+                                let oldProgress = progress, oldFailures = blockFailures
+                                let oldCorrectionUsed = correctionUsed, oldCorrections = activeCorrections
+                                let oldPathSteps = correctedPathSteps, oldPathFractions = correctedPathFractions
+                                let oldPathSources = correctedPathSources
+                                let oldReductions = reductions, oldMaterialRejections = blockMaterialRejections
+                                let oldCMCRejections = blockCMCRejections, oldCMCDrivers = blockCMCDrivers
+                                let oldMaximumRejected = blockMaximumRejected
+                                let changedParameters = try Set(changed.flatMap {
+                                    try kinematics.parameterDependencies(of: points[clearanceOffset + runtime.geometry.pointIndices[$0]])
+                                })
+                                dependencies = try SearchDependencies(kinematics: kinematics, points: points, contactRanges: contactRanges,
+                                    surfaceSupports: surfaceSupports(surfaceRuntime, offset: clearanceOffset),
+                                    additionalCouplings: surfaceCouplings(surfaceRuntime, offset: clearanceOffset))
+                                blockCount = dependencies.parameters.count
+                                materialIndices = (0..<blockCount).map { block in
+                                    (geometry?.points.indices ?? 0..<0).filter { dependencies.pointBlocks[clearanceOffset + $0] == block }
+                                }
+                                current = try evaluate(kinematics, values: values, initial: initial, points: points,
+                                    contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                                    dependencies: dependencies, surfaceRuntime: surfaceRuntime)
+                                current.surfaceReview = reference.trace
+                                let observed = try evaluate(kinematics, values: trialValues, initial: initial, points: points,
+                                    contacts: contacts, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
+                                    clearanceGeometry: geometry, targets: pointTargets, modelToContact: modelToContact,
+                                    previousPositions: geometry == nil ? nil : current.positions, dependencies: dependencies,
+                                    surfaceRuntime: surfaceRuntime)
+                                oldRows = Dictionary(uniqueKeysWithValues: current.physicalRows.map { ($0.id, $0.row.value) })
+                                before = (0..<blockCount).map { merit(current, $0) }
+                                fractions = Array(repeating: 0, count: blockCount); retained = Array(repeating: false, count: blockCount)
+                                progress = Array(repeating: 0, count: blockCount); blockFailures = Array(repeating: nil, count: blockCount)
+                                correctionUsed = Array(repeating: false, count: blockCount); activeCorrections = Array(repeating: nil, count: blockCount)
+                                // A saved path was verified against its previous rows and block dependencies.
+                                // Only an unchanged independent block may retain it after learning new supports.
+                                correctedPathSteps = Array(repeating: 0, count: count)
+                                correctedPathFractions = Array(repeating: 1, count: blockCount)
+                                correctedPathSources = Array(repeating: nil, count: blockCount)
+                                reductions = Array(repeating: 0, count: blockCount); blockMaterialRejections = Array(repeating: 0, count: blockCount)
+                                blockCMCRejections = Array(repeating: 0, count: blockCount); blockCMCDrivers = Array(repeating: [], count: blockCount)
+                                blockMaximumRejected = Array(repeating: nil, count: blockCount)
+                                var replanned: [ConstraintStepTrace] = []
+                                for block in 0..<blockCount {
+                                    let parameters = dependencies.parameters[block]
+                                    let previous = oldDependencies.parameters.firstIndex(of: parameters)
+                                    let unaffected = previous != nil && Set(parameters).isDisjoint(with: changedParameters)
+                                    if let previous, unaffected {
+                                        fractions[block] = oldFractions[previous]; retained[block] = oldRetained[previous]
+                                        progress[block] = oldProgress[previous]; blockFailures[block] = oldFailures[previous]
+                                        correctionUsed[block] = oldCorrectionUsed[previous]; activeCorrections[block] = oldCorrections[previous]
+                                        correctedPathFractions[block] = oldPathFractions[previous]
+                                        correctedPathSources[block] = oldPathSources[previous]
+                                        for parameter in parameters { correctedPathSteps[parameter] = oldPathSteps[parameter] }
+                                        reductions[block] = oldReductions[previous]; blockMaterialRejections[block] = oldMaterialRejections[previous]
+                                        blockCMCRejections[block] = oldCMCRejections[previous]; blockCMCDrivers[block] = oldCMCDrivers[previous]
+                                        blockMaximumRejected[block] = oldMaximumRejected[previous]
+                                        continue
+                                    }
+                                    let overlaps = oldDependencies.parameters.indices.filter { !Set(oldDependencies.parameters[$0]).isDisjoint(with: Set(parameters)) }
+                                    // Newly coupled supports do not restore a consumed correction allowance.
+                                    correctionUsed[block] = overlaps.contains { oldCorrectionUsed[$0] }
+                                    reductions[block] = overlaps.reduce(0) { $0 + oldReductions[$1] }
+                                    blockMaterialRejections[block] = overlaps.reduce(0) { $0 + oldMaterialRejections[$1] }
+                                    blockCMCRejections[block] = overlaps.reduce(0) { $0 + oldCMCRejections[$1] }
+                                    blockCMCDrivers[block] = Set(overlaps.flatMap { oldCMCDrivers[$0] })
+                                    blockMaximumRejected[block] = overlaps.compactMap { oldMaximumRejected[$0] }.max { $0.distance < $1.distance }
+                                    for parameter in parameters { direction[parameter] = 0; correctionOffsets[parameter] = 0 }
+                                    if backtrack < 15 {
+                                        let answer = try physicalDirection(parameters: parameters,
+                                            rows: current.physicalRows.filter { dependencies.block($0.row.dependency) == block },
+                                            preferences: current.preferences.filter { dependencies.block($0.dependency) == block },
+                                            lower: lower, upper: upper, materialIndices: materialIndices[block],
+                                            materialJacobians: materialJacobians)
+                                        switch answer {
+                                        case .failure(let reason): blockFailures[block] = String(describing: reason)
+                                        case .success(let candidate):
+                                            for (i, parameter) in parameters.enumerated() { direction[parameter] = candidate.step[i] }
+                                            progress[block] = candidate.trace.physicalProgress
+                                            replanned.append(candidate.trace);constraintTraces.append(candidate.trace)
+                                        }
+                                    }
+                                    fractions[block] = initialFraction(parameters)
+                                    retained[block] = fractions[block] == 0
+                                }
+                                trials.append(.init(iteration: iteration + 1, trial: backtrack + 1,
+                                    proposedValues: proposedValues, evaluatedValues: trialValues, fractions: oldFractions,
+                                    rejectedCMCDrivers: trialRejectedDrivers.sorted(),
+                                    rejectedMaterialIndices: trial.materialStepFailures.map(\.index),
+                                    rejectedMaterialDistances: trial.materialStepFailures.map(\.distance),
+                                    physicalMerits: nil, retainedBlocks: oldRetained, accepted: false,
+                                    rejection: "complete original surface; constraints learned in this shared trial budget"))
+                                trials[trials.count - 1].corrections = appliedCorrections
+                                trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
+                                trials[trials.count - 1].surfaceReview = snapshot.trace
+                                trials[trials.count - 1].surfaceAddedRows = added
+                                trials[trials.count - 1].surfaceBlocksBefore = oldDependencies.parameters
+                                trials[trials.count - 1].surfaceBlocksAfter = dependencies.parameters
+                                trials[trials.count - 1].surfaceDirections = replanned
+                                // Recomputed trial rows carry both current and trial material evaluations, never a fabricated zero.
+                                trials[trials.count - 1].surfaceRelinearizedMerits = (0..<blockCount).map { merit(observed, $0) }
+                                continue
+                            }
+                        }
+                    }
                     var proposedCorrections = Array<PhysicalCorrection?>(repeating: nil, count: blockCount)
                     var correctionFailures = Array<String?>(repeating: nil, count: blockCount)
                     // One correction QP per structural block/iteration; its full FK consumes the next
@@ -1164,14 +1412,18 @@ public enum PianoHandContactSolver {
                         retainedBlocks: retained, accepted: accepted,
                         rejection: accepted ? nil : "material, new physical violation, or insufficient physical progress"))
                     trials[trials.count - 1].corrections = appliedCorrections
+                    trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                     trials[trials.count - 1].correctionProposals = proposedCorrections.compactMap { $0?.trace }
                     trials[trials.count - 1].correctionFailures = correctionFailures
+                    trials[trials.count - 1].surfaceReview = trialSurfaceSnapshot?.trace
+                    trials[trials.count - 1].surfaceBlocksBefore = dependencies.parameters
                     if accepted {
                         for block in domainRejected {
                             if fractions[block] > 0 { reductions[block] += 1 }
                             fractions[block] = 0
                         }
                         next = (trialValues, trial)
+                        nextSurfaceSnapshot = trialSurfaceSnapshot
                         let blockTraces = (0..<blockCount).map { block in
                             BlockStepTrace(parameterIndices: dependencies.parameters[block], damping: 0.001,
                                 acceptedFraction: fractions[block], backtrackingReductions: reductions[block],
@@ -1193,7 +1445,11 @@ public enum PianoHandContactSolver {
                             constraintSteps: constraintTraces, constraintFailures: blockFailures,
                             constraintCorrections: appliedCorrections.filter { trace in
                                 trace.parameterIndices.contains { trialValues[$0] != values[$0] }
+                            },
+                            correctionPaths: appliedCorrectionPaths.filter { trace in
+                                trace.parameterIndices.contains { trialValues[$0] != values[$0] }
                             }))
+                        steps[steps.count - 1].surfaceReview = trial.surfaceReview
                         break
                     }
                     for block in 0..<blockCount where !retained[block] {
@@ -1212,19 +1468,21 @@ public enum PianoHandContactSolver {
                         rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
                         accepted: false, rejection: String(describing: error)))
                     trials[trials.count - 1].corrections = appliedCorrections
+                    trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                     for block in 0..<blockCount { reduce(block) }
                 }
             }
             guard let next else { return finish(iteration, .noEffectiveStep) }
             values = next.values
             current = next.state
+            surfaceSnapshot = nextSurfaceSnapshot
             if current.thresholdsMet { return finish(iteration + 1, .residualThresholdsReached) }
         }
         return finish(maximumIterations, .iterationLimit)
     }
 
     private enum RowDependency {
-        case point(Int), contact(Int), parameter(Int)
+        case point(Int), contact(Int), parameter(Int), surface(Int)
     }
 
     private struct TangentialReference {
@@ -1243,6 +1501,7 @@ public enum PianoHandContactSolver {
         case contact(Int, Int)
         case clearance(Int, Int)
         case target(Int)
+        case surface(PianoHandSurfaceConstraints.RowID)
     }
 
     private struct PhysicalRow {
@@ -1257,8 +1516,10 @@ public enum PianoHandContactSolver {
         let pointBlocks: [Int?]
         let contactBlocks: [Int?]
         let cmcDriverBlocks: [Int?]
+        let surfaceBlocks: [Int?]
 
-        init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactRanges: [Range<Int>]) throws {
+        init(kinematics: PianoHandKinematics, points: [MaterialPoint], contactRanges: [Range<Int>],
+             surfaceSupports: [[Int]] = [], additionalCouplings: [[Int]] = []) throws {
             let rotations = kinematics.rotations
             var roots = Array(rotations.indices)
             func root(_ index: Int) -> Int {
@@ -1310,6 +1571,17 @@ public enum PianoHandContactSolver {
                 }
                 contactRepresentatives.append(representative)
             }
+            var surfaceRepresentatives: [Int?] = []
+            for (index, vertices) in (surfaceSupports + additionalCouplings).enumerated() {
+                var representative: Int?
+                for vertex in vertices {
+                    guard points.indices.contains(vertex) else { throw Failure.invalidClearanceGeometry }
+                    if let parameter = pointRepresentatives[vertex] {
+                        if let representative { join(representative, parameter) } else { representative = parameter }
+                    }
+                }
+                if index < surfaceSupports.count { surfaceRepresentatives.append(representative) }
+            }
             var blocks: [[Int]] = [], rootBlocks: [Int: Int] = [:]
             var parameterBlocks = Array<Int?>(repeating: nil, count: rotations.count)
             for (index, rotation) in rotations.enumerated() where rotation.range.lowerBound < rotation.range.upperBound {
@@ -1329,6 +1601,7 @@ public enum PianoHandContactSolver {
             pointBlocks = pointRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
             contactBlocks = contactRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
             cmcDriverBlocks = driverRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
+            surfaceBlocks = surfaceRepresentatives.map { $0.flatMap { rootBlocks[root($0)] } }
         }
 
         func block(_ dependency: RowDependency) -> Int? {
@@ -1336,6 +1609,7 @@ public enum PianoHandContactSolver {
             case .point(let index): pointBlocks[index]
             case .contact(let index): contactBlocks[index]
             case .parameter(let index): parameterBlocks[index]
+            case .surface(let index): surfaceBlocks[index]
             }
         }
     }
@@ -1354,11 +1628,14 @@ public enum PianoHandContactSolver {
         let objective: Double
         /// Such a trial contains only the other independent blocks' rows and cannot be accepted.
         let materialStepFailures: [MaterialStepFailure]
+        var maximumSurfaceRowViolation = 0.0
+        var surfaceReview: PianoHandSurfaceConstraints.Trace? = nil
 
         var thresholdsMet: Bool {
             materialStepFailures.isEmpty && contactProjectionsInside && contactDistance <= contactDistanceScaleMeters
                 && targetDistance <= contactDistanceScaleMeters
-                && normalViolation == 0 && clearanceDeficit == 0
+                && normalViolation == 0 && clearanceDeficit == 0 && maximumSurfaceRowViolation == 0
+                && surfaceReview?.clear != false
         }
 
         func blockObjectives(_ dependencies: SearchDependencies) -> [Double] {
@@ -1498,7 +1775,8 @@ public enum PianoHandContactSolver {
         contacts: [Contact], contactRanges: [Range<Int>], tangentialReferences: [TangentialReference?],
         clearanceGeometry: PreparedClearanceGeometry?, targets: [PointTarget],
         modelToContact: simd_double4x4, previousPositions: [SIMD3<Double>]? = nil,
-        dependencies: SearchDependencies? = nil
+        dependencies: SearchDependencies? = nil,
+        surfaceRuntime: PianoHandSurfaceConstraints.Runtime? = nil
     ) throws -> State {
         let targetOffset = contactRanges.last?.upperBound ?? 0
         let clearanceOffset = targetOffset + targets.count
@@ -1533,7 +1811,7 @@ public enum PianoHandContactSolver {
             return !rejectedBlocks.contains(block)
         }
         let count = values.count
-        let usesPhysicalConstraints = !contacts.isEmpty || clearanceGeometry?.groups.isEmpty == false
+        let usesPhysicalConstraints = !contacts.isEmpty || clearanceGeometry?.groups.isEmpty == false || surfaceRuntime != nil
         let queryMargin = minimumSearchClearanceMeters + (usesPhysicalConstraints ? maximumMaterialStepMeters : 0)
         var materialRows: [MaterialRow] = []
         var minimumMargin: Double?, clearanceDeficit = 0.0
@@ -1603,6 +1881,11 @@ public enum PianoHandContactSolver {
             selected.insert(targetOffset + index)
         }
         selected.formUnion(materialRows.map(\.pointIndex))
+        if let runtime = surfaceRuntime {
+            for (index, row) in runtime.definitions.enumerated() where isEvaluated(.surface(index)) {
+                selected.formUnion(row.vertices.map { clearanceOffset + runtime.geometry.pointIndices[$0] })
+            }
+        }
         let selectedIndices = selected.sorted()
         var jacobians: [Int: [SIMD3<Double>]] = [:]
         if !selectedIndices.isEmpty {
@@ -1712,6 +1995,17 @@ public enum PianoHandContactSolver {
             if row.value > 0 { try append(row.value, derivative, .point(row.pointIndex)) }
             try appendPhysical(.clearance(row.pointIndex, row.surfaceIndex), row.value, derivative, .point(row.pointIndex))
         }
+        var maximumSurfaceRowViolation = 0.0
+        if let runtime = surfaceRuntime {
+            guard let clearanceGeometry else { throw Failure.invalidClearanceGeometry }
+            for (index, row) in runtime.definitions.enumerated() where isEvaluated(.surface(index)) {
+                try Task.checkCancellation()
+                let evaluated = try runtime.evaluate(row, positions: positions, jacobians: jacobians,
+                    offset: clearanceOffset, surfaces: clearanceGeometry.surfaces, parameterCount: count)
+                maximumSurfaceRowViolation = max(maximumSurfaceRowViolation, evaluated.value)
+                try appendPhysical(.surface(row.id), evaluated.value, evaluated.gradient, .surface(index))
+            }
+        }
         for (index, target) in targets.enumerated() where isEvaluated(.point(targetOffset + index)) {
             let pointIndex = targetOffset + index
             let delta = positions[pointIndex] - target.target
@@ -1739,7 +2033,7 @@ public enum PianoHandContactSolver {
                      contactProjectionsInside: contactProjectionsInside, targetDistance: targetDistance,
                      normalViolation: normalViolation, minimumMargin: minimumMargin,
                      clearanceDeficit: clearanceDeficit, objective: objective,
-                     materialStepFailures: materialStepFailures)
+                     materialStepFailures: materialStepFailures, maximumSurfaceRowViolation: maximumSurfaceRowViolation)
     }
 
     struct BoundedStep {
@@ -1910,7 +2204,7 @@ public enum PianoHandContactSolver {
               maximumContactDistanceMeters: state.contactDistance, maximumPointTargetDistanceMeters: state.targetDistance,
               maximumNormalViolation: state.normalViolation, minimumSearchMarginLowerBoundMeters: state.minimumMargin,
               maximumClearanceDeficitMeters: state.clearanceDeficit,
-              objective: state.objective, steps: steps)
+              objective: state.objective, steps: steps, surfaceReview: state.surfaceReview)
     }
 
     private static func outsideLowerBound(minimum: SIMD3<Double>, maximum: SIMD3<Double>,

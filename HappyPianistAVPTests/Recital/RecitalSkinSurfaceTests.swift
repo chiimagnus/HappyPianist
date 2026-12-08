@@ -675,44 +675,6 @@ struct RecitalSkinSurfaceTests {
         }
     }
 
-    @Test func materialWitnessPreservesDynamicFieldsAndTheirBarycentricDerivative() throws {
-        let identityQ = simd_quatd(real: 1, imag: .zero)
-        let channels = (0..<27).map { SIMD4<Double>(Double($0 - 13) * 0.001, Double($0 % 3) * 0.002, 0, 0) }
-        let dynamic = PianoHandKinematics.MaterialPoint(influences: [
-            .init(joint: 0, localPosition: [0.1, 0.02, 0, 1], weight: 0.4),
-            .init(joint: 0, localPosition: [0.2, 0.03, 0, 1.0000001], weight: 0.6)
-        ], cmcCorrection: .init(driver: 0, influenceOffsets: [channels, channels]))
-        let fixed = PianoHandKinematics.MaterialPoint(influences: [
-            .init(joint: 0, localPosition: [-0.03, 0.01, 0, 1], weight: 1)
-        ])
-        let witness = try RecitalContactPlanner.materialWitness([dynamic, fixed], weights: [0.25, 0.75])
-        #expect(witness.influences.map(\.weight) == [0.1, 0.15, 0.75])
-        #expect(witness.cmcCorrection?.influenceOffsets[2] == Array(repeating: .zero, count: 27))
-        let kinematics = try PianoHandKinematics(joints: [
-            .init(parent: nil, translation: .zero, rotation: identityQ, scale: [1, 1, 1]),
-            .init(parent: 0, translation: .zero, rotation: identityQ, scale: [1, 1, 1])
-        ], rotations: [.init(joint: 1, axis: [1, 0, 0], range: -0.4...0.4)],
-            cmcDrivers: [.init(joint: 1, restLocalRotation: identityQ, side: .right)])
-        for value in [-0.3, 0, 0.25] {
-            let result = try kinematics.evaluate(values: [value], points: [dynamic, fixed, witness])
-            #expect(simd_distance(result.pointPositions[2],
-                0.25 * result.pointPositions[0] + 0.75 * result.pointPositions[1]) < 1e-15)
-            #expect(simd_distance(result.pointJacobians[2][0],
-                0.25 * result.pointJacobians[0][0] + 0.75 * result.pointJacobians[1][0]) < 1e-15)
-        }
-        let other = PianoHandKinematics.MaterialPoint(influences: fixed.influences,
-            cmcCorrection: .init(driver: 1, influenceOffsets: [channels]))
-        #expect(throws: RecitalContactPlanner.Failure.self) {
-            try RecitalContactPlanner.materialWitness([dynamic, other], weights: [0.5, 0.5])
-        }
-        #expect(try RecitalContactPlanner.materialWitness([dynamic, other], weights: [1, 0]).cmcCorrection?.driver == 0)
-        for weights in [[Double.nan, 1], [-0.1, 1.1], [0, 0], [1]] {
-            #expect(throws: RecitalContactPlanner.Failure.self) {
-                try RecitalContactPlanner.materialWitness([dynamic, fixed], weights: weights)
-            }
-        }
-    }
-
     @Test func computationCrossesAnActorBoundaryWithoutHoldingRealityKitObjects() async throws {
         let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
                                parts: [part("left", .left), part("right", .right)])

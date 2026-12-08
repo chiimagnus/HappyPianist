@@ -52,6 +52,110 @@ struct RecitalContactPlannerTests {
             let initial: Double
             let final: Double
         }
+        struct SurfaceSupport: Encodable, Sendable {
+            let vertices: [Int]
+            let weights: [Double]
+            init(_ value: PianoHandSurfaceConstraints.Support) {
+                vertices = value.vertices; weights = value.weights
+            }
+        }
+        struct SurfacePair: Encodable, Sendable {
+            let first: Int
+            let second: Int
+            init(_ value: PianoHandSurfaceConstraints.Pair) {
+                first = value.first; second = value.second
+            }
+        }
+        struct SurfaceFeatures: Encodable, Sendable {
+            struct Key: Encodable, Sendable {
+                let surfaceIndex: Int
+                let support: SurfaceSupport
+                let sourceTriangles: [Int]
+            }
+            /// Original faces and vertices use the unchanged flattened captured part order.
+            let pairs: [SurfacePair]
+            let keys: [Key]
+            init(_ value: PianoHandSurfaceConstraints.Learned) {
+                pairs = value.pairs.map(SurfacePair.init)
+                keys = value.keys.map {
+                    .init(surfaceIndex: $0.surfaceIndex, support: .init($0.support), sourceTriangles: $0.sourceTriangles)
+                }
+            }
+        }
+        struct SurfaceRow: Encodable, Sendable {
+            let kind: String
+            let pair: SurfacePair?
+            let feature: Int?
+            let surface: Int?
+            let support: SurfaceSupport?
+            init(_ value: PianoHandSurfaceConstraints.RowID) {
+                switch value {
+                case .pair(let p, let ordinal):
+                    kind = "pair"; pair = .init(p); feature = ordinal; surface = nil; support = nil
+                case .key(let index, let material):
+                    kind = "key"; pair = nil; feature = nil; surface = index; support = .init(material)
+                }
+            }
+        }
+        struct CompleteSurface: Encodable, Sendable {
+            struct PairEvent: Encodable, Sendable {
+                let pair: SurfacePair
+                let kind: String
+            }
+            struct KeyWitness: Encodable, Sendable {
+                let surfaceIndex: Int
+                let part: Int
+                let triangle: Int
+                let support: SurfaceSupport
+                let pointInKey: [Double]
+                let depthLowerBoundMeters: Double
+                let depthUpperBoundMeters: Double
+            }
+            struct Issue: Encodable, Sendable {
+                let surfaceIndex: Int?
+                let part: Int?
+                let triangle: Int?
+                let secondTriangle: Int?
+                let vertex: Int?
+                let reason: String
+            }
+            struct MaterialStep: Encodable, Sendable {
+                let vertex: Int
+                let distanceMeters: Double
+                init(_ value: PianoHandSurfaceConstraints.MaterialStep) {
+                    vertex = value.vertex; distanceMeters = value.distanceMeters
+                }
+            }
+            let vertexCount: Int
+            let triangleCount: Int
+            let skinStatus: String
+            let pairs: [PairEvent]
+            let keyWitnesses: [KeyWitness]
+            let issues: [Issue]
+            let reviewedKeyFaceCount: Int
+            let depthBoundFacetTests: Int
+            let maximumMaterialStep: MaterialStep?
+            let materialStepViolations: [MaterialStep]
+            /// Endpoint only; this flag does not certify the path between accepted values.
+            let clear: Bool
+            init(_ value: PianoHandSurfaceConstraints.Trace) {
+                vertexCount = value.vertexCount; triangleCount = value.triangleCount; skinStatus = value.skinStatus
+                pairs = value.pairs.map { .init(pair: .init($0.pair), kind: $0.kind) }
+                keyWitnesses = value.keyWitnesses.map {
+                    .init(surfaceIndex: $0.surfaceIndex, part: $0.part, triangle: $0.triangle, support: .init($0.support),
+                        pointInKey: [$0.pointInKey.x, $0.pointInKey.y, $0.pointInKey.z],
+                        depthLowerBoundMeters: $0.depthLowerBoundMeters, depthUpperBoundMeters: $0.depthUpperBoundMeters)
+                }
+                issues = value.issues.map {
+                    .init(surfaceIndex: $0.surfaceIndex, part: $0.part, triangle: $0.triangle,
+                        secondTriangle: $0.secondTriangle, vertex: $0.vertex, reason: $0.reason)
+                }
+                reviewedKeyFaceCount = value.reviewedKeyFaceCount; depthBoundFacetTests = value.depthBoundFacetTests
+                maximumMaterialStep = value.maximumMaterialStep.map(MaterialStep.init)
+                materialStepViolations = value.materialStepViolations.map(MaterialStep.init)
+                clear = value.clear
+            }
+        }
         struct ConstraintCorrection: Encodable, Sendable {
             let parameterIndices: [Int]
             let sourceTrial: Int
@@ -75,6 +179,21 @@ struct RecitalContactPlannerTests {
                 maximumNormalizedKKTResidual = value.maximumNormalizedKKTResidual
             }
         }
+        struct ConstraintCorrectionPath: Encodable, Sendable {
+            let parameterIndices: [Int]
+            /// Actual material-veto slot; distinct from the source correction QP's proposal slot.
+            let sourceTrial: Int
+            let totalStep: [Double]
+            /// Scales the stored original-start total step, not the source QP certificate.
+            let fraction: Double
+
+            init(_ value: PianoHandContactSolver.ConstraintCorrectionPathTrace) {
+                parameterIndices = value.parameterIndices
+                sourceTrial = value.sourceTrial
+                totalStep = value.totalStep
+                fraction = value.fraction
+            }
+        }
         struct ConstraintTrial: Encodable, Sendable {
             let iteration: Int
             let trial: Int
@@ -89,8 +208,15 @@ struct RecitalContactPlannerTests {
             let accepted: Bool
             let rejection: String?
             let corrections: [ConstraintCorrection]
+            let correctionPaths: [ConstraintCorrectionPath]
             let correctionProposals: [ConstraintCorrection]
             let correctionFailures: [String?]
+            let surfaceReview: CompleteSurface?
+            let surfaceAddedRows: [SurfaceRow]
+            let surfaceBlocksBefore: [[Int]]
+            let surfaceBlocksAfter: [[Int]]
+            let surfaceDirections: [Step.Constraint]
+            let surfaceRelinearizedMerits: [Double]
 
             init(_ value: PianoHandContactSolver.ConstraintTrialTrace) {
                 iteration = value.iteration
@@ -106,8 +232,15 @@ struct RecitalContactPlannerTests {
                 accepted = value.accepted
                 rejection = value.rejection
                 corrections = value.corrections.map(ConstraintCorrection.init)
+                correctionPaths = value.correctionPaths.map(ConstraintCorrectionPath.init)
                 correctionProposals = value.correctionProposals.map(ConstraintCorrection.init)
                 correctionFailures = value.correctionFailures
+                surfaceReview = value.surfaceReview.map(CompleteSurface.init)
+                surfaceAddedRows = value.surfaceAddedRows.map(SurfaceRow.init)
+                surfaceBlocksBefore = value.surfaceBlocksBefore
+                surfaceBlocksAfter = value.surfaceBlocksAfter
+                surfaceDirections = value.surfaceDirections.map(Step.Constraint.init)
+                surfaceRelinearizedMerits = value.surfaceRelinearizedMerits
             }
         }
         /// Numerical search steps only; these are not a continuous performance trajectory.
@@ -184,6 +317,8 @@ struct RecitalContactPlannerTests {
             let constraintSteps: [Constraint]
             let constraintFailures: [String?]
             let constraintCorrections: [ConstraintCorrection]
+            let correctionPaths: [ConstraintCorrectionPath]
+            let surfaceReview: CompleteSurface?
 
             init(_ value: PianoHandContactSolver.StepTrace) {
                 iteration = value.iteration
@@ -203,6 +338,8 @@ struct RecitalContactPlannerTests {
                 constraintSteps = value.constraintSteps.map(Constraint.init)
                 constraintFailures = value.constraintFailures
                 constraintCorrections = value.constraintCorrections.map(ConstraintCorrection.init)
+                correctionPaths = value.correctionPaths.map(ConstraintCorrectionPath.init)
+                surfaceReview = value.surfaceReview.map(CompleteSurface.init)
             }
         }
         struct SkinReview: Encodable, Sendable {
@@ -264,6 +401,8 @@ struct RecitalContactPlannerTests {
             let maximumClearanceDeficitMeters: Double
             let steps: [Step]
             let constraintTrials: [ConstraintTrial]
+            let surfaceReview: CompleteSurface?
+            let surfaceFeatures: SurfaceFeatures?
             let surfaceDepthBounds: [SurfaceDepthBound]
             let contactDistancesMeters: [Double]
             let contactProjectionsInside: [Bool]
@@ -365,7 +504,7 @@ struct RecitalContactPlannerTests {
             let initialValues: [Double]
             /// Actual solver input, 16 column-major Doubles with canonical affine bottom row.
             let modelToContact: [Double]
-            /// Prefix is flattened in captured parts/vertex order; remaining points are actual appended witnesses.
+            /// All original materials in captured parts/vertex order; virtual supports are separate surfaceFeatures.
             let originalMaterialPointCount: Int
             let materialPoints: [[Influence]]
             let cmcDrivers: [CMCDriver]
@@ -379,6 +518,8 @@ struct RecitalContactPlannerTests {
             let surfaces: [KeyTriangles]
             let contacts: [SearchContact]
             let tangentialPreferences: [TangentialPreference?]
+            /// Original finite material supports supplied at this call's entry.
+            let surfaceFeatures: SurfaceFeatures
         }
         struct Preparation: Encodable, Sendable {
             struct Anchor: Encodable, Sendable {
@@ -531,6 +672,8 @@ struct RecitalContactPlannerTests {
         let lastSearchInput: LastSearchInput
         /// Final pass's actual Core result; every pass also retains its own actual trials in progress.
         let constraintTrials: [ConstraintTrial]
+        let surfaceReview: CompleteSurface?
+        let surfaceFeatures: SurfaceFeatures?
         let parts: [Part]
         let staticMaterialVertexIDs: [[Int]]
         let skinSurfaceReview: SkinReview
@@ -1149,7 +1292,7 @@ struct RecitalContactPlannerTests {
             try #require(comparison.materials.count == skin.parts.count)
             try #require(comparison.surfaces.count == skin.parts.count && actualSkin.count == skin.parts.count)
             let originalCount = comparison.materials.reduce(0) { $0 + $1.count }
-            try #require(originalCount == 64_278 && clearance.points.count >= originalCount)
+            try #require(originalCount == 64_278 && clearance.points.count == originalCount)
             var offset = 0
             for part in skin.parts.indices {
                 let original = comparison.materials[part]
@@ -1178,7 +1321,7 @@ struct RecitalContactPlannerTests {
                     "Contact search must retain every original material point in each of the 88 key constraint sets.")
             }
 
-            // ponytail: 同一组成员跨 88 键共享；只压缩完全相同的原序数组，含 witness 的组仍保留实际顺序。
+            // ponytail: 同一组原材料成员跨 88 键共享；只压缩完全相同的原序数组，有限面支撑单独保存。
             var memberships: [[Int]] = []
             var membershipIndexes: [[Int]: Int] = [:]
             let groups = try clearance.groups.map { group -> Capture.SearchGroup in
@@ -1218,7 +1361,7 @@ struct RecitalContactPlannerTests {
                     region: .init(region), materialPointIndices: input.materialPointIndices)
             }
             let searchCapture = Capture.LastSearchInput(
-                scope: "last-pass-only/actual-native-search-input/full-authored-pad-regions/finite-contact-caps-and-complete-key-bodies/no-acceptance", pass: candidate.passes,
+                scope: "last-pass-only/actual-native-search-input/full-original-materials-and-finite-supports/finite-contact-caps-and-complete-key-bodies/no-continuous-path-acceptance", pass: candidate.passes,
                 jointNames: jointNames,
                 baseJoints: candidate.kinematics.joints.map { joint in
                     let q = joint.rotation.vector
@@ -1249,7 +1392,7 @@ struct RecitalContactPlannerTests {
                     .init(midi: key.midi, triangles: key.triangles.map {
                         [[$0.a.x, $0.a.y, $0.a.z], [$0.b.x, $0.b.y, $0.b.z], [$0.c.x, $0.c.y, $0.c.z]]
                     })
-                }, contacts: searchContacts, tangentialPreferences: preferences)
+                }, contacts: searchContacts, tangentialPreferences: preferences, surfaceFeatures: .init(searchInput.surfaceFeatures))
             let capture = Capture(scope: "current-score/native-published-single-frame/keyboard-and-original-hand-intersections/no-body-or-performance-acceptance",
                 performerSHA256: assets.performer.sha256, pianoSHA256: assets.piano.sha256,
                 performanceSHA256: performanceSHA, seedSHA256: seedSHA, time: time,
@@ -1260,7 +1403,7 @@ struct RecitalContactPlannerTests {
                 sourceJointTRS: candidate.pose.joints.map { [$0.position, $0.rotation, $0.scale] },
                 sourceMorphRows: candidate.pose.morphs,
                 bindingRestTRS: binding.joints.map { [$0.rest.position, $0.rest.rotation, $0.rest.scale] },
-                initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/dynamic-author-rest-relative-27-CMC-source-field/canonical-named-Float-morph-accumulation",
+                initialPoseDefinition: "native-binding-rest-fingers/bounded-arm-preparation-with-original-body-reference/dynamic-author-rest-relative-27-CMC-source-field/canonical-named-Float-morph-accumulation/raw-prepared-pose-before-contact-all-joint-normalization",
                 preparation: preparationCapture, padRegionCalibration: padCalibration,
                 initialSourceJointTRS: initial.joints.map { [$0.position, $0.rotation, $0.scale] },
                 initialSourceMorphRows: initial.morphs,
@@ -1284,6 +1427,8 @@ struct RecitalContactPlannerTests {
                         maximumClearanceDeficitMeters: item.maximumClearanceDeficitMeters,
                         steps: item.steps.map(Capture.Step.init),
                         constraintTrials: item.constraintTrials.map(Capture.ConstraintTrial.init),
+                        surfaceReview: item.surfaceReview.map(Capture.CompleteSurface.init),
+                        surfaceFeatures: item.surfaceFeatures.map(Capture.SurfaceFeatures.init),
                         surfaceDepthBounds: item.surfaceDepthBounds.map {
                             .init(part: $0.part, midi: $0.midi, depthBoundFacetTests: $0.depthBoundFacetTests)
                         },
@@ -1294,6 +1439,8 @@ struct RecitalContactPlannerTests {
                 },
                 lastSearchInput: searchCapture,
                 constraintTrials: candidate.search.constraintTrials.map(Capture.ConstraintTrial.init),
+                surfaceReview: candidate.search.surfaceReview.map(Capture.CompleteSurface.init),
+                surfaceFeatures: candidate.search.surfaceFeatures.map(Capture.SurfaceFeatures.init),
                 parts: actualSkin.map { .init(id: $0.id, hand: $0.hand.rawValue,
                     positions: $0.positions.map { [Double($0.x), Double($0.y), Double($0.z)] }, triangles: $0.triangles) },
                 staticMaterialVertexIDs: skin.materialVertexIDs, skinSurfaceReview: .init(publishedSkinReview),
@@ -1315,6 +1462,19 @@ struct RecitalContactPlannerTests {
         }.value
         print("R1_CONTACT_CAPTURE path=\(output.path) bytes=\(receipt.bytes) sha256=\(receipt.sha256)")
         print("R1_CONTACT_RESULT passes=\(candidate.passes) termination=\(candidate.search.termination) preparationSeconds=\(preparationSeconds) seconds=\(seconds) timingScope=\(timingScope) violations=\(receipt.violations) unresolved=\(receipt.unresolved) publishedMatrixDifference=\(maximumPublishedMatrixDifference) contacts=\(actualContacts.map { [$0.distanceMeters, $0.normalDot, $0.projectionInside ? 1 : 0] })")
+
+        // Every accepted numerical endpoint uses the actual same-source Float full surface gate.
+        // This does not certify the FK/CMC or native interpolation path between those endpoints.
+        for pass in candidate.progress {
+            #expect(pass.materialPointCount == 64_278)
+            for step in pass.steps {
+                #expect(step.surfaceReview?.clear == true)
+                #expect(step.surfaceReview?.vertexCount == 64_278 && step.surfaceReview?.triangleCount == 119_856)
+                #expect((step.surfaceReview?.maximumMaterialStep?.distanceMeters ?? .infinity) <= 0.002)
+                #expect(step.sharedBacktrackingTrials <= 16)
+            }
+            #expect(pass.constraintTrials.allSatisfy { !$0.accepted || $0.surfaceReview?.clear == true })
+        }
 
         // Malformed transactions must leave the complete last native pose untouched.
         let before = model.jointTransforms.map(\.matrix)

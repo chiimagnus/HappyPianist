@@ -95,9 +95,15 @@ private func contactSOCUsesOriginalGatesAndPreservesIndependentBlocks(_ mode: SO
         pointTargets: [f.targets[1]], maximumIterations: 1)
     #expect(result.values[2] == isolated.values[2])
     #expect(result.values[2] != f.initial[2])
-    #expect(step.sharedBacktrackingTrials == 16)
-    #expect(result.values[0] == f.initial[0] && result.values[1] == f.initial[1])
+    if mode != .materialRejection {
+        #expect(step.sharedBacktrackingTrials == 16)
+        #expect(result.values[0] == f.initial[0] && result.values[1] == f.initial[1])
+    }
     if mode == .materialRejection {
+        // A rejected material step can have a safe smaller corrected total direction.
+        #expect(step.sharedBacktrackingTrials < 16)
+        #expect(result.values[0] != f.initial[0] && result.values[1] != f.initial[1])
+        #expect(!step.constraintCorrections.isEmpty)
         #expect(result.constraintTrials.contains { !$0.corrections.isEmpty && !$0.rejectedMaterialIndices.isEmpty })
     } else if cmc != 0 {
         #expect(result.constraintTrials.contains { !$0.corrections.isEmpty && $0.rejectedCMCDrivers == [0] })
