@@ -38,7 +38,6 @@ struct RecitalWindowView: View {
         }
         .task(id: identity) {
             guard let request = session.libraryRequest else {
-                openWindow(id: WindowID.library)
                 dismissWindow(id: WindowID.recital)
                 return
             }
@@ -53,11 +52,13 @@ struct RecitalWindowView: View {
             guard let presentationID, phase == .background else { return }
             session.suspend(window: presentationID)
         }
-        .onDisappear {
-            guard let identity = presentationID, session.libraryRequest?.id == identity else { return }
-            openWindow(id: WindowID.library)
-            Task { await session.closeLibraryWindow(identity) }
-        }
+        .onDisappear { returnToLibrary() }
+    }
+
+    private func returnToLibrary() {
+        guard let identity = presentationID, session.closeLibraryWindow(identity) != nil else { return }
+        presentationID = nil
+        openWindow(id: WindowID.library)
     }
 
     private var controls: some View {
@@ -76,15 +77,8 @@ struct RecitalWindowView: View {
                 }
                 Spacer()
                 Button("关闭", systemImage: "xmark") {
-                    guard let id = session.libraryRequest?.id else {
-                        dismissWindow(id: WindowID.recital)
-                        return
-                    }
-                    presentationID = nil
-                    session.suspend(window: id)
-                    openWindow(id: WindowID.library)
+                    returnToLibrary()
                     dismissWindow(id: WindowID.recital)
-                    Task { await session.closeLibraryWindow(id) }
                 }
                 .labelStyle(.iconOnly)
             }

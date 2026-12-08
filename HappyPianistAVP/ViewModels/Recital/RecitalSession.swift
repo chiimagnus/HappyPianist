@@ -106,11 +106,16 @@ final class RecitalSession {
         }
     }
 
-    func closeLibraryWindow(_ identity: UUID) async {
-        guard libraryRequest?.id == identity else { return }
+    /// Claim the return synchronously, before a window action can reenter the scene.
+    /// The returned task owns the already-enqueued audio cleanup.
+    @discardableResult
+    func closeLibraryWindow(_ identity: UUID) -> Task<Void, Never>? {
+        guard libraryRequest?.id == identity, windowPresentationID == identity else { return nil }
         libraryRequest = nil
+        windowPresentationID = nil
         spatialState = .closed
-        await close(window: identity)
+        resetPlayback()
+        return operationTask
     }
 
     func loadCatalog(matching scoreURL: URL? = nil) async {
