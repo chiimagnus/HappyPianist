@@ -20,10 +20,6 @@ public struct SongLibraryPaths {
         try rootDirectoryURL().appending(path: SongLibraryLayout.scoresDirectoryName, directoryHint: .isDirectory)
     }
 
-    public func audioDirectoryURL() throws -> URL {
-        try rootDirectoryURL().appending(path: SongLibraryLayout.audioDirectoryName, directoryHint: .isDirectory)
-    }
-
     public func indexFileURL() throws -> URL {
         try rootDirectoryURL().appending(path: SongLibraryLayout.indexFileName)
     }
@@ -72,7 +68,6 @@ public struct SongLibraryPaths {
     public func ensureDirectoriesExist() throws {
         try fileManager.createDirectory(at: rootDirectoryURL(), withIntermediateDirectories: true)
         try fileManager.createDirectory(at: scoresDirectoryURL(), withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: audioDirectoryURL(), withIntermediateDirectories: true)
         try fileManager.createDirectory(at: transactionsDirectoryURL(), withIntermediateDirectories: true)
     }
 

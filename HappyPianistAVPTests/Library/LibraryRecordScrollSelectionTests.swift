@@ -59,21 +59,3 @@ func unchangedOrProgrammaticScrollTargetDoesNotCommitAgain() {
         ) == nil
     )
 }
-
-@Test
-func centerTapTogglesPlaybackAndNeighborTapSelects() {
-    let selectedEntryID = UUID()
-
-    #expect(
-        LibraryRecordScrollSelectionDecision.action(
-            forTappedEntryID: selectedEntryID,
-            selectedEntryID: selectedEntryID
-        ) == .togglePlayback
-    )
-    #expect(
-        LibraryRecordScrollSelectionDecision.action(
-            forTappedEntryID: UUID(),
-            selectedEntryID: selectedEntryID
-        ) == .selectEntry
-    )
-}

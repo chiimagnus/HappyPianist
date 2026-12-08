@@ -10,11 +10,8 @@ final class SongLibraryViewModel {
     private let indexStore: SongLibraryIndexStoreProtocol
     private let importTransactionService: any SongLibraryImportTransactionServicing
     private let fileStore: SongFileStoreProtocol
-    private let audioImportService: AudioImportServiceProtocol
-    private let bundledProvider: BundledSongLibraryProviderProtocol
     private let bootstrapLoader: any SongLibraryBootstrapLoading
     private var bundledEntries: [SongLibraryEntry]
-    private let audioPlaybackController: SongAudioPlaybackStateController
     private let practiceProgressRepository: any PracticeProgressRepositoryProtocol
     private let practiceProgressRecovery: (any PracticeProgressRecoveryProtocol)?
     private let diagnosticsReporter: any DiagnosticsReporting
@@ -23,8 +20,6 @@ final class SongLibraryViewModel {
     private let snapshotSettleDelay: Duration
     private let selectionPersistenceSleeper: any SleeperProtocol
     private let selectionPersistenceDelay: Duration
-    @ObservationIgnored private var playbackProgressTask: Task<Void, Never>?
-    @ObservationIgnored private var listenIntentGeneration = 0
     @ObservationIgnored private var selectionPersistenceDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var selectionPersistenceWorker: Task<Void, Never>?
     @ObservationIgnored private var selectionPersistenceRevision = 0
@@ -42,10 +37,6 @@ final class SongLibraryViewModel {
 
     var index: SongLibraryIndex = .empty
     var errorMessage: String?
-    var currentListeningEntryID: UUID?
-    var isCurrentListeningPlaying = false
-    var listeningCurrentTime: TimeInterval = 0
-    var listeningDuration: TimeInterval = 0
     var isMusicXMLImporterPresented = false
     private(set) var importState: SongLibraryImportState = .idle
     private(set) var selectedEntryID: UUID?
@@ -55,9 +46,6 @@ final class SongLibraryViewModel {
         indexStore: SongLibraryIndexStoreProtocol,
         importTransactionService: any SongLibraryImportTransactionServicing,
         fileStore: SongFileStoreProtocol,
-        audioImportService: AudioImportServiceProtocol,
-        bundledProvider: BundledSongLibraryProviderProtocol,
-        audioPlayer: SongAudioPlayerProtocol,
         practiceProgressRepository: any PracticeProgressRepositoryProtocol,
         practiceProgressRecovery: (any PracticeProgressRecoveryProtocol)? = nil,
         diagnosticsReporter: any DiagnosticsReporting,
@@ -72,8 +60,6 @@ final class SongLibraryViewModel {
         self.indexStore = indexStore
         self.importTransactionService = importTransactionService
         self.fileStore = fileStore
-        self.audioImportService = audioImportService
-        self.bundledProvider = bundledProvider
         self.bootstrapLoader = bootstrapLoader
         self.practiceProgressRepository = practiceProgressRepository
         self.practiceProgressRecovery = practiceProgressRecovery
@@ -85,17 +71,10 @@ final class SongLibraryViewModel {
         self.selectionPersistenceDelay = selectionPersistenceDelay
         index = initialSnapshot?.index ?? .empty
         bundledEntries = initialSnapshot?.bundledEntries ?? []
-        audioPlaybackController = SongAudioPlaybackStateController(player: audioPlayer)
         if initialSnapshot != nil {
             installBootstrapSelection()
         }
 
-        audioPlaybackController.onStateChanged = { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                self.syncListeningState()
-            }
-        }
     }
 
     var entries: [SongLibraryEntry] {
@@ -557,10 +536,6 @@ final class SongLibraryViewModel {
 
     func selectEntry(_ entryID: UUID) {
         guard entries.contains(where: { $0.id == entryID }), selectedEntryID != entryID else { return }
-        listenIntentGeneration += 1
-        if currentListeningEntryID != nil {
-            stopListening()
-        }
         selectedEntryID = entryID
         requestSelectionPersistence(entryID)
         scheduleSnapshotLoad()
@@ -577,9 +552,6 @@ final class SongLibraryViewModel {
         }
         guard index.entries.contains(where: { $0.id == entryID }) else {
             return
-        }
-        if currentListeningEntryID == entryID {
-            stopListening()
         }
 
         do {
@@ -617,9 +589,6 @@ final class SongLibraryViewModel {
 
             do {
                 try await fileStore.deleteScoreFile(named: entry.musicXMLFileName)
-                if let audioFileName = entry.audioFileName {
-                    try await fileStore.deleteAudioFile(named: audioFileName)
-                }
             } catch {
                 errorMessage = "曲目已从索引移除，但文件删除失败：\(error.localizedDescription)"
             }
@@ -628,137 +597,6 @@ final class SongLibraryViewModel {
             }
         } catch {
             errorMessage = "删除失败：\(error.localizedDescription)"
-        }
-    }
-
-    func bindAudio(entryID: UUID, from sourceURL: URL) async {
-        if bundledEntries.contains(where: { $0.id == entryID }) {
-            errorMessage = "内置曲目不支持绑定外部音频文件。"
-            return
-        }
-        guard let entry = index.entries.first(where: { $0.id == entryID }) else {
-            return
-        }
-
-        guard AudioImportService.isSupported(sourceURL) else {
-            errorMessage = "仅支持导入 mp3 或 m4a 音频文件。"
-            return
-        }
-
-        do {
-            let importedAudioFileName = try await audioImportService.importAudio(from: sourceURL)
-
-            let previousAudioFileName = entry.audioFileName
-
-            do {
-                let mutation = try await indexStore.updateAudioFileName(
-                    entryID: entryID,
-                    expectedCurrentFileName: previousAudioFileName,
-                    newFileName: importedAudioFileName
-                )
-                guard case let .applied(updatedIndex, _) = mutation else {
-                    index = mutation.index
-                    try? await fileStore.deleteAudioFile(named: importedAudioFileName)
-                    errorMessage = "曲目已发生变化，请重试导入音频。"
-                    return
-                }
-                if currentListeningEntryID == entryID {
-                    stopListening()
-                }
-                index = updatedIndex
-                if let previousAudioFileName {
-                    try? await fileStore.deleteAudioFile(named: previousAudioFileName)
-                }
-            } catch {
-                try? await fileStore.deleteAudioFile(named: importedAudioFileName)
-                throw error
-            }
-        } catch {
-            errorMessage = "导入音频失败：\(error.localizedDescription)"
-        }
-    }
-
-    func didTapListen(entryID: UUID) async {
-        guard let entry = entries.first(where: { $0.id == entryID }) else {
-            return
-        }
-        guard let audioFileName = entry.audioFileName else {
-            errorMessage = "此曲目未绑定音频文件，可再次导入音频。"
-            return
-        }
-
-        listenIntentGeneration += 1
-        let generation = listenIntentGeneration
-        do {
-            let audioURL: URL
-            if entry.isBundled == true {
-                guard let bundledURL = bundledProvider.audioURL(fileName: audioFileName) else {
-                    errorMessage = "未在应用资源中找到该音频文件。"
-                    return
-                }
-                audioURL = bundledURL
-            } else {
-                audioURL = try await fileStore.audioFileURL(fileName: audioFileName)
-            }
-            guard generation == listenIntentGeneration,
-                  entries.first(where: { $0.id == entryID })?.audioFileName == audioFileName
-            else { return }
-            try audioPlaybackController.toggle(entryID: entryID, url: audioURL)
-            syncListeningState()
-            updatePlaybackProgressTask()
-        } catch {
-            guard generation == listenIntentGeneration,
-                  entries.first(where: { $0.id == entryID })?.audioFileName == audioFileName
-            else { return }
-            errorMessage = "播放失败：\(error.localizedDescription)"
-        }
-    }
-
-    func stopListening() {
-        listenIntentGeneration += 1
-        playbackProgressTask?.cancel()
-        playbackProgressTask = nil
-        audioPlaybackController.stop()
-        syncListeningState()
-    }
-
-    func seekListening(entryID: UUID, progress: Double) {
-        guard currentListeningEntryID == entryID else { return }
-        audioPlaybackController.seek(toProgress: progress)
-        syncListeningState()
-    }
-
-    func isListeningPlaying(entryID: UUID) -> Bool {
-        currentListeningEntryID == entryID && isCurrentListeningPlaying
-    }
-
-    private func syncListeningState() {
-        currentListeningEntryID = audioPlaybackController.currentEntryID
-        if let currentListeningEntryID {
-            isCurrentListeningPlaying = audioPlaybackController.isPlaying(
-                entryID: currentListeningEntryID
-            )
-            listeningCurrentTime = audioPlaybackController.currentTime
-            listeningDuration = audioPlaybackController.duration
-        } else {
-            isCurrentListeningPlaying = false
-            listeningCurrentTime = 0
-            listeningDuration = 0
-        }
-    }
-
-    private func updatePlaybackProgressTask() {
-        playbackProgressTask?.cancel()
-        playbackProgressTask = nil
-
-        guard isCurrentListeningPlaying else { return }
-
-        playbackProgressTask = Task { @MainActor [weak self] in
-            while Task.isCancelled == false {
-                try? await Task.sleep(for: .milliseconds(250))
-                guard let self, self.isCurrentListeningPlaying else { return }
-                self.syncListeningState()
-            }
         }
     }
 

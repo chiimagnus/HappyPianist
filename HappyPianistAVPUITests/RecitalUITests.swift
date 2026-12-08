@@ -87,6 +87,17 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testMissingArchiveShowsStaticPreviewNotPlayback() throws {
         let app = launch()
+        let selected = element(app, "library.selectedTitle")
+        XCTAssertTrue(selected.waitForExistence(timeout: 30))
+        if selected.label == "Gymnopédie n° 1" {
+            let records = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record."))
+            let other = try XCTUnwrap(records.allElementsBoundByIndex.first {
+                $0.label != "Gymnopédie n° 1" && $0.isHittable
+            })
+            let title = other.label
+            other.tap()
+            XCTAssertTrue(selected.wait(for: \.label, toEqual: title, timeout: 30))
+        }
         let title = openRecital(app)
         // Test with a bundled score without a matching R1Recitals archive.
         XCTAssertTrue(element(app, "recital.noArchive").waitForExistence(timeout: 30))
@@ -132,18 +143,21 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testOpeningRecitalStopsLibraryAudition() {
+    func testLibrarySelectionDoesNotPlayOrImportAudio() throws {
         let app = launch()
-        let play = app.buttons["播放"]
-        let pause = app.buttons["暂停"]
-        ready(play)
-        play.tap()
-        XCTAssertTrue(pause.waitForExistence(timeout: 30))
-        let title = openRecital(app)
-        XCTAssertFalse(pause.exists)
+        let selected = element(app, "library.selectedTitle")
+        XCTAssertTrue(selected.waitForExistence(timeout: 30))
+        let title = selected.label
+        let records = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record."))
+        let record = try XCTUnwrap(records.allElementsBoundByIndex.first { $0.label == title && $0.isHittable })
+        record.tap()
+        for label in ["播放", "暂停", "导入音频"] {
+            XCTAssertFalse(app.buttons[label].exists)
+        }
+        XCTAssertEqual(app.sliders.count, 0)
+        XCTAssertEqual(openRecital(app), title)
         closeRecital(app, title: title)
-        ready(play)
-        XCTAssertFalse(pause.exists, "Returning to the library must not resume the audition")
+        XCTAssertFalse(app.buttons["播放"].exists)
     }
 
     @MainActor

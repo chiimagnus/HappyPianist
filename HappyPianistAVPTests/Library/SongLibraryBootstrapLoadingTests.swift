@@ -134,20 +134,6 @@ private actor BootstrapRecordingIndexStore: SongLibraryIndexStoreProtocol {
         return .applied(index: index, entry: entry)
     }
 
-    func updateAudioFileName(
-        entryID: UUID,
-        expectedCurrentFileName: String?,
-        newFileName: String?
-    ) throws -> SongLibraryEntryMutationResult {
-        guard let entryIndex = index.entries.firstIndex(where: { $0.id == entryID }) else {
-            return .notFound(index: index)
-        }
-        guard index.entries[entryIndex].audioFileName == expectedCurrentFileName else {
-            return .conflict(index: index, entry: index.entries[entryIndex])
-        }
-        index.entries[entryIndex].audioFileName = newFileName
-        return .applied(index: index, entry: index.entries[entryIndex])
-    }
 }
 
 private actor BootstrapRecordingRecovery: SongLibraryImportTransactionRecovering {
@@ -189,7 +175,4 @@ private struct BootstrapBundledProvider: BundledSongLibraryProviderProtocol {
         nil
     }
 
-    func audioURL(fileName _: String) -> URL? {
-        nil
-    }
 }

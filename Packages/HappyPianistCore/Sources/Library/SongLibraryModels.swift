@@ -6,6 +6,7 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
     public var musicXMLFileName: String
     public var scoreFileVersionID: UUID
     public var importedAt: Date
+    // Preserve previously saved user metadata; no new audio attachments are created.
     public var audioFileName: String?
     public var isBundled: Bool?
 
@@ -15,7 +16,7 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
         musicXMLFileName: String,
         scoreFileVersionID: UUID,
         importedAt: Date,
-        audioFileName: String?,
+        audioFileName: String? = nil,
         isBundled: Bool? = nil
     ) {
         self.id = id
@@ -51,7 +52,6 @@ public enum SongLibraryFileNameIdentity {
 public enum SongLibraryLayout {
     public static let rootDirectoryName = "SongLibrary"
     public static let scoresDirectoryName = "scores"
-    public static let audioDirectoryName = "audio"
     public static let transactionsDirectoryName = "transactions"
     public static let indexFileName = "index.json"
 }

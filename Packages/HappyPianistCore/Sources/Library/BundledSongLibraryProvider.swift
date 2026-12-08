@@ -19,10 +19,6 @@ public struct BundledSongLibraryProvider: BundledSongLibraryProviderProtocol {
             let relativePath = relativeResourcePath(for: musicXMLURL)
             guard seen.insert(relativePath).inserted else { return nil }
             let baseName = musicXMLURL.deletingPathExtension().lastPathComponent
-            let audioURL = ["mp3", "wav", "m4a"].lazy.map {
-                musicXMLURL.deletingPathExtension().appendingPathExtension($0)
-            }.first { FileManager.default.fileExists(atPath: $0.path) }
-
             return SongLibraryEntry(
                 id: DeterministicUUID.make(name: "bundled:\(relativePath)"),
                 displayName: baseName,
@@ -34,7 +30,6 @@ public struct BundledSongLibraryProvider: BundledSongLibraryProviderProtocol {
                     buildVersion: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
                 ),
                 importedAt: Self.bundledImportedAt,
-                audioFileName: audioURL.map { relativeResourcePath(for: $0) },
                 isBundled: true
             )
         }
@@ -42,13 +37,6 @@ public struct BundledSongLibraryProvider: BundledSongLibraryProviderProtocol {
 
     public func musicXMLURL(fileName: String) -> URL? {
         resourceURL(relativePath: fileName, withExtension: "musicxml")
-    }
-
-    public func audioURL(fileName: String) -> URL? {
-        resourceURL(
-            relativePath: fileName,
-            withExtension: URL(fileURLWithPath: fileName).pathExtension
-        )
     }
 
     private func resourceURL(relativePath: String, withExtension fileExtension: String) -> URL? {

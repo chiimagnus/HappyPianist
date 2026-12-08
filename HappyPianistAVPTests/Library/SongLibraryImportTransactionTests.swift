@@ -1127,13 +1127,6 @@ private actor FailingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         .notFound(index: .empty)
     }
 
-    func updateAudioFileName(
-        entryID _: UUID,
-        expectedCurrentFileName _: String?,
-        newFileName _: String?
-    ) -> SongLibraryEntryMutationResult {
-        .notFound(index: .empty)
-    }
 }
 
 private actor PersistThenThrowImportIndexStore: SongLibraryImportIndexStoreProtocol {
@@ -1199,13 +1192,6 @@ private actor PersistThenThrowImportIndexStore: SongLibraryImportIndexStoreProto
         .notFound(index: index)
     }
 
-    func updateAudioFileName(
-        entryID _: UUID,
-        expectedCurrentFileName _: String?,
-        newFileName _: String?
-    ) -> SongLibraryEntryMutationResult {
-        .notFound(index: index)
-    }
 }
 
 enum PersistedTargetTamperScenario: String, CaseIterable {
@@ -1255,13 +1241,6 @@ private actor RacingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         .notFound(index: index)
     }
 
-    func updateAudioFileName(
-        entryID _: UUID,
-        expectedCurrentFileName _: String?,
-        newFileName _: String?
-    ) -> SongLibraryEntryMutationResult {
-        .notFound(index: index)
-    }
 }
 
 private actor QueueImportTransactionService: SongLibraryImportTransactionServicing {

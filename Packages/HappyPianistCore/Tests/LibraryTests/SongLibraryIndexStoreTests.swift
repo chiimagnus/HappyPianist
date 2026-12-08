@@ -99,17 +99,6 @@ func songLibraryIndexMutationsPreserveUnrelatedConcerns() async throws {
     #expect(afterAppend.entries == [first, second])
     #expect(afterAppend.lastSelectedEntryID == first.id)
 
-    async let reselection = store.setLastSelectedEntryID(second.id)
-    async let audioUpdate = store.updateAudioFileName(
-        entryID: first.id,
-        expectedCurrentFileName: nil,
-        newFileName: "first.mp3"
-    )
-    _ = try await (reselection, audioUpdate)
-    let final = try await store.load()
-
-    #expect(final.lastSelectedEntryID == second.id)
-    #expect(final.entries.first?.audioFileName == "first.mp3")
 }
 
 @Test
@@ -211,7 +200,7 @@ func songLibraryScoreReplacementRequiresByteExactUnicodeFileName() async throws 
 }
 
 @Test
-func songLibraryScoreReplacementSerializesWithSelectionAndAudioMutations() async throws {
+func songLibraryScoreReplacementSerializesWithSelection() async throws {
     let fixture = try SongLibraryIndexStoreFixture()
     defer { fixture.remove() }
     var entry = makeEntry(name: "song")
@@ -236,18 +225,11 @@ func songLibraryScoreReplacementSerializesWithSelectionAndAudioMutations() async
         )
     )
     async let selection = fixture.store.setLastSelectedEntryID(otherID)
-    async let audio = fixture.store.updateAudioFileName(
-        entryID: entryID,
-        expectedCurrentFileName: nil,
-        newFileName: "song.mp3"
-    )
-    _ = try await (replacement, selection, audio)
-
+    _ = try await (replacement, selection)
     let final = try await fixture.store.load()
     #expect(final.lastSelectedEntryID == otherID)
     #expect(final.entries.first?.musicXMLFileName == "replacement.musicxml")
     #expect(final.entries.first?.scoreFileVersionID == newToken)
-    #expect(final.entries.first?.audioFileName == "song.mp3")
 }
 
 @Test
@@ -274,29 +256,6 @@ func songLibraryIndexRemoveReturnsPersistedEntryAndKeepsOrder() async throws {
     #expect(removedEntry == second)
     #expect(index.entries == [first, third])
     #expect(index.lastSelectedEntryID == third.id)
-}
-
-@Test
-func songLibraryIndexAudioUpdateRejectsStaleExpectation() async throws {
-    let fixture = try SongLibraryIndexStoreFixture()
-    defer { fixture.remove() }
-    var entry = makeEntry(name: "song")
-    entry.audioFileName = "current.mp3"
-    _ = try await fixture.store.appendUserEntry(entry)
-
-    let result = try await fixture.store.updateAudioFileName(
-        entryID: entry.id,
-        expectedCurrentFileName: nil,
-        newFileName: "replacement.mp3"
-    )
-
-    guard case let .conflict(index, actualEntry) = result else {
-        Issue.record("Expected conflict")
-        return
-    }
-    #expect(actualEntry.audioFileName == "current.mp3")
-    #expect(index.entries == [entry])
-    #expect(try await fixture.store.load() == index)
 }
 
 @Test
@@ -351,14 +310,6 @@ func corruptedSongLibraryIndexIsPreservedAndBlocksEveryMutation() async throws {
             fallbackLastSelectedEntryID: nil
         )
     }
-    await #expect(throws: SongLibraryIndexStoreError.corrupted) {
-        _ = try await fixture.store.updateAudioFileName(
-            entryID: entry.id,
-            expectedCurrentFileName: nil,
-            newFileName: "blocked.mp3"
-        )
-    }
-
     #expect(try Data(contentsOf: indexFileURL) == corruptedData)
 }
 

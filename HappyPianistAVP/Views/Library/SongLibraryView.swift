@@ -2,7 +2,6 @@ import Diagnostics
 import Library
 import MusicXML
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SongLibraryView: View {
     @Bindable var viewModel: SongLibraryViewModel
@@ -11,20 +10,10 @@ struct SongLibraryView: View {
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
-    let isRecitalPresented: Bool
 
-    @State private var isAudioImporterPresented = false
-    @State private var pendingAudioBindingEntryID: UUID?
     @State private var pendingImportConfirmationID: UUID?
     @State private var isDiagnosticsPresented = false
     @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
-
-    private var audioImporterTypes: [UTType] {
-        let types = AudioImportService.supportedFileExtensions.compactMap {
-            UTType(filenameExtension: $0)
-        }
-        return types.isEmpty ? [.audio] : types
-    }
 
     var body: some View {
         let entries = viewModel.entries
@@ -33,18 +22,6 @@ struct SongLibraryView: View {
         let selectedPresentation = selectedIndex.map {
             SongLibraryTrackPresentation(entry: entries[$0], index: $0)
         }
-        let selectedIsPlaying =
-            selectedEntry.map { viewModel.isListeningPlaying(entryID: $0.id) } ?? false
-        let selectedDuration = resolvedDuration(
-            presentation: selectedPresentation, selectedEntry: selectedEntry
-        )
-        let selectedCurrentTime = resolvedCurrentTime(selectedEntry: selectedEntry)
-        let selectedProgress = selectedDuration > 0 ? selectedCurrentTime / selectedDuration : 0
-        let requiresAudioImport =
-            selectedEntry != nil && selectedEntry?.audioFileName == nil
-                && selectedEntry?.isBundled != true
-        let canPerformPlaybackAction = !isRecitalPresented && (selectedEntry?.audioFileName != nil || requiresAudioImport)
-
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button("选择钢琴", systemImage: "pianokeys", action: onChoosePiano)
@@ -63,11 +40,8 @@ struct SongLibraryView: View {
                 LibraryRecordCarousel(
                     entries: entries,
                     selectedEntryID: viewModel.selectedEntryID,
-                    playingEntryID: viewModel.currentListeningEntryID,
-                    isPlaying: selectedIsPlaying,
                     allowsDestructiveActions: viewModel.importState.isActive == false,
                     onSelectEntry: viewModel.selectEntry,
-                    onTogglePlayback: togglePlayback,
                     onImportMusicXML: viewModel.didTapImportMusicXML,
                     onImmediateDelete: deleteWithoutConfirmation
                 )
@@ -84,28 +58,18 @@ struct SongLibraryView: View {
         .toolbar {
             ToolbarItemGroup(placement: .bottomOrnament) {
                 if let selectedEntry, let selectedPresentation {
-                    LibraryNowPlayingBar(
-                        title: selectedPresentation.title,
-                        subtitle: selectedPresentation.subtitle,
-                        progress: selectedProgress,
-                        currentTime: selectedCurrentTime,
-                        duration: selectedDuration,
-                        isPlaying: selectedIsPlaying,
-                        canSeek: viewModel.currentListeningEntryID == selectedEntry.id && selectedDuration > 0,
-                        canPerformPlaybackAction: canPerformPlaybackAction,
-                        playbackTitle: playbackButtonTitle(
-                            requiresAudioImport: requiresAudioImport,
-                            isPlaying: selectedIsPlaying
-                        ),
-                        playbackSystemImage: playbackButtonSystemImage(
-                            requiresAudioImport: requiresAudioImport,
-                            isPlaying: selectedIsPlaying
-                        ),
-                        onPlayback: toggleSelectedPlayback,
-                        onSeek: { progress in
-                            viewModel.seekListening(entryID: selectedEntry.id, progress: progress)
-                        }
-                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(selectedPresentation.title)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("library.selectedTitle")
+                        Text(selectedPresentation.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(minWidth: 180, maxWidth: 320, alignment: .leading)
+                    .padding(.horizontal)
 
                     Button("欣赏", systemImage: "pianokeys", action: onStartRecital)
                         .buttonStyle(.borderedProminent)
@@ -172,17 +136,10 @@ struct SongLibraryView: View {
         .sheet(isPresented: $isDiagnosticsPresented) {
             DiagnosticsView(viewModel: diagnosticsViewModel)
         }
-        .fileImporter(
-            isPresented: $isAudioImporterPresented,
-            allowedContentTypes: audioImporterTypes,
-            allowsMultipleSelection: false,
-            onCompletion: handleAudioImport
-        )
         .task {
             await viewModel.loadLibrary()
         }
         .onDisappear {
-            viewModel.stopListening()
             Task { @MainActor in
                 await viewModel.cancelAllImports()
                 await viewModel.flushPendingSelectionPersistence()
@@ -246,19 +203,6 @@ struct SongLibraryView: View {
         }
     }
 
-    private func resolvedDuration(
-        presentation: SongLibraryTrackPresentation?,
-        selectedEntry: SongLibraryEntry?
-    ) -> TimeInterval {
-        if let selectedEntry,
-           viewModel.currentListeningEntryID == selectedEntry.id,
-           viewModel.listeningDuration > 0
-        {
-            return viewModel.listeningDuration
-        }
-        return presentation?.knownDuration ?? 0
-    }
-
     private var pendingImport: SongLibraryPendingImport? {
         guard case let .awaitingConfirmation(pending, _, _) = viewModel.importState,
               pending.id == pendingImportConfirmationID
@@ -273,69 +217,6 @@ struct SongLibraryView: View {
 
     private var importConflictPresentation: SongLibraryImportConflictPresentation? {
         pendingImport.map { SongLibraryImportConflictPresentation(conflict: $0.conflict) }
-    }
-
-    private func resolvedCurrentTime(selectedEntry: SongLibraryEntry?) -> TimeInterval {
-        guard let selectedEntry, viewModel.currentListeningEntryID == selectedEntry.id else { return 0 }
-        return viewModel.listeningCurrentTime
-    }
-
-    private func playbackButtonTitle(requiresAudioImport: Bool, isPlaying: Bool) -> String {
-        if requiresAudioImport {
-            return "导入音频"
-        }
-        return isPlaying ? "暂停" : "播放"
-    }
-
-    private func playbackButtonSystemImage(requiresAudioImport: Bool, isPlaying: Bool) -> String {
-        if requiresAudioImport {
-            return "waveform.badge.plus"
-        }
-        return isPlaying ? "pause.fill" : "play.fill"
-    }
-
-    private func toggleSelectedPlayback() {
-        guard let selectedEntryID = viewModel.selectedEntryID else { return }
-        togglePlayback(selectedEntryID)
-    }
-
-    private func togglePlayback(_ entryID: UUID) {
-        guard !isRecitalPresented else { return }
-        guard let entry = viewModel.entries.first(where: { $0.id == entryID }) else { return }
-        guard entry.audioFileName != nil else {
-            if entry.isBundled == true {
-                viewModel.errorMessage = "此内置曲目没有可播放的音频。"
-            } else {
-                presentAudioImporter(entryID)
-            }
-            return
-        }
-        Task { @MainActor in
-            await viewModel.didTapListen(entryID: entryID)
-        }
-    }
-
-    private func presentAudioImporter(_ entryID: UUID) {
-        guard let entry = viewModel.entries.first(where: { $0.id == entryID }), entry.isBundled != true
-        else {
-            return
-        }
-        pendingAudioBindingEntryID = entryID
-        isAudioImporterPresented = true
-    }
-
-    private func handleAudioImport(_ result: Result<[URL], Error>) {
-        defer { pendingAudioBindingEntryID = nil }
-
-        do {
-            let urls = try result.get()
-            guard let entryID = pendingAudioBindingEntryID, let audioURL = urls.first else { return }
-            Task { @MainActor in
-                await viewModel.bindAudio(entryID: entryID, from: audioURL)
-            }
-        } catch {
-            viewModel.errorMessage = "导入音频失败：\(error.localizedDescription)"
-        }
     }
 
     private func deleteWithoutConfirmation(_ entryID: UUID) {
@@ -428,8 +309,7 @@ private struct LibraryImportStatusView: View {
         isPracticeSetupReady: true,
         onChoosePiano: {},
         onStartPractice: { _ in },
-        onStartRecital: {},
-        isRecitalPresented: false
+        onStartRecital: {}
     )
 }
 
@@ -443,7 +323,7 @@ struct SongLibraryImportConflictPresentation {
         case .indexedTarget:
             actionTitle = "替换现有曲谱"
             actionRole = .destructive
-            message = "将替换现有曲谱文件并保留曲目名称、音频、练习历史和曲库位置。"
+            message = "将替换现有曲谱文件并保留曲目名称、练习历史和曲库位置。"
         case .indexedMissingTarget:
             actionTitle = "修复缺失曲谱"
             actionRole = nil

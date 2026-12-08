@@ -24,7 +24,7 @@ func bundledProviderPublishesUniqueStableEntryIDs() {
 }
 
 @Test
-func bundledProviderPreservesNestedRelativePathIdentityAndSiblingAudio() throws {
+func bundledProviderPreservesNestedRelativePathIdentityAndIgnoresSiblingAudio() throws {
     let fileManager = FileManager.default
     let rootURL = fileManager.temporaryDirectory
         .appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -51,12 +51,10 @@ func bundledProviderPreservesNestedRelativePathIdentityAndSiblingAudio() throws 
 
     #expect(entries.count == 2)
     #expect(firstEntry.id != secondEntry.id)
-    #expect(firstEntry.audioFileName == "First/Shared.mp3")
-    #expect(secondEntry.audioFileName == "Second/Shared.mp3")
+    #expect(firstEntry.audioFileName == nil)
+    #expect(secondEntry.audioFileName == nil)
     #expect(provider.musicXMLURL(fileName: firstEntry.musicXMLFileName)?.standardizedFileURL == firstMusicXMLURL.standardizedFileURL)
     #expect(provider.musicXMLURL(fileName: secondEntry.musicXMLFileName)?.standardizedFileURL == secondMusicXMLURL.standardizedFileURL)
-    #expect(provider.audioURL(fileName: firstEntry.audioFileName ?? "")?.standardizedFileURL == firstAudioURL.standardizedFileURL)
-    #expect(provider.audioURL(fileName: secondEntry.audioFileName ?? "")?.standardizedFileURL == secondAudioURL.standardizedFileURL)
 }
 
 @Test
@@ -121,7 +119,7 @@ func bundledScoreVersionUsesStableSentinelsForMissingBundleValues() {
 }
 
 @Test
-func preferredBundledRootComesFirstAndSharesItsWaveform() throws {
+func preferredBundledRootComesFirstAndIgnoresWaveform() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let priority = root.appending(path: "reference")
@@ -140,7 +138,6 @@ func preferredBundledRootComesFirstAndSharesItsWaveform() throws {
     let entries = provider.bundledEntries()
     #expect(entries.map(\.displayName) == ["Z Reference", "A Ordinary"])
     let reference = try #require(entries.first)
-    #expect(reference.audioFileName == audio.lastPathComponent)
+    #expect(reference.audioFileName == nil)
     #expect(provider.musicXMLURL(fileName: reference.musicXMLFileName)?.standardizedFileURL == score.standardizedFileURL)
-    #expect(provider.audioURL(fileName: try #require(reference.audioFileName))?.standardizedFileURL == audio.standardizedFileURL)
 }
