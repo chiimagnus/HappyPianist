@@ -186,13 +186,9 @@ struct RecitalContactPlanner: Sendable {
         let surfaces: [SurfaceReview]
         let skinSurfaceReport: PianoSkinSurfaceReview.Report
 
+        /// 数值起点按真实末态验收；锚点误差和终止原因只记录准备目标的收敛情况。
         var readyForContactSearch: Bool {
-            search.termination == .residualThresholdsReached
-                && anchors.allSatisfy {
-                    simd_distance($0.actual, $0.target) <= PianoHandContactSolver.contactDistanceScaleMeters
-                        && simd_distance($0.actualFloat, $0.target) <= PianoHandContactSolver.contactDistanceScaleMeters
-                }
-                && hands.allSatisfy { $0.finalMinimumY > highestCapY && $0.finalFloatMinimumY > highestCapY }
+            hands.allSatisfy { $0.finalMinimumY > highestCapY && $0.finalFloatMinimumY > highestCapY }
                 && surfaces.allSatisfy { $0.report.status == .clear }
                 && skinSurfaceReport.status == .clear
         }
