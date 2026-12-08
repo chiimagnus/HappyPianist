@@ -44,6 +44,18 @@ struct RecitalArchiveIntegrationTests {
         #expect(!session.isBusy)
     }
 
+    @Test func libraryRecitalMatchesActualScoreBytesNotFilename() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let score = fixture.directory.appendingPathComponent("score.musicxml")
+        let renamed = fixture.directory.appendingPathComponent("renamed.musicxml")
+        let bytes = try Data(contentsOf: score)
+        try bytes.write(to: renamed)
+        #expect(try await fixture.loader.catalog(matching: renamed) == [fixture.entry])
+        try (bytes + Data(" ".utf8)).write(to: renamed)
+        #expect(try await fixture.loader.catalog(matching: renamed).isEmpty)
+    }
+
     @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
