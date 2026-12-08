@@ -357,108 +357,6 @@ struct RecitalNativeProbeTests {
         try await waitForRecitalState { references.entity == nil && references.mesh == nil }
     }
 
-    private final class NativePoseFixtureBundle: NSObject {}
-
-    @MainActor @Test(arguments: ["window", "dynamic"])
-    func samePreparedMappingAppliesEveryActualDiagnosticPose(_ variant: String) async throws {
-        let fixture = try await roomFixture("warm")
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let spatial = try #require((try await fixture.loader.load(fixture.entry)).spatial)
-        let references = ReadbackWeakReferences()
-        let measured = try await actualDiagnosticPoseCycle(spatial, variant: variant, references: references)
-        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
-        print("R1_PREPARED_ACTUAL_POSES " + String(decoding: try JSONSerialization.data(
-            withJSONObject: measured, options: [.sortedKeys]), as: UTF8.self))
-    }
-
-    @MainActor
-    private func actualDiagnosticPoseCycle(_ spatial: LoadedRecitalSpatial, variant: String,
-                                           references: ReadbackWeakReferences) async throws -> [String: Any] {
-        let root = try #require(Bundle(for: NativePoseFixtureBundle.self)
-            .url(forResource: "RecitalCompleteMotion", withExtension: "bundle"))
-        let dynamic = variant == "dynamic"
-        let motionData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-motion.json"))
-        let expectedData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-expected.json"))
-        #expect(recitalTestHash(motionData) == (dynamic
-            ? "da9b52b014bef009aa236e42e3e0bec69fef6cadce7e17a6088aef6c86e6354d"
-            : "d065d9d270c40d238e3f035dbdcef566d675251f21ae1d9429f643b449c84c67"))
-        #expect(recitalTestHash(expectedData) == (dynamic
-            ? "545e7c98893b0030b3e6c88440a3dd4464eb51796dc3369049919bedec4decd3"
-            : "a1b24b56f30f92ddf8ab61b6828741519a3a8ba3b2bcdbc7b560f1935400bb91"))
-        let document = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: motionData)
-        let track = try RecitalPerformerTrack(document: document)
-        let expected = try JSONDecoder().decode([RecitalCompleteMotionDocument.Pose].self, from: expectedData)
-        #expect(expected.count == (dynamic ? 19 : 13))
-        #expect(throws: RecitalCompleteMotionError.unreviewed) { try document.validateQuality() }
-        let contract = try #require(spatial.nativeImportContract)
-        let entity = try await Entity(contentsOf: spatial.performerURL)
-        references.entity = entity
-        let prepared = try contract.prepare(entity, assets: spatial.assets)
-        references.mesh = prepared.models.first?.entity.model?.mesh
-        let consumer = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: track)
-        #expect(consumer.morphGroupCount == 8)
-        let joints = Dictionary(uniqueKeysWithValues: track.jointPaths.enumerated().map { ($0.element, $0.offset) })
-        let rows = Dictionary(uniqueKeysWithValues: track.binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
-        let specs = Dictionary(uniqueKeysWithValues: spatial.assets.meshes.map { ($0.nativeID, $0) })
-        var maximumMatrixError = 0.0
-        var checkedWeights = 0
-        for pose in expected {
-            try consumer.apply(pose)
-            for native in prepared.models {
-                let actual = native.entity
-                for (name, transform) in zip(actual.jointNames, actual.jointTransforms) {
-                    let index = try #require(joints[name])
-                    let expectedMatrix = pose.joints[index].matrix
-                    for column in 0..<4 { for row in 0..<4 {
-                        maximumMatrixError = max(maximumMatrixError,
-                            abs(Double(transform.matrix[column][row]) - expectedMatrix[column][row]))
-                    }}
-                }
-                let component = try #require(actual.components[BlendShapeWeightsComponent.self])
-                for part in native.contract.parts {
-                    let spec = try #require(specs[part.modelID])
-                    guard !spec.morphChannels.isEmpty else { continue }
-                    let row = try #require(rows[spec.source])
-                    let group = try #require(component.weightSet.first { $0.id.hasPrefix(part.modelID + "/") })
-                    let indexes = Dictionary(uniqueKeysWithValues: spec.morphChannels.enumerated().map { ($0.element.nativeName, $0.offset) })
-                    for (name, weight) in zip(group.weightNames, group.weights) {
-                        let channel = try #require(indexes[name])
-                        #expect(weight.bitPattern == Float(pose.morphs[row][channel]).bitPattern)
-                        checkedWeights += 1
-                    }
-                }
-            }
-        }
-        #expect(maximumMatrixError <= 0.00001 && checkedWeights == expected.count * 118)
-        let last = try #require(expected.last)
-        let before = nativePoseSnapshot(prepared.models.map(\.entity))
-        var brokenMorphs = last.morphs
-        brokenMorphs[0][0] = .infinity
-        #expect(throws: RecitalCompleteMotionError.shape) {
-            try consumer.apply(.init(time: last.time, joints: last.joints, morphs: brokenMorphs))
-        }
-        #expect(nativePoseSnapshot(prepared.models.map(\.entity)) == before)
-        return ["variant": variant, "poses": expected.count, "bones": 61, "morphGroups": 8,
-                "checkedPhysicalWeights": checkedWeights, "maximumMatrixError": maximumMatrixError,
-                "maximumRestWorldCoefficientError": consumer.maximumRestWorldCoefficientError,
-                "scope": "Existing quality-blocked actual pose fixtures; complete native binding/application diagnostics only. Not a production recital, continuous performance or accepted rendering."]
-    }
-
-    @MainActor
-    private func nativePoseSnapshot(_ models: [ModelEntity]) -> [[UInt32]] {
-        models.map { model in
-            var values = model.jointTransforms.flatMap { transform in
-                (0..<4).flatMap { column in (0..<4).map { row in transform.matrix[column][row].bitPattern } }
-            }
-            if let component = model.components[BlendShapeWeightsComponent.self] {
-                for group in component.weightSet { values.append(contentsOf: group.weights.map(\.bitPattern)) }
-            }
-            return values
-        }
-    }
-
-
-
     @Test(arguments: ["piano", "pianoSource", "geometry", "duplicateMesh", "duplicateJoint", "missingMorph", "wrongParent"])
     func nativeImportContractRejectsChangedBoundMetadata(_ mutation: String) throws {
         let contract = try RecitalNativeImportContract.verified(
@@ -518,12 +416,6 @@ struct RecitalNativeProbeTests {
         let references = ReadbackWeakReferences()
         _ = try await publicNativeBindingCycle(spatial, contract: #require(spatial.nativeImportContract), references: references)
         try await waitForRecitalState { references.entity == nil && references.mesh == nil }
-    }
-
-    @MainActor
-    private final class ReadbackWeakReferences {
-        weak var entity: Entity?
-        weak var mesh: MeshResource?
     }
 
     @MainActor @Test(arguments: ["loadedOnly", "staticRuntime", "frameRuntime"])
@@ -945,6 +837,146 @@ struct RecitalNativeProbeTests {
     @MainActor private func models(in root: Entity) -> [ModelEntity] {
         ((root as? ModelEntity).map { [$0] } ?? []) + root.children.flatMap { models(in: $0) }
     }
+}
+
+@MainActor
+private final class ReadbackWeakReferences {
+    weak var entity: Entity?
+    weak var mesh: MeshResource?
+}
+
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["R1_NATIVE_ASSET_PROBE"] == "1"))
+struct RecitalNativePoseDiagnosticTests {
+    private final class NativePoseFixtureBundle: NSObject {}
+
+    @MainActor @Test(arguments: ["window", "dynamic"])
+    func samePreparedMappingAppliesEveryActualDiagnosticPose(_ variant: String) async throws {
+        // The original diagnostic consumes only this frozen performer, its source metadata
+        // and the independent import contract. It does not consume room, piano or audio objects.
+        let directory = try #require(Bundle.main.resourceURL).appendingPathComponent("R1CompletePoseDiagnostic.bundle")
+        let source = try #require(RecitalNativeImportContract.bundledSources().first {
+            $0.performerSHA256 == "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb"
+        })
+        let loading = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let data = try Data(contentsOf: directory.appendingPathComponent("spatial-assets.json"))
+            guard recitalTestHash(data) == "3701fa061f37360e0967425201ec1d9aa5ea038cf2c6e6ff3cb785a200012e33" else {
+                throw RecitalArchiveError.hashMismatch("diagnostic spatial-assets.json")
+            }
+            let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: data)
+            let performerURL = directory.appendingPathComponent("performer.usdz")
+            guard recitalTestHash(try Data(contentsOf: performerURL)) == source.performerSHA256,
+                  assets.performer.sha256 == source.performerSHA256 else {
+                throw RecitalArchiveError.hashMismatch("diagnostic performer.usdz")
+            }
+            try Task.checkCancellation()
+            let contract = try RecitalNativeImportContract.verified(
+                data: Data(contentsOf: source.url), expectedSHA256: source.sha256)
+            try contract.validate(assets: assets)
+            return (assets, performerURL, contract)
+        }
+        let (assets, performerURL, contract) = try await withTaskCancellationHandler {
+            try await loading.value
+        } onCancel: { loading.cancel() }
+        let references = ReadbackWeakReferences()
+        let measured = try await actualDiagnosticPoseCycle(assets: assets, performerURL: performerURL,
+            contract: contract, variant: variant, references: references)
+        try await waitForRecitalState { references.entity == nil && references.mesh == nil }
+        print("R1_PREPARED_ACTUAL_POSES " + String(decoding: try JSONSerialization.data(
+            withJSONObject: measured, options: [.sortedKeys]), as: UTF8.self))
+    }
+
+    @MainActor
+    private func actualDiagnosticPoseCycle(assets: RecitalSpatialAssets, performerURL: URL,
+                                           contract: RecitalNativeImportContract, variant: String,
+                                           references: ReadbackWeakReferences) async throws -> [String: Any] {
+        let root = try #require(Bundle(for: NativePoseFixtureBundle.self)
+            .url(forResource: "RecitalCompleteMotion", withExtension: "bundle"))
+        let dynamic = variant == "dynamic"
+        let motionData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-motion.json"))
+        let expectedData = try Data(contentsOf: root.appendingPathComponent("complete-\(variant)-expected.json"))
+        #expect(recitalTestHash(motionData) == (dynamic
+            ? "da9b52b014bef009aa236e42e3e0bec69fef6cadce7e17a6088aef6c86e6354d"
+            : "d065d9d270c40d238e3f035dbdcef566d675251f21ae1d9429f643b449c84c67"))
+        #expect(recitalTestHash(expectedData) == (dynamic
+            ? "545e7c98893b0030b3e6c88440a3dd4464eb51796dc3369049919bedec4decd3"
+            : "a1b24b56f30f92ddf8ab61b6828741519a3a8ba3b2bcdbc7b560f1935400bb91"))
+        let document = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: motionData)
+        // Frozen v4 poses remain direct native binding diagnostics, never a v5 motion track.
+        let binding = document.binding
+        let jointPaths = try binding.jointPaths()
+        try document.validateBinding(assets)
+        let expected = try JSONDecoder().decode([RecitalCompleteMotionDocument.Pose].self, from: expectedData)
+        #expect(expected.count == (dynamic ? 19 : 13))
+        #expect(throws: RecitalCompleteMotionError.unreviewed) { try document.validateQuality() }
+        let entity = try await Entity(contentsOf: performerURL)
+        references.entity = entity
+        let prepared = try contract.prepare(entity, assets: assets)
+        references.mesh = prepared.models.first?.entity.model?.mesh
+        let consumer = try RecitalPerformerPose(imported: prepared, assets: assets, binding: binding)
+        #expect(consumer.morphGroupCount == 8)
+        let joints = Dictionary(uniqueKeysWithValues: jointPaths.enumerated().map { ($0.element, $0.offset) })
+        let rows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
+        let specs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
+        var maximumMatrixError = 0.0
+        var checkedWeights = 0
+        for pose in expected {
+            try consumer.apply(pose)
+            for native in prepared.models {
+                let actual = native.entity
+                for (name, transform) in zip(actual.jointNames, actual.jointTransforms) {
+                    let index = try #require(joints[name])
+                    let expectedMatrix = pose.joints[index].matrix
+                    for column in 0..<4 { for row in 0..<4 {
+                        maximumMatrixError = max(maximumMatrixError,
+                            abs(Double(transform.matrix[column][row]) - expectedMatrix[column][row]))
+                    }}
+                }
+                let component = try #require(actual.components[BlendShapeWeightsComponent.self])
+                for part in native.contract.parts {
+                    let spec = try #require(specs[part.modelID])
+                    guard !spec.morphChannels.isEmpty else { continue }
+                    let row = try #require(rows[spec.source])
+                    let group = try #require(component.weightSet.first { $0.id.hasPrefix(part.modelID + "/") })
+                    let indexes = Dictionary(uniqueKeysWithValues: spec.morphChannels.enumerated().map { ($0.element.nativeName, $0.offset) })
+                    for (name, weight) in zip(group.weightNames, group.weights) {
+                        let channel = try #require(indexes[name])
+                        #expect(weight.bitPattern == Float(pose.morphs[row][channel]).bitPattern)
+                        checkedWeights += 1
+                    }
+                }
+            }
+        }
+        #expect(maximumMatrixError <= 0.00001 && checkedWeights == expected.count * 118)
+        let last = try #require(expected.last)
+        let before = nativePoseSnapshot(prepared.models.map(\.entity))
+        var brokenMorphs = last.morphs
+        brokenMorphs[0][0] = .infinity
+        #expect(throws: RecitalCompleteMotionError.shape) {
+            try consumer.apply(.init(time: last.time, joints: last.joints, morphs: brokenMorphs))
+        }
+        #expect(nativePoseSnapshot(prepared.models.map(\.entity)) == before)
+        return ["variant": variant, "poses": expected.count, "bones": 61, "morphGroups": 8,
+                "checkedPhysicalWeights": checkedWeights, "maximumMatrixError": maximumMatrixError,
+                "maximumRestWorldCoefficientError": consumer.maximumRestWorldCoefficientError,
+                "scope": "Existing quality-blocked actual pose fixtures; complete native binding/application diagnostics only. Not a production recital, continuous performance or accepted rendering."]
+    }
+
+    @MainActor
+    private func nativePoseSnapshot(_ models: [ModelEntity]) -> [[UInt32]] {
+        models.map { model in
+            var values = model.jointTransforms.flatMap { transform in
+                (0..<4).flatMap { column in (0..<4).map { row in transform.matrix[column][row].bitPattern } }
+            }
+            if let component = model.components[BlendShapeWeightsComponent.self] {
+                for group in component.weightSet { values.append(contentsOf: group.weights.map(\.bitPattern)) }
+            }
+            return values
+        }
+    }
+
+
+
 }
 
 private struct NativeProbeView: View {

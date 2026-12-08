@@ -321,7 +321,7 @@ final class RecitalSpatialRuntime {
 
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let spatial = program.spatial else { return }
-        if let track = spatial.motion?.track, let pose = track.pose(at: seconds) {
+        if let track = spatial.motion?.track, let pose = try track.pose(at: seconds) {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
