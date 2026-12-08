@@ -31,7 +31,7 @@ title = "双手可达性与连续演奏"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = "2026-12-08：q66 首 G2／左4指静态接触通过，实际 Float 距离 .377176 mm，有限帽投影／法向及完整原面通过；首次后续 phase 1 方向／4 槽／0 接受失败。独立 raw 三点控制确认原中点自身有键面及皮肤碰撞，历史坐标回放不等于当前 Scene／GPU 验收。静态加阶段累计 67，原 phase 72 上限剩 71；保持、释放、困难和弦、C1/C2、连续及全曲未通过。同 episode 时间推进 Core 26 定义／30 展开通过；v4 表达式编译失败保留，最小类型绑定修复的 v5 自然 build 0／76.104827 s，完整 compiler／对象门通过。最新只读停点为 .build/r1-solver-audit/body-seed-chain-20261208/phase-time-native-v3/pose-encoding-repair/expression-binding-repair/channel-recovery-status-02.json（c8f7225da4b1e4496746c62c2a743d0da656d2785d0e4248da6a0859f13b48c1）：原 766 源／38 资源／12C 与已编镜像保持，同 UDID App 26458／simctl 43369 属其他工作，完整 own_idle 仍拒绝。旧 89545 与 status-01 原件保留；没有操作这些进程，本轮安装／枚举／测试／新增方向均 0。冻结 source parent 与 live HEAD 分别记录，不将并行文档或 Volume 改动回填为实验输入。完整结果、失败与恢复入口统一见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08 实验链收口：q66 首 G2／左4指静态接触通过，首次后续 phase 1方向／4槽失败及 raw 中点真实碰撞保留。同 episode Core26／30与 Native Clock6／6通过；唯一实际按压续进在原1260s时限结束，CancellationError、phases=[]，xcresult不完整。侧录仅证明局部接受进展，未完成attack／hold／release；当前68维q、实际新增方向与余额没有返回，不能由点数补算或重新承接71。8个Float接触超限与此前clearance失败分别记录，未改0.4mm门。完整终态、资源下界、源码／输入身份和冷核恢复统一见 research/2026-12-07/native-performance/README.md 及 time-continuation-and-kinematics-20261208-review.json。困难和弦、C1/C2、身体琴体、连续与整曲仍未通过；冻结source parent与live HEAD分开，不回填并行工作。"
 
 [[tasks]]
 id = "P1-T5"
@@ -55,7 +55,7 @@ title = "同源资产与轨迹迁移至RealityKit"
 status = "in_progress"
 plan = "plan-p1.md#p1-t7"
 commit = ""
-note = "2026-12-08：同源 RealityKit 绑定、实际发布／Scene Update 读回、逐 pass 观察及 CMC v5 保留各自已验范围。q66 首 G2 静态端点通过，首次后续 phase 和原 raw 中点物理门失败，未到保持、释放或最终发布。当前时间推进 Native 的真实编译、同 UDID 资源阻塞及 0 新执行状态只在 T4 记录，不能把 Core 小控或 build 成功当新阶段通过。困难和弦、连续、实体及整曲未验收；身体 Mesh 私有研究未提升导入信任，0 步 API／makePose／H／phase／raw 与范围探针仍为冻结研究。准确证据见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08：同源 RealityKit 绑定、实际发布／Scene Update 读回、逐 pass 观察及 CMC v5 保留各自已验范围。q66 静态端点通过；同 episode Native Clock通过，唯一按压续进超时且未返回阶段结果，准确终态与未知预算只在T4记录。不能把局部回调通过当当前Scene／GPU、保持释放或连续演出验收。身体Mesh私有研究未提升导入信任，原0步API／makePose／H／raw与范围探针保持冻结研究身份。困难和弦、全身、实体及整曲未验收；证据见 research/2026-12-07/native-performance/README.md。"
 
 [[tasks]]
 id = "P1-T8"
@@ -87,7 +87,7 @@ title = "RealityKit 原生能力与同源困难动作对照"
 status = "in_progress"
 plan = "plan-p1.md#p1-t11"
 commit = ""
-note = "2026-12-08：旧 C0/C3、candidate7 首和弦与 q48 G2 失败保持各自输入身份；当前 q66 静态通过、首次后续 phase 失败、raw 中点真实碰撞统一见 T4。旧预测器漏原安全行及 SLERP／键深不一致已由源码与 trace 证实；同 episode 时间推进 Core 小控通过，Native 现仅 build 成功、执行阻塞，具体停点只在 T4，不增加 71 剩余方向。有限帽固定数组与材料缓存按实际成本判否，b12cb643 单次位一致 A/B 不外推系统倍率；公开 Mesh 实验未解释权重漂移或提升合同。困难和弦、全身、连续、当前 GPU／真机仍未验收，100 倍未证明。"
+note = "2026-12-08：旧C0/C3、candidate7首和弦、q48失败和q66静态通过各保原输入身份。时间推进Core小控及Native Clock已通过，唯一实际phase按原时限超时，完整结果、物理失败及不可恢复的68维q／未知方向余额统一见T4，不增加或重置预算。旧预测器安全行／SLERP问题与本次Float接触边界反馈缺口分开诊断，不放宽门。有限帽固定数组、材料缓存按实测判否；b12cb643单次零步A/B及T16函数局部计时均不外推系统倍率。公开Mesh实验未提升合同；困难和弦、全身、连续、当前GPU／真机及100倍仍未验收。"
 
 [[tasks]]
 id = "P1-T12"
@@ -127,7 +127,7 @@ title = "系统级同条件实证与百倍能力评估"
 status = "in_progress"
 plan = "plan-p1.md#p1-t16"
 commit = ""
-note = "2026-12-08：同条件性能基线与材料耦合反例持续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%全部免费删除上界1.003502×，InlineArray慢13.21147%已否。最新同源源码审查确认10,547,328是原面访问而非窄相次数，已有根AABB/BVH筛除；现回执不足分离键审核成本或推出100×，0新测量／采用。连续成功基线仍0，不以不同作者输入／责任的时间相除。原失败中点材料归属只是诊断，不据此缩几何或放宽门；详见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08：同条件基线继续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%免费删除上界1.003502×，InlineArray慢13.21147%已否。10,547,328为原面访问而非窄相，已有AABB/BVH，键审核份额仍未知。新增一次q66稀疏导数CPU对照保持全部记录指纹：evaluate墙时70.907833→60.074917ms，但整进程CPU .822959→.822697s基本不变、峰RSS增加1376256B；不采用、不扩测，不作端到端倍率。Native完整回调与Host函数／Float校准职责不同，不能交叉相除。连续成功基线仍0，原始成本与恢复统一见 research/2026-12-07/native-performance/README.md。"
 
 [[tasks]]
 id = "P1-T17"
