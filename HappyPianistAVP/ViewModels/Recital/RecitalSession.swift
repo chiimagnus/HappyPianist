@@ -7,7 +7,6 @@ import Practice
 @MainActor
 @Observable
 final class RecitalSession {
-    private(set) var catalog: [RecitalCatalog.Entry] = []
     private(set) var selectedID: String?
     private(set) var program: LoadedRecital?
     private(set) var isLoading = false
@@ -82,7 +81,6 @@ final class RecitalSession {
         libraryRequest = request
         presentWindow(request.id)
         resetPlayback()
-        catalog = []
         isLoading = true
     }
 
@@ -97,7 +95,7 @@ final class RecitalSession {
         switch await resolver.resolve(songID: request.songID) {
         case .success(let resolved):
             guard !Task.isCancelled, libraryRequest == request else { return }
-            await loadCatalog(matching: resolved.scoreURL)
+            await loadMatchingArchive(for: resolved.scoreURL)
         case .failure:
             guard !Task.isCancelled, libraryRequest == request else { return }
             errorMessage = "无法读取所选曲谱，请返回曲库重试。"
@@ -116,17 +114,11 @@ final class RecitalSession {
         return operationTask
     }
 
-    func loadCatalog(matching scoreURL: URL? = nil) async {
+    private func loadMatchingArchive(for scoreURL: URL) async {
         let requestGeneration = generation
         do {
-            let entries: [RecitalCatalog.Entry]
-            if let scoreURL {
-                entries = try await loader.catalog(matching: scoreURL)
-            } else {
-                entries = try await loader.catalog()
-            }
+            let entries = try await loader.catalog(matching: scoreURL)
             guard !Task.isCancelled, requestGeneration == generation else { return }
-            catalog = entries
             errorMessage = nil
             if selectedID == nil, let first = entries.first { select(first) }
         } catch {
@@ -275,11 +267,6 @@ final class RecitalSession {
         diagnostics.recordSystem(severity: .info, category: .immersiveSpace, stage: "recital.spatial.stop",
             summary: "欣赏空间已释放",
             reason: "frames=\(metrics.frames), models=\(metrics.modelCount), snapshotMax=\(metrics.maximumSnapshotSeconds), applyMax=\(metrics.maximumApplySeconds), frameGapMax=\(metrics.maximumFrameGap)")
-    }
-
-    func retry() {
-        if let selectedID, let entry = catalog.first(where: { $0.id == selectedID }) { select(entry) }
-        else { Task { await loadCatalog() } }
     }
 
     private var outputVolume: Float {
