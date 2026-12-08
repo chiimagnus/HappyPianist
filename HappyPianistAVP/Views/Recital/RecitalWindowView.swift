@@ -1,3 +1,4 @@
+import Library
 import MusicXML
 import Notation
 import Practice
@@ -5,214 +6,172 @@ import SwiftUI
 
 struct RecitalWindowView: View {
     @Bindable var session: RecitalSession
-    let appState: AppState
-    @Environment(\.openImmersiveSpace) private var openImmersiveSpace
-    @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
-    @State private var spaceRequest: Task<Void, Never>?
-    @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
-    @State private var spaceCloser = PracticeImmersiveCloseCoordinator()
+    let resolver: any SongLibraryEntryResolving
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
-    @State private var presentationID = UUID()
+    @State private var volumeSettings = RecitalVolumeSettings()
+    @State private var renderedScale: Float?
+    @State private var presentationID: UUID?
+    @State private var attempt = 0
+    @State private var showsScore = false
+
+    private struct LoadIdentity: Equatable {
+        let requestID: UUID?
+        let attempt: Int
+    }
 
     var body: some View {
-        VStack(spacing: 20) {
-            HStack {
-                Button("返回曲库", systemImage: "chevron.backward") {
-                    Task {
-                        await closeSpace()
-                        guard await session.close(window: presentationID) else { return }
-                        dismissWindow(id: WindowID.recital)
-                    }
-                }
-                Spacer()
-                Text("欣赏").font(.title2)
-                Spacer()
-                if !session.catalog.isEmpty {
-                    Picker("曲目", selection: Binding(get: { session.selectedID ?? "" }, set: { id in
-                        if let entry = session.catalog.first(where: { $0.id == id }) { session.select(entry) }
-                    })) {
-                        ForEach(session.catalog) { entry in Text(entry.title).tag(entry.id) }
-                    }
-                    .frame(maxWidth: 300)
-                }
-            }
-            if let message = session.spatialError {
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-            }
-            if let message = session.errorMessage {
-                HStack {
-                    Label(message, systemImage: "exclamationmark.triangle")
-                    Spacer()
-                    Button("重试") { session.retry() }
-                }
-                .padding()
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityElement(children: .combine)
-            }
-            if session.isLoading {
-                Spacer()
-                ProgressView("正在准备演出…")
-                Spacer()
-            } else if let program = session.program {
-                VStack(spacing: 5) {
-                    Text(program.entry.title).font(.title)
-                    Text(program.entry.composer).foregroundStyle(.secondary)
-                    if let spatial = program.spatial, spatial.assets.motion == nil {
-                        Text("研发候选：人物动作尚未通过完整演出验收。")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                RecitalScorePlaybackView(session: session, program: program)
-                    .frame(maxHeight: .infinity)
-                playbackControls
-            } else if session.errorMessage == nil {
-                ContentUnavailableView("暂无完整演出", systemImage: "pianokeys",
-                    description: Text("通过验收的完整曲目将在这里提供欣赏。"))
+        let identity = LoadIdentity(requestID: session.libraryRequest?.id, attempt: attempt)
+        Group {
+            if let request = session.libraryRequest {
+                RecitalVolumeStageView(session: session, requestID: request.id, attempt: attempt,
+                                       settings: volumeSettings, renderedScale: $renderedScale)
             } else {
-                Spacer()
+                Color.clear
             }
         }
-        .padding(28)
-        .frame(minWidth: 800, idealWidth: 1100, minHeight: 620, idealHeight: 760)
-        .task {
-            guard !Task.isCancelled else { return }
-            session.presentWindow(presentationID)
-            await session.loadCatalog()
+        .ornament(visibility: session.libraryRequest == nil ? .hidden : .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .top) {
+            controls
+                .padding(16)
+                .glassBackgroundEffect()
+        }
+        .task(id: identity) {
+            guard let request = session.libraryRequest else {
+                openWindow(id: WindowID.library)
+                dismissWindow(id: WindowID.recital)
+                return
+            }
+            if presentationID != request.id {
+                presentationID = request.id
+                dismissWindow(id: WindowID.library)
+            }
+            showsScore = false
+            await session.loadLibrarySong(request, resolver: resolver)
         }
         .onChange(of: scenePhase) { _, phase in
-            guard session.windowPresentationID == presentationID else { return }
-            if phase != .active { session.suspend(window: presentationID) }
-            if phase == .background { Task { await closeSpace() } }
+            guard let presentationID, phase == .background else { return }
+            session.suspend(window: presentationID)
         }
         .onDisappear {
-            Task {
-                await closeSpace()
-                await session.close(window: presentationID)
-            }
+            guard let identity = presentationID, session.libraryRequest?.id == identity else { return }
+            openWindow(id: WindowID.library)
+            Task { await session.closeLibraryWindow(identity) }
         }
     }
 
-    private var playbackControls: some View {
-        VStack(spacing: 14) {
-            RecitalPlaybackProgress(session: session)
-            HStack(spacing: 24) {
-                Button("重播", systemImage: "backward.end.fill") { session.replay() }
-                Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
-                    session.togglePlayback()
-                }
-                .keyboardShortcut(.space, modifiers: [])
-                .buttonStyle(.borderedProminent)
-                Picker("速度", selection: Binding(get: { session.playbackRate }, set: { session.setRate($0) })) {
-                    Text("0.5×").tag(0.5)
-                    Text("0.75×").tag(0.75)
-                    Text("1×").tag(1.0)
-                    Text("1.25×").tag(1.25)
-                }
-                .frame(width: 170)
-                if session.program?.spatial != nil {
-                    Button(session.spatialState == .open ? "退出空间" : "空间观看",
-                           systemImage: "visionpro") { toggleSpace() }
-                        .disabled(session.spatialState == .opening || session.spatialState == .closing)
-                }
-                Toggle("静音", isOn: Binding(get: { session.isMuted }, set: { session.setMuted($0) }))
-                    .toggleStyle(.button)
-            }
-            .disabled(!session.canPlay)
-            if session.spatialState == .open {
-                Picker("观看方向", selection: $session.spatialViewpoint) {
-                    ForEach(RecitalSession.SpatialViewpoint.allCases) { value in
-                        Text(value.rawValue).tag(value)
+    private var controls: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "pianokeys")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(session.libraryRequest?.title ?? "欣赏")
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let program = session.program {
+                        Text(program.entry.composer).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 360)
+                Spacer()
+                Button("关闭", systemImage: "xmark") {
+                    guard let id = session.libraryRequest?.id else {
+                        dismissWindow(id: WindowID.recital)
+                        return
+                    }
+                    presentationID = nil
+                    session.suspend(window: id)
+                    openWindow(id: WindowID.library)
+                    dismissWindow(id: WindowID.recital)
+                    Task { await session.closeLibraryWindow(id) }
+                }
+                .labelStyle(.iconOnly)
+            }
+            if let error = session.errorMessage ?? session.spatialError {
+                HStack {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("重试") { attempt += 1 }
+                }
+            } else if session.isLoading || session.isBusy || session.spatialState == .opening {
+                ProgressView("正在准备欣赏…")
+            } else if session.program?.spatial?.assets.motion == nil {
+                Text("静态预览 · 人物动作尚未完成")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if session.program == nil {
+                    Text("当前曲谱尚无同版完整演出")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            volumeControls
+            if let program = session.program {
+                RecitalPlaybackProgress(session: session)
+                    .disabled(!session.canPlay || session.spatialState != .open)
+                HStack(spacing: 16) {
+                    Button("重播", systemImage: "backward.end.fill") { session.replay() }
+                        .labelStyle(.iconOnly)
+                    Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
+                        session.togglePlayback()
+                    }
+                    .keyboardShortcut(.space, modifiers: [])
+                    .buttonStyle(.borderedProminent)
+                    .labelStyle(.iconOnly)
+                    Picker("速度", selection: Binding(get: { session.playbackRate }, set: { session.setRate($0) })) {
+                        Text("0.5×").tag(0.5)
+                        Text("0.75×").tag(0.75)
+                        Text("1×").tag(1.0)
+                        Text("1.25×").tag(1.25)
+                    }
+                    .frame(width: 100)
+                    Toggle("静音", systemImage: "speaker.slash", isOn: Binding(get: { session.isMuted }, set: { session.setMuted($0) }))
+                        .toggleStyle(.button)
+                        .labelStyle(.iconOnly)
+                    Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
+                        .labelStyle(.iconOnly)
+                        .popover(isPresented: $showsScore) {
+                            RecitalScorePlaybackView(session: session, program: program)
+                                .frame(width: 640, height: 360)
+                                .padding()
+                        }
+                }
+                .disabled(!session.canPlay || session.spatialState != .open)
             }
         }
+        .frame(width: 520)
+        .accessibilityElement(children: .contain)
     }
 
-    private func toggleSpace() {
-        guard spaceRequest == nil, session.windowPresentationID == presentationID else { return }
-        spaceRequest = Task {
-            defer { spaceRequest = nil }
-            if session.spatialState == .open {
-                if let spaceClaim { await dismissClaim(spaceClaim) }
-                return
-            }
-            guard !Task.isCancelled, session.windowPresentationID == presentationID,
-                  session.program?.spatial != nil else { return }
-            guard appState.immersiveSpaceClaim == nil,
-                  let claim = appState.claimImmersiveSpace(id: WindowID.recitalSpace) else {
-                session.spatialError = "请先结束当前练习或校准空间，再进入欣赏空间。"
-                return
-            }
-            spaceClaim = claim
-            let identity = session.spatialProgramID
-            session.spatialError = nil
-            session.spatialState = .opening
-            let result = await openImmersiveSpace(id: WindowID.recitalSpace)
-            guard appState.immersiveSpaceClaim == claim else { return }
-            guard session.windowPresentationID == presentationID else {
-                if case .opened = result { await dismissClaim(claim) }
-                else { appState.releaseImmersiveSpace(claim) }
-                if spaceClaim == claim { spaceClaim = nil }
-                return
-            }
-            switch result {
-            case .opened:
-                if Task.isCancelled || session.spatialProgramID != identity || session.windowPresentationID != presentationID {
-                    await dismissClaim(claim)
-                } else {
-                    session.spatialState = .open
+    private var volumeControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Toggle("真实大小", systemImage: "ruler", isOn: $volumeSettings.lifeSize)
+                    .toggleStyle(.button)
+                Spacer()
+                if let renderedScale {
+                    Text("实际比例 \(renderedScale, format: .percent.precision(.fractionLength(0)))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("当前人物和钢琴的实际比例")
+                        .accessibilityValue(renderedScale.formatted(.percent.precision(.fractionLength(0))))
                 }
-            case .userCancelled:
-                appState.releaseImmersiveSpace(claim)
-                spaceClaim = nil
-                session.spatialState = .closed
-            case .error:
-                appState.releaseImmersiveSpace(claim)
-                spaceClaim = nil
-                session.spatialState = .closed
-                session.spatialError = "暂时无法打开欣赏空间，请关闭其他空间后重试。"
-            @unknown default:
-                appState.releaseImmersiveSpace(claim)
-                spaceClaim = nil
-                session.spatialState = .closed
-                session.spatialError = "系统未能打开欣赏空间。"
             }
+            if volumeSettings.lifeSize, let renderedScale, renderedScale < 0.999 {
+                Text("受系统空间限制，已显示最大完整尺寸。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Picker("观看角度", selection: $volumeSettings.viewpoint) {
+                ForEach(RecitalVolumeSettings.Viewpoint.allCases) { viewpoint in
+                    Text(viewpoint.rawValue).tag(viewpoint)
+                }
+            }
+            .pickerStyle(.segmented)
         }
+        .disabled(session.spatialState != .open)
     }
-
-    private func closeSpace() async {
-        let claim = spaceClaim
-        let pending = spaceRequest
-        pending?.cancel()
-        await pending?.value
-        if let claim { await dismissClaim(claim) }
-    }
-
-    private func dismissClaim(_ claim: AppState.ImmersiveSpaceClaim) async {
-        await spaceCloser.closeIfNeeded(
-            isClosed: appState.immersiveSpaceClaim != claim,
-            close: {
-                guard appState.beginImmersiveDismiss(claim) else { return }
-                if session.windowPresentationID == presentationID {
-                    session.spatialState = .closing
-                    session.suspend(window: presentationID)
-                }
-                await dismissImmersiveSpace()
-                appState.finishImmersiveDismiss(claim)
-                if spaceClaim == claim {
-                    spaceClaim = nil
-                    if session.windowPresentationID == presentationID { session.spatialState = .closed }
-                }
-            },
-            recover: {}
-        )
-    }
-
 }
 
 private struct RecitalScorePlaybackView: View {

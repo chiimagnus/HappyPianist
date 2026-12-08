@@ -6,10 +6,10 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct RecitalSpaceOwnershipTests {
-    @Test func oldPracticeWindowsCannotDismissOrClaimRecitalSpace() async throws {
+    @Test func oldPracticeWindowsCannotDismissOrClaimAnotherSpace() async throws {
         let state = AppState()
         let model = ARGuideViewModel(appState: state, practiceSetupState: PracticeSetupState())
-        let recital = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let recital = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         var dismisses = 0, opens = 0
         await model.closeImmersiveForStep(expectedClaim: state.immersiveSpaceClaim, dismissImmersiveSpace: { dismisses += 1 })
         let error = await model.openImmersiveForStep(mode: .calibration, openImmersiveSpace: { _ in
@@ -59,9 +59,9 @@ struct RecitalSpaceOwnershipTests {
 
     @Test func staleCallbacksCannotReleaseAReopenedSpace() throws {
         let state = AppState()
-        let old = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let old = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         #expect(state.releaseImmersiveSpace(old))
-        let current = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let current = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         #expect(old != current)
         #expect(!state.releaseImmersiveSpace(old))
         state.finishImmersiveDismiss(old)
@@ -70,12 +70,12 @@ struct RecitalSpaceOwnershipTests {
 
     @Test func sceneDisappearanceCannotHandOffBeforeDismissReturns() throws {
         let state = AppState()
-        let recital = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let recital = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         #expect(state.beginImmersiveDismiss(recital))
         #expect(!state.beginImmersiveDismiss(recital))
         #expect(!state.releaseImmersiveSpace(recital))
         #expect(state.claimImmersiveSpace(id: state.immersiveSpaceID) == nil)
-        #expect(state.claimImmersiveSpace(id: WindowID.recitalSpace) == nil)
+        #expect(state.claimImmersiveSpace(id: "test-other-space") == nil)
         state.finishImmersiveDismiss(recital)
         let practice = try #require(state.claimImmersiveSpace(id: state.immersiveSpaceID))
         state.finishImmersiveDismiss(recital)
@@ -90,7 +90,7 @@ struct RecitalSpaceOwnershipTests {
         try await waitForRecitalState { gate.continuation != nil }
         let previous = try #require(state.immersiveSpaceClaim)
         #expect(state.releaseImmersiveSpace(previous))
-        let recital = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let recital = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         gate.continuation?.resume(returning: .opened)
         gate.continuation = nil
         #expect(await opening.value != nil)
@@ -161,7 +161,7 @@ struct RecitalSpaceOwnershipTests {
         gate.continuation = nil
         await opening.value
         await closing.value
-        let recital = try #require(state.claimImmersiveSpace(id: WindowID.recitalSpace))
+        let recital = try #require(state.claimImmersiveSpace(id: "test-other-space"))
         await model.closeImmersiveForStep(expectedClaim: captured, dismissImmersiveSpace: { dismisses += 1 })
         #expect(dismisses == 1)
         #expect(state.immersiveSpaceClaim == recital)

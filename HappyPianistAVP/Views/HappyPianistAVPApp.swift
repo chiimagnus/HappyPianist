@@ -69,9 +69,17 @@ struct HappyPianistAVPApp: App {
         .windowResizability(.contentSize)
 
         Window("欣赏", id: WindowID.recital) {
-            RecitalWindowView(session: graph.recitalSession, appState: appState)
+            RecitalWindowView(session: graph.recitalSession, resolver: graph.songLibraryEntryResolver)
+                .volumeBaseplateVisibility(.hidden)
         }
+        .windowStyle(.volumetric)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .volumeWorldAlignment(.gravityAligned)
+        .defaultWorldScaling(.dynamic)
         .windowResizability(.contentSize)
+        .defaultSize(width: RecitalVolumeLayout.width, height: RecitalVolumeLayout.height,
+                     depth: RecitalVolumeLayout.depth, in: .meters)
 
         Window("Preparation", id: WindowID.preparation) {
             PreparationWindowRootView(arGuideViewModel: graph.arGuideViewModel)
@@ -86,11 +94,6 @@ struct HappyPianistAVPApp: App {
             )
         }
         .windowResizability(.contentSize)
-
-        ImmersiveSpace(id: WindowID.recitalSpace) {
-            RecitalSpaceView(session: graph.recitalSession, appState: appState)
-        }
-        .immersionStyle(selection: .constant(.mixed), in: .mixed)
 
         ImmersiveSpace(id: appState.immersiveSpaceID) {
             ImmersiveView(viewModel: graph.arGuideViewModel)
@@ -116,7 +119,8 @@ struct HappyPianistAVPApp: App {
             appState: appState,
             songLibraryViewModel: graph.songLibraryViewModel,
             practiceLaunchViewModel: graph.practiceLaunchViewModel,
-            diagnosticsViewModel: graph.diagnosticsViewModel
+            diagnosticsViewModel: graph.diagnosticsViewModel,
+            recitalSession: graph.recitalSession
         )
     }
 
@@ -129,7 +133,8 @@ struct HappyPianistAVPApp: App {
                     appState: appState,
                     songLibraryViewModel: graph.songLibraryViewModel,
                     practiceLaunchViewModel: graph.practiceLaunchViewModel,
-                    diagnosticsViewModel: graph.diagnosticsViewModel
+                    diagnosticsViewModel: graph.diagnosticsViewModel,
+                    recitalSession: graph.recitalSession
                 )
             case .practice:
                 PracticeWindowRootView(
