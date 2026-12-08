@@ -48,9 +48,11 @@ struct LibraryWindowRootView: View {
                 pushWindow(id: WindowID.practice)
             },
             onStartRecital: {
-                guard let entry = songLibraryViewModel.entries.first(where: { $0.id == songLibraryViewModel.selectedEntryID }) else { return }
+                let entries = songLibraryViewModel.entries
+                guard let index = entries.firstIndex(where: { $0.id == songLibraryViewModel.selectedEntryID }) else { return }
+                let entry = entries[index]
                 songLibraryViewModel.stopListening()
-                recitalSession.requestLibrarySong(songID: entry.id, title: entry.displayName)
+                recitalSession.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry, index: index).title)
                 openWindow(id: WindowID.recital)
             },
             isRecitalPresented: recitalSession.libraryRequest != nil
@@ -66,9 +68,8 @@ struct LibraryWindowRootView: View {
 
     private func closeRecital() {
         guard let request = recitalSession.libraryRequest else { return }
-        recitalSession.suspend(window: request.id)
+        recitalSession.closeLibraryWindow(request.id)
         dismissWindow(id: WindowID.recital)
-        Task { await recitalSession.closeLibraryWindow(request.id) }
     }
 }
 

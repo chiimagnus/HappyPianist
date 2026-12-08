@@ -74,10 +74,13 @@ struct RecitalArchiveIntegrationTests {
         #expect(session.program == nil)
         #expect(session.selectedID == nil)
         #expect(!session.canPlay)
-        await session.closeLibraryWindow(first.id)
+        #expect(session.closeLibraryWindow(first.id) == nil)
         #expect(session.libraryRequest == second)
-        await session.closeLibraryWindow(second.id)
+        let cleanup = try #require(session.closeLibraryWindow(second.id))
         #expect(session.libraryRequest == nil)
+        #expect(session.windowPresentationID == nil)
+        #expect(session.closeLibraryWindow(second.id) == nil)
+        await cleanup.value
         #expect(!session.isBusy)
     }
 
