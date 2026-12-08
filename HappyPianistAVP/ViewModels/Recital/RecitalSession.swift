@@ -15,7 +15,6 @@ final class RecitalSession {
     private(set) var positionSeconds = 0.0
     private(set) var isMuted = false
     private(set) var errorMessage: String?
-    private(set) var measuredOutputLatency = 0.0
     private(set) var spatialProgramID = UUID()
     private(set) var windowPresentationID: UUID?
     struct LibraryRequest: Equatable, Sendable {
@@ -326,7 +325,6 @@ final class RecitalSession {
     private func apply(_ snapshot: RecitalAudioSnapshot) {
         positionSeconds = snapshot.seconds
         isPlaying = snapshot.playing
-        measuredOutputLatency = snapshot.outputLatency
         if let issue = snapshot.issue { errorMessage = issue }
     }
 
