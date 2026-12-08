@@ -175,6 +175,5 @@
     "key child meshes baked in pivot-local space",
     "exported cap top/front bounds match geometry contract",
     "separate lid, sustain pedal and 69 independent damper heads"
-  ],
-  "usdUpAxis": null
+  ]
 }
