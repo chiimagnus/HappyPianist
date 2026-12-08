@@ -1,6 +1,7 @@
 import CryptoKit
 import Diagnostics
 import Foundation
+import Library
 import MusicXML
 import Notation
 import Practice
@@ -516,6 +517,60 @@ struct RecitalArchiveIntegrationTests {
         #expect(recovered.prepared.performancePlan == first.prepared.performancePlan)
     }
 
+    @MainActor @Test func retryReloadsOnlyTheRequestedLibraryArchive() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let other = try await makeRecitalArchiveFixture(fermata: true, id: "alternate")
+        defer { try? FileManager.default.removeItem(at: other.directory) }
+        let alternateDirectory = fixture.directory.appendingPathComponent("alternate", isDirectory: true)
+        try FileManager.default.copyItem(at: other.directory, to: alternateDirectory)
+        let alternate = RecitalCatalog.Entry(id: other.entry.id, title: other.entry.title,
+            composer: other.entry.composer, manifest: "alternate/\(other.entry.manifest)")
+        try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: [alternate, fixture.entry]))
+            .write(to: fixture.directory.appendingPathComponent("catalog.json"))
+
+        let seedDirectory = fixture.directory.appendingPathComponent("SeedScores", isDirectory: true)
+        try FileManager.default.createDirectory(at: seedDirectory, withIntermediateDirectories: false)
+        let scoreBytes = try Data(contentsOf: fixture.directory.appendingPathComponent("score.musicxml"))
+        try scoreBytes.write(to: seedDirectory.appendingPathComponent("Selected.musicxml"))
+        try (scoreBytes + Data(" ".utf8)).write(to: seedDirectory.appendingPathComponent("Unarchived.musicxml"))
+        let bundledProvider = BundledSongLibraryProvider(seedRootURLs: [seedDirectory])
+        let resolver = SongLibraryEntryResolver(indexStore: SongLibraryIndexStore(),
+            bundledProvider: bundledProvider, fileStore: SongFileStore())
+        let selected = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Selected" })
+        let unarchived = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Unarchived" })
+
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        session.setMuted(true)
+        let performanceURL = fixture.directory.appendingPathComponent("performance.json")
+        let performanceBytes = try Data(contentsOf: performanceURL)
+        try Data("invalid".utf8).write(to: performanceURL)
+        session.requestLibrarySong(songID: selected.id, title: selected.displayName)
+        let request = try #require(session.libraryRequest)
+        await session.loadLibrarySong(request, resolver: resolver)
+        try await waitForRecitalState { !session.isBusy && session.errorMessage != nil }
+        #expect(session.selectedID == fixture.entry.id)
+        #expect(session.program == nil && !session.canPlay)
+        #expect(session.errorMessage == RecitalArchiveError.hashMismatch("performance.json").localizedDescription)
+
+        try performanceBytes.write(to: performanceURL)
+        // The window's Retry repeats this same request rather than selecting an archive by default.
+        await session.loadLibrarySong(request, resolver: resolver)
+        try await waitForRecitalState { session.canPlay }
+        #expect(session.libraryRequest == request)
+        #expect(session.program?.entry == fixture.entry)
+        #expect(session.errorMessage == nil)
+
+        session.requestLibrarySong(songID: unarchived.id, title: unarchived.displayName)
+        let unmatchedRequest = try #require(session.libraryRequest)
+        await session.loadLibrarySong(unmatchedRequest, resolver: resolver)
+        #expect(session.libraryRequest == unmatchedRequest)
+        #expect(session.selectedID == nil && session.program == nil)
+        #expect(!session.isLoading && !session.isBusy && !session.canPlay)
+        #expect(session.errorMessage == nil)
+        await session.close()
+    }
+
     @MainActor @Test func reusedSelectionRevalidatesErrorsAndCloseDropsTheProgram() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -523,7 +578,7 @@ struct RecitalArchiveIntegrationTests {
         let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
         let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter())
         session.setMuted(true)
-        await session.loadCatalog()
+        session.select(fixture.entry)
         try await waitForRecitalState { session.canPlay }
         #expect(await preparation.calls == 1)
         let firstID = session.spatialProgramID
@@ -540,7 +595,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(session.program == nil && !session.isPlaying)
         #expect(await preparation.calls == 1)
         try original.write(to: scoreURL)
-        session.retry()
+        session.select(fixture.entry)
         try await waitForRecitalState { session.canPlay }
         #expect(await preparation.calls == 2)
         session.togglePlayback()
@@ -578,7 +633,8 @@ struct RecitalArchiveFixture {
     }
 }
 
-func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false) async throws -> RecitalArchiveFixture {
+func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false,
+                               id: String = "fixture") async throws -> RecitalArchiveFixture {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
@@ -637,7 +693,7 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
                                                    "startTick": $0.startTick, "endTick": $0.endTick] as [String: Any] }]
         }
         let performance: [String: Any] = [
-            "performanceSchemaVersion": 2, "id": "fixture", "leadInSeconds": 1, "duration": 4,
+            "performanceSchemaVersion": 2, "id": id, "leadInSeconds": 1, "duration": 4,
             "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
                        "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id,
                        "physicalKeyPlanSchemaVersion": physical.schemaVersion,
@@ -654,14 +710,14 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let tone = try makeRecitalTestAudio()
         try FileManager.default.moveItem(at: tone, to: directory.appendingPathComponent("audio.caf"))
         let audioHash = recitalTestHash(try Data(contentsOf: directory.appendingPathComponent("audio.caf")))
-        let manifest = RecitalManifest(version: 2, id: "fixture", leadInSeconds: 1,
+        let manifest = RecitalManifest(version: 2, id: id, leadInSeconds: 1,
             performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
             score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
             plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
             keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256),
             audio: .init(file: "audio.caf", sha256: audioHash, sampleRate: 48_000, channels: 2, frameCount: 576_000))
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
-        let entry = RecitalCatalog.Entry(id: "fixture", title: "Archive fixture", composer: "Test", manifest: "manifest.json")
+        let entry = RecitalCatalog.Entry(id: id, title: "Archive fixture", composer: "Test", manifest: "manifest.json")
         try encoder.encode(RecitalCatalog(version: 1, pieces: [entry])).write(to: directory.appendingPathComponent("catalog.json"))
         return RecitalArchiveFixture(directory: directory, entry: entry,
             loader: RecitalArchiveLoader(rootURL: directory, preparation: preparation), prepared: prepared)
