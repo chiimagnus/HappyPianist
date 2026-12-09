@@ -239,6 +239,30 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    func testDeleteConfirmationHidesStageAndCancels() {
+        let app = launch()
+        let next = element(app, "library.nextSong")
+        XCTAssertTrue(next.waitForExistence(timeout: 30))
+        // Imported scores follow bundled scores in the actual library.
+        while next.isEnabled {
+            _ = stepSong(app, towardStart: false)
+        }
+        let title = element(app, "library.selectedTitle").label
+        let preview = element(app, "library.stagePreview")
+        XCTAssertTrue(preview.waitForExistence(timeout: 60))
+        assertValue(preview, "已加载")
+        tap(element(app, "library.chooseSong"))
+        tap(element(app, "library.delete"))
+        let confirmation = app.alerts["删除曲目？"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 30))
+        tap(confirmation.buttons["取消"])
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 30))
+        XCTAssertTrue(preview.waitForExistence(timeout: 30))
+        assertValue(preview, "已加载")
+        assertLabel(element(app, "library.selectedTitle"), title)
+    }
+
+    @MainActor
     func testPracticeProgressIsHiddenUntilRequested() {
         let app = launch()
         let toggle = element(app, "library.practiceProgress")

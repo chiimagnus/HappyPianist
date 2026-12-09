@@ -13,7 +13,9 @@ struct SongLibraryView: View {
 
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
+    @State private var isSongPickerPresented = false
     @State private var diagnosticsPresentation: DiagnosticsPresentation?
+    @State private var pendingPracticeReset: SongPracticeLibraryUnavailable?
     @State private var isPracticeProgressPresented = false
     @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
 
@@ -28,30 +30,68 @@ struct SongLibraryView: View {
 
                 Spacer()
 
-                Menu("曲谱", systemImage: "music.note.list") {
-                    ForEach(entries) { entry in
-                        Button {
-                            viewModel.selectEntry(entry.id)
-                        } label: {
-                            if entry.id == viewModel.selectedEntryID {
-                                Label(SongLibraryTrackPresentation(entry: entry).title, systemImage: "checkmark")
-                            } else {
-                                Text(SongLibraryTrackPresentation(entry: entry).title)
-                            }
-                        }
-                        .accessibilityIdentifier("library.song.\(entry.id.uuidString)")
-                    }
-                    if let selectedEntry, selectedEntry.isBundled != true {
-                        Divider()
-                        Button("删除当前曲目", systemImage: "trash", role: .destructive) {
-                            pendingDeletion = selectedEntry
-                        }
-                        .disabled(viewModel.importState.isActive)
-                        .accessibilityIdentifier("library.delete")
-                    }
+                Button("曲谱", systemImage: "music.note.list") {
+                    isSongPickerPresented = true
                 }
                 .disabled(entries.isEmpty)
                 .accessibilityIdentifier("library.chooseSong")
+                .popover(isPresented: $isSongPickerPresented) {
+                    VStack(spacing: 0) {
+                        List(entries) { entry in
+                            Button {
+                                viewModel.selectEntry(entry.id)
+                                isSongPickerPresented = false
+                            } label: {
+                                HStack {
+                                    Text(SongLibraryTrackPresentation(entry: entry).title)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer()
+                                    if entry.id == viewModel.selectedEntryID {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(entry.id == viewModel.selectedEntryID ? .isSelected : [])
+                            .accessibilityIdentifier("library.song.\(entry.id.uuidString)")
+                        }
+                        .listStyle(.plain)
+                        if let selectedEntry, selectedEntry.isBundled != true {
+                            Divider()
+                            Button("删除当前曲目", systemImage: "trash", role: .destructive) {
+                                pendingDeletion = selectedEntry
+                            }
+                            .disabled(viewModel.importState.isActive)
+                            .accessibilityIdentifier("library.delete")
+                            .padding(12)
+                        }
+                    }
+                    .frame(width: 420, height: min(CGFloat(entries.count) * 72 + 80, 500))
+                    .presentationBreakthroughEffect(.prominent)
+                    .alert(
+                        "删除曲目？",
+                        isPresented: Binding(
+                            get: { pendingDeletion != nil },
+                            set: {
+                                if !$0 {
+                                    pendingDeletion = nil
+                                    isSongPickerPresented = false
+                                }
+                            }
+                        ),
+                        presenting: pendingDeletion
+                    ) { entry in
+                        Button("删除", role: .destructive) {
+                            Task { @MainActor in
+                                await viewModel.deleteEntry(entryID: entry.id)
+                            }
+                        }
+                        Button("取消", role: .cancel) {}
+                    } message: { entry in
+                        Text("将删除“\(entry.displayName)”及其练习记录。")
+                    }
+                }
 
                 Button("导入曲谱", systemImage: "plus", action: viewModel.didTapImportMusicXML)
                     .disabled(viewModel.importState.isActive)
@@ -78,7 +118,7 @@ struct SongLibraryView: View {
                     .accessibilityIdentifier("library.previousSong")
                 }
 
-                LibraryStagePreview(isVisible: diagnosticsPresentation == nil && diagnosticsViewModel.errorMessage == nil)
+                LibraryStagePreview(isVisible: !hasModalPresentation)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedIndex {
@@ -182,32 +222,29 @@ struct SongLibraryView: View {
                     state: state,
                     height: libraryViewHeight,
                     onRetry: viewModel.retrySelectedPracticeSnapshot,
-                    onConfirmedReset: {
-                        Task { @MainActor in
-                            await viewModel.recoverCorruptedSelectedPracticeHistory()
-                        }
-                    }
+                    onRequestReset: { pendingPracticeReset = $0 }
                 )
                 .glassBackgroundEffect()
                 .accessibilityIdentifier("library.practiceProgressPanel")
             }
         }
         .alert(
-            "删除曲目？",
+            "备份并重置练习记录？",
             isPresented: Binding(
-                get: { pendingDeletion != nil },
-                set: { if !$0 { pendingDeletion = nil } }
+                get: { pendingPracticeReset != nil },
+                set: { if !$0 { pendingPracticeReset = nil } }
             ),
-            presenting: pendingDeletion
-        ) { entry in
-            Button("删除", role: .destructive) {
+            presenting: pendingPracticeReset
+        ) { unavailable in
+            Button("备份并重置", role: .destructive) {
                 Task { @MainActor in
-                    await viewModel.deleteEntry(entryID: entry.id)
+                    guard viewModel.practiceSnapshotState == .unavailable(unavailable) else { return }
+                    await viewModel.recoverCorruptedSelectedPracticeHistory()
                 }
             }
             Button("取消", role: .cancel) {}
-        } message: { entry in
-            Text("将删除“\(entry.displayName)”及其练习记录。")
+        } message: { _ in
+            Text("仅在记录已确认损坏时使用。原文件会先备份，再创建空记录。")
         }
         .task {
             await viewModel.loadLibrary()
@@ -274,6 +311,19 @@ struct SongLibraryView: View {
         } message: {
             Text(importConflictPresentation?.message ?? "曲谱冲突状态已变化。")
         }
+    }
+
+    /// All foreground presentations share the same preview visibility.
+    /// Read the existing presentation owners instead of maintaining a second set of flags.
+    private var hasModalPresentation: Bool {
+        isSongPickerPresented ||
+        viewModel.isMusicXMLImporterPresented ||
+        pendingDeletion != nil ||
+        pendingImport != nil ||
+        pendingPracticeReset != nil ||
+        viewModel.errorMessage != nil ||
+        diagnosticsPresentation != nil ||
+        diagnosticsViewModel.errorMessage != nil
     }
 
     private var pendingImport: SongLibraryPendingImport? {
