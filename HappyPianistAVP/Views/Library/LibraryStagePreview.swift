@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A static, inline stage. Selection never reloads the models or starts a recital session.
 struct LibraryStagePreview: View {
+    let isVisible: Bool
     @State private var bounds: RecitalVolumeLayout.Bounds?
     @State private var loadError: String?
     @State private var attempt = 0
@@ -24,6 +25,8 @@ struct LibraryStagePreview: View {
                 }
             }
         }
+        .opacity(isVisible ? 1 : 0)
+        .accessibilityHidden(!isVisible)
     }
 
     private var stage: some View {
@@ -37,6 +40,7 @@ struct LibraryStagePreview: View {
                     let container = Entity()
                     container.addChild(root)
                     let measured = try RecitalVolumeLayout.measure(root, in: container)
+                    container.isEnabled = isVisible
                     content.add(container)
                     Self.place(root, bounds: measured, in: content.convert(geometry.frame(in: .local), from: .local, to: container))
                     bounds = measured
@@ -47,8 +51,10 @@ struct LibraryStagePreview: View {
                     loadError = error.localizedDescription
                 }
             } update: { content in
-                guard let bounds, let container = content.entities.first,
-                      let root = container.children.first else { return }
+                guard let container = content.entities.first else { return }
+                // A protruding 3D entity can occlude a native modal even when its window is dimmed.
+                container.isEnabled = isVisible
+                guard let bounds, let root = container.children.first else { return }
                 Self.place(root, bounds: bounds, in: content.convert(geometry.frame(in: .local), from: .local, to: container))
             } placeholder: {
                 ProgressView("正在加载舞台…")

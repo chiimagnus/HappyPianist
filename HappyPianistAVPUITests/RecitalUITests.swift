@@ -216,6 +216,29 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    func testDiagnosticsMenuSummaryAndClearCancellation() {
+        let app = launch()
+        let menu = element(app, "library.diagnostics")
+        tap(menu)
+        XCTAssertTrue(element(app, "diagnostics.export").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "diagnostics.clear").exists)
+        tap(element(app, "diagnostics.summary"))
+        let summary = app.alerts["诊断日志"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 30))
+        XCTAssertTrue(summary.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "事件数量")).firstMatch.exists)
+        tap(summary.buttons["好"])
+        XCTAssertTrue(summary.waitForNonExistence(timeout: 30))
+        tap(menu)
+        tap(element(app, "diagnostics.clear"))
+        let confirmation = app.alerts["清除最近 7 天的诊断日志？"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 30))
+        tap(confirmation.buttons["取消"])
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 30))
+        XCTAssertTrue(element(app, "library.stagePreview").waitForExistence(timeout: 30))
+        ready(element(app, "library.recital"))
+    }
+
+    @MainActor
     func testPracticeProgressIsHiddenUntilRequested() {
         let app = launch()
         let toggle = element(app, "library.practiceProgress")
