@@ -1,4 +1,7 @@
 import XCTest
+#if ROAMER_AUTOMATION
+import RoamerAutomation
+#endif
 
 /// Real library and volumetric scene, with no fixed screen coordinates or mocked session.
 final class RecitalUITests: XCTestCase {
@@ -163,6 +166,57 @@ final class RecitalUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 30), .completed)
     }
 
+    #if ROAMER_AUTOMATION
+    /// Calibrated for the reference stage at 100% physical scale on visionOS 27.2.
+    /// These are absolute observer poses; every run requires visual review.
+    private enum Viewpoint: String, CaseIterable {
+        case fullStage, hands, overhead, pedals
+
+        var pose: RoamerPose {
+            switch self {
+            case .fullStage: .init(x: -1.05, y: 0.55, z: 0.48, yawDegrees: -19, pitchDegrees: -7)
+            case .hands: .init(x: -0.85, y: 0.85, z: -1.5, yawDegrees: -20, pitchDegrees: -23)
+            case .overhead: .init(x: -0.85, y: 1.0, z: -1.38, yawDegrees: -18, pitchDegrees: -36)
+            case .pedals: .init(x: -0.9, y: -0.35, z: -1.48, yawDegrees: -15, pitchDegrees: 3)
+            }
+        }
+    }
+
+    @MainActor
+    func testRecitalViewpoints() throws {
+        let app = launch()
+        openReference(app)
+        if try scale(app) != 100 {
+            tap(element(app, "recital.lifeSize"))
+            waitForScale(element(app, "recital.scale"), percent: 100)
+        }
+        XCTAssertEqual(try scale(app), 100)
+        XCTAssertEqual(try position(app), 0)
+        func capture(_ name: String, with session: RoamerSession) throws {
+            let attachment = XCTAttachment(data: try session.captureScreenshot(), uniformTypeIdentifier: "public.png")
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            XCTAssertGreaterThan(session.identity.pid, 0)
+            try capture("Native before", with: session)
+            for viewpoint in Viewpoint.allCases {
+                try session.setHeadPose(viewpoint.pose)
+                try capture(viewpoint.rawValue, with: session)
+            }
+            try session.handoff()
+            try capture("Native after", with: session)
+        }
+        XCTAssertEqual(try scale(app), 100)
+        XCTAssertEqual(try position(app), 0)
+        XCTAssertEqual(element(app, "recital.title").label, referenceTitle)
+        play(app)
+        advance(app)
+        pause(app)
+        closeRecital(app, title: referenceTitle)
+    }
+    #else
     @MainActor
     func testOpenCloseAndReopenSelectedScore() throws {
         let app = launch()
@@ -475,4 +529,5 @@ final class RecitalUITests: XCTestCase {
         XCTAssertEqual(try position(app), 0)
         closeRecital(app, title: referenceTitle)
     }
+    #endif
 }

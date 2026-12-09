@@ -13,7 +13,8 @@
   现有最低部署目标不是兼容性承诺；未经用户明确决定，不更改部署目标、扩展平台或引入通用 Web 宿主。
   基线与运行入口见[配置](docs/configuration.md)、[测试](docs/testing.md)。
   共享核心、浏览器设计原型和可选 Python 后端各自遵循实际工具链；原型不是原生运行时。
-- Vision Pro Simulator 的交互式开发、调试和验收统一使用 Roamer CLI（命令 `roamer`）：
+- Vision Pro Simulator 的交互式开发、调试和验收统一使用 Roamer：
+  交互式操作使用 CLI（命令 `roamer`），原生自动化测试可在独立测试目标中使用同版 `RoamerAutomation` API。
   App 操控、AX 检查、点击、手势、空间位姿调整、截图和音画录制均通过 Roamer，
   禁止使用 Peekaboo CLI、Computer Use CLI 或其他宿主桌面自动化工具操作模拟器窗口或 Device Hub。
   Roamer 能力缺失或失败时先诊断并修复，不得绕回宿主桌面操控。构建、安装及自动化测试仍使用原生 Xcode 工具链，
