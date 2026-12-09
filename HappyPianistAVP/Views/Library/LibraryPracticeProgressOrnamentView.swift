@@ -6,14 +6,14 @@ struct LibraryPracticeProgressOrnamentView: View {
     let state: SongPracticeLibraryPresentationState
     let height: CGFloat
     let onRetry: () -> Void
-    let onConfirmedReset: () -> Void
+    let onRequestReset: (SongPracticeLibraryUnavailable) -> Void
 
     var body: some View {
         ScrollView {
             LibraryPracticeOrnamentContentView(
                 state: state,
                 onRetry: onRetry,
-                onConfirmedReset: onConfirmedReset
+                onRequestReset: onRequestReset
             )
             .padding(LibraryPracticeOrnamentLayout.contentPadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -41,7 +41,7 @@ private enum LibraryPracticeOrnamentLayout {
 private struct LibraryPracticeOrnamentContentView: View {
     let state: SongPracticeLibraryPresentationState
     let onRetry: () -> Void
-    let onConfirmedReset: () -> Void
+    let onRequestReset: (SongPracticeLibraryUnavailable) -> Void
 
     var body: some View {
         switch state {
@@ -55,7 +55,7 @@ private struct LibraryPracticeOrnamentContentView: View {
             LibraryPracticeUnavailableView(
                 unavailable: unavailable,
                 onRetry: onRetry,
-                onConfirmedReset: onConfirmedReset
+                onRequestReset: onRequestReset
             )
         }
     }
@@ -107,9 +107,7 @@ private struct LibraryPracticeLoadingPlaceholderView: View {
 private struct LibraryPracticeUnavailableView: View {
     let unavailable: SongPracticeLibraryUnavailable
     let onRetry: () -> Void
-    let onConfirmedReset: () -> Void
-
-    @State private var isResetConfirmationPresented = false
+    let onRequestReset: (SongPracticeLibraryUnavailable) -> Void
 
     var body: some View {
         ContentUnavailableView {
@@ -122,22 +120,12 @@ private struct LibraryPracticeUnavailableView: View {
 
             if unavailable.recoveryOptions == .retryAndConfirmedBackupReset {
                 Button("备份并重置", systemImage: "externaldrive.badge.xmark") {
-                    isResetConfirmationPresented = true
+                    onRequestReset(unavailable)
                 }
             }
         }
         .foregroundStyle(.primary)
         .frame(maxWidth: .infinity, minHeight: 420)
-        .confirmationDialog(
-            "备份并重置练习记录？",
-            isPresented: $isResetConfirmationPresented,
-            titleVisibility: .visible
-        ) {
-            Button("备份并重置", role: .destructive, action: onConfirmedReset)
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("仅在记录已确认损坏时使用。原文件会先备份，再创建空记录。")
-        }
     }
 
     private var title: String {
@@ -870,7 +858,7 @@ private extension SongPracticeFocusReason {
                 state: state,
                 height: 720,
                 onRetry: {},
-                onConfirmedReset: {}
+                onRequestReset: { _ in }
             )
             .glassBackgroundEffect()
         }

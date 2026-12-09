@@ -26,7 +26,6 @@ struct LibraryStagePreview: View {
             }
         }
         .opacity(isVisible ? 1 : 0)
-        .accessibilityHidden(!isVisible)
     }
 
     private var stage: some View {
@@ -40,7 +39,8 @@ struct LibraryStagePreview: View {
                     let container = Entity()
                     container.addChild(root)
                     let measured = try RecitalVolumeLayout.measure(root, in: container)
-                    container.isEnabled = isVisible
+                    // Let the update closure apply the current visibility after async loading.
+                    container.isEnabled = false
                     content.add(container)
                     Self.place(root, bounds: measured, in: content.convert(geometry.frame(in: .local), from: .local, to: container))
                     bounds = measured
@@ -64,6 +64,7 @@ struct LibraryStagePreview: View {
             .accessibilityLabel("钢琴与演奏者预览")
             .accessibilityValue(bounds != nil ? "已加载" : loadError != nil ? "加载失败" : "正在加载")
             .accessibilityIdentifier("library.stagePreview")
+            .accessibilityHidden(!isVisible)
         }
     }
 
