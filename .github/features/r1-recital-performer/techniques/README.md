@@ -24,6 +24,7 @@
 | [cuRobo](curobo.md) | GPU 并行规划 |
 | [Isaac Lab](isaac-lab.md) | 机器人仿真与学习 |
 | [SPIDER](spider.md) | 动作重定向与 MPC |
+| [Dex Retargeting](dex-retargeting.md) | 双手骨点重定向 |
 | [Pinocchio](pinocchio.md) | 刚体运动学 |
 | [CasADi](casadi.md) | 自动微分与建模 |
 | [IPOPT](ipopt.md) | 非线性优化求解 |
