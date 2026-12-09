@@ -724,14 +724,71 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testClosingPlayingReferenceResetsTransportOnReopen() throws {
         let app = launch()
+        let start = ProcessInfo.processInfo.systemUptime
+        var trace: [String] = []
+        func mark(_ name: String, position: Int? = nil) {
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            let row = "HP_T6_UI \(name) uptime=\(start + elapsed) elapsed=\(elapsed) position=\(position.map { String($0) } ?? "-")"
+            trace.append(row)
+            XCTContext.runActivity(named: row) { _ in }
+        }
+        defer {
+            let attachment = XCTAttachment(string: trace.joined(separator: "\n"))
+            attachment.name = "HP-T6-close-reopen-boundaries"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        func awaitClockPastLeadIn(_ phase: String) throws -> Int {
+            // The score has a 1 s lead-in. A clock at >=3 s proves transport progress, not sound.
+            let began = ProcessInfo.processInfo.systemUptime
+            let deadline = began + 15
+            var last = "<no AX sample>"
+            var inBudgetPosition: Int?
+            while true {
+                let queryStart = ProcessInfo.processInfo.systemUptime
+                guard queryStart < deadline else { break }
+                let raw = app.staticTexts["recital.position"].label
+                let received = ProcessInfo.processInfo.systemUptime
+                last = "raw=\(String(reflecting: raw)) uptime=\(received) elapsed=\(received - began) ax=\(received - queryStart)"
+                XCTContext.runActivity(named: "HP_T6_AX \(phase) \(last)") { _ in }
+                // AX reads are synchronous. Keep a late observation, but do not count it as a pass.
+                guard received <= deadline else { break }
+                if raw.range(of: #"^[0-9]+:[0-5][0-9]$"#, options: .regularExpression) != nil {
+                    let parts = raw.split(separator: ":").compactMap { Int($0) }
+                    if parts.count == 2 {
+                        let value = parts[0] * 60 + parts[1]
+                        if value >= 3 { inBudgetPosition = value; break }
+                    }
+                }
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                if remaining > 0 { Thread.sleep(forTimeInterval: min(0.25, remaining)) }
+            }
+            return try XCTUnwrap(inBudgetPosition, "\(phase): no fresh playback position ≥3 s within 15 s; last: \(last)")
+        }
+
+        selectReference(app)
+        mark("first-open-request")
         openReference(app)
+        XCTAssertEqual(try position(app), 0)
+        mark("first-ready", position: 0)
+        mark("first-play-request")
         play(app)
-        advance(app)
+        mark("first-clock-advanced", position: try awaitClockPastLeadIn("first"))
+
+        mark("close-playing-request", position: try position(app))
         closeRecital(app, title: referenceTitle)
+        mark("library-ready")
+        mark("reopen-request")
         openReference(app)
         assertLabel(element(app, "recital.playPause"), "播放")
         XCTAssertEqual(try position(app), 0)
+        mark("reopen-ready", position: 0)
+        mark("second-play-request")
+        play(app)
+        mark("second-clock-advanced", position: try awaitClockPastLeadIn("second"))
         closeRecital(app, title: referenceTitle)
+        mark("final-library-ready")
     }
     #endif
 }
