@@ -10,9 +10,9 @@ fi
 device="$1"
 mode="${2:-viewpoints}"
 case "$mode" in
-    viewpoints) method=testRecitalViewpoints; report=RecitalViewpoints ;;
-    recording) method=testRecitalRecording; report=RecitalRecording ;;
-    spatial) method=testRecitalSpatial; report=RecitalSpatial ;;
+    viewpoints) method=testRecitalViewpoints ;;
+    recording) method=testRecitalRecording ;;
+    spatial) method=testRecitalSpatial ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -93,67 +93,26 @@ fi
 # Build the exact source used by the test target, not an older installed CLI.
 swift build --package-path "$host_source" --product roamer --scratch-path "$out/host" > "$out/host-build.log" 2>&1
 binary="$(swift build --package-path "$host_source" --scratch-path "$out/host" --show-bin-path)/roamer"
-common=(
-    -project "$project" -scheme HappyPianistRoamerTests
-    -configuration Debug -destination "platform=visionOS Simulator,id=$device"
-    -destination-timeout 60 -derivedDataPath "$derived" -parallel-testing-enabled NO
-    -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
-    CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES
-)
-if ! xcodebuild "${common[@]}" -jobs 2 build-for-testing > "$out/guest-build.log" 2>&1; then
-    tail -40 "$out/guest-build.log" >&2
-    exit 1
-fi
-
-session="$(mktemp -d /tmp/hp-roamer.XXXXXXXX)"
-host_pid=""
-cleanup() {
-    if [ -n "$host_pid" ] && kill -0 "$host_pid" 2>/dev/null; then
-        kill -TERM "$host_pid" 2>/dev/null || true
-        wait "$host_pid" || true
-    fi
-    rmdir "$session" 2>/dev/null || true
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
-umask 077
-host_arguments=(--device "$device" test-session com.chiimagnus.HappyPianistAVP "$session/control.sock")
-if [ "$mode" != viewpoints ]; then
-    host_arguments+=("$out/artifacts")
-fi
-"$binary" "${host_arguments[@]}" > "$out/host-run.log" 2>&1 &
-host_pid=$!
-for ((i=0; i<200; i++)); do
-    [ -S "$session/control.sock" ] && break
-    kill -0 "$host_pid" 2>/dev/null || { cat "$out/host-run.log" >&2; exit 1; }
-    sleep .1
-done
-test -S "$session/control.sock"
-
+# Roamer owns the Xcode child, socket, sessions, and evidence directories.
+run="$out/run"
 set +e
-TEST_RUNNER_ROAMER_SESSION_SOCKET="$session/control.sock" xcodebuild "${common[@]}" \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
-    -maximum-test-execution-time-allowance 300 \
-    "-only-testing:HappyPianistRoamerTests/RecitalUITests/$method" \
-    -resultBundlePath "$out/$report.xcresult" test-without-building > "$out/guest-run.log" 2>&1
-guest_status=$?
-printf '%s\n' "$guest_status" > "$out/guest-run.exit"
-if [ "$guest_status" != 0 ] && kill -0 "$host_pid" 2>/dev/null; then
-    kill -TERM "$host_pid" 2>/dev/null || true
-fi
-wait "$host_pid"
-host_status=$?
-printf '%s\n' "$host_status" > "$out/host-run.exit"
-host_pid=""
-xcrun xcresulttool export attachments --path "$out/$report.xcresult" --output-path "$out/attachments"
+"$binary" --device "$device" test com.chiimagnus.HappyPianistAVP --output "$run" -- \
+    -project "$project" -scheme HappyPianistRoamerTests -configuration Debug \
+    -destination-timeout 60 -derivedDataPath "$derived" \
+    -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -jobs 2 \
+    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300 \
+    CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES \
+    "-only-testing:HappyPianistRoamerTests/RecitalUITests/$method" > "$out/run.log" 2>&1
+run_status=$?
+printf '%s\n' "$run_status" > "$out/run.exit"
+tail -30 "$out/run.log"
+[ "$run_status" = 0 ] || exit "$run_status"
+xcrun xcresulttool export attachments --path "$run/test.xcresult" --output-path "$run/attachments"
 export_status=$?
 printf '%s\n' "$export_status" > "$out/attachment-export.exit"
-cat "$out/host-run.log"
-tail -30 "$out/guest-run.log"
-[ "$guest_status" = 0 ] && [ "$host_status" = 0 ] && [ "$export_status" = 0 ] || exit 1
+[ "$export_status" = 0 ] || exit "$export_status"
 if [ "$mode" = recording ]; then
-    python3 scripts/verify-roamer-recordings.py "$out" \
+    python3 scripts/verify-roamer-recordings.py "$run" \
         "$derived/Build/Products/Debug-xrsimulator/HappyPianistAVP.app/R1Recitals.bundle/SeedScores/R1Reference"
     verification_status=$?
     printf '%s\n' "$verification_status" > "$out/media-verification.exit"
