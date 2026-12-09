@@ -16,7 +16,7 @@
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
-| Roamer 多视角 XCUITest | `bash scripts/test-roamer.sh <test-device-udid>`（见[取景与录制](#roamer-取景与录制)） |
+| Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
@@ -104,7 +104,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 使用 Roamer 检查 Simulator 时，先准备实际场景并确定需要观察的操作，再录制必要的时间区间。
 欣赏多视角验收使用下方 [Roamer 取景与录制](#roamer-取景与录制)，只改变观察者头部位姿，不旋转 App 舞台。可重复的取景、取证及业务断言维护在测试代码中。
 不为静态渲染探针、常规布局检查或每个中间候选反复录制整曲；加载、退出等状态只有本身需要连续验收时才纳入录像。
-依据实际片段长度使用 `roamer record`；分辨率、帧率和提前结束能力以已安装版本的 `record --help` 为准，不能为减小时长漏掉目标行为。
+专项交互式录像使用 `roamer record`，可重复的空间测试使用 `RoamerAutomation`；按实际片段选择采集时长，不能为减小文件漏掉目标行为。
 性能测试优先在不录制时采样；若录像与测量必须同时进行，记录采集开销及条件，不能用视频帧率冒充 GPU 帧时间。
 
 完整演出及已发生的关键动态故障保留足够的原始证据；其余历史研究优先长期保存结论、版本、命令、关键截图和数值结果。
@@ -113,64 +113,53 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 
 ### Roamer 取景与录制
 
-R1 验收不增加 App 内相机／视角控件。多视角测试直接调用 Roamer 的 Swift API。
+R1 不增加 App 内相机控件。使用已启动的专用 visionOS 27.2 Simulator，
+在同级目录准备包含 `RoamerAutomation` 的 `../Roamer` 源码仓库。
+测试启动器需要 Python 3，录制验证还需要 ffmpeg 与 ffprobe。
 
 ```sh
-bash scripts/test-roamer.sh <test-device-udid>
+UDID="YOUR-SIMULATOR-UDID"
+bash scripts/test-roamer.sh "$UDID" viewpoints
+bash scripts/test-roamer.sh "$UDID" recording
+bash scripts/test-roamer.sh "$UDID" spatial
 ```
 
-仅使用明确选定且已启动的专用 visionOS 27.2 Simulator。开发期在同级目录检出 `../Roamer`，
-脚本从该检出构建宿主及 `RoamerAutomation`，记录两个仓库的版本和本次改动。
+[启动器](../scripts/test-roamer.sh)负责从同一源码构建宿主与 Swift Package、选择单项测试、
+管理会话、检查退出状态并导出附件。默认使用同级工作区；
+设置环境变量 `ROAMER_TEST_REVISION` 为同级 Roamer 仓库中可解析的 commit，
+可在隔离工程验证固定版本依赖与同版宿主，不修改主工程或原有依赖锁。
+本地提交不等于已发布版本。
+
 独立 `HappyPianistRoamerTests.xcodeproj` 复用主工程的 App target 与 UI 测试源，
-只在该测试工程链接 Roamer；主工程和普通 XCTest 不解析这个依赖。
-独立工程的远端依赖锁文件引用主工程的唯一 `Package.resolved`。
-Roamer 尚未发布含该 API 的版本时不把本地开发提交冒充远端固定版本。
-使用 `ROAMER_TEST_REVISION=<commit>` 可在隔离的测试工程中将 SwiftPM 依赖解析到同级 Roamer Git 仓库的固定提交；
-宿主也从该提交构建，并保存依赖解析记录，不修改主工程或原有依赖锁。
+只有该工程的测试 target 依赖 Roamer；普通 XCTest 和正式 App 不引入它。
+默认工程共用主工程的 `Package.resolved`。
+通用 API、版本选择、会话生命周期及恢复规则见 Roamer 仓库的
+`docs/features/automation.md`，不在本项目重复维护。
 
-[RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 中的 `Viewpoint` 是参考位姿的唯一维护位置。
-测试进入萨蒂 Gymnopédie n° 1 的欣赏 Volume，确认 100% 真实大小和静止的初始播放位置，
-在同一个 XCTest 方法中通过 API 依次采集全身、双手、较高俯视、踏板及原生视角恢复前后的原图，
-再使用原生 XCTest 验证播放、暂停、进度推进和退出。
-报告与原始附件保存在 `.build/TestResults/roamer.*/`；检查宿主、xcodebuild 和附件导出的完整退出状态，
-逐张核对真实取景及恢复效果。坐标是绝对观察者位置（米）与 yaw/pitch/roll（度），
-不同设备、窗口位置、重新打开 Volume、大小或朝向变化后必须重新校准。
-测试通过不等于视觉验收或完整人物演奏通过。
+| 模式 | 实际验证内容 |
+| --- | --- |
+| `viewpoints`（默认） | Gymnopédie n° 1 的 100% 舞台、全身／双手／俯视／踏板截图、相机恢复及原生播放控制。 |
+| `recording` | 四个视角各录制 12 秒，实际音源对齐后共同覆盖曲目 16–24 秒。 |
+| `spatial` | 从实际画面定位并拖动进度条，独立核对 XCTest 时钟与 AX，采集舞台／钢琴 Scene，恢复相机后通过 AX Press 播放，再由 XCTest 暂停和退出。 |
 
-多视角音画录制使用同一测试工程的 `recording` 模式：
+### 取景与证据
 
-```sh
-bash scripts/test-roamer.sh <test-device-udid> recording
-```
+[RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 的 `Viewpoint`
+是参考位姿的唯一维护位置。不同设备、窗口位置、重新打开 Volume、尺寸或朝向变化后必须重新校准。
+先启动播放，再设置位姿；录制期间不操作相机，切换视角时重新截图，整次操作结束后交还相机。
 
-测试通过真实重播按钮和可访问的播放时间，依次录制全景、双手、俯视和踏板各 12 秒，覆盖基准曲目 16–24 秒。
-`startRecording` 等待实际录制就绪，`waitForRecording` 等待媒体收尾，
-XCTest JSON 附件包含视角位姿、目标乐段、操作前后播放时间及 Roamer 录制回执，
-原始 MOV、WAV 与清单位于同一次测试输出的 `artifacts/<UUID>/`。
-独立 Scheme 关闭系统自动录像以避免双重硬件编码争用；普通 XCTest 不受影响。
-脚本使用 ffmpeg/ffprobe 校验完整解码、原始媒体时间戳、原生 PCM 逐样本一致性及音源 SHA-256，
-并将每段原始录像中同一乐段的相对时间范围、波形相关度写入 `alignment.json`。
-4 kHz 波形匹配的搜索步长不是物理音画同步误差的保证，不裁剪或重编码原始证据。
+每次运行的 `.build/TestResults/roamer.*/` 保存版本、日志、退出状态、xcresult 和原始附件；
+结构化取证及录制文件位于同次输出的 `artifacts/<UUID>/`。
+独立 Scheme 使用系统截图而非自动录像，避免同时启动两套硬件编码器。
+录制验证由 [verify-roamer-recordings.py](../scripts/verify-roamer-recordings.py) 负责，
+校验完整解码、原始时间戳、PCM 逐样本一致性与音源 SHA-256，
+并在 `alignment.json` 记录各录像对应同一乐段的实际时间范围及相关度。
+搜索网格不是物理音画同步误差保证；不裁剪或重编码原始证据。
 
-空间操作与结构化取证使用 `bash scripts/test-roamer.sh <test-device-udid> spatial`。
-测试从实际画面校准进度条的拖动位置，核对暂停状态、XCTest 时钟与原生 AX 进度值，
-采集包含舞台及钢琴实体的原生 Scene 后交还相机，再通过 AX Press 播放和原生 XCTest 暂停、退出。
-专项手动研究仍可使用现有 Roamer CLI；先核对实际版本帮助并重新校准参考位姿。
-
-每段使用新的输出目录；如需全分辨率可按 `record --help` 使用 `--native`，
-不得同时指定 size、fps 或 bitrate。1080p/30 fps 的 H.264 是实测可用的参考配置，
-不是强制质量上限，也不保证编码始终成功。HEVC 尾部排空或原生音画原点失配时，
-保留失败回执，检查实际错误后再选择可用的编码配置。
-
-系统输入或手动相机可能替换 Roamer 的绝对位姿，因此先启动播放、再设置位姿。
-录制期间不操作相机；更换观察位置时重复设置、截图和录制步骤，并在整次操作完成后 handoff。
-录制结果必须确认 `recording.json` 的 `state=completed`、实际时长和帧率，
-实际解码检查首尾关键帧及音频；成功编码不等于取景正确，也不等于动作质量通过。
-踏板取景可用不代表脚部轨迹已经求解。
-
-取景参考在测试代码中随舞台布局更新；此处只维护测试入口、校准及证据判据。
-每轮的实际位姿、曲目时间范围、录像、截图、版本身份和失败回执属于实验原始证据，
-保留在对应 Feature 的 `research/`；活跃输出放在 `.build/`，不把这些目录当作长期操作规范的唯一来源。
+专项手动研究仍使用 Roamer CLI，并以实际版本帮助选择录制配置。
+必须检查实际取景、完整音画、失败回执和恢复后的业务状态。
+测试通过不等于视觉或演奏质量通过，踏板取景也不代表脚部轨迹已求解。
+活跃证据放在 `.build/`，长期必要原件归入对应 Feature 的 `research/`。
 
 ## 重点验证路径
 
