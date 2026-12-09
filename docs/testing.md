@@ -16,6 +16,7 @@
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
+| Roamer 多视角 XCUITest | `bash scripts/test-roamer.sh <test-device-udid>`（见[取景与录制](#roamer-取景与录制)） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
@@ -101,7 +102,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 | R1 完整演出最终验收 | 同版真实曲目的完整音画录像、定量验证及独立观感／听评。 |
 
 使用 Roamer 检查 Simulator 时，先准备实际场景并确定需要观察的操作，再录制必要的时间区间。
-欣赏多视角验收使用下方 [Roamer 取景与录制](#roamer-取景与录制)，只改变观察者头部位姿，不旋转 App 舞台。
+欣赏多视角验收使用下方 [Roamer 取景与录制](#roamer-取景与录制)，只改变观察者头部位姿，不旋转 App 舞台。可重复的取景、取证及业务断言维护在测试代码中。
 不为静态渲染探针、常规布局检查或每个中间候选反复录制整曲；加载、退出等状态只有本身需要连续验收时才纳入录像。
 依据实际片段长度使用 `roamer record`；分辨率、帧率和提前结束能力以已安装版本的 `record --help` 为准，不能为减小时长漏掉目标行为。
 性能测试优先在不录制时采样；若录像与测量必须同时进行，记录采集开销及条件，不能用视频帧率冒充 GPU 帧时间。
@@ -112,42 +113,35 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 
 ### Roamer 取景与录制
 
-R1 验收使用 `roamer`，不增加 App 内相机／视角控件。先核对 `roamer --version`、
-`roamer devices` 和各命令的 `--help`，明确选择已启动的 visionOS 27.2 Simulator；整次操作使用同一设备。
-
-以下是 2026-12-09 使用 Roamer 0.3.0、visionOS 27.2、萨蒂 Gymnopédie n° 1、
-100% 真实大小、默认固定舞台朝向校准的参考位姿。前三个参数为 X/Y/Z（米），
-后三个为 yaw/pitch/roll（度）；这是绝对观察者位姿，而不是相对于钢琴的坐标。
-不同设备、重新打开 Volume、改变窗口位置、大小或舞台朝向后，必须重新截图校准，不能直接认定取景正确。
-
-在仓库根目录运行；设备 ID 是本次实测设备示例，先用设备清单确认或替换。
+R1 验收不增加 App 内相机／视角控件。多视角测试直接调用 Roamer 的 Swift API。
 
 ```sh
-roamer devices
-device=21CA20B1-029D-413A-BE12-332D0DF4CF1D
+bash scripts/test-roamer.sh <test-device-udid>
+```
+
+仅使用明确选定且已启动的专用 visionOS 27.2 Simulator。开发期在同级目录检出 `../Roamer`，
+脚本从该检出构建宿主及 `RoamerAutomation`，记录两个仓库的版本和本次改动。
+独立 `HappyPianistRoamerTests.xcodeproj` 复用主工程的 App target 与 UI 测试源，
+只在该测试工程链接 Roamer；主工程和普通 XCTest 不解析这个依赖。
+独立工程的远端依赖锁文件引用主工程的唯一 `Package.resolved`。
+Roamer 尚未发布含该 API 的版本时不把本地开发提交冒充远端固定版本。
+
+[RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 中的 `Viewpoint` 是参考位姿的唯一维护位置。
+测试进入萨蒂 Gymnopédie n° 1 的欣赏 Volume，确认 100% 真实大小和静止的初始播放位置，
+在同一个 XCTest 方法中通过 API 依次采集全身、双手、较高俯视、踏板及原生视角恢复前后的原图，
+再使用原生 XCTest 验证播放、暂停、进度推进和退出。
+报告与原始附件保存在 `.build/TestResults/roamer.*/`；检查宿主、xcodebuild 和附件导出的完整退出状态，
+逐张核对真实取景及恢复效果。坐标是绝对观察者位置（米）与 yaw/pitch/roll（度），
+不同设备、窗口位置、重新打开 Volume、大小或朝向变化后必须重新校准。
+测试通过不等于视觉验收或完整人物演奏通过。
+
+录制 API 迁移完成前，专项动态研究仍使用现有 CLI。
+先用 `roamer devices`、实际版本帮助及测试代码中的参考位姿确认目标设备与取景，
+进入目标片段后重新校准；以下以双手近景 8 秒为例（`device` 为明确的专用测试设备 UDID）：
+
+```sh
 mkdir -p .build
 out=$(mktemp -d .build/r1-review.XXXXXXXX)
-```
-
-从曲库进入欣赏，确认目标曲目、实际比例 100%、目标动作候选；先启动播放或定位所需片段，再根据验收目的选用以下**一个**命令：
-
-```sh
-# 全身：人物、钢琴、肩臂与躯干
-roamer --device "$device" pose -1.05 0.55 0.48 -19 -7 0
-
-# 双手近景：指法、手腕、按键及皮肤接触
-roamer --device "$device" pose -0.85 0.85 -1.5 -20 -23 0
-
-# 双手较高俯视：手背、手指跨度与跨指（已有截图校准）
-roamer --device "$device" pose -0.85 1.0 -1.38 -18 -36 0
-
-# 踏板近景：脚踝、鞋面与踏板机械动作
-roamer --device "$device" pose -0.9 -0.35 -1.48 -15 3 0
-```
-
-每次设置位姿后确认真实截图及播放位置，再录制目标时间区间。以下以双手近景 8 秒为例：
-
-```sh
 roamer --device "$device" observe com.chiimagnus.HappyPianistAVP "$out/hands-before"
 # 检查 observation.json 和 screenshot.png；确认取景及播放位置后执行：
 roamer --device "$device" record 8 "$out/hands" --size 1920x1080 --fps 30 --codec h264 --bitrate 6000000
@@ -166,7 +160,7 @@ roamer --device "$device" handoff
 实际解码检查首尾关键帧及音频；成功编码不等于取景正确，也不等于动作质量通过。
 踏板取景可用不代表脚部轨迹已经求解。
 
-此处维护可复用的取景参考与操作命令，随实际舞台布局及 CLI 契约更新并纳入 Git。
+取景参考在测试代码中随舞台布局更新；此处只维护测试入口、校准及证据判据。
 每轮的实际位姿、曲目时间范围、录像、截图、版本身份和失败回执属于实验原始证据，
 保留在对应 Feature 的 `research/`；活跃输出放在 `.build/`，不把这些目录当作长期操作规范的唯一来源。
 
