@@ -3,28 +3,7 @@ import SwiftUI
 
 /// Presentation settings change only the shared stage root, never its animation or music coordinates.
 struct RecitalVolumeSettings: Equatable {
-    enum Viewpoint: String, CaseIterable, Identifiable {
-        case audience = "观众"
-        case keyboard = "琴键侧"
-        case opposite = "另一侧"
-        case tail = "琴尾"
-
-        var id: Self { self }
-
-        var rotation: simd_quatf {
-            let angle: Float
-            switch self {
-            case .audience: angle = -.pi * 0.39
-            case .keyboard: angle = -.pi * 0.13
-            case .opposite: angle = .pi * 0.39
-            case .tail: angle = .pi
-            }
-            return simd_quatf(angle: angle, axis: [0, 1, 0])
-        }
-    }
-
     var lifeSize = false
-    var viewpoint: Viewpoint = .audience
     var illuminateKeys = false
 }
 
@@ -44,50 +23,38 @@ enum RecitalVolumeLayout {
         var extents: SIMD3<Float> { max - min }
     }
 
+    // Fixed initial stage orientation. Viewing position belongs to the user.
+    static let stageRotation = simd_quatf(angle: -.pi * 0.39, axis: [0, 1, 0])
+
     struct Placement: Equatable {
-        let viewpoint: RecitalVolumeSettings.Viewpoint
         let scale: Float
         let position: SIMD3<Float>
 
         func transform(worldScale: Float = 1) -> Transform {
             Transform(scale: SIMD3(repeating: scale / worldScale),
-                      rotation: viewpoint.rotation, translation: position / worldScale)
+                      rotation: RecitalVolumeLayout.stageRotation, translation: position / worldScale)
         }
     }
 
-    /// Measure the imported stage once at each supported orientation, in source metres.
+    /// Measure the stage once in its fixed initial orientation, in source metres.
     @MainActor
-    static func measure(_ root: Entity, in container: Entity) throws -> [RecitalVolumeSettings.Viewpoint: Bounds] {
+    static func measure(_ root: Entity, in container: Entity) throws -> Bounds {
         let original = root.transform
         defer { root.transform = original }
-        var result: [RecitalVolumeSettings.Viewpoint: Bounds] = [:]
-        for viewpoint in RecitalVolumeSettings.Viewpoint.allCases {
-            root.transform = Transform(rotation: viewpoint.rotation)
-            let measured = root.visualBounds(relativeTo: container)
-            let bounds = Bounds(min: measured.min, max: measured.max)
-            let extent = bounds.extents
-            guard extent.x.isFinite, extent.y.isFinite, extent.z.isFinite,
-                  extent.x > 0, extent.y > 0, extent.z > 0 else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            result[viewpoint] = bounds
+        root.transform = Transform(rotation: stageRotation)
+        let measured = root.visualBounds(relativeTo: container)
+        let bounds = Bounds(min: measured.min, max: measured.max)
+        let extent = bounds.extents
+        guard extent.x.isFinite, extent.y.isFinite, extent.z.isFinite,
+              extent.x > 0, extent.y > 0, extent.z > 0 else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        return result
+        return bounds
     }
 
-    /// Every supported angle fits the same physical window without moving or resizing it.
-    static func envelope(of bounds: [RecitalVolumeSettings.Viewpoint: Bounds]) -> SIMD3<Float>? {
-        guard !bounds.isEmpty else { return nil }
-        return bounds.values.reduce(SIMD3<Float>.zero) { extents, bounds in
-            SIMD3(max(extents.x, bounds.extents.x),
-                  max(extents.y, bounds.extents.y),
-                  max(extents.z, bounds.extents.z))
-        }
-    }
-
-    static func requestedSize(envelope: SIMD3<Float>?, lifeSize: Bool) -> SIMD3<Float> {
-        guard lifeSize, let envelope else { return previewSize }
-        return envelope + SIMD3<Float>(repeating: 0.06)
+    static func requestedSize(bounds: Bounds?, lifeSize: Bool) -> SIMD3<Float> {
+        guard lifeSize, let bounds else { return previewSize }
+        return bounds.extents + SIMD3<Float>(repeating: 0.06)
     }
 
     static func windowSize(requested: SIMD3<Float>, maximum: Float) -> SIMD3<Float> {
@@ -99,17 +66,17 @@ enum RecitalVolumeLayout {
         window + SIMD3(2 * max(0, horizontal), 0, 2 * max(0, depth))
     }
 
-    static func placement(bounds: Bounds, envelope: SIMD3<Float>, available: SIMD3<Float>, settings: RecitalVolumeSettings) -> Placement? {
+    static func placement(bounds: Bounds, available: SIMD3<Float>, settings: RecitalVolumeSettings) -> Placement? {
         guard available.x.isFinite, available.y.isFinite, available.z.isFinite,
               available.x > 0, available.y > 0, available.z > 0 else { return nil }
-        let ratios = available / envelope
+        let ratios = available / bounds.extents
         let maximum = min(ratios.x, ratios.y, ratios.z)
         // Do not report 1:1 if the system clamps the volume to a smaller physical size.
-        let insetRatios = (available - SIMD3<Float>(repeating: 0.06)) / envelope
+        let insetRatios = (available - SIMD3<Float>(repeating: 0.06)) / bounds.extents
         let insetMaximum = min(insetRatios.x, insetRatios.y, insetRatios.z)
         let scale = settings.lifeSize ? min(1, max(0, insetMaximum)) : 0.86 * min(1, maximum)
         guard scale > 0 else { return nil }
-        return Placement(viewpoint: settings.viewpoint, scale: scale, position: -bounds.center * scale)
+        return Placement(scale: scale, position: -bounds.center * scale)
     }
 }
 
@@ -124,7 +91,7 @@ struct RecitalVolumeStageView: View {
     @State private var container = Entity()
     @State private var runtime: RecitalSpatialRuntime?
     @State private var presentation: RecitalVolumePresentation?
-    @State private var stageBounds: [RecitalVolumeSettings.Viewpoint: RecitalVolumeLayout.Bounds] = [:]
+    @State private var stageBounds: RecitalVolumeLayout.Bounds?
 
     private struct StageIdentity: Equatable {
         let requestID: UUID
@@ -135,9 +102,7 @@ struct RecitalVolumeStageView: View {
     var body: some View {
         let identity = StageIdentity(requestID: requestID,
             programID: session.program?.spatial != nil ? session.spatialProgramID : nil, attempt: attempt)
-        let bounds = stageBounds[settings.viewpoint]
-        let envelope = RecitalVolumeLayout.envelope(of: stageBounds)
-        let desired = RecitalVolumeLayout.requestedSize(envelope: envelope, lifeSize: settings.lifeSize)
+        let desired = RecitalVolumeLayout.requestedSize(bounds: stageBounds, lifeSize: settings.lifeSize)
         // Keep physical metres invariant as the system scales the window.
         let worldMetrics = physicalMetrics.worldScalingCompensation(.unscaled)
         let sceneMetrics = physicalMetrics.worldScalingCompensation(.scaled)
@@ -153,10 +118,8 @@ struct RecitalVolumeStageView: View {
             let meters = worldMetrics.convert(geometry.size, to: .meters)
             let window = RecitalVolumeLayout.windowSize(requested: SIMD3(Float(meters.width), Float(meters.height), Float(meters.depth)), maximum: maximum)
             let available = RecitalVolumeLayout.drawableSize(window: window, horizontal: horizontalGrant, depth: depthGrant)
-            let placement = bounds.flatMap { bounds in
-                envelope.flatMap {
-                    RecitalVolumeLayout.placement(bounds: bounds, envelope: $0, available: available, settings: settings)
-                }
+            let placement = stageBounds.flatMap {
+                RecitalVolumeLayout.placement(bounds: $0, available: available, settings: settings)
             }
             RealityView { content in
                 content.add(container)
@@ -189,7 +152,7 @@ struct RecitalVolumeStageView: View {
             runtime?.stop()
             runtime = nil
             presentation = nil
-            stageBounds = [:]
+            stageBounds = nil
             renderedScale = nil
             container.children.removeAll()
             guard session.libraryRequest?.id == requestID else { return }
@@ -226,7 +189,7 @@ struct RecitalVolumeStageView: View {
                 pending?.stop()
                 guard !Task.isCancelled, session.libraryRequest?.id == requestID else { return }
                 container.children.removeAll()
-                stageBounds = [:]
+                stageBounds = nil
                 renderedScale = nil
                 session.spatialState = .closed
                 session.spatialError = error.localizedDescription
