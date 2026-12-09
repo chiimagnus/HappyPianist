@@ -12,10 +12,10 @@ note = "冻结依赖、五首真实曲目 40 组指纹及 Core/Host/离线验收
 [[tasks]]
 id = "P0-T2"
 title = "解除书写记谱对 MusicXML 与练习业务的耦合"
-status = "pending"
+status = "completed"
 plan = "plan-p0.md#p0-t2"
-commit = ""
-note = ""
+commit = "052f2436198618e793a15880ef3a294f7dc3b2e2"
+note = "独立 MusicCore 3 项、Core 593 项、定向 Notation 58 项通过；Host 首轮 1161 通过/2 失败/19 跳过，快照编码根因修复后定向 2 项通过（13 corpus、40 指纹一致）；旧视觉 golden 仍失败，原断言未变。离线 R1 plan 字节等价，证据 research/music-core。"
 
 [[tasks]]
 id = "P0-T5"
