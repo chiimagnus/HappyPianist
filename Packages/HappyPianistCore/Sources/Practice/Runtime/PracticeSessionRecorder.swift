@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MusicXML
 
@@ -322,7 +323,7 @@ public actor PracticeSessionRecorder {
 
     public func configureAnalysis(
         plan: ScorePerformancePlan,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         activeTickRange: Range<Int>?,
         tempoScale: Double = 1
     ) async {

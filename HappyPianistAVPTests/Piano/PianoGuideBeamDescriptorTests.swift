@@ -1,4 +1,5 @@
 import MusicXML
+import MusicCore
 import Practice
 @testable import HappyPianistAVP
 import simd

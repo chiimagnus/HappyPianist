@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 @testable import HappyPianistAVP
@@ -103,7 +104,7 @@ func parserHandlesChordAndBackupTimeline() throws {
     #expect(score.notes[1].midiNote == 64)
     #expect(score.notes[1].isChord == true)
 
-    #expect(score.notes[2].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.notes[2].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.notes[2].isRest == true)
 
     #expect(score.notes[3].tick == 0)
@@ -133,7 +134,7 @@ func parserPreservesWholeMeasureRestWithoutWrittenType() throws {
     #expect(rest.isRest)
     #expect(rest.isMeasureRest)
     #expect(rest.writtenRhythm == nil)
-    #expect(rest.durationTicks == MusicXMLTempoMap.ticksPerQuarter * 3)
+    #expect(rest.durationTicks == ScoreTimebase.ticksPerQuarter * 3)
 }
 
 @Test
@@ -166,7 +167,7 @@ func parserHandlesForwardAcrossMeasures() throws {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     #expect(score.notes.count == 2)
     #expect(score.notes[0].tick == 0)
-    #expect(score.notes[1].tick == MusicXMLTempoMap.ticksPerQuarter * 4)
+    #expect(score.notes[1].tick == ScoreTimebase.ticksPerQuarter * 4)
     #expect(score.notes[1].midiNote == 62)
 }
 
@@ -225,7 +226,7 @@ func parserParsesMeasureLevelSoundTempoEvents() throws {
     #expect(score.tempoEvents.count == 2)
     #expect(score.tempoEvents[0].tick == 0)
     #expect(score.tempoEvents[0].quarterBPM == 120)
-    #expect(score.tempoEvents[1].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.tempoEvents[1].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.tempoEvents[1].quarterBPM == 60)
 }
 
@@ -397,7 +398,7 @@ func parserTracksTempoChangeTickUsingPartTimeline() throws {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     #expect(score.tempoEvents.count == 2)
     #expect(score.tempoEvents[0].tick == 0)
-    #expect(score.tempoEvents[1].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.tempoEvents[1].tick == ScoreTimebase.ticksPerQuarter)
 }
 
 @Test
@@ -557,7 +558,7 @@ func parserParsesPedalStartAndStopEvents() throws {
     #expect(score.pedalEvents[0].tick == 0)
     #expect(score.pedalEvents[0].kind == .start)
     #expect(score.pedalEvents[0].value?.midiValue == 127)
-    #expect(score.pedalEvents[1].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.pedalEvents[1].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.pedalEvents[1].kind == .stop)
     #expect(score.pedalEvents[1].value?.midiValue == 0)
 }
@@ -593,7 +594,7 @@ func parserParsesSoundDamperPedalEventsInsideDirection() throws {
     #expect(score.pedalEvents[0].tick == 0)
     #expect(score.pedalEvents[0].kind == .start)
     #expect(score.pedalEvents[0].value?.midiValue == 127)
-    #expect(score.pedalEvents[1].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.pedalEvents[1].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.pedalEvents[1].kind == .stop)
     #expect(score.pedalEvents[1].value?.midiValue == 0)
 }
@@ -625,7 +626,7 @@ func parserParsesSoundDamperPedalEventsAtMeasureLevel() throws {
     #expect(score.pedalEvents[0].tick == 0)
     #expect(score.pedalEvents[0].kind == .start)
     #expect(score.pedalEvents[0].value?.midiValue == 127)
-    #expect(score.pedalEvents[1].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.pedalEvents[1].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.pedalEvents[1].kind == .stop)
     #expect(score.pedalEvents[1].value?.midiValue == 0)
 }
@@ -746,12 +747,12 @@ func parserAppliesDirectionOffsetToSoundTempoAndPedalEvents() throws {
 
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     #expect(score.tempoEvents.count == 1)
-    #expect(score.tempoEvents[0].tick == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(score.tempoEvents[0].tick == ScoreTimebase.ticksPerQuarter / 2)
     #expect(score.tempoEvents[0].quarterBPM == 60)
 
     #expect(score.pedalEvents.count == 1)
     #expect(score.pedalEvents[0].kind == .start)
-    #expect(score.pedalEvents[0].tick == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(score.pedalEvents[0].tick == ScoreTimebase.ticksPerQuarter / 2)
 }
 
 @Test
@@ -781,12 +782,12 @@ func parserIgnoresDirectionOffsetWhenSoundGateIsNotYes() throws {
 
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     #expect(score.tempoEvents.count == 1)
-    #expect(score.tempoEvents[0].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.tempoEvents[0].tick == ScoreTimebase.ticksPerQuarter)
     #expect(score.tempoEvents[0].quarterBPM == 60)
 
     #expect(score.pedalEvents.count == 1)
     #expect(score.pedalEvents[0].kind == .start)
-    #expect(score.pedalEvents[0].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.pedalEvents[0].tick == ScoreTimebase.ticksPerQuarter)
 }
 
 @Test
@@ -818,7 +819,7 @@ func parserSoundOffsetOverridesDirectionOffsetForSoundEvents() throws {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     #expect(score.tempoEvents.count == 1)
     #expect(score.tempoEvents[0].quarterBPM == 60)
-    #expect(score.tempoEvents[0].tick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(score.tempoEvents[0].tick == ScoreTimebase.ticksPerQuarter)
 }
 
 @Test
@@ -944,9 +945,9 @@ func parserPreservesWrittenPitchSpellingAndDecimalAlter() throws {
 
     let notes = try MusicXMLParser().parse(data: Data(xml.utf8)).notes
 
-    #expect(notes[0].writtenPitch == MusicXMLWrittenPitch(step: "C", octave: 4, alter: 1, accidentalToken: "sharp"))
+    #expect(notes[0].writtenPitch == ScoreWrittenPitch(step: "C", octave: 4, alter: 1, accidentalToken: "sharp"))
     #expect(notes[0].midiNote == 61)
-    #expect(notes[1].writtenPitch == MusicXMLWrittenPitch(step: "D", octave: 4, alter: -1, accidentalToken: "flat"))
+    #expect(notes[1].writtenPitch == ScoreWrittenPitch(step: "D", octave: 4, alter: -1, accidentalToken: "flat"))
     #expect(notes[1].midiNote == 61)
     #expect(notes[2].writtenPitch?.alter == 2)
     #expect(notes[2].midiNote == 67)
@@ -980,12 +981,12 @@ func parserPreservesTransposeAndOctaveShiftFacts() throws {
             chromatic: -2,
             octaveChange: 0,
             isDouble: false,
-            scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
     #expect(score.notes.first?.writtenPitch?.step == "C")
     #expect(score.octaveShiftEvents.map(\.kind) == [.up, .stop])
-    #expect(score.octaveShiftEvents.map(\.tick) == [0, MusicXMLTempoMap.ticksPerQuarter])
+    #expect(score.octaveShiftEvents.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter])
 }
 
 @Test
@@ -1022,11 +1023,11 @@ func fingeringFactsPreserveMultiplicityPlacementHandAndProvenance() throws {
     #expect(projection.sourceNotes.first?.fingerings == note.fingerings)
 
     let authored = note.fingerings + [
-        MusicXMLFingering(text: "3", placementToken: "above", hand: .right, provenance: .teacher),
-        MusicXMLFingering(text: "4", placementToken: "below", hand: .left, provenance: .user),
+        ScoreFingering(text: "3", placementToken: "above", hand: .right, provenance: .teacher),
+        ScoreFingering(text: "4", placementToken: "below", hand: .left, provenance: .user),
     ]
     let roundTrip = try JSONDecoder().decode(
-        [MusicXMLFingering].self,
+        [ScoreFingering].self,
         from: JSONEncoder().encode(authored)
     )
     #expect(roundTrip == authored)

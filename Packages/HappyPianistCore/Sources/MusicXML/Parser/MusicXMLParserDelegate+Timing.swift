@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 extension MusicXMLParserDelegate {
     func moveCurrentTick(by delta: Int) {
@@ -33,9 +33,9 @@ extension MusicXMLParserDelegate {
         return groups.isEmpty ? nil : groups
     }
 
-    func makeCurrentMeter() -> MusicXMLMeter? {
+    func makeCurrentMeter() -> ScoreMeter? {
         if state.timeIsSenzaMisura {
-            return MusicXMLMeter(
+            return ScoreMeter(
                 components: [],
                 symbolToken: state.timeSymbolToken,
                 isSenzaMisura: true,
@@ -48,7 +48,7 @@ extension MusicXMLParserDelegate {
 
         let fallbackBeatType = state.timeBeatTypes.last ?? 4
         let components = state.timeBeatGroups.enumerated().map { index, groups in
-            MusicXMLMeter.Component(
+            ScoreMeter.Component(
                 beatGroups: groups,
                 beatType: state.timeBeatTypes.indices.contains(index)
                     ? state.timeBeatTypes[index]
@@ -58,7 +58,7 @@ extension MusicXMLParserDelegate {
         let approximation = state.timeBeatGroups.count == state.timeBeatTypes.count
             ? nil
             : "beat-group-count-mismatch"
-        return MusicXMLMeter(
+        return ScoreMeter(
             components: components,
             symbolToken: state.timeSymbolToken,
             isSenzaMisura: false,

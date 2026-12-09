@@ -1,10 +1,11 @@
 @testable import MusicXML
+import MusicCore
 import MIDI
 @testable import Practice
 @testable import HappyPianistAVP
 import Testing
 
-private let hostTimeTestScope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+private let hostTimeTestScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
 
 @Test
 func midi2Value16To7BitKeepsZeroAndNeverMapsNonZeroToZero() {
@@ -40,13 +41,13 @@ func midi2PitchBendMapsTo14BitRange() {
 func midiHostTimeConverterConsumesTempoPauseAndSeekAdjustedTransportTime() {
     let tempoMap = MusicXMLTempoMap(tempoEvents: [
         MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: hostTimeTestScope),
-        MusicXMLTempoEvent(tick: MusicXMLTempoMap.ticksPerQuarter, quarterBPM: 60, scope: hostTimeTestScope),
+        MusicXMLTempoEvent(tick: ScoreTimebase.ticksPerQuarter, quarterBPM: 60, scope: hostTimeTestScope),
     ])
     let timeline = AutoplayPerformanceTimeline(events: [
         .init(id: 0, tick: 0, kind: .noteOn(midi: 60, velocity: 90)),
-        .init(id: 1, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .pauseSeconds(1)),
-        .init(id: 2, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .noteOn(midi: 62, velocity: 90)),
-        .init(id: 3, tick: MusicXMLTempoMap.ticksPerQuarter * 2, kind: .noteOff(midi: 62)),
+        .init(id: 1, tick: ScoreTimebase.ticksPerQuarter, kind: .pauseSeconds(1)),
+        .init(id: 2, tick: ScoreTimebase.ticksPerQuarter, kind: .noteOn(midi: 62, velocity: 90)),
+        .init(id: 3, tick: ScoreTimebase.ticksPerQuarter * 2, kind: .noteOff(midi: 62)),
     ])
     let schedule = PracticeSequencerSequenceBuilder().buildPerformanceEventSchedule(
         timeline: timeline,

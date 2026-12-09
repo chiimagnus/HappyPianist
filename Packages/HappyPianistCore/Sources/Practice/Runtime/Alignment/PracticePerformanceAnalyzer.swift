@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MusicXML
 
@@ -17,7 +18,7 @@ public actor PracticePerformanceAnalyzer {
     private let diagnosticsReporter: (any DiagnosticsReporting)?
     private let assessmentService: PerformanceAssessmentService
     private var plan: ScorePerformancePlan?
-    private var measureSpans: [MusicXMLMeasureSpan] = []
+    private var measureSpans: [ScoreMeasureSpan] = []
     private var activeTickRange: Range<Int>?
     private var roundStart: PerformanceMonotonicInstant?
     private var aligner: IncrementalPerformanceAligner?
@@ -36,7 +37,7 @@ public actor PracticePerformanceAnalyzer {
 
     public func configure(
         plan: ScorePerformancePlan,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         activeTickRange: Range<Int>?,
         tempoScale: Double = 1
     ) {

@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 import Practice
 @testable import HappyPianistAVP
 import Testing
@@ -25,10 +26,10 @@ func musicXMLRealisticPlaybackDefaultsAreHardcodedForNoSettingsSwitches() {
     #expect(profile.tenutoDurationMultiplier == 1)
     #expect(profile.detachedLegatoDurationMultiplier == 0.75)
     #expect(profile.marcatoDurationMultiplier == 0.75)
-    #expect(profile.breathGapTicks == MusicXMLTempoMap.ticksPerQuarter / 8)
-    #expect(profile.caesuraPauseTicks == MusicXMLTempoMap.ticksPerQuarter / 2)
-    #expect(profile.ornamentSubdivisionTicks == MusicXMLTempoMap.ticksPerQuarter / 8)
-    #expect(profile.unmeasuredTremoloSubdivisionTicks == MusicXMLTempoMap.ticksPerQuarter / 8)
+    #expect(profile.breathGapTicks == ScoreTimebase.ticksPerQuarter / 8)
+    #expect(profile.caesuraPauseTicks == ScoreTimebase.ticksPerQuarter / 2)
+    #expect(profile.ornamentSubdivisionTicks == ScoreTimebase.ticksPerQuarter / 8)
+    #expect(profile.unmeasuredTremoloSubdivisionTicks == ScoreTimebase.ticksPerQuarter / 8)
     #expect(profile.glissandoPitchPolicy == .chromatic)
     #expect(profile.fermataExtraDurationMultiplier == 0.5)
 }

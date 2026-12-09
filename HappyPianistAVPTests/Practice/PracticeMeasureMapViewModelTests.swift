@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 import Practice
 import Diagnostics
 @testable import HappyPianistAVP
@@ -6,9 +7,9 @@ import Testing
 
 @Test
 func measureMapDeduplicatesRepeatedSourceMeasures() {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
     let spans = [0, 1].map { occurrence in
-        MusicXMLMeasureSpan(
+        ScoreMeasureSpan(
             partID: source.partID,
             measureNumber: 1,
             sourceMeasureIndex: source.sourceMeasureIndex,
@@ -25,9 +26,9 @@ func measureMapDeduplicatesRepeatedSourceMeasures() {
 
 @Test
 func repeatedSourceIsCurrentWhenLaterOccurrenceIsSelected() throws {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
     let spans = [0, 4].map { occurrence in
-        MusicXMLMeasureSpan(
+        ScoreMeasureSpan(
             partID: source.partID,
             measureNumber: occurrence + 1,
             sourceMeasureIndex: source.sourceMeasureIndex,

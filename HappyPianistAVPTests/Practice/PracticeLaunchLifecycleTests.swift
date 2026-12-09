@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Diagnostics
 @testable import Practice
@@ -582,7 +583,7 @@ private func makeLaunchLifecycleSession(
 private func installLaunchLifecycleScore(
     in session: PracticeSessionViewModel,
     identity: PracticeSongIdentity,
-    spans: [MusicXMLMeasureSpan]
+    spans: [ScoreMeasureSpan]
 ) {
     let notes = [
         TestScorePerformanceNote(midiNote: 60, onTick: 0),
@@ -602,11 +603,11 @@ private func installLaunchLifecycleScore(
     )
 }
 
-private func makeLaunchLifecycleSpans() -> [MusicXMLMeasureSpan] {
+private func makeLaunchLifecycleSpans() -> [ScoreMeasureSpan] {
     [
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 2, sourceMeasureNumberToken: "3", occurrenceIndex: 2, startTick: 960, endTick: 1440),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 2, sourceMeasureNumberToken: "3", occurrenceIndex: 2, startTick: 960, endTick: 1440),
     ]
 }
 
@@ -695,7 +696,7 @@ private func makeLaunchRacePreparedPractice(songID: UUID) -> PreparedPractice {
             importedAt: .now
         ),
         measureSpans: [
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,

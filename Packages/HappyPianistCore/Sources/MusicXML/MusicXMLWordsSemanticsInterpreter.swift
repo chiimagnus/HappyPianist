@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public enum MusicXMLTempoWordKind: String, Equatable {
     case ritardando
@@ -20,20 +20,20 @@ public enum MusicXMLTempoWordResolution: Equatable {
 }
 
 public struct MusicXMLTempoWordAnnotation: Equatable {
-    public let sourceID: MusicXMLDirectionSourceID?
+    public let sourceID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int
     public let tick: Int
     public let text: String
-    public let scope: MusicXMLEventScope
+    public let scope: ScoreEventScope
     public let kind: MusicXMLTempoWordKind
     public let resolution: MusicXMLTempoWordResolution
 
     public init(
-        sourceID: MusicXMLDirectionSourceID?,
+        sourceID: ScoreDirectionSourceID?,
         performedOccurrenceIndex: Int = 0,
         tick: Int,
         text: String,
-        scope: MusicXMLEventScope,
+        scope: ScoreEventScope,
         kind: MusicXMLTempoWordKind,
         resolution: MusicXMLTempoWordResolution
     ) {
@@ -74,7 +74,7 @@ public struct MusicXMLWordsSemanticsInterpreter {
         for (index, marker) in markers.enumerated() {
             guard let tempoKind = marker.kind.tempoKind else { continue }
             let combinedTempoEvents = Self.dedupTempoEvents(validatedTempoEvents + derivedTempoEvents)
-            let scope = MusicXMLEventScope(partID: marker.scope.partID, staff: nil, voice: nil)
+            let scope = ScoreEventScope(partID: marker.scope.partID, staff: nil, voice: nil)
 
             switch marker.kind {
             case .ritardando, .rallentando, .menoMosso:
@@ -247,11 +247,11 @@ private extension MusicXMLWordsSemanticsInterpreter {
             }
         }
 
-        let sourceID: MusicXMLDirectionSourceID?
+        let sourceID: ScoreDirectionSourceID?
         let performedOccurrenceIndex: Int
         let tick: Int
         let text: String
-        let scope: MusicXMLEventScope
+        let scope: ScoreEventScope
         let kind: Kind
 
         func annotation(
@@ -416,8 +416,8 @@ private extension MusicXMLWordsSemanticsInterpreter {
         startTick: Int,
         direction: RampDirection,
         explicitTempoEvents: [MusicXMLTempoEvent],
-        scope: MusicXMLEventScope,
-        sourceID: MusicXMLDirectionSourceID?,
+        scope: ScoreEventScope,
+        sourceID: ScoreDirectionSourceID?,
         performedOccurrenceIndex: Int
     ) -> MusicXMLTempoMap.TempoRamp? {
         guard let startBPM = lastExplicitTempoBPM(

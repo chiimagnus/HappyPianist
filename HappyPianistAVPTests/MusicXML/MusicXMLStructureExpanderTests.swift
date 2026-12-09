@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -56,11 +57,11 @@ func structureExpanderExpandsRepeatWithEndingsAndTempoEvents() throws {
 
     let tempoTicks = expanded.tempoEvents.map(\.tick)
     let tempoBpms = expanded.tempoEvents.map(\.quarterBPM)
-    #expect(tempoTicks == [0, MusicXMLTempoMap.ticksPerQuarter, MusicXMLTempoMap.ticksPerQuarter * 2])
+    #expect(tempoTicks == [0, ScoreTimebase.ticksPerQuarter, ScoreTimebase.ticksPerQuarter * 2])
     #expect(tempoBpms == [120, 60, 120])
 
     let pedalTicks = expanded.pedalEvents.map(\.tick)
-    #expect(pedalTicks == [0, MusicXMLTempoMap.ticksPerQuarter * 2])
+    #expect(pedalTicks == [0, ScoreTimebase.ticksPerQuarter * 2])
 
     #expect(expanded.notes.map(\.performedOccurrenceIndex) == [0, 1, 2, 3])
     #expect(Set(expanded.notes.compactMap(\.performedID)).count == expanded.notes.count)
@@ -103,7 +104,7 @@ func structureExpanderFiltersTimeOnlyPedalEventsByPass() throws {
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
 
     #expect(expanded.pedalEvents.count == 1)
-    #expect(expanded.pedalEvents.first?.tick == MusicXMLTempoMap.ticksPerQuarter * 2)
+    #expect(expanded.pedalEvents.first?.tick == ScoreTimebase.ticksPerQuarter * 2)
     #expect(expanded.pedalEvents.first?.measureNumber == 3)
 }
 
@@ -221,7 +222,7 @@ func structureExpanderSelectsCommaSeparatedAndThirdEndingsByRepeatPass() throws 
 
     #expect(result.approximationReason == nil)
     #expect(result.score.notes.compactMap(\.midiNote) == [60, 62, 60, 62, 60, 64, 65])
-    #expect(result.score.pedalEvents.map(\.tick) == [MusicXMLTempoMap.ticksPerQuarter * 5])
+    #expect(result.score.pedalEvents.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 5])
 }
 
 @Test
@@ -363,7 +364,7 @@ func structureExpanderFallsBackWhenJumpLimitsAreHit() {
             ),
         ],
         measures: [
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
         ],
         repeatDirectives: [],
         endingDirectives: []
@@ -380,8 +381,8 @@ func structureExpanderFallsBackWhenJumpLimitsAreHit() {
 
 @Test
 func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
-    let scope = MusicXMLEventScope(partID: "P1", staff: 1, voice: 1)
-    let directionID = MusicXMLDirectionSourceID(
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: 1)
+    let directionID = ScoreDirectionSourceID(
         partID: "P1",
         sourceMeasureIndex: 1,
         sourceMeasureNumberToken: "1",
@@ -427,8 +428,8 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
                 releaseTicks: 20,
                 dynamicsOverrideVelocity: 88,
                 articulations: [.staccato],
-                arpeggiate: MusicXMLArpeggiate(numberToken: "1", directionToken: "up"),
-                fingerings: [MusicXMLFingering(text: "3", provenance: .score)]
+                arpeggiate: ScoreArpeggiate(numberToken: "1", directionToken: "up"),
+                fingerings: [ScoreFingering(text: "3", provenance: .score)]
             ),
             MusicXMLNoteEvent(
                 partID: "P1",
@@ -446,9 +447,9 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
         dynamicEvents: [MusicXMLDynamicEvent(sourceID: directionID, tick: 0, velocity: 70, scope: scope, source: .directionDynamics)],
         wedgeEvents: [MusicXMLWedgeEvent(sourceID: directionID, tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope)],
         fermataEvents: [MusicXMLFermataEvent(sourceID: directionID, tick: 0, scope: scope, source: .directionType)],
-        timeSignatureEvents: [MusicXMLTimeSignatureEvent(tick: 0, beats: 4, beatType: 4, scope: scope)],
-        keySignatureEvents: [MusicXMLKeySignatureEvent(tick: 0, fifths: 1, modeToken: "major", scope: scope)],
-        clefEvents: [MusicXMLClefEvent(
+        timeSignatureEvents: [ScoreTimeSignatureEvent(tick: 0, beats: 4, beatType: 4, scope: scope)],
+        keySignatureEvents: [ScoreKeySignatureEvent(tick: 0, fifths: 1, modeToken: "major", scope: scope)],
+        clefEvents: [ScoreClefEvent(
             tick: 0,
             signToken: "G",
             line: 2,
@@ -464,8 +465,8 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
         )],
         wordsEvents: [MusicXMLWordsEvent(sourceID: directionID, tick: 0, text: "Allegro", scope: scope)],
         measures: [
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
         ],
         repeatDirectives: [
             MusicXMLRepeatDirective(partID: "P1", measureNumber: 1, direction: .forward),
@@ -491,7 +492,7 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
     #expect(preserved?.releaseTicks == 20)
     #expect(preserved?.dynamicsOverrideVelocity == 88)
     #expect(preserved?.articulations == [.staccato])
-    #expect(preserved?.arpeggiate == MusicXMLArpeggiate(numberToken: "1", directionToken: "up"))
+    #expect(preserved?.arpeggiate == ScoreArpeggiate(numberToken: "1", directionToken: "up"))
     #expect(preserved?.fingerings.map(\.text) == ["3"])
     #expect(expanded.dynamicEvents.isEmpty == false)
     #expect(expanded.wedgeEvents.isEmpty == false)

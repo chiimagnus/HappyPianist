@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PianoHighlightGuideKind: String, Equatable, Hashable, Sendable {
@@ -25,7 +26,7 @@ public struct PianoHighlightNote: Equatable, Hashable, Identifiable, Sendable {
     public let velocity: UInt8
     public let onTick: Int
     public let offTick: Int
-    public let fingerings: [MusicXMLFingering]
+    public let fingerings: [ScoreFingering]
 
     public init(
         occurrenceID: String,
@@ -35,7 +36,7 @@ public struct PianoHighlightNote: Equatable, Hashable, Identifiable, Sendable {
         velocity: UInt8,
         onTick: Int,
         offTick: Int,
-        fingerings: [MusicXMLFingering],
+        fingerings: [ScoreFingering],
         handAssignment: ScoreHandAssignment
     ) {
         self.occurrenceID = occurrenceID

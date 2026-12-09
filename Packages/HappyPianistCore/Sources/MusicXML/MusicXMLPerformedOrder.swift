@@ -1,6 +1,5 @@
 import Foundation
 
-
 public enum MusicXMLScoreOrder: String, Codable, Equatable, Sendable {
     case written
     case performed
@@ -32,32 +31,4 @@ public struct MusicXMLOrderSelection: Codable, Equatable, Sendable {
 public struct MusicXMLStructureExpansionResult: Equatable, Sendable {
     public let score: MusicXMLScore
     public let approximationReason: String?
-}
-
-public struct MusicXMLPerformedNoteID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
-    public let sourceID: MusicXMLSourceNoteID
-    public let occurrenceIndex: Int
-
-    public init(sourceID: MusicXMLSourceNoteID, occurrenceIndex: Int) {
-        self.sourceID = sourceID
-        self.occurrenceIndex = occurrenceIndex
-    }
-
-    public var description: String {
-        "\(sourceID.description)@\(occurrenceIndex)"
-    }
-}
-
-public struct MusicXMLPerformedDirectionID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
-    public let sourceID: MusicXMLDirectionSourceID
-    public let occurrenceIndex: Int
-
-    public init(sourceID: MusicXMLDirectionSourceID, occurrenceIndex: Int) {
-        self.sourceID = sourceID
-        self.occurrenceIndex = occurrenceIndex
-    }
-
-    public var description: String {
-        "\(sourceID.description)@\(occurrenceIndex)"
-    }
 }

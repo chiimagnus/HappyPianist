@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Diagnostics
 @testable import Practice
@@ -397,7 +398,7 @@ private struct Fixture {
     let measureIndex: PracticeMeasureIndex
 
     init(requiredSuccesses: Int) throws {
-        let span = MusicXMLMeasureSpan(
+        let span = ScoreMeasureSpan(
             partID: "P1",
             measureNumber: 1,
             sourceMeasureIndex: 0,

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 import Testing
@@ -157,11 +158,11 @@ struct PracticeHistoricalPreferencesResolverTests {
         )
     }
 
-    private var sourceMeasureID: PracticeSourceMeasureID {
-        PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    private var sourceMeasureID: ScoreSourceMeasureID {
+        ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     }
 
-    private var occurrenceID: PracticeMeasureOccurrenceID {
-        PracticeMeasureOccurrenceID(sourceMeasureID: sourceMeasureID, occurrenceIndex: 0)
+    private var occurrenceID: ScoreMeasureOccurrenceID {
+        ScoreMeasureOccurrenceID(sourceMeasureID: sourceMeasureID, occurrenceIndex: 0)
     }
 }

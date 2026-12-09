@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MIDI
 import Observation
@@ -20,7 +21,7 @@ final class ARGuideRecordingViewModel {
     private let alignRecordedTake: @Sendable (
         RecordingTake,
         ScorePerformancePlan,
-        [MusicXMLMeasureSpan]
+        [ScoreMeasureSpan]
     ) async -> RecordedTakeAlignmentDiagnostics?
 
     @ObservationIgnored
@@ -43,7 +44,7 @@ final class ARGuideRecordingViewModel {
     @ObservationIgnored private var playbackStopTask: Task<Void, Never>?
     @ObservationIgnored private var alignmentTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var recordingPlan: ScorePerformancePlan?
-    @ObservationIgnored private var recordingMeasureSpans: [MusicXMLMeasureSpan] = []
+    @ObservationIgnored private var recordingMeasureSpans: [ScoreMeasureSpan] = []
 
     init(
         takeLibraryViewModel: TakeLibraryViewModel? = nil,
@@ -54,7 +55,7 @@ final class ARGuideRecordingViewModel {
         alignRecordedTake: @escaping @Sendable (
             RecordingTake,
             ScorePerformancePlan,
-            [MusicXMLMeasureSpan]
+            [ScoreMeasureSpan]
         ) async -> RecordedTakeAlignmentDiagnostics? = { take, plan, measureSpans in
             let task = Task<RecordedTakeAlignmentDiagnostics?, Never>.detached(priority: .utility) {
                 guard Task.isCancelled == false,
@@ -138,7 +139,7 @@ final class ARGuideRecordingViewModel {
     func startRecording(
         canRecord: Bool,
         performancePlan: ScorePerformancePlan?,
-        measureSpans: [MusicXMLMeasureSpan]
+        measureSpans: [ScoreMeasureSpan]
     ) async {
         guard canRecord else { return }
         await playbackStopTask?.value

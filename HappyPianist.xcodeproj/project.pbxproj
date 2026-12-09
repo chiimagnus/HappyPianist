@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10700000000000000000001 /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10700000000000000000003 /* MusicCore */; };
 		A10100000000000000000001 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = A10100000000000000000003 /* Diagnostics */; };
 		A10200000000000000000001 /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000004 /* MusicXML */; };
 		A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000006 /* HappyPianistTestFixtures */; };
@@ -81,6 +82,7 @@
 			files = (
 				D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */,
 				A10100000000000000000001 /* Diagnostics in Frameworks */,
+				A10700000000000000000001 /* MusicCore in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
 				A10300000000000000000001 /* MIDI in Frameworks */,
 				A10400000000000000000001 /* Practice in Frameworks */,
@@ -151,6 +153,7 @@
 			packageProductDependencies = (
 				D85596AD2F83FF72005BE7FE /* RealityKitContent */,
 				A10100000000000000000003 /* Diagnostics */,
+				A10700000000000000000003 /* MusicCore */,
 				A10200000000000000000004 /* MusicXML */,
 				A10300000000000000000003 /* MIDI */,
 				A10400000000000000000003 /* Practice */,
@@ -241,6 +244,7 @@
 			mainGroup = D8D428042F4DFD3800EC9C9B;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */,
 				A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -652,6 +656,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/MusicCore;
+		};
 		A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/HappyPianistCore;
@@ -659,6 +667,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A10700000000000000000003 /* MusicCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */;
+			productName = MusicCore;
+		};
 		A10100000000000000000003 /* Diagnostics */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;

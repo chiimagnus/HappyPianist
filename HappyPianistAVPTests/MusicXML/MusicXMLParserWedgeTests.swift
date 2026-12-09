@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -55,5 +56,5 @@ func directionOffsetMovesWedge() throws {
       <direction><direction-type><wedge type="crescendo"/></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wedgeEvents.first?.tick == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wedgeEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

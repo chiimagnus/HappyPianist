@@ -1,16 +1,17 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PracticeSessionFact: Equatable, Sendable {
-    case attemptMatched(sourceMeasureID: PracticeSourceMeasureID, handMode: PracticeHandMode)
-    case attemptIssue(sourceMeasureID: PracticeSourceMeasureID, issue: PracticeIssueKind)
+    case attemptMatched(sourceMeasureID: ScoreSourceMeasureID, handMode: PracticeHandMode)
+    case attemptIssue(sourceMeasureID: ScoreSourceMeasureID, issue: PracticeIssueKind)
     case passageCompleted(handMode: PracticeHandMode)
 }
 
 public struct PracticeAttemptReductionState: Equatable, Sendable {
     public var failedStepIndices: Set<Int> = []
-    public var failedOccurrences: Set<PracticeMeasureOccurrenceID> = []
-    public var matchedStepIndicesByOccurrence: [PracticeMeasureOccurrenceID: Set<Int>] = [:]
+    public var failedOccurrences: Set<ScoreMeasureOccurrenceID> = []
+    public var matchedStepIndicesByOccurrence: [ScoreMeasureOccurrenceID: Set<Int>] = [:]
 
     public init() {}
 }
@@ -262,7 +263,7 @@ public struct PracticeAttemptReducer {
     }
 
     private func stepRange(
-        for occurrenceID: PracticeMeasureOccurrenceID,
+        for occurrenceID: ScoreMeasureOccurrenceID,
         measureIndex: PracticeMeasureIndex,
         configuration: PracticeRoundConfiguration
     ) -> Range<Int>? {

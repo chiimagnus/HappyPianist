@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PracticeActiveRange: Equatable, Sendable {
@@ -6,7 +7,7 @@ public struct PracticeActiveRange: Equatable, Sendable {
     public let occurrenceRange: Range<Int>
     public let stepRange: Range<Int>
     public let tickRange: Range<Int>
-    public let measureSpans: [MusicXMLMeasureSpan]
+    public let measureSpans: [ScoreMeasureSpan]
 
     public var firstStepIndex: Int {
         stepRange.lowerBound
@@ -16,7 +17,7 @@ public struct PracticeActiveRange: Equatable, Sendable {
         stepRange.upperBound
     }
 
-    public var sourceMeasureIDs: Set<PracticeSourceMeasureID> {
+    public var sourceMeasureIDs: Set<ScoreSourceMeasureID> {
         Set(measureSpans.map(\.occurrenceID.sourceMeasureID))
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import MusicCore
 import MusicXML
 import Practice
 

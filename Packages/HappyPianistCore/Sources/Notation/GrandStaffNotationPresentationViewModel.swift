@@ -1,8 +1,7 @@
 import CoreGraphics
+import MusicCore
 import Foundation
-import MusicXML
 import Observation
-import Practice
 
 struct GrandStaffNotationPresentationViewModel {
     private let layoutService: GrandStaffNotationLayoutService
@@ -21,9 +20,9 @@ struct GrandStaffNotationPresentationViewModel {
         lineSpacing: CGFloat,
         projection: ScoreNotationProjection,
         overlay: ScoreNotationProjection.Overlay,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         context: GrandStaffNotationContext?,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         scrollTick: Double?
     ) -> GrandStaffNotationPresentation {
         makePresentation(
@@ -32,7 +31,7 @@ struct GrandStaffNotationPresentationViewModel {
             prepared: layoutService.prepare(input: .init(projection: projection, measureSpans: measureSpans)),
             overlay: overlay,
             context: context,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             scrollTick: scrollTick
         )
     }
@@ -61,7 +60,7 @@ struct GrandStaffNotationPresentationViewModel {
         prepared: GrandStaffNotationLayoutService.Prepared,
         overlay: ScoreNotationProjection.Overlay,
         context: GrandStaffNotationContext?,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         scrollTick: Double?
     ) -> GrandStaffNotationPresentation {
         let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
@@ -95,7 +94,7 @@ struct GrandStaffNotationPresentationViewModel {
         return GrandStaffNotationPresentation(
             notationLayout: notationLayout,
             viewportLayout: viewportLayout,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             chordsByID: Dictionary(uniqueKeysWithValues: notationLayout.chords.map { ($0.id, $0) }),
             itemsByChordID: Dictionary(grouping: notationLayout.items, by: { $0.chordID ?? "" }),
             beamedChordIDs: Set(notationLayout.beams.flatMap(\.chordIDs)),

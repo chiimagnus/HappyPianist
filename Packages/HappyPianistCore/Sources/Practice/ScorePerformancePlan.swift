@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct ScorePerformancePlanID: Codable, Equatable, Hashable, Sendable {
@@ -66,38 +67,11 @@ public struct ScorePerformancePlan: Codable, Equatable, Sendable {
     }
 }
 
-public struct ScorePerformanceNoteEventID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
-    public let performedNoteID: MusicXMLPerformedNoteID
-    public let generatedOrdinal: Int?
-
-    public var description: String {
-        generatedOrdinal.map { "\(performedNoteID.description)#\($0)" } ?? performedNoteID.description
-    }
-    public init(performedNoteID: MusicXMLPerformedNoteID, generatedOrdinal: Int?) {
-        self.performedNoteID = performedNoteID
-        self.generatedOrdinal = generatedOrdinal
-    }
-}
-
 public enum ScorePerformanceNotePurpose: String, Codable, Equatable, Hashable, Sendable {
     case source
     case ornament
     case tremolo
     case glissando
-}
-
-public struct ScorePerformanceWrittenPitch: Codable, Equatable, Hashable, Sendable {
-    public let step: String
-    public let octave: Int
-    public let alter: Double
-    public let accidentalToken: String?
-
-    public init(step: String, octave: Int, alter: Double, accidentalToken: String?) {
-        self.step = step
-        self.octave = octave
-        self.alter = alter
-        self.accidentalToken = accidentalToken
-    }
 }
 
 public struct ScorePerformanceVelocityResolution: Codable, Equatable, Sendable {
@@ -127,22 +101,22 @@ public struct ScorePerformanceVelocityResolution: Codable, Equatable, Sendable {
 
 public struct ScorePerformanceNoteEvent: Codable, Equatable, Sendable {
     public let id: ScorePerformanceNoteEventID
-    public let sourceNoteID: MusicXMLSourceNoteID
-    public let performedNoteID: MusicXMLPerformedNoteID
-    public let contributingSourceNoteIDs: [MusicXMLSourceNoteID]
-    public let contributingPerformedNoteIDs: [MusicXMLPerformedNoteID]
+    public let sourceNoteID: ScoreSourceNoteID
+    public let performedNoteID: ScoreNoteOccurrenceID
+    public let contributingSourceNoteIDs: [ScoreSourceNoteID]
+    public let contributingPerformedNoteIDs: [ScoreNoteOccurrenceID]
     public let purpose: ScorePerformanceNotePurpose
     public let writtenOnTick: Int
     public let writtenOffTick: Int
     public let performedOnTick: Int
     public let performedOffTick: Int
-    public let writtenPitch: ScorePerformanceWrittenPitch?
+    public let writtenPitch: ScoreWrittenPitch?
     public let midiNote: Int
     public let velocityResolution: ScorePerformanceVelocityResolution
     public let staff: Int
     public let voice: Int
     public let handAssignment: ScoreHandAssignment
-    public let fingerings: [MusicXMLFingering]
+    public let fingerings: [ScoreFingering]
     public let timingProvenance: [ScorePerformanceProvenance]
 
     public var velocity: UInt8 {
@@ -154,22 +128,22 @@ public struct ScorePerformanceNoteEvent: Codable, Equatable, Sendable {
     }
     public init(
         id: ScorePerformanceNoteEventID,
-        sourceNoteID: MusicXMLSourceNoteID,
-        performedNoteID: MusicXMLPerformedNoteID,
-        contributingSourceNoteIDs: [MusicXMLSourceNoteID],
-        contributingPerformedNoteIDs: [MusicXMLPerformedNoteID],
+        sourceNoteID: ScoreSourceNoteID,
+        performedNoteID: ScoreNoteOccurrenceID,
+        contributingSourceNoteIDs: [ScoreSourceNoteID],
+        contributingPerformedNoteIDs: [ScoreNoteOccurrenceID],
         purpose: ScorePerformanceNotePurpose,
         writtenOnTick: Int,
         writtenOffTick: Int,
         performedOnTick: Int,
         performedOffTick: Int,
-        writtenPitch: ScorePerformanceWrittenPitch?,
+        writtenPitch: ScoreWrittenPitch?,
         midiNote: Int,
         velocityResolution: ScorePerformanceVelocityResolution,
         staff: Int,
         voice: Int,
         handAssignment: ScoreHandAssignment,
-        fingerings: [MusicXMLFingering],
+        fingerings: [ScoreFingering],
         timingProvenance: [ScorePerformanceProvenance]
     ) {
         self.id = id
@@ -198,7 +172,7 @@ public enum ScorePerformanceOutputCapabilityRequirement: String, Codable, Equata
 }
 
 public struct ScorePerformanceControllerEvent: Codable, Equatable, Sendable {
-    public let sourceDirectionID: MusicXMLDirectionSourceID?
+    public let sourceDirectionID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int
     public let tick: Int
     public let controllerNumber: UInt8
@@ -206,7 +180,7 @@ public struct ScorePerformanceControllerEvent: Codable, Equatable, Sendable {
     public let outputCapabilityRequirement: ScorePerformanceOutputCapabilityRequirement
 
     public init(
-        sourceDirectionID: MusicXMLDirectionSourceID?,
+        sourceDirectionID: ScoreDirectionSourceID?,
         performedOccurrenceIndex: Int,
         tick: Int,
         controllerNumber: UInt8,
@@ -230,7 +204,7 @@ public enum ScorePerformanceAnnotationKind: String, Codable, Equatable, Hashable
 }
 
 public struct ScorePerformanceAnnotation: Codable, Equatable, Sendable {
-    public let sourceDirectionID: MusicXMLDirectionSourceID?
+    public let sourceDirectionID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int
     public let tick: Int
     public let durationTicks: Int?
@@ -239,7 +213,7 @@ public struct ScorePerformanceAnnotation: Codable, Equatable, Sendable {
     public let provenance: [ScorePerformanceProvenance]
 
     public init(
-        sourceDirectionID: MusicXMLDirectionSourceID?,
+        sourceDirectionID: ScoreDirectionSourceID?,
         performedOccurrenceIndex: Int,
         tick: Int,
         durationTicks: Int?,

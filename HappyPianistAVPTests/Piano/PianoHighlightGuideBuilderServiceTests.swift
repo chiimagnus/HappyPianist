@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 @testable import Practice
 @testable import HappyPianistAVP
 import Testing
@@ -161,7 +162,7 @@ func highlightGuideBuilderUsesPlanGraceSchedule() throws {
 func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.arpeggiateEnabled = true
-    let arpeggiate = MusicXMLArpeggiate(numberToken: nil, directionToken: nil)
+    let arpeggiate = ScoreArpeggiate(numberToken: nil, directionToken: nil)
     let score = MusicXMLScore(notes: [
         makeNote(tick: 0, duration: 480, midi: 60, arpeggiate: arpeggiate),
         makeNote(tick: 0, duration: 480, midi: 64, isChord: true, arpeggiate: arpeggiate),
@@ -180,7 +181,7 @@ private func makeNote(
     duration: Int,
     midi: Int,
     isChord: Bool = false,
-    ties: [MusicXMLTie] = [],
+    ties: [ScoreTie] = [],
     staff: Int = 1,
     voice: Int = 1,
     isGrace: Bool = false,
@@ -189,11 +190,11 @@ private func makeNote(
     graceStealTimeFollowing: Double? = nil,
     attackTicks: Int? = nil,
     releaseTicks: Int? = nil,
-    articulations: Set<MusicXMLArticulation> = [],
-    arpeggiate: MusicXMLArpeggiate? = nil
+    articulations: Set<ScoreArticulation> = [],
+    arpeggiate: ScoreArpeggiate? = nil
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: MusicXMLSourceNoteID(
+        sourceID: ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -222,8 +223,8 @@ private func makeNote(
     )
 }
 
-private func makeTie(_ typeToken: String) -> MusicXMLTie {
-    MusicXMLTie(
+private func makeTie(_ typeToken: String) -> ScoreTie {
+    ScoreTie(
         sourceID: nil,
         sourceElement: .notation,
         typeToken: typeToken,

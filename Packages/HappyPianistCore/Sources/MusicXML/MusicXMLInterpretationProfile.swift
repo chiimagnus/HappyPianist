@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public enum MusicXMLGlissandoPitchPolicy: String, Codable, Equatable, Sendable {
     case chromatic
@@ -15,13 +15,13 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
         tenutoDurationMultiplier: 1,
         detachedLegatoDurationMultiplier: 0.75,
         marcatoDurationMultiplier: 0.75,
-        breathGapTicks: MusicXMLTempoMap.ticksPerQuarter / 8,
-        caesuraPauseTicks: MusicXMLTempoMap.ticksPerQuarter / 2,
-        ornamentSubdivisionTicks: MusicXMLTempoMap.ticksPerQuarter / 8,
-        unmeasuredTremoloSubdivisionTicks: MusicXMLTempoMap.ticksPerQuarter / 8,
+        breathGapTicks: ScoreTimebase.ticksPerQuarter / 8,
+        caesuraPauseTicks: ScoreTimebase.ticksPerQuarter / 2,
+        ornamentSubdivisionTicks: ScoreTimebase.ticksPerQuarter / 8,
+        unmeasuredTremoloSubdivisionTicks: ScoreTimebase.ticksPerQuarter / 8,
         glissandoPitchPolicy: .chromatic,
         fermataExtraDurationMultiplier: 0.5,
-        fermataMaximumExtraTicks: MusicXMLTempoMap.ticksPerQuarter * 2,
+        fermataMaximumExtraTicks: ScoreTimebase.ticksPerQuarter * 2,
         repeatedKeyRearmSeconds: nil,
         maximumRepeatedKeyRearmFraction: 0.5
     )
@@ -61,7 +61,7 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
     public let repeatedKeyRearmSeconds: Double?
     public let maximumRepeatedKeyRearmFraction: Double
 
-    public func durationMultiplier(for articulations: Set<MusicXMLArticulation>) -> Double {
+    public func durationMultiplier(for articulations: Set<ScoreArticulation>) -> Double {
         if articulations.contains(.staccatissimo) {
             return staccatissimoDurationMultiplier
         }
@@ -80,7 +80,7 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
         return 1
     }
 
-    public func hasDurationRule(for articulations: Set<MusicXMLArticulation>) -> Bool {
+    public func hasDurationRule(for articulations: Set<ScoreArticulation>) -> Bool {
         articulations.isDisjoint(with: [
             .staccatissimo,
             .staccato,

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -82,7 +83,7 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
     let pedalTimeline = MusicXMLPedalTimeline(events: score.pedalEvents + wordsSemantics.derivedPedalEvents)
     #expect(pedalTimeline.controllerChanges().map(\.value) == [127, 0])
 
-    let attributeTimeline = MusicXMLAttributeTimeline(
+    let attributeTimeline = ScoreAttributeTimeline(
         timeSignatureEvents: score.timeSignatureEvents,
         keySignatureEvents: score.keySignatureEvents,
         clefEvents: score.clefEvents
@@ -94,15 +95,15 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
 
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
     let steps = PracticeStepBuilder().buildSteps(from: plan).steps
-    #expect(steps.map(\.tick) == [0, MusicXMLTempoMap.ticksPerQuarter / 16])
+    #expect(steps.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter / 16])
     #expect(steps.flatMap(\.notes).map(\.midiNote) == [60, 64])
     #expect(steps[0].notes.first(where: { $0.midiNote == 60 })?.fingerings.map(\.text) == ["1"])
 
     let c4 = plan.noteEvents.first(where: { $0.midiNote == 60 })
     let e4 = plan.noteEvents.first(where: { $0.midiNote == 64 })
     #expect(c4?.performedOnTick == 0)
-    #expect(e4?.performedOnTick == MusicXMLTempoMap.ticksPerQuarter / 16)
-    #expect(c4?.performedOffTick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(e4?.performedOnTick == ScoreTimebase.ticksPerQuarter / 16)
+    #expect(c4?.performedOffTick == ScoreTimebase.ticksPerQuarter)
 }
 
 @Test
@@ -192,17 +193,17 @@ func performancePlanKeepsTempoControllersAndAnnotationsInCanonicalTickDomain() t
         fermataTimeline: fermataTimeline
     )
 
-    #expect(plan.tempoEvents.map(\.tick) == [0, MusicXMLTempoMap.ticksPerQuarter, MusicXMLTempoMap.ticksPerQuarter * 2])
+    #expect(plan.tempoEvents.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter, ScoreTimebase.ticksPerQuarter * 2])
     #expect(plan.tempoEvents.map(\.performedOccurrenceIndex) == [2, 2, 2])
-    #expect(plan.tempoEvents.first(where: { $0.endTick != nil })?.endTick == MusicXMLTempoMap.ticksPerQuarter * 2)
+    #expect(plan.tempoEvents.first(where: { $0.endTick != nil })?.endTick == ScoreTimebase.ticksPerQuarter * 2)
     #expect(plan.tempoEvents.first(where: { $0.endTick != nil })?.endQuarterBPM == 90)
     #expect(plan.controllerEvents.map(\.value) == [127, 0, 127])
     #expect(plan.controllerEvents.allSatisfy { $0.controllerNumber == 64 })
     #expect(plan.controllerEvents.allSatisfy { $0.performedOccurrenceIndex == 2 })
-    #expect(plan.annotations.contains { $0.kind == .phrase && $0.tick == MusicXMLTempoMap.ticksPerQuarter - MusicXMLTempoMap.ticksPerQuarter / 8 })
-    #expect(plan.annotations.contains { $0.kind == .pause && $0.text == "fermata" && $0.tick == MusicXMLTempoMap.ticksPerQuarter - MusicXMLTempoMap.ticksPerQuarter / 8 })
+    #expect(plan.annotations.contains { $0.kind == .phrase && $0.tick == ScoreTimebase.ticksPerQuarter - ScoreTimebase.ticksPerQuarter / 8 })
+    #expect(plan.annotations.contains { $0.kind == .pause && $0.text == "fermata" && $0.tick == ScoreTimebase.ticksPerQuarter - ScoreTimebase.ticksPerQuarter / 8 })
     #expect(plan.annotations.contains {
-        $0.kind == .tempoWord && $0.tick == MusicXMLTempoMap.ticksPerQuarter && $0.performedOccurrenceIndex == 2
+        $0.kind == .tempoWord && $0.tick == ScoreTimebase.ticksPerQuarter && $0.performedOccurrenceIndex == 2
     })
 }
 
@@ -235,17 +236,17 @@ func fermataAcrossVoicesAndStaffsAddsOneTotalHold() throws {
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
     let fermataAnnotations = plan.annotations.filter { $0.kind == .pause && $0.text == "fermata" }
 
-    #expect(schedule.entries.prefix(2).map(\.performedOffTick) == [MusicXMLTempoMap.ticksPerQuarter, MusicXMLTempoMap.ticksPerQuarter])
+    #expect(schedule.entries.prefix(2).map(\.performedOffTick) == [ScoreTimebase.ticksPerQuarter, ScoreTimebase.ticksPerQuarter])
     #expect(fermataAnnotations.count == 1)
-    #expect(fermataAnnotations.first?.tick == MusicXMLTempoMap.ticksPerQuarter)
-    #expect(fermataAnnotations.first?.durationTicks == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(fermataAnnotations.first?.tick == ScoreTimebase.ticksPerQuarter)
+    #expect(fermataAnnotations.first?.durationTicks == ScoreTimebase.ticksPerQuarter / 2)
     #expect(fermataAnnotations.first?.provenance.count == 2)
 
     let tempoMap = MusicXMLTempoMap(tempoEvents: [
         MusicXMLTempoEvent(
             tick: 0,
             quarterBPM: 120,
-            scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
     let timeline = AutoplayPerformanceTimeline.build(
@@ -394,7 +395,7 @@ func pedalChangePreservesBothControllerEdgesUnderOneDirectionSource() throws {
 
 @Test
 func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
-    let scope = MusicXMLEventScope(partID: "P1", staff: 1, voice: nil)
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
     let resolver = MusicXMLVelocityResolver(
         dynamicEvents: [
             MusicXMLDynamicEvent(tick: 0, velocity: 60, scope: scope, source: .directionDynamics),
@@ -431,7 +432,7 @@ func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
 
 @Test
 func dynamicCurveKeepsNestedNumbersIndependentAndDiagnosesMissingTargets() {
-    let scope = MusicXMLEventScope(partID: "P1", staff: 1, voice: nil)
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
     let resolver = MusicXMLVelocityResolver(
         dynamicEvents: [
             MusicXMLDynamicEvent(tick: 0, velocity: 60, scope: scope, source: .directionDynamics),
@@ -529,8 +530,8 @@ func ornamentSchedulerGeneratesOnlyFromExplicitPerformanceFacts() throws {
 
     let glissandoNotes = schedule.generatedNotes.filter { $0.notationKind == .glissando }
     #expect(glissandoNotes.map(\.midiNote) == Array(60 ..< 72))
-    #expect(glissandoNotes.first?.onTick == MusicXMLTempoMap.ticksPerQuarter * 3)
-    #expect(glissandoNotes.last?.offTick == MusicXMLTempoMap.ticksPerQuarter * 4)
+    #expect(glissandoNotes.first?.onTick == ScoreTimebase.ticksPerQuarter * 3)
+    #expect(glissandoNotes.last?.offTick == ScoreTimebase.ticksPerQuarter * 4)
 }
 
 @Test
@@ -608,7 +609,7 @@ private func expressivePianoSemanticsSnapshot(
                 + "|provenance=\(entry.provenance.map(expressiveProvenanceToken).joined(separator: ","))"
         )
     }
-    for kind in [MusicXMLPerformanceNotationKind.trillMark, .tremolo, .glissando] {
+    for kind in [ScorePerformanceNotationKind.trillMark, .tremolo, .glissando] {
         let events = schedule.generatedNotes.filter { $0.notationKind == kind }
         guard let first = events.first, let last = events.last else { continue }
         lines.append(

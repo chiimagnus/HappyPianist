@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PerformanceAssessmentRubricVersion: Equatable, Hashable, Sendable {
@@ -221,7 +222,7 @@ extension PerformanceAssessmentDimensionResult {
 }
 
 public struct MeasurePerformanceAssessment: Equatable, Sendable {
-    public let occurrenceID: PracticeMeasureOccurrenceID
+    public let occurrenceID: ScoreMeasureOccurrenceID
     public let tickRange: Range<Int>
     public let dimensions: [PerformanceAssessmentDimensionResult]
 

@@ -1,0 +1,153 @@
+import Foundation
+
+public struct ScoreEventScope: Equatable, Sendable {
+    public let partID: String
+    public let staff: Int?
+    public let voice: Int?
+
+    public init(
+        partID: String,
+        staff: Int?,
+        voice: Int?
+    ) {
+        self.partID = partID
+        self.staff = staff
+        self.voice = voice
+    }
+}
+
+public struct ScoreTimeSignatureEvent: Equatable, Identifiable, Sendable {
+    public var id: String {
+        "\(tick)-\(meter.displayText)-\(scope.partID)"
+    }
+
+    public let tick: Int
+    public let meter: ScoreMeter
+    public let scope: ScoreEventScope
+
+    public var beats: Int {
+        meter.totalBeats
+    }
+
+    public var beatType: Int {
+        meter.primaryBeatType
+    }
+
+    public init(tick: Int, meter: ScoreMeter, scope: ScoreEventScope) {
+        self.tick = tick
+        self.meter = meter
+        self.scope = scope
+    }
+
+    public init(tick: Int, beats: Int, beatType: Int, scope: ScoreEventScope) {
+        self.init(
+            tick: tick,
+            meter: ScoreMeter(
+                components: [.init(beatGroups: [beats], beatType: beatType)],
+                symbolToken: nil,
+                isSenzaMisura: false,
+                approximation: nil
+            ),
+            scope: scope
+        )
+    }
+}
+
+public struct ScoreKeySignatureEvent: Equatable, Identifiable, Sendable {
+    public var id: String {
+        "\(tick)-\(fifths)-\(modeToken ?? "")-\(scope.partID)"
+    }
+
+    public let tick: Int
+    public let fifths: Int
+    public let modeToken: String?
+    public let scope: ScoreEventScope
+
+    public init(
+        tick: Int,
+        fifths: Int,
+        modeToken: String?,
+        scope: ScoreEventScope
+    ) {
+        self.tick = tick
+        self.fifths = fifths
+        self.modeToken = modeToken
+        self.scope = scope
+    }
+}
+
+public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
+    public var id: String {
+        "\(tick)-\(signToken ?? "")-\(line ?? -1)-\(octaveChange ?? 0)-\(numberToken ?? "")-\(scope.partID)"
+    }
+
+    public let tick: Int
+    public let signToken: String?
+    public let line: Int?
+    public let octaveChange: Int?
+    public let numberToken: String?
+    public let scope: ScoreEventScope
+
+    public init(
+        tick: Int,
+        signToken: String?,
+        line: Int?,
+        octaveChange: Int?,
+        numberToken: String?,
+        scope: ScoreEventScope
+    ) {
+        self.tick = tick
+        self.signToken = signToken
+        self.line = line
+        self.octaveChange = octaveChange
+        self.numberToken = numberToken
+        self.scope = scope
+    }
+}
+
+public struct ScoreMeasureSpan: Equatable, Identifiable, Sendable {
+    public var id: String {
+        "\(partID)-\(sourceMeasureIndex)-\(occurrenceIndex)-\(startTick)-\(endTick)"
+    }
+
+    public let partID: String
+    public let measureNumber: Int
+    public let sourceMeasureIndex: Int
+    public let sourceMeasureNumberToken: String?
+    public let occurrenceIndex: Int
+    public let startTick: Int
+    public let endTick: Int
+
+    public var sourceMeasureID: ScoreSourceMeasureID {
+        ScoreSourceMeasureID(
+            partID: partID,
+            sourceMeasureIndex: sourceMeasureIndex,
+            sourceNumberToken: sourceMeasureNumberToken
+        )
+    }
+
+    public var occurrenceID: ScoreMeasureOccurrenceID {
+        ScoreMeasureOccurrenceID(
+            sourceMeasureID: sourceMeasureID,
+            occurrenceIndex: occurrenceIndex
+        )
+    }
+
+    public init(
+        partID: String,
+        measureNumber: Int,
+        sourceMeasureIndex: Int,
+        sourceMeasureNumberToken: String?,
+        occurrenceIndex: Int,
+        startTick: Int,
+        endTick: Int
+    ) {
+        self.partID = partID
+        self.measureNumber = measureNumber
+        self.sourceMeasureIndex = sourceMeasureIndex
+        self.sourceMeasureNumberToken = sourceMeasureNumberToken
+        self.occurrenceIndex = occurrenceIndex
+        self.startTick = startTick
+        self.endTick = endTick
+    }
+}

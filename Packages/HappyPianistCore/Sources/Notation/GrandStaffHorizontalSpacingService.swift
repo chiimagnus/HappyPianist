@@ -1,5 +1,5 @@
 import Foundation
-import MusicXML
+import MusicCore
 
 struct GrandStaffHorizontalSpacingService {
     struct Anchor: Equatable {
@@ -153,7 +153,7 @@ struct GrandStaffHorizontalSpacingService {
     }
 
     private func rhythmicDistance(durationTicks: Int) -> Double {
-        let quarterRatio = Double(max(1, durationTicks)) / Double(MusicXMLTempoMap.ticksPerQuarter)
+        let quarterRatio = Double(max(1, durationTicks)) / Double(ScoreTimebase.ticksPerQuarter)
         return 3.4 * sqrt(quarterRatio)
     }
 }

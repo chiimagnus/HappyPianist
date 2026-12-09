@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PerformanceAssessmentService {
@@ -50,7 +51,7 @@ public struct PerformanceAssessmentService {
     public func assess(
         plan: ScorePerformancePlan,
         alignment: PerformanceAlignment,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         inputCapabilities operationalCapabilities: PerformanceInputCapabilities = .unavailable,
         tickRange: Range<Int>? = nil
     ) -> PassagePerformanceAssessment? {
@@ -1381,7 +1382,7 @@ public struct PerformanceAssessmentService {
         events: [ScorePerformanceNoteEvent],
         links: [PerformanceAlignmentLink],
         controllerLinks: [PerformanceAlignmentControllerLink],
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         operationalCapabilities: PerformanceInputCapabilities,
         passageTickRange: Range<Int>,
         timeMap: ScorePerformancePlanTimeMap
@@ -1524,7 +1525,7 @@ public struct PerformanceAssessmentService {
     }
 
     private static func tickRange(
-        for measureSpans: [MusicXMLMeasureSpan],
+        for measureSpans: [ScoreMeasureSpan],
         events: [ScorePerformanceNoteEvent]
     ) -> Range<Int> {
         guard let first = measureSpans.min(by: { $0.startTick < $1.startTick }),

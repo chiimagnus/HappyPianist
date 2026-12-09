@@ -1,4 +1,5 @@
 import AudioToolbox
+import MusicCore
 import Foundation
 import MusicXML
 
@@ -206,7 +207,7 @@ public struct PracticeSequencerSequenceBuilder {
             musicSequence,
             .midiType,
             .eraseFile,
-            Int16(MusicXMLTempoMap.ticksPerQuarter),
+            Int16(ScoreTimebase.ticksPerQuarter),
             &exportedData
         )
         guard exportStatus == noErr, let exportedData else {

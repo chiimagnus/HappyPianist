@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 import Diagnostics
@@ -168,7 +169,7 @@ func autoplayIsolationBlocksAudioAdvanceUntilAutoplayOff() async {
     let tempoMap = MusicXMLTempoMap(tempoEvents: [MusicXMLTempoEvent(
         tick: 0,
         quarterBPM: 120,
-        scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+        scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
     )])
     let pedalTimeline = MusicXMLPedalTimeline(events: [])
     let notes = [

@@ -1,0 +1,402 @@
+import Foundation
+
+public struct ScoreNotationProjection: Equatable, Sendable {
+    public struct Fallback: Equatable, Sendable {
+        public enum Kind: String, Equatable, Hashable, Sendable {
+            case accidental
+            case notehead
+            case rest
+            case beam
+            case mark
+        }
+
+        public enum Reason: String, Equatable, Hashable, Sendable {
+            case microtonalAccidental
+            case unsupportedAccidentalValue
+            case unsupportedAccidentalToken
+            case unsupportedNoteheadToken
+            case unsupportedBeamValue
+            case unsupportedArticulation
+            case unsupportedArpeggioDirection
+            case unsupportedPerformanceNotation
+        }
+
+        public enum PlaceholderPolicy: String, Equatable, Sendable {
+            case omit
+            case reserveRhythmicSpace
+        }
+
+        public let sourceID: ScoreSourceNoteID
+        public let sourceNotationID: ScoreNotationSourceID?
+        public let kind: Kind
+        public let sourceKindToken: String?
+        public let reason: Reason
+        public let placeholderPolicy: PlaceholderPolicy
+
+        public init(
+            sourceID: ScoreSourceNoteID,
+            sourceNotationID: ScoreNotationSourceID? = nil,
+            kind: Kind,
+            sourceKindToken: String? = nil,
+            reason: Reason,
+            placeholderPolicy: PlaceholderPolicy
+        ) {
+            self.sourceID = sourceID
+            self.sourceNotationID = sourceNotationID
+            self.kind = kind
+            self.sourceKindToken = sourceKindToken
+            self.reason = reason
+            self.placeholderPolicy = placeholderPolicy
+        }
+    }
+
+    public struct BeamGroupID: Equatable, Hashable, CustomStringConvertible, Sendable {
+        public let partID: String
+        public let voice: Int
+        public let numberToken: String
+        public let startSourceNoteID: ScoreSourceNoteID
+
+        public var description: String {
+            "\(partID):voice-\(voice):beam-\(numberToken):\(startSourceNoteID.description)"
+        }
+
+        public init(
+            partID: String,
+            voice: Int,
+            numberToken: String,
+            startSourceNoteID: ScoreSourceNoteID
+        ) {
+            self.partID = partID
+            self.voice = voice
+            self.numberToken = numberToken
+            self.startSourceNoteID = startSourceNoteID
+        }
+    }
+
+    public struct BeamFact: Equatable, Sendable {
+        public let groupID: BeamGroupID
+        public let sourceOrdinal: Int
+        public let numberToken: String?
+        public let value: ScoreBeamValue
+        public let repeaterToken: String?
+        public let fanToken: String?
+
+        public init(
+            groupID: BeamGroupID,
+            sourceOrdinal: Int,
+            numberToken: String?,
+            value: ScoreBeamValue,
+            repeaterToken: String?,
+            fanToken: String?
+        ) {
+            self.groupID = groupID
+            self.sourceOrdinal = sourceOrdinal
+            self.numberToken = numberToken
+            self.value = value
+            self.repeaterToken = repeaterToken
+            self.fanToken = fanToken
+        }
+    }
+
+    public struct TransposeFact: Equatable, Sendable {
+        public let diatonic: Int?
+        public let chromatic: Int
+        public let octaveChange: Int
+        public let isDouble: Bool
+
+        public init(
+            diatonic: Int?,
+            chromatic: Int,
+            octaveChange: Int,
+            isDouble: Bool
+        ) {
+            self.diatonic = diatonic
+            self.chromatic = chromatic
+            self.octaveChange = octaveChange
+            self.isDouble = isDouble
+        }
+    }
+
+    public struct OctaveShiftFact: Equatable, Sendable {
+        public let kind: ScoreOctaveShiftKind
+        public let size: Int
+        public let numberToken: String?
+
+        public init(
+            kind: ScoreOctaveShiftKind,
+            size: Int,
+            numberToken: String?
+        ) {
+            self.kind = kind
+            self.size = size
+            self.numberToken = numberToken
+        }
+    }
+
+    public struct KeySignatureFact: Equatable, Sendable {
+        public let fifths: Int
+        public let modeToken: String?
+
+        public init(
+            fifths: Int,
+            modeToken: String?
+        ) {
+            self.fifths = fifths
+            self.modeToken = modeToken
+        }
+    }
+
+    public struct ClefFact: Equatable, Sendable {
+        public let signToken: String?
+        public let line: Int?
+        public let octaveChange: Int?
+        public let numberToken: String?
+
+        public init(
+            signToken: String?,
+            line: Int?,
+            octaveChange: Int?,
+            numberToken: String?
+        ) {
+            self.signToken = signToken
+            self.line = line
+            self.octaveChange = octaveChange
+            self.numberToken = numberToken
+        }
+    }
+
+    public struct Mark: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case dynamic
+            case tempo
+            case text
+            case pedalStart
+            case pedalStop
+            case pedalChange
+            case pedalContinue
+            case fermata
+            case repeatForward
+            case repeatBackward
+            case endingStart
+            case endingStop
+            case endingDiscontinue
+        }
+
+        public let id: String
+        public let tick: Int
+        public let staff: Int?
+        public let voice: Int?
+        public let kind: Kind
+        public let text: String?
+        public let placementToken: String?
+
+        public init(
+            id: String,
+            tick: Int,
+            staff: Int?,
+            voice: Int?,
+            kind: Kind,
+            text: String?,
+            placementToken: String?
+        ) {
+            self.id = id
+            self.tick = tick
+            self.staff = staff
+            self.voice = voice
+            self.kind = kind
+            self.text = text
+            self.placementToken = placementToken
+        }
+    }
+
+    public struct AttributeChange: Equatable, Sendable {
+        public let id: String
+        public let tick: Int
+        public let staff: Int
+        public let clef: ClefFact?
+        public let keySignatureFifths: Int?
+        public let previousKeySignatureFifths: Int?
+        public let meterText: String?
+
+        public init(
+            id: String,
+            tick: Int,
+            staff: Int,
+            clef: ClefFact?,
+            keySignatureFifths: Int?,
+            previousKeySignatureFifths: Int?,
+            meterText: String?
+        ) {
+            self.id = id
+            self.tick = tick
+            self.staff = staff
+            self.clef = clef
+            self.keySignatureFifths = keySignatureFifths
+            self.previousKeySignatureFifths = previousKeySignatureFifths
+            self.meterText = meterText
+        }
+    }
+
+    public struct SourceNote: Equatable, Sendable {
+        public let id: ScoreSourceNoteID
+        public let chordID: ScoreSourceNoteID
+        public let writtenOnTick: Int
+        public let writtenDurationTicks: Int
+        public let writtenPitch: ScoreWrittenPitch?
+        public let writtenRhythm: ScoreWrittenRhythm?
+        public let noteheadToken: String?
+        public let isRest: Bool
+        public let isMeasureRest: Bool
+        public let isPrintObjectVisible: Bool
+        public let staff: Int
+        public let voice: Int
+        public let isGrace: Bool
+        public let ties: [ScoreTie]
+        public let slurs: [ScoreSlur]
+        public let tuplets: [ScoreTuplet]
+        public let stem: ScoreStem
+        public let beams: [BeamFact]
+        public let articulations: Set<ScoreArticulation>
+        public let arpeggiate: ScoreArpeggiate?
+        public let performanceNotations: [ScorePerformanceNotation]
+        public let fingerings: [ScoreFingering]
+        public let keySignature: KeySignatureFact?
+        public let meter: ScoreMeter?
+        public let clef: ClefFact?
+        public let transpose: TransposeFact?
+        public let octaveShifts: [OctaveShiftFact]
+
+        public init(
+            id: ScoreSourceNoteID,
+            chordID: ScoreSourceNoteID,
+            writtenOnTick: Int,
+            writtenDurationTicks: Int,
+            writtenPitch: ScoreWrittenPitch?,
+            writtenRhythm: ScoreWrittenRhythm?,
+            noteheadToken: String? = nil,
+            isRest: Bool = false,
+            isMeasureRest: Bool = false,
+            isPrintObjectVisible: Bool = true,
+            staff: Int = 1,
+            voice: Int = 1,
+            isGrace: Bool = false,
+            ties: [ScoreTie] = [],
+            slurs: [ScoreSlur] = [],
+            tuplets: [ScoreTuplet] = [],
+            stem: ScoreStem = .unspecified,
+            beams: [BeamFact] = [],
+            articulations: Set<ScoreArticulation> = [],
+            arpeggiate: ScoreArpeggiate? = nil,
+            performanceNotations: [ScorePerformanceNotation] = [],
+            fingerings: [ScoreFingering] = [],
+            keySignature: KeySignatureFact? = nil,
+            meter: ScoreMeter? = nil,
+            clef: ClefFact? = nil,
+            transpose: TransposeFact? = nil,
+            octaveShifts: [OctaveShiftFact] = []
+        ) {
+            self.id = id
+            self.chordID = chordID
+            self.writtenOnTick = writtenOnTick
+            self.writtenDurationTicks = writtenDurationTicks
+            self.writtenPitch = writtenPitch
+            self.writtenRhythm = writtenRhythm
+            self.noteheadToken = noteheadToken
+            self.isRest = isRest
+            self.isMeasureRest = isMeasureRest
+            self.isPrintObjectVisible = isPrintObjectVisible
+            self.staff = staff
+            self.voice = voice
+            self.isGrace = isGrace
+            self.ties = ties
+            self.slurs = slurs
+            self.tuplets = tuplets
+            self.stem = stem
+            self.beams = beams
+            self.articulations = articulations
+            self.arpeggiate = arpeggiate
+            self.performanceNotations = performanceNotations
+            self.fingerings = fingerings
+            self.keySignature = keySignature
+            self.meter = meter
+            self.clef = clef
+            self.transpose = transpose
+            self.octaveShifts = octaveShifts
+        }
+    }
+
+    public struct PerformedOccurrence: Equatable, Sendable {
+        public let id: ScoreNoteOccurrenceID
+        public let sourceNoteID: ScoreSourceNoteID
+        public let performanceEventIDs: [ScorePerformanceNoteEventID]
+        public let writtenOnTick: Int
+        public let handAssignment: ScoreHandAssignment
+
+        public init(
+            id: ScoreNoteOccurrenceID,
+            sourceNoteID: ScoreSourceNoteID,
+            performanceEventIDs: [ScorePerformanceNoteEventID],
+            writtenOnTick: Int,
+            handAssignment: ScoreHandAssignment
+        ) {
+            self.id = id
+            self.sourceNoteID = sourceNoteID
+            self.performanceEventIDs = performanceEventIDs
+            self.writtenOnTick = writtenOnTick
+            self.handAssignment = handAssignment
+        }
+    }
+
+    public struct Overlay: Equatable, Sendable {
+        public let activeEventIDs: Set<ScorePerformanceNoteEventID>
+        public let activeTickRange: Range<Int>?
+
+        public static var empty: Overlay {
+            Overlay(activeEventIDs: [], activeTickRange: nil)
+        }
+
+        public init(activeEventIDs: Set<ScorePerformanceNoteEventID>, activeTickRange: Range<Int>?) {
+            self.activeEventIDs = activeEventIDs
+            self.activeTickRange = activeTickRange
+        }
+    }
+
+    public let sourceNotes: [SourceNote]
+    public let performedOccurrences: [PerformedOccurrence]
+    public let marks: [Mark]
+    public let attributeChanges: [AttributeChange]
+    public let fallbacks: [Fallback]
+
+    public static var empty: ScoreNotationProjection {
+        ScoreNotationProjection(
+            sourceNotes: [],
+            performedOccurrences: [],
+            marks: [],
+            attributeChanges: [],
+            fallbacks: []
+        )
+    }
+
+    /// Without a performance mapping, each written note appears once with no active event.
+    public init(
+        sourceNotes: [SourceNote],
+        performedOccurrences: [PerformedOccurrence]? = nil,
+        marks: [Mark] = [],
+        attributeChanges: [AttributeChange] = [],
+        fallbacks: [Fallback] = []
+    ) {
+        self.sourceNotes = sourceNotes
+        self.performedOccurrences = performedOccurrences ?? sourceNotes.map {
+            PerformedOccurrence(
+                id: .init(sourceID: $0.id, occurrenceIndex: 0),
+                sourceNoteID: $0.id,
+                performanceEventIDs: [],
+                writtenOnTick: $0.writtenOnTick,
+                handAssignment: .unknown
+            )
+        }
+        self.marks = marks
+        self.attributeChanges = attributeChanges
+        self.fallbacks = fallbacks
+    }
+}

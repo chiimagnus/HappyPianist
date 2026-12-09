@@ -1,7 +1,7 @@
 import Foundation
-import MusicXML
+import MusicCore
 
-extension MusicXMLNoteType {
+extension ScoreNoteType {
     var grandStaffNoteheadGlyphToken: GrandStaffGlyphToken {
         switch self {
         case .maxima: .mensuralWhiteMaxima
@@ -135,7 +135,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let xPosition: Double
     let itemIDs: [String]
     let stem: GrandStaffNotationStem
-    let noteType: MusicXMLNoteType
+    let noteType: ScoreNoteType
 }
 
 struct GrandStaffNotationStem: Equatable {
@@ -152,7 +152,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let voice: Int
     let tick: Int
     let xPosition: Double
-    let noteType: MusicXMLNoteType
+    let noteType: ScoreNoteType
     let durationTicks: Int
     let dotCount: Int
     let isMeasureRest: Bool
@@ -399,7 +399,7 @@ public struct GrandStaffNotationContext: Equatable {
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.
-    public init(attributeTimeline: MusicXMLAttributeTimeline, atTick tick: Int) {
+    public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int) {
         let treble = attributeTimeline.clef(atTick: tick, staffNumber: 1)
         let bass = attributeTimeline.clef(atTick: tick, staffNumber: 2)
         let key = attributeTimeline.keySignature(atTick: tick)
@@ -445,8 +445,8 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let staffStep: Int
     let displayedAccidental: GrandStaffAccidental?
     let isHighlighted: Bool
-    let fingerings: [MusicXMLFingering]
-    let noteType: MusicXMLNoteType
+    let fingerings: [ScoreFingering]
+    let noteType: ScoreNoteType
     let noteheadGlyphToken: GrandStaffGlyphToken?
     let chordID: String?
     let noteheadXOffset: Double
@@ -456,8 +456,8 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let beamID: String?
     let durationTicks: Int
     let isGrace: Bool
-    let articulations: Set<MusicXMLArticulation>
-    let arpeggiate: MusicXMLArpeggiate?
+    let articulations: Set<ScoreArticulation>
+    let arpeggiate: ScoreArpeggiate?
     let dotCount: Int
 
     var articulationGlyphTokens: [GrandStaffGlyphToken] {
@@ -465,7 +465,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     }
 }
 
-private extension MusicXMLArticulation {
+private extension ScoreArticulation {
     var grandStaffGlyphToken: GrandStaffGlyphToken? {
         switch self {
         case .accent: .articulationAccentAbove

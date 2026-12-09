@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MIDI
 import MusicXML
 @testable import Practice

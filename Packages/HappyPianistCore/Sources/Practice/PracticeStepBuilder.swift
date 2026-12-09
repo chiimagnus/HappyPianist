@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public protocol PracticeStepBuilderProtocol: Sendable {
@@ -15,8 +16,8 @@ public struct PracticeStepBuilder: PracticeStepBuilderProtocol {
     private struct StepNoteValue {
         let handAssignment: ScoreHandAssignment
         let velocity: UInt8
-        let fingerings: [MusicXMLFingering]
-        var sourceNoteIDs: [MusicXMLSourceNoteID]
+        let fingerings: [ScoreFingering]
+        var sourceNoteIDs: [ScoreSourceNoteID]
     }
 
     private let playableRange = 21 ... 108

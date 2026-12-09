@@ -1,4 +1,5 @@
 import Library
+import MusicCore
 import MusicXML
 import Notation
 import Practice
@@ -305,7 +306,7 @@ private struct RecitalPlaybackProgress: View {
 private struct RecitalNotationView: View, Equatable {
     let projection: ScoreNotationProjection
     let overlay: ScoreNotationProjection.Overlay
-    let measureSpans: [MusicXMLMeasureSpan]
+    let measureSpans: [ScoreMeasureSpan]
     let context: GrandStaffNotationContext?
     let scrollTick: Int
     let measureNumber: Int?

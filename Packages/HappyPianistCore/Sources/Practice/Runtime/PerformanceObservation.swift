@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PerformanceObservation: Codable, Equatable, Sendable {

@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public enum ScoreTimingReleasePolicy: String, Codable, Equatable {
     case writtenDuration
@@ -25,11 +25,11 @@ public enum ScoreTimingProvenance: Equatable {
     case score
     case performanceOffset
     case grace(kind: ScoreGraceTimingKind)
-    case arpeggio(numberToken: String, direction: MusicXMLArpeggiateDirection)
+    case arpeggio(numberToken: String, direction: ScoreArpeggiateDirection)
     case interpretationProfile(id: String)
     case performanceNotation(
-        kind: MusicXMLPerformanceNotationKind,
-        sourceID: MusicXMLPerformanceNotationSourceID?,
+        kind: ScorePerformanceNotationKind,
+        sourceID: ScoreNotationSourceID?,
         profileID: String
     )
     case approximation(reason: String)
@@ -37,8 +37,8 @@ public enum ScoreTimingProvenance: Equatable {
 
 public struct ScoreTimingEntry: Equatable {
     public let noteIndex: Int
-    public let sourceNoteID: MusicXMLSourceNoteID?
-    public let performedNoteID: MusicXMLPerformedNoteID?
+    public let sourceNoteID: ScoreSourceNoteID?
+    public let performedNoteID: ScoreNoteOccurrenceID?
     public let writtenOnTick: Int
     public let writtenOffTick: Int
     public let performedOnTick: Int
@@ -57,8 +57,8 @@ public enum ScoreGeneratedNotePurpose: String, Codable, Equatable {
 
 public struct ScoreGeneratedNoteEvent: Equatable {
     public let sourceNoteIndices: [Int]
-    public let sourceNotationID: MusicXMLPerformanceNotationSourceID?
-    public let notationKind: MusicXMLPerformanceNotationKind
+    public let sourceNotationID: ScoreNotationSourceID?
+    public let notationKind: ScorePerformanceNotationKind
     public let purpose: ScoreGeneratedNotePurpose
     public let ordinal: Int
     public let midiNote: Int
@@ -73,8 +73,8 @@ public enum ScorePerformanceNotationResolutionStatus: Equatable {
 }
 
 public struct ScorePerformanceNotationResolution: Equatable {
-    public let sourceNotationID: MusicXMLPerformanceNotationSourceID?
-    public let notationKind: MusicXMLPerformanceNotationKind
+    public let sourceNotationID: ScoreNotationSourceID?
+    public let notationKind: ScorePerformanceNotationKind
     public let sourceNoteIndices: [Int]
     public let replacesSourceNoteIndices: [Int]
     public let status: ScorePerformanceNotationResolutionStatus
@@ -89,7 +89,7 @@ public struct ScoreTimingDirective: Equatable {
     public let kind: ScoreTimingDirectiveKind
     public let tick: Int
     public let durationTicks: Int
-    public let sourceNotationID: MusicXMLPerformanceNotationSourceID?
+    public let sourceNotationID: ScoreNotationSourceID?
     public let interpretationProfileID: String
 }
 

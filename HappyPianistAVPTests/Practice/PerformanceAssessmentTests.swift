@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
@@ -22,7 +23,7 @@ func passageAssessmentKeepsRubricDimensionsMeasuresAndTraceableEvidence() {
             dimension: .pitch
         )]
     )
-    let occurrence = PracticeMeasureOccurrenceID(
+    let occurrence = ScoreMeasureOccurrenceID(
         sourceMeasureID: .init(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1"),
         occurrenceIndex: 0
     )
@@ -465,7 +466,7 @@ func multipartLogicalPianoUsesTheAuthoritativeStructuralMeasure() throws {
             onsetDeviation: 0
         )
     }
-    let structuralSpan = MusicXMLMeasureSpan(
+    let structuralSpan = ScoreMeasureSpan(
         partID: "P1",
         measureNumber: 1,
         sourceMeasureIndex: 0,
@@ -1131,7 +1132,7 @@ func explicitTempoSourceKeepsContinuityEvidenceObserved() throws {
             offTick: (index + 1) * 480
         )
     }
-    let sourceID = MusicXMLDirectionSourceID(
+    let sourceID = ScoreDirectionSourceID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -1310,12 +1311,12 @@ private func makeAssessmentEvent(
     staff: Int = 1,
     voice: Int = 1,
     handAssignment: ScoreHandAssignment = .unknown,
-    fingerings: [MusicXMLFingering] = [],
+    fingerings: [ScoreFingering] = [],
     timingProvenance: [ScorePerformanceProvenance] = [],
     sourceMeasureIndex: Int = 0,
     partID: String = "P1"
 ) -> ScorePerformanceNoteEvent {
-    let sourceID = MusicXMLSourceNoteID(
+    let sourceID = ScoreSourceNoteID(
         partID: partID,
         sourceMeasureIndex: sourceMeasureIndex,
         sourceMeasureNumberToken: String(sourceMeasureIndex + 1),
@@ -1323,7 +1324,7 @@ private func makeAssessmentEvent(
         voice: voice,
         sourceOrdinal: ordinal
     )
-    let performedID = MusicXMLPerformedNoteID(sourceID: sourceID, occurrenceIndex: 0)
+    let performedID = ScoreNoteOccurrenceID(sourceID: sourceID, occurrenceIndex: 0)
     return ScorePerformanceNoteEvent(
         id: .init(performedNoteID: performedID, generatedOrdinal: nil),
         sourceNoteID: sourceID,

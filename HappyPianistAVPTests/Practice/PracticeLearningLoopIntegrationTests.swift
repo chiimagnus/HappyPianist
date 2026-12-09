@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MIDI
 @testable import MusicXML
@@ -363,7 +364,7 @@ func performingCoachingActionPracticesTheDiagnosedMeasureAtTheRequestedTempo() t
         coordinator: PracticeProgressCoordinator(repository: LearningLoopRepository())
     )
     let firstSpan = learningLoopSpan()
-    let secondSpan = MusicXMLMeasureSpan(
+    let secondSpan = ScoreMeasureSpan(
         partID: "P1",
         measureNumber: 2,
         sourceMeasureIndex: 1,
@@ -448,8 +449,8 @@ private actor LearningLoopSessionRepository: PracticeSessionRepositoryProtocol {
     func abandonLiveSession(id _: UUID) {}
 }
 
-private func learningLoopSpan() -> MusicXMLMeasureSpan {
-    MusicXMLMeasureSpan(
+private func learningLoopSpan() -> ScoreMeasureSpan {
+    ScoreMeasureSpan(
         partID: "P1",
         measureNumber: 1,
         sourceMeasureIndex: 0,

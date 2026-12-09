@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 extension MusicXMLParserDelegate {
     func handleStartElement(_ elementName: String, attributes attributeDict: [String: String]) {
@@ -283,7 +283,7 @@ extension MusicXMLParserDelegate {
                     let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
                     return trimmed.isEmpty ? nil : trimmed
                 }
-                state.noteArpeggiate = MusicXMLArpeggiate(numberToken: numberToken, directionToken: directionToken)
+                state.noteArpeggiate = ScoreArpeggiate(numberToken: numberToken, directionToken: directionToken)
             }
         case "grace":
             if state.isInNote {
@@ -337,7 +337,7 @@ extension MusicXMLParserDelegate {
             recordDirectionDynamicsMarkIfPresent(elementName: elementName)
             if state.isInNoteArticulations {
                 let rawName = elementName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if let articulation = MusicXMLArticulation(rawValue: rawName) {
+                if let articulation = ScoreArticulation(rawValue: rawName) {
                     state.noteArticulations.insert(articulation)
                 }
             }
@@ -409,10 +409,10 @@ extension MusicXMLParserDelegate {
             let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
             if let meter = makeCurrentMeter() {
                 state.timeSignatureEvents.append(
-                    MusicXMLTimeSignatureEvent(
+                    ScoreTimeSignatureEvent(
                         tick: tick,
                         meter: meter,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.currentPartID,
                             staff: state.timeNumberToken.flatMap(Int.init),
                             voice: nil
@@ -430,11 +430,11 @@ extension MusicXMLParserDelegate {
             if let fifths = state.keyFifths {
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
                 state.keySignatureEvents.append(
-                    MusicXMLKeySignatureEvent(
+                    ScoreKeySignatureEvent(
                         tick: tick,
                         fifths: fifths,
                         modeToken: state.keyModeToken,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.currentPartID,
                             staff: state.keyNumberToken.flatMap(Int.init),
                             voice: nil
@@ -461,7 +461,7 @@ extension MusicXMLParserDelegate {
                         chromatic: chromatic,
                         octaveChange: state.transposeOctaveChange ?? 0,
                         isDouble: state.transposeIsDouble,
-                        scope: MusicXMLEventScope(partID: state.currentPartID, staff: nil, voice: nil)
+                        scope: ScoreEventScope(partID: state.currentPartID, staff: nil, voice: nil)
                     )
                 )
             }
@@ -479,13 +479,13 @@ extension MusicXMLParserDelegate {
                 let numberToken = state.clefNumberToken?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let staff = numberToken.flatMap(Int.init)
                 state.clefEvents.append(
-                    MusicXMLClefEvent(
+                    ScoreClefEvent(
                         tick: tick,
                         signToken: state.clefSignToken,
                         line: state.clefLine,
                         octaveChange: state.clefOctaveChange,
                         numberToken: numberToken?.isEmpty == true ? nil : numberToken,
-                        scope: MusicXMLEventScope(partID: state.currentPartID, staff: staff, voice: nil)
+                        scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil)
                     )
                 )
             }
@@ -509,7 +509,7 @@ extension MusicXMLParserDelegate {
                     sourceID: state.currentDirectionSourceID,
                     tick: currentDirectionEventTick(),
                     text: trimmed,
-                    scope: MusicXMLEventScope(
+                    scope: ScoreEventScope(
                         partID: state.currentPartID,
                         staff: state.currentDirectionStaff,
                         voice: nil
@@ -627,7 +627,7 @@ extension MusicXMLParserDelegate {
                         sourceID: state.dynamicEvents[i].sourceID,
                         tick: state.dynamicEvents[i].tick,
                         velocity: state.dynamicEvents[i].velocity,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.dynamicEvents[i].scope.partID,
                             staff: staff,
                             voice: state.dynamicEvents[i].scope.voice
@@ -646,7 +646,7 @@ extension MusicXMLParserDelegate {
                         tick: state.wedgeEvents[i].tick,
                         kind: state.wedgeEvents[i].kind,
                         numberToken: state.wedgeEvents[i].numberToken,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.wedgeEvents[i].scope.partID,
                             staff: staff,
                             voice: state.wedgeEvents[i].scope.voice
@@ -660,7 +660,7 @@ extension MusicXMLParserDelegate {
                     state.fermataEvents[i] = MusicXMLFermataEvent(
                         sourceID: state.fermataEvents[i].sourceID,
                         tick: state.fermataEvents[i].tick,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.fermataEvents[i].scope.partID,
                             staff: staff,
                             voice: state.fermataEvents[i].scope.voice
@@ -677,7 +677,7 @@ extension MusicXMLParserDelegate {
                         sourceID: state.wordsEvents[i].sourceID,
                         tick: state.wordsEvents[i].tick,
                         text: state.wordsEvents[i].text,
-                        scope: MusicXMLEventScope(
+                        scope: ScoreEventScope(
                             partID: state.wordsEvents[i].scope.partID,
                             staff: staff,
                             voice: state.wordsEvents[i].scope.voice
@@ -687,11 +687,11 @@ extension MusicXMLParserDelegate {
                 }
             }
         case "stem" where state.isInNote:
-            state.noteStem = MusicXMLStem(sourceToken: text)
+            state.noteStem = ScoreStem(sourceToken: text)
         case "beam" where state.isInNote:
-            state.noteBeams.append(MusicXMLBeam(
+            state.noteBeams.append(ScoreBeam(
                 numberToken: normalizedMetadataToken(state.currentBeamAttributes["number"]),
-                value: MusicXMLBeamValue(sourceToken: text),
+                value: ScoreBeamValue(sourceToken: text),
                 repeaterToken: normalizedMetadataToken(state.currentBeamAttributes["repeater"]),
                 fanToken: normalizedMetadataToken(state.currentBeamAttributes["fan"])
             ))
@@ -733,7 +733,7 @@ extension MusicXMLParserDelegate {
         case "measure":
             let endTick = state.partMeasureMaxTick[state.currentPartID] ?? state.currentMeasureStartTick
             state.measures.append(
-                MusicXMLMeasureSpan(
+                ScoreMeasureSpan(
                     partID: state.currentPartID,
                     measureNumber: state.currentMeasureNumber,
                     sourceMeasureIndex: state.currentMeasureIndex,

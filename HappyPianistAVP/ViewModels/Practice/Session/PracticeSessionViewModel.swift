@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MIDI
 import Observation
@@ -15,7 +16,7 @@ final class PracticeSessionViewModel: PracticeSessionEffectHandlerProtocol {
         case checkpoint
         case configureAnalysis(
             plan: ScorePerformancePlan,
-            measureSpans: [MusicXMLMeasureSpan],
+            measureSpans: [ScoreMeasureSpan],
             activeTickRange: Range<Int>?,
             tempoScale: Double
         )

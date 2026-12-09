@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import Library
 @testable import MusicXML
@@ -629,7 +630,7 @@ func metadataWriteFailureWithOldProgressStillInvitesUntilARealSessionExists() as
     let oldProgress = SongPracticeProgress(
         identity: PracticeSongIdentity(songID: songID, scoreRevision: "old"),
         measureFacts: [MeasurePracticeFacts(
-            sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
+            sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
             handMode: .both,
             state: .learning,
             failedAttempts: 1,
@@ -1189,8 +1190,8 @@ private func makeLaunchProgress(
     loopEnabled: Bool = false,
     requiredSuccesses: Int = 1
 ) -> SongPracticeProgress {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 99)
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 99)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 99)
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 99)
     return SongPracticeProgress(
         identity: PracticeSongIdentity(songID: songID, scoreRevision: revision),
         activeConfiguration: PracticeRoundConfiguration(
@@ -1571,7 +1572,7 @@ private func makePracticeLaunchPreparedPractice(
         performanceNotes: [TestScorePerformanceNote(midiNote: 60, onTick: 0)],
         file: file,
         measureSpans: includeMeasureSpans ? [
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,
@@ -1580,7 +1581,7 @@ private func makePracticeLaunchPreparedPractice(
                 startTick: 0,
                 endTick: 480
             ),
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,

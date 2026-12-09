@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLVelocityResolver {
     public struct WedgeSpan: Equatable {
@@ -280,12 +280,12 @@ public struct MusicXMLVelocityResolver {
         return lhs.velocity < rhs.velocity
     }
 
-    private static func scope(_ scope: MusicXMLEventScope, matchesStaff staff: Int?, voice: Int?) -> Bool {
+    private static func scope(_ scope: ScoreEventScope, matchesStaff staff: Int?, voice: Int?) -> Bool {
         (scope.staff == nil || scope.staff == staff)
             && (scope.voice == nil || scope.voice == voice)
     }
 
-    private static func scopeSpecificity(_ scope: MusicXMLEventScope, staff: Int?, voice: Int?) -> Int {
+    private static func scopeSpecificity(_ scope: ScoreEventScope, staff: Int?, voice: Int?) -> Int {
         var value = 0
         if scope.staff != nil, scope.staff == staff { value += 1 }
         if scope.voice != nil, scope.voice == voice { value += 2 }

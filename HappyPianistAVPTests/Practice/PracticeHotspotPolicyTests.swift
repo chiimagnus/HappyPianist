@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 @testable import MusicXML
 @testable import Practice
@@ -7,13 +8,13 @@ import Testing
 
 @Test
 func hotspotUsesCoachingDecisionOccurrence() throws {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 2)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 2)
     let decision = feedbackDecision(source: source, occurrenceIndex: 3)
 
     let hotspot = try #require(PracticeHotspotPolicy().hotspot(for: decision))
 
     #expect(hotspot.sourceMeasureID == source)
-    #expect(decision.issue.measureOccurrenceIDs == [PracticeMeasureOccurrenceID(
+    #expect(decision.issue.measureOccurrenceIDs == [ScoreMeasureOccurrenceID(
         sourceMeasureID: source,
         occurrenceIndex: 3
     )])
@@ -23,7 +24,7 @@ func hotspotUsesCoachingDecisionOccurrence() throws {
 func hotspotNeedsTraceableCoachingDecision() {
     #expect(PracticeHotspotPolicy().hotspot(for: nil) == nil)
     #expect(PracticeHotspotPolicy().hotspot(for: feedbackDecision(
-        source: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 1),
+        source: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 1),
         includeOccurrence: false
     )) == nil)
 }
@@ -37,7 +38,7 @@ func feedbackFacts(
     date: Date? = nil
 ) -> MeasurePracticeFacts {
     MeasurePracticeFacts(
-        sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: index),
+        sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: index),
         handMode: handMode,
         state: state,
         failedAttempts: failures,
@@ -47,7 +48,7 @@ func feedbackFacts(
 }
 
 func feedbackDecision(
-    source: PracticeSourceMeasureID,
+    source: ScoreSourceMeasureID,
     occurrenceIndex: Int = 0,
     tempoRatio: Double? = nil,
     includeOccurrence: Bool = true
@@ -64,7 +65,7 @@ func feedbackDecision(
         kind: .pitch,
         scoreRange: 0 ..< 480,
         measureOccurrenceIDs: includeOccurrence
-            ? [PracticeMeasureOccurrenceID(
+            ? [ScoreMeasureOccurrenceID(
                 sourceMeasureID: source,
                 occurrenceIndex: occurrenceIndex
             )]

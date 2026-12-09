@@ -1,4 +1,5 @@
 @testable import HappyPianistAVP
+import MusicCore
 import MusicXML
 import Practice
 import RealityKit

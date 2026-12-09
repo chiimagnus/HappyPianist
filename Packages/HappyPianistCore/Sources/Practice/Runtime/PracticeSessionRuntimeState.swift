@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Observation
 
@@ -66,10 +67,10 @@ open class PracticeSessionRuntimeState {
     public var playbackErrorMessage: String?
     public var autoplayErrorMessage: String?
     public private(set) var tempoMap = MusicXMLTempoMap(performanceEvents: [])
-    public var measureSpans: [MusicXMLMeasureSpan] = []
+    public var measureSpans: [ScoreMeasureSpan] = []
     public var manualReplayGeneration = 0
     public var isManualReplayPlaying = false
-    public var attributeTimeline: MusicXMLAttributeTimeline?
+    public var attributeTimeline: ScoreAttributeTimeline?
     public var autoplayTimeline: AutoplayPerformanceTimeline = .empty
     public var isPracticeInputRunning = false
 

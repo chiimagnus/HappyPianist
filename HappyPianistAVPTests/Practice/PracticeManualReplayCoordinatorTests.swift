@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Practice
 import MusicXML
 import Diagnostics
@@ -62,13 +63,13 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
     let stateStore = PracticeSessionHostState()
     stateStore.steps = [
         PracticeStep(tick: 0, notes: [PracticeStepNote(midiNote: 60, staff: 1, handAssignment: .unknown)]),
-        PracticeStep(tick: MusicXMLTempoMap.ticksPerQuarter, notes: [PracticeStepNote(midiNote: 62, staff: 1, handAssignment: .unknown)]),
-        PracticeStep(tick: MusicXMLTempoMap.ticksPerQuarter * 2, notes: [PracticeStepNote(midiNote: 67, staff: 1, handAssignment: .unknown)]),
+        PracticeStep(tick: ScoreTimebase.ticksPerQuarter, notes: [PracticeStepNote(midiNote: 62, staff: 1, handAssignment: .unknown)]),
+        PracticeStep(tick: ScoreTimebase.ticksPerQuarter * 2, notes: [PracticeStepNote(midiNote: 67, staff: 1, handAssignment: .unknown)]),
     ]
     stateStore.performancePlan = makeTestScorePerformancePlan(notes: [
-        TestScorePerformanceNote(midiNote: 55, velocity: 70, onTick: 0, offTick: MusicXMLTempoMap.ticksPerQuarter * 3 / 2),
-        TestScorePerformanceNote(midiNote: 62, velocity: 31, onTick: MusicXMLTempoMap.ticksPerQuarter, offTick: MusicXMLTempoMap.ticksPerQuarter * 5 / 4),
-        TestScorePerformanceNote(midiNote: 65, velocity: 99, onTick: MusicXMLTempoMap.ticksPerQuarter * 9 / 8, offTick: MusicXMLTempoMap.ticksPerQuarter * 3 / 2),
+        TestScorePerformanceNote(midiNote: 55, velocity: 70, onTick: 0, offTick: ScoreTimebase.ticksPerQuarter * 3 / 2),
+        TestScorePerformanceNote(midiNote: 62, velocity: 31, onTick: ScoreTimebase.ticksPerQuarter, offTick: ScoreTimebase.ticksPerQuarter * 5 / 4),
+        TestScorePerformanceNote(midiNote: 65, velocity: 99, onTick: ScoreTimebase.ticksPerQuarter * 9 / 8, offTick: ScoreTimebase.ticksPerQuarter * 3 / 2),
     ], tempoEvents: [
         ScorePerformanceTempoEvent(
             sourceDirectionID: nil,
@@ -82,7 +83,7 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         ScorePerformanceControllerEvent(
             sourceDirectionID: nil,
             performedOccurrenceIndex: 0,
-            tick: MusicXMLTempoMap.ticksPerQuarter / 2,
+            tick: ScoreTimebase.ticksPerQuarter / 2,
             controllerNumber: 64,
             value: 48,
             outputCapabilityRequirement: .continuousControlChange
@@ -90,7 +91,7 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         ScorePerformanceControllerEvent(
             sourceDirectionID: nil,
             performedOccurrenceIndex: 0,
-            tick: MusicXMLTempoMap.ticksPerQuarter * 5 / 4,
+            tick: ScoreTimebase.ticksPerQuarter * 5 / 4,
             controllerNumber: 64,
             value: 100,
             outputCapabilityRequirement: .continuousControlChange
@@ -99,8 +100,8 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         ScorePerformanceAnnotation(
             sourceDirectionID: nil,
             performedOccurrenceIndex: 0,
-            tick: MusicXMLTempoMap.ticksPerQuarter * 3 / 2,
-            durationTicks: MusicXMLTempoMap.ticksPerQuarter / 2,
+            tick: ScoreTimebase.ticksPerQuarter * 3 / 2,
+            durationTicks: ScoreTimebase.ticksPerQuarter / 2,
             kind: .pause,
             text: "fermata",
             provenance: []
@@ -123,7 +124,7 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         PianoHighlightGuide(
             id: 1,
             kind: .trigger,
-            tick: MusicXMLTempoMap.ticksPerQuarter,
+            tick: ScoreTimebase.ticksPerQuarter,
             durationTicks: nil,
             practiceStepIndex: 1,
             activeNotes: [],

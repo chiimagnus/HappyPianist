@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PracticeHandMode: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -58,8 +59,8 @@ public struct PracticeStepNote: Equatable, Hashable, Identifiable, Sendable {
     public let voice: Int?
     public let velocity: UInt8
     public let onTickOffset: Int
-    public let fingerings: [MusicXMLFingering]
-    public let sourceNoteIDs: [MusicXMLSourceNoteID]
+    public let fingerings: [ScoreFingering]
+    public let sourceNoteIDs: [ScoreSourceNoteID]
 
     public init(
         midiNote: Int,
@@ -67,8 +68,8 @@ public struct PracticeStepNote: Equatable, Hashable, Identifiable, Sendable {
         voice: Int? = nil,
         velocity: UInt8 = 96,
         onTickOffset: Int = 0,
-        fingerings: [MusicXMLFingering] = [],
-        sourceNoteIDs: [MusicXMLSourceNoteID] = [],
+        fingerings: [ScoreFingering] = [],
+        sourceNoteIDs: [ScoreSourceNoteID] = [],
         handAssignment: ScoreHandAssignment
     ) {
         self.midiNote = midiNote
@@ -112,7 +113,7 @@ public struct PreparedPracticeScoreContext: Equatable, Sendable {
     public let logicalInstrument: MusicXMLLogicalInstrument
     public let structuralPartID: String
     public let orderSelection: MusicXMLOrderSelection
-    public let handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment]
+    public let handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]
 
     public init(
         sourceScore: MusicXMLScore,
@@ -120,7 +121,7 @@ public struct PreparedPracticeScoreContext: Equatable, Sendable {
         logicalInstrument: MusicXMLLogicalInstrument,
         structuralPartID: String,
         orderSelection: MusicXMLOrderSelection,
-        handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment]
+        handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]
     ) {
         self.sourceScore = sourceScore
         self.preparedScore = preparedScore
@@ -137,9 +138,9 @@ public struct PreparedPractice: Sendable {
     public let notationProjection: ScoreNotationProjection
     public let steps: [PracticeStep]
     public let file: ImportedMusicXMLFile
-    public let attributeTimeline: MusicXMLAttributeTimeline?
+    public let attributeTimeline: ScoreAttributeTimeline?
     public let highlightGuides: [PianoHighlightGuide]
-    public let measureSpans: [MusicXMLMeasureSpan]
+    public let measureSpans: [ScoreMeasureSpan]
     public let unsupportedNoteCount: Int
     public let scoreContext: PreparedPracticeScoreContext
 
@@ -149,9 +150,9 @@ public struct PreparedPractice: Sendable {
         notationProjection: ScoreNotationProjection,
         steps: [PracticeStep],
         file: ImportedMusicXMLFile,
-        attributeTimeline: MusicXMLAttributeTimeline?,
+        attributeTimeline: ScoreAttributeTimeline?,
         highlightGuides: [PianoHighlightGuide],
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         unsupportedNoteCount: Int,
         scoreContext: PreparedPracticeScoreContext
     ) {

@@ -1,10 +1,11 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Testing
 
-private let scheduleQuarter = MusicXMLTempoMap.ticksPerQuarter
-private let scheduleScope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+private let scheduleQuarter = ScoreTimebase.ticksPerQuarter
+private let scheduleScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
 
 private func scheduleTempo() -> MusicXMLTempoMap {
     MusicXMLTempoMap(tempoEvents: [

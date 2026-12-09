@@ -1,4 +1,5 @@
 import CoreGraphics
+import MusicCore
 @testable import MusicXML
 @testable import Notation
 import Testing
@@ -162,7 +163,7 @@ struct GrandStaffChordLayoutServiceTests {
         staff: Int = 1,
         step: Int,
         voice: Int = 1,
-        stem: MusicXMLStem = .unspecified,
+        stem: ScoreStem = .unspecified,
         accidental: GrandStaffGlyphToken? = nil,
         dots: Int = 0,
         ledgerSteps: [Int] = []

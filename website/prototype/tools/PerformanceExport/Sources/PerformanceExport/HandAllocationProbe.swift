@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import CryptoKit
 import MusicXML
 import Practice

@@ -1,14 +1,15 @@
 import MusicXML
+import MusicCore
 public struct ManualAdvanceContext: Sendable {
     public let currentStepIndex: Int
     public let steps: [PracticeStep]
-    public let measureSpans: [MusicXMLMeasureSpan]
+    public let measureSpans: [ScoreMeasureSpan]
     public let activeRange: PracticeActiveRange?
 
     public init(
         currentStepIndex: Int,
         steps: [PracticeStep],
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         activeRange: PracticeActiveRange?
     ) {
         self.currentStepIndex = currentStepIndex

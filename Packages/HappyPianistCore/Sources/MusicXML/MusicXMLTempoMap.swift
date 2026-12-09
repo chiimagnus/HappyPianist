@@ -1,16 +1,14 @@
 import Foundation
+import MusicCore
 
 public struct MusicXMLTempoMap: Sendable {
-    /// 3840 is divisible by 256, so a 1024th note is exactly 15 ticks.
-    public static let ticksPerQuarter = 3_840
-
     public struct TempoRamp: Equatable, Sendable {
         let startTick: Int
         let endTick: Int
         let startQuarterBPM: Double
         let endQuarterBPM: Double
-        let scope: MusicXMLEventScope
-        let sourceDirectionID: MusicXMLDirectionSourceID?
+        let scope: ScoreEventScope
+        let sourceDirectionID: ScoreDirectionSourceID?
         let performedOccurrenceIndex: Int
 
         init(
@@ -18,8 +16,8 @@ public struct MusicXMLTempoMap: Sendable {
             endTick: Int,
             startQuarterBPM: Double,
             endQuarterBPM: Double,
-            scope: MusicXMLEventScope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil),
-            sourceDirectionID: MusicXMLDirectionSourceID? = nil,
+            scope: ScoreEventScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil),
+            sourceDirectionID: ScoreDirectionSourceID? = nil,
             performedOccurrenceIndex: Int = 0
         ) {
             self.startTick = startTick
@@ -33,7 +31,7 @@ public struct MusicXMLTempoMap: Sendable {
     }
 
     public struct PerformanceEvent: Equatable, Sendable {
-        public let sourceDirectionID: MusicXMLDirectionSourceID?
+        public let sourceDirectionID: ScoreDirectionSourceID?
         public let performedOccurrenceIndex: Int
         public let tick: Int
         public let quarterBPM: Double
@@ -74,7 +72,7 @@ public struct MusicXMLTempoMap: Sendable {
         let fixedEvents = performanceEvents.filter { $0.endTick == nil || $0.endQuarterBPM == nil }
         let explicitTicks = Set(fixedEvents.map(\.tick))
         let partID = performanceEvents.compactMap(\.sourceDirectionID?.partID).first ?? "P1"
-        let scope = MusicXMLEventScope(partID: partID, staff: nil, voice: nil)
+        let scope = ScoreEventScope(partID: partID, staff: nil, voice: nil)
 
         var tempoEvents = fixedEvents.map { event in
             var tempoEvent = MusicXMLTempoEvent(
@@ -376,7 +374,7 @@ public struct MusicXMLTempoMap: Sendable {
         let bpm0 = max(0.000_1, startQuarterBPM)
         let bpm1 = max(0.000_1, endQuarterBPM)
 
-        let coeff = 60.0 / Double(ticksPerQuarter)
+        let coeff = 60.0 / Double(ScoreTimebase.ticksPerQuarter)
         let slopePerTick = (bpm1 - bpm0) / Double(max(1, endTick - startTick))
 
         if abs(slopePerTick) < 1e-12 {

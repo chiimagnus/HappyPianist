@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PracticeNextActionPolicy {
@@ -31,7 +32,7 @@ public struct PracticeNextActionPolicy {
         return context.isFullPassage ? .keepTempo : .expandPassage
     }
 
-    private func basicRetryMeasure(in facts: [MeasurePracticeFacts]) -> PracticeSourceMeasureID? {
+    private func basicRetryMeasure(in facts: [MeasurePracticeFacts]) -> ScoreSourceMeasureID? {
         facts.enumerated().filter { $0.element.recentIssue != nil }.max { lhs, rhs in
             if lhs.element.lastAttemptAt != rhs.element.lastAttemptAt {
                 return (lhs.element.lastAttemptAt ?? .distantPast)

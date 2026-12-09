@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
@@ -7,7 +8,7 @@ import Testing
 
 @Test
 func alignmentReferencesKeepPlanSourceOccurrenceAndObservationIdentity() throws {
-    let sourceID = MusicXMLSourceNoteID(
+    let sourceID = ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 2,
         sourceMeasureNumberToken: "3",
@@ -1516,8 +1517,8 @@ private func makeAlignmentObservation(
     )
 }
 
-private func makeAlignmentSourceID(ordinal: Int) -> MusicXMLSourceNoteID {
-    MusicXMLSourceNoteID(
+private func makeAlignmentSourceID(ordinal: Int) -> ScoreSourceNoteID {
+    ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -1550,7 +1551,7 @@ private func makeAlignmentPlan(
 }
 
 private func makeAlignmentEvent(
-    sourceID: MusicXMLSourceNoteID,
+    sourceID: ScoreSourceNoteID,
     occurrenceIndex: Int,
     midiNote: Int = 60,
     onTick: Int = 0,
@@ -1558,7 +1559,7 @@ private func makeAlignmentEvent(
     handAssignment: ScoreHandAssignment = .init(hand: .right, provenance: .score),
     timingProvenance: [ScorePerformanceProvenance] = []
 ) -> ScorePerformanceNoteEvent {
-    let performedID = MusicXMLPerformedNoteID(
+    let performedID = ScoreNoteOccurrenceID(
         sourceID: sourceID,
         occurrenceIndex: occurrenceIndex
     )

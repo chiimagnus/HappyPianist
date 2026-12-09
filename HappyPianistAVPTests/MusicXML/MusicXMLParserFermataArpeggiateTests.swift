@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -33,7 +34,7 @@ struct MusicXMLParserFermataArpeggiateTests {
         let score = try MusicXMLParser().parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         let note = try #require(score.notes.first)
-        #expect(note.arpeggiate == MusicXMLArpeggiate(numberToken: "1", directionToken: "up"))
+        #expect(note.arpeggiate == ScoreArpeggiate(numberToken: "1", directionToken: "up"))
         #expect(note.arpeggiate?.normalizedNumberToken == "1")
         #expect(note.arpeggiate?.direction == .up)
 
@@ -93,7 +94,7 @@ struct MusicXMLParserFermataArpeggiateTests {
         )
 
         #expect(schedule[1].performedOnTick == 0)
-        #expect(schedule[0].performedOnTick == MusicXMLTempoMap.ticksPerQuarter / 16)
+        #expect(schedule[0].performedOnTick == ScoreTimebase.ticksPerQuarter / 16)
         #expect(schedule[0].provenance.contains(.arpeggio(numberToken: "7", direction: .down)))
     }
 
@@ -107,7 +108,7 @@ struct MusicXMLParserFermataArpeggiateTests {
                 partID: "P1",
                 measureNumber: 1,
                 tick: 0,
-                durationTicks: MusicXMLTempoMap.ticksPerQuarter,
+                durationTicks: ScoreTimebase.ticksPerQuarter,
                 midiNote: 64,
                 isRest: false,
                 isChord: true,
@@ -119,7 +120,7 @@ struct MusicXMLParserFermataArpeggiateTests {
         let schedule = ScoreTimingScheduleBuilder().build(notes: notes, arpeggiateEnabled: true)
 
         #expect(schedule[0].performedOnTick == 0)
-        #expect(schedule[1].performedOnTick == MusicXMLTempoMap.ticksPerQuarter / 16)
+        #expect(schedule[1].performedOnTick == ScoreTimebase.ticksPerQuarter / 16)
         #expect(schedule[2].performedOnTick == 0)
         #expect(schedule[3].performedOnTick == 0)
     }
@@ -135,13 +136,13 @@ struct MusicXMLParserFermataArpeggiateTests {
             partID: partID,
             measureNumber: 1,
             tick: 0,
-            durationTicks: MusicXMLTempoMap.ticksPerQuarter,
+            durationTicks: ScoreTimebase.ticksPerQuarter,
             midiNote: midi,
             isRest: false,
             isChord: midi != 60,
             staff: staff,
             voice: 1,
-            arpeggiate: MusicXMLArpeggiate(numberToken: number, directionToken: direction)
+            arpeggiate: ScoreArpeggiate(numberToken: number, directionToken: direction)
         )
     }
 }
@@ -155,5 +156,5 @@ func directionOffsetMovesDirectionFermata() throws {
       <direction><direction-type><fermata/></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).fermataEvents.first?.tick == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).fermataEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

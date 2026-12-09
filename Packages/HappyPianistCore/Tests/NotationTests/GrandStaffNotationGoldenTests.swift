@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import HappyPianistTestFixtures
 @testable import MusicXML
 @testable import Notation

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 @testable import HappyPianistAVP
@@ -65,8 +66,8 @@ func focusBuilderMergesHandsAndKeepsOnlyFactsItCanProve() {
 
 @Test
 func focusBuilderIsOrderIndependentAndUsesSourceIdentityTieBreak() {
-    let sourceA = PracticeSourceMeasureID(partID: "P|1", sourceMeasureIndex: 2)
-    let sourceB = PracticeSourceMeasureID(partID: "P", sourceMeasureIndex: 1, sourceNumberToken: "2|")
+    let sourceA = ScoreSourceMeasureID(partID: "P|1", sourceMeasureIndex: 2)
+    let sourceB = ScoreSourceMeasureID(partID: "P", sourceMeasureIndex: 1, sourceNumberToken: "2|")
     let facts = [
         MeasurePracticeFacts(
             sourceMeasureID: sourceA,
@@ -125,8 +126,8 @@ private func focusFact(
     )
 }
 
-private func focusSource(_ index: Int) -> PracticeSourceMeasureID {
-    PracticeSourceMeasureID(
+private func focusSource(_ index: Int) -> ScoreSourceMeasureID {
+    ScoreSourceMeasureID(
         partID: "P1",
         sourceMeasureIndex: index,
         sourceNumberToken: "\(index + 1)"

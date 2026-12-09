@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 
 public enum PerformanceTransportCommand: Equatable, Sendable {
     case noteOff(eventID: ScorePerformanceNoteEventID)

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 /// Canonical physical key ownership for the opt-in R1 interpretation.
@@ -48,7 +49,7 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
     public let sourceHandAssignment: ScoreHandAssignment
     public let performance: ScorePhysicalKeyPerformance?
     public let handSourceEventID: ScorePerformanceNoteEventID
-    public let fingerings: [MusicXMLFingering]
+    public let fingerings: [ScoreFingering]
     /// The immediately following same-key attack requiring this physical release.
     public let rearmForEventID: ScorePerformanceNoteEventID?
     public let provenance: [ScorePerformanceProvenance]
@@ -57,7 +58,7 @@ public struct ScorePhysicalKeyStroke: Codable, Equatable, Sendable {
                 midiNote: Int, velocity: UInt8,
                 onTick: Int, physicalReleaseTick: Int, owners: [ScorePhysicalKeyOwner],
                 handAssignment: ScoreHandAssignment, handSourceEventID: ScorePerformanceNoteEventID,
-                fingerings: [MusicXMLFingering], rearmForEventID: ScorePerformanceNoteEventID?,
+                fingerings: [ScoreFingering], rearmForEventID: ScorePerformanceNoteEventID?,
                 provenance: [ScorePerformanceProvenance],
                 sourceHandAssignment: ScoreHandAssignment? = nil,
                 performance: ScorePhysicalKeyPerformance? = nil) {
@@ -310,7 +311,7 @@ extension ScorePhysicalKeyPlan {
         return fingeringsAreCompatible(note.fingerings, with: hand) ? assignment : nil
     }
 
-    static func fingeringsAreCompatible(_ fingerings: [MusicXMLFingering], with hand: ScoreHand) -> Bool {
+    static func fingeringsAreCompatible(_ fingerings: [ScoreFingering], with hand: ScoreHand) -> Bool {
         var fingers = Set<Int>()
         for fingering in fingerings where !fingering.text.isEmpty {
             guard let finger = Int(fingering.text), (1...5).contains(finger),

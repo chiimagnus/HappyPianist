@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLTransposeEvent: Equatable, Sendable {
     public let tick: Int
@@ -7,26 +7,19 @@ public struct MusicXMLTransposeEvent: Equatable, Sendable {
     public let chromatic: Int
     public let octaveChange: Int
     public let isDouble: Bool
-    public let scope: MusicXMLEventScope
-}
-
-public enum MusicXMLOctaveShiftKind: String, Equatable, Sendable {
-    case up
-    case down
-    case stop
-    case `continue`
+    public let scope: ScoreEventScope
 }
 
 public struct MusicXMLOctaveShiftEvent: Equatable, Sendable {
-    public var sourceID: MusicXMLDirectionSourceID?
+    public var sourceID: ScoreDirectionSourceID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: MusicXMLPerformedDirectionID? {
-        sourceID.map { MusicXMLPerformedDirectionID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: ScoreDirectionOccurrenceID? {
+        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let tick: Int
-    public let kind: MusicXMLOctaveShiftKind
+    public let kind: ScoreOctaveShiftKind
     public let size: Int
     public let numberToken: String?
-    public let scope: MusicXMLEventScope
+    public let scope: ScoreEventScope
 }

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import CryptoKit
 import MusicXML
 import Practice
@@ -204,7 +205,7 @@ enum FingeringProbe {
         PianoKeyContactTimeline.Contact(
             occurrenceID: id, midiNote: midi, staff: staff,
             handAssignment: ScoreHandAssignment(hand: hand, provenance: hand == .unknown ? .unresolved : .score),
-            fingerings: manual.map { [MusicXMLFingering(text: String($0), provenance: .score)] } ?? [],
+            fingerings: manual.map { [ScoreFingering(text: String($0), provenance: .score)] } ?? [],
             velocity: velocity, guideID: nil, stepIndex: nil, carriedIn: false,
             timing: .scheduled(onsetSeconds: onset, releaseSeconds: release))
     }

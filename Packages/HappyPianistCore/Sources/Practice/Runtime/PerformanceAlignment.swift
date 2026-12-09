@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PerformanceAlignmentEvidenceDimension: String, Codable, Equatable, Hashable, Sendable {
@@ -42,7 +43,7 @@ public struct PerformanceAlignmentEvidence: Codable, Equatable, Sendable {
 
 public struct PerformanceAlignmentScoreReference: Codable, Equatable, Hashable, Sendable {
     public let eventID: ScorePerformanceNoteEventID
-    public let sourceNoteID: MusicXMLSourceNoteID
+    public let sourceNoteID: ScoreSourceNoteID
     public let performedOccurrenceIndex: Int
     public let performedOnTick: Int
 
@@ -152,7 +153,7 @@ public enum PerformanceAlignmentUnknownReason: String, Codable, Equatable, Senda
 }
 
 public struct PerformanceAlignmentControllerScoreReference: Codable, Equatable, Hashable, Sendable {
-    public let sourceDirectionID: MusicXMLDirectionSourceID?
+    public let sourceDirectionID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int
     public let tick: Int
     public let controllerNumber: UInt8

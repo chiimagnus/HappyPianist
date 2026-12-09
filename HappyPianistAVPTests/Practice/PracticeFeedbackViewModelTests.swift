@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Diagnostics
 @testable import Practice
@@ -51,8 +52,8 @@ func feedbackViewModelPresentsNeutralHandAndFingeringSources() throws {
         tempoRatio: 0.7,
         handFocus: ScoreHandAssignment(hand: .right, provenance: .heuristic, confidence: 0.8),
         fingerings: [
-            MusicXMLFingering(text: "1", hand: .right, provenance: .score),
-            MusicXMLFingering(text: "2", hand: .right, provenance: .teacher),
+            ScoreFingering(text: "1", hand: .right, provenance: .score),
+            ScoreFingering(text: "2", hand: .right, provenance: .teacher),
         ],
         voiceFocus: CoachingVoiceFocus(partID: "P1", staff: 1, voice: 2),
         repeatCount: 1,
@@ -90,7 +91,7 @@ func coachingDecisionClearsOnGenerationSkipAndSceneInvalidation() {
         kind: .roundSummaryReady
     )
     let decision = feedbackDecision(
-        source: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+        source: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     )
     viewModel.practiceSessionViewModel.currentCoachingDecision = decision
     viewModel.practiceSessionViewModel.enqueueSessionRecorderEvent(.resetAnalysis)

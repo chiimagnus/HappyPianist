@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 @testable import Practice
 import Testing
@@ -23,7 +24,7 @@ func progressCoordinatorRetainsPendingProgressAfterFinishFailure() async {
     var progress = SongPracticeProgress(identity: identity, updatedAt: .now)
     progress.measureFacts = [
         MeasurePracticeFacts(
-            sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
+            sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
             handMode: .both,
             successfulAttempts: 3
         ),

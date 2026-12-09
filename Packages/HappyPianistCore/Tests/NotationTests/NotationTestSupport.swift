@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import HappyPianistTestFixtures
 @testable import MusicXML
 @testable import Practice
@@ -6,7 +7,7 @@ import HappyPianistTestFixtures
 func makeTestScorePerformancePlan(
     from score: MusicXMLScore,
     expressivity: MusicXMLExpressivityOptions = MusicXMLExpressivityOptions(),
-    handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:],
+    handAssignments: [ScoreSourceNoteID: ScoreHandAssignment] = [:],
     performanceTimingEnabled: Bool = false
 ) -> ScorePerformancePlan {
     // ponytail: fixtures are single logical pianos; multi-instrument cases must provide an explicit plan.

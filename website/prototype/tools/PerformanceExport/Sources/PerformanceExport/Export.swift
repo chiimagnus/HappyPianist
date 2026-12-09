@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Darwin
 import CryptoKit
 import MusicXML
@@ -54,13 +55,13 @@ struct ExportLogicalNote: Codable, Equatable {
     let writtenOffTick: Int
     let performedOnTick: Int
     let performedOffTick: Int
-    let writtenPitch: ScorePerformanceWrittenPitch?
+    let writtenPitch: ScoreWrittenPitch?
     let midiNote: Int
     let velocityResolution: ScorePerformanceVelocityResolution
     let staff: Int
     let voice: Int
     let handAssignment: ScoreHandAssignment
-    let fingerings: [MusicXMLFingering]
+    let fingerings: [ScoreFingering]
     let timingProvenance: [ScorePerformanceProvenance]
 
     init(_ event: ScorePerformanceNoteEvent) {
@@ -122,7 +123,7 @@ struct ExportNote: Codable {
     let offTick: Int
     let writtenOnTick: Int?
     let writtenOffTick: Int?
-    let writtenPitch: ScorePerformanceWrittenPitch?
+    let writtenPitch: ScoreWrittenPitch?
     let timingProvenance: [ScorePerformanceProvenance]?
     let velocityResolution: ScorePerformanceVelocityResolution?
     var finger: Int?

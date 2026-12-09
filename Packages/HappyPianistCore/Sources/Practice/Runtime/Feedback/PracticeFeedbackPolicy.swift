@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PracticeFeedbackEventKind: Equatable, Sendable {
@@ -10,10 +11,10 @@ public enum PracticeFeedbackEventKind: Equatable, Sendable {
 
 public struct PracticeFeedbackEvent: Equatable, Sendable {
     public let sequence: Int
-    public let sourceMeasureID: PracticeSourceMeasureID?
+    public let sourceMeasureID: ScoreSourceMeasureID?
     public let kind: PracticeFeedbackEventKind
 
-    public init(sequence: Int, sourceMeasureID: PracticeSourceMeasureID?, kind: PracticeFeedbackEventKind) {
+    public init(sequence: Int, sourceMeasureID: ScoreSourceMeasureID?, kind: PracticeFeedbackEventKind) {
         self.sequence = sequence
         self.sourceMeasureID = sourceMeasureID
         self.kind = kind
@@ -28,7 +29,7 @@ public struct PracticeFeedbackPolicy {
         previousProgress: SongPracticeProgress?,
         progress: SongPracticeProgress,
         eventSequence: Int,
-        passageSourceMeasureIDs: Set<PracticeSourceMeasureID>,
+        passageSourceMeasureIDs: Set<ScoreSourceMeasureID>,
         coachingDecision: CoachingDecision? = nil
     ) -> [PracticeFeedbackEvent] {
         guard let fact else { return [] }
@@ -65,7 +66,7 @@ public struct PracticeFeedbackPolicy {
     }
 
     private func state(
-        of id: PracticeSourceMeasureID,
+        of id: ScoreSourceMeasureID,
         handMode: PracticeHandMode,
         in progress: SongPracticeProgress?
     ) -> MeasurePitchStepLearningState? {
@@ -74,7 +75,7 @@ public struct PracticeFeedbackPolicy {
 
     private func event(
         sequence: Int,
-        sourceMeasureID: PracticeSourceMeasureID?,
+        sourceMeasureID: ScoreSourceMeasureID?,
         kind: PracticeFeedbackEventKind
     ) -> PracticeFeedbackEvent {
         PracticeFeedbackEvent(

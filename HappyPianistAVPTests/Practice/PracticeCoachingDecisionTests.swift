@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 import Diagnostics
 @testable import Practice
 @testable import HappyPianistAVP
@@ -74,7 +75,7 @@ func musicalIssueRetainsAssessmentEvidenceAndBoundsConfidence() {
 @Test
 func coachingActionCarriesExecutableParametersAndNormalizesBounds() {
     let issue = makeCoachingIssue()
-    let fingerings = [MusicXMLFingering(
+    let fingerings = [ScoreFingering(
         text: "2",
         alternate: .enabled,
         placementToken: "above",
@@ -131,7 +132,7 @@ func exercisePolicyUsesTheUniquelyProminentScoreVoice() throws {
 
 @Test
 func decisionCarriesP13FingeringFactsWithoutCollapsingMultiplicityOrProvenance() async throws {
-    let sourceNoteID = MusicXMLSourceNoteID(
+    let sourceNoteID = ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -140,22 +141,22 @@ func decisionCarriesP13FingeringFactsWithoutCollapsingMultiplicityOrProvenance()
         sourceOrdinal: 0
     )
     let fingerings = [
-        MusicXMLFingering(
-            sourceID: MusicXMLFingeringSourceID(sourceNoteID: sourceNoteID, sourceOrdinal: 0),
+        ScoreFingering(
+            sourceID: ScoreFingeringSourceID(sourceNoteID: sourceNoteID, sourceOrdinal: 0),
             text: "2",
             substitution: .enabled,
             placementToken: "above",
             hand: .right,
             provenance: .score
         ),
-        MusicXMLFingering(
+        ScoreFingering(
             text: "3",
             alternate: .enabled,
             placementToken: "below",
             hand: .right,
             provenance: .teacher
         ),
-        MusicXMLFingering(
+        ScoreFingering(
             text: "4",
             hand: .right,
             provenance: .user
@@ -236,8 +237,8 @@ func decisionServiceUsesMeasureEvidenceAndSkipsCorrectResults() async {
         outcome: .insufficientEvidence,
         confidence: nil
     )
-    let occurrenceID = PracticeMeasureOccurrenceID(
-        sourceMeasureID: PracticeSourceMeasureID(
+    let occurrenceID = ScoreMeasureOccurrenceID(
+        sourceMeasureID: ScoreSourceMeasureID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceNumberToken: "1"
@@ -271,8 +272,8 @@ func decisionServiceUsesMeasureEvidenceAndSkipsCorrectResults() async {
 func decisionServiceRetainsOnlyUnlocalizedPassageEvidenceAlongsideMeasures() async {
     let measureOnset = makeDimension(.onset, outcome: .incorrect, confidence: 0.8)
     let passageExtra = makeDimension(.extraNotes, outcome: .incorrect, confidence: 0.9)
-    let occurrenceID = PracticeMeasureOccurrenceID(
-        sourceMeasureID: PracticeSourceMeasureID(
+    let occurrenceID = ScoreMeasureOccurrenceID(
+        sourceMeasureID: ScoreSourceMeasureID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceNumberToken: "1"
@@ -590,8 +591,8 @@ private func makeMeasureAssessment(
     dimensions: [PerformanceAssessmentDimensionResult]
 ) -> MeasurePerformanceAssessment {
     MeasurePerformanceAssessment(
-        occurrenceID: PracticeMeasureOccurrenceID(
-            sourceMeasureID: PracticeSourceMeasureID(
+        occurrenceID: ScoreMeasureOccurrenceID(
+            sourceMeasureID: ScoreSourceMeasureID(
                 partID: partID,
                 sourceMeasureIndex: 0,
                 sourceNumberToken: "1"

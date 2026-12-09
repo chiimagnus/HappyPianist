@@ -1,9 +1,9 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLPedalTimeline: Equatable {
     public struct ControllerChange: Equatable, Sendable {
-        public let sourceDirectionID: MusicXMLDirectionSourceID?
+        public let sourceDirectionID: ScoreDirectionSourceID?
         public let performedOccurrenceIndex: Int
         public let tick: Int
         public let controllerNumber: UInt8

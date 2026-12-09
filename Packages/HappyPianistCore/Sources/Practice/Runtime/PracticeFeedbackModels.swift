@@ -1,16 +1,17 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PracticeHotspot: Equatable, Sendable {
-    public let sourceMeasureID: PracticeSourceMeasureID
+    public let sourceMeasureID: ScoreSourceMeasureID
 
-    public init(sourceMeasureID: PracticeSourceMeasureID) {
+    public init(sourceMeasureID: ScoreSourceMeasureID) {
         self.sourceMeasureID = sourceMeasureID
     }
 }
 
 public enum PracticeNextAction: Equatable, Sendable {
-    case retryMeasure(PracticeSourceMeasureID)
+    case retryMeasure(ScoreSourceMeasureID)
     case lowerTempo(Double)
     case keepTempo
     case expandPassage
@@ -40,7 +41,7 @@ public struct PracticeCoachingPresentation: Equatable, Sendable {
             sourceLabels.append("手部依据：\(label)")
         }
         let fingeringSources = Set(decision.action.fingerings.map(\.provenance))
-        let orderedFingeringLabels: [(MusicXMLFingeringProvenance, String)] = [
+        let orderedFingeringLabels: [(ScoreFingeringProvenance, String)] = [
             (.score, "原谱"),
             (.teacher, "教师"),
             (.user, "你的确认"),
@@ -109,14 +110,14 @@ public struct PracticeCoachingPresentation: Equatable, Sendable {
 
 public struct PracticeFeedbackContext: Equatable, Sendable {
     public let passageFacts: [MeasurePracticeFacts]
-    public let passageSourceMeasureIDs: Set<PracticeSourceMeasureID>
+    public let passageSourceMeasureIDs: Set<ScoreSourceMeasureID>
     public let configuration: PracticeRoundConfiguration
     public let isFullPassage: Bool
     public let coachingDecision: CoachingDecision?
 
     public init(
         passageFacts: [MeasurePracticeFacts],
-        passageSourceMeasureIDs: Set<PracticeSourceMeasureID>,
+        passageSourceMeasureIDs: Set<ScoreSourceMeasureID>,
         configuration: PracticeRoundConfiguration,
         isFullPassage: Bool,
         coachingDecision: CoachingDecision? = nil
@@ -132,7 +133,7 @@ public struct PracticeFeedbackContext: Equatable, Sendable {
 public enum PracticePassageCoverage {
     public static func hasStablePitchSteps(
         facts: [MeasurePracticeFacts],
-        sourceMeasureIDs: Set<PracticeSourceMeasureID>
+        sourceMeasureIDs: Set<ScoreSourceMeasureID>
     ) -> Bool {
         guard sourceMeasureIDs.isEmpty == false else { return false }
         let stableIDs = Set(facts.lazy.filter { $0.state == .pitchStepStable }.map(\.sourceMeasureID))

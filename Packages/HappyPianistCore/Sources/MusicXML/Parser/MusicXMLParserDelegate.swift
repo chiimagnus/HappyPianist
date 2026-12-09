@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 final class MusicXMLParserDelegate: NSObject {
     typealias TempoSource = MusicXMLParserDelegateState.TempoSource
@@ -69,15 +69,15 @@ final class MusicXMLParserDelegate: NSObject {
         state.fermataEvents
     }
 
-    var timeSignatureEvents: [MusicXMLTimeSignatureEvent] {
+    var timeSignatureEvents: [ScoreTimeSignatureEvent] {
         state.timeSignatureEvents
     }
 
-    var keySignatureEvents: [MusicXMLKeySignatureEvent] {
+    var keySignatureEvents: [ScoreKeySignatureEvent] {
         state.keySignatureEvents
     }
 
-    var clefEvents: [MusicXMLClefEvent] {
+    var clefEvents: [ScoreClefEvent] {
         state.clefEvents
     }
 
@@ -93,7 +93,7 @@ final class MusicXMLParserDelegate: NSObject {
         state.wordsEvents
     }
 
-    var measures: [MusicXMLMeasureSpan] {
+    var measures: [ScoreMeasureSpan] {
         state.measures
     }
 

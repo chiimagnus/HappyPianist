@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Notation
 import Practice
@@ -23,7 +24,7 @@ extension PracticeSessionViewModel {
         return self.highlightGuides[currentHighlightGuideIndex]
     }
 
-    var notationMeasureSpans: [MusicXMLMeasureSpan] {
+    var notationMeasureSpans: [ScoreMeasureSpan] {
         guard self.stateStore.isActiveRangeInvalid == false else { return [] }
         return self.activeRange?.measureSpans ?? self.measureSpans
     }
@@ -576,9 +577,9 @@ extension PracticeSessionViewModel {
         identity: PracticeSongIdentity,
         performancePlan: ScorePerformancePlan,
         notationProjection: ScoreNotationProjection,
-        attributeTimeline: MusicXMLAttributeTimeline? = nil,
+        attributeTimeline: ScoreAttributeTimeline? = nil,
         highlightGuides: [PianoHighlightGuide] = [],
-        measureSpans: [MusicXMLMeasureSpan]
+        measureSpans: [ScoreMeasureSpan]
     ) {
         let songChanged = self.songIdentity != identity
         self.songIdentity = identity
@@ -786,7 +787,7 @@ extension PracticeSessionViewModel {
         startAutoplayTaskIfNeeded()
     }
 
-    func retryMeasure(_ sourceMeasureID: PracticeSourceMeasureID) {
+    func retryMeasure(_ sourceMeasureID: ScoreSourceMeasureID) {
         let span = self.activeRange?.measureSpans.first(where: {
             $0.occurrenceID.sourceMeasureID == sourceMeasureID
         }) ?? self.measureSpans.first(where: {

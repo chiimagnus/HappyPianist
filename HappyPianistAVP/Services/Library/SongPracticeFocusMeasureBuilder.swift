@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 
@@ -24,7 +25,7 @@ struct SongPracticeFocusMeasureBuilder {
     }
 
     private struct Candidate {
-        let sourceMeasureID: PracticeSourceMeasureID
+        let sourceMeasureID: ScoreSourceMeasureID
         let recentIssue: PracticeIssueKind?
         let failedAttempts: Int
         let lastAttemptAt: Date?
@@ -37,7 +38,7 @@ struct SongPracticeFocusMeasureBuilder {
     }
 
     private static func candidate(
-        sourceMeasureID: PracticeSourceMeasureID,
+        sourceMeasureID: ScoreSourceMeasureID,
         facts: [MeasurePracticeFacts]
     ) -> Candidate? {
         let stableHands = Set(facts.filter { $0.state == .pitchStepStable }.map(\.handMode))
@@ -120,8 +121,8 @@ enum SongPracticeMeasureFactOrder {
 
 enum PracticeSourceMeasureOrder {
     static func comesFirst(
-        _ lhs: PracticeSourceMeasureID,
-        _ rhs: PracticeSourceMeasureID
+        _ lhs: ScoreSourceMeasureID,
+        _ rhs: ScoreSourceMeasureID
     ) -> Bool {
         if lhs.partID != rhs.partID { return lhs.partID < rhs.partID }
         if lhs.sourceMeasureIndex != rhs.sourceMeasureIndex {
@@ -137,6 +138,6 @@ enum PracticeSourceMeasureOrder {
 }
 
 private struct MeasureHandIdentity: Hashable {
-    let sourceMeasureID: PracticeSourceMeasureID
+    let sourceMeasureID: ScoreSourceMeasureID
     let handMode: PracticeHandMode
 }

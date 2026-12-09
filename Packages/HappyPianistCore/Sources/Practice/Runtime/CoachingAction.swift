@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum CoachingActionKind: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -53,7 +54,7 @@ public struct CoachingAction: Equatable, Sendable {
     public let scoreRange: Range<Int>
     public let tempoRatio: Double?
     public let handFocus: ScoreHandAssignment?
-    public let fingerings: [MusicXMLFingering]
+    public let fingerings: [ScoreFingering]
     public let voiceFocus: CoachingVoiceFocus?
     public let repeatCount: Int
     public let referenceUse: CoachingReferenceUse?
@@ -64,7 +65,7 @@ public struct CoachingAction: Equatable, Sendable {
         scoreRange: Range<Int>,
         tempoRatio: Double? = nil,
         handFocus: ScoreHandAssignment? = nil,
-        fingerings: [MusicXMLFingering] = [],
+        fingerings: [ScoreFingering] = [],
         voiceFocus: CoachingVoiceFocus? = nil,
         repeatCount: Int,
         referenceUse: CoachingReferenceUse? = nil,

@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLStructureExpander {
     private let maxOutputMeasures: Int
@@ -310,7 +310,7 @@ public struct MusicXMLStructureExpander {
     private func materializeExpandedScore(
         original: MusicXMLScore,
         primaryPartID: String,
-        primaryMeasures: [MusicXMLMeasureSpan],
+        primaryMeasures: [ScoreMeasureSpan],
         sequence: [MeasureVisit],
         includeSoundDirectives: Bool,
         includedPartIDs: Set<String>?
@@ -323,13 +323,13 @@ public struct MusicXMLStructureExpander {
         var outputDynamicEvents: [MusicXMLDynamicEvent] = []
         var outputWedgeEvents: [MusicXMLWedgeEvent] = []
         var outputFermataEvents: [MusicXMLFermataEvent] = []
-        var outputTimeSignatureEvents: [MusicXMLTimeSignatureEvent] = []
-        var outputKeySignatureEvents: [MusicXMLKeySignatureEvent] = []
-        var outputClefEvents: [MusicXMLClefEvent] = []
+        var outputTimeSignatureEvents: [ScoreTimeSignatureEvent] = []
+        var outputKeySignatureEvents: [ScoreKeySignatureEvent] = []
+        var outputClefEvents: [ScoreClefEvent] = []
         var outputTransposeEvents: [MusicXMLTransposeEvent] = []
         var outputOctaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
         var outputWordsEvents: [MusicXMLWordsEvent] = []
-        var outputMeasures: [MusicXMLMeasureSpan] = []
+        var outputMeasures: [ScoreMeasureSpan] = []
 
         outputNotes.reserveCapacity(original.notes.count)
         outputTempoEvents.reserveCapacity(original.tempoEvents.count)
@@ -352,7 +352,7 @@ public struct MusicXMLStructureExpander {
         )
         var outputTick = 0
         var outputMeasureNumber = 1
-        var passBySourceMeasureID: [PracticeSourceMeasureID: Int] = [:]
+        var passBySourceMeasureID: [ScoreSourceMeasureID: Int] = [:]
 
         for (occurrenceIndex, visit) in sequence.enumerated() {
             let index = visit.index
@@ -512,7 +512,7 @@ public struct MusicXMLStructureExpander {
             for event in original.timeSignatureEvents
                 where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
             {
-                outputTimeSignatureEvents.append(MusicXMLTimeSignatureEvent(
+                outputTimeSignatureEvents.append(ScoreTimeSignatureEvent(
                     tick: currentMeasureStartTick + (event.tick - span.startTick),
                     meter: event.meter,
                     scope: shiftedScope(event.scope)
@@ -521,7 +521,7 @@ public struct MusicXMLStructureExpander {
             for event in original.keySignatureEvents
                 where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
             {
-                outputKeySignatureEvents.append(MusicXMLKeySignatureEvent(
+                outputKeySignatureEvents.append(ScoreKeySignatureEvent(
                     tick: currentMeasureStartTick + (event.tick - span.startTick),
                     fifths: event.fifths,
                     modeToken: event.modeToken,
@@ -531,7 +531,7 @@ public struct MusicXMLStructureExpander {
             for event in original.clefEvents
                 where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
             {
-                outputClefEvents.append(MusicXMLClefEvent(
+                outputClefEvents.append(ScoreClefEvent(
                     tick: currentMeasureStartTick + (event.tick - span.startTick),
                     signToken: event.signToken,
                     line: event.line,
@@ -584,7 +584,7 @@ public struct MusicXMLStructureExpander {
                     matching: span,
                     in: original.measures
                 ) else { continue }
-                outputMeasures.append(MusicXMLMeasureSpan(
+                outputMeasures.append(ScoreMeasureSpan(
                     partID: partID,
                     measureNumber: outputMeasureNumber,
                     sourceMeasureIndex: sourceSpan.sourceMeasureIndex,
@@ -663,9 +663,9 @@ public struct MusicXMLStructureExpander {
 
     private func sourceMeasureSpan(
         for partID: String,
-        matching primarySpan: MusicXMLMeasureSpan,
-        in measures: [MusicXMLMeasureSpan]
-    ) -> MusicXMLMeasureSpan? {
+        matching primarySpan: ScoreMeasureSpan,
+        in measures: [ScoreMeasureSpan]
+    ) -> ScoreMeasureSpan? {
         let partMeasures = measures.filter { $0.partID == partID }
         return partMeasures.first { $0.sourceMeasureIndex == primarySpan.sourceMeasureIndex }
             ?? partMeasures.first {
@@ -675,7 +675,7 @@ public struct MusicXMLStructureExpander {
             ?? partMeasures.first { $0.measureNumber == primarySpan.measureNumber }
     }
 
-    private func shiftedScope(_ scope: MusicXMLEventScope) -> MusicXMLEventScope {
+    private func shiftedScope(_ scope: ScoreEventScope) -> ScoreEventScope {
         scope
     }
 }

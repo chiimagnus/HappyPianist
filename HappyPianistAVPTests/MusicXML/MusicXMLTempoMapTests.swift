@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -10,15 +11,15 @@ func tempoMapFixedBPMTickToSeconds() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
 
     #expect(abs(map.timeSeconds(atTick: 0) - 0) < 0.000_1)
-    #expect(abs(map.timeSeconds(atTick: MusicXMLTempoMap.ticksPerQuarter) - 0.5) < 0.000_1)
-    #expect(abs(map.timeSeconds(atTick: MusicXMLTempoMap.ticksPerQuarter * 2) - 1.0) < 0.000_1)
-    #expect(abs(map.durationSeconds(fromTick: MusicXMLTempoMap.ticksPerQuarter, toTick: MusicXMLTempoMap.ticksPerQuarter * 2) - 0.5) < 0.000_1)
+    #expect(abs(map.timeSeconds(atTick: ScoreTimebase.ticksPerQuarter) - 0.5) < 0.000_1)
+    #expect(abs(map.timeSeconds(atTick: ScoreTimebase.ticksPerQuarter * 2) - 1.0) < 0.000_1)
+    #expect(abs(map.durationSeconds(fromTick: ScoreTimebase.ticksPerQuarter, toTick: ScoreTimebase.ticksPerQuarter * 2) - 0.5) < 0.000_1)
 }
 
 @Test
@@ -28,19 +29,19 @@ func tempoMapIntegratesAcrossTempoChange() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
-                tick: MusicXMLTempoMap.ticksPerQuarter,
+                tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
 
-    #expect(abs(map.durationSeconds(fromTick: 0, toTick: MusicXMLTempoMap.ticksPerQuarter) - 0.5) < 0.000_1)
-    #expect(abs(map.durationSeconds(fromTick: MusicXMLTempoMap.ticksPerQuarter, toTick: MusicXMLTempoMap.ticksPerQuarter * 2) - 1.0) < 0.000_1)
-    #expect(abs(map.timeSeconds(atTick: MusicXMLTempoMap.ticksPerQuarter * 2) - 1.5) < 0.000_1)
+    #expect(abs(map.durationSeconds(fromTick: 0, toTick: ScoreTimebase.ticksPerQuarter) - 0.5) < 0.000_1)
+    #expect(abs(map.durationSeconds(fromTick: ScoreTimebase.ticksPerQuarter, toTick: ScoreTimebase.ticksPerQuarter * 2) - 1.0) < 0.000_1)
+    #expect(abs(map.timeSeconds(atTick: ScoreTimebase.ticksPerQuarter * 2) - 1.5) < 0.000_1)
 }
 
 @Test
@@ -48,14 +49,14 @@ func tempoMapInsertsTickZeroWhenFirstEventIsLater() {
     let map = MusicXMLTempoMap(
         tempoEvents: [
             MusicXMLTempoEvent(
-                tick: MusicXMLTempoMap.ticksPerQuarter,
+                tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
 
-    #expect(abs(map.timeSeconds(atTick: MusicXMLTempoMap.ticksPerQuarter) - 1.0) < 0.000_1)
+    #expect(abs(map.timeSeconds(atTick: ScoreTimebase.ticksPerQuarter) - 1.0) < 0.000_1)
 }
 
 @Test
@@ -65,34 +66,34 @@ func tempoMapIntegratesAcrossLinearRitardandoRamp() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
-                tick: MusicXMLTempoMap.ticksPerQuarter,
+                tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ],
         tempoRamps: [
-            MusicXMLTempoMap.TempoRamp(startTick: 0, endTick: MusicXMLTempoMap.ticksPerQuarter, startQuarterBPM: 120, endQuarterBPM: 60),
+            MusicXMLTempoMap.TempoRamp(startTick: 0, endTick: ScoreTimebase.ticksPerQuarter, startQuarterBPM: 120, endQuarterBPM: 60),
         ]
     )
 
-    #expect(abs(map.durationSeconds(fromTick: 0, toTick: MusicXMLTempoMap.ticksPerQuarter) - log(2)) < 0.000_1)
+    #expect(abs(map.durationSeconds(fromTick: 0, toTick: ScoreTimebase.ticksPerQuarter) - log(2)) < 0.000_1)
 }
 
 @Test
 func tempoMapReportsTickDomainBPMInsideRamp() {
-    let scope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+    let scope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
     let map = MusicXMLTempoMap(
         tempoEvents: [
             MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: scope),
-            MusicXMLTempoEvent(tick: MusicXMLTempoMap.ticksPerQuarter, quarterBPM: 60, scope: scope),
+            MusicXMLTempoEvent(tick: ScoreTimebase.ticksPerQuarter, quarterBPM: 60, scope: scope),
         ],
         tempoRamps: [
             MusicXMLTempoMap.TempoRamp(
                 startTick: 0,
-                endTick: MusicXMLTempoMap.ticksPerQuarter,
+                endTick: ScoreTimebase.ticksPerQuarter,
                 startQuarterBPM: 120,
                 endQuarterBPM: 60,
                 scope: scope
@@ -101,10 +102,10 @@ func tempoMapReportsTickDomainBPMInsideRamp() {
     )
 
     #expect(map.quarterBPM(atTick: 0) == 120)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter / 4) == 105)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter / 2) == 90)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter * 3 / 4) == 75)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter) == 60)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter / 4) == 105)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter / 2) == 90)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter * 3 / 4) == 75)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter) == 60)
 }
 
 @Test
@@ -121,15 +122,15 @@ func tempoMapDerivedFromPerformancePlanKeepsRampEndpointTempo() {
         ScorePerformanceTempoEvent(
             sourceDirectionID: nil,
             performedOccurrenceIndex: 0,
-            tick: MusicXMLTempoMap.ticksPerQuarter,
+            tick: ScoreTimebase.ticksPerQuarter,
             quarterBPM: 120,
-            endTick: MusicXMLTempoMap.ticksPerQuarter * 2,
+            endTick: ScoreTimebase.ticksPerQuarter * 2,
             endQuarterBPM: 60
         ),
     ])
 
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter * 3 / 2) == 90)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter * 2) == 60)
-    #expect(map.quarterBPM(atTick: MusicXMLTempoMap.ticksPerQuarter * 3) == 60)
-    #expect(abs(map.durationSeconds(fromTick: MusicXMLTempoMap.ticksPerQuarter * 2, toTick: MusicXMLTempoMap.ticksPerQuarter * 3) - 1) < 0.000_1)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter * 3 / 2) == 90)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter * 2) == 60)
+    #expect(map.quarterBPM(atTick: ScoreTimebase.ticksPerQuarter * 3) == 60)
+    #expect(abs(map.durationSeconds(fromTick: ScoreTimebase.ticksPerQuarter * 2, toTick: ScoreTimebase.ticksPerQuarter * 3) - 1) < 0.000_1)
 }

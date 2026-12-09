@@ -1,4 +1,5 @@
 import CryptoKit
+import MusicCore
 import Diagnostics
 import Foundation
 import MusicXML

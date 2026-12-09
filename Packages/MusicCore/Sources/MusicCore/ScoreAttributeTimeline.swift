@@ -1,15 +1,14 @@
 import Foundation
 
-
-public struct MusicXMLAttributeTimeline: Equatable, Sendable {
-    private let timeSignatureEvents: [MusicXMLTimeSignatureEvent]
-    private let keySignatureEvents: [MusicXMLKeySignatureEvent]
-    private let clefEvents: [MusicXMLClefEvent]
+public struct ScoreAttributeTimeline: Equatable, Sendable {
+    private let timeSignatureEvents: [ScoreTimeSignatureEvent]
+    private let keySignatureEvents: [ScoreKeySignatureEvent]
+    private let clefEvents: [ScoreClefEvent]
 
     public init(
-        timeSignatureEvents: [MusicXMLTimeSignatureEvent],
-        keySignatureEvents: [MusicXMLKeySignatureEvent],
-        clefEvents: [MusicXMLClefEvent]
+        timeSignatureEvents: [ScoreTimeSignatureEvent],
+        keySignatureEvents: [ScoreKeySignatureEvent],
+        clefEvents: [ScoreClefEvent]
     ) {
         self.timeSignatureEvents = timeSignatureEvents.sorted { $0.tick < $1.tick }
         self.keySignatureEvents = keySignatureEvents.sorted { $0.tick < $1.tick }
@@ -20,7 +19,7 @@ public struct MusicXMLAttributeTimeline: Equatable, Sendable {
         atTick tick: Int,
         partID: String? = nil,
         staffNumber: Int? = nil
-    ) -> MusicXMLTimeSignatureEvent? {
+    ) -> ScoreTimeSignatureEvent? {
         lastApplicable(
             atOrBeforeTick: tick,
             events: timeSignatureEvents,
@@ -31,7 +30,7 @@ public struct MusicXMLAttributeTimeline: Equatable, Sendable {
         )
     }
 
-    public func meter(atTick tick: Int, partID: String? = nil, staffNumber: Int? = nil) -> MusicXMLMeter? {
+    public func meter(atTick tick: Int, partID: String? = nil, staffNumber: Int? = nil) -> ScoreMeter? {
         timeSignature(atTick: tick, partID: partID, staffNumber: staffNumber)?.meter
     }
 
@@ -39,7 +38,7 @@ public struct MusicXMLAttributeTimeline: Equatable, Sendable {
         atTick tick: Int,
         partID: String? = nil,
         staffNumber: Int? = nil
-    ) -> MusicXMLKeySignatureEvent? {
+    ) -> ScoreKeySignatureEvent? {
         lastApplicable(
             atOrBeforeTick: tick,
             events: keySignatureEvents,
@@ -50,7 +49,7 @@ public struct MusicXMLAttributeTimeline: Equatable, Sendable {
         )
     }
 
-    public func clef(atTick tick: Int, partID: String? = nil, staffNumber: Int) -> MusicXMLClefEvent? {
+    public func clef(atTick tick: Int, partID: String? = nil, staffNumber: Int) -> ScoreClefEvent? {
         let filtered = clefEvents.filter { event in
             let eventStaff = event.scope.staff ?? event.numberToken.flatMap(Int.init) ?? 1
             return (partID == nil || event.scope.partID == partID) && eventStaff == staffNumber
@@ -63,7 +62,7 @@ public struct MusicXMLAttributeTimeline: Equatable, Sendable {
         events: [Event],
         partID: String?,
         staffNumber: Int?,
-        scope: KeyPath<Event, MusicXMLEventScope>,
+        scope: KeyPath<Event, ScoreEventScope>,
         eventTick: KeyPath<Event, Int>
     ) -> Event? {
         let clamped = max(0, tick)

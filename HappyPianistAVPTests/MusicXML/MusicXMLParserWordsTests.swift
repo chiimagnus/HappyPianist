@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -42,5 +43,5 @@ func directionOffsetMovesWords() throws {
       <direction><direction-type><words>dolce</words></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wordsEvents.first?.tick == MusicXMLTempoMap.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wordsEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

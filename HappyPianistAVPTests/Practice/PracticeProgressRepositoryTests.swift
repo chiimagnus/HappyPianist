@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Library
 @testable import Practice
 import MusicXML
@@ -71,12 +72,12 @@ func progressRepositoryPersistsOnlyMeasureAssessmentSummaries() async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
     let paths = PracticeProgressPaths(rootDirectoryURL: directory)
     let progress = makeProgress()
-    let sourceMeasureID = PracticeSourceMeasureID(
+    let sourceMeasureID = ScoreSourceMeasureID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceNumberToken: "1"
     )
-    let occurrenceID = PracticeMeasureOccurrenceID(
+    let occurrenceID = ScoreMeasureOccurrenceID(
         sourceMeasureID: sourceMeasureID,
         occurrenceIndex: 0
     )

@@ -1,8 +1,8 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLHandRoutingResult: Equatable {
-    public let assignmentsBySourceNoteID: [MusicXMLSourceNoteID: ScoreHandAssignment]
+    public let assignmentsBySourceNoteID: [ScoreSourceNoteID: ScoreHandAssignment]
 
     public func assignment(for note: MusicXMLNoteEvent) -> ScoreHandAssignment {
         guard let sourceID = note.sourceID else { return .unknown }
@@ -25,7 +25,7 @@ public struct MusicXMLHandRouter {
             return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])
         }
 
-        var assignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:]
+        var assignments: [ScoreSourceNoteID: ScoreHandAssignment] = [:]
         assignments.reserveCapacity(pitchedNotes.count)
         for note in pitchedNotes {
             let explicit = note.fingerings.filter { $0.hand == .left || $0.hand == .right }

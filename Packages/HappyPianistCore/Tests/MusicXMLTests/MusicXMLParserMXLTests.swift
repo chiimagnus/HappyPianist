@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Testing
 import ZIPFoundation
@@ -55,7 +56,7 @@ struct MusicXMLParserMXLTests {
 
         #expect(score.notes.count == 1)
         #expect(score.notes.first?.midiNote == 60)
-        #expect(score.notes.first?.durationTicks == MusicXMLTempoMap.ticksPerQuarter)
+        #expect(score.notes.first?.durationTicks == ScoreTimebase.ticksPerQuarter)
     }
 }
 

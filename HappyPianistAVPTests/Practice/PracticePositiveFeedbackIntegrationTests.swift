@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 import Diagnostics
@@ -7,8 +8,8 @@ import Testing
 
 @Test
 func positiveFeedbackFactsDriveCueSummaryRetryAndRestoredMap() throws {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
     let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
     let configuration = PracticeRoundConfiguration(passage: passage, handMode: .both, tempoScale: 0.8, loopEnabled: false, requiredSuccesses: 1)
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
@@ -30,7 +31,7 @@ func positiveFeedbackFactsDriveCueSummaryRetryAndRestoredMap() throws {
         isFullPassage: true,
         coachingDecision: decision
     ))
-    let span = MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480)
+    let span = ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480)
     let restoredMap = PracticeMeasureMapViewModel(measureSpans: [span], progress: progress, handMode: .both, currentPassage: passage, currentMeasure: source, coachingDecision: decision)
 
     #expect(hotspot.sourceMeasureID == source)
