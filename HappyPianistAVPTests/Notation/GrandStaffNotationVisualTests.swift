@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import CryptoKit
+import Diagnostics
 import Foundation
 import MusicXML
 @testable import Notation
@@ -30,7 +31,7 @@ private func visualGoldenLines() throws -> [String] {
 }
 
 private struct VisualNotationModel {
-    let score: MusicXMLScore
+    let measureSpans: [MusicXMLMeasureSpan]
     let projection: ScoreNotationProjection
     let overlay: ScoreNotationProjection.Overlay
     let context: GrandStaffNotationContext
@@ -49,7 +50,7 @@ private struct VisualSnapshot {
 }
 
 @MainActor
-private func visualSnapshot(model: VisualNotationModel) throws -> VisualSnapshot {
+private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960) throws -> VisualSnapshot {
     try requireBundledBravura()
     let viewport = CGSize(width: 800, height: 320)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
@@ -57,10 +58,10 @@ private func visualSnapshot(model: VisualNotationModel) throws -> VisualSnapshot
         lineSpacing: 14,
         projection: model.projection,
         overlay: model.overlay,
-        measureSpans: model.score.measures,
+        measureSpans: model.measureSpans,
         context: model.context,
         practiceHandMode: .both,
-        scrollTick: 960
+        scrollTick: scrollTick
     )
     let content = Canvas { context, _ in
         GrandStaffNotationRenderer().draw(
@@ -207,7 +208,7 @@ private func visualNotationModel() throws -> VisualNotationModel {
     let highlightedUpper = try #require(plan.noteEvents.first { $0.staff == 1 })
     let highlightedLower = try #require(plan.noteEvents.first { $0.staff == 2 })
     return VisualNotationModel(
-        score: score,
+        measureSpans: score.measures,
         projection: ScoreNotationProjection(plan: plan, sourceScore: score),
         overlay: ScoreNotationProjection.Overlay(
             activeEventIDs: [highlightedUpper.id, highlightedLower.id],
@@ -215,6 +216,89 @@ private func visualNotationModel() throws -> VisualNotationModel {
         ),
         context: GrandStaffNotationContext(keySignatureFifths: 1, timeSignatureText: "4/4")
     )
+}
+
+// Private inputs are intentionally not distributed with the repository.
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_BASELINE_PROBE"] == "1"))
+func notationRealScoreBaseline() async throws {
+    let expected = [
+        "04f98b09eb01f58e6a1c11401404a2dba7c943c9b4a21121975a8eb3a6999716",
+        "387a7a9f2b5d1b05bf42ba3720cdec33bae477e4d7edcdd526887029f969ddbe",
+        "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
+        "e610f8eab451d943d218ae890ad82724da786aa9090df143ed522f7b43998839",
+        "eb40e0f61405bb86f3d0f316aad4a7bc833e857103374ffa952138d7396fbd32",
+    ]
+    let scores = try baselineScoreURLs(expected: Set(expected))
+    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let scoreSnapshot = MusicXMLScoreSnapshot()
+    let eventSnapshot = PerformanceEventSnapshot()
+    for digest in expected {
+        let url = try #require(scores[digest], "Required frozen score missing: \(digest)")
+        for (mode, options) in [("written", PracticePreparationOptions.practice), ("reference", .referencePlayback)] {
+            let prepared = try await service.prepare(
+                songID: songID, from: url,
+                file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url,
+                    importedAt: Date(timeIntervalSince1970: 0)),
+                options: options
+            )
+            #expect(prepared.identity.scoreRevision == digest)
+            let plan = prepared.performancePlan
+            let tempoMap = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+            let timeline = AutoplayPerformanceTimeline.build(
+                plan: plan, guideProjection: prepared.highlightGuides,
+                stepProjection: prepared.steps, tempoMap: tempoMap, practiceHandMode: .both
+            )
+            let builder = PracticeSequencerSequenceBuilder()
+            let schedule = builder.buildPerformanceEventSchedule(timeline: timeline, tempoMap: tempoMap, startTick: 0)
+            let sequence = try builder.buildSequence(from: schedule)
+            let attributes = try #require(prepared.attributeTimeline)
+            let end = try #require(prepared.measureSpans.map(\.endTick).max())
+            #expect(!plan.noteEvents.isEmpty)
+            #expect(!sequence.midiData.isEmpty)
+            #expect(sequence.durationSeconds > 0)
+            let planHash = baselineDigest(try encoder.encode(plan))
+            let sourceHash = baselineDigest(Data(scoreSnapshot.encode(prepared.scoreContext.sourceScore).utf8))
+            let notationHash = baselineDigest(Data(scoreSnapshot.encodeNotation(prepared.notationProjection).utf8))
+            let timelineHash = baselineDigest(Data(eventSnapshot.encodePerformanceContract(timeline).utf8))
+            let eventsHash = baselineDigest(Data(eventSnapshot.encode(sequence.events).utf8))
+            let midiHash = baselineDigest(sequence.midiData)
+            print("NOTATION_BASELINE|\(digest)|\(mode)|notes=\(plan.noteEvents.count)|plan=\(planHash)|source=\(sourceHash)|notation=\(notationHash)|timeline=\(timelineHash)|events=\(eventsHash)|midi=\(midiHash)")
+            for tick in [0, end / 2, max(0, end - 1)] {
+                let model = VisualNotationModel(
+                    measureSpans: prepared.measureSpans,
+                    projection: prepared.notationProjection,
+                    overlay: .init(activeEventIDs: [], activeTickRange: nil),
+                    context: GrandStaffNotationContext(attributeTimeline: attributes, atTick: tick)
+                )
+                let snapshot = try visualSnapshot(model: model, scrollTick: Double(tick))
+                #expect(snapshot.sampledInkPixelCount > 100)
+                print("NOTATION_BASELINE_VISUAL|\(digest)|\(mode)|\(tick)|\(snapshot.description)")
+            }
+        }
+    }
+}
+
+private func baselineScoreURLs(expected: Set<String>) throws -> [String: URL] {
+    let resources = try #require(Bundle.main.resourceURL)
+    let recital = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+    let roots = [resources.appending(path: "SeedScores"), recital.appending(path: "SeedScores")]
+    var scores: [String: URL] = [:]
+    for root in roots {
+        let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        for case let url as URL in files where ["xml", "musicxml", "mxl"].contains(url.pathExtension.lowercased()) {
+            let digest = baselineDigest(try Data(contentsOf: url))
+            if expected.contains(digest) { scores[digest] = url }
+        }
+    }
+    return scores
+}
+
+private func baselineDigest(_ bytes: Data) -> String {
+    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
 
 @MainActor

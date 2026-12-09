@@ -66,6 +66,8 @@ MIDIIO 的平台通信不得依赖文件读写或记谱。包之间不循环依�
 - 冻结同版五首曲目、NotationFidelity fixture 的源事实/几何/图像 golden、现有 plan/physical key/tempo/CC、R1 归档及 Take MIDI 导出，记录版本和环境。现有失败与本次重构回归分开，不改 golden 掩盖已有缺陷；P1 外部规范与视觉基准可复用本阶段证据。
 - **验证**：依赖图能解释真实入口至输出；确定可执行的最小 package/target 边界与迁移顺序；按阶段验收入口取得重构前结果。若某项依赖需要确认，用最小编译/迁移实验判断，保留失败及选择依据，不提前制造完整平行引擎。先核对 SwiftPM/Xcode 实际 graph、SDK 和现有构建参数，证明本地 package 依赖可解析且同一依赖身份不被重复链接；不修改 deployment target 或引入远端发布流程。
 
+P0-T1 的实际文件归属、迁移边界与重构前验收记录见 [baseline.md](baseline.md)。该记录为冻结证据，不是已迁移架构声明。
+
 <a id="p0-t2"></a>
 ### P0-T2 解除书写记谱对 MusicXML 与练习业务的耦合
 
