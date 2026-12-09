@@ -2,32 +2,43 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已读原作者入口及示例预处理；未运行模型。
+**研究结论（2026-12-09）：** 已在 Mac CPU 复现作者示范的机器人琴键闭环；未运行学习模型，也未通过 R1 原生验收。适合作为离线参考，不采用为演奏轨道。
 
 ## 技术原理
 
-由真人视频重建手部运动，经动作重定向形成参考目标，再学习适配机器人动力学和接触。学习姿态估计、示范跟踪、模仿学习与强化学习。
-
-- [官方项目](https://github.com/sNiper-Qian/pianomime)
+[作者教程](https://github.com/sNiper-Qian/pianomime/blob/c4abefac8d2941f5a08ca656b12f5e047cab7155/tutorial/data_preprocessing.ipynb)将视频中的手腕和指尖投到钢琴坐标，借同源键／指分配修正目标，再由逆运动学和机器人控制追踪。
+学习策略另外生成动作或补充控制残差；教程里的预处理目标不是模型输出。
 
 ## 复现与实际结果
 
-### 版本、输入及实验条件
+固定作者源码 `c4abefac8d2941f5a08ca656b12f5e047cab7155`，使用教程的 `Stan_1` 标注和左右手数组，20 Hz、537 帧、26.85 秒。
+同样的标注、原版两只 ShadowHand 与琴键，测试“示范目标 + 零残差”和“无示范、零控制”。
+宿主为 MuJoCo 3.3.7、RoboPianist 1.0.10、qpsolvers 4.0.1、quadprog 0.1.13；与原教程的 MuJoCo 3.0.0 不同。
 
-固定公开示例源 `c4abefac8d2941f5a08ca656b12f5e047cab7155`。Stanford tutorial 的左右 hand_action_list 是 MediaPipe/校准后的控制目标，缺帧可能复用上次。README 自述 MIT，根树及视频/提取动作/权重权利需另核，Linux/JAX 环境也是条件。
+| 比较层 | 命中 | 误报／误触 | 漏掉 | micro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| 示范目标对同源键／指标签 | 798 | 2 | 0 | .999 |
+| 机器人琴键激活：有示范 | 447 | 168 | 351 | .633 |
+| 机器人琴键激活：无示范 | 0 | 0 | 798 | 0 |
 
-### 实际结果、反例与限制
+目标分数有同源修正，不是独立的物理成绩。
+本机机器人闭环墙时约 3.09 秒；无示范约 2.14 秒。最坏帧漏掉应按键且按错四键。
+对照 R1 钢琴时，仅用 A0/C8 对齐横向坐标，800/800 个目标在本键宽度内，但错配相邻半音仍有 614/800 通过。
+这不是键帽深度、指腹或过渡验收。作者教程关闭双手之间的碰撞；帧中没有可用的手部旋转或指根轨迹，不可直接接入原生演出。
 
-未下载作者动作与权重，未运行 JAX 或真人重定向。无本机演奏成绩。
+### 复核入口
 
-### 复现入口与原件
+本机摘要和复核脚本保存在本 Feature 的 `research/2026-12-07/native-performance/pianomime-pianomotion10m-20261209-evidence.zip`，不跟踪进 Git。
+`summary.json` 含原始结果及资产指纹；闭环原报告 SHA-256 为 `154e99854693a60a58556dc9d7169bceb98ae579d5d75ab4d0a59bf624b47af7`。
+从作者固定版本按权利另行取得输入和原版源码后，解包到 `$S`，将源码和 `tutorial/Stan_1*` 放进 `$S/pinned`，用脚本中的 SHA 和 `hand-substrate.json` 核对。
+在已有上述 Python 依赖的环境运行；横向核对从仓库根目录运行：
 
-查看 [解析脚本及无源帧证据包](../research/2026-12-07/native-performance/elise-scales-public-stream-20261209-evidence.zip) 内 elise-scales-reproduce.md 的 PianoMime 固定树、教程及权利记录，另见 [12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2)。合法样本与可运行权重尚未确认，不写假命令。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -B "$S/demo_headless.py" 537 "$S/replay.json"
+python -B "$S/instrument_port.py" HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$S/projection.json"
+```
 
 ## 下一步复现与采用判据
 
-确认可运行许可和最小 CPU 示例后，先检验姿态目标、缺帧处理、坐标与时钟，再对本项目手腕／指尖做重定向。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+作者扩散入口依赖 CUDA、数据归一化统计和权重；未下载权重。README 声称 MIT，但根许可文件与演示／权重的独立授权尚未确认。
+明确权利并取得可运行候选后，仍须按 [T16](../plan-p1.md#p1-t16) 以同谱、同 R1 人手和琴键验收连续触键、持键、松键与避碰。
