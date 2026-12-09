@@ -49,9 +49,8 @@ struct LibraryWindowRootView: View {
             },
             onStartRecital: {
                 let entries = songLibraryViewModel.entries
-                guard let index = entries.firstIndex(where: { $0.id == songLibraryViewModel.selectedEntryID }) else { return }
-                let entry = entries[index]
-                recitalSession.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry, index: index).title)
+                guard let entry = entries.first(where: { $0.id == songLibraryViewModel.selectedEntryID }) else { return }
+                recitalSession.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry).title)
                 openWindow(id: WindowID.recital)
             }
         )
