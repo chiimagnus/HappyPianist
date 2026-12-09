@@ -308,8 +308,15 @@ struct RecitalNativeProbeTests {
     }
 
 
-    @MainActor @Test(arguments: ["missing", "wrongPin", "corrupt", "duplicate"])
-    func nativeImportContractRejectsUnavailableIndependentResourcesAndRecovers(_ mutation: String) async throws {
+    @Suite
+    struct IndependentImportContractTests {
+        @MainActor @Test(arguments: ["missing", "wrongPin", "corrupt", "duplicate"])
+        func nativeImportContractRejectsUnavailableIndependentResourcesAndRecovers(_ mutation: String) async throws {
+            try await RecitalNativeProbeTests().verifyIndependentImportContract(mutation)
+        }
+    }
+
+    @MainActor private func verifyIndependentImportContract(_ mutation: String) async throws {
         let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let contractData = try nativeImportContractData()

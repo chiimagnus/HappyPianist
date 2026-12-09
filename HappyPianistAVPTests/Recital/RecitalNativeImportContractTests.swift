@@ -95,6 +95,22 @@ struct RecitalNativeImportContractTests {
             triangleIndices: indices, morphs: morphs)
     }
 
+    @Test func bundledImportContractsMatchTheShippedStage() throws {
+        let sources = Contract.bundledSources()
+        #expect(sources.count == 1)
+        let source = try #require(sources.first)
+        let contracts = try FileManager.default.contentsOfDirectory(at: source.url.deletingLastPathComponent(),
+            includingPropertiesForKeys: nil)
+        #expect(contracts.filter { $0.pathExtension == "json" }.map(\.lastPathComponent) == [source.url.lastPathComponent])
+
+        let contract = try Contract.verified(data: Data(contentsOf: source.url), expectedSHA256: source.sha256)
+        let stage = try #require(Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle"))
+        let performer = try Data(contentsOf: stage.appending(path: "performer.usdz"), options: .mappedIfSafe)
+        let digest = SHA256.hash(data: performer).map { String(format: "%02x", $0) }.joined()
+        #expect(contract.performerSHA256 == source.performerSHA256)
+        #expect(digest == source.performerSHA256)
+    }
+
     @Test func packedNativeBuffersMatchIndependentKnownDigests() throws {
         let expected = model([try decodePart(partObject())])
         try expected.validateGeometry([geometry()])
