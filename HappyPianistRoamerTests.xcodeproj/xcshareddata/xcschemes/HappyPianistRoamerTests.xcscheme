@@ -7,12 +7,33 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" shouldAutocreateTestPlan="YES" systemAttachmentLifetime="keepNever" preferredScreenCaptureFormat="screenshots">
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" shouldAutocreateTestPlan="YES" systemAttachmentLifetime="keepNever" preferredScreenCaptureFormat="screenshots" shouldUseLaunchSchemeArgsEnv="NO">
+      <PreActions>
+         <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title="Start Roamer" scriptText="set -eu&#10;# The managed CLI already owns the host when invoked via roamer test.&#10;[ -z &quot;${TEST_RUNNER_ROAMER_SESSION_SOCKET:-}&quot; ] || exit 0&#10;roamer_bin=&quot;${ROAMER_XCODE_EXECUTABLE:-$PROJECT_DIR/../Roamer/.build/release/roamer}&quot;&#10;exec &quot;$roamer_bin&quot; --device &quot;$TARGET_DEVICE_IDENTIFIER&quot; xcode-test start com.chiimagnus.HappyPianistAVP 9568071C-47C3-4F1F-A230-12D6E2C98A61 &quot;$PPID&quot; &quot;$PROJECT_DIR/.build/roamer-tests&quot;">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA0000000000000000000008" BuildableName="HappyPianistRoamerTests.xctest" BlueprintName="HappyPianistRoamerTests" ReferencedContainer="container:HappyPianistRoamerTests.xcodeproj"/>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
+      <PostActions>
+         <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title="Stop Roamer" scriptText="set -eu&#10;# The managed CLI already owns the host when invoked via roamer test.&#10;[ -z &quot;${TEST_RUNNER_ROAMER_SESSION_SOCKET:-}&quot; ] || exit 0&#10;roamer_bin=&quot;${ROAMER_XCODE_EXECUTABLE:-$PROJECT_DIR/../Roamer/.build/release/roamer}&quot;&#10;exec &quot;$roamer_bin&quot; --device &quot;$TARGET_DEVICE_IDENTIFIER&quot; xcode-test stop 9568071C-47C3-4F1F-A230-12D6E2C98A61 &quot;$PPID&quot;">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA0000000000000000000008" BuildableName="HappyPianistRoamerTests.xctest" BlueprintName="HappyPianistRoamerTests" ReferencedContainer="container:HappyPianistRoamerTests.xcodeproj"/>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
       <Testables>
          <TestableReference skipped="NO" parallelizable="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA0000000000000000000008" BuildableName="HappyPianistRoamerTests.xctest" BlueprintName="HappyPianistRoamerTests" ReferencedContainer="container:HappyPianistRoamerTests.xcodeproj"/>
          </TestableReference>
       </Testables>
+      <EnvironmentVariables>
+         <EnvironmentVariable key="ROAMER_XCODE_SCOPE" value="9568071C-47C3-4F1F-A230-12D6E2C98A61" isEnabled="YES"/>
+      </EnvironmentVariables>
    </TestAction>
    <AnalyzeAction buildConfiguration="Debug"/>
 </Scheme>
