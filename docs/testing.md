@@ -135,19 +135,19 @@ Roamer 尚未发布含该 API 的版本时不把本地开发提交冒充远端�
 不同设备、窗口位置、重新打开 Volume、大小或朝向变化后必须重新校准。
 测试通过不等于视觉验收或完整人物演奏通过。
 
-录制 API 迁移完成前，专项动态研究仍使用现有 CLI。
-先用 `roamer devices`、实际版本帮助及测试代码中的参考位姿确认目标设备与取景，
-进入目标片段后重新校准；以下以双手近景 8 秒为例（`device` 为明确的专用测试设备 UDID）：
+多视角音画录制使用同一测试工程的 `recording` 模式：
 
 ```sh
-mkdir -p .build
-out=$(mktemp -d .build/r1-review.XXXXXXXX)
-roamer --device "$device" observe com.chiimagnus.HappyPianistAVP "$out/hands-before"
-# 检查 observation.json 和 screenshot.png；确认取景及播放位置后执行：
-roamer --device "$device" record 8 "$out/hands" --size 1920x1080 --fps 30 --codec h264 --bitrate 6000000
-# 成功或失败均在相机自动化结束后交还原生相机控制：
-roamer --device "$device" handoff
+bash scripts/test-roamer.sh <test-device-udid> recording
 ```
+
+测试通过真实重播按钮和可访问的播放时间，依次定位同一乐段附近的全景、双手、俯视和踏板。
+`startRecording` 等待实际录制就绪，`waitForRecording` 等待媒体收尾，
+XCTest JSON 附件包含视角、操作前后播放时间及 Roamer 录制回执，
+原始 MOV、WAV 与清单位于同一次测试输出的 `recordings/<UUID>/`。
+独立 Scheme 关闭系统自动录像以避免双重硬件编码争用；普通 XCTest 不受影响。
+整秒 UI 时钟与录制启动开销不足以证明跨视角精确同步，必须使用原始 PCM 与曲目音源对齐。
+专项手动研究仍可使用现有 Roamer CLI；先核对实际版本帮助并重新校准参考位姿。
 
 每段使用新的输出目录；如需全分辨率可按 `record --help` 使用 `--native`，
 不得同时指定 size、fps 或 bitrate。1080p/30 fps 的 H.264 是实测可用的参考配置，

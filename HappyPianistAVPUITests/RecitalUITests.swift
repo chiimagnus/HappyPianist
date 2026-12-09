@@ -183,8 +183,7 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testRecitalViewpoints() throws {
-        let app = launch()
+    private func openFullScaleReference(_ app: XCUIApplication) throws {
         openReference(app)
         if try scale(app) != 100 {
             tap(element(app, "recital.lifeSize"))
@@ -192,12 +191,20 @@ final class RecitalUITests: XCTestCase {
         }
         XCTAssertEqual(try scale(app), 100)
         XCTAssertEqual(try position(app), 0)
-        func capture(_ name: String, with session: RoamerSession) throws {
-            let attachment = XCTAttachment(data: try session.captureScreenshot(), uniformTypeIdentifier: "public.png")
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
+    }
+
+    @MainActor
+    private func capture(_ name: String, with session: RoamerSession) throws {
+        let attachment = XCTAttachment(data: try session.captureScreenshot(), uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testRecitalViewpoints() throws {
+        let app = launch()
+        try openFullScaleReference(app)
         try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
             XCTAssertGreaterThan(session.identity.pid, 0)
             try capture("Native before", with: session)
@@ -214,6 +221,65 @@ final class RecitalUITests: XCTestCase {
         play(app)
         advance(app)
         pause(app)
+        closeRecital(app, title: referenceTitle)
+    }
+
+    private struct RecordingEvidence: Codable {
+        let viewpoint: String
+        let clockBeforeStart: Int
+        let clockWhenReady: Int
+        let clockAfterCollection: Int
+        let recording: RoamerRecordingReceipt
+    }
+
+    @MainActor
+    func testRecitalRecording() throws {
+        let app = launch()
+        try openFullScaleReference(app)
+        let options = RoamerRecordingOptions(maximumWidth: 1920, maximumHeight: 1080,
+                                             framesPerSecond: 30, averageBitRate: 6_000_000,
+                                             codec: .h264, keepRaw: true)
+        let clock = element(app, "recital.position")
+        let duration = 8.0
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            for viewpoint in Viewpoint.allCases {
+                // The native replay button is the actual playback reset, not a
+                // synthetic clock or a test-only App control. Reset the camera
+                // before sending native XCTest input.
+                try session.handoff()
+                if element(app, "recital.playPause").label == "暂停" { pause(app) }
+                tap(element(app, "recital.replay"))
+                assertLabel(element(app, "recital.playPause"), "暂停")
+                XCTAssertLessThan(try position(app), 6)
+                try session.setHeadPose(viewpoint.pose)
+                try capture(viewpoint.rawValue + " before recording", with: session)
+                // Whole-second UI positions bracket the actual audio origin.
+                // The recordings' PCM data provides independent alignment.
+                assertLabel(clock, "0:12", timeout: 20)
+                let before = try position(app)
+                XCTAssertTrue((12...13).contains(before))
+                try session.startRecording(durationSeconds: duration, options: options)
+                let ready = try position(app)
+                XCTAssertTrue((before...(before + 4)).contains(ready))
+                let result = try session.waitForRecording(timeoutSeconds: 45)
+                let after = try position(app)
+                XCTAssertEqual(result.durationSeconds, duration, accuracy: 0.001)
+                XCTAssertGreaterThanOrEqual(after, before + Int(duration) - 1)
+                let evidence = RecordingEvidence(viewpoint: viewpoint.rawValue,
+                                                 clockBeforeStart: before, clockWhenReady: ready,
+                                                 clockAfterCollection: after, recording: result)
+                let attachment = XCTAttachment(data: try JSONEncoder().encode(evidence),
+                                               uniformTypeIdentifier: "public.json")
+                attachment.name = viewpoint.rawValue + " recording"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            try session.handoff()
+            try capture("Native after recording", with: session)
+            pause(app)
+            XCTAssertEqual(try scale(app), 100)
+            XCTAssertEqual(element(app, "recital.title").label, referenceTitle)
+        }
         closeRecital(app, title: referenceTitle)
     }
     #else
