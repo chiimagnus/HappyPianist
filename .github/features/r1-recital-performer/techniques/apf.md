@@ -2,32 +2,17 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 源码与训练数据调查完成；未运行原模型。
+**结论（2026-12-09）：** 已核对公开 ArLSTM／ArGNN 的模型输入；未下载或运行权重。两者不适合作为持键、松键或物理动作候选。
 
-## 技术原理
+## 公开实现的输入
 
-从音符上下文预测指法；作者研究自回归 LSTM 和图模型。学习音符图、序列模型、束搜索和多参考指法评价。
+[官方仓库](https://github.com/PRamoneda/Automatic-Piano-Fingering) 固定 `d0d2f433c926be5e89540cbafe38bf43820ad2d2`。
+[模型选择](https://github.com/PRamoneda/Automatic-Piano-Fingering/blob/d0d2f433c926be5e89540cbafe38bf43820ad2d2/choice_model.py#L83-L95) 为 ArLSTM 使用 `only_pitch`，为 ArGNN 使用 `emb_pitch` 和图编码器。
+[两种嵌入](https://github.com/PRamoneda/Automatic-Piano-Fingering/blob/d0d2f433c926be5e89540cbafe38bf43820ad2d2/nns/common.py#L8-L25) 不使用时值；[图边](https://github.com/PRamoneda/Automatic-Piano-Fingering/blob/d0d2f433c926be5e89540cbafe38bf43820ad2d2/loader.py#L270-L299) 只依据同起音或下一起音，不使用松键。
+因此保持音高、起音、手别和顺序不变，只让一次松键跨过下一音，两个分支实际使用的输入相同。这是源码结论，不是运行结果；不推广到源码内其他实验架构。
 
-- [官方项目](https://github.com/PRamoneda/Automatic-Piano-Fingering)
+## 权利与采用边界
 
-## 复现与实际结果
-
-### 版本、输入及实验条件
-
-MIT 代码，公开 ArLSTM/ArGNN 模型及 beam search；训练来源 PIG、ThumbSet 另有非营利学术限制，现成模型许可须单独确认。
-
-### 实际结果、反例与限制
-
-尚无本机原 APF 模型预测或同谱指法结果。不能把 Lumikey 的推理结果归给 APF。
-
-### 复现入口与原件
-
-[12 月 5–6 日资源与许可调查](../research/2026-12-06/resource-research.md)、[自训练数据与许可调查](../research/training-data.md) 记录作者入口、数据与模型权利；[12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2) 记录尚未执行。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-确认模型与输入权限后运行作者验证例，固定手别、音高、时间和 release 对照 Lumikey/现有规划；检查多参考指法、冲突与实际动作。不以标签差异代替准确率。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+仓库代码为 MIT；发布权重的产品使用条款未单独确认。
+[PIG](https://beam.kisarazu.ac.jp/saito/research/PianoFingeringDataset/) 和 [ThumbSet](https://zenodo.org/record/6433702) 的数据使用权限须另核。
+如果以后要比较离散指法，先确认权重与样例许可，再按 [T16](../plan-p1.md#p1-t16) 用多参考标签和机械占位作对照；只比较指法，不能把标签分数当演奏或模型已验收。

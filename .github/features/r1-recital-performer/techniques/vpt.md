@@ -2,38 +2,37 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已运行原模型整曲 CPU 推理；时序差异显著，无真实键深真值。
+**结论（2026-12-09）：** 已实跑整曲和成对松键对照。VPT 能从音频辨别本次松键变化，但会多报音，暂不接入演奏。
 
-## 技术原理
+## 输入与版本
 
-将音频特征映射为琴键下压及回弹时间序列；声音并不唯一决定机械运动。学习时频特征、连续回归、时间对齐和匹配评价。
+VPT 从声音估计琴键下压及回弹，不直接读谱，也不输出手、指法或指腹接触；声音不能唯一确定真实键深。
+[原作者源码](https://github.com/tangjjbetsy/VPT) 固定 `229c37201aa12cecf0c067a26f1f104b2d20db54`。
+[发布权重](https://zenodo.org/records/19682859) 99,918,644 B，SHA-256 `692541c8feb3fae45d9a23f03fba0d068887672a3f56fd8f1fe23694c0794002`。
+发布页标 CC BY 4.0，包内另附 MIT 文本；训练数据未公开。以 `weights_only` 和限定的 NumPy 类型加载。
 
-- [官方项目](https://github.com/tangjjbetsy/VPT)
+## 实际对照
 
-## 复现与实际结果
+**整曲。** 203.659 s 原 WAV，CPU 41.24 s，预测 487 音。原 455 音按同音高与 ±50/100/200 ms 分别匹配 6/185/393；±200 ms 时漏 62、多 94，匹配中位提前 102.56 ms。
+改以机械 `attackStart` 比较，±50 ms 匹配 118。不能把发声与机械起点的差别完全归因于模型；全静音使原后处理报 `IndexError`。
 
-### 版本、输入及实验条件
+**仅松键不同。** 项目原 Swift 导出两份三音短谱，只有 C4 的物理释放从 1.250 s 改到 1.750 s，跨过下一音 1.500 s 的起音；音高、起音、手别、指法与无踏板状态相同。
+同采样、同增益，两份 PCM 在 1.250 s（含）之前逐样本一致。模型只收到音频。
 
-官方 `229c37201aa12cecf0c067a26f1f104b2d20db54`、[Zenodo 19682859](https://zenodo.org/records/19682859)，99,918,644 B checkpoint，SHA-256 `692541c8feb3fae45d9a23f03fba0d068887672a3f56fd8f1fe23694c0794002`。正式记录 CC BY4、包内 MIT，保留两声明，训练数据不公开。原 weights_only 加显式 NumPy 类型加载。
+| 指标 | 实测 |
+| --- | --- |
+| C4 预测释放，早松／晚松 | 1.220／1.755 s；预测差 535 ms，规定差 500 ms |
+| 两个不变音 | 跨组起音、松键差均不超过 5.6 ms |
+| 假阳性 | 早松多报 1 音、晚松多报 2 音；未过预先规定的特异性门 |
+| 单 CPU 线程 | 两段各 10 s，推理和原后处理合计 2.70 s，加载 0.77 s，进程峰值 1.64 GiB |
 
-### 实际结果、反例与限制
+这证明 VPT 在本对照中能辨别声音差异，**不证明真实键深准确**。未验证网格、触键、连续运动或原生 App。
 
-203.659 秒原 WAV 预测 487 音，CPU 41.24 s；原 455 音同音高最大匹配 ±50/100/200 ms 分别 6/185/393；200 ms 余 62 漏配、94 多配，匹配中位提前 102.56 ms。另对机械 attackStart 的 ±50 ms 匹配 118。全静音原后处理 IndexError。不能把发声时间和机械开始的差异完全归因模型。
+## 复核与采用边界
 
-### 复现入口与原件
+Git 保存本页和固定来源；以下原件按项目约定仅存本机、被 Git 忽略，单独检出无法重放：
 
-[第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip) 的 vpt_control.py、vpt_timing_audit.py、vpt-full-result.json、vpt-timing-audit.json 和静音/首次加载失败。原命令：
+- Feature 目录下 `research/2026-12-07/native-performance/vpt-release-counterfactual-20261209-evidence.zip`，SHA-256 `f615fcd7679f4123a6f633c55f414862bee3a34e9cd7b93d18dc9748578b1caa`。含两份乐谱、Swift 导出、模型原输出和完整复现说明。解包后用已有 NumPy 环境运行 `python -B judge_pair.py .`，无需权重即可复算。
+- 同目录 `external-candidates-round2-20261209-evidence.zip` 包含整曲的 `vpt_control.py`、`vpt_timing_audit.py`、原输出和依赖回执。
 
-```sh
-.build/r1-external-candidates-20261209/round2/vpt-venv/bin/python .build/r1-external-candidates-20261209/round2/vpt_control.py --full
-.build/r1-external-candidates-20261209/round2/vpt-venv/bin/python .build/r1-external-candidates-20261209/round2/vpt_timing_audit.py
-```
-原输入、模型、依赖身份见 manifest，原脚本做 48→16 kHz 单声道预处理。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-只在固定统一时钟下测试视觉键深先验，与实测键位深度对照；不更改谱面、物理事件或声音。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+Swift 已精确区分该成对谱，不用模型重写事件、时钟或声音。仅在拿到已同步的真实键深后，按 [T16](../plan-p1.md#p1-t16) 在同一 Swift 事件内评估离线深度先验；未经实证不接入。
