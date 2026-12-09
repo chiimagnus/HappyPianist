@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
@@ -138,14 +139,14 @@ func polyphonicUnisonFixturePreservesIdentityAcrossRetriggerAndTie() throws {
         $0.voice == 2 && $0.performedOnTick == 0
     })
     let retriggeredNote = try #require(unisonNotes.first {
-        $0.voice == 2 && $0.performedOnTick == MusicXMLTempoMap.ticksPerQuarter
+        $0.voice == 2 && $0.performedOnTick == ScoreTimebase.ticksPerQuarter
     })
 
     #expect(tiedNote.performedOnTick == 0)
-    #expect(tiedNote.performedOffTick == MusicXMLTempoMap.ticksPerQuarter * 5)
+    #expect(tiedNote.performedOffTick == ScoreTimebase.ticksPerQuarter * 5)
 
     let eventsAtStart = makeTimeline(plan: plan).events.filter { $0.tick == 0 }
-    let eventsAtRetrigger = makeTimeline(plan: plan).events.filter { $0.tick == MusicXMLTempoMap.ticksPerQuarter }
+    let eventsAtRetrigger = makeTimeline(plan: plan).events.filter { $0.tick == ScoreTimebase.ticksPerQuarter }
     #expect(eventsAtStart.compactMap { event -> String? in
         if case .noteOn(midi: 60, _) = event.kind { event.sourceEventID } else { nil }
     } == [tiedNote.id.description, firstVoiceTwoNote.id.description].sorted())
@@ -442,7 +443,7 @@ func autoplayTimelineReconstructsPedalLatchedNoteUntilRelease() throws {
 @Test
 func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() throws {
     let plan = try timelineFixturePlan(id: "range-start-held-notes")
-    let activeRange = try timelineActiveRange(startTick: MusicXMLTempoMap.ticksPerQuarter * 4, endTick: MusicXMLTempoMap.ticksPerQuarter * 8)
+    let activeRange = try timelineActiveRange(startTick: ScoreTimebase.ticksPerQuarter * 4, endTick: ScoreTimebase.ticksPerQuarter * 8)
     let heldNote = try #require(plan.noteEvents.first { $0.midiNote == 60 })
     let latchedNote = try #require(plan.noteEvents.first { $0.midiNote == 64 })
     let rangeNote = try #require(plan.noteEvents.first { $0.midiNote == 67 })
@@ -453,7 +454,7 @@ func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() thro
         if case .noteOff = $0.kind { return true }
         return false
     }
-    #expect(soundEvents.map(\.tick) == [MusicXMLTempoMap.ticksPerQuarter * 4, MusicXMLTempoMap.ticksPerQuarter * 4, MusicXMLTempoMap.ticksPerQuarter * 5, MusicXMLTempoMap.ticksPerQuarter * 5, MusicXMLTempoMap.ticksPerQuarter * 6, MusicXMLTempoMap.ticksPerQuarter * 7])
+    #expect(soundEvents.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 6, ScoreTimebase.ticksPerQuarter * 7])
     #expect(soundEvents.map(\.kind) == [
         .noteOn(midi: 60, velocity: heldNote.velocity),
         .noteOn(midi: 64, velocity: latchedNote.velocity),
@@ -479,7 +480,7 @@ func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() thro
         if case .controlChange = $0.kind { return true }
         return false
     }
-    #expect(controllers.map(\.tick) == [MusicXMLTempoMap.ticksPerQuarter * 4, MusicXMLTempoMap.ticksPerQuarter * 5, MusicXMLTempoMap.ticksPerQuarter * 6, MusicXMLTempoMap.ticksPerQuarter * 8])
+    #expect(controllers.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 6, ScoreTimebase.ticksPerQuarter * 8])
     #expect(controllers.map(\.kind) == [
         .controlChange(controller: 64, value: 127),
         .controlChange(controller: 64, value: 0),
@@ -490,7 +491,7 @@ func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() thro
     let reducer = PerformanceTransportReducer()
     let start = reducer.transition(
         from: .idle,
-        at: .start(tick: MusicXMLTempoMap.ticksPerQuarter * 4, activeEventIDs: [heldNote.id, latchedNote.id])
+        at: .start(tick: ScoreTimebase.ticksPerQuarter * 4, activeEventIDs: [heldNote.id, latchedNote.id])
     )
     let stop = reducer.transition(from: start.state, at: .stop)
     let resetCommands = try #require(stop.commands.compactMap { command -> [PerformanceTransportCommand]? in
@@ -624,12 +625,12 @@ func autoplayTimelinePrefersExplicitTempoAtActiveRangeStart() throws {
 @Test
 func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: MusicXMLTempoMap.ticksPerQuarter / 2)],
+        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: ScoreTimebase.ticksPerQuarter / 2)],
         annotations: [ScorePerformanceAnnotation(
             sourceDirectionID: directionID(ordinal: 5),
             performedOccurrenceIndex: 0,
-            tick: MusicXMLTempoMap.ticksPerQuarter / 2,
-            durationTicks: MusicXMLTempoMap.ticksPerQuarter / 4,
+            tick: ScoreTimebase.ticksPerQuarter / 2,
+            durationTicks: ScoreTimebase.ticksPerQuarter / 4,
             kind: .pause,
             text: "fermata",
             provenance: []
@@ -639,7 +640,7 @@ func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
         MusicXMLTempoEvent(
             tick: 0,
             quarterBPM: 120,
-            scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
 
@@ -650,7 +651,7 @@ func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
         tempoMap: tempoMap,
         practiceHandMode: .both
     )
-    let eventsAtRelease = timeline.events.filter { $0.tick == MusicXMLTempoMap.ticksPerQuarter / 2 }
+    let eventsAtRelease = timeline.events.filter { $0.tick == ScoreTimebase.ticksPerQuarter / 2 }
 
     #expect(eventsAtRelease.count == 2)
     if case let .pauseSeconds(seconds) = eventsAtRelease[0].kind {
@@ -785,8 +786,8 @@ private func makeTimelineGuide(id: Int, tick: Int) -> PianoHighlightGuide {
     )
 }
 
-private func directionID(ordinal: Int) -> MusicXMLDirectionSourceID {
-    MusicXMLDirectionSourceID(
+private func directionID(ordinal: Int) -> ScoreDirectionSourceID {
+    ScoreDirectionSourceID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -795,7 +796,7 @@ private func directionID(ordinal: Int) -> MusicXMLDirectionSourceID {
 }
 
 private func timelineController(
-    sourceID: MusicXMLDirectionSourceID,
+    sourceID: ScoreDirectionSourceID,
     tick: Int,
     value: UInt8
 ) -> ScorePerformanceControllerEvent {
@@ -810,7 +811,7 @@ private func timelineController(
 }
 
 private func timelineActiveRange(startTick: Int = 0, endTick: Int = 480) throws -> PracticeActiveRange {
-    let span = MusicXMLMeasureSpan(
+    let span = ScoreMeasureSpan(
         partID: "P1",
         measureNumber: 1,
         sourceMeasureIndex: 0,

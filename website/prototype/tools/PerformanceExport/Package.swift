@@ -5,8 +5,12 @@ import PackageDescription
 let package = Package(
     name: "PerformanceExport",
     platforms: [.macOS(.v15)],
-    dependencies: [.package(path: "../../../../Packages/HappyPianistCore")],
+    dependencies: [
+        .package(path: "../../../../Packages/HappyPianistCore"),
+        .package(path: "../../../../Packages/MusicCore"),
+    ],
     targets: [.executableTarget(name: "PerformanceExport", dependencies: [
+        .product(name: "MusicCore", package: "MusicCore"),
         .product(name: "Practice", package: "HappyPianistCore"),
         .product(name: "MusicXML", package: "HappyPianistCore"),
         .product(name: "Diagnostics", package: "HappyPianistCore"),

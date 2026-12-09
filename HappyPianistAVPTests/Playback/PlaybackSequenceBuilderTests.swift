@@ -1,10 +1,11 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
 import Testing
 
-private let defaultTempoScope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+private let defaultTempoScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
 
 @Test
 func playbackSequenceBuilderBuildsPlanDerivedPerformanceSequence() async throws {

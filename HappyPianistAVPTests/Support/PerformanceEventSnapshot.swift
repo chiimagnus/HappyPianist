@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import Practice
 @testable import HappyPianistAVP
 

@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLOrnamentScheduleResult: Equatable {
     public let generatedNotes: [ScoreGeneratedNoteEvent]
@@ -93,7 +93,7 @@ private extension MusicXMLOrnamentScheduler {
 
     struct PendingNotation {
         let noteIndex: Int
-        let notation: MusicXMLPerformanceNotation
+        let notation: ScorePerformanceNotation
     }
 
     enum PitchResolution {
@@ -117,7 +117,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func scheduleSingleNoteOrnament(
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         noteIndex: Int,
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
@@ -218,7 +218,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func scheduleSingleNoteTremolo(
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         noteIndex: Int,
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
@@ -247,7 +247,7 @@ private extension MusicXMLOrnamentScheduler {
                     profile: profile
                 )
             }
-            subdivision = max(1, MusicXMLTempoMap.ticksPerQuarter / (1 << marks))
+            subdivision = max(1, ScoreTimebase.ticksPerQuarter / (1 << marks))
         }
         let count = max(2, duration / subdivision)
         guard duration >= count else {
@@ -383,7 +383,7 @@ private extension MusicXMLOrnamentScheduler {
             timingEntries[stop.noteIndex].performedOffTick
         )
         let duration = offTick - onTick
-        let subdivision = max(1, MusicXMLTempoMap.ticksPerQuarter / (1 << marks))
+        let subdivision = max(1, ScoreTimebase.ticksPerQuarter / (1 << marks))
         var count = max(2, duration / subdivision)
         if count.isMultiple(of: 2) == false {
             count += 1
@@ -595,7 +595,7 @@ private extension MusicXMLOrnamentScheduler {
         }
         let accidentalMarks = note.performanceNotations.filter { $0.kind == .accidentalMark }
         let expectedPlacement = direction == .upper ? "above" : "below"
-        let selected: MusicXMLPerformanceNotation? = if let placed = accidentalMarks.first(where: {
+        let selected: ScorePerformanceNotation? = if let placed = accidentalMarks.first(where: {
             normalized($0.placementToken) == expectedPlacement
         }) {
             placed
@@ -617,7 +617,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func neighboringPitch(
-        _ source: MusicXMLWrittenPitch,
+        _ source: ScoreWrittenPitch,
         direction: NeighborDirection,
         alter: Int
     ) -> Int? {
@@ -649,7 +649,7 @@ private extension MusicXMLOrnamentScheduler {
         }
     }
 
-    func tremoloMarks(_ notation: MusicXMLPerformanceNotation) -> Int? {
+    func tremoloMarks(_ notation: ScorePerformanceNotation) -> Int? {
         guard let token = normalized(notation.textToken), let marks = Int(token) else { return nil }
         return marks
     }
@@ -657,7 +657,7 @@ private extension MusicXMLOrnamentScheduler {
     func generatedEvents(
         pitches: [Int],
         sourceNoteIndices: [Int],
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         purpose: ScoreGeneratedNotePurpose,
         onTick: Int,
         offTick: Int,
@@ -694,7 +694,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func generatedResolution(
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         noteIndices: [Int],
         replaces: [Int],
         profile: MusicXMLInterpretationProfile
@@ -710,7 +710,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func unsupported(
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         noteIndices: [Int],
         reason: String,
         profile: MusicXMLInterpretationProfile
@@ -747,7 +747,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func unsupportedResolution(
-        notation: MusicXMLPerformanceNotation,
+        notation: ScorePerformanceNotation,
         noteIndices: [Int],
         reason: String,
         profile: MusicXMLInterpretationProfile

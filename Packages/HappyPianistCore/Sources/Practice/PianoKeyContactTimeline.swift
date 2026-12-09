@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 /// The transport-derived contact facts available to hand-motion planning.
@@ -22,7 +23,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         public let midiNote: Int
         public let staff: Int
         public let handAssignment: ScoreHandAssignment
-        public let fingerings: [MusicXMLFingering]
+        public let fingerings: [ScoreFingering]
         public let velocity: UInt8
         public let guideID: Int?
         public let stepIndex: Int?
@@ -53,7 +54,7 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             midiNote: Int,
             staff: Int,
             handAssignment: ScoreHandAssignment,
-            fingerings: [MusicXMLFingering],
+            fingerings: [ScoreFingering],
             velocity: UInt8,
             guideID: Int?,
             stepIndex: Int?,

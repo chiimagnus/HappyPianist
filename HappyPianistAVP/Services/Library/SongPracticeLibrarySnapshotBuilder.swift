@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Library
 import MusicXML
 import Practice

@@ -1,6 +1,5 @@
 import SwiftUI
-import MusicXML
-import Practice
+import MusicCore
 
 struct GrandStaffNotationRenderer {
     private let displayScale: CGFloat
@@ -25,7 +24,7 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext
     ) {
         let layout = presentation.viewportLayout
-        let practiceHandMode = presentation.practiceHandMode
+        let focusedHand = presentation.focusedHand
         var translatedContext = context
         translatedContext.translateBy(x: 0, y: alignedToPixel(layout.canvasYOffset))
         drawGrandStaffLines(in: translatedContext, layout: layout)
@@ -51,7 +50,7 @@ struct GrandStaffNotationRenderer {
             chordsByID: presentation.chordsByID,
             itemsByChordID: presentation.itemsByChordID,
             in: translatedContext,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             layout: layout
         )
         drawStems(
@@ -59,7 +58,7 @@ struct GrandStaffNotationRenderer {
             beamedChordIDs: presentation.beamedChordIDs,
             itemsByChordID: presentation.itemsByChordID,
             in: translatedContext,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             layout: layout
         )
         drawLedgerLines(
@@ -75,7 +74,7 @@ struct GrandStaffNotationRenderer {
         drawItems(
             presentation.notationLayout.items,
             in: translatedContext,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             layout: layout
         )
         let itemsByID = Dictionary(uniqueKeysWithValues: presentation.notationLayout.items.map { ($0.id, $0) })
@@ -556,7 +555,7 @@ struct GrandStaffNotationRenderer {
     private func drawItems(
         _ items: [GrandStaffNotationItem],
         in context: GraphicsContext,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         guard items.isEmpty == false else { return }
@@ -566,7 +565,7 @@ struct GrandStaffNotationRenderer {
             let x = layout.xPosition(item.xPosition)
                 + item.noteheadXOffset * layout.noteheadColumnWidth * glyphScale
             let y = layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
-            let fadeScale = handFadeScale(for: item.hand, practiceHandMode: practiceHandMode)
+            let fadeScale = handFadeScale(for: item.hand, focusedHand: focusedHand)
 
             drawNoteHead(
                 item: item,
@@ -840,7 +839,7 @@ struct GrandStaffNotationRenderer {
         beamedChordIDs: Set<String>,
         itemsByChordID: [String: [GrandStaffNotationItem]],
         in context: GraphicsContext,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let stemStroke = StrokeStyle(
@@ -853,7 +852,7 @@ struct GrandStaffNotationRenderer {
             guard chord.noteType.grandStaffHasStem, chord.stem.isVisible else { continue }
             guard let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false else { continue }
 
-            let fadeScale = chordFadeScale(for: chordItems, practiceHandMode: practiceHandMode)
+            let fadeScale = chordFadeScale(for: chordItems, focusedHand: focusedHand)
             let isGrace = chordItems.allSatisfy(\.isGrace)
             let glyphScale = engravingMetrics.glyphScale(isGrace: isGrace)
             guard let stem = chordLayoutService.stemGeometry(
@@ -887,7 +886,7 @@ struct GrandStaffNotationRenderer {
         chordsByID: [String: GrandStaffNotationChord],
         itemsByChordID: [String: [GrandStaffNotationItem]],
         in context: GraphicsContext,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         guard beams.isEmpty == false else { return }
@@ -910,7 +909,7 @@ struct GrandStaffNotationRenderer {
             let fadeScale = chords
                 .compactMap { chord -> Double? in
                     guard let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false else { return nil }
-                    return chordFadeScale(for: chordItems, practiceHandMode: practiceHandMode)
+                    return chordFadeScale(for: chordItems, focusedHand: focusedHand)
                 }
                 .max() ?? 1.0
 
@@ -1003,7 +1002,7 @@ struct GrandStaffNotationRenderer {
                 var path = Path()
                 path.move(to: stem.start)
                 path.addLine(to: adjustedEnd)
-                let chordScale = itemsByChordID[chord.id].map { chordFadeScale(for: $0, practiceHandMode: practiceHandMode) } ?? 1.0
+                let chordScale = itemsByChordID[chord.id].map { chordFadeScale(for: $0, focusedHand: focusedHand) } ?? 1.0
                 context.stroke(path, with: .color(Color.primary.opacity(0.45 * chordScale)), style: stemStroke)
             }
         }
@@ -1139,13 +1138,13 @@ struct GrandStaffNotationRenderer {
         return staffNumber >= 2 ? .cyan : .yellow
     }
 
-    private func handFadeScale(for hand: ScoreHand, practiceHandMode: PracticeHandMode) -> Double {
-        guard let focusedHand = practiceHandMode.focusedHand else { return 1.0 }
+    private func handFadeScale(for hand: ScoreHand, focusedHand: ScoreHand?) -> Double {
+        guard let focusedHand else { return 1.0 }
         return hand == focusedHand ? 1.0 : 0.45
     }
 
-    private func chordFadeScale(for chordItems: [GrandStaffNotationItem], practiceHandMode: PracticeHandMode) -> Double {
-        chordItems.map { handFadeScale(for: $0.hand, practiceHandMode: practiceHandMode) }.max() ?? 1.0
+    private func chordFadeScale(for chordItems: [GrandStaffNotationItem], focusedHand: ScoreHand?) -> Double {
+        chordItems.map { handFadeScale(for: $0.hand, focusedHand: focusedHand) }.max() ?? 1.0
     }
 
     private func alignedToPixel(_ value: CGFloat) -> CGFloat {

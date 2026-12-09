@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import Library
 import MusicXML
@@ -463,7 +464,7 @@ private func currentHistory(for entry: SongLibraryEntry) -> PracticeSongHistoryL
         progresses: [SongPracticeProgress(
             identity: PracticeSongIdentity(songID: entry.id, scoreRevision: revision),
             measureFacts: [MeasurePracticeFacts(
-                sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
+                sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
                 handMode: .both,
                 state: .learning,
                 failedAttempts: 1,
@@ -783,7 +784,6 @@ private actor SnapshotScoreAccessSpy: SongFileStoreProtocol {
         scoreAccessCount += 1
         return URL(fileURLWithPath: "/unexpected")
     }
-
 
     func deleteScoreFile(named _: String) {}
 }

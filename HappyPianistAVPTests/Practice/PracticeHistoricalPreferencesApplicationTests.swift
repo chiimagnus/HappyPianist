@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Diagnostics
 @testable import Practice
@@ -12,8 +13,8 @@ func historicalPreferencesApplyToCurrentFullPassageWithoutPersistingDefaultsOrOl
     let oldIdentity = PracticeSongIdentity(songID: songID, scoreRevision: "old")
     let currentIdentity = PracticeSongIdentity(songID: songID, scoreRevision: "current")
     let spans = historicalApplicationSpans()
-    let oldSource = PracticeSourceMeasureID(partID: "old-part", sourceMeasureIndex: 99)
-    let oldOccurrence = PracticeMeasureOccurrenceID(sourceMeasureID: oldSource, occurrenceIndex: 99)
+    let oldSource = ScoreSourceMeasureID(partID: "old-part", sourceMeasureIndex: 99)
+    let oldOccurrence = ScoreMeasureOccurrenceID(sourceMeasureID: oldSource, occurrenceIndex: 99)
     let oldProgress = try SongPracticeProgress(
         identity: oldIdentity,
         activeConfiguration: PracticeRoundConfiguration(
@@ -108,7 +109,7 @@ func historicalTempoRestoreReconfiguresTheLivePerformanceAnalyzer() async throws
     let alignment = try #require(await analyzer.finishRound().alignment)
     let secondOnsetDeviation = alignment.links.compactMap { link -> TimeInterval? in
         guard case let .aligned(score, _, evidence) = link,
-              score.performedOnTick == MusicXMLTempoMap.ticksPerQuarter
+              score.performedOnTick == ScoreTimebase.ticksPerQuarter
         else { return nil }
         return evidence.first { $0.dimension == .onset }?.deviationSeconds
     }.first
@@ -159,7 +160,7 @@ private func historicalApplicationObservation(
 private func installHistoricalApplicationScore(
     _ session: PracticeSessionViewModel,
     identity: PracticeSongIdentity,
-    spans: [MusicXMLMeasureSpan]
+    spans: [ScoreMeasureSpan]
 ) {
     let notes = historicalApplicationPerformanceNotes()
     let plan = makeTestScorePerformancePlan(identity: identity, notes: notes)
@@ -178,14 +179,14 @@ private func installHistoricalApplicationScore(
 private func historicalApplicationPerformanceNotes() -> [TestScorePerformanceNote] {
     [
         TestScorePerformanceNote(midiNote: 60, onTick: 0),
-        TestScorePerformanceNote(midiNote: 62, onTick: MusicXMLTempoMap.ticksPerQuarter, staff: 2),
+        TestScorePerformanceNote(midiNote: 62, onTick: ScoreTimebase.ticksPerQuarter, staff: 2),
     ]
 }
 
-private func historicalApplicationSpans() -> [MusicXMLMeasureSpan] {
+private func historicalApplicationSpans() -> [ScoreMeasureSpan] {
     [
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: MusicXMLTempoMap.ticksPerQuarter),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: MusicXMLTempoMap.ticksPerQuarter, endTick: MusicXMLTempoMap.ticksPerQuarter * 2),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: ScoreTimebase.ticksPerQuarter),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: ScoreTimebase.ticksPerQuarter, endTick: ScoreTimebase.ticksPerQuarter * 2),
     ]
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -35,7 +36,7 @@ struct MusicXMLParserTimewiseTests {
         let score = try MusicXMLParser().parse(data: Data(xml.utf8))
 
         #expect(score.notes.map(\.midiNote) == [60, 62])
-        #expect(score.notes.map(\.tick) == [0, MusicXMLTempoMap.ticksPerQuarter])
+        #expect(score.notes.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter])
     }
 
     @Test

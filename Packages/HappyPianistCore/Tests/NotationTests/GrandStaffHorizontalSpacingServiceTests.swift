@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 @testable import Notation
 import Testing
 
@@ -8,13 +9,13 @@ struct GrandStaffHorizontalSpacingServiceTests {
     @Test
     func writtenDurationControlsRhythmicDistance() throws {
         let layout = service.makeLayout(rhythmicColumns: [
-            column(tick: 0, duration: MusicXMLTempoMap.ticksPerQuarter / 16),
-            column(tick: MusicXMLTempoMap.ticksPerQuarter / 16, duration: MusicXMLTempoMap.ticksPerQuarter),
-            column(tick: MusicXMLTempoMap.ticksPerQuarter + MusicXMLTempoMap.ticksPerQuarter / 16, duration: MusicXMLTempoMap.ticksPerQuarter / 16),
+            column(tick: 0, duration: ScoreTimebase.ticksPerQuarter / 16),
+            column(tick: ScoreTimebase.ticksPerQuarter / 16, duration: ScoreTimebase.ticksPerQuarter),
+            column(tick: ScoreTimebase.ticksPerQuarter + ScoreTimebase.ticksPerQuarter / 16, duration: ScoreTimebase.ticksPerQuarter / 16),
         ])
         let first = try #require(layout.rhythmicPositionsByTick[0])
-        let second = try #require(layout.rhythmicPositionsByTick[MusicXMLTempoMap.ticksPerQuarter / 16])
-        let third = try #require(layout.rhythmicPositionsByTick[MusicXMLTempoMap.ticksPerQuarter + MusicXMLTempoMap.ticksPerQuarter / 16])
+        let second = try #require(layout.rhythmicPositionsByTick[ScoreTimebase.ticksPerQuarter / 16])
+        let third = try #require(layout.rhythmicPositionsByTick[ScoreTimebase.ticksPerQuarter + ScoreTimebase.ticksPerQuarter / 16])
 
         #expect(third - second > second - first)
     }

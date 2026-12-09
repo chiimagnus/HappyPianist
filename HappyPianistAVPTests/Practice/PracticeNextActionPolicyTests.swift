@@ -1,4 +1,5 @@
 import Practice
+import MusicCore
 import MusicXML
 import Diagnostics
 @testable import HappyPianistAVP
@@ -12,7 +13,7 @@ func nextActionDoesNotInventAdviceWithoutEvidence() throws {
 
 @Test
 func nextActionUsesCoachingTempoWithoutReadingFailureCounts() throws {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 2)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 2)
     let facts = feedbackFacts(index: 2, failures: 99, issue: .missedNote)
     let context = try feedbackContext(
         facts: [facts],
@@ -45,8 +46,8 @@ private func feedbackContext(
     isFullPassage: Bool = false,
     coachingDecision: CoachingDecision? = nil
 ) throws -> PracticeFeedbackContext {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
     let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
     return PracticeFeedbackContext(
         passageFacts: facts,

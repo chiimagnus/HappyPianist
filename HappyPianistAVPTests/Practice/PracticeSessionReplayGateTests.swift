@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
@@ -160,15 +161,15 @@ private func makeReplayPerformanceNotes() -> [TestScorePerformanceNote] {
     ]
 }
 
-private func makeReplayMeasures() -> [MusicXMLMeasureSpan] {
-    [MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 960)]
+private func makeReplayMeasures() -> [ScoreMeasureSpan] {
+    [ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 960)]
 }
 
 private func makeReplayTempoMap() -> MusicXMLTempoMap {
     MusicXMLTempoMap(tempoEvents: [MusicXMLTempoEvent(
         tick: 0,
         quarterBPM: 120,
-        scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+        scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
     )])
 }
 

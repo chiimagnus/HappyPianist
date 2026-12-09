@@ -1,4 +1,5 @@
 import AVFAudio
+import MusicCore
 import Diagnostics
 import Foundation
 import Library

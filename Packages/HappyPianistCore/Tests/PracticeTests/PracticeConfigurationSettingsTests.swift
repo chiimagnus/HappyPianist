@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 import Testing
@@ -157,14 +158,14 @@ struct PracticeConfigurationSettingsTests {
     }
 
     private func makePassage(partID: String = "P1", sourceIndex: Int = 0) -> PracticePassage? {
-        let source = PracticeSourceMeasureID(
+        let source = ScoreSourceMeasureID(
             partID: partID,
             sourceMeasureIndex: sourceIndex,
             sourceNumberToken: "\(sourceIndex + 1)"
         )
         return PracticePassage(
-            start: PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0),
-            end: PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
+            start: ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0),
+            end: ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
         )
     }
 }

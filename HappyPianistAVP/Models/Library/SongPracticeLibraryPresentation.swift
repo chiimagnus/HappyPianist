@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 
@@ -46,7 +47,7 @@ enum SongPracticeFocusReason: Equatable {
 }
 
 struct SongPracticeFocusMeasure: Equatable {
-    let sourceMeasureID: PracticeSourceMeasureID
+    let sourceMeasureID: ScoreSourceMeasureID
     let reason: SongPracticeFocusReason
 }
 
@@ -61,7 +62,7 @@ struct SongPracticeLibraryOverview: Equatable {
     let status: SongPracticeLibraryOverviewStatus
     let sessionSummary: SongPracticeSessionSummary
     let measureProgress: SongPracticeMeasureProgressState
-    let resumeSourceMeasureID: PracticeSourceMeasureID?
+    let resumeSourceMeasureID: ScoreSourceMeasureID?
     let focusMeasures: [SongPracticeFocusMeasure]
 }
 

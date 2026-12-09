@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MusicXML
 
@@ -268,7 +269,7 @@ public actor CoachingDecisionService {
         _ assessment: PassagePerformanceAssessment
     ) -> [(
         scoreRange: Range<Int>,
-        measureOccurrenceIDs: [PracticeMeasureOccurrenceID],
+        measureOccurrenceIDs: [ScoreMeasureOccurrenceID],
         dimensions: [PerformanceAssessmentDimensionResult]
     )] {
         guard assessment.measures.isEmpty == false else {
@@ -301,7 +302,7 @@ public actor CoachingDecisionService {
     private func issues(
         in dimensions: [PerformanceAssessmentDimensionResult],
         scoreRange: Range<Int>,
-        measureOccurrenceIDs: [PracticeMeasureOccurrenceID],
+        measureOccurrenceIDs: [ScoreMeasureOccurrenceID],
         provenance: MusicalIssueProvenance
     ) -> [MusicalIssue] {
         var orderedKinds: [MusicalIssueKind] = []
@@ -339,8 +340,8 @@ public actor CoachingDecisionService {
     }
 
     private static func occurrenceOrder(
-        _ lhs: PracticeMeasureOccurrenceID,
-        _ rhs: PracticeMeasureOccurrenceID
+        _ lhs: ScoreMeasureOccurrenceID,
+        _ rhs: ScoreMeasureOccurrenceID
     ) -> Bool {
         if lhs.occurrenceIndex != rhs.occurrenceIndex {
             return lhs.occurrenceIndex < rhs.occurrenceIndex

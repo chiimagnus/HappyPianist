@@ -1,4 +1,5 @@
 import CryptoKit
+import MusicCore
 import Diagnostics
 import Foundation
 import MusicXML
@@ -204,7 +205,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 interpretationProfile: options.interpretationProfile
             )
             : nil
-        let attributeTimeline = MusicXMLAttributeTimeline(
+        let attributeTimeline = ScoreAttributeTimeline(
             timeSignatureEvents: practiceScore.timeSignatureEvents,
             keySignatureEvents: practiceScore.keySignatureEvents,
             clefEvents: practiceScore.clefEvents

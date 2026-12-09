@@ -1,10 +1,10 @@
 import CoreGraphics
-import Practice
+import MusicCore
 
 struct GrandStaffNotationPresentation {
     let notationLayout: GrandStaffNotationLayout
     let viewportLayout: GrandStaffNotationViewportLayoutService.Layout
-    let practiceHandMode: PracticeHandMode
+    let focusedHand: ScoreHand?
     let chordsByID: [String: GrandStaffNotationChord]
     let itemsByChordID: [String: [GrandStaffNotationItem]]
     let beamedChordIDs: Set<String>

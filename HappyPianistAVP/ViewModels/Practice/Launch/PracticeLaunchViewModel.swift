@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import Library
 import Observation

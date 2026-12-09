@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 struct MusicXMLSoundEventStartIndices {
     var tempo = 0
@@ -10,7 +10,7 @@ struct MusicXMLSoundEventStartIndices {
 struct MusicXMLParserDelegateState {
     struct PendingPerformanceNotation {
         let sourceOrdinal: Int
-        let kind: MusicXMLPerformanceNotationKind
+        let kind: ScorePerformanceNotationKind
         let rawElementToken: String
         let typeToken: String?
         let numberToken: String?
@@ -21,7 +21,7 @@ struct MusicXMLParserDelegateState {
 
     struct PendingTie {
         let sourceOrdinal: Int
-        let sourceElement: MusicXMLTieSourceElement
+        let sourceElement: ScoreTieSourceElement
         let typeToken: String?
         let numberToken: String?
         let placementToken: String?
@@ -44,14 +44,14 @@ struct MusicXMLParserDelegateState {
 
     struct PendingFingering {
         let sourceOrdinal: Int
-        let substitution: MusicXMLFingeringOption
-        let alternate: MusicXMLFingeringOption
+        let substitution: ScoreFingeringOption
+        let alternate: ScoreFingeringOption
         let placementToken: String?
-        let hand: MusicXMLFingeringHand
+        let hand: ScoreFingeringHand
         var text: String?
     }
 
-    let normalizedTicksPerQuarter = MusicXMLTempoMap.ticksPerQuarter
+    let normalizedTicksPerQuarter = ScoreTimebase.ticksPerQuarter
     let directionOffsetResolver = MusicXMLDirectionOffsetResolver()
 
     var scoreVersion: String?
@@ -77,13 +77,13 @@ struct MusicXMLParserDelegateState {
     var dynamicEvents: [MusicXMLDynamicEvent] = []
     var wedgeEvents: [MusicXMLWedgeEvent] = []
     var fermataEvents: [MusicXMLFermataEvent] = []
-    var timeSignatureEvents: [MusicXMLTimeSignatureEvent] = []
-    var keySignatureEvents: [MusicXMLKeySignatureEvent] = []
-    var clefEvents: [MusicXMLClefEvent] = []
+    var timeSignatureEvents: [ScoreTimeSignatureEvent] = []
+    var keySignatureEvents: [ScoreKeySignatureEvent] = []
+    var clefEvents: [ScoreClefEvent] = []
     var transposeEvents: [MusicXMLTransposeEvent] = []
     var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     var wordsEvents: [MusicXMLWordsEvent] = []
-    var measures: [MusicXMLMeasureSpan] = []
+    var measures: [ScoreMeasureSpan] = []
     var repeatDirectives: [MusicXMLRepeatDirective] = []
     var endingDirectives: [MusicXMLEndingDirective] = []
 
@@ -93,7 +93,7 @@ struct MusicXMLParserDelegateState {
     }
 
     struct RawTempoEvent {
-        let sourceID: MusicXMLDirectionSourceID?
+        let sourceID: ScoreDirectionSourceID?
         let partID: String
         let tick: Int
         let quarterBPM: Double
@@ -111,8 +111,8 @@ struct MusicXMLParserDelegateState {
     var currentMeasureNumberToken: String?
     var currentSourceNoteOrdinal = 0
     var currentDirectionSourceOrdinal = 0
-    var currentDirectionSourceID: MusicXMLDirectionSourceID?
-    var currentSoundSourceID: MusicXMLDirectionSourceID?
+    var currentDirectionSourceID: ScoreDirectionSourceID?
+    var currentSoundSourceID: ScoreDirectionSourceID?
 
     var partDivisions: [String: Int] = [:]
     var partTick: [String: Int] = [:]
@@ -169,8 +169,8 @@ struct MusicXMLParserDelegateState {
     var noteSlurs: [PendingSlur] = []
     var noteTuplets: [PendingTuplet] = []
     var nextNoteNotationSourceOrdinal = 0
-    var noteStem: MusicXMLStem = .unspecified
-    var noteBeams: [MusicXMLBeam] = []
+    var noteStem: ScoreStem = .unspecified
+    var noteBeams: [ScoreBeam] = []
     var currentBeamAttributes: [String: String] = [:]
     var noteAttackTicks: Int?
     var noteReleaseTicks: Int?
@@ -188,10 +188,10 @@ struct MusicXMLParserDelegateState {
     var noteTimeModificationNormalDotCount = 0
     var noteDynamicsOverrideVelocity: UInt8?
     var isInNoteArticulations = false
-    var noteArticulations: Set<MusicXMLArticulation> = []
+    var noteArticulations: Set<ScoreArticulation> = []
     var noteHasFermata = false
     var noteFermataPlacementToken: String?
-    var noteArpeggiate: MusicXMLArpeggiate?
+    var noteArpeggiate: ScoreArpeggiate?
     var notePerformanceNotations: [PendingPerformanceNotation] = []
     var currentPerformanceNotationIndexByElement: [String: Int] = [:]
     var isInNoteNotations = false

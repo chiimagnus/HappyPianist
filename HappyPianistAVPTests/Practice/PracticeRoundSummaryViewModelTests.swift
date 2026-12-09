@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Practice
 import MusicXML
 import Diagnostics
@@ -7,8 +8,8 @@ import Testing
 
 @Test
 func roundSummaryContainsOnlyOneHotspotAndAction() throws {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
     let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
     let configuration = PracticeRoundConfiguration(passage: passage, handMode: .both, tempoScale: 0.8, loopEnabled: false, requiredSuccesses: 3)
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
@@ -38,11 +39,11 @@ func roundSummaryContainsOnlyOneHotspotAndAction() throws {
 
 @Test
 func roundSummaryUsesSourceTokensForPassageAndHotspot() throws {
-    let start = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 11, sourceNumberToken: "12A")
-    let end = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 12, sourceNumberToken: "13")
+    let start = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 11, sourceNumberToken: "12A")
+    let end = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 12, sourceNumberToken: "13")
     let passage = try #require(PracticePassage(
-        start: PracticeMeasureOccurrenceID(sourceMeasureID: start, occurrenceIndex: 0),
-        end: PracticeMeasureOccurrenceID(sourceMeasureID: end, occurrenceIndex: 1)
+        start: ScoreMeasureOccurrenceID(sourceMeasureID: start, occurrenceIndex: 0),
+        end: ScoreMeasureOccurrenceID(sourceMeasureID: end, occurrenceIndex: 1)
     ))
     let configuration = PracticeRoundConfiguration(
         passage: passage,
@@ -66,8 +67,8 @@ func roundSummaryUsesSourceTokensForPassageAndHotspot() throws {
         progress: progress,
         configuration: configuration,
         passageOccurrences: [
-            PracticeMeasureOccurrenceID(sourceMeasureID: start, occurrenceIndex: 0),
-            PracticeMeasureOccurrenceID(sourceMeasureID: end, occurrenceIndex: 1),
+            ScoreMeasureOccurrenceID(sourceMeasureID: start, occurrenceIndex: 0),
+            ScoreMeasureOccurrenceID(sourceMeasureID: end, occurrenceIndex: 1),
         ],
         isFullPassage: false,
         coachingDecision: feedbackDecision(source: start)
@@ -80,8 +81,8 @@ func roundSummaryUsesSourceTokensForPassageAndHotspot() throws {
 
 @Test
 func roundSummaryIgnoresFactsOutsideActivePassage() throws {
-    let active = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: active, occurrenceIndex: 1)
+    let active = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: active, occurrenceIndex: 1)
     let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
     let configuration = PracticeRoundConfiguration(passage: passage, handMode: .both, tempoScale: 0.8, loopEnabled: false, requiredSuccesses: 1)
     let progress = SongPracticeProgress(
@@ -105,11 +106,11 @@ func roundSummaryIgnoresFactsOutsideActivePassage() throws {
 
 @Test
 func roundSummaryRequiresEveryExpectedMeasure() throws {
-    let first = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let second = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
+    let first = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let second = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
     let passage = try #require(PracticePassage(
-        start: PracticeMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 0),
-        end: PracticeMeasureOccurrenceID(sourceMeasureID: second, occurrenceIndex: 1)
+        start: ScoreMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 0),
+        end: ScoreMeasureOccurrenceID(sourceMeasureID: second, occurrenceIndex: 1)
     ))
     let configuration = PracticeRoundConfiguration(
         passage: passage,
@@ -127,8 +128,8 @@ func roundSummaryRequiresEveryExpectedMeasure() throws {
         progress: progress,
         configuration: configuration,
         passageOccurrences: [
-            PracticeMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 0),
-            PracticeMeasureOccurrenceID(sourceMeasureID: second, occurrenceIndex: 1),
+            ScoreMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 0),
+            ScoreMeasureOccurrenceID(sourceMeasureID: second, occurrenceIndex: 1),
         ],
         isFullPassage: false
     ))
@@ -138,11 +139,11 @@ func roundSummaryRequiresEveryExpectedMeasure() throws {
 
 @Test
 func roundSummaryDescribesRepeatBoundaryInPlaybackOrder() throws {
-    let seventh = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 6, sourceNumberToken: "7")
-    let first = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    let seventh = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 6, sourceNumberToken: "7")
+    let first = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
     let occurrences = [
-        PracticeMeasureOccurrenceID(sourceMeasureID: seventh, occurrenceIndex: 6),
-        PracticeMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 7),
+        ScoreMeasureOccurrenceID(sourceMeasureID: seventh, occurrenceIndex: 6),
+        ScoreMeasureOccurrenceID(sourceMeasureID: first, occurrenceIndex: 7),
     ]
     let passage = try #require(PracticePassage(start: occurrences[0], end: occurrences[1]))
     let configuration = PracticeRoundConfiguration(

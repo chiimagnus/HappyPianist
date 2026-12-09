@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Notation
 @testable import Practice
@@ -136,8 +137,8 @@ func layoutSupportsSixtyFourthAndOneHundredTwentyEighthNotesAndRests() throws {
 @Test
 func layoutEmitsBarlinesForMeasureSpansStartAndEndTicks() {
     let measureSpans = [
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
     ]
 
     let layout = GrandStaffNotationLayoutService().makeLayout(
@@ -226,8 +227,8 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
     #expect(pedal.placementToken == "below")
 
     #expect(projection.attributeChanges.map(\.tick) == [
-        MusicXMLTempoMap.ticksPerQuarter,
-        MusicXMLTempoMap.ticksPerQuarter,
+        ScoreTimebase.ticksPerQuarter,
+        ScoreTimebase.ticksPerQuarter,
     ])
     #expect(projection.attributeChanges.first { $0.staff == 1 }?.keySignatureFifths == 2)
     #expect(projection.attributeChanges.first { $0.staff == 2 }?.clef?.signToken == "G")
@@ -250,14 +251,14 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
 
     var performedScore = score
     let sourceFirstMeasure = try #require(score.measures.first)
-    performedScore.measures.append(MusicXMLMeasureSpan(
+    performedScore.measures.append(ScoreMeasureSpan(
         partID: sourceFirstMeasure.partID,
         measureNumber: 3,
         sourceMeasureIndex: sourceFirstMeasure.sourceMeasureIndex,
         sourceMeasureNumberToken: sourceFirstMeasure.sourceMeasureNumberToken,
         occurrenceIndex: 7,
-        startTick: MusicXMLTempoMap.ticksPerQuarter * 2,
-        endTick: MusicXMLTempoMap.ticksPerQuarter * 3
+        startTick: ScoreTimebase.ticksPerQuarter * 2,
+        endTick: ScoreTimebase.ticksPerQuarter * 3
     ))
     performedScore.repeatDirectives = []
     performedScore.endingDirectives = []
@@ -267,12 +268,12 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
         performedScore: performedScore
     )
     #expect(repeatedProjection.marks.filter { $0.kind == .repeatBackward }.map(\.tick) == [
-        MusicXMLTempoMap.ticksPerQuarter,
-        MusicXMLTempoMap.ticksPerQuarter * 3,
+        ScoreTimebase.ticksPerQuarter,
+        ScoreTimebase.ticksPerQuarter * 3,
     ])
     #expect(repeatedProjection.marks.filter { $0.kind == .endingStart }.map(\.tick) == [
         0,
-        MusicXMLTempoMap.ticksPerQuarter * 2,
+        ScoreTimebase.ticksPerQuarter * 2,
     ])
 }
 
@@ -620,10 +621,10 @@ func meterFallbackStopsAtBeatAndRestBoundaries() throws {
     let chordsByID = Dictionary(uniqueKeysWithValues: layout.chords.map { ($0.id, $0) })
     #expect(layout.beams.count == 1)
     #expect(beam.chordIDs.compactMap { chordsByID[$0]?.tick } == [
-        MusicXMLTempoMap.ticksPerQuarter,
-        MusicXMLTempoMap.ticksPerQuarter + MusicXMLTempoMap.ticksPerQuarter / 2,
+        ScoreTimebase.ticksPerQuarter,
+        ScoreTimebase.ticksPerQuarter + ScoreTimebase.ticksPerQuarter / 2,
     ])
-    #expect(layout.items.filter { $0.tick < MusicXMLTempoMap.ticksPerQuarter }.allSatisfy { $0.beamID == nil })
+    #expect(layout.items.filter { $0.tick < ScoreTimebase.ticksPerQuarter }.allSatisfy { $0.beamID == nil })
 }
 
 @Test
@@ -813,7 +814,7 @@ func projectionDeduplicatesGeneratedPerformanceEventsForOneWrittenOccurrence() t
 private func notationProjectionScore() -> MusicXMLScore {
     MusicXMLScore(notes: [
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",
@@ -825,8 +826,8 @@ private func notationProjectionScore() -> MusicXMLScore {
             measureNumber: 1,
             tick: 0,
             durationTicks: 960,
-            writtenPitch: MusicXMLWrittenPitch(step: "D", octave: 4, alter: -1, accidentalToken: "flat"),
-            writtenRhythm: MusicXMLWrittenRhythm(noteType: .half),
+            writtenPitch: ScoreWrittenPitch(step: "D", octave: 4, alter: -1, accidentalToken: "flat"),
+            writtenRhythm: ScoreWrittenRhythm(noteType: .half),
             midiNote: 61,
             isRest: false,
             isChord: false,
@@ -835,7 +836,7 @@ private func notationProjectionScore() -> MusicXMLScore {
             articulations: [.staccato]
         ),
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",
@@ -847,8 +848,8 @@ private func notationProjectionScore() -> MusicXMLScore {
             measureNumber: 1,
             tick: 960,
             durationTicks: 480,
-            writtenPitch: MusicXMLWrittenPitch(step: "C", octave: 4, alter: 1, accidentalToken: "sharp"),
-            writtenRhythm: MusicXMLWrittenRhythm(noteType: .quarter),
+            writtenPitch: ScoreWrittenPitch(step: "C", octave: 4, alter: 1, accidentalToken: "sharp"),
+            writtenRhythm: ScoreWrittenRhythm(noteType: .quarter),
             midiNote: 61,
             isRest: false,
             isChord: false,
@@ -859,7 +860,7 @@ private func notationProjectionScore() -> MusicXMLScore {
 }
 
 private func mixedSourceBeamScore() -> MusicXMLScore {
-    let fixtures: [(tick: Int, duration: Int, noteType: MusicXMLNoteType, beams: [MusicXMLBeam])] = [
+    let fixtures: [(tick: Int, duration: Int, noteType: ScoreNoteType, beams: [ScoreBeam])] = [
         (0, 120, .sixteenth, [
             .init(numberToken: "1", value: .begin, repeaterToken: nil, fanToken: nil),
             .init(numberToken: "2", value: .forwardHook, repeaterToken: nil, fanToken: nil),
@@ -889,28 +890,28 @@ private func mixedSourceBeamScore() -> MusicXMLScore {
 
 private func fallbackBeamRestScore() -> MusicXMLScore {
     let notes = [
-        notationRhythmEvent(ordinal: 0, tick: 0, duration: MusicXMLTempoMap.ticksPerQuarter / 16, noteType: .sixteenth),
-        notationRhythmEvent(ordinal: 1, tick: MusicXMLTempoMap.ticksPerQuarter / 16, duration: MusicXMLTempoMap.ticksPerQuarter / 16, noteType: .sixteenth, isRest: true),
-        notationRhythmEvent(ordinal: 2, tick: MusicXMLTempoMap.ticksPerQuarter / 8, duration: MusicXMLTempoMap.ticksPerQuarter / 16, noteType: .sixteenth),
-        notationRhythmEvent(ordinal: 3, tick: MusicXMLTempoMap.ticksPerQuarter, duration: MusicXMLTempoMap.ticksPerQuarter / 2, noteType: .eighth),
-        notationRhythmEvent(ordinal: 4, tick: MusicXMLTempoMap.ticksPerQuarter + MusicXMLTempoMap.ticksPerQuarter / 2, duration: MusicXMLTempoMap.ticksPerQuarter / 2, noteType: .eighth),
+        notationRhythmEvent(ordinal: 0, tick: 0, duration: ScoreTimebase.ticksPerQuarter / 16, noteType: .sixteenth),
+        notationRhythmEvent(ordinal: 1, tick: ScoreTimebase.ticksPerQuarter / 16, duration: ScoreTimebase.ticksPerQuarter / 16, noteType: .sixteenth, isRest: true),
+        notationRhythmEvent(ordinal: 2, tick: ScoreTimebase.ticksPerQuarter / 8, duration: ScoreTimebase.ticksPerQuarter / 16, noteType: .sixteenth),
+        notationRhythmEvent(ordinal: 3, tick: ScoreTimebase.ticksPerQuarter, duration: ScoreTimebase.ticksPerQuarter / 2, noteType: .eighth),
+        notationRhythmEvent(ordinal: 4, tick: ScoreTimebase.ticksPerQuarter + ScoreTimebase.ticksPerQuarter / 2, duration: ScoreTimebase.ticksPerQuarter / 2, noteType: .eighth),
     ]
     return MusicXMLScore(
         notes: notes,
         timeSignatureEvents: [
-            MusicXMLTimeSignatureEvent(
+            ScoreTimeSignatureEvent(
                 tick: 0,
                 beats: 4,
                 beatType: 4,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
 }
 
 private func unsupportedNotationScore() -> MusicXMLScore {
-    let sourceID: (Int) -> MusicXMLSourceNoteID = { ordinal in
-        MusicXMLSourceNoteID(
+    let sourceID: (Int) -> ScoreSourceNoteID = { ordinal in
+        ScoreSourceNoteID(
             partID: "SECRET-P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -991,12 +992,12 @@ private func notationRhythmEvent(
     ordinal: Int,
     tick: Int,
     duration: Int,
-    noteType: MusicXMLNoteType,
-    beams: [MusicXMLBeam] = [],
+    noteType: ScoreNoteType,
+    beams: [ScoreBeam] = [],
     isRest: Bool = false
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: MusicXMLSourceNoteID(
+        sourceID: ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: tick / 1920,
             sourceMeasureNumberToken: String(tick / 1920 + 1),
@@ -1020,7 +1021,7 @@ private func notationRhythmEvent(
 }
 
 private func accidentalStateScore() -> MusicXMLScore {
-    let pitches: [(measure: Int, tick: Int, pitch: MusicXMLWrittenPitch, midi: Int?)] = [
+    let pitches: [(measure: Int, tick: Int, pitch: ScoreWrittenPitch, midi: Int?)] = [
         (0, 0, .init(step: "F", octave: 4, alter: 1), 66),
         (0, 120, .init(step: "F", octave: 4, accidentalToken: "natural"), 65),
         (0, 240, .init(step: "F", octave: 4), 65),
@@ -1030,7 +1031,7 @@ private func accidentalStateScore() -> MusicXMLScore {
     ]
     let notes = pitches.enumerated().map { ordinal, fixture in
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: fixture.measure,
                 sourceMeasureNumberToken: String(fixture.measure + 1),
@@ -1043,7 +1044,7 @@ private func accidentalStateScore() -> MusicXMLScore {
             tick: fixture.tick,
             durationTicks: 120,
             writtenPitch: fixture.pitch,
-            writtenRhythm: MusicXMLWrittenRhythm(noteType: .sixteenth),
+            writtenRhythm: ScoreWrittenRhythm(noteType: .sixteenth),
             midiNote: fixture.midi,
             isRest: false,
             isChord: false,
@@ -1054,7 +1055,7 @@ private func accidentalStateScore() -> MusicXMLScore {
     return MusicXMLScore(
         notes: notes,
         keySignatureEvents: [
-            MusicXMLKeySignatureEvent(
+            ScoreKeySignatureEvent(
                 tick: 0,
                 fifths: 1,
                 modeToken: "major",
@@ -1086,7 +1087,7 @@ private func accidentalStateScore() -> MusicXMLScore {
 private func notationTieScore() -> MusicXMLScore {
     MusicXMLScore(notes: [
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",
@@ -1098,12 +1099,12 @@ private func notationTieScore() -> MusicXMLScore {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            writtenPitch: MusicXMLWrittenPitch(step: "C", octave: 4),
-            writtenRhythm: MusicXMLWrittenRhythm(noteType: .quarter),
+            writtenPitch: ScoreWrittenPitch(step: "C", octave: 4),
+            writtenRhythm: ScoreWrittenRhythm(noteType: .quarter),
             midiNote: 60,
             isRest: false,
             isChord: false,
-            ties: [MusicXMLTie(
+            ties: [ScoreTie(
                 sourceID: nil,
                 sourceElement: .notation,
                 typeToken: "start",
@@ -1114,7 +1115,7 @@ private func notationTieScore() -> MusicXMLScore {
             voice: 1
         ),
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 1,
                 sourceMeasureNumberToken: "2",
@@ -1126,12 +1127,12 @@ private func notationTieScore() -> MusicXMLScore {
             measureNumber: 2,
             tick: 480,
             durationTicks: 480,
-            writtenPitch: MusicXMLWrittenPitch(step: "C", octave: 4),
-            writtenRhythm: MusicXMLWrittenRhythm(noteType: .quarter),
+            writtenPitch: ScoreWrittenPitch(step: "C", octave: 4),
+            writtenRhythm: ScoreWrittenRhythm(noteType: .quarter),
             midiNote: 60,
             isRest: false,
             isChord: false,
-            ties: [MusicXMLTie(
+            ties: [ScoreTie(
                 sourceID: nil,
                 sourceElement: .notation,
                 typeToken: "stop",
@@ -1145,8 +1146,8 @@ private func notationTieScore() -> MusicXMLScore {
 }
 
 private func notationRestAndSpannerScore() -> MusicXMLScore {
-    let sourceID: (Int, Int, Int) -> MusicXMLSourceNoteID = { ordinal, staff, voice in
-        MusicXMLSourceNoteID(
+    let sourceID: (Int, Int, Int) -> ScoreSourceNoteID = { ordinal, staff, voice in
+        ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -1187,7 +1188,7 @@ private func notationRestAndSpannerScore() -> MusicXMLScore {
     ]
     let pitches = ["C", "D", "E", "F"]
     let notes = pitches.enumerated().map { index, step in
-        let slurs: [MusicXMLSlur] = switch index {
+        let slurs: [ScoreSlur] = switch index {
         case 0:
             [.init(sourceID: nil, typeToken: "start", numberToken: "2", placementToken: "above")]
         case 1:
@@ -1197,7 +1198,7 @@ private func notationRestAndSpannerScore() -> MusicXMLScore {
         default:
             [.init(sourceID: nil, typeToken: "stop", numberToken: "2", placementToken: "below")]
         }
-        let tuplets: [MusicXMLTuplet] = switch index {
+        let tuplets: [ScoreTuplet] = switch index {
         case 0:
             [.init(sourceID: nil, typeToken: "start", numberToken: "1", bracketToken: "yes", placementToken: "above")]
         case 1:

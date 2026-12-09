@@ -1,4 +1,5 @@
 import CoreGraphics
+import MusicCore
 @testable import MusicXML
 @testable import Notation
 @testable import Practice
@@ -180,7 +181,7 @@ func repeatedPerformedScoreKeepsEveryVisibleRestOccurrence() {
 }
 
 private func crossStaffNotationScore() -> MusicXMLScore {
-    let fixtures: [(tick: Int, staff: Int, isChord: Bool, beam: MusicXMLBeamValue, pitch: MusicXMLWrittenPitch)] = [
+    let fixtures: [(tick: Int, staff: Int, isChord: Bool, beam: ScoreBeamValue, pitch: ScoreWrittenPitch)] = [
         (0, 1, false, .begin, .init(step: "G", octave: 4)),
         (0, 2, true, .begin, .init(step: "E", octave: 4)),
         (240, 2, false, .end, .init(step: "F", octave: 4)),
@@ -188,7 +189,7 @@ private func crossStaffNotationScore() -> MusicXMLScore {
     ]
     return MusicXMLScore(notes: fixtures.enumerated().map { ordinal, fixture in
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",
@@ -214,7 +215,7 @@ private func crossStaffNotationScore() -> MusicXMLScore {
 }
 
 private func repeatedNotationScore() -> MusicXMLScore {
-    let noteID = MusicXMLSourceNoteID(
+    let noteID = ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -222,7 +223,7 @@ private func repeatedNotationScore() -> MusicXMLScore {
         voice: 1,
         sourceOrdinal: 0
     )
-    let restID = MusicXMLSourceNoteID(
+    let restID = ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",

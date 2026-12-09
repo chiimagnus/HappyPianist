@@ -1,7 +1,6 @@
 import Foundation
 
-
-public struct MusicXMLMeter: Equatable, Hashable, Sendable {
+public struct ScoreMeter: Equatable, Hashable, Sendable {
     public struct Component: Equatable, Hashable, Sendable {
         public let beatGroups: [Int]
         public let beatType: Int
@@ -36,5 +35,17 @@ public struct MusicXMLMeter: Equatable, Hashable, Sendable {
 
     public var primaryBeatType: Int {
         components.first?.beatType ?? 4
+    }
+
+    public init(
+        components: [Component],
+        symbolToken: String?,
+        isSenzaMisura: Bool,
+        approximation: String?
+    ) {
+        self.components = components
+        self.symbolToken = symbolToken
+        self.isSenzaMisura = isSenzaMisura
+        self.approximation = approximation
     }
 }

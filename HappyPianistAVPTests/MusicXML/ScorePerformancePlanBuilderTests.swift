@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -10,7 +11,7 @@ func timingScheduleRecordsGenericInterpretationProfileForArticulation() {
         partID: "P1",
         measureNumber: 1,
         tick: 0,
-        durationTicks: MusicXMLTempoMap.ticksPerQuarter,
+        durationTicks: ScoreTimebase.ticksPerQuarter,
         midiNote: 60,
         isRest: false,
         isChord: false,
@@ -20,7 +21,7 @@ func timingScheduleRecordsGenericInterpretationProfileForArticulation() {
     )
 
     let entry = ScoreTimingScheduleBuilder().build(notes: [note])[0]
-    #expect(entry.performedOffTick == MusicXMLTempoMap.ticksPerQuarter * 3 / 4)
+    #expect(entry.performedOffTick == ScoreTimebase.ticksPerQuarter * 3 / 4)
     #expect(entry.releasePolicy == .interpretationProfile)
     #expect(entry.provenance.contains(.interpretationProfile(id: MusicXMLInterpretationProfile.generic.id)))
 }
@@ -31,7 +32,7 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
         partID: "P1",
         measureNumber: 1,
         tick: 0,
-        durationTicks: MusicXMLTempoMap.ticksPerQuarter,
+        durationTicks: ScoreTimebase.ticksPerQuarter,
         midiNote: 60,
         isRest: false,
         isChord: false,
@@ -42,7 +43,7 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
 
     let entry = ScoreTimingScheduleBuilder().build(notes: [note])[0]
     #expect(entry.performedOnTick == 0)
-    #expect(entry.performedOffTick == MusicXMLTempoMap.ticksPerQuarter)
+    #expect(entry.performedOffTick == ScoreTimebase.ticksPerQuarter)
     #expect(entry.releasePolicy == .interpretationProfile)
     #expect(entry.provenance.contains(.interpretationProfile(id: MusicXMLInterpretationProfile.generic.id)))
 }
@@ -92,7 +93,7 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
         partID: "P1",
         measureNumber: 1,
         tick: 0,
-        durationTicks: MusicXMLTempoMap.ticksPerQuarter,
+        durationTicks: ScoreTimebase.ticksPerQuarter,
         midiNote: 60,
         isRest: false,
         isChord: false,
@@ -105,13 +106,13 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
     )
 
     let schedule = ScoreTimingScheduleBuilder().build(notes: [note])
-    #expect(schedule[0].performedOffTick == MusicXMLTempoMap.ticksPerQuarter - MusicXMLTempoMap.ticksPerQuarter / 8)
+    #expect(schedule[0].performedOffTick == ScoreTimebase.ticksPerQuarter - ScoreTimebase.ticksPerQuarter / 8)
     #expect(schedule[0].releasePolicy == .breathGap)
     #expect(schedule.directives == [
         ScoreTimingDirective(
             kind: .caesuraPause,
-            tick: MusicXMLTempoMap.ticksPerQuarter - MusicXMLTempoMap.ticksPerQuarter / 8,
-            durationTicks: MusicXMLTempoMap.ticksPerQuarter / 2,
+            tick: ScoreTimebase.ticksPerQuarter - ScoreTimebase.ticksPerQuarter / 8,
+            durationTicks: ScoreTimebase.ticksPerQuarter / 2,
             sourceNotationID: nil,
             interpretationProfileID: MusicXMLInterpretationProfile.generic.id
         ),
@@ -197,7 +198,7 @@ func performancePlanBuilderMergesTieChainWithoutLosingContributors() throws {
 func performancePlanBuilderReplacesSourceNoteWithGeneratedEvents() throws {
     let sourceID = makeSourceNoteID(sourceOrdinal: 0, voice: 1)
     let note = makeIdentifiedNote(sourceID: sourceID, occurrenceIndex: 0, tick: 0, voice: 1)
-    let notationID = MusicXMLPerformanceNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: 0)
+    let notationID = ScoreNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: 0)
     let baseSchedule = ScoreTimingScheduleBuilder().build(notes: [note])
     let schedule = ScoreTimingSchedule(
         entries: baseSchedule.entries,
@@ -301,8 +302,8 @@ private func makePerformancePlan(
     )
 }
 
-private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> MusicXMLSourceNoteID {
-    MusicXMLSourceNoteID(
+private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> ScoreSourceNoteID {
+    ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -313,14 +314,14 @@ private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> MusicXMLSourceN
 }
 
 private func makeIdentifiedNote(
-    sourceID: MusicXMLSourceNoteID,
+    sourceID: ScoreSourceNoteID,
     occurrenceIndex: Int,
     tick: Int,
     voice: Int,
-    articulations: Set<MusicXMLArticulation> = [],
-    ties: [MusicXMLTie] = [],
-    slurs: [MusicXMLSlur] = [],
-    performanceNotations: [MusicXMLPerformanceNotation] = []
+    articulations: Set<ScoreArticulation> = [],
+    ties: [ScoreTie] = [],
+    slurs: [ScoreSlur] = [],
+    performanceNotations: [ScorePerformanceNotation] = []
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
         sourceID: sourceID,
@@ -329,7 +330,7 @@ private func makeIdentifiedNote(
         measureNumber: 1,
         tick: tick,
         durationTicks: 480,
-        writtenPitch: MusicXMLWrittenPitch(step: "C", octave: 4),
+        writtenPitch: ScoreWrittenPitch(step: "C", octave: 4),
         midiNote: 60,
         isRest: false,
         isChord: false,
@@ -342,8 +343,8 @@ private func makeIdentifiedNote(
     )
 }
 
-private func makeTie(typeToken: String) -> MusicXMLTie {
-    MusicXMLTie(
+private func makeTie(typeToken: String) -> ScoreTie {
+    ScoreTie(
         sourceID: nil,
         sourceElement: .notation,
         typeToken: typeToken,
@@ -352,8 +353,8 @@ private func makeTie(typeToken: String) -> MusicXMLTie {
     )
 }
 
-private func makeSlur(typeToken: String, numberToken: String? = nil) -> MusicXMLSlur {
-    MusicXMLSlur(
+private func makeSlur(typeToken: String, numberToken: String? = nil) -> ScoreSlur {
+    ScoreSlur(
         sourceID: nil,
         typeToken: typeToken,
         numberToken: numberToken,
@@ -362,11 +363,11 @@ private func makeSlur(typeToken: String, numberToken: String? = nil) -> MusicXML
 }
 
 private func makePerformanceNotation(
-    kind: MusicXMLPerformanceNotationKind,
+    kind: ScorePerformanceNotationKind,
     typeToken: String? = nil,
     numberToken: String? = nil
-) -> MusicXMLPerformanceNotation {
-    MusicXMLPerformanceNotation(
+) -> ScorePerformanceNotation {
+    ScorePerformanceNotation(
         sourceID: nil,
         kind: kind,
         rawElementToken: kind.rawValue,

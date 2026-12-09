@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -26,8 +27,8 @@ struct MusicXMLParserPerformanceTimingTests {
 
         let score = try MusicXMLParser().parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
-        #expect(score.notes.first?.attackTicks == MusicXMLTempoMap.ticksPerQuarter / 2)
-        #expect(score.notes.first?.releaseTicks == MusicXMLTempoMap.ticksPerQuarter / 2)
+        #expect(score.notes.first?.attackTicks == ScoreTimebase.ticksPerQuarter / 2)
+        #expect(score.notes.first?.releaseTicks == ScoreTimebase.ticksPerQuarter / 2)
     }
 }
 

@@ -1,11 +1,12 @@
 @testable import MusicXML
+import MusicCore
 import Practice
 @testable import HappyPianistAVP
 
 func makeTestPreparedPracticeScoreContext(
     sourceScore: MusicXMLScore? = nil,
     preparedScore: MusicXMLScore? = nil,
-    handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:]
+    handAssignments: [ScoreSourceNoteID: ScoreHandAssignment] = [:]
 ) -> PreparedPracticeScoreContext {
     let instrument = MusicXMLLogicalInstrument(
         id: "piano:P1",

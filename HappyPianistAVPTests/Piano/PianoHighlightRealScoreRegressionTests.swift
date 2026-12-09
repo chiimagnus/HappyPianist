@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -17,16 +18,16 @@ func despacitoFixtureBuildsGuidesWithGapAndRetrigger() throws {
         guide.kind == .trigger && guide.triggeredNotes.contains(where: { $0.midiNote == 60 })
     }
     #expect(c4Triggers.count == 2)
-    #expect(Set(c4Triggers.map(\.tick)) == [0, MusicXMLTempoMap.ticksPerQuarter * 3 / 2])
+    #expect(Set(c4Triggers.map(\.tick)) == [0, ScoreTimebase.ticksPerQuarter * 3 / 2])
 
     let gapOrRelease = guides.first { guide in
-        guide.tick == MusicXMLTempoMap.ticksPerQuarter && (guide.kind == .gap || guide.kind == .release)
+        guide.tick == ScoreTimebase.ticksPerQuarter && (guide.kind == .gap || guide.kind == .release)
     }
     #expect(gapOrRelease?.releasedMIDINotes.contains(60) == true)
     #expect(gapOrRelease?.highlightedMIDINotes.contains(60) == false)
 
     let chordTrigger = guides.first { guide in
-        guide.kind == .trigger && guide.tick == MusicXMLTempoMap.ticksPerQuarter * 3 / 2
+        guide.kind == .trigger && guide.tick == ScoreTimebase.ticksPerQuarter * 3 / 2
     }
     #expect(chordTrigger?.highlightedMIDINotes == [60, 64])
 

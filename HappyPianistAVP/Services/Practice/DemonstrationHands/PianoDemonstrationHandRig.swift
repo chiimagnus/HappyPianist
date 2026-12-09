@@ -1,4 +1,5 @@
 import RealityKit
+import MusicCore
 import RealityKitContent
 import MusicXML
 import Practice

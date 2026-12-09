@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 import Testing
@@ -35,12 +36,12 @@ struct PracticeExactProgressRestorerTests {
 
     @Test func invalidPassageRepairsToFreshConfigurationWithoutLosingFacts() throws {
         let fixture = try RestoreFixture()
-        let missingSource = PracticeSourceMeasureID(
+        let missingSource = ScoreSourceMeasureID(
             partID: "P1",
             sourceMeasureIndex: 99,
             sourceNumberToken: "100"
         )
-        let missingOccurrence = PracticeMeasureOccurrenceID(
+        let missingOccurrence = ScoreMeasureOccurrenceID(
             sourceMeasureID: missingSource,
             occurrenceIndex: 99
         )
@@ -120,14 +121,14 @@ struct PracticeExactProgressRestorerTests {
 
 private struct RestoreFixture {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
-    let spans: [MusicXMLMeasureSpan]
+    let spans: [ScoreMeasureSpan]
     let measureIndex: PracticeMeasureIndex
     let fullPassage: PracticePassage
     let freshConfiguration: PracticeRoundConfiguration
 
     init() throws {
         spans = [
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,
@@ -136,7 +137,7 @@ private struct RestoreFixture {
                 startTick: 0,
                 endTick: 480
             ),
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 2,
                 sourceMeasureIndex: 1,

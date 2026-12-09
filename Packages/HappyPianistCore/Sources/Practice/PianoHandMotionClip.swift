@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 /// A validated, keyboard-local animation candidate for one planned hand.

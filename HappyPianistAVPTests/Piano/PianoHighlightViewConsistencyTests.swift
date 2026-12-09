@@ -1,4 +1,5 @@
 @testable import MusicXML
+import MusicCore
 @testable import Notation
 @testable import Practice
 @testable import HappyPianistAVP
@@ -215,7 +216,7 @@ private func consistencyNote(
     staff: Int
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: MusicXMLSourceNoteID(
+        sourceID: ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -227,8 +228,8 @@ private func consistencyNote(
         measureNumber: 1,
         tick: 0,
         durationTicks: 480,
-        writtenPitch: MusicXMLWrittenPitch(step: step, octave: octave),
-        writtenRhythm: MusicXMLWrittenRhythm(noteType: .quarter),
+        writtenPitch: ScoreWrittenPitch(step: step, octave: octave),
+        writtenRhythm: ScoreWrittenRhythm(noteType: .quarter),
         midiNote: midiNote,
         isRest: false,
         isChord: false,

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 @testable import Practice
 import Testing
@@ -37,9 +38,9 @@ func plannerUsesWholeShortPhraseWithoutUnnecessaryCrossovers() throws {
 func plannerUsesAdjacentChordContextForFirstAndLastSingleAttacks() throws {
     let keyboard = layout([(48, .white, -0.1645), (60, .white, 0),
                            (64, .white, 0.047), (67, .white, 0.094), (79, .white, 0.2585)])
-    let provenances: [MusicXMLFingeringProvenance] = [.score, .teacher, .user]
-    let choices: [MusicXMLFingering?] = [nil] + provenances.flatMap { provenance in
-        (1 ... 5).map { MusicXMLFingering(text: String($0), provenance: provenance) }
+    let provenances: [ScoreFingeringProvenance] = [.score, .teacher, .user]
+    let choices: [ScoreFingering?] = [nil] + provenances.flatMap { provenance in
+        (1 ... 5).map { ScoreFingering(text: String($0), provenance: provenance) }
     }
     for hand in [ScoreHand.left, .right] {
         for singleFirst in [false, true] {
@@ -86,8 +87,6 @@ func plannerKeepsDeterministicSingleKeyTieBreaksWithoutPhraseContext() throws {
         }
     }
 }
-
-
 
 @Test
 func plannerKeepsSlowConnectedMelodiesInOnePhrase() throws {
@@ -175,7 +174,6 @@ func plannerKeepsTheFortyEightGroupBoundWhenNotesRemainConnected() throws {
     let last = try #require(result.results.last)
     #expect(finger(last) == 1)
 }
-
 
 @Test
 func plannerRewardsOnlyActualThumbCrossingsInBothDirectionsAndHands() throws {
@@ -440,7 +438,7 @@ func plannerMakesConflictingOrUnsupportedScoreFingeringsExplicitlyUnplanned() th
         id: "incompatible-hand",
         midi: 62,
         onset: 0.6,
-        fingerings: [MusicXMLFingering(text: "2", hand: .left, provenance: .score)]
+        fingerings: [ScoreFingering(text: "2", hand: .left, provenance: .score)]
     )
     let plan = try PianoFingeringPlanner().plan(
         contacts: PianoKeyContactTimeline(contacts: [
@@ -530,8 +528,6 @@ func plannerRejectsCancelledOffMainPlanningBeforeItStarts() async {
         _ = try await task.value
     }
 }
-
-
 
 @Test
 func plannerPrefersSpreadFingersForTheHeldE4C5B4Figure() throws {
@@ -1043,7 +1039,7 @@ func plannerPrefersLessCompressedHeldPairsInTheirPhraseContext() throws {
 
 @Test
 func plannerCompressionPreferencePreservesExplicitCloseKeyFingerings() throws {
-    let provenances: [MusicXMLFingeringProvenance] = [.score, .teacher, .user]
+    let provenances: [ScoreFingeringProvenance] = [.score, .teacher, .user]
     for hand in [ScoreHand.left, .right] {
         for keyPair in 0 ... 2 {
             let direction = hand == .right ? 1.0 : -1.0
@@ -1109,7 +1105,7 @@ private func contact(
     onset: TimeInterval,
     release: TimeInterval? = nil,
     carriedIn: Bool = false,
-    fingerings: [MusicXMLFingering] = []
+    fingerings: [ScoreFingering] = []
 ) -> PianoKeyContactTimeline.Contact {
     PianoKeyContactTimeline.Contact(
         occurrenceID: id,
@@ -1128,8 +1124,8 @@ private func contact(
     )
 }
 
-private func fingering(_ text: String) -> MusicXMLFingering {
-    MusicXMLFingering(text: text, provenance: .score)
+private func fingering(_ text: String) -> ScoreFingering {
+    ScoreFingering(text: text, provenance: .score)
 }
 
 private func layout(

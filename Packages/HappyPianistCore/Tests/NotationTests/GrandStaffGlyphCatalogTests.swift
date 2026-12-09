@@ -1,4 +1,5 @@
 import CoreGraphics
+import MusicCore
 @testable import MusicXML
 @testable import Notation
 import Testing
@@ -50,7 +51,7 @@ func timeSignatureDigitsResolveThroughCatalog() {
 
 @Test
 func notationModelResolvesHeadsFlagsRestsAndAccidentalsThroughCatalog() {
-    let values = MusicXMLNoteType.allCases
+    let values = ScoreNoteType.allCases
     #expect(values.map(\.grandStaffNoteheadGlyphToken) == [
         .noteheadBlack, .noteheadBlack, .noteheadBlack, .noteheadBlack, .noteheadBlack,
         .noteheadBlack, .noteheadBlack, .noteheadBlack, .noteheadBlack, .noteheadHalf,
@@ -61,7 +62,7 @@ func notationModelResolvesHeadsFlagsRestsAndAccidentalsThroughCatalog() {
         .restOneHundredTwentyEighth, .restSixtyFourth, .restThirtySecond, .restSixteenth,
         .restEighth, .restQuarter, .restHalf, .restWhole, .restDoubleWhole, .restLonga, .restMaxima,
     ])
-    let flaggedValues: [MusicXMLNoteType] = [
+    let flaggedValues: [ScoreNoteType] = [
         .eighth, .sixteenth, .thirtySecond, .sixtyFourth, .oneHundredTwentyEighth,
         .twoHundredFiftySixth, .fiveHundredTwelfth, .oneThousandTwentyFourth,
     ]
@@ -141,12 +142,12 @@ func engravingMetricsStayInStaffSpaceUnits() {
 
 @Test
 func rhythmicGlyphsExposeStemEligibilityAndViewportBounds() {
-    #expect(MusicXMLNoteType.maxima.grandStaffHasStem == false)
-    #expect(MusicXMLNoteType.long.grandStaffHasStem == false)
-    #expect(MusicXMLNoteType.breve.grandStaffHasStem == false)
-    #expect(MusicXMLNoteType.whole.grandStaffHasStem == false)
-    #expect(MusicXMLNoteType.half.grandStaffHasStem)
-    #expect(MusicXMLNoteType.oneThousandTwentyFourth.grandStaffHasStem)
+    #expect(ScoreNoteType.maxima.grandStaffHasStem == false)
+    #expect(ScoreNoteType.long.grandStaffHasStem == false)
+    #expect(ScoreNoteType.breve.grandStaffHasStem == false)
+    #expect(ScoreNoteType.whole.grandStaffHasStem == false)
+    #expect(ScoreNoteType.half.grandStaffHasStem)
+    #expect(ScoreNoteType.oneThousandTwentyFourth.grandStaffHasStem)
 
     let metrics = GrandStaffEngravingMetrics()
     let layout = GrandStaffNotationViewportLayoutService().makeLayout(

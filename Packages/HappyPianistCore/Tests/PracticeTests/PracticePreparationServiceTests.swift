@@ -1,4 +1,5 @@
 import CryptoKit
+import MusicCore
 import Diagnostics
 import HappyPianistTestFixtures
 import Foundation
@@ -53,9 +54,9 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
         options: .practice
     )
 
-    #expect(prepared.scoreContext.sourceScore.notes.compactMap { $0.writtenRhythm?.noteType } == MusicXMLNoteType.allCases)
+    #expect(prepared.scoreContext.sourceScore.notes.compactMap { $0.writtenRhythm?.noteType } == ScoreNoteType.allCases)
     #expect(prepared.scoreContext.sourceScore.notes.first?.durationTicks == 15)
-    #expect(prepared.steps.count == MusicXMLNoteType.allCases.count)
+    #expect(prepared.steps.count == ScoreNoteType.allCases.count)
 }
 
 @Test
@@ -135,7 +136,6 @@ func preparationRejectsMissingMeasureStructure() async throws {
         )
     }
 }
-
 
 @Test
 func r1JointPreparationSelectsPerformanceFactsWithoutRewritingTheScore() async throws {
@@ -308,7 +308,7 @@ func r1PhysicalOwnershipKeepsIndependentExplicitLogicalRelease(offset: Int) asyn
     let physical = try #require(plan.physicalKeyPlan)
     let attack = try #require(plan.noteEvents.first { $0.midiNote == 66 && $0.staff == 2 })
     let stroke = try #require(physical.strokes.first { $0.id == attack.id })
-    #expect(attack.performedOffTick == attack.writtenOffTick + offset * MusicXMLTempoMap.ticksPerQuarter / 8)
+    #expect(attack.performedOffTick == attack.writtenOffTick + offset * ScoreTimebase.ticksPerQuarter / 8)
     #expect(stroke.physicalReleaseTick > attack.performedOffTick)
     #expect(stroke.owners.first { $0.noteEventID == attack.id }?.endTick == attack.performedOffTick)
     try expectPhysicalStrokesReachPlaybackAndContacts(recital)
@@ -355,7 +355,6 @@ func r1PreparationRejectsUnsupportedPhysicalOwnershipWithoutAPlayableFallback(de
     }
     #expect(try String(contentsOf: url, encoding: .utf8) == fixture)
 }
-
 
 @Test(arguments: [ScoreHandAssignmentProvenance.score, .user, .teacher], [ScoreHand.left, .right])
 func r1PhysicalOwnershipHonorsExplicitHandAssignments(provenance: ScoreHandAssignmentProvenance, hand: ScoreHand) async throws {
@@ -418,7 +417,6 @@ func r1PhysicalRearmUsesCanonicalTempoChangesAndHalfIOI() async throws {
     }
     try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
 }
-
 
 @Test(arguments: [30, 100, 240], ["equal", "unequal", "explicit-left", "explicit-right", "enharmonic", "repeat"])
 func r1SharedUnisonKeepsLogicalVoicesAndOnePhysicalStrike(tempo: Int, variant: String) async throws {
@@ -484,7 +482,6 @@ func r1SharedUnisonRejectsContradictoryExplicitConstraints(variant: String) asyn
     #expect(AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
         tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both).events.isEmpty)
 }
-
 
 @Test(arguments: ["missing-field", "missing-member", "duplicate-member", "wrong-representative", "lower-velocity", "split-group", "missing-provenance"])
 func r1SharedUnisonWirePlanRejectsIncompleteOrForgedGroups(defect: String) async throws {
@@ -565,7 +562,7 @@ private func physicalOwnershipFixture(
         var fixture = r1Fixture(notes: "<direction><sound damper-pedal=\"yes\"/></direction>"
             + chain + "<backup><duration>3</duration></backup>" + other)
         if defect == "insufficient-ticks" {
-            fixture = fixture.replacing("<divisions>8</divisions>", with: "<divisions>\(MusicXMLTempoMap.ticksPerQuarter)</divisions>")
+            fixture = fixture.replacing("<divisions>8</divisions>", with: "<divisions>\(ScoreTimebase.ticksPerQuarter)</divisions>")
         }
         return fixture
     }
@@ -724,7 +721,7 @@ func r1RearticulationChangesOnlyTheUniquePerformedRelease(tempoBPM: Int, slurred
     let interval = 60.0 / Double(tempoBPM) / 8
     let first = try #require(contacts.contacts.first)
     let expectedGap = min(0.080, interval / 2)
-    #expect(abs((interval - first.releaseSeconds!) - expectedGap) <= 60.0 / Double(tempoBPM) / Double(MusicXMLTempoMap.ticksPerQuarter) + 1e-8)
+    #expect(abs((interval - first.releaseSeconds!) - expectedGap) <= 60.0 / Double(tempoBPM) / Double(ScoreTimebase.ticksPerQuarter) + 1e-8)
 }
 
 private let r1ProtectedSourceTimingFixtures: [String] = [
@@ -821,7 +818,7 @@ func explicitReleaseSurvivesSlurInPlanPlaybackAndContacts(releaseOffset: Double,
         + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>").replacing("<step>C</step>", with: "<step>D</step>")
         + (repeated ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
     let (baseline, recital, replay) = try await prepareR1Pair(r1Fixture(notes: notes))
-    let divisionTicks = MusicXMLTempoMap.ticksPerQuarter / 8
+    let divisionTicks = ScoreTimebase.ticksPerQuarter / 8
     let offsetTicks = Int(releaseOffset * Double(divisionTicks))
     let sourceNotes = baseline.scoreContext.sourceScore.notes
     #expect(sourceNotes.first?.releaseTicks == offsetTicks)
@@ -861,7 +858,7 @@ func slurKeepsDefaultReleaseWhenExplicitPerformanceTimingIsDisabled(attributes: 
             let first = try #require(prepared.performancePlan.noteEvents.first)
             let last = try #require(prepared.performancePlan.noteEvents.last)
             #expect(first.performedOffTick == last.performedOnTick)
-            #expect(first.performedOnTick == (attributes.isEmpty ? 0 : MusicXMLTempoMap.ticksPerQuarter / 32))
+            #expect(first.performedOnTick == (attributes.isEmpty ? 0 : ScoreTimebase.ticksPerQuarter / 32))
             try expectPlanReleasesReachPlaybackAndContacts(prepared)
         }
     }
@@ -880,7 +877,7 @@ func explicitTieEndReleaseKeepsOneSoundAndContactInsideSlur(releaseOffset: Doubl
         #expect(prepared.performancePlan.noteEvents.count == 2)
         let tied = try #require(prepared.performancePlan.noteEvents.first)
         #expect(tied.contributingPerformedNoteIDs.count == 2)
-        #expect(tied.performedOffTick == tied.writtenOffTick + Int(releaseOffset * Double(MusicXMLTempoMap.ticksPerQuarter / 8)))
+        #expect(tied.performedOffTick == tied.writtenOffTick + Int(releaseOffset * Double(ScoreTimebase.ticksPerQuarter / 8)))
         #expect(tied.timingProvenance.contains { $0.kind == .performanceOffset })
         try expectPlanReleasesReachPlaybackAndContacts(prepared)
     }
@@ -896,7 +893,7 @@ func r1SlurredRepeatedKeysKeepEveryExplicitRelease(releaseOffset: Double, explic
     }.joined()
     let (baseline, r1Plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: releaseOffset < 0)
     #expect(r1Plan.noteEvents.map(\.id) == baseline.performancePlan.noteEvents.map(\.id))
-    let offsetTicks = Int(releaseOffset * Double(MusicXMLTempoMap.ticksPerQuarter / 8))
+    let offsetTicks = Int(releaseOffset * Double(ScoreTimebase.ticksPerQuarter / 8))
     for plan in [baseline.performancePlan, r1Plan] {
         #expect(plan.noteEvents.count == 4)
         let explicit = plan.noteEvents[explicitIndex]
@@ -1073,7 +1070,7 @@ func r1NeverShortensACompleteTieAtAnInteriorIndependentAttack(explicitNextReleas
 func r1CompletedTieTailKeepsPositiveDurationAtCanonicalTickResolution() async throws {
     let notes = r1Note(tie: "start") + r1Note(tie: "stop") + r1Note() + r1Note()
     let fixture = r1Fixture(notes: notes)
-        .replacing("<divisions>8</divisions>", with: "<divisions>\(MusicXMLTempoMap.ticksPerQuarter)</divisions>")
+        .replacing("<divisions>8</divisions>", with: "<divisions>\(ScoreTimebase.ticksPerQuarter)</divisions>")
     let (baseline, plan) = try await prepareR1PlanReview(fixture, playable: false)
     let original = baseline.performancePlan.noteEvents, events = plan.noteEvents
     #expect(events.count == 3)
@@ -1099,7 +1096,7 @@ func preparationMergesContinuousCrossMeasureTiesAndKeepsTerminalRelease(repeated
     let (baseline, recital, replay) = try await prepareR1Pair(fixture)
     #expect(recital.performancePlan == replay.performancePlan)
     #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
-    let division = MusicXMLTempoMap.ticksPerQuarter / 8
+    let division = ScoreTimebase.ticksPerQuarter / 8
     let offset = Int((Double(release) ?? 0) * Double(division))
     for prepared in [baseline, recital] {
         let events = prepared.performancePlan.noteEvents
@@ -1206,7 +1203,7 @@ func sharedPreparationKeepsItsExistingPolicyForTieStartReleaseConflicts(release:
         + r1Note(tie: "stop")
     let (baseline, plan) = try await prepareR1PlanReview(r1Fixture(notes: notes), playable: false)
     let source = baseline.scoreContext.sourceScore.notes[sourceIndex]
-    #expect(source.releaseTicks == Int(release * Double(MusicXMLTempoMap.ticksPerQuarter / 8)))
+    #expect(source.releaseTicks == Int(release * Double(ScoreTimebase.ticksPerQuarter / 8)))
     #expect(source.startsTie)
     for logicalPlan in [baseline.performancePlan, plan] {
         #expect(logicalPlan.noteEvents.count == 1)
@@ -1219,10 +1216,9 @@ func sharedPreparationKeepsItsExistingPolicyForTieStartReleaseConflicts(release:
     try expectPlanReleasesReachPlaybackAndContacts(baseline)
 }
 
-
 private func buildR1ReviewPlan(
     from baseline: PreparedPractice,
-    handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment]? = nil
+    handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]? = nil
 ) -> ScorePerformancePlan {
     let context = baseline.scoreContext, score = context.preparedScore
     let profile = MusicXMLInterpretationProfile.r1PianoReference

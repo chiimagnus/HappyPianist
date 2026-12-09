@@ -1,7 +1,6 @@
 import Foundation
 
-
-public struct MusicXMLWrittenPitch: Equatable, Hashable, Sendable {
+public struct ScoreWrittenPitch: Codable, Equatable, Hashable, Sendable {
     public let step: String
     public let octave: Int
     public let alter: Double

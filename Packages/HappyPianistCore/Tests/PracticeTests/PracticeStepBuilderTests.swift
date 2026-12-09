@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 @testable import Practice
 import Testing
@@ -17,7 +18,7 @@ func buildStepsGroupsPlanNotesByPerformedOnsetAndPreservesScoreFacts() throws {
             voice: 1,
             velocity: 88,
             handAssignment: ScoreHandAssignment(hand: .right, provenance: .score),
-            fingerings: [MusicXMLFingering(text: "2", provenance: .score)]
+            fingerings: [ScoreFingering(text: "2", provenance: .score)]
         ),
         performanceNote(
             sourceID: bassID,
@@ -142,8 +143,8 @@ private func performancePlan(
 }
 
 private func performanceNote(
-    sourceID: MusicXMLSourceNoteID,
-    contributingSourceIDs: [MusicXMLSourceNoteID]? = nil,
+    sourceID: ScoreSourceNoteID,
+    contributingSourceIDs: [ScoreSourceNoteID]? = nil,
     midiNote: Int,
     performedOnTick: Int,
     performedOffTick: Int? = nil,
@@ -151,9 +152,9 @@ private func performanceNote(
     voice: Int = 1,
     velocity: UInt8 = 96,
     handAssignment: ScoreHandAssignment = .unknown,
-    fingerings: [MusicXMLFingering] = []
+    fingerings: [ScoreFingering] = []
 ) -> ScorePerformanceNoteEvent {
-    let performedID = MusicXMLPerformedNoteID(sourceID: sourceID, occurrenceIndex: 0)
+    let performedID = ScoreNoteOccurrenceID(sourceID: sourceID, occurrenceIndex: 0)
     let contributingSourceIDs = contributingSourceIDs ?? [sourceID]
     return ScorePerformanceNoteEvent(
         id: ScorePerformanceNoteEventID(performedNoteID: performedID, generatedOrdinal: nil),
@@ -161,7 +162,7 @@ private func performanceNote(
         performedNoteID: performedID,
         contributingSourceNoteIDs: contributingSourceIDs,
         contributingPerformedNoteIDs: contributingSourceIDs.map {
-            MusicXMLPerformedNoteID(sourceID: $0, occurrenceIndex: 0)
+            ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: 0)
         },
         purpose: .source,
         writtenOnTick: 0,
@@ -186,8 +187,8 @@ private func performanceNote(
     )
 }
 
-private func sourceNoteID(ordinal: Int, staff: Int = 1, voice: Int = 1) -> MusicXMLSourceNoteID {
-    MusicXMLSourceNoteID(
+private func sourceNoteID(ordinal: Int, staff: Int = 1, voice: Int = 1) -> ScoreSourceNoteID {
+    ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",

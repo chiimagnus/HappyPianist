@@ -1,217 +1,20 @@
 import Foundation
 import MusicXML
+import MusicCore
 
-public struct ScoreNotationProjection: Equatable, Sendable {
-    public struct Fallback: Equatable, Sendable {
-        public enum Kind: String, Equatable, Hashable, Sendable {
-            case accidental
-            case notehead
-            case rest
-            case beam
-            case mark
-        }
-
-        public enum Reason: String, Equatable, Hashable, Sendable {
-            case microtonalAccidental
-            case unsupportedAccidentalValue
-            case unsupportedAccidentalToken
-            case unsupportedNoteheadToken
-            case unsupportedBeamValue
-            case unsupportedArticulation
-            case unsupportedArpeggioDirection
-            case unsupportedPerformanceNotation
-        }
-
-        public enum PlaceholderPolicy: String, Equatable, Sendable {
-            case omit
-            case reserveRhythmicSpace
-        }
-
-        public let sourceID: MusicXMLSourceNoteID
-        public let sourceNotationID: MusicXMLPerformanceNotationSourceID?
-        public let kind: Kind
-        public let sourceKindToken: String?
-        public let reason: Reason
-        public let placeholderPolicy: PlaceholderPolicy
-
-        public init(
-            sourceID: MusicXMLSourceNoteID,
-            sourceNotationID: MusicXMLPerformanceNotationSourceID? = nil,
-            kind: Kind,
-            sourceKindToken: String? = nil,
-            reason: Reason,
-            placeholderPolicy: PlaceholderPolicy
-        ) {
-            self.sourceID = sourceID
-            self.sourceNotationID = sourceNotationID
-            self.kind = kind
-            self.sourceKindToken = sourceKindToken
-            self.reason = reason
-            self.placeholderPolicy = placeholderPolicy
-        }
-    }
-
-    public struct BeamGroupID: Equatable, Hashable, CustomStringConvertible, Sendable {
-        public let partID: String
-        public let voice: Int
-        public let numberToken: String
-        public let startSourceNoteID: MusicXMLSourceNoteID
-
-        public var description: String {
-            "\(partID):voice-\(voice):beam-\(numberToken):\(startSourceNoteID.description)"
-        }
-    }
-
-    public struct BeamFact: Equatable, Sendable {
-        public let groupID: BeamGroupID
-        public let sourceOrdinal: Int
-        public let numberToken: String?
-        public let value: MusicXMLBeamValue
-        public let repeaterToken: String?
-        public let fanToken: String?
-    }
-
-    public struct TransposeFact: Equatable, Sendable {
-        public let diatonic: Int?
-        public let chromatic: Int
-        public let octaveChange: Int
-        public let isDouble: Bool
-    }
-
-    public struct OctaveShiftFact: Equatable, Sendable {
-        public let kind: MusicXMLOctaveShiftKind
-        public let size: Int
-        public let numberToken: String?
-    }
-
-    public struct KeySignatureFact: Equatable, Sendable {
-        public let fifths: Int
-        public let modeToken: String?
-    }
-
-    public struct ClefFact: Equatable, Sendable {
-        public let signToken: String?
-        public let line: Int?
-        public let octaveChange: Int?
-        public let numberToken: String?
-    }
-
-    public struct Mark: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable {
-            case dynamic
-            case tempo
-            case text
-            case pedalStart
-            case pedalStop
-            case pedalChange
-            case pedalContinue
-            case fermata
-            case repeatForward
-            case repeatBackward
-            case endingStart
-            case endingStop
-            case endingDiscontinue
-        }
-
-        public let id: String
-        public let tick: Int
-        public let staff: Int?
-        public let voice: Int?
-        public let kind: Kind
-        public let text: String?
-        public let placementToken: String?
-    }
-
-    public struct AttributeChange: Equatable, Sendable {
-        public let id: String
-        public let tick: Int
-        public let staff: Int
-        public let clef: ClefFact?
-        public let keySignatureFifths: Int?
-        public let previousKeySignatureFifths: Int?
-        public let meterText: String?
-    }
-
-    public struct SourceNote: Equatable, Sendable {
-        public let id: MusicXMLSourceNoteID
-        public let chordID: MusicXMLSourceNoteID
-        public let writtenOnTick: Int
-        public let writtenDurationTicks: Int
-        public let writtenPitch: MusicXMLWrittenPitch?
-        public let writtenRhythm: MusicXMLWrittenRhythm?
-        public let noteheadToken: String?
-        public let isRest: Bool
-        public let isMeasureRest: Bool
-        public let isPrintObjectVisible: Bool
-        public let staff: Int
-        public let voice: Int
-        public let isGrace: Bool
-        public let ties: [MusicXMLTie]
-        public let slurs: [MusicXMLSlur]
-        public let tuplets: [MusicXMLTuplet]
-        public let stem: MusicXMLStem
-        public let beams: [BeamFact]
-        public let articulations: Set<MusicXMLArticulation>
-        public let arpeggiate: MusicXMLArpeggiate?
-        public let performanceNotations: [MusicXMLPerformanceNotation]
-        public let fingerings: [MusicXMLFingering]
-        public let keySignature: KeySignatureFact?
-        public let meter: MusicXMLMeter?
-        public let clef: ClefFact?
-        public let transpose: TransposeFact?
-        public let octaveShifts: [OctaveShiftFact]
-    }
-
-    public struct PerformedOccurrence: Equatable, Sendable {
-        public let id: MusicXMLPerformedNoteID
-        public let sourceNoteID: MusicXMLSourceNoteID
-        public let performanceEventIDs: [ScorePerformanceNoteEventID]
-        public let writtenOnTick: Int
-        public let handAssignment: ScoreHandAssignment
-    }
-
-    public struct Overlay: Equatable, Sendable {
-        public let activeEventIDs: Set<ScorePerformanceNoteEventID>
-        public let activeTickRange: Range<Int>?
-
-        public static var empty: Overlay {
-            Overlay(activeEventIDs: [], activeTickRange: nil)
-        }
-
-        public init(activeEventIDs: Set<ScorePerformanceNoteEventID>, activeTickRange: Range<Int>?) {
-            self.activeEventIDs = activeEventIDs
-            self.activeTickRange = activeTickRange
-        }
-    }
-
-    public let sourceNotes: [SourceNote]
-    public let performedOccurrences: [PerformedOccurrence]
-    public let marks: [Mark]
-    public let attributeChanges: [AttributeChange]
-    public let fallbacks: [Fallback]
-
-    public static var empty: ScoreNotationProjection {
-        ScoreNotationProjection(
-            sourceNotes: [],
-            performedOccurrences: [],
-            marks: [],
-            attributeChanges: [],
-            fallbacks: []
-        )
-    }
-
+extension ScoreNotationProjection {
     public init(
         plan: ScorePerformancePlan,
         sourceScore: MusicXMLScore,
         performedScore: MusicXMLScore? = nil
     ) {
         let performedScore = performedScore ?? sourceScore
-        let sourceAttributeTimeline = MusicXMLAttributeTimeline(
+        let sourceAttributeTimeline = ScoreAttributeTimeline(
             timeSignatureEvents: sourceScore.timeSignatureEvents,
             keySignatureEvents: sourceScore.keySignatureEvents,
             clefEvents: sourceScore.clefEvents
         )
-        let performedAttributeTimeline = MusicXMLAttributeTimeline(
+        let performedAttributeTimeline = ScoreAttributeTimeline(
             timeSignatureEvents: performedScore.timeSignatureEvents,
             keySignatureEvents: performedScore.keySignatureEvents,
             clefEvents: performedScore.clefEvents
@@ -224,20 +27,20 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         )
         let canonicalSources = Self.canonicalSources(from: sourceScore.notes)
         let beamFactsBySourceID = Self.beamFactsBySourceID(from: canonicalSources)
-        fallbacks = Self.fallbacks(from: canonicalSources)
-        marks = Self.marks(
+        let fallbacks = Self.fallbacks(from: canonicalSources)
+        let marks = Self.marks(
             from: performedScore,
             structuralSourceScore: sourceScore,
             performedMeasures: performedScore.measures,
             grandStaffRoles: grandStaffRoles
         )
-        attributeChanges = Self.attributeChanges(
+        let attributeChanges = Self.attributeChanges(
             from: performedScore,
             timeline: performedAttributeTimeline,
             after: canonicalSources.map(\.note.tick).min() ?? 0,
             grandStaffRoles: grandStaffRoles
         )
-        sourceNotes = canonicalSources.map { canonical in
+        let sourceNotes = canonicalSources.map { canonical in
             let note = canonical.note
             let sourceID = canonical.sourceID
             return SourceNote(
@@ -282,7 +85,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         let scoreNotesByPerformedID = Dictionary(uniqueKeysWithValues: performedScore.notes.compactMap { note in
             note.performedID.map { ($0, note) }
         })
-        var occurrencesByID: [MusicXMLPerformedNoteID: PerformedOccurrence] = [:]
+        var occurrencesByID: [ScoreNoteOccurrenceID: PerformedOccurrence] = [:]
 
         for event in plan.noteEvents {
             for performedNoteID in event.contributingPerformedNoteIDs {
@@ -328,34 +131,27 @@ public struct ScoreNotationProjection: Equatable, Sendable {
                 handAssignment: .unknown
             )
         }
-        performedOccurrences = occurrencesByID.values.sorted { lhs, rhs in
+        let performedOccurrences = occurrencesByID.values.sorted { lhs, rhs in
             if lhs.writtenOnTick != rhs.writtenOnTick { return lhs.writtenOnTick < rhs.writtenOnTick }
             return lhs.id.description < rhs.id.description
         }
-    }
-
-    private init(
-        sourceNotes: [SourceNote],
-        performedOccurrences: [PerformedOccurrence],
-        marks: [Mark],
-        attributeChanges: [AttributeChange],
-        fallbacks: [Fallback]
-    ) {
-        self.sourceNotes = sourceNotes
-        self.performedOccurrences = performedOccurrences
-        self.marks = marks
-        self.attributeChanges = attributeChanges
-        self.fallbacks = fallbacks
+        self.init(
+            sourceNotes: sourceNotes,
+            performedOccurrences: performedOccurrences,
+            marks: marks,
+            attributeChanges: attributeChanges,
+            fallbacks: fallbacks
+        )
     }
 
     private static func marks(
         from score: MusicXMLScore,
         structuralSourceScore: MusicXMLScore,
-        performedMeasures: [MusicXMLMeasureSpan],
+        performedMeasures: [ScoreMeasureSpan],
         grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
     ) -> [Mark] {
         var marks: [Mark] = []
-        func projectedStaff(_ scope: MusicXMLEventScope) -> Int? {
+        func projectedStaff(_ scope: ScoreEventScope) -> Int? {
             displayStaff(
                 sourceStaff: scope.staff,
                 partID: scope.partID,
@@ -495,7 +291,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
 
     private static func attributeChanges(
         from score: MusicXMLScore,
-        timeline: MusicXMLAttributeTimeline,
+        timeline: ScoreAttributeTimeline,
         after initialTick: Int,
         grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
     ) -> [AttributeChange] {
@@ -633,8 +429,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     }
 
     private struct CanonicalSource {
-        let sourceID: MusicXMLSourceNoteID
-        let chordID: MusicXMLSourceNoteID
+        let sourceID: ScoreSourceNoteID
+        let chordID: ScoreSourceNoteID
         let note: MusicXMLNoteEvent
     }
 
@@ -645,13 +441,13 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     }
 
     private static func canonicalSources(from notes: [MusicXMLNoteEvent]) -> [CanonicalSource] {
-        var chordRootByPartID: [String: MusicXMLSourceNoteID] = [:]
-        var seenSourceIDs: Set<MusicXMLSourceNoteID> = []
+        var chordRootByPartID: [String: ScoreSourceNoteID] = [:]
+        var seenSourceIDs: Set<ScoreSourceNoteID> = []
         var canonical: [CanonicalSource] = []
 
         for note in notes {
             guard let sourceID = note.sourceID else { continue }
-            let chordID: MusicXMLSourceNoteID
+            let chordID: ScoreSourceNoteID
             if note.isChord, let chordRoot = chordRootByPartID[note.partID] {
                 chordID = chordRoot
             } else {
@@ -761,8 +557,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
 
     private static func beamFactsBySourceID(
         from sources: [CanonicalSource]
-    ) -> [MusicXMLSourceNoteID: [BeamFact]] {
-        var result: [MusicXMLSourceNoteID: [BeamFact]] = [:]
+    ) -> [ScoreSourceNoteID: [BeamFact]] {
+        var result: [ScoreSourceNoteID: [BeamFact]] = [:]
         var activeGroups: [BeamTrackKey: BeamGroupID] = [:]
         var startIndex = 0
 
@@ -834,7 +630,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
 
     private static func keySignatureFact(
         for note: MusicXMLNoteEvent,
-        in timeline: MusicXMLAttributeTimeline
+        in timeline: ScoreAttributeTimeline
     ) -> KeySignatureFact? {
         timeline.keySignature(
             atTick: note.tick,
@@ -845,7 +641,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
 
     private static func clefFact(
         for note: MusicXMLNoteEvent,
-        in timeline: MusicXMLAttributeTimeline
+        in timeline: ScoreAttributeTimeline
     ) -> ClefFact? {
         timeline.clef(atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1).map {
             ClefFact(
@@ -892,13 +688,13 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             .map { OctaveShiftFact(kind: $0.kind, size: $0.size, numberToken: $0.numberToken) }
     }
 
-    private static func scope(_ scope: MusicXMLEventScope, matches note: MusicXMLNoteEvent) -> Bool {
+    private static func scope(_ scope: ScoreEventScope, matches note: MusicXMLNoteEvent) -> Bool {
         scope.partID == note.partID &&
             (scope.staff == nil || scope.staff == note.staff) &&
             (scope.voice == nil || scope.voice == note.voice)
     }
 
-    private static func scopeSpecificity(_ scope: MusicXMLEventScope) -> Int {
+    private static func scopeSpecificity(_ scope: ScoreEventScope) -> Int {
         (scope.staff == nil ? 0 : 1) + (scope.voice == nil ? 0 : 1)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import MusicCore
 import MusicXML
 import Practice
 
@@ -560,7 +561,7 @@ private struct LibraryPracticeProgressMessageSection: View {
 }
 
 private struct LibraryPracticeResumeSection: View {
-    let resume: PracticeSourceMeasureID
+    let resume: ScoreSourceMeasureID
 
     var body: some View {
         LibraryPracticeSectionCard {
@@ -763,7 +764,7 @@ private extension SongPracticeMeasureProgressState {
     }
 }
 
-private extension PracticeSourceMeasureID {
+private extension ScoreSourceMeasureID {
     var libraryMeasureText: String {
         sourceNumberToken ?? (sourceMeasureIndex + 1).formatted()
     }
@@ -810,14 +811,14 @@ private extension SongPracticeFocusReason {
                 learningSourceMeasureCount: 6,
                 unpracticedSourceMeasureCount: 8
             )),
-            resumeSourceMeasureID: PracticeSourceMeasureID(
+            resumeSourceMeasureID: ScoreSourceMeasureID(
                 partID: "P1",
                 sourceMeasureIndex: 17,
                 sourceNumberToken: "18"
             ),
             focusMeasures: [
                 SongPracticeFocusMeasure(
-                    sourceMeasureID: PracticeSourceMeasureID(
+                    sourceMeasureID: ScoreSourceMeasureID(
                         partID: "P1",
                         sourceMeasureIndex: 13,
                         sourceNumberToken: "14"
@@ -825,7 +826,7 @@ private extension SongPracticeFocusReason {
                     reason: .recentIssue(.wrongNote)
                 ),
                 SongPracticeFocusMeasure(
-                    sourceMeasureID: PracticeSourceMeasureID(
+                    sourceMeasureID: ScoreSourceMeasureID(
                         partID: "P1",
                         sourceMeasureIndex: 17,
                         sourceNumberToken: "18"

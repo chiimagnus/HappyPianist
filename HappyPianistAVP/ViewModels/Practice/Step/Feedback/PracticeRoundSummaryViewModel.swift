@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 
@@ -12,7 +13,7 @@ struct PracticeRoundSummaryViewModel: Equatable {
     init?(
         progress: SongPracticeProgress?,
         configuration: PracticeRoundConfiguration?,
-        passageOccurrences: [PracticeMeasureOccurrenceID],
+        passageOccurrences: [ScoreMeasureOccurrenceID],
         isFullPassage: Bool,
         coachingDecision: CoachingDecision? = nil
     ) {

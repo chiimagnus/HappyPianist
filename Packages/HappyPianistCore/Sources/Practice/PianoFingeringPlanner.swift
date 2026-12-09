@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 /// A bounded, deterministic dynamic-programming planner for one transport contact line.

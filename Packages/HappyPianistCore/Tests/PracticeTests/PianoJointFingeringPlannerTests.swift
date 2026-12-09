@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import HappyPianistTestFixtures
 import MusicXML
 @testable import Practice
@@ -6,7 +7,7 @@ import Testing
 
 private func jointContact(_ id: String, _ midi: Int, _ hand: ScoreHand, _ on: Double, _ off: Double,
                           provenance: ScoreHandAssignmentProvenance = .heuristic,
-                          fingerings: [MusicXMLFingering] = []) -> PianoKeyContactTimeline.Contact {
+                          fingerings: [ScoreFingering] = []) -> PianoKeyContactTimeline.Contact {
     .init(occurrenceID: id, midiNote: midi, staff: hand == .left ? 2 : 1,
           handAssignment: .init(hand: hand, provenance: provenance), fingerings: fingerings,
           velocity: 80, guideID: nil, stepIndex: nil, carriedIn: false,
@@ -156,7 +157,7 @@ func jointPlanningExplorationKeepsFailureAndCancellationSemantics() async throws
     let invalid = try planner.jointPlans(contacts: contacts, keyboardLayout: layout,
         options: .init(explorationOccurrenceIDs: ["absent"]))
     #expect(invalid.status == .invalidInput && invalid.examinedTransitions == 0)
-    let explicit: [MusicXMLFingering] = [.init(text: "2", hand: .right, provenance: .score)]
+    let explicit: [ScoreFingering] = [.init(text: "2", hand: .right, provenance: .score)]
     let impossible = PianoKeyContactTimeline(contacts: [
         jointContact("one", 60, .right, 1, 1.2, fingerings: explicit),
         jointContact("two", 62, .right, 1.2, 1.4, fingerings: explicit),
@@ -281,7 +282,7 @@ func jointPlanningRejectsSameKeyDoubleOccupationAndZeroTimeFingerRelocation() th
         jointContact("one", 60, .right, 1, 1.3), jointContact("two", 60, .left, 1.1, 1.4),
     ])
     #expect(try PianoFingeringPlanner().jointPlans(contacts: overlaps, keyboardLayout: layout).status == .invalidInput)
-    let explicit: [MusicXMLFingering] = [.init(text: "2", hand: .right, provenance: .score)]
+    let explicit: [ScoreFingering] = [.init(text: "2", hand: .right, provenance: .score)]
     let contacts = PianoKeyContactTimeline(contacts: [
         jointContact("one", 60, .right, 1, 1.2, fingerings: explicit),
         jointContact("two", 62, .right, 1.2, 1.4, fingerings: explicit),
@@ -290,7 +291,6 @@ func jointPlanningRejectsSameKeyDoubleOccupationAndZeroTimeFingerRelocation() th
     #expect(result.status == .noDiscreteSolution)
     #expect(result.candidates.isEmpty)
 }
-
 
 @Test
 func jointPlanningProvesCapacityOnlyWithinTheFullKeyGateOccupancyModel() throws {
@@ -398,7 +398,7 @@ func jointPlanningRejectsOnlyProvenFootprintOrFingerCapacity() throws {
 
 @Test
 func jointPlanningDoesNotUseNeutralFingerOffsetAsAWristSpeedProof() throws {
-    let manual: [MusicXMLFingering] = [.init(text: "3", hand: .right, provenance: .score)]
+    let manual: [ScoreFingering] = [.init(text: "3", hand: .right, provenance: .score)]
     let contacts = PianoKeyContactTimeline(contacts: [
         jointContact("start", 60, .right, 1, 1.05, fingerings: manual),
         jointContact("end", 62, .right, 1.1, 1.2, fingerings: manual),
@@ -419,9 +419,9 @@ func jointPlannerAndFixedHandPlannerIgnoreEmptyFingeringText() throws {
     let planner = PianoFingeringPlanner()
     let layout = jointLayout([(60, 0)])
     for hand in [ScoreHand.left, .right] {
-        let other: MusicXMLFingeringHand = hand == .left ? .right : .left
+        let other: ScoreFingeringHand = hand == .left ? .right : .left
         for hasManualFinger in [false, true] {
-            var fingerings: [MusicXMLFingering] = [.init(text: "", hand: other, provenance: .teacher)]
+            var fingerings: [ScoreFingering] = [.init(text: "", hand: other, provenance: .teacher)]
             if hasManualFinger { fingerings.append(.init(text: "3", provenance: .user)) }
             let timeline = PianoKeyContactTimeline(contacts: [
                 jointContact("empty-notation", 60, hand, 1, 2, provenance: .score, fingerings: fingerings),
@@ -447,9 +447,9 @@ func jointPlannerUsesThePhysicalOwnersExactSourceFingeringNumberGrammar() throws
     let accepted = Set(["", "3", "+3", "03", "+0003"])
     for text in ["", "3", "+3", "03", "+0003", " 3", "3 ", "٣", "３", "-3", "0", "6", "3.0", "1_0"] {
         // Source construction trims XML text. Decode the actual wire value to test forged/un-normalized metadata.
-        var wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(MusicXMLFingering(text: "3", provenance: .score))) as! [String: Any]
+        var wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ScoreFingering(text: "3", provenance: .score))) as! [String: Any]
         wire["text"] = text
-        let fingerings = [try JSONDecoder().decode(MusicXMLFingering.self, from: JSONSerialization.data(withJSONObject: wire))]
+        let fingerings = [try JSONDecoder().decode(ScoreFingering.self, from: JSONSerialization.data(withJSONObject: wire))]
         #expect(fingerings[0].text == text)
         let timeline = PianoKeyContactTimeline(contacts: [
             jointContact("number-grammar", 60, .right, 1, 2, provenance: .score, fingerings: fingerings),

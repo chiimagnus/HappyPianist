@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct ScorePerformancePlanBuilder {
@@ -12,7 +13,7 @@ public struct ScorePerformancePlanBuilder {
         timingSchedule: ScoreTimingSchedule,
         velocityResolver: MusicXMLVelocityResolver,
         expressivity: MusicXMLExpressivityOptions,
-        handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment],
+        handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
         tempoMap: MusicXMLTempoMap? = nil,
         pedalTimeline: MusicXMLPedalTimeline? = nil,
         tempoAnnotations: [MusicXMLTempoWordAnnotation] = [],
@@ -160,7 +161,7 @@ public struct ScorePerformancePlanBuilder {
             ].joined(separator: "|")),
             sourceScoreIdentity: sourceIdentity,
             order: order,
-            resolution: ScorePerformanceTickResolution(ticksPerQuarter: MusicXMLTempoMap.ticksPerQuarter),
+            resolution: ScorePerformanceTickResolution(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
             noteEvents: events,
             tempoEvents: tempoMap?.performanceEvents().map(tempoEvent) ?? [],
             controllerEvents: controllers,
@@ -176,7 +177,7 @@ private extension ScorePerformancePlanBuilder {
     func makePhysicalKeyPlan(
         events: [ScorePerformanceNoteEvent], notes: [MusicXMLNoteEvent],
         timingByNoteIndex: [Int: ScoreTimingEntry],
-        handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment],
+        handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
         tempoMap: MusicXMLTempoMap, controllers: [ScorePerformanceControllerEvent],
         pauseTicks: Set<Int>, profile: MusicXMLInterpretationProfile
     ) -> ScorePhysicalKeyPlan {
@@ -358,7 +359,7 @@ private extension ScorePerformancePlanBuilder {
             }
             let ownerIDs = Set(owners.map(\.noteEventID))
             let fingerings = events.filter { ownerIDs.contains($0.id) }.flatMap(\.fingerings)
-                .reduce(into: [MusicXMLFingering]()) { if !$0.contains($1) { $0.append($1) } }
+                .reduce(into: [ScoreFingering]()) { if !$0.contains($1) { $0.append($1) } }
             var provenance = attack.timingProvenance + [
                 ScorePerformanceProvenance(kind: .interpretationProfile, sourceIdentity: source.id.description,
                     detail: (members.contains(handSources[index]) ? "physical-key-stroke:" : "retained-key-owner:") + profile.id)
@@ -413,7 +414,7 @@ private extension ScorePerformancePlanBuilder {
         guard let preferredGap = profile.repeatedKeyRearmSeconds else { return }
         let sourceIndexByIdentity = Dictionary(grouping: notes.indices, by: { notes[$0].performedID })
             .compactMapValues { indices in indices.count == 1 ? indices[0] : nil }
-        var eligible: [MusicXMLPerformedNoteID: TieCategory] = [:]
+        var eligible: [ScoreNoteOccurrenceID: TieCategory] = [:]
         for (identity, index) in sourceIndexByIdentity {
             guard let identity else { continue }
             let note = notes[index]
@@ -505,12 +506,12 @@ private extension ScorePerformancePlanBuilder {
 
     func makeSourceEvent(
         note: MusicXMLNoteEvent,
-        sourceNoteID: MusicXMLSourceNoteID,
-        performedNoteID: MusicXMLPerformedNoteID,
+        sourceNoteID: ScoreSourceNoteID,
+        performedNoteID: ScoreNoteOccurrenceID,
         midiNote: Int,
         timing: ScoreTimingEntry,
         velocityResolver: MusicXMLVelocityResolver,
-        handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment]
+        handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]
     ) -> ScorePerformanceNoteEvent {
         ScorePerformanceNoteEvent(
             id: ScorePerformanceNoteEventID(performedNoteID: performedNoteID, generatedOrdinal: nil),
@@ -523,7 +524,7 @@ private extension ScorePerformancePlanBuilder {
             writtenOffTick: timing.writtenOffTick,
             performedOnTick: timing.performedOnTick,
             performedOffTick: timing.performedOffTick,
-            writtenPitch: note.writtenPitch.map(writtenPitch),
+            writtenPitch: note.writtenPitch,
             midiNote: midiNote,
             velocityResolution: velocityResolution(velocityResolver.resolution(for: note)),
             staff: note.staff ?? 1,
@@ -540,7 +541,7 @@ private extension ScorePerformancePlanBuilder {
         memberPartIDs: Set<String>,
         timingByNoteIndex: [Int: ScoreTimingEntry],
         velocityResolver: MusicXMLVelocityResolver,
-        handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment],
+        handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
         approximations: inout [ScorePerformanceApproximation]
     ) -> [ScorePerformanceNoteEvent] {
         let ordered = generatedNotes.sorted { lhs, rhs in
@@ -551,7 +552,7 @@ private extension ScorePerformancePlanBuilder {
             if lhsSource != rhsSource { return lhsSource < rhsSource }
             return lhs.ordinal < rhs.ordinal
         }
-        var nextOrdinalByPerformedNoteID: [MusicXMLPerformedNoteID: Int] = [:]
+        var nextOrdinalByPerformedNoteID: [ScoreNoteOccurrenceID: Int] = [:]
         var output: [ScorePerformanceNoteEvent] = []
 
         for generated in ordered {
@@ -591,7 +592,7 @@ private extension ScorePerformancePlanBuilder {
                     ?? (primaryNote.tick + max(0, primaryNote.durationTicks)),
                 performedOnTick: generated.onTick,
                 performedOffTick: max(generated.onTick, generated.offTick),
-                writtenPitch: primaryNote.writtenPitch.map(writtenPitch),
+                writtenPitch: primaryNote.writtenPitch,
                 midiNote: generated.midiNote,
                 velocityResolution: velocityResolution(velocityResolver.resolution(for: primaryNote)),
                 staff: primaryNote.staff ?? 1,
@@ -809,15 +810,6 @@ private extension ScorePerformancePlanBuilder {
         if lhs.staff != rhs.staff { return lhs.staff < rhs.staff }
         if lhs.voice != rhs.voice { return lhs.voice < rhs.voice }
         return lhs.id.description < rhs.id.description
-    }
-
-    func writtenPitch(_ pitch: MusicXMLWrittenPitch) -> ScorePerformanceWrittenPitch {
-        ScorePerformanceWrittenPitch(
-            step: pitch.step,
-            octave: pitch.octave,
-            alter: pitch.alter,
-            accidentalToken: pitch.accidentalToken
-        )
     }
 
     func velocityResolution(_ resolution: MusicXMLVelocityResolution) -> ScorePerformanceVelocityResolution {

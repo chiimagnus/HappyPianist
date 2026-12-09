@@ -1,5 +1,5 @@
 import CoreGraphics
-import MusicXML
+import MusicCore
 
 struct GrandStaffChordLayoutService {
     struct Note: Equatable {
@@ -7,7 +7,7 @@ struct GrandStaffChordLayoutService {
         let staffNumber: Int
         let staffStep: Int
         let voice: Int
-        let sourceStem: MusicXMLStem
+        let sourceStem: ScoreStem
         let noteTypeHasStem: Bool
         let noteheadToken: GrandStaffGlyphToken?
         let accidentalToken: GrandStaffGlyphToken?
@@ -20,7 +20,7 @@ struct GrandStaffChordLayoutService {
             staffNumber: Int,
             staffStep: Int,
             voice: Int,
-            sourceStem: MusicXMLStem,
+            sourceStem: ScoreStem,
             noteTypeHasStem: Bool = true,
             noteheadToken: GrandStaffGlyphToken? = .noteheadBlack,
             accidentalToken: GrandStaffGlyphToken? = nil,

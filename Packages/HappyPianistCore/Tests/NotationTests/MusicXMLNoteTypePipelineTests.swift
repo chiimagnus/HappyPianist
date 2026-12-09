@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Notation
 @testable import Practice
@@ -7,7 +8,7 @@ import Testing
 @Test
 func everyStandardMusicXMLNoteTypeFlowsFromParserToNotationLayout() throws {
     let score = try MusicXMLParser().parse(data: Data(standardRhythmMusicXML.utf8))
-    let expectedTypes = MusicXMLNoteType.allCases
+    let expectedTypes = ScoreNoteType.allCases
 
     #expect(expectedTypes.map(\.rawValue) == [
         "1024th", "512th", "256th", "128th", "64th", "32nd", "16th",
@@ -101,7 +102,7 @@ private let standardRhythmMusicXML = """
 
 private func makeOneThousandTwentyFourthNote(ordinal: Int, tick: Int) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: MusicXMLSourceNoteID(
+        sourceID: ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",

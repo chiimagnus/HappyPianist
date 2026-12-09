@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum PracticeMeasureIndexDiagnostic: Error, Equatable, Sendable {
@@ -9,9 +10,9 @@ public enum PracticeMeasureIndexDiagnostic: Error, Equatable, Sendable {
 
 public struct PracticeMeasureIndex: Equatable, Sendable {
     public let steps: [PracticeStep]
-    public let measureSpans: [MusicXMLMeasureSpan]
+    public let measureSpans: [ScoreMeasureSpan]
 
-    public init(steps: [PracticeStep], measureSpans: [MusicXMLMeasureSpan]) {
+    public init(steps: [PracticeStep], measureSpans: [ScoreMeasureSpan]) {
         self.steps = steps
         self.measureSpans = measureSpans.sorted { lhs, rhs in
             if lhs.startTick != rhs.startTick { return lhs.startTick < rhs.startTick }
@@ -19,7 +20,7 @@ public struct PracticeMeasureIndex: Equatable, Sendable {
         }
     }
 
-    public func occurrenceID(forStepIndex stepIndex: Int) -> PracticeMeasureOccurrenceID? {
+    public func occurrenceID(forStepIndex stepIndex: Int) -> ScoreMeasureOccurrenceID? {
         guard steps.indices.contains(stepIndex) else { return nil }
         let tick = steps[stepIndex].tick
         return measureSpans.first { tick >= $0.startTick && tick < $0.endTick }?.occurrenceID

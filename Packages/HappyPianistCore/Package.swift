@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "HappyPianistTestFixtures", targets: ["HappyPianistTestFixtures"]),
     ],
     dependencies: [
+        .package(path: "../MusicCore"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
@@ -36,6 +37,7 @@ let package = Package(
         .target(
             name: "MusicXML",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
             ]
         ),
@@ -59,6 +61,7 @@ let package = Package(
         .target(
             name: "Practice",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "CPianoContactQP",
                 "Diagnostics",
                 "MusicXML",
@@ -68,13 +71,13 @@ let package = Package(
         .target(
             name: "Notation",
             dependencies: [
-                "MusicXML",
-                "Practice",
+                .product(name: "MusicCore", package: "MusicCore"),
             ]
         ),
         .target(
             name: "Library",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "Diagnostics",
                 "MusicXML",
                 "Practice",
@@ -89,6 +92,7 @@ let package = Package(
         .testTarget(
             name: "MusicXMLTests",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "MusicXML",
                 "HappyPianistTestFixtures",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
@@ -104,6 +108,7 @@ let package = Package(
         .testTarget(
             name: "PracticeTests",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "Practice",
                 "Diagnostics",
                 "MusicXML",
@@ -113,6 +118,7 @@ let package = Package(
         .testTarget(
             name: "NotationTests",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "Notation",
                 "MusicXML",
                 "Practice",
@@ -122,6 +128,7 @@ let package = Package(
         .testTarget(
             name: "LibraryTests",
             dependencies: [
+                .product(name: "MusicCore", package: "MusicCore"),
                 "Library",
                 "Diagnostics",
                 "MusicXML",

@@ -30,7 +30,7 @@ public struct ScoreHandAssignment: Codable, Equatable, Hashable, Sendable {
     public static let unknown = ScoreHandAssignment(hand: .unknown, provenance: .unresolved)
 }
 
-public struct PracticeSourceMeasureID: Codable, Equatable, Hashable, Sendable {
+public struct ScoreSourceMeasureID: Codable, Equatable, Hashable, Sendable {
     public let partID: String
     public let sourceMeasureIndex: Int
     public let sourceNumberToken: String?
@@ -42,18 +42,18 @@ public struct PracticeSourceMeasureID: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-public struct PracticeMeasureOccurrenceID: Codable, Equatable, Hashable, Sendable {
-    public let sourceMeasureID: PracticeSourceMeasureID
+public struct ScoreMeasureOccurrenceID: Codable, Equatable, Hashable, Sendable {
+    public let sourceMeasureID: ScoreSourceMeasureID
     public let occurrenceIndex: Int
 
-    public init(sourceMeasureID: PracticeSourceMeasureID, occurrenceIndex: Int) {
+    public init(sourceMeasureID: ScoreSourceMeasureID, occurrenceIndex: Int) {
         self.sourceMeasureID = sourceMeasureID
         self.occurrenceIndex = max(0, occurrenceIndex)
     }
 }
 
 public struct ScorePerformanceTempoEvent: Codable, Equatable, Sendable {
-    public let sourceDirectionID: MusicXMLDirectionSourceID?
+    public let sourceDirectionID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int
     public let tick: Int
     public let quarterBPM: Double
@@ -61,7 +61,7 @@ public struct ScorePerformanceTempoEvent: Codable, Equatable, Sendable {
     public let endQuarterBPM: Double?
 
     public init(
-        sourceDirectionID: MusicXMLDirectionSourceID?,
+        sourceDirectionID: ScoreDirectionSourceID?,
         performedOccurrenceIndex: Int,
         tick: Int,
         quarterBPM: Double,

@@ -1,11 +1,11 @@
 import Foundation
-
+import MusicCore
 
 public enum MusicXMLDynamicCurveProvenance: Equatable {
     case explicitWedge(
-        startSourceID: MusicXMLDirectionSourceID?,
-        stopSourceID: MusicXMLDirectionSourceID?,
-        targetSourceID: MusicXMLDirectionSourceID?
+        startSourceID: ScoreDirectionSourceID?,
+        stopSourceID: ScoreDirectionSourceID?,
+        targetSourceID: ScoreDirectionSourceID?
     )
     case approximation(reason: String)
 }
@@ -15,7 +15,7 @@ public struct MusicXMLDynamicCurve: Equatable {
     public let endTick: Int
     public let startVelocity: Int
     public let endVelocity: Int
-    public let scope: MusicXMLEventScope
+    public let scope: ScoreEventScope
     public let numberToken: String
     public let kind: MusicXMLWedgeKind
     public let provenance: MusicXMLDynamicCurveProvenance

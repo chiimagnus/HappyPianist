@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 extension MusicXMLParserDelegate {
     func parseGraceStealFraction(_ rawValue: String?) -> Double? {
@@ -52,7 +52,7 @@ extension MusicXMLParserDelegate {
         guard state.isInNote else { return }
         let rawElementToken = elementName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard rawElementToken.isEmpty == false else { return }
-        let kind = MusicXMLPerformanceNotationKind(rawValue: rawElementToken) ?? .other
+        let kind = ScorePerformanceNotationKind(rawValue: rawElementToken) ?? .other
         let pending = MusicXMLParserDelegateState.PendingPerformanceNotation(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
             kind: kind,
@@ -67,7 +67,7 @@ extension MusicXMLParserDelegate {
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
     }
 
-    func recordTie(sourceElement: MusicXMLTieSourceElement, attributes: [String: String]) {
+    func recordTie(sourceElement: ScoreTieSourceElement, attributes: [String: String]) {
         guard state.isInNote else { return }
         state.noteTies.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
@@ -108,10 +108,10 @@ extension MusicXMLParserDelegate {
         guard state.isInNote, state.isInTechnical else { return }
         state.noteFingerings.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
-            substitution: MusicXMLFingeringOption(sourceToken: attributes["substitution"]),
-            alternate: MusicXMLFingeringOption(sourceToken: attributes["alternate"]),
+            substitution: ScoreFingeringOption(sourceToken: attributes["substitution"]),
+            alternate: ScoreFingeringOption(sourceToken: attributes["alternate"]),
             placementToken: normalizedNotationToken(attributes["placement"]),
-            hand: MusicXMLFingeringHand(sourceToken: attributes["hand"]),
+            hand: ScoreFingeringHand(sourceToken: attributes["hand"]),
             text: nil
         ))
         state.currentFingeringIndex = state.noteFingerings.indices.last
@@ -150,9 +150,9 @@ extension MusicXMLParserDelegate {
     }
 
     func finalizeNote() {
-        let noteType: MusicXMLNoteType?
+        let noteType: ScoreNoteType?
         if let typeToken = state.noteType {
-            guard let parsedType = MusicXMLNoteType(musicXMLToken: typeToken) else {
+            guard let parsedType = ScoreNoteType(rawValue: typeToken.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 recordWrittenRhythmError(.unsupportedType)
                 return
             }
@@ -181,8 +181,8 @@ extension MusicXMLParserDelegate {
         }
 
         let timeModification = timeModification()
-        let writtenRhythm: MusicXMLWrittenRhythm? = noteType.map {
-            MusicXMLWrittenRhythm(
+        let writtenRhythm: ScoreWrittenRhythm? = noteType.map {
+            ScoreWrittenRhythm(
                 noteType: $0,
                 dotCount: state.noteDotCount,
                 timeModification: timeModification
@@ -201,10 +201,10 @@ extension MusicXMLParserDelegate {
             state.partTick[state.currentPartID] = currentTick + duration
         }
 
-        let writtenPitch: MusicXMLWrittenPitch? = if state.noteIsRest {
+        let writtenPitch: ScoreWrittenPitch? = if state.noteIsRest {
             nil
         } else if let step = state.noteStep, let octave = state.noteOctave {
-            MusicXMLWrittenPitch(
+            ScoreWrittenPitch(
                 step: step,
                 octave: octave,
                 alter: state.noteAlter ?? 0,
@@ -215,7 +215,7 @@ extension MusicXMLParserDelegate {
         }
         let midiNote = writtenPitch.flatMap(Self.makeMIDINote)
 
-        let sourceID = MusicXMLSourceNoteID(
+        let sourceID = ScoreSourceNoteID(
             partID: state.currentPartID,
             sourceMeasureIndex: state.currentMeasureIndex,
             sourceMeasureNumberToken: state.currentMeasureNumberToken,
@@ -225,11 +225,11 @@ extension MusicXMLParserDelegate {
         )
         state.currentSourceNoteOrdinal += 1
 
-        func notationSourceID(_ ordinal: Int) -> MusicXMLPerformanceNotationSourceID {
-            MusicXMLPerformanceNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: ordinal)
+        func notationSourceID(_ ordinal: Int) -> ScoreNotationSourceID {
+            ScoreNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: ordinal)
         }
         let ties = state.noteTies.map { pending in
-            MusicXMLTie(
+            ScoreTie(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 sourceElement: pending.sourceElement,
                 typeToken: pending.typeToken,
@@ -238,7 +238,7 @@ extension MusicXMLParserDelegate {
             )
         }
         let slurs = state.noteSlurs.map { pending in
-            MusicXMLSlur(
+            ScoreSlur(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 typeToken: pending.typeToken,
                 numberToken: pending.numberToken,
@@ -246,7 +246,7 @@ extension MusicXMLParserDelegate {
             )
         }
         let tuplets = state.noteTuplets.map { pending in
-            MusicXMLTuplet(
+            ScoreTuplet(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 typeToken: pending.typeToken,
                 numberToken: pending.numberToken,
@@ -255,7 +255,7 @@ extension MusicXMLParserDelegate {
             )
         }
         let performanceNotations = state.notePerformanceNotations.map { pending in
-            MusicXMLPerformanceNotation(
+            ScorePerformanceNotation(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 kind: pending.kind,
                 rawElementToken: pending.rawElementToken,
@@ -266,10 +266,10 @@ extension MusicXMLParserDelegate {
                 attributes: pending.attributes
             )
         }
-        let fingerings = state.noteFingerings.compactMap { pending -> MusicXMLFingering? in
+        let fingerings = state.noteFingerings.compactMap { pending -> ScoreFingering? in
             guard let text = pending.text else { return nil }
-            return MusicXMLFingering(
-                sourceID: MusicXMLFingeringSourceID(
+            return ScoreFingering(
+                sourceID: ScoreFingeringSourceID(
                     sourceNoteID: sourceID,
                     sourceOrdinal: pending.sourceOrdinal
                 ),
@@ -324,7 +324,7 @@ extension MusicXMLParserDelegate {
             state.fermataEvents.append(
                 MusicXMLFermataEvent(
                     tick: startTick,
-                    scope: MusicXMLEventScope(
+                    scope: ScoreEventScope(
                         partID: state.currentPartID,
                         staff: state.noteStaff,
                         voice: state.noteVoice
@@ -344,13 +344,13 @@ extension MusicXMLParserDelegate {
         )
     }
 
-    private func timeModification() -> MusicXMLTimeModification? {
+    private func timeModification() -> ScoreTimeModification? {
         if state.noteTimeModificationActualNotes != nil ||
             state.noteTimeModificationNormalNotes != nil ||
             state.noteTimeModificationNormalType != nil ||
             state.noteTimeModificationNormalDotCount > 0
         {
-            MusicXMLTimeModification(
+            ScoreTimeModification(
                 actualNotes: state.noteTimeModificationActualNotes,
                 normalNotes: state.noteTimeModificationNormalNotes,
                 normalTypeToken: state.noteTimeModificationNormalType,
@@ -367,7 +367,7 @@ extension MusicXMLParserDelegate {
         }
     }
 
-    static func makeMIDINote(_ pitch: MusicXMLWrittenPitch) -> Int? {
+    static func makeMIDINote(_ pitch: ScoreWrittenPitch) -> Int? {
         let roundedAlter = pitch.alter.rounded()
         guard abs(pitch.alter - roundedAlter) < 0.000_001 else { return nil }
         let stepBase: [String: Int] = [

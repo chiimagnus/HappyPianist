@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Library
 import MusicXML
 import Practice
@@ -172,7 +173,7 @@ func overviewIsolatesResumeProgressAndFocusToCurrentRevision() async throws {
     let old = SongPracticeProgress(
         identity: PracticeSongIdentity(songID: entry.id, scoreRevision: "old"),
         resumePoint: PracticeResumePoint(
-            occurrenceID: PracticeMeasureOccurrenceID(sourceMeasureID: oldSource, occurrenceIndex: 0),
+            occurrenceID: ScoreMeasureOccurrenceID(sourceMeasureID: oldSource, occurrenceIndex: 0),
             stepIndex: 0,
             updatedAt: Date(timeIntervalSince1970: 20)
         ),
@@ -183,7 +184,7 @@ func overviewIsolatesResumeProgressAndFocusToCurrentRevision() async throws {
     let current = SongPracticeProgress(
         identity: PracticeSongIdentity(songID: entry.id, scoreRevision: "current"),
         resumePoint: PracticeResumePoint(
-            occurrenceID: PracticeMeasureOccurrenceID(sourceMeasureID: currentSource, occurrenceIndex: 0),
+            occurrenceID: ScoreMeasureOccurrenceID(sourceMeasureID: currentSource, occurrenceIndex: 0),
             stepIndex: 0,
             updatedAt: Date(timeIntervalSince1970: 30)
         ),
@@ -224,7 +225,7 @@ func overviewKeepsCurrentRevisionResumeBeforeTheDestinationMeasureHasFacts() asy
     let current = SongPracticeProgress(
         identity: PracticeSongIdentity(songID: entry.id, scoreRevision: "current"),
         resumePoint: PracticeResumePoint(
-            occurrenceID: PracticeMeasureOccurrenceID(
+            occurrenceID: ScoreMeasureOccurrenceID(
                 sourceMeasureID: resumeSource,
                 occurrenceIndex: 0
             ),
@@ -265,7 +266,7 @@ func replacementKeepsStableSongSessionsWithoutLeakingOldRevisionFacts() async th
     let oldProgress = SongPracticeProgress(
         identity: PracticeSongIdentity(songID: entry.id, scoreRevision: "old"),
         resumePoint: PracticeResumePoint(
-            occurrenceID: PracticeMeasureOccurrenceID(
+            occurrenceID: ScoreMeasureOccurrenceID(
                 sourceMeasureID: oldSource,
                 occurrenceIndex: 0
             ),
@@ -453,8 +454,8 @@ private func snapshotFact(
     )
 }
 
-private func snapshotSource(_ index: Int) -> PracticeSourceMeasureID {
-    PracticeSourceMeasureID(
+private func snapshotSource(_ index: Int) -> ScoreSourceMeasureID {
+    ScoreSourceMeasureID(
         partID: "P1",
         sourceMeasureIndex: index,
         sourceNumberToken: "\(index + 1)"

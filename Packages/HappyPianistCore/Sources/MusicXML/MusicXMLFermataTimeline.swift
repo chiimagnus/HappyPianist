@@ -1,13 +1,13 @@
 import Foundation
-
+import MusicCore
 
 public struct MusicXMLFermataTimeline: Equatable, Sendable {
     public struct Hold: Equatable, Sendable {
         public let tick: Int
         public let performedOccurrenceIndex: Int
         public let extraTicks: Int
-        public let sourceDirectionID: MusicXMLDirectionSourceID?
-        public let contributingPerformedNoteIDs: [MusicXMLPerformedNoteID]
+        public let sourceDirectionID: ScoreDirectionSourceID?
+        public let contributingPerformedNoteIDs: [ScoreNoteOccurrenceID]
         public let provenanceSourceIdentities: [String]
     }
 

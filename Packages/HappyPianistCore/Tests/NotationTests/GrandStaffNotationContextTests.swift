@@ -1,13 +1,14 @@
 @testable import MusicXML
+import MusicCore
 @testable import Notation
 import Testing
 
 @Test
 func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
-    let scope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
-    let treble = MusicXMLEventScope(partID: "P1", staff: 1, voice: nil)
-    let bass = MusicXMLEventScope(partID: "P1", staff: 2, voice: nil)
-    let timeline = MusicXMLAttributeTimeline(
+    let scope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+    let treble = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let bass = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
+    let timeline = ScoreAttributeTimeline(
         timeSignatureEvents: [
             .init(tick: 0, beats: 4, beatType: 4, scope: scope),
             .init(tick: 480, beats: 6, beatType: 8, scope: scope)
@@ -39,7 +40,7 @@ func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
 
 @Test(arguments: [Int.min, -7, -1, 0, 1, 7, Int.max])
 func notationContextPreservesKeyFactsAndBoundsDisplayedGlyphs(fifths: Int) {
-    let timeline = MusicXMLAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [
         .init(tick: 0, fifths: fifths, modeToken: nil,
               scope: .init(partID: "P1", staff: nil, voice: nil))
     ], clefEvents: [])
@@ -51,7 +52,7 @@ func notationContextPreservesKeyFactsAndBoundsDisplayedGlyphs(fifths: Int) {
 
 @Test
 func notationContextKeepsMissingAttributesDistinctFromWrittenFacts() {
-    let timeline = MusicXMLAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: [])
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: [])
     let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
     #expect(context.trebleClefSymbol == GrandStaffGlyphToken.gClef.glyph)
     #expect(context.bassClefSymbol == GrandStaffGlyphToken.fClef.glyph)

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -6,56 +7,56 @@ import Testing
 
 @Test
 func attributeTimelineResolvesLastEventsAtOrBeforeTick() {
-    let timeline = MusicXMLAttributeTimeline(
+    let timeline = ScoreAttributeTimeline(
         timeSignatureEvents: [
-            MusicXMLTimeSignatureEvent(
+            ScoreTimeSignatureEvent(
                 tick: 0,
                 beats: 4,
                 beatType: 4,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
-            MusicXMLTimeSignatureEvent(
-                tick: MusicXMLTempoMap.ticksPerQuarter,
+            ScoreTimeSignatureEvent(
+                tick: ScoreTimebase.ticksPerQuarter,
                 beats: 3,
                 beatType: 4,
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ],
         keySignatureEvents: [
-            MusicXMLKeySignatureEvent(
+            ScoreKeySignatureEvent(
                 tick: 0,
                 fifths: -3,
                 modeToken: "minor",
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ],
         clefEvents: [
-            MusicXMLClefEvent(
+            ScoreClefEvent(
                 tick: 0,
                 signToken: "G",
                 line: 2,
                 octaveChange: nil,
                 numberToken: "1",
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
-            MusicXMLClefEvent(
+            ScoreClefEvent(
                 tick: 0,
                 signToken: "F",
                 line: 4,
                 octaveChange: nil,
                 numberToken: "2",
-                scope: MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
 
     #expect(timeline.timeSignature(atTick: 0)?.beats == 4)
-    #expect(timeline.timeSignature(atTick: MusicXMLTempoMap.ticksPerQuarter - 1)?.beats == 4)
-    #expect(timeline.timeSignature(atTick: MusicXMLTempoMap.ticksPerQuarter)?.beats == 3)
-    #expect(timeline.meter(atTick: MusicXMLTempoMap.ticksPerQuarter)?.displayText == "3/4")
+    #expect(timeline.timeSignature(atTick: ScoreTimebase.ticksPerQuarter - 1)?.beats == 4)
+    #expect(timeline.timeSignature(atTick: ScoreTimebase.ticksPerQuarter)?.beats == 3)
+    #expect(timeline.meter(atTick: ScoreTimebase.ticksPerQuarter)?.displayText == "3/4")
 
     #expect(timeline.keySignature(atTick: 0)?.fifths == -3)
-    #expect(timeline.keySignature(atTick: MusicXMLTempoMap.ticksPerQuarter * 2)?.fifths == -3)
+    #expect(timeline.keySignature(atTick: ScoreTimebase.ticksPerQuarter * 2)?.fifths == -3)
 
     #expect(timeline.clef(atTick: 0, staffNumber: 1)?.signToken == "G")
     #expect(timeline.clef(atTick: 0, staffNumber: 2)?.signToken == "F")
@@ -71,7 +72,7 @@ func parserAndAttributeTimelinePreserveAdditiveMeterFacts() throws {
     """
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     let event = try #require(score.timeSignatureEvents.first)
-    let timeline = MusicXMLAttributeTimeline(
+    let timeline = ScoreAttributeTimeline(
         timeSignatureEvents: score.timeSignatureEvents,
         keySignatureEvents: [],
         clefEvents: []
@@ -125,7 +126,7 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
     </score-partwise>
     """
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let timeline = MusicXMLAttributeTimeline(
+    let timeline = ScoreAttributeTimeline(
         timeSignatureEvents: score.timeSignatureEvents,
         keySignatureEvents: score.keySignatureEvents,
         clefEvents: score.clefEvents
@@ -136,10 +137,10 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
     #expect(timeline.meter(atTick: 0, partID: "P1", staffNumber: 1)?.displayText == "3+2/8")
     #expect(timeline.meter(atTick: 0, partID: "P1", staffNumber: 2)?.isSenzaMisura == true)
     #expect(timeline.clef(atTick: 0, partID: "P1", staffNumber: 2)?.signToken == "F")
-    #expect(timeline.keySignature(atTick: MusicXMLTempoMap.ticksPerQuarter, partID: "P1", staffNumber: 1)?.fifths == -1)
-    #expect(timeline.meter(atTick: MusicXMLTempoMap.ticksPerQuarter, partID: "P1", staffNumber: 1)?.displayText == "3/4")
-    #expect(timeline.clef(atTick: MusicXMLTempoMap.ticksPerQuarter, partID: "P1", staffNumber: 1)?.signToken == "C")
-    #expect(timeline.keySignature(atTick: MusicXMLTempoMap.ticksPerQuarter, partID: "P1", staffNumber: 2)?.fifths == -2)
+    #expect(timeline.keySignature(atTick: ScoreTimebase.ticksPerQuarter, partID: "P1", staffNumber: 1)?.fifths == -1)
+    #expect(timeline.meter(atTick: ScoreTimebase.ticksPerQuarter, partID: "P1", staffNumber: 1)?.displayText == "3/4")
+    #expect(timeline.clef(atTick: ScoreTimebase.ticksPerQuarter, partID: "P1", staffNumber: 1)?.signToken == "C")
+    #expect(timeline.keySignature(atTick: ScoreTimebase.ticksPerQuarter, partID: "P1", staffNumber: 2)?.fifths == -2)
 
     #expect(score.notes[0].voice == 1)
     #expect(score.notes[0].stem == .down)

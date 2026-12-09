@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 @testable import Practice
 import Testing
@@ -10,7 +11,7 @@ func contactTimelineUsesScheduledEventSecondsForChordsRepeatsLeadInAndPause() th
         midiNote: 60,
         onTick: 100,
         offTick: 200,
-        fingerings: [MusicXMLFingering(text: "3", provenance: .score)]
+        fingerings: [ScoreFingering(text: "3", provenance: .score)]
     )
     let chord = performanceNote(ordinal: 1, midiNote: 64, onTick: 100, offTick: 200)
     let repeated = performanceNote(ordinal: 2, midiNote: 60, onTick: 300, offTick: 400)
@@ -221,8 +222,8 @@ func physicalRangeResumeNeverLetsOldSamePitchTailCutTheCurrentStroke(start: Int)
 @Test
 func physicalActiveRangeClampsTheCurrentStrokeAndPreservesControllerReset() throws {
     let plan = try physicalPlanFixture()
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let occurrence = PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
     let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
     let range = PracticeActiveRange(passage: passage,
         occurrenceRange: 0..<1, stepRange: 0..<1, tickRange: 500..<900, measureSpans: [])
@@ -345,7 +346,7 @@ private func physicalPlanFixture(defect: String? = nil) throws -> ScorePerforman
         root["noteEvents"] = logical
     case "changed-velocity": strokes[1]["velocity"] = 45
     case "forged-fingering":
-        let fingering = MusicXMLFingering(text: "5", placementToken: "above", provenance: .score)
+        let fingering = ScoreFingering(text: "5", placementToken: "above", provenance: .score)
         var encoded = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(fingering)) as? [String: Any])
         encoded["sourceID"] = [
             "sourceNoteID": try JSONSerialization.jsonObject(with: JSONEncoder().encode(notes[0].sourceNoteID)),
@@ -409,10 +410,10 @@ private func performanceNote(
     onTick: Int,
     offTick: Int,
     hand: ScoreHand = .right,
-    fingerings: [MusicXMLFingering] = [],
+    fingerings: [ScoreFingering] = [],
     assignment: ScoreHandAssignment? = nil
 ) -> ScorePerformanceNoteEvent {
-    let sourceNoteID = MusicXMLSourceNoteID(
+    let sourceNoteID = ScoreSourceNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -420,7 +421,7 @@ private func performanceNote(
         voice: 1,
         sourceOrdinal: ordinal
     )
-    let performedNoteID = MusicXMLPerformedNoteID(sourceID: sourceNoteID, occurrenceIndex: 0)
+    let performedNoteID = ScoreNoteOccurrenceID(sourceID: sourceNoteID, occurrenceIndex: 0)
     return ScorePerformanceNoteEvent(
         id: ScorePerformanceNoteEventID(performedNoteID: performedNoteID, generatedOrdinal: nil),
         sourceNoteID: sourceNoteID,

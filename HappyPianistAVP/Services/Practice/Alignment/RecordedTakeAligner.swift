@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 
@@ -48,7 +49,7 @@ struct RecordedTakeAligner {
     func alignResult(
         take: RecordingTake,
         plan: ScorePerformancePlan,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         segmentTickRanges: [Range<Int>] = []
     ) throws -> RecordedTakeAlignmentResult {
         let observations = try validatedObservations(from: take, plan: plan)

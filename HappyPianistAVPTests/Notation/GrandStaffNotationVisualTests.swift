@@ -1,4 +1,5 @@
 import CoreGraphics
+import MusicCore
 import CoreText
 import CryptoKit
 import Diagnostics
@@ -31,7 +32,7 @@ private func visualGoldenLines() throws -> [String] {
 }
 
 private struct VisualNotationModel {
-    let measureSpans: [MusicXMLMeasureSpan]
+    let measureSpans: [ScoreMeasureSpan]
     let projection: ScoreNotationProjection
     let overlay: ScoreNotationProjection.Overlay
     let context: GrandStaffNotationContext
@@ -60,7 +61,7 @@ private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960
         overlay: model.overlay,
         measureSpans: model.measureSpans,
         context: model.context,
-        practiceHandMode: .both,
+        focusedHand: nil,
         scrollTick: scrollTick
     )
     let content = Canvas { context, _ in
@@ -414,7 +415,7 @@ private func headerPresentation(
         size: CGSize(width: width, height: 238), lineSpacing: CGFloat(lineSpacing), items: items,
         context: context, staffStepBounds: .init(minTrebleStep: -12, maxTrebleStep: 32, minBassStep: -26, maxBassStep: 24))
     return GrandStaffNotationPresentation(notationLayout: notation, viewportLayout: viewport,
-        practiceHandMode: .both, chordsByID: Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) }),
+        focusedHand: nil, chordsByID: Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) }),
         itemsByChordID: Dictionary(grouping: items, by: { $0.chordID ?? "" }),
         beamedChordIDs: all ? ["before", "upper"] : [], defaultScrollAnchorY: 0)
 }

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 import Practice
 import Diagnostics
@@ -116,8 +117,8 @@ private func makePlaybackCoordinatorFixture(
         ),
     ]
     let notes = [
-        TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: MusicXMLTempoMap.ticksPerQuarter * 2),
-        TestScorePerformanceNote(midiNote: 62, onTick: MusicXMLTempoMap.ticksPerQuarter, offTick: MusicXMLTempoMap.ticksPerQuarter * 3 / 2),
+        TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: ScoreTimebase.ticksPerQuarter * 2),
+        TestScorePerformanceNote(midiNote: 62, onTick: ScoreTimebase.ticksPerQuarter, offTick: ScoreTimebase.ticksPerQuarter * 3 / 2),
     ]
     let plan = makeTestScorePerformancePlan(
         identity: PracticeSongIdentity(songID: UUID(), scoreRevision: scoreRevision),

@@ -1,4 +1,5 @@
 import MusicXML
+import MusicCore
 import Notation
 import Practice
 import SwiftUI
@@ -38,7 +39,7 @@ struct PracticeStepView: View {
                 overlay: session.activeNotationOverlay,
                 measureSpans: session.notationMeasureSpans,
                 context: session.currentGrandStaffNotationContext,
-                practiceHandMode: practiceHandMode,
+                focusedHand: practiceHandMode.focusedHand,
                 scrollTickProvider: session.notationViewportTick
             )
             .frame(minHeight: 350, maxHeight: .infinity)

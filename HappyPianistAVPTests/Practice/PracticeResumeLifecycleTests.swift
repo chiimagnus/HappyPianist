@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 import Diagnostics
@@ -108,8 +109,8 @@ func exactProgressAppearingAfterHistoricalPolicySnapshotStillWins() async throws
 func invalidRestoredPassageIsRepairedAndPersistedWithoutLosingFacts() async throws {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
     let spans = makeResumeSpans()
-    let missingSource = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 99)
-    let missingOccurrence = PracticeMeasureOccurrenceID(sourceMeasureID: missingSource, occurrenceIndex: 99)
+    let missingSource = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 99)
+    let missingOccurrence = ScoreMeasureOccurrenceID(sourceMeasureID: missingSource, occurrenceIndex: 99)
     let passage = try #require(PracticePassage(start: missingOccurrence, end: missingOccurrence))
     let retainedFact = MeasurePracticeFacts(
         sourceMeasureID: spans[0].occurrenceID.sourceMeasureID,
@@ -164,8 +165,8 @@ func invalidRestoredPassageIsRepairedAndPersistedWithoutLosingFacts() async thro
 func invalidRestoredPassageUsesSafeFallbackWhenRepairCannotPersist() async throws {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
     let spans = makeResumeSpans()
-    let missingOccurrence = PracticeMeasureOccurrenceID(
-        sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 99),
+    let missingOccurrence = ScoreMeasureOccurrenceID(
+        sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 99),
         occurrenceIndex: 99
     )
     let invalidPassage = try #require(
@@ -405,11 +406,11 @@ func navigationWithoutAttemptPersistsLatestResumePoint() async {
 @MainActor
 @Test
 func retryMeasureKeepsRepeatedOccurrenceInCurrentPassage() {
-    let repeatedSource = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    let repeatedSource = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
     let spans = [
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 2, startTick: 960, endTick: 1440),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 2, startTick: 960, endTick: 1440),
     ]
     let session = PracticeSessionViewModel(
         chordAttemptAccumulator: ResumeNoopChordAccumulator(),
@@ -522,10 +523,10 @@ private func makeResumePerformanceNotes() -> [TestScorePerformanceNote] {
     ]
 }
 
-private func makeResumeSpans() -> [MusicXMLMeasureSpan] {
+private func makeResumeSpans() -> [ScoreMeasureSpan] {
     [
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-        MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+        ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 1, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
     ]
 }
 

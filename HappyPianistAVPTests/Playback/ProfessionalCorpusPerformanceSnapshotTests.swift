@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -277,7 +278,7 @@ private func makeActiveRange(for performance: CorpusPerformance) throws -> Pract
     }
     let firstStep = stepIndices.first ?? max(0, performance.steps.count - 1)
     let pastLastStep = (stepIndices.last ?? firstStep) + 1
-    let span = MusicXMLMeasureSpan(
+    let span = ScoreMeasureSpan(
         partID: "P1",
         measureNumber: 1,
         sourceMeasureIndex: 0,

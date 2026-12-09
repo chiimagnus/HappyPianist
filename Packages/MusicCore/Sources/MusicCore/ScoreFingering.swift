@@ -1,16 +1,23 @@
 import Foundation
 
-
-public struct MusicXMLFingeringSourceID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
-    public let sourceNoteID: MusicXMLSourceNoteID
+public struct ScoreFingeringSourceID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
+    public let sourceNoteID: ScoreSourceNoteID
     public let sourceOrdinal: Int
 
     public var description: String {
         "\(sourceNoteID.description):fingering:\(max(0, sourceOrdinal))"
     }
+
+    public init(
+        sourceNoteID: ScoreSourceNoteID,
+        sourceOrdinal: Int
+    ) {
+        self.sourceNoteID = sourceNoteID
+        self.sourceOrdinal = sourceOrdinal
+    }
 }
 
-public enum MusicXMLFingeringOption: Codable, Equatable, Hashable, Sendable {
+public enum ScoreFingeringOption: Codable, Equatable, Hashable, Sendable {
     case unspecified
     case enabled
     case disabled
@@ -27,7 +34,7 @@ public enum MusicXMLFingeringOption: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-public enum MusicXMLFingeringHand: Codable, Equatable, Hashable, Sendable {
+public enum ScoreFingeringHand: Codable, Equatable, Hashable, Sendable {
     case unspecified
     case left
     case right
@@ -44,29 +51,29 @@ public enum MusicXMLFingeringHand: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-public enum MusicXMLFingeringProvenance: String, Codable, Equatable, Hashable, Sendable {
+public enum ScoreFingeringProvenance: String, Codable, Equatable, Hashable, Sendable {
     case score
     case teacher
     case user
 }
 
-public struct MusicXMLFingering: Codable, Equatable, Hashable, Sendable {
-    public let sourceID: MusicXMLFingeringSourceID?
+public struct ScoreFingering: Codable, Equatable, Hashable, Sendable {
+    public let sourceID: ScoreFingeringSourceID?
     public let text: String
-    public let substitution: MusicXMLFingeringOption
-    public let alternate: MusicXMLFingeringOption
+    public let substitution: ScoreFingeringOption
+    public let alternate: ScoreFingeringOption
     public let placementToken: String?
-    public let hand: MusicXMLFingeringHand
-    public let provenance: MusicXMLFingeringProvenance
+    public let hand: ScoreFingeringHand
+    public let provenance: ScoreFingeringProvenance
 
     public init(
-        sourceID: MusicXMLFingeringSourceID? = nil,
+        sourceID: ScoreFingeringSourceID? = nil,
         text: String,
-        substitution: MusicXMLFingeringOption = .unspecified,
-        alternate: MusicXMLFingeringOption = .unspecified,
+        substitution: ScoreFingeringOption = .unspecified,
+        alternate: ScoreFingeringOption = .unspecified,
         placementToken: String? = nil,
-        hand: MusicXMLFingeringHand = .unspecified,
-        provenance: MusicXMLFingeringProvenance
+        hand: ScoreFingeringHand = .unspecified,
+        provenance: ScoreFingeringProvenance
     ) {
         self.sourceID = sourceID
         self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,7 +86,7 @@ public struct MusicXMLFingering: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-extension Collection<MusicXMLFingering> {
+extension Collection<ScoreFingering> {
     public var fingeringDisplayText: String? {
         let values = map(\.text).filter { $0.isEmpty == false }
         return values.isEmpty ? nil : values.joined(separator: "–")

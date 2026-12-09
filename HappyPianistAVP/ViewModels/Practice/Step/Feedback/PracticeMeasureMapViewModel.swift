@@ -1,7 +1,8 @@
 import MusicXML
+import MusicCore
 import Practice
 struct PracticeMeasureMapItem: Equatable, Identifiable {
-    let id: PracticeSourceMeasureID
+    let id: ScoreSourceMeasureID
     let displayNumber: String
     let state: MeasurePitchStepLearningState
     let isCurrentPassage: Bool
@@ -13,15 +14,15 @@ struct PracticeMeasureMapViewModel: Equatable {
     let items: [PracticeMeasureMapItem]
 
     init(
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         progress: SongPracticeProgress?,
         handMode: PracticeHandMode,
         currentPassage: PracticePassage?,
-        currentMeasure: PracticeSourceMeasureID?,
+        currentMeasure: ScoreSourceMeasureID?,
         coachingDecision: CoachingDecision? = nil
     ) {
         let facts = progress?.measureFacts.filter { $0.handMode == handMode } ?? []
-        let currentSourceMeasureIDs = Set(measureSpans.compactMap { span -> PracticeSourceMeasureID? in
+        let currentSourceMeasureIDs = Set(measureSpans.compactMap { span -> ScoreSourceMeasureID? in
             guard let currentPassage,
                   currentPassage.start.occurrenceIndex <= span.occurrenceIndex,
                   span.occurrenceIndex <= currentPassage.end.occurrenceIndex
@@ -29,7 +30,7 @@ struct PracticeMeasureMapViewModel: Equatable {
             return span.occurrenceID.sourceMeasureID
         })
         let hotspot = PracticeHotspotPolicy().hotspot(for: coachingDecision)?.sourceMeasureID
-        var seen: Set<PracticeSourceMeasureID> = []
+        var seen: Set<ScoreSourceMeasureID> = []
         items = measureSpans.compactMap { span in
             let id = span.occurrenceID.sourceMeasureID
             guard seen.insert(id).inserted else { return nil }

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 import Diagnostics
@@ -314,7 +315,7 @@ func sessionProjectsCurrentGuideActivityOntoAuthoritativeNotation() throws {
             measureNumber: 1,
             tick: event.writtenOnTick,
             durationTicks: event.writtenOffTick - event.writtenOnTick,
-            writtenPitch: MusicXMLWrittenPitch(step: "C", octave: 4),
+            writtenPitch: ScoreWrittenPitch(step: "C", octave: 4),
             midiNote: event.midiNote,
             isRest: false,
             isChord: false,
@@ -355,7 +356,7 @@ func sessionProjectsCurrentGuideActivityOntoAuthoritativeNotation() throws {
         notationProjection: ScoreNotationProjection(plan: plan, sourceScore: score),
         highlightGuides: [guide],
         measureSpans: [
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,
@@ -404,7 +405,7 @@ private func makeLifecyclePreparedPractice() -> PreparedPractice {
             importedAt: .now
         ),
         measureSpans: [
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: 1,
                 sourceMeasureIndex: 0,

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public enum MusicalIssueKind: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -34,7 +35,7 @@ public struct MusicalIssueProvenance: Equatable, Sendable {
 public struct MusicalIssue: Equatable, Sendable {
     public let kind: MusicalIssueKind
     public let scoreRange: Range<Int>
-    public let measureOccurrenceIDs: [PracticeMeasureOccurrenceID]
+    public let measureOccurrenceIDs: [ScoreMeasureOccurrenceID]
     public let dimensionResults: [PerformanceAssessmentDimensionResult]
     public let confidence: Double?
     public let provenance: MusicalIssueProvenance
@@ -42,7 +43,7 @@ public struct MusicalIssue: Equatable, Sendable {
     public init(
         kind: MusicalIssueKind,
         scoreRange: Range<Int>,
-        measureOccurrenceIDs: [PracticeMeasureOccurrenceID] = [],
+        measureOccurrenceIDs: [ScoreMeasureOccurrenceID] = [],
         dimensionResults: [PerformanceAssessmentDimensionResult],
         confidence: Double?,
         provenance: MusicalIssueProvenance

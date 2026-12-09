@@ -1,11 +1,10 @@
 import Foundation
-import MusicXML
-import Practice
+import MusicCore
 
 struct GrandStaffNotationLayoutService {
     struct Input: Equatable, Sendable {
         let projection: ScoreNotationProjection
-        let measureSpans: [MusicXMLMeasureSpan]
+        let measureSpans: [ScoreMeasureSpan]
     }
 
     struct Prepared: Sendable {
@@ -33,20 +32,20 @@ struct GrandStaffNotationLayoutService {
         let tick: Int
         let xPosition: Double
         let items: [GrandStaffNotationItem]
-        let noteType: MusicXMLNoteType
+        let noteType: ScoreNoteType
     }
 
     private struct NotationFacts {
         struct BeamMembership: Equatable {
             let id: String
             let level: Int
-            let value: MusicXMLBeamValue
+            let value: ScoreBeamValue
         }
 
         let chordID: String
-        let stem: MusicXMLStem
+        let stem: ScoreStem
         let beams: [BeamMembership]
-        let meter: MusicXMLMeter?
+        let meter: ScoreMeter?
     }
 
     private struct RestBreak {
@@ -126,7 +125,7 @@ struct GrandStaffNotationLayoutService {
     func makeLayout(
         projection: ScoreNotationProjection,
         overlay: ScoreNotationProjection.Overlay = .empty,
-        measureSpans: [MusicXMLMeasureSpan] = [],
+        measureSpans: [ScoreMeasureSpan] = [],
         context: GrandStaffNotationContext? = nil,
         viewportWidthStaffSpaces: Double = 36,
         scrollTick: Double? = nil
@@ -172,7 +171,7 @@ struct GrandStaffNotationLayoutService {
                 hand: occurrence.hand,
                 tick: occurrence.tick,
                 fingerings: source.fingerings,
-                chordID: MusicXMLPerformedNoteID(
+                chordID: ScoreNoteOccurrenceID(
                     sourceID: source.chordID,
                     occurrenceIndex: occurrence.performedID.occurrenceIndex
                 ).description,
@@ -206,7 +205,7 @@ struct GrandStaffNotationLayoutService {
     }
 
     private struct LayoutOccurrence {
-        let performedID: MusicXMLPerformedNoteID
+        let performedID: ScoreNoteOccurrenceID
         let occurrenceID: String
         let source: ScoreNotationProjection.SourceNote
         let staffNumber: Int
@@ -216,27 +215,27 @@ struct GrandStaffNotationLayoutService {
     }
 
     private struct LayoutNote {
-        let performedID: MusicXMLPerformedNoteID
+        let performedID: ScoreNoteOccurrenceID
         let occurrenceID: String
         let staffNumber: Int
         let voice: Int
         let hand: ScoreHand
         let tick: Int
-        let fingerings: [MusicXMLFingering]
+        let fingerings: [ScoreFingering]
         let chordID: String
-        let stem: MusicXMLStem
+        let stem: ScoreStem
         let beams: [NotationFacts.BeamMembership]
-        let meter: MusicXMLMeter?
-        let noteType: MusicXMLNoteType
+        let meter: ScoreMeter?
+        let noteType: ScoreNoteType
         let noteheadGlyphToken: GrandStaffGlyphToken?
         let durationTicks: Int
-        let writtenPitch: MusicXMLWrittenPitch
+        let writtenPitch: ScoreWrittenPitch
         let clef: ScoreNotationProjection.ClefFact?
         let keySignatureFifths: Int
         var displayedAccidental: GrandStaffAccidental?
         let isGrace: Bool
-        let articulations: Set<MusicXMLArticulation>
-        let arpeggiate: MusicXMLArpeggiate?
+        let articulations: Set<ScoreArticulation>
+        let arpeggiate: ScoreArpeggiate?
         let dotCount: Int
     }
 
@@ -316,7 +315,7 @@ struct GrandStaffNotationLayoutService {
             let source = occurrence.source
             guard source.isRest, source.isPrintObjectVisible
             else { return nil }
-            let noteType: MusicXMLNoteType
+            let noteType: ScoreNoteType
             if source.isMeasureRest {
                 noteType = .whole
             } else if let sourceType = source.writtenRhythm?.noteType {
@@ -662,7 +661,7 @@ struct GrandStaffNotationLayoutService {
 
     private func spannerEndpoint(
         kind: SpannerKind,
-        sourceID: MusicXMLPerformanceNotationSourceID?,
+        sourceID: ScoreNotationSourceID?,
         fallbackOrdinal: Int,
         typeToken: String?,
         numberToken: String?,
@@ -670,7 +669,7 @@ struct GrandStaffNotationLayoutService {
         bracketToken: String?,
         tupletDisplayNumber: Int?,
         occurrence: LayoutOccurrence,
-        writtenPitch: MusicXMLWrittenPitch?
+        writtenPitch: ScoreWrittenPitch?
     ) -> SpannerEndpoint {
         let normalizedNumber = normalizedSpannerNumber(numberToken)
         let localID = sourceID?.description ?? "\(kind.rawValue):\(fallbackOrdinal)"
@@ -795,7 +794,7 @@ struct GrandStaffNotationLayoutService {
     }
 
     func staffStep(
-        for writtenPitch: MusicXMLWrittenPitch,
+        for writtenPitch: ScoreWrittenPitch,
         staffNumber: Int,
         clef: ScoreNotationProjection.ClefFact?
     ) -> Int {
@@ -917,7 +916,7 @@ struct GrandStaffNotationLayoutService {
         return normalized.isEmpty || normalized == "normal"
     }
 
-    private func makeBarlineTicks(measureSpans: [MusicXMLMeasureSpan]) -> Set<Int> {
+    private func makeBarlineTicks(measureSpans: [ScoreMeasureSpan]) -> Set<Int> {
         guard let headerStartTick = measureSpans.map(\.startTick).min() else { return [] }
         var ticks = Set(measureSpans.flatMap { [$0.startTick, $0.endTick] })
         // ponytail: the fixed clef/key/meter header owns the first measure start; pagination can add system-start rules later.
@@ -1178,13 +1177,13 @@ struct GrandStaffNotationLayoutService {
         for ledgerLine in ledgerLines {
             columns.append(.init(
                 tick: ledgerLine.tick,
-                durationTicks: items.first { $0.tick == ledgerLine.tick }?.durationTicks ?? MusicXMLTempoMap.ticksPerQuarter,
+                durationTicks: items.first { $0.tick == ledgerLine.tick }?.durationTicks ?? ScoreTimebase.ticksPerQuarter,
                 leftExtent: max(0, -ledgerLine.minXOffsetStaffSpaces),
                 rightExtent: max(0, ledgerLine.maxXOffsetStaffSpaces)
             ))
         }
         for mark in marks where isBarlineMark(mark.kind) == false {
-            let duration = items.first { $0.tick == mark.tick }?.durationTicks ?? MusicXMLTempoMap.ticksPerQuarter
+            let duration = items.first { $0.tick == mark.tick }?.durationTicks ?? ScoreTimebase.ticksPerQuarter
             let extents = markHorizontalExtents(mark, metrics: metrics)
             columns.append(.init(
                 tick: mark.tick,
@@ -1307,7 +1306,7 @@ struct GrandStaffNotationLayoutService {
     private func buildChordsAndBeams(
         items: [GrandStaffNotationItem],
         notationFactsByOccurrenceID: [String: NotationFacts],
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         restBreaks: [RestBreak]
     ) -> (
         items: [GrandStaffNotationItem],
@@ -1473,7 +1472,7 @@ struct GrandStaffNotationLayoutService {
         return (normalizedItems, chords, beamsBuild.beams, ledgerLines)
     }
 
-    private func resolvedChordNoteType(items: [GrandStaffNotationItem]) -> MusicXMLNoteType? {
+    private func resolvedChordNoteType(items: [GrandStaffNotationItem]) -> ScoreNoteType? {
         items.max(by: { $0.noteType.grandStaffBeamCount < $1.noteType.grandStaffBeamCount })?.noteType
     }
 
@@ -1481,7 +1480,7 @@ struct GrandStaffNotationLayoutService {
         chords: [GrandStaffNotationChord],
         itemsByOccurrenceID: [String: GrandStaffNotationItem],
         notationFactsByOccurrenceID: [String: NotationFacts],
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         restBreaks: [RestBreak]
     ) -> (beams: [GrandStaffNotationBeam], beamChordIDsByBeamID: [String: [String]]) {
         if chords.isEmpty { return ([], [:]) }
@@ -1699,7 +1698,7 @@ struct GrandStaffNotationLayoutService {
         chord: GrandStaffNotationChord,
         itemsByOccurrenceID: [String: GrandStaffNotationItem],
         notationFactsByOccurrenceID: [String: NotationFacts],
-        measureSpans: [MusicXMLMeasureSpan]
+        measureSpans: [ScoreMeasureSpan]
     ) -> String {
         let meter = chord.itemIDs.compactMap { notationFactsByOccurrenceID[$0]?.meter }.first
         let groupDurations = fallbackBeamGroupDurations(meter: meter)
@@ -1720,10 +1719,10 @@ struct GrandStaffNotationLayoutService {
         return "\(chordTrackKey(chord: chord, itemsByOccurrenceID: itemsByOccurrenceID))-\(measureStart)-\(groupIndex)"
     }
 
-    private func fallbackBeamGroupDurations(meter: MusicXMLMeter?) -> [Int] {
+    private func fallbackBeamGroupDurations(meter: ScoreMeter?) -> [Int] {
         let components = meter?.components ?? [.init(beatGroups: [4], beatType: 4)]
         let durations = components.flatMap { component -> [Int] in
-            let unit = max(1, MusicXMLTempoMap.ticksPerQuarter * 4 / max(1, component.beatType))
+            let unit = max(1, ScoreTimebase.ticksPerQuarter * 4 / max(1, component.beatType))
             if component.beatGroups.count > 1 {
                 return component.beatGroups.map { max(1, $0) * unit }
             }
@@ -1733,7 +1732,7 @@ struct GrandStaffNotationLayoutService {
             }
             return Array(repeating: unit, count: beats)
         }
-        return durations.isEmpty ? [MusicXMLTempoMap.ticksPerQuarter] : durations
+        return durations.isEmpty ? [ScoreTimebase.ticksPerQuarter] : durations
     }
 
     private func chordTrackKey(

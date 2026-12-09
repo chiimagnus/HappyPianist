@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 extension MusicXMLParserDelegate {
     func parseMusicXMLDynamicsVelocity(_ raw: String?) -> UInt8? {
@@ -51,7 +51,7 @@ extension MusicXMLParserDelegate {
                 sourceID: state.currentSoundSourceID ?? state.currentDirectionSourceID,
                 tick: tick,
                 velocity: velocity,
-                scope: MusicXMLEventScope(partID: state.currentPartID, staff: staff, voice: nil),
+                scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil),
                 source: source,
                 markToken: markToken,
                 placementToken: state.isInDirection ? state.currentDirectionPlacementToken : nil
@@ -120,7 +120,7 @@ extension MusicXMLParserDelegate {
                 tick: currentDirectionEventTick(),
                 kind: kind,
                 numberToken: numberToken,
-                scope: MusicXMLEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil)
+                scope: ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil)
             )
         )
     }
@@ -128,7 +128,7 @@ extension MusicXMLParserDelegate {
     func recordOctaveShiftEvent(attributes: [String: String]) {
         guard state.isInDirection,
               let rawType = attributes["type"]?.lowercased(),
-              let kind = MusicXMLOctaveShiftKind(rawValue: rawType)
+              let kind = ScoreOctaveShiftKind(rawValue: rawType)
         else { return }
         let size = max(1, Int(attributes["size"] ?? "8") ?? 8)
         let numberToken = attributes["number"]?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -139,7 +139,7 @@ extension MusicXMLParserDelegate {
                 kind: kind,
                 size: size,
                 numberToken: numberToken?.isEmpty == true ? nil : numberToken,
-                scope: MusicXMLEventScope(
+                scope: ScoreEventScope(
                     partID: state.currentPartID,
                     staff: state.currentDirectionStaff,
                     voice: nil
@@ -154,7 +154,7 @@ extension MusicXMLParserDelegate {
             MusicXMLFermataEvent(
                 sourceID: state.currentDirectionSourceID,
                 tick: currentDirectionEventTick(),
-                scope: MusicXMLEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil),
+                scope: ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil),
                 source: .directionType,
                 placementToken: state.currentDirectionPlacementToken
             )
@@ -508,9 +508,9 @@ extension MusicXMLParserDelegate {
         }
     }
 
-    func nextDirectionSourceID() -> MusicXMLDirectionSourceID {
+    func nextDirectionSourceID() -> ScoreDirectionSourceID {
         defer { state.currentDirectionSourceOrdinal += 1 }
-        return MusicXMLDirectionSourceID(
+        return ScoreDirectionSourceID(
             partID: state.currentPartID,
             sourceMeasureIndex: state.currentMeasureIndex,
             sourceMeasureNumberToken: state.currentMeasureNumberToken,
@@ -658,7 +658,7 @@ extension MusicXMLParserDelegate {
                     sourceID: $0.sourceID,
                     tick: $0.tick,
                     quarterBPM: $0.quarterBPM,
-                    scope: MusicXMLEventScope(partID: $0.partID, staff: $0.staff, voice: nil),
+                    scope: ScoreEventScope(partID: $0.partID, staff: $0.staff, voice: nil),
                     placementToken: $0.placementToken,
                     notationBeatUnitToken: $0.notationBeatUnitToken,
                     notationBeatUnitDotCount: $0.notationBeatUnitDotCount,

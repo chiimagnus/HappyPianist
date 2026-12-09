@@ -1,5 +1,5 @@
 import Foundation
-
+import MusicCore
 
 public struct ScoreTimingScheduleBuilder {
     public init() {}
@@ -95,7 +95,7 @@ private extension ScoreTimingScheduleBuilder {
 
     struct ActiveSlur {
         let startPosition: Int
-        let sourceID: MusicXMLPerformanceNotationSourceID?
+        let sourceID: ScoreNotationSourceID?
     }
 
     struct ArpeggioGroupKey: Hashable {
@@ -111,13 +111,13 @@ private extension ScoreTimingScheduleBuilder {
         let noteIndex: Int
         let midiNote: Int
         let durationTicks: Int
-        let arpeggiate: MusicXMLArpeggiate
+        let arpeggiate: ScoreArpeggiate
     }
 
     struct MutableEntry {
         let noteIndex: Int
-        let sourceNoteID: MusicXMLSourceNoteID?
-        let performedNoteID: MusicXMLPerformedNoteID?
+        let sourceNoteID: ScoreSourceNoteID?
+        let performedNoteID: ScoreNoteOccurrenceID?
         let writtenOnTick: Int
         let writtenOffTick: Int
         let hasExplicitRelease: Bool
@@ -501,7 +501,7 @@ private extension ScoreTimingScheduleBuilder {
 
             let totalSpreadTicks = max(
                 1,
-                min(shortestDuration - 1, min(MusicXMLTempoMap.ticksPerQuarter / 16, shortestDuration / 4))
+                min(shortestDuration - 1, min(ScoreTimebase.ticksPerQuarter / 16, shortestDuration / 4))
             )
             let stepTicks = max(1, totalSpreadTicks / (ordered.count - 1))
             var offsetTicks = 0
@@ -615,7 +615,7 @@ private extension ScoreTimingScheduleBuilder {
 
     func connectSlur(
         noteIndices: [Int],
-        sourceID: MusicXMLPerformanceNotationSourceID?,
+        sourceID: ScoreNotationSourceID?,
         profile: MusicXMLInterpretationProfile,
         notes: [MusicXMLNoteEvent],
         entries: inout [MutableEntry]
@@ -644,7 +644,7 @@ private extension ScoreTimingScheduleBuilder {
                 )
                 continue
             }
-            let shortArticulations: Set<MusicXMLArticulation> = [
+            let shortArticulations: Set<ScoreArticulation> = [
                 .staccatissimo, .staccato, .detachedLegato, .marcato,
             ]
             if notes[noteIndex].articulations.isDisjoint(with: shortArticulations) == false {

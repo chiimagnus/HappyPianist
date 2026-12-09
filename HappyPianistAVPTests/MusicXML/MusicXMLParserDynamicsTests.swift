@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -127,5 +128,5 @@ func directionOffsetMovesDynamicsAndSoundDynamicsExactlyOnce() throws {
     </measure></part></score-partwise>
     """
     let events = try MusicXMLParser().parse(data: Data(xml.utf8)).dynamicEvents
-    #expect(events.map(\.tick) == [MusicXMLTempoMap.ticksPerQuarter / 2, MusicXMLTempoMap.ticksPerQuarter / 2])
+    #expect(events.map(\.tick) == [ScoreTimebase.ticksPerQuarter / 2, ScoreTimebase.ticksPerQuarter / 2])
 }

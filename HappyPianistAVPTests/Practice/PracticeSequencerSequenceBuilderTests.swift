@@ -1,11 +1,12 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
 @testable import HappyPianistAVP
 import Testing
 
-private let defaultTempoScope = MusicXMLEventScope(partID: "P1", staff: nil, voice: nil)
+private let defaultTempoScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
 
 @Test
 func sequenceBuilderAppliesPauseBeforeSameTickAudioEvents() {
@@ -15,12 +16,12 @@ func sequenceBuilderAppliesPauseBeforeSameTickAudioEvents() {
     let timeline = AutoplayPerformanceTimeline(
         events: [
             AutoplayPerformanceTimeline.Event(id: 0, tick: 0, kind: .noteOn(midi: 60, velocity: 96)),
-            AutoplayPerformanceTimeline.Event(id: 1, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .pauseSeconds(1.0)),
-            AutoplayPerformanceTimeline.Event(id: 2, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .noteOff(midi: 60)),
-            AutoplayPerformanceTimeline.Event(id: 3, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .controlChange(controller: 64, value: 0)),
-            AutoplayPerformanceTimeline.Event(id: 4, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .controlChange(controller: 64, value: 127)),
-            AutoplayPerformanceTimeline.Event(id: 5, tick: MusicXMLTempoMap.ticksPerQuarter, kind: .noteOn(midi: 62, velocity: 96)),
-            AutoplayPerformanceTimeline.Event(id: 6, tick: MusicXMLTempoMap.ticksPerQuarter * 2, kind: .noteOff(midi: 62)),
+            AutoplayPerformanceTimeline.Event(id: 1, tick: ScoreTimebase.ticksPerQuarter, kind: .pauseSeconds(1.0)),
+            AutoplayPerformanceTimeline.Event(id: 2, tick: ScoreTimebase.ticksPerQuarter, kind: .noteOff(midi: 60)),
+            AutoplayPerformanceTimeline.Event(id: 3, tick: ScoreTimebase.ticksPerQuarter, kind: .controlChange(controller: 64, value: 0)),
+            AutoplayPerformanceTimeline.Event(id: 4, tick: ScoreTimebase.ticksPerQuarter, kind: .controlChange(controller: 64, value: 127)),
+            AutoplayPerformanceTimeline.Event(id: 5, tick: ScoreTimebase.ticksPerQuarter, kind: .noteOn(midi: 62, velocity: 96)),
+            AutoplayPerformanceTimeline.Event(id: 6, tick: ScoreTimebase.ticksPerQuarter * 2, kind: .noteOff(midi: 62)),
         ]
     )
 
@@ -152,15 +153,15 @@ func sequenceBuilderKeepsPlanPauseBeforeClosingReplayBoundary() {
     )
     let timeline = AutoplayPerformanceTimeline(events: [
         .init(id: 0, sourceEventID: "note-1", tick: 0, kind: .noteOn(midi: 60, velocity: 96)),
-        .init(id: 1, sourceEventID: "pause-1", tick: MusicXMLTempoMap.ticksPerQuarter / 2, kind: .pauseSeconds(1)),
-        .init(id: 2, sourceEventID: "note-1", tick: MusicXMLTempoMap.ticksPerQuarter, kind: .noteOff(midi: 60)),
+        .init(id: 1, sourceEventID: "pause-1", tick: ScoreTimebase.ticksPerQuarter / 2, kind: .pauseSeconds(1)),
+        .init(id: 2, sourceEventID: "note-1", tick: ScoreTimebase.ticksPerQuarter, kind: .noteOff(midi: 60)),
     ])
 
     let schedule = PracticeSequencerSequenceBuilder().buildPerformanceEventSchedule(
         timeline: timeline,
         tempoMap: tempoMap,
         startTick: 0,
-        endTick: MusicXMLTempoMap.ticksPerQuarter / 2
+        endTick: ScoreTimebase.ticksPerQuarter / 2
     )
 
     #expect(schedule.map(\.kind) == [

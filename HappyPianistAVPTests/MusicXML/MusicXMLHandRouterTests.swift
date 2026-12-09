@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -77,7 +78,7 @@ private func assignmentsByMIDINote(
 
 private func note(sourceOrdinal: Int, midiNote: Int, staff: Int = 1) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: MusicXMLSourceNoteID(
+        sourceID: ScoreSourceNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",

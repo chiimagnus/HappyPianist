@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MIDI
 import MusicXML
 
@@ -948,7 +949,7 @@ struct ScorePerformancePlanTimeMap {
 
     init(plan: ScorePerformancePlan) {
         let resolution = max(1, plan.resolution.ticksPerQuarter)
-        let tickScale = Double(MusicXMLTempoMap.ticksPerQuarter) / Double(resolution)
+        let tickScale = Double(ScoreTimebase.ticksPerQuarter) / Double(resolution)
         scale = tickScale
         map = MusicXMLTempoMap(performanceEvents: plan.tempoEvents.map { event in
             ScorePerformanceTempoEvent(

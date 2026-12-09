@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Diagnostics
 import Practice
@@ -95,9 +96,9 @@ struct PracticeActiveRangeTests {
         }
     }
 
-    private func makeSpans() -> [MusicXMLMeasureSpan] {
+    private func makeSpans() -> [ScoreMeasureSpan] {
         (0 ..< 4).map { index in
-            MusicXMLMeasureSpan(
+            ScoreMeasureSpan(
                 partID: "P1",
                 measureNumber: index + 1,
                 sourceMeasureIndex: index,

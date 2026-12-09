@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 import Practice
 @testable import HappyPianistAVP
@@ -85,7 +86,7 @@ struct MusicXMLScoreSnapshot {
             directionSortKey(
                 sourceID: event.sourceID,
                 tick: event.tick,
-                scope: MusicXMLEventScope(partID: event.partID, staff: nil, voice: nil),
+                scope: ScoreEventScope(partID: event.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, event in
@@ -132,7 +133,7 @@ struct MusicXMLScoreSnapshot {
         lines.append(contentsOf: canonicalLines(score.repeatDirectives, sortKey: { directive, fallback in
             SnapshotSortKey(
                 tick: directive.measureNumber,
-                scope: MusicXMLEventScope(partID: directive.partID, staff: nil, voice: nil),
+                scope: ScoreEventScope(partID: directive.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, directive in
@@ -148,7 +149,7 @@ struct MusicXMLScoreSnapshot {
         lines.append(contentsOf: canonicalLines(score.endingDirectives, sortKey: { directive, fallback in
             SnapshotSortKey(
                 tick: directive.measureNumber,
-                scope: MusicXMLEventScope(partID: directive.partID, staff: nil, voice: nil),
+                scope: ScoreEventScope(partID: directive.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, directive in
@@ -221,6 +222,22 @@ struct MusicXMLScoreSnapshot {
         return encoder.encode(lines: lines)
     }
 
+    // Version 1 fixture labels are historical wire tokens, not current Swift type names.
+    // Encode fields explicitly so moving a type cannot invalidate a reviewed semantic snapshot.
+    private func snapshotPitch(_ pitch: ScoreWrittenPitch?) -> String {
+        guard let pitch else { return "nil" }
+        return "Optional(MusicXML.MusicXMLWrittenPitch(step: \(String(reflecting: pitch.step)), octave: \(pitch.octave), alter: \(pitch.alter), accidentalToken: \(String(reflecting: pitch.accidentalToken))))"
+    }
+
+    private func snapshotHand(_ hand: ScoreHandAssignment) -> String {
+        "ScoreHandAssignment(hand: MusicXML.ScoreHand.\(hand.hand.rawValue), provenance: MusicXML.ScoreHandAssignmentProvenance.\(hand.provenance.rawValue), confidence: \(String(reflecting: hand.confidence)))"
+    }
+
+    private func snapshotClef(_ clef: ScoreNotationProjection.ClefFact?) -> String {
+        guard let clef else { return "nil" }
+        return "Optional(Practice.ScoreNotationProjection.ClefFact(signToken: \(String(reflecting: clef.signToken)), line: \(String(reflecting: clef.line)), octaveChange: \(String(reflecting: clef.octaveChange)), numberToken: \(String(reflecting: clef.numberToken))))"
+    }
+
     func encodeNotation(_ projection: ScoreNotationProjection) -> String {
         var lines = projection.sourceNotes
             .sorted { $0.id.description < $1.id.description }
@@ -230,7 +247,7 @@ struct MusicXMLScoreSnapshot {
                     ("id", note.id.description),
                     ("tick", String(note.writtenOnTick)),
                     ("duration", String(note.writtenDurationTicks)),
-                    ("pitch", String(describing: note.writtenPitch)),
+                    ("pitch", snapshotPitch(note.writtenPitch)),
                     ("rest", encoder.encode(note.isRest)),
                     ("grace", encoder.encode(note.isGrace)),
                     ("staff", String(note.staff)),
@@ -247,7 +264,7 @@ struct MusicXMLScoreSnapshot {
                     ("sourceNoteID", occurrence.sourceNoteID.description),
                     ("events", occurrence.performanceEventIDs.map(\.description).sorted().joined(separator: ",")),
                     ("tick", String(occurrence.writtenOnTick)),
-                    ("hand", String(describing: occurrence.handAssignment)),
+                    ("hand", snapshotHand(occurrence.handAssignment)),
                 ])
             })
         lines.append(contentsOf: projection.marks
@@ -271,7 +288,7 @@ struct MusicXMLScoreSnapshot {
                     ("id", attribute.id),
                     ("tick", String(attribute.tick)),
                     ("staff", String(attribute.staff)),
-                    ("clef", String(describing: attribute.clef)),
+                    ("clef", snapshotClef(attribute.clef)),
                     ("key", encoder.encode(attribute.keySignatureFifths)),
                     ("previousKey", encoder.encode(attribute.previousKeySignatureFifths)),
                     ("meter", attribute.meterText),
@@ -319,17 +336,17 @@ struct MusicXMLScoreSnapshot {
         directionSortKey(
             sourceID: event.sourceID,
             tick: event.tick,
-            scope: MusicXMLEventScope(partID: event.partID, staff: nil, voice: nil),
+            scope: ScoreEventScope(partID: event.partID, staff: nil, voice: nil),
             fallback: fallback
         )
     }
 
     private func directionLine(
         kind: String,
-        sourceID: MusicXMLDirectionSourceID?,
+        sourceID: ScoreDirectionSourceID?,
         index: Int,
         tick: Int,
-        scope: MusicXMLEventScope,
+        scope: ScoreEventScope,
         value: String
     ) -> String {
         encoder.encode(fields: [
@@ -364,15 +381,15 @@ struct MusicXMLScoreSnapshot {
             sourceVoice: note.sourceID?.voice,
             sourceOrdinal: note.sourceID?.sourceOrdinal,
             tick: note.tick,
-            scope: MusicXMLEventScope(partID: note.partID, staff: note.staff, voice: note.voice),
+            scope: ScoreEventScope(partID: note.partID, staff: note.staff, voice: note.voice),
             fallback: fallback
         )
     }
 
     private func directionSortKey(
-        sourceID: MusicXMLDirectionSourceID?,
+        sourceID: ScoreDirectionSourceID?,
         tick: Int,
-        scope: MusicXMLEventScope,
+        scope: ScoreEventScope,
         fallback: String
     ) -> SnapshotSortKey {
         SnapshotSortKey(
@@ -385,15 +402,15 @@ struct MusicXMLScoreSnapshot {
         )
     }
 
-    private func sourceMeasureID(_ id: PracticeSourceMeasureID) -> String {
+    private func sourceMeasureID(_ id: ScoreSourceMeasureID) -> String {
         "\(id.partID):\(id.sourceMeasureIndex):\(id.sourceNumberToken ?? "null")"
     }
 
-    private func occurrenceID(_ id: PracticeMeasureOccurrenceID) -> String {
+    private func occurrenceID(_ id: ScoreMeasureOccurrenceID) -> String {
         "\(sourceMeasureID(id.sourceMeasureID))#\(id.occurrenceIndex)"
     }
 
-    private func measureOrdering(_ lhs: MusicXMLMeasureSpan, _ rhs: MusicXMLMeasureSpan) -> Bool {
+    private func measureOrdering(_ lhs: ScoreMeasureSpan, _ rhs: ScoreMeasureSpan) -> Bool {
         if lhs.partID != rhs.partID { return lhs.partID < rhs.partID }
         if lhs.sourceMeasureIndex != rhs.sourceMeasureIndex {
             return lhs.sourceMeasureIndex < rhs.sourceMeasureIndex
@@ -411,7 +428,7 @@ struct MusicXMLScoreSnapshot {
         var sourceVoice: Int?
         var sourceOrdinal: Int?
         let tick: Int
-        let scope: MusicXMLEventScope
+        let scope: ScoreEventScope
         let fallback: String
 
         init(
@@ -421,7 +438,7 @@ struct MusicXMLScoreSnapshot {
             sourceVoice: Int? = nil,
             sourceOrdinal: Int? = nil,
             tick: Int,
-            scope: MusicXMLEventScope,
+            scope: ScoreEventScope,
             fallback: String
         ) {
             self.sourcePartID = sourcePartID

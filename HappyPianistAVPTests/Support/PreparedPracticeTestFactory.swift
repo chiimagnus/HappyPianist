@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -13,17 +14,17 @@ func makeTestPreparedPractice(
         storedURL: URL(fileURLWithPath: "/dev/null"),
         importedAt: .now
     ),
-    attributeTimeline: MusicXMLAttributeTimeline? = nil,
+    attributeTimeline: ScoreAttributeTimeline? = nil,
     highlightGuides: [PianoHighlightGuide] = [],
-    measureSpans: [MusicXMLMeasureSpan] = [
-        MusicXMLMeasureSpan(
+    measureSpans: [ScoreMeasureSpan] = [
+        ScoreMeasureSpan(
             partID: "P1",
             measureNumber: 1,
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
             occurrenceIndex: 0,
             startTick: 0,
-            endTick: MusicXMLTempoMap.ticksPerQuarter
+            endTick: ScoreTimebase.ticksPerQuarter
         ),
     ]
 ) -> PreparedPractice {
@@ -85,7 +86,7 @@ func makeTestScorePerformanceControllerEvents(
 func makeTestScorePerformancePlan(
     from score: MusicXMLScore,
     expressivity: MusicXMLExpressivityOptions = MusicXMLExpressivityOptions(),
-    handAssignments: [MusicXMLSourceNoteID: ScoreHandAssignment] = [:],
+    handAssignments: [ScoreSourceNoteID: ScoreHandAssignment] = [:],
     performanceTimingEnabled: Bool = false
 ) -> ScorePerformancePlan {
     // ponytail: fixture scores are single logical pianos; multi-instrument tests must pass an explicit plan.
@@ -145,7 +146,7 @@ func makeTestScorePerformancePlan(
     )
 }
 
-func makeTestMeasureSpans(for plan: ScorePerformancePlan) -> [MusicXMLMeasureSpan] {
+func makeTestMeasureSpans(for plan: ScorePerformancePlan) -> [ScoreMeasureSpan] {
     guard let structuralPartID = plan.noteEvents.first?.sourceNoteID.partID else { return [] }
     let grouped = Dictionary(grouping: plan.noteEvents) { event in
         let source = event.sourceNoteID
@@ -158,7 +159,7 @@ func makeTestMeasureSpans(for plan: ScorePerformancePlan) -> [MusicXMLMeasureSpa
               startTick < endTick
         else { return nil }
         let source = first.sourceNoteID
-        return MusicXMLMeasureSpan(
+        return ScoreMeasureSpan(
             partID: structuralPartID,
             measureNumber: Int(source.sourceMeasureNumberToken ?? "") ?? source.sourceMeasureIndex + 1,
             sourceMeasureIndex: source.sourceMeasureIndex,
@@ -182,7 +183,7 @@ struct TestScorePerformanceNote {
     let staff: Int
     let voice: Int
     let handAssignment: ScoreHandAssignment
-    let fingerings: [MusicXMLFingering]
+    let fingerings: [ScoreFingering]
 
     init(
         midiNote: Int,
@@ -192,12 +193,12 @@ struct TestScorePerformanceNote {
         staff: Int = 1,
         voice: Int = 1,
         handAssignment: ScoreHandAssignment = .unknown,
-        fingerings: [MusicXMLFingering] = []
+        fingerings: [ScoreFingering] = []
     ) {
         self.midiNote = midiNote
         self.velocity = velocity
         self.onTick = onTick
-        self.offTick = offTick ?? onTick + MusicXMLTempoMap.ticksPerQuarter
+        self.offTick = offTick ?? onTick + ScoreTimebase.ticksPerQuarter
         self.staff = staff
         self.voice = voice
         self.handAssignment = handAssignment
@@ -214,7 +215,7 @@ func makeTestScorePerformancePlan(
     annotations: [ScorePerformanceAnnotation] = []
 ) -> ScorePerformancePlan {
     let noteEvents = notes.enumerated().map { ordinal, note in
-        let sourceID = MusicXMLSourceNoteID(
+        let sourceID = ScoreSourceNoteID(
             partID: scoreContext.structuralPartID,
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -222,7 +223,7 @@ func makeTestScorePerformancePlan(
             voice: note.voice,
             sourceOrdinal: ordinal
         )
-        let performedID = MusicXMLPerformedNoteID(sourceID: sourceID, occurrenceIndex: 0)
+        let performedID = ScoreNoteOccurrenceID(sourceID: sourceID, occurrenceIndex: 0)
         return ScorePerformanceNoteEvent(
             id: ScorePerformanceNoteEventID(performedNoteID: performedID, generatedOrdinal: nil),
             sourceNoteID: sourceID,
@@ -259,7 +260,7 @@ func makeTestScorePerformancePlan(
             logicalInstrumentID: scoreContext.logicalInstrument.id
         ),
         order: scoreContext.orderSelection,
-        resolution: ScorePerformanceTickResolution(ticksPerQuarter: MusicXMLTempoMap.ticksPerQuarter),
+        resolution: ScorePerformanceTickResolution(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
         noteEvents: noteEvents,
         tempoEvents: tempoEvents,
         controllerEvents: controllerEvents,
@@ -271,7 +272,7 @@ func makeTestScorePerformancePlan(
 func makeTestMusicXMLScore(notes: [TestScorePerformanceNote]) -> MusicXMLScore {
     MusicXMLScore(notes: notes.enumerated().map { ordinal, note in
         MusicXMLNoteEvent(
-            sourceID: MusicXMLSourceNoteID(
+            sourceID: ScoreSourceNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",

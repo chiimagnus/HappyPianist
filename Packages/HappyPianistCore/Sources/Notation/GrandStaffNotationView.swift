@@ -1,13 +1,12 @@
 import SwiftUI
-import MusicXML
-import Practice
+import MusicCore
 
 public struct GrandStaffNotationView: View {
     let projection: ScoreNotationProjection
     let overlay: ScoreNotationProjection.Overlay
-    let measureSpans: [MusicXMLMeasureSpan]
+    let measureSpans: [ScoreMeasureSpan]
     let context: GrandStaffNotationContext?
-    let practiceHandMode: PracticeHandMode
+    let focusedHand: ScoreHand?
     var scrollTickProvider: (() -> Double?)?
 
     private let lineSpacing: CGFloat = 14
@@ -21,9 +20,9 @@ public struct GrandStaffNotationView: View {
     public init(
         projection: ScoreNotationProjection,
         overlay: ScoreNotationProjection.Overlay = .empty,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         context: GrandStaffNotationContext?,
-        practiceHandMode: PracticeHandMode = .both,
+        focusedHand: ScoreHand? = nil,
         scrollTickProvider: (() -> Double?)? = nil
     ) {
         self.init(
@@ -31,7 +30,7 @@ public struct GrandStaffNotationView: View {
             overlay: overlay,
             measureSpans: measureSpans,
             context: context,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             scrollTickProvider: scrollTickProvider,
             layoutService: GrandStaffNotationLayoutService(),
             viewportLayoutService: GrandStaffNotationViewportLayoutService(),
@@ -42,9 +41,9 @@ public struct GrandStaffNotationView: View {
     init(
         projection: ScoreNotationProjection,
         overlay: ScoreNotationProjection.Overlay,
-        measureSpans: [MusicXMLMeasureSpan],
+        measureSpans: [ScoreMeasureSpan],
         context: GrandStaffNotationContext?,
-        practiceHandMode: PracticeHandMode,
+        focusedHand: ScoreHand?,
         scrollTickProvider: (() -> Double?)?,
         layoutService: GrandStaffNotationLayoutService = GrandStaffNotationLayoutService(),
         viewportLayoutService: GrandStaffNotationViewportLayoutService = GrandStaffNotationViewportLayoutService(),
@@ -54,7 +53,7 @@ public struct GrandStaffNotationView: View {
         self.overlay = overlay
         self.measureSpans = measureSpans
         self.context = context
-        self.practiceHandMode = practiceHandMode
+        self.focusedHand = focusedHand
         self.scrollTickProvider = scrollTickProvider
         presentationViewModel = GrandStaffNotationPresentationViewModel(
             layoutService: layoutService,
@@ -95,7 +94,7 @@ public struct GrandStaffNotationView: View {
             prepared: prepared,
             overlay: overlay,
             context: context,
-            practiceHandMode: practiceHandMode,
+            focusedHand: focusedHand,
             scrollTick: scrollTick
         )
         let viewportLayout = presentation.viewportLayout

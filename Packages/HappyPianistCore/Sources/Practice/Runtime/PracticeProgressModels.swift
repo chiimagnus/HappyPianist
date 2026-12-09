@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import MusicXML
 
 public struct PracticeLocalDay: Codable, Equatable, Hashable, Sendable {
@@ -162,10 +163,10 @@ public struct PracticeSessionRecord: Codable, Equatable, Sendable {
 }
 
 public struct PracticePassage: Codable, Equatable, Sendable {
-    public let start: PracticeMeasureOccurrenceID
-    public let end: PracticeMeasureOccurrenceID
+    public let start: ScoreMeasureOccurrenceID
+    public let end: ScoreMeasureOccurrenceID
 
-    public init?(start: PracticeMeasureOccurrenceID, end: PracticeMeasureOccurrenceID) {
+    public init?(start: ScoreMeasureOccurrenceID, end: ScoreMeasureOccurrenceID) {
         guard start.sourceMeasureID.partID == end.sourceMeasureID.partID,
               start.occurrenceIndex <= end.occurrenceIndex
         else {
@@ -224,11 +225,11 @@ public struct PracticeRoundConfiguration: Codable, Equatable, Sendable {
 }
 
 public struct PracticeResumePoint: Codable, Equatable, Sendable {
-    public let occurrenceID: PracticeMeasureOccurrenceID
+    public let occurrenceID: ScoreMeasureOccurrenceID
     public let stepIndex: Int
     public let updatedAt: Date
 
-    public init(occurrenceID: PracticeMeasureOccurrenceID, stepIndex: Int, updatedAt: Date) {
+    public init(occurrenceID: ScoreMeasureOccurrenceID, stepIndex: Int, updatedAt: Date) {
         self.occurrenceID = occurrenceID
         self.stepIndex = max(0, stepIndex)
         self.updatedAt = updatedAt
@@ -419,7 +420,7 @@ public struct MeasurePerformanceMaturitySummary: Codable, Equatable, Sendable {
 }
 
 public struct MeasurePracticeFacts: Codable, Equatable, Sendable {
-    public let sourceMeasureID: PracticeSourceMeasureID
+    public let sourceMeasureID: ScoreSourceMeasureID
     public let handMode: PracticeHandMode
     public var state: MeasurePitchStepLearningState
     public var successfulAttempts: Int
@@ -431,7 +432,7 @@ public struct MeasurePracticeFacts: Codable, Equatable, Sendable {
     public var performanceMaturity: MeasurePerformanceMaturitySummary?
 
     public init(
-        sourceMeasureID: PracticeSourceMeasureID,
+        sourceMeasureID: ScoreSourceMeasureID,
         handMode: PracticeHandMode,
         state: MeasurePitchStepLearningState = .notStarted,
         successfulAttempts: Int = 0,

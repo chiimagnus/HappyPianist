@@ -1,11 +1,12 @@
 import Foundation
+import MusicCore
 import MusicXML
 @testable import Practice
 import Testing
 
-private func makeOccurrence(_ index: Int, partID: String = "P1") -> PracticeMeasureOccurrenceID {
-    PracticeMeasureOccurrenceID(
-        sourceMeasureID: PracticeSourceMeasureID(
+private func makeOccurrence(_ index: Int, partID: String = "P1") -> ScoreMeasureOccurrenceID {
+    ScoreMeasureOccurrenceID(
+        sourceMeasureID: ScoreSourceMeasureID(
             partID: partID,
             sourceMeasureIndex: index,
             sourceNumberToken: String(index + 1)
@@ -324,7 +325,7 @@ func scoreMetadataDecodeNormalizesNegativeMeasureTotal() throws {
 func duplicateProgressTieBreakDoesNotDependOnDocumentOrder() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
     let date = Date(timeIntervalSince1970: 100)
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let first = SongPracticeProgress(
         identity: identity,
         measureFacts: [MeasurePracticeFacts(
@@ -356,7 +357,7 @@ func duplicateProgressTieBreakDoesNotDependOnDocumentOrder() {
 func duplicateProgressTieBreakPreservesNestedDateFractions() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
     let updatedAt = Date(timeIntervalSince1970: 100)
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let first = SongPracticeProgress(
         identity: identity,
         measureFacts: [MeasurePracticeFacts(

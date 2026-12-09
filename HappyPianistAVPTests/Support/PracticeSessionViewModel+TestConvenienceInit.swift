@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import MIDI
 @testable import MusicXML
@@ -101,9 +102,9 @@ extension PracticeSessionViewModel {
         tempoEvents: [ScorePerformanceTempoEvent] = [],
         controllerEvents: [ScorePerformanceControllerEvent] = [],
         annotations: [ScorePerformanceAnnotation] = [],
-        attributeTimeline: MusicXMLAttributeTimeline? = nil,
+        attributeTimeline: ScoreAttributeTimeline? = nil,
         highlightGuides: [PianoHighlightGuide] = [],
-        measureSpans: [MusicXMLMeasureSpan] = []
+        measureSpans: [ScoreMeasureSpan] = []
     ) {
         let identity = self.songIdentity ?? defaultTestPracticeSongIdentity
         let sourceScore = makeTestMusicXMLScore(notes: notes)
@@ -129,9 +130,9 @@ extension PracticeSessionViewModel {
     func installTestPerformancePlan(
         _ plan: ScorePerformancePlan,
         sourceScore: MusicXMLScore = MusicXMLScore(notes: []),
-        attributeTimeline: MusicXMLAttributeTimeline? = nil,
+        attributeTimeline: ScoreAttributeTimeline? = nil,
         highlightGuides: [PianoHighlightGuide] = [],
-        measureSpans: [MusicXMLMeasureSpan] = []
+        measureSpans: [ScoreMeasureSpan] = []
     ) {
         let steps = PracticeStepBuilder().buildSteps(from: plan).steps
         let resolvedMeasureSpans = measureSpans.isEmpty
@@ -152,10 +153,10 @@ extension PracticeSessionViewModel {
         )
     }
 
-    private static func syntheticMeasureSpan(for steps: [PracticeStep]) -> MusicXMLMeasureSpan {
+    private static func syntheticMeasureSpan(for steps: [PracticeStep]) -> ScoreMeasureSpan {
         let startTick = steps.map(\.tick).min() ?? 0
         let finalTick = steps.map(\.tick).max() ?? startTick
-        return MusicXMLMeasureSpan(
+        return ScoreMeasureSpan(
             partID: "test-part",
             measureNumber: 1,
             sourceMeasureIndex: 0,

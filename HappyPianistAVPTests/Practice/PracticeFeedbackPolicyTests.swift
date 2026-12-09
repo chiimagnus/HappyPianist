@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 @testable import MusicXML
 @testable import Practice
@@ -8,7 +9,7 @@ import Testing
 @Test
 func feedbackPolicyPublishesTypedRetryAndRejectsMissingFact() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r1")
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
     let progress = SongPracticeProgress(identity: identity, updatedAt: .now)
 
     let events = PracticeFeedbackPolicy().events(
@@ -35,7 +36,7 @@ func feedbackPolicyPublishesTypedRetryAndRejectsMissingFact() {
 
 @Test
 func feedbackCopyHasNoPunitiveTerms() {
-    let id = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 11, sourceNumberToken: "12A")
+    let id = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 11, sourceNumberToken: "12A")
     let copy = PracticeIssueKind.allCasesForFeedbackTest.map { issue in
         PracticeFeedbackCuePresentation(event: PracticeFeedbackEvent(
             sequence: 1,
@@ -55,7 +56,7 @@ private extension PracticeIssueKind {
 @Test
 func measurePitchStepStabilityUsesSourceAndHandCompositeIdentity() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
-    let id = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let id = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let left = MeasurePracticeFacts(sourceMeasureID: id, handMode: .left, state: .pitchStepStable)
     let rightLearning = MeasurePracticeFacts(sourceMeasureID: id, handMode: .right, state: .learning)
     let rightStable = MeasurePracticeFacts(sourceMeasureID: id, handMode: .right, state: .pitchStepStable)
@@ -74,9 +75,9 @@ func measurePitchStepStabilityUsesSourceAndHandCompositeIdentity() {
 @Test
 func passageCompletionUsesResolvedOccurrenceSourceIDs() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
-    let source0 = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let source6 = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 6)
-    let unrelated = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 3)
+    let source0 = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source6 = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 6)
+    let unrelated = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 3)
     let progress = SongPracticeProgress(
         identity: identity,
         measureFacts: [
@@ -101,8 +102,8 @@ func passageCompletionUsesResolvedOccurrenceSourceIDs() {
 @Test
 func passageCompletionRequiresEveryExpectedMeasure() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
-    let first = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let second = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
+    let first = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let second = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 1)
     let progress = SongPracticeProgress(
         identity: identity,
         measureFacts: [MeasurePracticeFacts(sourceMeasureID: first, handMode: .both, state: .pitchStepStable)],
@@ -122,7 +123,7 @@ func passageCompletionRequiresEveryExpectedMeasure() {
 @Test
 func passageCompletionPresentsCoachingDecisionInsteadOfParallelStableCue() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let progress = SongPracticeProgress(
         identity: identity,
         measureFacts: [MeasurePracticeFacts(
@@ -147,7 +148,7 @@ func passageCompletionPresentsCoachingDecisionInsteadOfParallelStableCue() {
 
 @Test
 func emptyEvidenceRangeIsNotActionable() {
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let emptyRange = uncertainPitchDecision(
         source: source,
         confidence: 1,
@@ -160,7 +161,7 @@ func emptyEvidenceRangeIsNotActionable() {
 @Test
 func repeatedIssueEventsHaveDistinctSequenceIdentity() {
     let identity = PracticeSongIdentity(songID: UUID(), scoreRevision: "r")
-    let source = PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
+    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
     let progress = SongPracticeProgress(identity: identity, updatedAt: .now)
     let policy = PracticeFeedbackPolicy()
     let first = policy.events(
@@ -181,7 +182,7 @@ func repeatedIssueEventsHaveDistinctSequenceIdentity() {
 }
 
 private func uncertainPitchDecision(
-    source: PracticeSourceMeasureID,
+    source: ScoreSourceMeasureID,
     confidence: Double,
     evidenceStatus: PerformanceAssessmentEvidenceStatus,
     scoreRange: Range<Int> = 0 ..< 480
@@ -189,7 +190,7 @@ private func uncertainPitchDecision(
     let issue = MusicalIssue(
         kind: .pitch,
         scoreRange: scoreRange,
-        measureOccurrenceIDs: [PracticeMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)],
+        measureOccurrenceIDs: [ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)],
         dimensionResults: [PerformanceAssessmentDimensionResult(
             dimension: .exactPitch,
             outcome: .incorrect,

@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Diagnostics
 import Practice
 import MusicXML
@@ -289,7 +290,7 @@ func progressCoordinatorFinishFailureRetainsPendingProgressForRetry() async {
 
 private func makeFacts(successes: Int) -> MeasurePracticeFacts {
     MeasurePracticeFacts(
-        sourceMeasureID: PracticeSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
+        sourceMeasureID: ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0),
         handMode: .both,
         successfulAttempts: successes
     )

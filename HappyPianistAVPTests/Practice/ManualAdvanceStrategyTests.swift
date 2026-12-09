@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 @testable import MusicXML
 @testable import Practice
 import Diagnostics
@@ -43,10 +44,10 @@ private func makeManualAdvanceContext(currentStepIndex: Int) -> ManualAdvanceCon
             PracticeStep(tick: 1440, notes: [PracticeStepNote(midiNote: 65, staff: 1, handAssignment: .unknown)]),
         ],
         measureSpans: [
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 3, sourceMeasureNumberToken: "3", occurrenceIndex: 2, startTick: 960, endTick: 1440),
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 4, sourceMeasureIndex: 4, sourceMeasureNumberToken: "4", occurrenceIndex: 3, startTick: 1440, endTick: 1920),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 3, sourceMeasureIndex: 3, sourceMeasureNumberToken: "3", occurrenceIndex: 2, startTick: 960, endTick: 1440),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 4, sourceMeasureIndex: 4, sourceMeasureNumberToken: "4", occurrenceIndex: 3, startTick: 1440, endTick: 1920),
         ],
         activeRange: nil
     )
@@ -79,8 +80,8 @@ func appStatePassesMeasureSpansToPracticeSession() async {
             TestScorePerformanceNote(midiNote: 64, onTick: 480),
         ],
         measureSpans: [
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-            MusicXMLMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
         ]
     )
     practiceSetupState.setImportedSteps(from: prepared)
