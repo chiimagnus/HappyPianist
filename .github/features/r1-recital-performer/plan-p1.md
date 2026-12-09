@@ -73,7 +73,7 @@ Scene／骨更新事件计数只说明观察窗口，不能单独证明 IK 生�
 | 初始候选（不是采用决定） | 研究重点 |
 | --- | --- |
 | [vrm-piano](https://github.com/kaazu/vrm-piano) | MIDI 到人物演奏的程序化运动、指法、IK、手腕、身体与表情；复杂音符处理及实际缺失 |
-| [midi-to-PianoMotion](https://github.com/document97/midi-to-PianoMotion) | CPU 离线演奏、全身动作、手部尺寸、求解阶段、生成时间及任意曲目的泛化 |
+| [midi-to-PianoMotion](https://github.com/document97/midi-to-PianoMotion) | CPU 离线演奏、全身动作、手部尺寸、求解阶段、生成时间及任意曲目的泛化；复用已有独立指法结果，补完整动作并核对原持续时间 |
 
 在现有 Mac 的隔离目录按作者原始工具链运行可合法执行的示例、生成器和测试，
 从原始模型／曲谱的正常输出到共同困难片段，依次保存动作轨迹、时序和失败；
@@ -92,6 +92,11 @@ Scene／骨更新事件计数只说明观察窗口，不能单独证明 IK 生�
 | [MuJoCo](https://github.com/google-deepmind/mujoco) / [mink](https://github.com/kevinzakka/mink) | 多目标运动学、关节域、碰撞规避、接触、姿态与速度规划；对照现有局部求解 |
 | [RoboPianist](https://github.com/google-research/robopianist) / [RP1M](https://rp1m.github.io/) | 双手灵巧控制、指法条件、训练与轨迹、参考姿态、真实触键指标、人体重定向 |
 | [NVIDIA cuRobo](https://github.com/NVlabs/curobo) / [Isaac Lab](https://github.com/isaac-sim/IsaacLab) | 并行 IK、碰撞和轨迹优化、灵巧控制、可移植算法；区分 CUDA 依赖和可借鉴原理 |
+| [SPIDER](https://github.com/facebookresearch/spider) | 物理动作重定向；优先验证 MuJoCo CPU sampling MPC 与重规划原理。当前作者代码为 CC BY-NC 4.0；在适用授权明确前仅核对公开方法及独立复现 MuJoCo 能力，不接入或复制其实现 |
+| [Pinocchio](https://github.com/stack-of-tasks/pinocchio) | 刚体 FK、Jacobian 与解析导数；对照相同关节域和真实几何的计算与数值误差，不假定刚体覆盖蒙皮 |
+| [CasADi](https://github.com/casadi/casadi) + [IPOPT](https://github.com/coin-or/Ipopt) | 稀疏非线性优化与整段直接配点；联合前瞻、接触阶段、关节域与速度约束，对照逐步局部求解 |
+| [TrajOpt](https://github.com/tesseract-robotics/trajopt) | 连续轨迹优化与避碰；区分代理碰撞和真实原面，通过原中点反例检查漏碰 |
+| [IPC Toolkit](https://github.com/ipc-sim/ipc-toolkit) | 原三角面连续碰撞、非线性运动界和最小清距；先对照穿越及原面负控，再测真实蒙皮路径成本 |
 
 核对运动学关节参数化、约束和 Jacobian、QP／非线性轨迹优化、连续碰撞、接触保持与时间控制，
 区别机器人骨架、刚性代理、真实人体蒙皮及软组织形变。
@@ -114,7 +119,13 @@ CUDA 依赖、平台限制或训练成本不允许完整复现时，实测能运
 | --- | --- |
 | [PianoMime](https://github.com/sNiper-Qian/pianomime) | 真人手运动重建、示范迁移、机器人控制；代码、权重及数据发布状态 |
 | [PianoMotion10M](https://github.com/agnJason/PianoMotion10M) / [FürElise](https://for-elise.github.io/) | 钢琴双手动作生成、检索或扩散、接触修正、数据和人体模型的限制 |
-| [Pianoid](https://github.com/joonhyungbae/pianoid) / Lumikey / PIG / APF / SKY-Piano / MMIP | 身体动作、专业演奏先验、指法、真实动作数据及已知本地实验；分清手指与全身能力 |
+| [Pianoid](https://github.com/joonhyungbae/pianoid) | MIDI 驱动腕、肘、躯干、下肢离线动作；独立验证身体表达与踏板事实，不替代指腹轨迹 |
+| [Lumikey](https://github.com/lumikey/piano-fingering-model) / [APF](https://github.com/PRamoneda/Automatic-Piano-Fingering) / PIG / PianoHands.jl | 分手及指法先验；复用现有 Lumikey 反例，比较概率约束解码、联合规划及合法候选排序，而非直接输出指法 |
+| [SKY-Piano](https://huggingface.co/datasets/SKY-Piano/SKY-Piano) / MMIP | 真实演奏、专业指法及身体动作参考；逐项核对访问、使用许可和物理标注覆盖 |
+| [PianoFlow](https://arxiv.org/abs/2604.12856) | 双手角色交互、flow matching 与跨窗口连续生成；核实源码、权重、许可及作者指标的实际条件 |
+| [BACH](https://doi.org/10.1002/cav.70044) | 乐谱到关键姿态、连续过渡和 Laplacian 重定向；确认可复现入口及受限数据，不将论文演示视为实测 |
+| [VPT](https://github.com/tangjjbetsy/VPT) | 音频到连续琴键深度的研究先验；以同版固定击键与实际有限键帽约束核对，不反写音乐事实 |
+| 自训练小型模型 | 复用训练数据研究；先确认可授权数据、按作品划分、联合手别与指法概率及机械约束解码，再比较实际泛化与部署成本 |
 
 同时与 T13 协作研究 RP1M 演奏轨迹、RoboPianist 运动先验及真人动作重定向；不局限于清单。
 查证作者的代码、训练／推理入口、检查点、数据与许可、人体网格、输出权利及各自发布版本，
@@ -165,6 +176,22 @@ T12–T14 先核验官方仓库、作者、论文、版本、许可及实际入�
 平台或授权不允许执行的项目标记实际阻塞，合法可运行的高相关方案应进行实测，不能因无法完整替代产品而忽视局部价值。
 复用现有验收与实际原生回放入口，候选不修改默认资产、公共契约或其他任务的冻结文件。
 对比原始骨架结果、重定向、接触修正与真实验收，适配差异无法统一时仅比较真实共同指标。
+
+### 下一轮独立实验顺序
+
+逐项研究 T12–T14 的全部候选，不因某个局部算例通过提前选型或停止其他路线。
+把作者示例、同谱适配、同源刚体、实际皮肤接触、连续时序及原生回放分别核销；仅在同一能力层次比较结果。
+先补已可执行的各候选实证，针对 SPIDER CPU 重规划、CasADi／IPOPT 和 TrajOpt 整窗优化、Pinocchio／MuJoCo 运动学、IPC 连续碰撞、学习型动作及指法先验开展独立对照。
+复用已通过的作者测试与冻结输入，不重复低信息量算例；暂不可运行的候选记录具体平台、权重、数据或授权缺口，解阻后仍纳入共同验收。
+先冻结候选版本和合法输入，在本机隔离环境确认原作者或最小可运行入口；若源码、权重、平台或许可不满足，记录确切证据与解阻条件，继续其他候选。
+先按以下范围做可证伪实验，再决定扩大真实人体适配或整曲预算：
+
+- 连续优化：对同一接触时间窗比较逐步 IK 与整窗约束，检查松键、持键、换位及中点碰撞；先小型解析夹具及反例，再接 q66／原拒绝样本。
+- 运动学和碰撞：检查 FK 与 Jacobian 数值一致性、原面连续碰撞反例、稀疏结构与 CPU／RSS；刚体代理的通过必须另经现有原面复验。
+- 学习与身体：先确认发布入口与许可，在原始合法样例验证；指法概率只作为候选，动作生成只作自然运动先验，逐音及整身验收不改变。
+- 未完整复现的既有方案（midi-to-PianoMotion、RoboPianist／RP1M、cuRobo／Isaac Lab、PianoMime、PianoMotion10M、FürElise、Pianoid、APF、SKY-Piano／MMIP）继续按 T12–T14 补齐各自缺失阶段。
+
+不强制建立新的正式算法链。独立候选的证据归入现有 research，任务状态仅在 `todo.toml`；任何新依赖和架构采用均需等质量、等资源的真实结果。
 
 ### 共同输入、指标与停止条件
 

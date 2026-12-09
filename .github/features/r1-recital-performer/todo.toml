@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T4"
+current_task_id = "P1-T16"
 
 [[tasks]]
 id = "P1-T1"
@@ -103,7 +103,7 @@ title = "成熟运动学、接触与灵巧控制复现"
 status = "in_progress"
 plan = "plan-p1.md#p1-t13"
 commit = ""
-note = "2026-12-08：固定 mink1850518／官方 mujoco-core4.1.0 的隔离 CPU 原测试已完成：14 方法、15 实际 DAQP、0 错误／失败／跳过／资产请求，42 源后置不变；范围为 6 原类方法与 8 省略无关机器人 setup 的原方法。worker 1.470739 s／CPU1.227299 s／峰 RSS115834880 B，不与 Native 作倍率。随后 RoboPianist/RP1M、cuRobo、IsaacLab 最少源码核查完成当前阶段：OT／局部 Jacobian 不等于全皮肤硬门；cuRobo C++ 有 CPU sampler，但原构建／测试仍 CUDA。此后 0 新安装／编译／数值运行／采用，仍缺同条件人体和曲目适配。来源与限定统一见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08：固定 mink1850518／官方 mujoco-core4.1.0 的隔离 CPU 原测试已完成：14 方法、15 实际 DAQP、0 错误／失败／跳过／资产请求，42 源后置不变；范围为 6 原类方法与 8 省略无关机器人 setup 的原方法。worker 1.470739 s／CPU1.227299 s／峰 RSS115834880 B，不与 Native 作倍率。随后 RoboPianist/RP1M、cuRobo、IsaacLab 最少源码核查完成当前阶段：OT／局部 Jacobian 不等于全皮肤硬门；cuRobo C++ 有 CPU sampler，但原构建／测试仍 CUDA。此后 0 新安装／编译／数值运行／采用，仍缺同条件人体和曲目适配。来源与限定统一见 research/2026-12-07/native-performance/README.md。 2026-12-09：本机 CasADi/IPOPT 复现原167条约束；Pinocchio 同源61骨/68参数四态刚体FK与差分通过；IPC Toolkit 18/18已知相交线性角点CCD命中、18/18静止负控无命中；MuJoCo CPU batch 32世界50步的1/4线程与串行一致。SPIDER 官方源许可CC BY-NC 4.0，未运行完整MPC。证据与真实皮肤/非线性路径缺口见 research/2026-12-07/native-performance/README.md 的12月9日T13外部对照。 2026-12-09 第二轮：TrajOpt/OSQP 同源167行八次收敛，省F2仍违反33.6454µm；MuJoCo+mink 同源61骨68轴五态FK/差分、四组可达骨姿IK通过，未验原皮肤；RoboPianist作者测试24 pass/1 skip，158步原动作回放逐帧键F1 .8900；同谱455/157离散轨迹与首5s真实机器人环境、当前源OT奖励已测，不是新曲策略或真人运动。原件见 external-candidates-round2-20261209-evidence.zip。"
 
 [[tasks]]
 id = "P1-T14"
@@ -111,7 +111,7 @@ title = "学习型动作与专业演奏先验复现"
 status = "in_progress"
 plan = "plan-p1.md#p1-t14"
 commit = ""
-note = "2026-12-08：当前 candidate7 的455音／157踏板原完整 audit 为0 issues；published Lumikey0.3.0唯一8音阶控制＋455预测完成，178指法改变，候选产生12条审计记录（9个 occurrence；8活动手指冲突、1同起音交叉、3机械换指重叠），拒绝直接采用。原五logits、sidecar、完整issues、两次构建失败与逃逸成本缺口、直接链接恢复及复现入口见 research/2026-12-06/neural-fingering-lumikey-0.3.0/current455-20261208.md。0几何／Native／连续动作验收；G2改L5不能继承q66。T14继续进行中，旧四曲没有重跑，其它模型的许可／运行／采用仍分别开放。 2026-12-09：实际解出 FürElise 官方 Scales（样本23）6 MiB 前缀126帧；有每帧键状态，无独立时间戳、逐指触键和踏板，只作外观参考。CC BY-NC 4.0，不纳入生产或分发源帧；见 research/2026-12-07/native-performance/README.md。"
+note = "2026-12-08：当前 candidate7 的455音／157踏板原完整 audit 为0 issues；published Lumikey0.3.0唯一8音阶控制＋455预测完成，178指法改变，候选产生12条审计记录（9个 occurrence；8活动手指冲突、1同起音交叉、3机械换指重叠），拒绝直接采用。原五logits、sidecar、完整issues、两次构建失败与逃逸成本缺口、直接链接恢复及复现入口见 research/2026-12-06/neural-fingering-lumikey-0.3.0/current455-20261208.md。0几何／Native／连续动作验收；G2改L5不能继承q66。T14继续进行中，旧四曲没有重跑，其它模型的许可／运行／采用仍分别开放。 2026-12-09：实际解出 FürElise 官方 Scales（样本23）6 MiB 前缀126帧；有每帧键状态，无独立时间戳、逐指触键和踏板，只作外观参考。CC BY-NC 4.0，不纳入生产或分发源帧；见 research/2026-12-07/native-performance/README.md。 2026-12-09：PianoFlow、BACH、VPT 已补入计划并核对公开入口、数据与发布限制；尚无新增模型推理结果。PianoFlow公开可执行权重未确认，BACH数据不公开，VPT checkpoint 许可与运行待验；仍按同一演奏事实和原门对照。 2026-12-09 第二轮：冻结 Lumikey 455 logits 加机械约束三方案独立 Swift audit 0 issues，最大logit只改原预测3音；仍无改变历史后的重推理、触键或自然度。VPT官方权重本机CPU整曲41.24s，487预测音，独立同音高±50/100/200ms匹配6/185/393，静音作者后处理异常；无键深真值，不回写时钟。PianoFlow/BACH/PianoMime/PianoMotion10M/FürElise/Pianoid/APF/分手/真实数据/自训练仍逐项开放。原件见第二轮证据包。"
 
 [[tasks]]
 id = "P1-T15"
@@ -127,7 +127,7 @@ title = "系统级同条件实证与百倍能力评估"
 status = "in_progress"
 plan = "plan-p1.md#p1-t16"
 commit = ""
-note = "2026-12-08：同条件基线继续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%免费删除上界1.003502×，InlineArray慢13.21147%已否。10,547,328为原面访问而非窄相，已有AABB/BVH，键审核份额仍未知。新增一次q66稀疏导数CPU对照保持全部记录指纹：evaluate墙时70.907833→60.074917ms，但整进程CPU .822959→.822697s基本不变、峰RSS增加1376256B；不采用、不扩测，不作端到端倍率。Native完整回调与Host函数／Float校准职责不同，不能交叉相除。连续成功基线仍0，原始成本与恢复统一见 research/2026-12-07/native-performance/README.md。 2026-12-09：同冻结 q66 和原失败中点、等报告指纹的4轮 Mac Host ABBA证实原探针的重复后验；去重后验约−49%／−52%，两态Host CPU约−39%，RSS近似不变；该 Host 阶段尚未接入原生或完整续进，不外推百倍。原输入、回退限制与回执见 native-performance/README.md。 历史材料前检失败实测仍执行独立352份键部和皮肤核，位字同基线；只有共享报告完整才可去重，两通过数据身份的后验各704→352（历史失败中点仍拒绝）。上述材料回退控制当时未运行 Native。  接入真实单方向动态Host后，68个q、11次检查点和原两回执逐位同基线，键审核1408→704、皮肤4→2；单次19.07→15.61秒／RSS877→872MiB，不外推稳定/整曲或Native。 f32c5dc6 只延后未保留候选的结果构造：同一输入八候选逐字相同，Core 4方法／8用例与原生参考归档1/1通过。独立 WMO 内核探索模式 CPU 中位约少13%。原生 Release 计划返回首进11.559→10.209秒、重进9.251→8.230秒；可播区间和负载限定见 T6／原回执。09fdc494 去除转移内临时攻击数组：后验位字及八候选保持，Core 103/103（单手46、联合19、准备38），27.2原生3/3（参考谱与WAV、准备身份、普通练习示范手重启）；不外推整 App 或真机。 Native 冻结 q66／原3900失败中点的完整 reviewRawPose→Core零步→Float审核 A/B 已实际各1/1、raw及semantic均0、零Runtime Warning；完整非计时报告与原身份相同，中点仍109键见证／62皮肤交叉。每点完整回调0→1、独立键／皮肤后验各1→0；审核6.812434875→4.422749250秒（−35.0783%）、6.515555292→4.074214583秒（−37.4694%）。仅一次两点对照，资源为BEGIN后采样下界；私有raw提取与复用尚非正式消费者，Native回退负控／连续／Scene-GPU仍开放，不重置旧未知方向预算。原件与首次构建失败保留于README同一后验节及posterior-native-two-pose归档。"
+note = "2026-12-08：同条件基线继续复核；既有1.078969×仅一次同v5零步A/B，材料份额.349006%免费删除上界1.003502×，InlineArray慢13.21147%已否。10,547,328为原面访问而非窄相，已有AABB/BVH，键审核份额仍未知。新增一次q66稀疏导数CPU对照保持全部记录指纹：evaluate墙时70.907833→60.074917ms，但整进程CPU .822959→.822697s基本不变、峰RSS增加1376256B；不采用、不扩测，不作端到端倍率。Native完整回调与Host函数／Float校准职责不同，不能交叉相除。连续成功基线仍0，原始成本与恢复统一见 research/2026-12-07/native-performance/README.md。 2026-12-09：同冻结 q66 和原失败中点、等报告指纹的4轮 Mac Host ABBA证实原探针的重复后验；去重后验约−49%／−52%，两态Host CPU约−39%，RSS近似不变；该 Host 阶段尚未接入原生或完整续进，不外推百倍。原输入、回退限制与回执见 native-performance/README.md。 历史材料前检失败实测仍执行独立352份键部和皮肤核，位字同基线；只有共享报告完整才可去重，两通过数据身份的后验各704→352（历史失败中点仍拒绝）。上述材料回退控制当时未运行 Native。  接入真实单方向动态Host后，68个q、11次检查点和原两回执逐位同基线，键审核1408→704、皮肤4→2；单次19.07→15.61秒／RSS877→872MiB，不外推稳定/整曲或Native。 f32c5dc6 只延后未保留候选的结果构造：同一输入八候选逐字相同，Core 4方法／8用例与原生参考归档1/1通过。独立 WMO 内核探索模式 CPU 中位约少13%。原生 Release 计划返回首进11.559→10.209秒、重进9.251→8.230秒；可播区间和负载限定见 T6／原回执。09fdc494 去除转移内临时攻击数组：后验位字及八候选保持，Core 103/103（单手46、联合19、准备38），27.2原生3/3（参考谱与WAV、准备身份、普通练习示范手重启）；不外推整 App 或真机。 Native 冻结 q66／原3900失败中点的完整 reviewRawPose→Core零步→Float审核 A/B 已实际各1/1、raw及semantic均0、零Runtime Warning；完整非计时报告与原身份相同，中点仍109键见证／62皮肤交叉。每点完整回调0→1、独立键／皮肤后验各1→0；审核6.812434875→4.422749250秒（−35.0783%）、6.515555292→4.074214583秒（−37.4694%）。仅一次两点对照，资源为BEGIN后采样下界；私有raw提取与复用尚非正式消费者，Native回退负控／连续／Scene-GPU仍开放，不重置旧未知方向预算。原件与首次构建失败保留于README同一后验节及posterior-native-two-pose归档。 2026-12-09：T13 新的冻结输入对照见同一 native-performance/README.md：原167行数值复现、刚体运动学、局部线性CCD、合成窗与CPU batch各自有限通过；不外推皮肤、整曲、端到端倍率。 2026-12-09 第二轮：新增求解器、同源刚体、约束指法、VPT整曲与RoboPianist原环境/同谱对照及逐候选缺口表；不选择最终架构，不把局部时间外推端到端。按实际皮肤/连续演奏/原生等质量共同门继续研究全部候选。"
 
 [[tasks]]
 id = "P1-T17"
