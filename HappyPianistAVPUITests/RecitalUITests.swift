@@ -1,5 +1,7 @@
 import XCTest
 #if ROAMER_AUTOMATION
+import CoreGraphics
+import ImageIO
 import RoamerAutomation
 #endif
 
@@ -224,8 +226,140 @@ final class RecitalUITests: XCTestCase {
         closeRecital(app, title: referenceTitle)
     }
 
+    @MainActor
+    private func attachCapture(_ capture: RoamerCapture, name: String) {
+        for (data, type, suffix) in [(capture.manifestData, "public.json", "manifest"),
+                                     (capture.screenshotPNG, "public.png", "screenshot")] {
+            let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type)
+            attachment.name = name + " " + suffix + " " + capture.directoryName
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
+    /// Locate the native Slider's bright fill and inset dark rail in the current
+    /// original PNG. The search region is calibrated to this test's native-view
+    /// control panel, not converted from any AX frame. A different layout fails.
+    private func progressDrag(in png: Data, fraction: Double) throws -> (RoamerPixel, RoamerPixel) {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 3840)
+        XCTAssertEqual(image.height, 2160)
+        let region = CGRect(x: 1650, y: 1450, width: 750, height: 350)
+        let crop = try XCTUnwrap(image.cropping(to: region))
+        let width = crop.width, height = crop.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let read = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(read)
+        func light(_ x: Int, _ y: Int) -> Double {
+            let i = (y * width + x) * 4
+            return (Double(bytes[i]) + Double(bytes[i+1]) + Double(bytes[i+2])) / 3
+        }
+        var mask = (0..<(width * height)).map { light($0 % width, $0 / width) > 185 }
+        var candidates: [(RoamerPixel, RoamerPixel)] = []
+        for index in mask.indices where mask[index] {
+            mask[index] = false
+            var stack = [index], count = 0
+            var left = index % width, right = left, top = index / width, bottom = top
+            while let i = stack.popLast() {
+                let x = i % width, y = i / width
+                count += 1
+                left = min(left, x); right = max(right, x)
+                top = min(top, y); bottom = max(bottom, y)
+                for next in [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1,
+                             y > 0 ? i - width : -1, y < height - 1 ? i + width : -1] {
+                    if next >= 0 && mask[next] { mask[next] = false; stack.append(next) }
+                }
+            }
+            let diameter = bottom - top + 1, filled = right - left + 1, y = (top + bottom) / 2
+            guard (35...75).contains(diameter), filled >= diameter * 4 / 5,
+                  filled < 330, count > filled * diameter / 2,
+                  y > diameter, y + diameter < height, right + diameter < width else { continue }
+            // The rail is darker than the surrounding glass both above and below.
+            let sampleY = diameter * 3 / 4
+            var railEnd = right + diameter / 3
+            while railEnd < width - 1 {
+                let background = (light(railEnd, y - sampleY) + light(railEnd, y + sampleY)) / 2
+                if light(railEnd, y) + 5 > background { break }
+                railEnd += 1
+            }
+            let length = railEnd - left
+            guard length > diameter * 6, length < diameter * 11, railEnd - right > diameter else { continue }
+            let start = RoamerPixel(x: region.minX + Double(right - diameter / 2), y: region.minY + Double(y))
+            let end = RoamerPixel(x: region.minX + Double(left) + Double(length) * fraction, y: region.minY + Double(y))
+            candidates.append((start, end))
+        }
+        XCTAssertEqual(candidates.count, 1, "Expected one actual native slider in the calibrated screenshot region")
+        return try XCTUnwrap(candidates.first)
+    }
+
+    @MainActor
+    func testRecitalSpatial() throws {
+        let app = launch()
+        try openFullScaleReference(app)
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            let before = try session.observe()
+            attachCapture(before, name: "native before drag")
+            let (from, to) = try progressDrag(in: before.screenshotPNG, fraction: 0.60)
+            try session.perform(.drag(from: from, to: to, durationMilliseconds: 700))
+            try capture("native after drag", with: session)
+            let clock = element(app, "recital.position")
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", "0:00"), object: clock)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 15), .completed)
+            let positionAfterDrag = try position(app)
+            XCTAssertGreaterThan(positionAfterDrag, 5)
+            XCTAssertLessThan(positionAfterDrag, 203)
+            assertLabel(element(app, "recital.playPause"), "播放")
+            let ax = try before.decodeManifest(RoamerObservation.self)
+            XCTAssertEqual(ax.pid, session.identity.pid)
+            XCTAssertFalse(ax.capturesAreAtomic)
+            try session.waitForAccessibility(timeoutSeconds: 15)
+            let after = try session.observe()
+            attachCapture(after, name: "AX after drag")
+            let observed = try after.decodeManifest(RoamerObservation.self)
+            XCTAssertEqual(observed.accessibility.status, .available, observed.accessibility.error ?? "")
+            let nodes = try XCTUnwrap(observed.accessibility.nodes)
+            XCTAssertTrue(nodes.contains { $0.label.value == referenceTitle })
+            let sliderValue = try XCTUnwrap(nodes.first { $0.label.value == "播放位置" }?.value.value)
+            let observedPosition = try XCTUnwrap(Double(sliderValue))
+            XCTAssertLessThan(abs(observedPosition - Double(positionAfterDrag)), 1)
+            try session.setHeadPose(Viewpoint.fullStage.pose)
+            let scene = try session.captureScene()
+            attachCapture(scene, name: "full stage scene")
+            let snapshot = try scene.decodeManifest(RoamerScene.self)
+            XCTAssertTrue(snapshot.debuggerDetached)
+            XCTAssertFalse(snapshot.capturesAreAtomic)
+            XCTAssertEqual(snapshot.pid, session.identity.pid)
+            let entities = snapshot.scenes.flatMap(\.entities)
+            XCTAssertTrue(entities.contains { $0.name == "RecitalStaticStage" })
+            XCTAssertTrue(entities.contains { $0.name == "piano" })
+            XCTAssertTrue(entities.contains { $0.localModelBounds != nil })
+            XCTAssertTrue(entities.allSatisfy { $0.referenceTransformColumns.count == 4 })
+            try session.handoff()
+            XCTAssertEqual(try scale(app), 100)
+            XCTAssertEqual(try position(app), positionAfterDrag)
+            let playNode = try XCTUnwrap(nodes.first { $0.label.value == "播放" })
+            try session.press(nodeID: playNode.id)
+            assertLabel(element(app, "recital.playPause"), "暂停")
+            advance(app)
+            pause(app)
+        }
+        closeRecital(app, title: referenceTitle)
+    }
+
     private struct RecordingEvidence: Codable {
         let viewpoint: String
+        let pose: RoamerPose
+        let referenceTitle: String
+        let referenceWindowStart: Double
+        let referenceWindowEnd: Double
         let clockBeforeStart: Int
         let clockWhenReady: Int
         let clockAfterCollection: Int
@@ -240,7 +374,9 @@ final class RecitalUITests: XCTestCase {
                                              framesPerSecond: 30, averageBitRate: 6_000_000,
                                              codec: .h264, keepRaw: true)
         let clock = element(app, "recital.position")
-        let duration = 8.0
+        // Preserve pre/post-roll in the original media. The host verifier
+        // identifies the same 16...24 s score interval in every take from PCM.
+        let duration = 12.0
         try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
             for viewpoint in Viewpoint.allCases {
                 // The native replay button is the actual playback reset, not a
@@ -265,7 +401,9 @@ final class RecitalUITests: XCTestCase {
                 let after = try position(app)
                 XCTAssertEqual(result.durationSeconds, duration, accuracy: 0.001)
                 XCTAssertGreaterThanOrEqual(after, before + Int(duration) - 1)
-                let evidence = RecordingEvidence(viewpoint: viewpoint.rawValue,
+                let evidence = RecordingEvidence(viewpoint: viewpoint.rawValue, pose: viewpoint.pose,
+                                                 referenceTitle: referenceTitle,
+                                                 referenceWindowStart: 16, referenceWindowEnd: 24,
                                                  clockBeforeStart: before, clockWhenReady: ready,
                                                  clockAfterCollection: after, recording: result)
                 let attachment = XCTAttachment(data: try JSONEncoder().encode(evidence),

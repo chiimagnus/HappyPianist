@@ -125,6 +125,8 @@ bash scripts/test-roamer.sh <test-device-udid>
 只在该测试工程链接 Roamer；主工程和普通 XCTest 不解析这个依赖。
 独立工程的远端依赖锁文件引用主工程的唯一 `Package.resolved`。
 Roamer 尚未发布含该 API 的版本时不把本地开发提交冒充远端固定版本。
+使用 `ROAMER_TEST_REVISION=<commit>` 可在隔离的测试工程中将 SwiftPM 依赖解析到同级 Roamer Git 仓库的固定提交；
+宿主也从该提交构建，并保存依赖解析记录，不修改主工程或原有依赖锁。
 
 [RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 中的 `Viewpoint` 是参考位姿的唯一维护位置。
 测试进入萨蒂 Gymnopédie n° 1 的欣赏 Volume，确认 100% 真实大小和静止的初始播放位置，
@@ -141,12 +143,18 @@ Roamer 尚未发布含该 API 的版本时不把本地开发提交冒充远端�
 bash scripts/test-roamer.sh <test-device-udid> recording
 ```
 
-测试通过真实重播按钮和可访问的播放时间，依次定位同一乐段附近的全景、双手、俯视和踏板。
+测试通过真实重播按钮和可访问的播放时间，依次录制全景、双手、俯视和踏板各 12 秒，覆盖基准曲目 16–24 秒。
 `startRecording` 等待实际录制就绪，`waitForRecording` 等待媒体收尾，
-XCTest JSON 附件包含视角、操作前后播放时间及 Roamer 录制回执，
-原始 MOV、WAV 与清单位于同一次测试输出的 `recordings/<UUID>/`。
+XCTest JSON 附件包含视角位姿、目标乐段、操作前后播放时间及 Roamer 录制回执，
+原始 MOV、WAV 与清单位于同一次测试输出的 `artifacts/<UUID>/`。
 独立 Scheme 关闭系统自动录像以避免双重硬件编码争用；普通 XCTest 不受影响。
-整秒 UI 时钟与录制启动开销不足以证明跨视角精确同步，必须使用原始 PCM 与曲目音源对齐。
+脚本使用 ffmpeg/ffprobe 校验完整解码、原始媒体时间戳、原生 PCM 逐样本一致性及音源 SHA-256，
+并将每段原始录像中同一乐段的相对时间范围、波形相关度写入 `alignment.json`。
+4 kHz 波形匹配的搜索步长不是物理音画同步误差的保证，不裁剪或重编码原始证据。
+
+空间操作与结构化取证使用 `bash scripts/test-roamer.sh <test-device-udid> spatial`。
+测试从实际画面校准进度条的拖动位置，核对暂停状态、XCTest 时钟与原生 AX 进度值，
+采集包含舞台及钢琴实体的原生 Scene 后交还相机，再通过 AX Press 播放和原生 XCTest 暂停、退出。
 专项手动研究仍可使用现有 Roamer CLI；先核对实际版本帮助并重新校准参考位姿。
 
 每段使用新的输出目录；如需全分辨率可按 `record --help` 使用 `--native`，

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording]" >&2
+    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording|spatial]" >&2
     exit 2
 fi
 device="$1"
@@ -12,6 +12,7 @@ mode="${2:-viewpoints}"
 case "$mode" in
     viewpoints) method=testRecitalViewpoints; report=RecitalViewpoints ;;
     recording) method=testRecitalRecording; report=RecitalRecording ;;
+    spatial) method=testRecitalSpatial; report=RecitalSpatial ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,16 +41,60 @@ out="$(mktemp -d "$root/.build/TestResults/roamer.XXXXXXXX")"
 derived="${ROAMER_TEST_DERIVED_DATA:-$out/derived}"
 printf 'Evidence: %s\n' "$out"
 git rev-parse HEAD > "$out/happypianist-revision.txt"
-git diff --binary HEAD -- HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj Packages > "$out/happypianist-working.diff"
-git -C "$roamer" rev-parse HEAD > "$out/roamer-revision.txt"
-git -C "$roamer" status --porcelain -- Package.swift Sources > "$out/roamer-working-status.txt"
-git -C "$roamer" diff --binary HEAD -- Package.swift Sources > "$out/roamer-working.diff"
+git diff --binary HEAD -- HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages scripts > "$out/happypianist-working.diff"
+project="$root/HappyPianistRoamerTests.xcodeproj"
+host_source="$roamer"
+# A fixed Git revision can be verified before any release is published.
+# Resolve the real test project's SwiftPM source-control dependency in an
+# isolated project copy; the ordinary App project and its lock are untouched.
+if [ -n "${ROAMER_TEST_REVISION:-}" ]; then
+    revision="$(git -C "$roamer" rev-parse --verify "${ROAMER_TEST_REVISION}^{commit}")"
+    printf '%s\n' "$revision" > "$out/roamer-revision.txt"
+    host_source="$out/roamer-source"
+    mkdir "$host_source"
+    git -C "$roamer" archive "$revision" | tar -xf - -C "$host_source"
+    project="$out/HappyPianistRoamerTests.xcodeproj"
+    cp -R "$root/HappyPianistRoamerTests.xcodeproj" "$project"
+    python3 - "$project" "$root" "$roamer" "$revision" <<'PY'
+import json, sys
+from pathlib import Path
+project, root, roamer = map(Path, sys.argv[1:4])
+revision = sys.argv[4]
+pbx = project / "project.pbxproj"
+text = pbx.read_text()
+old = "isa = XCLocalSwiftPackageReference; relativePath = ../Roamer;"
+assert text.count(old) == 1
+text = text.replace(old, "isa = XCRemoteSwiftPackageReference; repositoryURL = "
+                    + json.dumps(roamer.as_uri()) + "; requirement = { kind = revision; revision = "
+                    + json.dumps(revision) + "; };")
+for path in ("HappyPianist.xcodeproj", "HappyPianistAVPUITests/RecitalUITests.swift"):
+    old = "path = " + path + ";"
+    assert text.count(old) == 1
+    text = text.replace(old, "path = " + json.dumps(str(root / path)) + ";")
+pbx.write_text(text)
+lock = project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+lock.unlink()
+lock.write_bytes((root / "HappyPianist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved").read_bytes())
+PY
+    xcodebuild -project "$project" -scheme HappyPianistRoamerTests \
+        -derivedDataPath "$derived" -resolvePackageDependencies -skipPackageUpdates > "$out/package-resolution.log" 2>&1
+    python3 - "$project/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$revision" <<'PY'
+import json, sys
+from pathlib import Path
+pins = json.loads(Path(sys.argv[1]).read_text())["pins"]
+assert any(p["identity"] == "roamer" and p["state"]["revision"] == sys.argv[2] for p in pins)
+PY
+else
+    git -C "$roamer" rev-parse HEAD > "$out/roamer-revision.txt"
+    git -C "$roamer" status --porcelain -- Package.swift Sources > "$out/roamer-working-status.txt"
+    git -C "$roamer" diff --binary HEAD -- Package.swift Sources > "$out/roamer-working.diff"
+fi
 
-# Same local package revision for both sides. Do not invoke an older installed CLI.
-swift build --package-path "$roamer" --product roamer --scratch-path "$out/host" > "$out/host-build.log" 2>&1
-binary="$(swift build --package-path "$roamer" --scratch-path "$out/host" --show-bin-path)/roamer"
+# Build the exact source used by the test target, not an older installed CLI.
+swift build --package-path "$host_source" --product roamer --scratch-path "$out/host" > "$out/host-build.log" 2>&1
+binary="$(swift build --package-path "$host_source" --scratch-path "$out/host" --show-bin-path)/roamer"
 common=(
-    -project HappyPianistRoamerTests.xcodeproj -scheme HappyPianistRoamerTests
+    -project "$project" -scheme HappyPianistRoamerTests
     -configuration Debug -destination "platform=visionOS Simulator,id=$device"
     -destination-timeout 60 -derivedDataPath "$derived" -parallel-testing-enabled NO
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
@@ -74,8 +119,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 umask 077
 host_arguments=(--device "$device" test-session com.chiimagnus.HappyPianistAVP "$session/control.sock")
-if [ "$mode" = recording ]; then
-    host_arguments+=("$out/recordings")
+if [ "$mode" != viewpoints ]; then
+    host_arguments+=("$out/artifacts")
 fi
 "$binary" "${host_arguments[@]}" > "$out/host-run.log" 2>&1 &
 host_pid=$!
@@ -106,4 +151,11 @@ export_status=$?
 printf '%s\n' "$export_status" > "$out/attachment-export.exit"
 cat "$out/host-run.log"
 tail -30 "$out/guest-run.log"
-[ "$guest_status" = 0 ] && [ "$host_status" = 0 ] && [ "$export_status" = 0 ]
+[ "$guest_status" = 0 ] && [ "$host_status" = 0 ] && [ "$export_status" = 0 ] || exit 1
+if [ "$mode" = recording ]; then
+    python3 scripts/verify-roamer-recordings.py "$out" \
+        "$derived/Build/Products/Debug-xrsimulator/HappyPianistAVP.app/R1Recitals.bundle/SeedScores/R1Reference"
+    verification_status=$?
+    printf '%s\n' "$verification_status" > "$out/media-verification.exit"
+    exit "$verification_status"
+fi

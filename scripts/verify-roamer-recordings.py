@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Verify original Roamer captures and locate one identical reference-score interval.
+
+The MOV/WAV files are untouched. alignment.json gives offsets in each original
+movie, derived from actual captured PCM, not an assumed UI/host clock offset.
+Requires ffmpeg/ffprobe; no Python package dependencies.
+"""
+import array
+import base64
+import hashlib
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+RATE = 4000
+
+
+def pcm(path, duration=None):
+    args = ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0",
+            "-ac", "1", "-ar", str(RATE)]
+    if duration is not None:
+        args += ["-t", str(duration)]
+    samples = array.array("h", subprocess.check_output(args + ["-f", "s16le", "-"]))
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return samples
+
+
+def norm(values):
+    return math.sqrt(sum(v * v for v in values))
+
+
+def correlate(a, b, a_norm=None):
+    denominator = (norm(a) if a_norm is None else a_norm) * norm(b)
+    return sum(x * y for x, y in zip(a, b)) / denominator if denominator else 0
+
+
+def locate(a, reference, lo, hi):
+    # Find plausible offsets from a 10 ms RMS envelope, then compare actual
+    # waveform at 4 kHz. Coarse envelope avoids periodic-note ambiguity.
+    step = RATE // 100
+
+    def envelope(x):
+        return [norm(x[i:i + step]) for i in range(0, len(x) - step + 1, step)]
+
+    ae, re = envelope(a), envelope(reference)
+    an = norm(ae)
+    starts = range(max(0, int(lo * 100)), min(int(hi * 100), len(re) - len(ae)) + 1)
+    candidates = sorted(((correlate(ae, re[k:k+len(ae)], an), k) for k in starts),
+                        reverse=True)[:6]
+    an = norm(a)
+    offsets = {i for _, k in candidates for i in range(max(0, k*step-step),
+               min(len(reference)-len(a), k*step+step)+1)}
+    score, offset = max((correlate(a, reference[k:k+len(a)], an), k) for k in offsets)
+    assert score >= 0.90, f"Reference waveform does not match: {score}"
+    return offset / RATE, score
+
+
+def main():
+    root = Path(sys.argv[1])
+    archive = Path(sys.argv[2])
+    identity = json.loads((archive / "manifest.json").read_text())
+    source = archive / identity["audio"]["file"]
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == identity["audio"]["sha256"]
+    evidence = []
+    for path in (root / "attachments").glob("*.json"):
+        record = json.loads(path.read_text())
+        if isinstance(record, dict) and "recording" in record and "viewpoint" in record:
+            evidence.append(record)
+    assert {x["viewpoint"] for x in evidence} == {"fullStage", "hands", "overhead", "pedals"}
+    assert len(evidence) == 4
+    windows = {(x["referenceWindowStart"], x["referenceWindowEnd"], x["referenceTitle"]) for x in evidence}
+    assert len(windows) == 1
+    start, end, title = windows.pop()
+    reference = pcm(source, end + 12)
+    results = []
+    for item in evidence:
+        receipt = item["recording"]
+        folder = root / "artifacts" / receipt["directoryName"]
+        manifest_bytes = (folder / "recording.json").read_bytes()
+        assert base64.b64decode(receipt["manifestData"]) == manifest_bytes
+        manifest = json.loads(manifest_bytes)
+        assert manifest["state"] == "completed"
+        movie = folder / receipt["movieFile"]
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(movie),
+                        "-fps_mode", "passthrough", "-enc_time_base:v", "demux",
+                        "-f", "null", "-"], check=True)
+        for stream in ("v:0", "a:0"):
+            packets = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-select_streams", stream, "-show_packets",
+                "-show_entries", "packet=pts,dts", "-of", "json", str(movie)]))["packets"]
+            assert packets
+            for field in ("pts", "dts"):
+                times = [int(p[field]) for p in packets]
+                assert all(b > a for a, b in zip(times, times[1:])), (item["viewpoint"], field)
+        # Compare native samples before downmix/resampling. Different container
+        # packet boundaries can change a resampler rounding by one LSB.
+        def native_pcm(path):
+            return subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path),
+                                            "-map", "0:a:0", "-f", "s16le", "-"])
+
+        raw = folder / manifest["rawAudioFile"]
+        assert native_pcm(movie) == native_pcm(raw), "MOV and retained native PCM differ"
+        captured = pcm(movie)
+        duration = receipt["durationSeconds"]
+        assert abs(len(captured) / RATE - duration) <= 1 / RATE
+        assert norm(captured) > 0, "Silent recording"
+        offset, correlation = locate(captured, reference,
+                                     max(0, item["clockBeforeStart"] - 1),
+                                     item["clockWhenReady"] + 1)
+        assert offset <= start and offset + duration >= end, (item["viewpoint"], offset, duration, start, end)
+        # Check both ends independently for clock drift rather than relying on
+        # one full-window correlation. Reference offsets use the actual PCM.
+        first, last = captured[:RATE*2], captured[-RATE*2:]
+        reference_index = round(offset*RATE)
+        first_correlation = correlate(first, reference[reference_index:reference_index+len(first)])
+        last_index = reference_index + len(captured) - len(last)
+        last_correlation = correlate(last, reference[last_index:last_index+len(last)])
+        assert min(first_correlation, last_correlation) >= 0.85
+        result = {"viewpoint": item["viewpoint"], "pose": item["pose"],
+                  "directory": receipt["directoryName"], "sourceStartSeconds": offset,
+                  "movieWindowSeconds": [start-offset, end-offset],
+                  "durationSeconds": duration, "nativePCMExactMatch": True, "waveformCorrelation": correlation,
+                  "firstCorrelation": first_correlation, "lastCorrelation": last_correlation,
+                  "videoFrames": manifest["statistics"]["videoFrames"],
+                  "videoFirstOffsetSeconds": manifest["statistics"]["firstVideoOffsetSeconds"]}
+        results.append(result)
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+    output = {"referenceTitle": title, "sourceSHA256": identity["audio"]["sha256"],
+              "referenceWindowSeconds": [start, end], "alignmentResolutionSeconds": 1/RATE,
+              "takes": results}
+    (root / "alignment.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
