@@ -179,14 +179,6 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func selectAngle(_ app: XCUIApplication, _ title: String) {
-        let item = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", title, "recital.angle.\(title)")).firstMatch
-        ready(item)
-        item.tap()
-        XCTAssertTrue(item.wait(for: \.isSelected, toEqual: true, timeout: 10), "Angle did not become selected: \(title)")
-    }
-
-    @MainActor
     func testOpenCloseAndReopenSelectedScore() throws {
         let app = launch()
         for _ in 0..<3 {
@@ -212,22 +204,15 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testAllViewpointsPreserveScaleInBothSizeModes() throws {
+    func testSizeModesRestorePhysicalScale() throws {
         let app = launch()
         let title = openRecital(app)
         let initialScale = try scale(app)
-        for angle in ["琴键侧", "另一侧", "琴尾", "观众"] {
-            selectAngle(app, angle)
-            XCTAssertEqual(try scale(app), initialScale)
-        }
         let lifeSize = element(app, "recital.lifeSize")
         tap(lifeSize)
         let percent = element(app, "recital.scale")
         waitForScale(percent, percent: 100)
-        for angle in ["琴键侧", "另一侧", "琴尾", "观众"] {
-            selectAngle(app, angle)
-            XCTAssertEqual(try scale(app), 100)
-        }
+        XCTAssertEqual(try scale(app), 100)
         tap(lifeSize)
         waitForScale(percent, percent: initialScale)
         closeRecital(app, title: title)
@@ -293,12 +278,13 @@ final class RecitalUITests: XCTestCase {
         let app = launch()
         openReference(app)
         for id in ["recital.playPause", "recital.replay", "recital.progress", "recital.score",
-                   "recital.lifeSize", "recital.viewpoint", "recital.keyHints", "recital.close"] {
+                   "recital.lifeSize", "recital.keyHints", "recital.close"] {
             XCTAssertTrue(element(app, id).exists, "Missing essential control: \(id)")
         }
         for id in ["recital.programme", "recital.about", "recital.stageSettings", "recital.atmosphere",
                    "recital.rate.0.5×", "recital.rate.1×", "recital.mute", "recital.seek.start",
-                   "recital.seek.end", "recital.seek.forward", "recital.seek.backward"] {
+                   "recital.seek.end", "recital.seek.forward", "recital.seek.backward", "recital.viewpoint",
+                   "recital.angle.观众", "recital.angle.琴键侧", "recital.angle.另一侧", "recital.angle.琴尾"] {
             XCTAssertFalse(element(app, id).exists, "Removed control remains: \(id)")
         }
         closeRecital(app, title: referenceTitle)
@@ -361,7 +347,7 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testKeyHintsAndViewpointsPreservePlayingAndScale() throws {
+    func testKeyHintsPreservePlayingAndScale() throws {
         let app = launch()
         openReference(app)
         let initialScale = try scale(app)
@@ -371,11 +357,8 @@ final class RecitalUITests: XCTestCase {
         assertValue(hints, "开启")
         play(app)
         advance(app)
-        for angle in ["琴键侧", "另一侧", "琴尾", "观众"] {
-            selectAngle(app, angle)
-            XCTAssertEqual(try scale(app), initialScale)
-            assertLabel(element(app, "recital.playPause"), "暂停")
-        }
+        XCTAssertEqual(try scale(app), initialScale)
+        assertLabel(element(app, "recital.playPause"), "暂停")
         tap(hints)
         assertValue(hints, "关闭")
         advance(app)

@@ -173,27 +173,10 @@ final class RecitalSpatialRuntime {
         light.look(at: [0, 0.8, -0.5], from: [-2, 4, 3], relativeTo: nil)
         root.addChild(light)
 
-        setViewpoint(session?.spatialViewpoint ?? .audience)
         root.components.set(RecitalFrameComponent(runtime: self))
         try apply(at: session?.positionSeconds ?? 0)
         metrics.loadSeconds = Self.seconds(started.duration(to: clock.now))
         complete = true
-    }
-
-    func setViewpoint(_ viewpoint: RecitalSession.SpatialViewpoint) {
-        root.transform = Self.viewpointTransform(viewpoint)
-    }
-
-    static func viewpointTransform(_ viewpoint: RecitalSession.SpatialViewpoint) -> Transform {
-        let eye: SIMD3<Float>, target: SIMD3<Float>
-        switch viewpoint {
-        case .audience: eye = [3.8, 0, 2.9]; target = [0, 0, -0.64]
-        case .keyboard: eye = [2.4, 0, 1.8375]; target = [0, 0, 0.075]
-        case .side: eye = [1.7, 0, -0.24]; target = [0, 0, 0.55]
-        }
-        // Transform only in the floor plane. The system retains the user's actual height and head pose.
-        let rotation = simd_quatf(angle: -atan2(eye.x - target.x, eye.z - target.z), axis: [0, 1, 0])
-        return Transform(rotation: rotation, translation: -rotation.act(eye))
     }
 
     func requestFrame(deltaTime: Double) {

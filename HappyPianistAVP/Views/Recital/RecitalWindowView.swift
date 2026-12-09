@@ -223,15 +223,6 @@ private struct RecitalStageControls: View {
                 Toggle("真实大小", systemImage: "ruler", isOn: $settings.lifeSize)
                     .toggleStyle(.button)
                     .accessibilityIdentifier("recital.lifeSize")
-                Picker("观看角度", selection: $settings.viewpoint) {
-                    ForEach(RecitalVolumeSettings.Viewpoint.allCases) { viewpoint in
-                        Text(viewpoint.rawValue)
-                            .tag(viewpoint)
-                            .accessibilityIdentifier("recital.angle.\(viewpoint.rawValue)")
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("recital.viewpoint")
                 Toggle("琴键提示", systemImage: "pianokeys", isOn: $settings.illuminateKeys)
                     .toggleStyle(.button)
                     .labelStyle(.iconOnly)

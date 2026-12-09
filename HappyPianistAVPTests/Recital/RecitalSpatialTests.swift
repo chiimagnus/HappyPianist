@@ -9,28 +9,6 @@ import RealityKit
 @Suite(.serialized)
 struct RecitalSpatialTests {
 
-    @MainActor @Test(arguments: ["audience", "keyboard", "side"])
-    func stageViewpointsPreserveRealHeightAndFaceThePiano(_ name: String) throws {
-        let viewpoint: RecitalSession.SpatialViewpoint
-        let eye: SIMD3<Float>, target: SIMD3<Float>
-        switch name {
-        case "audience": viewpoint = .audience; eye = [3.8, 0, 2.9]; target = [0, 0, -0.64]
-        case "keyboard": viewpoint = .keyboard; eye = [2.4, 0, 1.8375]; target = [0, 0, 0.075]
-        default: viewpoint = .side; eye = [1.7, 0, -0.24]; target = [0, 0, 0.55]
-        }
-        let transform = RecitalSpatialRuntime.viewpointTransform(viewpoint)
-        let placedEye = transform.matrix * SIMD4(eye, 1)
-        #expect(simd_length(SIMD3(placedEye.x, placedEye.y, placedEye.z)) < 0.000001)
-        #expect(transform.scale == .one && transform.translation.y == 0)
-        #expect(simd_distance(transform.rotation.act([0, 1, 0]), [0, 1, 0]) < 0.000001)
-        let viewedTarget = transform.matrix * SIMD4(target, 1)
-        #expect(abs(viewedTarget.x) < 0.000001 && viewedTarget.z < 0)
-        for height: Float in [0.9, 1.2, 1.6, 2.0] {
-            let sourceEye = transform.matrix.inverse * SIMD4<Float>(0, height, 0, 1)
-            #expect(abs(sourceEye.y - height) < 0.000001)
-        }
-    }
-
     @Test func exactMechanicalWindowsDriveKeysThroughAttackHoldAndRelease() throws {
         let motion = try RecitalPianoMotion(performance: performance([note()]))
         for (time, expected) in [(0.0, 0.0), (0.965, 0), (0.9825, 0.5), (1, 1), (1.2, 1),

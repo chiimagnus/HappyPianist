@@ -26,15 +26,7 @@ final class RecitalSession {
     private(set) var libraryRequest: LibraryRequest?
     var spatialState = SpatialState.closed
     var spatialError: String?
-    var spatialViewpoint = SpatialViewpoint.audience
     private(set) var lastSpatialMetrics: RecitalSpatialRuntime.Metrics?
-
-    enum SpatialViewpoint: String, CaseIterable, Identifiable {
-        case audience = "正面"
-        case keyboard = "键盘"
-        case side = "侧面"
-        var id: String { rawValue }
-    }
 
     enum SpatialState { case closed, opening, open, closing }
 
