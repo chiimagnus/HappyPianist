@@ -44,6 +44,7 @@
   设备序列号、route 显示名、外部路径、凭据及 AI prompt/正文不得写入可导出数据。
 - 业务诊断统一通过 `DiagnosticsReporting`，系统日志与文件日志由该入口管理；
   文件只接收显式 exportable 的低频事件，禁止原谱、原始 MIDI／音频／手部数据和绝对路径。
+- 曲库「诊断」菜单提供日志概况、导出和确认清除；导出通过系统文件选择器保存 ZIP，清除仅影响诊断日志。
 - 诊断导出与 AI 网络请求必须按对应契约最小化字段；授权和网络边界见[配置](configuration.md)
   与[AI 陪伴](ai-companion-requirements.md)。
 

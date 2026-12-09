@@ -13,7 +13,7 @@ struct SongLibraryView: View {
 
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
-    @State private var isDiagnosticsPresented = false
+    @State private var diagnosticsPresentation: DiagnosticsPresentation?
     @State private var isPracticeProgressPresented = false
     @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
 
@@ -64,9 +64,7 @@ struct SongLibraryView: View {
                 .disabled(viewModel.practiceSnapshotState == nil)
                 .accessibilityIdentifier("library.practiceProgress")
 
-                Button("诊断", systemImage: "stethoscope") {
-                    isDiagnosticsPresented = true
-                }
+                DiagnosticsMenu(viewModel: diagnosticsViewModel, presentation: $diagnosticsPresentation)
             }
             .padding()
 
@@ -80,7 +78,7 @@ struct SongLibraryView: View {
                     .accessibilityIdentifier("library.previousSong")
                 }
 
-                LibraryStagePreview()
+                LibraryStagePreview(isVisible: diagnosticsPresentation == nil && diagnosticsViewModel.errorMessage == nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedIndex {
@@ -193,9 +191,6 @@ struct SongLibraryView: View {
                 .glassBackgroundEffect()
                 .accessibilityIdentifier("library.practiceProgressPanel")
             }
-        }
-        .sheet(isPresented: $isDiagnosticsPresented) {
-            DiagnosticsView(viewModel: diagnosticsViewModel)
         }
         .alert(
             "删除曲目？",
