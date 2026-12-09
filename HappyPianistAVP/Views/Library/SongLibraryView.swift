@@ -14,6 +14,7 @@ struct SongLibraryView: View {
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
     @State private var isDiagnosticsPresented = false
+    @State private var isPracticeProgressPresented = false
     @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
 
     var body: some View {
@@ -55,6 +56,13 @@ struct SongLibraryView: View {
                 Button("导入曲谱", systemImage: "plus", action: viewModel.didTapImportMusicXML)
                     .disabled(viewModel.importState.isActive)
                     .accessibilityIdentifier("library.import")
+
+                Toggle(isOn: $isPracticeProgressPresented) {
+                    Label("练习记录", systemImage: "chart.bar")
+                }
+                .toggleStyle(.button)
+                .disabled(viewModel.practiceSnapshotState == nil)
+                .accessibilityIdentifier("library.practiceProgress")
 
                 Button("诊断", systemImage: "stethoscope") {
                     isDiagnosticsPresented = true
@@ -116,17 +124,24 @@ struct SongLibraryView: View {
                     .frame(minWidth: 180, maxWidth: 320, alignment: .leading)
                     .padding(.horizontal)
 
-                    Button("欣赏", systemImage: "pianokeys", action: onStartRecital)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(viewModel.importState.isActive)
-                        .accessibilityHint("欣赏当前选中的曲目")
-                        .accessibilityIdentifier("library.recital")
+                    Button(action: onStartRecital) {
+                        Label("欣赏", systemImage: "pianokeys")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(viewModel.importState.isActive)
+                    .accessibilityHint("欣赏当前选中的曲目")
+                    .accessibilityIdentifier("library.recital")
 
-                    Button("开始练习", systemImage: "music.note") {
+                    Button {
                         viewModel.startPractice(entryID: selectedEntry.id, perform: onStartPractice)
+                    } label: {
+                        Label("开始练习", systemImage: "music.note")
+                            .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(viewModel.importState.isActive || !isPracticeSetupReady)
+                    .accessibilityIdentifier("library.practice")
                 }
             }
         }
@@ -160,11 +175,11 @@ struct SongLibraryView: View {
             }
         }
         .ornament(
-            visibility: viewModel.practiceSnapshotState == nil ? .hidden : .visible,
+            visibility: isPracticeProgressPresented && viewModel.practiceSnapshotState != nil ? .visible : .hidden,
             attachmentAnchor: .scene(.trailing),
             contentAlignment: .leading
         ) {
-            if let state = viewModel.practiceSnapshotState {
+            if isPracticeProgressPresented, let state = viewModel.practiceSnapshotState {
                 LibraryPracticeProgressOrnamentView(
                     state: state,
                     height: libraryViewHeight,
@@ -176,6 +191,7 @@ struct SongLibraryView: View {
                     }
                 )
                 .glassBackgroundEffect()
+                .accessibilityIdentifier("library.practiceProgressPanel")
             }
         }
         .sheet(isPresented: $isDiagnosticsPresented) {

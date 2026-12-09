@@ -216,6 +216,29 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    func testPracticeProgressIsHiddenUntilRequested() {
+        let app = launch()
+        let toggle = element(app, "library.practiceProgress")
+        let panel = element(app, "library.practiceProgressPanel")
+        ready(toggle)
+        XCTAssertFalse(panel.exists)
+        XCTAssertEqual(element(app, "library.practice").label, "开始练习")
+        XCTAssertEqual(element(app, "library.recital").label, "欣赏")
+
+        tap(toggle)
+        XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        tap(toggle)
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 30))
+
+        tap(toggle)
+        XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        app.terminate()
+        app.launch()
+        ready(toggle)
+        XCTAssertFalse(panel.exists)
+    }
+
+    @MainActor
     func testLibrarySelectionDoesNotPlayOrImportAudio() {
         let app = launch()
         selectReference(app)
