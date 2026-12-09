@@ -12,6 +12,7 @@ struct SongLibraryView: View {
     let onStartRecital: @MainActor () -> Void
 
     @State private var pendingImportConfirmationID: UUID?
+    @State private var pendingDeletion: SongLibraryEntry?
     @State private var isDiagnosticsPresented = false
     @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
 
@@ -19,32 +20,76 @@ struct SongLibraryView: View {
         let entries = viewModel.entries
         let selectedIndex = entries.firstIndex(where: { $0.id == viewModel.selectedEntryID })
         let selectedEntry = selectedIndex.map { entries[$0] }
-        let selectedPresentation = selectedIndex.map {
-            SongLibraryTrackPresentation(entry: entries[$0], index: $0)
-        }
+        let selectedPresentation = selectedEntry.map { SongLibraryTrackPresentation(entry: $0) }
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 Button("选择钢琴", systemImage: "pianokeys", action: onChoosePiano)
-                .padding()
-                
+
                 Spacer()
+
+                Menu("曲谱", systemImage: "music.note.list") {
+                    ForEach(entries) { entry in
+                        Button {
+                            viewModel.selectEntry(entry.id)
+                        } label: {
+                            if entry.id == viewModel.selectedEntryID {
+                                Label(SongLibraryTrackPresentation(entry: entry).title, systemImage: "checkmark")
+                            } else {
+                                Text(SongLibraryTrackPresentation(entry: entry).title)
+                            }
+                        }
+                        .accessibilityIdentifier("library.song.\(entry.id.uuidString)")
+                    }
+                    if let selectedEntry, selectedEntry.isBundled != true {
+                        Divider()
+                        Button("删除当前曲目", systemImage: "trash", role: .destructive) {
+                            pendingDeletion = selectedEntry
+                        }
+                        .disabled(viewModel.importState.isActive)
+                        .accessibilityIdentifier("library.delete")
+                    }
+                }
+                .disabled(entries.isEmpty)
+                .accessibilityIdentifier("library.chooseSong")
+
+                Button("导入曲谱", systemImage: "plus", action: viewModel.didTapImportMusicXML)
+                    .disabled(viewModel.importState.isActive)
+                    .accessibilityIdentifier("library.import")
+
                 Button("诊断", systemImage: "stethoscope") {
                     isDiagnosticsPresented = true
                 }
-                .padding()
             }
+            .padding()
+
+            HStack(spacing: 12) {
+                if let selectedIndex {
+                    Button("上一首", systemImage: "chevron.left") {
+                        viewModel.selectEntry(entries[selectedIndex - 1].id)
+                    }
+                    .labelStyle(.iconOnly)
+                    .disabled(selectedIndex == entries.startIndex)
+                    .accessibilityIdentifier("library.previousSong")
+                }
+
+                LibraryStagePreview()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let selectedIndex {
+                    Button("下一首", systemImage: "chevron.right") {
+                        viewModel.selectEntry(entries[selectedIndex + 1].id)
+                    }
+                    .labelStyle(.iconOnly)
+                    .disabled(selectedIndex == entries.count - 1)
+                    .accessibilityIdentifier("library.nextSong")
+                }
+            }
+            .padding(.horizontal, 24)
 
             if entries.isEmpty {
-                SongLibraryEmptyView(onImport: viewModel.didTapImportMusicXML)
-            } else if selectedEntry != nil, selectedPresentation != nil {
-                LibraryRecordCarousel(
-                    entries: entries,
-                    selectedEntryID: viewModel.selectedEntryID,
-                    allowsDestructiveActions: viewModel.importState.isActive == false,
-                    onSelectEntry: viewModel.selectEntry,
-                    onImportMusicXML: viewModel.didTapImportMusicXML,
-                    onImmediateDelete: deleteWithoutConfirmation
-                )
+                Text("导入曲谱以开始欣赏")
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 24)
             }
         }
         .frame(
@@ -136,6 +181,23 @@ struct SongLibraryView: View {
         .sheet(isPresented: $isDiagnosticsPresented) {
             DiagnosticsView(viewModel: diagnosticsViewModel)
         }
+        .alert(
+            "删除曲目？",
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            presenting: pendingDeletion
+        ) { entry in
+            Button("删除", role: .destructive) {
+                Task { @MainActor in
+                    await viewModel.deleteEntry(entryID: entry.id)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { entry in
+            Text("将删除“\(entry.displayName)”及其练习记录。")
+        }
         .task {
             await viewModel.loadLibrary()
         }
@@ -217,19 +279,6 @@ struct SongLibraryView: View {
 
     private var importConflictPresentation: SongLibraryImportConflictPresentation? {
         pendingImport.map { SongLibraryImportConflictPresentation(conflict: $0.conflict) }
-    }
-
-    private func deleteWithoutConfirmation(_ entryID: UUID) {
-        guard viewModel.importState.isActive == false,
-              let entry = viewModel.entries.first(where: { $0.id == entryID }),
-              entry.isBundled != true
-        else {
-            return
-        }
-
-        Task { @MainActor in
-            await viewModel.deleteEntry(entryID: entryID)
-        }
     }
 }
 
@@ -342,27 +391,4 @@ struct SongLibraryImportConflictPresentation {
             message = "多个曲库条目指向同一文件，无法安全判断要更新哪一项。"
         }
     }
-}
-
-private struct SongLibraryEmptyView: View {
-    let onImport: () -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("乐曲库为空", systemImage: "record.circle")
-                .foregroundStyle(.primary)
-        } description: {
-            Text("导入 MusicXML 后，曲谱会以黑胶唱片的形式出现在这里。")
-                .foregroundStyle(.secondary)
-        } actions: {
-            Button("导入 MusicXML", systemImage: "plus", action: onImport)
-                .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-#Preview("空乐曲库") {
-    SongLibraryEmptyView(onImport: {})
-        .frame(width: 1140, height: LibraryWindowLayout.idealHeight)
 }

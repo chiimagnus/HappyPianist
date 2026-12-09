@@ -62,28 +62,13 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func records(_ app: XCUIApplication) -> XCUIElementQuery {
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record."))
-    }
-
-    @MainActor
-    private func selectedRecord(_ app: XCUIApplication, title: String) -> XCUIElement {
-        // The LazyHStack may expose off-screen buttons with invalid activation points.
-        // Resolve only the centered, selected record instead of hit-testing all records.
-        let record = records(app).matching(NSPredicate(format: "label == %@ AND selected == YES", title)).firstMatch
-        ready(record)
-        return record
-    }
-
-    @MainActor
-    private func swipeRecord(_ app: XCUIApplication, towardStart: Bool) -> String {
+    private func stepSong(_ app: XCUIApplication, towardStart: Bool) -> String {
         let selected = element(app, "library.selectedTitle")
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
         let previous = selected.label
-        let current = selectedRecord(app, title: previous)
-        if towardStart { current.swipeRight() } else { current.swipeLeft() }
+        tap(element(app, towardStart ? "library.previousSong" : "library.nextSong"))
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@ AND label != ''", previous), object: selected)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 30), .completed, "Carousel selection did not change")
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 30), .completed, "Song selection did not change")
         return selected.label
     }
 
@@ -93,7 +78,7 @@ final class RecitalUITests: XCTestCase {
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
         for _ in 0..<8 {
             if selected.label == referenceTitle { return }
-            _ = swipeRecord(app, towardStart: true)
+            _ = stepSong(app, towardStart: true)
         }
         XCTAssertEqual(selected.label, referenceTitle, "Could not reach the first bundled reference score")
     }
@@ -114,7 +99,7 @@ final class RecitalUITests: XCTestCase {
         let selected = element(app, "library.selectedTitle")
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
         if selected.label == referenceTitle {
-            _ = swipeRecord(app, towardStart: false)
+            _ = stepSong(app, towardStart: false)
         }
         let title = openRecital(app)
         XCTAssertNotEqual(title, referenceTitle)
@@ -235,9 +220,20 @@ final class RecitalUITests: XCTestCase {
         let app = launch()
         selectReference(app)
         let selected = element(app, "library.selectedTitle")
-        // Use the actual accessibility label (which may use decomposed Unicode).
-        tap(selectedRecord(app, title: selected.label))
+        let preview = element(app, "library.stagePreview")
+        XCTAssertTrue(preview.waitForExistence(timeout: 60))
+        let previewReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已加载"), object: preview)
+        XCTAssertEqual(XCTWaiter.wait(for: [previewReady], timeout: 60), .completed)
+        XCTAssertTrue(element(app, "library.import").exists)
+        XCTAssertTrue(element(app, "library.chooseSong").exists)
+        XCTAssertFalse(element(app, "library.previousSong").isEnabled)
+        let next = stepSong(app, towardStart: false)
+        XCTAssertNotEqual(next, referenceTitle)
+        XCTAssertEqual(preview.value as? String, "已加载")
+        XCTAssertEqual(stepSong(app, towardStart: true), referenceTitle)
         assertLabel(selected, referenceTitle)
+        XCTAssertFalse(element(app, "library.previousSong").isEnabled)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record.")).count, 0)
         for label in ["播放", "暂停", "导入音频"] {
             XCTAssertFalse(app.buttons[label].exists)
         }
@@ -264,10 +260,10 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testSelectedRecordChangesRecitalTitle() throws {
+    func testSelectedSongChangesRecitalTitle() throws {
         let app = launch()
         selectReference(app)
-        let title = swipeRecord(app, towardStart: false)
+        let title = stepSong(app, towardStart: false)
         XCTAssertNotEqual(title, referenceTitle)
         XCTAssertEqual(openRecital(app), title)
         closeRecital(app, title: title)

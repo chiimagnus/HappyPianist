@@ -11,7 +11,7 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 
 ## How to use
 
-1. Import one or more MusicXML files (.musicxml, .xml, .mxl) into the library.
+1. The library shows an inline 3D piano and performer preview. Select a score using the score menu or the previous/next buttons; use the import button to add MusicXML files (.musicxml, .xml, .mxl).
 2. Choose a piano: an acoustic piano (microphone input) requires spatial calibration;
    a Bluetooth MIDI piano also requires a MIDI input connection;
    a virtual piano requires spatial placement.
