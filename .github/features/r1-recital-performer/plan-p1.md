@@ -11,7 +11,7 @@
 共享 Core 已有 `ScorePerformancePlan`、联合双手指法规划和物理击键事实。
 现有浏览器工具保留完整人物、琴键几何、接触与连续求解经验，但尚无通过的同版完整演出；
 离散指法成立、静态接触通过、骨骼属性读回均不能证明连续动作或真实渲染通过。
-研究证据、失败与恢复入口见[归档](research/README.md)，当前任务状态只在 `todo.toml` 维护。
+外部技术研究与复现统一维护在 [techniques](techniques/README.md)，原始证据与历史恢复入口见[归档](research/README.md)，当前任务状态只在 `todo.toml` 维护。
 
 此前把网页全曲验证设为原生接入前提，并在连续演奏未解决时扩大衣物、鞋面等局部研究。
 本计划保持困难动作和原生能力对照先行，原生接入同步进行；独立开源实证与十度手型研究现在即可并行启动，
@@ -72,8 +72,8 @@ Scene／骨更新事件计数只说明观察窗口，不能单独证明 IK 生�
 
 | 初始候选（不是采用决定） | 研究重点 |
 | --- | --- |
-| [vrm-piano](https://github.com/kaazu/vrm-piano) | MIDI 到人物演奏的程序化运动、指法、IK、手腕、身体与表情；复杂音符处理及实际缺失 |
-| [midi-to-PianoMotion](https://github.com/document97/midi-to-PianoMotion) | CPU 离线演奏、全身动作、手部尺寸、求解阶段、生成时间及任意曲目的泛化；复用已有独立指法结果，补完整动作并核对原持续时间 |
+| [vrm-piano](techniques/vrm-piano.md) | MIDI 到人物演奏的程序化运动、指法、IK、手腕、身体与表情；复杂音符处理及实际缺失 |
+| [midi-to-PianoMotion](techniques/midi-to-pianomotion.md) | CPU 离线演奏、全身动作、手部尺寸、求解阶段、生成时间及任意曲目的泛化；复用已有独立指法结果，补完整动作并核对原持续时间 |
 
 在现有 Mac 的隔离目录按作者原始工具链运行可合法执行的示例、生成器和测试，
 从原始模型／曲谱的正常输出到共同困难片段，依次保存动作轨迹、时序和失败；
@@ -89,14 +89,14 @@ Scene／骨更新事件计数只说明观察窗口，不能单独证明 IK 生�
 
 | 初始候选（不是采用决定） | 研究重点 |
 | --- | --- |
-| [MuJoCo](https://github.com/google-deepmind/mujoco) / [mink](https://github.com/kevinzakka/mink) | 多目标运动学、关节域、碰撞规避、接触、姿态与速度规划；对照现有局部求解 |
-| [RoboPianist](https://github.com/google-research/robopianist) / [RP1M](https://rp1m.github.io/) | 双手灵巧控制、指法条件、训练与轨迹、参考姿态、真实触键指标、人体重定向 |
-| [NVIDIA cuRobo](https://github.com/NVlabs/curobo) / [Isaac Lab](https://github.com/isaac-sim/IsaacLab) | 并行 IK、碰撞和轨迹优化、灵巧控制、可移植算法；区分 CUDA 依赖和可借鉴原理 |
-| [SPIDER](https://github.com/facebookresearch/spider) | 物理动作重定向；优先验证 MuJoCo CPU sampling MPC 与重规划原理。当前作者代码为 CC BY-NC 4.0；在适用授权明确前仅核对公开方法及独立复现 MuJoCo 能力，不接入或复制其实现 |
-| [Pinocchio](https://github.com/stack-of-tasks/pinocchio) | 刚体 FK、Jacobian 与解析导数；对照相同关节域和真实几何的计算与数值误差，不假定刚体覆盖蒙皮 |
-| [CasADi](https://github.com/casadi/casadi) + [IPOPT](https://github.com/coin-or/Ipopt) | 稀疏非线性优化与整段直接配点；联合前瞻、接触阶段、关节域与速度约束，对照逐步局部求解 |
-| [TrajOpt](https://github.com/tesseract-robotics/trajopt) | 连续轨迹优化与避碰；区分代理碰撞和真实原面，通过原中点反例检查漏碰 |
-| [IPC Toolkit](https://github.com/ipc-sim/ipc-toolkit) | 原三角面连续碰撞、非线性运动界和最小清距；先对照穿越及原面负控，再测真实蒙皮路径成本 |
+| [MuJoCo](techniques/mujoco.md) / [mink](techniques/mink.md) | 多目标运动学、关节域、碰撞规避、接触、姿态与速度规划；对照现有局部求解 |
+| [RoboPianist](techniques/robopianist.md) / [RP1M](techniques/rp1m.md) | 双手灵巧控制、指法条件、训练与轨迹、参考姿态、真实触键指标、人体重定向 |
+| [NVIDIA cuRobo](techniques/curobo.md) / [Isaac Lab](techniques/isaac-lab.md) | 并行 IK、碰撞和轨迹优化、灵巧控制、可移植算法；区分 CUDA 依赖和可借鉴原理 |
+| [SPIDER](techniques/spider.md) | 物理动作重定向；优先验证 MuJoCo CPU sampling MPC 与重规划原理。当前作者代码为 CC BY-NC 4.0；在适用授权明确前仅核对公开方法及独立复现 MuJoCo 能力，不接入或复制其实现 |
+| [Pinocchio](techniques/pinocchio.md) | 刚体 FK、Jacobian 与解析导数；对照相同关节域和真实几何的计算与数值误差，不假定刚体覆盖蒙皮 |
+| [CasADi](techniques/casadi.md) + [IPOPT](techniques/ipopt.md) | 稀疏非线性优化与整段直接配点；联合前瞻、接触阶段、关节域与速度约束，对照逐步局部求解 |
+| [TrajOpt](techniques/trajopt.md) | 连续轨迹优化与避碰；区分代理碰撞和真实原面，通过原中点反例检查漏碰 |
+| [IPC Toolkit](techniques/ipc-toolkit.md) | 原三角面连续碰撞、非线性运动界和最小清距；先对照穿越及原面负控，再测真实蒙皮路径成本 |
 
 核对运动学关节参数化、约束和 Jacobian、QP／非线性轨迹优化、连续碰撞、接触保持与时间控制，
 区别机器人骨架、刚性代理、真实人体蒙皮及软组织形变。
@@ -111,21 +111,20 @@ CUDA 依赖、平台限制或训练成本不允许完整复现时，实测能运
 <a id="p1-t14"></a>
 ## P1-T14 · 学习型动作与专业演奏先验复现
 
-复用[既有资源调查](research/2026-12-06/resource-research.md)、[训练数据研究](research/training-data.md)
-及 Lumikey 本地推理回执；逐一核对此前仅查阅资料或已实际运行的范围，补齐相关可合法复现的动作生成、示范迁移、
+复用 [技术专题](techniques/README.md) 中的既有资源调查、训练数据研究及 [Lumikey 复现](techniques/lumikey.md)；逐一核对此前仅查阅资料或已实际运行的范围，补齐相关可合法复现的动作生成、示范迁移、
 手别／指法学习、身体表现和接触修正研究。
 
 | 初始候选（不是采用决定） | 研究重点 |
 | --- | --- |
-| [PianoMime](https://github.com/sNiper-Qian/pianomime) | 真人手运动重建、示范迁移、机器人控制；代码、权重及数据发布状态 |
-| [PianoMotion10M](https://github.com/agnJason/PianoMotion10M) / [FürElise](https://for-elise.github.io/) | 钢琴双手动作生成、检索或扩散、接触修正、数据和人体模型的限制 |
-| [Pianoid](https://github.com/joonhyungbae/pianoid) | MIDI 驱动腕、肘、躯干、下肢离线动作；独立验证身体表达与踏板事实，不替代指腹轨迹 |
-| [Lumikey](https://github.com/lumikey/piano-fingering-model) / [APF](https://github.com/PRamoneda/Automatic-Piano-Fingering) / PIG / PianoHands.jl | 分手及指法先验；复用现有 Lumikey 反例，比较概率约束解码、联合规划及合法候选排序，而非直接输出指法 |
-| [SKY-Piano](https://huggingface.co/datasets/SKY-Piano/SKY-Piano) / MMIP | 真实演奏、专业指法及身体动作参考；逐项核对访问、使用许可和物理标注覆盖 |
-| [PianoFlow](https://arxiv.org/abs/2604.12856) | 双手角色交互、flow matching 与跨窗口连续生成；核实源码、权重、许可及作者指标的实际条件 |
-| [BACH](https://doi.org/10.1002/cav.70044) | 乐谱到关键姿态、连续过渡和 Laplacian 重定向；确认可复现入口及受限数据，不将论文演示视为实测 |
-| [VPT](https://github.com/tangjjbetsy/VPT) | 音频到连续琴键深度的研究先验；以同版固定击键与实际有限键帽约束核对，不反写音乐事实 |
-| 自训练小型模型 | 复用训练数据研究；先确认可授权数据、按作品划分、联合手别与指法概率及机械约束解码，再比较实际泛化与部署成本 |
+| [PianoMime](techniques/pianomime.md) | 真人手运动重建、示范迁移、机器人控制；代码、权重及数据发布状态 |
+| [PianoMotion10M](techniques/pianomotion10m.md) / [FürElise](techniques/furelise.md) | 钢琴双手动作生成、检索或扩散、接触修正、数据和人体模型的限制 |
+| [Pianoid](techniques/pianoid.md) | MIDI 驱动腕、肘、躯干、下肢离线动作；独立验证身体表达与踏板事实，不替代指腹轨迹 |
+| [Lumikey](techniques/lumikey.md) / [APF](techniques/apf.md) / [PIG](techniques/pig.md) / [PianoHands.jl](techniques/pianohands.md) | 分手及指法先验；复用现有 Lumikey 反例，比较概率约束解码、联合规划及合法候选排序，而非直接输出指法 |
+| [SKY-Piano](techniques/sky-piano.md) / [MMIP](techniques/mmip.md) | 真实演奏、专业指法及身体动作参考；逐项核对访问、使用许可和物理标注覆盖 |
+| [PianoFlow](techniques/pianoflow.md) | 双手角色交互、flow matching 与跨窗口连续生成；核实源码、权重、许可及作者指标的实际条件 |
+| [BACH](techniques/bach.md) | 乐谱到关键姿态、连续过渡和 Laplacian 重定向；确认可复现入口及受限数据，不将论文演示视为实测 |
+| [VPT](techniques/vpt.md) | 音频到连续琴键深度的研究先验；以同版固定击键与实际有限键帽约束核对，不反写音乐事实 |
+| [自训练小型模型](techniques/self-training.md) | 复用训练数据研究；先确认可授权数据、按作品划分、联合手别与指法概率及机械约束解码，再比较实际泛化与部署成本 |
 
 同时与 T13 协作研究 RP1M 演奏轨迹、RoboPianist 运动先验及真人动作重定向；不局限于清单。
 查证作者的代码、训练／推理入口、检查点、数据与许可、人体网格、输出权利及各自发布版本，
@@ -191,7 +190,7 @@ T12–T14 先核验官方仓库、作者、论文、版本、许可及实际入�
 
 允许同层替代、跨层组合或保留现有方案；不预先指定混合架构。
 对每个已登记的可运行候选明确交付实验及可复用部分；确有许可、数据或平台阻塞时记录最小解阻条件。
-当前实测与未覆盖项统一查阅[外部方案第二轮研究](research/2026-12-07/native-performance/README.md#external-candidates-round2)，不在计划复制结果数字。
+每个外部候选在 [techniques](techniques/README.md) 仅维护一个持续更新的研究专题：技术原理、作者论文与源码、版本和合法输入、复现方法、真实结果与失败、未完成范围及采用判断。先读对应专题并复用原实验，不再于 .build 或 research 新建平行技术报告；只将必要原始脚本、日志、输出与身份回执归档到 research 并在专题直接引用。
 
 ### 下一轮独立实验顺序
 
@@ -207,7 +206,7 @@ T12–T14 先核验官方仓库、作者、论文、版本、许可及实际入�
 - 学习与身体：Lumikey 继续验证改变自回归历史后的约束解码、实际动作和多曲泛化；APF、分手模型及其他生成候选分别验证原作者模型。RoboPianist/RP1M 区分固定动作重放与新曲控制；VPT 在固定音乐时钟下独立验证键深先验，缺实测真值不声称正确。动作先验不改变逐音及整身验收。
 - 未完整复现的既有方案（midi-to-PianoMotion、RoboPianist／RP1M、cuRobo／Isaac Lab、PianoMime、PianoMotion10M、FürElise、Pianoid、APF、SKY-Piano／MMIP）继续按 T12–T14 补齐各自缺失阶段。
 
-不强制建立新的正式算法链。独立候选的证据归入现有 research，任务状态仅在 `todo.toml`；任何新依赖和架构采用均需等质量、等资源的真实结果。
+不强制建立新的正式算法链。独立候选的研究报告维护在 techniques 对应专题，必要原件归入现有 research，任务状态仅在 `todo.toml`；任何新依赖和架构采用均需等质量、等资源的真实结果。
 
 ### 共同输入、指标与停止条件
 
@@ -230,7 +229,7 @@ T12–T14 先核验官方仓库、作者、论文、版本、许可及实际入�
 同条件有效吞吐或耗时给出真实倍数、测量范围、已知极限与差距，不要求每个指标机械达到百倍，
 不通过新增算力、牺牲正确性、稳定性、音乐／视觉质量、可维护性及功能取得收益。
 多轮未获实质改善，改变有判别力的问题和方法，而不是扩大局部预算、候选、报告或重复目录。
-每轮保留版本／输入身份、可复现命令、真实输出、失败与最少必要证据，在现有 research 归档。
+每轮在对应 techniques 专题更新版本／输入身份、可复现命令、实际结果及失败；必要原始证据在现有 research 归档并直接引用。
 明确每个方案处于已读源码、已跑作者示例、已跑相同曲谱、已适配角色或已通过正式质量门的哪一阶段。
 
 交付是各候选的实测能力、局限、可复用部件、相对基线的收益及代价、未知问题和采用判断。
