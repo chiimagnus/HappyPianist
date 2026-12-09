@@ -16,7 +16,7 @@
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
-| Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
+| Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（共享 Scheme 或 `scripts/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
@@ -114,8 +114,13 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 ### Roamer 取景与录制
 
 R1 不增加 App 内相机控件。使用已启动的专用 visionOS 27.2 Simulator，
-在同级目录准备包含 `RoamerAutomation` 和 `roamer test` 的 `../Roamer` 源码仓库（v0.4.0 或匹配的开发版本）。
-测试启动器需要 Python 3，录制验证还需要 ffmpeg 与 ffprobe。
+在同级目录准备 `../Roamer` 源码仓库。CLI 与 Swift Package 必须使用同一版本。
+直接使用 Xcode 时，当前开发版还须包含 `roamer xcode-test` 命令：
+在 Roamer 仓库构建 `swift build -c release`，然后打开 `HappyPianistRoamerTests.xcodeproj`，
+选择共享 `HappyPianistRoamerTests` Scheme 和已启动的专用设备，执行 Test（⌘U）。
+Scheme 自动启动并结束同级源码仓库的 Roamer 宿主；无需手动启动 CLI 或配置 socket。
+报告由 Xcode 管理，宿主日志及取证保存于 `.build/roamer-tests/<UUID>/`。
+终端自动化仍可使用下方入口；测试启动器需要 Python 3，录制验证还需要 ffmpeg 与 ffprobe。
 
 ```sh
 UDID="YOUR-SIMULATOR-UDID"
