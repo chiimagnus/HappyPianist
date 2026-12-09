@@ -7,7 +7,7 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" shouldAutocreateTestPlan="YES">
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" shouldAutocreateTestPlan="YES" systemAttachmentLifetime="keepNever" preferredScreenCaptureFormat="screenshots">
       <Testables>
          <TestableReference skipped="NO" parallelizable="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA0000000000000000000008" BuildableName="HappyPianistRoamerTests.xctest" BlueprintName="HappyPianistRoamerTests" ReferencedContainer="container:HappyPianistRoamerTests.xcodeproj"/>

@@ -3,11 +3,17 @@
 # visionOS 27.2 Simulator. No production App dependency or per-action CLI calls.
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID>" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording]" >&2
     exit 2
 fi
 device="$1"
+mode="${2:-viewpoints}"
+case "$mode" in
+    viewpoints) method=testRecitalViewpoints; report=RecitalViewpoints ;;
+    recording) method=testRecitalRecording; report=RecitalRecording ;;
+    *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 roamer="$(cd "$root/../Roamer" && pwd)"
 cd "$root"
@@ -67,7 +73,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 umask 077
-"$binary" --device "$device" test-session com.chiimagnus.HappyPianistAVP "$session/control.sock" > "$out/host-run.log" 2>&1 &
+host_arguments=(--device "$device" test-session com.chiimagnus.HappyPianistAVP "$session/control.sock")
+if [ "$mode" = recording ]; then
+    host_arguments+=("$out/recordings")
+fi
+"$binary" "${host_arguments[@]}" > "$out/host-run.log" 2>&1 &
 host_pid=$!
 for ((i=0; i<200; i++)); do
     [ -S "$session/control.sock" ] && break
@@ -80,8 +90,8 @@ set +e
 TEST_RUNNER_ROAMER_SESSION_SOCKET="$session/control.sock" xcodebuild "${common[@]}" \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
     -maximum-test-execution-time-allowance 300 \
-    '-only-testing:HappyPianistRoamerTests/RecitalUITests/testRecitalViewpoints' \
-    -resultBundlePath "$out/RecitalViewpoints.xcresult" test-without-building > "$out/guest-run.log" 2>&1
+    "-only-testing:HappyPianistRoamerTests/RecitalUITests/$method" \
+    -resultBundlePath "$out/$report.xcresult" test-without-building > "$out/guest-run.log" 2>&1
 guest_status=$?
 printf '%s\n' "$guest_status" > "$out/guest-run.exit"
 if [ "$guest_status" != 0 ] && kill -0 "$host_pid" 2>/dev/null; then
@@ -91,7 +101,7 @@ wait "$host_pid"
 host_status=$?
 printf '%s\n' "$host_status" > "$out/host-run.exit"
 host_pid=""
-xcrun xcresulttool export attachments --path "$out/RecitalViewpoints.xcresult" --output-path "$out/attachments"
+xcrun xcresulttool export attachments --path "$out/$report.xcresult" --output-path "$out/attachments"
 export_status=$?
 printf '%s\n' "$export_status" > "$out/attachment-export.exit"
 cat "$out/host-run.log"
