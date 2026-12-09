@@ -14,13 +14,13 @@
   基线与运行入口见[配置](docs/configuration.md)、[测试](docs/testing.md)。
   共享核心、浏览器设计原型和可选 Python 后端各自遵循实际工具链；原型不是原生运行时。
 - Vision Pro Simulator 的交互式开发、调试和验收统一使用 Roamer：
-  交互式操作使用 CLI（命令 `roamer`），原生自动化测试可在独立测试目标中使用同版 `RoamerAutomation` API。
+  交互式操作使用 CLI（命令 `roamer`），可重复的原生空间测试在独立测试目标中使用同版 `RoamerAutomation` API。
   App 操控、AX 检查、点击、手势、空间位姿调整、截图和音画录制均通过 Roamer，
   禁止使用 Peekaboo CLI、Computer Use CLI 或其他宿主桌面自动化工具操作模拟器窗口或 Device Hub。
   Roamer 能力缺失或失败时先诊断并修复，不得绕回宿主桌面操控。构建、安装及自动化测试仍使用原生 Xcode 工具链，
   不影响浏览器原型的独立验收。截图、AX 与实际测试足够时不录屏；
   仅为时间连续性、音画同步及完整演出验收录制必要区间，详见[证据选择](docs/testing.md#证据选择与录像)、
-  [Roamer 取景与录制](docs/testing.md#roamer-取景与录制)的具体位姿和命令。
+  [Roamer 取景与录制](docs/testing.md#roamer-取景与录制)的测试入口和证据要求。
 - R1 按 [Roadmap](docs/roadmap.md) 的 P0–P3 顺序推进，原生实现贯穿各阶段。
   网页原型是可选研究工具，不是原生开发、接入或验收的前置条件；不为同步网页阻塞核心演出。
   原生候选可直接研究和验证，正式演出仍须通过同版人物、钢琴、音乐与完整动作验收。
