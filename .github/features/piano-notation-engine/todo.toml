@@ -4,10 +4,10 @@ current_task_id = ""
 [[tasks]]
 id = "P0-T1"
 title = "核对实际依赖与冻结行为基线"
-status = "pending"
+status = "completed"
 plan = "plan-p0.md#p0-t1"
-commit = ""
-note = ""
+commit = "099fbf32a70011ada407981bfca510f8f2a4a615"
+note = "冻结依赖、五首真实曲目 40 组指纹及 Core/Host/离线验收；Host 基线 2 失败、19 跳过，保持原断言，P0 尚未验收。"
 
 [[tasks]]
 id = "P0-T2"
