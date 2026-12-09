@@ -35,6 +35,7 @@
 | 技术 | 研究方向 |
 | --- | --- |
 | [PianoMime](pianomime.md) | 真人示范与模仿 |
+| [MUSIC](music.md) | 逐曲学习的双手控制 |
 | [PianoMotion10M](pianomotion10m.md) | 音频到手部动作 |
 | [FürElise](furelise.md) | 真人手部动作与物理合成 |
 | [Pianoid](pianoid.md) | 身体动作 |
