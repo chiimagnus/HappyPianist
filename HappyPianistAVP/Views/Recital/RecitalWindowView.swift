@@ -108,7 +108,7 @@ struct RecitalWindowView: View {
                 ProgressView("正在准备欣赏…")
                     .accessibilityIdentifier("recital.loading")
             } else if session.program?.spatial?.isResearchPreview == true {
-                Text("整曲动作研究初版 · 触键与皮肤尚未验收")
+                Text("骨架演奏预览 · 触键尚待核对")
                     .accessibilityIdentifier("recital.researchPreview")
                     .font(.caption)
                     .foregroundStyle(.secondary)

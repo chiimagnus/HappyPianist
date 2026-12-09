@@ -101,6 +101,9 @@ final class RecitalSpatialRuntime {
     private var pedal: Entity?
     private var performer: Entity?
     private var performerPose: RecitalPerformerPose?
+    #if DEBUG && targetEnvironment(simulator)
+    private var researchSkeleton: RecitalResearchSkeleton?
+    #endif
     private var request: Task<Void, Never>?
     private var generation = 0
     private var stopped = false
@@ -160,13 +163,21 @@ final class RecitalSpatialRuntime {
             performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: clip.track)
         }
         #if DEBUG && targetEnvironment(simulator)
+        let visiblePerformer: Entity
         if let preview = spatial.researchMotion {
-            performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, binding: preview.binding)
+            let skeleton = RecitalResearchSkeleton(binding: preview.binding)
+            skeleton.entity.transform = performer.transform
+            researchSkeleton = skeleton
+            visiblePerformer = skeleton.entity
+        } else {
+            visiblePerformer = performer
         }
+        #else
+        let visiblePerformer = performer
         #endif
         self.performer = performer
         root.addChild(piano)
-        root.addChild(performer)
+        root.addChild(visiblePerformer)
 
         let light = DirectionalLight()
         light.light.intensity = 1_200
@@ -220,6 +231,9 @@ final class RecitalSpatialRuntime {
         request = nil
         root.components.remove(RecitalFrameComponent.self)
         performerPose = nil
+        #if DEBUG && targetEnvironment(simulator)
+        researchSkeleton = nil
+        #endif
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()
         root.removeFromParent()
@@ -238,8 +252,8 @@ final class RecitalSpatialRuntime {
         }
         #if DEBUG && targetEnvironment(simulator)
         if let preview = spatial.researchMotion {
-            guard let performerPose else { throw RecitalCompleteMotionError.binding }
-            try performerPose.apply(preview.pose(at: seconds))
+            guard let researchSkeleton else { throw RecitalCompleteMotionError.binding }
+            researchSkeleton.apply(preview.pose(at: seconds))
         }
         #endif
         let depths = motion.keyDepths(at: seconds)
