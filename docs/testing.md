@@ -114,7 +114,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 ### Roamer 取景与录制
 
 R1 不增加 App 内相机控件。使用已启动的专用 visionOS 27.2 Simulator，
-在同级目录准备包含 `RoamerAutomation` 的 `../Roamer` 源码仓库。
+在同级目录准备包含 `RoamerAutomation` 和 `roamer test` 的 `../Roamer` 源码仓库（v0.4.0 或匹配的开发版本）。
 测试启动器需要 Python 3，录制验证还需要 ffmpeg 与 ffprobe。
 
 ```sh
@@ -124,8 +124,8 @@ bash scripts/test-roamer.sh "$UDID" recording
 bash scripts/test-roamer.sh "$UDID" spatial
 ```
 
-[启动器](../scripts/test-roamer.sh)负责从同一源码构建宿主与 Swift Package、选择单项测试、
-管理会话、检查退出状态并导出附件。默认使用同级工作区；
+[启动器](../scripts/test-roamer.sh)从同一源码构建 CLI 与 Swift Package，并调用 `roamer test` 选择测试、
+检查统一退出状态与导出附件。宿主与会话由 Roamer 管理；默认使用同级工作区。
 设置环境变量 `ROAMER_TEST_REVISION` 为同级 Roamer 仓库中可解析的 commit，
 可在隔离工程验证固定版本依赖与同版宿主，不修改主工程或原有依赖锁。
 本地提交不等于已发布版本。
@@ -148,8 +148,9 @@ bash scripts/test-roamer.sh "$UDID" spatial
 是参考位姿的唯一维护位置。不同设备、窗口位置、重新打开 Volume、尺寸或朝向变化后必须重新校准。
 先启动播放，再设置位姿；录制期间不操作相机，切换视角时重新截图，整次操作结束后交还相机。
 
-每次运行的 `.build/TestResults/roamer.*/` 保存版本、日志、退出状态、xcresult 和原始附件；
-结构化取证及录制文件位于同次输出的 `artifacts/<UUID>/`。
+每次运行的 `.build/TestResults/roamer.*/` 保存版本、日志和退出状态；
+`run/test.xcresult` 是 XCTest 报告，`run/attachments/` 是导出的原始附件，
+`run/artifacts/<UUID>/` 保存结构化取证及录制文件。
 独立 Scheme 使用系统截图而非自动录像，避免同时启动两套硬件编码器。
 录制验证由 [verify-roamer-recordings.py](../scripts/verify-roamer-recordings.py) 负责，
 校验完整解码、原始时间戳、PCM 逐样本一致性与音源 SHA-256，
