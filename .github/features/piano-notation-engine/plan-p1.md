@@ -1,0 +1,52 @@
+# P1｜以规范和真实曲谱补齐记谱语义
+
+在 [P0](plan-p0.md) 独立记谱边界落地后，交付可逐项核对的钢琴记谱能力与专业对照基线，修复原谱信息从解析到呈现的遗漏。P2 在此基础上提升排版，不以修改音符事实换取视觉效果。
+
+## 方案
+
+以下源码位置以 dc904b05 为基线锚点；执行时使用 P0 已迁移并核对的实际位置，不在旧目录重新实现。遵循 [P0 的单一职责与依赖边界](plan-p0.md#responsibility-boundaries)：MusicXML 负责忠实读取格式事实，MusicCore 持有共同书写语义，产品负责实际演奏解释，PianoNotation 只消费中立谱面并形成几何和绘制；不得为补全符号而将 parser、Practice 或播放状态引入记谱 package。
+
+基线 dc904b05：`MusicXMLParser` → `MusicXMLScore` → `PracticePreparationService` → `ScorePerformancePlan` / `ScoreNotationProjection` → `GrandStaffNotationLayoutService` → `GrandStaffNotationRenderer`。正式引擎在 `Packages/HappyPianistCore/Sources/Notation/`，已有 Bravura、SMuFL 映射、十四种标准时值、独立书写/演奏身份、跨谱表和视觉 golden 测试。
+
+实际缺陷：内置 Gymnopédie n° 1 含 24 个 wedge 元素；`MusicXMLWedgeEvent` 已用于速度/力度解释中的力度曲线，但 `ScoreNotationProjection.marks` 没有 wedge，`recordWedgeEvent` 只保留开始和结束等部分属性。记谱仅投影 damper 踏板；八度移位等事实可保留但没有完整显示路径。既有 `unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts` 证明存在省略策略，而非完整记谱。
+
+参考：[MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/)、[wedge](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/wedge/)、[SMuFL 1.3](https://www.w3.org/2019/03/smufl13/)、[MuseScore](https://github.com/musescore/MuseScore)、[LilyPond](https://lilypond.org/)、[Verovio](https://github.com/rism-digital/verovio)。外部引擎是独立对照而非绝对真值；规范、原谱与专家判断共同裁定。不开源的 Logic Pro 不作为源码依赖。
+
+## 任务
+
+<a id="p1-t1"></a>
+### P1-T1 建立适用记谱规则与外部对照基线
+
+- **位置**：`Sources/MusicXML/`、`Sources/Practice/ScoreNotationProjection.swift`、`Sources/Notation/`（均为迁移前基线）；`Tests/NotationTests/`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
+- 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立格式读取→共同书写事实→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证；区分已支持、部分支持、遗漏、非目标、非法输入，逐项给出最小可复现夹具与规范依据。避免只核对 glyph 列表。
+- 固定同版真实曲谱：`Resources/SeedScores/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户私有曲谱仅本地验证，不入库。
+- 选择至少一个独立成熟制谱引擎对照整套样本；尝试第二引擎复核争议片段。记录版本、来源、许可、输入哈希、字体、缩放和显示范围；可用外部 CLI 离线渲染，但不引入正式运行时。先测现有代码的完整度、碰撞、加载/滚动成本；用同一片段对比成熟引擎，只有实测缺口、许可证兼容、visionOS 可用及原生集成成本成立，才决定复用具体实现或继续原生修复。
+- **完成判据**：保存可复现基线、全部适用规则的证据与缺口归属；每个已知缺口都有后续任务和失败夹具。比较不超过为决策所需的范围；外部工具不可用时记录原因、采用可得独立参考，不伪造基线。证据归本 Feature research，测试夹具归现有测试目录。没有必要为此建立通用制谱测试框架。
+
+<a id="p1-t2"></a>
+### P1-T2 完整呈现渐强渐弱发夹及其跨界延续
+
+- **位置**：`MusicXMLModels.swift` 的 `MusicXMLWedgeEvent`、`MusicXMLParserDelegate+Directions.swift` 的 `recordWedgeEvent` / `applyDirectionOffset`、`MusicXMLStructureExpander`、`MusicXMLScore+PartFiltering`、`MusicXMLVelocityResolver`、`ScoreNotationProjection.marks`、Notation 的 model/layout/renderer。
+- 将 wedge 的书写身份、范围、开始/结束/continue、placement、spread、niente、line-type、显式位置等适用源属性贯通。按实际 scope、number 与 occurrence 配对，保留相互重叠、跨小节/谱表/视口与反复后的真实关联。复用现有方向事件和区间机制，不另建一套力度解释；显示独立于力度曲线及 MIDI。
+- **验证**：先让萨蒂 24 个原始 wedge 元素逐一可追踪的测试失败，再核对正确区间数量、方向、跨度、端点、放置、截取和实际墨迹（元素数不等于发夹数）。补全同编号不同 scope、嵌套、offset、continue、缺失端点、非法值、反复及宽窄视口；原有 `MusicXMLParserWedgeTests`、力度解释、结构展开及演奏计划保持正确，不因显示添加或改动播放事件。
+
+<a id="p1-t3"></a>
+### P1-T3 完整保留钢琴音符与奏法记号
+
+- **位置**：`MusicXMLPerformanceNotation.swift`、`MusicXMLParserDelegate+Notes.swift`、`MusicXMLParserDelegate+Elements.swift`、`ScoreNotationProjection.SourceNote` / `fallbacks`、`GrandStaffGlyphToken`、`GrandStaffNotationModels.swift`、布局与 renderer；既有 articulation/grace/tuplet/attribute tests。
+- 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、指法及替换指法、延长记号样式等。保留源书写事实、适用样式、位置与真实演奏解释分离。具体是否已有支持以基线为准，避免重复重写。
+- **验证**：十四种时值、复附点、嵌套连音组、符头/休止/升降号/装饰音组合和跨小节/谱表绑定；source→projection→glyph→像素对应。已有省略策略中的合法钢琴项变为正向断言；非法或明确非目标项给出可追踪原因，不用普通音符掩盖含义。微分音等无法用标准 88 键准确演奏的记谱仍保持源显示，不误称可精确播放。
+
+<a id="p1-t4"></a>
+### P1-T4 补齐方向事件、踏板、结构与书写布局语义
+
+- **位置**：`MusicXMLParserDelegate+Directions.swift` / `+Elements.swift`、`MusicXMLAttributeTimeline`、`MusicXMLPedalTimeline`、`MusicXMLStructureExpander`、`ScoreNotationProjection.marks` / `attributeChanges`、`GrandStaffNotationLayoutService` / renderer。
+- 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。适用的源 placement、print-object、relative/default-x/y、style 等应保留并按合理规则处理；明确源固定排版与滚动视图排版的冲突取舍。
+- **验证**：同 tick 多方向、不同 scope、改变/恢复调拍号、谱表角色、跨段落指示、反复出现与跳转后原谱身份；确认显示与播放独立，尤其隐藏的演奏编辑标记、sound-only 指令不进入可见谱面。完整谱面源记号与用户可见画面逐项对照，不用运行时力度曲线推断不存在的原谱符号。
+
+## 阶段验收
+
+- 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
+- 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
+- 测试按 P0 落地后 [docs/testing.md](../../../docs/testing.md) 的各独立 package scheme、HappyPianistCore-Package scheme（visionOS 27.2）与 App Host 测试执行；核对 MusicXMLTests、PracticeTests、NotationTests、现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对退出状态；必要实际画面通过 Roamer。不要运行不支持的 macOS 宿主 swift test。
+- 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。
