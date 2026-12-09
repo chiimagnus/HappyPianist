@@ -1,0 +1,234 @@
+version = 1
+current_task_id = ""
+
+[[tasks]]
+id = "P0-T1"
+title = "核对实际依赖与冻结行为基线"
+status = "pending"
+plan = "plan-p0.md#p0-t1"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P0-T2"
+title = "解除书写记谱对 MusicXML 与练习业务的耦合"
+status = "pending"
+plan = "plan-p0.md#p0-t2"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P0-T5"
+title = "拆出可独立使用的 MusicXML Swift Package"
+status = "pending"
+plan = "plan-p0.md#p0-t5"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P0-T3"
+title = "抽离独立 MIDIFile 文件编码"
+status = "pending"
+plan = "plan-p0.md#p0-t3"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P0-T6"
+title = "收敛实时 MIDI 设备通信与产品诊断职责"
+status = "pending"
+plan = "plan-p0.md#p0-t6"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P0-T4"
+title = "落地独立记谱 SPM，迁移全部真实消费者"
+status = "pending"
+plan = "plan-p0.md#p0-t4"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P1-T1"
+title = "建立适用记谱规则与外部对照基线"
+status = "pending"
+plan = "plan-p1.md#p1-t1"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P1-T2"
+title = "完整呈现渐强渐弱发夹及其跨界延续"
+status = "pending"
+plan = "plan-p1.md#p1-t2"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P1-T3"
+title = "完整保留钢琴音符与奏法记号"
+status = "pending"
+plan = "plan-p1.md#p1-t3"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P1-T4"
+title = "补齐方向事件、踏板、结构与书写布局语义"
+status = "pending"
+plan = "plan-p1.md#p1-t4"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T1"
+title = "统一音乐字体度量、锚点和绘制几何"
+status = "pending"
+plan = "plan-p2.md#p2-t1"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T2"
+title = "完善和弦、符杠、复调及节奏间距"
+status = "pending"
+plan = "plan-p2.md#p2-t2"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T3"
+title = "完成跨声部和长记号的几何避让"
+status = "pending"
+plan = "plan-p2.md#p2-t3"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T4"
+title = "完善延音线、圆滑线及跨界曲线"
+status = "pending"
+plan = "plan-p2.md#p2-t4"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T6"
+title = "共用几何实现连续滚动、换行及分页布局"
+status = "pending"
+plan = "plan-p2.md#p2-t6"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P2-T5"
+title = "验收实际原生五线谱的视觉与实时性能"
+status = "pending"
+plan = "plan-p2.md#p2-t5"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T1"
+title = "选择准确、可维护的 MIDI 解析与推断路线"
+status = "pending"
+plan = "plan-p3.md#p3-t1"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T2"
+title = "完整读取标准 MIDI 文件及时间基"
+status = "pending"
+plan = "plan-p3.md#p3-t2"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T6"
+title = "归并同一钢琴音轨与共同音乐时间线"
+status = "pending"
+plan = "plan-p3.md#p3-t6"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T3"
+title = "推断小节、节奏和书写音符而保留原演奏"
+status = "pending"
+plan = "plan-p3.md#p3-t3"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T4"
+title = "推断声部、谱表与音高拼写"
+status = "pending"
+plan = "plan-p3.md#p3-t4"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P3-T5"
+title = "接入唯一演奏计划与记谱出口"
+status = "pending"
+plan = "plan-p3.md#p3-t5"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T1"
+title = "扩展曲库导入事务与来源身份"
+status = "pending"
+plan = "plan-p4.md#p4-t1"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T2"
+title = "接通推断乐谱的审查、修订与现有播放/练习"
+status = "pending"
+plan = "plan-p4.md#p4-t2"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T3"
+title = "保证原生欣赏归档与三维演出不失真"
+status = "pending"
+plan = "plan-p4.md#p4-t3"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T5"
+title = "完成 MusicXML/MXL 写入及曲谱交换导出"
+status = "pending"
+plan = "plan-p4.md#p4-t5"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T6"
+title = "完成标准 MIDI 演奏文件导出"
+status = "pending"
+plan = "plan-p4.md#p4-t6"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T7"
+title = "完成 PDF、SVG 与 PNG 专业谱面导出"
+status = "pending"
+plan = "plan-p4.md#p4-t7"
+commit = ""
+note = ""
+
+[[tasks]]
+id = "P4-T4"
+title = "完成钢琴记谱质量与全链路交付验收"
+status = "pending"
+plan = "plan-p4.md#p4-t4"
+commit = ""
+note = ""
