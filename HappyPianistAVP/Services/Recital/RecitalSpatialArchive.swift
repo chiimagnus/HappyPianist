@@ -137,6 +137,17 @@ struct LoadedRecitalSpatial: Sendable {
     let geometry: RecitalPianoGeometry
     var motion: RecitalCompleteMotion? = nil
     var nativeImportContract: RecitalNativeImportContract? = nil
+    #if DEBUG && targetEnvironment(simulator)
+    var researchMotion: RecitalResearchMotion? = nil
+    #endif
+
+    var isResearchPreview: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        researchMotion != nil
+        #else
+        false
+        #endif
+    }
 }
 
 extension RecitalArchiveLoader {

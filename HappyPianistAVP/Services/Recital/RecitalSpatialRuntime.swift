@@ -159,6 +159,11 @@ final class RecitalSpatialRuntime {
         if let clip = spatial.motion {
             performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: clip.track)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if let preview = spatial.researchMotion {
+            performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, binding: preview.binding)
+        }
+        #endif
         self.performer = performer
         root.addChild(piano)
         root.addChild(performer)
@@ -248,6 +253,12 @@ final class RecitalSpatialRuntime {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if let preview = spatial.researchMotion {
+            guard let performerPose else { throw RecitalCompleteMotionError.binding }
+            try performerPose.apply(preview.pose(at: seconds))
+        }
+        #endif
         let depths = motion.keyDepths(at: seconds)
         let sustain = motion.pedalDepth(at: seconds)
         for (entity, key) in keys {

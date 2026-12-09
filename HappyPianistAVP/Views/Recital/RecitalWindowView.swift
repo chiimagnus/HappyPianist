@@ -107,6 +107,11 @@ struct RecitalWindowView: View {
             } else if session.isLoading || session.spatialState == .opening {
                 ProgressView("正在准备欣赏…")
                     .accessibilityIdentifier("recital.loading")
+            } else if session.program?.spatial?.isResearchPreview == true {
+                Text("整曲动作研究初版 · 触键与皮肤尚未验收")
+                    .accessibilityIdentifier("recital.researchPreview")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else if session.program?.spatial?.assets.motion == nil {
                 Text(session.program == nil ? "静态预览 · 人物动作尚未完成" : "音频与乐谱预览 · 人物动作尚未完成")
                     .accessibilityIdentifier("recital.staticPreview")
@@ -198,6 +203,7 @@ private struct RecitalPlaybackStatusView: View {
         if session.isBusy { return "正在更新播放…" }
         if session.isPlaying {
             if session.positionSeconds < (session.program?.manifest.leadInSeconds ?? 0) { return "演出准备" }
+            if session.program?.spatial?.isResearchPreview == true { return "正在回放研究动作" }
             return session.program?.spatial?.motion == nil ? "正在播放音频" : "正在演奏"
         }
         if session.durationSeconds > 0, session.positionSeconds >= session.durationSeconds { return "演奏结束" }
