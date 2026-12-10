@@ -126,7 +126,9 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 当前示范双手和 AI 虚拟演奏者是两套独立的呈现：
 前者按曲谱指法与接触计划渲染，后者按 AI 演奏 schedule 渲染角色和另一架琴。
 不能把它们描述成已经统一的完整演奏者。
-浏览器演奏界面已退役；[R1 资产与离线工具](../scripts/recital/README.md)保留原生生成源和研究证据。
+浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
+独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实，[RecitalAudio](../Tools/RecitalAudio/README.md) 渲染声音并准备归档。
+`scripts/` 根目录负责工程检查与测试启动；[R1 资产制作](../scripts/recital/README.md) 当前仍保留 Blender 源和曲谱输入，不承载第二套演奏系统。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

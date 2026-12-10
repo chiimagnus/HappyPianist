@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[3]
+REPO = HERE.parents[1]
 RATE = 48000
 SFIZZ_REVISION = "342cd99dd9eec2cab8f750db23f32f77492177df"
 SAMPLE_REVISION = "3382bf9496bba2486f5ab0de55a264d1dfc38404"

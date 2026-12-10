@@ -84,7 +84,6 @@ enum PerformancePreparation {
         let report: Report
         let nativeContacts: [String: PianoKeyContactTimeline.Contact]
         let layout: PianoFingeringKeyboardLayout
-        let measuredNotes: [ExportNote]
         var valid: Bool { report.status != "blocked" }
     }
 
@@ -366,7 +365,7 @@ enum PerformancePreparation {
             guard candidate.notes.allSatisfy({ !$0.hasExplicitMechanicalGates }) else {
                 throw failure("Explicit per-note mechanical gates must not be overwritten by legacy release initialization")
             }
-            try preparePhysicalReleases(&candidate, layout: layout, evidence: .keyboardInitialization)
+            try preparePhysicalReleases(&candidate, layout: layout)
             candidate.source.releaseInitialization = .init(
                 kind: "keyboard-geometry-initialization/v1", inputPerformanceSHA256: hash(inputBytes),
                 keyboardSHA256: hash(keyboardBytes), motionContract: .current,
@@ -376,7 +375,7 @@ enum PerformancePreparation {
         if initializeMechanicalGates { try SourceCandidate.initializeMechanicalGates(&candidate.notes) }
         let resolutions = try resolveFingers(&candidate.notes, nativeContacts: nativeContacts, layout: layout)
         let (boundaries, issues) = audit(candidate.notes, layout: layout)
-        let plannerRoot = exportRecitalToolRoot.appendingPathComponent("../../Packages/HappyPianistCore/Sources/Practice")
+        let plannerRoot = exportRepositoryRoot.appendingPathComponent("Packages/HappyPianistCore/Sources/Practice")
         let plannerSources = try Dictionary(uniqueKeysWithValues: [
             "PianoFingeringPlanner.swift", "PianoJointFingeringPlanner.swift", "PianoFingeringKeyboardLayout.swift",
             "PianoFingeringKeyboardLayout+Geometry.swift", "PianoMechanicalContactTimeline.swift",
@@ -390,7 +389,7 @@ enum PerformancePreparation {
             musicXMLSHA256: hash(sourceBytes), keyboardSHA256: hash(keyboardBytes), plannerSourceSHA256: plannerHash,
             transferredOccurrenceIDs: moved.sorted(), status: "discrete-validated-motion-unvalidated")
         candidate.source.motionEvidenceInvalidation = .init(reason: initializeMechanicalGates
-            ? "Independent attack/release gates initialized from retained physical timing; full mechanical occupancy was replanned. Fresh paired schema 4 events and a complete actual-surface clip are required."
+            ? "Independent attack/release gates initialized from retained physical timing; full mechanical occupancy was replanned. Fresh native contact and complete actual-surface motion validation are required."
             : initializeReleases
             ? "Physical releases initialized from actual key geometry after hand allocation; wrist position/rotation remain unknown and require fresh endpoints and full clip validation."
             : "Hand/fingering replanned; retained releases require fresh wrist and full clip validation.",
@@ -402,23 +401,9 @@ enum PerformancePreparation {
             status: valid ? "discrete-validated-motion-unvalidated" : "blocked",
             attempts: attempts, resolutions: resolutions, issues: issues, boundaries: boundaries,
             limitation: initializeReleases
-                ? "Source onsets and pedal sound-off are unchanged. Physical releases use a provisional key-distance budget; wrist position/rotation and all actual-surface movement remain unmeasured. Fresh paired endpoints, measured re-export, fixed-point check and full motion review are required."
+                ? "Source onsets and pedal sound-off are unchanged. Physical releases use a provisional key-distance budget; wrist position/rotation and all actual-surface movement remain unmeasured. Fresh native contact and full motion validation are required."
                 : "No source note or sound timing changed. Previous wrist metadata is invalid. Scalar span and discrete occupancy do not validate skin, travel, attack/release movement or the full body.")
-        return .init(piece: candidate, plan: plan, report: report, nativeContacts: nativeContacts, layout: layout,
-                     measuredNotes: original.notes)
-    }
-
-    struct WristTransfer {
-        let precedingIDs: Set<String>
-        let fromTime: Double
-        let toTime: Double
-        let distance: Double
-        let angle: Double
-        let derivativeBound: Double
-    }
-    enum ReleaseEvidence {
-        case keyboardInitialization
-        case measuredWrists([String: WristTransfer], WristMotionContract)
+        return .init(piece: candidate, plan: plan, report: report, nativeContacts: nativeContacts, layout: layout)
     }
 
     private static func clearTransferMetadata(_ notes: inout [ExportNote]) {
@@ -435,26 +420,14 @@ enum PerformancePreparation {
     }
 
     static func preparePhysicalReleases(_ piece: inout ExportPiece,
-                                        layout: PianoFingeringKeyboardLayout,
-                                        evidence: ReleaseEvidence) throws {
+                                        layout: PianoFingeringKeyboardLayout) throws {
         guard piece.performanceSchemaVersion == nil else {
             throw failure("Canonical physical strokes must not be rewritten by legacy release preparation")
         }
         guard piece.notes.allSatisfy({ $0.attackStart == nil && $0.releaseEnd == nil }) else {
             throw failure("Explicit per-note mechanical gates must not be rewritten by legacy release preparation")
         }
-        let contract: WristMotionContract
-        let wristTransfers: [String: WristTransfer]?
-        switch evidence {
-        case .keyboardInitialization:
-            contract = .current
-            wristTransfers = nil
-        case let .measuredWrists(transfers, measuredContract):
-            contract = measuredContract
-            wristTransfers = transfers
-        }
-        let measuredNotes = piece.notes
-        let measuredByID = Dictionary(uniqueKeysWithValues: measuredNotes.map { ($0.id, $0) })
+        let contract = WristMotionContract.current
         clearTransferMetadata(&piece.notes)
         for index in piece.notes.indices {
             piece.notes[index].release = piece.notes[index].nativeRelease + piece.leadInSeconds
@@ -466,7 +439,7 @@ enum PerformancePreparation {
             piece.notes[index].presentationIssue = nil
         }
         for index in piece.notes.indices {
-            let note = piece.notes[index], measuredNote = measuredNotes[index]
+            let note = piece.notes[index]
             guard let key = layout.key(forMIDINote: note.midi) else {
                 throw failure("Missing physical key: \(note.id)")
             }
@@ -481,81 +454,18 @@ enum PerformancePreparation {
             let keyDistance = targets.compactMap { layout.key(forMIDINote: $0.midi)?.localX }
                 .map { abs($0 - key.localX) }.max() ?? 0
             let peakScale = contract.quinticPeakFactor * contract.maximumPlaybackRate
-            if let wristTransfers, distinctFingersAndKeys {
-                var seenTimes = Set<Double>()
-                let relevant = future.filter { $0.hand == note.hand }.compactMap { wristTransfers[$0.id] }.filter {
-                    $0.fromTime >= note.time - epsilon
-                        && ($0.toTime - 0.035 <= measuredNote.release + 0.045 + epsilon || abs($0.toTime - nextTime) < epsilon)
-                        && seenTimes.insert($0.toTime).inserted
-                }
-                let noResourceConflict = future.allSatisfy {
-                    ($0.midi != note.midi && ($0.hand != note.hand || $0.finger != note.finger))
-                        || measuredNote.release + 0.045 <= $0.time - 0.035 + epsilon
-                }
-                let canRetain = noResourceConflict && !relevant.isEmpty && relevant.allSatisfy { transfer in
-                    let commonWrist = transfer.distance <= contract.commonWristPositionToleranceMeters
-                        && transfer.angle <= contract.commonWristRotationToleranceRadians
-                    let required = max(transfer.distance / 1.2,
-                        peakScale * transfer.distance / contract.maximumLinearMetersPerSecond,
-                        peakScale * transfer.angle / contract.maximumAngularRadiansPerSecond)
-                    // v2 has already rejected foreign mechanical contacts at both phases.
-                    // A tiny up-to-up move still cannot consume the preceding reverse-release window.
-                    let previousRelease = transfer.precedingIDs.compactMap { measuredByID[$0]?.release }.max()!
-                    let available = transfer.toTime - 0.035 - (previousRelease + 0.045)
-                    return commonWrist && required <= available + epsilon
-                }
-                if canRetain {
-                    // Preserve the measured release only; this is not support for a cross-group held stroke.
-                    piece.notes[index].release = measuredNote.release
-                    piece.notes[index].physicalRelease = measuredNote.release
-                    piece.notes[index].duration = measuredNote.release - note.time
-                    piece.notes[index].releaseSource = measuredNote.releaseSource
-                    piece.notes[index].transferKind = "measured-contact-retention"
-                    piece.notes[index].transferTargets = future.filter { seenTimes.contains($0.time) && $0.hand == note.hand }.map(\.id)
-                    piece.notes[index].transferDistanceMeters = relevant.map(\.distance).max()
-                    piece.notes[index].transferWristDistanceMeters = relevant.map(\.distance).max()
-                    piece.notes[index].transferWristAngleRadians = relevant.map(\.angle).max()
-                    piece.notes[index].transferDerivativeBoundMeters = relevant.map(\.distance).max()
-                    piece.notes[index].transferAirSeconds = relevant.map {
-                        max($0.distance / 1.2, peakScale * $0.distance / contract.maximumLinearMetersPerSecond,
-                            peakScale * $0.angle / contract.maximumAngularRadiansPerSecond)
-                    }.max()
-                    continue
-                }
-            }
-            let wristDistance: Double?, wristAngle: Double?, derivativeBound: Double
-            if let wristTransfers, targets.contains(where: { $0.hand == note.hand }) {
-                let ownTargets = targets.filter { $0.hand == note.hand }
-                let measured = ownTargets.compactMap { target -> WristTransfer? in
-                    guard let transfer = wristTransfers[target.id],
-                          transfer.precedingIDs.contains(note.id) else { return nil }
-                    return transfer
-                }
-                guard measured.count == ownTargets.count, !measured.isEmpty else {
-                    throw failure("Missing actual wrist transition for the measured occurrence: \(note.id)")
-                }
-                wristDistance = measured.map(\.distance).max()
-                wristAngle = measured.map(\.angle).max()
-                derivativeBound = measured.map(\.derivativeBound).max()!
-            } else {
-                // Unknown wrists remain nil. A different-hand repeat only constrains this key's reset.
-                wristDistance = nil
-                wristAngle = nil
-                let lift = min(0.028, 0.15 * keyDistance)
-                derivativeBound = hypot(keyDistance, Double.pi * lift)
-            }
-            let distance = max(keyDistance, wristDistance ?? 0)
-            var air = max(0.045 + distance / 1.2,
+            // Unknown wrists remain unmeasured. This is a key-distance diagnostic only.
+            let lift = min(0.028, 0.15 * keyDistance)
+            let derivativeBound = hypot(keyDistance, Double.pi * lift)
+            let distance = keyDistance
+            let air = max(0.045 + distance / 1.2,
                 peakScale * derivativeBound / contract.maximumLinearMetersPerSecond)
-            if let wristAngle {
-                air = max(air, peakScale * wristAngle / contract.maximumAngularRadiansPerSecond)
-            }
             let preparation = 0.045 + 0.035 + air
             piece.notes[index].transferTargets = targets.map(\.id)
             piece.notes[index].transferPreparationSeconds = preparation
             piece.notes[index].transferDistanceMeters = distance
-            piece.notes[index].transferWristDistanceMeters = wristDistance
-            piece.notes[index].transferWristAngleRadians = wristAngle
+            piece.notes[index].transferWristDistanceMeters = nil
+            piece.notes[index].transferWristAngleRadians = nil
             piece.notes[index].transferDerivativeBoundMeters = derivativeBound
             piece.notes[index].transferAirSeconds = air
             let proposed = nextTime - preparation
@@ -565,7 +475,7 @@ enum PerformancePreparation {
                 && !piece.pedals.contains(where: {
                     $0.time > proposed && $0.time < note.nativeRelease + piece.leadInSeconds && $0.value < 0.5
                 })
-            if wristTransfers == nil, distinctFingersAndKeys, !sufficientContact || !sustained {
+            if distinctFingersAndKeys, !sufficientContact || !sustained {
                 // A key-to-key distance does not prove that different fingers require a whole-hand flight.
                 // Keep the source contacts for native replanning and actual endpoint/continuous review.
                 piece.notes[index].transferKind = "unmeasured-finger-transition"
@@ -831,7 +741,7 @@ enum HandAllocationProbe {
         }
         let urls = arguments.prefix(5).map { URL(fileURLWithPath: $0).standardizedFileURL }
         let sourceURL = urls[0], inputURL = urls[1], keyboardURL = urls[2], outputURL = urls[3], reportURL = urls[4]
-        let canonical = exportRecitalToolRoot.appendingPathComponent("src/data/satie-gymnopedie-1.json")
+        let canonical = exportHistoricalFixtureURL
         let protected = Array(urls.prefix(3)) + [canonical]
         for output in [outputURL, reportURL] {
             guard protected.allSatisfy({ !PerformancePreparation.sameFile(output, $0) }) else {

@@ -46,8 +46,3 @@ __pycache__/
 *.mlmodel
 *.mlmodelc
 HappyPianistAVP/Resources/Models/
-
-# ===== R1 offline tools =====
-
-scripts/recital/node_modules/
-scripts/recital/**/*.tsbuildinfo

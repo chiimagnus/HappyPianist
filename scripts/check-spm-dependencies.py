@@ -457,7 +457,7 @@ def check(root):
     graph = Graph(root)
     for identity in sorted(PACKAGE_EDGES):
         if identity == "performanceexport":
-            path = graph.root / "scripts/recital/tools/PerformanceExport"
+            path = graph.root / "Tools/PerformanceExport"
         else:
             matches = [p for p in (graph.root / "Packages").iterdir() if p.name.casefold() == identity]
             require(len(matches) == 1, f"missing or duplicate repository package: {identity}")

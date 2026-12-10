@@ -6,9 +6,9 @@ let package = Package(
     name: "PerformanceExport",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: "../../../../Packages/HappyPianistCore"),
-        .package(path: "../../../../Packages/MusicCore"),
-        .package(path: "../../../../Packages/MusicXML"),
+        .package(path: "../../Packages/HappyPianistCore"),
+        .package(path: "../../Packages/MusicCore"),
+        .package(path: "../../Packages/MusicXML"),
     ],
     targets: [.executableTarget(name: "PerformanceExport", dependencies: [
         .product(name: "MusicCore", package: "MusicCore"),

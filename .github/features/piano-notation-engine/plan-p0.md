@@ -63,7 +63,7 @@ MIDIIO 的平台通信不得依赖文件读写或记谱。包之间不循环依�
 <a id="p0-t1"></a>
 ### P0-T1 核对实际依赖与冻结行为基线
 
-- **位置**：`Packages/HappyPianistCore/Package.swift`、Sources/{MusicXML,MIDI,Practice,Notation,Library}、`HappyPianist.xcodeproj/project.pbxproj`、`HappyPianistRoamerTests.xcodeproj/project.pbxproj`、`scripts/recital/tools/PerformanceExport/Package.swift` 及所有相关测试/资源。
+- **位置**：`Packages/HappyPianistCore/Package.swift`、Sources/{MusicXML,MIDI,Practice,Notation,Library}、`HappyPianist.xcodeproj/project.pbxproj`、`HappyPianistRoamerTests.xcodeproj/project.pbxproj`、`Tools/PerformanceExport/Package.swift` 及所有相关测试/资源。
 - 以 CodeGraph 的符号和调用路径、实际 manifest/import、Xcode package product references、测试和 Git History 为依据，逐项确认共同音乐模型、格式适配、记谱、实时设备、SMF 序列化、演奏解释及练习/物理规划的所有权。列明四个独立 package 及实时 I/O 的文件迁移清单、直接/传递依赖、公开 API、状态所有者和真实消费者，资源/许可、格式专属与产品专属类型和必须保留的不变量；区分 MusicXML 原始文档、共同音乐模型与产品演奏计划。对照上表逐项确定迁移/保留/合并/删除；追踪构建、资源、测试 fixture、离线工具及 R1 所有相关调用者。只为已有耦合和实际独立用途选择边界，不提前锁定不必要的 targets。
 - 冻结同版五首曲目、NotationFidelity fixture 的源事实/几何/图像 golden、现有 plan/physical key/tempo/CC、R1 归档及 Take MIDI 导出，记录版本和环境。现有失败与本次重构回归分开，不改 golden 掩盖已有缺陷；P1 外部规范与视觉基准可复用本阶段证据。
 - **验证**：依赖图能解释真实入口至输出；确定可执行的最小 package/target 边界与迁移顺序；按阶段验收入口取得重构前结果。若某项依赖需要确认，用最小编译/迁移实验判断，保留失败及选择依据，不提前制造完整平行引擎。先核对 SwiftPM/Xcode 实际 graph、SDK 和现有构建参数，证明本地 package 依赖可解析且同一依赖身份不被重复链接；不修改 deployment target 或引入远端发布流程。

@@ -30,7 +30,7 @@
 <a id="p4-t3"></a>
 ### P4-T3 保证原生欣赏归档与三维演出不失真
 
-- **位置**：`HappyPianistAVP/Services/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`RecitalSession.requestLibrarySong` / `loadMatchingArchive`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`scripts/recital/tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
+- **位置**：`HappyPianistAVP/Services/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`RecitalSession.requestLibrarySong` / `loadMatchingArchive`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`Tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
 - 使新来源身份、书写版本、完整实际演奏计划和归档的匹配明确可验证；沿用现有音频、琴键、动作、乐谱同源与实际样本时钟，继续拒绝不匹配资源。若导入曲目尚无 R1 同版音频/动作归档，仍按现行静态预览及明确状态处理，不以 MIDI 导入替代 R1 演出准备；乐谱审查与已支持的实际播放不受完整动作研究阻塞。
 - **验证**：使用现有 Satie 同版归档验证完全不退化；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、同名替换、取消、迟到写回、切曲和 seek 时不得出现旧声谱/人物。复跑 `RecitalArchiveIntegrationTests`、`RecitalReferenceTests`、`RecitalSpaceOwnershipTests` 及相关真实交互测试。
 - 是否能在任意 MIDI 上完成真实人物连续运动仍由 [R1 Feature](../r1-recital-performer/idea.md) 验收，不在本阶段复制动作生成或放宽其质量门。

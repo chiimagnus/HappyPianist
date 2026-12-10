@@ -2,7 +2,7 @@
 
 当前曲目是 Erik Satie 的《第一号吉姆诺佩蒂》完整反复演奏版本。
 本目录的声明式演奏版正在通过原生核心重新生成和验收；
-默认演奏 JSON 与旧轨迹尚未替换，不能沿用其验收结论。
+新候选由 Swift 原生导出器生成，不能沿用旧网页轨迹的验收结论。
 
 ## 来源与许可
 
@@ -14,7 +14,6 @@
 - `satie-gymnopedie-1.original.mxl`：下载的原始压缩文件。
 - `satie-gymnopedie-1.original.musicxml`：从原文件原样解包的 MusicXML。
 - `satie-gymnopedie-1.performance.musicxml`：可复现的 HappyPianist 演奏解释。
-- `satie-gymnopedie-1.wrist-transfers.json`：历史腕部约束，保留测量源与资产哈希；不能用于本次新演奏版。
 - `../public/assets/score/satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
 
 谱页保留原始排版，作为 Blender 钢琴谱架的静态实体谱纸来源；原生记谱与跟谱使用 MusicXML。
@@ -99,16 +98,14 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 当前演奏数据使用 `performanceSchemaVersion: 2`：
 `logicalNotes` 保留完整原生记谱与演奏事实，`notes` 保存唯一物理击键及完整分段所有者。
-其中物理表为 schema 2；同键同刻的多声部起音由完整 `attackEventIDs` 归入一次物理击键，
+其中物理表为 schema 3；同键同刻的多声部起音由完整 `attackEventIDs` 归入一次物理击键，
 采用组内最大来源力度，但不改各声部的原解析力度、记谱身份或独立持有结束。
 显式手别、指法冲突及无法解释的持有重叠仍会拒绝；这不等于复杂复调的指法与连续动作已通过。
 每次物理击键要求 `release == physicalRelease == nativeRelease + leadInSeconds`；
 持键所有权持续到逻辑所有者结束，允许的同键重新起动间隙须有明确来源与完整 CC64 覆盖。
 较早抬键应由演奏版或启用的解释配置产生，不能在导出器另改 off。
 `soundOff` 来自实际原生释放与 CC64；踏板延音不等于手指继续压键。
-这里的数据 schema 2 与腕部证据的 schema 4 是不同契约，不能互相替代。
-历史工具的另行释放预算仅用于旧数据诊断，见
-[原生导出说明](../tools/PerformanceExport/README.md#historical-v2-diagnostics)。
+旧网页腕部约束仅可在历史 Git 版本追溯，不用于新原生演奏。
 新人物、源谱或钢琴版本都须重新测量，并按同一演出字节完成双手全曲与真实画面验收。
 
 ## 声音与呈现时刻
@@ -123,26 +120,10 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 ```sh
 python3 tools/prepare_score.py
 python3 tools/prepare_score_pages.py
-npm test
 ```
 
-正式演奏 JSON 的命令与完整顺序统一维护在
-[原生导出工具说明](../tools/PerformanceExport/README.md#regenerate-the-performance-and-check-its-fixed-point)。
-入口必须显式提供已选演奏输入、手分配策略及对应的完整腕部证据。
-`native-source/v1` 按原生来源与显式分配重算；
-`wide-chord-highest-note/v1` 额外应用文档所述的宽和弦最高音分配规则。
-对照命令与正式导出复用同一实现；实际演奏手不会在最终指法规划时被谱表默认值覆盖。
-
-需要更新几何约束时，先对同一演奏输入量测双手全部独立机械事件，
-再把报告、明确的演奏文件和实际端点文件交给 `prepare_transfers.py`。
-脚本逐一核对内容哈希、当前资产、测量稳定性和完整 occurrence 身份；
-原绝对路径只作出处，复制到新目录后仍可用相同字节重建。
-当前要求 schema 4 / `wrist-quintic/v3`；旧腕部文件不能自动升级或沿用。
-
-正式导出核对唯一原生释放、完整机械占用和指法，再检查所有起音和释放边界。
-旧腕证据、错谱、错资产或未解决的接触约束都会在写文件前失败，保留已有输出。
-输出记录腕部实际测量输入的身份；它不把该报告冒充新输出的完整运动验收。
-导出后须针对新 notes 哈希重建 clip、复核真实皮肤、连续动作和全身表现，再决定是否提升生产版本。
+正式演奏 JSON 由 [PerformanceExport](../../../Tools/PerformanceExport/README.md) 生成；使用同一原始演奏版、键盘几何和原生计划，不在脚本中重造音乐事实。
+原生演奏动作仍须独立验证真实皮肤接触、连续运动和全身表现；离散导出不代表动作验收。
 
 导出器是 Apple Silicon Mac 的开发工具，需 Xcode / Swift 6.2 及 macOS 15 或更新版本。
 它直接依赖仓库的原生模块，不修改原生 App 或共享 package 的 visionOS 平台声明。
@@ -163,4 +144,4 @@ tempo、pedal、velocity 解析结果及原生近似项。
 
 这个演奏版本是明确的编辑解释，尚未经钢琴家盲评。
 指法规划和自动接触检查不等于专业演奏质量认证。
-完整采样的来源、授权和复现见[离线音频工具](../tools/recital-audio/README.md)。
+完整采样的来源、授权和复现见[离线音频工具](../../../Tools/RecitalAudio/README.md)。

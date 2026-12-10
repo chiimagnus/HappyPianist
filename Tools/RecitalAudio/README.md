@@ -16,15 +16,15 @@
 已实际验证 Apple Silicon / Apple Clang 21；没有将该工具加入 visionOS App。
 
 ```sh
-cmake -S scripts/recital/tools/recital-audio -B .build/recital-audio \
+cmake -S Tools/RecitalAudio -B .build/recital-audio \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build .build/recital-audio --parallel 4
 cmake --build .build/recital-audio --target verify-engine
 
-swift build --package-path scripts/recital/tools/PerformanceExport \
+swift build --package-path Tools/PerformanceExport \
   --scratch-path .build/recital-audio-native --triple arm64-apple-macosx15.0 \
   -c release --jobs 4
-swift build --package-path scripts/recital/tools/PerformanceExport \
+swift build --package-path Tools/PerformanceExport \
   --scratch-path .build/recital-audio-native --triple arm64-apple-macosx15.0 \
   -c release --show-bin-path
 ```
@@ -45,7 +45,7 @@ SFZ、映射、调音与授权文件，缺失或改动时停止。
 它不会自动下载采样，也不会通过移除释放音、共振或踏板噪声来消除故障。
 
 ```sh
-python3 scripts/recital/tools/recital-audio/render.py \
+python3 Tools/RecitalAudio/render.py \
   --source /path/to/matched-source.musicxml \
   --performance /path/to/performance.json \
   --keyboard /path/to/matched-piano-geometry.json \
@@ -74,7 +74,7 @@ python3 scripts/recital/tools/recital-audio/render.py \
 
 只有输入、工具和完整采样再次核对一致后，才生成 `audio.wav`。
 失败保留日志、`receipt.json` 及已有的 `audio.partial.wav`，不会覆盖既有音频。
-渲染不替换浏览器默认采样或原生曲库。
+渲染不直接替换原生曲库。
 
 ## 原生音频、琴键与乐谱归档
 
@@ -97,7 +97,7 @@ catalog version 1 在文件复制及所有输入复查成功后最后发布，�
 归档事务测试先调用真实 Core 重建，再使用明确标记的静音 PCM 控制样本检查文件格式和失败边界：
 
 ```sh
-python3 scripts/recital/tools/recital-audio/test_archive.py \
+python3 Tools/RecitalAudio/test_archive.py \
   --source /path/to/matched-source.musicxml \
   --performance /path/to/performance.json \
   --keyboard /path/to/matched-piano-geometry.json \
@@ -112,7 +112,7 @@ python3 scripts/recital/tools/recital-audio/test_archive.py \
 ## 验证与听感
 
 ```sh
-python3 scripts/recital/tools/recital-audio/test_render.py \
+python3 Tools/RecitalAudio/test_render.py \
   --renderer .build/recital-audio/recital-audio-render \
   --samples /path/to/SalamanderGrandPiano \
   --output .build/recital-audio-tests -v
@@ -130,7 +130,7 @@ python3 scripts/recital/tools/recital-audio/test_render.py \
 
 听感比较应保持同一 MIDI、力度与全曲范围，再施加明确记录的统一响度条件。
 保留原始 WAV，不把去直流、增益或裁剪后的副本当作采样器故障修复。
-实际听感、表现力和音画延迟尚需在 Helium 与原生完整演出中分别核验。
+实际听感、表现力和音画延迟仍须在原生完整演出中核验。
 
 ### 已完成的同源对照
 
