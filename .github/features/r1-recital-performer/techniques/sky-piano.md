@@ -24,6 +24,14 @@
 
 本机忽略归档 `sky-pedal-20261210-evidence.zip` 与上例同目录。取本样本的 `midi.mid`、`body_segments.csv`、`motion_body_raw_flagged.csv`，运行 `python audit_sky_pedal.py <目录> <新报告.json>`。
 
+## R1 对照：同一踏板时钟驱动 Warm 右脚
+
+萨蒂参考谱的 157 条 CC64 与产品归档逐条同身份、同时间（含 1 秒引入）。复用已有两段腿／滚动鞋跟解，在当前 Warm 原生绑定的冻结坐姿和 USD 踏板真实三角面上离线重放；左腿、臀位及骨长保持，不把 SKY 动作幅度复制到项目。2,988 个采样中全程落点行程约 24 mm，78 次下踩与 78 次抬起都与原时钟同向；仅对脚移相 ±250 ms 或令 CC64 常为零，均为 0/156。45 帧作者鞋面抽检底面约高出地板 1 mm、踏板三角点最深入鞋 0.188 mm；不是全曲原生碰撞验收。
+
+接入时应让同一 `pedalDepth` 推动踏板与右侧 `thigh_r → shin_r → foot_r`，并在首次呈现前就摆到未压踏板的坐姿。原预览与这份初态的脚尖相差 36.77 mm，等第一声踩踏才启用会出现跳变。首 0.8–8.8 秒按 60/120/240 Hz 加密，脚尖最大帧步长为 8.74/4.64/2.35 mm；这是数值连续性对照，不是原生帧率、脚感或真机观感。
+
+本机忽略归档 `warm-pedal-canonical-20261210-evidence.zip` 与上例同目录，含只读脚本和三关节见证。用现版资产和同 SHA 的首轮原生预览 `.build/r1-bone-firstpass-20261209/R1ResearchMotion.json`。在独占临时目录内用 `usdcat --flatten --mask /root/piano/pedal_sustain` 从当前 `R1StageAssets.bundle/piano.usdz` 导出 `piano-pedal-test.usda`；运行 `node audit-warm-pedal.mjs <仓库> <hp-r1-ml.* 下的 warm-pedal.* 临时目录> float-control`。使用现有网页工具链做几何计算，不启动网页、App 或模拟器，不改正式动画。
+
 ## 采用条件
 
 以已测的腕肘或有原始标记的片段做动作参考；用原始脚趾和 CC64 验证踏板的相对时序，不以演示线段代替 R1 骨骼、键盘或踏板。关联的 [Tipiano](https://tipiano.io/) 页面已核：公开 Benchmark 是预录多视角视频，不是传 MIDI 得轨迹的接口；代码/权重及 SKY 微调流水线仍未发布，不计生成复现。未执行训练、新推理或 R1 原生验收。
