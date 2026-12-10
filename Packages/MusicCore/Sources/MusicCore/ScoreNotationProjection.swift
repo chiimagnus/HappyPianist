@@ -245,6 +245,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let writtenPitch: ScoreWrittenPitch?
         public let writtenRhythm: ScoreWrittenRhythm?
         public let noteheadToken: String?
+        public let appearance: ScoreNoteAppearance
         public let isRest: Bool
         public let isMeasureRest: Bool
         public let isPrintObjectVisible: Bool
@@ -274,6 +275,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             writtenPitch: ScoreWrittenPitch?,
             writtenRhythm: ScoreWrittenRhythm?,
             noteheadToken: String? = nil,
+            appearance: ScoreNoteAppearance = .init(),
             isRest: Bool = false,
             isMeasureRest: Bool = false,
             isPrintObjectVisible: Bool = true,
@@ -302,6 +304,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.writtenPitch = writtenPitch
             self.writtenRhythm = writtenRhythm
             self.noteheadToken = noteheadToken
+            self.appearance = appearance
             self.isRest = isRest
             self.isMeasureRest = isMeasureRest
             self.isPrintObjectVisible = isPrintObjectVisible

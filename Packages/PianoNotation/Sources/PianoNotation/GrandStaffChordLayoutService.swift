@@ -10,7 +10,9 @@ struct GrandStaffChordLayoutService {
         let sourceStem: ScoreStem
         let noteTypeHasStem: Bool
         let noteheadToken: GrandStaffGlyphToken?
+        let noteheadEnclosures: [GrandStaffGlyphEnclosure]
         let accidentalToken: GrandStaffGlyphToken?
+        let accidentalEnclosures: [GrandStaffGlyphEnclosure]
         let dotCount: Int
         let isGrace: Bool
         let ledgerStaffSteps: [Int]
@@ -23,7 +25,9 @@ struct GrandStaffChordLayoutService {
             sourceStem: ScoreStem,
             noteTypeHasStem: Bool = true,
             noteheadToken: GrandStaffGlyphToken? = .noteheadBlack,
+            noteheadEnclosures: [GrandStaffGlyphEnclosure] = [],
             accidentalToken: GrandStaffGlyphToken? = nil,
+            accidentalEnclosures: [GrandStaffGlyphEnclosure] = [],
             dotCount: Int = 0,
             isGrace: Bool = false,
             ledgerStaffSteps: [Int] = []
@@ -35,7 +39,9 @@ struct GrandStaffChordLayoutService {
             self.sourceStem = sourceStem
             self.noteTypeHasStem = noteTypeHasStem
             self.noteheadToken = noteheadToken
+            self.noteheadEnclosures = noteheadEnclosures
             self.accidentalToken = accidentalToken
+            self.accidentalEnclosures = accidentalEnclosures
             self.dotCount = dotCount
             self.isGrace = isGrace
             self.ledgerStaffSteps = ledgerStaffSteps
@@ -265,7 +271,11 @@ struct GrandStaffChordLayoutService {
                 return $0.note.id < $1.note.id
             }
             let maximumWidth = accidentalPlacements
-                .compactMap { $0.note.accidentalToken.flatMap(metrics.bounds) }
+                .compactMap { placement in
+                    placement.note.accidentalToken.flatMap {
+                        metrics.bounds(for: $0, enclosures: placement.note.accidentalEnclosures)
+                    }
+                }
                 .map(\.width)
                 .max() ?? 0
             let baseRight = (groupNotes.map(\.rect.minX).min() ?? 0) - metrics.accidentalNoteheadGap
@@ -273,7 +283,7 @@ struct GrandStaffChordLayoutService {
 
             for placement in accidentalPlacements {
                 guard let token = placement.note.accidentalToken,
-                      let bounds = metrics.bounds(for: token)
+                      let bounds = metrics.bounds(for: token, enclosures: placement.note.accidentalEnclosures)
                 else { continue }
                 let scale = metrics.glyphScale(isGrace: placement.note.isGrace)
                 let centerY = Double(placement.note.staffStep) / 2
@@ -491,7 +501,9 @@ struct GrandStaffChordLayoutService {
 
     private func noteheadRect(note: Note, centerX: Double) -> Rect {
         // ponytail: unknown glyphs reserve one neutral notehead box; add a real token before changing visible engraving.
-        let bounds = note.noteheadToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+        let bounds = note.noteheadToken.flatMap {
+            metrics.bounds(for: $0, enclosures: note.noteheadEnclosures)
+        } ?? metrics.noteheadViewportBounds
         let scale = metrics.glyphScale(isGrace: note.isGrace)
         let centerY = Double(note.staffStep) / 2
         return Rect(

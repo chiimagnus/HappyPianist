@@ -1,0 +1,82 @@
+import MusicCore
+@testable import PianoNotation
+import Testing
+
+@Test func allExplicitAccidentalSymbolsHaveDistinctMeasuredGlyphs() {
+    // Ordered illustrated MusicXML 4.0 accidental-value table, excluding other.
+    let tokens = [
+        "sharp", "natural", "flat", "double-sharp", "sharp-sharp", "flat-flat",
+        "natural-sharp", "natural-flat", "quarter-flat", "quarter-sharp",
+        "three-quarters-flat", "three-quarters-sharp", "sharp-down", "sharp-up",
+        "natural-down", "natural-up", "flat-down", "flat-up",
+        "double-sharp-down", "double-sharp-up", "flat-flat-down", "flat-flat-up",
+        "arrow-down", "arrow-up", "triple-sharp", "triple-flat",
+        "slash-quarter-sharp", "slash-sharp", "slash-flat", "double-slash-flat",
+        "sharp-1", "sharp-2", "sharp-3", "sharp-5", "flat-1", "flat-2", "flat-3", "flat-4",
+        "sori", "koron",
+    ]
+    let codePoints: [UInt32] = [
+        0xE262, 0xE261, 0xE260, 0xE263, 0xE269, 0xE264,
+        0xE268, 0xE267, 0xE280, 0xE282, 0xE281, 0xE283, 0xE275, 0xE274,
+        0xE273, 0xE272, 0xE271, 0xE270, 0xE277, 0xE276, 0xE279, 0xE278,
+        0xE27B, 0xE27A, 0xE265, 0xE266, 0xE446, 0xE447, 0xE442, 0xE440,
+        0xE450, 0xE451, 0xE452, 0xE453, 0xE454, 0xE455, 0xE456, 0xE457, 0xE461, 0xE460,
+    ]
+    let glyphs = tokens.compactMap { ScoreAccidentalKind(sourceToken: $0, alter: 0).glyphToken }
+    #expect(glyphs.map(\.smuflCodePoint) == codePoints)
+    #expect(Set(glyphs).count == tokens.count)
+    #expect(glyphs.allSatisfy { (GrandStaffEngravingMetrics().bounds(for: $0)?.width ?? 0) > 0 })
+    #expect(ScoreAccidentalKind(sourceToken: "other", alter: 1).glyphToken == nil)
+    #expect(ScoreAccidentalKind(sourceToken: "SHARP", alter: 1).glyphToken == nil)
+    #expect(ScoreAccidentalKind(sourceToken: nil, alter: 0.3).glyphToken == nil)
+}
+
+@Test(arguments: ScoreNoteType.allCases, ScoreNoteheadShape.allCases)
+func explicitNoteheadShapesPreserveEveryWrittenRhythm(type: ScoreNoteType, shape: ScoreNoteheadShape) throws {
+    let fillVariants: [Bool?] = [nil, true, false]
+    for filled in fillVariants {
+        let token = try #require(type.noteheadGlyph(sourceToken: shape.rawValue, filled: filled))
+        #expect(GrandStaffEngravingMetrics().bounds(for: token) != nil)
+        if shape == .none {
+            #expect(token == .noteheadNull)
+        } else if shape != .normal {
+            #expect(token != type.grandStaffNoteheadGlyphToken)
+        }
+    }
+    #expect(type.noteheadGlyph(sourceToken: "unrecognized", filled: nil) == nil)
+}
+
+@Test func explicitFillAndWrittenNoteheadDurationVariantsRemainDistinct() {
+    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondBlack)
+    #expect(ScoreNoteType.half.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondHalf)
+    #expect(ScoreNoteType.whole.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondWhole)
+    #expect(ScoreNoteType.breve.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondDoubleWhole)
+    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: false) == .noteheadDiamondHalf)
+    #expect(ScoreNoteType.half.noteheadGlyph(sourceToken: "diamond", filled: true) == .noteheadDiamondBlack)
+    #expect(ScoreNoteType.whole.noteheadGlyph(sourceToken: "normal", filled: true) == .noteheadWholeFilled)
+}
+
+@Test func enclosedSymbolsUseSameBoundsForPlacementAndInk() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let fixtures: [(GrandStaffGlyphToken, [GrandStaffGlyphEnclosure])] = [
+        (.noteheadDiamondBlack, [.noteheadParentheses]),
+        (.accidentalSharp, [.accidentalParentheses]),
+        (.accidentalTripleFlat, [.accidentalBrackets]),
+        (.accidentalQuarterToneSharpStein, [.accidentalParentheses, .accidentalBrackets]),
+    ]
+    for (token, enclosures) in fixtures {
+        let glyph = try #require(metrics.enclosedGlyph(token, enclosures: enclosures))
+        let base = try #require(metrics.bounds(for: token))
+        #expect(glyph.components.count == 1 + 2 * enclosures.count)
+        #expect(glyph.bounds.width > base.width)
+        #expect(glyph.bounds.minX < base.minX && glyph.bounds.maxX > base.maxX)
+        #expect(glyph.bounds == metrics.bounds(for: token, enclosures: enclosures))
+        for component in glyph.components {
+            let bounds = try #require(metrics.bounds(for: component.token))
+            #expect(component.x + bounds.minX * component.scale >= glyph.bounds.minX - 0.00001)
+            #expect(component.x + bounds.maxX * component.scale <= glyph.bounds.maxX + 0.00001)
+            #expect(component.y + bounds.minY * component.scale >= glyph.bounds.minY - 0.00001)
+            #expect(component.y + bounds.maxY * component.scale <= glyph.bounds.maxY + 0.00001)
+        }
+    }
+}

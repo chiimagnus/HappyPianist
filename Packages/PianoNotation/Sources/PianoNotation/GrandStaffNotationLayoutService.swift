@@ -186,9 +186,10 @@ struct GrandStaffNotationLayoutService {
                 },
                 meter: source.meter,
                 noteType: noteType,
-                noteheadGlyphToken: isSupportedNotehead(source.noteheadToken)
-                    ? noteType.grandStaffNoteheadGlyphToken
-                    : nil,
+                noteheadGlyphToken: noteType.noteheadGlyph(
+                    sourceToken: source.noteheadToken, filled: source.appearance.filled
+                ),
+                appearance: source.appearance,
                 durationTicks: source.writtenDurationTicks,
                 writtenPitch: writtenPitch,
                 clef: source.clef,
@@ -229,6 +230,7 @@ struct GrandStaffNotationLayoutService {
         let meter: ScoreMeter?
         let noteType: ScoreNoteType
         let noteheadGlyphToken: GrandStaffGlyphToken?
+        let appearance: ScoreNoteAppearance
         let durationTicks: Int
         let writtenPitch: ScoreWrittenPitch
         let clef: ScoreNotationProjection.ClefFact?
@@ -277,6 +279,7 @@ struct GrandStaffNotationLayoutService {
                 fingerings: note.fingerings,
                 noteType: note.noteType,
                 noteheadGlyphToken: note.noteheadGlyphToken,
+                noteheadParenthesized: note.appearance.noteheadParenthesized,
                 chordID: nil,
                 noteheadXOffset: 0,
                 accidentalXOffsetStaffSpaces: nil,
@@ -856,7 +859,8 @@ struct GrandStaffNotationLayoutService {
             if writtenPitch.accidentalToken != nil || writtenPitch.alter != expectedAlter {
                 resolved.displayedAccidental = accidental(
                     alter: writtenPitch.alter,
-                    sourceToken: writtenPitch.accidentalToken
+                    sourceToken: writtenPitch.accidentalToken,
+                    appearance: note.appearance
                 )
             }
             accidentalState[measureKey, default: [:]][pitchKey] = writtenPitch.alter
@@ -864,26 +868,18 @@ struct GrandStaffNotationLayoutService {
         }
     }
 
-    private func accidental(alter: Double, sourceToken: String?) -> GrandStaffAccidental {
-        let normalizedToken = sourceToken?.lowercased()
-        let kind: GrandStaffAccidental.Kind = switch normalizedToken {
-        case "sharp": .sharp
-        case "flat": .flat
-        case "natural": .natural
-        case "double-sharp", "sharp-sharp": .doubleSharp
-        case "flat-flat", "double-flat": .doubleFlat
-        case .some: .unsupported
-        case nil:
-            switch alter {
-            case 1: .sharp
-            case -1: .flat
-            case 0: .natural
-            case 2: .doubleSharp
-            case -2: .doubleFlat
-            default: .unsupported
-            }
-        }
-        return GrandStaffAccidental(kind: kind, sourceToken: sourceToken, alter: alter)
+    private func accidental(
+        alter: Double, sourceToken: String?, appearance: ScoreNoteAppearance
+    ) -> GrandStaffAccidental {
+        var enclosures: [GrandStaffGlyphEnclosure] = []
+        if appearance.accidentalParenthesized { enclosures.append(.accidentalParentheses) }
+        if appearance.accidentalBracketed { enclosures.append(.accidentalBrackets) }
+        return GrandStaffAccidental(
+            kind: .init(sourceToken: sourceToken, alter: alter),
+            sourceToken: sourceToken,
+            alter: alter,
+            enclosures: enclosures
+        )
     }
 
     private func keySignatureAlter(step: String, fifths: Int) -> Double {
@@ -917,11 +913,6 @@ struct GrandStaffNotationLayoutService {
             }
         }
         return steps
-    }
-
-    private func isSupportedNotehead(_ token: String?) -> Bool {
-        let normalized = token?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        return normalized.isEmpty || normalized == "normal"
     }
 
     private func makeBarlineTicks(measureSpans: [ScoreMeasureSpan]) -> Set<Int> {
@@ -1144,13 +1135,15 @@ struct GrandStaffNotationLayoutService {
         var columns: [GrandStaffHorizontalSpacingService.RhythmicColumn] = []
         for item in items {
             let scale = metrics.glyphScale(isGrace: item.isGrace)
-            let noteheadBounds = item.noteheadGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+            let noteheadBounds = item.noteheadGlyphToken.flatMap {
+                metrics.bounds(for: $0, enclosures: item.noteheadEnclosures)
+            } ?? metrics.noteheadViewportBounds
             let noteheadCenter = item.noteheadXOffset * metrics.noteheadColumnWidth * scale
             var minX = noteheadCenter + noteheadBounds.minX * scale
             var maxX = noteheadCenter + noteheadBounds.maxX * scale
             if let token = item.displayedAccidental?.glyphToken,
                let center = item.accidentalXOffsetStaffSpaces,
-               let bounds = metrics.bounds(for: token)
+               let bounds = metrics.bounds(for: token, enclosures: item.displayedAccidental?.enclosures ?? [])
             {
                 minX = min(minX, center + bounds.minX * scale)
                 maxX = max(maxX, center + bounds.maxX * scale)
@@ -1239,6 +1232,7 @@ struct GrandStaffNotationLayoutService {
             fingerings: item.fingerings,
             noteType: item.noteType,
             noteheadGlyphToken: item.noteheadGlyphToken,
+            noteheadParenthesized: item.noteheadParenthesized,
             chordID: item.chordID,
             noteheadXOffset: item.noteheadXOffset,
             accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,
@@ -1363,7 +1357,9 @@ struct GrandStaffNotationLayoutService {
                         sourceStem: notationFactsByOccurrenceID[item.occurrenceID]?.stem ?? .unspecified,
                         noteTypeHasStem: candidate.noteType.grandStaffHasStem,
                         noteheadToken: item.noteheadGlyphToken,
+                        noteheadEnclosures: item.noteheadEnclosures,
                         accidentalToken: item.displayedAccidental?.glyphToken,
+                        accidentalEnclosures: item.displayedAccidental?.enclosures ?? [],
                         dotCount: item.dotCount,
                         isGrace: item.isGrace,
                         ledgerStaffSteps: ledgerStaffSteps(for: item.staffStep)
@@ -1408,6 +1404,7 @@ struct GrandStaffNotationLayoutService {
                     fingerings: item.fingerings,
                     noteType: item.noteType,
                     noteheadGlyphToken: item.noteheadGlyphToken,
+                    noteheadParenthesized: item.noteheadParenthesized,
                     chordID: candidate.id,
                     noteheadXOffset: chordLayout.noteheadXOffsets[item.occurrenceID] ?? 0,
                     accidentalXOffsetStaffSpaces: chordLayout.accidentalXOffsetsStaffSpaces[item.occurrenceID],
@@ -1452,6 +1449,7 @@ struct GrandStaffNotationLayoutService {
                 fingerings: item.fingerings,
                 noteType: item.noteType,
                 noteheadGlyphToken: item.noteheadGlyphToken,
+                noteheadParenthesized: item.noteheadParenthesized,
                 chordID: item.chordID,
                 noteheadXOffset: item.noteheadXOffset,
                 accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,

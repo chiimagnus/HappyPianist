@@ -70,6 +70,99 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case timeSignature8
     case timeSignature9
 
+    case noteheadNull
+    case noteheadXDoubleWhole
+    case noteheadXWhole
+    case noteheadXHalf
+    case noteheadXBlack
+    case noteheadPlusDoubleWhole
+    case noteheadPlusWhole
+    case noteheadPlusHalf
+    case noteheadPlusBlack
+    case noteheadCircleXDoubleWhole
+    case noteheadCircleXWhole
+    case noteheadCircleXHalf
+    case noteheadCircleX
+    case noteheadSquareWhite
+    case noteheadSquareBlack
+    case noteheadTriangleUpDoubleWhole
+    case noteheadTriangleUpWhole
+    case noteheadTriangleUpHalf
+    case noteheadTriangleUpBlack
+    case noteheadTriangleLeftWhite
+    case noteheadTriangleLeftBlack
+    case noteheadTriangleDownDoubleWhole
+    case noteheadTriangleDownWhole
+    case noteheadTriangleDownHalf
+    case noteheadTriangleDownBlack
+    case noteheadSlashedBlack1
+    case noteheadSlashedBlack2
+    case noteheadSlashedHalf1
+    case noteheadSlashedHalf2
+    case noteheadSlashedWhole1
+    case noteheadSlashedWhole2
+    case noteheadSlashedDoubleWhole1
+    case noteheadSlashedDoubleWhole2
+    case noteheadDiamondDoubleWhole
+    case noteheadDiamondWhole
+    case noteheadDiamondHalf
+    case noteheadDiamondBlack
+    case noteheadCircledBlack
+    case noteheadCircledHalf
+    case noteheadCircledWhole
+    case noteheadCircledDoubleWhole
+    case noteheadLargeArrowUpDoubleWhole
+    case noteheadLargeArrowUpWhole
+    case noteheadLargeArrowUpHalf
+    case noteheadLargeArrowUpBlack
+    case noteheadLargeArrowDownDoubleWhole
+    case noteheadLargeArrowDownWhole
+    case noteheadLargeArrowDownHalf
+    case noteheadLargeArrowDownBlack
+    case noteheadParenthesisLeft
+    case noteheadParenthesisRight
+    case noteheadWholeFilled
+    case noteheadHalfFilled
+    case accidentalTripleSharp
+    case accidentalTripleFlat
+    case accidentalNaturalFlat
+    case accidentalNaturalSharp
+    case accidentalSharpSharp
+    case accidentalParensLeft
+    case accidentalParensRight
+    case accidentalBracketLeft
+    case accidentalBracketRight
+    case accidentalQuarterToneFlatArrowUp
+    case accidentalThreeQuarterTonesFlatArrowDown
+    case accidentalQuarterToneSharpNaturalArrowUp
+    case accidentalQuarterToneFlatNaturalArrowDown
+    case accidentalThreeQuarterTonesSharpArrowUp
+    case accidentalQuarterToneSharpArrowDown
+    case accidentalFiveQuarterTonesSharpArrowUp
+    case accidentalThreeQuarterTonesSharpArrowDown
+    case accidentalThreeQuarterTonesFlatArrowUp
+    case accidentalFiveQuarterTonesFlatArrowDown
+    case accidentalArrowUp
+    case accidentalArrowDown
+    case accidentalQuarterToneFlatStein
+    case accidentalThreeQuarterTonesFlatZimmermann
+    case accidentalQuarterToneSharpStein
+    case accidentalThreeQuarterTonesSharpStein
+    case accidentalBuyukMucennebFlat
+    case accidentalBakiyeFlat
+    case accidentalKucukMucennebSharp
+    case accidentalBuyukMucennebSharp
+    case accidental1CommaSharp
+    case accidental2CommaSharp
+    case accidental3CommaSharp
+    case accidental5CommaSharp
+    case accidental1CommaFlat
+    case accidental2CommaFlat
+    case accidental3CommaFlat
+    case accidental4CommaFlat
+    case accidentalKoron
+    case accidentalSori
+
     public var smuflCodePoint: UInt32 {
         switch self {
         case .brace: 0xE000
@@ -140,6 +233,98 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .timeSignature7: 0xE087
         case .timeSignature8: 0xE088
         case .timeSignature9: 0xE089
+        case .noteheadNull: 0xE0A5
+        case .noteheadXDoubleWhole: 0xE0A6
+        case .noteheadXWhole: 0xE0A7
+        case .noteheadXHalf: 0xE0A8
+        case .noteheadXBlack: 0xE0A9
+        case .noteheadPlusDoubleWhole: 0xE0AC
+        case .noteheadPlusWhole: 0xE0AD
+        case .noteheadPlusHalf: 0xE0AE
+        case .noteheadPlusBlack: 0xE0AF
+        case .noteheadCircleXDoubleWhole: 0xE0B0
+        case .noteheadCircleXWhole: 0xE0B1
+        case .noteheadCircleXHalf: 0xE0B2
+        case .noteheadCircleX: 0xE0B3
+        case .noteheadSquareWhite: 0xE0B8
+        case .noteheadSquareBlack: 0xE0B9
+        case .noteheadTriangleUpDoubleWhole: 0xE0BA
+        case .noteheadTriangleUpWhole: 0xE0BB
+        case .noteheadTriangleUpHalf: 0xE0BC
+        case .noteheadTriangleUpBlack: 0xE0BE
+        case .noteheadTriangleLeftWhite: 0xE0BF
+        case .noteheadTriangleLeftBlack: 0xE0C0
+        case .noteheadTriangleDownDoubleWhole: 0xE0C3
+        case .noteheadTriangleDownWhole: 0xE0C4
+        case .noteheadTriangleDownHalf: 0xE0C5
+        case .noteheadTriangleDownBlack: 0xE0C7
+        case .noteheadSlashedBlack1: 0xE0CF
+        case .noteheadSlashedBlack2: 0xE0D0
+        case .noteheadSlashedHalf1: 0xE0D1
+        case .noteheadSlashedHalf2: 0xE0D2
+        case .noteheadSlashedWhole1: 0xE0D3
+        case .noteheadSlashedWhole2: 0xE0D4
+        case .noteheadSlashedDoubleWhole1: 0xE0D5
+        case .noteheadSlashedDoubleWhole2: 0xE0D6
+        case .noteheadDiamondDoubleWhole: 0xE0D7
+        case .noteheadDiamondWhole: 0xE0D8
+        case .noteheadDiamondHalf: 0xE0D9
+        case .noteheadDiamondBlack: 0xE0DB
+        case .noteheadCircledBlack: 0xE0E4
+        case .noteheadCircledHalf: 0xE0E5
+        case .noteheadCircledWhole: 0xE0E6
+        case .noteheadCircledDoubleWhole: 0xE0E7
+        case .noteheadLargeArrowUpDoubleWhole: 0xE0ED
+        case .noteheadLargeArrowUpWhole: 0xE0EE
+        case .noteheadLargeArrowUpHalf: 0xE0EF
+        case .noteheadLargeArrowUpBlack: 0xE0F0
+        case .noteheadLargeArrowDownDoubleWhole: 0xE0F1
+        case .noteheadLargeArrowDownWhole: 0xE0F2
+        case .noteheadLargeArrowDownHalf: 0xE0F3
+        case .noteheadLargeArrowDownBlack: 0xE0F4
+        case .noteheadParenthesisLeft: 0xE0F5
+        case .noteheadParenthesisRight: 0xE0F6
+        case .noteheadWholeFilled: 0xE0FA
+        case .noteheadHalfFilled: 0xE0FB
+        case .accidentalTripleSharp: 0xE265
+        case .accidentalTripleFlat: 0xE266
+        case .accidentalNaturalFlat: 0xE267
+        case .accidentalNaturalSharp: 0xE268
+        case .accidentalSharpSharp: 0xE269
+        case .accidentalParensLeft: 0xE26A
+        case .accidentalParensRight: 0xE26B
+        case .accidentalBracketLeft: 0xE26C
+        case .accidentalBracketRight: 0xE26D
+        case .accidentalQuarterToneFlatArrowUp: 0xE270
+        case .accidentalThreeQuarterTonesFlatArrowDown: 0xE271
+        case .accidentalQuarterToneSharpNaturalArrowUp: 0xE272
+        case .accidentalQuarterToneFlatNaturalArrowDown: 0xE273
+        case .accidentalThreeQuarterTonesSharpArrowUp: 0xE274
+        case .accidentalQuarterToneSharpArrowDown: 0xE275
+        case .accidentalFiveQuarterTonesSharpArrowUp: 0xE276
+        case .accidentalThreeQuarterTonesSharpArrowDown: 0xE277
+        case .accidentalThreeQuarterTonesFlatArrowUp: 0xE278
+        case .accidentalFiveQuarterTonesFlatArrowDown: 0xE279
+        case .accidentalArrowUp: 0xE27A
+        case .accidentalArrowDown: 0xE27B
+        case .accidentalQuarterToneFlatStein: 0xE280
+        case .accidentalThreeQuarterTonesFlatZimmermann: 0xE281
+        case .accidentalQuarterToneSharpStein: 0xE282
+        case .accidentalThreeQuarterTonesSharpStein: 0xE283
+        case .accidentalBuyukMucennebFlat: 0xE440
+        case .accidentalBakiyeFlat: 0xE442
+        case .accidentalKucukMucennebSharp: 0xE446
+        case .accidentalBuyukMucennebSharp: 0xE447
+        case .accidental1CommaSharp: 0xE450
+        case .accidental2CommaSharp: 0xE451
+        case .accidental3CommaSharp: 0xE452
+        case .accidental5CommaSharp: 0xE453
+        case .accidental1CommaFlat: 0xE454
+        case .accidental2CommaFlat: 0xE455
+        case .accidental3CommaFlat: 0xE456
+        case .accidental4CommaFlat: 0xE457
+        case .accidentalKoron: 0xE460
+        case .accidentalSori: 0xE461
         }
     }
 

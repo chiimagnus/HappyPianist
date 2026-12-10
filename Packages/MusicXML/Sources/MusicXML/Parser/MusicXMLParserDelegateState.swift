@@ -166,6 +166,8 @@ struct MusicXMLParserDelegateState {
     var noteOctave: Int?
     var noteDuration: Int?
     var noteNoteheadToken: String?
+    var noteheadAttributes: [String: String] = [:]
+    var accidentalAttributes: [String: String] = [:]
     var noteStaff: Int?
     var noteVoice: Int?
     var noteTies: [PendingTie] = []

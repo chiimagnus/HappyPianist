@@ -1,0 +1,91 @@
+import MusicCore
+
+extension ScoreNoteType {
+    func noteheadGlyph(sourceToken: String?, filled: Bool?) -> GrandStaffGlyphToken? {
+        guard let shape = ScoreNoteheadShape(sourceToken: sourceToken) else { return nil }
+        func variant(
+            _ black: GrandStaffGlyphToken, _ half: GrandStaffGlyphToken,
+            _ whole: GrandStaffGlyphToken, _ breve: GrandStaffGlyphToken
+        ) -> GrandStaffGlyphToken {
+            if filled == true { return black }
+            return switch self {
+            case .maxima, .long, .breve: breve
+            case .whole: whole
+            case .half: half
+            default: filled == false ? half : black
+            }
+        }
+        return switch shape {
+        case .normal:
+            switch (self, filled) {
+            case (.half, true): .noteheadHalfFilled
+            case (.whole, true): .noteheadWholeFilled
+            default:
+                filled == false && grandStaffNoteheadGlyphToken == .noteheadBlack
+                    ? .noteheadHalf : grandStaffNoteheadGlyphToken
+            }
+        case .none: .noteheadNull
+        case .diamond: variant(.noteheadDiamondBlack, .noteheadDiamondHalf, .noteheadDiamondWhole, .noteheadDiamondDoubleWhole)
+        case .square: variant(.noteheadSquareBlack, .noteheadSquareWhite, .noteheadSquareWhite, .noteheadSquareWhite)
+        case .x: variant(.noteheadXBlack, .noteheadXHalf, .noteheadXWhole, .noteheadXDoubleWhole)
+        case .cross: variant(.noteheadPlusBlack, .noteheadPlusHalf, .noteheadPlusWhole, .noteheadPlusDoubleWhole)
+        case .circleX: variant(.noteheadCircleX, .noteheadCircleXHalf, .noteheadCircleXWhole, .noteheadCircleXDoubleWhole)
+        case .triangle: variant(.noteheadTriangleUpBlack, .noteheadTriangleUpHalf, .noteheadTriangleUpWhole, .noteheadTriangleUpDoubleWhole)
+        case .invertedTriangle: variant(.noteheadTriangleDownBlack, .noteheadTriangleDownHalf, .noteheadTriangleDownWhole, .noteheadTriangleDownDoubleWhole)
+        case .leftTriangle: variant(.noteheadTriangleLeftBlack, .noteheadTriangleLeftWhite, .noteheadTriangleLeftWhite, .noteheadTriangleLeftWhite)
+        case .circled: variant(.noteheadCircledBlack, .noteheadCircledHalf, .noteheadCircledWhole, .noteheadCircledDoubleWhole)
+        case .slashed: variant(.noteheadSlashedBlack1, .noteheadSlashedHalf1, .noteheadSlashedWhole1, .noteheadSlashedDoubleWhole1)
+        case .backSlashed: variant(.noteheadSlashedBlack2, .noteheadSlashedHalf2, .noteheadSlashedWhole2, .noteheadSlashedDoubleWhole2)
+        case .arrowUp: variant(.noteheadLargeArrowUpBlack, .noteheadLargeArrowUpHalf, .noteheadLargeArrowUpWhole, .noteheadLargeArrowUpDoubleWhole)
+        case .arrowDown: variant(.noteheadLargeArrowDownBlack, .noteheadLargeArrowDownHalf, .noteheadLargeArrowDownWhole, .noteheadLargeArrowDownDoubleWhole)
+        }
+    }
+}
+
+extension ScoreAccidentalKind {
+    var glyphToken: GrandStaffGlyphToken? {
+        switch self {
+        case .sharp: .accidentalSharp
+        case .flat: .accidentalFlat
+        case .natural: .accidentalNatural
+        case .doubleSharp: .accidentalDoubleSharp
+        case .sharpSharp: .accidentalSharpSharp
+        case .doubleFlat: .accidentalDoubleFlat
+        case .tripleSharp: .accidentalTripleSharp
+        case .tripleFlat: .accidentalTripleFlat
+        case .naturalSharp: .accidentalNaturalSharp
+        case .naturalFlat: .accidentalNaturalFlat
+        case .quarterSharp: .accidentalQuarterToneSharpStein
+        case .quarterFlat: .accidentalQuarterToneFlatStein
+        case .threeQuarterSharp: .accidentalThreeQuarterTonesSharpStein
+        case .threeQuarterFlat: .accidentalThreeQuarterTonesFlatZimmermann
+        case .sharpUp: .accidentalThreeQuarterTonesSharpArrowUp
+        case .sharpDown: .accidentalQuarterToneSharpArrowDown
+        case .flatUp: .accidentalQuarterToneFlatArrowUp
+        case .flatDown: .accidentalThreeQuarterTonesFlatArrowDown
+        case .naturalUp: .accidentalQuarterToneSharpNaturalArrowUp
+        case .naturalDown: .accidentalQuarterToneFlatNaturalArrowDown
+        case .doubleSharpUp: .accidentalFiveQuarterTonesSharpArrowUp
+        case .doubleSharpDown: .accidentalThreeQuarterTonesSharpArrowDown
+        case .doubleFlatUp: .accidentalThreeQuarterTonesFlatArrowUp
+        case .doubleFlatDown: .accidentalFiveQuarterTonesFlatArrowDown
+        case .arrowUp: .accidentalArrowUp
+        case .arrowDown: .accidentalArrowDown
+        case .slashQuarterSharp: .accidentalKucukMucennebSharp
+        case .slashSharp: .accidentalBuyukMucennebSharp
+        case .slashFlat: .accidentalBakiyeFlat
+        case .doubleSlashFlat: .accidentalBuyukMucennebFlat
+        case .sharp1: .accidental1CommaSharp
+        case .sharp2: .accidental2CommaSharp
+        case .sharp3: .accidental3CommaSharp
+        case .sharp5: .accidental5CommaSharp
+        case .flat1: .accidental1CommaFlat
+        case .flat2: .accidental2CommaFlat
+        case .flat3: .accidental3CommaFlat
+        case .flat4: .accidental4CommaFlat
+        case .sori: .accidentalSori
+        case .koron: .accidentalKoron
+        case .unsupported: nil
+        }
+    }
+}

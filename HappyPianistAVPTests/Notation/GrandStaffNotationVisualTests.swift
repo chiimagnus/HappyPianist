@@ -432,8 +432,9 @@ private struct NotationVisualRuleProbe: Sendable, CustomStringConvertible {
 
 private let wedgeVisualRuleProbe = NotationVisualRuleProbe(rule: "T2 wedge span and clipping", file: "extreme", source: "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" spread=\"0\" niente=\"yes\" line-type=\"solid\" default-y=\"18\"/></direction-type><voice>1</voice><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><wedge type=\"continue\" number=\"1\" spread=\"12\"/></direction-type><voice>1</voice><staff>1</staff></direction>", "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" spread=\"15\"/></direction-type><voice>1</voice><staff>1</staff></direction>"])
 
+private let cautionaryAccidentalProbe = NotationVisualRuleProbe(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\"")
+
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\""),
     .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
     .init(rule: "T3 square fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"inverted\">normal</fermata>"),
     .init(rule: "T3 inverted fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"upright\">square</fermata>"),
@@ -502,8 +503,8 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
 }
 
 @MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
-func notationLegalSourceFactsAreNotOmitted() throws {
+@Test
+func notationLegalNoteSymbolsAreNotOmitted() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/note-semantics.musicxml"), encoding: .utf8)
     let model = try ruleVisualModel(xml: xml, tick: 0)
     let layout = GrandStaffNotationLayoutService().makeLayout(
@@ -513,13 +514,56 @@ func notationLegalSourceFactsAreNotOmitted() throws {
     let diamond = try #require(model.projection.sourceNotes.first { $0.noteheadToken == "diamond" })
     let occurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == diamond.id })
     let diamondItem = try #require(layout.items.first { $0.occurrenceID == occurrence.id.description })
-    #expect(diamondItem.noteheadGlyphToken != nil)
-    #expect(diamondItem.noteheadGlyphToken != .noteheadBlack)
+    #expect(diamondItem.noteheadGlyphToken == .noteheadDiamondBlack)
     let microtone = try #require(model.projection.sourceNotes.first { $0.writtenPitch?.alter == 0.5 })
     let microtoneOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == microtone.id })
     let quarterSharp = try #require(layout.items.first { $0.occurrenceID == microtoneOccurrence.id.description })
-    #expect(quarterSharp.displayedAccidental?.glyphToken != nil)
-    #expect(quarterSharp.displayedAccidental?.glyphToken != .accidentalSharp)
+    #expect(quarterSharp.displayedAccidental?.glyphToken == .accidentalQuarterToneSharpStein)
+    let cautionary = try #require(model.projection.sourceNotes.first { $0.appearance.cautionaryToken == "yes" })
+    let cautionaryOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == cautionary.id })
+    let cautionaryItem = try #require(layout.items.first { $0.occurrenceID == cautionaryOccurrence.id.description })
+    #expect(cautionaryItem.displayedAccidental?.enclosures == [.accidentalParentheses])
+    try compareNotationSourceRulePixels(cautionaryAccidentalProbe)
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 diamond notehead", file: "note-semantics",
+        source: "<notehead>diamond</notehead>", control: "<notehead>normal</notehead>"
+    ))
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 quarter-tone accidental", file: "note-semantics",
+        source: ">quarter-sharp</accidental>", control: ">sharp</accidental>"
+    ))
+
+    let source = xml.replacingOccurrences(of: "<notehead>diamond</notehead>",
+                                           with: "<notehead filled=\"no\" parentheses=\"yes\">diamond</notehead>")
+        .replacingOccurrences(of: "cautionary=\"yes\" parentheses=\"yes\"",
+                              with: "cautionary=\"yes\" parentheses=\"yes\" bracket=\"yes\"")
+    let styled = try ruleVisualModel(xml: source, tick: 0)
+    let styledLayout = GrandStaffNotationLayoutService().makeLayout(
+        projection: styled.projection, measureSpans: styled.measureSpans,
+        context: styled.context, viewportWidthStaffSpaces: 240
+    )
+    let styledDiamond = try #require(styledLayout.items.first { $0.occurrenceID == diamondItem.occurrenceID })
+    #expect(styledDiamond.noteheadGlyphToken == .noteheadDiamondHalf)
+    #expect(styledDiamond.noteheadParenthesized)
+    let styledAccidental = try #require(styledLayout.items.first { $0.occurrenceID == cautionaryItem.occurrenceID })
+    #expect(styledAccidental.displayedAccidental?.enclosures == [.accidentalParentheses, .accidentalBrackets])
+    #expect(styled.projection.performedOccurrences == model.projection.performedOccurrences)
+    #expect(styled.projection.sourceNotes.map(\.writtenPitch) == model.projection.sourceNotes.map(\.writtenPitch))
+    #expect(styled.projection.sourceNotes.map(\.writtenDurationTicks) == model.projection.sourceNotes.map(\.writtenDurationTicks))
+
+    let tick = Double(ScoreTimebase.ticksPerQuarter * 2)
+    for width in [480.0, 800.0, 1600.0] {
+        let viewport = CGSize(width: width, height: 320)
+        let normalInk = try visualSnapshot(model: model, scrollTick: tick, viewport: viewport, fullCanvas: true)
+        let styledInk = try visualSnapshot(model: styled, scrollTick: tick, viewport: viewport, fullCanvas: true)
+        #expect(normalInk.hash != styledInk.hash)
+        #expect(normalInk.sampledInkPixelCount > 100 && styledInk.sampledInkPixelCount > 100)
+    }
+}
+
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
+func notationLegalSostenutoFactsAreNotOmitted() throws {
     let directions = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/direction-semantics.musicxml"))
     let sostenuto = directions.pedalEvents.filter { $0.controller == .sostenuto }
     #expect(sostenuto.map(\.kind) == [.start, .stop])
