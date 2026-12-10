@@ -244,6 +244,7 @@ extension MusicXMLParserDelegate {
             state.noteDynamicsOverrideVelocity = parseMusicXMLDynamicsVelocity(attributeDict["dynamics"])
             state.isInNoteArticulations = false
             state.noteArticulations = []
+            state.noteArticulationAppearances = []
             state.noteFermatas = []
             state.currentFermataAttributes = nil
             state.noteNotationsVisible = true
@@ -354,6 +355,12 @@ extension MusicXMLParserDelegate {
             recordDirectionDynamicsMarkIfPresent(elementName: elementName)
             if state.isInNoteArticulations {
                 let rawName = elementName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if state.elementPath.dropLast().last == "articulations" {
+                    state.noteArticulationAppearances.append(.init(rawElementToken: rawName,
+                        attributes: attributeDict,
+                        isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
+                        textToken: nil))
+                }
                 if let articulation = ScoreArticulation(rawValue: rawName) {
                     state.noteArticulations.insert(articulation)
                 }
@@ -366,6 +373,12 @@ extension MusicXMLParserDelegate {
 
     func handleEndElement(_ elementName: String, text: String) {
         finalizePerformanceNotationText(elementName: elementName, text: text)
+        if state.isInNoteArticulations, state.elementPath.dropLast().last == "articulations",
+           let index = state.noteArticulationAppearances.indices.last,
+           state.noteArticulationAppearances[index].rawElementToken == elementName {
+            let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.noteArticulationAppearances[index].textToken = token.isEmpty ? nil : token
+        }
         switch elementName {
         case "tuplet-number", "tuplet-type", "tuplet-dot":
             updateTupletPortion(elementName: elementName, text: text)

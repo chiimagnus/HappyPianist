@@ -21,6 +21,10 @@ struct GrandStaffEngravingMetrics: Equatable {
     let smuflEmSize = 4.0
     let staffLineThickness = 0.13
     let stemThickness = 0.12
+    let ordinaryMarkScale = 0.72
+    let markNoteGap = 1.15
+    let markCollisionStride = 1.35
+    let articulationStemClearance = 0.20
     let hairpinThickness = 0.16
     let beamThickness = 0.50
     let beamSpacing = 0.75
@@ -143,15 +147,63 @@ struct GrandStaffEngravingMetrics: Equatable {
         case .restOneThousandTwentyFourth:
             GrandStaffGlyphBounds(minX: -1.336, minY: -3.972, maxX: 1.336, maxY: 4.788)
         case .articulationAccentAbove:
-            GrandStaffGlyphBounds(minX: -0.678, minY: -0.49, maxX: 0.678, maxY: 0.49)
+            GrandStaffGlyphBounds(minX: -0.678, minY: 0.004, maxX: 0.678, maxY: 0.980)
+        case .articulationAccentBelow:
+            GrandStaffGlyphBounds(minX: -0.678, minY: -0.976, maxX: 0.678, maxY: 0.000)
         case .articulationStaccatoAbove:
-            GrandStaffGlyphBounds(minX: -0.168, minY: -0.168, maxX: 0.168, maxY: 0.168)
+            GrandStaffGlyphBounds(minX: -0.168, minY: 0.000, maxX: 0.168, maxY: 0.336)
+        case .articulationStaccatoBelow:
+            GrandStaffGlyphBounds(minX: -0.168, minY: -0.336, maxX: 0.168, maxY: 0.000)
         case .articulationTenutoAbove:
-            GrandStaffGlyphBounds(minX: -0.592, minY: -0.09, maxX: 0.592, maxY: 0.09)
+            GrandStaffGlyphBounds(minX: -0.680, minY: 0.000, maxX: 0.676, maxY: 0.192)
+        case .articulationTenutoBelow:
+            GrandStaffGlyphBounds(minX: -0.680, minY: -0.192, maxX: 0.676, maxY: 0.000)
         case .articulationStaccatissimoAbove:
-            GrandStaffGlyphBounds(minX: -0.168, minY: -0.02, maxX: 0.168, maxY: 0.872)
+            GrandStaffGlyphBounds(minX: -0.200, minY: -0.008, maxX: 0.196, maxY: 1.172)
+        case .articulationStaccatissimoBelow:
+            GrandStaffGlyphBounds(minX: -0.200, minY: -1.180, maxX: 0.196, maxY: 0.000)
+        case .articulationStaccatissimoStrokeAbove:
+            GrandStaffGlyphBounds(minX: -0.096, minY: 0.000, maxX: 0.096, maxY: 1.160)
+        case .articulationStaccatissimoStrokeBelow:
+            GrandStaffGlyphBounds(minX: -0.096, minY: -1.160, maxX: 0.096, maxY: 0.000)
         case .articulationMarcatoAbove:
-            GrandStaffGlyphBounds(minX: -0.72, minY: -0.03, maxX: 0.72, maxY: 1.012)
+            GrandStaffGlyphBounds(minX: -0.476, minY: -0.004, maxX: 0.468, maxY: 1.012)
+        case .articulationMarcatoBelow:
+            GrandStaffGlyphBounds(minX: -0.476, minY: -1.016, maxX: 0.468, maxY: 0.000)
+        case .articulationTenutoStaccatoAbove:
+            GrandStaffGlyphBounds(minX: -0.682, minY: 0.000, maxX: 0.674, maxY: 0.960)
+        case .articulationTenutoStaccatoBelow:
+            GrandStaffGlyphBounds(minX: -0.680, minY: -0.968, maxX: 0.676, maxY: 0.000)
+        case .articulationStressAbove:
+            GrandStaffGlyphBounds(minX: -0.470, minY: 0.020, maxX: 0.462, maxY: 0.948)
+        case .articulationStressBelow:
+            GrandStaffGlyphBounds(minX: -0.460, minY: -0.936, maxX: 0.468, maxY: 0.000)
+        case .articulationUnstressAbove:
+            GrandStaffGlyphBounds(minX: -0.764, minY: 0.000, maxX: 0.764, maxY: 0.828)
+        case .articulationUnstressBelow:
+            GrandStaffGlyphBounds(minX: -0.762, minY: -0.828, maxX: 0.766, maxY: 0.000)
+        case .articulationSoftAccentAbove:
+            GrandStaffGlyphBounds(minX: -1.416, minY: 0.004, maxX: 1.416, maxY: 0.980)
+        case .articulationSoftAccentBelow:
+            GrandStaffGlyphBounds(minX: -1.416, minY: -0.980, maxX: 1.416, maxY: -0.004)
+        case .breathMarkComma:
+            GrandStaffGlyphBounds(minX: -0.302, minY: 0.008, maxX: 0.302, maxY: 1.004)
+        case .breathMarkTick:
+            GrandStaffGlyphBounds(minX: -1.000, minY: 0.000, maxX: 1.000, maxY: 2.008)
+        case .breathMarkUpbow:
+            GrandStaffGlyphBounds(minX: -0.496, minY: 0.004, maxX: 0.496, maxY: 1.980)
+        case .caesura:
+            GrandStaffGlyphBounds(minX: -0.770, minY: -0.004, maxX: 0.766, maxY: 2.128)
+        case .caesuraThick:
+            GrandStaffGlyphBounds(minX: -1.326, minY: 0.000, maxX: 1.326, maxY: 2.128)
+        case .caesuraShort:
+            GrandStaffGlyphBounds(minX: -0.370, minY: 0.000, maxX: 0.374, maxY: 2.132)
+        case .caesuraCurved:
+            GrandStaffGlyphBounds(minX: -0.746, minY: 0.000, maxX: 0.746, maxY: 2.120)
+        case .breathMarkSalzedo:
+            GrandStaffGlyphBounds(minX: -1.050, minY: 0.008, maxX: 1.062, maxY: 1.732)
+        case .caesuraSingleStroke:
+            GrandStaffGlyphBounds(minX: -0.448, minY: -0.004, maxX: 0.448, maxY: 2.128)
         case .fermataAbove, .fermataBelow:
             GrandStaffGlyphBounds(minX: -1.21, minY: -0.658, maxX: 1.21, maxY: 0.658)
         case .fermataVeryShortAbove:

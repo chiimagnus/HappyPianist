@@ -52,6 +52,30 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case articulationTenutoAbove
     case articulationStaccatissimoAbove
     case articulationMarcatoAbove
+    case articulationAccentBelow
+    case articulationStaccatoBelow
+    case articulationTenutoBelow
+    case articulationStaccatissimoBelow
+    case articulationStaccatissimoStrokeAbove
+    case articulationStaccatissimoStrokeBelow
+    case articulationMarcatoBelow
+    case articulationTenutoStaccatoAbove
+    case articulationTenutoStaccatoBelow
+    case articulationStressAbove
+    case articulationStressBelow
+    case articulationUnstressAbove
+    case articulationUnstressBelow
+    case articulationSoftAccentAbove
+    case articulationSoftAccentBelow
+    case breathMarkComma
+    case breathMarkTick
+    case breathMarkUpbow
+    case caesura
+    case caesuraThick
+    case caesuraShort
+    case caesuraCurved
+    case breathMarkSalzedo
+    case caesuraSingleStroke
     case fermataAbove
     case fermataBelow
     case arpeggiato
@@ -277,6 +301,30 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .articulationTenutoAbove: 0xE4A4
         case .articulationStaccatissimoAbove: 0xE4A6
         case .articulationMarcatoAbove: 0xE4AC
+        case .articulationAccentBelow: 0xE4A1
+        case .articulationStaccatoBelow: 0xE4A3
+        case .articulationTenutoBelow: 0xE4A5
+        case .articulationStaccatissimoBelow: 0xE4A7
+        case .articulationStaccatissimoStrokeAbove: 0xE4AA
+        case .articulationStaccatissimoStrokeBelow: 0xE4AB
+        case .articulationMarcatoBelow: 0xE4AD
+        case .articulationTenutoStaccatoAbove: 0xE4B2
+        case .articulationTenutoStaccatoBelow: 0xE4B3
+        case .articulationStressAbove: 0xE4B6
+        case .articulationStressBelow: 0xE4B7
+        case .articulationUnstressAbove: 0xE4B8
+        case .articulationUnstressBelow: 0xE4B9
+        case .articulationSoftAccentAbove: 0xED40
+        case .articulationSoftAccentBelow: 0xED41
+        case .breathMarkComma: 0xE4CE
+        case .breathMarkTick: 0xE4CF
+        case .breathMarkUpbow: 0xE4D0
+        case .caesura: 0xE4D1
+        case .caesuraThick: 0xE4D2
+        case .caesuraShort: 0xE4D3
+        case .caesuraCurved: 0xE4D4
+        case .breathMarkSalzedo: 0xE4D5
+        case .caesuraSingleStroke: 0xF42C
         case .fermataAbove: 0xE4C0
         case .fermataBelow: 0xE4C1
         case .fermataVeryShortAbove: 0xE4C2

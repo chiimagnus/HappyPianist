@@ -585,13 +585,10 @@ extension ScoreNotationProjection {
                         kind: .mark, sourceKindToken: token, reason: .unsupportedTupletDisplay, placeholderPolicy: .omit))
                 }
             }
-            if note.articulations.contains(.detachedLegato) {
-                result.append(Fallback(
-                    sourceID: source.sourceID,
-                    kind: .mark,
-                    reason: .unsupportedArticulation,
-                    placeholderPolicy: .omit
-                ))
+            for appearance in note.appearance.articulationAppearances where appearance.writtenArticulation == nil {
+                result.append(Fallback(sourceID: source.sourceID, sourceNotationID: appearance.sourceID,
+                    kind: .mark, sourceKindToken: appearance.rawElementToken,
+                    reason: .unsupportedArticulation, placeholderPolicy: .omit))
             }
             if let arpeggiate = note.arpeggiate,
                arpeggiate.directionToken != nil,
@@ -606,6 +603,7 @@ extension ScoreNotationProjection {
             }
             result.append(contentsOf: note.performanceNotations.compactMap { notation in
                 guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint,
+                      notation.writtenPauseAppearance?.writtenArticulation == nil,
                       note.isRest || notation.writtenSingleTremolo == nil else { return nil }
                 return Fallback(
                     sourceID: source.sourceID,

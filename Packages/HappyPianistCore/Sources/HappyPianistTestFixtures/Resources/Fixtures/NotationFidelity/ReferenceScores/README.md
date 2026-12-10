@@ -28,5 +28,6 @@
 - `cross-measure-beam-notation.musicxml`：两级显式符杠跨小节、跨谱表，隐藏的组首声明 fan；整段反复及平行／人为断组对照。
 - `single-tremolo-notation.musicxml`：0–8 道单音震音、无定量及显式 SMuFL 字形、隐藏、无符干、连杠和整段反复。
 - `double-tremolo-notation.musicxml`：双音震音书写端点、同谱表/跨谱表、上下符干、整段反复。
+- `articulation-notation.musicxml`：22 种奏法/呼吸/切断声明、显式上下位置、强重音方向、隐藏与整段反复。
 
 萨蒂原版从仓库现有的 `website/prototype/scores/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。

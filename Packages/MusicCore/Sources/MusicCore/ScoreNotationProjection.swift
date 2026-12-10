@@ -283,6 +283,13 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let transpose: TransposeFact?
         public let octaveShifts: [OctaveShiftFact]
 
+        public var writtenArticulations: [ScoreArticulationAppearance] {
+            let written = appearance.articulationAppearances.isEmpty
+                ? articulations.sorted { $0.rawValue < $1.rawValue }.map(ScoreArticulationAppearance.init(articulation:))
+                : appearance.articulationAppearances
+            return written + performanceNotations.compactMap(\.writtenPauseAppearance)
+        }
+
         public init(
             id: ScoreSourceNoteID,
             chordID: ScoreSourceNoteID,

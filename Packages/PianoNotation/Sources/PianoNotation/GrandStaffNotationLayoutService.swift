@@ -225,7 +225,7 @@ struct GrandStaffNotationLayoutService {
                 isGrace: source.isGrace,
                 noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue),
                 graceSlash: source.graceSlash,
-                articulations: source.articulations,
+                articulations: source.writtenArticulations,
                 arpeggiate: source.arpeggiate,
                 dotCount: source.writtenRhythm?.dotCount ?? 0
             )
@@ -271,7 +271,7 @@ struct GrandStaffNotationLayoutService {
         let isGrace: Bool
         let noteSize: ScoreNoteSize
         let graceSlash: Bool
-        let articulations: Set<ScoreArticulation>
+        let articulations: [ScoreArticulationAppearance]
         let arpeggiate: ScoreArpeggiate?
         let dotCount: Int
     }
@@ -409,7 +409,13 @@ struct GrandStaffNotationLayoutService {
             }
             return ornaments.isEmpty ? nil : (occurrence.occurrenceID, ornaments)
         })
-        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, rests: rests,
+        let restArticulations = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
+            let appearances = occurrence.source.writtenArticulations
+            return occurrence.source.isRest && !appearances.isEmpty ? (occurrence.occurrenceID, appearances) : nil
+        })
+        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, chords: chordBuild.chords,
+                                     beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)), rests: rests,
+                                     restArticulations: restArticulations,
                                      ornamentsByOccurrenceID: ornamentsByOccurrenceID,
                                      nonArpeggiateMarks: nonArpeggiateMarks(input.projection.nonArpeggiatePairing,
                                          occurrences: occurrences, items: chordBuild.items))
@@ -1054,11 +1060,17 @@ struct GrandStaffNotationLayoutService {
     private func notationMarks(
         sourceMarks: [ScoreNotationProjection.Mark],
         items: [GrandStaffNotationItem],
+        chords: [GrandStaffNotationChord],
+        beamedChordIDs: Set<String>,
         rests: [GrandStaffNotationRest],
+        restArticulations: [String: [ScoreArticulationAppearance]],
         ornamentsByOccurrenceID: [String: [ScorePerformanceNotation]],
         nonArpeggiateMarks: [GrandStaffNotationMark]
     ) -> [GrandStaffNotationMark] {
         let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
+        let chordByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
+        let itemByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let metrics = GrandStaffEngravingMetrics()
         var marks = sourceMarks.compactMap { source -> GrandStaffNotationMark? in
             guard source.kind != .pedalContinue,
                   source.fermataAppearance?.isRenderable != false,
@@ -1145,23 +1157,14 @@ struct GrandStaffNotationLayoutService {
                     maximumStaffNumber: item.staffNumber
                 ))
             }
-            for (index, token) in item.articulationGlyphTokens.enumerated() {
-                let placement = resolvedMarkPlacement(sourceToken: nil, kind: .articulation(token), voice: item.voice)
-                marks.append(GrandStaffNotationMark(
-                    id: "\(item.id):articulation:\(index)",
-                    tick: item.tick,
-                    xPosition: 0,
-                    staffNumber: item.staffNumber,
-                    voice: item.voice,
-                    kind: .articulation(token),
-                    text: nil,
-                    placement: placement,
-                    collisionLevel: 0,
-                    minimumStaffStep: item.staffStep,
-                    maximumStaffStep: item.staffStep,
-                    minimumStaffNumber: item.staffNumber,
-                    maximumStaffNumber: item.staffNumber
-                ))
+            for (index, appearance) in item.articulations.enumerated() {
+                if let mark = appearance.notationMark(
+                    occurrenceID: item.id, index: index, tick: item.tick, staffNumber: item.staffNumber,
+                    voice: item.voice, minimumStaffStep: item.staffStep, maximumStaffStep: item.staffStep,
+                    rightInkExtent: item.horizontalInkExtents(metrics: metrics).right
+                ) {
+                    marks.append(mark)
+                }
             }
             for (index, display) in GrandStaffFingeringDisplay.clusters(item.fingerings).enumerated() {
                 let placement = resolvedMarkPlacement(
@@ -1184,6 +1187,23 @@ struct GrandStaffNotationLayoutService {
                     minimumStaffNumber: item.staffNumber,
                     maximumStaffNumber: item.staffNumber
                 ))
+            }
+        }
+
+        for rest in rests {
+            let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+            let scale = metrics.glyphScale(size: rest.noteSize)
+            let dotWidth = metrics.bounds(for: .augmentationDot)?.width ?? 0
+            let rightExtent = bounds.maxX * scale + (rest.dotCount > 0
+                ? metrics.dotNoteheadGap + dotWidth * scale + Double(rest.dotCount - 1) * metrics.dotSpacing : 0)
+            for (index, appearance) in (restArticulations[rest.id] ?? []).enumerated() {
+                if let mark = appearance.notationMark(
+                    occurrenceID: rest.id, index: index, tick: rest.tick, staffNumber: rest.staffNumber,
+                    voice: rest.voice, minimumStaffStep: rest.staffStep, maximumStaffStep: rest.staffStep,
+                    rightInkExtent: rightExtent, attachedRestID: rest.id
+                ) {
+                    marks.append(mark)
+                }
             }
         }
 
@@ -1237,6 +1257,14 @@ struct GrandStaffNotationLayoutService {
             let key = "\(mark.tick):\(mark.staffNumber):\(mark.placement)"
             let level = nextLevelByCollisionKey[key, default: 0]
             nextLevelByCollisionKey[key] = level + 1
+            let anchorRange = mark.articulationAppearance.flatMap { appearance -> ClosedRange<Int>? in
+                guard let item = mark.attachedItemID.flatMap({ itemByID[$0] }) else { return nil }
+                let chord = item.chordID.flatMap { chordByID[$0] }
+                return appearance.staffStepRange(item: item, chord: chord,
+                    stemEndItem: chord.flatMap { itemByID[$0.stem.endItemID] },
+                    isBeamed: item.chordID.map(beamedChordIDs.contains) ?? false,
+                    collisionLevel: level, metrics: metrics)
+            }
             return GrandStaffNotationMark(
                 id: mark.id,
                 tick: mark.tick,
@@ -1247,13 +1275,16 @@ struct GrandStaffNotationLayoutService {
                 text: mark.text,
                 placement: mark.placement,
                 collisionLevel: level,
-                minimumStaffStep: mark.minimumStaffStep,
-                maximumStaffStep: mark.maximumStaffStep,
+                minimumStaffStep: anchorRange?.lowerBound ?? mark.minimumStaffStep,
+                maximumStaffStep: anchorRange?.upperBound ?? mark.maximumStaffStep,
                 minimumStaffNumber: mark.minimumStaffNumber,
                 maximumStaffNumber: mark.maximumStaffNumber,
                 fermataAppearance: mark.fermataAppearance,
                 attachedRestID: mark.attachedRestID,
-                leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces
+                leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
+                articulationAppearance: mark.articulationAppearance,
+                rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
+                attachedItemID: mark.attachedItemID
             )
         }
     }
@@ -1418,6 +1449,9 @@ struct GrandStaffNotationLayoutService {
             return (left: (metrics.bounds(for: token)?.width ?? 0.9) + 0.45, right: 0)
         }
         if let token = mark.glyphToken, let bounds = metrics.bounds(for: token) {
+            if let offset = mark.rightOffsetStaffSpaces {
+                return (0, offset + bounds.maxX * metrics.ordinaryMarkScale + 0.15)
+            }
             return switch mark.kind {
             case .pedalChange:
                 (0.15, bounds.width * 0.75 + (metrics.bounds(for: .keyboardPedalPed)?.width ?? 4.1) * 0.75 + 1.75)
@@ -1479,7 +1513,10 @@ struct GrandStaffNotationLayoutService {
             maximumStaffNumber: mark.maximumStaffNumber,
             fermataAppearance: mark.fermataAppearance,
             attachedRestID: mark.attachedRestID,
-            leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces
+            leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
+            articulationAppearance: mark.articulationAppearance,
+            rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
+            attachedItemID: mark.attachedItemID
         )
     }
 

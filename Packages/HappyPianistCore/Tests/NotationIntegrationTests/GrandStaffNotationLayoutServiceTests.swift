@@ -712,23 +712,24 @@ func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotatio
         .glissando,
         .breathMark,
     ])
-    #expect(projection.fallbacks.count == 2)
+    #expect(projection.fallbacks.count == 1)
     #expect(!projection.fallbacks.contains { $0.kind == .notehead })
     let markFallbacks = projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }
-    #expect(markFallbacks.count == 2)
+    #expect(markFallbacks.count == 1)
     #expect(Set(markFallbacks.compactMap(\.sourceNotationID)) ==
-            Set(sourceNote.performanceNotations.filter { $0.writtenOrnament == nil }.compactMap(\.sourceID)))
-    #expect(Set(markFallbacks.compactMap(\.sourceKindToken)) == ["glissando", "breath-mark"])
+            Set(sourceNote.performanceNotations.filter { $0.kind == .glissando }.compactMap(\.sourceID)))
+    #expect(Set(markFallbacks.compactMap(\.sourceKindToken)) == ["glissando"])
     #expect(Set(layout.marks.compactMap { mark -> GrandStaffGlyphToken? in
         if case let .ornament(token) = mark.kind { return token }
         return nil
     }) == [.ornamentTrill, .ornamentMordent])
+    #expect(layout.marks.contains { $0.kind == .articulation(.breathMarkComma) })
     #expect(item.noteheadGlyphToken == .noteheadDiamondBlack)
     #expect(item.xPosition.isFinite)
     #expect(plan.noteEvents == originalEvents)
 
     let samples = PianoPerformanceNotationFallbackDiagnosticSample.aggregated(from: projection.fallbacks)
-    #expect(Set(samples.compactMap(\.sourceKindToken)) == ["glissando", "breath-mark"])
+    #expect(Set(samples.compactMap(\.sourceKindToken)) == ["glissando"])
 }
 
 @Test
@@ -966,12 +967,14 @@ private func unsupportedNotationScore() -> MusicXMLScore {
             durationTicks: 240,
             writtenPitch: .init(step: "F", octave: 4),
             writtenRhythm: .init(noteType: .eighth),
+            appearance: .init(articulationAppearances: [.init(
+                sourceID: .init(sourceNoteID: sourceID(3), sourceOrdinal: 0), rawElementToken: "scoop"
+            )]),
             midiNote: 65,
             isRest: false,
             isChord: false,
             staff: 1,
             voice: 1,
-            articulations: [.detachedLegato],
             arpeggiate: .init(numberToken: "1", directionToken: "sideways")
         ),
     ])

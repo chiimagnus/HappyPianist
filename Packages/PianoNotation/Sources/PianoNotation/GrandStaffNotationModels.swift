@@ -301,6 +301,9 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let fermataAppearance: ScoreFermataAppearance?
     let attachedRestID: String?
     let leftOffsetStaffSpaces: Double?
+    let articulationAppearance: ScoreArticulationAppearance?
+    let rightOffsetStaffSpaces: Double?
+    let attachedItemID: String?
 
     init(
         id: String,
@@ -318,7 +321,10 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         maximumStaffNumber: Int? = nil,
         fermataAppearance: ScoreFermataAppearance? = nil,
         attachedRestID: String? = nil,
-        leftOffsetStaffSpaces: Double? = nil
+        leftOffsetStaffSpaces: Double? = nil,
+        articulationAppearance: ScoreArticulationAppearance? = nil,
+        rightOffsetStaffSpaces: Double? = nil,
+        attachedItemID: String? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -336,6 +342,9 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.fermataAppearance = fermataAppearance
         self.attachedRestID = attachedRestID
         self.leftOffsetStaffSpaces = leftOffsetStaffSpaces
+        self.articulationAppearance = articulationAppearance
+        self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
+        self.attachedItemID = attachedItemID
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -479,7 +488,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let durationTicks: Int
     let isGrace: Bool
     let noteSize: ScoreNoteSize
-    let articulations: Set<ScoreArticulation>
+    let articulations: [ScoreArticulationAppearance]
     let arpeggiate: ScoreArpeggiate?
     let dotCount: Int
 
@@ -515,19 +524,9 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     }
 
     var articulationGlyphTokens: [GrandStaffGlyphToken] {
-        articulations.sorted { $0.rawValue < $1.rawValue }.compactMap(\.grandStaffGlyphToken)
-    }
-}
-
-private extension ScoreArticulation {
-    var grandStaffGlyphToken: GrandStaffGlyphToken? {
-        switch self {
-        case .accent: .articulationAccentAbove
-        case .staccato: .articulationStaccatoAbove
-        case .tenuto: .articulationTenutoAbove
-        case .staccatissimo: .articulationStaccatissimoAbove
-        case .marcato: .articulationMarcatoAbove
-        case .detachedLegato: nil
+        articulations.compactMap { appearance in
+            guard appearance.isPrintObjectVisible, let shape = appearance.writtenArticulation else { return nil }
+            return shape.glyphToken(placement: appearance.resolvedPlacement(voice: voice))
         }
     }
 }
