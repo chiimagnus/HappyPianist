@@ -714,7 +714,7 @@ func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotatio
     ])
     #expect(projection.fallbacks.count == 1)
     #expect(!projection.fallbacks.contains { $0.kind == .notehead })
-    let markFallbacks = projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }
+    let markFallbacks = projection.fallbacks.filter { $0.reason == .invalidNoteLineEndpoint }
     #expect(markFallbacks.count == 1)
     #expect(Set(markFallbacks.compactMap(\.sourceNotationID)) ==
             Set(sourceNote.performanceNotations.filter { $0.kind == .glissando }.compactMap(\.sourceID)))

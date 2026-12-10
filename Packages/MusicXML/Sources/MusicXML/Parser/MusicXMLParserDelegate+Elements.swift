@@ -278,7 +278,7 @@ extension MusicXMLParserDelegate {
         case "tuplet":
             recordTuplet(attributes: attributeDict)
         case "trill-mark", "mordent", "inverted-mordent", "turn", "inverted-turn",
-             "tremolo", "glissando", "breath-mark", "caesura", "other-notation":
+             "tremolo", "glissando", "slide", "breath-mark", "caesura", "other-notation":
             recordPerformanceNotation(elementName: elementName, attributes: attributeDict)
         case "technical":
             if state.isInNote {

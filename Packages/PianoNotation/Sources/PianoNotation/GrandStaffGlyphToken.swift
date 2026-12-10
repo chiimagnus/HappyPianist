@@ -286,6 +286,90 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case stockhausenTremolo
     case oneHandedRollStevens
     case doubleLateralRollStevens
+    case wiggleTrillFastest
+    case wiggleTrillFasterStill
+    case wiggleTrillFaster
+    case wiggleTrillFast
+    case wiggleTrill
+    case wiggleTrillSlow
+    case wiggleTrillSlower
+    case wiggleTrillSlowerStill
+    case wiggleTrillSlowest
+    case wiggleArpeggiatoUp
+    case wiggleArpeggiatoDown
+    case wiggleArpeggiatoUpSwash
+    case wiggleArpeggiatoDownSwash
+    case wiggleArpeggiatoUpArrow
+    case wiggleArpeggiatoDownArrow
+    case wiggleGlissando
+    case wiggleVibrato
+    case wiggleVibratoWide
+    case guitarVibratoStroke
+    case guitarWideVibratoStroke
+    case wiggleWavyNarrow
+    case wiggleWavy
+    case wiggleWavyWide
+    case wiggleSquareWaveNarrow
+    case wiggleSquareWave
+    case wiggleSquareWaveWide
+    case wiggleSawtoothNarrow
+    case wiggleSawtooth
+    case wiggleSawtoothWide
+    case wiggleGlissandoGroup1
+    case wiggleGlissandoGroup2
+    case wiggleGlissandoGroup3
+    case wiggleCircularConstant
+    case wiggleCircularConstantFlipped
+    case wiggleCircularConstantLarge
+    case wiggleCircularConstantFlippedLarge
+    case wiggleCircularStart
+    case wiggleCircularLargest
+    case wiggleCircularLargerStill
+    case wiggleCircularLarger
+    case wiggleCircularLarge
+    case wiggleCircular
+    case wiggleCircularSmall
+    case wiggleCircularEnd
+    case wiggleVibratoStart
+    case wiggleVibratoSmallestFastest
+    case wiggleVibratoSmallestFasterStill
+    case wiggleVibratoSmallestFaster
+    case wiggleVibratoSmallestFast
+    case wiggleVibratoSmallestSlow
+    case wiggleVibratoSmallestSlower
+    case wiggleVibratoSmallestSlowest
+    case wiggleVibratoSmallFastest
+    case wiggleVibratoSmallFasterStill
+    case wiggleVibratoSmallFaster
+    case wiggleVibratoSmallFast
+    case wiggleVibratoSmallSlow
+    case wiggleVibratoSmallSlower
+    case wiggleVibratoSmallSlowest
+    case wiggleVibratoMediumFastest
+    case wiggleVibratoMediumFasterStill
+    case wiggleVibratoMediumFaster
+    case wiggleVibratoMediumFast
+    case wiggleVibratoMediumSlow
+    case wiggleVIbratoMediumSlower
+    case wiggleVibratoMediumSlowest
+    case wiggleVibratoLargeFastest
+    case wiggleVibratoLargeFasterStill
+    case wiggleVibratoLargeFaster
+    case wiggleVibratoLargeFast
+    case wiggleVibratoLargeSlow
+    case wiggleVibratoLargeSlower
+    case wiggleVibratoLargeSlowest
+    case wiggleVibratoLargestFastest
+    case wiggleVibratoLargestFasterStill
+    case wiggleVibratoLargestFaster
+    case wiggleVibratoLargestFast
+    case wiggleVibratoLargestSlow
+    case wiggleVIbratoLargestSlower
+    case wiggleVibratoLargestSlowest
+    case wiggleRandom1
+    case wiggleRandom2
+    case wiggleRandom3
+    case wiggleRandom4
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -572,6 +656,90 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .stockhausenTremolo: 0xE232
         case .oneHandedRollStevens: 0xE233
         case .doubleLateralRollStevens: 0xE234
+        case .wiggleTrillFastest: 0xEAA0
+        case .wiggleTrillFasterStill: 0xEAA1
+        case .wiggleTrillFaster: 0xEAA2
+        case .wiggleTrillFast: 0xEAA3
+        case .wiggleTrill: 0xEAA4
+        case .wiggleTrillSlow: 0xEAA5
+        case .wiggleTrillSlower: 0xEAA6
+        case .wiggleTrillSlowerStill: 0xEAA7
+        case .wiggleTrillSlowest: 0xEAA8
+        case .wiggleArpeggiatoUp: 0xEAA9
+        case .wiggleArpeggiatoDown: 0xEAAA
+        case .wiggleArpeggiatoUpSwash: 0xEAAB
+        case .wiggleArpeggiatoDownSwash: 0xEAAC
+        case .wiggleArpeggiatoUpArrow: 0xEAAD
+        case .wiggleArpeggiatoDownArrow: 0xEAAE
+        case .wiggleGlissando: 0xEAAF
+        case .wiggleVibrato: 0xEAB0
+        case .wiggleVibratoWide: 0xEAB1
+        case .guitarVibratoStroke: 0xEAB2
+        case .guitarWideVibratoStroke: 0xEAB3
+        case .wiggleWavyNarrow: 0xEAB4
+        case .wiggleWavy: 0xEAB5
+        case .wiggleWavyWide: 0xEAB6
+        case .wiggleSquareWaveNarrow: 0xEAB7
+        case .wiggleSquareWave: 0xEAB8
+        case .wiggleSquareWaveWide: 0xEAB9
+        case .wiggleSawtoothNarrow: 0xEABA
+        case .wiggleSawtooth: 0xEABB
+        case .wiggleSawtoothWide: 0xEABC
+        case .wiggleGlissandoGroup1: 0xEABD
+        case .wiggleGlissandoGroup2: 0xEABE
+        case .wiggleGlissandoGroup3: 0xEABF
+        case .wiggleCircularConstant: 0xEAC0
+        case .wiggleCircularConstantFlipped: 0xEAC1
+        case .wiggleCircularConstantLarge: 0xEAC2
+        case .wiggleCircularConstantFlippedLarge: 0xEAC3
+        case .wiggleCircularStart: 0xEAC4
+        case .wiggleCircularLargest: 0xEAC5
+        case .wiggleCircularLargerStill: 0xEAC6
+        case .wiggleCircularLarger: 0xEAC7
+        case .wiggleCircularLarge: 0xEAC8
+        case .wiggleCircular: 0xEAC9
+        case .wiggleCircularSmall: 0xEACA
+        case .wiggleCircularEnd: 0xEACB
+        case .wiggleVibratoStart: 0xEACC
+        case .wiggleVibratoSmallestFastest: 0xEACD
+        case .wiggleVibratoSmallestFasterStill: 0xEACE
+        case .wiggleVibratoSmallestFaster: 0xEACF
+        case .wiggleVibratoSmallestFast: 0xEAD0
+        case .wiggleVibratoSmallestSlow: 0xEAD1
+        case .wiggleVibratoSmallestSlower: 0xEAD2
+        case .wiggleVibratoSmallestSlowest: 0xEAD3
+        case .wiggleVibratoSmallFastest: 0xEAD4
+        case .wiggleVibratoSmallFasterStill: 0xEAD5
+        case .wiggleVibratoSmallFaster: 0xEAD6
+        case .wiggleVibratoSmallFast: 0xEAD7
+        case .wiggleVibratoSmallSlow: 0xEAD8
+        case .wiggleVibratoSmallSlower: 0xEAD9
+        case .wiggleVibratoSmallSlowest: 0xEADA
+        case .wiggleVibratoMediumFastest: 0xEADB
+        case .wiggleVibratoMediumFasterStill: 0xEADC
+        case .wiggleVibratoMediumFaster: 0xEADD
+        case .wiggleVibratoMediumFast: 0xEADE
+        case .wiggleVibratoMediumSlow: 0xEADF
+        case .wiggleVIbratoMediumSlower: 0xEAE0
+        case .wiggleVibratoMediumSlowest: 0xEAE1
+        case .wiggleVibratoLargeFastest: 0xEAE2
+        case .wiggleVibratoLargeFasterStill: 0xEAE3
+        case .wiggleVibratoLargeFaster: 0xEAE4
+        case .wiggleVibratoLargeFast: 0xEAE5
+        case .wiggleVibratoLargeSlow: 0xEAE6
+        case .wiggleVibratoLargeSlower: 0xEAE7
+        case .wiggleVibratoLargeSlowest: 0xEAE8
+        case .wiggleVibratoLargestFastest: 0xEAE9
+        case .wiggleVibratoLargestFasterStill: 0xEAEA
+        case .wiggleVibratoLargestFaster: 0xEAEB
+        case .wiggleVibratoLargestFast: 0xEAEC
+        case .wiggleVibratoLargestSlow: 0xEAED
+        case .wiggleVIbratoLargestSlower: 0xEAEE
+        case .wiggleVibratoLargestSlowest: 0xEAEF
+        case .wiggleRandom1: 0xEAF0
+        case .wiggleRandom2: 0xEAF1
+        case .wiggleRandom3: 0xEAF2
+        case .wiggleRandom4: 0xEAF3
         }
     }
 

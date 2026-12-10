@@ -26,6 +26,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedArpeggioDirection
             case invalidNonArpeggiateEndpoint
             case invalidDoubleTremoloEndpoint
+            case invalidNoteLineEndpoint
+            case unsupportedNoteLineAppearance
             case unsupportedPerformanceNotation
         }
 
@@ -410,6 +412,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
     public let beamOccurrences: ScoreBeamOccurrences
     public let doubleTremoloPairing: ScoreDoubleTremoloPairing
+    public let noteLinePairing: ScoreNoteLinePairing
 
     public static var empty: ScoreNotationProjection {
         ScoreNotationProjection(
@@ -449,6 +452,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.nonArpeggiatePairing = pairing
         let tremolos = ScoreDoubleTremoloPairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
         self.doubleTremoloPairing = tremolos
+        let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        self.noteLinePairing = noteLines
         self.fallbacks = fallbacks + pairing.invalidEndpoints.map {
             Fallback(sourceID: $0.sourceID.sourceNoteID, sourceNotationID: $0.sourceID,
                      kind: .mark, sourceKindToken: "non-arpeggiate",
@@ -457,6 +462,17 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.notation.sourceID,
                      kind: .mark, sourceKindToken: "tremolo",
                      reason: .invalidDoubleTremoloEndpoint, placeholderPolicy: .omit)
+        } + noteLines.invalidEndpoints.map {
+            Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.notation.sourceID,
+                     kind: .mark, sourceKindToken: $0.notation.diagnosticKindToken,
+                     reason: .invalidNoteLineEndpoint, placeholderPolicy: .omit)
+        } + noteLines.spans.flatMap { span in
+            span.endpoints.compactMap { endpoint in
+                guard !endpoint.notation.hasSupportedNoteLineAppearance else { return nil }
+                return Fallback(sourceID: endpoint.sourceNoteID, sourceNotationID: endpoint.notation.sourceID,
+                    kind: .mark, sourceKindToken: endpoint.notation.diagnosticKindToken,
+                    reason: .unsupportedNoteLineAppearance, placeholderPolicy: .omit)
+            }
         }
     }
 }

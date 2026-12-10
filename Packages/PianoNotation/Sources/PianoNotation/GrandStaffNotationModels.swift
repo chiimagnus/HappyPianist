@@ -113,6 +113,7 @@ struct GrandStaffNotationLayout: Equatable {
     let attributeChanges: [GrandStaffNotationAttributeChange]
     let context: GrandStaffNotationContext?
     var doubleTremolos: [GrandStaffDoubleTremoloSegment] = []
+    var noteLines: [GrandStaffNoteLineSegment] = []
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {

@@ -60,7 +60,13 @@ extension MusicXMLParserDelegate {
         } else { attachment = nil }
         // A previously unconsumed standalone written mark must not renumber
         // existing performance declarations on this note.
-        let ordinal: Int? = if case .note? = attachment { nil } else { nextNoteNotationSourceOrdinal() }
+        let ordinal: Int? = if case .note? = attachment {
+            nil
+        } else if rawElementToken == "slide" {
+            nil
+        } else {
+            nextNoteNotationSourceOrdinal()
+        }
         if parent == "ornaments", kind != .accidentalMark {
             state.currentOrnamentSourceOrdinal = ordinal
         }
@@ -308,10 +314,10 @@ extension MusicXMLParserDelegate {
                 isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
-        var nextWrittenAccidentalOrdinal = state.nextNoteNotationSourceOrdinal + state.noteArticulationAppearances.count
+        var nextWrittenNotationOrdinal = state.nextNoteNotationSourceOrdinal + state.noteArticulationAppearances.count
         let performanceNotations = state.notePerformanceNotations.map { pending in
-            let ordinal = pending.sourceOrdinal ?? nextWrittenAccidentalOrdinal
-            if pending.sourceOrdinal == nil { nextWrittenAccidentalOrdinal += 1 }
+            let ordinal = pending.sourceOrdinal ?? nextWrittenNotationOrdinal
+            if pending.sourceOrdinal == nil { nextWrittenNotationOrdinal += 1 }
             let attachment: ScoreAccidentalMarkAttachment? = switch pending.accidentalAttachment {
             case .note: .note
             case let .ornament(owner): .ornament(owner.map(notationSourceID))

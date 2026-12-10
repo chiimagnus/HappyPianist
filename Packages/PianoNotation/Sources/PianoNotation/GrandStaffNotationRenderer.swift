@@ -114,6 +114,7 @@ struct GrandStaffNotationRenderer {
             layout: layout
         )
         drawWedges(presentation.notationLayout.wedges, in: translatedContext, layout: layout)
+        drawNoteLines(presentation.notationLayout.noteLines, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
     }
 
@@ -135,7 +136,7 @@ struct GrandStaffNotationRenderer {
         }
 
         for wedge in wedges {
-            let color = wedgeColor(wedge.appearance.argb)
+            let color = lineColor(wedge.appearance.argb)
             let type = wedge.appearance.lineType
             let dashLength = CGFloat(wedge.appearance.dashLength) * spacing
             let gapLength = CGFloat(wedge.appearance.spaceLength) * spacing
@@ -193,7 +194,98 @@ struct GrandStaffNotationRenderer {
         }
     }
 
-    private func wedgeColor(_ value: UInt32?) -> Color {
+    private func drawNoteLines(
+        _ lines: [GrandStaffNoteLineSegment],
+        in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let spacing = layout.lineSpacing
+        func point(_ endpoint: GrandStaffNoteLineSegment.Point) -> CGPoint {
+            .init(x: layout.contentMinX + endpoint.x * spacing,
+                y: layout.trebleTopLineY + (layout.bassTopLineY - layout.trebleTopLineY) * endpoint.staffBlend
+                    + spacing * endpoint.y)
+        }
+
+        for line in lines {
+            let a = point(line.start), b = point(line.end)
+            let dx = b.x - a.x, dy = b.y - a.y
+            let length = hypot(dx, dy)
+            guard dx > 0, length.isFinite, length > 0 else { continue }
+            let phase = CGFloat(line.phase) * spacing * length / dx
+            let sourceLength = CGFloat(line.sourceWidth) * spacing * length / dx
+            let color = lineColor(line.appearance.argb)
+            // Work in the line's local horizontal coordinate so a cross-staff
+            // slope, a dash and the same SMuFL tile use one physical length.
+            var local = context
+            local.concatenate(CGAffineTransform(a: dx / length, b: dy / length,
+                c: -dy / length, d: dx / length, tx: a.x, ty: a.y))
+            if let wave = line.wave, let tile = engravingMetrics.lineGlyphMetrics(for: wave.tile) {
+                let leading = wave.leading.flatMap(engravingMetrics.lineGlyphMetrics)
+                let trailing = wave.trailing.flatMap(engravingMetrics.lineGlyphMetrics)
+                let capAdvance = ((leading?.advance ?? 0) + (trailing?.advance ?? 0)) * spacing
+                let scale = capAdvance > sourceLength ? sourceLength / capAdvance : 1
+                let advance = tile.advance * spacing * scale
+                let leadWidth = (leading?.advance ?? 0) * spacing * scale
+                let trailWidth = (trailing?.advance ?? 0) * spacing * scale
+                guard advance > 0 else { continue }
+                let baseline = (tile.bounds.minY + tile.bounds.maxY) / 2 * spacing * scale
+                let padding = max(spacing, wave.halfHeight(metrics: engravingMetrics) * spacing)
+                var clipped = local
+                clipped.clip(to: Path(CGRect(x: 0, y: -padding, width: length, height: 2 * padding)))
+                func glyph(_ token: GrandStaffGlyphToken, center: CGFloat, in target: GraphicsContext) {
+                    drawGlyph(token, baselineAt: CGPoint(x: center - phase, y: baseline),
+                        centeredOnAdvance: true, scale: scale, color: color, opacity: 0.82,
+                        in: target, layout: layout)
+                }
+                if let cap = wave.leading, leadWidth > 0, phase < leadWidth {
+                    glyph(cap, center: leadWidth / 2, in: clipped)
+                }
+                if let cap = wave.trailing, trailWidth > 0, phase + length > sourceLength - trailWidth {
+                    glyph(cap, center: sourceLength - trailWidth / 2, in: clipped)
+                }
+                let tileStart = max(leadWidth, phase)
+                let tileEnd = min(sourceLength - trailWidth, phase + length)
+                if tileStart < tileEnd {
+                    var tileContext = clipped
+                    tileContext.clip(to: Path(CGRect(x: tileStart - phase, y: -padding,
+                        width: tileEnd - tileStart, height: 2 * padding)))
+                    // Keep the pen's original phase; only visible tiles are drawn.
+                    let first = max(0, Int(floor((tileStart - leadWidth) / advance)) - 1)
+                    let last = Int(ceil((tileEnd - leadWidth) / advance))
+                    for index in first...last {
+                        glyph(wave.tile, center: leadWidth + (CGFloat(index) + 0.5) * advance, in: tileContext)
+                    }
+                }
+            } else {
+                let lineWidth = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
+                let type = line.appearance.lineType
+                let dash: [CGFloat] = switch type {
+                case .dashed: [max(lineWidth, line.appearance.dashLength * spacing),
+                               max(lineWidth, line.appearance.spaceLength * spacing)]
+                case .dotted: [lineWidth, max(lineWidth, spacing * 0.45)]
+                default: []
+                }
+                var path = Path()
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: length, y: 0))
+                local.stroke(path, with: .color(color.opacity(0.82)), style: StrokeStyle(
+                    lineWidth: lineWidth, lineCap: type == .dotted ? .round : .butt,
+                    dash: dash, dashPhase: phase))
+            }
+            if let label = line.label, let fraction = line.labelFraction {
+                let size = label.fontSize * spacing
+                let font = label.fontFamily.map { Font.custom($0, fixedSize: size) } ?? .system(size: size)
+                var text = Text(label.text).font(font)
+                if label.italic { text = text.italic() }
+                if label.bold { text = text.bold() }
+                let gap = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.15) * spacing
+                local.draw(text.foregroundStyle(color), at: CGPoint(x: length * fraction,
+                    y: -gap - size * 0.65), anchor: .center)
+            }
+        }
+    }
+
+    private func lineColor(_ value: UInt32?) -> Color {
         guard let value else { return .primary }
         return Color(
             red: Double((value >> 16) & 0xff) / 255,
