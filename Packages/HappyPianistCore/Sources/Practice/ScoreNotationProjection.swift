@@ -551,6 +551,19 @@ extension ScoreNotationProjection {
                     placeholderPolicy: .omit
                 ))
             }
+            for tuplet in note.tuplets {
+                var invalidTokens = [tuplet.showNumberToken, tuplet.showTypeToken].compactMap { $0 }
+                    .filter { ScoreTupletDisplayMode(rawValue: $0) == nil }
+                for portion in [tuplet.actual, tuplet.normal].compactMap({ $0 }) {
+                    if let token = portion.typeToken, ScoreNoteType(rawValue: token) == nil { invalidTokens.append(token) }
+                    if let token = portion.numberToken, Int(token).map({ $0 >= 0 }) != true { invalidTokens.append(token) }
+                }
+                if let token = tuplet.lineShapeToken, !["straight", "curved"].contains(token) { invalidTokens.append(token) }
+                for token in invalidTokens {
+                    result.append(Fallback(sourceID: source.sourceID, sourceNotationID: tuplet.sourceID,
+                        kind: .mark, sourceKindToken: token, reason: .unsupportedTupletDisplay, placeholderPolicy: .omit))
+                }
+            }
             if note.articulations.contains(.detachedLegato) {
                 result.append(Fallback(
                     sourceID: source.sourceID,

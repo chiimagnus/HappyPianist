@@ -19,6 +19,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case invalidRestDisplayPosition
             case unsupportedNoteSize
             case unsupportedBeamValue
+            case unsupportedTupletDisplay
             case unsupportedArticulation
             case unsupportedArpeggioDirection
             case unsupportedPerformanceNotation

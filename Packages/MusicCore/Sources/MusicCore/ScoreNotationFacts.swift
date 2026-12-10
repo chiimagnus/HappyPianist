@@ -89,25 +89,62 @@ public struct ScoreSlur: Equatable, Sendable {
     }
 }
 
+/// Explicit graphical tuplet units are independent of the sounding time-modification ratio.
+public struct ScoreTupletPortion: Equatable, Sendable {
+    public var numberToken: String?
+    public var typeToken: String?
+    public var dotCount: Int
+
+    public init(numberToken: String? = nil, typeToken: String? = nil, dotCount: Int = 0) {
+        self.numberToken = numberToken
+        self.typeToken = typeToken
+        self.dotCount = max(0, dotCount)
+    }
+}
+
+public enum ScoreTupletDisplayMode: String, Equatable, Sendable {
+    case actual
+    case both
+    case none
+}
+
 public struct ScoreTuplet: Equatable, Sendable {
     public let sourceID: ScoreNotationSourceID?
     public let typeToken: String?
     public let numberToken: String?
     public let bracketToken: String?
     public let placementToken: String?
+    public let showNumberToken: String?
+    public let showTypeToken: String?
+    public let lineShapeToken: String?
+    public let actual: ScoreTupletPortion?
+    public let normal: ScoreTupletPortion?
+    public let isPrintObjectVisible: Bool
 
     public init(
         sourceID: ScoreNotationSourceID?,
         typeToken: String?,
         numberToken: String?,
         bracketToken: String?,
-        placementToken: String?
+        placementToken: String?,
+        showNumberToken: String? = nil,
+        showTypeToken: String? = nil,
+        lineShapeToken: String? = nil,
+        actual: ScoreTupletPortion? = nil,
+        normal: ScoreTupletPortion? = nil,
+        isPrintObjectVisible: Bool = true
     ) {
         self.sourceID = sourceID
         self.typeToken = typeToken
         self.numberToken = numberToken
         self.bracketToken = bracketToken
         self.placementToken = placementToken
+        self.showNumberToken = showNumberToken
+        self.showTypeToken = showTypeToken
+        self.lineShapeToken = lineShapeToken
+        self.actual = actual
+        self.normal = normal
+        self.isPrintObjectVisible = isPrintObjectVisible
     }
 }
 

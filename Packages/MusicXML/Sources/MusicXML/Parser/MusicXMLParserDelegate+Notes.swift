@@ -96,8 +96,33 @@ extension MusicXMLParserDelegate {
             typeToken: normalizedNotationToken(attributes["type"]),
             numberToken: normalizedNotationToken(attributes["number"]),
             bracketToken: normalizedNotationToken(attributes["bracket"]),
-            placementToken: normalizedNotationToken(attributes["placement"])
+            placementToken: normalizedNotationToken(attributes["placement"]),
+            showNumberToken: normalizedNotationToken(attributes["show-number"]),
+            showTypeToken: normalizedNotationToken(attributes["show-type"]),
+            lineShapeToken: normalizedNotationToken(attributes["line-shape"]),
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         ))
+    }
+
+    func updateTupletPortion(elementName: String, text: String) {
+        guard state.isInNote, let index = state.noteTuplets.indices.last,
+              state.elementPath.count >= 3 else { return }
+        let path = Array(state.elementPath.suffix(3))
+        guard path[0] == "tuplet", path[2] == elementName else { return }
+        let keyPath: WritableKeyPath<MusicXMLParserDelegateState.PendingTuplet, ScoreTupletPortion?>
+        switch path[1] {
+        case "tuplet-actual": keyPath = \.actual
+        case "tuplet-normal": keyPath = \.normal
+        default: return
+        }
+        var portion = state.noteTuplets[index][keyPath: keyPath] ?? ScoreTupletPortion()
+        switch elementName {
+        case "tuplet-number": portion.numberToken = text
+        case "tuplet-type": portion.typeToken = text
+        case "tuplet-dot": portion.dotCount += 1
+        default: return
+        }
+        state.noteTuplets[index][keyPath: keyPath] = portion
     }
 
     private func nextNoteNotationSourceOrdinal() -> Int {
@@ -252,7 +277,13 @@ extension MusicXMLParserDelegate {
                 typeToken: pending.typeToken,
                 numberToken: pending.numberToken,
                 bracketToken: pending.bracketToken,
-                placementToken: pending.placementToken
+                placementToken: pending.placementToken,
+                showNumberToken: pending.showNumberToken,
+                showTypeToken: pending.showTypeToken,
+                lineShapeToken: pending.lineShapeToken,
+                actual: pending.actual,
+                normal: pending.normal,
+                isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
         let performanceNotations = state.notePerformanceNotations.map { pending in

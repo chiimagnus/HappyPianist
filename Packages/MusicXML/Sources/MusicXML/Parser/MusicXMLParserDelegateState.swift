@@ -41,6 +41,12 @@ struct MusicXMLParserDelegateState {
         let numberToken: String?
         let bracketToken: String?
         let placementToken: String?
+        let showNumberToken: String?
+        let showTypeToken: String?
+        let lineShapeToken: String?
+        let isPrintObjectVisible: Bool
+        var actual: ScoreTupletPortion?
+        var normal: ScoreTupletPortion?
     }
 
     struct PendingFingering {

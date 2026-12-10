@@ -189,6 +189,19 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case restHalfLegerLine
     case graceNoteSlashStemUp
     case graceNoteSlashStemDown
+    case metNoteDoubleWhole
+    case metNoteWhole
+    case metNoteHalfUp
+    case metNoteQuarterUp
+    case metNoteEighthUp
+    case metNoteSixteenthUp
+    case metNoteThirtySecondUp
+    case metNoteSixtyFourthUp
+    case metNoteOneHundredTwentyEighthUp
+    case metNoteTwoHundredFiftySixthUp
+    case metNoteFiveHundredTwelfthUp
+    case metNoteOneThousandTwentyFourthUp
+    case metAugmentationDot
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -378,6 +391,19 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .accidental4CommaFlat: 0xE457
         case .accidentalKoron: 0xE460
         case .accidentalSori: 0xE461
+        case .metNoteDoubleWhole: 0xECA0
+        case .metNoteWhole: 0xECA2
+        case .metNoteHalfUp: 0xECA3
+        case .metNoteQuarterUp: 0xECA5
+        case .metNoteEighthUp: 0xECA7
+        case .metNoteSixteenthUp: 0xECA9
+        case .metNoteThirtySecondUp: 0xECAB
+        case .metNoteSixtyFourthUp: 0xECAD
+        case .metNoteOneHundredTwentyEighthUp: 0xECAF
+        case .metNoteTwoHundredFiftySixthUp: 0xECB1
+        case .metNoteFiveHundredTwelfthUp: 0xECB3
+        case .metNoteOneThousandTwentyFourthUp: 0xECB5
+        case .metAugmentationDot: 0xECB7
         }
     }
 

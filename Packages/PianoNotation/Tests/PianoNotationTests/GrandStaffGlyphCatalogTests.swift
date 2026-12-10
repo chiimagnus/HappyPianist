@@ -154,6 +154,19 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "restHalfLegerLine=E4F5",
         "graceNoteSlashStemUp=E564",
         "graceNoteSlashStemDown=E565",
+        "metNoteDoubleWhole=ECA0",
+        "metNoteWhole=ECA2",
+        "metNoteHalfUp=ECA3",
+        "metNoteQuarterUp=ECA5",
+        "metNoteEighthUp=ECA7",
+        "metNoteSixteenthUp=ECA9",
+        "metNoteThirtySecondUp=ECAB",
+        "metNoteSixtyFourthUp=ECAD",
+        "metNoteOneHundredTwentyEighthUp=ECAF",
+        "metNoteTwoHundredFiftySixthUp=ECB1",
+        "metNoteFiveHundredTwelfthUp=ECB3",
+        "metNoteOneThousandTwentyFourthUp=ECB5",
+        "metAugmentationDot=ECB7",
     ])
     #expect(GrandStaffGlyphToken.allCases.allSatisfy { $0.glyph.unicodeScalars.first?.value == $0.smuflCodePoint })
 }
