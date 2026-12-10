@@ -143,7 +143,7 @@ struct GrandStaffWedgeLayout {
                     lineType: styles.lazy.compactMap { GrandStaffLineStyle.token($0.lineTypeToken).flatMap(ScoreWrittenLineType.init(rawValue:)) }.first ?? .solid,
                     dashLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.dashLengthToken) }.first ?? 0.65,
                     spaceLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.spaceLengthToken) }.first ?? 0.45,
-                    argb: styles.lazy.compactMap { GrandStaffLineStyle.argb($0.colorToken) }.first
+                    argb: styles.lazy.compactMap { GrandStaffWrittenColor.argb($0.colorToken) }.first
                 )
                 return GrandStaffWedgeSegment(
                     startID: start.endpointID, endID: end.endpointID,

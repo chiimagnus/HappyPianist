@@ -38,12 +38,29 @@ private struct VisualNotationModel {
     let context: GrandStaffNotationContext
 }
 
+private struct ChromaticInk {
+    var red = 0
+    var green = 0
+    var blue = 0
+    var yellow = 0
+    var cyan = 0
+
+    mutating func add(red r: Int, green g: Int, blue b: Int) {
+        red += max(0, r - max(g, b))
+        green += max(0, g - max(r, b))
+        blue += max(0, b - max(r, g))
+        yellow += max(0, min(r, g) - b)
+        cyan += max(0, min(g, b) - r)
+    }
+}
+
 private struct VisualSnapshot {
     let name: String
     let width: Int
     let height: Int
     let hash: String
     let sampledInkPixelCount: Int
+    let chromaticInk: ChromaticInk?
 
     var description: String {
         "\(name)|\(width)x\(height)|sha256=\(hash)|sampledInk=\(sampledInkPixelCount)"
@@ -57,7 +74,9 @@ private func visualSnapshot(
     preparedPresentation: GrandStaffNotationPresentation? = nil,
     imageURL: URL? = nil,
     viewport: CGSize = CGSize(width: 800, height: 320),
-    fullCanvas: Bool = false
+    fullCanvas: Bool = false,
+    inspectColors: Bool = false,
+    colorScheme: ColorScheme = .light
 ) throws -> VisualSnapshot {
     try PianoNotationFont.register()
     let presentation = preparedPresentation ?? GrandStaffNotationPresentationViewModel().makePresentation(
@@ -82,9 +101,9 @@ private func visualSnapshot(
         )
     }
     .frame(width: renderSize.width, height: renderSize.height)
-    .background(.white)
-    .foregroundStyle(.black)
-    .environment(\.colorScheme, .light)
+    .background(colorScheme == .dark ? Color.black : Color.white)
+    .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+    .environment(\.colorScheme, colorScheme)
     .environment(\.displayScale, 2)
 
     let renderer = ImageRenderer(content: content)
@@ -106,10 +125,10 @@ private func visualSnapshot(
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: bitmapInfo
         ) else { return }
-        bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
+        bitmap.setFillColor(CGColor(gray: colorScheme == .dark ? 0 : 1, alpha: 1))
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
-        snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height)
+        snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height, inspectColors: inspectColors)
         if let imageURL,
            let image = bitmap.makeImage(),
            let destination = CGImageDestinationCreateWithURL(imageURL as CFURL, "public.png" as CFString, 1, nil)
@@ -126,7 +145,8 @@ private func normalizedSnapshot(
     name: String,
     bitmap: CGContext,
     width: Int,
-    height: Int
+    height: Int,
+    inspectColors: Bool
 ) -> VisualSnapshot? {
     let byteCount = width * height * 4
     guard let data = bitmap.data else { return nil }
@@ -142,12 +162,21 @@ private func normalizedSnapshot(
             sampledInkPixelCount += 1
         }
     }
+    var ink: ChromaticInk?
+    if inspectColors {
+        var measured = ChromaticInk()
+        for offset in stride(from: 0, to: byteCount, by: 4) {
+            measured.add(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
+        }
+        ink = measured
+    }
     return VisualSnapshot(
         name: name,
         width: width,
         height: height,
         hash: hash,
-        sampledInkPixelCount: sampledInkPixelCount
+        sampledInkPixelCount: sampledInkPixelCount,
+        chromaticInk: ink
     )
 }
 
@@ -2338,5 +2367,82 @@ func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
         let glyph = try #require(GrandStaffGlyphToken(rawValue: name.rawValue))
         try check(name: name.rawValue, type: .quarter, duration: 1,
             declaration: "<notehead smufl=\"\(name.rawValue)\">other</notehead>", glyph: glyph, stem: "<stem>none</stem>")
+    }
+}
+
+@MainActor
+@Test
+func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationWrittenColors")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_WRITTEN_COLOR_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func model(head: String?, accidental: String?, staff: Int = 1, highlighted: Bool = false) throws -> VisualNotationModel {
+        let headColor = head.map { " color=\"\($0)\"" } ?? ""
+        let accidentalColor = accidental.map { " color=\"\($0)\"" } ?? ""
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves>
+          <clef number="1"><sign>G</sign><line>2</line></clef>
+          <clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note><pitch><step>C</step><alter>1</alter><octave>\(staff == 1 ? 5 : 3)</octave></pitch><duration>1</duration><type>quarter</type>
+          <accidental\(accidentalColor) parentheses="yes">sharp</accidental>
+          <stem>none</stem><notehead\(headColor) parentheses="yes">diamond</notehead><staff>\(staff)</staff></note>
+        </measure></part></score-partwise>
+        """
+        let value = try ruleVisualModel(xml: xml, tick: 0)
+        guard highlighted else { return value }
+        return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
+            overlay: .init(activeEventIDs: Set(value.projection.performedOccurrences.flatMap(\.performanceEventIDs)),
+                activeTickRange: nil), context: value.context)
+    }
+
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            func snapshot(_ model: VisualNotationModel, name: String? = nil) throws -> VisualSnapshot {
+                let imageURL = width == 800 ? name.flatMap { output?.appending(path: "\(theme)-\($0).png") } : nil
+                return try visualSnapshot(model: model, scrollTick: 0, imageURL: imageURL, viewport: viewport, fullCanvas: true,
+                    inspectColors: true, colorScheme: theme)
+            }
+            let control = try snapshot(model(head: nil, accidental: nil), name: "control")
+            let opaque = try snapshot(model(head: "#FF0000", accidental: "#0000FF"), name: "opaque")
+            let explicitAlpha = try snapshot(model(head: "#FFFF0000", accidental: "#FF0000FF"))
+            let partial = try snapshot(model(head: "#40FF0000", accidental: "#800000FF"), name: "partial")
+            let transparent = try snapshot(model(head: "#00FF0000", accidental: "#000000FF"), name: "transparent")
+            let transparentOther = try snapshot(model(head: "#0000FF00", accidental: "#00FF0000"))
+            let headOnly = try snapshot(model(head: "#FF0000", accidental: nil))
+            let accidentalOnly = try snapshot(model(head: nil, accidental: "#0000FF"))
+            let invalid = try snapshot(model(head: "#abcdef", accidental: "#12345"))
+            let ink = try #require(opaque.chromaticInk)
+            let partialInk = try #require(partial.chromaticInk)
+            #expect(opaque.hash != control.hash)
+            #expect(explicitAlpha.hash == opaque.hash)
+            #expect(ink.red > 0 && ink.blue > 0)
+            #expect(headOnly.chromaticInk?.red == ink.red && headOnly.chromaticInk?.blue == 0)
+            #expect(accidentalOnly.chromaticInk?.blue == ink.blue && accidentalOnly.chromaticInk?.red == 0)
+            #expect(partialInk.red > 0 && partialInk.red < ink.red)
+            #expect(partialInk.blue > 0 && partialInk.blue < ink.blue)
+            #expect(transparent.chromaticInk?.red == 0 && transparent.chromaticInk?.blue == 0)
+            #expect(transparent.hash == transparentOther.hash && transparent.hash != control.hash)
+            #expect(invalid.hash == control.hash)
+
+            // The playback overlay replaces RGB, not the source transparency.
+            for staff in [1, 2] {
+                let active = try snapshot(model(head: "#FF0000", accidental: "#0000FF", staff: staff, highlighted: true))
+                let activeControl = try snapshot(model(head: nil, accidental: nil, staff: staff, highlighted: true))
+                let activeTransparent = try snapshot(model(head: "#00FF0000", accidental: "#000000FF", staff: staff, highlighted: true))
+                let activeInk = try #require(active.chromaticInk)
+                #expect(active.hash == activeControl.hash)
+                #expect(activeTransparent.hash != active.hash)
+                #expect(staff == 1 ? activeInk.yellow > 0 : activeInk.cyan > 0)
+                #expect(activeTransparent.chromaticInk?.yellow == 0 && activeTransparent.chromaticInk?.cyan == 0)
+            }
+            print("NOTATION_WRITTEN_COLOR_PROBE|width=\(width)|theme=\(theme)|opaque=\(opaque.hash)|transparent=\(transparent.hash)|red=\(ink.red)|blue=\(ink.blue)|partialRed=\(partialInk.red)|partialBlue=\(partialInk.blue)")
+        }
     }
 }

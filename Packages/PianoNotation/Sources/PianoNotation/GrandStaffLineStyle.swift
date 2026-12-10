@@ -26,11 +26,4 @@ struct GrandStaffLineStyle: Equatable, Sendable {
         guard let length = staffSpaces(value, within: 0...64), length > 0 else { return nil }
         return length
     }
-
-    static func argb(_ value: String?) -> UInt32? {
-        guard let value = token(value), value.first == "#", [7, 9].contains(value.utf8.count),
-              value.utf8.dropFirst().allSatisfy({ (48...57).contains($0) || (65...70).contains($0) }),
-              let color = UInt32(value.dropFirst(), radix: 16) else { return nil }
-        return value.utf8.count == 7 ? 0xff000000 | color : color
-    }
 }

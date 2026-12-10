@@ -136,7 +136,7 @@ struct GrandStaffNotationRenderer {
         }
 
         for wedge in wedges {
-            let color = lineColor(wedge.appearance.argb)
+            let color = writtenColor(wedge.appearance.argb)
             let type = wedge.appearance.lineType
             let dashLength = CGFloat(wedge.appearance.dashLength) * spacing
             let gapLength = CGFloat(wedge.appearance.spaceLength) * spacing
@@ -213,7 +213,7 @@ struct GrandStaffNotationRenderer {
             guard dx > 0, length.isFinite, length > 0 else { continue }
             let phase = CGFloat(line.phase) * spacing * length / dx
             let sourceLength = CGFloat(line.sourceWidth) * spacing * length / dx
-            let color = lineColor(line.appearance.argb)
+            let color = writtenColor(line.appearance.argb)
             // Work in the line's local horizontal coordinate so a cross-staff
             // slope, a dash and the same SMuFL tile use one physical length.
             var local = context
@@ -285,13 +285,15 @@ struct GrandStaffNotationRenderer {
         }
     }
 
-    private func lineColor(_ value: UInt32?) -> Color {
-        guard let value else { return .primary }
+    private func writtenColor(_ value: UInt32?, highlight: Color? = nil) -> Color {
+        guard let value else { return highlight ?? .primary }
+        let alpha = Double((value >> 24) & 0xff) / 255
+        if let highlight { return highlight.opacity(alpha) }
         return Color(
             red: Double((value >> 16) & 0xff) / 255,
             green: Double((value >> 8) & 0xff) / 255,
             blue: Double(value & 0xff) / 255,
-            opacity: Double((value >> 24) & 0xff) / 255
+            opacity: alpha
         )
     }
 
@@ -1554,7 +1556,7 @@ struct GrandStaffNotationRenderer {
                 enclosures: item.noteheadEnclosures,
                 baselineAt: CGPoint(x: x, y: y),
                 scale: engravingMetrics.glyphScale(size: item.noteSize),
-                color: noteColor,
+                color: writtenColor(item.noteheadARGB, highlight: item.isHighlighted ? noteColor : nil),
                 opacity: baseOpacity * fadeScale,
                 in: context,
                 layout: layout
@@ -1569,7 +1571,7 @@ struct GrandStaffNotationRenderer {
                 enclosures: item.displayedAccidental?.enclosures ?? [],
                 baselineAt: CGPoint(x: chordBaseX + accidentalXOffset * layout.lineSpacing, y: y),
                 scale: engravingMetrics.glyphScale(size: item.noteSize),
-                color: noteColor,
+                color: writtenColor(item.displayedAccidental?.argb, highlight: item.isHighlighted ? noteColor : nil),
                 opacity: accidentalOpacity,
                 in: context,
                 layout: layout

@@ -213,7 +213,7 @@ struct GrandStaffNoteLineLayout {
                 let appearance = GrandStaffLineStyle(lineType: type,
                     dashLength: GrandStaffLineStyle.dashLength(styleToken("dash-length")) ?? 0.65,
                     spaceLength: GrandStaffLineStyle.dashLength(styleToken("space-length")) ?? 0.45,
-                    argb: GrandStaffLineStyle.argb(styleToken("color")))
+                    argb: GrandStaffWrittenColor.argb(styleToken("color")))
                 let wave: GrandStaffNoteLineSegment.Wave?
                 if type == .wavy {
                     let explicitName = styleToken("smufl").flatMap(ScoreNoteLineGlyph.init(rawValue:))
