@@ -762,7 +762,9 @@ extension MusicXMLParserDelegate {
                 numberToken: normalizedMetadataToken(state.currentBeamAttributes["number"]),
                 value: ScoreBeamValue(sourceToken: text),
                 repeaterToken: normalizedMetadataToken(state.currentBeamAttributes["repeater"]),
-                fanToken: normalizedMetadataToken(state.currentBeamAttributes["fan"])
+                fanToken: normalizedMetadataToken(state.currentBeamAttributes["fan"]),
+                colorToken: state.currentBeamAttributes["color"],
+                idToken: state.currentBeamAttributes["id"]
             ))
             state.currentBeamAttributes = [:]
         case "voice" where state.isInNote:

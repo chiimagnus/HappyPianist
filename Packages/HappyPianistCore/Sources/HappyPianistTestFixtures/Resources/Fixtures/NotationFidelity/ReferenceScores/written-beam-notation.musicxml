@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1" implicit="yes">
+      <attributes><divisions>256</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>1024th</type><stem>up</stem><staff>1</staff><beam number="1" color="#FF0000" id="beam-0-1">begin</beam><beam number="2" color="#0000FF" id="beam-0-2">begin</beam><beam number="3" color="#8000AA00" id="beam-0-3">begin</beam><beam number="4" color="#000000FF" id="beam-0-4">begin</beam><beam number="5" color="#00FF00" id="beam-0-5">begin</beam><beam number="6" color="#FF8800" id="beam-0-6">begin</beam><beam number="7" color="#AB00AB" id="beam-0-7">begin</beam><beam number="8" color="#112233" id="beam-0-8">forward hook</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>512th</type><stem>up</stem><staff>1</staff><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam><beam number="4">continue</beam><beam number="5">continue</beam><beam number="6">continue</beam><beam number="7">continue</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>512th</type><stem>up</stem><staff>1</staff><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam><beam number="4">continue</beam><beam number="5">continue</beam><beam number="6">continue</beam><beam number="7">continue</beam></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>1024th</type><stem>up</stem><staff>1</staff><beam number="1" color="#123456" id="beam-3-1">end</beam><beam number="2" color="#123456" id="beam-3-2">end</beam><beam number="3" color="#123456" id="beam-3-3">end</beam><beam number="4" color="#123456" id="beam-3-4">end</beam><beam number="5" color="#123456" id="beam-3-5">end</beam><beam number="6" color="#123456" id="beam-3-6">end</beam><beam number="7" color="#123456" id="beam-3-7">end</beam><beam number="8" color="#FF8800" id="beam-3-8">backward hook</beam></note>
+    </measure>
+  </part>
+</score-partwise>

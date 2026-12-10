@@ -692,7 +692,9 @@ extension ScoreNotationProjection {
                         numberToken: beam.numberToken,
                         value: beam.value,
                         repeaterToken: beam.repeaterToken,
-                        fanToken: beam.fanToken
+                        fanToken: beam.fanToken,
+                        colorToken: beam.colorToken,
+                        idToken: beam.idToken
                     ))
                 }
 

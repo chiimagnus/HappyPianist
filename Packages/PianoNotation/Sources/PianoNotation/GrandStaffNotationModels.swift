@@ -263,6 +263,7 @@ struct GrandStaffNotationBeamSegment: Equatable {
     let startChordID: String
     let endChordID: String
     let hookDirection: HookDirection?
+    var argb: UInt32? = nil
 }
 
 struct GrandStaffNotationLedgerLine: Equatable, Identifiable {

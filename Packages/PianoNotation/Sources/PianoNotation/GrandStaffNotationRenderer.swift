@@ -1370,7 +1370,7 @@ struct GrandStaffNotationRenderer {
                         }
                     }
                 }
-                context.stroke(path, with: .color(Color.primary.opacity(0.42 * fadeScale)), style: beamStroke)
+                context.stroke(path, with: .color(writtenColor(segment.argb).opacity(0.42 * fadeScale)), style: beamStroke)
             }
 
             for chord in chords {
