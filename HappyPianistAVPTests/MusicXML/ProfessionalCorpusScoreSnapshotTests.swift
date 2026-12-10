@@ -67,13 +67,13 @@ private enum CorpusScoreSnapshotError: Error, LocalizedError {
 
 private func makeSnapshotBaseline(_ fixture: PianoPerformanceCorpusFixture) throws -> FixtureScoreSnapshotBaseline {
     let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
-    let normalized = MusicXMLPianoGrandStaffNormalizer().normalize(score: parsed)
-    let includedPartIDs = Set(normalized.notes.map(\.partID))
-    let primaryPartID = normalized.logicalInstruments.first?.memberPartIDs.first
-        ?? normalized.notes.first?.partID
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
+    let includedPartIDs = Set(parsed.notes.map(\.partID))
+    let primaryPartID = instruments.first?.memberPartIDs.first
+        ?? parsed.notes.first?.partID
         ?? "P1"
     let performedOrder = MusicXMLStructureExpander().expandStructureIfPossible(
-        score: normalized,
+        score: parsed,
         primaryPartID: primaryPartID,
         includedPartIDs: includedPartIDs
     )
@@ -81,14 +81,14 @@ private func makeSnapshotBaseline(_ fixture: PianoPerformanceCorpusFixture) thro
         from: performedOrder.score,
         performanceTimingEnabled: true
     )
-    let notation = ScoreNotationProjection(plan: plan, sourceScore: normalized)
+    let notation = ScoreNotationProjection(plan: plan, sourceScore: parsed, instruments: instruments)
     let snapshot = MusicXMLScoreSnapshot()
 
     return FixtureScoreSnapshotBaseline(
         fixtureID: fixture.id,
         requirementID: "P15-CORPUS-SCORE-\(fixture.id)",
         sourceFacts: fingerprint(snapshot.encode(parsed)),
-        normalization: fingerprint(snapshot.encodeNormalization(normalized)),
+        normalization: fingerprint(snapshot.encodeNormalization(instruments)),
         performedOrder: fingerprint(snapshot.encodePerformedOrder(performedOrder)),
         notation: fingerprint(snapshot.encodeNotation(notation))
     )

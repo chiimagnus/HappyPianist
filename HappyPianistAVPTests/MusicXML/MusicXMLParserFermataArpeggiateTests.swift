@@ -1,3 +1,4 @@
+@testable import Practice
 import Foundation
 import MusicCore
 @testable import MusicXML

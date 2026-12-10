@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 @testable import MusicXML
-import Practice
+@testable import Practice
 @testable import HappyPianistAVP
 import os
 import Testing
@@ -1049,14 +1049,13 @@ func partSelectorPrefersTheOnlyExplicitPianoOverNoteCount() {
         evidence: [.init(kind: .singlePlayablePart, partIDs: ["P1"])]
     )
     let score = MusicXMLScore(
-        logicalInstruments: [orchestra, piano],
         notes: [
             MusicXMLNoteEvent(partID: "P1", measureNumber: 1, tick: 0, durationTicks: 1, midiNote: 60, isRest: false, isChord: false, staff: 1, voice: 1),
             MusicXMLNoteEvent(partID: "P1", measureNumber: 1, tick: 1, durationTicks: 1, midiNote: 62, isRest: false, isChord: false, staff: 1, voice: 1),
             MusicXMLNoteEvent(partID: "P2", measureNumber: 1, tick: 0, durationTicks: 1, midiNote: 48, isRest: false, isChord: false, staff: 1, voice: 1),
         ]
     )
-    #expect(MusicXMLPracticePartSelector().select(from: score) == .selected(piano))
+    #expect(MusicXMLPracticePartSelector().select(from: score, instruments: [orchestra, piano]) == .selected(piano))
 }
 
 @Test
@@ -1070,13 +1069,12 @@ func partSelectorReportsAmbiguityInsteadOfPickingTheMostNotes() {
         evidence: [.init(kind: .singlePlayablePart, partIDs: ["P2"])]
     )
     let score = MusicXMLScore(
-        logicalInstruments: [a, b],
         notes: [
             MusicXMLNoteEvent(partID: "P1", measureNumber: 1, tick: 0, durationTicks: 1, midiNote: 60, isRest: false, isChord: false, staff: 1, voice: 1),
             MusicXMLNoteEvent(partID: "P2", measureNumber: 1, tick: 0, durationTicks: 1, midiNote: 48, isRest: false, isChord: false, staff: 1, voice: 1),
         ]
     )
-    #expect(MusicXMLPracticePartSelector().select(from: score) == .ambiguous(.init(
+    #expect(MusicXMLPracticePartSelector().select(from: score, instruments: [a, b]) == .ambiguous(.init(
         candidateInstrumentIDs: ["other:P1", "other:P2"],
         reason: "multiple-playable-instruments-without-piano-evidence"
     )))

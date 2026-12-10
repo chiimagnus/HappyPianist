@@ -1,3 +1,4 @@
+import MusicXML
 import Foundation
 import MusicCore
 
@@ -353,4 +354,9 @@ public struct MusicXMLVelocityResolver {
             1
         }
     }
+}
+
+public struct MusicXMLWedgeApproximation: Equatable, Sendable {
+    public let sourceID: ScoreDirectionSourceID?
+    public let reason: String
 }

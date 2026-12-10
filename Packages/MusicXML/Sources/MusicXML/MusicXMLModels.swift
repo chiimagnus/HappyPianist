@@ -7,7 +7,6 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var movementTitle: String?
     public var composers: [String] = []
     public var partMetadata: [MusicXMLPartMetadata] = []
-    public var logicalInstruments: [MusicXMLLogicalInstrument] = []
     public var notes: [MusicXMLNoteEvent]
     public var tempoEvents: [MusicXMLTempoEvent] = []
     public var soundDirectives: [MusicXMLSoundDirective] = []
@@ -110,11 +109,6 @@ extension MusicXMLWedgeEvent {
             numberToken: normalizedNumberToken
         )
     }
-}
-
-public struct MusicXMLWedgeApproximation: Equatable, Sendable {
-    public let sourceID: ScoreDirectionSourceID?
-    public let reason: String
 }
 
 public enum MusicXMLFermataEventSource: Equatable, Sendable {

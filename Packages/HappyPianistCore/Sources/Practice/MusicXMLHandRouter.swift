@@ -1,3 +1,4 @@
+import MusicXML
 import Foundation
 import MusicCore
 
@@ -17,7 +18,7 @@ public struct MusicXMLHandRouter {
 
     public init() {}
 
-    public func assignments(for score: MusicXMLScore) -> MusicXMLHandRoutingResult {
+    public func assignments(for score: MusicXMLScore, instruments: [MusicXMLLogicalInstrument] = []) -> MusicXMLHandRoutingResult {
         let pitchedNotes = score.notes.filter { note in
             note.isRest == false && note.midiNote != nil
         }
@@ -48,7 +49,7 @@ public struct MusicXMLHandRouter {
         }
 
         // ponytail: 上下 part 只提供默认手别；保留原始 staff，不覆盖明确或互相冲突的指法手别。
-        let handsByPartID = splitPianoHands(in: score)
+        let handsByPartID = splitPianoHands(in: instruments)
         for note in pitchedNotes {
             guard let sourceID = note.sourceID,
                   let hand = handsByPartID[note.partID],
@@ -95,9 +96,9 @@ public struct MusicXMLHandRouter {
         note.fingerings.contains { $0.hand == .left || $0.hand == .right }
     }
 
-    private func splitPianoHands(in score: MusicXMLScore) -> [String: ScoreHand] {
+    private func splitPianoHands(in instruments: [MusicXMLLogicalInstrument]) -> [String: ScoreHand] {
         var rolesByPartID: [String: Set<MusicXMLGrandStaffPartRole>] = [:]
-        for instrument in score.logicalInstruments where instrument.classification == .piano {
+        for instrument in instruments where instrument.classification == .piano {
             let roles = instrument.grandStaffPartAssignments
             guard instrument.memberPartIDs.count == 2,
                   roles.count == 2,

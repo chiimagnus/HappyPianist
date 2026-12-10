@@ -14,6 +14,7 @@
 | --- | --- |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
+| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md) 的独立 scheme |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
@@ -22,7 +23,7 @@
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
-三个测试入口分别验证不同层次，不能以 App 测试代替 package tests，也不能以 Host Tests 代替真实 UI 导航。
+各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。MusicCore、MusicXML 的独立测试不包含在 HappyPianistCore-Package 的测试计数中。
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 

@@ -542,7 +542,6 @@ func expressivePianoFixtureLocksSourceNotationTimingAndProvenance() throws {
         notes: score.notes,
         performanceTimingEnabled: true,
         graceEnabled: true,
-        logicalInstruments: score.logicalInstruments,
         arpeggiateEnabled: true
     )
 

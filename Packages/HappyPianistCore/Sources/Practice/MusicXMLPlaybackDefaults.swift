@@ -1,3 +1,4 @@
+import MusicXML
 public struct MusicXMLExpressivityOptions: Equatable, Sendable {
     public var wedgeEnabled: Bool = false
     public var graceEnabled: Bool = false

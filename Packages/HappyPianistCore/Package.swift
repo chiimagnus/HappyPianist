@@ -9,7 +9,6 @@ let package = Package(
     ],
     products: [
         .library(name: "Diagnostics", targets: ["Diagnostics"]),
-        .library(name: "MusicXML", targets: ["MusicXML"]),
         .library(name: "MIDI", targets: ["MIDI"]),
         .library(name: "Practice", targets: ["Practice"]),
         .library(name: "Notation", targets: ["Notation"]),
@@ -18,6 +17,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../MusicCore"),
+        .package(path: "../MusicXML"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
@@ -31,13 +31,6 @@ let package = Package(
             name: "DiagnosticsTests",
             dependencies: [
                 "Diagnostics",
-                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
-            ]
-        ),
-        .target(
-            name: "MusicXML",
-            dependencies: [
-                .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
             ]
         ),
@@ -64,7 +57,7 @@ let package = Package(
                 .product(name: "MusicCore", package: "MusicCore"),
                 "CPianoContactQP",
                 "Diagnostics",
-                "MusicXML",
+                .product(name: "MusicXML", package: "MusicXML"),
                 "MIDI",
             ]
         ),
@@ -79,7 +72,7 @@ let package = Package(
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Diagnostics",
-                "MusicXML",
+                .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
             ]
         ),
@@ -87,15 +80,6 @@ let package = Package(
             name: "HappyPianistTestFixtures",
             resources: [
                 .copy("Resources/Fixtures"),
-            ]
-        ),
-        .testTarget(
-            name: "MusicXMLTests",
-            dependencies: [
-                .product(name: "MusicCore", package: "MusicCore"),
-                "MusicXML",
-                "HappyPianistTestFixtures",
-                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
             ]
         ),
         .testTarget(
@@ -111,7 +95,7 @@ let package = Package(
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Practice",
                 "Diagnostics",
-                "MusicXML",
+                .product(name: "MusicXML", package: "MusicXML"),
                 "HappyPianistTestFixtures",
             ]
         ),
@@ -120,7 +104,7 @@ let package = Package(
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Notation",
-                "MusicXML",
+                .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
                 "HappyPianistTestFixtures",
             ]
@@ -131,7 +115,7 @@ let package = Package(
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Library",
                 "Diagnostics",
-                "MusicXML",
+                .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
                 "HappyPianistTestFixtures",
             ]

@@ -59,10 +59,7 @@ struct MusicXMLScoreMetadataTests {
             """,
             timewise: timewise
         )
-        let instrument = MusicXMLLogicalInstrument(
-            id: "piano", memberPartIDs: ["P1"], classification: .piano, evidence: []
-        )
-        let filtered = score.filtering(toLogicalInstrument: instrument)
+        let filtered = score.filtering(toPartIDs: ["P1"])
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
         #expect(filtered.notes.count == 1)
         #expect(expanded.notes.count == 2)

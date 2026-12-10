@@ -1229,7 +1229,7 @@ private func buildR1ReviewPlan(
         tempoRamps: words?.derivedTempoRamps ?? [], partID: context.structuralPartID)
     let timing = ScoreTimingScheduleBuilder().build(notes: score.notes,
         performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
-        graceEnabled: expressivity.graceEnabled, logicalInstruments: score.logicalInstruments,
+        graceEnabled: expressivity.graceEnabled, logicalInstruments: [context.logicalInstrument],
         arpeggiateEnabled: expressivity.arpeggiateEnabled, interpretationProfile: profile)
     return ScorePerformancePlanBuilder().build(sourceIdentity: baseline.performancePlan.sourceScoreIdentity,
         order: context.orderSelection, logicalInstrument: context.logicalInstrument, notes: score.notes,

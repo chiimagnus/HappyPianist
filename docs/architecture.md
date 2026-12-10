@@ -17,8 +17,8 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 | 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：MusicXML、Practice 和 Library 消费 MusicCore；Notation 仅依赖 MusicCore，不再导入格式解析或练习业务。
-`MusicXML` 保留格式文档与解析；`Practice` 组合解释、实际演奏与练习逻辑；MIDI 与 Diagnostics 保留当前设备和诊断职责。
+`Packages/MusicXML` 是独立格式包，依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包；Notation 仅依赖 MusicCore。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑；MIDI 与 Diagnostics 保留当前设备和诊断职责。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 
