@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 
 public struct RecordingTakeEvent: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID

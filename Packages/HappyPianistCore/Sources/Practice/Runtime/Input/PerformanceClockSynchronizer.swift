@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 
 struct PerformanceClockSynchronizer {
     private struct Sample {

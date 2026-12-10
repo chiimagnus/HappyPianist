@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 import Observation
 
 @MainActor
@@ -11,7 +11,7 @@ final class MIDIDestinationConnectionViewModel {
     var lastErrorMessage: String?
 
     init(outputService: CoreMIDIOutputService? = nil) {
-        let outputService = outputService ?? CoreMIDIOutputService()
+        let outputService = outputService ?? CoreMIDIOutputService(namePrefix: "HappyPianistAVPOutput")
         self.outputService = outputService
 
         outputService.onDestinationListChange = { [weak self] destinations in

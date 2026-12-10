@@ -1,5 +1,5 @@
 import CoreMIDI
-import MIDI
+import MIDIIO
 import Testing
 
 @Test

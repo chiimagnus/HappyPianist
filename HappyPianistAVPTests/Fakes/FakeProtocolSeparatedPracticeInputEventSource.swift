@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 @testable import HappyPianistAVP
 
 final class FakeProtocolSeparatedPracticeInputEventSource: MIDIInputEventSource {

@@ -3,7 +3,7 @@ import MusicCore
 import AVFAudio
 import Foundation
 import Diagnostics
-import MIDI
+import MIDIIO
 import Practice
 
 struct PracticeLiveNoteEvent: Equatable {

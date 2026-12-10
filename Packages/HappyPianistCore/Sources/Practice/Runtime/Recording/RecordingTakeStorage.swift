@@ -1,6 +1,6 @@
 import Diagnostics
 import Foundation
-import MIDI
+import MIDIIO
 
 public enum RecordingTakeLibraryPathsError: Error {
     case documentsUnavailable

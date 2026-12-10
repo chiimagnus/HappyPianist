@@ -1,6 +1,5 @@
 import CoreMIDI
 import Darwin
-import Diagnostics
 import Foundation
 import os
 
@@ -44,7 +43,8 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
     }
 
     private let selection: MIDIInputSourceSelection
-    private let diagnosticsReporter: (any DiagnosticsReporting)?
+    private let namePrefix: String
+    private let issueHandler: (@Sendable (MIDIIOIssue) -> Void)?
     private let refreshScheduler = MIDIRefreshDebouncer(debounce: .milliseconds(200))
     private let lifecycleLock = OSAllocatedUnfairLock(initialState: CoreMIDILifecycleState())
     private let stateLock = OSAllocatedUnfairLock(initialState: CoreMIDIInputEventSourceState())
@@ -55,12 +55,22 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
     private let midi1Decoder = MIDI1MessageDecoder()
     private let midi2Decoder = MIDI2MessageDecoder()
 
+    /// The issue handler runs synchronously on the reporting thread; it must not block
+    /// or reenter this service.
     public init(
         selection: MIDIInputSourceSelection = .allCurrentSources,
-        diagnosticsReporter: (any DiagnosticsReporting)? = nil
+        namePrefix: String = "MIDIIO",
+        issueHandler: (@Sendable (MIDIIOIssue) -> Void)? = nil
     ) {
         self.selection = selection
-        self.diagnosticsReporter = diagnosticsReporter
+        self.namePrefix = namePrefix
+        self.issueHandler = issueHandler
+    }
+
+    deinit {
+        stop()
+        midi1EventsBroadcaster.finish()
+        midi2EventsBroadcaster.finish()
     }
 
     public func start() throws {
@@ -127,13 +137,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
             let endpointProtocolID = MIDIEndpointPropertyReader.int32Property(source.endpoint, kMIDIPropertyProtocolID)
                 .flatMap(MIDIProtocolID.init(rawValue:))
             if endpointProtocolID == ._2_0, state.midi2InputPortRef == 0 {
-                diagnosticsReporter?.recordSystem(
-                    severity: .warning,
-                    category: .midi,
-                    stage: "coreMIDI.inputSubscribe",
-                    summary: "MIDI 2.0 端点改用 MIDI 1.0 端口",
-                    reason: "midi2PortUnavailable"
-                )
+                issueHandler?(.midi2PortUnavailable)
             }
             let targetProtocol = MIDIEndpointConnectionPolicy.subscribedProtocol(
                 endpointProtocolID: endpointProtocolID,
@@ -150,13 +154,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
                 ))
             } else {
                 failedStatus = status
-                diagnosticsReporter?.recordSystem(
-                    severity: .error,
-                    category: .midi,
-                    stage: "coreMIDI.connectSource",
-                    summary: "连接 MIDI 输入源失败",
-                    reason: "status=\(status)"
-                )
+                issueHandler?(.connectSourceFailed(status: status))
             }
         }
 
@@ -176,7 +174,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
         guard state.clientRef == 0 else { return }
 
         let status = MIDIClientCreateWithBlock(
-            "HappyPianistAVPCoreMIDIEventsClient" as CFString,
+            "\(namePrefix)Client" as CFString,
             &state.clientRef
         ) { [weak self] message in
             self?.handleMIDINotification(message)
@@ -192,7 +190,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
 
         let status = MIDIInputPortCreateWithProtocol(
             state.clientRef,
-            "HappyPianistAVPCoreMIDIEventsInput-MIDI1" as CFString,
+            "\(namePrefix)Input-MIDI1" as CFString,
             MIDIProtocolID._1_0,
             &state.midi1InputPortRef
         ) { [weak self] eventList, srcConnRefCon in
@@ -210,7 +208,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
 
         let status = MIDIInputPortCreateWithProtocol(
             state.clientRef,
-            "HappyPianistAVPCoreMIDIEventsInput-MIDI2" as CFString,
+            "\(namePrefix)Input-MIDI2" as CFString,
             MIDIProtocolID._2_0,
             &state.midi2InputPortRef
         ) { [weak self] eventList, srcConnRefCon in
@@ -219,13 +217,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
         }
 
         if status != noErr {
-            diagnosticsReporter?.recordSystem(
-                severity: .warning,
-                category: .midi,
-                stage: "coreMIDI.createMIDI2Port",
-                summary: "MIDI 2.0 端口创建失败，将只使用 MIDI 1.0",
-                reason: "status=\(status)"
-            )
+            issueHandler?(.createMIDI2PortFailed(status: status))
             state.midi2InputPortRef = 0
         }
     }
@@ -244,13 +236,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
             do {
                 try self.refreshSources()
             } catch {
-                self.diagnosticsReporter?.recordSystem(
-                    severity: .error,
-                    category: .midi,
-                    stage: "coreMIDI.refreshSources",
-                    summary: "自动刷新 MIDI 输入源失败",
-                    reason: error.localizedDescription
-                )
+                self.issueHandler?(.refreshSourcesFailed(reason: error.localizedDescription))
             }
         }
     }
@@ -389,8 +375,8 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
         uptimeSeconds: TimeInterval
     ) {
         guard shouldPublishOverflowRecovery(for: .midi1, uptimeSeconds: uptimeSeconds) else { return }
-        // App 有意将 MIDI 通道合并为单一练习状态，因此一个原生协议标记会重置所有下游音符缓存，
-        // 而不会触发 16 次重复重置。
+        // Publish one discontinuity marker for the affected protocol, channel and group.
+        // Consumers reset their state when they receive this all-notes-off marker.
         midi1EventsBroadcaster.yield(MIDI1InputEvent(
             kind: .controlChange(controller: Self.allNotesOffController, value: 0),
             channel: channel,
@@ -431,13 +417,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
             return true
         }
         guard shouldRecover else { return false }
-        diagnosticsReporter?.recordSystem(
-            severity: .error,
-            category: .midi,
-            stage: "coreMIDI.streamOverflow",
-            summary: "MIDI 输入流溢出，已发送全通道复位",
-            reason: "protocol=\(inputProtocol.logName)"
-        )
+        issueHandler?(.streamOverflow(protocolName: inputProtocol.logName))
         return true
     }
 
@@ -494,13 +474,7 @@ public final class CoreMIDIInputEventSourceService: MIDIInputEventSource, Sendab
         }
         guard shouldLog else { return }
 
-        diagnosticsReporter?.recordSystem(
-            severity: .warning,
-            category: .midi,
-            stage: "coreMIDI.protocolMismatch",
-            summary: "检测到 MIDI 协议不匹配",
-            reason: "messageType=\(messageType), expected=\(expected.rawValue), actual=\(actual.rawValue)"
-        )
+        issueHandler?(.protocolMismatch(messageType: messageType, expected: expected.rawValue, actual: actual.rawValue))
     }
 }
 

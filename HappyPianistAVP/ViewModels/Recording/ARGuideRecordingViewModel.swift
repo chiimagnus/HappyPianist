@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 import Diagnostics
-import MIDI
+import MIDIIO
 import Observation
 import MusicXML
 import Practice

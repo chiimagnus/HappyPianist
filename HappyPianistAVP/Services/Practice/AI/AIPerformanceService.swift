@@ -1,6 +1,6 @@
 import Foundation
 import Diagnostics
-import MIDI
+import MIDIIO
 import Practice
 
 @MainActor

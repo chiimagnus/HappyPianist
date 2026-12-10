@@ -1,6 +1,6 @@
 import Foundation
 import MusicCore
-import MIDI
+import MIDIIO
 import Practice
 import MusicXML
 import Diagnostics

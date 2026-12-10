@@ -1,6 +1,6 @@
 import Foundation
 import MusicCore
-import MIDI
+import MIDIIO
 import MusicXML
 
 public struct PerformanceAlignmentConfiguration: Equatable, Sendable {

@@ -1,7 +1,7 @@
 import Foundation
 import Diagnostics
 import Library
-import MIDI
+import MIDIIO
 import MusicXML
 import Practice
 
@@ -134,7 +134,8 @@ struct LiveAppGraph {
         let makeCoreMIDIEventSource: () -> any MIDIInputEventSource = {
             CoreMIDIInputEventSourceService(
                 selection: .allCurrentSources,
-                diagnosticsReporter: diagnosticsReporter
+                namePrefix: "HappyPianistAVPCoreMIDIEvents",
+                issueHandler: { diagnosticsReporter.recordMIDIIOIssue($0) }
             )
         }
 

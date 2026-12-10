@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 import Diagnostics
-import MIDI
+import MIDIIO
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP

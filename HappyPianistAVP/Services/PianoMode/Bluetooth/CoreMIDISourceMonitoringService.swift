@@ -1,6 +1,6 @@
 import CoreMIDI
 import Foundation
-import MIDI
+import MIDIIO
 
 enum CoreMIDISourceMonitoringServiceError: LocalizedError {
     case clientCreate(OSStatus)

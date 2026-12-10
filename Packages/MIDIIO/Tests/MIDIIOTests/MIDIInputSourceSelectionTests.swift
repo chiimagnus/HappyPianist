@@ -1,4 +1,4 @@
-@testable import MIDI
+@testable import MIDIIO
 import Testing
 
 @Test
