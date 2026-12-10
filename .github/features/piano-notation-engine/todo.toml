@@ -20,10 +20,10 @@ note = "独立 MusicCore 3 项、Core 593 项、定向 Notation 58 项通过；H
 [[tasks]]
 id = "P0-T5"
 title = "拆出可独立使用的 MusicXML Swift Package"
-status = "pending"
+status = "completed"
 plan = "plan-p0.md#p0-t5"
-commit = ""
-note = ""
+commit = "76ae49493729a45ff508ef21687da12327d8f5b9"
+note = "独立 MusicXML 16 项、Core 578 项通过；Host 1162 通过/1 历史视觉 golden 失败/19 跳过，13 corpus 和40 指纹完全一致，离线 plan cmp 0。证据 research/musicxml。"
 
 [[tasks]]
 id = "P0-T3"
