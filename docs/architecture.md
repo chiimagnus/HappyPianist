@@ -101,7 +101,7 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 曲目由原生曲谱选择 Popover 或上一首／下一首按钮选择，显式导入 MusicXML；删除非内置曲目须确认。右侧练习记录 Ornament 默认隐藏，由曲库内的练习记录按钮控制，不改变记录的存储与恢复。
 底部在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume，不要求练习校准或启动 R2 会话。
 通过同一个曲库解析器取得实际谱面，以 SHA-256 匹配演出归档；无匹配归档则仅呈现明确标注的静态人物和钢琴。
-共同基准曲优先从 `R1Recitals.bundle/SeedScores` 进入曲库，曲库读取谱面，欣赏从同版归档读取音频。无同版动作时，音频与乐谱仍可独立验收；人物保持静态。
+共同基准曲优先从 `R1Recitals.bundle/SeedScores` 进入曲库，曲库读取谱面，欣赏从同版原生演奏计划和统一音源生成音频。无同版动作时，音频与乐谱仍可独立验收；人物保持静态。
 Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／暂停、重播、进度、乐谱、真实大小、琴键提示与实际比例。曲目只在曲库选择；欣赏固定正常速度，使用系统音量，不提供静音、音量、日夜切换或独立素材说明面板。不另开平面控制窗。展示设置只更新已有实体；提示读取同版物理击键区间，恢复原材质，不改动作、琴键几何或音频时钟。
 隐藏原生 Volume 底板，保留系统窗口操作与 Ornament；不提供额外贴地或表面吸附。
 曲库与 Volume 分别打开和关闭，不在两种窗口样式之间使用 pushWindow 继承姿态；Volume 使用重力对齐，关闭后重新打开曲库。
@@ -129,7 +129,7 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
 练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；`PianoOfflineRenderer` 通过 AVAudioEngine 手动渲染同一序列，欣赏播放器拥有临时 CAF 与实际样本时钟，关闭时释放。
-`scripts/` 负责工程检查与测试启动；离线模型制作按实体归入 [Tools/Piano](../Tools/Piano/README.md) 和 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
+`scripts/` 负责工程检查与测试启动；钢琴直接维护[正式资产](../Resources/Piano/README.md)，人物制作归入 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
 `Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。

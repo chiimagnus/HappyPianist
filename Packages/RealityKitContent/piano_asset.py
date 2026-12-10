@@ -1,12 +1,10 @@
-"""Native static piano I/O. Blender authors the mesh; USDZ is the sole model."""
+"""Read-only inspection of the canonical native piano asset."""
 from pathlib import Path
 import hashlib
 import math
-import shutil
-import tempfile
 
 import numpy as np
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
+from pxr import Usd, UsdGeom, UsdShade
 
 # Row-vector basis: Blender Z-up to stage Y-up, pianist +Z.
 BASIS = np.array([[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0,0,0,1]], dtype=float)
@@ -141,59 +139,3 @@ def bench_surface(path):
         offset=len(points);points.extend(world[:,:3].tolist());triangles.extend((indices.reshape(-1,3)+offset).tolist())
     if not triangles:raise ValueError('Piano bench has no actual triangles')
     return points,triangles
-
-
-def normalize(stage):
-    """Convert every local frame and mesh attribute, not just the root rotation.
-
-    The latter would leave the action axes in Blender coordinates.
-    """
-    c=BASIS[:3,:3].astype(np.float32)
-    for prim in stage.Traverse():
-        if prim.IsA(UsdGeom.Xformable):
-            x=UsdGeom.Xformable(prim);m=np.asarray(x.GetLocalTransformation(),dtype=float);reset=x.GetResetXformStack()
-            x.MakeMatrixXform().Set(Gf.Matrix4d((BASIS.T@m@BASIS).tolist()));x.SetResetXformStack(reset)
-        if not prim.IsA(UsdGeom.Mesh):continue
-        mesh,points,indices,normals=mesh_arrays(prim)
-        points=points@c;normals=normals@c
-        # Blender emits corner normals. Compact exact (point,normal) pairs;
-        # preserve corner UV indices and all other primvars. No smoothing.
-        if mesh.GetNormalsInterpolation()==UsdGeom.Tokens.faceVarying:
-            keys=np.column_stack((indices.astype(np.uint32),normals.view(np.uint32)))
-            _, first, remap=np.unique(keys,axis=0,return_index=True,return_inverse=True)
-            source=indices[first]
-            for pv in UsdGeom.PrimvarsAPI(prim).GetPrimvars():
-                if pv.GetInterpolation() in (UsdGeom.Tokens.vertex,UsdGeom.Tokens.varying) and pv.HasValue():
-                    values=np.asarray(pv.GetIndices() if pv.IsIndexed() else pv.Get(),dtype=None)
-                    if len(values)!=len(points):raise ValueError('Unsupported per-vertex piano primvar')
-                    if pv.IsIndexed():pv.SetIndices(Vt.IntArray(values[source].tolist()))
-                    else:raise ValueError('Unexpected unindexed per-vertex piano primvar')
-            points=points[source];normals=normals[first];indices=remap.reshape(-1)
-            mesh.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
-        mesh.GetPointsAttr().Set(Vt.Vec3fArray.FromNumpy(points));mesh.GetNormalsAttr().Set(Vt.Vec3fArray.FromNumpy(normals))
-        mesh.GetFaceVertexIndicesAttr().Set(Vt.IntArray(indices.tolist()))
-        mesh.GetExtentAttr().Set(Vt.Vec3fArray.FromNumpy(np.stack([points.min(axis=0),points.max(axis=0)])))
-    UsdGeom.SetStageUpAxis(stage,UsdGeom.Tokens.y)
-
-
-def export_piano(destination, geometry):
-    import bpy
-    destination=Path(destination)
-    if destination.exists():raise FileExistsError(destination)
-    with tempfile.TemporaryDirectory(prefix='.piano-usd-',dir=destination.parent) as temp:
-        folder=Path(temp);raw=folder/'raw.usdc';native=folder/'piano.usdc';packaged=folder/'piano.usdz'
-        # Native Blender export preserves actual material connections and UVs.
-        bpy.ops.wm.usd_export(filepath=str(raw),convert_orientation=False,convert_scene_units='METERS',root_prim_path='/root',
-            export_animation=False,export_cameras=False,export_lights=False,export_hair=False,export_curves=False,
-            export_armatures=False,export_shapekeys=False,export_materials=True,generate_preview_surface=True,
-            generate_materialx_network=False,triangulate_meshes=True,quad_method='BEAUTY',evaluation_mode='VIEWPORT',
-            xform_op_mode='MAT',merge_parent_xform=False,export_custom_properties=False,author_blender_name=False)
-        stage=Usd.Stage.Open(str(raw));normalize(stage)
-        # Export a fresh crate, not an incremental save with dead arrays.
-        if not stage.GetRootLayer().Export(str(native)):raise RuntimeError('USD export failed')
-        if not UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(native)),str(packaged)):
-            raise RuntimeError('USDZ packaging failed')
-        report=validate_piano(packaged,geometry)
-        shutil.copyfile(packaged,destination)
-        if digest(destination)!=report['sha256']:raise RuntimeError('USDZ publication changed bytes')
-        return report

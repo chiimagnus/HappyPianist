@@ -212,7 +212,7 @@ python3 Tools/Performer/verify-performer-mechanics.py \
 ```
 
 人物目录必须包含 `performer.blend`、`performer.glb` 和 `performer-rig.json`；
-钢琴候选目录必须包含 `piano.usdz`、`piano-geometry.json` 和 `piano-manifest.json`，即钢琴生成器的输出。
+钢琴目录使用 `Resources/Piano/` 中的正式 USDZ、机械标定和来源清单，不再重新生成钢琴。
 输出目录必须全新，并位于这两个冻结来源目录之外。
 入口核对骨名、父层级、静止矩阵、钢琴机构与原文件身份，只转换完整字节的私有副本。
 原件或副本中途改变、几何与清单不符、输出被其他任务占用都会失败，不覆盖既有目录。

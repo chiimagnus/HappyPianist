@@ -47,8 +47,7 @@ def reference(path):
 # Blender runs this file without adding its directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from recital_glb_support import package
-sys.path.insert(0, str(ROOT / "Tools/Piano"))
-from piano_usd import finite_number, finite_vector, validate_geometry, validate_piano
+from piano_asset import finite_vector, validate_geometry, validate_piano
 from recital_performer_assets import export_performer_glb, hierarchy
 
 

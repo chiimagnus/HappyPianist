@@ -6,15 +6,13 @@ import sys
 import tempfile
 import unittest
 
-import numpy as np
-from pxr import Gf, Usd, UsdGeom, Vt
+from pxr import Gf, Usd, UsdGeom
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'Tools/Piano'))
-from piano_usd import BASIS, bench_surface, digest, normalize, validate_piano
-sys.path.insert(0,str(ROOT/'Packages/RealityKitContent'))
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from piano_asset import bench_surface, digest, validate_piano
 from export_recital_assets import piano
 
 MODEL=ROOT/'Resources/Piano/piano.usdz'
@@ -40,21 +38,6 @@ class PianoUSDTests(unittest.TestCase):
         tree=BVHTree.FromPolygons([Vector(p) for p in points],triangles,all_triangles=True)
         hit,_,_,_=tree.ray_cast(Vector((.068,-.706,.60)),Vector((0,0,-1)),.2)
         self.assertIsNotNone(hit);self.assertLess(abs(hit.z-.48),.001)
-
-    def test_basis_and_exact_corner_normal_compaction(self):
-        stage=Usd.Stage.CreateInMemory();root=UsdGeom.Xform.Define(stage,'/root');stage.SetDefaultPrim(root.GetPrim())
-        root.AddTransformOp().Set(Gf.Matrix4d(1).SetTranslate(Gf.Vec3d(.2,.3,.4)))
-        mesh=UsdGeom.Mesh.Define(stage,'/root/mesh');mesh.CreateSubdivisionSchemeAttr('none')
-        points=np.array([[0,0,0],[1,0,0],[0,1,0],[0,0,1]],dtype=np.float32)
-        indices=np.array([0,1,2,0,3,1],dtype=np.int64)
-        normals=np.array([[0,0,1]]*3+[[0,1,0]]*3,dtype=np.float32)
-        mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points));mesh.CreateFaceVertexCountsAttr([3,3]);mesh.CreateFaceVertexIndicesAttr(indices.tolist());mesh.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy(normals));mesh.SetNormalsInterpolation('faceVarying')
-        original=np.asarray(UsdGeom.XformCache().GetLocalToWorldTransform(mesh.GetPrim()))
-        normalize(stage)
-        actual=np.asarray(mesh.GetPointsAttr().Get());normal=np.asarray(mesh.GetNormalsAttr().Get());remap=np.asarray(mesh.GetFaceVertexIndicesAttr().Get())
-        np.testing.assert_array_equal(actual[remap],points[indices]@BASIS[:3,:3]);np.testing.assert_array_equal(normal[remap],normals@BASIS[:3,:3])
-        np.testing.assert_allclose(np.asarray(UsdGeom.XformCache().GetLocalToWorldTransform(mesh.GetPrim())),BASIS.T@original@BASIS,atol=1e-10,rtol=0)
-        self.assertEqual(mesh.GetNormalsInterpolation(),'vertex')
 
     def test_rejects_wrong_action_rotation_even_with_correct_pivot(self):
         geometry=json.loads(GEOMETRY.read_text())
