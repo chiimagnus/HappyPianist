@@ -4,6 +4,16 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 源模型与标定位于 `Resources/Recital/Models/`，原始曲谱和谱纸见[曲谱资源](../../Resources/Recital/Scores/README.md)。
 原生转换入口仍在 `Packages/RealityKitContent/`；演奏事实由 [PerformanceExport](../PerformanceExport/README.md) 导出，声音由 App 的统一原生音频引擎生成。
 
+## 目录职责
+
+| 目录 | 内容 |
+| --- | --- |
+| `piano/` | 钢琴源模型校准、机构与材质生成。 |
+| `performer/` | 人物、手部、外观、离线预览及机械数据检查。 |
+| `score/` | 静态谱纸生成。 |
+| `tests/` | 离线资产回归与测试夹具。 |
+| `sources/` | 自行下载的第三方原件，仅本地保存。 |
+
 ## 来源
 
 ### 钢琴
@@ -15,6 +25,7 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 不再维护旧自制琴体生成器。`piano-geometry.json` 是共享机械标定输入，不随外观替换重写。
 原始资产只供离线生成，App 分发优化后的 USDZ。
 项目保存的模型统一走 Git LFS。GLB 是当前离线几何、坐姿和蒙皮校验的冻结输入，USDZ 是 RealityKit 的运行资源；二者不是两套独立维护的模型，App 不打包 GLB。
+2026-12-11：工具按上述职责重组后，33 项离线回归、真实人物及钢琴输入检查、钢琴 GLB/USDZ 再生成和 158 个动作节点回读通过；不等同于完整演出验收。
 
 ### 人物
 
@@ -46,7 +57,7 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 ```sh
 git lfs pull
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
-  --python-exit-code 1 --python Tools/RecitalAssets/piano.py -- \
+  --python-exit-code 1 --python Tools/RecitalAssets/piano/piano.py -- \
   --output /tmp/hp-piano --native --fixed-score-paper --preview
 ```
 
@@ -63,16 +74,16 @@ USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer.py -- \
+  --python Tools/RecitalAssets/performer/performer.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-base
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/subdivide-performer-hands.py -- \
+  --python Tools/RecitalAssets/performer/subdivide-performer-hands.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /tmp/hp-performer-base --output-dir /tmp/hp-performer-subdiv2
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-subdiv2/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/refine-performer-face.py -- \
+  --python Tools/RecitalAssets/performer/refine-performer-face.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-candidate
 ```
 
@@ -89,10 +100,10 @@ USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/merge-performer-appearance.py -- \
+  --python Tools/RecitalAssets/performer/merge-performer-appearance.py -- \
   --donor /tmp/hp-performer-candidate --output-dir /tmp/hp-performer-final \
   --refine-hands --refine-surfaces --usd
-python3 Tools/RecitalAssets/verify-performer-mechanics.py \
+python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
   /tmp/hp-performer-candidate /tmp/hp-performer-final \
   --allow-hand-optics --allow-surface-optics --allow-limit-metadata-relabel
 ```
@@ -142,7 +153,7 @@ python3 Tools/RecitalAssets/verify-performer-mechanics.py \
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/test-performer-geometry.py
+  --python Tools/RecitalAssets/tests/test-performer-geometry.py
 ```
 
 肩腋保留源人体的连续轮廓；下臂衣料才逐渐过渡到较宽松的袖形。
@@ -176,9 +187,9 @@ BMesh 往返不能把普通网格坐标覆盖到基础形状和表情键；已�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
-  --python-exit-code 1 --python Tools/RecitalAssets/merge-performer-appearance.py -- \
+  --python-exit-code 1 --python Tools/RecitalAssets/performer/merge-performer-appearance.py -- \
   --donor /path/to/visual-candidate --output-dir /path/to/merged-candidate
-python3 Tools/RecitalAssets/verify-performer-mechanics.py \
+python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
   /path/to/reviewed /path/to/merged-candidate
 ```
 
@@ -272,12 +283,12 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/test-performer-footwear.py
+  --python Tools/RecitalAssets/tests/test-performer-footwear.py
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/test-performer-collar.py -- \
+  --python Tools/RecitalAssets/tests/test-performer-collar.py -- \
   --blend /path/to/frozen-already-cut-actor/performer.blend
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/test-performer-author-identity.py -- \
+  --python Tools/RecitalAssets/tests/test-performer-author-identity.py -- \
   --source-dir /path/to/frozen-actor-with-author-ids \
   --legacy-source-dir /path/to/frozen-actor-without-author-ids --work-dir /tmp/new-identity-checks
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
@@ -298,7 +309,7 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/render-performer-preview.py -- \
+  --python Tools/RecitalAssets/performer/render-performer-preview.py -- \
   --output-dir /tmp/hp-performer-preview --details hands,face,body
 ```
 
@@ -348,7 +359,7 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 \
-  --python Tools/RecitalAssets/measure-hand-calibration.py -- \
+  --python Tools/RecitalAssets/performer/measure-hand-calibration.py -- \
   --source /path/to/human_base_meshes_bundle.blend
 ```
 
@@ -363,7 +374,7 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/subdivide-performer-hands.py -- \
+  --python Tools/RecitalAssets/performer/subdivide-performer-hands.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /path/to/reviewed \
   --output-dir /path/to/new-hand-candidate
@@ -405,7 +416,7 @@ CMC 使用独立的腕参考姿态轴，MCP／IP 使用实际拇指远节表面�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/test-performer-hand-source.py -- \
+  --python Tools/RecitalAssets/tests/test-performer-hand-source.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /path/to/reviewed --work-dir /path/to/new-test-output
 ```
@@ -454,7 +465,7 @@ J8 实际导出的 140 姿态、280 行单手记录中，中立交线为零，
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/refine-performer-face.py -- \
+  --python Tools/RecitalAssets/performer/refine-performer-face.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --output-dir /path/to/face-candidate
 ```
@@ -527,7 +538,7 @@ Performer_Brow_l / Performer_Brow_r 各自还有 brow_up，用于同步眉毛几
 不启动 Blender，也不生成或替换资产。
 
 ```sh
-python3 Tools/RecitalAssets/test-performer-mechanics.py \
+python3 Tools/RecitalAssets/tests/test-performer-mechanics.py \
   --reference /path/to/reviewed/performer.glb
 ```
 

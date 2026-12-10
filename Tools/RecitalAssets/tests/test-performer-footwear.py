@@ -5,7 +5,7 @@ import numpy as np
 import bpy,bmesh
 from mathutils import Quaternion,Vector
 
-ROOT=Path(__file__).resolve().parent
+ROOT=(Path(__file__).resolve().parents[1] / "performer")
 spec=importlib.util.spec_from_file_location('tested_performer',ROOT/'performer.py')
 generator=importlib.util.module_from_spec(spec);spec.loader.exec_module(generator)
 
