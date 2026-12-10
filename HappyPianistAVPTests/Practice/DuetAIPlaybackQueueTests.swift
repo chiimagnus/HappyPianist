@@ -423,8 +423,8 @@ func duetAIPlaybackQueueIgnoresSupersededTeardown() async {
 
     await queue.stopAll(rejectingThrough: 1)
     await warmUpGate.resume()
-    for _ in 0 ..< 200 {
-        await Task.yield()
+    await TestAsyncWait.until("the newer playback window to start") {
+        await fakeService.callCounts().play == 1
     }
 
     let counts = await fakeService.callCounts()
