@@ -321,6 +321,7 @@ struct GrandStaffNotationLayoutService {
                 noteType: note.noteType,
                 noteheadGlyphToken: note.noteheadGlyphToken,
                 noteheadParenthesized: note.appearance.noteheadParenthesized,
+                noteheadARGB: GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"]),
                 chordID: nil,
                 noteheadXOffset: 0,
                 accidentalXOffsetStaffSpaces: nil,
@@ -1032,7 +1033,8 @@ struct GrandStaffNotationLayoutService {
             kind: .init(sourceToken: sourceToken, alter: alter),
             sourceToken: sourceToken,
             alter: alter,
-            enclosures: enclosures
+            enclosures: enclosures,
+            argb: GrandStaffWrittenColor.argb(appearance.accidentalAttributes["color"])
         )
     }
 
@@ -1564,6 +1566,7 @@ struct GrandStaffNotationLayoutService {
             noteType: item.noteType,
             noteheadGlyphToken: item.noteheadGlyphToken,
             noteheadParenthesized: item.noteheadParenthesized,
+            noteheadARGB: item.noteheadARGB,
             chordID: item.chordID,
             noteheadXOffset: item.noteheadXOffset,
             accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,
@@ -1807,6 +1810,7 @@ struct GrandStaffNotationLayoutService {
                     noteType: item.noteType,
                     noteheadGlyphToken: item.noteheadGlyphToken,
                     noteheadParenthesized: item.noteheadParenthesized,
+                    noteheadARGB: item.noteheadARGB,
                     chordID: candidate.id,
                     noteheadXOffset: chordLayout.noteheadXOffsets[item.occurrenceID] ?? 0,
                     accidentalXOffsetStaffSpaces: chordLayout.accidentalXOffsetsStaffSpaces[item.occurrenceID],
@@ -1854,6 +1858,7 @@ struct GrandStaffNotationLayoutService {
                 noteType: item.noteType,
                 noteheadGlyphToken: item.noteheadGlyphToken,
                 noteheadParenthesized: item.noteheadParenthesized,
+                noteheadARGB: item.noteheadARGB,
                 chordID: item.chordID,
                 noteheadXOffset: item.noteheadXOffset,
                 accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,

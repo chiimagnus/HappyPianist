@@ -93,6 +93,7 @@ struct GrandStaffAccidental: Equatable {
     let sourceToken: String?
     let alter: Double
     var enclosures: [GrandStaffGlyphEnclosure] = []
+    var argb: UInt32? = nil
 
     var glyphToken: GrandStaffGlyphToken? { kind.glyphToken }
 
@@ -483,6 +484,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let noteType: ScoreNoteType
     let noteheadGlyphToken: GrandStaffGlyphToken?
     var noteheadParenthesized: Bool = false
+    var noteheadARGB: UInt32? = nil
     let chordID: String?
     let noteheadXOffset: Double
     let accidentalXOffsetStaffSpaces: Double?
