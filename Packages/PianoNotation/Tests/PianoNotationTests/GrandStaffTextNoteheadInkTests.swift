@@ -51,6 +51,58 @@ struct GrandStaffTextNoteheadInkTests {
     }
 
     @Test
+    func explicitLineBreaksAndJustificationUseMeasuredLines() {
+        let single = GrandStaffWrittenTextInk.measure("WW I", attributes: [:])
+        let left = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "left"])
+        let center = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "center"])
+        let right = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "right"])
+        #expect(left.path.boundingBoxOfPath.height > single.path.boundingBoxOfPath.height * 1.5)
+        #expect(left.advance == center.advance && center.advance == right.advance)
+        #expect(left.path != center.path && center.path != right.path && left.path != right.path)
+        let tight = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["line-height": "80"])
+        let loose = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["line-height": "180"])
+        #expect(loose.path.boundingBoxOfPath.height > tight.path.boundingBoxOfPath.height)
+    }
+
+    @Test
+    func rotationUsesTheWrittenAlignmentPoint() {
+        func ink(_ horizontal: String, _ vertical: String) -> GrandStaffWrittenTextInk {
+            GrandStaffWrittenTextInk.measure("C4", attributes: ["rotation": "90", "halign": horizontal, "valign": vertical])
+        }
+        let left = ink("left", "baseline").path.boundingBoxOfPath
+        let center = ink("center", "baseline").path.boundingBoxOfPath
+        let right = ink("right", "baseline").path.boundingBoxOfPath
+        #expect(left.midY < center.midY && center.midY < right.midY)
+        let top = ink("left", "top").path.boundingBoxOfPath
+        let bottom = ink("left", "bottom").path.boundingBoxOfPath
+        #expect(top.midX < bottom.midX)
+        let unrotated = GrandStaffWrittenTextInk.measure("C4", attributes: [:]).path.boundingBoxOfPath
+        #expect(abs(left.width - unrotated.height) < 0.001)
+        #expect(abs(left.height - unrotated.width) < 0.001)
+    }
+
+    @Test
+    func everyWrittenTextEnclosureProducesMeasuredOutline() {
+        let plain = GrandStaffWrittenTextInk.measure("C4", attributes: [:])
+        let shapes = ["rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle", "diamond",
+            "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"]
+        let paths = shapes.map { GrandStaffWrittenTextInk.measure("C4", attributes: ["enclosure": $0]).path }
+        let original = plain.path.boundingBoxOfPath
+        for (shape, path) in zip(shapes, paths) {
+            #expect(path != plain.path, "\(shape)")
+            let bounds = path.boundingBoxOfPath
+            #expect(bounds.contains(original), "\(shape)")
+            #expect(bounds.width > original.width && bounds.height > original.height, "\(shape)")
+        }
+        for i in paths.indices {
+            for j in paths.indices where j > i {
+                #expect(paths[i] != paths[j], "\(shapes[i]) / \(shapes[j])")
+            }
+        }
+        #expect(GrandStaffWrittenTextInk.measure("C4", attributes: ["enclosure": "none"]) == plain)
+    }
+
+    @Test
     func emptyAndUnsupportedRunsDoNotReplaceTheHead() {
         #expect(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [],
             metrics: metrics, staffStep: 0, noteSize: .full) == nil)

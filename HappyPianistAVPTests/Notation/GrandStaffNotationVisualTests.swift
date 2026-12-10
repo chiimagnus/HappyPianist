@@ -2508,6 +2508,57 @@ func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
 
 @MainActor
 @Test
+func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextTypography")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_TEXT_TYPOGRAPHY_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    let shapes = ["none", "rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle",
+        "diamond", "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"]
+    let groups: [[(String, String)]] = [
+        shapes.map { ($0, "<display-text enclosure=\"\($0)\">C4</display-text>") },
+        [("single", "<display-text>WW I</display-text>")] + ["left", "center", "right"].map {
+            ("justify-\($0)", "<display-text justify=\"\($0)\">WW\nI</display-text>")
+        },
+        ["80", "180"].map { ("leading-\($0)", "<display-text line-height=\"\($0)\">WW\nI</display-text>") },
+        ["left", "center", "right"].map {
+            ("rotate-\($0)", "<display-text>F</display-text><display-text rotation=\"90\" halign=\"\($0)\" valign=\"baseline\">C4</display-text>")
+        }
+    ]
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            for group in groups {
+                var hashes = Set<String>()
+                for (name, runs) in group {
+                    let model = try ruleVisualModel(xml: """
+                        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+                        <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+                        <stem>none</stem><notehead color="#FF0000">normal</notehead><notehead-text>\(runs)</notehead-text></note></measure></part></score-partwise>
+                        """, tick: 0)
+                    #expect(model.projection.fallbacks.isEmpty)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport, lineSpacing: 22,
+                        projection: model.projection, overlay: model.overlay, measureSpans: model.measureSpans,
+                        context: model.context, focusedHand: nil, scrollTick: 0)
+                    let imageURL = width == 800 && theme == .light ? output?.appending(path: "\(name).png") : nil
+                    let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        imageURL: imageURL, viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    #expect((snapshot.chromaticInk?.red ?? 0) > 0, "\(name)")
+                    #expect(hashes.insert(snapshot.hash).inserted, "\(name) / \(theme) / \(width)")
+                    print("NOTATION_TEXT_TYPOGRAPHY|\(name)|\(theme)|\(width)|\(snapshot.hash)")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {

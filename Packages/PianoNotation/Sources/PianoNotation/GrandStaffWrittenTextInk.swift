@@ -12,8 +12,10 @@ struct GrandStaffWrittenTextInk: Equatable {
     ) -> Self {
         let size = 32 * fontSizeRatio(attributes["font-size"])
         let font = resolvedFont(attributes, size: size, musicFont: musicFont)
-        let string = attributes["xml:space"] == "preserve" ? text :
-            text.replacingOccurrences(of: "[\\t\\r\\n ]+", with: " ", options: .regularExpression)
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let string = attributes["xml:space"] == "preserve" ? normalized :
+            normalized.replacingOccurrences(of: "[\\t ]+", with: " ", options: .regularExpression)
         let tracking = finiteNumber(attributes["letter-spacing"]) ?? 0
         var styles: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
@@ -27,13 +29,22 @@ struct GrandStaffWrittenTextInk: Equatable {
             styles[NSAttributedString.Key(kCTWritingDirectionAttributeName as String)] = [value]
         }
 
+        let lines = string.components(separatedBy: "\n").map {
+            CTLineCreateWithAttributedString(NSAttributedString(string: $0, attributes: styles))
+        }
+        let widths = lines.map { CTLineGetTypographicBounds($0, nil, nil, nil) }
+        let width = widths.max() ?? 0
+        let fontHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+        let lineHeight = fontHeight * (finiteNumber(attributes["line-height"]) ?? 110) / 100
         let path = CGMutablePath()
-        var width = 0.0
-        let lineHeight = size * (finiteNumber(attributes["line-height"]) ?? 110) / 100
-        for (index, lineText) in string.components(separatedBy: "\n").enumerated() {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: lineText, attributes: styles))
-            let lineWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
-            width = max(width, lineWidth)
+        let thickness = max(CTFontGetUnderlineThickness(font), size * 0.025)
+        for (index, line) in lines.enumerated() {
+            let lineWidth = widths[index]
+            let originX: Double = switch attributes["justify"] {
+            case "center": (width - lineWidth) / 2
+            case "right": width - lineWidth
+            default: 0
+            }
             let baseline = -Double(index) * lineHeight
             for run in CTLineGetGlyphRuns(line) as! [CTRun] {
                 let count = CTRunGetGlyphCount(run)
@@ -45,11 +56,10 @@ struct GrandStaffWrittenTextInk: Equatable {
                 CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
                 for (glyph, position) in zip(glyphs, positions) {
                     if let outline = CTFontCreatePathForGlyph(face, glyph, nil) {
-                        path.addPath(outline, transform: CGAffineTransform(translationX: position.x, y: position.y + baseline))
+                        path.addPath(outline, transform: CGAffineTransform(translationX: position.x + originX, y: position.y + baseline))
                     }
                 }
             }
-            let thickness = max(CTFontGetUnderlineThickness(font), size * 0.025)
             for (key, y) in [
                 ("underline", CTFontGetUnderlinePosition(font)),
                 ("overline", CTFontGetCapHeight(font)),
@@ -57,22 +67,79 @@ struct GrandStaffWrittenTextInk: Equatable {
             ] {
                 let lines = min(3, max(0, attributes[key].flatMap(Int.init) ?? 0))
                 for index in 0..<lines {
-                    path.addRect(CGRect(x: 0, y: baseline + y - Double(index) * thickness * 2,
+                    path.addRect(CGRect(x: originX, y: baseline + y - Double(index) * thickness * 2,
                         width: lineWidth, height: thickness))
                 }
             }
         }
-        var transform = CGAffineTransform(scaleX: 0.72 / 32, y: 0.72 / 32)
+        if let shape = attributes["enclosure"], !path.isEmpty,
+           let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
+            path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
+        }
+        let unit = 0.72 / 32
+        var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
-        let advance = width * 0.72 / 32
+        guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit) }
+        let bounds = scaled.boundingBoxOfPath
+        let advance = max(width * unit, bounds.maxX)
         guard let rotation = finiteNumber(attributes["rotation"]), rotation != 0,
-              !scaled.isEmpty else { return .init(path: scaled, advance: advance) }
-        let center = scaled.boundingBoxOfPath
-        var rotated = CGAffineTransform(translationX: center.midX, y: center.midY)
+              (-180...180).contains(rotation) else { return .init(path: scaled, advance: advance) }
+        // MusicXML rotates about the written horizontal/vertical alignment
+        // point; baseline is the last line's baseline, not the ink center.
+        let x: Double = switch attributes["halign"] ?? attributes["justify"] {
+        case "left": bounds.minX
+        case "right": bounds.maxX
+        default: bounds.midX
+        }
+        let y: Double = switch attributes["valign"] {
+        case "top": bounds.maxY
+        case "bottom": bounds.minY
+        case "baseline": -Double(lines.count - 1) * lineHeight * unit
+        default: bounds.midY
+        }
+        var rotated = CGAffineTransform(translationX: x, y: y)
             .rotated(by: -rotation * .pi / 180)
-            .translatedBy(x: -center.midX, y: -center.midY)
+            .translatedBy(x: -x, y: -y)
         let result = scaled.copy(using: &rotated) ?? scaled
         return .init(path: result, advance: max(advance, result.boundingBoxOfPath.maxX))
+    }
+
+    private static func enclosurePath(_ shape: String, bounds: CGRect) -> CGPath? {
+        let path = CGMutablePath()
+        func centeredRect(width: Double, height: Double) -> CGRect {
+            CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+        }
+        switch shape {
+        case "rectangle": path.addRect(bounds)
+        case "square":
+            let side = max(bounds.width, bounds.height)
+            path.addRect(centeredRect(width: side, height: side))
+        case "oval":
+            path.addEllipse(in: centeredRect(width: bounds.width * sqrt(2), height: bounds.height * sqrt(2)))
+        case "circle":
+            let diameter = hypot(bounds.width, bounds.height)
+            path.addEllipse(in: centeredRect(width: diameter, height: diameter))
+        case "bracket", "inverted-bracket":
+            let openY = shape == "bracket" ? bounds.minY : bounds.maxY
+            let closedY = shape == "bracket" ? bounds.maxY : bounds.minY
+            path.move(to: CGPoint(x: bounds.minX, y: openY))
+            path.addLine(to: CGPoint(x: bounds.minX, y: closedY))
+            path.addLine(to: CGPoint(x: bounds.maxX, y: closedY))
+            path.addLine(to: CGPoint(x: bounds.maxX, y: openY))
+        default:
+            guard let sides = ["triangle": 3, "diamond": 4, "pentagon": 5, "hexagon": 6,
+                "heptagon": 7, "octagon": 8, "nonagon": 9, "decagon": 10][shape] else { return nil }
+            // Circumscribe the padded text rectangle in normalized coordinates.
+            let radius = sqrt(2) / cos(.pi / Double(sides))
+            for index in 0..<sides {
+                let angle = .pi / 2 + Double(index) * 2 * .pi / Double(sides)
+                let point = CGPoint(x: bounds.midX + cos(angle) * radius * bounds.width / 2,
+                    y: bounds.midY + sin(angle) * radius * bounds.height / 2)
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.closeSubpath()
+        }
+        return path
     }
 
     private static func resolvedFont(
