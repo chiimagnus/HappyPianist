@@ -199,6 +199,8 @@ extension MusicXMLParserDelegate {
             state.isInNote = true
             state.noteIsRest = false
             state.noteIsMeasureRest = false
+            state.restDisplayStepToken = nil
+            state.restDisplayOctaveToken = nil
             let printObjectToken = attributeDict["print-object"]?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
@@ -594,6 +596,10 @@ extension MusicXMLParserDelegate {
                 state.isInNoteNotations = false
                 state.noteNotationsVisible = true
             }
+        case "display-step" where state.isInNote && state.noteIsRest:
+            state.restDisplayStepToken = text
+        case "display-octave" where state.isInNote && state.noteIsRest:
+            state.restDisplayOctaveToken = text
         case "step" where state.isInNote:
             state.noteStep = text
         case "alter" where state.isInNote:

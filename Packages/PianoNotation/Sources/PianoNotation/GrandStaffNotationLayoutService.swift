@@ -327,6 +327,13 @@ struct GrandStaffNotationLayoutService {
             } else {
                 return nil
             }
+            let restStaffStep: Int
+            if let position = source.appearance.restDisplayPosition,
+               let step = position.step, let octave = position.octave {
+                restStaffStep = staffStep(step: step, octave: octave, staffNumber: occurrence.staffNumber, clef: source.clef)
+            } else {
+                restStaffStep = noteType == .whole || noteType == .breve ? 6 : 4
+            }
             return GrandStaffNotationRest(
                 id: occurrence.occurrenceID,
                 staffNumber: occurrence.staffNumber,
@@ -337,7 +344,8 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: source.writtenDurationTicks,
                 dotCount: source.isMeasureRest ? 0 : source.writtenRhythm?.dotCount ?? 0,
                 isMeasureRest: source.isMeasureRest,
-                isHighlighted: false
+                isHighlighted: false,
+                staffStep: restStaffStep
             )
         }
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
@@ -371,7 +379,7 @@ struct GrandStaffNotationLayoutService {
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.tick, occurrence.staffNumber,
                     staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
-            },
+            } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) },
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
             chords: chordBuild.chords,
@@ -460,7 +468,8 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: rest.durationTicks,
                 dotCount: rest.dotCount,
                 isMeasureRest: rest.isMeasureRest,
-                isHighlighted: isHighlighted(rest.id)
+                isHighlighted: isHighlighted(rest.id),
+                staffStep: rest.staffStep
             )
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
@@ -483,12 +492,20 @@ struct GrandStaffNotationLayoutService {
             guard xPosition >= -visibleOverscan, xPosition <= 1 + visibleOverscan else { return nil }
             return GrandStaffNotationBarline(id: "barline-\(tick)", tick: tick, xPosition: xPosition)
         }
+        let restPositionsByID = Dictionary(uniqueKeysWithValues: positionedRests.map { ($0.id, $0.xPosition) })
         let positionedMarks = prepared.marks.compactMap { mark -> GrandStaffNotationMark? in
-            let position = isBarlineMark(mark.kind)
-                ? spacing.barlinePositionsByTick[mark.tick]
-                : spacing.rhythmicPositionsByTick[mark.tick] ?? spacing.position(at: Double(mark.tick))
-            guard let position else { return nil }
-            let positioned = copy(mark: mark, xPosition: normalized(position))
+            let xPosition: Double
+            if let restID = mark.attachedRestID {
+                guard let restPosition = restPositionsByID[restID] else { return nil }
+                xPosition = restPosition
+            } else {
+                let position = isBarlineMark(mark.kind)
+                    ? spacing.barlinePositionsByTick[mark.tick]
+                    : spacing.rhythmicPositionsByTick[mark.tick] ?? spacing.position(at: Double(mark.tick))
+                guard let position else { return nil }
+                xPosition = normalized(position)
+            }
+            let positioned = copy(mark: mark, xPosition: xPosition)
             guard positioned.xPosition >= -visibleOverscan,
                   positioned.xPosition <= 1 + visibleOverscan,
                   activeTickRange?.contains(positioned.tick) ?? true
@@ -816,6 +833,15 @@ struct GrandStaffNotationLayoutService {
         staffNumber: Int,
         clef: ScoreNotationProjection.ClefFact?
     ) -> Int {
+        return staffStep(step: writtenPitch.step, octave: writtenPitch.octave, staffNumber: staffNumber, clef: clef)
+    }
+
+    private func staffStep(
+        step: String,
+        octave: Int,
+        staffNumber: Int,
+        clef: ScoreNotationProjection.ClefFact?
+    ) -> Int {
         let fallbackBottomLine = staffNumber >= 2
             ? writtenDiatonicIndex(step: "G", octave: 2)
             : writtenDiatonicIndex(step: "E", octave: 4)
@@ -824,14 +850,14 @@ struct GrandStaffNotationLayoutService {
               (1 ... 5).contains(line),
               let referencePitch = clefReferencePitch(signToken: clef.signToken)
         else {
-            return writtenDiatonicIndex(step: writtenPitch.step, octave: writtenPitch.octave)
+            return writtenDiatonicIndex(step: step, octave: octave)
                 - fallbackBottomLine
         }
         let bottomLineIndex = writtenDiatonicIndex(
             step: referencePitch.step,
             octave: referencePitch.octave
         ) - (line - 1) * 2
-        return writtenDiatonicIndex(step: writtenPitch.step, octave: writtenPitch.octave) - bottomLineIndex
+        return writtenDiatonicIndex(step: step, octave: octave) - bottomLineIndex
     }
 
     private func clefReferencePitch(signToken: String?) -> (step: String, octave: Int)? {
@@ -998,7 +1024,8 @@ struct GrandStaffNotationLayoutService {
                 maximumStaffStep: anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).max()) : nil,
                 minimumStaffNumber: anchorsToNote ? staffNumber : nil,
                 maximumStaffNumber: anchorsToNote ? staffNumber : nil,
-                fermataAppearance: source.fermataAppearance
+                fermataAppearance: source.fermataAppearance,
+                attachedRestID: attachedRest?.id
             )
         }
 
@@ -1127,7 +1154,8 @@ struct GrandStaffNotationLayoutService {
                 maximumStaffStep: mark.maximumStaffStep,
                 minimumStaffNumber: mark.minimumStaffNumber,
                 maximumStaffNumber: mark.maximumStaffNumber,
-                fermataAppearance: mark.fermataAppearance
+                fermataAppearance: mark.fermataAppearance,
+                attachedRestID: mark.attachedRestID
             )
         }
     }
@@ -1308,7 +1336,8 @@ struct GrandStaffNotationLayoutService {
             maximumStaffStep: mark.maximumStaffStep,
             minimumStaffNumber: mark.minimumStaffNumber,
             maximumStaffNumber: mark.maximumStaffNumber,
-            fermataAppearance: mark.fermataAppearance
+            fermataAppearance: mark.fermataAppearance,
+            attachedRestID: mark.attachedRestID
         )
     }
 

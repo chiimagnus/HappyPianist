@@ -503,6 +503,16 @@ extension ScoreNotationProjection {
                 ))
             }
 
+            if note.isRest, let position = note.appearance.restDisplayPosition, !position.isValid {
+                result.append(Fallback(
+                    sourceID: source.sourceID,
+                    kind: .rest,
+                    sourceKindToken: "display-step/display-octave",
+                    reason: .invalidRestDisplayPosition,
+                    placeholderPolicy: .omit
+                ))
+            }
+
             if let pitch = note.writtenPitch,
                ScoreAccidentalKind(sourceToken: pitch.accidentalToken, alter: pitch.alter) == .unsupported
             {

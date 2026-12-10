@@ -87,6 +87,29 @@ public enum ScoreAccidentalKind: String, CaseIterable, Sendable {
     }
 }
 
+/// A rest has a written staff position but no sounding pitch.
+public struct ScoreRestDisplayPosition: Equatable, Sendable {
+    public let stepToken: String?
+    public let octaveToken: String?
+
+    public init(stepToken: String?, octaveToken: String?) {
+        self.stepToken = stepToken
+        self.octaveToken = octaveToken
+    }
+
+    public var step: String? {
+        guard let stepToken, ["C", "D", "E", "F", "G", "A", "B"].contains(stepToken) else { return nil }
+        return stepToken
+    }
+
+    public var octave: Int? {
+        guard let octaveToken, let value = Int(octaveToken), (0...9).contains(value) else { return nil }
+        return value
+    }
+
+    public var isValid: Bool { step != nil && octave != nil }
+}
+
 /// Raw appearance values are retained even when a renderer cannot interpret them.
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
@@ -96,6 +119,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let editorialToken: String?
     public let accidentalParenthesesToken: String?
     public let accidentalBracketToken: String?
+    public let restDisplayPosition: ScoreRestDisplayPosition?
 
     public init(
         filledToken: String? = nil,
@@ -103,7 +127,8 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         cautionaryToken: String? = nil,
         editorialToken: String? = nil,
         accidentalParenthesesToken: String? = nil,
-        accidentalBracketToken: String? = nil
+        accidentalBracketToken: String? = nil,
+        restDisplayPosition: ScoreRestDisplayPosition? = nil
     ) {
         self.filledToken = filledToken
         self.noteheadParenthesesToken = noteheadParenthesesToken
@@ -111,6 +136,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         self.editorialToken = editorialToken
         self.accidentalParenthesesToken = accidentalParenthesesToken
         self.accidentalBracketToken = accidentalBracketToken
+        self.restDisplayPosition = restDisplayPosition
     }
 
     public var filled: Bool? {

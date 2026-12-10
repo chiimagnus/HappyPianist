@@ -442,6 +442,8 @@ private let fermataVisualRuleProbes: [NotationVisualRuleProbe] = [
 
 private let trillVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: "")
 
+private let restPositionVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 rest position", file: "note-semantics", source: "<rest><display-step>A</display-step><display-octave>5</display-octave></rest>", control: "<rest/>", secondMeasure: true)
+
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
@@ -449,7 +451,6 @@ private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true),
     .init(rule: "T3 cue size", file: "note-semantics", source: " size=\"cue\"", control: "", secondMeasure: true),
     .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
-    .init(rule: "T3 rest position", file: "note-semantics", source: "<rest><display-step>A</display-step><display-octave>5</display-octave></rest>", control: "<rest/>", secondMeasure: true),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
     .init(rule: "T4 octave line", file: "direction-semantics", source: "<direction placement=\"above\"><direction-type><octave-shift type=\"down\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><octave-shift type=\"stop\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>"]),
@@ -1076,4 +1077,45 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
     let unsupported = try ruleVisualModel(xml: xml(sign: "<mordent long=\"yes\"/><delayed-turn/>"), tick: 0)
     #expect(unsupported.projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }.count == 2)
     #expect(try visualSnapshot(model: unsupported, scrollTick: 0).hash == visualSnapshot(model: absent, scrollTick: 0).hash)
+}
+
+@MainActor
+@Test
+func notationRestDisplayPositionChangesVisibleInkWithoutSoundingPitch() throws {
+    try compareNotationSourceRulePixels(restPositionVisualRuleProbe)
+    let sourceXML = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+    <clef><sign>G</sign><line>2</line></clef></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>half</type></note>
+    <note><rest><display-step>A</display-step><display-octave>5</display-octave></rest><duration>2</duration><type>half</type><notations><fermata/></notations></note>
+    </measure></part></score-partwise>
+    """
+    let controlXML = sourceXML.replacingOccurrences(of: "<rest><display-step>A</display-step><display-octave>5</display-octave></rest>", with: "<rest/>")
+    let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+    let control = try MusicXMLParser().parse(data: Data(controlXML.utf8))
+    let sourcePlan = makeTestScorePerformancePlan(from: source)
+    let controlPlan = makeTestScorePerformancePlan(from: control)
+    #expect(sourcePlan.noteEvents == controlPlan.noteEvents)
+    #expect(sourcePlan.tempoEvents == controlPlan.tempoEvents)
+    #expect(sourcePlan.controllerEvents == controlPlan.controllerEvents)
+    let tick = 2 * ScoreTimebase.ticksPerQuarter
+    let sourceModel = try ruleVisualModel(xml: sourceXML, tick: tick)
+    let controlModel = try ruleVisualModel(xml: controlXML, tick: tick)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: sourceModel.projection,
+        measureSpans: sourceModel.measureSpans, context: sourceModel.context, viewportWidthStaffSpaces: 240,
+        scrollTick: Double(tick))
+    let rest = try #require(layout.rests.first)
+    let fermata = try #require(layout.marks.first { $0.kind == .fermata })
+    #expect(rest.staffStep == 10 && rest.glyphToken == .restHalfLegerLine)
+    #expect(fermata.attachedRestID == rest.id && fermata.xPosition == rest.xPosition)
+    #expect(fermata.maximumStaffStep == 10)
+    for width in [480, 800, 1600] {
+        let viewport = CGSize(width: CGFloat(width), height: 320)
+        let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+        let expected = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+        #expect(actual.sampledInkPixelCount > 100 && expected.sampledInkPixelCount > 100)
+        #expect(actual.hash != expected.hash)
+        print("NOTATION_REST_POSITION_PROBE|\(width)|source=\(actual.hash)|control=\(expected.hash)")
+    }
 }

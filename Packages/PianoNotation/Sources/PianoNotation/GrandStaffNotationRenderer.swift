@@ -916,7 +916,7 @@ struct GrandStaffNotationRenderer {
                let restBounds = engravingMetrics.bounds(for: token),
                let dotBounds = engravingMetrics.bounds(for: .augmentationDot)
             {
-                let dotStaffStep = rest.staffStep + 1
+                let dotStaffStep = rest.staffStep.isMultiple(of: 2) ? rest.staffStep + 1 : rest.staffStep
                 let firstDotOffset = restBounds.maxX + engravingMetrics.dotNoteheadGap - dotBounds.minX
                 for dotIndex in 0 ..< rest.dotCount {
                     drawGlyph(

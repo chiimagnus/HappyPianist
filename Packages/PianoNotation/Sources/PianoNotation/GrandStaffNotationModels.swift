@@ -142,16 +142,18 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let dotCount: Int
     let isMeasureRest: Bool
     let isHighlighted: Bool
+    let staffStep: Int
 
     var glyphToken: GrandStaffGlyphToken? {
-        noteType.grandStaffRestGlyphToken
-    }
-
-    var staffStep: Int {
-        switch noteType {
-        case .whole, .breve: 6
-        default: 4
+        if staffStep < 0 || staffStep > 8 {
+            switch noteType {
+            case .breve: return .restDoubleWholeLegerLine
+            case .whole: return .restWholeLegerLine
+            case .half: return .restHalfLegerLine
+            default: break
+            }
         }
+        return noteType.grandStaffRestGlyphToken
     }
 }
 
@@ -275,6 +277,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let minimumStaffNumber: Int?
     let maximumStaffNumber: Int?
     let fermataAppearance: ScoreFermataAppearance?
+    let attachedRestID: String?
 
     init(
         id: String,
@@ -290,7 +293,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         maximumStaffStep: Int?,
         minimumStaffNumber: Int? = nil,
         maximumStaffNumber: Int? = nil,
-        fermataAppearance: ScoreFermataAppearance? = nil
+        fermataAppearance: ScoreFermataAppearance? = nil,
+        attachedRestID: String? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -306,6 +310,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.minimumStaffNumber = minimumStaffNumber
         self.maximumStaffNumber = maximumStaffNumber
         self.fermataAppearance = fermataAppearance
+        self.attachedRestID = attachedRestID
     }
 
     var glyphToken: GrandStaffGlyphToken? {
