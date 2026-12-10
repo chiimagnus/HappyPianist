@@ -1,7 +1,41 @@
-/// Only compatible explicit cluster declarations in one written chord and
-/// staff share a body. Incomplete named assemblies retain their own glyphs.
+import MusicCore
+
+/// Resolve compatible explicit bodies before measuring text. Each shared
+/// body and all of its labels use the same ink, translated to each pitch.
 enum GrandStaffClusterLayout {
-    static func resolving(_ items: [GrandStaffNotationItem]) -> [GrandStaffNotationItem] {
+    static func resolving(
+        _ items: [GrandStaffNotationItem], textRunsByOccurrenceID: [String: [ScoreNoteheadTextRun]]
+    ) -> [GrandStaffNotationItem] {
+        var result = sharingBodies(items)
+        guard result.contains(where: { textRunsByOccurrenceID[$0.id] != nil }) else { return result }
+        let metrics = GrandStaffEngravingMetrics()
+        let groups = Dictionary(grouping: result.indices) { index in
+            result[index].noteheadInk?.clusterSpan?.ownerID ?? result[index].id
+        }
+        for (ownerID, indices) in groups {
+            guard let ownerIndex = indices.first(where: { result[$0].id == ownerID }) else { continue }
+            let owner = result[ownerIndex]
+            let members = indices.sorted {
+                let lhs = result[$0], rhs = result[$1]
+                return lhs.staffStep == rhs.staffStep ? lhs.id < rhs.id : lhs.staffStep < rhs.staffStep
+            }.map { index in
+                GrandStaffTextNoteheadInk.Member(staffStep: result[index].staffStep,
+                    source: textRunsByOccurrenceID[result[index].id] ?? [])
+            }
+            guard let ink = GrandStaffTextNoteheadInk.make(base: owner.noteheadInk, members: members,
+                metrics: metrics, staffStep: owner.staffStep, noteSize: owner.noteSize) else { continue }
+            let scale = metrics.glyphScale(size: owner.noteSize)
+            for index in indices {
+                let dy = Double(owner.staffStep - result[index].staffStep) / (2 * scale)
+                result[index].noteheadInk = .text(ink.translatedVertically(by: dy))
+            }
+        }
+        return result
+    }
+
+    /// Only compatible explicit declarations in one chord and staff share
+    /// a body. Incomplete named assemblies retain their own glyphs.
+    private static func sharingBodies(_ items: [GrandStaffNotationItem]) -> [GrandStaffNotationItem] {
         guard items.contains(where: { $0.noteheadInk?.isCluster == true }) else { return items }
         var result = items
         for indices in Dictionary(grouping: items.indices, by: { items[$0].staffNumber }).values {

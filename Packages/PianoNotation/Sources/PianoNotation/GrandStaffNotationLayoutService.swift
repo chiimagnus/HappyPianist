@@ -191,7 +191,6 @@ struct GrandStaffNotationLayoutService {
                 tick: occurrence.writtenOnTick
             )
         }
-        let metrics = GrandStaffEngravingMetrics()
         let unresolvedNotes = occurrences.compactMap { occurrence -> LayoutNote? in
             let source = occurrence.source
             guard source.isRest == false,
@@ -206,11 +205,6 @@ struct GrandStaffNotationLayoutService {
                 sourceToken: source.noteheadToken, filled: source.appearance.filled,
                 smuflName: source.appearance.noteheadSMuFLName
             )
-            let headInk = GrandStaffTextNoteheadInk.make(base: baseInk,
-                source: source.appearance.noteheadTextRuns, metrics: metrics,
-                staffStep: staffStep(for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef),
-                noteSize: noteSize)
-                .map(GrandStaffNoteheadInk.text) ?? baseInk
             return LayoutNote(
                 performedID: occurrence.performedID,
                 occurrenceID: occurrence.occurrenceID,
@@ -225,7 +219,7 @@ struct GrandStaffNotationLayoutService {
                 stem: source.stem,
                 meter: source.meter,
                 noteType: noteType,
-                noteheadInk: headInk,
+                noteheadInk: baseInk,
                 appearance: source.appearance,
                 durationTicks: source.writtenDurationTicks,
                 writtenPitch: writtenPitch,
@@ -363,6 +357,9 @@ struct GrandStaffNotationLayoutService {
         let beamChords = beamChords(occurrences: occurrences, association: input.projection.beamOccurrences)
         var chordBuild = buildChordsAndBeams(
             items: rawItems,
+            textRunsByOccurrenceID: Dictionary(uniqueKeysWithValues: notes.compactMap { note in
+                note.appearance.noteheadTextRuns.isEmpty ? nil : (note.occurrenceID, note.appearance.noteheadTextRuns)
+            }),
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
             beamChords: beamChords,
             measureSpans: measureSpans,
@@ -1714,6 +1711,7 @@ struct GrandStaffNotationLayoutService {
 
     private func buildChordsAndBeams(
         items: [GrandStaffNotationItem],
+        textRunsByOccurrenceID: [String: [ScoreNoteheadTextRun]],
         notationFactsByOccurrenceID: [String: NotationFacts],
         beamChords: [String: BeamChord],
         measureSpans: [ScoreMeasureSpan],
@@ -1747,7 +1745,7 @@ struct GrandStaffNotationLayoutService {
                 id: "chord-\(key.performedSourceID)",
                 tick: chordItems.map(\.tick).min() ?? 0,
                 xPosition: chordItems.map(\.xPosition).reduce(0.0, +) / Double(chordItems.count),
-                items: GrandStaffClusterLayout.resolving(chordItems),
+                items: GrandStaffClusterLayout.resolving(chordItems, textRunsByOccurrenceID: textRunsByOccurrenceID),
                 noteType: noteType
             )
         }

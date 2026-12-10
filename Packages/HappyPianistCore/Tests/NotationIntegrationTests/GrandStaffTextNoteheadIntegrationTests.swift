@@ -199,3 +199,77 @@ func positionedTextUsesGlobalTenthsAcrossStavesAndRepeats(size: ScoreNoteSize) t
     #expect(initial.viewportLayout.requiredHeight == later.viewportLayout.requiredHeight)
     #expect(initial.viewportLayout.canvasYOffset == later.viewportLayout.canvasYOffset)
 }
+
+@Test(arguments: ["primitive", "square", "round", "fixed", "component"], [false, true])
+func writtenLabelsPreserveSharedClusterIdentityAndMemberPositions(family: String, allLabels: Bool) throws {
+    let names: [String?]
+    switch family {
+    case "square": names = Array(repeating: "noteheadClusterSquareWhite", count: 3)
+    case "round": names = Array(repeating: "noteheadClusterRoundBlack", count: 3)
+    case "fixed": names = Array(repeating: "noteheadClusterHalf2nd", count: 2)
+    case "component": names = ["noteheadClusterHalfBottom", "noteheadClusterHalfMiddle", "noteheadClusterHalfTop"]
+    default: names = Array(repeating: nil, count: 3)
+    }
+    let pitches = names.count == 2 ? ["C", "D"] : ["C", "D", "G"]
+    func xml(labels: Bool) -> String {
+        let notes = names.indices.map { index -> String in
+            let head = names[index].map { "<notehead smufl=\"\($0)\">other</notehead>" } ?? "<notehead>cluster</notehead>"
+            let label = labels && (allLabels || index == 1)
+                ? "<notehead-text><display-text color=\"#0000FF\">\(index == 1 ? "EXTENDED" : "C\(index)")</display-text><accidental-text color=\"#00FF00\">sharp</accidental-text></notehead-text>" : ""
+            return "<note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(pitches[index])</step><octave>4</octave></pitch><duration>2</duration><type>half</type><stem>up</stem>\(head)\(label)</note>"
+        }.joined()
+        return """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+        <barline location="left"><repeat direction="forward"/></barline>\(notes)<barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+        """
+    }
+    func prepared(_ xml: String) throws -> (ScorePerformancePlan, ScoreNotationProjection, GrandStaffNotationLayout) {
+        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+        let plan = makeTestScorePerformancePlan(from: expanded)
+        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        return (plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection,
+            measureSpans: expanded.measures, viewportWidthStaffSpaces: 1000))
+    }
+    let (plan, projection, layout) = try prepared(xml(labels: true))
+    let (plainPlan, _, plain) = try prepared(xml(labels: false))
+    #expect(plan.noteEvents == plainPlan.noteEvents)
+    #expect(plan.tempoEvents == plainPlan.tempoEvents)
+    #expect(plan.controllerEvents == plainPlan.controllerEvents)
+    #expect(projection.fallbacks.isEmpty)
+    #expect(layout.items.map(\.id) == plain.items.map(\.id))
+    #expect(layout.items.count == names.count * 2)
+    #expect(layout.chords.count == 2)
+    let metrics = GrandStaffEngravingMetrics()
+    for (item, control) in zip(layout.items, plain.items) {
+        #expect(item.noteheadInk?.clusterSpan == control.noteheadInk?.clusterSpan)
+        #expect(item.noteheadInk?.clusterSpan != nil)
+        guard case let .text(ink) = item.noteheadInk else {
+            Issue.record("The shared cluster must expose the same combined ink at every member")
+            continue
+        }
+        let expectedLabels = allLabels ? names.count : 1
+        #expect(ink.runs.count == expectedLabels * 2)
+        let span = try #require(item.noteheadInk?.clusterSpan)
+        let owner = try #require(layout.items.first { $0.id == span.ownerID })
+        guard case let .text(ownerInk) = owner.noteheadInk else { continue }
+        let shift = Double(item.staffStep - owner.staffStep) / 2
+        #expect(item.noteheadXOffset == owner.noteheadXOffset)
+        #expect(abs(ink.bounds.minY + shift - ownerInk.bounds.minY) < 0.000001)
+        #expect(abs(ink.bounds.maxY + shift - ownerInk.bounds.maxY) < 0.000001)
+        #expect(ink.bounds.minX == ownerInk.bounds.minX && ink.bounds.maxX == ownerInk.bounds.maxX)
+        #expect(ink.body.cgPath.boundingBoxOfPath.height >= (control.noteheadBounds(metrics: metrics)?.height ?? 0) - 0.01)
+        if item.id == owner.id {
+            let members = layout.items.filter { $0.noteheadInk?.clusterSpan?.ownerID == span.ownerID }.sorted { $0.staffStep < $1.staffStep }
+            let labeled = allLabels ? members : Array(members.dropFirst().prefix(1))
+            for (index, member) in labeled.enumerated() {
+                let text = ink.runs[index * 2]
+                #expect(text.argb == 0xFF0000FF)
+                #expect(ink.runs[index * 2 + 1].argb == 0xFF00FF00)
+                let midpoint = text.path.cgPath.boundingBoxOfPath.midY + Double(owner.staffStep) / 2
+                #expect(abs(midpoint - Double(member.staffStep) / 2) < 0.25)
+            }
+        }
+    }
+}

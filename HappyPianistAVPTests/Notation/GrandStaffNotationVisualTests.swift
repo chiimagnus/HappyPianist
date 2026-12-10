@@ -2939,3 +2939,74 @@ func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throw
         }
     }
 }
+
+@MainActor
+@Test
+func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationClusterText")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_CLUSTER_TEXT_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func model(family: String, labels: Int, color: String = "#FF0000", active: Int? = nil) throws -> VisualNotationModel {
+        let names: [String?]
+        switch family {
+        case "square": names = Array(repeating: "noteheadClusterSquareWhite", count: 3)
+        case "round": names = Array(repeating: "noteheadClusterRoundBlack", count: 3)
+        case "fixed": names = Array(repeating: "noteheadClusterHalf2nd", count: 2)
+        case "component": names = ["noteheadClusterHalfBottom", "noteheadClusterHalfMiddle", "noteheadClusterHalfTop"]
+        default: names = Array(repeating: nil, count: 3)
+        }
+        let pitches = names.count == 2 ? ["C", "D"] : ["C", "D", "G"]
+        let notes = names.indices.map { index -> String in
+            let head = names[index].map { "<notehead color=\"\(color)\" smufl=\"\($0)\">other</notehead>" }
+                ?? "<notehead color=\"\(color)\" filled=\"yes\">cluster</notehead>"
+            let text = labels == 2 || (labels == 1 && index == 1)
+                ? "<notehead-text><display-text color=\"#0000FF\">\(index == 1 ? "EXTENDED" : "C\(index)")</display-text><accidental-text color=\"#00FF00\">sharp</accidental-text></notehead-text>" : ""
+            return "<note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(pitches[index])</step><octave>4</octave></pitch><duration>2</duration><type>half</type><stem>none</stem>\(head)\(text)</note>"
+        }.joined()
+        let value = try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+            \(notes)</measure></part></score-partwise>
+            """, tick: 0)
+        #expect(value.projection.fallbacks.isEmpty)
+        guard let active else { return value }
+        return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
+            overlay: .init(activeEventIDs: Set(value.projection.performedOccurrences[active].performanceEventIDs), activeTickRange: nil), context: value.context)
+    }
+
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            for family in ["primitive", "square", "round", "fixed", "component"] {
+                func snapshot(labels: Int, color: String = "#FF0000", active: Int? = nil, name: String? = nil) throws -> VisualSnapshot {
+                    let imageURL = width == 800 ? name.flatMap { output?.appending(path: "\(theme)-\(family)-\($0).png") } : nil
+                    return try visualSnapshot(model: model(family: family, labels: labels, color: color, active: active),
+                        scrollTick: 0, imageURL: imageURL, viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                }
+                let plain = try snapshot(labels: 0)
+                let memberOnly = try snapshot(labels: 1, name: "member")
+                let all = try snapshot(labels: 2, name: "all")
+                let half = try snapshot(labels: 2, color: "#80FF0000", name: "half")
+                let transparent = try snapshot(labels: 2, color: "#00FF0000")
+                let owner = try snapshot(labels: 2, active: 0)
+                let activeMember = try snapshot(labels: 2, active: 1, name: "active")
+                let red = try #require(all.chromaticInk?.red)
+                let blue = try #require(all.chromaticInk?.blueOverGreen)
+                let halfRed = try #require(half.chromaticInk?.red)
+                #expect(plain.hash != memberOnly.hash && memberOnly.hash != all.hash)
+                #expect(red > 0 && blue > (memberOnly.chromaticInk?.blueOverGreen ?? 0))
+                #expect((all.chromaticInk?.green ?? 0) > 0)
+                #expect(Double(halfRed) > Double(red) * 0.42 && Double(halfRed) < Double(red) * 0.58)
+                #expect(transparent.chromaticInk?.red == 0 && transparent.chromaticInk?.blueOverGreen == 0)
+                #expect(owner.hash == activeMember.hash && owner.hash != all.hash)
+                #expect((activeMember.chromaticInk?.yellow ?? 0) > 0)
+                print("NOTATION_CLUSTER_TEXT|\(family)|\(width)|\(theme)|\(plain.hash)|\(memberOnly.hash)|\(all.hash)|\(owner.hash)|\(activeMember.hash)|red=\(red)|halfRed=\(halfRed)|blue=\(blue)")
+            }
+        }
+    }
+}
