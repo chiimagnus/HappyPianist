@@ -17,6 +17,17 @@ public struct ScoreFingeringSourceID: Codable, Equatable, Hashable, CustomString
     }
 }
 
+/// Written presentation is not part of the persisted performance contract.
+public struct ScoreFingeringAppearance: Equatable, Sendable {
+    public let attributes: [String: String]
+    public let isPrintObjectVisible: Bool
+
+    public init(attributes: [String: String], isPrintObjectVisible: Bool) {
+        self.attributes = attributes
+        self.isPrintObjectVisible = isPrintObjectVisible
+    }
+}
+
 public enum ScoreFingeringOption: Codable, Equatable, Hashable, Sendable {
     case unspecified
     case enabled

@@ -61,6 +61,7 @@ struct MusicXMLParserDelegateState {
         let alternate: ScoreFingeringOption
         let placementToken: String?
         let hand: ScoreFingeringHand
+        let appearance: ScoreFingeringAppearance
         var text: String?
     }
 

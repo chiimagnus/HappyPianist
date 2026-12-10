@@ -172,7 +172,9 @@ struct GrandStaffNotationLayoutService {
                 voice: occurrence.voice,
                 hand: occurrence.hand,
                 tick: occurrence.tick,
-                fingerings: source.fingerings,
+                fingerings: source.fingerings.filter { fingering in
+                    fingering.sourceID.flatMap { source.appearance.fingeringAppearances[$0]?.isPrintObjectVisible } != false
+                },
                 chordID: ScoreNoteOccurrenceID(
                     sourceID: source.chordID,
                     occurrenceIndex: occurrence.performedID.occurrenceIndex
@@ -1083,20 +1085,20 @@ struct GrandStaffNotationLayoutService {
                     maximumStaffNumber: item.staffNumber
                 ))
             }
-            for (index, fingering) in item.fingerings.enumerated() where fingering.text.isEmpty == false {
+            for (index, display) in GrandStaffFingeringDisplay.clusters(item.fingerings).enumerated() {
                 let placement = resolvedMarkPlacement(
-                    sourceToken: fingering.placementToken,
+                    sourceToken: display.placementToken,
                     kind: .fingering,
                     voice: item.voice
                 )
                 marks.append(GrandStaffNotationMark(
-                    id: fingering.sourceID?.description ?? "\(item.id):fingering:\(index)",
+                    id: display.fingerings.first?.sourceID.map { "\($0.description)@\(item.id)" } ?? "\(item.id):fingering:\(index)",
                     tick: item.tick,
                     xPosition: 0,
                     staffNumber: item.staffNumber,
                     voice: item.voice,
                     kind: .fingering,
-                    text: fingering.text,
+                    text: display.text,
                     placement: placement,
                     collisionLevel: 0,
                     minimumStaffStep: item.staffStep,

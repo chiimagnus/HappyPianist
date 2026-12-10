@@ -129,6 +129,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let restDisplayPosition: ScoreRestDisplayPosition?
     public let noteTypeSizeToken: String?
     public let nonArpeggiates: [ScoreNonArpeggiate]
+    public let fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]
 
     public init(
         filledToken: String? = nil,
@@ -139,7 +140,8 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         accidentalBracketToken: String? = nil,
         restDisplayPosition: ScoreRestDisplayPosition? = nil,
         noteTypeSizeToken: String? = nil,
-        nonArpeggiates: [ScoreNonArpeggiate] = []
+        nonArpeggiates: [ScoreNonArpeggiate] = [],
+        fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:]
     ) {
         self.filledToken = filledToken
         self.noteheadParenthesesToken = noteheadParenthesesToken
@@ -150,6 +152,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         self.restDisplayPosition = restDisplayPosition
         self.noteTypeSizeToken = noteTypeSizeToken
         self.nonArpeggiates = nonArpeggiates
+        self.fingeringAppearances = fingeringAppearances
     }
 
     /// An explicit size overrides the contextual default, independently of sound.
