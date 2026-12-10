@@ -1083,6 +1083,19 @@ struct GrandStaffNotationRenderer {
                 .max() ?? 1.0
 
             let direction = chords.first?.stem.direction ?? .up
+            let fanSpacing = beam.fanSpacingByChordID
+            let fanIndices = fanSpacing.isEmpty ? [:] : Dictionary(uniqueKeysWithValues:
+                beam.chordIDs.enumerated().map { ($0.element, $0.offset) })
+            var fanLevels: [String: Int] = [:]
+            if !fanSpacing.isEmpty {
+                for segment in beam.segments {
+                    guard let start = fanIndices[segment.startChordID],
+                          let end = fanIndices[segment.endChordID] else { continue }
+                    for chordID in beam.chordIDs[min(start, end)...max(start, end)] {
+                        fanLevels[chordID] = max(fanLevels[chordID] ?? 1, segment.level)
+                    }
+                }
+            }
             var stemByChordID: [String: (start: CGPoint, end: CGPoint)] = [:]
             stemByChordID.reserveCapacity(chords.count)
 
@@ -1124,6 +1137,17 @@ struct GrandStaffNotationRenderer {
                 guard let stem = stemByChordID[chord.id] else { continue }
                 let chordBeamY = yOnBeam(at: stem.end.x, offset: 0)
 
+                if let factor = fanSpacing[chord.id], let chordItems = itemsByChordID[chord.id] {
+                    let centers = chordItems.map { layout.yPosition(staffStep: $0.staffStep, staffNumber: $0.staffNumber) }
+                    let stack = CGFloat((fanLevels[chord.id] ?? 1) - 1) * beamStackStride * CGFloat(factor)
+                    let clearance = stack + noteheadClearance + beamStroke.lineWidth / 2
+                    if direction == .up, let nearest = centers.min() {
+                        requiredOffset = min(requiredOffset, nearest - clearance - chordBeamY)
+                    } else if direction == .down, let nearest = centers.max() {
+                        requiredOffset = max(requiredOffset, nearest + clearance - chordBeamY)
+                    }
+                }
+
                 if direction == .up {
                     let allowedMaxY = stem.start.y - minStemLength
                     if chordBeamY > allowedMaxY {
@@ -1160,8 +1184,36 @@ struct GrandStaffNotationRenderer {
                     continue
                 }
                 var path = Path()
-                path.move(to: CGPoint(x: startX, y: yOnBeam(at: startX, offset: segmentOffset)))
-                path.addLine(to: CGPoint(x: endX, y: yOnBeam(at: endX, offset: segmentOffset)))
+                if fanSpacing.isEmpty || segment.level == 1 {
+                    path.move(to: CGPoint(x: startX, y: yOnBeam(at: startX, offset: segmentOffset)))
+                    path.addLine(to: CGPoint(x: endX, y: yOnBeam(at: endX, offset: segmentOffset)))
+                } else {
+                    func fanY(_ x: CGFloat, _ factor: Double) -> CGFloat {
+                        let separation = stride * CGFloat(factor)
+                        return yOnBeam(at: x, offset: direction == .up
+                            ? requiredOffset + separation : requiredOffset - separation)
+                    }
+                    let startFactor = fanSpacing[segment.startChordID] ?? 1
+                    path.move(to: CGPoint(x: startX, y: fanY(startX, startFactor)))
+                    if let hook = segment.hookDirection, let index = fanIndices[segment.startChordID] {
+                        var endFactor = startFactor
+                        let neighborIndex = index + (hook == .forward ? 1 : -1)
+                        if beam.chordIDs.indices.contains(neighborIndex) {
+                            let neighborID = beam.chordIDs[neighborIndex]
+                            if let neighbor = stemByChordID[neighborID], let factor = fanSpacing[neighborID] {
+                                let progress = min(1, abs(endX - startX) / max(1, abs(neighbor.end.x - startX)))
+                                endFactor += (factor - startFactor) * Double(progress)
+                            }
+                        }
+                        path.addLine(to: CGPoint(x: endX, y: fanY(endX, endFactor)))
+                    } else if let start = fanIndices[segment.startChordID],
+                              let end = fanIndices[segment.endChordID], start < end {
+                        for chordID in beam.chordIDs[(start + 1)...end] {
+                            guard let stem = stemByChordID[chordID], let factor = fanSpacing[chordID] else { continue }
+                            path.addLine(to: CGPoint(x: stem.end.x, y: fanY(stem.end.x, factor)))
+                        }
+                    }
+                }
                 context.stroke(path, with: .color(Color.primary.opacity(0.42 * fadeScale)), style: beamStroke)
             }
 
