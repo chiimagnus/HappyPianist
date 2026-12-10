@@ -7,9 +7,9 @@ import hashlib
 import json
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'scores/satie-gymnopedie-1.original.musicxml'
-OUTPUT = ROOT / 'scores/satie-gymnopedie-1.performance.musicxml'
+ROOT = Path(__file__).resolve().parents[2] / 'Resources/Recital/Scores'
+SOURCE = ROOT / 'satie-gymnopedie-1.original.musicxml'
+OUTPUT = ROOT / 'satie-gymnopedie-1.performance.musicxml'
 DIVISIONS = 480
 # Gentle phrase breathing is editorial, not a claim about Satie's tempo markings.
 TEMPOS = {8: 70, 9: 72, 12: 68, 13: 72, 20: 68, 21: 72,

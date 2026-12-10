@@ -1,11 +1,11 @@
 # R1 资产制作与曲谱来源
 
-本目录仅保留 Blender 资产制作、原始模型和曲谱输入。它不提供演奏网页或第二套动作算法。
+本目录暂时保留 Blender 资产制作、原始模型和钢琴谱纸贴图；曲谱源已归入仓库 Resources。它不提供演奏网页或第二套动作算法。
 
 | 职责 | 入口 |
 | --- | --- |
 | 人物、钢琴、骨架和网格 | [演奏者资产说明](tools/r1-assets/performer-source.md) |
-| 原始曲谱与谱纸贴图 | [曲谱来源和生成](scores/README.md) |
+| 原始曲谱与谱纸贴图 | [曲谱来源和生成](../../Resources/Recital/Scores/README.md) |
 | 原生演奏数据导出 | [PerformanceExport](../../Tools/PerformanceExport/README.md) |
 | 音频渲染与演出归档 | [RecitalAudio](../../Tools/RecitalAudio/README.md) |
 

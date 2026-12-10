@@ -18,7 +18,8 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "scripts/recital"
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 HISTORICAL_PERFORMANCE = Path(__file__).resolve().parent / 'Fixtures/historical-satie-performance.json'
-LEGACY_SOURCE = ROOT / 'scores/satie-gymnopedie-1.performance.musicxml'
+SCORES = REPO / 'Resources/Recital/Scores'
+LEGACY_SOURCE = SCORES / 'satie-gymnopedie-1.performance.musicxml'
 GEOMETRY = ROOT / 'public/assets/r1/piano-geometry.json'
 MOTION_CONTRACT = {
     'kind': 'wrist-quintic/v2',
@@ -660,14 +661,16 @@ class ExportContracts(unittest.TestCase):
 
     def test_phrase_release_generator_is_reproducible_and_protects_explicit_source(self):
         copied = self.root / 'edition'
-        (copied / 'tools').mkdir(parents=True)
-        (copied / 'scores').mkdir()
-        script = copied / 'tools/prepare_score.py'
-        script.write_bytes((ROOT / 'tools/prepare_score.py').read_bytes())
-        source = copied / 'scores/satie-gymnopedie-1.original.musicxml'
-        original = (ROOT / 'scores/satie-gymnopedie-1.original.musicxml').read_bytes()
+        tools = copied / 'Tools/PerformanceExport'
+        scores = copied / 'Resources/Recital/Scores'
+        tools.mkdir(parents=True)
+        scores.mkdir(parents=True)
+        script = tools / 'prepare_score.py'
+        script.write_bytes(Path(__file__).with_name('prepare_score.py').read_bytes())
+        source = scores / 'satie-gymnopedie-1.original.musicxml'
+        original = (SCORES / 'satie-gymnopedie-1.original.musicxml').read_bytes()
         source.write_bytes(original)
-        output = copied / 'scores/satie-gymnopedie-1.performance.musicxml'
+        output = scores / 'satie-gymnopedie-1.performance.musicxml'
         def generate():
             return subprocess.run([sys.executable, str(script)], cwd=copied,
                                   capture_output=True, text=True, timeout=30)
