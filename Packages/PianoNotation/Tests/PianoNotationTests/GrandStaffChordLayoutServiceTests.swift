@@ -84,6 +84,8 @@ struct GrandStaffChordLayoutServiceTests {
             chordX: 50,
             noteheadWidth: 12,
             stemLength: 42,
+            lineSpacing: 12,
+            staffTopY: { _ in 0 },
             noteCentersByID: ["upper": CGPoint(x: 50, y: 80), "lower": CGPoint(x: 50, y: 140)]
         ))
         #expect(geometry.start == CGPoint(x: 56, y: 140))

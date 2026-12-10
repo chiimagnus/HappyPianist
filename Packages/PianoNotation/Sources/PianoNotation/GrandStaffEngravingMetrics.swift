@@ -67,9 +67,22 @@ struct GrandStaffEngravingMetrics: Equatable {
         let scale = glyphScale(size: chord.noteSize)
         let stemX = chord.stem.xOffset * noteheadColumnWidth * scale
         let halfStroke = stemThickness / 2
-        guard inkMinX <= stemX + halfStroke, inkMaxX >= stemX - halfStroke else { return nil }
-        return chord.tremoloStemLength(beamed: isBeamed, metrics: self) * scale
-            + halfStroke + articulationStemClearance
+        let horizontal = chord.stem.written?.horizontalBounds(automatic: stemX, halfStroke: halfStroke)
+            ?? (stemX - halfStroke)...(stemX + halfStroke)
+        guard inkMinX <= horizontal.upperBound, inkMaxX >= horizontal.lowerBound else { return nil }
+        let length = chord.tremoloStemLength(beamed: isBeamed, metrics: self) * scale
+        guard let written = chord.stem.written, written.position != nil else {
+            return length + halfStroke + articulationStemClearance
+        }
+        let sign = chord.stem.direction == .up ? 1.0 : -1.0
+        let center = Double(end.staffStep) / 2
+        let automatic = center + sign * length
+        let tip = written.staffNumber == end.staffNumber || written.position?.defaultY == nil
+            ? written.tipY(automatic: automatic, noteCenter: center, staffTop: 4, direction: chord.stem.direction)
+            : automatic
+        let writtenLength = (tip - center) * sign
+        let resolvedLength = isBeamed ? max(2.6, writtenLength) : writtenLength
+        return resolvedLength + halfStroke + articulationStemClearance
     }
 
     func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {

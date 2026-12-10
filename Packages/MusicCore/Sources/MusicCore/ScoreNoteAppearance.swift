@@ -135,6 +135,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let noteAttributes: [String: String]
     /// One dictionary per written augmentation dot, in source order.
     public let dotAttributes: [[String: String]]
+    public let stemAttributes: [String: String]
     public let noteheadAttributes: [String: String]
     public let noteheadTextRuns: [ScoreNoteheadTextRun]
     public let accidentalAttributes: [String: String]
@@ -154,10 +155,12 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:],
         articulationAppearances: [ScoreArticulationAppearance] = [],
         noteAttributes: [String: String] = [:],
-        dotAttributes: [[String: String]] = []
+        dotAttributes: [[String: String]] = [],
+        stemAttributes: [String: String] = [:]
     ) {
         self.noteAttributes = noteAttributes
         self.dotAttributes = dotAttributes
+        self.stemAttributes = stemAttributes
         self.noteheadAttributes = noteheadAttributes
         self.noteheadTextRuns = noteheadTextRuns
         self.accidentalAttributes = accidentalAttributes

@@ -240,6 +240,7 @@ extension MusicXMLParserDelegate {
             state.noteTuplets = []
             state.nextNoteNotationSourceOrdinal = 0
             state.noteStem = .unspecified
+            state.noteStemAttributes = [:]
             state.noteBeams = []
             state.currentBeamAttributes = [:]
             state.noteAttackTicks = parseNotePerformanceOffsetTicks(attributeDict["attack"])
@@ -319,6 +320,8 @@ extension MusicXMLParserDelegate {
                 state.noteGraceStealTimeFollowing = parseGraceStealFraction(attributeDict["steal-time-following"])
                 state.noteGraceMakeTimeTicks = parseGraceMakeTimeTicks(attributeDict["make-time"])
             }
+        case "stem" where state.isInNote && state.elementPath.suffix(2) == ["note", "stem"]:
+            state.noteStemAttributes = attributeDict
         case "dot" where state.isInNote && state.elementPath.suffix(2) == ["note", "dot"]:
             state.noteDotAttributes.append(attributeDict)
         case "time-modification":

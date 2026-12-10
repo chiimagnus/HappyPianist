@@ -126,6 +126,12 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     var singleTremolos: [GrandStaffSingleTremolo] = []
     var doubleTremoloStrokes: Int = 0
 
+    func writtenStemHorizontalBounds(metrics: GrandStaffEngravingMetrics) -> ClosedRange<Double>? {
+        guard stem.isVisible, let written = stem.written, written.position?.hasHorizontal == true else { return nil }
+        let automatic = stem.xOffset * metrics.noteheadColumnWidth * metrics.glyphScale(size: noteSize)
+        return written.horizontalBounds(automatic: automatic, halfStroke: metrics.stemThickness / 2)
+    }
+
     var graceSlashGlyphToken: GrandStaffGlyphToken? {
         guard hasGraceSlash, stem.isVisible, noteType.grandStaffHasStem else { return nil }
         return stem.direction == .up ? .graceNoteSlashStemUp : .graceNoteSlashStemDown
@@ -138,6 +144,7 @@ struct GrandStaffNotationStem: Equatable {
     let startItemID: String
     let endItemID: String
     let xOffset: Double
+    var written: GrandStaffWrittenStem? = nil
 }
 
 struct GrandStaffNotationRest: Equatable, Identifiable {

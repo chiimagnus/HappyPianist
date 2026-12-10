@@ -208,6 +208,7 @@ struct MusicXMLParserDelegateState {
     var noteTuplets: [PendingTuplet] = []
     var nextNoteNotationSourceOrdinal = 0
     var noteStem: ScoreStem = .unspecified
+    var noteStemAttributes: [String: String] = [:]
     var noteBeams: [ScoreBeam] = []
     var currentBeamAttributes: [String: String] = [:]
     var noteAttackTicks: Int?

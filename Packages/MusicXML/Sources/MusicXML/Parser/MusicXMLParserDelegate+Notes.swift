@@ -391,7 +391,8 @@ extension MusicXMLParserDelegate {
                             textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible)
                     },
                     noteAttributes: state.noteAttributes,
-                    dotAttributes: state.noteDotAttributes
+                    dotAttributes: state.noteDotAttributes,
+                    stemAttributes: state.noteStemAttributes
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,

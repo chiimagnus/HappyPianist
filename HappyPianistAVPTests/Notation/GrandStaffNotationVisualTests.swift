@@ -1220,6 +1220,81 @@ func notationAugmentationDotsUseIndependentWrittenInk() throws {
 
 @MainActor
 @Test
+func notationWrittenStemsUseIndependentColorAndEndpoints() throws {
+    for direction in ["up", "down"] {
+        for staff in [1, 2] {
+            for beamed in [false, true] {
+                for (width, theme) in [(480, ColorScheme.light), (800, .dark), (1600, .light)] {
+                    func render(_ attrs: String, hidden: Bool = false) throws -> VisualSnapshot {
+                        let pitch = "<pitch><step>C</step><octave>\(staff == 1 ? 5 : 3)</octave></pitch>"
+                        let visibility = hidden ? " print-object=\"no\" print-spacing=\"no\"" : ""
+                        let beam = beamed ? "<beam number=\"1\">begin</beam>" : ""
+                        let following = beamed
+                            ? "<note>\(pitch)<duration>2</duration><voice>1</voice><type>eighth</type><stem>\(direction)</stem><staff>\(staff)</staff><beam number=\"1\">end</beam></note>" : ""
+                        let xml = """
+                        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                        <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+                        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                        <note\(visibility)>\(pitch)<duration>\(beamed ? 2 : 4)</duration><voice>1</voice><type>\(beamed ? "eighth" : "quarter")</type><stem \(attrs)>\(direction)</stem><staff>\(staff)</staff>\(beam)</note>\(following)
+                        <note><rest/><duration>12</duration><voice>1</voice><type>half</type><dot/><staff>\(staff)</staff></note>
+                        </measure></part></score-partwise>
+                        """
+                        let model = try ruleVisualModel(xml: xml, tick: 0)
+                        return try visualSnapshot(model: model, scrollTick: 0,
+                            viewport: CGSize(width: width, height: 320), fullCanvas: true,
+                            inspectColors: true, capturePixels: true, colorScheme: theme)
+                    }
+                    let opaque = ##"color="#FF0000""##
+                    let base = try render(opaque)
+                    let half = try render(##"color="#80FF0000""##)
+                    let transparent = try render(##"color="#00FF0000""##)
+                    let extended = try render(opaque + #" relative-y="15""#)
+                    let shortened = try render(opaque + #" relative-y="-15""#)
+                    let reversed = try render(opaque + #" relative-y="-100""#)
+                    let slanted = try render(opaque + #" relative-x="10""#)
+                    let hidden = try render(opaque, hidden: true)
+                    let hiddenPlain = try render("", hidden: true)
+                    func redBounds(_ image: VisualSnapshot) throws -> CGRect {
+                        let bytes = try #require(image.pixels)
+                        return bytes.withUnsafeBytes { raw -> CGRect in
+                            let pixels = raw.bindMemory(to: UInt8.self)
+                            var bounds = CGRect.null
+                            for index in stride(from: 0, to: pixels.count, by: 4) {
+                                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
+                                    bounds = bounds.union(CGRect(x: index / 4 % image.width,
+                                        y: index / 4 / image.width, width: 1, height: 1))
+                                }
+                            }
+                            return bounds
+                        }
+                    }
+                    let red = try #require(base.chromaticInk?.red)
+                    let halfRed = try #require(half.chromaticInk?.red)
+                    #expect(red > halfRed && halfRed > 0)
+                    #expect(transparent.chromaticInk?.red == 0)
+                    #expect(hidden.chromaticInk?.red == 0)
+                    #expect(hidden.hash == hiddenPlain.hash)
+                    let baseBounds = try redBounds(base)
+                    let extendedBounds = try redBounds(extended)
+                    let shortenedBounds = try redBounds(shortened)
+                    let slantedBounds = try redBounds(slanted)
+                    #expect(!baseBounds.isNull)
+                    #expect(extendedBounds.height > baseBounds.height)
+                    if !beamed {
+                        #expect(abs(extendedBounds.height - baseBounds.height - 21) <= 2)
+                        #expect(abs(baseBounds.height - shortenedBounds.height - 21) <= 2)
+                    }
+                    #expect(try redBounds(reversed).size == baseBounds.size)
+                    #expect(slantedBounds.width > baseBounds.width)
+                    print("NOTATION_STEM_STYLE|direction=\(direction)|staff=\(staff)|beam=\(beamed)|width=\(width)|theme=\(theme)|base=\(baseBounds)|extended=\(extendedBounds)|shortened=\(shortenedBounds)|slanted=\(slantedBounds)|alpha=\(red),\(halfRed)|hashes=\([base,half,transparent,extended,shortened,reversed,slanted,hidden,hiddenPlain].map(\.hash).joined(separator: ","))")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationInvisibleSpacingChangesOnlyRhythmicPlacement() throws {
     for isRest in [false, true] {
         for width in [480.0, 800.0, 1600.0] {
