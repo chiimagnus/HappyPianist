@@ -8,9 +8,12 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 
 ### 钢琴
 
-原始候选为 Roy_1508348 的 [Baby Grand Piano](https://blendswap.com/blend/29080)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)；可商用、修改与重新分发。
+现用钢琴源为 Roy_1508348 的 [Baby Grand Piano](https://blendswap.com/blend/29080)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)；可商用、修改与重新分发。
 原件 `sources/baby-grand.blend` 由 Git LFS 管理，SHA-256 为 `779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42`。
-原模型未声明具体厂商型号；88 个键面可拆分，51 根琴弦并非完整真实钢琴配弦。
+原模型未声明具体厂商型号；保留原琴体、琴盖、琴凳、琴键和五金，按现有演奏坐标校准，修正白键缺口和支撑面，调整黑漆及其他 PBR 材质。
+补全 229 根示意琴弦与 69 个独立制音器；不是特定厂商的精确配弦复刻。
+不再维护旧自制琴体生成器。`piano-geometry.json` 是共享机械标定输入，不随外观替换重写。
+原始资产只供离线生成，App 分发优化后的 USDZ。
 
 ### 人物
 
@@ -37,8 +40,24 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 ## 重新生成
 
 需要 Blender 5.1 或兼容版本。
-先用本目录的 `piano.py` 生成钢琴；人物坐姿会读取 `Resources/Recital/Models/piano.glb` 的真实坐垫三角面。
-将官方 ZIP 解压，再执行：
+钢琴仅通过以下入口从 LFS 原件重新生成；输出目录必须不存在：
+
+```sh
+git lfs pull
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
+  --python-exit-code 1 --python Tools/RecitalAssets/piano.py -- \
+  --output /tmp/hp-piano --native --fixed-score-paper --preview
+```
+
+`--preview` 另存可编辑 Blend 和四个离线渲染视角；不向产品资产加入预览灯光或地面。
+`--fixed-score-paper` 使用现有 CC0 萨蒂两页谱面，实际欣赏只在谱面 SHA 匹配时显示，曲库通用预览不冒充选中曲目。
+检查 manifest、几何和原生报告后才替换 `Resources/Recital/Models/piano.glb`、`piano-manifest.json` 和 `Resources/App/R1StageAssets.bundle/piano.usdz`，并更新独立身份合同。
+本版 356,206 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
+USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，实体网格数 289。
+这些证据不等于 visionOS 实际 GPU 画面、全身连续接触或真机验收。旧动作身份不迁移。
+
+人物坐姿读取已选定 `Resources/Recital/Models/piano.glb` 的真实坐垫三角面。
+将官方人体 ZIP 解压，再执行：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \

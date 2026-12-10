@@ -154,7 +154,7 @@ struct RecitalNativeProbeTests {
         #expect(stage.assets.geometry.sha256 == baseline.assets.geometry.sha256)
     }
 
-    private let nativeImportContractDigest = "a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72"
+    private let nativeImportContractDigest = "7dd76b7130d6551a561f855576894f04e231d820fff71136bc057351d6538507"
 
     private func nativeImportContractData() throws -> Data {
         let root = try #require(Bundle.main.resourceURL).appendingPathComponent("R1NativeImportContracts.bundle")
@@ -796,9 +796,10 @@ struct RecitalNativePoseDiagnosticTests {
         // The original diagnostic consumes only this frozen performer, its source metadata
         // and the independent import contract. It does not consume room, piano or audio objects.
         let directory = try #require(Bundle.main.resourceURL).appendingPathComponent("R1CompletePoseDiagnostic.bundle")
-        let source = try #require(RecitalNativeImportContract.bundledSources().first {
-            $0.performerSHA256 == "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb"
-        })
+        let source = RecitalNativeImportContract.Source(
+            performerSHA256: "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb",
+            url: directory.appendingPathComponent("native-import-contract.json"),
+            sha256: "a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72")
         let loading = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
             let data = try Data(contentsOf: directory.appendingPathComponent("spatial-assets.json"))

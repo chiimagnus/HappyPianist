@@ -254,8 +254,14 @@ bash scripts/test-roamer.sh "$UDID" notation
 来源为本 Feature 研究的 `2026-12-06/native-room-lifecycle-v1/completed-batch-16/source-inputs/` 中
 `04-performer.usdz`（SHA-256 `4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb`）与
 `05-spatial-assets.json`（`3701fa061f37360e0967425201ec1d9aa5ea038cf2c6e6ff3cb785a200012e33`）。
-同时使用 App 独立固定的 `R1NativeImportContracts.bundle/J8-warm-native-import-contract.json`
-（`a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`），不能换成后续人物版本。
+同时从旧提交 `b370b6fb` 提取原独立合同至诊断 bundle 的 `native-import-contract.json`：
+
+```sh
+git show b370b6fb:Resources/App/R1NativeImportContracts.bundle/J8-warm-native-import-contract.json > "$DIAGNOSTIC_BUNDLE/native-import-contract.json"
+```
+
+`DIAGNOSTIC_BUNDLE` 指向上述诊断资源目录。原合同 SHA-256 为 `a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`。
+当前 App 合同已绑定新 CC0 钢琴；历史诊断继续使用其冻结合同，不能更换人物或钢琴身份。
 准备与安装后分别核对实际 bundle 身份；原七份 `RecitalCompleteMotion.bundle` 测试资源保持原 SHA。
 此入口只加载诊断实际消费的人物、空间绑定元数据和独立合同；13／19 帧、61 骨、8 组、118 权重、矩阵、坏形态原子性与弱引用释放门全部保留。
 资源从已归档原件恢复，不重复提交生成的人物资产。

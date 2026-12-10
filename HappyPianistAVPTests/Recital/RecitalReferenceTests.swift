@@ -5,6 +5,7 @@ import Foundation
 import Library
 import Practice
 import RealityKit
+import simd
 import Testing
 @testable import HappyPianistAVP
 
@@ -68,11 +69,30 @@ struct RecitalReferenceTests {
             (entity.components[ModelComponent.self] != nil ? [entity] : []) + entity.children.flatMap { models(in: $0) }
         }
         let keys = try (21...108).map { try #require(piano.findEntity(named: "key_\($0)")) }
+        let recitals = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf:
+            recitals.appending(path: "SeedScores/R1Reference/piano-geometry.json")))
+        try geometry.validate()
+        let nodes = geometry.keys.map { ($0.node, $0.pivot) }
+            + [(geometry.sustain.node, geometry.sustain.pivot)]
+            + geometry.dampers.action.map { ($0.node, $0.restPosition) }
+        for (name, point) in nodes {
+            let entity = try #require(piano.findEntity(named: name))
+            #expect(!models(in: entity).isEmpty)
+            #expect(simd_distance(entity.position(relativeTo: piano), SIMD3<Float>(point)) < 0.000001)
+        }
         let transforms = keys.map(\.transform)
         let originalTypes = keys.map { key in models(in: key).flatMap {
             $0.components[ModelComponent.self]?.materials.map { String(reflecting: type(of: $0)) } ?? []
         }}
         let presentation = try RecitalVolumePresentation(root: root)
+        let paper = try #require(piano.findEntity(named: "reference_score_paper"))
+        presentation.showPaper(for: nil)
+        #expect(!paper.isEnabled)
+        presentation.showPaper(for: String(repeating: "0", count: 64))
+        #expect(!paper.isEnabled)
+        presentation.showPaper(for: RecitalStaticStage.printedScoreSHA256)
+        #expect(paper.isEnabled)
         for active in [Set(21...108), Set([21, 60, 108]), Set<Int>()] {
             presentation.apply(activeKeys: active)
             #expect(presentation.activeKeys == active)

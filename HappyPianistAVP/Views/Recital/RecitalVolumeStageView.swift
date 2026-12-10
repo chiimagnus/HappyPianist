@@ -137,6 +137,7 @@ struct RecitalVolumeStageView: View {
                 let activeKeys = settings.illuminateKeys
                     ? session.program?.activeKeys(at: session.positionSeconds) ?? []
                     : []
+                presentation?.showPaper(for: session.program?.manifest.score.sha256)
                 presentation?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
@@ -177,6 +178,7 @@ struct RecitalVolumeStageView: View {
                     return
                 }
                 let nextPresentation = try RecitalVolumePresentation(root: root)
+                nextPresentation.showPaper(for: session.program?.manifest.score.sha256)
                 container.addChild(root)
                 let measured = try RecitalVolumeLayout.measure(root, in: container)
                 root.isEnabled = false
