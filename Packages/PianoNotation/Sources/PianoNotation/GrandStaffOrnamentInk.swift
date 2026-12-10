@@ -14,8 +14,9 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
         if appearance.parenthesized { enclosures.append(.accidentalParentheses) }
         if appearance.bracketed { enclosures.append(.accidentalBrackets) }
         guard let ink = GrandStaffAccidentalInk(appearance.accidental, enclosures: enclosures, metrics: metrics) else { return nil }
-        let scale = appearance.size.map(metrics.glyphScale)
-            ?? (appearance.attachment == .note ? metrics.ordinaryMarkScale : 0.55)
+        let scale = (appearance.size.map(metrics.glyphScale)
+            ?? (appearance.attachment == .note ? metrics.ordinaryMarkScale : 0.55))
+            * GrandStaffWrittenFontSize.ratio(appearance.attributes["font-size"])
         self.appearance = appearance
         self.glyphInk = ink
         self.scale = scale
@@ -24,6 +25,7 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
             maxX: bounds.maxX * scale, maxY: bounds.maxY * scale)
     }
 
+    var fontSizeRatio: Double { GrandStaffWrittenFontSize.ratio(appearance.attributes["font-size"]) }
     var argb: UInt32? { GrandStaffWrittenColor.argb(appearance.colorToken) }
     var writtenPosition: GrandStaffWrittenPosition? { .init(appearance.attributes) }
 
@@ -60,6 +62,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
     let timing: ScoreWrittenOrnament.Timing
     let argb: UInt32?
     let writtenPosition: GrandStaffWrittenPosition?
+    let fontSizeRatio: Double
     let scale: Double
     let glyphs: [GlyphComponent]
     let accidentals: [AccidentalComponent]
@@ -72,8 +75,8 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
 
     init?(_ ornament: ScoreWrittenOrnament, accidentals: [GrandStaffAccidentalMarkInk],
           metrics: GrandStaffEngravingMetrics, argb: UInt32? = nil,
-          writtenPosition: GrandStaffWrittenPosition? = nil) {
-        let scale = metrics.ordinaryMarkScale
+          writtenPosition: GrandStaffWrittenPosition? = nil, fontSizeRatio: Double = 1) {
+        let scale = metrics.ordinaryMarkScale * fontSizeRatio
         let glyphs: [GlyphComponent]
         switch ornament.shape {
         case let .glyph(glyph):
@@ -138,6 +141,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
         self.timing = ornament.timing
         self.argb = argb
         self.writtenPosition = writtenPosition
+        self.fontSizeRatio = fontSizeRatio
         self.scale = scale
         self.glyphs = glyphs
         self.bounds = extent
@@ -173,8 +177,21 @@ extension GrandStaffNotationMark {
         return position.x(automatic: rightOffsetStaffSpaces ?? 0, origin: pointReferenceLeft)
     }
 
-    var hasWrittenPointPosition: Bool {
-        writtenPosition != nil || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil } == true
+    var pointFontSizeRatio: Double {
+        switch kind {
+        case let .ornament(ink): ink.fontSizeRatio
+        case let .accidentalMark(ink): ink.fontSizeRatio
+        default: GrandStaffWrittenFontSize.ratio((fermataAppearance?.attributes ?? articulationAppearance?.attributes)?["font-size"])
+        }
+    }
+
+    var hasWrittenPointGeometry: Bool {
+        writtenPosition != nil || pointFontSizeRatio != 1
+            || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil || $0.ink.fontSizeRatio != 1 } == true
+    }
+
+    func ordinaryPointScale(metrics: GrandStaffEngravingMetrics) -> Double {
+        metrics.ordinaryMarkScale * pointFontSizeRatio
     }
 
     var ornamentInk: GrandStaffOrnamentInk? {
@@ -225,7 +242,7 @@ extension GrandStaffNotationMark {
         }
         if articulationAppearance != nil, let token = glyphToken, let bounds = metrics.bounds(for: token) {
             let edge = placement == .below ? bounds.maxY : bounds.minY
-            if abs(edge) > 0.02 { baseline += edge * metrics.ordinaryMarkScale }
+            if abs(edge) > 0.02 || pointFontSizeRatio != 1 { baseline += edge * ordinaryPointScale(metrics: metrics) }
         }
         return writtenPosition.map { -$0.y(automatic: -baseline, origin: 4) } ?? baseline
     }
@@ -234,8 +251,8 @@ extension GrandStaffNotationMark {
     /// Keep the existing default margins for ordinary, unpositioned marks.
     func pointInkBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
         if let measuredInkBounds { return measuredInkBounds }
-        guard writtenPosition != nil, let token = glyphToken, let bounds = metrics.bounds(for: token) else { return nil }
-        let scale = metrics.ordinaryMarkScale
+        guard hasWrittenPointGeometry, let token = glyphToken, let bounds = metrics.bounds(for: token) else { return nil }
+        let scale = ordinaryPointScale(metrics: metrics)
         let inverted = token == .curlewSign && placement == .below
         return .init(minX: bounds.minX * scale, minY: (inverted ? -bounds.maxY : bounds.minY) * scale,
             maxX: bounds.maxX * scale, maxY: (inverted ? -bounds.minY : bounds.maxY) * scale)

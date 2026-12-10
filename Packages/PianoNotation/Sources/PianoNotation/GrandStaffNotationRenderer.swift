@@ -625,7 +625,7 @@ struct GrandStaffNotationRenderer {
     ) {
         if let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) {
             let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
-            let point = CGPoint(x: layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointPosition),
+            let point = CGPoint(x: layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry),
                 y: staffBottom + baseline * layout.lineSpacing)
             if case let .ornament(ornament) = mark.kind {
                 drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
@@ -670,7 +670,7 @@ struct GrandStaffNotationRenderer {
                     token,
                     baselineAt: point,
                     centeredOnAdvance: mark.kind != .pedalStart && mark.kind != .pedalStop,
-                    scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : engravingMetrics.ordinaryMarkScale,
+                    scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : mark.ordinaryPointScale(metrics: engravingMetrics),
                     color: color,
                     opacity: opacity,
                     in: layer,
@@ -715,7 +715,7 @@ struct GrandStaffNotationRenderer {
     ) -> CGPoint {
         let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
         let left = mark.placement == .left ? -1.0 : 0
-        let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointPosition) + (offset + left) * layout.lineSpacing
+        let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry) + (offset + left) * layout.lineSpacing
         let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
         return CGPoint(x: x, y: staffBottom
             + mark.ordinaryBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)

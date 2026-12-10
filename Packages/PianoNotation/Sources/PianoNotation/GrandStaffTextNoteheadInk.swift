@@ -143,7 +143,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 let bounds = path.boundingBoxOfPath
                 extent = extent.union(bounds)
-                let ratio = GrandStaffWrittenTextInk.fontSizeRatio(run.attributes["font-size"])
+                let ratio = GrandStaffWrittenFontSize.ratio(run.attributes["font-size"])
                 referenceMinY = min(referenceMinY, bounds.minY / ratio)
                 referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)
                 measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))
