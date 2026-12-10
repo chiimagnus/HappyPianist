@@ -184,7 +184,10 @@ XSD 控制、240 组画面、20 PNG 实际像素边界、64 冻结指纹一致�
 210次原生绘制、40 PNG 目视复核、64 冻结指纹一致。更复杂音簇组合、其余书写格式、小字号专业可读性和完整工作树集成待核销。见 \
 research/p1-notehead-text/verification.md。
 第30批 8b5367d7：保留显式数字/CSS字号实际相对比例，PianoNotation76/76、Core522/522、隔离Host7/7、80 XSD控制、264次绘制、22 PNG、\
-64冻结指纹一致。全谱物理缩放、其他书写格式、专业可读性和最新工作树集成尚未核销。下一组点状记谱印刷样式，见 research/p1-notehead-text/verification.md。\
+64冻结指纹一致。全谱物理缩放、其他书写格式、专业可读性和最新工作树集成尚未核销。下一组点状记谱印刷样式，见 research/p1-notehead-text/verification.md。
+第31批 3f4729c5：八类点状记号独立 RGB/ARGB 与整体 alpha，160 XSD 控制、978次绘制、86 PNG；MusicCore36/36、MusicXML45/45、\
+PianoNotation76/76、Core523/523、隔离Host8/8及冻结专项2/2，64指纹一致。适用显式位置、其余样式、专业可读性及完整工作树集成仍待核销。见 \
+research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
