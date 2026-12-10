@@ -38,6 +38,14 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -B "$S/demo_headless.py" 537 "$S
 python -B "$S/instrument_port.py" HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$S/projection.json"
 ```
 
+### 跨手碰撞开关 · 同输入物理试验
+
+沿用原控制器与零学习残差，只开两手各 38 个代理之间的 1,444 对碰撞；位掩码读回确认其他对不变。原示范在每组 5,370 个 5 ms 子步内未进入 50 mm 的查询范围，琴键结果逐帧相同，不能用原轨评价近手相让。
+
+再把同一来源 3 秒中的左手目标等距平移三个八度（0.4935 m），保持指法、琴键事件时间和右手不变。该人工压力段的跨手碰撞关闭／开启，分别得到琴键 F1 **.538／.083**；59/60 个控制帧的命中／误触／漏键组合不同。关闭时两前臂代理最大几何重叠 142.77 mm；开启后降至 19.26 mm，但 589/600 个物理子步仍有跨手约束。这说明在本对照中，只打开碰撞并不能兼顾落键；若把此类动作作先验，需让双手在可行的连续轨里提前让位。结果只对应机器人代理与压力输入，不能外推到 R1 人体、原曲或学习策略。
+
+本机忽略归档 `pianomime-cross-hand-20261210-evidence.zip` 与上例同目录，保留原输入指纹、改动掩码规则、测距正负控及两组可复算结果，不含原件／派生轨；每组复跑逐字相同。
+
 ### PANDORA：同类机器人残差策略的发布数据
 
 [PANDORA 论文](https://arxiv.org/html/2503.14545v1)以 MIDI 派生的前瞻琴键状态和机器人状态控制双手。[作者发布](https://github.com/taco-group/PANDORA/tree/271be25d3f02c820d4d9cc528d375ca0fc8d1e40)根许可证为 MIT，不能由此推定歌曲、视频或权重可商用。固定归档 2.46 MB，包含 5 组同长双手数组（共 6,996 对齐行，每手每行为 `(3, 6)`），但 5 个 `*_trajectory.npy` 都是空数组；没有配套 MIDI、秒时钟、键状态、人体骨骼或执行代码。
