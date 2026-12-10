@@ -36,8 +36,11 @@ struct GrandStaffNotationLayoutService {
         let id: String
         let tick: Int
         let xPosition: Double
-        let items: [GrandStaffNotationItem]
+        let bodyItems: [GrandStaffNotationItem]
+        let componentItems: [GrandStaffNotationItem]
         let noteType: ScoreNoteType
+
+        var items: [GrandStaffNotationItem] { bodyItems + componentItems }
     }
 
     private struct BeamMembership: Equatable {
@@ -60,6 +63,7 @@ struct GrandStaffNotationLayoutService {
         let graceSlash: Bool
         let singleTremolos: [GrandStaffSingleTremolo]
         let printsLedgerLines: Bool
+        let isBodyVisible: Bool
     }
 
     private struct RestBreak {
@@ -196,12 +200,17 @@ struct GrandStaffNotationLayoutService {
         let unresolvedNotes = occurrences.compactMap { occurrence -> LayoutNote? in
             let source = occurrence.source
             guard source.isRest == false,
-                  source.isPrintObjectVisible,
                   let writtenPitch = source.writtenPitch,
                   let noteType = source.writtenRhythm?.resolvedNoteType
             else {
                 return nil
             }
+            let dotCount = source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
+                ? source.writtenRhythm?.dotCount ?? 0 : 0
+            let printsLedgerLines = source.appearance.printsLedgerLines(isObjectVisible: source.isPrintObjectVisible)
+            guard source.isPrintObjectVisible || dotCount > 0 || (printsLedgerLines && !ledgerStaffSteps(for: staffStep(
+                for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef
+            )).isEmpty) else { return nil }
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
             let baseInk = noteType.noteheadInk(
                 sourceToken: source.noteheadToken, filled: source.appearance.filled,
@@ -233,8 +242,9 @@ struct GrandStaffNotationLayoutService {
                 graceSlash: source.graceSlash,
                 articulations: source.writtenArticulations,
                 arpeggiate: source.arpeggiate,
-                dotCount: source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
-                    ? source.writtenRhythm?.dotCount ?? 0 : 0
+                dotCount: dotCount,
+                isBodyVisible: source.isPrintObjectVisible,
+                printsLedgerLines: printsLedgerLines
             )
         }
         let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes)
@@ -281,6 +291,8 @@ struct GrandStaffNotationLayoutService {
         let articulations: [ScoreArticulationAppearance]
         let arpeggiate: ScoreArpeggiate?
         let dotCount: Int
+        let isBodyVisible: Bool
+        let printsLedgerLines: Bool
     }
 
     private func prepare(
@@ -304,7 +316,8 @@ struct GrandStaffNotationLayoutService {
                     meter: note.meter,
                     graceSlash: note.graceSlash,
                     singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? [],
-                    printsLedgerLines: note.appearance.printsLedgerLines(isObjectVisible: true)
+                    printsLedgerLines: note.printsLedgerLines,
+                    isBodyVisible: note.isBodyVisible
                 )
             )
         })
@@ -383,8 +396,10 @@ struct GrandStaffNotationLayoutService {
         }
         let rests = occurrences.compactMap { occurrence -> GrandStaffNotationRest? in
             let source = occurrence.source
-            guard source.isRest, source.isPrintObjectVisible
-            else { return nil }
+            guard source.isRest else { return nil }
+            let dotCount = !source.isMeasureRest && source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
+                ? source.writtenRhythm?.dotCount ?? 0 : 0
+            guard source.isPrintObjectVisible || dotCount > 0 else { return nil }
             let noteType: ScoreNoteType
             if source.isMeasureRest {
                 noteType = .whole
@@ -408,12 +423,12 @@ struct GrandStaffNotationLayoutService {
                 xPosition: 0,
                 noteType: noteType,
                 durationTicks: source.writtenDurationTicks,
-                dotCount: !source.isMeasureRest && source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
-                    ? source.writtenRhythm?.dotCount ?? 0 : 0,
+                dotCount: dotCount,
                 isMeasureRest: source.isMeasureRest,
                 isHighlighted: false,
                 staffStep: restStaffStep,
-                noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
+                noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue),
+                isBodyVisible: source.isPrintObjectVisible
             )
         }
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
@@ -433,13 +448,14 @@ struct GrandStaffNotationLayoutService {
             let appearances = occurrence.source.writtenArticulations
             return occurrence.source.isRest && !appearances.isEmpty ? (occurrence.occurrenceID, appearances) : nil
         })
-        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, chords: chordBuild.chords,
-                                     beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)), rests: rests,
+        let bodyItems = chordBuild.items.filter { $0.chordID != nil }
+        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: bodyItems, chords: chordBuild.chords,
+                                     beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)), rests: rests.filter(\.isBodyVisible),
                                      restArticulations: restArticulations,
                                      ornamentsByOccurrenceID: ornamentsByOccurrenceID,
                                      accidentalsByOccurrenceID: accidentalsByOccurrenceID,
                                      nonArpeggiateMarks: nonArpeggiateMarks(input.projection.nonArpeggiatePairing,
-                                         occurrences: occurrences, items: chordBuild.items))
+                                         occurrences: occurrences, items: bodyItems))
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
@@ -496,9 +512,9 @@ struct GrandStaffNotationLayoutService {
                 endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
             ),
             noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
-                anchors: noteLineAnchors, items: chordBuild.items, marks: rawMarks, spacing: spacing),
+                anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
-                chords: chordBuild.chords, items: chordBuild.items, spacing: spacing),
+                chords: chordBuild.chords, items: bodyItems, spacing: spacing),
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
                 ($0.id.description, $0.performanceEventIDs)
             })
@@ -580,7 +596,8 @@ struct GrandStaffNotationLayoutService {
                 isMeasureRest: rest.isMeasureRest,
                 isHighlighted: isHighlighted(rest.id),
                 staffStep: rest.staffStep,
-                noteSize: rest.noteSize
+                noteSize: rest.noteSize,
+                isBodyVisible: rest.isBodyVisible
             )
         }
         let positionedRests = allPositionedRests.filter {
@@ -1024,6 +1041,7 @@ struct GrandStaffNotationLayoutService {
             if lhs.voice != rhs.voice { return lhs.voice < rhs.voice }
             return lhs.occurrenceID < rhs.occurrenceID
         }.map { note in
+            guard note.isBodyVisible else { return note }
             let writtenPitch = note.writtenPitch
             let performedID = note.performedID
             let measureKey = AccidentalMeasureKey(
@@ -1526,7 +1544,7 @@ struct GrandStaffNotationLayoutService {
             ))
         }
         for rest in rests {
-            let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+            let bounds = rest.anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
             let scale = metrics.glyphScale(size: rest.noteSize)
             let dottedRight = bounds.maxX * scale + metrics.dotNoteheadGap
                 + Double(rest.dotCount) * metrics.dotSpacing
@@ -1780,14 +1798,17 @@ struct GrandStaffNotationLayoutService {
         }
 
         let candidates = sortedKeys.compactMap { key -> ChordCandidate? in
-            guard let chordItems = grouped[key],
-                  let noteType = resolvedChordNoteType(items: chordItems)
+            guard let chordItems = grouped[key] else { return nil }
+            let bodyItems = chordItems.filter { notationFactsByOccurrenceID[$0.id]?.isBodyVisible != false }
+            let componentItems = chordItems.filter { notationFactsByOccurrenceID[$0.id]?.isBodyVisible == false }
+            guard let noteType = resolvedChordNoteType(items: bodyItems.isEmpty ? componentItems : bodyItems)
             else { return nil }
             return ChordCandidate(
                 id: "chord-\(key.performedSourceID)",
                 tick: chordItems.map(\.tick).min() ?? 0,
                 xPosition: chordItems.map(\.xPosition).reduce(0.0, +) / Double(chordItems.count),
-                items: GrandStaffClusterLayout.resolving(chordItems, textRunsByOccurrenceID: textRunsByOccurrenceID),
+                bodyItems: GrandStaffClusterLayout.resolving(bodyItems, textRunsByOccurrenceID: textRunsByOccurrenceID),
+                componentItems: componentItems,
                 noteType: noteType
             )
         }
@@ -1810,7 +1831,8 @@ struct GrandStaffNotationLayoutService {
                         dotCount: item.dotCount,
                         noteSize: item.noteSize,
                         ledgerStaffSteps: notationFactsByOccurrenceID[item.occurrenceID]?.printsLedgerLines == false
-                            ? [] : ledgerStaffSteps(for: item.staffStep)
+                            ? [] : ledgerStaffSteps(for: item.staffStep),
+                        isBodyVisible: notationFactsByOccurrenceID[item.occurrenceID]?.isBodyVisible != false
                     )
                 }
             )
@@ -1829,23 +1851,26 @@ struct GrandStaffNotationLayoutService {
                 endItemID: chordLayout.stemEndItemID,
                 xOffset: chordLayout.stemXOffset
             )
-            chords.append(GrandStaffNotationChord(
-                id: candidate.id,
-                tick: candidate.tick,
-                xPosition: candidate.xPosition,
-                itemIDs: candidate.items.map(\.occurrenceID),
-                stem: stem,
-                noteType: candidate.noteType,
-                noteSize: chordLayout.noteSize,
-                hasGraceSlash: candidate.items.allSatisfy(\.isGrace) && candidate.items.contains {
-                    notationFactsByOccurrenceID[$0.occurrenceID]?.graceSlash == true
-                },
-                singleTremolos: GrandStaffSingleTremolo.merged(candidate.items.flatMap {
-                    notationFactsByOccurrenceID[$0.occurrenceID]?.singleTremolos ?? []
-                })
-            ))
+            if !candidate.bodyItems.isEmpty {
+                chords.append(GrandStaffNotationChord(
+                    id: candidate.id,
+                    tick: candidate.tick,
+                    xPosition: candidate.xPosition,
+                    itemIDs: candidate.bodyItems.map(\.occurrenceID),
+                    stem: stem,
+                    noteType: candidate.noteType,
+                    noteSize: chordLayout.noteSize,
+                    hasGraceSlash: candidate.bodyItems.allSatisfy(\.isGrace) && candidate.bodyItems.contains {
+                        notationFactsByOccurrenceID[$0.occurrenceID]?.graceSlash == true
+                    },
+                    singleTremolos: GrandStaffSingleTremolo.merged(candidate.bodyItems.flatMap {
+                        notationFactsByOccurrenceID[$0.occurrenceID]?.singleTremolos ?? []
+                    })
+                ))
+            }
 
             for item in candidate.items {
+                let bodyVisible = notationFactsByOccurrenceID[item.occurrenceID]?.isBodyVisible != false
                 updatedItemsByOccurrenceID[item.occurrenceID] = GrandStaffNotationItem(
                     occurrenceID: item.occurrenceID,
                     staffNumber: item.staffNumber,
@@ -1854,14 +1879,14 @@ struct GrandStaffNotationLayoutService {
                     tick: item.tick,
                     xPosition: item.xPosition,
                     staffStep: item.staffStep,
-                    displayedAccidental: item.displayedAccidental,
+                    displayedAccidental: bodyVisible ? item.displayedAccidental : nil,
                     isHighlighted: item.isHighlighted,
-                    fingerings: item.fingerings,
+                    fingerings: bodyVisible ? item.fingerings : [],
                     noteType: item.noteType,
-                    noteheadInk: item.noteheadInk,
-                    noteheadParenthesized: item.noteheadParenthesized,
-                    noteheadARGB: item.noteheadARGB,
-                    chordID: candidate.id,
+                    noteheadInk: bodyVisible ? item.noteheadInk : nil,
+                    noteheadParenthesized: bodyVisible && item.noteheadParenthesized,
+                    noteheadARGB: bodyVisible ? item.noteheadARGB : nil,
+                    chordID: bodyVisible ? candidate.id : nil,
                     noteheadXOffset: chordLayout.noteheadXOffsets[item.occurrenceID] ?? 0,
                     accidentalXOffsetStaffSpaces: chordLayout.accidentalXOffsetsStaffSpaces[item.occurrenceID],
                     dotXOffsetStaffSpaces: chordLayout.dotLayouts[item.occurrenceID]?.xOffsetStaffSpaces,
@@ -1870,8 +1895,8 @@ struct GrandStaffNotationLayoutService {
                     durationTicks: item.durationTicks,
                     isGrace: item.isGrace,
                     noteSize: item.noteSize,
-                    articulations: item.articulations,
-                    arpeggiate: item.arpeggiate,
+                    articulations: bodyVisible ? item.articulations : [],
+                    arpeggiate: bodyVisible ? item.arpeggiate : nil,
                     dotCount: item.dotCount
                 )
             }

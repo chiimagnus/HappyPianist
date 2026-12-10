@@ -153,8 +153,13 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let isHighlighted: Bool
     let staffStep: Int
     let noteSize: ScoreNoteSize
+    var isBodyVisible = true
 
     var glyphToken: GrandStaffGlyphToken? {
+        isBodyVisible ? anchorGlyphToken : nil
+    }
+
+    var anchorGlyphToken: GrandStaffGlyphToken? {
         if staffStep < 0 || staffStep > 8 {
             switch noteType {
             case .breve: return .restDoubleWholeLegerLine
