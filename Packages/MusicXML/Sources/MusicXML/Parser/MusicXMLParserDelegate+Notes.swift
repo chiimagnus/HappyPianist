@@ -365,6 +365,7 @@ extension MusicXMLParserDelegate {
                 noteheadToken: state.noteNoteheadToken,
                 appearance: .init(
                     noteheadAttributes: state.noteheadAttributes,
+                    noteheadTextRuns: state.noteheadTextRuns,
                     accidentalAttributes: state.accidentalAttributes,
                     restDisplayPosition: state.restDisplayStepToken != nil || state.restDisplayOctaveToken != nil
                         ? ScoreRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)

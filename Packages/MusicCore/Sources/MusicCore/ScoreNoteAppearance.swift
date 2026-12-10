@@ -133,6 +133,7 @@ public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
     public let noteheadAttributes: [String: String]
+    public let noteheadTextRuns: [ScoreNoteheadTextRun]
     public let accidentalAttributes: [String: String]
     public let restDisplayPosition: ScoreRestDisplayPosition?
     public let noteTypeSizeToken: String?
@@ -142,6 +143,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
 
     public init(
         noteheadAttributes: [String: String] = [:],
+        noteheadTextRuns: [ScoreNoteheadTextRun] = [],
         accidentalAttributes: [String: String] = [:],
         restDisplayPosition: ScoreRestDisplayPosition? = nil,
         noteTypeSizeToken: String? = nil,
@@ -150,6 +152,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         articulationAppearances: [ScoreArticulationAppearance] = []
     ) {
         self.noteheadAttributes = noteheadAttributes
+        self.noteheadTextRuns = noteheadTextRuns
         self.accidentalAttributes = accidentalAttributes
         self.restDisplayPosition = restDisplayPosition
         self.noteTypeSizeToken = noteTypeSizeToken
