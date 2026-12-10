@@ -1,7 +1,7 @@
 """Regression tests for the actual literal performer export boundary.
 
 Run from the repository root with Blender --background --factory-startup
---python-exit-code 1 --python Packages/RealityKitContent/test_recital_performer_assets.py.
+--python-exit-code 1 --python Tools/Performer/tests/test_recital_performer_assets.py.
 GPU color/normal and full-performance acceptance are separate from these tests.
 """
 from copy import deepcopy
@@ -18,10 +18,10 @@ import zlib
 import numpy as np
 from pxr import Usd, UsdGeom, UsdSkel
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
 from recital_performer_assets import export_performer_glb
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location('performer_reader', ROOT / 'Tools/Performer/verify-performer-mechanics.py')
 READER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(READER)

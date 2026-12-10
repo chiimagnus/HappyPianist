@@ -442,7 +442,7 @@ GPU 输出、属性读回和几何对照分别取证。单次研究显示选择�
 <a id="p1-t2"></a>
 ## P1-T2 · 钢琴与完整人物资产
 
-复用 `Resources/Piano/` 的正式钢琴 USDZ、`Tools/Performer/` 的人物制作源和 `Packages/RealityKitContent` 原生转换与只读资产验证。
+复用 `Resources/Piano/` 的正式钢琴 USDZ、`Tools/Performer/` 的人物制作源和 `Tools/Performer/native/` 原生转换与只读资产验证。
 P0 只修影响连续演奏的解剖、骨架、蒙皮、键帽与必要坐姿几何；十度手型的独立形态研究及采用证据归 T15；
 P2 再集中完善人物全身协调、头颈呼吸表情、服装鞋发、踏板、钢琴琴凳、材质与光照；首版不做建筑或房间布景。
 

@@ -94,10 +94,10 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
 钢琴只维护正式 USDZ、共享机械标定及来源清单，不再维护钢琴制作生成器、原始 Blend 或 GLB。
-原生包的几何与全部动作局部矩阵由 `Packages/RealityKitContent/piano_asset.py` 只读校验；
+原生包的几何与全部动作局部矩阵由 `Tools/Performer/native/piano_asset.py` 只读校验；
 人物坐姿读取同一 USDZ 的实际坐垫三角面。维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 
-完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
+完整人物与钢琴使用 `Tools/Performer/native/export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
 人物暂时保留精确 GLB 蒙皮输入；钢琴目录为正式资产的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
 
 ## R1 离线工具

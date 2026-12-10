@@ -5,8 +5,8 @@ The topology starts from Blender Foundation's Human Base Meshes v1.0.0
 Source: https://download.blender.org/demo/bundles/bundles-3.6/
 
 Run from the repository root:
-    rtk python3 ~/.codex/skills/designs/blender/scripts/run_blender.py \
-        Packages/RealityKitContent/generate_piano_demonstration_hands.py
+    /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+        --python-exit-code 1 --python Tools/generate-demonstration-hands.py
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ from mathutils import Matrix, Vector
 
 
 ASSET_DIRECTORY = os.path.join(
-    os.path.dirname(__file__),
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "Packages",
+    "RealityKitContent",
     "Sources",
     "RealityKitContent",
     "RealityKitContent.rkassets",

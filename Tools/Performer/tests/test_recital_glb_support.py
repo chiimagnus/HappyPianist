@@ -8,7 +8,7 @@ import unittest
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def module(name, path):
@@ -18,7 +18,7 @@ def module(name, path):
     return result
 
 
-static = module('tested_glb_support', Path(__file__).with_name('recital_glb_support.py'))
+static = module('tested_glb_support', Path(__file__).resolve().parents[1] / 'native/recital_glb_support.py')
 IMAGE = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==')
 
 
