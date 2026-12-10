@@ -80,6 +80,11 @@ struct GrandStaffSingleTremoloEngraving {
 
 
 extension GrandStaffNotationChord {
+    func doubleTremoloClearance(metrics: GrandStaffEngravingMetrics) -> Double {
+        GrandStaffDoubleTremoloLayout.stackHeight(strokes: doubleTremoloStrokes, metrics: metrics)
+            + (doubleTremoloStrokes > 0 && !singleTremolos.isEmpty ? 0.35 : 0)
+    }
+
     func tremoloOccupiedTip(beamed: Bool, metrics: GrandStaffEngravingMetrics) -> Double {
         let count = noteType.grandStaffBeamCount
         let occupied = beamed
@@ -89,9 +94,10 @@ extension GrandStaffNotationChord {
     }
 
     func tremoloStemLength(beamed: Bool, metrics: GrandStaffEngravingMetrics) -> Double {
-        guard !singleTremolos.isEmpty else { return metrics.defaultStemLength }
+        guard !singleTremolos.isEmpty || doubleTremoloStrokes > 0 else { return metrics.defaultStemLength }
         let ink = GrandStaffSingleTremoloEngraving(signs: singleTremolos, metrics: metrics)
         return max(metrics.defaultStemLength,
-            ink.minimumFreeStemLength(occupiedTip: tremoloOccupiedTip(beamed: beamed, metrics: metrics)))
+            ink.minimumFreeStemLength(occupiedTip: tremoloOccupiedTip(beamed: beamed, metrics: metrics))
+                + doubleTremoloClearance(metrics: metrics))
     }
 }

@@ -680,6 +680,92 @@ func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
 
 @MainActor
 @Test
+func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationDoubleTremolos")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_DOUBLE_TREMOLO_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let widths = [480.0, 800.0, 1600.0]
+    func xml(type: String, duration: Int, stem: String, strokes: Int, hidden: Bool) -> String {
+        let attrs = hidden ? " print-object=\"no\"" : ""
+        func note(_ step: String, role: String) -> String {
+            """
+            <note><pitch><step>\(step)</step><octave>4</octave></pitch><duration>\(duration)</duration><voice>1</voice>
+            <type>\(type)</type><time-modification><actual-notes>2</actual-notes><normal-notes>1</normal-notes></time-modification>
+            <stem>\(stem)</stem><staff>1</staff><notations\(attrs)><ornaments><tremolo type="\(role)">\(strokes)</tremolo></ornaments></notations></note>
+            """
+        }
+        return """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1" implicit="yes"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        \(note("C", role: "start"))\(note("G", role: "stop"))</measure></part></score-partwise>
+        """
+    }
+    let variants = [("half", 4, "up"), ("half", 4, "down"), ("whole", 8, "none"), ("eighth", 1, "up"), ("eighth", 1, "down")]
+    for (type, duration, stem) in variants {
+        let tick = duration * ScoreTimebase.ticksPerQuarter / 8
+        var hashes: [Double: Set<String>] = [:]
+        for strokes in 0...8 {
+            let source = try ruleVisualModel(xml: xml(type: type, duration: duration, stem: stem, strokes: strokes, hidden: false), tick: tick)
+            let control = try ruleVisualModel(xml: xml(type: type, duration: duration, stem: stem, strokes: strokes, hidden: true), tick: tick)
+            for width in widths {
+                let viewport = CGSize(width: width, height: 320)
+                let prefix = "\(type)-\(stem)-\(strokes)"
+                let actual = try visualSnapshot(model: source, scrollTick: Double(tick),
+                    imageURL: width == 800 ? output?.appending(path: "\(prefix).png") : nil,
+                    viewport: viewport, fullCanvas: true)
+                let hidden = try visualSnapshot(model: control, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+                #expect(actual.sampledInkPixelCount > 100 && hidden.sampledInkPixelCount > 100)
+                #expect((actual.hash == hidden.hash) == (strokes == 0))
+                #expect(hashes[width, default: []].insert(actual.hash).inserted)
+                print("NOTATION_DOUBLE_TREMOLO_PROBE|type=\(type)|stem=\(stem)|count=\(strokes)|width=\(width)|source=\(actual.hash)|hidden=\(hidden.hash)")
+            }
+        }
+        #expect(hashes.values.allSatisfy { $0.count == 9 })
+    }
+    let fixture = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/double-tremolo-notation.musicxml"), encoding: .utf8)
+    let written = try MusicXMLParser().parse(data: Data(fixture.utf8))
+    let control = try MusicXMLParser().parse(data: Data(fixture.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">").utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+    let comparison = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: control)
+    let plan = makeTestScorePerformancePlan(from: expanded)
+    let controlPlan = makeTestScorePerformancePlan(from: comparison)
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    #expect(plan.tempoEvents == controlPlan.tempoEvents)
+    #expect(plan.controllerEvents == controlPlan.controllerEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: comparison)
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
+        keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+    try #require(expanded.measures.count == 4)
+    for (index, measure) in expanded.measures.enumerated() {
+        let range = measure.startTick..<measure.endTick
+        let tick = measure.startTick + (measure.endTick - measure.startTick) / 2
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        let model = VisualNotationModel(measureSpans: expanded.measures, projection: projection, overlay: overlay, context: context)
+        let hidden = VisualNotationModel(measureSpans: comparison.measures, projection: controlProjection, overlay: overlay, context: context)
+        for width in widths {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: model, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-source.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let stripped = try visualSnapshot(model: hidden, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-control.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && stripped.sampledInkPixelCount > 100)
+            #expect(actual.hash != stripped.hash)
+            print("NOTATION_DOUBLE_TREMOLO_PROBE|measure=\(index)|width=\(width)|source=\(actual.hash)|hidden=\(stripped.hash)")
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {

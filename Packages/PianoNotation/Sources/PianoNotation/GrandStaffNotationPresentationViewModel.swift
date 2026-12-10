@@ -122,7 +122,14 @@ struct GrandStaffNotationPresentationViewModel {
         var minBassStep = 0
         var maxBassStep = 8
 
-        for entry in prepared.staffSteps where activeTickRange?.contains(entry.tick) ?? true {
+        // An active range may cut a double tremolo between its endpoints.
+        // Its complete anchor pitches still determine the resolved stroke line.
+        let relatedTicks: Set<Int> = if let range = activeTickRange {
+            Set(prepared.doubleTremolos.filter {
+                $0.occurrence.startTick < range.upperBound && $0.occurrence.stopTick >= range.lowerBound
+            }.flatMap { [$0.occurrence.startTick, $0.occurrence.stopTick] })
+        } else { [] }
+        for entry in prepared.staffSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
             let step = entry.step
             if entry.staffNumber >= 2 {
                 minBassStep = min(minBassStep, step)
