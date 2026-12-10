@@ -106,7 +106,7 @@ XCODEBUILD_COMMON = \
 	-scheme "$(SCHEME)" \
 	-configuration "$(CONFIGURATION)"
 
-.PHONY: help doctor config destinations clean
+.PHONY: help doctor config destinations clean check-dependencies check\:dependencies
 .PHONY: list\:simulator build\:simulator test\:simulator run\:simulator logs\:simulator
 .PHONY: list\:device build\:device test\:device run\:device logs\:device
 
@@ -128,6 +128,7 @@ help: ## 显示可用命令。
 		'' \
 		'发现、配置与维护：' \
 		'  make doctor                 检查开发环境' \
+		'  make check:dependencies     核对 SwiftPM / Xcode 依赖边界' \
 		'  make destinations           显示 AVP 可用 destination' \
 		'  make list:simulator         列出可用模拟器' \
 		'  make list:device            列出已配对真机' \
@@ -145,6 +146,12 @@ help: ## 显示可用命令。
 		'  make build:device CONFIGURATION=Release' \
 		'  make logs:simulator LOG_LEVEL=debug  包含 App 调试诊断信息' \
 		'  make build:simulator XCODEBUILD_FLAGS=  显示完整的 xcodebuild 输出'
+
+# GNU Make 3.81 不正确解析 prerequisite 中转义的冒号；共用无冒号的内部目标。
+check\:dependencies: check-dependencies
+
+check-dependencies:
+	@python3 scripts/check-spm-dependencies.py
 
 doctor: ## 检查所需 Apple 命令行工具和 Xcode 工程是否存在。
 	@command -v xcodebuild >/dev/null || { echo '错误：未找到 xcodebuild'; exit 1; }
@@ -194,7 +201,7 @@ build\:simulator: doctor ## 为 visionOS 模拟器构建 HappyPianistAVP。
 		build
 	@echo 'build:simulator: 构建成功'
 
-test\:simulator: doctor ## 在 visionOS 模拟器上运行 Swift Testing 测试。
+test\:simulator: check-dependencies doctor ## 在 visionOS 模拟器上运行 Swift Testing 测试。
 	@$(call boot_simulator)
 	@mkdir -p "$(RESULT_BUNDLE_DIR)"
 	$(call remove_result_bundle,$(SIMULATOR_RESULT_BUNDLE))
@@ -255,7 +262,7 @@ build\:device: doctor ## 为配置的 Vision Pro 真机构建并签名 HappyPian
 		build
 	@echo 'build:device: 构建成功'
 
-test\:device: doctor ## 为配置的 Vision Pro 真机构建、签名并运行测试。
+test\:device: check-dependencies doctor ## 为配置的 Vision Pro 真机构建、签名并运行测试。
 	@test -n "$(DEVICE_ID)" || { echo '错误：请设置 DEVICE_ID=<vision-pro-udid>'; exit 1; }
 	@mkdir -p "$(RESULT_BUNDLE_DIR)"
 	$(call remove_result_bundle,$(DEVICE_RESULT_BUNDLE))
