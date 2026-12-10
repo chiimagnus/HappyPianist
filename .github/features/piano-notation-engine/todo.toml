@@ -71,7 +71,7 @@ title = "完整保留钢琴音符与奏法记号"
 status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = "首批 92887686：15 类符头、40 种具体临时记号、fill/parentheses/bracket/cautionary/editorial 源事实及共享包围几何；MusicCore16/16、MusicXML33/33（八种输入组合）、PianoNotation43/43、Core544/544、App定向3/3，原 Red 转 Green，40组冻结指纹及萨蒂24区间逐字节一致；证据 research/p1-note-symbols。T3 仍需补齐其他符头/SMuFL、cue/grace、休止及奏法等；宿主全量另行复验。"
+note = "首批92887686：15类符头、40种临时记号及提示/编辑属性、共享包围几何；全量Host1161通过/1历史视觉golden失败/24跳过。第二批45d23c97：八类延长记号形状/正反朝向/可见性/源身份，原2 Red→Green，48组真实墨迹；MusicCore16/16、MusicXML35/35、PianoNotation44/44、Core544/544、Host定向4/4，40冻结指纹与萨蒂24区间逐字节一致。证据research/p1-note-symbols、research/p1-fermata。显式样式、其他符头/SMuFL、cue/grace、休止及其余奏法未核销；继续P1-T3。"
 
 [[tasks]]
 id = "P1-T4"
