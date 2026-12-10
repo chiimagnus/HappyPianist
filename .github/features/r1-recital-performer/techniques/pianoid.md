@@ -59,6 +59,14 @@
 
 发布 ZIP 的第 3 阶段说明确认肘模型读腕、胸、肩、起音密度与音域；同片段公开数据没有原始 MIDI 特征，未下载这一阶段的约 34 MB 压缩权重或用零特征冒充推理。本机同目录 `pianoid-elbow-priors-20261210-evidence.zip` 留脚本和指纹：原预览复核目录内再放固定快照的 `gen_li2018.bin`、`gen_monolithic.bin`、`gen_bilstm.bin` 及公开分支的 `gh-pages-tree.json`，运行 `python audit_pianoid_elbow_priors.py <新报告路径>`。仅一例的标记与粗尺寸比较，不是 native 手臂、碰撞或专业自然性验收。
 
+## 独立真人对照：DAEMG 的动作范围与时钟
+
+[DAEMG 钢琴记录](https://gitlab.doc.gold.ac.uk/expressive-musical-gestures/dataset/-/tree/776e194835a686895fef59239a350c991ad70f57/piano)（CC BY-NC-SA 4.0）不是 Pianoid 的训练或生成结果。读回同一人以正常速度演奏舒曼《梦幻曲》的正常、夸张、克制三组原 MIDI、WAV 与光学骨骼，各 63 次起音、1,651／1,666／1,739 帧。相同捕捉时间窗内，胸标记的稳健空间跨度依次为 48.6／153.8／22.5 mm。这可参考躯干表现幅度，不能推出某一音符应该触发表情。
+
+三段 MIDI 均无 tempo 和 CC64，标准读取只有 6.50–7.05 秒，动捕与音频为 16.5–17.4 秒。尝试用独立音频对齐后，克制样本的错音对照反而更好；不把原始采样当逐音时钟。脚在 10 ms 内最大跳 1.14 m，克制样本一帧有 9/11 个身体标记同时跳过 100 mm；有全身列不等于有可用的全身连续动作。不能整段导入 R1，手部仍须受本项目真实按键约束，脚用可核对的踏板事件。
+
+本机同目录 `daemg-light-20261210-evidence.zip` 含复验脚本、条件与两次逐字一致的摘要，不含第三方数据。作者出处、文件名及执行命令见包内回执；未运行新模型或原生演出。
+
 ## 复核与采用边界
 
 本机归档 `research/2026-12-07/native-performance/pianoid-published-pair-20261210-evidence.zip`
