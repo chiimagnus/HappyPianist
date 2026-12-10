@@ -2,32 +2,57 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已核查发布入口、数据与身体动作边界；未运行模型。
+**结论（2026-12-10）：** 已实读作者同一谱段的生成与动捕对照，各 20 秒。
+它能提供上身到脚的姿态参考；原轨既不保持 R1 骨长，也没有逐指触键或踏板证据。
+这是作者公开结果的本机复算，不是重新运行模型。
 
-## 技术原理
+## 原理与来源
 
-时序模型生成腕、肘、躯干和下肢关节运动。学习 MIDI 表征、身体骨架、扩散生成、重定向和时间对齐。
+[作者实现](https://github.com/joonhyungbae/pianoid/tree/8069839157a4a573ad8b1df3137ef7ef7e87895f)
+为四阶段：MIDI 预测腕、基于腕生成头身、合成肘部、基于脊柱合成下肢。
+26 个标记含肩、肘、腕、膝、踝、趾；两枚手背标记也不是手指。
+作者 [v1.0.0](https://github.com/joonhyungbae/pianoid/releases/tag/v1.0.0)
+提供 197,475,603 B 检查点包；原基准还依赖约 40 GB 的 [MOSA](https://zenodo.org/records/11393449)。
+源码 MIT；模型、MOSA 档案及发布演示原件的产品重分发权不能从源码的许可推出。
+只使用官方公开演示做本机复核，不分发原件，不下载权重、完整数据或安装依赖。
 
-- [官方项目](https://github.com/joonhyungbae/pianoid)
+## 本机复算
 
-## 复现与实际结果
+固定 [发布快照第 00004 段](https://github.com/joonhyungbae/pianoid/tree/2600c35deeb351208c24398d9483c5fc5b4e1350/data/00004)：
+`gen.bin` 与 `gt.bin` 各 374,400 B，1,200 帧、60 Hz；
+页面元数据的 8,525 帧是更长原段，不能当此次分母。
+跟随作者显示器剔除两枚手标记后，24 点图仍从胸、骨盆连续连到两侧踝、趾。
+两端都有真实时变坐标，但本实验没有原谱的逐音事件或 CC64，不能据此确认按键或踏板时机。
 
-### 版本、输入及实验条件
+| 同一画面时钟：作者生成 vs 参考 | 平均距离 | 最坏距离 |
+| --- | ---: | ---: |
+| 24 个可见点 | 80.36 mm | 277.65 mm |
+| 双腕 | 31.42 mm | 83.34 mm |
+| 双踝和趾 | 44.94 mm | 58.12 mm |
 
-[v1.0.0](https://github.com/joonhyungbae/pianoid/releases/tag/v1.0.0) 检查点 197,475,603 B，MIT 代码不自动覆盖权重或 vendor。MOSA [Zenodo 11393449](https://zenodo.org/records/11393449) 标 CC BY4、文件访问受限。26 关节含腕、肘、躯干、下肢，不含逐指；不能假定足部响应 CC64。
+参考对自身为零，独立读取 Float32 复算总均差一致。
+把参考错开 ±1 秒后，同一公共帧窗的均差从 81.43 mm 变为 81.60／81.47 mm；
+整体位置均差不足以单独判断音画同步。脚随时间在动，不等于脚踏在音乐时刻落下。
 
-### 实际结果、反例与限制
+按作者 1,247.03 mm 键盘宽度对齐 R1 的 1,221.20 mm 后，
+右肩到腕最远 510.38 mm，未越 R1 刚体臂长的 518.09 mm 粗上限；
+右上臂标记距仍在 239.07–355.79 mm 之间变动，不能直接当作固定 298.37 mm 的 R1 骨骼。
+这只比较可达上限和标记距离，不是椅面、手指、脚踏、旋转或原生演出验证。
 
-作者报告整套基准预处理约 15 分钟、GPU 推理约 10–20 分钟，非本机测试；未下载检查点或公开人物 body 二进制。当前无身体推理结果。
+## 复核与采用边界
 
-### 复现入口与原件
+本机归档 `research/2026-12-07/native-performance/pianoid-published-pair-20261210-evidence.zip`
+（不随 Git 检出），SHA-256 `04bb58025f314fde1ceffa16cb73af1446f3a1d186621b84f72eb0b7cc0a6003`。
+包含 `audit_pianoid_preview.py`、报告与执行回执，不含第三方轨。
+按上面的固定快照留 `gen.bin`／`gt.bin` 为 `author-generation.bin`／`author-reference.bin`，
+同目录放 `info00004.json`、主源码树 API 的完整 `tree.json`、源码
+`src/data/constants.py`（存为 `author-constants.py`）及 `projectPage/src/ComparisonViewer.tsx`。
+用已有 Python／NumPy 执行：
 
-[12 月 5–6 日资源与许可调查](../research/2026-12-06/resource-research.md) 及 [解析脚本及无源帧证据包](../research/2026-12-07/native-performance/elise-scales-public-stream-20261209-evidence.zip) 内 elise-scales-reproduce.md 的发布/输入身份记录。尚无本机复现命令。
+```sh
+python3 -B audit_pianoid_preview.py <HappyPianist根目录> <新报告路径>
+```
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-合法取得模型后跑作者最小 MIDI 例，独立测身体轨迹帧数、手腕与原音乐对齐；作为双手之后的身体轨道，不能替换逐指动作或踏板事实。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+脚本核对两轨 Git blob、R1 键盘和冻骨架指纹，未使用复制出来的拟合骨架。
+以后可先把姿态当 R1 的腕／躯干方向参考，再用固定骨长、真实琴键与踏板事件重新求姿势；
+身体先验不能替换双手连续触键，完整采用见 [T16](../plan-p1.md#p1-t16)。
