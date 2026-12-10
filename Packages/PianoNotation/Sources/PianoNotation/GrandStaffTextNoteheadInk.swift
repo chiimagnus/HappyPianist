@@ -19,7 +19,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         metrics: GrandStaffEngravingMetrics, staffStep: Int, noteSize: ScoreNoteSize
     ) -> Self? {
         guard !source.isEmpty else { return nil }
-        var measured: [Run] = []
+        var measured: [(path: Path, anchor: CGPoint, attributes: [String: String])] = []
         var cursor = 0.0
         var extent = CGRect.null
         for run in source {
@@ -35,12 +35,10 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 music = true
             }
             let ink = GrandStaffWrittenTextInk.measure(text, attributes: run.attributes, musicFont: music)
-            let relativeX = GrandStaffWrittenTextInk.finiteNumber(run.attributes["relative-x"]).map { $0 / 10 } ?? 0
-            let relativeY = GrandStaffWrittenTextInk.finiteNumber(run.attributes["relative-y"]).map { $0 / 10 } ?? 0
-            var transform = CGAffineTransform(translationX: cursor + relativeX, y: relativeY)
+            var transform = CGAffineTransform(translationX: cursor, y: 0)
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 extent = extent.union(path.boundingBoxOfPath)
-                measured.append(.init(path: Path(path), argb: GrandStaffWrittenColor.argb(run.attributes["color"])))
+                measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))
             }
             cursor += ink.advance
         }
@@ -60,11 +58,38 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         let place = CGAffineTransform(translationX: center, y: centerY)
             .scaledBy(x: labelScale, y: labelScale)
             .translatedBy(x: -horizontal.midX, y: -extent.midY)
-        let runs = measured.map { Run(path: $0.path.applying(place), argb: $0.argb) }
-        let bounds = runs.reduce(body.isEmpty ? CGRect.null : body.boundingBoxOfPath) { $0.union($1.path.cgPath.boundingBoxOfPath) }
-        guard !bounds.isNull else { return nil }
-        return .init(body: Path(body), runs: runs, bounds: .init(
-            minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY))
+        let glyphScale = metrics.glyphScale(size: noteSize)
+        let noteLeft = body.isEmpty ? baseBounds.minX : body.boundingBoxOfPath.minX
+        let staffTop = Double(8 - staffStep) / (2 * glyphScale)
+        // Fit the automatic text flow first. Written positions override its
+        // alignment anchor afterwards, in global tenths rather than font units.
+        let runs = measured.map { run -> Run in
+            let fitted = run.path.applying(place)
+            let anchor = run.anchor.applying(place)
+            let box = fitted.cgPath.boundingBoxOfPath
+            func offset(_ key: String) -> Double? {
+                GrandStaffWrittenTextInk.finiteNumber(run.attributes[key]).map { $0 / (10 * glyphScale) }
+            }
+            let horizontal = run.attributes["halign"] ?? run.attributes["justify"]
+            let vertical = run.attributes["valign"]
+            let x = offset("default-x").map { noteLeft + $0 }
+                ?? (horizontal == nil ? anchor.x : box.midX)
+            let y = offset("default-y").map { staffTop + $0 }
+                ?? (vertical == nil ? anchor.y : box.midY)
+            let translation = CGAffineTransform(translationX: x - anchor.x + (offset("relative-x") ?? 0),
+                y: y - anchor.y + (offset("relative-y") ?? 0))
+            return Run(path: fitted.applying(translation), argb: GrandStaffWrittenColor.argb(run.attributes["color"]))
+        }
+        let boxes = (body.isEmpty ? [] : [body.boundingBoxOfPath]) + runs.map { $0.path.cgPath.boundingBoxOfPath }
+        // Retain measured extrema rather than reconstructing max coordinates
+        // from CGRect origin + width, which can round the ink edge inward.
+        guard let first = boxes.first else { return nil }
+        let bounds = boxes.dropFirst().reduce(GrandStaffGlyphBounds(
+            minX: first.minX, minY: first.minY, maxX: first.maxX, maxY: first.maxY)) { result, box in
+            .init(minX: min(result.minX, box.minX), minY: min(result.minY, box.minY),
+                maxX: max(result.maxX, box.maxX), maxY: max(result.maxY, box.maxY))
+        }
+        return .init(body: Path(body), runs: runs, bounds: bounds)
     }
 
     private static func bodyPath(

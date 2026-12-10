@@ -2674,6 +2674,71 @@ func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
 
 @MainActor
 @Test
+func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextPosition")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_TEXT_POSITION_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let cases: [(String, String)] = [
+        ("automatic", ""), ("relative", "relative-x=\"12.5\" relative-y=\"-7.5\""),
+        ("absolute", "default-x=\"7.5\" relative-x=\"2.5\" default-y=\"-17.5\" relative-y=\"-2.5\" halign=\"right\" valign=\"top\""),
+        ("absolute-sum", "default-x=\"10\" default-y=\"-20\" halign=\"right\" valign=\"top\""),
+        ("left", "default-x=\"10\" default-y=\"-20\" halign=\"left\" valign=\"top\""),
+        ("center", "default-x=\"10\" default-y=\"-20\" halign=\"center\" valign=\"top\""),
+        ("justify-right", "default-x=\"10\" default-y=\"-20\" justify=\"right\" valign=\"top\""),
+        ("bottom", "default-x=\"10\" default-y=\"-20\" halign=\"right\" valign=\"bottom\""),
+        ("baseline", "default-x=\"10\" default-y=\"-20\" halign=\"right\" valign=\"baseline\""),
+        ("above", "default-x=\"10\" default-y=\"40\" halign=\"right\" valign=\"top\"")
+    ]
+    let metrics = GrandStaffEngravingMetrics()
+    for size in ScoreNoteSize.allCases {
+        let models = try cases.map { name, attributes in
+            (name, try ruleVisualModel(xml: """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+                <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type size="\(size.rawValue)">quarter</type><stem>none</stem>
+                <notehead color="#FF0000">normal</notehead><notehead-text><display-text color="#0000FF" \(attributes)>C4</display-text></notehead-text></note>
+                </measure></part></score-partwise>
+                """, tick: 0))
+        }
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            for theme: ColorScheme in [.light, .dark] {
+                var hashes: [String: String] = [:]
+                for (name, model) in models {
+                    #expect(model.projection.fallbacks.isEmpty)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport, lineSpacing: 22,
+                        projection: model.projection, overlay: model.overlay, measureSpans: model.measureSpans,
+                        context: model.context, focusedHand: nil, scrollTick: 0)
+                    let item = try #require(presentation.notationLayout.items.first)
+                    guard case let .text(ink) = item.noteheadInk else { Issue.record("Missing positioned text"); continue }
+                    let layout = presentation.viewportLayout
+                    let scale = metrics.glyphScale(size: item.noteSize)
+                    let unit = layout.lineSpacing * scale
+                    let x = layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale
+                    let y = layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber) + layout.canvasYOffset
+                    let box = ink.runs[0].path.cgPath.boundingBoxOfPath
+                    let bounds = CGRect(x: x + box.minX * unit, y: y - box.maxY * unit, width: box.width * unit, height: box.height * unit)
+                    #expect(bounds.minY >= 0 && bounds.maxY <= layout.requiredHeight)
+                    let imageURL = width == 800 && size == .full ? output?.appending(path: "\(name)-\(theme).png") : nil
+                    let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        imageURL: imageURL, viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    #expect((snapshot.chromaticInk?.blueOverGreen ?? 0) > 0, "\(name) / \(size.rawValue) / \(width)")
+                    hashes[name] = snapshot.hash
+                    print("NOTATION_TEXT_POSITION|\(name)|\(size.rawValue)|\(width)|\(theme)|\(bounds.minX)|\(bounds.minY)|\(bounds.maxX)|\(bounds.maxY)|\(snapshot.hash)")
+                }
+                #expect(hashes["absolute"] == hashes["absolute-sum"] && hashes["absolute"] == hashes["justify-right"])
+                #expect(Set(["automatic", "relative", "absolute", "left", "center", "bottom", "baseline", "above"].compactMap { hashes[$0] }).count == 8)
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {

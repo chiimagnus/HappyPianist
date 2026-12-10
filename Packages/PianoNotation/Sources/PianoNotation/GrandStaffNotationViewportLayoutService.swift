@@ -73,8 +73,12 @@ struct GrandStaffNotationViewportLayoutService {
         let engravingMetrics = GrandStaffEngravingMetrics()
 
         let bounds = staffStepBounds ?? {
-            let trebleSteps = items.filter { $0.staffNumber <= 1 }.map(\.staffStep)
-            let bassSteps = items.filter { $0.staffNumber >= 2 }.map(\.staffStep)
+            let trebleSteps = items.filter { $0.staffNumber <= 1 }.flatMap {
+                [$0.staffStep] + $0.textInkStaffSteps(metrics: engravingMetrics)
+            }
+            let bassSteps = items.filter { $0.staffNumber >= 2 }.flatMap {
+                [$0.staffStep] + $0.textInkStaffSteps(metrics: engravingMetrics)
+            }
             return StaffStepBounds(
                 minTrebleStep: trebleSteps.min() ?? 0,
                 maxTrebleStep: trebleSteps.max() ?? 8,
