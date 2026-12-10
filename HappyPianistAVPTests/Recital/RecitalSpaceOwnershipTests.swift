@@ -170,8 +170,9 @@ struct RecitalSpaceOwnershipTests {
     @Test func oldRecitalWindowCannotCloseOrSuspendReopenedPlayback() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         let old = UUID(), current = UUID()
         session.presentWindow(old)
         session.select(fixture.entry)

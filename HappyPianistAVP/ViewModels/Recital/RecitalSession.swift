@@ -13,7 +13,6 @@ final class RecitalSession {
     private(set) var isPlaying = false
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
-    private(set) var isMuted = false
     private(set) var errorMessage: String?
     private(set) var spatialProgramID = UUID()
     private(set) var windowPresentationID: UUID?
@@ -32,14 +31,16 @@ final class RecitalSession {
 
     @ObservationIgnored private let loader: RecitalArchiveLoader
     @ObservationIgnored private let diagnostics: any DiagnosticsReporting
+    @ObservationIgnored private let initiallyMuted: Bool
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting) {
+    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, initiallyMuted: Bool = false) {
         self.loader = loader
         self.diagnostics = diagnostics
+        self.initiallyMuted = initiallyMuted
     }
 
     var durationSeconds: Double { program?.duration ?? 0 }
@@ -142,8 +143,10 @@ final class RecitalSession {
             do {
                 try await nextAudio.load(url: loaded.audioURL, expected: loaded.manifest.audio.format)
                 try Task.checkCancellation()
-                await nextAudio.setVolume(outputVolume)
-                try Task.checkCancellation()
+                if initiallyMuted {
+                    await nextAudio.setVolume(0)
+                    try Task.checkCancellation()
+                }
             } catch {
                 await nextAudio.close()
                 throw error
@@ -162,7 +165,6 @@ final class RecitalSession {
             guard let self else { return }
             if pause { await audio.pause() }
             else {
-                await audio.setVolume(outputVolume)
                 try await audio.play()
             }
             try Task.checkCancellation()
@@ -174,7 +176,6 @@ final class RecitalSession {
         guard let audio, seconds.isFinite, seconds >= 0, program != nil else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            await audio.setVolume(outputVolume)
             try await audio.seek(to: min(seconds, durationSeconds))
             try Task.checkCancellation()
             try await refresh(audio)
@@ -185,20 +186,10 @@ final class RecitalSession {
         guard let audio else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            await audio.setVolume(outputVolume)
             try await audio.seek(to: 0)
             try Task.checkCancellation()
             try await audio.play()
             try Task.checkCancellation()
-            try await refresh(audio)
-        }
-    }
-
-    func setMuted(_ muted: Bool) {
-        isMuted = muted
-        guard let audio else { return }
-        enqueue { [weak self] in
-            guard let self else { return }
             try await refresh(audio)
         }
     }
@@ -250,10 +241,6 @@ final class RecitalSession {
             reason: "frames=\(metrics.frames), models=\(metrics.modelCount), snapshotMax=\(metrics.maximumSnapshotSeconds), applyMax=\(metrics.maximumApplySeconds), frameGapMax=\(metrics.maximumFrameGap)")
     }
 
-    private var outputVolume: Float {
-        isMuted ? 0 : 1
-    }
-
     private func enqueue(cleanup: (@Sendable () async -> Void)? = nil,
                          _ action: @escaping @MainActor () async throws -> Void) {
         generation &+= 1
@@ -292,7 +279,6 @@ final class RecitalSession {
     private func refresh(_ audio: RecitalAudioPlayer) async throws {
         try Task.checkCancellation()
         guard self.audio === audio else { throw CancellationError() }
-        await audio.setVolume(outputVolume)
         let snapshot = await audio.snapshot()
         // Check after the final suspension, immediately before any UI write or
         // observation restart; a close/select can have replaced this owner.
