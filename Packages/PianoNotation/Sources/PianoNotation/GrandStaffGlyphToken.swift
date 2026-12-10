@@ -176,6 +176,14 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case fermataShortHenzeAbove
     case fermataShortHenzeBelow
     case curlewSign
+    case ornamentTrill
+    case ornamentTurn
+    case ornamentTurnInverted
+    case ornamentTurnSlash
+    case ornamentTurnUp
+    case ornamentTurnUpS
+    case ornamentShortTrill
+    case ornamentMordent
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -245,6 +253,14 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .fermataShortHenzeAbove: 0xE4CC
         case .fermataShortHenzeBelow: 0xE4CD
         case .curlewSign: 0xE4D6
+        case .ornamentTrill: 0xE566
+        case .ornamentTurn: 0xE567
+        case .ornamentTurnInverted: 0xE568
+        case .ornamentTurnSlash: 0xE569
+        case .ornamentTurnUp: 0xE56A
+        case .ornamentTurnUpS: 0xE56B
+        case .ornamentShortTrill: 0xE56C
+        case .ornamentMordent: 0xE56D
         case .arpeggiato: 0xE63C
         case .arpeggiatoUp: 0xE634
         case .arpeggiatoDown: 0xE635

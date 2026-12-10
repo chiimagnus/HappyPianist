@@ -592,6 +592,7 @@ extension MusicXMLParserDelegate {
         case "notations":
             if state.isInNote {
                 state.isInNoteNotations = false
+                state.noteNotationsVisible = true
             }
         case "step" where state.isInNote:
             state.noteStep = text

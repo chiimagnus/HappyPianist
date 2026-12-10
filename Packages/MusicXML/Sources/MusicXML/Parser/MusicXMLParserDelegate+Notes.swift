@@ -61,7 +61,8 @@ extension MusicXMLParserDelegate {
             numberToken: normalizedNotationToken(attributes["number"]),
             placementToken: normalizedNotationToken(attributes["placement"]),
             textToken: nil,
-            attributes: attributes
+            attributes: attributes,
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         )
         state.notePerformanceNotations.append(pending)
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
@@ -263,7 +264,8 @@ extension MusicXMLParserDelegate {
                 numberToken: pending.numberToken,
                 placementToken: pending.placementToken,
                 textToken: pending.textToken,
-                attributes: pending.attributes
+                attributes: pending.attributes,
+                isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
         let fingerings = state.noteFingerings.compactMap { pending -> ScoreFingering? in

@@ -106,3 +106,19 @@ extension ScoreFermataAppearance {
         }
     }
 }
+
+extension ScoreWrittenOrnament {
+    var glyphToken: GrandStaffGlyphToken {
+        switch self {
+        case .trill: .ornamentTrill
+        // MusicXML names the vertical-line sign mordent; the unslashed sign is inverted-mordent.
+        case .mordent: .ornamentMordent
+        case .invertedMordent: .ornamentShortTrill
+        case .turn: .ornamentTurn
+        case .invertedTurn: .ornamentTurnInverted
+        case .slashedTurn: .ornamentTurnSlash
+        case .verticalTurn: .ornamentTurnUp
+        case .invertedVerticalTurn: .ornamentTurnUpS
+        }
+    }
+}

@@ -435,12 +435,14 @@ private let wedgeVisualRuleProbe = NotationVisualRuleProbe(rule: "T2 wedge span 
 private let cautionaryAccidentalProbe = NotationVisualRuleProbe(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\"")
 
 private let fermataVisualRuleProbes: [NotationVisualRuleProbe] = [
+    .init(rule: "T4 hidden notation", file: "direction-semantics", source: "<notations print-object=\"no\"><fermata>normal</fermata></notations>", control: "", secondMeasure: true, expectsDifference: false),
     .init(rule: "T3 square fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"inverted\">normal</fermata>"),
     .init(rule: "T3 inverted fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"upright\">square</fermata>"),
 ]
 
+private let trillVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: "")
+
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
@@ -455,7 +457,6 @@ private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T4 pedal line and sign", file: "direction-semantics", source: "line=\"yes\" sign=\"no\"", control: "line=\"no\" sign=\"yes\"", secondMeasure: true),
     .init(rule: "T4 double barline", file: "direction-semantics", source: "<bar-style>light-light</bar-style>", control: "<bar-style>regular</bar-style>"),
     .init(rule: "T4 common time sign", file: "direction-semantics", source: " symbol=\"common\"", control: ""),
-    .init(rule: "T4 hidden notation", file: "direction-semantics", source: "<notations print-object=\"no\"><fermata>normal</fermata></notations>", control: "", secondMeasure: true, expectsDifference: false),
 ]
 
 // Explicit Red gate until the corresponding implementation tasks repair each
@@ -997,4 +998,82 @@ func notationEveryFermataShapeAndOrientationUsesDistinctInkAndStablePlayback() t
     #expect(invalid.projection.marks.first { $0.kind == .fermata }?.fermataAppearance?.shapeToken == "future")
     #expect(invalid.projection.fallbacks.contains { $0.kind == .mark && $0.sourceKindToken == "fermata" })
     #expect(try visualSnapshot(model: invalid, scrollTick: 0).hash == visualSnapshot(model: absent, scrollTick: 0).hash)
+}
+
+@MainActor
+@Test
+func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPlayback() throws {
+    try compareNotationSourceRulePixels(trillVisualRuleProbe)
+    let signs: [(String, UInt32)] = [
+        ("trill-mark", 0xE566), ("mordent", 0xE56D), ("inverted-mordent", 0xE56C),
+        ("turn", 0xE567), ("inverted-turn", 0xE568), ("turn slash=\"yes\"", 0xE569),
+        ("vertical-turn", 0xE56A), ("inverted-vertical-turn", 0xE56B)
+    ]
+    func xml(sign: String, hidden: Bool = false) -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <barline location="left"><repeat direction="forward"/></barline>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff>
+        <notations\(hidden ? " print-object=\"no\"" : "")><ornaments>\(sign)</ornaments></notations></note>
+        <note><pitch><step>G</step><octave>3</octave></pitch><duration>3</duration><voice>2</voice><type>half</type><dot/><staff>2</staff></note>
+        <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+        """
+    }
+    let absent = try ruleVisualModel(xml: xml(sign: ""), tick: 0)
+    var hashes: [Int: Set<String>] = [:]
+    for (element, expectedCode) in signs {
+        for placement in ["above", "below"] {
+            let sign = "<\(element) placement=\"\(placement)\"/>"
+            let sourceXML = xml(sign: sign)
+            let hiddenXML = xml(sign: sign, hidden: true)
+            let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+            let hidden = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+            let plan = makeTestScorePerformancePlan(from: source)
+            let hiddenPlan = makeTestScorePerformancePlan(from: hidden)
+            #expect(plan.noteEvents == hiddenPlan.noteEvents)
+            #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
+            #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
+            let model = try ruleVisualModel(xml: sourceXML, tick: 0)
+            let hiddenModel = try ruleVisualModel(xml: hiddenXML, tick: 0)
+            let notation = try #require(model.projection.sourceNotes[0].performanceNotations.first)
+            #expect(notation.sourceID?.sourceNoteID == source.notes[0].sourceID)
+            #expect(notation.placementToken == placement)
+            #expect(model.projection.fallbacks.allSatisfy { $0.sourceNotationID != notation.sourceID })
+            let layout = GrandStaffNotationLayoutService().makeLayout(projection: model.projection,
+                measureSpans: model.measureSpans, context: model.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+            let mark = try #require(layout.marks.first { mark in if case .ornament = mark.kind { true } else { false } })
+            #expect(mark.glyphToken?.smuflCodePoint == expectedCode)
+            #expect(mark.placement == (placement == "above" ? .above : .below))
+            #expect(mark.staffNumber == 2 && mark.voice == 2)
+            let item = try #require(layout.items.first { $0.tick == 0 })
+            #expect(mark.minimumStaffStep == item.staffStep && mark.maximumStaffStep == item.staffStep)
+            #expect(mark.id.hasPrefix(item.occurrenceID + ":ornament:"))
+            for width in [480, 800, 1600] {
+                let viewport = CGSize(width: CGFloat(width), height: 320)
+                let visible = try visualSnapshot(model: model, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                let invisible = try visualSnapshot(model: hiddenModel, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                let control = try visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                #expect(visible.hash != control.hash)
+                #expect(invisible.hash == control.hash)
+                let inserted = hashes[width, default: []].insert(visible.hash).inserted
+                #expect(inserted, Comment(rawValue: "\(element), \(placement), \(width)"))
+                print("NOTATION_ORNAMENT_PROBE|\(element)|\(placement)|\(width)|source=\(visible.hash)|control=\(control.hash)|hidden=\(invisible.hash)")
+            }
+        }
+    }
+    #expect(hashes.values.allSatisfy { $0.count == 16 })
+    let written = try MusicXMLParser().parse(data: Data(xml(sign: "<trill-mark/><mordent/>").utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
+        sourceScore: written, performedScore: expanded)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
+        measureSpans: expanded.measures, viewportWidthStaffSpaces: 240, scrollTick: 0)
+    let marks = layout.marks.filter { mark in if case .ornament = mark.kind { true } else { false } }
+    #expect(marks.count == 4 && Set(marks.map(\.id)).count == 4)
+    #expect(marks.map(\.tick) == [0, 0, ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 4])
+    let unsupported = try ruleVisualModel(xml: xml(sign: "<mordent long=\"yes\"/><delayed-turn/>"), tick: 0)
+    #expect(unsupported.projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }.count == 2)
+    #expect(try visualSnapshot(model: unsupported, scrollTick: 0).hash == visualSnapshot(model: absent, scrollTick: 0).hash)
 }

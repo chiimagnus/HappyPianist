@@ -141,6 +141,14 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "fermataShortHenzeAbove=E4CC",
         "fermataShortHenzeBelow=E4CD",
         "curlewSign=E4D6",
+        "ornamentTrill=E566",
+        "ornamentTurn=E567",
+        "ornamentTurnInverted=E568",
+        "ornamentTurnSlash=E569",
+        "ornamentTurnUp=E56A",
+        "ornamentTurnUpS=E56B",
+        "ornamentShortTrill=E56C",
+        "ornamentMordent=E56D",
     ])
     #expect(GrandStaffGlyphToken.allCases.allSatisfy { $0.glyph.unicodeScalars.first?.value == $0.smuflCodePoint })
 }
