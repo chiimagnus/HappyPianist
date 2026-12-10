@@ -560,6 +560,75 @@ func notationFeatheredBeamsPreserveWrittenFanAndTiming() throws {
 
 @MainActor
 @Test
+func notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk() throws {
+    let url = testFixtureURL("NotationFidelity/ReferenceScores/cross-measure-beam-notation.musicxml")
+    let xml = try String(contentsOf: url, encoding: .utf8)
+    let parallel = xml.replacingOccurrences(of: " fan=\"accel\"", with: "")
+    let barline = try #require(xml.range(of: "</measure>"))
+    let continuation = "<beam number=\"1\">continue</beam><beam number=\"2\">continue</beam>"
+    let end = continuation.replacingOccurrences(of: "continue", with: "end")
+    let begin = continuation.replacingOccurrences(of: "continue", with: "begin")
+    var first = String(xml[..<barline.lowerBound])
+    var second = String(xml[barline.lowerBound...])
+    let previous = try #require(first.range(of: continuation, options: .backwards))
+    let following = try #require(second.range(of: continuation))
+    first.replaceSubrange(previous, with: end)
+    second.replaceSubrange(following, with: begin)
+    let split = first + second
+
+    func model(_ input: String, tick: Int) throws -> (VisualNotationModel, ScorePerformancePlan) {
+        let written = try MusicXMLParser().parse(data: Data(input.utf8))
+        let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+        let plan = makeTestScorePerformancePlan(from: expanded)
+        let projection = ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
+        let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
+            keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+        return (VisualNotationModel(measureSpans: expanded.measures, projection: projection,
+            overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)), plan)
+    }
+
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationBeamOccurrences")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_BEAM_OCCURRENCE_OUTPUT|\(directory.path)")
+        output = directory
+    } else {
+        output = nil
+    }
+    for pass in 0..<2 {
+        let tick = (pass * 2 + 1) * ScoreTimebase.ticksPerQuarter
+        let (source, plan) = try model(xml, tick: tick)
+        let (withoutFan, parallelPlan) = try model(parallel, tick: tick)
+        let (withoutContinuousGroup, splitPlan) = try model(split, tick: tick)
+        #expect(plan.noteEvents == parallelPlan.noteEvents)
+        #expect(plan.noteEvents == splitPlan.noteEvents)
+        let geometry = GrandStaffNotationLayoutService().makeLayout(projection: source.projection,
+            measureSpans: source.measureSpans, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        #expect(geometry.beams.count == 2)
+        #expect(geometry.beams.allSatisfy { $0.chordIDs.count == 7 && $0.fanSpacingByChordID.count == 7 })
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let prefix = "pass-\(pass)"
+            let actual = try visualSnapshot(model: source, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "\(prefix)-source.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let flat = try visualSnapshot(model: withoutFan, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "\(prefix)-parallel.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let disconnected = try visualSnapshot(model: withoutContinuousGroup, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "\(prefix)-split.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && flat.sampledInkPixelCount > 100 && disconnected.sampledInkPixelCount > 100)
+            #expect(actual.hash != flat.hash)
+            #expect(actual.hash != disconnected.hash)
+            print("NOTATION_BEAM_OCCURRENCE_PROBE|pass=\(pass)|width=\(width)|source=\(actual.hash)|parallel=\(flat.hash)|split=\(disconnected.hash)")
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationFingeringSubstitutionAndAlternateMarksUseVisibleInk() throws {
     try compareNotationSourceRulePixels(.init(rule: "T3 finger substitution", file: "note-semantics",
         source: "substitution=\"yes\"", control: "substitution=\"no\""))
