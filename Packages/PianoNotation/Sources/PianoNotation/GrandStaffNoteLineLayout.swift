@@ -107,9 +107,7 @@ struct GrandStaffNoteLineLayout {
             guard let anchor = anchors[visit.noteID] else { return nil }
             let item = itemsByID[visit.noteID.description]
             let scale = item.map { metrics.glyphScale(size: $0.noteSize) } ?? 1
-            let noteBounds = item?.noteheadGlyphToken.flatMap {
-                metrics.bounds(for: $0, enclosures: item?.noteheadEnclosures ?? [])
-            } ?? metrics.noteheadViewportBounds
+            let noteBounds = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             let center = item.map { $0.noteheadXOffset * metrics.noteheadColumnWidth * scale } ?? 0
             let noteLeft = center + noteBounds.minX * scale
             let extents = item?.horizontalInkExtents(metrics: metrics) ?? (left: 0, right: 0)

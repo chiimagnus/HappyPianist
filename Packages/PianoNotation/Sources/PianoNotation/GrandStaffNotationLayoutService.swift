@@ -214,7 +214,7 @@ struct GrandStaffNotationLayoutService {
                 stem: source.stem,
                 meter: source.meter,
                 noteType: noteType,
-                noteheadGlyphToken: noteType.noteheadGlyph(
+                noteheadInk: noteType.noteheadInk(
                     sourceToken: source.noteheadToken, filled: source.appearance.filled,
                     smuflName: source.appearance.noteheadSMuFLName
                 ),
@@ -263,7 +263,7 @@ struct GrandStaffNotationLayoutService {
         let stem: ScoreStem
         let meter: ScoreMeter?
         let noteType: ScoreNoteType
-        let noteheadGlyphToken: GrandStaffGlyphToken?
+        let noteheadInk: GrandStaffNoteheadInk?
         let appearance: ScoreNoteAppearance
         let durationTicks: Int
         let writtenPitch: ScoreWrittenPitch
@@ -319,7 +319,7 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: false,
                 fingerings: note.fingerings,
                 noteType: note.noteType,
-                noteheadGlyphToken: note.noteheadGlyphToken,
+                noteheadInk: note.noteheadInk,
                 noteheadParenthesized: note.appearance.noteheadParenthesized,
                 noteheadARGB: GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"]),
                 chordID: nil,
@@ -1311,8 +1311,7 @@ struct GrandStaffNotationLayoutService {
                     clearance = max(clearance, edge * metrics.glyphScale(size: rest.noteSize) + 0.25)
                 }
                 if let item = mark.attachedItemID.flatMap({ itemByID[$0] }) {
-                    if let token = item.noteheadGlyphToken,
-                       let bounds = metrics.bounds(for: token, enclosures: item.noteheadEnclosures) {
+                    if let bounds = item.noteheadBounds(metrics: metrics) {
                         let edge = mark.placement == .below ? -bounds.minY : bounds.maxY
                         clearance = max(clearance, edge * metrics.glyphScale(size: item.noteSize) + 0.25)
                     }
@@ -1387,9 +1386,7 @@ struct GrandStaffNotationLayoutService {
                 else { return nil }
                 let leftEdge = (itemsByTick[top.tick] ?? []).map { item -> Double in
                     let scale = metrics.glyphScale(size: item.noteSize)
-                    let bounds = item.noteheadGlyphToken.flatMap {
-                        metrics.bounds(for: $0, enclosures: item.noteheadEnclosures)
-                    } ?? metrics.noteheadViewportBounds
+                    let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
                     var edge = item.noteheadXOffset * metrics.noteheadColumnWidth * scale + bounds.minX * scale
                     if let token = item.displayedAccidental?.glyphToken,
                        let center = item.accidentalXOffsetStaffSpaces,
@@ -1564,7 +1561,7 @@ struct GrandStaffNotationLayoutService {
             isHighlighted: isHighlighted,
             fingerings: item.fingerings,
             noteType: item.noteType,
-            noteheadGlyphToken: item.noteheadGlyphToken,
+            noteheadInk: item.noteheadInk,
             noteheadParenthesized: item.noteheadParenthesized,
             noteheadARGB: item.noteheadARGB,
             chordID: item.chordID,
@@ -1737,7 +1734,7 @@ struct GrandStaffNotationLayoutService {
                 id: "chord-\(key.performedSourceID)",
                 tick: chordItems.map(\.tick).min() ?? 0,
                 xPosition: chordItems.map(\.xPosition).reduce(0.0, +) / Double(chordItems.count),
-                items: chordItems,
+                items: GrandStaffClusterLayout.resolving(chordItems),
                 noteType: noteType
             )
         }
@@ -1754,7 +1751,7 @@ struct GrandStaffNotationLayoutService {
                         voice: item.voice,
                         sourceStem: notationFactsByOccurrenceID[item.occurrenceID]?.stem ?? .unspecified,
                         noteTypeHasStem: candidate.noteType.grandStaffHasStem,
-                        noteheadToken: item.noteheadGlyphToken,
+                        noteheadInk: item.noteheadInk,
                         noteheadEnclosures: item.noteheadEnclosures,
                         accidentalToken: item.displayedAccidental?.glyphToken,
                         accidentalEnclosures: item.displayedAccidental?.enclosures ?? [],
@@ -1808,7 +1805,7 @@ struct GrandStaffNotationLayoutService {
                     isHighlighted: item.isHighlighted,
                     fingerings: item.fingerings,
                     noteType: item.noteType,
-                    noteheadGlyphToken: item.noteheadGlyphToken,
+                    noteheadInk: item.noteheadInk,
                     noteheadParenthesized: item.noteheadParenthesized,
                     noteheadARGB: item.noteheadARGB,
                     chordID: candidate.id,
@@ -1856,7 +1853,7 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: item.isHighlighted,
                 fingerings: item.fingerings,
                 noteType: item.noteType,
-                noteheadGlyphToken: item.noteheadGlyphToken,
+                noteheadInk: item.noteheadInk,
                 noteheadParenthesized: item.noteheadParenthesized,
                 noteheadARGB: item.noteheadARGB,
                 chordID: item.chordID,

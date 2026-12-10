@@ -482,7 +482,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let isHighlighted: Bool
     let fingerings: [ScoreFingering]
     let noteType: ScoreNoteType
-    let noteheadGlyphToken: GrandStaffGlyphToken?
+    var noteheadInk: GrandStaffNoteheadInk?
     var noteheadParenthesized: Bool = false
     var noteheadARGB: UInt32? = nil
     let chordID: String?
@@ -498,15 +498,19 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let arpeggiate: ScoreArpeggiate?
     let dotCount: Int
 
+    var noteheadGlyphToken: GrandStaffGlyphToken? { noteheadInk?.glyphToken }
+
+    func noteheadBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
+        noteheadInk?.bounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize, enclosures: noteheadEnclosures)
+    }
+
     var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
         noteheadParenthesized ? [.noteheadParentheses] : []
     }
 
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
         let scale = metrics.glyphScale(size: noteSize)
-        let noteheadBounds = noteheadGlyphToken.flatMap {
-            metrics.bounds(for: $0, enclosures: noteheadEnclosures)
-        } ?? metrics.noteheadViewportBounds
+        let noteheadBounds = self.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
         let noteheadCenter = noteheadXOffset * metrics.noteheadColumnWidth * scale
         var minX = noteheadCenter + noteheadBounds.minX * scale
         var maxX = noteheadCenter + noteheadBounds.maxX * scale

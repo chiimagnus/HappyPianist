@@ -9,7 +9,7 @@ struct GrandStaffChordLayoutService {
         let voice: Int
         let sourceStem: ScoreStem
         let noteTypeHasStem: Bool
-        let noteheadToken: GrandStaffGlyphToken?
+        let noteheadInk: GrandStaffNoteheadInk?
         let noteheadEnclosures: [GrandStaffGlyphEnclosure]
         let accidentalToken: GrandStaffGlyphToken?
         let accidentalEnclosures: [GrandStaffGlyphEnclosure]
@@ -24,7 +24,7 @@ struct GrandStaffChordLayoutService {
             voice: Int,
             sourceStem: ScoreStem,
             noteTypeHasStem: Bool = true,
-            noteheadToken: GrandStaffGlyphToken? = .noteheadBlack,
+            noteheadInk: GrandStaffNoteheadInk? = .glyph(.noteheadBlack),
             noteheadEnclosures: [GrandStaffGlyphEnclosure] = [],
             accidentalToken: GrandStaffGlyphToken? = nil,
             accidentalEnclosures: [GrandStaffGlyphEnclosure] = [],
@@ -38,7 +38,7 @@ struct GrandStaffChordLayoutService {
             self.voice = voice
             self.sourceStem = sourceStem
             self.noteTypeHasStem = noteTypeHasStem
-            self.noteheadToken = noteheadToken
+            self.noteheadInk = noteheadInk
             self.noteheadEnclosures = noteheadEnclosures
             self.accidentalToken = accidentalToken
             self.accidentalEnclosures = accidentalEnclosures
@@ -178,7 +178,7 @@ struct GrandStaffChordLayoutService {
             } ?? .full
             let chordScale = metrics.glyphScale(size: noteSize)
             let attachmentOffset = direction == .up ? 0.5 : -0.5
-            let displacements = noteheadOffsets(for: chord.notes, direction: direction)
+            let displacements = noteheadOffsets(for: chord.notes, direction: direction, chordScale: chordScale)
             // Convert each note's column units into a common stem attachment.
             // A mixed-size chord shares one physical stem, not one scale.
             let internalOffsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
@@ -205,7 +205,7 @@ struct GrandStaffChordLayoutService {
                 direction: direction,
                 isStemVisible: chord.notes.contains { $0.sourceStem == .none } == false &&
                     chord.notes.allSatisfy(\.noteTypeHasStem) &&
-                    chord.notes.contains { $0.noteheadToken != nil },
+                    chord.notes.contains { $0.noteheadInk != nil },
                 noteheadXOffsets: offsets,
                 stemStartItemID: start.id,
                 stemEndItemID: end.id,
@@ -385,7 +385,8 @@ struct GrandStaffChordLayoutService {
     private func ledgerLines(notePlacements: [NotePlacement]) -> [LedgerLine] {
         var segments: [LedgerKey: (xPosition: Double, minX: Double, maxX: Double)] = [:]
         for placement in notePlacements {
-            let bounds = placement.note.noteheadToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+            let bounds = placement.note.noteheadInk?.baseBounds(metrics: metrics,
+                staffStep: placement.note.staffStep, noteSize: placement.note.noteSize) ?? metrics.noteheadViewportBounds
             let scale = metrics.glyphScale(size: placement.note.noteSize)
             for staffStep in placement.note.ledgerStaffSteps {
                 let key = LedgerKey(
@@ -453,7 +454,8 @@ struct GrandStaffChordLayoutService {
 
     private func noteheadOffsets(
         for notes: [Note],
-        direction: GrandStaffStemDirection
+        direction: GrandStaffStemDirection,
+        chordScale: Double
     ) -> [String: Double] {
         var offsets: [String: Double] = [:]
         for staffNotes in Dictionary(grouping: notes, by: \.staffNumber).values {
@@ -464,6 +466,10 @@ struct GrandStaffChordLayoutService {
                         : lhs.staffStep > rhs.staffStep
                 }
                 return lhs.id < rhs.id
+            }
+            if ordered.contains(where: { $0.noteheadInk?.clusterSpan != nil }) {
+                offsets.merge(clusterNoteheadOffsets(ordered, direction: direction, chordScale: chordScale)) { _, new in new }
+                continue
             }
             var previousStep: Int?
             var displaced = false
@@ -476,6 +482,36 @@ struct GrandStaffChordLayoutService {
                 offsets[note.id] = displaced ? (direction == .up ? 1 : -1) : 0
                 previousStep = note.staffStep
             }
+        }
+        return offsets
+    }
+
+    /// The cluster is one measured body, even though each pitch remains an item.
+    /// Ordinary second displacement is insufficient for bodies spanning many steps.
+    private func clusterNoteheadOffsets(
+        _ ordered: [Note], direction: GrandStaffStemDirection, chordScale: Double
+    ) -> [String: Double] {
+        var offsets: [String: Double] = [:]
+        var placed: [Rect] = []
+        var clusterOffsets: [String: Double] = [:]
+        let sign: Double = direction == .up ? 1 : -1
+        for note in ordered {
+            let owner = note.noteheadInk?.clusterSpan?.ownerID
+            if let owner, let offset = clusterOffsets[owner] {
+                offsets[note.id] = offset
+                continue
+            }
+            let scale = metrics.glyphScale(size: note.noteSize)
+            let attachment = sign * 0.5 * (chordScale / scale - 1)
+            var offset = 0.0
+            var rect = noteheadRect(note: note, xOffset: attachment)
+            while placed.contains(where: { $0.intersects(rect) }) {
+                offset += sign
+                rect = noteheadRect(note: note, xOffset: offset + attachment)
+            }
+            offsets[note.id] = offset
+            if let owner { clusterOffsets[owner] = offset }
+            placed.append(rect)
         }
         return offsets
     }
@@ -520,9 +556,8 @@ struct GrandStaffChordLayoutService {
 
     private func noteheadRect(note: Note, centerX: Double) -> Rect {
         // ponytail: unknown glyphs reserve one neutral notehead box; add a real token before changing visible engraving.
-        let bounds = note.noteheadToken.flatMap {
-            metrics.bounds(for: $0, enclosures: note.noteheadEnclosures)
-        } ?? metrics.noteheadViewportBounds
+        let bounds = note.noteheadInk?.bounds(metrics: metrics, staffStep: note.staffStep,
+            noteSize: note.noteSize, enclosures: note.noteheadEnclosures) ?? metrics.noteheadViewportBounds
         let scale = metrics.glyphScale(size: note.noteSize)
         let centerY = Double(note.staffStep) / 2
         return Rect(

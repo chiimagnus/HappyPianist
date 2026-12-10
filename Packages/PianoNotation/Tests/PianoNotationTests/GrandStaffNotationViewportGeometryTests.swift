@@ -20,7 +20,7 @@ func viewportLayoutKeepsExtremeNotesWithinCanvasBounds() {
             isHighlighted: false,
             fingerings: [],
             noteType: .quarter,
-            noteheadGlyphToken: .noteheadBlack,
+            noteheadInk: .glyph(.noteheadBlack),
             chordID: nil,
             noteheadXOffset: 0,
             accidentalXOffsetStaffSpaces: nil,
