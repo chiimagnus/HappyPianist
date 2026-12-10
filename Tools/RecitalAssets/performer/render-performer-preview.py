@@ -17,7 +17,8 @@ VIEWS = {"hands", "hand-detail", "face", "side", "body", "body-side", "forearms"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--piano", type=Path, default=ROOT / "Resources/Recital/Models/piano.glb")
+    parser.add_argument("--piano", type=Path, default=ROOT / "Resources/App/R1StageAssets.bundle/piano.usdz")
+    parser.add_argument("--geometry", type=Path, default=ROOT / "Resources/Recital/Models/piano-geometry.json")
     parser.add_argument("--details", default="hands,face,side", help="Comma-separated views: " + ",".join(sorted(VIEWS)))
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -29,7 +30,7 @@ def main():
     blend = Path(bpy.data.filepath).resolve()
     candidate = blend.with_name("performer.glb")
     piano = args.piano.resolve()
-    geometry_path = piano.with_name("piano-geometry.json")
+    geometry_path = args.geometry.resolve()
     geometry = json.loads(geometry_path.read_text())
     key_names = {key["node"] for key in geometry["keys"]}
     if len(key_names) != 88 or {key["midi"] for key in geometry["keys"]} != set(range(21,109)):
@@ -41,7 +42,7 @@ def main():
     skin_spec.loader.exec_module(skin_module)
     _, skin_contract = skin_module.authoring_skin_records(candidate)
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(piano))
+    bpy.ops.wm.usd_import(filepath=str(piano))
     imported = {obj.name for obj in set(bpy.data.objects) - before}
     if not key_names.issubset(imported):
         raise RuntimeError("Piano preview is missing calibrated keys")

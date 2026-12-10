@@ -91,17 +91,12 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
-静态钢琴使用 `Packages/RealityKitContent/recital_static_assets.py` 从冻结 GLB 直接写标准 USD，
-保留局部 double 矩阵、原始 POSITION/NORMAL、全部 UV、三角面序和材质身份，避免 Blender 往返的量化与节点丢失。
-当前明确支持实际资源中的单 primitive TRIANGLES、float32 顶点属性、UV0/UV1、嵌入 PNG/JPEG、
-不透明 PBR/clearcoat/unlit 及纹理变换；越界引用、缺失 UV、非法索引或非有限材质值直接拒绝。
-材质保留原贴图字节、颜色空间、倍率和法线强度；unlit 使用黑色金属反射项与源颜色发光项，仍须检查原生实际效果。
-用 Blender 的 `--python-exit-code 1 --python Packages/RealityKitContent/recital_static_assets.py -- --source PATH --output NEW_DIRECTORY`
-运行，输出同名 USD、USDZ 和来源校验报告；输出目录必须尚不存在。
-该静态入口不处理人物蒙皮或形态。原生照明、采样过滤及实际空间画面另行验收。
+钢琴直接从 Blender 生成 USDZ，使用 OpenUSD 将所有局部坐标和网格属性统一为 Y-up 米制，
+不再依赖或保存钢琴 GLB。原生包的几何与全部动作局部矩阵由 `Tools/RecitalAssets/piano/piano_usd.py` 校验；
+人物坐姿读取同一个 USDZ 的实际坐垫三角面。生成命令见 [R1 资产制作](../Tools/RecitalAssets/README.md)。
 
 完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
-工具冻结并复核两组源文件，最后才发布空间描述。
+人物暂时保留精确 GLB 蒙皮输入；钢琴目录为原生生成器的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
 
 ## R1 离线工具
 

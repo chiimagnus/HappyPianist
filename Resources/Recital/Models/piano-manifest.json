@@ -15,10 +15,8 @@
   "whiteKeys": 52,
   "blackKeys": 36,
   "triangles": 356206,
-  "meshCount": 289,
-  "nodeCount": 455,
-  "fileBytes": 10699508,
-  "sha256": "2c6f90a28530227583c86f0e30dce9c396e43d3100a18e1d9f46684b22795ca3",
+  "fileBytes": 9125071,
+  "sha256": "78a379cdccb48ee769126a30d1ad8414fe0c401ac6e04a9976a6725b5dc197cd",
   "sampleDepths": 7,
   "neighborPosePairs": 12642,
   "intersections": 0,
@@ -39,5 +37,8 @@
       "page-1.png": "33a0deb1ef83415b0a29911a0164a3be683f30a471ea8874cf5935bca652460f",
       "page-2.png": "d1ff38ca4ec99bbbfc30b6423da796fb7c04e076d69129b3f7ed54a800ff69b1"
     }
-  }
+  },
+  "historicalSourceGlbSha256": "2c6f90a28530227583c86f0e30dce9c396e43d3100a18e1d9f46684b22795ca3",
+  "meshes": 289,
+  "actionNodes": 158
 }

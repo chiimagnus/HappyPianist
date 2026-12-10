@@ -1,6 +1,6 @@
 """MaterialX graphs for the bounded opaque R1 performer GLB profile."""
 from pxr import Gf, Sdf, Tf, UsdGeom, UsdShade
-import recital_static_assets as common
+import recital_glb_support as common
 
 def node(stage, path, kind, output_type):
     result = UsdShade.Shader.Define(stage, path)

@@ -303,8 +303,8 @@ class ExportEntryTests(unittest.TestCase):
                'bones': {'pelvis': {'parent': 'PerformerRig', 'restWorldMatrix': identity},
                          'head': {'parent': 'pelvis', 'restWorldMatrix': identity}}}
         (performer / 'performer-rig.json').write_text(json.dumps(rig))
-        (piano / 'piano.glb').write_bytes(b'static input identity fixture')
-        (piano / 'piano-manifest.json').write_text(json.dumps({'sha256': self.entry.digest(piano / 'piano.glb'), 'fileBytes': (piano / 'piano.glb').stat().st_size}))
+        (piano / 'piano.usdz').write_bytes(b'static input identity fixture')
+        (piano / 'piano-manifest.json').write_text(json.dumps({'sha256': self.entry.digest(piano / 'piano.usdz'), 'fileBytes': (piano / 'piano.usdz').stat().st_size}))
         geometry = {'version': 1, 'units': 'metres', 'upAxis': 'Y', 'pianistDirection': '+Z',
                     'keys': [{'midi': midi, 'node': f'key_{midi}', 'pivot': [0, 0, 0], 'maxAngle': .1} for midi in range(21, 109)],
                     'sustain': {'node': 'pedal_sustain', 'axis': [1, 0, 0], 'pivot': [0, 0, 0], 'maxAngle': .1},
@@ -317,10 +317,10 @@ class ExportEntryTests(unittest.TestCase):
         artifact = output / 'performer.usdz'; artifact.write_bytes(b'converted performer')
         return artifact, [], {'sourceGlbSha256': self.entry.digest(source / 'performer.glb'), 'nativeMeshes': []}
 
-    def fake_piano(self, source, output, reader):
+    def fake_piano(self, source, output):
         artifact = output / 'piano.usdz'; artifact.write_bytes(b'converted piano')
         (output / 'piano-geometry.json').write_bytes((source / 'piano-geometry.json').read_bytes())
-        return artifact, {'sourceGlbSha256': self.entry.digest(source / 'piano.glb')}
+        return artifact, {'sha256': self.entry.digest(source / 'piano.usdz')}
 
     def test_entry_publishes_only_after_complete_immutable_inputs(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -398,8 +398,8 @@ class ExportEntryTests(unittest.TestCase):
                 root = Path(temp); source, piano = self.sources(root); output = root / 'output'
                 original = (source if name in self.entry.PERFORMER_INPUTS else piano) / name
                 frozen_identity = self.entry.digest(original)
-                def change_after_conversion(frozen, assets, reader):
-                    result = self.fake_piano(frozen, assets, reader)
+                def change_after_conversion(frozen, assets):
+                    result = self.fake_piano(frozen, assets)
                     original.write_bytes(original.read_bytes() + b'\n')
                     return result
                 with patch.object(self.entry, 'performer', side_effect=self.fake_performer), patch.object(self.entry, 'piano', side_effect=change_after_conversion), self.assertRaisesRegex(RuntimeError, 'identity changed'):
@@ -413,10 +413,10 @@ class ExportEntryTests(unittest.TestCase):
             with self.subTest(condition=condition), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp); source, piano = self.sources(root); output = root / 'output'
                 original_rename = Path.rename
-                def producer(frozen, assets, reader):
+                def producer(frozen, assets):
                     if condition == 'producer failure':
                         raise RuntimeError('Injected conversion failure')
-                    result = self.fake_piano(frozen, assets, reader)
+                    result = self.fake_piano(frozen, assets)
                     if condition == 'late destination':
                         output.mkdir(); (output / 'sentinel').write_text('keep')
                     return result

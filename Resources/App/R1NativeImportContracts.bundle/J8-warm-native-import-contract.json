@@ -1964,7 +1964,7 @@
   "performerSourceSha256": "3272a3c74426a80dd1819846891dadadf34e62085d60d361ea278e2c4da77119",
   "pianistDirection": "+Z",
   "pianoSHA256": "78a379cdccb48ee769126a30d1ad8414fe0c401ac6e04a9976a6725b5dc197cd",
-  "pianoSourceSha256": "2c6f90a28530227583c86f0e30dce9c396e43d3100a18e1d9f46684b22795ca3",
+  "pianoSourceSha256": "78a379cdccb48ee769126a30d1ad8414fe0c401ac6e04a9976a6725b5dc197cd",
   "rigSourceSha256": "1aa0015964cb3c3d1e70525f4109f70c10914eb8cb606c4a1f927c02e460dfa0",
   "sourceJoints": [
     {

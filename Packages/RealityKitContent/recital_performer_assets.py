@@ -10,7 +10,7 @@ import json
 import numpy as np
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdShade, UsdSkel, Vt
 
-import recital_static_assets as common
+import recital_glb_support as common
 from recital_performer_materials import build_materials
 
 
