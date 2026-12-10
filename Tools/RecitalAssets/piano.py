@@ -35,11 +35,6 @@ def bl(point):
     return np.array((x, -z, y), dtype=float)
 
 
-def xyz(point):
-    x, y, z = point
-    return [float(x), float(z), float(-y)]
-
-
 def bounds(vertices):
     return vertices.min(axis=0), vertices.max(axis=0)
 

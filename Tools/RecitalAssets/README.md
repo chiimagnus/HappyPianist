@@ -55,6 +55,7 @@ git lfs pull
 本版 356,206 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
 USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，实体网格数 289。
 这些证据不等于 visionOS 实际 GPU 画面、全身连续接触或真机验收。旧动作身份不迁移。
+隔离 visionOS 27.2 冷构建（`82b7dfd1`）已到 App 模块编译，240 秒时中断，未进入测试；回执归档至 Feature 的 `research/2026-12-10/cc0-piano-import/`。
 
 人物坐姿读取已选定 `Resources/Recital/Models/piano.glb` 的真实坐垫三角面。
 将官方人体 ZIP 解压，再执行：
