@@ -44,10 +44,10 @@ note = "MIDIIO 零 package 依赖，21 独立测试通过/2 虚拟回环跳过�
 [[tasks]]
 id = "P0-T4"
 title = "落地独立记谱 SPM，迁移全部真实消费者"
-status = "pending"
+status = "completed"
 plan = "plan-p0.md#p0-t4"
-commit = ""
-note = ""
+commit = "bac6b824478b7e90bbd5a9d587888e6e228e5c77"
+note = "PianoNotation 独立 27/27、Core 544/544；Host 全量 1156/3/19，审计旧路径修复与长谱原阈值定向复验 2/2，历史视觉 golden 偏差仍存在。五曲 40/40 指纹与离线计划一致；真实 Roamer 欣赏 1/1、练习修正 Unicode 曲目 UUID 后 1/1，已目视截图。练习采用现有 debug capture 路径，不替代实体钢琴校准。见 research/piano-notation。"
 
 [[tasks]]
 id = "P1-T1"
