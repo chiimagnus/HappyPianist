@@ -107,7 +107,7 @@ private func glyphTokenSnapshot(_ layout: GrandStaffNotationLayout) -> String {
         return [
             "note@\(item.tick):s\(item.staffNumber):v\(item.voice)",
             "head=\(item.noteheadGlyphToken?.rawValue ?? "-")",
-            "acc=\(item.displayedAccidental?.glyphToken?.rawValue ?? "-")",
+            "acc=\(item.displayedAccidental?.ink.glyphName ?? "-")",
             "flag=\(flag?.rawValue ?? "-")",
             "dots=\(item.dotCount > 0 ? GrandStaffGlyphToken.augmentationDot.rawValue : "-")",
             "art=\(item.articulationGlyphTokens.map(\.rawValue).joined(separator: ","))",
@@ -228,7 +228,7 @@ private func markKind(_ kind: GrandStaffNotationMark.Kind) -> String {
     case .endingDiscontinue: "endingDiscontinue"
     case let .articulation(token): "articulation:\(token.rawValue)"
     case let .ornament(ink): "ornament:\(ink.glyphs.map { $0.token.rawValue }.joined(separator: "+"))"
-    case let .accidentalMark(ink): "accidentalMark:\(ink.token.rawValue)"
+    case let .accidentalMark(ink): "accidentalMark:\(ink.glyphInk.glyphName)"
     case let .arpeggio(token): "arpeggio:\(token.rawValue)"
     case .fingering: "fingering"
     case .nonArpeggiate: "nonArpeggiate"

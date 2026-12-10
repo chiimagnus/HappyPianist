@@ -639,7 +639,7 @@ struct GrandStaffNotationRenderer {
                 }
                 for component in ornament.accidentals {
                     let ink = component.ink
-                    drawEnclosedGlyph(ink.token, enclosures: ink.enclosures,
+                    drawAccidentalInk(ink.glyphInk,
                         baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,
                             y: point.y - component.y * layout.lineSpacing),
                         scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
@@ -647,7 +647,7 @@ struct GrandStaffNotationRenderer {
                 return
             }
             if case let .accidentalMark(ink) = mark.kind {
-                drawEnclosedGlyph(ink.token, enclosures: ink.enclosures, baselineAt: point,
+                drawAccidentalInk(ink.glyphInk, baselineAt: point,
                     scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
                 return
             }
@@ -1586,16 +1586,15 @@ struct GrandStaffNotationRenderer {
                     opacity: opacity, in: context, layout: layout)
             }
         }
-        if let accidentalToken = item.displayedAccidental?.glyphToken,
+        if let accidental = item.displayedAccidental,
            let accidentalXOffset = item.accidentalXOffsetStaffSpaces
         {
             let accidentalOpacity = min(1.0, 0.85 * fadeScale)
-            drawEnclosedGlyph(
-                accidentalToken,
-                enclosures: item.displayedAccidental?.enclosures ?? [],
+            drawAccidentalInk(
+                accidental.ink,
                 baselineAt: CGPoint(x: chordBaseX + accidentalXOffset * layout.lineSpacing, y: y),
                 scale: engravingMetrics.glyphScale(size: item.noteSize),
-                color: writtenColor(item.displayedAccidental?.argb, highlight: item.isHighlighted ? noteColor : nil),
+                color: writtenColor(accidental.argb, highlight: item.isHighlighted ? noteColor : nil),
                 opacity: accidentalOpacity,
                 in: context,
                 layout: layout
@@ -1716,6 +1715,17 @@ struct GrandStaffNotationRenderer {
             opacity: opacity, in: context, layout: layout)
     }
 
+    private func drawAccidentalInk(
+        _ ink: GrandStaffAccidentalInk, baselineAt point: CGPoint, scale: Double,
+        color: Color, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        drawMusicGlyph(ink.glyph, baselineAt: point, centeredOnAdvance: true,
+            scale: scale, color: color, opacity: opacity, in: context, layout: layout)
+        drawEnclosureComponents(ink.enclosed.components, at: point, scale: scale, color: color,
+            opacity: opacity, in: context, layout: layout)
+    }
+
     private func drawEnclosureComponents(
         _ components: [GrandStaffEnclosedGlyph.Component], at point: CGPoint, scale: Double,
         color: Color, opacity: Double, in context: GraphicsContext,
@@ -1748,7 +1758,16 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        let text = Text(token.glyph)
+        drawMusicGlyph(token.glyph, baselineAt: point, centeredOnAdvance: centeredOnAdvance,
+            scale: scale, color: color, opacity: opacity, in: context, layout: layout)
+    }
+
+    private func drawMusicGlyph(
+        _ glyph: String, baselineAt point: CGPoint, centeredOnAdvance: Bool, scale: Double,
+        color: Color, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let text = Text(glyph)
             .font(.custom(PianoNotationFont.postScriptName, fixedSize: layout.smuflFontSize * scale))
             .foregroundStyle(color.opacity(opacity))
         let resolved = context.resolve(text)

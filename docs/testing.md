@@ -76,7 +76,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 跨音连接线由 `noteLinesPreserveEndpointsAndPlaybackAcrossRepeats()` 核对源端点、编号、跨谱表、反复和裁切；`notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs()` 覆盖三类连接线、四种线型、84 种多段线字形、上下位置、实际墨迹净空及三视口隐藏对照，独立 MusicCore 与 MusicXML 测试验证源属性、端点诊断及导入格式组合。
 
-辅助临时记号由 `writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts()` 核对具体装饰音归属、独立声明、隐藏、反复与演奏不变性；`notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility()` 验证 40 种标准字形、上下位置、三种视口、显式尺寸、括号组合及音符／休止符墨迹。独立 MusicXML 测试覆盖八种导入组合及跨组孤端，PianoNotation 复用实际字体边界验证组合几何。
+辅助临时记号由 `writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts()` 核对具体装饰音归属、独立声明、隐藏、反复与演奏不变性；`notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility()` 验证 40 种标准字形、上下位置、三种视口、显式尺寸、括号组合及音符／休止符墨迹。独立 MusicXML 测试覆盖八种导入组合及跨组孤端，PianoNotation 复用实际字体边界验证组合几何。 `notationNamedAccidentalsUseSharedInkOutsideTheHead()` 覆盖 491 个有效 SMuFL 命名普通及辅助临时记号、显式名称优先、两主题三视口的七类代表字形及包围／透明度／省略对照；独立包逐个核对 Bravura 边界，Core 核对反复中的身份、非法名称诊断与演奏不变性。
 
 常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
 

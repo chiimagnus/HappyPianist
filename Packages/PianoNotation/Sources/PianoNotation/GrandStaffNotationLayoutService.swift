@@ -1032,15 +1032,18 @@ struct GrandStaffNotationLayoutService {
 
     private func accidental(
         alter: Double, sourceToken: String?, appearance: ScoreNoteAppearance
-    ) -> GrandStaffAccidental {
+    ) -> GrandStaffAccidental? {
+        guard let written = ScoreWrittenAccidental(sourceToken: sourceToken, alter: alter,
+            smuflName: appearance.accidentalAttributes["smufl"]) else { return nil }
         var enclosures: [GrandStaffGlyphEnclosure] = []
         if appearance.accidentalParenthesized { enclosures.append(.accidentalParentheses) }
         if appearance.accidentalBracketed { enclosures.append(.accidentalBrackets) }
+        guard let ink = GrandStaffAccidentalInk(written, enclosures: enclosures, metrics: .init()) else { return nil }
         return GrandStaffAccidental(
-            kind: .init(sourceToken: sourceToken, alter: alter),
+            written: written,
             sourceToken: sourceToken,
             alter: alter,
-            enclosures: enclosures,
+            ink: ink,
             argb: GrandStaffWrittenColor.argb(appearance.accidentalAttributes["color"])
         )
     }
@@ -1395,9 +1398,8 @@ struct GrandStaffNotationLayoutService {
                     let scale = metrics.glyphScale(size: item.noteSize)
                     let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
                     var edge = item.noteheadXOffset * metrics.noteheadColumnWidth * scale + bounds.minX * scale
-                    if let token = item.displayedAccidental?.glyphToken,
-                       let center = item.accidentalXOffsetStaffSpaces,
-                       let accidental = metrics.bounds(for: token, enclosures: item.displayedAccidental?.enclosures ?? []) {
+                    if let accidental = item.displayedAccidental?.ink.bounds,
+                       let center = item.accidentalXOffsetStaffSpaces {
                         edge = min(edge, center + accidental.minX * scale)
                     }
                     return edge
@@ -1760,8 +1762,7 @@ struct GrandStaffNotationLayoutService {
                         noteTypeHasStem: candidate.noteType.grandStaffHasStem,
                         noteheadInk: item.noteheadInk,
                         noteheadEnclosures: item.noteheadEnclosures,
-                        accidentalToken: item.displayedAccidental?.glyphToken,
-                        accidentalEnclosures: item.displayedAccidental?.enclosures ?? [],
+                        accidentalBounds: item.displayedAccidental?.ink.bounds,
                         dotCount: item.dotCount,
                         noteSize: item.noteSize,
                         ledgerStaffSteps: ledgerStaffSteps(for: item.staffStep)

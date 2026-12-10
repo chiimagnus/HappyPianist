@@ -1041,11 +1041,11 @@ func notationLegalNoteSymbolsAreNotOmitted() throws {
     let microtone = try #require(model.projection.sourceNotes.first { $0.writtenPitch?.alter == 0.5 })
     let microtoneOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == microtone.id })
     let quarterSharp = try #require(layout.items.first { $0.occurrenceID == microtoneOccurrence.id.description })
-    #expect(quarterSharp.displayedAccidental?.glyphToken == .accidentalQuarterToneSharpStein)
+    #expect(quarterSharp.displayedAccidental?.ink.glyphName == GrandStaffGlyphToken.accidentalQuarterToneSharpStein.rawValue)
     let cautionary = try #require(model.projection.sourceNotes.first { $0.appearance.accidentalAttributes["cautionary"] == "yes" })
     let cautionaryOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == cautionary.id })
     let cautionaryItem = try #require(layout.items.first { $0.occurrenceID == cautionaryOccurrence.id.description })
-    #expect(cautionaryItem.displayedAccidental?.enclosures == [.accidentalParentheses])
+    #expect(cautionaryItem.displayedAccidental?.ink.enclosures == [.accidentalParentheses])
     try compareNotationSourceRulePixels(cautionaryAccidentalProbe)
     try compareNotationSourceRulePixels(.init(
         rule: "T3 diamond notehead", file: "note-semantics",
@@ -1069,7 +1069,7 @@ func notationLegalNoteSymbolsAreNotOmitted() throws {
     #expect(styledDiamond.noteheadGlyphToken == .noteheadDiamondHalf)
     #expect(styledDiamond.noteheadParenthesized)
     let styledAccidental = try #require(styledLayout.items.first { $0.occurrenceID == cautionaryItem.occurrenceID })
-    #expect(styledAccidental.displayedAccidental?.enclosures == [.accidentalParentheses, .accidentalBrackets])
+    #expect(styledAccidental.displayedAccidental?.ink.enclosures == [.accidentalParentheses, .accidentalBrackets])
     #expect(styled.projection.performedOccurrences == model.projection.performedOccurrences)
     #expect(styled.projection.sourceNotes.map(\.writtenPitch) == model.projection.sourceNotes.map(\.writtenPitch))
     #expect(styled.projection.sourceNotes.map(\.writtenDurationTicks) == model.projection.sourceNotes.map(\.writtenDurationTicks))
@@ -1852,7 +1852,7 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
                     ink = standalone
                     #expect(ink.appearance.attachment == .note)
                 }
-                #expect(ink.token == kind.glyphToken)
+                #expect(ink.glyphInk.glyphName == kind.glyphToken?.rawValue)
                 #expect(ink.placement == (placement == "above" ? .above : .below))
                 #expect(ink.appearance.sourceID?.sourceNoteID == source.projection.sourceNotes[0].id)
                 #expect(source.projection.fallbacks.isEmpty)
@@ -1898,7 +1898,7 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
                     else if case let .accidentalMark(standalone) = mark.kind { ink = standalone }
                     else { Issue.record("Missing standalone glyph"); continue }
                     #expect(ink.scale == metrics.glyphScale(size: size))
-                    #expect(ink.enclosures.count == (parens ? 1 : 0) + (brackets ? 1 : 0))
+                    #expect(ink.glyphInk.enclosures.count == (parens ? 1 : 0) + (brackets ? 1 : 0))
                     let prefix = "style-\(rest)-\(attached)-\(size.rawValue)-\(parens)-\(brackets)"
                     let actual = try visualSnapshot(model: source, scrollTick: 0,
                         imageURL: output?.appending(path: "\(prefix).png"), fullCanvas: true)
@@ -2581,6 +2581,93 @@ func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
             let actual = try snapshot(unsupported, width: width, theme: .light)
             let expected = try snapshot(plain, width: width, theme: .light)
             #expect(actual.hash == expected.hash, "\(name)")
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedOutsideAccidentals")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_NAMED_OUTSIDE_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    try PianoNotationFont.register()
+    let samples: Set<String> = ["accidentalSharp", "accidentalSharpOneArrowUp", "accSagittal5CommaUp",
+        "medRenFlatHardB", "medRenNatural", "medRenSharpCroix", "kievanAccidentalFlat"]
+    func model(name: String, value: String, ordinary: Bool = true, attached: Bool = true,
+               standalone: Bool = true, enclosed: Bool = false, color: String = "#0000FF") throws -> VisualNotationModel {
+        let attrs = "smufl=\"\(name)\""
+        let accidental = ordinary ? "<accidental \(attrs) color=\"\(color)\" parentheses=\"\(enclosed ? "yes" : "no")\">\(value)</accidental>" : ""
+        let upper = attached ? "<accidental-mark \(attrs) placement=\"above\" bracket=\"\(enclosed ? "yes" : "no")\">\(value)</accidental-mark>" : ""
+        let lower = standalone ? "<accidental-mark \(attrs) placement=\"below\" size=\"cue\">\(value)</accidental-mark>" : ""
+        return try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>1</fifths></key><clef><sign>G</sign><line>2</line></clef></attributes>
+            <note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration><type>quarter</type><stem>none</stem>
+            \(accidental)<notations><ornaments><turn placement="above"/>\(upper)</ornaments>\(lower)</notations></note>
+            </measure></part></score-partwise>
+            """, tick: 0)
+    }
+    func snapshot(_ model: VisualNotationModel, width: Int, theme: ColorScheme, imageURL: URL? = nil) throws -> VisualSnapshot {
+        let viewport = CGSize(width: CGFloat(width), height: 320)
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport, lineSpacing: 22,
+            projection: model.projection, overlay: model.overlay, measureSpans: model.measureSpans,
+            context: model.context, focusedHand: nil, scrollTick: 0)
+        return try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation, imageURL: imageURL,
+            viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+    }
+    let service = GrandStaffNotationLayoutService()
+    for glyph in ScoreNamedAccidentalGlyph.allCases {
+        let name = glyph.name
+        let source = try model(name: name, value: "other")
+        let override = try model(name: name, value: "sharp")
+        #expect(source.projection.fallbacks.isEmpty && override.projection.fallbacks.isEmpty, "\(name)")
+        let layout = service.makeLayout(projection: source.projection, measureSpans: source.measureSpans,
+            context: source.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+        let ordinary = try #require(layout.items.first?.displayedAccidental?.ink)
+        let ornament = try #require(layout.marks.compactMap(\.ornamentInk).first?.accidentals.first?.ink)
+        let independent = try #require(layout.marks.compactMap { mark -> GrandStaffAccidentalMarkInk? in
+            if case let .accidentalMark(ink) = mark.kind { return ink }; return nil
+        }.first)
+        let code = String(try #require(UnicodeScalar(glyph.codePoint)))
+        #expect(ordinary.glyph == code && ornament.glyphInk.glyph == code && independent.glyphInk.glyph == code, "\(name)")
+        #expect(ordinary.glyphName == name && ornament.glyphInk.glyphName == name && independent.glyphInk.glyphName == name)
+        #expect(ordinary.bounds == ornament.glyphInk.bounds && ordinary.bounds == independent.glyphInk.bounds)
+        let actual = try snapshot(source, width: 800, theme: .light)
+        let equivalent = try snapshot(override, width: 800, theme: .light)
+        #expect(actual.hash == equivalent.hash && (actual.chromaticInk?.blueOverGreen ?? 0) > 0, "\(name)")
+        print("NOTATION_NAMED_OUTSIDE|\(name)|\(actual.hash)|\(equivalent.hash)")
+        if samples.contains(name) {
+            let enclosed = try model(name: name, value: "other", enclosed: true)
+            let transparent = try model(name: name, value: "other", enclosed: true, color: "#000000FF")
+            let noAttached = try model(name: name, value: "other", attached: false, enclosed: true)
+            let noStandalone = try model(name: name, value: "other", standalone: false, enclosed: true)
+            for width in [480, 800, 1600] {
+                for theme in [ColorScheme.light, .dark] {
+                    let visible = try snapshot(enclosed, width: width, theme: theme,
+                        imageURL: width == 800 ? output?.appending(path: "\(name)-\(theme).png") : nil)
+                    let zero = try snapshot(transparent, width: width, theme: theme)
+                    let upper = try snapshot(noAttached, width: width, theme: theme)
+                    let lower = try snapshot(noStandalone, width: width, theme: theme)
+                    #expect(visible.hash != zero.hash && zero.chromaticInk?.blueOverGreen == 0, "\(name)")
+                    #expect(visible.hash != upper.hash && visible.hash != lower.hash, "\(name)")
+                    print("NOTATION_NAMED_OUTSIDE_CONTROL|\(name)|\(width)|\(theme)|\(visible.hash)|\(zero.hash)|\(upper.hash)|\(lower.hash)")
+                }
+            }
+        }
+    }
+    let absent = try model(name: "", value: "other", ordinary: false, attached: false, standalone: false)
+    for name in ["accSagittalUnused1", "accSagittalUnused2", "accSagittalUnused3", "accSagittalUnused4", "accidentalNotARealGlyph", "noteheadBlack"] {
+        let invalid = try model(name: name, value: "sharp")
+        #expect(invalid.projection.fallbacks.count == 3 && invalid.projection.fallbacks.allSatisfy { $0.sourceKindToken == name })
+        for width in [480, 800, 1600] {
+            let actual = try snapshot(invalid, width: width, theme: .light)
+            let control = try snapshot(absent, width: width, theme: .light)
+            #expect(actual.hash == control.hash, "\(name)")
         }
     }
 }

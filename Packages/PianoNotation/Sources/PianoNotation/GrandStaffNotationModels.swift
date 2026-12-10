@@ -89,14 +89,11 @@ enum GrandStaffStemDirection: Equatable {
 }
 
 struct GrandStaffAccidental: Equatable {
-    let kind: ScoreAccidentalKind
+    let written: ScoreWrittenAccidental
     let sourceToken: String?
     let alter: Double
-    var enclosures: [GrandStaffGlyphEnclosure] = []
-    var argb: UInt32? = nil
-
-    var glyphToken: GrandStaffGlyphToken? { kind.glyphToken }
-
+    let ink: GrandStaffAccidentalInk
+    let argb: UInt32?
 }
 
 struct GrandStaffNotationLayout: Equatable {
@@ -364,7 +361,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case let .articulation(token), let .arpeggio(token):
             token
         case let .ornament(ink): ink.glyphToken
-        case let .accidentalMark(ink): ink.token
+        case .accidentalMark: nil
         case .fingering, .nonArpeggiate:
             nil
         }
@@ -514,9 +511,8 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
         let noteheadCenter = noteheadXOffset * metrics.noteheadColumnWidth * scale
         var minX = noteheadCenter + noteheadBounds.minX * scale
         var maxX = noteheadCenter + noteheadBounds.maxX * scale
-        if let token = displayedAccidental?.glyphToken,
-           let center = accidentalXOffsetStaffSpaces,
-           let bounds = metrics.bounds(for: token, enclosures: displayedAccidental?.enclosures ?? [])
+        if let bounds = displayedAccidental?.ink.bounds,
+           let center = accidentalXOffsetStaffSpaces
         {
             minX = min(minX, center + bounds.minX * scale)
             maxX = max(maxX, center + bounds.maxX * scale)

@@ -4,25 +4,24 @@ import MusicCore
 /// Coordinates use staff spaces and a baseline with positive y upward.
 struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
     let appearance: ScoreWrittenAccidentalMark
-    let token: GrandStaffGlyphToken
-    let enclosures: [GrandStaffGlyphEnclosure]
+    let glyphInk: GrandStaffAccidentalInk
     let scale: Double
     let bounds: GrandStaffGlyphBounds
 
     init?(_ appearance: ScoreWrittenAccidentalMark, metrics: GrandStaffEngravingMetrics) {
-        guard appearance.isPrintObjectVisible, let token = appearance.kind.glyphToken else { return nil }
+        guard appearance.isPrintObjectVisible else { return nil }
         var enclosures: [GrandStaffGlyphEnclosure] = []
         if appearance.parenthesized { enclosures.append(.accidentalParentheses) }
         if appearance.bracketed { enclosures.append(.accidentalBrackets) }
-        guard let ink = metrics.bounds(for: token, enclosures: enclosures) else { return nil }
+        guard let ink = GrandStaffAccidentalInk(appearance.accidental, enclosures: enclosures, metrics: metrics) else { return nil }
         let scale = appearance.size.map(metrics.glyphScale)
             ?? (appearance.attachment == .note ? metrics.ordinaryMarkScale : 0.55)
         self.appearance = appearance
-        self.token = token
-        self.enclosures = enclosures
+        self.glyphInk = ink
         self.scale = scale
-        self.bounds = .init(minX: ink.minX * scale, minY: ink.minY * scale,
-            maxX: ink.maxX * scale, maxY: ink.maxY * scale)
+        let bounds = ink.bounds
+        self.bounds = .init(minX: bounds.minX * scale, minY: bounds.minY * scale,
+            maxX: bounds.maxX * scale, maxY: bounds.maxY * scale)
     }
 
     var placement: GrandStaffNotationPlacement {

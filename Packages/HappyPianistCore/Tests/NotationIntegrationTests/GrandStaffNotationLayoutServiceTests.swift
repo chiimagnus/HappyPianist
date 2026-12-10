@@ -376,9 +376,9 @@ func projectionLayoutUsesWrittenDurationAndAccidentalInsteadOfPerformanceOrMidi(
     #expect(activeEvent.performedOffTick - activeEvent.performedOnTick == 480)
     #expect(flat.durationTicks == 960)
     #expect(flat.noteType == .half)
-    #expect(flat.displayedAccidental?.kind == .flat)
+    #expect(flat.displayedAccidental?.written == .standard(.flat))
     #expect(flat.isHighlighted)
-    #expect(sharp.displayedAccidental?.kind == .sharp)
+    #expect(sharp.displayedAccidental?.written == .standard(.sharp))
     #expect(sharp.isHighlighted == false)
     #expect(flat.staffStep == -1)
     #expect(sharp.staffStep == 10)
@@ -393,13 +393,13 @@ func projectionResolvesKeyAndMeasureAccidentalStateWithoutLosingPitchTransforms(
     )
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
-    #expect(layout.items.map { $0.displayedAccidental?.kind } == [
+    #expect(layout.items.map { $0.displayedAccidental?.written } == [
         nil,
-        .natural,
+        .standard(.natural),
         nil,
-        .sharp,
-        .natural,
-        .quarterSharp,
+        .standard(.sharp),
+        .standard(.natural),
+        .standard(.quarterSharp),
     ])
     #expect(projection.sourceNotes.allSatisfy { $0.keySignature?.fifths == 1 })
     #expect(projection.sourceNotes.first?.transpose == .init(
@@ -648,8 +648,8 @@ func supportedMicrotoneAndUnsupportedMarksKeepRhythmsWithoutChangingPerformanceF
 
     let microtonal = try #require(layout.items.first { $0.tick == 0 })
     let breve = try #require(layout.items.first { $0.tick == 240 })
-    #expect(microtonal.displayedAccidental?.kind == .quarterSharp)
-    #expect(microtonal.displayedAccidental?.glyphToken == .accidentalQuarterToneSharpStein)
+    #expect(microtonal.displayedAccidental?.written == .standard(.quarterSharp))
+    #expect(microtonal.displayedAccidental?.ink.glyphName == GrandStaffGlyphToken.accidentalQuarterToneSharpStein.rawValue)
     #expect(breve.noteType == .breve)
     #expect(breve.noteheadGlyphToken == .noteheadDoubleWhole)
     #expect(breve.xPosition.isFinite)

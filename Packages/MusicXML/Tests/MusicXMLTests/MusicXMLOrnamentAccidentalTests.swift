@@ -48,7 +48,7 @@ func ornamentAccidentalsRetainExactOwnerAcrossImportAndRepeat(variant: Int) thro
     let mordent = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.mordent) }?.sourceID)
     let marks = signs.compactMap(\.writtenAccidentalMark)
     #expect(marks.map(\.attachment) == [.note, .ornament(trill), .ornament(turn), .ornament(turn), .note, .ornament(mordent)])
-    #expect(marks.map(\.kind) == [.flat, .sharp, .natural, .quarterSharp, .doubleSharp, .flat])
+    #expect(marks.map(\.accidental) == [.standard(.flat), .standard(.sharp), .standard(.natural), .standard(.quarterSharp), .standard(.doubleSharp), .standard(.flat)])
     #expect(marks.map(\.isPrintObjectVisible) == [true, true, true, true, true, false])
     #expect(marks[2].parenthesized && marks[2].bracketed && marks[2].size == .large)
     #expect(signs.first { $0.sourceID == marks[1].sourceID }?.attributes["color"] == "#123456")

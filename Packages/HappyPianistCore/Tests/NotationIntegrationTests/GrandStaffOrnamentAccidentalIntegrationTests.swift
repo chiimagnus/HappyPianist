@@ -27,7 +27,7 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     let mordent = try #require(declarations.first { $0.writtenOrnament?.shape == .glyph(.mordent) }?.sourceID)
     let marks = declarations.compactMap(\.writtenAccidentalMark)
     #expect(marks.map(\.attachment) == [.ornament(turn), .ornament(turn), .ornament(mordent), .note])
-    #expect(marks.map(\.kind) == [.sharp, .flat, .natural, .doubleSharp])
+    #expect(marks.map(\.accidental) == [.standard(.sharp), .standard(.flat), .standard(.natural), .standard(.doubleSharp)])
     #expect(marks[1].parenthesized && marks[2].bracketed && marks[3].size == .cue)
     #expect(Set(declarations.compactMap(\.sourceID)).count == declarations.count)
     let second = source.notes[1].performanceNotations
@@ -37,7 +37,7 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     #expect(secondMarks.map(\.attachment) == [.ornament(hiddenTurn), .ornament(hiddenTurn), .ornament(trill)])
     #expect(secondMarks.map(\.isPrintObjectVisible) == [false, false, true])
     let large = try #require(source.notes[2].performanceNotations.first?.writtenAccidentalMark)
-    #expect(large.attachment == .note && large.kind == .quarterSharp && large.size == .large)
+    #expect(large.attachment == .note && large.accidental == .standard(.quarterSharp) && large.size == .large)
     #expect(large.parenthesized && large.bracketed)
     let strippedXML = xml
         .replacingOccurrences(of: #"<accidental-mark placement="below" size="cue">double-sharp</accidental-mark>"#, with: "")

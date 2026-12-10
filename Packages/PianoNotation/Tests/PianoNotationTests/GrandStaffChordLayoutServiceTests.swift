@@ -172,7 +172,7 @@ struct GrandStaffChordLayoutServiceTests {
                         let distance = abs(centerX - stemX)
                         #expect(abs(distance - metrics.noteheadColumnWidth * glyphScale / 2) < 0.000001)
                         let accidental = try #require(layout.accidentalXOffsetsStaffSpaces[note.id])
-                        let bounds = try #require(note.accidentalToken.flatMap(metrics.bounds))
+                        let bounds = try #require(note.accidentalBounds)
                         #expect(accidental + bounds.maxX * glyphScale < centerX)
                         let dots = try #require(layout.dotLayouts[note.id])
                         #expect(dots.xOffsetStaffSpaces > centerX)
@@ -212,7 +212,7 @@ struct GrandStaffChordLayoutServiceTests {
             staffStep: step,
             voice: voice,
             sourceStem: stem,
-            accidentalToken: accidental,
+            accidentalBounds: accidental.flatMap(GrandStaffEngravingMetrics().bounds),
             dotCount: dots,
             noteSize: size,
             ledgerStaffSteps: ledgerSteps

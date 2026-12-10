@@ -540,10 +540,11 @@ extension ScoreNotationProjection {
             }
 
             if let pitch = note.writtenPitch,
-               ScoreAccidentalKind(sourceToken: pitch.accidentalToken, alter: pitch.alter) == .unsupported
+               ScoreWrittenAccidental(sourceToken: pitch.accidentalToken, alter: pitch.alter,
+                   smuflName: note.appearance.accidentalAttributes["smufl"]) == nil
             {
                 let reason: Fallback.Reason
-                if pitch.accidentalToken != nil {
+                if pitch.accidentalToken != nil || note.appearance.accidentalAttributes["smufl"] != nil {
                     reason = .unsupportedAccidentalToken
                 } else if pitch.alter.isFinite && pitch.alter.rounded() != pitch.alter {
                     reason = .microtonalAccidental
@@ -553,7 +554,7 @@ extension ScoreNotationProjection {
                 result.append(Fallback(
                     sourceID: source.sourceID,
                     kind: .accidental,
-                    sourceKindToken: pitch.accidentalToken,
+                    sourceKindToken: note.appearance.accidentalAttributes["smufl"] ?? pitch.accidentalToken,
                     reason: reason,
                     placeholderPolicy: .omit
                 ))
@@ -619,7 +620,8 @@ extension ScoreNotationProjection {
                     sourceID: source.sourceID,
                     sourceNotationID: notation.sourceID,
                     kind: .mark,
-                    sourceKindToken: notation.diagnosticKindToken,
+                    sourceKindToken: notation.kind == .accidentalMark
+                        ? notation.attributes["smufl"] ?? notation.diagnosticKindToken : notation.diagnosticKindToken,
                     reason: .unsupportedPerformanceNotation,
                     placeholderPolicy: .omit
                 )

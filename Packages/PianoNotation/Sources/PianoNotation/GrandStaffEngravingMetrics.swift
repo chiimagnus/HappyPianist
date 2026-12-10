@@ -153,9 +153,9 @@ struct GrandStaffEngravingMetrics: Equatable {
         case .accidentalSharp:
             GrandStaffGlyphBounds(minX: -0.498, minY: -1.392, maxX: 0.498, maxY: 1.40)
         case .accidentalDoubleSharp:
-            GrandStaffGlyphBounds(minX: -0.494, minY: -0.50, maxX: 0.494, maxY: 0.508)
+            GrandStaffGlyphBounds(minX: -0.500, minY: -0.50, maxX: 0.488, maxY: 0.508)
         case .accidentalDoubleFlat:
-            GrandStaffGlyphBounds(minX: -0.822, minY: -0.70, maxX: 0.822, maxY: 1.748)
+            GrandStaffGlyphBounds(minX: -0.826, minY: -0.70, maxX: 0.818, maxY: 1.748)
         case .restMaxima:
             GrandStaffGlyphBounds(minX: -0.762, minY: -0.996, maxX: 0.762, maxY: 1)
         case .restLonga:
