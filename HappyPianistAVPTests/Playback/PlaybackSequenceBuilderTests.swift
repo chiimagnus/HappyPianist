@@ -44,6 +44,60 @@ func playbackSequenceBuilderBuildsPlanDerivedPerformanceSequence() async throws 
 }
 
 @Test
+func nativeSamplerPlaysReferenceAndExportedTakeMIDI() async throws {
+    let timeline = AutoplayPerformanceTimeline(events: [
+        .init(id: 0, sourceEventID: "note-1", tick: 0, kind: .noteOn(midi: 60, velocity: 90)),
+        .init(id: 1, sourceEventID: "note-1", tick: ScoreTimebase.ticksPerQuarter * 2, kind: .noteOff(midi: 60)),
+    ])
+    let reference = try await PlaybackSequenceBuilder().buildPerformanceSequence(
+        timeline: timeline,
+        tempoMap: MusicXMLTempoMap(
+            tempoEvents: [MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: defaultTempoScope)]
+        ),
+        startTick: 0,
+        endTick: nil,
+        leadInSeconds: 0
+    )
+    let take = RecordingTake(name: "Native MIDI round trip", events: [
+        .init(time: 0, kind: .noteOn(midi: 64, velocity: 90)),
+        .init(time: 1, kind: .noteOff(midi: 64)),
+    ])
+    let takeSequence = try RecordingTakeSequenceAdapter().buildSequence(from: take)
+    let exported = try RecordingMIDIExportService().makeMIDIExport(from: take)
+    #expect(exported.data == takeSequence.midiData)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent(exported.fileName)
+    try exported.data.write(to: url)
+    let reopened = PracticeSequencerSequence(
+        midiData: try Data(contentsOf: url),
+        durationSeconds: takeSequence.durationSeconds,
+        events: takeSequence.events,
+        outputApproximations: takeSequence.outputApproximations
+    )
+    for sequence in [reference, reopened] {
+        let service = AVAudioSequencerPracticePlaybackService(soundFontResourceName: "SalC5Light2")
+        do {
+            try await service.load(sequence: sequence)
+            try await service.play(fromSeconds: 0)
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(3))
+            var elapsed = await service.currentSeconds()
+            while elapsed < 0.1, clock.now < deadline {
+                try await clock.sleep(for: .milliseconds(20))
+                elapsed = await service.currentSeconds()
+            }
+            #expect(elapsed >= 0.1, "Native sequencer must advance after loading generated MIDI")
+        } catch {
+            await service.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+            throw error
+        }
+        await service.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+    }
+}
+
+@Test
 func playbackSequenceBuilderClosesPlanNotesAtReplayBoundary() async throws {
     let builder = PlaybackSequenceBuilder()
     let tempoMap = MusicXMLTempoMap(

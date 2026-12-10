@@ -1,4 +1,4 @@
-import AudioToolbox
+import MIDIFile
 import MusicCore
 import Foundation
 import MusicXML
@@ -30,24 +30,15 @@ public struct PracticeSequencerMIDIEvent: Equatable, Sendable {
 }
 
 public enum PracticeSequencerSequenceBuilderError: LocalizedError, Equatable, Sendable {
-    case musicSequenceCreateFailed
-    case musicTrackCreateFailed(status: OSStatus)
-    case tempoTrackMissing
-    case trackEventInsertFailed(status: OSStatus)
-    case midiExportFailed(status: OSStatus)
+    case invalidChannel
+    case invalidTimestamp
+    case invalidMIDIValue
 
     public var errorDescription: String? {
         switch self {
-        case .musicSequenceCreateFailed:
-            "MusicSequence 创建失败。"
-        case let .musicTrackCreateFailed(status):
-            "MusicTrack 创建失败：\(status)"
-        case .tempoTrackMissing:
-            "Tempo track 缺失。"
-        case let .trackEventInsertFailed(status):
-            "写入 MIDI event 失败：\(status)"
-        case let .midiExportFailed(status):
-            "导出 MIDI data 失败：\(status)"
+        case .invalidChannel: "MIDI 通道必须在 0–15 范围内。"
+        case .invalidTimestamp: "MIDI 事件时间必须是有限数值。"
+        case .invalidMIDIValue: "MIDI 事件值超出有效范围。"
         }
     }
 }
@@ -151,30 +142,10 @@ public struct PracticeSequencerSequenceBuilder {
     }
 
     public func buildSequence(from schedule: [PracticeSequencerMIDIEvent]) throws -> PracticeSequencerSequence {
-        var musicSequence: MusicSequence?
-        NewMusicSequence(&musicSequence)
-        guard let musicSequence else {
-            throw PracticeSequencerSequenceBuilderError.musicSequenceCreateFailed
+        guard midiChannel < 16 else { throw PracticeSequencerSequenceBuilderError.invalidChannel }
+        guard schedule.allSatisfy({ $0.timeSeconds.isFinite }) else {
+            throw PracticeSequencerSequenceBuilderError.invalidTimestamp
         }
-
-        defer { DisposeMusicSequence(musicSequence) }
-
-        var tempoTrack: MusicTrack?
-        MusicSequenceGetTempoTrack(musicSequence, &tempoTrack)
-        guard let tempoTrack else {
-            throw PracticeSequencerSequenceBuilderError.tempoTrackMissing
-        }
-        let tempoStatus = MusicTrackNewExtendedTempoEvent(tempoTrack, 0, 60)
-        guard tempoStatus == noErr else {
-            throw PracticeSequencerSequenceBuilderError.trackEventInsertFailed(status: tempoStatus)
-        }
-
-        var track: MusicTrack?
-        let newTrackStatus = MusicSequenceNewTrack(musicSequence, &track)
-        guard newTrackStatus == noErr, let track else {
-            throw PracticeSequencerSequenceBuilderError.musicTrackCreateFailed(status: newTrackStatus)
-        }
-
         let sortedSchedule = schedule.enumerated().sorted { lhs, rhs in
             if lhs.element.timeSeconds != rhs.element.timeSeconds {
                 return lhs.element.timeSeconds < rhs.element.timeSeconds
@@ -185,116 +156,61 @@ public struct PracticeSequencerSequenceBuilder {
             return lhs.offset < rhs.offset
         }.map(\.element)
 
-        var durationSeconds: TimeInterval = 0
+        var channelEvents: [MIDIFileChannelEvent] = []
+        channelEvents.reserveCapacity(sortedSchedule.count)
         var outputApproximations: [PerformanceOutputApproximation] = []
         for event in sortedSchedule {
-            durationSeconds = max(durationSeconds, event.timeSeconds)
-
-            let resolution = resolvedOutput(for: event.kind)
-            if let approximation = resolution.approximation {
+            let result = try fileEvent(for: event)
+            channelEvents.append(result.event)
+            if let approximation = result.approximation {
                 outputApproximations.append(approximation)
             }
-            var message = midiChannelMessage(for: resolution.kind)
-            let timeStamp = MusicTimeStamp(max(0, event.timeSeconds))
-            let insertStatus = MusicTrackNewMIDIChannelEvent(track, timeStamp, &message)
-            guard insertStatus == noErr else {
-                throw PracticeSequencerSequenceBuilderError.trackEventInsertFailed(status: insertStatus)
-            }
         }
 
-        var exportedData: Unmanaged<CFData>?
-        let exportStatus = MusicSequenceFileCreateData(
-            musicSequence,
-            .midiType,
-            .eraseFile,
-            Int16(ScoreTimebase.ticksPerQuarter),
-            &exportedData
+        // Playback has already resolved musical timing to seconds. With 60 BPM,
+        // a quarter-note beat represents exactly one second in the exported SMF.
+        let data = try MIDIFileEncoder().encode(
+            ticksPerQuarter: ScoreTimebase.ticksPerQuarter,
+            quarterBPM: 60,
+            tracks: [channelEvents]
         )
-        guard exportStatus == noErr, let exportedData else {
-            throw PracticeSequencerSequenceBuilderError.midiExportFailed(status: exportStatus)
-        }
-
         return PracticeSequencerSequence(
-            midiData: exportedData.takeRetainedValue() as Data,
-            durationSeconds: durationSeconds,
+            midiData: data,
+            durationSeconds: max(0, sortedSchedule.last?.timeSeconds ?? 0),
             events: sortedSchedule,
             outputApproximations: outputApproximations
         )
     }
 
-    private func resolvedOutput(
-        for kind: PracticeSequencerMIDIEvent.Kind
-    ) -> (kind: PracticeSequencerMIDIEvent.Kind, approximation: PerformanceOutputApproximation?) {
-        guard case let .controlChange(controller, value) = kind else {
-            return (kind, nil)
+    private func fileEvent(
+        for event: PracticeSequencerMIDIEvent
+    ) throws -> (event: MIDIFileChannelEvent, approximation: PerformanceOutputApproximation?) {
+        let beat = max(0, event.timeSeconds)
+        func channelEvent(_ status: UInt8, _ data1: UInt8, _ data2: UInt8 = 0) -> MIDIFileChannelEvent {
+            MIDIFileChannelEvent(beat: beat, status: status | midiChannel, data1: data1, data2: data2)
         }
-        let resolution = outputCapabilities.resolve(controllerNumber: controller, value: value)
-        return (
-            .controlChange(controller: controller, value: resolution.value),
-            resolution.approximation
-        )
-    }
-
-    private func midiChannelMessage(for kind: PracticeSequencerMIDIEvent.Kind) -> MIDIChannelMessage {
-        switch kind {
+        func noteNumber(_ midi: Int) throws -> UInt8 {
+            guard (0...127).contains(midi) else { throw PracticeSequencerSequenceBuilderError.invalidMIDIValue }
+            return UInt8(midi)
+        }
+        switch event.kind {
         case let .noteOn(midi, velocity):
-            return MIDIChannelMessage(
-                status: UInt8(0x90 | midiChannel),
-                data1: UInt8(clamping: midi),
-                data2: velocity,
-                reserved: 0
-            )
-
+            return (channelEvent(0x90, try noteNumber(midi), velocity), nil)
         case let .noteOff(midi):
-            return MIDIChannelMessage(
-                status: UInt8(0x80 | midiChannel),
-                data1: UInt8(clamping: midi),
-                data2: 0,
-                reserved: 0
-            )
-
+            return (channelEvent(0x80, try noteNumber(midi)), nil)
         case let .controlChange(controller, value):
-            return MIDIChannelMessage(
-                status: UInt8(0xB0 | midiChannel),
-                data1: controller,
-                data2: value,
-                reserved: 0
-            )
-
+            guard controller < 128, value < 128 else { throw PracticeSequencerSequenceBuilderError.invalidMIDIValue }
+            let resolution = outputCapabilities.resolve(controllerNumber: controller, value: value)
+            return (channelEvent(0xB0, controller, resolution.value), resolution.approximation)
         case let .pitchBend(value):
-            let clamped = UInt16(clamping: value)
-            let lsb = UInt8(clamped & 0x7F)
-            let msb = UInt8((clamped >> 7) & 0x7F)
-            return MIDIChannelMessage(
-                status: UInt8(0xE0 | midiChannel),
-                data1: lsb,
-                data2: msb,
-                reserved: 0
-            )
-
+            guard value <= 0x3FFF else { throw PracticeSequencerSequenceBuilderError.invalidMIDIValue }
+            return (channelEvent(0xE0, UInt8(value & 0x7F), UInt8(value >> 7)), nil)
         case let .programChange(program):
-            return MIDIChannelMessage(
-                status: UInt8(0xC0 | midiChannel),
-                data1: program,
-                data2: 0,
-                reserved: 0
-            )
-
+            return (channelEvent(0xC0, program), nil)
         case let .channelPressure(value):
-            return MIDIChannelMessage(
-                status: UInt8(0xD0 | midiChannel),
-                data1: value,
-                data2: 0,
-                reserved: 0
-            )
-
+            return (channelEvent(0xD0, value), nil)
         case let .polyPressure(midi, value):
-            return MIDIChannelMessage(
-                status: UInt8(0xA0 | midiChannel),
-                data1: UInt8(clamping: midi),
-                data2: value,
-                reserved: 0
-            )
+            return (channelEvent(0xA0, try noteNumber(midi), value), nil)
         }
     }
 
