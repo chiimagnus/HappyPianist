@@ -10,7 +10,6 @@ let package = Package(
     products: [
         .library(name: "Diagnostics", targets: ["Diagnostics"]),
         .library(name: "Practice", targets: ["Practice"]),
-        .library(name: "Notation", targets: ["Notation"]),
         .library(name: "Library", targets: ["Library"]),
         .library(name: "HappyPianistTestFixtures", targets: ["HappyPianistTestFixtures"]),
     ],
@@ -19,6 +18,7 @@ let package = Package(
         .package(path: "../MusicXML"),
         .package(path: "../MIDIFile"),
         .package(path: "../MIDIIO"),
+        .package(path: "../PianoNotation"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
@@ -58,12 +58,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Notation",
-            dependencies: [
-                .product(name: "MusicCore", package: "MusicCore"),
-            ]
-        ),
-        .target(
             name: "Library",
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
@@ -90,10 +84,10 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "NotationTests",
+            name: "NotationIntegrationTests",
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
-                "Notation",
+                .product(name: "PianoNotation", package: "PianoNotation"),
                 .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
                 "HappyPianistTestFixtures",

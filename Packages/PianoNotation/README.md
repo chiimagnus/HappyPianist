@@ -1,0 +1,35 @@
+# PianoNotation
+
+Native SwiftUI piano notation engine. It consumes MusicCore's written score, measure spans and optional playback occurrence overlays; it has no dependency on MusicXML, MIDIFile, MIDIIO, Practice, or the HappyPianist app. Layout and rendering share the existing grand-staff geometry. The app remains responsible for score selection, playback and practice state.
+
+```swift
+import MusicCore
+import PianoNotation
+import SwiftUI
+
+let id = ScoreSourceNoteID(
+    partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
+    staff: 1, voice: 1, sourceOrdinal: 0
+)
+let note = ScoreNotationProjection.SourceNote(
+    id: id, chordID: id, writtenOnTick: 0,
+    writtenDurationTicks: ScoreTimebase.ticksPerQuarter,
+    writtenPitch: .init(step: "C", octave: 4), writtenRhythm: .init(noteType: .quarter)
+)
+let score = ScoreNotationProjection(sourceNotes: [note])
+let view = GrandStaffNotationView(projection: score, measureSpans: [], context: GrandStaffNotationContext())
+```
+
+A consumer may supply an overlay, focused hand, and scroll-tick provider; none is required for static notation. The bundled Bravura 1.392 face is registered once by the renderer via CoreText, with no host Info.plist entry. `PianoNotationFont.register()` can be used to check the resource before presenting the view. Failure is explicit instead of rendering substitute music glyphs. The font is distributed under the [SIL Open Font License 1.1](Sources/PianoNotation/Resources/Bravura-OFL.txt), unchanged from the existing resource.
+
+## Verification
+
+The package retains the repository's deployment declaration; acceptance is on visionOS 27.2 only.
+
+```sh
+cd Packages/PianoNotation
+xcodebuild test -scheme PianoNotation -destination 'platform=visionOS Simulator,id=<udid>,OS=27.2' \
+  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+```
+
+Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance. Real MusicXML-to-notation and practice/playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.

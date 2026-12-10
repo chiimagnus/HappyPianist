@@ -1,0 +1,21 @@
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+    name: "PianoNotation",
+    platforms: [.visionOS(.v26)],
+    products: [.library(name: "PianoNotation", targets: ["PianoNotation"])],
+    dependencies: [.package(path: "../MusicCore")],
+    targets: [
+        .target(
+            name: "PianoNotation",
+            dependencies: [.product(name: "MusicCore", package: "MusicCore")],
+            resources: [.copy("Resources/Bravura.otf"), .copy("Resources/Bravura-OFL.txt")]
+        ),
+        .testTarget(
+            name: "PianoNotationTests",
+            dependencies: ["PianoNotation", .product(name: "MusicCore", package: "MusicCore")]
+        ),
+    ]
+)

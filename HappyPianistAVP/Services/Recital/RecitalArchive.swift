@@ -3,7 +3,7 @@ import MusicCore
 import Diagnostics
 import Foundation
 import MusicXML
-import Notation
+import PianoNotation
 import Practice
 
 struct RecitalCatalog: Codable, Sendable {

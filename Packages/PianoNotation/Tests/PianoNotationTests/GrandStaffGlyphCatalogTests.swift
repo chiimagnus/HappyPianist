@@ -1,7 +1,6 @@
 import CoreGraphics
 import MusicCore
-@testable import MusicXML
-@testable import Notation
+@testable import PianoNotation
 import Testing
 
 @Test

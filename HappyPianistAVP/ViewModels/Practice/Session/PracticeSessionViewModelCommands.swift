@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 import MusicXML
-import Notation
+import PianoNotation
 import Practice
 
 extension PracticeSessionViewModel {

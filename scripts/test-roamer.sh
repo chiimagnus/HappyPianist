@@ -4,15 +4,16 @@
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording|spatial]" >&2
+    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording|spatial|notation]" >&2
     exit 2
 fi
 device="$1"
 mode="${2:-viewpoints}"
 case "$mode" in
-    viewpoints) method=testRecitalViewpoints ;;
-    recording) method=testRecitalRecording ;;
-    spatial) method=testRecitalSpatial ;;
+    viewpoints) methods=(testRecitalViewpoints) ;;
+    recording) methods=(testRecitalRecording) ;;
+    spatial) methods=(testRecitalSpatial) ;;
+    notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback testPracticeNotationCapture) ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -95,6 +96,10 @@ swift build --package-path "$host_source" --product roamer --scratch-path "$out/
 binary="$(swift build --package-path "$host_source" --scratch-path "$out/host" --show-bin-path)/roamer"
 # Roamer owns the Xcode child, socket, sessions, and evidence directories.
 run="$out/run"
+selectors=()
+for method in "${methods[@]}"; do
+    selectors+=("-only-testing:HappyPianistRoamerTests/RecitalUITests/$method")
+done
 set +e
 "$binary" --device "$device" test com.chiimagnus.HappyPianistAVP --output "$run" -- \
     -project "$project" -scheme HappyPianistRoamerTests -configuration Debug \
@@ -102,7 +107,7 @@ set +e
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -jobs 2 \
     -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300 \
     CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES \
-    "-only-testing:HappyPianistRoamerTests/RecitalUITests/$method" > "$out/run.log" 2>&1
+    "${selectors[@]}" > "$out/run.log" 2>&1
 run_status=$?
 printf '%s\n' "$run_status" > "$out/run.exit"
 tail -30 "$out/run.log"
