@@ -13,9 +13,7 @@
 在本目录运行 `npm ci`、`npm run typecheck`、`npm test`。
 Node.js 基线为 25.9.0；独立工具仍需锁定的 npm 依赖，但不再构建演奏站点。
 
-资产渲染探针可用 `npm exec -- vite --host 127.0.0.1` 启动，
-在本机 Helium 打开工具路径 `/tools/render-check.html?model=piano`；根路径不再提供页面。
-探针只用于模型检查，不代替实际 visionOS 验收；[HDRI 来源与许可](public/assets/environment/sources.json)随文件保留。
+资产外观直接通过 Blender 或 visionOS 检查，不再维护网页渲染探针。
 
 ## 离线观测
 
@@ -44,22 +42,4 @@ node tools/r1-assets/review-motion.ts
 旧的 `--trial-fingering`、`--study-cases`、`--all-cases` 入口已经移除。
 端点重求和跨资产初值的用法见 [离线导出说明](tools/PerformanceExport/README.md)。
 
-若有历史录制及其冻结快照，使用相同版本的角色绑定和表面检测源码复核：
-
-```sh
-node tools/r1-assets/review-observed-motion.ts \
-  --recording=/path/to/capture.webm.motion \
-  --snapshot=/path/to/frozen-snapshot \
-  --report=/tmp/recital-observed-review.json
-```
-
-工具核对录制清单、资产字节、骨骼层级与逆绑定后，
-回放实际记录矩阵，复用同一套手部表面检测。
-它不会根据音符重新生成动作，也不会为录制帧虚构目标点。
-`observedJointMotion` 统计本角色 61 个骨骼的世界位移与记录父级下的局部四元数最短弧，
-按实际 wall-time 计算相邻帧差商，并保留播放、变速和跳转上下文。
-记录范围内的相邻对全部计入，不等于捕获了每个渲染帧；
-差商也不是瞬时速度的连续上界或解剖学通过证明。
-`--frames=start:end` 仅供定位问题；部分录制帧与短录像不能作为全曲验收。
-
-已退役的网页舞台、房间、AAC 采样副本及授权可在 Git 的 `cf506773` 版本追溯。旧技术调查留在历史，同类现行判断见 [R1 技术专题](../../.github/features/r1-recital-performer/techniques/README.md)。
+旧网页舞台、房间及 AAC 采样副本可从退役前的 Git 历史追溯。网页渲染探针、跟谱、录制回放与止音器显示实现保留在 `97648475` 的历史版本中，不再作为维护入口。旧技术调查留在历史，同类现行判断见 [R1 技术专题](../../.github/features/r1-recital-performer/techniques/README.md)。

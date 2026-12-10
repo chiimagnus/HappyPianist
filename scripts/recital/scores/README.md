@@ -17,7 +17,7 @@
 - `satie-gymnopedie-1.wrist-transfers.json`：历史腕部约束，保留测量源与资产哈希；不能用于本次新演奏版。
 - `../public/assets/score/satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
 
-谱页保持原始排版，当前小节框来自同一 PDF 的真实矢量小节线；不绘制逐音游标，也不推断音符横坐标。
+谱页保留原始排版，作为 Blender 钢琴谱架的静态实体谱纸来源；原生记谱与跟谱使用 MusicXML。
 演奏解释的新增踏板、速度、力度目标和滚奏不冒充原谱标记。
 这些编辑同样以 CC0 1.0 提供。
 
@@ -111,33 +111,6 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 [原生导出说明](../tools/PerformanceExport/README.md#historical-v2-diagnostics)。
 新人物、源谱或钢琴版本都须重新测量，并按同一演出字节完成双手全曲与真实画面验收。
 
-## 原谱小节定位
-
-原始 MusicXML 没有分页、分系统或音符排版坐标。
-`tools/prepare_score_layout.py` 从已经固定哈希的原 PDF 提取贯穿高低音谱表的小节线，
-再用 PDF 印刷的小节号与原始 MusicXML 身份核对。
-6 个系统依次从 1、9、18、27、36、45 小节开始；
-第一页含 1–44 小节，第二页含 45–47 小节。
-生成的 `src/data/satie-gymnopedie-1.layout.json` 保存 47 个原谱区域、页图与来源哈希及实际小节线证据。
-
-布局文件没有另一套起止时间。
-`scoreMeasureAt(piece, clock.time)` 直接选取原生演奏计划中的当前小节 occurrence，
-再把其源小节号映射到原谱区域。
-反复时从第 39 小节返回第 1 小节，第二遍从第 31 小节跳至第 40 小节，使用同一张原谱上的真实位置。
-准备段隐藏定位框；seek、暂停和变速都只服从共享时钟。
-这是小节定位，不是对原排版推断出来的逐音跟谱。
-
-重新提取或核对布局：
-
-```sh
-python3 tools/prepare_score_layout.py
-python3 tools/prepare_score_layout.py --check
-node --test src/scene/scoreLayout.test.ts
-```
-
-可加 `--review /tmp/happypianist-score-layout-review` 生成叠在原谱上的两张边界核对 SVG。
-输入 PDF / MusicXML、系统标签或小节线数量变化时，生成器会拒绝静默沿用旧映射。
-
 ## 声音与呈现时刻
 
 原生欣赏音频与曲谱的契约见[配置](../../../docs/configuration.md#r1-欣赏资源)；
@@ -150,7 +123,6 @@ node --test src/scene/scoreLayout.test.ts
 ```sh
 python3 tools/prepare_score.py
 python3 tools/prepare_score_pages.py
-python3 tools/prepare_score_layout.py
 npm test
 ```
 
