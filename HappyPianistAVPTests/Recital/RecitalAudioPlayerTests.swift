@@ -168,6 +168,34 @@ struct RecitalAudioPlayerTests {
         await player.close()
     }
 
+    @Test(arguments: [(48_000.0, 48_005), (44_100.0, 48_002), (48_000.0, 5), (44_100.0, 5)])
+    func seekDistinguishesTheEndFromTheLastSample(_ sampleRate: Double, frameCount: AVAudioFrameCount) async throws {
+        let url = try makeRecitalTestAudio(sampleRate: sampleRate, channels: 1, frameCount: frameCount)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = RecitalAudioPlayer()
+        try await player.load(url: url, expected: .init(sampleRate: sampleRate, channels: 1,
+                                                       frameCount: Int64(frameCount)))
+        let duration = Double(frameCount) / sampleRate
+        for seconds in [duration, duration.nextUp, Double.greatestFiniteMagnitude] {
+            try await player.seek(to: seconds)
+            let end = await player.snapshot()
+            #expect(end.finished && !end.playing)
+            #expect(end.seconds == duration && end.renderedSeconds == duration)
+        }
+
+        try await player.seek(to: duration.nextDown)
+        let last = await player.snapshot()
+        let lastSampleSeconds = Double(frameCount - 1) / sampleRate
+        #expect(!last.finished && !last.playing)
+        #expect(last.seconds == lastSampleSeconds && last.renderedSeconds == lastSampleSeconds)
+
+        try await player.seek(to: 2.5 / sampleRate)
+        let interior = await player.snapshot()
+        #expect(!interior.finished)
+        #expect(interior.renderedSeconds == 2.0 / sampleRate)
+        await player.close()
+    }
+
     @Test(arguments: [-1.0, Double.nan, Double.infinity])
     func invalidSeekDoesNotMoveThePlayer(_ seconds: Double) async throws {
         let url = try makeRecitalTestAudio()
@@ -182,11 +210,12 @@ struct RecitalAudioPlayerTests {
     }
 }
 
-func makeRecitalTestAudio(sampleRate: Double = 48_000, channels: AVAudioChannelCount = 2) throws -> URL {
+func makeRecitalTestAudio(sampleRate: Double = 48_000, channels: AVAudioChannelCount = 2,
+                          frameCount: AVAudioFrameCount? = nil) throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("recital-test-\(UUID().uuidString).caf")
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: channels))
     let file = try AVAudioFile(forWriting: url, settings: format.settings)
-    let frameCount = AVAudioFrameCount(12 * sampleRate)
+    let frameCount = frameCount ?? AVAudioFrameCount(12 * sampleRate)
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount))
     buffer.frameLength = frameCount
     let channelData = try #require(buffer.floatChannelData)
