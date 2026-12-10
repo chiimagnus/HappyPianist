@@ -2,32 +2,26 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已核分手算法与权利；未运行 Julia 模型。
+**结论：** 已在 Mac CPU 重放官方分手权重，不是原 Julia CLI。分手不等于指法或可演奏性；此版丢弃后续 MIDI 音轨、对松键不敏感，不能直接作为 R1 的默认分手器。
 
-## 技术原理
+## 原理与边界
 
-分手先决定左／右，再决定指法；双向序列模型可以利用前后上下文，但不保证手型可达。学习音符特征与双向 GRU。
+[官方预处理](https://raw.githubusercontent.com/JuliaMusic/PianoHands.jl/main/src/data_processing.jl) 从第一条有音符的音轨取得音符高和起音间隔，送入双向 GRU，输出左右手概率。模型不输入松键时间。官方 [仓库](https://github.com/JuliaMusic/PianoHands.jl) 标注 GPL-3.0；项目未采用代码或分发权重，也未导入训练数据。
 
-- [官方项目](https://github.com/JuliaMusic/PianoHands.jl)
+## 本机对照 · 2026-12-10
 
-## 复现与实际结果
+读取 CLI 当前指定的 `model-0.92091.jld2` 全部 1,541 个参数，在 PyTorch 2.15 与独立 NumPy GRU 方程上执行同批合成 MIDI，概率最大差 1.79 × 10⁻⁷。未声称与 Lux 快速函数或 Julia MIDI 解析逐位相同。
 
-### 版本、输入及实验条件
+| 最小夹具 | 官方权重重放 | 仅按 MIDI < 60 分手 |
+| --- | ---: | ---: |
+| 单轨、双手音域不重叠 | 与编写手别 10/12；一手同时获分 36 个半音跨度 | 12/12 |
+| 同 12 个音拆为双轨 | 只读取首轨 6 音，读入部分 5/6 | 只在相同 6 音中比较为 6/6 |
+| 双手交叉 10 音 | 3/10；仅提早松键，输入及全部概率完全不变 | 6/10 |
 
-[PianoHands.jl](https://github.com/JuliaMusic/PianoHands.jl) GPL-3.0、基于 PIG 分手的双向 GRU/JLD2；当前记录中无 Julia 环境，数据及权重需独立授权。
+手别是夹具编写约定，不是唯一正确指法。36 半音是分配之后同时活动音符的区间，不是原生几何测试。
 
-### 实际结果、反例与限制
+## 复核与采用条件
 
-没有本机手别预测、训练或同谱评分；不能将基于原手别运行的 Lumikey 视为分手结果。
+本机 `research/2026-12-07/native-performance/pianohands-20261210-evidence.zip` 内含脚本与读回，不随 Git 分发。用 [官方权重](https://raw.githubusercontent.com/JuliaMusic/PianoHands.jl/main/model/model-0.92091.jld2)（SHA-256 `d77db5c0ad9743284b5e06f35339c3b8f16e301fe16e463fa0b9b75ad804d5e2`），解压后运行 `python audit_pianohands.py model-0.92091.jld2 new-report.json`（需要 NumPy、PyTorch、h5py、mido）。
 
-### 复现入口与原件
-
-[12 月 5–6 日资源与许可调查](../research/2026-12-06/resource-research.md)、[12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2) 保留已核实现与运行缺口。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-先确认合法 JLD2 权重及独立 Julia 环境，运行作者例；在同一谱测声部交叉、同音多声部、左右交替及后续机械可行性，不自动采用 GPL 实现。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+若后续将分手概率当建议，先保留所有音轨/松键，再用同谱机械可达性检查候选。没有手指、腕、全身轨迹或原生验收。
