@@ -54,6 +54,7 @@ struct GrandStaffNotationLayoutService {
         let id: String
         let tick: Int
         var memberships: [BeamMembership]
+        var colorsByGroupID: [String: UInt32] = [:]
     }
 
     private struct NotationFacts {
@@ -1769,6 +1770,11 @@ struct GrandStaffNotationLayoutService {
                     level: max(1, Int(fact.numberToken ?? "1") ?? 1), value: fact.value,
                     fan: (fact.value == .begin || fact.value == .continue)
                         ? fact.fanToken.flatMap(ScoreBeamFan.init(rawValue:)) : nil)
+                if let argb = GrandStaffWrittenColor.argb(fact.colorToken),
+                   result[id]?.colorsByGroupID[group.description] == nil {
+                    result[id, default: BeamChord(id: id, tick: occurrence.tick, memberships: [])]
+                        .colorsByGroupID[group.description] = argb
+                }
                 if result[id]?.memberships.contains(membership) == true { continue }
                 result[id, default: BeamChord(id: id, tick: occurrence.tick, memberships: [])]
                     .memberships.append(membership)
@@ -1826,7 +1832,8 @@ struct GrandStaffNotationLayoutService {
                         level: segment.level,
                         startChordID: segment.startChordID,
                         endChordID: segment.endChordID,
-                        hookDirection: hookDirection
+                        hookDirection: hookDirection,
+                        argb: segment.argb
                     )
                 }
                 guard let startIndex = indexByChordID[segment.startChordID],
@@ -1839,7 +1846,8 @@ struct GrandStaffNotationLayoutService {
                     level: segment.level,
                     startChordID: first,
                     endChordID: last,
-                    hookDirection: nil
+                    hookDirection: nil,
+                    argb: segment.argb
                 )
             }
             guard segments.isEmpty == false else { return nil }
@@ -2074,6 +2082,17 @@ struct GrandStaffNotationLayoutService {
 
         let chordsByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
         let membershipsByChordID = beamChords.mapValues(\.memberships)
+        // A connected beam has one ink color. Use the first valid declaration in
+        // its full performed group, including hidden members, before clipping.
+        var colorsByGroupID: [String: UInt32] = [:]
+        let styledChords = beamChords.values.filter { !$0.colorsByGroupID.isEmpty }.sorted {
+            $0.tick == $1.tick ? $0.id < $1.id : $0.tick < $1.tick
+        }
+        for chord in styledChords {
+            for (groupID, argb) in chord.colorsByGroupID where colorsByGroupID[groupID] == nil {
+                colorsByGroupID[groupID] = argb
+            }
+        }
         var explicitChordIDsByBeamID: [String: Set<String>] = [:]
         var chordsWithExplicitBeams: Set<String> = []
         for chord in chords {
@@ -2092,7 +2111,8 @@ struct GrandStaffNotationLayoutService {
             let segments = explicitBeamSegments(
                 chordIDs: chordIDs,
                 membershipsByChordID: membershipsByChordID,
-                chordsByID: chordsByID
+                chordsByID: chordsByID,
+                colorsByGroupID: colorsByGroupID
             )
             guard segments.isEmpty == false else { continue }
             beamChordIDsByBeamID[beamID] = chordIDs
@@ -2180,7 +2200,8 @@ struct GrandStaffNotationLayoutService {
     private func explicitBeamSegments(
         chordIDs: [String],
         membershipsByChordID: [String: [BeamMembership]],
-        chordsByID: [String: GrandStaffNotationChord]
+        chordsByID: [String: GrandStaffNotationChord],
+        colorsByGroupID: [String: UInt32]
     ) -> [GrandStaffNotationBeamSegment] {
         let chordIDSet = Set(chordIDs)
         let memberships = chordIDs.flatMap { chordID in
@@ -2203,7 +2224,8 @@ struct GrandStaffNotationLayoutService {
                             level: level,
                             startChordID: chordID,
                             endChordID: chordID,
-                            hookDirection: hookDirection
+                            hookDirection: hookDirection,
+                            argb: colorsByGroupID[groupID]
                         ))
                     }
                 }
@@ -2219,7 +2241,8 @@ struct GrandStaffNotationLayoutService {
                         level: level,
                         startChordID: first,
                         endChordID: last,
-                        hookDirection: nil
+                        hookDirection: nil,
+                        argb: colorsByGroupID[groupID]
                     ))
                 }
             }

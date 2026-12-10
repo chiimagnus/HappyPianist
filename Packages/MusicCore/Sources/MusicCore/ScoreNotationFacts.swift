@@ -201,17 +201,23 @@ public struct ScoreBeam: Equatable, Sendable {
     public let value: ScoreBeamValue
     public let repeaterToken: String?
     public let fanToken: String?
+    public let colorToken: String?
+    public let idToken: String?
 
     public init(
         numberToken: String?,
         value: ScoreBeamValue,
         repeaterToken: String?,
-        fanToken: String?
+        fanToken: String?,
+        colorToken: String? = nil,
+        idToken: String? = nil
     ) {
         self.numberToken = numberToken
         self.value = value
         self.repeaterToken = repeaterToken
         self.fanToken = fanToken
+        self.colorToken = colorToken
+        self.idToken = idToken
     }
 }
 

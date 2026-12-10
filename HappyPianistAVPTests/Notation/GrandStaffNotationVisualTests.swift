@@ -1122,6 +1122,86 @@ func notationHiddenPrintoutComponentsDrawOnlyIndependentInk() throws {
 }
 
 
+
+@MainActor
+@Test
+func notationWrittenBeamStylesUseIndependentLevelAndHookInk() throws {
+    let url = testFixtureURL("NotationFidelity/ReferenceScores/cross-measure-beam-notation.musicxml")
+    let xml = try String(contentsOf: url, encoding: .utf8)
+    func styled(_ primary: String, _ secondary: String) -> String {
+        xml.replacingOccurrences(of: "<beam number=\"1\" fan=\"accel\">begin</beam>",
+            with: "<beam number=\"1\" fan=\"accel\" color=\"\(primary)\" id=\"primary-beam\">begin</beam>")
+            .replacingOccurrences(of: "<beam number=\"2\">begin</beam>",
+            with: "<beam number=\"2\" color=\"\(secondary)\" id=\"secondary-beam\">begin</beam>")
+    }
+    let full = styled("#FF0000", "#0000FF")
+    let halfPrimary = styled("#80FF0000", "#0000FF")
+    let halfSecondary = styled("#FF0000", "#800000FF")
+    let clearPrimary = styled("#00FF0000", "#0000FF")
+    let clearSecondary = styled("#FF0000", "#000000FF")
+    let idsOnly = full.replacingOccurrences(of: #" color="[^"]+""#, with: "", options: .regularExpression)
+    for pass in 0..<2 {
+        let tick = (pass * 2 + 1) * ScoreTimebase.ticksPerQuarter
+        for (width, theme) in [(480, ColorScheme.light), (800, .dark), (1600, .light),
+                               (480, .dark), (800, .light), (1600, .dark)] {
+            func render(_ input: String) throws -> VisualSnapshot {
+                let source = try MusicXMLParser().parse(data: Data(input.utf8))
+                let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+                let plan = makeTestScorePerformancePlan(from: expanded)
+                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
+                    keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+                let model = VisualNotationModel(measureSpans: expanded.measures, projection: projection,
+                    overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick))
+                return try visualSnapshot(model: model, scrollTick: Double(tick),
+                    viewport: CGSize(width: width, height: 320), fullCanvas: true,
+                    inspectColors: true, colorScheme: theme)
+            }
+            let base = try render(full)
+            let halfRed = try render(halfPrimary)
+            let halfBlue = try render(halfSecondary)
+            let noRed = try render(clearPrimary)
+            let noBlue = try render(clearSecondary)
+            let onlyIDs = try render(idsOnly)
+            let plain = try render(xml)
+            let red = try #require(base.chromaticInk?.red)
+            let blue = try #require(base.chromaticInk?.blueOverGreen)
+            let reducedRed = try #require(halfRed.chromaticInk?.red)
+            let reducedBlue = try #require(halfBlue.chromaticInk?.blueOverGreen)
+            #expect(red > reducedRed && reducedRed > 0)
+            #expect(blue > reducedBlue && reducedBlue > 0)
+            #expect(noRed.chromaticInk?.red == 0)
+            #expect(noBlue.chromaticInk?.blueOverGreen == 0)
+            #expect((noRed.chromaticInk?.blueOverGreen ?? 0) > 0)
+            #expect((noBlue.chromaticInk?.red ?? 0) > 0)
+            #expect(onlyIDs.hash == plain.hash)
+            print("NOTATION_BEAM_STYLE|pass=\(pass)|width=\(width)|theme=\(theme)|red=\(red),\(reducedRed)|blue=\(blue),\(reducedBlue)|hashes=\([base,halfRed,halfBlue,noRed,noBlue,onlyIDs,plain].map(\.hash).joined(separator: ","))")
+        }
+    }
+
+    let hookURL = testFixtureURL("NotationFidelity/ReferenceScores/written-beam-notation.musicxml")
+    let hookXML = try String(contentsOf: hookURL, encoding: .utf8)
+    let neutral = hookXML.replacingOccurrences(of: #" color="[^"]+""#, with: "", options: .regularExpression)
+    let forward = neutral.replacingOccurrences(of: #"id="beam-0-8">forward hook"#,
+        with: ##"id="beam-0-8" color="#FF0000">forward hook"##)
+    let backward = forward.replacingOccurrences(of: #"id="beam-3-8">backward hook"#,
+        with: ##"id="beam-3-8" color="#0000FF">backward hook"##)
+    for width in [480.0, 800.0, 1600.0] {
+        func renderHook(_ input: String) throws -> VisualSnapshot {
+            try visualSnapshot(model: ruleVisualModel(xml: input, tick: 0), scrollTick: 0,
+                viewport: CGSize(width: width, height: 320), fullCanvas: true, inspectColors: true)
+        }
+        let plain = try renderHook(neutral)
+        let redOnly = try renderHook(forward)
+        let both = try renderHook(backward)
+        #expect(plain.chromaticInk?.red == 0 && plain.chromaticInk?.blueOverGreen == 0)
+        #expect((redOnly.chromaticInk?.red ?? 0) > 0 && redOnly.chromaticInk?.blueOverGreen == 0)
+        #expect((both.chromaticInk?.red ?? 0) > 0 && (both.chromaticInk?.blueOverGreen ?? 0) > 0)
+        #expect(both.hash != redOnly.hash && redOnly.hash != plain.hash)
+        print("NOTATION_BEAM_HOOK_STYLE|width=\(width)|hashes=\([plain,redOnly,both].map(\.hash).joined(separator: ","))")
+    }
+}
+
 @MainActor
 @Test
 func notationAugmentationDotsUseIndependentWrittenInk() throws {

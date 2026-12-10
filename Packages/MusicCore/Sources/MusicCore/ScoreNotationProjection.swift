@@ -92,6 +92,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let value: ScoreBeamValue
         public let repeaterToken: String?
         public let fanToken: String?
+        public let colorToken: String?
+        public let idToken: String?
 
         public init(
             groupID: BeamGroupID,
@@ -99,7 +101,9 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             numberToken: String?,
             value: ScoreBeamValue,
             repeaterToken: String?,
-            fanToken: String?
+            fanToken: String?,
+            colorToken: String? = nil,
+            idToken: String? = nil
         ) {
             self.groupID = groupID
             self.sourceOrdinal = sourceOrdinal
@@ -107,6 +111,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.value = value
             self.repeaterToken = repeaterToken
             self.fanToken = fanToken
+            self.colorToken = colorToken
+            self.idToken = idToken
         }
     }
 
