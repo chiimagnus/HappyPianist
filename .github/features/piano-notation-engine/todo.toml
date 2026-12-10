@@ -203,7 +203,10 @@ research/p1-notehead-text/verification.md。
 print-spacing、附点独立样式、完整工作树未核销。research/p1-notehead-text/verification.md。
 第36批3da93117：隐藏主体显式附点/加线独立墨迹；58合法XSD、定向2/2、PianoNotation78、Core534全通过；隔离Host10通过/1历史golden失败（原哈希），\
 48绘制、12组像素差集额外墨迹0，64冻结及18组上一批指纹一致。print-spacing、print-lyric、附点独立样式、连线锚点及完整工作树集成未核销。\
-research/p1-notehead-text/verification.md。\
+research/p1-notehead-text/verification.md。
+第37批 d7435b00：逐附点书写位置/颜色/字号与隐藏节奏占位；Red2项300问题→Green2/2，MusicCore38/38、MusicXML45/45、\
+PianoNotation80/80、Core536/536、隔离Host12通过/1历史golden失败（实际哈希不变）；118合法原生控制、160独立对照、372实际绘制、94前序指纹一致。证据 \
+research/p1-notehead-text/verification.md。其余字体样式、歌词/占位、符干及其他规则尚未核销；下一组符干Red已准备，172独立对照、192反复显隐控制合法。\
 """
 
 [[tasks]]
