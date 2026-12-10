@@ -2,32 +2,25 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已核数据及播放工具；未复现样本重定向。
+**结论（2026-12-10）：** 已查官方播放时钟和入口，未取得可复算的钢琴 FBX／MIDI 对；
+不能报告样本重定向或同步误差。
 
-## 技术原理
+## 数据与播放
 
-动作捕捉数据与音频、MIDI 对齐；播放已有动作和生成未知曲目不同。学习 FBX、骨架重定向与手指／身体分层。
+[MMIP](https://www.theodoroskyriakou.com/projects/mmip/index.html)
+公开说明钢琴、吉他、鼓的身体／手指动作与同步音频、MIDI。
+[作者播放程序](https://github.com/tkyria06/Web-Mocap-Visualizer/blob/main/mocap-player.js)
+只读取传入的 FBX 与音频 URL，用音频 `currentTime` 设置动作时间；
+实现复用了一个时钟，却不能证明文件原始采样与音频标注已校准。
+固定录制素材也不能生成未知曲目。
 
-- [官方项目](https://www.theodoroskyriakou.com/projects/mmip/index.html)
+[数据许可](https://mmip.cs.ucy.ac.cy/License.html) 是 CC BY-NC-SA 4.0，
+仅按实际许可进行非商业研究，拟商用须另获授权；不能用论文的许可代替数据许可。
+Mac 直连解析超时，经指定代理可获取[目录首页](https://mmip.cs.ucy.ac.cy/)，
+但装载列表的 `script.js` 在两种路径都未返回内容。
+公开作者的播放仓库没有绑入具体钢琴文件，论文归档也仅公开论文文件；没有绕过或猜测下载 URL。
 
-## 复现与实际结果
-
-### 版本、输入及实验条件
-
-数据官网 CC BY-NC-SA 4.0，商业用途联系作者。含钢琴、吉他、鼓、身体/手指/脸动作及同步音频/MIDI；播放工具与人体资产许可分别核对。
-
-### 实际结果、反例与限制
-
-没有本机生成或重定向实验；已录动作的同步播放不是任意 MIDI 生成。
-
-### 复现入口与原件
-
-[12 月 5–6 日资源与许可调查](../research/2026-12-06/resource-research.md) 及 [12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2)。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-获取授权钢琴子集，验证 FBX 原关节、动作坐标、采样时间、谱与音频同步；重定向到当前骨架后测腕肘协调和逐音触点。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+取得一条合法、同 ID 的 FBX／MIDI 后，先核父链、骨长、坐标、实际采样和逐音对时，
+再决定是否适合做 R1 身体与双手基线。原文与早期对照见
+[研究回执](../research/2026-12-07/native-performance/README.md#external-candidates-round2)，
+项目共同验收见 [T16](../plan-p1.md#p1-t16)。
