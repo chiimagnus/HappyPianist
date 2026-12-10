@@ -447,7 +447,6 @@ private let restPositionVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "
 private let graceSlashVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true)
 
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
@@ -509,6 +508,32 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     #expect(pairing.spans.count == 2)
     #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test
+func notationFingeringSubstitutionAndAlternateMarksUseVisibleInk() throws {
+    try compareNotationSourceRulePixels(.init(rule: "T3 finger substitution", file: "note-semantics",
+        source: "substitution=\"yes\"", control: "substitution=\"no\""))
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/fingering-notation.musicxml"), encoding: .utf8)
+    let controls = [
+        ("substitution", xml.replacingOccurrences(of: "substitution=\"yes\"", with: "substitution=\"no\"")),
+        ("alternate", xml.replacingOccurrences(of: "alternate=\"yes\"", with: "alternate=\"no\"")),
+        ("hidden", xml.replacingOccurrences(of: " print-object=\"no\"", with: ""))
+    ]
+    for (rule, control) in controls {
+        let tick = rule == "hidden" ? 2 * ScoreTimebase.ticksPerQuarter : 0
+        let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
+        let controlModel = try ruleVisualModel(xml: control, tick: tick)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+            #expect(actual.hash != comparison.hash, "\(rule) \(width)")
+            print("NOTATION_FINGERING_PROBE|\(rule)|width=\(width)|source=\(actual.hash)|control=\(comparison.hash)")
+        }
+    }
 }
 
 @MainActor

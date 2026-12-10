@@ -146,6 +146,8 @@ extension MusicXMLParserDelegate {
             alternate: ScoreFingeringOption(sourceToken: attributes["alternate"]),
             placementToken: normalizedNotationToken(attributes["placement"]),
             hand: ScoreFingeringHand(sourceToken: attributes["hand"]),
+            appearance: ScoreFingeringAppearance(attributes: attributes,
+                isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible),
             text: nil
         ))
         state.currentFingeringIndex = state.noteFingerings.indices.last
@@ -348,7 +350,12 @@ extension MusicXMLParserDelegate {
                     nonArpeggiates: state.noteNonArpeggiates.map {
                         ScoreNonArpeggiate(sourceID: notationSourceID($0.sourceOrdinal),
                             attributes: $0.attributes, isPrintObjectVisible: $0.isPrintObjectVisible)
-                    }
+                    },
+                    fingeringAppearances: Dictionary(uniqueKeysWithValues: state.noteFingerings.compactMap { pending in
+                        guard pending.text != nil else { return nil }
+                        return (ScoreFingeringSourceID(sourceNoteID: sourceID, sourceOrdinal: pending.sourceOrdinal),
+                                pending.appearance)
+                    })
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,
