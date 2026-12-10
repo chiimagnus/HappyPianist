@@ -103,6 +103,44 @@ public struct ScoreWedgePairing: Equatable, Sendable {
             return pending.isEmpty ? result : nil
         }
 
+        // When a damaged document contains otherwise valid number reuse, keep
+        // only associations present in every maximum nonoverlapping matching.
+        // Consecutive document boundaries form a path, so prefix/suffix counts
+        // find forced and ambiguous edges without enumerating combinations.
+        func partialDocumentSpans(_ indices: [Int]) -> (spans: [Span], ambiguous: Set<Int>) {
+            let identities = indices.compactMap { events[$0].endpointID }
+            guard identities.count == indices.count, Set(identities).count == indices.count else {
+                return ([], [])
+            }
+            let ordered = indices.sorted(by: documentOrder)
+            let boundaries = ordered.indices.filter { events[ordered[$0]].kind != .continue }
+            guard boundaries.count >= 2 else { return ([], []) }
+            let edges = zip(boundaries, boundaries.dropFirst()).map { a, b in
+                completeSpan(Array(ordered[a...b]))
+            }
+            let n = boundaries.count
+            var prefix = Array(repeating: 0, count: n + 1)
+            var suffix = prefix
+            for i in 2...n {
+                prefix[i] = max(prefix[i - 1], prefix[i - 2] + (edges[i - 2] == nil ? 0 : 1))
+            }
+            for i in stride(from: n - 2, through: 0, by: -1) {
+                suffix[i] = max(suffix[i + 1], suffix[i + 2] + (edges[i] == nil ? 0 : 1))
+            }
+            var forced: [Span] = []
+            var ambiguous: Set<Int> = []
+            for (i, candidate) in edges.enumerated() {
+                guard let candidate,
+                      prefix[i] + 1 + suffix[i + 2] == prefix[n] else { continue }
+                if prefix[i + 1] + suffix[i + 1] < prefix[n] {
+                    forced.append(candidate)
+                } else {
+                    ambiguous.formUnion([candidate.startIndex, candidate.stopIndex] + candidate.continuationIndices)
+                }
+            }
+            return (forced, ambiguous)
+        }
+
         var spans: [Span] = []
         var issues: [Issue] = []
         let valid = events.indices.filter { index in
@@ -154,18 +192,37 @@ public struct ScoreWedgePairing: Equatable, Sendable {
         let partNumbers = Dictionary(grouping: unresolved) {
             PartNumber(partID: events[$0].scope.partID, number: events[$0].normalizedNumberToken)
         }
+        func consume(_ pairs: [Span]) {
+            spans.append(contentsOf: pairs)
+            for span in pairs {
+                consumed.formUnion([span.startIndex, span.stopIndex] + span.continuationIndices)
+            }
+        }
+
         for group in partNumbers.values {
-            guard let paired = documentSpans(group) else { continue }
-            spans.append(contentsOf: paired)
-            consumed.formUnion(group)
-        }
-        let exactScopes = Dictionary(grouping: unresolved.filter { !consumed.contains($0) }) {
-            events[$0].pairKey
-        }
-        for group in exactScopes.values {
-            guard let paired = documentSpans(group) else { continue }
-            spans.append(contentsOf: paired)
-            consumed.formUnion(group)
+            if let paired = documentSpans(group) {
+                consume(paired)
+                continue
+            }
+
+            // Some exporters reuse a number concurrently across independent
+            // scopes. Prefer scope separation only when it establishes more
+            // complete intervals than the unambiguous document associations.
+            let scoped = Dictionary(grouping: group) { events[$0].pairKey }
+                .values.flatMap { documentSpans($0) ?? [] }
+            let document = partialDocumentSpans(group)
+            let recovered: (spans: [Span], ambiguous: Set<Int>)
+            if scoped.count > document.spans.count {
+                consume(scoped)
+                recovered = partialDocumentSpans(group.filter { !consumed.contains($0) })
+            } else {
+                recovered = document
+            }
+            consume(recovered.spans)
+            for index in recovered.ambiguous.subtracting(consumed) {
+                issues.append(.init(index: index, reason: .ambiguousEndpoint))
+                consumed.insert(index)
+            }
         }
 
         // Programmatically created facts may not have document identities.

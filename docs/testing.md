@@ -59,7 +59,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 | `TEST_RUNNER_NOTATION_BASELINE_PROBE=1` | `notationRealScoreBaseline()`：五首冻结曲目、两种演奏模式的 40 组指纹 |
 | `TEST_RUNNER_NOTATION_SEMANTIC_RED=1` | `notationSourceRuleChangesPixels(_:)`、`notationLegalSourceFactsAreNotOmitted()`：待修复的规范断言，仍有预期失败，不能算通过；`notationSatieWedgeSpansChangePixels()` 独立核对两版各 12 个发夹区间的身份、几何和实际墨迹 |
 
-常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
+常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
 
 ## 独立原生 UI 测试
 

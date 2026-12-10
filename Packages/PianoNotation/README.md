@@ -22,6 +22,8 @@ let view = GrandStaffNotationView(projection: score, measureSpans: [], context: 
 
 A consumer may supply an overlay, focused hand, and scroll-tick provider; none is required for static notation. The bundled Bravura 1.392 face is registered once by the renderer via CoreText, with no host Info.plist entry. `PianoNotationFont.register()` can be used to check the resource before presenting the view. Failure is explicit instead of rendering substitute music glyphs. The font is distributed under the [SIL Open Font License 1.1](Sources/PianoNotation/Resources/Bravura-OFL.txt), unchanged from the existing resource.
 
+Hairpin style resolution happens during layout, not rendering. The rolling grand staff preserves source tokens in MusicCore; invalid styles or out-of-range display offsets use valid defaults. Vertical displacement and opening are limited to 64 staff spaces, and individual horizontal offsets to the score width plus 256 staff spaces. Inconsistent explicit horizontal positions fall back to rhythmic anchors. These are rolling-layout limits, not alterations of written or playback facts.
+
 ## Verification
 
 The package retains the repository's deployment declaration; acceptance is on visionOS 27.2 only.

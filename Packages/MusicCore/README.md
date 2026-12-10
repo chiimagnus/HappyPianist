@@ -20,7 +20,7 @@ let note = ScoreNotationProjection.SourceNote(
 let score = ScoreNotationProjection(sourceNotes: [note])
 ```
 
-Written wedges use `ScoreWedgeEvent`, including independent written/playback ticks and endpoint identity. `ScoreWedgePairing` resolves source spans using document order, number and scope, and exposes unmatched or ambiguous endpoints; it does not interpret velocity. A format adapter expanding repeats or jumps supplies score-local `performedSpanGroup` associations, so consumers never reconnect unrelated endpoints by number alone. Supply them through `ScoreNotationProjection.WedgeEndpoint` for static or performed notation.
+Written wedges use `ScoreWedgeEvent`, including independent written/playback ticks and endpoint identity. `ScoreWedgePairing` resolves source spans using document order, number and scope, and exposes unmatched or ambiguous endpoints. In partially damaged document groups it preserves provable complete associations instead of discarding the group or inventing ambiguous spans; it does not interpret velocity. A format adapter expanding repeats or jumps supplies score-local `performedSpanGroup` associations, so consumers never reconnect unrelated endpoints by number alone. Supply them through `ScoreNotationProjection.WedgeEndpoint` for static or performed notation.
 
 Source and occurrence identities must be unique within a projection. A static projection uses each source note once with no performance-event IDs; the caller may supply an explicit occurrence mapping when one exists.
 

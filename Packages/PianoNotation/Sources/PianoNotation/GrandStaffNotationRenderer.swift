@@ -122,13 +122,13 @@ struct GrandStaffNotationRenderer {
         }
 
         for wedge in wedges {
-            let color = wedgeColor(wedge.appearance.colorToken)
-            let type = wedge.appearance.lineTypeToken ?? "solid"
-            let dashLength = CGFloat(GrandStaffWedgeLayout.staffSpaces(wedge.appearance.dashLengthToken) ?? 0.65) * spacing
-            let gapLength = CGFloat(GrandStaffWedgeLayout.staffSpaces(wedge.appearance.spaceLengthToken) ?? 0.45) * spacing
+            let color = wedgeColor(wedge.appearance.argb)
+            let type = wedge.appearance.lineType
+            let dashLength = CGFloat(wedge.appearance.dashLength) * spacing
+            let gapLength = CGFloat(wedge.appearance.spaceLength) * spacing
             let dash: [CGFloat] = switch type {
-            case "dashed": [max(lineWidth, dashLength), max(lineWidth, gapLength)]
-            case "dotted": [lineWidth, max(lineWidth, spacing * 0.45)]
+            case .dashed: [max(lineWidth, dashLength), max(lineWidth, gapLength)]
+            case .dotted: [lineWidth, max(lineWidth, spacing * 0.45)]
             default: []
             }
 
@@ -146,7 +146,7 @@ struct GrandStaffNotationRenderer {
                 let phase = dx > 0 ? CGFloat(wedge.phase) * spacing * length / dx + trimStart : 0
                 var path = Path()
                 path.move(to: start)
-                if type == "wavy" {
+                if type == .wavy {
                     let wavelength = spacing * 0.75
                     let amplitude = spacing * 0.12
                     // Sample only the clipped, visible section.
@@ -164,7 +164,7 @@ struct GrandStaffNotationRenderer {
                     path.addLine(to: end)
                 }
                 context.stroke(path, with: .color(color), style: StrokeStyle(
-                    lineWidth: lineWidth, lineCap: type == "dotted" ? .round : .butt,
+                    lineWidth: lineWidth, lineCap: type == .dotted ? .round : .butt,
                     dash: dash, dashPhase: phase
                 ))
             }
@@ -180,15 +180,13 @@ struct GrandStaffNotationRenderer {
         }
     }
 
-    private func wedgeColor(_ token: String?) -> Color {
-        guard let token, token.hasPrefix("#"),
-              [7, 9].contains(token.count),
-              let value = UInt32(token.dropFirst(), radix: 16) else { return .primary }
+    private func wedgeColor(_ value: UInt32?) -> Color {
+        guard let value else { return .primary }
         return Color(
             red: Double((value >> 16) & 0xff) / 255,
             green: Double((value >> 8) & 0xff) / 255,
             blue: Double(value & 0xff) / 255,
-            opacity: token.count == 9 ? Double((value >> 24) & 0xff) / 255 : 1
+            opacity: Double((value >> 24) & 0xff) / 255
         )
     }
 
