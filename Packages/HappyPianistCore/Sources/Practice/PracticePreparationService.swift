@@ -401,7 +401,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
 
     private static func validateWrittenRhythm(in score: MusicXMLScore) throws {
         for note in score.notes {
-            if note.isMeasureRest == false, note.writtenRhythm == nil {
+            if note.isMeasureRest == false, note.writtenRhythm?.resolvedNoteType == nil {
                 throw PracticePreparationError.invalidWrittenRhythm(.missingType)
             }
             if note.isGrace == false {

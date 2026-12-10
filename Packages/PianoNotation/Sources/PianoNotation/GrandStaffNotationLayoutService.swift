@@ -197,7 +197,7 @@ struct GrandStaffNotationLayoutService {
             guard source.isRest == false,
                   source.isPrintObjectVisible,
                   let writtenPitch = source.writtenPitch,
-                  let noteType = source.writtenRhythm?.noteType
+                  let noteType = source.writtenRhythm?.resolvedNoteType
             else {
                 return nil
             }
@@ -385,7 +385,7 @@ struct GrandStaffNotationLayoutService {
             let noteType: ScoreNoteType
             if source.isMeasureRest {
                 noteType = .whole
-            } else if let sourceType = source.writtenRhythm?.noteType {
+            } else if let sourceType = source.writtenRhythm?.resolvedNoteType {
                 noteType = sourceType
             } else {
                 return nil

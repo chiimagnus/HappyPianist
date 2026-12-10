@@ -65,7 +65,7 @@ private func sourceFactsSnapshot(_ projection: ScoreNotationProjection) -> Strin
             let ratio = $0.timeModification.map {
                 "\($0.actualNotes.map(String.init) ?? "-"):\($0.normalNotes.map(String.init) ?? "-")"
             } ?? "-"
-            return "\($0.noteType.rawValue):dots=\($0.dotCount):ratio=\(ratio)"
+            return "\($0.noteType?.rawValue ?? "-"):dots=\($0.dotCount):ratio=\(ratio)"
         } ?? "-"
         let beams = note.beams.map {
             "\($0.numberToken ?? "1"):\(String(describing: $0.value))"

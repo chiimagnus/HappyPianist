@@ -982,6 +982,30 @@ func notationTupletDisplayIsIndependentOfPerformedRatio() throws {
 
 @MainActor
 @Test
+func notationOmittedTypesMatchExplicitRhythmInk() throws {
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/omitted-type-notation.musicxml"), encoding: .utf8)
+    let omitted = xml.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression)
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let omission = try MusicXMLParser().parse(data: Data(omitted.utf8))
+    #expect(makeTestScorePerformancePlan(from: score).noteEvents == makeTestScorePerformancePlan(from: omission).noteEvents)
+    for tick in [0, ScoreTimebase.ticksPerQuarter, 3 * ScoreTimebase.ticksPerQuarter] {
+        let explicit = try ruleVisualModel(xml: xml, tick: tick)
+        let inferred = try ruleVisualModel(xml: omitted, tick: tick)
+        #expect(inferred.projection.fallbacks.isEmpty)
+        for width in [480.0, 800.0, 1600.0] {
+            for theme: ColorScheme in [.light, .dark] {
+                let viewport = CGSize(width: width, height: 320)
+                let actual = try visualSnapshot(model: inferred, scrollTick: Double(tick), viewport: viewport, fullCanvas: true, colorScheme: theme)
+                let control = try visualSnapshot(model: explicit, scrollTick: Double(tick), viewport: viewport, fullCanvas: true, colorScheme: theme)
+                #expect(actual.sampledInkPixelCount > 100 && actual.hash == control.hash)
+                print("NOTATION_OMITTED_TYPE|tick=\(tick)|width=\(width)|theme=\(theme)|source=\(actual.hash)|control=\(control.hash)")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationCueSizeIsIndependentOfCueSilence() throws {
     // A cue note already defaults to cue size; only an explicit full override changes ink.
     try compareNotationSourceRulePixels(.init(

@@ -83,3 +83,26 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
     #expect(timeline.meter(atTick: 3_840, partID: "P1", staffNumber: 2)?.displayText == "3/4")
     #expect(timeline.meter(atTick: 0, partID: "P2", staffNumber: 1) == nil)
 }
+
+@Test func omittedRhythmTypeUsesExactRationalDuration() {
+    for (index, type) in ScoreNoteType.allCases.enumerated() {
+        for dots in 0...3 {
+            for (actual, normal) in [(1, 1), (3, 2), (7, 4), (15, 8)] {
+                let units = (1 << index) * ((1 << (dots + 1)) - 1) * normal
+                let divisions = 256 * (1 << dots) * actual
+                let rhythm = ScoreWrittenRhythm(noteType: nil, dotCount: dots,
+                    timeModification: .init(actualNotes: actual, normalNotes: normal),
+                    omittedTypeDuration: .init(units: units, unitsPerQuarter: divisions))
+                #expect(rhythm.noteType == nil)
+                #expect(rhythm.resolvedNoteType == type)
+            }
+        }
+    }
+    #expect(ScoreWrittenRhythm(noteType: nil, omittedTypeDuration: .init(units: Int.max, unitsPerQuarter: Int.max)).resolvedNoteType == .quarter)
+    #expect(ScoreWrittenRhythm(noteType: nil, dotCount: 2, omittedTypeDuration: .init(units: 3, unitsPerQuarter: 1)).resolvedNoteType == nil)
+    #expect(ScoreWrittenRhythm(noteType: nil, omittedTypeDuration: .init(units: 10001, unitsPerQuarter: 10000)).resolvedNoteType == nil)
+    #expect(ScoreWrittenRhythm(noteType: nil, timeModification: .init(actualNotes: 0, normalNotes: 2),
+        omittedTypeDuration: .init(units: 1, unitsPerQuarter: 1)).resolvedNoteType == nil)
+    #expect(ScoreWrittenRhythm(noteType: nil).resolvedNoteType == nil)
+    #expect(ScoreWrittenRhythm(noteType: .eighth, omittedTypeDuration: .init(units: 3, unitsPerQuarter: 1)).resolvedNoteType == .eighth)
+}

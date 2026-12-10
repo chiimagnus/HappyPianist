@@ -7,6 +7,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case notehead
             case rest
             case noteSize
+            case rhythm
             case beam
             case mark
         }
@@ -18,6 +19,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedNoteheadToken
             case invalidRestDisplayPosition
             case unsupportedNoteSize
+            case unresolvedNoteType
             case unsupportedBeamValue
             case unsupportedBeamFan
             case conflictingBeamFan
@@ -454,7 +456,12 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.doubleTremoloPairing = tremolos
         let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
         self.noteLinePairing = noteLines
-        self.fallbacks = fallbacks + pairing.invalidEndpoints.map {
+        let unresolvedRhythms = sourceNotes.compactMap { note -> Fallback? in
+            guard !note.isMeasureRest, note.writtenRhythm?.resolvedNoteType == nil else { return nil }
+            return Fallback(sourceID: note.id, kind: .rhythm,
+                            reason: .unresolvedNoteType, placeholderPolicy: .omit)
+        }
+        self.fallbacks = fallbacks + unresolvedRhythms + pairing.invalidEndpoints.map {
             Fallback(sourceID: $0.sourceID.sourceNoteID, sourceNotationID: $0.sourceID,
                      kind: .mark, sourceKindToken: "non-arpeggiate",
                      reason: .invalidNonArpeggiateEndpoint, placeholderPolicy: .omit)
