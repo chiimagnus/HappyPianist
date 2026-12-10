@@ -2449,6 +2449,82 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
 
 @MainActor
 @Test
+func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedClusters")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_NAMED_CLUSTER_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func model(_ notes: [(String, String?)], color: String = "#FF0000", active: Int? = nil) throws -> VisualNotationModel {
+        let elements = notes.enumerated().map { index, note in
+            let head = note.1.map { "<notehead color=\"\(color)\" smufl=\"\($0)\">other</notehead>" } ?? "<notehead>none</notehead>"
+            return """
+            <note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(note.0)</step><octave>4</octave></pitch>
+            <duration>2</duration><type>half</type><stem>none</stem>\(head)</note>
+            """
+        }.joined()
+        let value = try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+            \(elements)</measure></part></score-partwise>
+            """, tick: 0)
+        #expect(value.projection.fallbacks.isEmpty)
+        guard let active else { return value }
+        let occurrence = value.projection.performedOccurrences[active]
+        return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
+            overlay: .init(activeEventIDs: Set(occurrence.performanceEventIDs), activeTickRange: nil), context: value.context)
+    }
+
+    for width in [480, 800, 1600] {
+        let viewport = CGSize(width: CGFloat(width), height: 320)
+        for theme: ColorScheme in [.light, .dark] {
+            func snapshot(_ value: VisualNotationModel, name: String? = nil) throws -> VisualSnapshot {
+                let imageURL = width == 800 ? name.flatMap { output?.appending(path: "\(theme)-\($0).png") } : nil
+                return try visualSnapshot(model: value, scrollTick: 0, imageURL: imageURL, viewport: viewport,
+                    fullCanvas: true, inspectColors: true, colorScheme: theme)
+            }
+            let absent = try snapshot(model([("G", nil)]))
+            if theme == .light {
+                for name in ScoreNamedClusterGlyph.allCases {
+                    let actual = try snapshot(model([("G", name.rawValue)]), name: name.rawValue)
+                    #expect(actual.hash != absent.hash && (actual.chromaticInk?.red ?? 0) > 0, Comment(rawValue: name.rawValue))
+                    print("NOTATION_NAMED_CLUSTER_GLYPH|\(name.rawValue)|\(width)|\(actual.hash)")
+                }
+            }
+            for bottom in ScoreNamedClusterGlyph.allCases where bottom.rawValue.hasSuffix("Bottom") {
+                let family = String(bottom.rawValue.dropLast("Bottom".count))
+                let notes: [(String, String?)] = [("E", bottom.rawValue), ("G", family + "Middle"), ("B", family + "Top")]
+                let full = try snapshot(model(notes), name: family)
+                let endpoints = try snapshot(model([notes[0], notes[2]]))
+                let half = try snapshot(model(notes, color: "#80FF0000"), name: family + "-alpha")
+                let transparent = try snapshot(model(notes, color: "#00FF0000"))
+                let owner = try snapshot(model(notes, active: 0))
+                let member = try snapshot(model(notes, active: 2), name: family + "-highlighted")
+                let red = try #require(full.chromaticInk?.red)
+                let halfRed = try #require(half.chromaticInk?.red)
+                #expect(red > 0)
+                #expect(full.hash == endpoints.hash, Comment(rawValue: family + ": explicit middle vs assembled span"))
+                #expect(Double(halfRed) > Double(red) * 0.42 && Double(halfRed) < Double(red) * 0.58)
+                #expect(transparent.chromaticInk?.red == 0)
+                #expect(owner.hash == member.hash && owner.hash != full.hash)
+                #expect((member.chromaticInk?.yellow ?? 0) > 0)
+                print("NOTATION_NAMED_CLUSTER_ASSEMBLY|\(family)|\(width)|\(theme)|\(full.hash)|\(endpoints.hash)|red=\(red)|halfRed=\(halfRed)")
+            }
+            for name in ["noteheadClusterSquareWhite", "noteheadClusterSquareBlack", "noteheadClusterRoundWhite", "noteheadClusterRoundBlack"] {
+                let short = try snapshot(model([("G", name)]))
+                let long = try snapshot(model([("E", name), ("G", name), ("B", name)]), name: name + "-span")
+                #expect((long.chromaticInk?.red ?? 0) > (short.chromaticInk?.red ?? 0))
+                print("NOTATION_NAMED_CLUSTER_PRIMITIVE|\(name)|\(width)|\(theme)|\(short.hash)|\(long.hash)")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {

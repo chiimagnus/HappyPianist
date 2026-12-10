@@ -1,0 +1,43 @@
+/// Canonical SMuFL note-cluster names. Rendering and assembly belong to PianoNotation.
+public enum ScoreNamedClusterGlyph: String, CaseIterable, Equatable, Sendable {
+    case noteheadClusterSquareWhite
+    case noteheadClusterSquareBlack
+    case noteheadClusterRoundWhite
+    case noteheadClusterRoundBlack
+    case noteheadClusterDoubleWhole2nd
+    case noteheadClusterWhole2nd
+    case noteheadClusterHalf2nd
+    case noteheadClusterQuarter2nd
+    case noteheadClusterDoubleWhole3rd
+    case noteheadClusterWhole3rd
+    case noteheadClusterHalf3rd
+    case noteheadClusterQuarter3rd
+    case noteheadClusterDoubleWholeTop
+    case noteheadClusterDoubleWholeMiddle
+    case noteheadClusterDoubleWholeBottom
+    case noteheadClusterWholeTop
+    case noteheadClusterWholeMiddle
+    case noteheadClusterWholeBottom
+    case noteheadClusterHalfTop
+    case noteheadClusterHalfMiddle
+    case noteheadClusterHalfBottom
+    case noteheadClusterQuarterTop
+    case noteheadClusterQuarterMiddle
+    case noteheadClusterQuarterBottom
+    case noteheadDiamondClusterWhite2nd
+    case noteheadDiamondClusterBlack2nd
+    case noteheadDiamondClusterWhite3rd
+    case noteheadDiamondClusterBlack3rd
+    case noteheadDiamondClusterWhiteTop
+    case noteheadDiamondClusterWhiteMiddle
+    case noteheadDiamondClusterWhiteBottom
+    case noteheadDiamondClusterBlackTop
+    case noteheadDiamondClusterBlackMiddle
+    case noteheadDiamondClusterBlackBottom
+    case noteheadRectangularClusterBlackTop
+    case noteheadRectangularClusterBlackMiddle
+    case noteheadRectangularClusterBlackBottom
+    case noteheadRectangularClusterWhiteTop
+    case noteheadRectangularClusterWhiteMiddle
+    case noteheadRectangularClusterWhiteBottom
+}

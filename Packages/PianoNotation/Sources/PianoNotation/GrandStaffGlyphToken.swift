@@ -155,6 +155,46 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case noteheadSquareBlackWhite
     case noteheadRoundBlackDoubleSlashed
     case noteheadRoundWhiteDoubleSlashed
+    case noteheadClusterSquareWhite
+    case noteheadClusterSquareBlack
+    case noteheadClusterRoundWhite
+    case noteheadClusterRoundBlack
+    case noteheadClusterDoubleWhole2nd
+    case noteheadClusterWhole2nd
+    case noteheadClusterHalf2nd
+    case noteheadClusterQuarter2nd
+    case noteheadClusterDoubleWhole3rd
+    case noteheadClusterWhole3rd
+    case noteheadClusterHalf3rd
+    case noteheadClusterQuarter3rd
+    case noteheadClusterDoubleWholeTop
+    case noteheadClusterDoubleWholeMiddle
+    case noteheadClusterDoubleWholeBottom
+    case noteheadClusterWholeTop
+    case noteheadClusterWholeMiddle
+    case noteheadClusterWholeBottom
+    case noteheadClusterHalfTop
+    case noteheadClusterHalfMiddle
+    case noteheadClusterHalfBottom
+    case noteheadClusterQuarterTop
+    case noteheadClusterQuarterMiddle
+    case noteheadClusterQuarterBottom
+    case noteheadDiamondClusterWhite2nd
+    case noteheadDiamondClusterBlack2nd
+    case noteheadDiamondClusterWhite3rd
+    case noteheadDiamondClusterBlack3rd
+    case noteheadDiamondClusterWhiteTop
+    case noteheadDiamondClusterWhiteMiddle
+    case noteheadDiamondClusterWhiteBottom
+    case noteheadDiamondClusterBlackTop
+    case noteheadDiamondClusterBlackMiddle
+    case noteheadDiamondClusterBlackBottom
+    case noteheadRectangularClusterBlackTop
+    case noteheadRectangularClusterBlackMiddle
+    case noteheadRectangularClusterBlackBottom
+    case noteheadRectangularClusterWhiteTop
+    case noteheadRectangularClusterWhiteMiddle
+    case noteheadRectangularClusterWhiteBottom
     case noteShapeRoundWhite
     case noteShapeRoundBlack
     case noteShapeSquareWhite
@@ -694,6 +734,46 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .noteheadSquareBlackWhite: 0xE11B
         case .noteheadRoundBlackDoubleSlashed: 0xE11C
         case .noteheadRoundWhiteDoubleSlashed: 0xE11D
+        case .noteheadClusterSquareWhite: 0xE120
+        case .noteheadClusterSquareBlack: 0xE121
+        case .noteheadClusterRoundWhite: 0xE122
+        case .noteheadClusterRoundBlack: 0xE123
+        case .noteheadClusterDoubleWhole2nd: 0xE124
+        case .noteheadClusterWhole2nd: 0xE125
+        case .noteheadClusterHalf2nd: 0xE126
+        case .noteheadClusterQuarter2nd: 0xE127
+        case .noteheadClusterDoubleWhole3rd: 0xE128
+        case .noteheadClusterWhole3rd: 0xE129
+        case .noteheadClusterHalf3rd: 0xE12A
+        case .noteheadClusterQuarter3rd: 0xE12B
+        case .noteheadClusterDoubleWholeTop: 0xE12C
+        case .noteheadClusterDoubleWholeMiddle: 0xE12D
+        case .noteheadClusterDoubleWholeBottom: 0xE12E
+        case .noteheadClusterWholeTop: 0xE12F
+        case .noteheadClusterWholeMiddle: 0xE130
+        case .noteheadClusterWholeBottom: 0xE131
+        case .noteheadClusterHalfTop: 0xE132
+        case .noteheadClusterHalfMiddle: 0xE133
+        case .noteheadClusterHalfBottom: 0xE134
+        case .noteheadClusterQuarterTop: 0xE135
+        case .noteheadClusterQuarterMiddle: 0xE136
+        case .noteheadClusterQuarterBottom: 0xE137
+        case .noteheadDiamondClusterWhite2nd: 0xE138
+        case .noteheadDiamondClusterBlack2nd: 0xE139
+        case .noteheadDiamondClusterWhite3rd: 0xE13A
+        case .noteheadDiamondClusterBlack3rd: 0xE13B
+        case .noteheadDiamondClusterWhiteTop: 0xE13C
+        case .noteheadDiamondClusterWhiteMiddle: 0xE13D
+        case .noteheadDiamondClusterWhiteBottom: 0xE13E
+        case .noteheadDiamondClusterBlackTop: 0xE13F
+        case .noteheadDiamondClusterBlackMiddle: 0xE140
+        case .noteheadDiamondClusterBlackBottom: 0xE141
+        case .noteheadRectangularClusterBlackTop: 0xE142
+        case .noteheadRectangularClusterBlackMiddle: 0xE143
+        case .noteheadRectangularClusterBlackBottom: 0xE144
+        case .noteheadRectangularClusterWhiteTop: 0xE145
+        case .noteheadRectangularClusterWhiteMiddle: 0xE146
+        case .noteheadRectangularClusterWhiteBottom: 0xE147
         case .noteShapeRoundWhite: 0xE1B0
         case .noteShapeRoundBlack: 0xE1B1
         case .noteShapeSquareWhite: 0xE1B2

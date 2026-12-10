@@ -12,15 +12,44 @@ enum GrandStaffNoteheadInk: Equatable {
     case glyph(GrandStaffGlyphToken)
     case rectangle(filled: Bool)
     case cluster(filled: Bool, span: ClusterSpan? = nil)
+    case namedCluster(ScoreNamedClusterGlyph, span: ClusterSpan? = nil)
 
     var glyphToken: GrandStaffGlyphToken? {
-        guard case let .glyph(token) = self else { return nil }
-        return token
+        switch self {
+        case let .glyph(token): token
+        case let .namedCluster(name, _): name.glyphToken
+        default: nil
+        }
     }
 
     var clusterSpan: ClusterSpan? {
-        guard case let .cluster(_, span) = self else { return nil }
-        return span
+        switch self {
+        case let .cluster(_, span), let .namedCluster(_, span): span
+        default: nil
+        }
+    }
+
+    var isCluster: Bool {
+        switch self {
+        case .cluster, .namedCluster: true
+        default: false
+        }
+    }
+
+    var primitive: (filled: Bool, rounded: Bool)? {
+        switch self {
+        case let .rectangle(filled): (filled, false)
+        case let .cluster(filled, _): (filled, true)
+        case let .namedCluster(name, _):
+            if case let .primitive(rounded, filled) = name.kind { (filled, rounded) } else { nil }
+        case .glyph: nil
+        }
+    }
+
+    var isCompositeCluster: Bool {
+        guard case let .namedCluster(name, span) = self, span != nil,
+              case .component = name.kind else { return false }
+        return true
     }
 
     func baseBounds(
@@ -37,6 +66,15 @@ enum GrandStaffNoteheadInk: Equatable {
             let low = Double((span?.minimumStaffStep ?? staffStep) - staffStep) / (2 * scale)
             let high = Double((span?.maximumStaffStep ?? staffStep) - staffStep) / (2 * scale)
             return .init(minX: -halfWidth, minY: low - 0.75, maxX: halfWidth, maxY: high + 0.75)
+        case let .namedCluster(name, span):
+            if case .primitive = name.kind {
+                guard let token = name.glyphToken, let glyph = metrics.bounds(for: token) else { return nil }
+                let scale = metrics.glyphScale(size: noteSize)
+                let low = Double((span?.minimumStaffStep ?? staffStep) - staffStep) / (2 * scale)
+                let high = Double((span?.maximumStaffStep ?? staffStep) - staffStep) / (2 * scale)
+                return .init(minX: glyph.minX, minY: low - 0.5, maxX: glyph.maxX, maxY: high + 0.5)
+            }
+            return name.assembly(span: span, staffStep: staffStep, noteSize: noteSize, metrics: metrics)?.bounds
         }
     }
 

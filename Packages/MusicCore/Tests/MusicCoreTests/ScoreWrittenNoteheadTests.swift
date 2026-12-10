@@ -7,6 +7,11 @@ import Testing
         #expect(ScoreWrittenNotehead(sourceToken: "other", smuflName: glyph.rawValue) == .named(glyph))
         #expect(ScoreWrittenNotehead(sourceToken: "diamond", smuflName: glyph.rawValue) == .named(glyph))
     }
+    #expect(ScoreNamedClusterGlyph.allCases.count == 40)
+    for glyph in ScoreNamedClusterGlyph.allCases {
+        #expect(ScoreWrittenNotehead(sourceToken: "other", smuflName: glyph.rawValue) == .namedCluster(glyph))
+        #expect(ScoreWrittenNotehead(sourceToken: "normal", smuflName: glyph.rawValue) == .namedCluster(glyph))
+    }
     for shape in ScoreNoteheadShape.allCases {
         #expect(ScoreWrittenNotehead(sourceToken: shape.rawValue) == .shape(shape))
     }
