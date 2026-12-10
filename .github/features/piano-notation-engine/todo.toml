@@ -1,5 +1,5 @@
 version = 1
-current_task_id = ""
+current_task_id = "P1-T1"
 
 [[tasks]]
 id = "P0-T1"
@@ -52,10 +52,10 @@ note = "PianoNotation 独立 27/27、Core 544/544；Host 全量 1156/3/19，审�
 [[tasks]]
 id = "P1-T1"
 title = "建立适用记谱规则与外部对照基线"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t1"
 commit = ""
-note = ""
+note = "P0 audit Go（架构及已验行为）。新增四首许可明确的专业 MXL 和原创 extreme；W3C 4.0 XSD 清单、Verovio 6.4.1 对照 12 份/43 页、11 份合法；原生定向 2/2、10 份产品链路/34 图、P0 40 指纹字节一致。定位 wedge、奏法及排版缺口，证据 research/p1-reference/coverage-baseline.md。逐规则/组合与失败夹具、第二引擎及重复性能/碰撞仍待核销，不提前开始 T2。"
 
 [[tasks]]
 id = "P1-T2"
