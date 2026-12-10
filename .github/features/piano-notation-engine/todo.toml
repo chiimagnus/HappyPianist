@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T5"
+current_task_id = "P1-T3"
 
 [[tasks]]
 id = "P0-T1"
@@ -68,10 +68,10 @@ note = "完整发夹源关联、复杂反复/跳转、混合损坏端点、非�
 [[tasks]]
 id = "P1-T3"
 title = "完整保留钢琴音符与奏法记号"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = ""
+note = "接续已有合法语义夹具与 Red；先核对符头、临时记号及其源属性从解析、投影、几何到实际墨迹的缺口，逐个规则族实现验证。"
 
 [[tasks]]
 id = "P1-T4"
@@ -236,7 +236,7 @@ note = ""
 [[tasks]]
 id = "P1-T5"
 title = "将 SPM 单向依赖与独立性变为自动化回归门禁"
-status = "in_progress"
+status = "completed"
 plan = "plan-p1.md#p1-t5"
-commit = ""
-note = "按已提交的独立依赖门禁补项推进，已核对当前真实 SwiftPM dump-package、主 App 与 Roamer 两工程引用及 ROAMER_AUTOMATION 编译条件；正在落实图与源码检查、隔离夹具及 Make 接入。"
+commit = "135bd75e471547da63eca8a0a7bc7894343a8772"
+note = "实际 SwiftPM/Xcode 图10 package/31 target，独立命令通过；25/25 隔离正反例通过，三个 Make 入口违规在设备操作前终止；真实 simulator Make 已先通过门禁再执行测试。GNU Make 3.81 使用共同无冒号内部目标。MusicXML→MusicCore 明示为待整改过渡边；ZIPFoundation 为审核外部边界，未新增运行时依赖。证据 research/p1-dependencies/verification.md。"
