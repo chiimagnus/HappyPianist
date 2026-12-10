@@ -24,7 +24,7 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 补全 229 根示意琴弦与 69 个独立制音器；不是特定厂商的精确配弦复刻。
 不再维护旧自制琴体生成器。`piano-geometry.json` 是共享机械标定输入，不随外观替换重写。
 原始资产只供离线生成，App 分发优化后的 USDZ。
-项目保存的模型统一走 Git LFS。GLB 是当前离线几何、坐姿和蒙皮校验的冻结输入，USDZ 是 RealityKit 的运行资源；二者不是两套独立维护的模型，App 不打包 GLB。
+项目模型统一走 Git LFS。钢琴仅保留 `Resources/App/R1StageAssets.bundle/piano.usdz`；制作直接走 Blender → USDZ，坐姿标定和人物预览都使用实际 USDZ，不再生成或保存钢琴 GLB。人物 GLB 仍是现有逐顶点蒙皮、形态及作者身份校验的输入，待同等原生证据成立后退役。
 2026-12-11：工具按上述职责重组后，33 项离线回归、真实人物及钢琴输入检查、钢琴 GLB/USDZ 再生成和 158 个动作节点回读通过；不等同于完整演出验收。
 
 ### 人物
@@ -58,18 +58,19 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 git lfs pull
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
   --python-exit-code 1 --python Tools/RecitalAssets/piano/piano.py -- \
-  --output /tmp/hp-piano --native --fixed-score-paper --preview
+  --output /tmp/hp-piano --fixed-score-paper --preview
 ```
 
 `--preview` 另存可编辑 Blend 和四个离线渲染视角；不向产品资产加入预览灯光或地面。
 `--fixed-score-paper` 使用现有 CC0 萨蒂两页谱面，实际欣赏只在谱面 SHA 匹配时显示，曲库通用预览不冒充选中曲目。
-检查 manifest、几何和原生报告后才替换 `Resources/Recital/Models/piano.glb`、`piano-manifest.json` 和 `Resources/App/R1StageAssets.bundle/piano.usdz`，并更新独立身份合同。
+直接生成 `piano.usdz`、`piano-geometry.json` 和 `piano-manifest.json`；不产生 GLB。检查清单、几何、原生实际导入后才替换正式 USDZ 和同版元数据，并更新独立身份合同。
 本版 356,206 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
 USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，实体网格数 289。
 这些证据不等于 visionOS 实际 GPU 画面、全身连续接触或真机验收。旧动作身份不迁移。
 隔离 visionOS 27.2 冷构建（`82b7dfd1`）已到 App 模块编译，240 秒时中断，未进入测试；回执归档至 Feature 的 `research/2026-12-10/cc0-piano-import/`。
+2026-12-11：钢琴 USD-only 生成和实际导入通过。直接导出的 289 个网格、158 个动作节点、三份贴图字节及旧版顶点位置已核对；不同三角化使两个内部五金网格减少 76 个三角面，新候选约 11.7 MB，未替换已验收静态导入的 9.1 MB 正式包。24 项离线回归通过，实际原生视觉与连续演奏仍待验收。
 
-人物坐姿读取已选定 `Resources/Recital/Models/piano.glb` 的真实坐垫三角面。
+人物坐姿直接读取正式 `piano.usdz` 的真实坐垫三角面；不另存琴体。
 将官方人体 ZIP 解压，再执行：
 
 ```sh
@@ -241,7 +242,7 @@ python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
 
 ## USD 导出与回读
 
-原生静态候选从选定的完整 GLB 转换，保留各材质分组的三角网格、骨架与表情形变。
+原生人物候选仍从选定的完整人物 GLB 转换，保留材质分组、三角网格、骨架与表情形变；钢琴直接使用已生成且验证的 USDZ，按原字节复制。
 在仓库根目录执行：
 
 ```sh
@@ -252,7 +253,7 @@ python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
 ```
 
 人物目录必须包含 `performer.blend`、`performer.glb` 和 `performer-rig.json`；
-钢琴目录必须包含 `piano.glb`、`piano-geometry.json` 和 `piano-manifest.json`。
+钢琴候选目录必须包含 `piano.usdz`、`piano-geometry.json` 和 `piano-manifest.json`，即钢琴生成器的输出。
 输出目录必须全新，并位于这两个冻结来源目录之外。
 入口核对骨名、父层级、静止矩阵、钢琴机构与原文件身份，只转换完整字节的私有副本。
 原件或副本中途改变、几何与清单不符、输出被其他任务占用都会失败，不覆盖既有目录。
@@ -314,7 +315,7 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 ```
 
 使用当前真实钢琴，不再创建替代琴键或琴凳；检查人物与 GLB 的对应关系及中立外观。
-可用 `--piano` 指定待审查的同版真实钢琴，`--verify-only` 仅核对输入。
+可用 `--piano` 和 `--geometry` 指定待审查的同版真实钢琴 USDZ 和标定，`--verify-only` 仅核对输入。
 历史网页姿态回放不再维护，按原 Git 版本复现。实际演奏中的衣料、手部和连续运动在原生候选上独立核对。
 
 ## 衣料候选与审查范围

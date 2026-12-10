@@ -26,7 +26,7 @@ from pxr import Sdf, Usd, UsdGeom, UsdSkel
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "Tools/RecitalAssets/performer"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
-PIANO_INPUTS = ("piano.glb", "piano-geometry.json", "piano-manifest.json")
+PIANO_INPUTS = ("piano.usdz", "piano-geometry.json", "piano-manifest.json")
 
 
 def module(name, path):
@@ -46,7 +46,9 @@ def reference(path):
 
 # Blender runs this file without adding its directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from recital_static_assets import export_static_glb, package
+from recital_glb_support import package
+sys.path.insert(0, str(ROOT / "Tools/RecitalAssets/piano"))
+from piano_usd import finite_number, finite_vector, validate_geometry, validate_piano
 from recital_performer_assets import export_performer_glb, hierarchy
 
 
@@ -66,46 +68,6 @@ def source_json(path):
     if not isinstance(value, dict):
         raise ValueError("Source metadata must be an object: " + str(path))
     return value
-
-
-def finite_number(value):
-    return type(value) in (int, float) and np.isfinite(value)
-
-
-def finite_vector(value, count):
-    return isinstance(value, list) and len(value) == count and all(finite_number(v) for v in value)
-
-
-def validate_geometry(geometry):
-    """Validate the geometry fields consumed by RecitalPianoGeometry."""
-    if (type(geometry.get("version")) is not int or geometry["version"] != 1
-            or geometry.get("units") != "metres" or geometry.get("upAxis") != "Y"
-            or geometry.get("pianistDirection") != "+Z"):
-        raise ValueError("Unsupported piano geometry coordinates")
-    keys, sustain, dampers = geometry["keys"], geometry["sustain"], geometry["dampers"]
-    actions = dampers["action"]
-    for entries, expected in ((keys, list(range(21, 109))), (actions, list(range(21, 90)))):
-        if (not isinstance(entries, list) or len(entries) != len(expected)
-                or any(not isinstance(entry, dict) or type(entry.get("midi")) is not int for entry in entries)
-                or [entry["midi"] for entry in entries] != expected):
-            raise ValueError("Incomplete piano geometry MIDI coverage")
-    records = keys + [sustain] + actions
-    names = [record.get("node") for record in records]
-    if any(not isinstance(name, str) or not name for name in names) or len(set(names)) != len(names):
-        raise ValueError("Ambiguous piano action nodes")
-    for entry in keys + [sustain]:
-        angle = entry.get("maxAngle")
-        if not finite_number(angle) or not 0 < angle < .5 or not finite_vector(entry.get("pivot"), 3):
-            raise ValueError("Invalid piano action pivot or travel")
-    if not finite_vector(sustain.get("axis"), 3) or sustain["axis"] != [1, 0, 0]:
-        raise ValueError("Unsupported sustain axis")
-    if (not isinstance(dampers.get("node"), str) or not dampers["node"]
-            or any(not finite_number(dampers.get(key)) for key in ("lift", "keyLiftStart", "pedalLiftStart", "pedalLiftEnd"))
-            or not 0 < dampers["lift"] <= .02 or not 0 <= dampers["keyLiftStart"] < 1
-            or not 0 <= dampers["pedalLiftStart"] < dampers["pedalLiftEnd"] <= 1
-            or any(not finite_vector(entry.get("restPosition"), 3) or not finite_number(entry.get("rotationY")) for entry in actions)):
-        raise ValueError("Invalid damper geometry")
-    return records
 
 
 def validate_rig(metadata, asset):
@@ -132,36 +94,18 @@ def validate_rig(metadata, asset):
     return {"metadataVersion": metadata["version"], "joints": len(joints), "maximumRestWorldCoefficientError": maximum}
 
 
-def piano(source, output, reader):
-    glb = source / "piano.glb"
+def piano(source, output):
+    path = source / "piano.usdz"
     geometry_path = source / "piano-geometry.json"
-    stage_path = output / "piano.usdc"
-    stage, source_nodes, frames, report = export_static_glb(glb, stage_path, reader)
-    cache = UsdGeom.XformCache()
-    nodes = {prim.GetName(): prim for prim in stage.Traverse() if prim.IsA(UsdGeom.Xform)}
-    geometry = source_json(geometry_path)
-    required = validate_geometry(geometry)
-    maximum, pivot_error = 0.0, 0.0
-    for record in required:
-        name = record["node"]
-        if name not in nodes or name not in source_nodes:
-            raise RuntimeError("Missing piano action node: " + name)
-        actual = np.array(cache.GetLocalToWorldTransform(nodes[name]), dtype=float).T
-        expected = np.array(frames[source_nodes[name][0]], dtype=float)
-        error = float(np.max(np.abs(actual - expected)))
-        maximum = max(maximum, error)
-        if error > 1e-6:
-            raise RuntimeError(f"Piano action matrix changed: {name} / {error}")
-        pivot = record["pivot"] if "pivot" in record else record["restPosition"]
-        pivot_error = max(pivot_error, float(np.max(np.abs(expected[:3, 3] - pivot))))
-    if pivot_error > 1e-6:
-        raise RuntimeError("Piano geometry pivots differ from the source GLB")
+    report = validate_piano(path, source_json(geometry_path))
+    artifact = output / "piano.usdz"
+    shutil.copyfile(path, artifact)
+    if digest(artifact) != report["sha256"]:
+        raise RuntimeError("Piano copy changed the validated USDZ")
     shutil.copyfile(geometry_path, output / "piano-geometry.json")
-    report.update(geometrySha256=digest(geometry_path), actionNodes=len(required),
-                  maximumActionMatrixError=maximum, maximumGeometryPivotError=pivot_error,
-                  scope="All meshes and key/pedal/damper rest matrices; rendered action remains a native validation gate.")
+    report["geometrySha256"] = digest(geometry_path)
     (output / "piano-usd-validation.json").write_text(json.dumps(report, indent=2) + "\n")
-    return package(stage_path), report
+    return artifact, report
 
 
 def performer(source, output, merge, reader):
@@ -215,9 +159,9 @@ def export_sources(source, piano_source, requested_output):
         raise ValueError("Incomplete performer or piano source bundle")
     before = {name: digest(path) for name, path in paths.items()}
     manifest = source_json(paths["piano-manifest.json"])
-    if (manifest.get("sha256") != before["piano.glb"] or type(manifest.get("fileBytes")) is not int
-            or manifest["fileBytes"] != paths["piano.glb"].stat().st_size):
-        raise ValueError("Piano source manifest differs from actual GLB")
+    if (manifest.get("sha256") != before["piano.usdz"] or type(manifest.get("fileBytes")) is not int
+            or manifest["fileBytes"] != paths["piano.usdz"].stat().st_size):
+        raise ValueError("Piano source manifest differs from actual USDZ")
     validate_geometry(source_json(paths["piano-geometry.json"]))
     reader = module("r1_reader", TOOLS / "verify-performer-mechanics.py")
     rig_proof = validate_rig(source_json(paths["performer-rig.json"]), reader.load_glb(paths["performer.glb"])[0])
@@ -238,7 +182,7 @@ def export_sources(source, piano_source, requested_output):
         if before != {name: digest(path) for name, path in frozen.items()}:
             raise RuntimeError("Source changed while freezing inputs")
         performer_file, joints, performer_report = performer(frozen_performer, assets, merge, reader)
-        piano_file, piano_report = piano(frozen_piano, assets, reader)
+        piano_file, piano_report = piano(frozen_piano, assets)
         if (before != {name: digest(path) for name, path in paths.items()}
                 or before != {name: digest(path) for name, path in frozen.items()}):
             raise RuntimeError("Source identity changed during conversion")
@@ -247,7 +191,7 @@ def export_sources(source, piano_source, requested_output):
             "geometry": reference(assets / "piano-geometry.json"), "joints": joints,
             "performerSourceSha256": performer_report["sourceGlbSha256"],
             "rigSourceSha256": before["performer-rig.json"], "meshes": performer_report["nativeMeshes"],
-            "pianoSourceSha256": piano_report["sourceGlbSha256"]}
+            "pianoSourceSha256": piano_report["sha256"]}
         proof = {"sources": {name: {"path": str(path), "sha256": before[name]} for name, path in paths.items()},
                  "allOriginalAndFrozenInputsUnchanged": True, "rigSkeleton": rig_proof,
                  "scope": "Static conversion only; rendered materials, deformation and complete performance require separate acceptance."}

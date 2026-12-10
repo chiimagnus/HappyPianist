@@ -18,7 +18,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         return [
             .init(performerSHA256: "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb",
                   url: root.appendingPathComponent("R1NativeImportContracts.bundle/J8-warm-native-import-contract.json"),
-                  sha256: "7dd76b7130d6551a561f855576894f04e231d820fff71136bc057351d6538507")
+                  sha256: "ff73c0d1645ef68b6004a142a8b73aaba1fc1a1929bbb13f5bcb3383252e46ca")
         ]
     }
 

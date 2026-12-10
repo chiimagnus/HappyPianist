@@ -431,21 +431,11 @@ def fixed_length_joint(head, tail, old_head, old_joint, old_tail):
 
 def calibrate_seating(targets, trousers):
     """Fit the retained CC0 gluteal surface to the actual piano cushion."""
-    path=MODEL_RESOURCES/"piano.glb"
-    if not path.exists():raise RuntimeError("Build piano.py before calibrating the seated performer")
-    spec=importlib.util.spec_from_file_location("seat_glb_reader",Path(__file__).with_name("verify-performer-mechanics.py"))
-    reader=importlib.util.module_from_spec(spec);spec.loader.exec_module(reader)
-    asset=reader.load_glb(path);document=asset[0];world,_=gltf_world_matrices(document)
-    nodes=[(i,node) for i,node in enumerate(document["nodes"]) if node.get("name")=="bench_Leather"]
-    if len(nodes)!=1:raise RuntimeError("Expected the actual piano bench leather surface")
-    index,node=nodes[0];points=[];triangles=[]
-    for primitive in document["meshes"][node["mesh"]]["primitives"]:
-        if primitive.get("mode",4)!=4:raise RuntimeError("Bench calibration requires triangle surfaces")
-        offset=len(points)
-        for value in reader.accessor(asset,primitive["attributes"]["POSITION"])[1]:
-            point=world[index]@Vector(value);points.append(Vector((point.x,-point.z,point.y)))
-        indices=[row[0] for row in reader.accessor(asset,primitive["indices"])[1]]
-        triangles.extend(tuple(offset+i for i in indices[k:k+3]) for k in range(0,len(indices),3))
+    path=ROOT/"Resources/App/R1StageAssets.bundle/piano.usdz"
+    spec=importlib.util.spec_from_file_location("piano_usd",Path(__file__).resolve().parents[1]/"piano/piano_usd.py")
+    native=importlib.util.module_from_spec(spec);spec.loader.exec_module(native)
+    points,triangles=native.bench_surface(path)
+    points=[Vector(p) for p in points]
     seat=BVHTree.FromPolygons(points,triangles,all_triangles=True)
     base={name:(Vector(head),Vector(tail)) for name,(head,tail) in targets.items()}
     pelvis=base["pelvis"][0];samples=[]

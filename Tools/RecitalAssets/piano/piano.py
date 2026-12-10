@@ -16,6 +16,8 @@ import re
 import sys
 
 import bpy
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from piano_usd import export_piano
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -494,17 +496,8 @@ def render_previews(out):
         scene.render.filepath=str(out/(name+'.png'));bpy.ops.render.render(write_still=True)
 
 
-def native_export(out):
-    import importlib.util
-    path=ROOT/'Packages/RealityKitContent/export_recital_assets.py'
-    spec=importlib.util.spec_from_file_location('r1_piano_native_export',path);entry=importlib.util.module_from_spec(spec);spec.loader.exec_module(entry)
-    reader=entry.module('r1_piano_reader',ROOT/'Tools/RecitalAssets/performer/verify-performer-mechanics.py')
-    target=out/'native';target.mkdir();entry.piano(out,target,reader)
-    return json.loads((target/'piano-usd-validation.json').read_text())
-
-
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=SOURCE);p.add_argument('--geometry',type=Path,default=GEOMETRY);p.add_argument('--output',type=Path,required=True);p.add_argument('--preview',action='store_true');p.add_argument('--fixed-score-paper',action='store_true');p.add_argument('--native',action='store_true')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=SOURCE);p.add_argument('--geometry',type=Path,default=GEOMETRY);p.add_argument('--output',type=Path,required=True);p.add_argument('--preview',action='store_true');p.add_argument('--fixed-score-paper',action='store_true')
     a=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     source=a.source.resolve(); geometry_path=a.geometry.resolve();out=a.output.resolve()
     if out.exists():raise FileExistsError(out)
@@ -533,19 +526,15 @@ def main():
         mesh_object('donor_cap_'+str(midi),v,f,sm,materials['Ebony' if k['black'] else 'Ivory'],node)
     report.update(complete_action(raw,parts,geometry,root,materials));paper=fixed_score(desk,geometry) if a.fixed_score_paper else None
     out.mkdir(parents=True);(out/'piano-geometry.json').write_bytes(geometry_bytes)
-    bpy.ops.object.select_all(action='DESELECT');
-    for o in bpy.context.scene.objects:o.select_set(True)
-    bpy.context.view_layer.objects.active=root
-    bpy.ops.export_scene.gltf(filepath=str(out/'piano.glb'),export_format='GLB',use_selection=True,export_yup=True,export_apply=True,export_animations=False,export_extras=True,export_cameras=False,export_lights=False,export_materials='EXPORT')
-    import struct
-    glb=out/'piano.glb';raw_bytes=glb.read_bytes();n,kind=struct.unpack_from('<II',raw_bytes,12);assert kind==0x4e4f534a;gltf=json.loads(raw_bytes[20:20+n]);nodes={n['name']:n for n in gltf['nodes']}
-    for record in geometry['keys']+[geometry['sustain']]+geometry['dampers']['action']:
-        node=nodes[record['node']];pivot=record.get('pivot',record.get('restPosition'));assert np.allclose(node.get('translation',[0,0,0]),pivot,atol=1e-6),(record['node'],node,pivot)
-    triangles=sum(gltf['accessors'][p.get('indices',p['attributes']['POSITION'])]['count']//3 for mesh in gltf['meshes'] for p in mesh['primitives'])
-    manifest={'generator':'Tools/RecitalAssets/piano/piano.py','blender':bpy.app.version_string,'source':{'url':'https://blendswap.com/blend/29080','author':'Roy_1508348','license':'CC0 1.0','sha256':SOURCE_SHA},'licensing':'CC0 donor geometry; project-created calibration, material and mechanism adaptations follow the repository license.','geometrySha256':hashlib.sha256(geometry_bytes).hexdigest(),'notAReplica':True,'scope':'Donor cabinet, lid, legs, rack, hardware, key caps and bench fitted to existing concert-stage coordinates. Added complete illustrative stringwork and damper mechanisms; not a manufacturer stringing plan.','keyCount':88,'whiteKeys':52,'blackKeys':36,'triangles':triangles,'meshCount':len(gltf['meshes']),'nodeCount':len(gltf['nodes']),'fileBytes':len(raw_bytes),'sha256':digest(glb),**report}
+    native=export_piano(out/'piano.usdz',geometry)
+    manifest={'generator':'Tools/RecitalAssets/piano/piano.py','blender':bpy.app.version_string,
+        'source':{'url':'https://blendswap.com/blend/29080','author':'Roy_1508348','license':'CC0 1.0','sha256':SOURCE_SHA},
+        'licensing':'CC0 donor geometry; project-created calibration, material and mechanism adaptations follow the repository license.',
+        'geometrySha256':hashlib.sha256(geometry_bytes).hexdigest(),'notAReplica':True,
+        'scope':'Donor cabinet, lid, legs, rack, hardware, key caps and bench fitted to existing concert-stage coordinates. Added illustrative stringwork and damper mechanisms; not a manufacturer stringing plan.',
+        'keyCount':88,'whiteKeys':52,'blackKeys':36,**report,**native}
     if paper:manifest['fixedScorePaper']=paper
     (out/'piano-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
-    if a.native:print('NATIVE_VALIDATION',json.dumps(native_export(out)),flush=True)
     if a.preview:
         bpy.ops.wm.save_as_mainfile(filepath=str(out/'piano.blend'));render_previews(out)
     if geometry_path.read_bytes()!=geometry_bytes or digest(source)!=SOURCE_SHA:raise ValueError('Source changed during generation')

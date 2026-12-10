@@ -284,11 +284,11 @@ GPU 管线、完整人物演出及长期资源预算仍须在当前系统基线�
 移动头部或 Volume，核对实际渲染和 Ornament 操作；检查俯视及尺寸变化时无底板虚线；验证缩略／真实大小、窗口尺寸受限、绘制余量未获准或变化时的完整显示与实际比例。通过 Roamer 改变头部位姿，从全身、双手、脚部观察同一固定舞台；不因观察位置改变而重新加载模型或重置音频。
 选曲匹配实际谱面字节，无同版归档时仅显示静态预览；切曲及关闭后不得保留旧人物、乐谱或音频。
 
-静态资产转换的输入回归使用 Blender 执行 `Packages/RealityKitContent/test_recital_static_assets.py`，
-加 `--python-exit-code 1` 使失败传递给调用者；覆盖七类曾被静默接受的非法输入和独立 UV 矩阵对照。
-真实资产仍须逐三角核对面序、每角点 POSITION/NORMAL/全部 UV、源矩阵、材质连接与原始贴图字节，
-并在 RealityKit 中检查实际外观与过滤。参考导出成功或小型夹具通过不代替完整人物与钢琴验收。
-`test_recital_performer_assets.py` 同时检查人物与钢琴六个原件的冻结、缺失和中途变化，以及末尾发布空间描述的契约。
+钢琴原生资产回归使用 Blender 执行 `Tools/RecitalAssets/tests/test-piano-usd.py`，
+加 `--python-exit-code 1`；检查真实包、局部动作坐标、坐垫支持面、角点法线压缩与逐字节装配。
+人物 GLB 的原有材质辅助验证见 `Packages/RealityKitContent/test_recital_glb_support.py`，
+`test_recital_performer_assets.py` 检查完整人物与原生钢琴输入的冻结、缺失、中途变化和空间描述发布契约。
+真实资产须独立核对材质、原生画面及连续动作，离线生成成功不代替演出验收。
 
 必须从实际曲库入口进入 Recital Volume，验证所选曲目的按钮可见、候选身份、选曲、播放、暂停、进度拖动、重播及关闭。
 日常开发按[证据选择与录像](#证据选择与录像)使用 `roamer`；完整演出最终验收必须记录同版人物、钢琴、乐谱、动作与声音的整曲连续音画及资源采样，
