@@ -6,6 +6,14 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 
 ## 来源
 
+### 钢琴
+
+原始候选为 Roy_1508348 的 [Baby Grand Piano](https://blendswap.com/blend/29080)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)；可商用、修改与重新分发。
+原件 `sources/baby-grand.blend` 由 Git LFS 管理，SHA-256 为 `779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42`。
+原模型未声明具体厂商型号；88 个键面可拆分，51 根琴弦并非完整真实钢琴配弦。
+
+### 人物
+
 - 基础人体、眼球与手部：Blender Foundation，Human Base Meshes v1.0.0。
 - 官方说明：[Blender Demo Files](https://www.blender.org/download/demo-files/)。
 - 下载：[human-base-meshes-bundle-v1.0.0.zip](https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip)。
