@@ -9,11 +9,12 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 ### 钢琴
 
 现用钢琴源为 Roy_1508348 的 [Baby Grand Piano](https://blendswap.com/blend/29080)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)；可商用、修改与重新分发。
-原件 `sources/baby-grand.blend` 由 Git LFS 管理，SHA-256 为 `779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42`。
+从原网站下载原件并命名为 `sources/baby-grand.blend`（相对于本目录）；原件仅本地保存，Git 忽略，不上传 LFS。SHA-256 为 `779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42`。
 原模型未声明具体厂商型号；保留原琴体、琴盖、琴凳、琴键和五金，按现有演奏坐标校准，修正白键缺口和支撑面，调整黑漆及其他 PBR 材质。
 补全 229 根示意琴弦与 69 个独立制音器；不是特定厂商的精确配弦复刻。
 不再维护旧自制琴体生成器。`piano-geometry.json` 是共享机械标定输入，不随外观替换重写。
 原始资产只供离线生成，App 分发优化后的 USDZ。
+项目保存的模型统一走 Git LFS。GLB 是当前离线几何、坐姿和蒙皮校验的冻结输入，USDZ 是 RealityKit 的运行资源；二者不是两套独立维护的模型，App 不打包 GLB。
 
 ### 人物
 
@@ -40,7 +41,7 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 ## 重新生成
 
 需要 Blender 5.1 或兼容版本。
-钢琴仅通过以下入口从 LFS 原件重新生成；输出目录必须不存在：
+先获取 LFS 中的项目模型；只有重新制作钢琴时才需要自行从 BlendSwap 下载原件（网站可能要求登录）。输出目录必须不存在：
 
 ```sh
 git lfs pull
