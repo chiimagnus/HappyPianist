@@ -146,7 +146,7 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
 
         let initialVolume = AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
         currentAudioOutputVolume = initialVolume
-        mixer.outputVolume = initialVolume
+        mixer.outputVolume = PianoSamplerGraph.outputVolume(for: initialVolume)
     }
 
     isolated deinit {
@@ -377,8 +377,8 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
         sampler = graph.sampler
         mixer = graph.mixer
         sequencer = graph.sequencer
-        mixer.outputVolume = currentAudioOutputVolume
-            ?? AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
+        mixer.outputVolume = PianoSamplerGraph.outputVolume(for: currentAudioOutputVolume
+            ?? AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults))
         oneShotNoteBySourceEventID.removeAll()
         liveNoteBySourceEventID.removeAll()
         noteBySourceEventID.removeAll()
@@ -834,6 +834,6 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
         let volume = AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
         guard currentAudioOutputVolume != volume else { return }
         currentAudioOutputVolume = volume
-        mixer.outputVolume = volume
+        mixer.outputVolume = PianoSamplerGraph.outputVolume(for: volume)
     }
 }
