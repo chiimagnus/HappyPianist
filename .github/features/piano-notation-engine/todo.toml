@@ -200,7 +200,10 @@ PianoNotation78、Core531全部通过；隔离Host8通过/1历史golden失败（
 research/p1-notehead-text/verification.md。
 第35批a86be888：可见主体附点与音符加线独立控制；MusicCore38、MusicXML45、PianoNotation78、Core532全通过，\
 隔离Host9通过/1历史golden失败（原哈希），108绘制、64冻结指纹一致。54合法XSD外部对照，Verovio附点36/54、音符加线18/27符合规范。隐藏主体显式yes、\
-print-spacing、附点独立样式、完整工作树未核销。research/p1-notehead-text/verification.md。\
+print-spacing、附点独立样式、完整工作树未核销。research/p1-notehead-text/verification.md。
+第36批3da93117：隐藏主体显式附点/加线独立墨迹；58合法XSD、定向2/2、PianoNotation78、Core534全通过；隔离Host10通过/1历史golden失败（原哈希），\
+48绘制、12组像素差集额外墨迹0，64冻结及18组上一批指纹一致。print-spacing、print-lyric、附点独立样式、连线锚点及完整工作树集成未核销。\
+research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
