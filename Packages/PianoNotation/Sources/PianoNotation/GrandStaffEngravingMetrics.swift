@@ -504,6 +504,86 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -0.748, minY: -0.748, maxX: 0.748, maxY: 0.748)
         case .noteheadRoundWhiteDoubleSlashed:
             GrandStaffGlyphBounds(minX: -0.748, minY: -0.748, maxX: 0.748, maxY: 0.748)
+        case .noteheadClusterSquareWhite:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -0.5, maxX: 0.664, maxY: 2.5)
+        case .noteheadClusterSquareBlack:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -0.5, maxX: 0.664, maxY: 2.5)
+        case .noteheadClusterRoundWhite:
+            GrandStaffGlyphBounds(minX: -0.748, minY: -0.5, maxX: 0.748, maxY: 2.5)
+        case .noteheadClusterRoundBlack:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -0.5, maxX: 0.664, maxY: 2.5)
+        case .noteheadClusterDoubleWhole2nd:
+            GrandStaffGlyphBounds(minX: -1.214, minY: -0.62, maxX: 1.214, maxY: 1.14)
+        case .noteheadClusterWhole2nd:
+            GrandStaffGlyphBounds(minX: -0.864, minY: -0.5, maxX: 0.864, maxY: 1)
+        case .noteheadClusterHalf2nd:
+            GrandStaffGlyphBounds(minX: -0.62, minY: -0.5, maxX: 0.62, maxY: 1)
+        case .noteheadClusterQuarter2nd:
+            GrandStaffGlyphBounds(minX: -0.654, minY: -0.5, maxX: 0.654, maxY: 1)
+        case .noteheadClusterDoubleWhole3rd:
+            GrandStaffGlyphBounds(minX: -1.212, minY: -0.62, maxX: 1.216, maxY: 1.62)
+        case .noteheadClusterWhole3rd:
+            GrandStaffGlyphBounds(minX: -0.85, minY: -0.5, maxX: 0.85, maxY: 1.5)
+        case .noteheadClusterHalf3rd:
+            GrandStaffGlyphBounds(minX: -0.632, minY: -0.5, maxX: 0.632, maxY: 1.5)
+        case .noteheadClusterQuarter3rd:
+            GrandStaffGlyphBounds(minX: -0.72, minY: -0.5, maxX: 0.72, maxY: 1.5)
+        case .noteheadClusterDoubleWholeTop:
+            GrandStaffGlyphBounds(minX: -1.196, minY: -0.66, maxX: 1.196, maxY: 0.62)
+        case .noteheadClusterDoubleWholeMiddle:
+            GrandStaffGlyphBounds(minX: -1.196, minY: -0.396, maxX: 1.192, maxY: 0.4)
+        case .noteheadClusterDoubleWholeBottom:
+            GrandStaffGlyphBounds(minX: -1.196, minY: -0.62, maxX: 1.196, maxY: 0.744)
+        case .noteheadClusterWholeTop:
+            GrandStaffGlyphBounds(minX: -0.848, minY: -0.84, maxX: 0.848, maxY: 0.5)
+        case .noteheadClusterWholeMiddle:
+            GrandStaffGlyphBounds(minX: -0.428, minY: -0.4, maxX: 0.428, maxY: 0.4)
+        case .noteheadClusterWholeBottom:
+            GrandStaffGlyphBounds(minX: -0.848, minY: -0.5, maxX: 0.848, maxY: 0.844)
+        case .noteheadClusterHalfTop:
+            GrandStaffGlyphBounds(minX: -0.6, minY: -0.604, maxX: 0.596, maxY: 0.5)
+        case .noteheadClusterHalfMiddle:
+            GrandStaffGlyphBounds(minX: -0.34, minY: -0.4, maxX: 0.336, maxY: 0.4)
+        case .noteheadClusterHalfBottom:
+            GrandStaffGlyphBounds(minX: -0.598, minY: -0.5, maxX: 0.598, maxY: 0.56)
+        case .noteheadClusterQuarterTop:
+            GrandStaffGlyphBounds(minX: -0.59, minY: -0.708, maxX: 0.59, maxY: 0.5)
+        case .noteheadClusterQuarterMiddle:
+            GrandStaffGlyphBounds(minX: -0.31, minY: -0.4, maxX: 0.306, maxY: 0.4)
+        case .noteheadClusterQuarterBottom:
+            GrandStaffGlyphBounds(minX: -0.59, minY: -0.5, maxX: 0.59, maxY: 0.804)
+        case .noteheadDiamondClusterWhite2nd:
+            GrandStaffGlyphBounds(minX: -0.53, minY: -0.5, maxX: 0.53, maxY: 0.996)
+        case .noteheadDiamondClusterBlack2nd:
+            GrandStaffGlyphBounds(minX: -0.534, minY: -0.5, maxX: 0.534, maxY: 1)
+        case .noteheadDiamondClusterWhite3rd:
+            GrandStaffGlyphBounds(minX: -0.546, minY: -0.5, maxX: 0.546, maxY: 1.5)
+        case .noteheadDiamondClusterBlack3rd:
+            GrandStaffGlyphBounds(minX: -0.548, minY: -0.5, maxX: 0.548, maxY: 1.5)
+        case .noteheadDiamondClusterWhiteTop:
+            GrandStaffGlyphBounds(minX: -0.578, minY: -0.512, maxX: 0.586, maxY: 0.5)
+        case .noteheadDiamondClusterWhiteMiddle:
+            GrandStaffGlyphBounds(minX: -0.258, minY: -0.4, maxX: 0.282, maxY: 0.4)
+        case .noteheadDiamondClusterWhiteBottom:
+            GrandStaffGlyphBounds(minX: -0.582, minY: -0.5, maxX: 0.582, maxY: 0.512)
+        case .noteheadDiamondClusterBlackTop:
+            GrandStaffGlyphBounds(minX: -0.592, minY: -0.5, maxX: 0.592, maxY: 0.496)
+        case .noteheadDiamondClusterBlackMiddle:
+            GrandStaffGlyphBounds(minX: -0.264, minY: -0.4, maxX: 0.288, maxY: 0.4)
+        case .noteheadDiamondClusterBlackBottom:
+            GrandStaffGlyphBounds(minX: -0.592, minY: -0.496, maxX: 0.592, maxY: 0.5)
+        case .noteheadRectangularClusterBlackTop:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.54, maxX: 0.688, maxY: 0.5)
+        case .noteheadRectangularClusterBlackMiddle:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.52, maxX: 0.688, maxY: 0.52)
+        case .noteheadRectangularClusterBlackBottom:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.5, maxX: 0.688, maxY: 0.54)
+        case .noteheadRectangularClusterWhiteTop:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.54, maxX: 0.688, maxY: 0.5)
+        case .noteheadRectangularClusterWhiteMiddle:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.52, maxX: 0.688, maxY: 0.52)
+        case .noteheadRectangularClusterWhiteBottom:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -0.5, maxX: 0.688, maxY: 0.54)
         case .noteShapeRoundWhite:
             GrandStaffGlyphBounds(minX: -0.728, minY: -0.548, maxX: 0.736, maxY: 0.548)
         case .noteShapeRoundBlack:

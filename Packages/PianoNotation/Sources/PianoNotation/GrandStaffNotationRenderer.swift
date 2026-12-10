@@ -1564,11 +1564,24 @@ struct GrandStaffNotationRenderer {
         if let ink = item.noteheadInk, ink.glyphToken != .noteheadNull,
            ink.clusterSpan == nil || ink.clusterSpan?.ownerID == item.occurrenceID {
             let highlighted = clusterPresentation?.highlighted ?? item.isHighlighted
-            drawHeadInk(ink, item: item, at: CGPoint(x: x, y: y),
-                color: writtenColor(item.noteheadARGB, highlight: highlighted
-                    ? resolvedNotationColor(isHighlighted: true, staffNumber: item.staffNumber) : nil),
-                opacity: (highlighted ? 1.0 : 0.55) * (clusterPresentation?.fade ?? fadeScale),
-                in: context, layout: layout)
+            let highlight = highlighted ? resolvedNotationColor(isHighlighted: true, staffNumber: item.staffNumber) : nil
+            let opacity = (highlighted ? 1.0 : 0.55) * (clusterPresentation?.fade ?? fadeScale)
+            if ink.isCompositeCluster {
+                // Overlapping segments form one ink body. Apply alpha once,
+                // not once per glyph, so transparent clusters have no seams.
+                let alpha = item.noteheadARGB.map { Double(($0 >> 24) & 0xff) / 255 } ?? 1
+                var composite = context
+                composite.opacity *= alpha * opacity
+                composite.drawLayer { layer in
+                    drawHeadInk(ink, item: item, at: CGPoint(x: x, y: y),
+                        color: writtenColor(item.noteheadARGB.map { $0 | 0xff000000 }, highlight: highlight),
+                        opacity: 1, in: layer, layout: layout)
+                }
+            } else {
+                drawHeadInk(ink, item: item, at: CGPoint(x: x, y: y),
+                    color: writtenColor(item.noteheadARGB, highlight: highlight),
+                    opacity: opacity, in: context, layout: layout)
+            }
         }
         if let accidentalToken = item.displayedAccidental?.glyphToken,
            let accidentalXOffset = item.accidentalXOffsetStaffSpaces
@@ -1615,20 +1628,21 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let scale = engravingMetrics.glyphScale(size: item.noteSize)
-        if let token = ink.glyphToken {
+        if case let .glyph(token) = ink {
             drawEnclosedGlyph(token, enclosures: item.noteheadEnclosures, baselineAt: point,
                 scale: scale, color: color, opacity: opacity, in: context, layout: layout)
             return
         }
-        guard let bounds = ink.baseBounds(metrics: engravingMetrics, staffStep: item.staffStep,
-            noteSize: item.noteSize) else { return }
-        let filled: Bool
-        let rounded: Bool
-        switch ink {
-        case let .rectangle(value): filled = value; rounded = false
-        case let .cluster(value, _): filled = value; rounded = true
-        case .glyph: return
+        if case let .namedCluster(name, span) = ink, ink.primitive == nil {
+            guard let glyph = name.assembly(span: span, staffStep: item.staffStep,
+                noteSize: item.noteSize, metrics: engravingMetrics) else { return }
+            let enclosure = engravingMetrics.enclosing(glyph.bounds, with: item.noteheadEnclosures)
+            drawEnclosureComponents(glyph.components + enclosure.components, at: point, scale: scale,
+                color: color, opacity: opacity, in: context, layout: layout)
+            return
         }
+        guard let bounds = ink.baseBounds(metrics: engravingMetrics, staffStep: item.staffStep,
+            noteSize: item.noteSize), let (filled, rounded) = ink.primitive else { return }
         let unit = scale * layout.lineSpacing
         let rect = CGRect(x: point.x + bounds.minX * unit, y: point.y - bounds.maxY * unit,
             width: bounds.width * unit, height: bounds.height * unit)

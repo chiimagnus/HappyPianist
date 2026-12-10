@@ -6,6 +6,9 @@ extension ScoreNoteType {
         if case let .named(glyph) = written {
             return GrandStaffGlyphToken(rawValue: glyph.rawValue).map(GrandStaffNoteheadInk.glyph)
         }
+        if case let .namedCluster(cluster) = written {
+            return .namedCluster(cluster)
+        }
         guard case let .shape(shape) = written else { return nil }
         let defaultFilled: Bool = switch self {
         case .maxima, .long, .breve, .whole, .half: false

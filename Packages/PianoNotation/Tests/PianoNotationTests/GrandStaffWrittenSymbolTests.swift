@@ -106,6 +106,54 @@ func explicitNoteheadShapesPreserveEveryWrittenRhythm(type: ScoreNoteType, shape
     }
 }
 
+@Test func namedClustersUseCanonicalGlyphsAndMeasuredCompositeSpans() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let names = ScoreNamedClusterGlyph.allCases
+    #expect(names.count == 40)
+    for (index, name) in names.enumerated() {
+        let token = try #require(name.glyphToken)
+        #expect(token.smuflCodePoint == UInt32(0xE120 + index))
+        let measured = try #require(metrics.bounds(for: token))
+        #expect(measured.width > 0 && measured.height > 0)
+        for type in ScoreNoteType.allCases {
+            for filled: Bool? in [nil, false, true] {
+                #expect(type.noteheadInk(sourceToken: "other", filled: filled, smuflName: name.rawValue) == .namedCluster(name))
+            }
+        }
+        let ink = GrandStaffNoteheadInk.namedCluster(name)
+        let bounds = try #require(ink.baseBounds(metrics: metrics, staffStep: 0, noteSize: .full))
+        if case .primitive = name.kind {
+            #expect(bounds.width == measured.width && bounds.height == 1)
+        } else {
+            #expect(bounds == measured)
+        }
+    }
+    for name in names {
+        guard case .component(_, .bottom) = name.kind else { continue }
+        for noteSize in ScoreNoteSize.allCases {
+            for steps in [3, 4, 7, 14] {
+                let scale = metrics.glyphScale(size: noteSize)
+                let span = GrandStaffNoteheadInk.ClusterSpan(ownerID: "owner", minimumStaffStep: -2, maximumStaffStep: -2 + steps)
+                let assembly = try #require(name.assembly(span: span, staffStep: -2, noteSize: noteSize, metrics: metrics))
+                #expect(assembly.components.first?.token == name.glyphToken)
+                #expect(assembly.components.first?.y == 0)
+                let last = try #require(assembly.components.last)
+                #expect(abs(last.y * scale - Double(steps) / 2) < 0.000001)
+                #expect(assembly.components.count >= 3)
+                for (a, b) in zip(assembly.components, assembly.components.dropFirst()) {
+                    #expect(b.y - a.y <= 0.500001)
+                    let aBounds = try #require(metrics.bounds(for: a.token))
+                    let bBounds = try #require(metrics.bounds(for: b.token))
+                    #expect(a.y + aBounds.maxY >= b.y + bBounds.minY)
+                }
+                let member = try #require(name.assembly(span: span, staffStep: -2 + steps, noteSize: noteSize, metrics: metrics))
+                #expect(abs(member.bounds.minY * scale + Double(steps) / 2 - assembly.bounds.minY * scale) < 0.000001)
+                #expect(abs(member.bounds.maxY * scale + Double(steps) / 2 - assembly.bounds.maxY * scale) < 0.000001)
+            }
+        }
+    }
+}
+
 @Test func canonicalNamedHeadsUseExactMeasuredGlyphsAcrossRhythmAndFill() throws {
     let metrics = GrandStaffEngravingMetrics()
     var codepoints: Set<UInt32> = []

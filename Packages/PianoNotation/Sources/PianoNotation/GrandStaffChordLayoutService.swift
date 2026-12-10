@@ -467,7 +467,7 @@ struct GrandStaffChordLayoutService {
                 }
                 return lhs.id < rhs.id
             }
-            if ordered.contains(where: { $0.noteheadInk?.clusterSpan != nil }) {
+            if ordered.contains(where: { $0.noteheadInk?.isCluster == true }) {
                 offsets.merge(clusterNoteheadOffsets(ordered, direction: direction, chordScale: chordScale)) { _, new in new }
                 continue
             }
