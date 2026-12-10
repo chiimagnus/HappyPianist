@@ -202,6 +202,27 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case metNoteFiveHundredTwelfthUp
     case metNoteOneThousandTwentyFourthUp
     case metAugmentationDot
+    case tremolo1
+    case tremolo2
+    case tremolo3
+    case tremolo4
+    case tremolo5
+    case tremoloFingered1
+    case tremoloFingered2
+    case tremoloFingered3
+    case tremoloFingered4
+    case tremoloFingered5
+    case buzzRoll
+    case pendereckiTremolo
+    case unmeasuredTremolo
+    case unmeasuredTremoloSimple
+    case tremoloDivisiDots2
+    case tremoloDivisiDots3
+    case tremoloDivisiDots4
+    case tremoloDivisiDots6
+    case stockhausenTremolo
+    case oneHandedRollStevens
+    case doubleLateralRollStevens
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -404,6 +425,27 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .metNoteFiveHundredTwelfthUp: 0xECB3
         case .metNoteOneThousandTwentyFourthUp: 0xECB5
         case .metAugmentationDot: 0xECB7
+        case .tremolo1: 0xE220
+        case .tremolo2: 0xE221
+        case .tremolo3: 0xE222
+        case .tremolo4: 0xE223
+        case .tremolo5: 0xE224
+        case .tremoloFingered1: 0xE225
+        case .tremoloFingered2: 0xE226
+        case .tremoloFingered3: 0xE227
+        case .tremoloFingered4: 0xE228
+        case .tremoloFingered5: 0xE229
+        case .buzzRoll: 0xE22A
+        case .pendereckiTremolo: 0xE22B
+        case .unmeasuredTremolo: 0xE22C
+        case .unmeasuredTremoloSimple: 0xE22D
+        case .tremoloDivisiDots2: 0xE22E
+        case .tremoloDivisiDots3: 0xE22F
+        case .tremoloDivisiDots4: 0xE230
+        case .tremoloDivisiDots6: 0xE231
+        case .stockhausenTremolo: 0xE232
+        case .oneHandedRollStevens: 0xE233
+        case .doubleLateralRollStevens: 0xE234
         }
     }
 

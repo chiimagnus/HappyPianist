@@ -123,6 +123,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let noteType: ScoreNoteType
     let noteSize: ScoreNoteSize
     var hasGraceSlash = false
+    var singleTremolos: [GrandStaffSingleTremolo] = []
 
     var graceSlashGlyphToken: GrandStaffGlyphToken? {
         guard hasGraceSlash, stem.isVisible, noteType.grandStaffHasStem else { return nil }
