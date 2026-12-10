@@ -38,6 +38,14 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -B "$S/demo_headless.py" 537 "$S
 python -B "$S/instrument_port.py" HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$S/projection.json"
 ```
 
+### PANDORA：同类机器人残差策略的发布数据
+
+[PANDORA 论文](https://arxiv.org/html/2503.14545v1)以 MIDI 派生的前瞻琴键状态和机器人状态控制双手。[作者发布](https://github.com/taco-group/PANDORA/tree/271be25d3f02c820d4d9cc528d375ca0fc8d1e40)根许可证为 MIT，不能由此推定歌曲、视频或权重可商用。固定归档 2.46 MB，包含 5 组同长双手数组（共 6,996 对齐行，每手每行为 `(3, 6)`），但 5 个 `*_trajectory.npy` 都是空数组；没有配套 MIDI、秒时钟、键状态、人体骨骼或执行代码。
+
+暂按 PianoMime 的相似坐标约定把五列解释为指槽，读到的高度只有 0／45 mm。套用 R1 横向键带，12,733 个低位点均落入至少一条横带，但 2,564 个同时落入两键；连续保持低位的 10,174 对相邻样本中，54 对前后没有共同键。例：Coldplay_1 的左手同一指槽从第 564 到 565 行（零起算）保持低位，候选却从 MIDI 44/45 变为 49/50。低位和横向宽度不能恢复独立的按下、持键或松键事件，也不证明指腹进了实际三维键帽。
+
+不采用该发布作为演奏轨。未下载 LFS 模型（两枚主要检查点约 265／304 MB），未做作者推理。若能取得同钟目标、实际键位与骨架输出，再以 R1 独立复核，而不是以论文 F1 当本项目结果。本机忽略归档 `pandora-sky-adjacent-20261210-evidence.zip` 与上例同目录，包含 NumPy 复算脚本、命令和指纹，不含原数组；两次输出逐字相同。
+
 ## 下一步复现与采用判据
 
 作者扩散入口依赖 CUDA、数据归一化统计和权重；未下载权重。README 声称 MIT，但根许可文件与演示／权重的独立授权尚未确认。
