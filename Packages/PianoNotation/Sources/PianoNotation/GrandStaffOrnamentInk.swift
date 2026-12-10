@@ -24,6 +24,8 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
             maxX: bounds.maxX * scale, maxY: bounds.maxY * scale)
     }
 
+    var argb: UInt32? { GrandStaffWrittenColor.argb(appearance.colorToken) }
+
     var placement: GrandStaffNotationPlacement {
         appearance.placementToken == "below" ? .below : .above
     }
@@ -55,6 +57,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
     }
 
     let timing: ScoreWrittenOrnament.Timing
+    let argb: UInt32?
     let scale: Double
     let glyphs: [GlyphComponent]
     let accidentals: [AccidentalComponent]
@@ -66,7 +69,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
     }
 
     init?(_ ornament: ScoreWrittenOrnament, accidentals: [GrandStaffAccidentalMarkInk],
-          metrics: GrandStaffEngravingMetrics) {
+          metrics: GrandStaffEngravingMetrics, argb: UInt32? = nil) {
         let scale = metrics.ordinaryMarkScale
         let glyphs: [GlyphComponent]
         switch ornament.shape {
@@ -125,6 +128,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
             }
         }
         self.timing = ornament.timing
+        self.argb = argb
         self.scale = scale
         self.glyphs = glyphs
         self.bounds = extent
@@ -138,6 +142,14 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
 }
 
 extension GrandStaffNotationMark {
+    var writtenARGB: UInt32? {
+        switch kind {
+        case let .ornament(ink): ink.argb
+        case let .accidentalMark(ink): ink.argb
+        default: GrandStaffWrittenColor.argb(fermataAppearance?.attributes["color"] ?? articulationAppearance?.attributes["color"])
+        }
+    }
+
     var ornamentInk: GrandStaffOrnamentInk? {
         if case let .ornament(ink) = kind { return ink }
         return nil

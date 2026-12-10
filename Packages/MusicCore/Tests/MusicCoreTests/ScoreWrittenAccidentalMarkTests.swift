@@ -48,6 +48,18 @@ import Testing
     #expect(!orphanMark.hasSupportedAttachment(ornamentIDs: [owner]))
 }
 
+@Test func writtenAccidentalMarkColorsRemainSourceTokens() throws {
+    for color: String? in [nil, "#FF0000", "#0000FF", "#80FF0000", "#00FF0000", "invalid"] {
+        let notation = ScorePerformanceNotation(sourceID: nil, kind: .accidentalMark,
+            rawElementToken: "accidental-mark", typeToken: nil, numberToken: nil,
+            placementToken: nil, textToken: "sharp", attributes: color.map { ["color": $0] } ?? [:],
+            accidentalMarkAttachment: .note)
+        let mark = try #require(notation.writtenAccidentalMark)
+        #expect(mark.colorToken == color)
+        #expect(mark.accidental == .standard(.sharp))
+    }
+}
+
 @Test func namedAccidentalMarksRetainTheCanonicalSymbolAndRejectInvalidNames() throws {
     for named in ScoreNamedAccidentalGlyph.allCases {
         for value in ["other", "sharp"] {

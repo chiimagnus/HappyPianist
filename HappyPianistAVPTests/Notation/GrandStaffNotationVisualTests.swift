@@ -3068,3 +3068,87 @@ func notationTextFontSizesSurviveNativeHeadFitting() throws {
         }
     }
 }
+
+@MainActor
+@Test
+func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointColors")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_POINT_COLORS_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let families = ["fermata", "accent", "breath", "caesura", "turn", "compound", "standalone", "attached"]
+    func source(family: String, color: String?, below: Bool, rest: Bool, ornamentColor: String? = nil) throws -> VisualNotationModel {
+        let attrs = color.map { " color=\"\($0)\"" } ?? ""
+        let side = below ? "below" : "above"
+        let placement = " placement=\"\(side)\""
+        let body: String
+        switch family {
+        case "fermata": body = "<fermata type=\"\(below ? "inverted" : "upright")\"\(attrs)>double-angled</fermata>"
+        case "accent": body = "<articulations><accent\(placement)\(attrs)/></articulations>"
+        case "breath": body = "<articulations><breath-mark\(placement)\(attrs)>comma</breath-mark></articulations>"
+        case "caesura": body = "<articulations><caesura\(placement)\(attrs)>curved</caesura></articulations>"
+        case "turn": body = "<ornaments><turn\(placement)\(attrs)/></ornaments>"
+        case "compound": body = "<ornaments><mordent\(placement)\(attrs) long=\"yes\" approach=\"above\" departure=\"below\"/></ornaments>"
+        case "standalone": body = "<accidental-mark\(placement)\(attrs) parentheses=\"yes\" bracket=\"yes\">sharp</accidental-mark>"
+        default:
+            let ownerColor = ornamentColor.map { " color=\"\($0)\"" } ?? ""
+            body = "<ornaments><turn\(placement)\(ownerColor)/><accidental-mark\(placement)\(attrs) parentheses=\"yes\">sharp</accidental-mark></ornaments>"
+        }
+        return try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+            <note>\(rest ? "<rest/>" : "<pitch><step>G</step><octave>4</octave></pitch>")<duration>1</duration><type>quarter</type>\(rest ? "" : "<stem>none</stem>")<notations>\(body)</notations></note>
+            <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+            </measure></part></score-partwise>
+            """, tick: 0)
+    }
+    for family in families {
+        for below in [false, true] {
+            for rest in [false, true] {
+                let models = try [("default", nil), ("red", "#FF0000"), ("blue", "#0000FF"), ("half", "#80FF0000"), ("clear", "#00FF0000")].map { name, color in
+                    (name, try source(family: family, color: color, below: below, rest: rest))
+                }
+                for width in [480, 800, 1600] {
+                    // Full matrix of attachment and orientation; additional widths exercise note/rest placement.
+                    for theme: ColorScheme in [.light, .dark] {
+                        var results: [String: VisualSnapshot] = [:]
+                        for (name, model) in models {
+                            #expect(model.projection.fallbacks.isEmpty, "\(family)")
+                            let imageURL = width == 800 && !rest && !below ? output?.appending(path: "\(family)-\(theme)-\(name).png") : nil
+                            results[name] = try visualSnapshot(model: model, scrollTick: 0, imageURL: imageURL,
+                                viewport: .init(width: CGFloat(width), height: 320), fullCanvas: true, inspectColors: true, colorScheme: theme)
+                        }
+                        let normal = try #require(results["default"]), red = try #require(results["red"]), blue = try #require(results["blue"])
+                        let half = try #require(results["half"]), clear = try #require(results["clear"])
+                        let a = try #require(red.chromaticInk?.red), b = try #require(half.chromaticInk?.red)
+                        #expect(a > 0 && (blue.chromaticInk?.blueOverGreen ?? 0) > 0, "\(family) / \(below) / \(rest) / \(width) / \(theme)")
+                        #expect(normal.chromaticInk?.red == 0 && normal.chromaticInk?.blueOverGreen == 0)
+                        #expect(clear.chromaticInk?.red == 0 && clear.chromaticInk?.blueOverGreen == 0)
+                        #expect(Double(b) > Double(a) * 0.38 && Double(b) < Double(a) * 0.64)
+                        #expect(Set([normal.hash, red.hash, blue.hash, half.hash, clear.hash]).count == 5)
+                        print("NOTATION_POINT_COLOR|\(family)|\(below)|\(rest)|\(width)|\(theme)|\(a)|\(b)|\(blue.chromaticInk?.blueOverGreen ?? 0)|\(normal.hash)|\(red.hash)|\(blue.hash)|\(half.hash)|\(clear.hash)")
+                    }
+                }
+            }
+        }
+    }
+    // An ornament and its auxiliary accidental retain independent colors.
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            func snapshot(owner: String, auxiliary: String, name: String) throws -> VisualSnapshot {
+                try visualSnapshot(model: source(family: "attached", color: auxiliary, below: false, rest: false, ornamentColor: owner),
+                    scrollTick: 0, imageURL: width == 800 ? output?.appending(path: "ownership-\(theme)-\(name).png") : nil,
+                    viewport: .init(width: CGFloat(width), height: 320), fullCanvas: true, inspectColors: true, colorScheme: theme)
+            }
+            let both = try snapshot(owner: "#FF0000", auxiliary: "#0000FF", name: "both")
+            let ownerOnly = try snapshot(owner: "#FF0000", auxiliary: "#000000FF", name: "owner")
+            let auxiliaryOnly = try snapshot(owner: "#00FF0000", auxiliary: "#0000FF", name: "auxiliary")
+            #expect((both.chromaticInk?.red ?? 0) > 0 && (both.chromaticInk?.blueOverGreen ?? 0) > 0)
+            #expect(ownerOnly.chromaticInk?.red == both.chromaticInk?.red && ownerOnly.chromaticInk?.blueOverGreen == 0)
+            #expect(auxiliaryOnly.chromaticInk?.red == 0 && auxiliaryOnly.chromaticInk?.blueOverGreen == both.chromaticInk?.blueOverGreen)
+        }
+    }
+}

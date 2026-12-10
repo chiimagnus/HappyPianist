@@ -628,27 +628,33 @@ struct GrandStaffNotationRenderer {
             let point = CGPoint(x: layout.xPosition(mark.xPosition),
                 y: staffBottom + baseline * layout.lineSpacing)
             if case let .ornament(ornament) = mark.kind {
-                for glyph in ornament.glyphs {
-                    let center = CGPoint(x: point.x + glyph.x * layout.lineSpacing, y: point.y)
-                    var glyphContext = context
-                    if glyph.reflectedHorizontally {
-                        glyphContext.concatenate(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * center.x, ty: 0))
+                drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                    for glyph in ornament.glyphs {
+                        let center = CGPoint(x: point.x + glyph.x * layout.lineSpacing, y: point.y)
+                        var glyphContext = layer
+                        if glyph.reflectedHorizontally {
+                            glyphContext.concatenate(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * center.x, ty: 0))
+                        }
+                        drawGlyph(glyph.token, baselineAt: center, centeredOnAdvance: true,
+                            scale: ornament.scale, color: color, opacity: opacity, in: glyphContext, layout: layout)
                     }
-                    drawGlyph(glyph.token, baselineAt: center, centeredOnAdvance: true,
-                        scale: ornament.scale, color: .primary, opacity: 0.68, in: glyphContext, layout: layout)
                 }
                 for component in ornament.accidentals {
                     let ink = component.ink
-                    drawAccidentalInk(ink.glyphInk,
-                        baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,
-                            y: point.y - component.y * layout.lineSpacing),
-                        scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
+                    drawWrittenMarkInk(ink.argb, in: context) { layer, color, opacity in
+                        drawAccidentalInk(ink.glyphInk,
+                            baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,
+                                y: point.y - component.y * layout.lineSpacing),
+                            scale: ink.scale, color: color, opacity: opacity, in: layer, layout: layout)
+                    }
                 }
                 return
             }
             if case let .accidentalMark(ink) = mark.kind {
-                drawAccidentalInk(ink.glyphInk, baselineAt: point,
-                    scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
+                drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                    drawAccidentalInk(ink.glyphInk, baselineAt: point,
+                        scale: ink.scale, color: color, opacity: opacity, in: layer, layout: layout)
+                }
                 return
             }
         }
@@ -664,16 +670,18 @@ struct GrandStaffNotationRenderer {
             if token == .curlewSign, mark.placement == .below {
                 glyphContext.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * point.y))
             }
-            drawGlyph(
-                token,
-                baselineAt: point,
-                centeredOnAdvance: mark.kind != .pedalStart && mark.kind != .pedalStop,
-                scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : engravingMetrics.ordinaryMarkScale,
-                color: .primary,
-                opacity: 0.68,
-                in: glyphContext,
-                layout: layout
-            )
+            drawWrittenMarkInk(mark.writtenARGB, in: glyphContext) { layer, color, opacity in
+                drawGlyph(
+                    token,
+                    baselineAt: point,
+                    centeredOnAdvance: mark.kind != .pedalStart && mark.kind != .pedalStop,
+                    scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : engravingMetrics.ordinaryMarkScale,
+                    color: color,
+                    opacity: opacity,
+                    in: layer,
+                    layout: layout
+                )
+            }
             return
         }
         guard let text = mark.text, text.isEmpty == false else { return }
@@ -687,6 +695,23 @@ struct GrandStaffNotationRenderer {
             at: point,
             anchor: mark.kind == .tempo || mark.kind == .text ? .leading : .center
         )
+    }
+
+    private func drawWrittenMarkInk(
+        _ argb: UInt32?, in context: GraphicsContext,
+        draw: (GraphicsContext, Color, Double) -> Void
+    ) {
+        guard let argb else {
+            draw(context, .primary, 0.68)
+            return
+        }
+        // Composite each written symbol before applying its alpha, including
+        // overlapping strokes and enclosures. Auxiliary symbols own their color.
+        var composite = context
+        composite.opacity *= Double((argb >> 24) & 0xff) / 255
+        composite.drawLayer { layer in
+            draw(layer, writtenColor(argb | 0xff000000, highlight: nil), 1)
+        }
     }
 
     private func markPoint(
