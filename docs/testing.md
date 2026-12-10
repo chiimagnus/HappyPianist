@@ -12,6 +12,7 @@
 
 | 范围 | 命令 |
 | --- | --- |
+| SwiftPM / Xcode 依赖边界 | `make check:dependencies`（隔离正反例：`python3 scripts/test-check-spm-dependencies.py`） |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 的独立 scheme |
@@ -47,6 +48,12 @@ xcodebuild test -scheme HappyPianistCore-Package \
 Simulator 超时会终止独立进程组并保留诊断；受控异步测试使用有界等待，不用无界 `Task.yield()` 轮询。
 需要时覆盖相应 Make 变量，不移除边界掩盖卡死；完整日志使用 `XCODEBUILD_FLAGS=`。
 Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App scheme 与本地测试报告。
+
+## 依赖门禁
+
+`make check:dependencies` 使用 Python 标准库、SwiftPM manifest 的结构化输出及实际 Xcode 工程引用检查包级、target 级依赖和仓库内模块的源码 import；不构建、不启动模拟器、不下载依赖。检查包含 Roamer 测试工程，需按现有配置将 Roamer 置于同级目录。ZIPFoundation 是已审核的外部依赖边界，实际版本解析与 SDK/Swift 语言检查仍由构建工具负责。
+
+模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。当前 MusicXML → MusicCore 是明确记录的过渡边，不代表[长期目标架构](architecture.md#target-package-boundaries)已完成。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
 
 ## 专业记谱对照
 
