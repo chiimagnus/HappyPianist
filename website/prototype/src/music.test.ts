@@ -2,15 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createElement } from 'react';
-import { renderToString } from 'react-dom/server';
 import { createServer } from 'vite';
-import { usePerformance } from './runtime/usePerformance.ts';
 import {
   activeNotesAt, assertPerformanceFacts, measureAt, noteName, noteRelease, noteSoundOff, pedalAt,
   PerformanceTimeline, pieces, scheduledNote, soundingNotesAt, tempoAt, type LogicalNoteEvent, type NoteEvent, type Piece,
 } from './music.ts';
-import { PianoAudio, samplePlaybackRatio, selectPianoSample } from './runtime/PianoAudio.ts';
 import bank from '../public/assets/audio/salamander/manifest.json' with { type: 'json' };
 
 const piece = pieces[0];
@@ -590,7 +586,7 @@ test('the generated plan and displayed static PDF have traceable source bytes', 
   assert.ok(readFileSync(new URL('../public/' + piece.scorePDF, import.meta.url)).subarray(0, 5).equals(Buffer.from('%PDF-')));
 });
 
-test('sample bank licensing, all 120 asset checksums, and playable pitch coverage are complete', () => {
+test('the archived sample bank retains its licensing and all 120 asset checksums', () => {
   assert.equal(bank.author, 'Alexander Holm');
   assert.equal(bank.license, 'CC BY 3.0');
   assert.equal(bank.samples.length, 120);
@@ -599,33 +595,17 @@ test('sample bank licensing, all 120 asset checksums, and playable pitch coverag
     assert.equal(createHash('sha256').update(bytes).digest('hex'), sample.sha256);
     assert.ok(Number.isFinite(sample.tuneCents));
   }
-  for (let midi = 21; midi <= 108; midi += 1) {
-    for (let velocity = 1; velocity <= 127; velocity += 1) {
-      const sample = selectPianoSample(midi, velocity / 127);
-      assert.ok(Math.abs(sample.midi - midi) <= 1);
-      assert.ok(sample.velocity >= 1 && sample.velocity <= 127);
-      assert.ok(samplePlaybackRatio(midi, sample.midi, sample.tuneCents) > .85);
-    }
-  }
-  assert.throws(() => selectPianoSample(NaN, .5), RangeError);
-  assert.throws(() => selectPianoSample(20, .5), RangeError);
-  assert.throws(() => selectPianoSample(60, Infinity), RangeError);
 });
 
-test('seek resumes a decaying sustained sample, and speed changes timing without changing pitch', () => {
+test('scheduling a sounding note after seek retains age and changes timing with speed', () => {
   const note = piece.notes[0];
-  const sample = selectPianoSample(note.midi, note.velocity);
-  const pitch = samplePlaybackRatio(note.midi, sample.midi, sample.tuneCents);
   for (const rate of [.5, .75, 1, 1.25]) {
     const position = note.time + 1;
     const timing = scheduledNote(note, position, 100, rate)!;
     close(timing.when, 100);
     close(timing.age, 1 / rate);
     close(timing.duration, (noteSoundOff(note) - position) / rate);
-    close(samplePlaybackRatio(note.midi, sample.midi, sample.tuneCents), pitch);
   }
-  close(samplePlaybackRatio(72, 60, 0), 2);
-  close(samplePlaybackRatio(60, 60, 100), 2 ** (1 / 12));
   assert.equal(scheduledNote(note, noteSoundOff(note), 100, 1), undefined);
   assert.equal(scheduledNote(note, 1, 100, 0), undefined);
   assert.equal(scheduledNote(note, NaN, 100, 1), undefined);
@@ -763,381 +743,6 @@ test('invalid controls cannot corrupt transport state', () => {
   empty.play(0);
   assert.equal(empty.playing, false);
   assert.equal(empty.position(5), 0);
-});
-
-// Exercise the real hook and sampler against a deterministic Web Audio platform.
-// These source scheduling assertions supplement, rather than replace, live browser audio checks.
-class TestAudioParam {
-  value = 1;
-  events: { kind: string; value?: number; time: number }[] = [];
-  setValueAtTime(value: number, time: number) { this.events.push({ kind: 'set', value, time }); return this; }
-  linearRampToValueAtTime(value: number, time: number) { this.events.push({ kind: 'linear', value, time }); return this; }
-  exponentialRampToValueAtTime(value: number, time: number) { this.events.push({ kind: 'exponential', value, time }); return this; }
-  setTargetAtTime(value: number, time: number) { this.events.push({ kind: 'target', value, time }); return this; }
-  cancelScheduledValues(time: number) { this.events.push({ kind: 'cancel', time }); return this; }
-  cancelAndHoldAtTime(time: number) { this.events.push({ kind: 'hold', time }); return this; }
-}
-class TestAudioNode {
-  gain = new TestAudioParam();
-  buffer: unknown;
-  connect(target: unknown) { return target; }
-  disconnect() {}
-}
-class TestAudioSource extends TestAudioNode {
-  playbackRate = new TestAudioParam();
-  starts: { when: number; offset: number }[] = [];
-  stops: number[] = [];
-  onended: (() => void) | null = null;
-  start(when = 0, offset = 0) { this.starts.push({ when, offset }); }
-  stop(when = 0) { this.stops.push(when); }
-}
-class TestAudioContext {
-  static instances: TestAudioContext[] = [];
-  static sampleDuration = 12;
-  static wallTime = 100000;
-  currentTime = 0;
-  baseLatency = 0;
-  outputLatency = 0;
-  outputTimestamp = { contextTime: 0, performanceTime: 0 };
-  getOutputTimestamp() { return this.outputTimestamp; }
-  state = 'suspended';
-  sampleRate = 48000;
-  destination = new TestAudioNode();
-  sources: TestAudioSource[] = [];
-  onstatechange: (() => void) | null = null;
-  constructor() { TestAudioContext.instances.push(this); }
-  createGain() { return new TestAudioNode(); }
-  createConvolver() { return new TestAudioNode(); }
-  createDynamicsCompressor() {
-    return Object.assign(new TestAudioNode(), Object.fromEntries(
-      ['threshold', 'knee', 'ratio', 'attack', 'release'].map((key) => [key, new TestAudioParam()])));
-  }
-  createBuffer(channels: number, length: number, sampleRate: number) {
-    return { numberOfChannels: channels, duration: length / sampleRate,
-      getChannelData: () => new Float32Array(length) };
-  }
-  createBufferSource() { const source = new TestAudioSource(); this.sources.push(source); return source; }
-  async decodeAudioData() { return this.createBuffer(2, TestAudioContext.sampleDuration * this.sampleRate, this.sampleRate); }
-  async resume() { this.state = 'running'; this.onstatechange?.(); }
-  async close() { this.state = 'closed'; }
-}
-async function withAudioHarness(notes: NoteEvent[], run: (controls: ReturnType<typeof usePerformance>) => Promise<void>) {
-  const descriptors = new Map(['AudioContext', 'document', 'fetch', 'performance'].map((key) =>
-    [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  const mutablePieces = pieces as Piece[];
-  const originals = [...mutablePieces];
-  mutablePieces[0] = { ...originals[0], notes, leadInSeconds: 0, duration: 20, pedals: [], tempos: [], measures: [] };
-  TestAudioContext.instances = [];
-  TestAudioContext.sampleDuration = 12;
-  TestAudioContext.wallTime = 100000;
-  Object.defineProperties(globalThis, {
-    AudioContext: { configurable: true, value: TestAudioContext },
-    document: { configurable: true, value: { hidden: false } },
-    fetch: { configurable: true, value: async () => new Response(new Uint8Array([1])) },
-    performance: { configurable: true, value: { now: () => TestAudioContext.wallTime } },
-  });
-  let controls!: ReturnType<typeof usePerformance>;
-  function Harness() { controls = usePerformance(); return null; }
-  renderToString(createElement(Harness));
-  try { await run(controls); }
-  finally {
-    controls.pause();
-    mutablePieces.splice(0, mutablePieces.length, ...originals);
-    for (const [key, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
-  }
-}
-const sustainedTestNote: NoteEvent = { id: 'sustained', midi: 60, time: 0, duration: 4,
-  release: 4, soundOff: 8, velocity: .5, hand: 'right' };
-
-test('the real transport presents output time across a rate boundary, not the render-ahead position', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    context.currentTime = 2;
-    context.baseLatency = .01;
-    context.outputLatency = .032;
-    context.outputTimestamp = { contextTime: 1.96, performanceTime: 99995 };
-    controls.setRate(.5);
-    // 5 ms since the device timestamp, less the compressor's specified 6 ms pre-delay.
-    close(controls.clock.current.time, 1.959);
-    assert.equal(context.sources.length, 1);
-    context.currentTime = 2.02;
-    context.outputTimestamp = { contextTime: 1.98, performanceTime: 99995 };
-    controls.setRate(1.25);
-    close(controls.clock.current.time, 1.979);
-    assert.equal(context.sources.length, 1);
-  });
-});
-
-test('device timestamp conversion does not double-count latency and handles unavailable estimates', async () => {
-  await withAudioHarness([], async () => {
-    const audio = new PianoAudio();
-    const context = TestAudioContext.instances[0];
-    try {
-      context.state = 'running';
-      context.currentTime = 10;
-      context.baseLatency = .01;
-      context.outputLatency = .032;
-      context.outputTimestamp = { contextTime: 9.9, performanceTime: 99995 };
-      close(audio.presentationTime(), 9.899);
-      context.outputLatency = .5;
-      close(audio.presentationTime(), 9.899); // A valid timestamp already includes the device path.
-      context.outputLatency = .032;
-      for (const stamp of [
-        { contextTime: 0, performanceTime: 0 },
-        { contextTime: NaN, performanceTime: 99995 },
-        { contextTime: 11, performanceTime: 99995 },
-        { contextTime: 9.9, performanceTime: NaN },
-        { contextTime: 9.9, performanceTime: 99000 },
-        { contextTime: 9.9, performanceTime: 101000 },
-      ]) {
-        context.outputTimestamp = stamp;
-        close(audio.presentationTime(), 9.952);
-      }
-      context.getOutputTimestamp = () => { throw new Error('route changed'); };
-      close(audio.presentationTime(), 9.952);
-      context.baseLatency = NaN;
-      context.outputLatency = NaN;
-      close(audio.presentationTime(), 9.994);
-      context.currentTime = .003;
-      close(audio.presentationTime(), 0);
-      context.state = 'suspended';
-      close(audio.presentationTime(), .003);
-    } finally { audio.dispose(); }
-  });
-});
-
-test('real controls distinguish user pause draining from immediate suspension and never restart paused output', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    context.currentTime = 2;
-    context.outputTimestamp = { contextTime: 1.96, performanceTime: 100000 };
-    controls.pause();
-    assert.equal(controls.clock.current.playing, false);
-    close(controls.clock.current.time, 1.954);
-    const stoppedSources = context.sources.length;
-    context.currentTime = 2.1;
-    context.outputTimestamp = { contextTime: 2.06, performanceTime: 100000 };
-    controls.setRate(.75);
-    close(controls.clock.current.time, 2);
-    controls.seek(1);
-    close(controls.clock.current.time, 1);
-    controls.setRate(1.25);
-    controls.restart();
-    close(controls.clock.current.time, 0);
-    assert.equal(context.sources.length, stoppedSources);
-    await controls.togglePlay();
-    close(controls.clock.current.time, 0); // New output has not reached the device yet.
-    context.currentTime = 2.2;
-    context.outputTimestamp = { contextTime: 2.16, performanceTime: 100000 };
-    controls.suspend();
-    close(controls.clock.current.time, .125);
-    assert.equal(controls.clock.current.playing, false);
-    const suspendedSources = context.sources.length;
-    context.currentTime = 4;
-    context.outputTimestamp = { contextTime: 3.96, performanceTime: 100000 };
-    controls.setRate(.5);
-    close(controls.clock.current.time, .125);
-    controls.seek(.5);
-    controls.restart();
-    assert.equal(context.sources.length, suspendedSources);
-    assert.equal(controls.clock.current.playing, false);
-  });
-});
-
-test('an interrupted AudioContext ends a pending user-pause drain without restarting output', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    context.currentTime = 2;
-    context.outputTimestamp = { contextTime: 1.96, performanceTime: 100000 };
-    controls.pause();
-    close(controls.clock.current.time, 1.954);
-    context.state = 'suspended';
-    context.onstatechange?.();
-    close(controls.clock.current.time, 2);
-    assert.equal(controls.clock.current.playing, false);
-    const count = context.sources.length;
-    controls.setRate(.5);
-    controls.restart();
-    assert.equal(context.sources.length, count);
-    assert.equal(controls.clock.current.playing, false);
-  });
-});
-
-test('live rate changes preserve the existing sample source and its real elapsed age', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    const source = context.sources[0];
-    const pitch = source.playbackRate.value;
-    context.currentTime = 2;
-    controls.setRate(.5);
-    assert.equal(context.sources.length, 1, 'a rate change must not recreate the already-sounding sample');
-    assert.deepEqual(source.starts, [{ when: 0, offset: 0 }]);
-    close(source.playbackRate.value, pitch);
-    close(controls.clock.current.time, 1.994);
-    close(controls.clock.current.rate, .5);
-    context.currentTime = 3;
-    controls.setRate(1.25);
-    assert.equal(context.sources.length, 1);
-    close(controls.clock.current.time, 2.497);
-    close(source.stops.at(-1)!, 3 + (8 - 2.5) / 1.25 + .22 + (108 - 60) / 87 * .3 + .01);
-    close(source.playbackRate.value, pitch);
-  });
-});
-
-test('pause after a rate change freezes real sample age, including stale ended callbacks', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    const original = context.sources[0];
-    context.currentTime = 2;
-    controls.setRate(.5);
-    context.currentTime = 3;
-    controls.pause();
-    close(controls.clock.current.time, 2.497);
-    context.currentTime = 10;
-    controls.setRate(1.25);
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 2);
-    const resumed = context.sources[1];
-    close(resumed.starts[0].offset, 3 * resumed.playbackRate.value);
-    close(resumed.starts[0].when, 10);
-    original.onended?.();
-    context.currentTime = 10.3;
-    controls.setRate(.75);
-    assert.equal(context.sources.length, 2, 'an old ended callback must not discard the current occurrence');
-    context.currentTime = 11;
-    controls.pause();
-    context.currentTime = 20;
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 3);
-    close(context.sources[2].starts[0].offset, 4 * context.sources[2].playbackRate.value);
-  });
-});
-
-test('seek, restart, end replay and piece switch explicitly discard historical sample cursors', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    context.currentTime = 2;
-    controls.setRate(.5);
-    controls.seek(2);
-    close(context.sources.at(-1)!.starts[0].offset, 4 * context.sources.at(-1)!.playbackRate.value);
-    controls.seek(1);
-    close(context.sources.at(-1)!.starts[0].offset, 2 * context.sources.at(-1)!.playbackRate.value);
-    controls.restart();
-    close(context.sources.at(-1)!.starts[0].offset, 0);
-    close(controls.clock.current.time, 0);
-    controls.seek(20);
-    controls.pause();
-    context.currentTime = 10;
-    await controls.togglePlay();
-    close(context.sources.at(-1)!.starts[0].offset, 0);
-    close(controls.clock.current.time, 0);
-    (pieces as Piece[]).push({ ...pieces[0], id: 'another-piece',
-      notes: [{ ...sustainedTestNote, midi: 64 }] });
-    context.currentTime = 11;
-    controls.selectPiece(1);
-    assert.equal(controls.clock.current.playing, false);
-    close(controls.clock.current.time, 0);
-    await controls.togglePlay();
-    close(context.sources.at(-1)!.starts[0].offset, 0);
-  });
-});
-
-test('live rate changes cancel future attacks before they start and schedule each identity once', async () => {
-  const future: NoteEvent = { ...sustainedTestNote, id: 'future', midi: 64,
-    time: .1, duration: .2, release: .3, soundOff: .3 };
-  await withAudioHarness([sustainedTestNote, future], async (controls) => {
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    assert.equal(context.sources.length, 2);
-    const first = context.sources[0];
-    const oldFuture = context.sources[1];
-    context.currentTime = .04;
-    controls.setRate(.5);
-    assert.equal(context.sources.length, 3);
-    close(oldFuture.stops.at(-1)!, .04);
-    close(context.sources[2].starts[0].when, .16);
-    close(context.sources[2].starts[0].offset, 0);
-    context.currentTime = .05;
-    controls.setRate(1.25);
-    assert.equal(context.sources.length, 4);
-    close(context.sources[2].stops.at(-1)!, .05);
-    close(context.sources[3].starts[0].when, .094);
-    assert.equal(first.starts.length, 1);
-    oldFuture.onended?.();
-    context.currentTime = .055;
-    controls.pause();
-    close(context.sources[3].stops.at(-1)!, .055);
-    context.currentTime = 10;
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 6);
-    close(context.sources[4].starts[0].offset, .055 * context.sources[4].playbackRate.value);
-    close(context.sources[5].starts[0].offset, 0);
-    close(context.sources[5].starts[0].when, 10.039);
-  });
-});
-
-test('a naturally exhausted sample stays exhausted across rate and pause until an explicit restart', async () => {
-  await withAudioHarness([{ ...sustainedTestNote, soundOff: 18 }], async (controls) => {
-    TestAudioContext.sampleDuration = 1;
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    context.currentTime = 2;
-    context.sources[0].onended?.();
-    controls.setRate(.5);
-    assert.equal(context.sources.length, 1);
-    context.currentTime = 3;
-    controls.pause();
-    context.currentTime = 10;
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 1);
-    controls.restart();
-    assert.equal(context.sources.length, 2);
-    close(context.sources[1].starts[0].offset, 0);
-  });
-});
-
-test('cancelled startup and a hidden document cannot leak an attack, and explicit replay recovers', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    const pending = controls.togglePlay();
-    controls.pause();
-    await pending;
-    const context = TestAudioContext.instances[0];
-    assert.equal(context.sources.length, 0);
-    assert.equal(controls.clock.current.playing, false);
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 0);
-    assert.equal(controls.clock.current.playing, false);
-    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 1);
-    assert.equal(controls.clock.current.playing, true);
-  });
-});
-
-test('a failed sample fetch is silent and a later user play retries the actual load path', async () => {
-  await withAudioHarness([sustainedTestNote], async (controls) => {
-    Object.defineProperty(globalThis, 'fetch', { configurable: true,
-      value: async () => new Response(null, { status: 503 }) });
-    await controls.togglePlay();
-    const context = TestAudioContext.instances[0];
-    assert.equal(context.sources.length, 0);
-    assert.equal(controls.clock.current.playing, false);
-    Object.defineProperty(globalThis, 'fetch', { configurable: true,
-      value: async () => new Response(new Uint8Array([1])) });
-    await controls.togglePlay();
-    assert.equal(context.sources.length, 1);
-    assert.equal(controls.clock.current.playing, true);
-  });
 });
 
 test('pitch labels include the full A0–C8 keyboard', () => {

@@ -47,7 +47,7 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 
 - 正式练习目前只接受 `.musicxml`、`.xml`、`.mxl`。
   MIDI 设备事件、录音与 MIDI 导出已存在，但不等价于任意 MIDI 文件导入为正式练习曲谱。
-- PDF／扫描文件不直接生成正式演奏计划；网页原型可展示原始 PDF 谱页。
+- PDF／扫描文件不直接生成正式演奏计划；原始 PDF 谱页保留为离线参考。
   OMR（光学乐谱识别）目前采用外部本地工具试验，输出须校正声部、节奏、连音线与反复，
   再以新的来源身份进入同一 MusicXML/MXL 准备链及完整演出验收。
   实测差异、工具选择和未覆盖条件见[曲谱说明](../website/prototype/scores/README.md#pdf扫描谱与-omr)；不阻塞已有曲目的演出。

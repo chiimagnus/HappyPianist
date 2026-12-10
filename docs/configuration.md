@@ -50,7 +50,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
 `R1StageAssets.bundle` 内置同源 J8 人物与钢琴 USDZ，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
-这些资产来自当前网页的 CC0 基础人体衍生模型与钢琴生成链，复用既有原生导出，不作为完整演出通过证据。
+这些资产来自 CC0 基础人体衍生模型与钢琴生成链；复用既有原生导出，不作为完整演出通过证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
 目录为版本 1，每首曲目的 manifest 为版本 2。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
@@ -119,23 +119,10 @@ python3 scripts/stage-r1-skeleton-preview.py "$DEBUG_APP" "$D/HappyPianistAVP.ap
 已实际构建并装配同版私有 Debug App，尚未安装；编译与资源校验不替代从原生曲库验证播放、跳转及窗口内外的显隐。
 短段只用于看同钟骨架，不代表正式触键、完整演出或真机验收；正式标准见[测试](testing.md#原生-r1-欣赏)。
 
-## 空间设计原型
+## R1 离线工具
 
-`website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。
-使用仓库锁定的 npm 依赖与 package.json 命令：
-
-```sh
-cd website/prototype
-npm ci
-npm run dev
-```
-
-当前原型只重构 R1 欣赏：消费原生 MusicXML 演奏计划的离线导出，
-使用完整人物、真实琴键几何和许可明确的钢琴采样。
-网页候选须通过其同版检查才可提升为该原型的正式演出；当前验收状态见原型说明。
-网页不构成原生开发或验收前置，不为原生接入另行等待网页版本。
-浏览器评审不代表 RealityKit、手部追踪或 Vision Pro 真机已通过。
-操作、设计取舍与运行边界见[原型说明](../website/prototype/README.md)，通用测试入口见[测试](testing.md)。
+浏览器演奏界面已退役。当前仍从 [R1 资产与离线工具](../website/prototype/README.md)
+查找模型生成、曲谱来源、演奏和音频导出、独立资产评审入口；这些不是 App 运行时依赖。
 
 ## 可选 AI 服务
 

@@ -261,28 +261,3 @@ for(const key of ['src/scene/handSelfContact.ts','src/scene/handSurfaces.ts'])te
     }finally{await rm(root,{recursive:true,force:true});}
   });
 });
-
-for(const key of ['src/scene/handSelfContact.ts','src/scene/handSurfaces.ts'])test('normal snapshot recursion and recorder manifest validation include '+key+' without browser access',async()=>{
-  const project=fileURLToPath(new URL('../../',import.meta.url)),root=await mkdtemp(join(tmpdir(),'hp-snapshot-self-source-'));
-  try {
-    const files=new Map<string,Buffer>([
-      [key,await readFile(join(project,key))],
-      ['src/data/satie-gymnopedie-1.json',Buffer.from(JSON.stringify({id:'identity-fixture',duration:1,notes:[{attackStart:0,releaseEnd:1}]}))],
-      ['tools/audio-probe.js',Buffer.from('// not executed')],['tools/live-motion-probe.js',Buffer.from('// not executed')],
-      ...['performer.glb','piano.glb','piano-geometry.json','recital-motion.json'].map(name=>['public/assets/r1/'+name,Buffer.from('identity fixture '+name)] as [string,Buffer]),
-    ]);
-    for(const [file,bytes] of files){await mkdir(dirname(join(root,file)),{recursive:true});await writeFile(join(root,file),bytes);}
-    const code='import importlib.util,json,pathlib,sys; spec=importlib.util.spec_from_file_location("snapshot",sys.argv[1]); module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module); print(json.dumps(module.fingerprint(pathlib.Path(sys.argv[2]),module.NAMES)))';
-    const result=spawnSync('python3',['-c',code,join(project,'tools/review-snapshot.py'),root],{encoding:'utf8',timeout:10000});
-    assert.equal(result.status,0,result.stderr);const manifest=JSON.parse(result.stdout);
-    assert.equal(manifest[key],sha256(files.get(key)!));await writeFile(join(root,'review-source.json'),JSON.stringify(manifest));
-    await mkdir(join(root,'dist/assets/r1'),{recursive:true});
-    await writeFile(join(root,'dist/index.html'),'<script src="/assets/identity-fixture.js"></script>');
-    await writeFile(join(root,'dist/assets/identity-fixture.js'),'// identity-only fixture, never run');
-    for(const [file,bytes] of files)if(file.startsWith('public/'))await writeFile(join(root,'dist',file.slice(7)),bytes);
-    const {readSnapshot}=await import('../record-helium-performance.mjs');
-    assert.equal((await readSnapshot(root)).provenance.sourceFileCount,Object.keys(manifest).length);
-    await writeFile(join(root,key),'changed after capture');
-    await assert.rejects(readSnapshot(root),(error:Error)=>error.message.includes('Frozen source changed: '+key));
-  }finally{await rm(root,{recursive:true,force:true});}
-});
