@@ -32,4 +32,4 @@ xcodebuild test -scheme PianoNotation -destination 'platform=visionOS Simulator,
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
 ```
 
-Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance. Real MusicXML-to-notation and practice/playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.
+Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance, including clipped hairpins with preserved opening, explicit placement, niente and line styles. Real MusicXML-to-notation and practice/playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.

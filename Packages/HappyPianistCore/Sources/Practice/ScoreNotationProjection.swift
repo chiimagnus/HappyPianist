@@ -140,6 +140,16 @@ extension ScoreNotationProjection {
             sourceNotes: sourceNotes,
             performedOccurrences: performedOccurrences,
             marks: marks,
+            wedgeEndpoints: performedScore.wedgeEvents.map { endpoint in
+                WedgeEndpoint(
+                    source: endpoint,
+                    staff: Self.displayStaff(
+                        sourceStaff: endpoint.scope.staff,
+                        partID: endpoint.scope.partID,
+                        grandStaffRoles: grandStaffRoles
+                    )
+                )
+            },
             attributeChanges: attributeChanges,
             fallbacks: fallbacks
         )

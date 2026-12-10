@@ -100,7 +100,96 @@ struct GrandStaffNotationRenderer {
             in: translatedContext,
             layout: layout
         )
+        drawWedges(presentation.notationLayout.wedges, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
+    }
+
+    private func drawWedges(
+        _ wedges: [GrandStaffWedgeSegment],
+        in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let spacing = layout.lineSpacing
+        let lineWidth = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
+        let radius = spacing * 0.35
+
+        func point(_ endpoint: GrandStaffWedgeSegment.Point, side: Double) -> CGPoint {
+            CGPoint(
+                x: layout.contentMinX + endpoint.x * spacing,
+                y: layout.trebleTopLineY + (layout.bassTopLineY - layout.trebleTopLineY) * endpoint.staffBlend
+                    + spacing * (endpoint.y + side * endpoint.spread / 2)
+            )
+        }
+
+        for wedge in wedges {
+            let color = wedgeColor(wedge.appearance.colorToken)
+            let type = wedge.appearance.lineTypeToken ?? "solid"
+            let dashLength = CGFloat(GrandStaffWedgeLayout.staffSpaces(wedge.appearance.dashLengthToken) ?? 0.65) * spacing
+            let gapLength = CGFloat(GrandStaffWedgeLayout.staffSpaces(wedge.appearance.spaceLengthToken) ?? 0.45) * spacing
+            let dash: [CGFloat] = switch type {
+            case "dashed": [max(lineWidth, dashLength), max(lineWidth, gapLength)]
+            case "dotted": [lineWidth, max(lineWidth, spacing * 0.45)]
+            default: []
+            }
+
+            for side in [-1.0, 1.0] {
+                let a = point(wedge.start, side: side)
+                let b = point(wedge.end, side: side)
+                let dx = b.x - a.x
+                let dy = b.y - a.y
+                let length = hypot(dx, dy)
+                let trimStart = wedge.startNiente ? radius : 0
+                let trimEnd = wedge.endNiente ? radius : 0
+                guard length > trimStart + trimEnd, length.isFinite else { continue }
+                let start = CGPoint(x: a.x + dx * trimStart / length, y: a.y + dy * trimStart / length)
+                let end = CGPoint(x: b.x - dx * trimEnd / length, y: b.y - dy * trimEnd / length)
+                let phase = dx > 0 ? CGFloat(wedge.phase) * spacing * length / dx + trimStart : 0
+                var path = Path()
+                path.move(to: start)
+                if type == "wavy" {
+                    let wavelength = spacing * 0.75
+                    let amplitude = spacing * 0.12
+                    // Sample only the clipped, visible section.
+                    let count = max(1, Int(ceil(abs(end.x - start.x) / wavelength * 8)))
+                    let visibleLength = length - trimStart - trimEnd
+                    for index in 1...count {
+                        let t = CGFloat(index) / CGFloat(count)
+                        let wave = sin((phase + visibleLength * t) * 2 * .pi / wavelength) * amplitude
+                        path.addLine(to: CGPoint(
+                            x: start.x + (end.x - start.x) * t - dy / length * wave,
+                            y: start.y + (end.y - start.y) * t + dx / length * wave
+                        ))
+                    }
+                } else {
+                    path.addLine(to: end)
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(
+                    lineWidth: lineWidth, lineCap: type == "dotted" ? .round : .butt,
+                    dash: dash, dashPhase: phase
+                ))
+            }
+            for endpoint in [wedge.startNiente ? wedge.start : nil, wedge.endNiente ? wedge.end : nil].compactMap({ $0 }) {
+                let center = point(endpoint, side: 0)
+                var circle = Path()
+                circle.addEllipse(in: CGRect(
+                    x: center.x - radius, y: center.y - radius,
+                    width: radius * 2, height: radius * 2
+                ))
+                context.stroke(circle, with: .color(color), lineWidth: lineWidth)
+            }
+        }
+    }
+
+    private func wedgeColor(_ token: String?) -> Color {
+        guard let token, token.hasPrefix("#"),
+              [7, 9].contains(token.count),
+              let value = UInt32(token.dropFirst(), radix: 16) else { return .primary }
+        return Color(
+            red: Double((value >> 16) & 0xff) / 255,
+            green: Double((value >> 8) & 0xff) / 255,
+            blue: Double(value & 0xff) / 255,
+            opacity: token.count == 9 ? Double((value >> 24) & 0xff) / 255 : 1
+        )
     }
 
     private func drawGrandStaffLines(

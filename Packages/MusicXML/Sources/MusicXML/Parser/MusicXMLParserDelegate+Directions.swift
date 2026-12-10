@@ -90,39 +90,57 @@ extension MusicXMLParserDelegate {
 
     func recordWedgeEvent(attributes: [String: String]) {
         guard state.isInDirection else { return }
-        guard let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              rawType.isEmpty == false
-        else {
-            return
-        }
+        state.pendingWedgeAttributes.append(attributes)
+    }
 
-        let kind: MusicXMLWedgeKind? = switch rawType.lowercased() {
-        case "crescendo":
-            .crescendoStart
-        case "diminuendo":
-            .diminuendoStart
-        case "stop":
-            .stop
-        default:
-            nil
-        }
-
-        guard let kind else { return }
-
-        let numberToken = attributes["number"].flatMap { token in
-            let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-
-        state.wedgeEvents.append(
-            MusicXMLWedgeEvent(
-                sourceID: state.currentDirectionSourceID,
-                tick: currentDirectionEventTick(),
-                kind: kind,
-                numberToken: numberToken,
-                scope: ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil)
-            )
+    /// A direction's voice, staff and offset follow direction-type in MusicXML.
+    /// Materialize the endpoint only when the complete direction is known.
+    func finalizeWedgeEvents() {
+        guard !state.pendingWedgeAttributes.isEmpty else { return }
+        let baseTick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
+        let scope = ScoreEventScope(
+            partID: state.currentPartID,
+            staff: state.currentDirectionStaff,
+            voice: state.currentDirectionVoiceToken.flatMap(Int.init)
         )
+        let writtenTick = state.directionOffsetResolver.absoluteTick(
+            directionStartTick: baseTick,
+            offsetTicks: state.currentDirectionWrittenOffsetTicks
+        )
+        for (ordinal, attributes) in state.pendingWedgeAttributes.enumerated() {
+            let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind: ScoreWedgeKind = switch rawType?.lowercased() {
+            case "crescendo": .crescendoStart
+            case "diminuendo": .diminuendoStart
+            case "stop": .stop
+            case "continue": .continue
+            default: .unsupported(rawType)
+            }
+            state.wedgeEvents.append(ScoreWedgeEvent(
+                sourceID: state.currentDirectionSourceID,
+                sourceElementOrdinal: ordinal,
+                tick: currentDirectionEventTick(),
+                writtenTick: writtenTick,
+                kind: kind,
+                numberToken: attributes["number"],
+                scope: scope,
+                voiceToken: state.currentDirectionVoiceToken,
+                appearance: ScoreWedgeAppearance(
+                    placementToken: state.currentDirectionPlacementToken,
+                    spreadToken: attributes["spread"],
+                    nienteToken: attributes["niente"],
+                    lineTypeToken: attributes["line-type"],
+                    dashLengthToken: attributes["dash-length"],
+                    spaceLengthToken: attributes["space-length"],
+                    defaultXToken: attributes["default-x"],
+                    defaultYToken: attributes["default-y"],
+                    relativeXToken: attributes["relative-x"],
+                    relativeYToken: attributes["relative-y"],
+                    colorToken: attributes["color"],
+                    sourceElementID: attributes["id"]
+                )
+            ))
+        }
     }
 
     func recordOctaveShiftEvent(attributes: [String: String]) {
@@ -378,20 +396,6 @@ extension MusicXMLParserDelegate {
                 source: event.source,
                 markToken: event.markToken,
                 placementToken: event.placementToken
-            )
-        }
-
-        for index in state.wedgeEvents.indices where state.wedgeEvents[index].sourceID == sourceID {
-            let event = state.wedgeEvents[index]
-            state.wedgeEvents[index] = MusicXMLWedgeEvent(
-                sourceID: event.sourceID,
-                tick: state.directionOffsetResolver.absoluteTick(
-                    directionStartTick: event.tick,
-                    offsetTicks: delta
-                ),
-                kind: event.kind,
-                numberToken: event.numberToken,
-                scope: event.scope
             )
         }
 

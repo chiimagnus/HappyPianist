@@ -13,13 +13,14 @@ public struct MusicXMLDirectionOffsetResolver {
         let resolvedDivisions = max(1, divisions ?? 1)
         let ticks = rawDivisions * Double(ticksPerQuarter) / Double(resolvedDivisions)
         guard ticks.isFinite else { return nil }
-        return Int(ticks.rounded(.toNearestOrAwayFromZero))
+        return Int(exactly: ticks.rounded(.toNearestOrAwayFromZero))
     }
 
     public func absoluteTick(
         directionStartTick: Int,
         offsetTicks: Int
     ) -> Int {
-        max(0, directionStartTick + offsetTicks)
+        let (tick, overflow) = directionStartTick.addingReportingOverflow(offsetTicks)
+        return overflow ? (offsetTicks < 0 ? 0 : Int.max) : max(0, tick)
     }
 }

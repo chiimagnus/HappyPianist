@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T1"
+current_task_id = "P1-T2"
 
 [[tasks]]
 id = "P0-T1"
@@ -55,15 +55,15 @@ title = "建立适用记谱规则与外部对照基线"
 status = "in_progress"
 plan = "plan-p1.md#p1-t1"
 commit = ""
-note = "P0 audit Go；本地规范 XSD 上下文索引 7070 条及初步归属，尚非逐项覆盖；Verovio 14 份/45 页（13 合法），LilyPond 3/4 渲染成功、1 明确保留失败；原生 13 份产品链/44 图/13945 源音符，三宽度 7155 次布局采样；新增 2 合法夹具及 22 控制变体，20 单规则画面中 19 Red、6 源/字形断言 Red、两版萨蒂 24/24 发夹区间 Red，P0 40/40 指纹一致。证据 research/p1-reference/coverage-baseline.md；全适用规则/组合逐项断言及完整碰撞仍未核销，不提前实施 T2。"
+note = "P0 audit Go；规范 XSD 7070 条上下文索引与初步归属；Verovio 14 份/45 页（13 合法），LilyPond 3/4；原生 13 份/44 图/13945 音符，三宽度 7155 次布局采样；2 合法夹具/22 控制变体及既有 Red。发夹族已具备独立 Red/Green，允许 T2 实施，其余适用规则、组合及完整碰撞尚未核销。证据 research/p1-reference/coverage-baseline.md 与 research/p1-wedge/verification.md。"
 
 [[tasks]]
 id = "P1-T2"
 title = "完整呈现渐强渐弱发夹及其跨界延续"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t2"
 commit = ""
-note = ""
+note = "MusicCore 统一发夹端点与配对；MusicXML 保留独立书写/播放 tick、source/occurrence、scope、number、continue 和全部 wedge 样式；原生几何及像素贯通。MusicCore 7/7、MusicXML 20/20、PianoNotation 32/32+最终线型1/1、Core 544/544、App 定向10/10与最终3/3；App 全量1157/1历史golden/24跳过。萨蒂24/24区间Green，10演奏指纹一致，30视觉指纹27一致/3发夹预期变化。仍须核销同号同scope文档/音乐顺序不一致、复杂反复/跳转关联及非法/极端属性；不能标完成。证据 research/p1-wedge/verification.md。"
 
 [[tasks]]
 id = "P1-T3"

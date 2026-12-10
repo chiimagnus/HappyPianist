@@ -63,6 +63,7 @@ struct GrandStaffNotationViewportLayoutService {
         chords: [GrandStaffNotationChord] = [],
         beams: [GrandStaffNotationBeam] = [],
         marks: [GrandStaffNotationMark] = [],
+        wedges: [GrandStaffWedgeSegment] = [],
         context: GrandStaffNotationContext?,
         staffStepBounds: StaffStepBounds? = nil
     ) -> Layout {
@@ -130,6 +131,13 @@ struct GrandStaffNotationViewportLayoutService {
         let bassTopLineY = trebleBottomLineY + interStaffGapUnits * resolvedLineSpacing
         let bassBottomLineY = bassTopLineY + resolvedLineSpacing * 4
 
+        let wedgePoints = wedges.flatMap { [$0.start, $0.end] }
+        let wedgeBounds = wedgePoints.map { point -> (CGFloat, CGFloat) in
+            let center = trebleTopLineY + (bassTopLineY - trebleTopLineY) * point.staffBlend
+                + resolvedLineSpacing * point.y
+            let halfSpread = resolvedLineSpacing * max(0.4, point.spread / 2)
+            return (center - halfSpread, center + halfSpread)
+        }
         let canvasMetrics = canvasMetrics(
             lineSpacing: resolvedLineSpacing,
             noteWidth: noteWidth,
@@ -140,8 +148,8 @@ struct GrandStaffNotationViewportLayoutService {
             beams: beams,
             trebleBottomLineY: trebleBottomLineY,
             bassBottomLineY: bassBottomLineY,
-            contextMinY: 0,
-            contextMaxY: totalHeightUnits * resolvedLineSpacing,
+            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0),
+            contextMaxY: max(totalHeightUnits * resolvedLineSpacing, wedgeBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
             engravingMetrics: engravingMetrics
         )

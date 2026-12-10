@@ -3,22 +3,16 @@ import Foundation
 import MusicCore
 
 public struct MusicXMLVelocityResolver {
-    public struct WedgeSpan: Equatable {
-        let start: MusicXMLWedgeEvent
-        let stop: MusicXMLWedgeEvent
-    }
-
     public let dynamicEvents: [MusicXMLDynamicEvent]
-    public let wedgeEvents: [MusicXMLWedgeEvent]
+    public let wedgeEvents: [ScoreWedgeEvent]
     public let wedgeEnabled: Bool
     public let defaultVelocity: UInt8
     public let dynamicCurves: [MusicXMLDynamicCurve]
     public let wedgeApproximations: [MusicXMLWedgeApproximation]
-    private let wedgeSpans: [WedgeSpan]
 
     public init(
         dynamicEvents: [MusicXMLDynamicEvent],
-        wedgeEvents: [MusicXMLWedgeEvent] = [],
+        wedgeEvents: [ScoreWedgeEvent] = [],
         wedgeEnabled: Bool = false,
         defaultVelocity: UInt8 = 96
     ) {
@@ -27,15 +21,17 @@ public struct MusicXMLVelocityResolver {
         self.wedgeEnabled = wedgeEnabled
         self.defaultVelocity = defaultVelocity
 
-        let pairing = Self.buildWedgeSpans(from: wedgeEvents)
-        wedgeSpans = pairing.spans
+        let pairing = ScoreWedgePairing(events: wedgeEvents)
         let curveBuild = Self.buildDynamicCurves(
             spans: pairing.spans,
+            wedgeEvents: wedgeEvents,
             dynamicEvents: dynamicEvents,
             defaultVelocity: defaultVelocity
         )
         dynamicCurves = curveBuild.curves
-        wedgeApproximations = pairing.approximations + curveBuild.approximations
+        wedgeApproximations = pairing.issues.map {
+            MusicXMLWedgeApproximation(sourceID: wedgeEvents[$0.index].sourceID, reason: $0.reason.rawValue)
+        } + curveBuild.approximations
     }
 
     public func velocity(for note: MusicXMLNoteEvent) -> UInt8 {
@@ -136,7 +132,8 @@ public struct MusicXMLVelocityResolver {
     }
 
     private static func buildDynamicCurves(
-        spans: [WedgeSpan],
+        spans: [ScoreWedgePairing.Span],
+        wedgeEvents: [ScoreWedgeEvent],
         dynamicEvents: [MusicXMLDynamicEvent],
         defaultVelocity: UInt8
     ) -> (curves: [MusicXMLDynamicCurve], approximations: [MusicXMLWedgeApproximation]) {
@@ -144,9 +141,11 @@ public struct MusicXMLVelocityResolver {
         var approximations: [MusicXMLWedgeApproximation] = []
 
         for span in spans {
-            guard span.stop.tick > span.start.tick else {
+            let start = wedgeEvents[span.startIndex]
+            let stop = wedgeEvents[span.stopIndex]
+            guard stop.tick > start.tick else {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: span.start.sourceID,
+                    sourceID: start.sourceID,
                     reason: "wedge-zero-duration"
                 ))
                 continue
@@ -154,20 +153,20 @@ public struct MusicXMLVelocityResolver {
 
             let startEvent = latestDynamicEvent(
                 in: dynamicEvents,
-                partID: span.start.scope.partID,
-                atOrBeforeTick: span.start.tick,
-                staff: span.start.scope.staff,
-                voice: span.start.scope.voice
+                partID: start.scope.partID,
+                atOrBeforeTick: start.tick,
+                staff: start.scope.staff,
+                voice: start.scope.voice
             )
             guard let targetEvent = firstDynamicEvent(
                 in: dynamicEvents,
-                partID: span.start.scope.partID,
-                atOrAfterTick: span.stop.tick,
-                staff: span.start.scope.staff,
-                voice: span.start.scope.voice
+                partID: start.scope.partID,
+                atOrAfterTick: stop.tick,
+                staff: start.scope.staff,
+                voice: start.scope.voice
             ) else {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: span.start.sourceID,
+                    sourceID: start.sourceID,
                     reason: "wedge-missing-target-dynamic"
                 ))
                 continue
@@ -175,32 +174,32 @@ public struct MusicXMLVelocityResolver {
 
             let startVelocity = Int(startEvent?.velocity ?? defaultVelocity)
             let endVelocity = Int(targetEvent.velocity)
-            let directionConflicts = switch span.start.kind {
+            let directionConflicts = switch start.kind {
             case .crescendoStart:
                 endVelocity < startVelocity
             case .diminuendoStart:
                 endVelocity > startVelocity
-            case .stop:
+            case .stop, .continue, .unsupported:
                 false
             }
             if directionConflicts {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: span.start.sourceID,
+                    sourceID: start.sourceID,
                     reason: "wedge-direction-conflicts-with-target"
                 ))
             }
 
             curves.append(MusicXMLDynamicCurve(
-                startTick: span.start.tick,
-                endTick: span.stop.tick,
+                startTick: start.tick,
+                endTick: stop.tick,
                 startVelocity: startVelocity,
                 endVelocity: endVelocity,
-                scope: span.start.scope,
-                numberToken: span.start.normalizedNumberToken,
-                kind: span.start.kind,
+                scope: start.scope,
+                numberToken: start.normalizedNumberToken,
+                kind: start.kind,
                 provenance: .explicitWedge(
-                    startSourceID: span.start.sourceID,
-                    stopSourceID: span.stop.sourceID,
+                    startSourceID: start.sourceID,
+                    stopSourceID: stop.sourceID,
                     targetSourceID: targetEvent.sourceID
                 )
             ))
@@ -298,59 +297,6 @@ public struct MusicXMLVelocityResolver {
         case .directionDynamics:
             0
         case .soundDynamicsAttribute:
-            1
-        }
-    }
-
-    private static func buildWedgeSpans(
-        from wedgeEvents: [MusicXMLWedgeEvent]
-    ) -> (spans: [WedgeSpan], approximations: [MusicXMLWedgeApproximation]) {
-        let orderedEvents = wedgeEvents.sorted { lhs, rhs in
-            if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
-            let lhsKind = kindOrder(lhs.kind)
-            let rhsKind = kindOrder(rhs.kind)
-            if lhsKind != rhsKind { return lhsKind < rhsKind }
-            return (lhs.sourceID?.description ?? "") < (rhs.sourceID?.description ?? "")
-        }
-        var active: [MusicXMLWedgePairKey: MusicXMLWedgeEvent] = [:]
-        var spans: [WedgeSpan] = []
-        var approximations: [MusicXMLWedgeApproximation] = []
-
-        for event in orderedEvents {
-            switch event.kind {
-            case .crescendoStart, .diminuendoStart:
-                if let replaced = active.updateValue(event, forKey: event.pairKey) {
-                    approximations.append(MusicXMLWedgeApproximation(
-                        sourceID: replaced.sourceID,
-                        reason: "wedge-start-replaced-before-stop"
-                    ))
-                }
-            case .stop:
-                guard let start = active.removeValue(forKey: event.pairKey) else {
-                    approximations.append(MusicXMLWedgeApproximation(
-                        sourceID: event.sourceID,
-                        reason: "wedge-stop-without-start"
-                    ))
-                    continue
-                }
-                spans.append(WedgeSpan(start: start, stop: event))
-            }
-        }
-
-        for event in active.values.sorted(by: { $0.tick < $1.tick }) {
-            approximations.append(MusicXMLWedgeApproximation(
-                sourceID: event.sourceID,
-                reason: "wedge-start-without-stop"
-            ))
-        }
-        return (spans: spans, approximations: approximations)
-    }
-
-    private static func kindOrder(_ kind: MusicXMLWedgeKind) -> Int {
-        switch kind {
-        case .crescendoStart, .diminuendoStart:
-            0
-        case .stop:
             1
         }
     }

@@ -12,7 +12,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var soundDirectives: [MusicXMLSoundDirective] = []
     public var pedalEvents: [MusicXMLPedalEvent] = []
     public var dynamicEvents: [MusicXMLDynamicEvent] = []
-    public var wedgeEvents: [MusicXMLWedgeEvent] = []
+    public var wedgeEvents: [ScoreWedgeEvent] = []
     public var fermataEvents: [MusicXMLFermataEvent] = []
     public var timeSignatureEvents: [ScoreTimeSignatureEvent] = []
     public var keySignatureEvents: [ScoreKeySignatureEvent] = []
@@ -62,52 +62,6 @@ public struct MusicXMLDynamicEvent: Equatable, Sendable {
         self.source = source
         self.markToken = markToken
         self.placementToken = placementToken
-    }
-}
-
-public enum MusicXMLWedgeKind: Equatable, Sendable {
-    case crescendoStart
-    case diminuendoStart
-    case stop
-}
-
-public struct MusicXMLWedgeEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
-    public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
-    }
-
-    public let tick: Int
-    public let kind: MusicXMLWedgeKind
-    public let numberToken: String?
-    public let scope: ScoreEventScope
-}
-
-public struct MusicXMLWedgePairKey: Equatable, Hashable, Sendable {
-    public let partID: String
-    public let staff: Int?
-    public let voice: Int?
-    public let numberToken: String
-}
-
-extension MusicXMLWedgeEvent {
-    public var normalizedNumberToken: String {
-        guard let token = numberToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-              token.isEmpty == false
-        else {
-            return "1"
-        }
-        return token
-    }
-
-    public var pairKey: MusicXMLWedgePairKey {
-        MusicXMLWedgePairKey(
-            partID: scope.partID,
-            staff: scope.staff,
-            voice: scope.voice,
-            numberToken: normalizedNumberToken
-        )
     }
 }
 

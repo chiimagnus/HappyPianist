@@ -57,9 +57,9 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 | `TEST_RUNNER_NOTATION_REFERENCE_PROBE=1` | `notationProfessionalReferenceProbe()`：原谱身份、产品准备链与原生画面 |
 | 同上，并设 `TEST_RUNNER_NOTATION_REFERENCE_SWEEP=1` | 同一测试：480/800/1200 pt 视口、全部小节起点、三次布局计时及同谱表异起点符头候选重叠 |
 | `TEST_RUNNER_NOTATION_BASELINE_PROBE=1` | `notationRealScoreBaseline()`：五首冻结曲目、两种演奏模式的 40 组指纹 |
-| `TEST_RUNNER_NOTATION_SEMANTIC_RED=1` | `notationSourceRuleChangesPixels(_:)`、`notationLegalSourceFactsAreNotOmitted()`、`notationSatieWedgeSpansChangePixels()`：待修复的规范断言，预期失败，不能算通过 |
+| `TEST_RUNNER_NOTATION_SEMANTIC_RED=1` | `notationSourceRuleChangesPixels(_:)`、`notationLegalSourceFactsAreNotOmitted()`：待修复的规范断言，仍有预期失败，不能算通过；`notationSatieWedgeSpansChangePixels()` 独立核对两版各 12 个发夹区间的身份、几何和实际墨迹 |
 
-使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
+常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
 
 ## 独立原生 UI 测试
 

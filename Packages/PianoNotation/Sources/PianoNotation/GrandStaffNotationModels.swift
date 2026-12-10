@@ -125,6 +125,7 @@ struct GrandStaffNotationLayout: Equatable {
     let beams: [GrandStaffNotationBeam]
     let ledgerLines: [GrandStaffNotationLedgerLine]
     let marks: [GrandStaffNotationMark]
+    let wedges: [GrandStaffWedgeSegment]
     let attributeChanges: [GrandStaffNotationAttributeChange]
     let context: GrandStaffNotationContext?
 }
