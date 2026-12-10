@@ -680,6 +680,90 @@ func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
 
 @MainActor
 @Test
+func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationSingleTremolos")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_SINGLE_TREMOLO_OUTPUT|\(directory.path)")
+        output = directory
+    } else {
+        output = nil
+    }
+    let widths = [480.0, 800.0, 1600.0]
+    func xml(stem: String, mark: String, hidden: Bool = false) -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><stem>\(stem)</stem><staff>1</staff>
+        <notations\(hidden ? " print-object=\"no\"" : "")><ornaments>\(mark)</ornaments></notations></note>
+        <note><rest/><duration>3</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note></measure></part></score-partwise>
+        """
+    }
+    for stem in ["up", "down"] {
+        let absent = try ruleVisualModel(xml: xml(stem: stem, mark: ""), tick: 0)
+        var hashes: [Double: Set<String>] = [:]
+        for count in 0...8 {
+            let mark = "<tremolo type=\"single\">\(count)</tremolo>"
+            let model = try ruleVisualModel(xml: xml(stem: stem, mark: mark), tick: 0)
+            let hidden = try ruleVisualModel(xml: xml(stem: stem, mark: mark, hidden: true), tick: 0)
+            for width in widths {
+                let viewport = CGSize(width: width, height: 320)
+                let actual = try visualSnapshot(model: model, scrollTick: 0,
+                    imageURL: width == 800 ? output?.appending(path: "\(stem)-\(count).png") : nil,
+                    viewport: viewport, fullCanvas: true)
+                let invisible = try visualSnapshot(model: hidden, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                let control = try visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                #expect(actual.sampledInkPixelCount > 100 && control.sampledInkPixelCount > 100)
+                #expect(invisible.hash == control.hash)
+                #expect((actual.hash == control.hash) == (count == 0))
+                #expect(hashes[width, default: []].insert(actual.hash).inserted)
+                print("NOTATION_SINGLE_TREMOLO_PROBE|stem=\(stem)|count=\(count)|width=\(width)|source=\(actual.hash)|control=\(control.hash)|hidden=\(invisible.hash)")
+            }
+        }
+        #expect(hashes.values.allSatisfy { $0.count == 9 })
+    }
+
+    let fixture = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/single-tremolo-notation.musicxml"), encoding: .utf8)
+    let written = try MusicXMLParser().parse(data: Data(fixture.utf8))
+    let hidden = try MusicXMLParser().parse(data: Data(fixture.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">").utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+    let comparison = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: hidden)
+    let plan = makeTestScorePerformancePlan(from: expanded)
+    let controlPlan = makeTestScorePerformancePlan(from: comparison)
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    #expect(plan.tempoEvents == controlPlan.tempoEvents)
+    #expect(plan.controllerEvents == controlPlan.controllerEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: hidden, performedScore: comparison)
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
+        keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+    try #require(expanded.measures.count == 10)
+    for (index, measure) in expanded.measures.enumerated() {
+        let range = measure.startTick..<measure.endTick
+        let tick = measure.startTick + (measure.endTick - measure.startTick) / 2
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        let model = VisualNotationModel(measureSpans: expanded.measures, projection: projection, overlay: overlay, context: context)
+        let control = VisualNotationModel(measureSpans: comparison.measures, projection: controlProjection, overlay: overlay, context: context)
+        for width in widths {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: model, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-source.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let stripped = try visualSnapshot(model: control, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-control.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && stripped.sampledInkPixelCount > 100)
+            #expect(actual.hash != stripped.hash)
+            print("NOTATION_SINGLE_TREMOLO_PROBE|measure=\(index)|width=\(width)|source=\(actual.hash)|control=\(stripped.hash)")
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/nested-tuplet-notation.musicxml"),
         encoding: .utf8)

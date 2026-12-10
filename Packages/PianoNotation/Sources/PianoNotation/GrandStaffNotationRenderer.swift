@@ -1013,8 +1013,12 @@ struct GrandStaffNotationRenderer {
 
         for chord in chords {
             if beamedChordIDs.contains(chord.id) { continue }
-            guard chord.noteType.grandStaffHasStem, chord.stem.isVisible else { continue }
             guard let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false else { continue }
+            guard chord.noteType.grandStaffHasStem, chord.stem.isVisible else {
+                drawStemlessTremolos(chord: chord, items: chordItems, in: context,
+                    fadeScale: chordFadeScale(for: chordItems, focusedHand: focusedHand), layout: layout)
+                continue
+            }
 
             let fadeScale = chordFadeScale(for: chordItems, focusedHand: focusedHand)
             let glyphScale = engravingMetrics.glyphScale(size: chord.noteSize)
@@ -1022,7 +1026,7 @@ struct GrandStaffNotationRenderer {
                 stem: chord.stem,
                 chordX: layout.xPosition(chord.xPosition),
                 noteheadWidth: layout.noteheadColumnWidth * glyphScale,
-                stemLength: layout.lineSpacing * engravingMetrics.defaultStemLength * glyphScale,
+                stemLength: layout.lineSpacing * chord.tremoloStemLength(beamed: false, metrics: engravingMetrics) * glyphScale,
                 noteCentersByID: noteCenters(for: chordItems, layout: layout)
             ) else { continue }
 
@@ -1032,6 +1036,8 @@ struct GrandStaffNotationRenderer {
             context.stroke(path, with: .color(Color.primary.opacity(0.45 * fadeScale)), style: stemStroke)
 
             drawGraceSlash(chord: chord, stemEnd: stem.end, scale: glyphScale,
+                in: context, fadeScale: fadeScale, layout: layout)
+            drawStemTremolos(chord: chord, stemEnd: stem.end, items: chordItems, beamed: false,
                 in: context, fadeScale: fadeScale, layout: layout)
             if let flagToken = chord.noteType.grandStaffFlagGlyphToken(stemDirection: chord.stem.direction) {
                 drawFlag(
@@ -1104,7 +1110,7 @@ struct GrandStaffNotationRenderer {
                     stem: chord.stem,
                     chordX: layout.xPosition(chord.xPosition),
                     noteheadWidth: layout.noteheadColumnWidth * glyphScale,
-                    stemLength: layout.lineSpacing * engravingMetrics.defaultStemLength * glyphScale,
+                    stemLength: layout.lineSpacing * chord.tremoloStemLength(beamed: true, metrics: engravingMetrics) * glyphScale,
                     noteCentersByID: noteCenters(for: chordItems, layout: layout)
                 ) else { continue }
                 stemByChordID[chord.id] = (start: stem.start, end: stem.end)
@@ -1132,6 +1138,14 @@ struct GrandStaffNotationRenderer {
             for chord in chords {
                 guard let stem = stemByChordID[chord.id] else { continue }
                 let chordBeamY = yOnBeam(at: stem.end.x, offset: 0)
+                if !chord.singleTremolos.isEmpty {
+                    // The group's common beam line must leave the complete tremolo stack clear.
+                    if direction == .up {
+                        requiredOffset = min(requiredOffset, stem.end.y - chordBeamY)
+                    } else {
+                        requiredOffset = max(requiredOffset, stem.end.y - chordBeamY)
+                    }
+                }
 
                 if let factor = fanSpacing[chord.id], let chordItems = itemsByChordID[chord.id] {
                     let centers = chordItems.map { layout.yPosition(staffStep: $0.staffStep, staffNumber: $0.staffNumber) }
@@ -1226,7 +1240,72 @@ struct GrandStaffNotationRenderer {
                         scale: engravingMetrics.glyphScale(size: chord.noteSize), in: context,
                         fadeScale: chordScale, layout: layout)
                 }
+                drawStemTremolos(chord: chord, stemEnd: adjustedEnd, items: itemsByChordID[chord.id] ?? [],
+                    beamed: true, in: context, fadeScale: chordScale, layout: layout)
             }
+        }
+    }
+
+    private func drawStemTremolos(
+        chord: GrandStaffNotationChord,
+        stemEnd: CGPoint,
+        items: [GrandStaffNotationItem],
+        beamed: Bool,
+        in context: GraphicsContext,
+        fadeScale: Double,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        guard !chord.singleTremolos.isEmpty,
+              let endItem = items.first(where: { $0.occurrenceID == chord.stem.endItemID })
+        else { return }
+        let scale = engravingMetrics.glyphScale(size: chord.noteSize)
+        let space = layout.lineSpacing * scale
+        let towardTip: Double = chord.stem.direction == .up ? -1 : 1
+        let headY = layout.yPosition(staffStep: endItem.staffStep, staffNumber: endItem.staffNumber)
+        let inner = headY + towardTip * space * 0.85
+        let outer = stemEnd.y - towardTip * space * chord.tremoloOccupiedTip(beamed: beamed, metrics: engravingMetrics)
+        let ink = GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: engravingMetrics)
+        drawTremoloInk(ink, center: CGPoint(x: stemEnd.x, y: (inner + outer) / 2), scale: scale,
+            in: context, fadeScale: fadeScale, layout: layout)
+    }
+
+    private func drawStemlessTremolos(
+        chord: GrandStaffNotationChord,
+        items: [GrandStaffNotationItem],
+        in context: GraphicsContext,
+        fadeScale: Double,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        guard !chord.singleTremolos.isEmpty, let first = items.first else { return }
+        let scale = engravingMetrics.glyphScale(size: chord.noteSize)
+        let ys = items.map { layout.yPosition(staffStep: $0.staffStep, staffNumber: $0.staffNumber) }
+        for side in [GrandStaffNotationPlacement.above, .below] {
+            let signs = chord.singleTremolos.filter {
+                GrandStaffNotationPlacement.vertical(sourceToken: $0.placementToken, voice: first.voice) == side
+            }
+            let ink = GrandStaffSingleTremoloEngraving(signs: signs, metrics: engravingMetrics)
+            guard !ink.glyphs.isEmpty, let edge = side == .above ? ys.min() : ys.max() else { continue }
+            let y = edge + (side == .above ? -1 : 1) * layout.lineSpacing * scale * (0.85 + ink.height / 2)
+            drawTremoloInk(ink, center: CGPoint(x: layout.xPosition(chord.xPosition), y: y), scale: scale,
+                in: context, fadeScale: fadeScale, layout: layout)
+        }
+    }
+
+    private func drawTremoloInk(
+        _ ink: GrandStaffSingleTremoloEngraving,
+        center: CGPoint,
+        scale: Double,
+        in context: GraphicsContext,
+        fadeScale: Double,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let space = layout.lineSpacing * scale
+        for glyph in ink.glyphs {
+            drawGlyph(glyph.token, baselineAt: CGPoint(
+                x: center.x - (glyph.bounds.minX + glyph.bounds.maxX) / 2 * space,
+                y: center.y + (glyph.centerY + (glyph.bounds.minY + glyph.bounds.maxY) / 2) * space
+            ), centeredOnAdvance: true, scale: scale, color: .primary,
+                opacity: 0.45 * fadeScale, in: context, layout: layout)
         }
     }
 

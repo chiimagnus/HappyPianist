@@ -10,6 +10,7 @@ struct GrandStaffNotationLayoutService {
     struct Prepared: Sendable {
         let input: Input
         let staffSteps: [(tick: Int, staffNumber: Int, step: Int)]
+        let tremoloHeadroomStaffSpaces: Double
         fileprivate let defaultTick: Double
         fileprivate let items: [GrandStaffNotationItem]
         fileprivate let chords: [GrandStaffNotationChord]
@@ -54,6 +55,7 @@ struct GrandStaffNotationLayoutService {
         let stem: ScoreStem
         let meter: ScoreMeter?
         let graceSlash: Bool
+        let singleTremolos: [GrandStaffSingleTremolo]
     }
 
     private struct RestBreak {
@@ -281,6 +283,10 @@ struct GrandStaffNotationLayoutService {
         let sourceMarks = input.projection.marks
         let sourceAttributeChanges = input.projection.attributeChanges
         let measureSpans = input.measureSpans
+        let tremolosByOccurrenceID: [String: [GrandStaffSingleTremolo]] = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
+            let signs = occurrence.source.performanceNotations.compactMap(GrandStaffSingleTremolo.init(notation:))
+            return signs.isEmpty ? nil : (occurrence.occurrenceID, signs)
+        })
         let notationFactsByOccurrenceID = Dictionary(uniqueKeysWithValues: notes.map { note in
             (
                 note.occurrenceID,
@@ -288,7 +294,8 @@ struct GrandStaffNotationLayoutService {
                     chordID: note.chordID,
                     stem: note.stem,
                     meter: note.meter,
-                    graceSlash: note.graceSlash
+                    graceSlash: note.graceSlash,
+                    singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? []
                 )
             )
         })
@@ -411,6 +418,12 @@ struct GrandStaffNotationLayoutService {
             barlineExtentsByTick: Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }),
             attributeRightExtentsByTick: attributeRightExtentsByTick(sourceAttributeChanges)
         )
+        // Derive an extent from the complete prepared score, not the scrolling window.
+        let tremoloMetrics = GrandStaffEngravingMetrics()
+        let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty }.map { chord in
+            chord.tremoloStemLength(beamed: false, metrics: tremoloMetrics)
+                * tremoloMetrics.glyphScale(size: chord.noteSize)
+        }.max() ?? 0
         return Prepared(
             input: input,
             staffSteps: occurrences.compactMap { occurrence in
@@ -418,6 +431,7 @@ struct GrandStaffNotationLayoutService {
                 return (occurrence.tick, occurrence.staffNumber,
                     staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
             } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) },
+            tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
             chords: chordBuild.chords,
@@ -479,7 +493,8 @@ struct GrandStaffNotationLayoutService {
                 stem: chord.stem,
                 noteType: chord.noteType,
                 noteSize: chord.noteSize,
-                hasGraceSlash: chord.hasGraceSlash
+                hasGraceSlash: chord.hasGraceSlash,
+                singleTremolos: chord.singleTremolos
             )
         }
         let positionedRests = prepared.rests.map { rest in
@@ -1651,7 +1666,10 @@ struct GrandStaffNotationLayoutService {
                 noteSize: chordLayout.noteSize,
                 hasGraceSlash: candidate.items.allSatisfy(\.isGrace) && candidate.items.contains {
                     notationFactsByOccurrenceID[$0.occurrenceID]?.graceSlash == true
-                }
+                },
+                singleTremolos: GrandStaffSingleTremolo.merged(candidate.items.flatMap {
+                    notationFactsByOccurrenceID[$0.occurrenceID]?.singleTremolos ?? []
+                })
             ))
 
             for item in candidate.items {

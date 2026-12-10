@@ -65,7 +65,8 @@ struct GrandStaffNotationViewportLayoutService {
         marks: [GrandStaffNotationMark] = [],
         wedges: [GrandStaffWedgeSegment] = [],
         context: GrandStaffNotationContext?,
-        staffStepBounds: StaffStepBounds? = nil
+        staffStepBounds: StaffStepBounds? = nil,
+        tremoloHeadroomStaffSpaces: Double = 0
     ) -> Layout {
         let resolvedLineSpacing = max(8, min(22, lineSpacing))
         let engravingMetrics = GrandStaffEngravingMetrics()
@@ -151,6 +152,7 @@ struct GrandStaffNotationViewportLayoutService {
             contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0),
             contextMaxY: max(totalHeightUnits * resolvedLineSpacing, wedgeBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
+            tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
             engravingMetrics: engravingMetrics
         )
 
@@ -224,6 +226,7 @@ struct GrandStaffNotationViewportLayoutService {
         contextMinY: CGFloat,
         contextMaxY: CGFloat,
         staffStepBounds: StaffStepBounds,
+        tremoloHeadroomStaffSpaces: Double,
         engravingMetrics: GrandStaffEngravingMetrics
     ) -> CanvasMetrics {
         var minY: CGFloat = contextMinY
@@ -255,8 +258,9 @@ struct GrandStaffNotationViewportLayoutService {
             + CGFloat(max(0, engravingMetrics.maximumBeamCount - 1)) * beamStackStride
             + beamStrokeWidth
 
-        minY -= headroom
-        maxY += headroom * 0.65
+        let tremoloHeadroom = lineSpacing * tremoloHeadroomStaffSpaces
+        minY -= max(headroom, tremoloHeadroom)
+        maxY += max(headroom * 0.65, tremoloHeadroom)
 
         let padding: CGFloat = lineSpacing * 0.8
         let requiredHeight = max(1, (maxY - minY) + padding * 2)

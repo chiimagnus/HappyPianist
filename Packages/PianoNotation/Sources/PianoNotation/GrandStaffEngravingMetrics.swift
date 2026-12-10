@@ -50,6 +50,48 @@ struct GrandStaffEngravingMetrics: Equatable {
 
     func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {
         switch token {
+        case .tremolo1:
+            GrandStaffGlyphBounds(minX: -0.9, minY: -0.372, maxX: 0.3, maxY: 0.376)
+        case .tremolo2:
+            GrandStaffGlyphBounds(minX: -0.902, minY: -0.748, maxX: 0.298, maxY: 0.748)
+        case .tremolo3:
+            GrandStaffGlyphBounds(minX: -0.9, minY: -1.12, maxX: 0.3, maxY: 1.112)
+        case .tremolo4:
+            GrandStaffGlyphBounds(minX: -0.898, minY: -1.48, maxX: 0.302, maxY: 1.496)
+        case .tremolo5:
+            GrandStaffGlyphBounds(minX: -0.902, minY: -1.84, maxX: 0.302, maxY: 1.88)
+        case .tremoloFingered1:
+            GrandStaffGlyphBounds(minX: -0.9, minY: -0.372, maxX: 0.3, maxY: 0.376)
+        case .tremoloFingered2:
+            GrandStaffGlyphBounds(minX: -0.902, minY: -0.748, maxX: 0.298, maxY: 0.748)
+        case .tremoloFingered3:
+            GrandStaffGlyphBounds(minX: -0.9, minY: -1.12, maxX: 0.3, maxY: 1.112)
+        case .tremoloFingered4:
+            GrandStaffGlyphBounds(minX: -0.898, minY: -1.484, maxX: 0.302, maxY: 1.508)
+        case .tremoloFingered5:
+            GrandStaffGlyphBounds(minX: -0.902, minY: -1.856, maxX: 0.302, maxY: 1.868)
+        case .buzzRoll:
+            GrandStaffGlyphBounds(minX: -0.932, minY: -0.464, maxX: 0.312, maxY: 0.464)
+        case .pendereckiTremolo:
+            GrandStaffGlyphBounds(minX: -1.026, minY: -0.636, maxX: 0.342, maxY: 0.64)
+        case .unmeasuredTremolo:
+            GrandStaffGlyphBounds(minX: -0.956, minY: -1.312, maxX: 0.32, maxY: 1.312)
+        case .unmeasuredTremoloSimple:
+            GrandStaffGlyphBounds(minX: -1.148, minY: -1.164, maxX: 0.384, maxY: 1.164)
+        case .tremoloDivisiDots2:
+            GrandStaffGlyphBounds(minX: -0.5, minY: 0, maxX: 0.5, maxY: 0.4)
+        case .tremoloDivisiDots3:
+            GrandStaffGlyphBounds(minX: -0.8, minY: 0, maxX: 0.8, maxY: 0.4)
+        case .tremoloDivisiDots4:
+            GrandStaffGlyphBounds(minX: -1.1, minY: 0, maxX: 1.1, maxY: 0.4)
+        case .tremoloDivisiDots6:
+            GrandStaffGlyphBounds(minX: -0.8, minY: 0, maxX: 0.8, maxY: 1)
+        case .stockhausenTremolo:
+            GrandStaffGlyphBounds(minX: -0.898, minY: -0.584, maxX: 1.346, maxY: 0.372)
+        case .oneHandedRollStevens:
+            GrandStaffGlyphBounds(minX: -1.626, minY: 0, maxX: 0.542, maxY: 0.78)
+        case .doubleLateralRollStevens:
+            GrandStaffGlyphBounds(minX: -0.774, minY: 0, maxX: 0.258, maxY: 1.584)
         case .mensuralWhiteMaxima:
             GrandStaffGlyphBounds(minX: -1.25, minY: -3.548, maxX: 1.25, maxY: 0.684)
         case .mensuralWhiteLonga:

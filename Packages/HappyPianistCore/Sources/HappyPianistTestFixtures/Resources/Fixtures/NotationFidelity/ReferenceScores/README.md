@@ -26,5 +26,6 @@
 - `fingering-notation.musicxml`：替换与备选指法、上下位置、隐藏及反复身份。
 - `feathered-beam-notation.musicxml`：三层符杠的展开、收拢、中途转向、明确平行、恢复平行、次级 fan 声明及反复。原 `note-semantics.musicxml` 的单级符杠不添加虚构次级线。
 - `cross-measure-beam-notation.musicxml`：两级显式符杠跨小节、跨谱表，隐藏的组首声明 fan；整段反复及平行／人为断组对照。
+- `single-tremolo-notation.musicxml`：0–8 道单音震音、无定量及显式 SMuFL 字形、隐藏、无符干、连杠和整段反复。
 
 萨蒂原版从仓库现有的 `website/prototype/scores/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。

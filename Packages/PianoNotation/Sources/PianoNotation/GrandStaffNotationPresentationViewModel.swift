@@ -89,7 +89,8 @@ struct GrandStaffNotationPresentationViewModel {
             marks: notationLayout.marks,
             wedges: prepared.wedges,
             context: notationLayout.context,
-            staffStepBounds: staffStepBounds
+            staffStepBounds: staffStepBounds,
+            tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces
         )
 
         return GrandStaffNotationPresentation(
