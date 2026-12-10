@@ -75,19 +75,36 @@ final class RecitalSession {
     }
 
     func loadLibrarySong(_ request: LibraryRequest, resolver: any SongLibraryEntryResolving) async {
-        guard libraryRequest == request, windowPresentationID == request.id else { return }
-        await close(window: request.id)
         guard !Task.isCancelled, libraryRequest == request, windowPresentationID == request.id else { return }
+        resetPlayback()
+        let loadGeneration = generation
         isLoading = true
-        defer {
-            if libraryRequest == request, selectedID == nil { isLoading = false }
+
+        // Retry keeps the same request and window. Claim this attempt before the first suspension.
+        func ownsLoad() -> Bool {
+            generation == loadGeneration && libraryRequest == request && windowPresentationID == request.id
         }
-        switch await resolver.resolve(songID: request.songID) {
+
+        defer {
+            if ownsLoad() { isLoading = false }
+        }
+        await operationTask?.value
+        guard !Task.isCancelled, ownsLoad() else { return }
+
+        let result = await resolver.resolve(songID: request.songID)
+        guard !Task.isCancelled, ownsLoad() else { return }
+        switch result {
         case .success(let resolved):
-            guard !Task.isCancelled, libraryRequest == request else { return }
-            await loadMatchingArchive(for: resolved.scoreURL)
+            do {
+                let entries = try await loader.catalog(matching: resolved.scoreURL)
+                guard !Task.isCancelled, ownsLoad() else { return }
+                if let first = entries.first { select(first) }
+            } catch {
+                guard !Task.isCancelled, ownsLoad() else { return }
+                errorMessage = error.localizedDescription
+                record(error, stage: "recital.catalog")
+            }
         case .failure:
-            guard !Task.isCancelled, libraryRequest == request else { return }
             errorMessage = "无法读取所选曲谱，请返回曲库重试。"
         }
     }
@@ -102,20 +119,6 @@ final class RecitalSession {
         spatialState = .closed
         resetPlayback()
         return operationTask
-    }
-
-    private func loadMatchingArchive(for scoreURL: URL) async {
-        let requestGeneration = generation
-        do {
-            let entries = try await loader.catalog(matching: scoreURL)
-            guard !Task.isCancelled, requestGeneration == generation else { return }
-            errorMessage = nil
-            if selectedID == nil, let first = entries.first { select(first) }
-        } catch {
-            guard !Task.isCancelled, requestGeneration == generation else { return }
-            errorMessage = error.localizedDescription
-            record(error, stage: "recital.catalog")
-        }
     }
 
     func select(_ entry: RecitalCatalog.Entry) {
