@@ -24,7 +24,8 @@ from mathutils.bvhtree import BVHTree
 SOURCE_URL = "https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip"
 SOURCE_SHA256 = "46a912c0524072ac3b78c35d5d2471df7b8df102394a050ca8cd7184e3393648"
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "public/assets/r1"
+MODEL_RESOURCES = ROOT / "Resources/Recital/Models"
+OUT = MODEL_RESOURCES
 # XY landmarks measured on the actual CC0 finger tubes, not the native demo rig.
 # Z is fitted between two real skin intersections when each hand is built.
 FINGERS = {
@@ -36,7 +37,7 @@ FINGERS = {
 }
 # Match the real wrist-to-fingertip length of the same CC0 adult male body.
 # Coordinates below remain in the former .64 authoring frame for auditability.
-HAND_CALIBRATION_RECORD = json.loads(Path(__file__).with_name("hand-calibration.json").read_text())
+HAND_CALIBRATION_RECORD = json.loads((MODEL_RESOURCES / "hand-calibration.json").read_text())
 if HAND_CALIBRATION_RECORD["source"]["zipSha256"] != SOURCE_SHA256:
     raise RuntimeError("Hand calibration belongs to a different source archive")
 HAND_CALIBRATION = HAND_CALIBRATION_RECORD["calibration"]
@@ -430,7 +431,7 @@ def fixed_length_joint(head, tail, old_head, old_joint, old_tail):
 
 def calibrate_seating(targets, trousers):
     """Fit the retained CC0 gluteal surface to the actual piano cushion."""
-    path=ROOT/"public/assets/r1/piano.glb"
+    path=MODEL_RESOURCES/"piano.glb"
     if not path.exists():raise RuntimeError("Build piano.py before calibrating the seated performer")
     spec=importlib.util.spec_from_file_location("seat_glb_reader",Path(__file__).with_name("verify-performer-mechanics.py"))
     reader=importlib.util.module_from_spec(spec);spec.loader.exec_module(reader)
@@ -2415,7 +2416,7 @@ def main():
     stamp_author_vertex_ids(objects)
     active(RIG)
     for obj in objects:obj.select_set(True)
-    blend=OUT/"performer.blend" if args.output_dir else Path(__file__).with_suffix(".blend")
+    blend=OUT/"performer.blend"
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     glb=OUT/"performer.glb"

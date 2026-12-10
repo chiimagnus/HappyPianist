@@ -20,7 +20,7 @@
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
-| R1 离线工具与资产检查 | [演奏导出](../Tools/PerformanceExport/README.md)、[音频归档](../Tools/RecitalAudio/README.md)、[资产制作](../scripts/recital/README.md) |
+| R1 离线工具与资产检查 | [演奏导出](../Tools/PerformanceExport/README.md)、[音频归档](../Tools/RecitalAudio/README.md)、[资产制作](../Tools/RecitalAssets/README.md) |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。

@@ -10,7 +10,7 @@ import hashlib,json
 import numpy as np
 
 def repair_source_nail_folds(hand):
-    root=Path(__file__).resolve().parent
+    root=Path(__file__).resolve().parents[2]/"Resources/Recital/Models"
     contract=json.loads((root/'source-fold-patch.json').read_text())
     sha=lambda data:hashlib.sha256(data).hexdigest()
     points=np.asarray([tuple(v.co) for v in hand.data.vertices],dtype='<f8')

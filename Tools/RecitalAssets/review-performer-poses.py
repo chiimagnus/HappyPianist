@@ -63,6 +63,7 @@ def main():
     else:
         if not packet["frames"]:
             raise RuntimeError("A pose packet must contain actual pose rows")
+        # Frozen historical pose packets use the original asset keys.
         declared = [value for key, value in packet["hashes"].items()
                     if key == "public/assets/r1/performer.glb" or
                     (Path(key).is_absolute() and Path(key).resolve() == candidate)]
@@ -79,7 +80,7 @@ def main():
     piano_proof = {"mode": "isolated optical reference only; no piano contact verification"}
     use_piano = args.piano is not None or any("pianoKeys" in frame for frame in packet["frames"])
     if use_piano:
-        piano_path = (args.piano or Path(__file__).resolve().parents[2]/"public/assets/r1/piano.glb").resolve()
+        piano_path = (args.piano or Path(__file__).resolve().parents[2]/"Resources/Recital/Models/piano.glb").resolve()
         geometry_path = piano_path.with_name("piano-geometry.json")
         piano_sha = hashlib.sha256(piano_path.read_bytes()).hexdigest()
         geometry_sha = hashlib.sha256(geometry_path.read_bytes()).hexdigest()

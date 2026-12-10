@@ -7,8 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'public/assets/score/satie-gymnopedie-1'
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / 'Resources/Recital/Scores/satie-gymnopedie-1'
 URL = 'https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf'
 if not shutil.which('pdftoppm'):
     raise RuntimeError('Install Poppler to rebuild the static pages; no browser is used.')
@@ -30,6 +30,6 @@ provenance = {'url': URL, 'license': 'CC0 1.0', 'edition': 'Noctave; Mutopia / E
               'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest(),
               'pages': [p.name for p in pages],
               'presentation': 'Original score pages for the static printed score on the piano music desk.',
-              'performanceEdition': 'Audio adds declared pedal, tempo breathing and release offsets; see scores/README.md.'}
+              'performanceEdition': 'Audio adds declared pedal, tempo breathing and release offsets; see Resources/Recital/Scores/README.md.'}
 (OUT / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
 print(json.dumps(provenance, indent=2))
