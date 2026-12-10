@@ -87,6 +87,7 @@ struct GrandStaffNotationPresentationViewModel {
             chords: notationLayout.chords,
             beams: notationLayout.beams,
             marks: notationLayout.marks,
+            wedges: prepared.wedges,
             context: notationLayout.context,
             staffStepBounds: staffStepBounds
         )

@@ -361,9 +361,20 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         }
     }
 
+    public struct WedgeEndpoint: Equatable, Sendable {
+        public let source: ScoreWedgeEvent
+        public let staff: Int
+
+        public init(source: ScoreWedgeEvent, staff: Int? = nil) {
+            self.source = source
+            self.staff = staff ?? source.scope.staff ?? 1
+        }
+    }
+
     public let sourceNotes: [SourceNote]
     public let performedOccurrences: [PerformedOccurrence]
     public let marks: [Mark]
+    public let wedgeEndpoints: [WedgeEndpoint]
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
 
@@ -382,6 +393,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         sourceNotes: [SourceNote],
         performedOccurrences: [PerformedOccurrence]? = nil,
         marks: [Mark] = [],
+        wedgeEndpoints: [WedgeEndpoint] = [],
         attributeChanges: [AttributeChange] = [],
         fallbacks: [Fallback] = []
     ) {
@@ -396,6 +408,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             )
         }
         self.marks = marks
+        self.wedgeEndpoints = wedgeEndpoints
         self.attributeChanges = attributeChanges
         self.fallbacks = fallbacks
     }

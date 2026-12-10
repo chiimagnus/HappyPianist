@@ -21,6 +21,7 @@ struct GrandStaffEngravingMetrics: Equatable {
     let graceNoteScale = 0.70
     let staffLineThickness = 0.13
     let stemThickness = 0.12
+    let hairpinThickness = 0.16
     let beamThickness = 0.50
     let beamSpacing = 0.75
     let ledgerLineThickness = 0.16

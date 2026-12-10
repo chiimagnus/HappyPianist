@@ -114,6 +114,9 @@ extension MusicXMLParserDelegate {
             state.currentDirectionSourceID = nextDirectionSourceID()
             state.currentDirectionOffsetTicks = 0
             state.currentDirectionOffsetAffectsSound = false
+            state.currentDirectionWrittenOffsetTicks = 0
+            state.currentDirectionVoiceToken = nil
+            state.pendingWedgeAttributes = []
             state.currentDirectionStaff = nil
             state.currentDirectionPlacementToken = attributeDict["placement"]?.trimmingCharacters(in: .whitespacesAndNewlines)
             state.isInDirectionTypeDynamics = false
@@ -521,8 +524,14 @@ extension MusicXMLParserDelegate {
             if let rawOffset = Double(text), rawOffset.isFinite {
                 if state.isInSound {
                     applySoundOffset(rawOffset)
-                } else if state.isInDirection, state.currentDirectionOffsetAffectsSound {
-                    applyDirectionOffset(rawOffset)
+                } else if state.isInDirection {
+                    state.currentDirectionWrittenOffsetTicks = state.directionOffsetResolver.offsetTicks(
+                        rawDivisions: rawOffset,
+                        divisions: state.partDivisions[state.currentPartID]
+                    ) ?? 0
+                    if state.currentDirectionOffsetAffectsSound {
+                        applyDirectionOffset(rawOffset)
+                    }
                 }
             }
         case "technical" where state.isInNote:
@@ -637,22 +646,6 @@ extension MusicXMLParserDelegate {
                         placementToken: state.dynamicEvents[i].placementToken
                     )
                 }
-                for i in state.wedgeEvents.indices
-                    where state.wedgeEvents[i].sourceID == state.currentDirectionSourceID
-                    && state.wedgeEvents[i].scope.staff == nil
-                {
-                    state.wedgeEvents[i] = MusicXMLWedgeEvent(
-                        sourceID: state.wedgeEvents[i].sourceID,
-                        tick: state.wedgeEvents[i].tick,
-                        kind: state.wedgeEvents[i].kind,
-                        numberToken: state.wedgeEvents[i].numberToken,
-                        scope: ScoreEventScope(
-                            partID: state.wedgeEvents[i].scope.partID,
-                            staff: staff,
-                            voice: state.wedgeEvents[i].scope.voice
-                        )
-                    )
-                }
                 for i in state.fermataEvents.indices
                     where state.fermataEvents[i].sourceID == state.currentDirectionSourceID
                     && state.fermataEvents[i].scope.staff == nil
@@ -698,6 +691,8 @@ extension MusicXMLParserDelegate {
             state.currentBeamAttributes = [:]
         case "voice" where state.isInNote:
             state.noteVoice = Int(text)
+        case "voice" where state.isInDirection:
+            state.currentDirectionVoiceToken = normalizedMetadataToken(text)
         case "note":
             finalizeNote()
             state.isInNote = false
@@ -712,6 +707,10 @@ extension MusicXMLParserDelegate {
             state.isInClef = false
             state.isInTranspose = false
         case "direction":
+            finalizeWedgeEvents()
+            state.pendingWedgeAttributes = []
+            state.currentDirectionVoiceToken = nil
+            state.currentDirectionWrittenOffsetTicks = 0
             state.isInDirection = false
             state.currentDirectionOffsetTicks = 0
             state.currentDirectionOffsetAffectsSound = false

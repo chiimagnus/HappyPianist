@@ -20,6 +20,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let barlineTicks: Set<Int>
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
         fileprivate let spanners: [SpannerSegment]
+        let wedges: [GrandStaffWedgeSegment]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
     }
 
@@ -371,6 +372,9 @@ struct GrandStaffNotationLayoutService {
             barlineTicks: barlineTicks,
             spacing: spacing,
             spanners: pairedSpannerSegments(occurrences: occurrences),
+            wedges: GrandStaffWedgeLayout.prepare(
+                endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
+            ),
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
                 ($0.id.description, $0.performanceEventIDs)
             })
@@ -516,6 +520,10 @@ struct GrandStaffNotationLayoutService {
             beams: clippedBeams(prepared.beams, visibleChordIDs: visibleChordIDs),
             ledgerLines: positionedLedgerLines,
             marks: positionedMarks,
+            wedges: GrandStaffWedgeLayout.visible(
+                prepared.wedges, spacing: spacing, scrollPosition: scrollPosition,
+                viewportWidth: safeViewportWidth, activeTickRange: activeTickRange
+            ),
             attributeChanges: positionedAttributeChanges,
             context: context
         )

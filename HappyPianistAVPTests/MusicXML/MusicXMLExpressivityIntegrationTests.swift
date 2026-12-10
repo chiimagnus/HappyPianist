@@ -402,8 +402,8 @@ func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
             MusicXMLDynamicEvent(tick: 960, velocity: 100, scope: scope, source: .directionDynamics),
         ],
         wedgeEvents: [
-            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            MusicXMLWedgeEvent(tick: 960, kind: .stop, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 960, kind: .stop, numberToken: "1", scope: scope),
         ],
         wedgeEnabled: true
     )
@@ -439,12 +439,12 @@ func dynamicCurveKeepsNestedNumbersIndependentAndDiagnosesMissingTargets() {
             MusicXMLDynamicEvent(tick: 480, velocity: 90, scope: scope, source: .directionDynamics),
         ],
         wedgeEvents: [
-            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            MusicXMLWedgeEvent(tick: 0, kind: .diminuendoStart, numberToken: "2", scope: scope),
-            MusicXMLWedgeEvent(tick: 0, kind: .stop, numberToken: "2", scope: scope),
-            MusicXMLWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
-            MusicXMLWedgeEvent(tick: 720, kind: .crescendoStart, numberToken: "3", scope: scope),
-            MusicXMLWedgeEvent(tick: 960, kind: .stop, numberToken: "3", scope: scope),
+            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 0, kind: .diminuendoStart, numberToken: "2", scope: scope),
+            ScoreWedgeEvent(tick: 0, kind: .stop, numberToken: "2", scope: scope),
+            ScoreWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 720, kind: .crescendoStart, numberToken: "3", scope: scope),
+            ScoreWedgeEvent(tick: 960, kind: .stop, numberToken: "3", scope: scope),
         ],
         wedgeEnabled: true
     )

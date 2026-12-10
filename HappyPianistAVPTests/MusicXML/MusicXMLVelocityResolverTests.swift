@@ -105,14 +105,14 @@ struct MusicXMLVelocityResolverTests {
                 source: .directionDynamics
             ),
         ]
-        let wedgeEvents: [MusicXMLWedgeEvent] = [
-            MusicXMLWedgeEvent(
+        let wedgeEvents: [ScoreWedgeEvent] = [
+            ScoreWedgeEvent(
                 tick: 0,
                 kind: .crescendoStart,
                 numberToken: "1",
                 scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)
             ),
-            MusicXMLWedgeEvent(
+            ScoreWedgeEvent(
                 tick: 480,
                 kind: .stop,
                 numberToken: "1",
@@ -240,10 +240,10 @@ struct MusicXMLVelocityResolverTests {
     func wedgePairingUsesNumberAndReportsUnclosedEvents() {
         let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
         let events = [
-            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            MusicXMLWedgeEvent(tick: 120, kind: .diminuendoStart, numberToken: "2", scope: scope),
-            MusicXMLWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
-            MusicXMLWedgeEvent(tick: 600, kind: .stop, numberToken: "3", scope: scope),
+            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 120, kind: .diminuendoStart, numberToken: "2", scope: scope),
+            ScoreWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
+            ScoreWedgeEvent(tick: 600, kind: .stop, numberToken: "3", scope: scope),
         ]
 
         let resolver = MusicXMLVelocityResolver(dynamicEvents: [], wedgeEvents: events, wedgeEnabled: true)

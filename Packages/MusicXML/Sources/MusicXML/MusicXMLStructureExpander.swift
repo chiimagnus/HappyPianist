@@ -321,7 +321,7 @@ public struct MusicXMLStructureExpander {
         var outputSoundDirectives: [MusicXMLSoundDirective] = []
         var outputPedalEvents: [MusicXMLPedalEvent] = []
         var outputDynamicEvents: [MusicXMLDynamicEvent] = []
-        var outputWedgeEvents: [MusicXMLWedgeEvent] = []
+        var outputWedgeEvents: [ScoreWedgeEvent] = []
         var outputFermataEvents: [MusicXMLFermataEvent] = []
         var outputTimeSignatureEvents: [ScoreTimeSignatureEvent] = []
         var outputKeySignatureEvents: [ScoreKeySignatureEvent] = []
@@ -350,6 +350,23 @@ public struct MusicXMLStructureExpander {
             selectedPartIDs,
             partMetadata: original.partMetadata
         )
+
+        let sourceMeasuresByID = Dictionary(grouping: original.measures, by: \.sourceMeasureID)
+        // A direction belongs to its source measure even when its offset
+        // moves the endpoint across a barline or to the final boundary.
+        let wedgeInputMeasureStarts = original.wedgeEvents.map { event -> Int in
+            guard let id = event.sourceID,
+                  let candidates = sourceMeasuresByID[ScoreSourceMeasureID(
+                    partID: id.partID,
+                    sourceMeasureIndex: id.sourceMeasureIndex,
+                    sourceNumberToken: id.sourceMeasureNumberToken
+                  )]
+            else { return event.tick }
+            let inputMeasure = candidates.count == 1
+                ? candidates.first
+                : candidates.first { $0.occurrenceIndex == event.performedOccurrenceIndex }
+            return inputMeasure?.startTick ?? event.tick
+        }
         var outputTick = 0
         var outputMeasureNumber = 1
         var passBySourceMeasureID: [ScoreSourceMeasureID: Int] = [:]
@@ -485,16 +502,22 @@ public struct MusicXMLStructureExpander {
                     placementToken: event.placementToken
                 ))
             }
-            for event in original.wedgeEvents
-                where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
+            for (index, event) in original.wedgeEvents.enumerated()
+                where selectedPartIDs.contains(event.scope.partID)
+                    && wedgeInputMeasureStarts[index] >= span.startTick
+                    && wedgeInputMeasureStarts[index] < span.endTick
             {
-                outputWedgeEvents.append(MusicXMLWedgeEvent(
+                outputWedgeEvents.append(ScoreWedgeEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    sourceElementOrdinal: event.sourceElementOrdinal,
+                    tick: max(0, currentMeasureStartTick + (event.tick - span.startTick)),
+                    writtenTick: max(0, currentMeasureStartTick + (event.writtenTick - span.startTick)),
                     kind: event.kind,
                     numberToken: event.numberToken,
-                    scope: shiftedScope(event.scope)
+                    scope: shiftedScope(event.scope),
+                    voiceToken: event.voiceToken,
+                    appearance: event.appearance
                 ))
             }
             for event in original.fermataEvents

@@ -402,7 +402,7 @@ private func verifySatieWedgeIdentity(_ score: MusicXMLScore, original: Bool) {
     let ordinals = original
         ? [1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         : [3, 3, 4, 4, 4, 3, 2, 3, 2, 3, 2, 3, 4, 3, 2, 3, 3, 3, 2, 4, 3, 3, 2, 5]
-    let starts: [MusicXMLWedgeKind] = [.crescendoStart, .diminuendoStart,
+    let starts: [ScoreWedgeKind] = [.crescendoStart, .diminuendoStart,
         .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
         .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
         .crescendoStart, .diminuendoStart]
@@ -430,8 +430,9 @@ private struct NotationVisualRuleProbe: Sendable, CustomStringConvertible {
     var description: String { rule }
 }
 
+private let wedgeVisualRuleProbe = NotationVisualRuleProbe(rule: "T2 wedge span and clipping", file: "extreme", source: "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" spread=\"0\" niente=\"yes\" line-type=\"solid\" default-y=\"18\"/></direction-type><voice>1</voice><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><wedge type=\"continue\" number=\"1\" spread=\"12\"/></direction-type><voice>1</voice><staff>1</staff></direction>", "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" spread=\"15\"/></direction-type><voice>1</voice><staff>1</staff></direction>"])
+
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T2 wedge span and clipping", file: "extreme", source: "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" spread=\"0\" niente=\"yes\" line-type=\"solid\" default-y=\"18\"/></direction-type><voice>1</voice><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><wedge type=\"continue\" number=\"1\" spread=\"12\"/></direction-type><voice>1</voice><staff>1</staff></direction>", "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" spread=\"15\"/></direction-type><voice>1</voice><staff>1</staff></direction>"]),
     .init(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\""),
     .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
     .init(rule: "T3 square fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"inverted\">normal</fermata>"),
@@ -461,6 +462,11 @@ private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"),
       arguments: notationVisualRuleProbes)
 private func notationSourceRuleChangesPixels(_ probe: NotationVisualRuleProbe) throws {
+    try compareNotationSourceRulePixels(probe)
+}
+
+@MainActor
+private func compareNotationSourceRulePixels(_ probe: NotationVisualRuleProbe) throws {
     let url = testFixtureURL("NotationFidelity/ReferenceScores/\(probe.file).musicxml")
     let source = try String(contentsOf: url, encoding: .utf8)
     try #require(source.contains(probe.source), "Probe source token missing")
@@ -476,18 +482,28 @@ private func notationSourceRuleChangesPixels(_ probe: NotationVisualRuleProbe) t
     let viewport = CGSize(width: 1600, height: 320)
     let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
     let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
-    print("NOTATION_RULE_RED|\(probe.rule)|source=\(actual.hash)|control=\(comparison.hash)")
+    print("NOTATION_RULE_PROBE|\(probe.rule)|source=\(actual.hash)|control=\(comparison.hash)")
     #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
     #expect((actual.hash != comparison.hash) == probe.expectsDifference, Comment(rawValue: probe.rule))
 }
 
 @MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
-func notationLegalSourceFactsAreNotOmitted() throws {
+@Test
+func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     let extreme = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/extreme.musicxml"))
     #expect(extreme.wedgeEvents.count == 5)
-    #expect(Set(extreme.wedgeEvents.compactMap(\.sourceID)).count == 5)
+    #expect(Set(extreme.wedgeEvents.compactMap(\.endpointID)).count == 5)
     #expect(Set(extreme.wedgeEvents.compactMap { $0.scope.voice }) == Set([1, 2]))
+    let pairing = ScoreWedgePairing(events: extreme.wedgeEvents)
+    #expect(pairing.issues.isEmpty)
+    #expect(pairing.spans.count == 2)
+    #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
+    try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
+func notationLegalSourceFactsAreNotOmitted() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/note-semantics.musicxml"), encoding: .utf8)
     let model = try ruleVisualModel(xml: xml, tick: 0)
     let layout = GrandStaffNotationLayoutService().makeLayout(
@@ -532,6 +548,26 @@ func notationSatieWedgeSpansChangePixels() throws {
         try #require(score.wedgeEvents.count == 24)
         #expect(controlScore.wedgeEvents.isEmpty)
         #expect(score.notes == controlScore.notes)
+        let pairing = ScoreWedgePairing(events: score.wedgeEvents)
+        #expect(pairing.issues.isEmpty)
+        #expect(pairing.spans.count == 12)
+        let projectedModel = try ruleVisualModel(xml: source, tick: 0)
+        #expect(projectedModel.projection.wedgeEndpoints.map(\.source) == score.wedgeEvents)
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+            projection: projectedModel.projection, measureSpans: projectedModel.measureSpans
+        ))
+        #expect(prepared.wedges.count == 12)
+        #expect(Set(prepared.wedges.compactMap(\.startID) + prepared.wedges.compactMap(\.endID))
+            == Set(score.wedgeEvents.compactMap(\.endpointID)))
+        for span in pairing.spans {
+            let start = score.wedgeEvents[span.startIndex]
+            let stop = score.wedgeEvents[span.stopIndex]
+            let geometry = try #require(prepared.wedges.first { $0.startID == start.endpointID })
+            #expect(geometry.endID == stop.endpointID)
+            #expect(geometry.startTick == start.writtenTick && geometry.endTick == stop.writtenTick)
+            #expect(geometry.start.x < geometry.end.x)
+            #expect((geometry.start.spread < geometry.end.spread) == (start.kind == .crescendoStart))
+        }
         for index in stride(from: 0, to: score.wedgeEvents.count, by: 2) {
             let start = score.wedgeEvents[index]
             let stop = score.wedgeEvents[index + 1]

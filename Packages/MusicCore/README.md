@@ -20,6 +20,8 @@ let note = ScoreNotationProjection.SourceNote(
 let score = ScoreNotationProjection(sourceNotes: [note])
 ```
 
+Written wedges use `ScoreWedgeEvent`, including independent written/playback ticks and endpoint identity. `ScoreWedgePairing` resolves spans and exposes unmatched or ambiguous endpoints; it does not interpret velocity. Supply them through `ScoreNotationProjection.WedgeEndpoint` for static or performed notation.
+
 Source and occurrence identities must be unique within a projection. A static projection uses each source note once with no performance-event IDs; the caller may supply an explicit occurrence mapping when one exists.
 
 The package uses the repository's existing visionOS deployment declaration; native acceptance is on visionOS 27.2. The existing offline macOS export tool is tested separately. Public distribution and additional platform support are not claimed.

@@ -75,7 +75,7 @@ struct MusicXMLParserDelegateState {
     var soundDirectives: [MusicXMLSoundDirective] = []
     var pedalEvents: [MusicXMLPedalEvent] = []
     var dynamicEvents: [MusicXMLDynamicEvent] = []
-    var wedgeEvents: [MusicXMLWedgeEvent] = []
+    var wedgeEvents: [ScoreWedgeEvent] = []
     var fermataEvents: [MusicXMLFermataEvent] = []
     var timeSignatureEvents: [ScoreTimeSignatureEvent] = []
     var keySignatureEvents: [ScoreKeySignatureEvent] = []
@@ -149,6 +149,9 @@ struct MusicXMLParserDelegateState {
     var isInBarline = false
     var isInSound = false
     var currentDirectionStaff: Int?
+    var currentDirectionVoiceToken: String?
+    var currentDirectionWrittenOffsetTicks = 0
+    var pendingWedgeAttributes: [[String: String]] = []
     var currentDirectionPlacementToken: String?
     var isInDirectionTypeDynamics = false
 

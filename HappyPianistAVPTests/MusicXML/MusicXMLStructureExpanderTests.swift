@@ -445,7 +445,7 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
         ],
         tempoEvents: [MusicXMLTempoEvent(sourceID: directionID, tick: 0, quarterBPM: 100, scope: scope)],
         dynamicEvents: [MusicXMLDynamicEvent(sourceID: directionID, tick: 0, velocity: 70, scope: scope, source: .directionDynamics)],
-        wedgeEvents: [MusicXMLWedgeEvent(sourceID: directionID, tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope)],
+        wedgeEvents: [ScoreWedgeEvent(sourceID: directionID, tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope)],
         fermataEvents: [MusicXMLFermataEvent(sourceID: directionID, tick: 0, scope: scope, source: .directionType)],
         timeSignatureEvents: [ScoreTimeSignatureEvent(tick: 0, beats: 4, beatType: 4, scope: scope)],
         keySignatureEvents: [ScoreKeySignatureEvent(tick: 0, fifths: 1, modeToken: "major", scope: scope)],

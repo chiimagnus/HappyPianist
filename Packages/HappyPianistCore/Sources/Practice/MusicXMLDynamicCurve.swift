@@ -18,7 +18,7 @@ public struct MusicXMLDynamicCurve: Equatable {
     public let endVelocity: Int
     public let scope: ScoreEventScope
     public let numberToken: String
-    public let kind: MusicXMLWedgeKind
+    public let kind: ScoreWedgeKind
     public let provenance: MusicXMLDynamicCurveProvenance
 
     public func interpolatedVelocity(at tick: Int) -> Double? {

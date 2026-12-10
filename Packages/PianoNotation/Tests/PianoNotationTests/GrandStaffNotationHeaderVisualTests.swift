@@ -109,6 +109,7 @@ private func headerPresentation(
             minXOffsetStaffSpaces: -1, maxXOffsetStaffSpaces: 1)] : [],
         marks: all ? [.init(id: "pedal", tick: 0, xPosition: 0, staffNumber: 2, voice: 2, kind: .pedalChange,
             text: nil, placement: .below, collisionLevel: 0, minimumStaffStep: nil, maximumStaffStep: nil)] : [],
+        wedges: [],
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
             clefSignToken: "C", clefLine: 3, keySignatureFifths: -7, previousKeySignatureFifths: 7,
             timeSignatureText: "12/8")] : [],
@@ -187,4 +188,57 @@ func staticWrittenScoreRendersWithoutPlaybackPlanOrHostResources() throws {
     let blank = try headerPixels(empty, largeType: false, opaque: true)
     #expect(rendered != blank)
     #expect(rendered == (try headerPixels(presentation, largeType: false, opaque: true)))
+}
+
+@MainActor
+@Test
+func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
+    let quarter = ScoreTimebase.ticksPerQuarter
+    let notes = (0..<8).map { index in
+        let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
+                                   staff: 1, voice: 1, sourceOrdinal: index)
+        return ScoreNotationProjection.SourceNote(
+            id: id, chordID: id, writtenOnTick: index * quarter, writtenDurationTicks: quarter,
+            writtenPitch: .init(step: "C", octave: 4), writtenRhythm: .init(noteType: .quarter), staff: 1
+        )
+    }
+    let model = GrandStaffNotationPresentationViewModel()
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: 1)
+    func presentation(style: String?, niente: Bool = false, color: String? = nil,
+                      dashLength: String = "5", spaceLength: String = "5") -> GrandStaffNotationPresentation {
+        let endpoints: [ScoreNotationProjection.WedgeEndpoint] = if let style {
+            [
+                .init(source: .init(tick: quarter, kind: .crescendoStart, numberToken: "1", scope: scope,
+                    appearance: .init(placementToken: "above", nienteToken: niente ? "yes" : nil,
+                                      lineTypeToken: style, dashLengthToken: dashLength, spaceLengthToken: spaceLength, colorToken: color))),
+                .init(source: .init(tick: 6 * quarter, kind: .stop, numberToken: "1", scope: scope,
+                    appearance: .init(spreadToken: "20")))
+            ]
+        } else { [] }
+        return model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
+            projection: ScoreNotationProjection(sourceNotes: notes, wedgeEndpoints: endpoints), overlay: .empty,
+            measureSpans: [], context: nil, focusedHand: nil, scrollTick: Double(3 * quarter))
+    }
+
+    let control = presentation(style: nil)
+    let blank = try headerPixels(control, largeType: false, opaque: true)
+    var rendered: [[UInt8]] = [blank]
+    for (style, niente, color) in [
+        ("solid", false, nil as String?), ("dashed", false, nil), ("dotted", false, nil),
+        ("wavy", false, nil), ("solid", true, nil), ("solid", false, "#FF0000")
+    ] {
+        let candidate = presentation(style: style, niente: niente, color: color)
+        #expect(candidate.notationLayout.items == control.notationLayout.items)
+        #expect(candidate.notationLayout.wedges.count == 1)
+        #expect(candidate.viewportLayout.requiredHeight == control.viewportLayout.requiredHeight)
+        let ink = try headerPixels(candidate, largeType: false, opaque: true)
+        #expect(ink.count == blank.count)
+        #expect(!rendered.contains(ink))
+        rendered.append(ink)
+        let otherLengths = presentation(style: style, niente: niente, color: color,
+                                        dashLength: "12", spaceLength: "16")
+        let otherInk = try headerPixels(otherLengths, largeType: false, opaque: true)
+        // MusicXML dashed-formatting applies only to the dashed line type.
+        #expect((ink != otherInk) == (style == "dashed"))
+    }
 }

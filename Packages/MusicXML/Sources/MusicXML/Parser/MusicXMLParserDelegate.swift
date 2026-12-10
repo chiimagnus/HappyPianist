@@ -61,7 +61,7 @@ final class MusicXMLParserDelegate: NSObject {
         state.dynamicEvents
     }
 
-    var wedgeEvents: [MusicXMLWedgeEvent] {
+    var wedgeEvents: [ScoreWedgeEvent] {
         state.wedgeEvents
     }
 
