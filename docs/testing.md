@@ -26,7 +26,7 @@
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
 各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、Practice 与记谱之间的真实交接。
 
-缺省 note type 的回归分别核对 MusicCore 精确时值推断、MusicXML 缺省事实、Practice 导入与反复后的布局；`notationOmittedTypesMatchExplicitRhythmInk()` 在三种视口和两种主题比较实际墨迹与显式时值对照。取整后与标准时值偶合的原始比例不得误判，无法确定的类型须有明确诊断。`notationPrintoutControlsMatchIndependentInkControls()` 验证可见音符与休止的附点、音符加线分别受源打印属性控制，休止的加线字形不受 print-leger 影响；源书写时值与演奏事件保持不变。`notationHiddenPrintoutComponentsDrawOnlyIndependentInk()` 使用实际像素差集验证隐藏主体显式显示的附点和音符加线，不产生符头、符干、休止符或变音符墨迹；反复和混合和弦另由 NotationIntegrationTests 验证。
+缺省 note type 的回归分别核对 MusicCore 精确时值推断、MusicXML 缺省事实、Practice 导入与反复后的布局；`notationOmittedTypesMatchExplicitRhythmInk()` 在三种视口和两种主题比较实际墨迹与显式时值对照。取整后与标准时值偶合的原始比例不得误判，无法确定的类型须有明确诊断。`notationPrintoutControlsMatchIndependentInkControls()` 验证可见音符与休止的附点、音符加线分别受源打印属性控制，休止的加线字形不受 print-leger 影响；源书写时值与演奏事件保持不变。`notationHiddenPrintoutComponentsDrawOnlyIndependentInk()` 使用实际像素差集验证隐藏主体显式显示的附点和音符加线，不产生符头、符干、休止符或变音符墨迹；反复和混合和弦另由 NotationIntegrationTests 验证。`notationAugmentationDotsUseIndependentWrittenInk()` 核对两附点各自的书写位置、颜色、透明度、字号及隐藏控制；`notationInvisibleSpacingChangesOnlyRhythmicPlacement()` 对比隐藏音符／休止的缺省、显式占位与不占位，检查实际绘制及间距。Core 检查反复后的有序附点源属性及演奏不变性，PianoNotation 独立检查书写位置、字号与实际测量边界。
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 

@@ -91,7 +91,12 @@ private func headerPresentation(
     ] : []
     let notation = GrandStaffNotationLayout(items: items, chords: chords,
         rests: all ? [.init(id: "rest", staffNumber: 2, voice: 2, tick: 0, xPosition: 0,
-            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true, staffStep: 4, noteSize: .full)] : [],
+            noteType: .quarter, durationTicks: 480, augmentationDots: GrandStaffAugmentationDot.layout(
+                count: 1, attributes: [], staffStep: 4, automaticStep: 5,
+                referenceLeft: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.minX,
+                referenceRight: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.maxX,
+                noteScale: 1, metrics: GrandStaffEngravingMetrics()),
+            isMeasureRest: false, isHighlighted: true, staffStep: 4, noteSize: .full)] : [],
         ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, placementToken: "above",
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
             continuesFromPrevious: false, continuesToNext: false)] : [],
@@ -131,7 +136,7 @@ private func headerNote(
     GrandStaffNotationItem(occurrenceID: id, staffNumber: staff, voice: staff, hand: staff == 1 ? .right : .left,
         tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
         fingerings: [], noteType: .eighth, noteheadInk: .glyph(.noteheadBlack), chordID: id,
-        noteheadXOffset: 0, accidentalXOffsetStaffSpaces: nil, dotXOffsetStaffSpaces: nil, dotStaffStep: nil,
+        noteheadXOffset: 0, accidentalXOffsetStaffSpaces: nil, augmentationDots: [],
         beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], arpeggiate: nil, dotCount: 0)
 }
 

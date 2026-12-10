@@ -1130,30 +1130,9 @@ struct GrandStaffNotationRenderer {
                     layout: layout
                 )
             }
-            if rest.dotCount > 0,
-               let restBounds = engravingMetrics.bounds(for: token),
-               let dotBounds = engravingMetrics.bounds(for: .augmentationDot)
-            {
-                let dotStaffStep = rest.staffStep.isMultiple(of: 2) ? rest.staffStep + 1 : rest.staffStep
-                let firstDotOffset = restBounds.maxX * scale + engravingMetrics.dotNoteheadGap - dotBounds.minX * scale
-                for dotIndex in 0 ..< rest.dotCount {
-                    drawGlyph(
-                        .augmentationDot,
-                        baselineAt: CGPoint(
-                            x: layout.xPosition(rest.xPosition)
-                                + (firstDotOffset + Double(dotIndex) * engravingMetrics.dotSpacing)
-                                * layout.lineSpacing,
-                            y: layout.yPosition(staffStep: dotStaffStep, staffNumber: rest.staffNumber)
-                        ),
-                        centeredOnAdvance: true,
-                        scale: scale,
-                        color: color,
-                        opacity: rest.isHighlighted ? 1 : 0.55,
-                        in: context,
-                        layout: layout
-                    )
-                }
-            }
+            drawAugmentationDots(rest.augmentationDots, xPosition: rest.xPosition,
+                staffNumber: rest.staffNumber, isHighlighted: rest.isHighlighted,
+                color: color, opacity: rest.isHighlighted ? 1 : 0.55, in: context, layout: layout)
         }
     }
 
@@ -1606,26 +1585,25 @@ struct GrandStaffNotationRenderer {
             )
         }
 
-        if item.dotCount > 0,
-           let dotXOffset = item.dotXOffsetStaffSpaces,
-           let dotStaffStep = item.dotStaffStep
-        {
-            for dotIndex in 0 ..< item.dotCount {
-                drawGlyph(
-                    .augmentationDot,
-                    baselineAt: CGPoint(
-                        x: chordBaseX + (dotXOffset + Double(dotIndex) * engravingMetrics.dotSpacing)
-                            * layout.lineSpacing,
-                        y: layout.yPosition(staffStep: dotStaffStep, staffNumber: item.staffNumber)
-                    ),
-                    centeredOnAdvance: true,
-                    scale: engravingMetrics.glyphScale(size: item.noteSize),
-                    color: noteColor,
-                    opacity: baseOpacity * fadeScale,
-                    in: context,
-                    layout: layout
-                )
-            }
+        drawAugmentationDots(item.augmentationDots, xPosition: item.xPosition,
+            staffNumber: item.staffNumber, isHighlighted: item.isHighlighted,
+            color: noteColor, opacity: baseOpacity * fadeScale, in: context, layout: layout)
+    }
+
+    private func drawAugmentationDots(
+        _ dots: [GrandStaffAugmentationDot], xPosition: Double, staffNumber: Int,
+        isHighlighted: Bool, color: Color, opacity: Double,
+        in context: GraphicsContext, layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        for dot in dots {
+            let dotColor = dot.argb.map { writtenColor($0, highlight: isHighlighted ? color : nil) } ?? color
+            drawGlyph(.augmentationDot,
+                baselineAt: CGPoint(
+                    x: layout.xPosition(xPosition, clamped: false) + dot.xOffsetStaffSpaces * layout.lineSpacing,
+                    y: layout.yPosition(staffStep: 0, staffNumber: staffNumber) - dot.staffStep * layout.lineSpacing / 2
+                ),
+                centeredOnAdvance: true, scale: dot.scale, color: dotColor, opacity: opacity,
+                in: context, layout: layout)
         }
     }
 

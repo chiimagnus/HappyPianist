@@ -220,7 +220,7 @@ struct MusicXMLParserDelegateState {
     var noteGraceMakeTimeTicks: Int?
     var noteType: String?
     var noteTypeSizeToken: String?
-    var noteDotCount = 0
+    var noteDotAttributes: [[String: String]] = []
     var isInTimeModification = false
     var noteTimeModificationActualNotes: Int?
     var noteTimeModificationNormalNotes: Int?
