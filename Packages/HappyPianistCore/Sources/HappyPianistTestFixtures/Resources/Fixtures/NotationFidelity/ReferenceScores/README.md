@@ -21,6 +21,7 @@
 - `grace-notation.musicxml`：上下符干、独立／连杠倚音、显式与缺省斜杠、隐藏音符、无符干及反复。
 - `cue-notation.musicxml`：提示音静音、显式与缺省书写尺寸、可发声小音符、grace-cue、隐藏提示音、休止及反复。
 - `tuplet-notation.musicxml`：图形数字隐藏、显式书写比例和附点时值单位独立于演奏比例，并在反复后保留。
+- `nested-tuplet-notation.musicxml`：5:4 外层与独立的 3:2 内层、同侧／异侧／隐藏外层、整段反复；图形层级不随视口或演奏比例变化。
 - `non-arpeggiate-notation.musicxml`：同谱表及跨谱表非琶音括号、同编号复用、临时记号、隐藏端点、孤端及反复。
 - `fingering-notation.musicxml`：替换与备选指法、上下位置、隐藏及反复身份。
 - `feathered-beam-notation.musicxml`：三层符杠的展开、收拢、中途转向、明确平行、恢复平行、次级 fan 声明及反复。原 `note-semantics.musicxml` 的单级符杠不添加虚构次级线。

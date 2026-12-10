@@ -108,6 +108,31 @@ struct GrandStaffNotationLayoutService {
         let kind: SpannerKind
         let start: SpannerEndpoint?
         let end: SpannerEndpoint?
+        var nestingLevel: Int = 0
+    }
+
+    private struct TupletNestingScope: Hashable {
+        let partID: String
+        let staffNumber: Int
+        let voice: Int
+        let isAbove: Bool
+    }
+
+    private struct TupletNestingInterval {
+        let index: Int
+        let start: SpannerEndpoint
+        let end: SpannerEndpoint
+
+        func encloses(_ other: Self) -> Bool {
+            guard start.tick <= other.start.tick, end.tick >= other.end.tick else { return false }
+            if start.tick < other.start.tick || end.tick > other.end.tick { return true }
+            // Identical tick ranges are not evidence of nesting by themselves.
+            // For the same written endpoints, reversed notation order establishes it.
+            return start.occurrenceID == other.start.occurrenceID &&
+                end.occurrenceID == other.end.occurrenceID &&
+                start.sourceOrdinal < other.start.sourceOrdinal &&
+                end.sourceOrdinal > other.end.sourceOrdinal
+        }
     }
 
     private struct ClippedSpannerSegment {
@@ -654,12 +679,57 @@ struct GrandStaffNotationLayoutService {
                 SpannerSegment(kind: $0.key.kind, start: $0, end: nil)
             })
         }
-        return segments.sorted { lhs, rhs in
+        return resolvingTupletNesting(segments).sorted { lhs, rhs in
             let lhsTick = lhs.start?.tick ?? lhs.end?.tick ?? Int.min
             let rhsTick = rhs.start?.tick ?? rhs.end?.tick ?? Int.min
             if lhsTick != rhsTick { return lhsTick < rhsTick }
             return spannerID(lhs) < spannerID(rhs)
         }
+    }
+
+    /// Assign the outermost graphical layer from complete intervals, not clipped
+    /// viewport coordinates. Independent siblings contribute maximum depth, not a count.
+    private func resolvingTupletNesting(_ segments: [SpannerSegment]) -> [SpannerSegment] {
+        var groups: [TupletNestingScope: [TupletNestingInterval]] = [:]
+        for (index, segment) in segments.enumerated() {
+            guard segment.kind == .tuplet, let start = segment.start, let end = segment.end,
+                  start.tick < end.tick, let display = start.tupletDisplay, display.isVisible,
+                  !display.isEmpty || (start.bracketToken ?? end.bracketToken)?.lowercased() != "no"
+            else { continue }
+            let placement = GrandStaffNotationPlacement.vertical(
+                sourceToken: start.placementToken ?? end.placementToken, voice: start.key.voice
+            )
+            let scope = TupletNestingScope(partID: start.key.partID, staffNumber: start.staffNumber,
+                voice: start.key.voice, isAbove: placement == .above)
+            groups[scope, default: []].append(.init(index: index, start: start, end: end))
+        }
+        var result = segments
+        for intervals in groups.values {
+            let ordered = intervals.sorted { lhs, rhs in
+                if lhs.start.tick != rhs.start.tick { return lhs.start.tick < rhs.start.tick }
+                if lhs.end.tick != rhs.end.tick { return lhs.end.tick > rhs.end.tick }
+                if lhs.start.sourceOrdinal != rhs.start.sourceOrdinal {
+                    return lhs.start.sourceOrdinal < rhs.start.sourceOrdinal
+                }
+                return lhs.index < rhs.index
+            }
+            var active: [TupletNestingInterval] = []
+            var parents: [Int: [Int]] = [:]
+            for interval in ordered {
+                active.removeAll { $0.end.tick <= interval.start.tick }
+                for candidate in active where candidate.encloses(interval) {
+                    parents[interval.index, default: []].append(candidate.index)
+                }
+                active.append(interval)
+            }
+            for interval in ordered.reversed() {
+                for parent in parents[interval.index] ?? [] {
+                    result[parent].nestingLevel = max(result[parent].nestingLevel,
+                        result[interval.index].nestingLevel + 1)
+                }
+            }
+        }
+        return result
     }
 
     private func spannerEndpoints(for occurrence: LayoutOccurrence) -> [SpannerEndpoint] {
@@ -798,42 +868,16 @@ struct GrandStaffNotationLayoutService {
             endXPosition: clipped.endXPosition,
             continuesFromPrevious: clipped.continuesFromPrevious,
             continuesToNext: clipped.continuesToNext,
-            nestingLevel: 0
+            nestingLevel: clipped.segment.nestingLevel
         )
     }
 
     private func makeTuplets(_ spanners: [ClippedSpannerSegment]) -> [GrandStaffNotationTuplet] {
-        let rawTuplets = spanners.compactMap(makeTuplet).sorted {
+        spanners.compactMap(makeTuplet).sorted {
             if $0.startXPosition != $1.startXPosition { return $0.startXPosition < $1.startXPosition }
             if $0.endXPosition != $1.endXPosition { return $0.endXPosition > $1.endXPosition }
             return $0.id < $1.id
         }
-        var result: [GrandStaffNotationTuplet] = []
-        for tuplet in rawTuplets {
-            let nestingLevel = result.count(where: {
-                $0.staffNumber == tuplet.staffNumber &&
-                    $0.voice == tuplet.voice &&
-                    $0.startXPosition <= tuplet.startXPosition &&
-                    $0.endXPosition >= tuplet.endXPosition
-            })
-            result.append(GrandStaffNotationTuplet(
-                id: tuplet.id,
-                staffNumber: tuplet.staffNumber,
-                voice: tuplet.voice,
-                numberToken: tuplet.numberToken,
-                display: tuplet.display,
-                bracketToken: tuplet.bracketToken,
-                placementToken: tuplet.placementToken,
-                startOccurrenceID: tuplet.startOccurrenceID,
-                endOccurrenceID: tuplet.endOccurrenceID,
-                startXPosition: tuplet.startXPosition,
-                endXPosition: tuplet.endXPosition,
-                continuesFromPrevious: tuplet.continuesFromPrevious,
-                continuesToNext: tuplet.continuesToNext,
-                nestingLevel: nestingLevel
-            ))
-        }
-        return result
     }
 
     private func spannerID(_ segment: SpannerSegment) -> String {

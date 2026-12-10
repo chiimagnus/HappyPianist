@@ -680,6 +680,68 @@ func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
 
 @MainActor
 @Test
+func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws {
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/nested-tuplet-notation.musicxml"),
+        encoding: .utf8)
+    let control = xml.replacingOccurrences(
+        of: "<tuplet\\s[^>]*number=\"7\"[^>]*?/>|<tuplet\\s[^>]*number=\"7\"[^>]*>[\\s\\S]*?</tuplet>",
+        with: "", options: .regularExpression)
+    let written = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let withoutOuter = try MusicXMLParser().parse(data: Data(control.utf8))
+    #expect(written.notes.count == 27 && withoutOuter.notes.count == 27)
+    #expect(written.measures.count == 3 && withoutOuter.measures.count == 3)
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+    let comparison = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: withoutOuter)
+    let plan = makeTestScorePerformancePlan(from: expanded)
+    let controlPlan = makeTestScorePerformancePlan(from: comparison)
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: withoutOuter, performedScore: comparison)
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
+        keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNestedTuplets")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_NESTED_TUPLET_OUTPUT|\(directory.path)")
+        output = directory
+    } else {
+        output = nil
+    }
+    let measures = expanded.measures
+    try #require(measures.count == 6)
+    for (index, measure) in measures.enumerated() {
+        let range = measure.startTick..<measure.endTick
+        let tick = measure.startTick + (measure.endTick - measure.startTick) / 2
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        let model = VisualNotationModel(measureSpans: measures, projection: projection, overlay: overlay, context: context)
+        let controlModel = VisualNotationModel(measureSpans: comparison.measures, projection: controlProjection,
+            overlay: overlay, context: context)
+        let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, overlay: overlay,
+            measureSpans: measures, viewportWidthStaffSpaces: 2_000, scrollTick: Double(tick))
+        #expect(layout.tuplets.count == (index % 3 == 2 ? 2 : 3))
+        #expect(layout.tuplets.filter { $0.numberToken != "7" }.allSatisfy { $0.nestingLevel == 0 })
+        if index % 3 != 2 {
+            #expect(layout.tuplets.first { $0.numberToken == "7" }?.nestingLevel == (index % 3 == 0 ? 1 : 0))
+        }
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: model, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-source.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let stripped = try visualSnapshot(model: controlModel, scrollTick: Double(tick),
+                imageURL: width == 800 ? output?.appending(path: "measure-\(index)-control.png") : nil,
+                viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && stripped.sampledInkPixelCount > 100)
+            #expect((actual.hash == stripped.hash) == (index % 3 == 2))
+            print("NOTATION_NESTED_TUPLET_PROBE|measure=\(index)|width=\(width)|source=\(actual.hash)|control=\(stripped.hash)")
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationTupletDisplayIsIndependentOfPerformedRatio() throws {
     try compareNotationSourceRulePixels(.init(
         rule: "T3 tuplet ratio", file: "note-semantics",
