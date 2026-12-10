@@ -91,7 +91,7 @@ private func headerPresentation(
     ] : []
     let notation = GrandStaffNotationLayout(items: items, chords: chords,
         rests: all ? [.init(id: "rest", staffNumber: 2, voice: 2, tick: 0, xPosition: 0,
-            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true)] : [],
+            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true, staffStep: 4)] : [],
         ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, placementToken: "above",
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
             continuesFromPrevious: false, continuesToNext: false)] : [],

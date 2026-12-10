@@ -301,7 +301,10 @@ extension MusicXMLParserDelegate {
                     cautionaryToken: state.accidentalAttributes["cautionary"],
                     editorialToken: state.accidentalAttributes["editorial"],
                     accidentalParenthesesToken: state.accidentalAttributes["parentheses"],
-                    accidentalBracketToken: state.accidentalAttributes["bracket"]
+                    accidentalBracketToken: state.accidentalAttributes["bracket"],
+                    restDisplayPosition: state.restDisplayStepToken != nil || state.restDisplayOctaveToken != nil
+                        ? ScoreRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)
+                        : nil
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,
