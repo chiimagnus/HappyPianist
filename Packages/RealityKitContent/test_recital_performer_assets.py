@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from recital_performer_assets import export_performer_glb
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('performer_reader', ROOT / 'website/prototype/tools/r1-assets/verify-performer-mechanics.py')
+SPEC = importlib.util.spec_from_file_location('performer_reader', ROOT / 'scripts/recital/tools/r1-assets/verify-performer-mechanics.py')
 READER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(READER)
 
