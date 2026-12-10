@@ -468,6 +468,8 @@ extension ScoreNotationProjection {
         let partID: String
         let voice: Int
         let numberToken: String
+        let isGrace: Bool
+        let isCue: Bool
     }
 
     private static func canonicalSources(from notes: [MusicXMLNoteEvent]) -> [CanonicalSource] {
@@ -493,8 +495,19 @@ extension ScoreNotationProjection {
     private static func fallbacks(from sources: [CanonicalSource]) -> [Fallback] {
         var result: [Fallback] = []
 
+        let fanSourcesByChordID = Dictionary(grouping: sources.filter { $0.note.beams.contains { $0.fanToken != nil } }, by: \.chordID)
         for source in sources {
             let note = source.note
+            if source.sourceID == source.chordID, let members = fanSourcesByChordID[source.chordID] {
+                let tokens = Set(members.flatMap { $0.note.beams }
+                    .filter { $0.value == .begin || $0.value == .continue }
+                    .compactMap { $0.fanToken.flatMap(ScoreBeamFan.init(rawValue:)) })
+                if tokens.count > 1 {
+                    result.append(Fallback(sourceID: source.sourceID, kind: .beam,
+                        sourceKindToken: tokens.map(\.rawValue).sorted().joined(separator: "/"),
+                        reason: .conflictingBeamFan, placeholderPolicy: .omit))
+                }
+            }
             if ScoreNoteheadShape(sourceToken: note.noteheadToken) == nil {
                 result.append(Fallback(
                     sourceID: source.sourceID,
@@ -550,6 +563,14 @@ extension ScoreNotationProjection {
                     reason: .unsupportedBeamValue,
                     placeholderPolicy: .omit
                 ))
+            }
+            for beam in note.beams {
+                guard let token = beam.fanToken else { continue }
+                if ScoreBeamFan(rawValue: token) == nil ||
+                    (token != "none" && beam.value != .begin && beam.value != .continue) {
+                    result.append(Fallback(sourceID: source.sourceID, kind: .beam,
+                        sourceKindToken: token, reason: .unsupportedBeamFan, placeholderPolicy: .omit))
+                }
             }
             for tuplet in note.tuplets {
                 var invalidTokens = [tuplet.showNumberToken, tuplet.showTypeToken].compactMap { $0 }
@@ -625,7 +646,9 @@ extension ScoreNotationProjection {
                 BeamTrackKey(
                     partID: entry.1.partID,
                     voice: entry.1.voice ?? 1,
-                    numberToken: entry.3.numberToken ?? "1"
+                    numberToken: entry.3.numberToken ?? "1",
+                    isGrace: entry.1.isGrace,
+                    isCue: entry.1.isCue
                 )
             }
 

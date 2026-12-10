@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>8</divisions><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1" fan="accel">begin</beam><beam number="2">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1" fan="rit">begin</beam><beam number="2">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1" fan="accel">begin</beam><beam number="2">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1" fan="rit">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1" fan="none">begin</beam><beam number="2">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+    </measure>
+    <measure number="5">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1" fan="rit">begin</beam><beam number="2">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1" fan="none">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>up</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+    </measure>
+    <measure number="6">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">begin</beam><beam number="2" fan="accel">begin</beam><beam number="3">begin</beam></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>B</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">continue</beam><beam number="2">continue</beam><beam number="3">continue</beam></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><voice>1</voice><type>32nd</type><stem>down</stem><beam number="1">end</beam><beam number="2">end</beam><beam number="3">end</beam></note>
+      <barline location="right"><repeat direction="backward"/></barline>
+    </measure>
+  </part>
+</score-partwise>

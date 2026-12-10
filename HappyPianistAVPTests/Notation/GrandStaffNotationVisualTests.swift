@@ -447,7 +447,6 @@ private let restPositionVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "
 private let graceSlashVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true)
 
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
     .init(rule: "T4 octave line", file: "direction-semantics", source: "<direction placement=\"above\"><direction-type><octave-shift type=\"down\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><octave-shift type=\"stop\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>"]),
@@ -508,6 +507,55 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     #expect(pairing.spans.count == 2)
     #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test
+func notationFeatheredBeamsPreserveWrittenFanAndTiming() throws {
+    // The historical probe has only one beam level, hence no secondary line to fan.
+    try compareNotationSourceRulePixels(.init(rule: "T3 single beam must not invent secondary ink",
+        file: "note-semantics", source: " fan=\"accel\"", control: "", expectsDifference: false))
+    let url = testFixtureURL("NotationFidelity/ReferenceScores/feathered-beam-notation.musicxml")
+    let xml = try String(contentsOf: url, encoding: .utf8)
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let plan = makeTestScorePerformancePlan(from: score)
+    let names = ["accel", "rit", "mixed", "parallel", "stop", "secondary"]
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationFeatheredBeam")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_FEATHERED_BEAM_OUTPUT|\(directory.path)")
+        output = directory
+    } else {
+        output = nil
+    }
+    for (index, name) in names.enumerated() {
+        let start = try #require(xml.range(of: "<measure number=\"\(index + 1)\">"))
+        let end = try #require(xml.range(of: "</measure>", range: start.upperBound..<xml.endIndex))
+        let range = start.lowerBound..<end.upperBound
+        let measure = String(xml[range])
+        let stripped = measure.replacingOccurrences(of: " fan=\"[^\"]+\"", with: "", options: .regularExpression)
+        #expect(stripped != measure)
+        var control = xml
+        control.replaceSubrange(range, with: stripped)
+        let controlScore = try MusicXMLParser().parse(data: Data(control.utf8))
+        #expect(makeTestScorePerformancePlan(from: controlScore).noteEvents == plan.noteEvents)
+        let tick = index * ScoreTimebase.ticksPerQuarter + ScoreTimebase.ticksPerQuarter / 2
+        let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
+        let controlModel = try ruleVisualModel(xml: control, tick: tick)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let sourceURL = width == 800 ? output?.appending(path: "\(name)-source.png") : nil
+            let controlURL = width == 800 ? output?.appending(path: "\(name)-control.png") : nil
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick),
+                imageURL: sourceURL, viewport: viewport, fullCanvas: true)
+            let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick),
+                imageURL: controlURL, viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+            #expect((actual.hash != comparison.hash) == (name != "parallel"), Comment(rawValue: "\(name) \(width)"))
+            print("NOTATION_FEATHERED_BEAM_PROBE|\(name)|width=\(width)|source=\(actual.hash)|control=\(comparison.hash)")
+        }
+    }
 }
 
 @MainActor

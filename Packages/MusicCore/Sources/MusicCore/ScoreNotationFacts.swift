@@ -190,6 +190,12 @@ public enum ScoreBeamValue: Equatable, Sendable {
     }
 }
 
+public enum ScoreBeamFan: String, CaseIterable, Hashable, Sendable {
+    case accel
+    case rit
+    case none
+}
+
 public struct ScoreBeam: Equatable, Sendable {
     public let numberToken: String?
     public let value: ScoreBeamValue

@@ -221,6 +221,7 @@ struct GrandStaffNotationBeam: Equatable, Identifiable {
     let id: String
     let chordIDs: [String]
     let segments: [GrandStaffNotationBeamSegment]
+    var fanSpacingByChordID: [String: Double] = [:]
 }
 
 struct GrandStaffNotationBeamSegment: Equatable {
