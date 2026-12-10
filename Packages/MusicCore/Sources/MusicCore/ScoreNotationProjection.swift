@@ -400,6 +400,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
+    public let beamOccurrences: ScoreBeamOccurrences
 
     public static var empty: ScoreNotationProjection {
         ScoreNotationProjection(
@@ -430,6 +431,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
                 handAssignment: .unknown
             )
         }
+        self.beamOccurrences = ScoreBeamOccurrences(sourceNotes: sourceNotes,
+            performedOccurrences: self.performedOccurrences)
         self.marks = marks
         self.wedgeEndpoints = wedgeEndpoints
         self.attributeChanges = attributeChanges

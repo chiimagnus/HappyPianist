@@ -36,17 +36,22 @@ struct GrandStaffNotationLayoutService {
         let noteType: ScoreNoteType
     }
 
-    private struct NotationFacts {
-        struct BeamMembership: Equatable {
-            let id: String
-            let level: Int
-            let value: ScoreBeamValue
-            let fan: ScoreBeamFan?
-        }
+    private struct BeamMembership: Equatable {
+        let id: String
+        let level: Int
+        let value: ScoreBeamValue
+        let fan: ScoreBeamFan?
+    }
 
+    private struct BeamChord {
+        let id: String
+        let tick: Int
+        var memberships: [BeamMembership]
+    }
+
+    private struct NotationFacts {
         let chordID: String
         let stem: ScoreStem
-        let beams: [BeamMembership]
         let meter: ScoreMeter?
         let graceSlash: Bool
     }
@@ -176,20 +181,8 @@ struct GrandStaffNotationLayoutService {
                 fingerings: source.fingerings.filter { fingering in
                     fingering.sourceID.flatMap { source.appearance.fingeringAppearances[$0]?.isPrintObjectVisible } != false
                 },
-                chordID: ScoreNoteOccurrenceID(
-                    sourceID: source.chordID,
-                    occurrenceIndex: occurrence.performedID.occurrenceIndex
-                ).description,
+                chordID: occurrence.chordOccurrenceID.description,
                 stem: source.stem,
-                beams: source.beams.map {
-                    NotationFacts.BeamMembership(
-                        id: "\($0.groupID.description)@\(occurrence.performedID.occurrenceIndex)",
-                        level: max(1, Int($0.numberToken ?? "1") ?? 1),
-                        value: $0.value,
-                        fan: ($0.value == .begin || $0.value == .continue)
-                            ? $0.fanToken.flatMap(ScoreBeamFan.init(rawValue:)) : nil
-                    )
-                },
                 meter: source.meter,
                 noteType: noteType,
                 noteheadGlyphToken: noteType.noteheadGlyph(
@@ -222,6 +215,10 @@ struct GrandStaffNotationLayoutService {
         let voice: Int
         let hand: ScoreHand
         let tick: Int
+
+        var chordOccurrenceID: ScoreNoteOccurrenceID {
+            .init(sourceID: source.chordID, occurrenceIndex: performedID.occurrenceIndex)
+        }
     }
 
     private struct LayoutNote {
@@ -234,7 +231,6 @@ struct GrandStaffNotationLayoutService {
         let fingerings: [ScoreFingering]
         let chordID: String
         let stem: ScoreStem
-        let beams: [NotationFacts.BeamMembership]
         let meter: ScoreMeter?
         let noteType: ScoreNoteType
         let noteheadGlyphToken: GrandStaffGlyphToken?
@@ -266,7 +262,6 @@ struct GrandStaffNotationLayoutService {
                 NotationFacts(
                     chordID: note.chordID,
                     stem: note.stem,
-                    beams: note.beams,
                     meter: note.meter,
                     graceSlash: note.graceSlash
                 )
@@ -321,9 +316,11 @@ struct GrandStaffNotationLayoutService {
                 voice: occurrence.voice
             )
         }
+        let beamChords = beamChords(occurrences: occurrences, association: input.projection.beamOccurrences)
         let chordBuild = buildChordsAndBeams(
             items: rawItems,
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
+            beamChords: beamChords,
             measureSpans: measureSpans,
             restBreaks: restBreaks
         )
@@ -399,8 +396,7 @@ struct GrandStaffNotationLayoutService {
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
             chords: chordBuild.chords,
-            beams: preparedBeamFans(chordBuild.beams, chords: chordBuild.chords,
-                notationFactsByOccurrenceID: notationFactsByOccurrenceID, spacing: spacing),
+            beams: preparedBeamFans(chordBuild.beams, beamChords: beamChords, spacing: spacing),
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
             marks: rawMarks,
@@ -1428,24 +1424,47 @@ struct GrandStaffNotationLayoutService {
         )
     }
 
+    private func beamChords(occurrences: [LayoutOccurrence], association: ScoreBeamOccurrences) -> [String: BeamChord] {
+        var result: [String: BeamChord] = [:]
+        for occurrence in occurrences where !occurrence.source.beams.isEmpty {
+            let chordID = occurrence.chordOccurrenceID
+            let id = "chord-\(chordID.description)"
+            for fact in occurrence.source.beams {
+                guard let group = association[chordID, fact.groupID] else { continue }
+                let membership = BeamMembership(id: group.description,
+                    level: max(1, Int(fact.numberToken ?? "1") ?? 1), value: fact.value,
+                    fan: (fact.value == .begin || fact.value == .continue)
+                        ? fact.fanToken.flatMap(ScoreBeamFan.init(rawValue:)) : nil)
+                if result[id]?.memberships.contains(membership) == true { continue }
+                result[id, default: BeamChord(id: id, tick: occurrence.tick, memberships: [])]
+                    .memberships.append(membership)
+            }
+        }
+        return result
+    }
+
     private func preparedBeamFans(
         _ beams: [GrandStaffNotationBeam],
-        chords: [GrandStaffNotationChord],
-        notationFactsByOccurrenceID: [String: NotationFacts],
+        beamChords: [String: BeamChord],
         spacing: GrandStaffHorizontalSpacingService.Layout
     ) -> [GrandStaffNotationBeam] {
-        guard notationFactsByOccurrenceID.values.contains(where: { $0.beams.contains { $0.fan != nil } })
+        guard beamChords.values.contains(where: { $0.memberships.contains { $0.fan != nil } })
         else { return beams }
-        let chordsByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
+        var groups: [String: [BeamChord]] = [:]
+        for chord in beamChords.values {
+            for groupID in Set(chord.memberships.filter { $0.level == 1 }.map(\.id)) {
+                groups[groupID, default: []].append(chord)
+            }
+        }
         return beams.map { beam in
-            // One line has no secondary spacing to fan. Never add a beam level.
+            // Include hidden members before resolving the profile; draw only visible stems.
             guard beam.segments.contains(where: { $0.level > 1 }) else { return beam }
-            let group = beam.chordIDs.compactMap { chordsByID[$0] }
+            let group = (groups[beam.id] ?? []).sorted {
+                $0.tick == $1.tick ? $0.id < $1.id : $0.tick < $1.tick
+            }
             var changes: [Int: ScoreBeamFan] = [:]
             for (index, chord) in group.enumerated() {
-                let declarations = chord.itemIDs.flatMap { notationFactsByOccurrenceID[$0]?.beams ?? [] }
-                    .compactMap(\.fan)
-                let distinct = Set(declarations)
+                let distinct = Set(chord.memberships.compactMap(\.fan))
                 if distinct.count == 1 { changes[index] = distinct.first }
             }
             guard !changes.isEmpty else { return beam }
@@ -1453,7 +1472,9 @@ struct GrandStaffNotationLayoutService {
             let factors = GrandStaffBeamFanProfile.spacingFactors(positions: positions, changes: changes)
             guard !factors.isEmpty else { return beam }
             var result = beam
-            result.fanSpacingByChordID = Dictionary(uniqueKeysWithValues: zip(group.map(\.id), factors))
+            let visible = Set(beam.chordIDs)
+            result.fanSpacingByChordID = Dictionary(uniqueKeysWithValues:
+                zip(group.map(\.id), factors).filter { visible.contains($0.0) })
             return result
         }
     }
@@ -1502,6 +1523,7 @@ struct GrandStaffNotationLayoutService {
     private func buildChordsAndBeams(
         items: [GrandStaffNotationItem],
         notationFactsByOccurrenceID: [String: NotationFacts],
+        beamChords: [String: BeamChord],
         measureSpans: [ScoreMeasureSpan],
         restBreaks: [RestBreak]
     ) -> (
@@ -1623,6 +1645,7 @@ struct GrandStaffNotationLayoutService {
             chords: chords,
             itemsByOccurrenceID: updatedItemsByOccurrenceID,
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
+            beamChords: beamChords,
             measureSpans: measureSpans,
             restBreaks: restBreaks
         )
@@ -1686,18 +1709,14 @@ struct GrandStaffNotationLayoutService {
         chords: [GrandStaffNotationChord],
         itemsByOccurrenceID: [String: GrandStaffNotationItem],
         notationFactsByOccurrenceID: [String: NotationFacts],
+        beamChords: [String: BeamChord],
         measureSpans: [ScoreMeasureSpan],
         restBreaks: [RestBreak]
     ) -> (beams: [GrandStaffNotationBeam], beamChordIDsByBeamID: [String: [String]]) {
         if chords.isEmpty { return ([], [:]) }
 
         let chordsByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
-        let membershipsByChordID = Dictionary(uniqueKeysWithValues: chords.map { chord in
-            let memberships = chord.itemIDs.flatMap { notationFactsByOccurrenceID[$0]?.beams ?? [] }
-            return (chord.id, memberships.reduce(into: [NotationFacts.BeamMembership]()) { result, membership in
-                if result.contains(membership) == false { result.append(membership) }
-            })
-        })
+        let membershipsByChordID = beamChords.mapValues(\.memberships)
         var explicitChordIDsByBeamID: [String: Set<String>] = [:]
         var chordsWithExplicitBeams: Set<String> = []
         for chord in chords {
@@ -1803,7 +1822,7 @@ struct GrandStaffNotationLayoutService {
 
     private func explicitBeamSegments(
         chordIDs: [String],
-        membershipsByChordID: [String: [NotationFacts.BeamMembership]],
+        membershipsByChordID: [String: [BeamMembership]],
         chordsByID: [String: GrandStaffNotationChord]
     ) -> [GrandStaffNotationBeamSegment] {
         let chordIDSet = Set(chordIDs)
