@@ -38,6 +38,8 @@ struct RecitalWindowView: View {
                 .glassBackgroundEffect()
         }
         .task(id: identity) {
+            guard !Task.isCancelled, identity.requestID == session.libraryRequest?.id,
+                  identity.attempt == attempt else { return }
             guard let request = session.libraryRequest else {
                 dismissWindow(id: WindowID.recital)
                 return
