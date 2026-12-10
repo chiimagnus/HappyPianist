@@ -70,6 +70,8 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 奏法记号由 `writtenArticulationsAndPausesSurviveRepeatsPlacementAndHiddenControl()` 核对书写身份、位置、隐藏与反复；`notationArticulationsAndPausesKeepTheirWrittenShapesAndVisibleInk()` 核对 22 种源声明、上/下位置、上下符干、休止符附着、三种视口的实际墨迹与隐藏对照。MusicCore 独立核对字形语义及合法枚举，MusicXML 核对 partwise/timewise、原始属性、局部源身份及反复。
 
+辅助临时记号由 `writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts()` 核对具体装饰音归属、独立声明、隐藏、反复与演奏不变性；`notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility()` 验证 40 种标准字形、上下位置、三种视口、显式尺寸、括号组合及音符／休止符墨迹。独立 MusicXML 测试覆盖八种导入组合及跨组孤端，PianoNotation 复用实际字体边界验证组合几何。
+
 常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
 
 ## 独立原生 UI 测试

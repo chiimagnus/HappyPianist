@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <note>
+        <pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><stem>down</stem><staff>1</staff>
+        <notations>
+          <ornaments>
+            <turn placement="above"/>
+            <accidental-mark placement="above">sharp</accidental-mark>
+            <accidental-mark placement="below" parentheses="yes">flat</accidental-mark>
+            <mordent placement="below"/>
+            <accidental-mark placement="above" bracket="yes">natural</accidental-mark>
+          </ornaments>
+          <accidental-mark placement="below" size="cue">double-sharp</accidental-mark>
+        </notations>
+      </note>
+      <note>
+        <pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><stem>down</stem><staff>1</staff>
+        <notations print-object="no">
+          <ornaments>
+            <turn/><accidental-mark placement="above">natural</accidental-mark><accidental-mark placement="below">flat</accidental-mark>
+          </ornaments>
+        </notations>
+        <notations><ornaments><trill-mark placement="above"/><accidental-mark>sharp</accidental-mark></ornaments></notations>
+      </note>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><accidental-mark placement="above" size="large" parentheses="yes" bracket="yes">quarter-sharp</accidental-mark></notations>
+      </note>
+      <note>
+        <pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+      </note>
+      <barline location="right"><repeat direction="backward"/></barline>
+    </measure>
+  </part>
+</score-partwise>

@@ -46,21 +46,17 @@ extension ScoreArticulationAppearance {
     ) -> ClosedRange<Int> {
         let noteRange = item.staffStep...item.staffStep
         guard let shape = writtenArticulation, !shape.isPause,
-              let chord, chord.stem.isVisible, chord.noteType.grandStaffHasStem,
-              let end = stemEndItem, end.staffNumber == item.staffNumber else { return noteRange }
-        let placement = resolvedPlacement(voice: item.voice)
-        guard (placement == .above && chord.stem.direction == .up)
-                || (placement == .below && chord.stem.direction == .down),
-              let ink = metrics.bounds(for: shape.glyphToken(placement: placement)) else { return noteRange }
-        let scale = metrics.glyphScale(size: chord.noteSize)
-        let stemX = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
-        let halfStroke = metrics.stemThickness / 2
-        guard ink.minX * metrics.ordinaryMarkScale <= stemX + halfStroke,
-              ink.maxX * metrics.ordinaryMarkScale >= stemX - halfStroke
+              let end = stemEndItem,
+              let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)))
         else { return noteRange }
-        let length = chord.tremoloStemLength(beamed: isBeamed, metrics: metrics) * scale
+        let placement = resolvedPlacement(voice: item.voice)
+        guard let clearance = metrics.stemTipClearance(
+            inkMinX: ink.minX * metrics.ordinaryMarkScale,
+            inkMaxX: ink.maxX * metrics.ordinaryMarkScale,
+            placement: placement, item: item, chord: chord, stemEndItem: end, isBeamed: isBeamed
+        ) else { return noteRange }
         let markGap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
-        let delta = Int((2 * max(0, length + halfStroke + metrics.articulationStemClearance - markGap)).rounded(.up))
+        let delta = Int((2 * max(0, clearance - markGap)).rounded(.up))
         let anchor = end.staffStep + (placement == .above ? delta : -delta)
         return min(anchor, item.staffStep)...max(anchor, item.staffStep)
     }

@@ -280,6 +280,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case endingDiscontinue
         case articulation(GrandStaffGlyphToken)
         case ornament(GrandStaffGlyphToken)
+        case accidentalMark(GrandStaffAccidentalMarkInk)
         case arpeggio(GrandStaffGlyphToken)
         case nonArpeggiate
         case fingering
@@ -304,6 +305,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let articulationAppearance: ScoreArticulationAppearance?
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
+    let ornamentAccidentalInk: GrandStaffOrnamentAccidentalInk?
 
     init(
         id: String,
@@ -324,7 +326,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         leftOffsetStaffSpaces: Double? = nil,
         articulationAppearance: ScoreArticulationAppearance? = nil,
         rightOffsetStaffSpaces: Double? = nil,
-        attachedItemID: String? = nil
+        attachedItemID: String? = nil,
+        ornamentAccidentalInk: GrandStaffOrnamentAccidentalInk? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -345,6 +348,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.articulationAppearance = articulationAppearance
         self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
         self.attachedItemID = attachedItemID
+        self.ornamentAccidentalInk = ornamentAccidentalInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -360,6 +364,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
             nil
         case let .articulation(token), let .arpeggio(token), let .ornament(token):
             token
+        case let .accidentalMark(ink): ink.token
         case .fingering, .nonArpeggiate:
             nil
         }

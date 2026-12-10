@@ -594,7 +594,9 @@ private extension MusicXMLOrnamentScheduler {
         guard let writtenPitch = note.writtenPitch else {
             return .unsupported("ornament-written-pitch-unavailable")
         }
-        let accidentalMarks = note.performanceNotations.filter { $0.kind == .accidentalMark }
+        let accidentalMarks = note.performanceNotations.filter {
+            $0.kind == .accidentalMark && $0.accidentalMarkAttachment != .note
+        }
         let expectedPlacement = direction == .upper ? "above" : "below"
         let selected: ScorePerformanceNotation? = if let placed = accidentalMarks.first(where: {
             normalized($0.placementToken) == expectedPlacement
