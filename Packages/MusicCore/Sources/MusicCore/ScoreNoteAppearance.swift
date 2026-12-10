@@ -133,6 +133,8 @@ public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
     public let noteAttributes: [String: String]
+    /// One dictionary per written augmentation dot, in source order.
+    public let dotAttributes: [[String: String]]
     public let noteheadAttributes: [String: String]
     public let noteheadTextRuns: [ScoreNoteheadTextRun]
     public let accidentalAttributes: [String: String]
@@ -151,9 +153,11 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         nonArpeggiates: [ScoreNonArpeggiate] = [],
         fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:],
         articulationAppearances: [ScoreArticulationAppearance] = [],
-        noteAttributes: [String: String] = [:]
+        noteAttributes: [String: String] = [:],
+        dotAttributes: [[String: String]] = []
     ) {
         self.noteAttributes = noteAttributes
+        self.dotAttributes = dotAttributes
         self.noteheadAttributes = noteheadAttributes
         self.noteheadTextRuns = noteheadTextRuns
         self.accidentalAttributes = accidentalAttributes
@@ -172,6 +176,9 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public func printsLedgerLines(isObjectVisible: Bool) -> Bool {
         printsComponent("print-leger", isObjectVisible: isObjectVisible)
     }
+
+    /// Used by layout only when the note body and its dots are not printed.
+    public var reservesInvisibleSpacing: Bool { noteAttributes["print-spacing"] != "no" }
 
     private func printsComponent(_ attribute: String, isObjectVisible: Bool) -> Bool {
         switch noteAttributes[attribute] {

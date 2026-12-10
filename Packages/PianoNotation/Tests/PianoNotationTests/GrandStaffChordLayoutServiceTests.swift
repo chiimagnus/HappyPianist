@@ -124,10 +124,10 @@ struct GrandStaffChordLayoutServiceTests {
             ]
         )]).chords.first)
 
-        #expect(layout.dotLayouts["line"]?.staffStep == 5)
-        #expect(layout.dotLayouts["space"]?.staffStep == 7)
-        #expect(abs((layout.dotLayouts["line"]?.xOffsetStaffSpaces ?? 0) - 2.32) < 0.0001)
-        #expect(layout.dotLayouts["line"]?.xOffsetStaffSpaces == layout.dotLayouts["space"]?.xOffsetStaffSpaces)
+        #expect(layout.dotLayouts["line"]?.first?.staffStep == 5)
+        #expect(layout.dotLayouts["space"]?.first?.staffStep == 7)
+        #expect(abs((layout.dotLayouts["line"]?.first?.xOffsetStaffSpaces ?? 0) - 2.32) < 0.0001)
+        #expect(layout.dotLayouts["line"]?.first?.xOffsetStaffSpaces == layout.dotLayouts["space"]?.first?.xOffsetStaffSpaces)
     }
 
     @Test
@@ -175,7 +175,7 @@ struct GrandStaffChordLayoutServiceTests {
                         let bounds = try #require(note.accidentalBounds)
                         #expect(accidental + bounds.maxX * glyphScale < centerX)
                         let dots = try #require(layout.dotLayouts[note.id])
-                        #expect(dots.xOffsetStaffSpaces > centerX)
+                        #expect(dots.allSatisfy { $0.xOffsetStaffSpaces > centerX })
                     }
                     let ledger = try #require(result.ledgerLines.first)
                     let centerX = try #require(layout.noteheadXOffsets["low"]) * metrics.noteheadColumnWidth * metrics.glyphScale(size: left)

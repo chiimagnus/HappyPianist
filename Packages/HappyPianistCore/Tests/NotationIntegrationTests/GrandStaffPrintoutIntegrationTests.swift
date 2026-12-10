@@ -113,8 +113,7 @@ func independentPrintoutControlsIncludeHiddenBodiesAcrossRepeats() throws {
                             #expect((item?.displayedAccidental != nil) == bodyVisible)
                             #expect((item?.chordID != nil) == bodyVisible)
                             #expect((item?.dotCount ?? 0) == (dotsVisible ? 1 : 0))
-                            #expect((item?.dotXOffsetStaffSpaces != nil) == dotsVisible)
-                            #expect((item?.dotStaffStep != nil) == dotsVisible)
+                            #expect((item?.augmentationDots.isEmpty == false) == dotsVisible)
                         }
                         #expect(lines.map(\.staffStep) == (ledgerVisible ? [10, 12] : []))
                         let owningChords = layout.chords.filter { $0.itemIDs.contains(visit.id.description) }

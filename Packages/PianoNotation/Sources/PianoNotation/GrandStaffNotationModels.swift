@@ -148,18 +148,24 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let xPosition: Double
     let noteType: ScoreNoteType
     let durationTicks: Int
-    let dotCount: Int
+    let augmentationDots: [GrandStaffAugmentationDot]
     let isMeasureRest: Bool
     let isHighlighted: Bool
     let staffStep: Int
     let noteSize: ScoreNoteSize
     var isBodyVisible = true
 
+    var dotCount: Int { augmentationDots.count }
+
     var glyphToken: GrandStaffGlyphToken? {
         isBodyVisible ? anchorGlyphToken : nil
     }
 
     var anchorGlyphToken: GrandStaffGlyphToken? {
+        Self.anchorGlyphToken(noteType: noteType, staffStep: staffStep)
+    }
+
+    static func anchorGlyphToken(noteType: ScoreNoteType, staffStep: Int) -> GrandStaffGlyphToken {
         if staffStep < 0 || staffStep > 8 {
             switch noteType {
             case .breve: return .restDoubleWholeLegerLine
@@ -169,6 +175,15 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
             }
         }
         return noteType.grandStaffRestGlyphToken
+    }
+
+    func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
+        let bounds = anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+        let scale = metrics.glyphScale(size: noteSize)
+        let dots = augmentationDots.compactMap { $0.inkBounds(metrics: metrics) }
+        let minX = min(bounds.minX * scale, dots.map(\.minX).min() ?? 0)
+        let maxX = max(bounds.maxX * scale, dots.map(\.maxX).max() ?? 0)
+        return (max(0, -minX), max(0, maxX))
     }
 }
 
@@ -493,8 +508,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let chordID: String?
     let noteheadXOffset: Double
     let accidentalXOffsetStaffSpaces: Double?
-    let dotXOffsetStaffSpaces: Double?
-    let dotStaffStep: Int?
+    let augmentationDots: [GrandStaffAugmentationDot]
     let beamID: String?
     let durationTicks: Int
     let isGrace: Bool
@@ -533,14 +547,10 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
             minX = min(minX, center + bounds.minX * scale)
             maxX = max(maxX, center + bounds.maxX * scale)
         }
-        if dotCount > 0,
-           let center = dotXOffsetStaffSpaces,
-           let bounds = metrics.bounds(for: .augmentationDot)
-        {
-            maxX = max(
-                maxX,
-                center + bounds.maxX * scale + Double(dotCount - 1) * metrics.dotSpacing
-            )
+        for dot in augmentationDots {
+            guard let bounds = dot.inkBounds(metrics: metrics) else { continue }
+            minX = min(minX, bounds.minX)
+            maxX = max(maxX, bounds.maxX)
         }
         return (max(0, -minX), max(0, maxX))
     }

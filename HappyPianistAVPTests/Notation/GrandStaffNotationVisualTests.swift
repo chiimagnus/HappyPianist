@@ -1121,6 +1121,144 @@ func notationHiddenPrintoutComponentsDrawOnlyIndependentInk() throws {
     }
 }
 
+
+@MainActor
+@Test
+func notationAugmentationDotsUseIndependentWrittenInk() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    for isRest in [false, true] {
+        for onLine in [false, true] {
+            for hidden in [false, true] {
+                for (width, staff, theme) in [(480, 1, ColorScheme.light), (480, 2, .dark),
+                    (800, 1, .dark), (800, 2, .light), (1600, 1, .light), (1600, 2, .dark)] {
+                    let pitch = staff == 1 ? (onLine ? ("B", 4) : ("C", 5)) : (onLine ? ("D", 3) : ("E", 3))
+                    let content = isRest
+                        ? "<rest><display-step>\(pitch.0)</display-step><display-octave>\(pitch.1)</display-octave></rest>"
+                        : "<pitch><step>\(pitch.0)</step><octave>\(pitch.1)</octave></pitch>"
+                    let viewport = CGSize(width: width, height: 320)
+                    func render(_ first: String, _ second: String, suppressed: Bool = false) throws -> VisualSnapshot {
+                        let body = hidden ? "print-object=\"no\"" : ""
+                        let xml = """
+                        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                        <part id="P1"><measure number="1"><attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+                        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                        <note \(body) print-dot="\(suppressed ? "no" : "yes")">\(content)<duration>14</duration><voice>1</voice><type>quarter</type>
+                        <dot \(first)/><dot \(second)/><staff>\(staff)</staff></note>
+                        <note><pitch><step>G</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+                        <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><staff>1</staff></note>
+                        </measure></part></score-partwise>
+                        """
+                        let model = try ruleVisualModel(xml: xml, tick: 0)
+                        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                            size: viewport, lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                            measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                        let layout = presentation.notationLayout
+                        let dots = isRest ? layout.rests.first(where: { $0.tick == 0 })?.augmentationDots
+                            : layout.items.first(where: { $0.tick == 0 })?.augmentationDots
+                        #expect((dots?.count ?? 0) == (suppressed ? 0 : 2))
+                        if !suppressed {
+                            #expect(dots?.first?.argb == 0xffff0000)
+                            #expect(dots?.allSatisfy { $0.inkBounds(metrics: metrics) != nil } == true)
+                        }
+                        return try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                            viewport: viewport, fullCanvas: true, inspectColors: true, capturePixels: true, colorScheme: theme)
+                    }
+                    let first = ##"color="#FF0000" default-x="30" placement="above""##
+                    let second = ##"color="#0000FF" default-x="75" placement="below""##
+                    let base = try render(first, second)
+                    let moved = try render(first + #" relative-x="10" relative-y="10""#, second)
+                    let placement = try render(first.replacingOccurrences(of: "above", with: "below"), second)
+                    let larger = try render(first, second + #" font-size="18""#)
+                    let half = try render(first, second.replacingOccurrences(of: "#0000FF", with: "#800000FF"))
+                    let transparent = try render(first, second.replacingOccurrences(of: "#0000FF", with: "#000000FF"))
+                    let suppressed = try render(first, second, suppressed: true)
+
+                    func coloredBounds(_ image: VisualSnapshot, red: Bool) throws -> CGRect {
+                        let bytes = try #require(image.pixels)
+                        return bytes.withUnsafeBytes { raw -> CGRect in
+                            let pixels = raw.bindMemory(to: UInt8.self)
+                            var bounds = CGRect.null
+                            for index in stride(from: 0, to: pixels.count, by: 4) {
+                                let r = Int(pixels[index]), g = Int(pixels[index + 1]), b = Int(pixels[index + 2])
+                                if (red ? r - max(g, b) : b - max(r, g)) > 8 {
+                                    bounds = bounds.union(CGRect(x: index / 4 % image.width,
+                                        y: index / 4 / image.width, width: 1, height: 1))
+                                }
+                            }
+                            return bounds
+                        }
+                    }
+                    let red = try coloredBounds(base, red: true)
+                    let blue = try coloredBounds(base, red: false)
+                    let movedRed = try coloredBounds(moved, red: true)
+                    let placedRed = try coloredBounds(placement, red: true)
+                    let largerBlue = try coloredBounds(larger, red: false)
+                    #expect(!red.isNull && !blue.isNull)
+                    #expect(abs(movedRed.midX - red.midX - 14) <= 1)
+                    #expect(abs(abs(movedRed.midY - red.midY) - 14) <= 1)
+                    #expect(try coloredBounds(moved, red: false) == blue)
+                    if onLine {
+                        #expect(abs(abs(placedRed.midY - red.midY) - 14) <= 1)
+                    } else {
+                        #expect(base.hash == placement.hash)
+                    }
+                    #expect(abs(largerBlue.width - blue.width * 2) <= 2)
+                    #expect(abs(largerBlue.height - blue.height * 2) <= 2)
+                    #expect(try coloredBounds(larger, red: true) == red)
+                    let baseBlue = try #require(base.chromaticInk?.blue)
+                    let halfBlue = try #require(half.chromaticInk?.blue)
+                    #expect(baseBlue > halfBlue && halfBlue > 0)
+                    #expect((transparent.chromaticInk?.blue ?? -1) == 0)
+                    #expect(transparent.chromaticInk?.red == base.chromaticInk?.red)
+                    #expect((suppressed.chromaticInk?.red ?? -1) == 0 && (suppressed.chromaticInk?.blue ?? -1) == 0)
+                    print("NOTATION_DOT_STYLE|rest=\(isRest)|line=\(onLine)|hidden=\(hidden)|staff=\(staff)|width=\(width)|theme=\(theme)|red=\(red)|blue=\(blue)|moved=\(movedRed)|large=\(largerBlue)|alpha=\(baseBlue),\(halfBlue)|hashes=\([base,moved,placement,larger,half,transparent,suppressed].map(\.hash).joined(separator: ","))")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationInvisibleSpacingChangesOnlyRhythmicPlacement() throws {
+    for isRest in [false, true] {
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            for theme: ColorScheme in [.light, .dark] {
+                func snapshot(_ spacing: String) throws -> (VisualSnapshot, Double) {
+                    let body = isRest ? "<rest/>" : "<pitch><step>B</step><octave>4</octave></pitch>"
+                    let xml = """
+                    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                    <part id="P1"><measure number="1"><attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+                    <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type></note>
+                    <note print-object="no" \(spacing)>\(body)<duration>14</duration><voice>1</voice><type>quarter</type><dot/><dot/></note>
+                    <note><pitch><step>A</step><octave>4</octave></pitch><duration>14</duration><voice>1</voice><type>quarter</type><dot/><dot/></note>
+                    </measure></part></score-partwise>
+                    """
+                    let model = try ruleVisualModel(xml: xml, tick: 0)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                        size: viewport, lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                        measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                    let layout = presentation.notationLayout
+                    #expect(layout.items.count == 2 && layout.rests.isEmpty)
+                    let first = try #require(layout.items.first)
+                    let last = try #require(layout.items.last)
+                    return (try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        viewport: viewport, fullCanvas: true, colorScheme: theme),
+                        last.xPosition - first.xPosition)
+                }
+                let automatic = try snapshot("")
+                let reserve = try snapshot("print-spacing=\"yes\"")
+                let collapse = try snapshot("print-spacing=\"no\"")
+                #expect(automatic.0.hash == reserve.0.hash)
+                #expect(automatic.1 == reserve.1 && reserve.1 > collapse.1)
+                #expect(reserve.0.hash != collapse.0.hash)
+                print("NOTATION_INVISIBLE_SPACING|rest=\(isRest)|width=\(width)|theme=\(theme)|reserved=\(reserve.1)|collapsed=\(collapse.1)|hashes=\([automatic.0.hash,reserve.0.hash,collapse.0.hash].joined(separator: ","))")
+            }
+        }
+    }
+}
+
 @MainActor
 @Test
 func notationOmittedTypesMatchExplicitRhythmInk() throws {

@@ -13,6 +13,7 @@ struct GrandStaffChordLayoutService {
         let noteheadEnclosures: [GrandStaffGlyphEnclosure]
         let accidentalBounds: GrandStaffGlyphBounds?
         let dotCount: Int
+        let dotAttributes: [[String: String]]
         let noteSize: ScoreNoteSize
         let ledgerStaffSteps: [Int]
         let isBodyVisible: Bool
@@ -28,6 +29,7 @@ struct GrandStaffChordLayoutService {
             noteheadEnclosures: [GrandStaffGlyphEnclosure] = [],
             accidentalBounds: GrandStaffGlyphBounds? = nil,
             dotCount: Int = 0,
+            dotAttributes: [[String: String]] = [],
             noteSize: ScoreNoteSize = .full,
             ledgerStaffSteps: [Int] = [],
             isBodyVisible: Bool = true
@@ -42,6 +44,7 @@ struct GrandStaffChordLayoutService {
             self.noteheadEnclosures = noteheadEnclosures
             self.accidentalBounds = accidentalBounds
             self.dotCount = dotCount
+            self.dotAttributes = dotAttributes
             self.noteSize = noteSize
             self.ledgerStaffSteps = ledgerStaffSteps
             self.isBodyVisible = isBodyVisible
@@ -62,11 +65,6 @@ struct GrandStaffChordLayoutService {
         }
     }
 
-    struct DotLayout: Equatable {
-        let xOffsetStaffSpaces: Double
-        let staffStep: Int
-    }
-
     struct LedgerLine: Equatable {
         let id: String
         let tick: Int
@@ -84,7 +82,7 @@ struct GrandStaffChordLayoutService {
         let isStemVisible: Bool
         let noteheadXOffsets: [String: Double]
         let accidentalXOffsetsStaffSpaces: [String: Double]
-        let dotLayouts: [String: DotLayout]
+        let dotLayouts: [String: [GrandStaffAugmentationDot]]
         let stemStartItemID: String
         let stemEndItemID: String
         let stemXOffset: Double
@@ -337,10 +335,9 @@ struct GrandStaffChordLayoutService {
     private func dotLayouts(
         baseLayouts: [BaseLayout],
         notePlacements: [NotePlacement]
-    ) -> [String: [String: DotLayout]] {
-        guard let dotBounds = metrics.bounds(for: .augmentationDot) else { return [:] }
+    ) -> [String: [String: [GrandStaffAugmentationDot]]] {
         let directionByChordID = Dictionary(uniqueKeysWithValues: baseLayouts.map { ($0.chord.id, $0.direction) })
-        var result: [String: [String: DotLayout]] = [:]
+        var result: [String: [String: [GrandStaffAugmentationDot]]] = [:]
         let groups = Dictionary(grouping: notePlacements) {
             TickStaffKey(tick: $0.tick, staffNumber: $0.note.staffNumber)
         }
@@ -360,30 +357,30 @@ struct GrandStaffChordLayoutService {
 
             for placement in dottedNotes {
                 let scale = metrics.glyphScale(size: placement.note.noteSize)
-                let centerX = rightmostNote + metrics.dotNoteheadGap - dotBounds.minX * scale
                 let direction = directionByChordID[placement.chordID] ?? .up
                 let verticalDirection = direction == .up ? 1 : -1
                 let initialStep = placement.note.staffStep.isMultiple(of: 2)
                     ? placement.note.staffStep + verticalDirection
                     : placement.note.staffStep
-                for attempt in 0 ... placedDots.count + 1 {
-                    let staffStep = initialStep + attempt * 2 * verticalDirection
-                    let centerY = Double(staffStep) / 2
-                    let rect = Rect(
-                        minX: centerX + dotBounds.minX * scale,
-                        minY: centerY + dotBounds.minY * scale,
-                        maxX: centerX + dotBounds.maxX * scale
-                            + Double(max(0, placement.note.dotCount - 1)) * metrics.dotSpacing,
-                        maxY: centerY + dotBounds.maxY * scale
+                let lastAttempt = placedDots.count + 1
+                for attempt in 0 ... lastAttempt {
+                    let automaticStep = initialStep + attempt * 2 * verticalDirection
+                    let dots = GrandStaffAugmentationDot.layout(
+                        count: placement.note.dotCount, attributes: placement.note.dotAttributes,
+                        staffStep: placement.note.staffStep, automaticStep: automaticStep,
+                        referenceLeft: placement.rect.minX, referenceRight: rightmostNote,
+                        noteScale: scale, metrics: metrics
                     )
-                    if placedDots.contains(where: { $0.rect.intersects(rect) }) == false {
-                        result[placement.chordID, default: [:]][placement.note.id] = DotLayout(
-                            xOffsetStaffSpaces: centerX,
-                            staffStep: staffStep
-                        )
-                        placedDots.append(PlacedMark(
-                            rect: rect
-                        ))
+                    let bounds = dots.compactMap { $0.inkBounds(metrics: metrics) }
+                    guard let minX = bounds.map(\.minX).min(), let minY = bounds.map(\.minY).min(),
+                          let maxX = bounds.map(\.maxX).max(), let maxY = bounds.map(\.maxY).max()
+                    else { break }
+                    let rect = Rect(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
+                    // Explicit source positions are not discarded when automatic
+                    // collision avoidance cannot move them.
+                    if !placedDots.contains(where: { $0.rect.intersects(rect) }) || attempt == lastAttempt {
+                        result[placement.chordID, default: [:]][placement.note.id] = dots
+                        placedDots.append(PlacedMark(rect: rect))
                         break
                     }
                 }

@@ -232,12 +232,12 @@ extension MusicXMLParserDelegate {
 
         let timeModification = timeModification()
         let writtenRhythm: ScoreWrittenRhythm? = if state.noteIsMeasureRest && noteType == nil
-            && state.noteDotCount == 0 && timeModification == nil {
+            && state.noteDotAttributes.count == 0 && timeModification == nil {
             nil
         } else {
             ScoreWrittenRhythm(
                 noteType: noteType,
-                dotCount: state.noteDotCount,
+                dotCount: state.noteDotAttributes.count,
                 timeModification: timeModification,
                 omittedTypeDuration: noteType == nil && !state.noteIsGrace ? state.noteDurationUnits.map {
                     .init(units: $0, unitsPerQuarter: max(1, state.partDivisions[state.currentPartID] ?? 1))
@@ -390,7 +390,8 @@ extension MusicXMLParserDelegate {
                             rawElementToken: pending.rawElementToken, attributes: pending.attributes,
                             textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible)
                     },
-                    noteAttributes: state.noteAttributes
+                    noteAttributes: state.noteAttributes,
+                    dotAttributes: state.noteDotAttributes
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,

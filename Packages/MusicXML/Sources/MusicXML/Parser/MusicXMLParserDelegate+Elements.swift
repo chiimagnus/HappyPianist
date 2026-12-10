@@ -227,7 +227,7 @@ extension MusicXMLParserDelegate {
             state.accidentalAttributes = [:]
             state.noteType = nil
             state.noteTypeSizeToken = nil
-            state.noteDotCount = 0
+            state.noteDotAttributes = []
             state.isInTimeModification = false
             state.noteTimeModificationActualNotes = nil
             state.noteTimeModificationNormalNotes = nil
@@ -319,10 +319,8 @@ extension MusicXMLParserDelegate {
                 state.noteGraceStealTimeFollowing = parseGraceStealFraction(attributeDict["steal-time-following"])
                 state.noteGraceMakeTimeTicks = parseGraceMakeTimeTicks(attributeDict["make-time"])
             }
-        case "dot":
-            if state.isInNote {
-                state.noteDotCount += 1
-            }
+        case "dot" where state.isInNote && state.elementPath.suffix(2) == ["note", "dot"]:
+            state.noteDotAttributes.append(attributeDict)
         case "time-modification":
             if state.isInNote {
                 state.isInTimeModification = true
