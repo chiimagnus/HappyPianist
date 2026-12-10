@@ -14,9 +14,10 @@
 `extreme.musicxml` 是本项目独立构造的三小节语义夹具：88 键边界、多谱表、同编号不同 scope 的发夹、跨系统 continue、niente 与 spread。仅用于语义/几何验证，不代表真实演奏曲目。
 
 
-另有两个本项目原创、经冻结 MusicXML 4.0 schema 验证的语义夹具：
+另有本项目原创、经冻结 MusicXML 4.0 schema 验证的语义夹具：
 
 - `note-semantics.musicxml`：特殊符头、微分音、提示升降号、装饰音、指法替换、延长记号、符杠 fan、连音组比例、倚音斜线、cue 与休止位置、非琶音。
 - `direction-semantics.musicxml`：力度、速度括号、八度线、sostenuto 与 damper、踏板线式、双小节线、复合拍号、导航与隐藏延长记号。
+- `grace-notation.musicxml`：上下符干、独立／连杠倚音、显式与缺省斜杠、隐藏音符、无符干及反复。
 
 萨蒂原版从仓库现有的 `website/prototype/scores/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。

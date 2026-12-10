@@ -121,6 +121,12 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let itemIDs: [String]
     let stem: GrandStaffNotationStem
     let noteType: ScoreNoteType
+    var hasGraceSlash = false
+
+    var graceSlashGlyphToken: GrandStaffGlyphToken? {
+        guard hasGraceSlash, stem.isVisible, noteType.grandStaffHasStem else { return nil }
+        return stem.direction == .up ? .graceNoteSlashStemUp : .graceNoteSlashStemDown
+    }
 }
 
 struct GrandStaffNotationStem: Equatable {

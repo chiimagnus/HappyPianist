@@ -155,6 +155,10 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -1.032, minY: -0.540, maxX: 1.032, maxY: 0.080)
         case .restHalfLegerLine:
             GrandStaffGlyphBounds(minX: -1.032, minY: -0.052, maxX: 1.032, maxY: 0.568)
+        case .graceNoteSlashStemUp:
+            GrandStaffGlyphBounds(minX: -1.010, minY: 0, maxX: 1.010, maxY: 1.604)
+        case .graceNoteSlashStemDown:
+            GrandStaffGlyphBounds(minX: -1.010, minY: -1.604, maxX: 1.010, maxY: 0)
         case .arpeggiato:
             GrandStaffGlyphBounds(minX: 0, minY: 0.036, maxX: 0.486, maxY: 5.47)
         case .arpeggiatoUp, .arpeggiatoDown:

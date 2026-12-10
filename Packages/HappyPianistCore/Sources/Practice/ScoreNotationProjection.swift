@@ -69,6 +69,7 @@ extension ScoreNotationProjection {
                 ),
                 voice: note.voice ?? 1,
                 isGrace: note.isGrace,
+                graceSlash: note.graceSlash,
                 ties: note.ties,
                 slurs: note.slurs,
                 tuplets: note.tuplets,
