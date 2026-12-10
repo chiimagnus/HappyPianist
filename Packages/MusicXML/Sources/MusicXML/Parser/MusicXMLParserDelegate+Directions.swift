@@ -329,12 +329,15 @@ extension MusicXMLParserDelegate {
             rawDivisions: rawOffset,
             divisions: state.partDivisions[state.currentPartID]
         ) ?? 0
-        let delta = newOffset - state.currentDirectionOffsetTicks
-        guard delta != 0, let sourceID = state.currentDirectionSourceID else { return }
+        guard newOffset != state.currentDirectionOffsetTicks,
+              let sourceID = state.currentDirectionSourceID else { return }
+        state.currentDirectionOffsetTicks = newOffset
+        // Direction-type children share one musical cursor; resolve the
+        // absolute location once instead of cumulatively shifting old ticks.
+        let shifted = currentDirectionEventTick()
 
         if var tempoEvents = state.rawTempoEventsByPart[state.currentPartID] {
             for i in tempoEvents.indices where tempoEvents[i].sourceID == sourceID {
-                let shifted = max(0, tempoEvents[i].tick + delta)
                 tempoEvents[i] = RawTempoEvent(
                     sourceID: tempoEvents[i].sourceID,
                     partID: tempoEvents[i].partID,
@@ -352,7 +355,6 @@ extension MusicXMLParserDelegate {
         }
 
         for i in state.soundDirectives.indices where state.soundDirectives[i].sourceID == sourceID {
-            let shifted = max(0, state.soundDirectives[i].tick + delta)
             state.soundDirectives[i] = MusicXMLSoundDirective(
                 sourceID: state.soundDirectives[i].sourceID,
                 partID: state.soundDirectives[i].partID,
@@ -368,7 +370,6 @@ extension MusicXMLParserDelegate {
         }
 
         for i in state.pedalEvents.indices where state.pedalEvents[i].sourceID == sourceID {
-            let shifted = max(0, state.pedalEvents[i].tick + delta)
             state.pedalEvents[i] = MusicXMLPedalEvent(
                 sourceID: state.pedalEvents[i].sourceID,
                 partID: state.pedalEvents[i].partID,
@@ -387,10 +388,7 @@ extension MusicXMLParserDelegate {
             let event = state.dynamicEvents[index]
             state.dynamicEvents[index] = MusicXMLDynamicEvent(
                 sourceID: event.sourceID,
-                tick: state.directionOffsetResolver.absoluteTick(
-                    directionStartTick: event.tick,
-                    offsetTicks: delta
-                ),
+                tick: shifted,
                 velocity: event.velocity,
                 scope: event.scope,
                 source: event.source,
@@ -403,10 +401,7 @@ extension MusicXMLParserDelegate {
             let event = state.fermataEvents[index]
             state.fermataEvents[index] = MusicXMLFermataEvent(
                 sourceID: event.sourceID,
-                tick: state.directionOffsetResolver.absoluteTick(
-                    directionStartTick: event.tick,
-                    offsetTicks: delta
-                ),
+                tick: shifted,
                 scope: event.scope,
                 source: event.source,
                 placementToken: event.placementToken
@@ -417,10 +412,7 @@ extension MusicXMLParserDelegate {
             let event = state.wordsEvents[index]
             state.wordsEvents[index] = MusicXMLWordsEvent(
                 sourceID: event.sourceID,
-                tick: state.directionOffsetResolver.absoluteTick(
-                    directionStartTick: event.tick,
-                    offsetTicks: delta
-                ),
+                tick: shifted,
                 text: event.text,
                 scope: event.scope,
                 placementToken: event.placementToken
@@ -433,18 +425,13 @@ extension MusicXMLParserDelegate {
             let event = state.octaveShiftEvents[index]
             state.octaveShiftEvents[index] = MusicXMLOctaveShiftEvent(
                 sourceID: event.sourceID,
-                tick: state.directionOffsetResolver.absoluteTick(
-                    directionStartTick: event.tick,
-                    offsetTicks: delta
-                ),
+                tick: shifted,
                 kind: event.kind,
                 size: event.size,
                 numberToken: event.numberToken,
                 scope: event.scope
             )
         }
-
-        state.currentDirectionOffsetTicks = newOffset
     }
 
     func applySoundOffset(_ rawOffset: Double) {

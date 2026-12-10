@@ -34,7 +34,8 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
   显式指法手别进入同一计划并保留原来源，冲突不由自动分配掩盖；不改写源 staff、voice 或音符身份。
 - 播放、琴键高亮与接触时间线由计划单向投影；记谱同时保留书写谱面的 source facts 与演奏 occurrence 映射，
   不从 MIDI 播放结果反推谱面。渐强／渐弱方向在 MusicCore 保留独立端点身份、书写与播放 tick、范围和源样式；
-  统一配对后由 Practice 解释力度，由 PianoNotation 独立准备几何并裁剪视口，绘制不依赖目标力度或播放状态。实际 transport 是时间源，pause、seek、变速、范围、代次及 output reset 必须一致。
+  源端点按文档顺序、编号与范围统一关联；反复／跳转展开绑定实际经过的区间，同一编号不能把不同原谱区间错误连接。
+  内部反复保留仍经过的源发夹，跨端点边界的回跳分离关联；截断区间保留端点并报告缺失，不虚构力度曲线或完整发夹。统一配对后由 Practice 解释力度，由 PianoNotation 独立准备几何并裁剪视口，绘制不依赖目标力度或播放状态。实际 transport 是时间源，pause、seek、变速、范围、代次及 output reset 必须一致。
 - 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。
   它对冲突、不可达或证据不足的指法给出未规划结果，不是已验证的专家级指法系统。
 

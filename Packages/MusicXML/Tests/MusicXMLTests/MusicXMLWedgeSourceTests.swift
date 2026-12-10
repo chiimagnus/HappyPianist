@@ -110,3 +110,234 @@ func directionOffsetDoesNotTrapOnUnrepresentableTicks() {
     #expect(resolver.absoluteTick(directionStartTick: Int.max, offsetTicks: 1) == Int.max)
     #expect(resolver.absoluteTick(directionStartTick: 0, offsetTicks: Int.min) == 0)
 }
+
+@Test
+func overlappingNumberReuseSurvivesActualDirectionOffsetsAndRepeatedVisits() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1">
+    <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <direction><direction-type><wedge type="stop" number="1"/></direction-type><offset sound="yes">12</offset><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="continue" number="1" spread="8"/></direction-type><offset sound="yes">4</offset><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="crescendo" number="1"/></direction-type><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="diminuendo" number="1"/></direction-type><offset sound="yes">4</offset><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="stop" number="1"/></direction-type><offset sound="yes">16</offset><voice>1</voice><staff>1</staff></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type><staff>1</staff></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+    </measure></part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let q = ScoreTimebase.ticksPerQuarter
+    let sourcePairs = ScoreWedgePairing(events: source.wedgeEvents)
+    #expect(sourcePairs.issues.isEmpty)
+    try #require(sourcePairs.spans.count == 2)
+    #expect(sourcePairs.spans.map(\.startIndex) == [2, 3])
+    #expect(sourcePairs.spans.map(\.stopIndex) == [0, 4])
+    #expect(sourcePairs.spans[0].continuationIndices == [1])
+
+    let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+    let pairing = ScoreWedgePairing(events: performed.wedgeEvents)
+    #expect(pairing.issues.isEmpty)
+    try #require(pairing.spans.count == 4)
+    #expect(pairing.spans.map { performed.wedgeEvents[$0.startIndex].tick } == [0, q, 4*q, 5*q])
+    #expect(pairing.spans.map { performed.wedgeEvents[$0.stopIndex].tick } == [3*q, 4*q, 7*q, 8*q])
+    #expect(pairing.spans.map { $0.continuationIndices.count } == [1, 0, 1, 0])
+}
+
+@Test
+func dalSegnoDoesNotPairAnAbandonedStartWithAnUnrelatedRevisitedStop() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
+    <direction><direction-type><wedge type="crescendo" number="1"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure>
+    <measure number="2"><direction><direction-type><segno/></direction-type><sound segno="S1"/></direction>
+    <direction><direction-type><wedge type="stop" number="1"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure>
+    <measure number="3"><direction><direction-type><wedge type="diminuendo" number="1"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    <direction><direction-type><words>D.S.</words></direction-type><sound dalsegno="S1"/></direction></measure>
+    <measure number="4"><direction><direction-type><wedge type="stop" number="1"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure>
+    </part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(ScoreWedgePairing(events: source.wedgeEvents).spans.count == 2)
+    let expansion = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(expansion.approximationReason == nil)
+    let score = expansion.score
+    #expect(score.notes.compactMap(\.midiNote) == [60, 62, 64, 62, 64, 65])
+    try #require(score.wedgeEvents.count == 6)
+    let pairing = ScoreWedgePairing(events: score.wedgeEvents)
+    try #require(pairing.spans.count == 2)
+    let q = ScoreTimebase.ticksPerQuarter
+    #expect(pairing.spans.map { score.wedgeEvents[$0.startIndex].tick } == [0, 4*q])
+    #expect(pairing.spans.map { score.wedgeEvents[$0.stopIndex].tick } == [q, 5*q])
+    #expect(pairing.issues.map(\.reason.rawValue).sorted() == [
+        "wedge-start-without-stop", "wedge-stop-without-start"
+    ])
+    #expect(pairing.issues.map { score.wedgeEvents[$0.index].performedOccurrenceIndex }.sorted() == [2, 3])
+}
+
+private func traversalScore(_ measures: [String]) throws -> MusicXMLScore {
+    let body = measures.enumerated().map { index, music in
+        let attributes = index == 0 ? "<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>" : ""
+        return "<measure number=\"\(index + 1)\">\(attributes)\(music)</measure>"
+    }.joined()
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1">\(body)</part></score-partwise>
+    """
+    return try MusicXMLParser().parse(data: Data(xml.utf8))
+}
+
+private let traversalNote = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
+private let traversalRepeatStart = "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"
+private func traversalRepeatStop(times: Int = 2) -> String {
+    "<barline location=\"right\"><repeat direction=\"backward\" times=\"\(times)\"/></barline>"
+}
+private func traversalWedge(_ kind: String) -> String {
+    "<direction><direction-type><wedge type=\"\(kind)\" number=\"1\"/></direction-type><staff>1</staff></direction>"
+}
+
+@Test(arguments: [2, 3], [2, 3])
+func nestedRepeatsPreserveEachHairpinVisit(outer: Int, inner: Int) throws {
+    let score = try traversalScore([
+        traversalRepeatStart + traversalNote,
+        traversalRepeatStart + traversalWedge("crescendo") + traversalNote,
+        traversalNote + traversalWedge("stop") + traversalRepeatStop(times: inner),
+        traversalNote + traversalRepeatStop(times: outer)
+    ])
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
+    #expect(result.approximationReason == nil)
+    let events = result.score.wedgeEvents
+    let pairing = ScoreWedgePairing(events: events)
+    #expect(pairing.issues.isEmpty)
+    try #require(pairing.spans.count == outer * inner)
+    let q = ScoreTimebase.ticksPerQuarter
+    let starts = (0..<outer).flatMap { outerPass in
+        (0..<inner).map { (outerPass * (2 * inner + 2) + 1 + 2 * $0) * q }
+    }
+    #expect(pairing.spans.map { events[$0.startIndex].tick } == starts)
+    #expect(pairing.spans.map { events[$0.stopIndex].tick } == starts.map { $0 + 2*q })
+    #expect(Set(events.compactMap(\.performedSpanGroup)).count == outer * inner)
+    #expect(Set(events.compactMap(\.endpointID)).count == 2 * outer * inner)
+    #expect(pairing.spans.allSatisfy {
+        events[$0.startIndex].sourceID?.sourceMeasureNumberToken == "2"
+            && events[$0.stopIndex].sourceID?.sourceMeasureNumberToken == "3"
+    })
+}
+
+@Test
+func alternateEndingDoesNotReconnectAnUnvisitedStop() throws {
+    let score = try traversalScore([
+        traversalRepeatStart + traversalWedge("crescendo") + traversalNote,
+        "<barline location=\"left\"><ending number=\"1\" type=\"start\"/></barline>"
+            + traversalNote + traversalWedge("stop")
+            + "<barline location=\"right\"><ending number=\"1\" type=\"stop\"/><repeat direction=\"backward\"/></barline>",
+        "<barline location=\"left\"><ending number=\"2\" type=\"start\"/></barline>"
+            + traversalWedge("diminuendo") + traversalNote + traversalWedge("stop")
+            + "<barline location=\"right\"><ending number=\"2\" type=\"stop\"/></barline>"
+    ])
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
+    #expect(result.approximationReason == nil)
+    let events = result.score.wedgeEvents
+    let pairing = ScoreWedgePairing(events: events)
+    #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "1", "3"])
+    try #require(pairing.spans.count == 2)
+    #expect(pairing.spans.map { events[$0.startIndex].sourceID?.sourceMeasureNumberToken } == ["1", "3"])
+    #expect(pairing.spans.map { events[$0.stopIndex].sourceID?.sourceMeasureNumberToken } == ["2", "3"])
+    #expect(pairing.issues.count == 1)
+    #expect(pairing.issues.first?.reason == .missingStop)
+    #expect(pairing.issues.first.map { events[$0.index].performedOccurrenceIndex } == 2)
+}
+
+@Test
+func repeatExpansionThenDaCapoKeepsSeparatePerformedAssociations() throws {
+    let score = try traversalScore([
+        traversalRepeatStart + traversalWedge("crescendo") + traversalNote,
+        traversalNote + traversalWedge("stop") + traversalRepeatStop(),
+        traversalNote + "<direction><direction-type><words>D.C.</words></direction-type><sound dacapo=\"yes\"/></direction>"
+    ])
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
+    #expect(result.approximationReason == nil)
+    let events = result.score.wedgeEvents
+    let pairing = ScoreWedgePairing(events: events)
+    #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "1", "2", "3", "1", "2", "1", "2", "3"])
+    #expect(pairing.issues.isEmpty)
+    try #require(pairing.spans.count == 4)
+    let q = ScoreTimebase.ticksPerQuarter
+    #expect(pairing.spans.map { events[$0.startIndex].tick } == [0, 2*q, 5*q, 7*q])
+    #expect(pairing.spans.map { events[$0.stopIndex].tick } == [2*q, 4*q, 7*q, 9*q])
+    #expect(Set(events.compactMap(\.performedSpanGroup)).count == 4)
+}
+
+@Test
+func forwardCodaJumpKeepsSameSourceAssociationButOmitsUnvisitedContinuation() throws {
+    let score = try traversalScore([
+        traversalWedge("crescendo") + traversalNote,
+        traversalNote + "<direction><direction-type><words>To Coda</words></direction-type><sound tocoda=\"C1\"/></direction>",
+        traversalWedge("continue") + traversalNote,
+        "<direction><direction-type><coda/></direction-type><sound coda=\"C1\"/></direction>" + traversalNote + traversalWedge("stop")
+    ])
+    #expect(ScoreWedgePairing(events: score.wedgeEvents).spans.first?.continuationIndices.count == 1)
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
+    #expect(result.approximationReason == nil)
+    let events = result.score.wedgeEvents
+    let pairing = ScoreWedgePairing(events: events)
+    #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "4"])
+    #expect(pairing.issues.isEmpty)
+    try #require(pairing.spans.count == 1)
+    #expect(pairing.spans[0].continuationIndices.isEmpty)
+    #expect(events[pairing.spans[0].stopIndex].tick == 3 * ScoreTimebase.ticksPerQuarter)
+}
+
+@Test
+func extremeDirectionOffsetAndRepeatUseTheSameSaturatingMusicalCoordinate() throws {
+    // This value is still representable as ticks, but adding a repeated
+    // measure's start would exceed Int.max.
+    let q = ScoreTimebase.ticksPerQuarter
+    let target = Double(Int.max).nextDown.nextDown
+    let offset = target / Double(q)
+    let source = try traversalScore([
+        traversalRepeatStart + traversalWedge("crescendo") + traversalNote
+            + "<direction><direction-type><wedge type=\"stop\" number=\"1\"/></direction-type>"
+            + "<direction-type><words>test</words></direction-type><offset sound=\"yes\">\(offset)</offset><staff>1</staff></direction>"
+            + traversalRepeatStop()
+    ])
+    #expect(source.wedgeEvents.last?.tick == Int.max)
+    #expect(source.wordsEvents.last?.tick == Int.max)
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+    #expect(expanded.wedgeEvents.count == 4)
+    #expect(expanded.wedgeEvents.filter { $0.kind == .stop }.map(\.tick) == [Int.max, Int.max])
+    #expect(expanded.wedgeEvents.filter { $0.kind == .stop }.map(\.writtenTick) == [Int.max, Int.max])
+    #expect(ScoreWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
+}
+
+@Test(arguments: [2, 3], [2, 3])
+func hairpinEnclosingInnerRepeatSurvivesInteriorBackwardVisits(outer: Int, inner: Int) throws {
+    let source = try traversalScore([
+        traversalRepeatStart + traversalWedge("crescendo") + traversalNote,
+        traversalRepeatStart + traversalWedge("continue") + traversalNote,
+        traversalNote + traversalRepeatStop(times: inner),
+        traversalNote + traversalWedge("stop") + traversalRepeatStop(times: outer)
+    ])
+    let expansion = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(expansion.approximationReason == nil)
+    let events = expansion.score.wedgeEvents
+    let pairing = ScoreWedgePairing(events: events)
+    #expect(pairing.issues.isEmpty)
+    try #require(pairing.spans.count == outer)
+    let q = ScoreTimebase.ticksPerQuarter
+    let duration = (2 * inner + 2) * q
+    #expect(pairing.spans.map { events[$0.startIndex].tick } == (0..<outer).map { $0 * duration })
+    #expect(pairing.spans.map { events[$0.stopIndex].tick } == (1...outer).map { $0 * duration })
+    #expect(pairing.spans.map { $0.continuationIndices.count } == Array(repeating: inner, count: outer))
+    #expect(Set(events.compactMap(\.performedSpanGroup)).count == outer)
+    for (pass, span) in pairing.spans.enumerated() {
+        #expect(span.continuationIndices.map { events[$0].tick }
+                == (0..<inner).map { pass * duration + (1 + 2 * $0) * q })
+    }
+}

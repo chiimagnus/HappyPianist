@@ -63,7 +63,7 @@ title = "完整呈现渐强渐弱发夹及其跨界延续"
 status = "in_progress"
 plan = "plan-p1.md#p1-t2"
 commit = ""
-note = "MusicCore 统一发夹端点与配对；MusicXML 保留独立书写/播放 tick、source/occurrence、scope、number、continue 和全部 wedge 样式；原生几何及像素贯通。MusicCore 7/7、MusicXML 20/20、PianoNotation 32/32+最终线型1/1、Core 544/544、App 定向10/10与最终3/3；App 全量1157/1历史golden/24跳过。萨蒂24/24区间Green，10演奏指纹一致，30视觉指纹27一致/3发夹预期变化。仍须核销同号同scope文档/音乐顺序不一致、复杂反复/跳转关联及非法/极端属性；不能标完成。证据 research/p1-wedge/verification.md。"
+note = "发夹源身份/书写播放tick/样式及原生几何已贯通。修复同号文档顺序与音乐顺序冲突、跨scope关联、D.C./D.S./Coda与嵌套反复（含包围内部反复）、非法编号与声部冲突、极端tick。Red/Green明确；MusicCore 12/12、MusicXML 28/28、PianoNotation 32/32、Core最终544/544、App最终定向4/4；40冻结指纹及萨蒂24区间与上一轮完全一致。App上一轮全量1159通过/1历史golden/24跳过，最后结构小修已重建及定向复验。尚需混合合法/损坏同号端点、全部非法样式值和极端几何核销，不标完成。证据 research/p1-wedge/verification.md。"
 
 [[tasks]]
 id = "P1-T3"
