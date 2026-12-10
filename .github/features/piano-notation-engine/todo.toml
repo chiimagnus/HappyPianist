@@ -193,6 +193,10 @@ Core526、隔离Host12全部通过；1728绘制、144 PNG、36组精确像素位
 research/p1-notehead-text/verification.md。
 第33批dfe16201：点状记号与符头文字共享字号比例；1584 XSD，PianoNotation78、Core527、隔离Host14全部通过，1188次绘制、108 PNG、\
 64冻结指纹及432位置/264文字字号指纹一致。沿用9pt归一基准，物理缩放、字体族/字重/风格、极端字号、专业排版及完整工作树仍待验收。\
+research/p1-notehead-text/verification.md。
+第34批713a1a4a：合法缺省note type保留源声明、附点及整数duration/divisions精确比例，224数学组合、4 XSD、MusicCore37、MusicXML45、\
+PianoNotation78、Core531全部通过；隔离Host8通过/1历史golden失败（实际哈希与P0完全一致），18对像素等价及64冻结指纹一致。无法推断类型保留诊断并明确拒绝产品准备；\
+小数duration/divisions、附点格式、print-dot/print-leger、其余样式及完整工作树仍待核销。\
 research/p1-notehead-text/verification.md。\
 """
 
