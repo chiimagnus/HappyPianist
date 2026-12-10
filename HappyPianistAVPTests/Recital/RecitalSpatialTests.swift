@@ -192,8 +192,9 @@ struct RecitalSpatialTests {
     @Test @MainActor func spatialClockRejectsClosedBusyAndReplacedProgramIdentities() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         session.select(fixture.entry)
         let identity = session.spatialProgramID
         #expect(await session.spatialSnapshot(programID: identity) == nil)

@@ -13,8 +13,9 @@ struct RecitalArchiveIntegrationTests {
     @MainActor @Test func sessionCloseReleasesPlayingAndPendingSelections() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         session.select(fixture.entry)
         let clock = ContinuousClock()
         let loadDeadline = clock.now.advanced(by: .seconds(5))
@@ -541,8 +542,9 @@ struct RecitalArchiveIntegrationTests {
         let selected = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Selected" })
         let unarchived = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Unarchived" })
 
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         let performanceURL = fixture.directory.appendingPathComponent("performance.json")
         let performanceBytes = try Data(contentsOf: performanceURL)
         try Data("invalid".utf8).write(to: performanceURL)
@@ -576,14 +578,15 @@ struct RecitalArchiveIntegrationTests {
     func lateResolutionCannotOverwriteAnotherAttemptForTheSameRequest(_ cancelOldAttempt: Bool) async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         let entry = SongLibraryEntry(id: UUID(), displayName: "Recital", musicXMLFileName: "score.musicxml",
             scoreFileVersionID: UUID(), importedAt: .now)
         let old = RecitalGatedLibraryResolver(result: .success(ResolvedSongLibraryEntry(entry: entry,
             scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName), diagnosticFileReference: nil)))
         let retry = RecitalGatedLibraryResolver(result: .failure(SongLibraryEntryResolutionError(
             preparationError: .scoreFileNotFound, diagnosticFileReference: nil)))
-        session.setMuted(true)
         session.requestLibrarySong(songID: entry.id, title: entry.displayName)
         let request = try #require(session.libraryRequest)
 
@@ -628,8 +631,9 @@ struct RecitalArchiveIntegrationTests {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let preparation = RecitalPreparationCounter()
         let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
-        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         session.select(fixture.entry)
         try await waitForRecitalState { session.canPlay }
         #expect(await preparation.calls == 1)

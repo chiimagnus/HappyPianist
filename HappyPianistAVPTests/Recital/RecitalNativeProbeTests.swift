@@ -15,8 +15,9 @@ struct RecitalNativeProbeTests {
     @MainActor @Test func actualStageFollowsTheClockAndReleasesItsOwners() async throws {
         let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         var samples: [[String: Any]] = []
         for cycle in 0..<3 {
             let before = try physicalFootprint()
@@ -100,8 +101,9 @@ struct RecitalNativeProbeTests {
     func cancelledStageLoadsNeverAttachOrRetainTheirOwners(_ trigger: String) async throws {
         let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         session.select(fixture.entry)
         try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
         session.spatialState = .open
@@ -402,8 +404,9 @@ struct RecitalNativeProbeTests {
     func runtimeStagesReportFootprintAfterTheirOwnersReturn(_ stage: String) async throws {
         let fixture = try await stageFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         var samples: [[String: Any]] = []
         for cycle in 0..<4 {
             let before = try physicalFootprint()
@@ -568,8 +571,9 @@ struct RecitalNativeProbeTests {
         let loader = RecitalArchiveLoader(rootURL: directory,
             preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
         let entry = try #require(try await loader.catalog().first)
-        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter())
-        session.setMuted(true)
+        let session = RecitalSession(
+            loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+        )
         session.select(entry)
         try await waitForRecitalState({ session.canPlay }, timeout: .seconds(20))
         let program = try #require(session.program)
