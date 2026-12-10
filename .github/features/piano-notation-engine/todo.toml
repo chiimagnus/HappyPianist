@@ -206,7 +206,10 @@ print-spacing、附点独立样式、完整工作树未核销。research/p1-note
 research/p1-notehead-text/verification.md。
 第37批 d7435b00：逐附点书写位置/颜色/字号与隐藏节奏占位；Red2项300问题→Green2/2，MusicCore38/38、MusicXML45/45、\
 PianoNotation80/80、Core536/536、隔离Host12通过/1历史golden失败（实际哈希不变）；118合法原生控制、160独立对照、372实际绘制、94前序指纹一致。证据 \
-research/p1-notehead-text/verification.md。其余字体样式、歌词/占位、符干及其他规则尚未核销；下一组符干Red已准备，172独立对照、192反复显隐控制合法。\
+research/p1-notehead-text/verification.md。其余字体样式、歌词/占位、符干及其他规则尚未核销；下一组符干Red已准备，172独立对照、192反复显隐控制合法。
+第三十八批6286150d：符干源颜色与绝对/相对端点、反复/显隐/连杠控制；Core Red1/256问题→Green1/1，独立包及Core共702项全通过，\
+隔离Host11通过/1历史golden失败/2跳过，门禁补验2/2；216次原生绘制、154条前序指纹一致，280原生XSD合法。双符干、休止符短干、符杠独立颜色/ID及专业布局仍待核销。见 \
+research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
