@@ -190,7 +190,7 @@ python3 scripts/recital/tools/r1-assets/verify-performer-mechanics.py \
 只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
 
 - `tools/r1-assets/performer.blend`：参考人物的可编辑完整源场景。
-- `public/assets/r1/performer.glb`、`performer-rig.json`、`recital-motion.json`：冻结参考人物、骨架与同版求解片段。
+- `public/assets/r1/performer.glb`、`performer-rig.json`：冻结参考人物、骨架与几何合同。
   使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；未完成片段不作为正式接触验收证据。
 - `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不随 App 分发。
 - 原生静态候选中的 `performer.usdc`、`performer.usdz`、`piano.usdz` 与 `textures/`：由下述独立转换入口生成，尚不包含演奏轨迹。
@@ -260,46 +260,17 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 并检查旧／新参考与外观来源的四种组合、保存后重新打开并由实际生产入口验证、坏源拒绝与恢复。
 这些测试和中立蒙皮回读不代替整曲动作、衣物、GPU 或现场画面验收。
 
-## 用实际运行时姿态复核外观
-
-先冻结离线检查源码与对应的 GLB、骨架合同和动作文件，再执行：
+## Blender 外观与姿态检查
 
 ```sh
-node scripts/recital/tools/r1-assets/capture-performer-poses.mjs \
-  --project /path/to/frozen-prototype --times 60.1,62.1 \
-  --output /tmp/performer-poses.json
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
   --python scripts/recital/tools/r1-assets/review-performer-poses.py -- \
-  --poses /tmp/performer-poses.json --prefix review
+  --neutral-only --details hands,face,body --prefix review
 ```
 
-采集器通过 Vite SSR 加载冻结源码，调用真实的动作与下肢计算模块，保存每骨矩阵、表情值及实际蒙皮表面样点。
-它核对动作合同中的资产哈希，并在采集前后核对输入文件，避免把正在修改的源码混成一个版本。
-Blender 复核器先比较绑定姿态，再逐骨还原采样姿态，核对原始采样点，并逐顶点比较全部 15 个网格的实际 GLB 蒙皮与 Blender 求值。
-这个全表面检查覆盖导出后的 UV 接缝顶点和脸部形变，不用稀疏采样推断整件衣料相同；超过 0.01 mm 的复现误差会中止渲染。
-检查通过后才渲染正面、俯视及局部外观。
-`--verify-only` 仅输出数值核对；`--optics-only --details hands` 仅渲染中立双手和单手细节；`--details hand-detail --normal-comparison` 输出相同机位与光照的法线开启／关闭图。
-`--posed-details body,body-side` 使用固定整身机位，`--posed-details forearms` 同时包含肘、前臂、袖口和手指。
-`--render-frame 0` 仅渲染首帧但仍验证所有输入帧。
-包含完整 `pianoKeys` 的采样包会加载对应钢琴 GLB、真实坐垫与 88 键矩阵；无琴键的孤立外观图使用注明的参考背景。
-渲染记录保存各图的摄像机位置、目标、焦距、画幅、光照模式和输入身份，以便同机位比较。
-这属于冻结源码的离线复现，不能代替实际原生呈现验收。
-腕部、肘部或衣料变化后，须用新的实际演奏姿态复查袖口，不能沿用中立姿态图或旧动作图声称通过。
-
-袖面与躯干的独立几何检查：
-
-```sh
-node scripts/recital/tools/r1-assets/review-garment-contact.mjs \
-  --candidate /path/to/candidate --output /tmp/garment-contact.json \
-  /tmp/performer-poses.json
-```
-
-该工具始终加入实际 GLB 中立对照，使用真实四权蒙皮，分别检查整件毛衣与独立衣领的所有非相邻三角面，并用双向躯干表面射线核对袖面。
-共享绑定顶点与 UV 接缝重复点不作为自交；整件毛衣的门包含混合权重区域，不能只检查纯躯干与主要受手臂驱动的区域。
-衣料自交为零不等于衣颈接缝可见性通过；还须在相同实际姿态下查看皮肤重叠与领口外观。
-报告区分肩腋附近与中后段上臂，不把骨轴在身体外误当作袖面也在外。
-射线记录的是指定方向上的夹入深度；衣料并非封闭人体体积，结果不冒充全身碰撞或连续演奏自然性通过。
+中立模式仅检查外观和蒙皮，不代表演奏姿态通过。已有同版历史姿态包可以通过 `--poses` 回读；不再维护网页姿态采集和 Three.js 碰撞验证入口。
+实际演奏中的衣料、手部和连续运动在原生候选上独立核对。
 
 ## 衣料候选与审查范围
 
@@ -494,7 +465,7 @@ glTF 导出会按材质和顶点属性重新分配索引。
 这些检查不能替代实际曲目中的穿键、指间碰撞、关节范围和连续速度验收。
 `historicalIsolatedSkinTestEnvelope` 保留早期单独皮肤姿态检查所用的数字；它不是当前求解器配置、医学范围或全组合许可。
 其中 mcp/pip/dip 表示链的三个槽位；拇指对应 CMC/MCP/IP。
-`motionValidation.authority` 指向 `handContact.ts` 的 `contactProblem`／`solveContactCycle`，作为当前耦合候选域的唯一权威，不在资产中重复一套活动数字。
+`motionValidation.authority` 记录验证边界；冻结旧资产中的网页求解器路径仅是历史出处，不再是现行权威。新生成资产指向原生演奏质量说明，不在资产中宣称运动已经通过。
 实际轨迹通过范围以绑定同一资产身份的独立检查为准；求解器搜索盒本身不代表全曲已通过。
 `--allow-limit-metadata-relabel` 只允许旧 `engineeringLimitsRelativeToBind` 的键名和作用域说明调整，
 仍逐项比较所有历史数字及骨长、轴、指腹与脚部合同，并在报告中明确元数据并非逐字相同。

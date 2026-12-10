@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import MusicCore
 import MusicXML
@@ -5,6 +6,35 @@ import Practice
 
 /// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.
 enum SourceCandidate {
+    /// Resolve existing ancestors even when the destination has not been created.
+    private static func canonicalPath(_ url: URL) throws -> String {
+        var ancestor = url.standardizedFileURL
+        var missing: [String] = []
+        while true {
+            if let canonical = ancestor.path.withCString({ realpath($0, nil) }) {
+                defer { free(canonical) }
+                return missing.reversed().reduce(String(cString: canonical)) { base, component in
+                    (base == "/" ? base : base + "/") + component
+                }
+            }
+            let error = errno
+            let parent = ancestor.deletingLastPathComponent()
+            guard error == ENOENT, parent.path != ancestor.path,
+                  (try? FileManager.default.destinationOfSymbolicLink(atPath: ancestor.path)) == nil else {
+                throw PerformancePreparation.failure("Cannot resolve private output path: \(url.path)")
+            }
+            missing.append(ancestor.lastPathComponent)
+            ancestor = parent
+        }
+    }
+
+    private static func isPrivateOutput(_ output: URL) throws -> Bool {
+        let destination = try canonicalPath(output)
+        let repository = try canonicalPath(exportRepositoryRoot)
+        let inside = destination == repository || destination.hasPrefix(repository + "/")
+        return !inside || destination.hasPrefix(repository + "/.build/")
+    }
+
     static func run(_ arguments: [String]) async throws {
         guard arguments.count >= 4, arguments.count <= 10, arguments.count.isMultiple(of: 2) else {
             throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile profile [--keyboard-geometry keyboard.json] [--fingering-candidate 0...7 | --planning-configuration configuration.json]")
@@ -26,12 +56,10 @@ enum SourceCandidate {
         } ?? exportKeyboardGeometryURL
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
-        let resolvedOutput = output.resolvingSymlinksInPath().path
-        let prototypePath = exportRecitalToolRoot.resolvingSymlinksInPath().path
         guard !PerformancePreparation.sameFile(input, output),
               !FileManager.default.fileExists(atPath: output.path),
-              resolvedOutput != prototypePath, !resolvedOutput.hasPrefix(prototypePath + "/") else {
-            throw PerformancePreparation.failure("Use a new private candidate path outside the prototype; no source or production file may be replaced")
+              try isPrivateOutput(output) else {
+            throw PerformancePreparation.failure("Use a new private candidate path outside the repository or within its .build directory; no source or production file may be replaced")
         }
         try validateMusicXMLImportCandidate(at: input)
         let sourceBytes = try Data(contentsOf: input)
@@ -206,12 +234,9 @@ enum SourceCandidate {
         }
         let urls = arguments.map { URL(fileURLWithPath: $0).standardizedFileURL }
         let inputs = Array(urls.prefix(3)), output = urls[3]
-        let resolvedOutput = output.resolvingSymlinksInPath().path
-        let repositoryPath = exportRecitalToolRoot.appendingPathComponent("../..").standardizedFileURL.resolvingSymlinksInPath().path
-        let isInRepository = resolvedOutput == repositoryPath || resolvedOutput.hasPrefix(repositoryPath + "/")
         guard inputs.allSatisfy({ !PerformancePreparation.sameFile($0, output) }),
               !FileManager.default.fileExists(atPath: output.path),
-              !isInRepository || resolvedOutput.hasPrefix(repositoryPath + "/.build/") else {
+              try isPrivateOutput(output) else {
             throw PerformancePreparation.failure("Use a new private plan path outside the repository or within its .build directory; no input or product source may be replaced")
         }
         try validateMusicXMLImportCandidate(at: inputs[0])

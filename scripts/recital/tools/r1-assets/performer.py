@@ -2293,9 +2293,8 @@ def label_motion_contract(metadata):
             historical["scope"]=("Historical isolated skin-test envelope only; not the current solver configuration, "
                 "not a medical range, and not approval of every combination or continuous path")
     metadata["motionValidation"]={
-        "authority":"scripts/recital/src/scene/handContact.ts",
-        "entryPoints":["contactProblem","solveContactCycle"],
-        "scope":"The solver source defines the current coupled candidate domain; its search bounds are not a validated motion envelope",
+        "authority":"docs/piano-performance-quality.md",
+        "scope":"Asset geometry is not a validated motion envelope; native motion requires independent same-version validation",
         "fullTrajectoryStatus":"pending independent validation for this complete asset identity",
         "evidenceAuthority":"docs/piano-performance-quality.md",
     }

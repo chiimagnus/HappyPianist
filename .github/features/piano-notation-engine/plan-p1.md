@@ -49,7 +49,7 @@
 <a id="p1-t5"></a>
 ### P1-T5 将 SPM 单向依赖与独立性变为自动化回归门禁
 
-- **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`scripts/recital/tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。P0 已验证依赖方向，但目前缺少可重复执行的专用检查；不为此重拆现有包。
+- **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`Tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。P0 已验证依赖方向，但目前缺少可重复执行的专用检查；不为此重拆现有包。
 - 在 `scripts/` 提供一处轻量检查（优先 Python 标准库与 `swift package dump-package` 的结构化输出），以真实 manifest 及 target/product 引用构建依赖图，检查包级和 target 级有向无环、直接及传递依赖是否符合 P0 职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入 Practice、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
 - **目标边界衔接**：当前门禁核对已落地 P0 架构；MusicXML → MusicCore 只作为已知过渡依赖，不视为长期合规。按 [长期模块边界](../../../docs/architecture.md#target-package-boundaries) 和 [P0 补充审查](audit-p0-package-independence.md) 记录该例外；独立性整改实施时同步收紧同一检查规则和正反例，不建立平行门禁。本任务不提前实施格式模型迁移。
 - **接入**：提供独立的 `make check:dependencies` 入口，并在现有 `make test:simulator` / `make test:device` 的构建测试前复用同一检查；独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。

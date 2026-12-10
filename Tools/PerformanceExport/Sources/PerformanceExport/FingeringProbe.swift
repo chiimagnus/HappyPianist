@@ -50,17 +50,14 @@ enum FingeringProbe {
     }
 
     static func run(_ arguments: [String]) throws {
-        guard arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--initialize-release")
-            || (arguments.count == 4 && arguments[2] == "--release-wrists") else {
-            throw failure("Usage: PerformanceExport --fingering-probe frozen-performance.json report.json [--initialize-release | --release-wrists wrist-transfers.json]")
+        guard arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--initialize-release") else {
+            throw failure("Usage: PerformanceExport --fingering-probe frozen-performance.json report.json [--initialize-release]")
         }
         let previewRelease = arguments.count > 2
-        let wristURL = arguments.count == 4 ? URL(fileURLWithPath: arguments[3]) : nil
         let input = URL(fileURLWithPath: arguments[0])
         let output = URL(fileURLWithPath: arguments[1])
-        guard !PerformancePreparation.sameFile(input, output),
-              wristURL.map({ !PerformancePreparation.sameFile($0, output) }) ?? true else {
-            throw failure("Probe output must not replace its performance or wrist input")
+        guard !PerformancePreparation.sameFile(input, output) else {
+            throw failure("Probe output must not replace its performance input")
         }
         let bytes = try Data(contentsOf: input)
         let piece = try JSONDecoder().decode(FrozenPiece.self, from: bytes)
@@ -118,10 +115,10 @@ enum FingeringProbe {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let plannerSource = packageRoot.appendingPathComponent(
-            "../../../../Packages/HappyPianistCore/Sources/Practice/PianoFingeringPlanner.swift").standardizedFileURL
+            "../../Packages/HappyPianistCore/Sources/Practice/PianoFingeringPlanner.swift").standardizedFileURL
         let plannerBytes = try Data(contentsOf: plannerSource)
         var releasePreview: ReleasePreview?
-        var previewSnapshots: [URL: Data] = [input: bytes, exportKeyboardGeometryURL: keyboardData, plannerSource: plannerBytes]
+        let previewSnapshots: [URL: Data] = [input: bytes, exportKeyboardGeometryURL: keyboardData, plannerSource: plannerBytes]
         if previewRelease {
             do {
                 var candidate = try JSONDecoder().decode(ExportPiece.self, from: bytes)
@@ -141,43 +138,18 @@ enum FingeringProbe {
                     guard case let .planned(hand, finger, source) = plan.result(forOccurrenceID: id)?.resolution else {
                         throw failure("Native input fingering is unresolved: \(id)")
                     }
-                    if wristURL != nil, candidate.notes[index].hand != hand.rawValue || candidate.notes[index].finger != finger {
-                        throw failure("Replanned measured hand/finger identity differs: \(id)")
-                    }
                     candidate.notes[index].hand = hand.rawValue
                     candidate.notes[index].finger = finger
                     candidate.notes[index].fingeringSource = source.rawValue
                     candidate.notes[index].performanceHandAssignment = .init(hand: hand, provenance: .heuristic)
                 }
-                let evidence: PerformancePreparation.ReleaseEvidence
-                if let wristURL {
-                    let wristBytes = try Data(contentsOf: wristURL)
-                    previewSnapshots[wristURL] = wristBytes
-                    let geometry = try JSONDecoder().decode(WristConstraints.self, from: wristBytes)
-                    guard geometry.schemaVersion == 3, geometry.motionContract == .current,
-                          ["endpoints", "rendered-clip"].contains(geometry.evidenceKind ?? ""),
-                          geometry.performanceSource?.sha256 == hash(bytes) else {
-                        throw failure("Wrist evidence does not match the exact diagnostic input")
-                    }
-                    for relative in ["public/assets/r1/performer.glb", "public/assets/r1/performer-rig.json",
-                                     "public/assets/r1/piano.glb", "public/assets/r1/piano-geometry.json"] {
-                        let url = exportRecitalToolRoot.appendingPathComponent(relative)
-                        let data = try Data(contentsOf: url)
-                        guard geometry.hashes[relative] == hash(data) else { throw failure("Stale wrist geometry asset: \(relative)") }
-                        previewSnapshots[url] = data
-                    }
-                    evidence = .measuredWrists(try measuredWristTransfers(geometry, notes: candidate.notes), .current)
-                } else {
-                    evidence = .keyboardInitialization
-                }
-                try PerformancePreparation.preparePhysicalReleases(&candidate, layout: layout, evidence: evidence)
+                try PerformancePreparation.preparePhysicalReleases(&candidate, layout: layout)
                 let resolutions = try PerformancePreparation.resolveFingers(&candidate.notes, nativeContacts: native, layout: layout)
                 let (_, issues) = PerformancePreparation.audit(candidate.notes, layout: layout)
                 guard issues.isEmpty, resolutions.allSatisfy({ $0.unplannedReason == nil }) else {
                     throw failure("Initialized contacts have unresolved fingering or mechanical occupancy")
                 }
-                releasePreview = .init(status: wristURL == nil ? "provisional-requires-actual-wrist-endpoints"
-                    : "measured-release-preview-requires-fresh-full-clip", notes: candidate.notes, error: nil)
+                releasePreview = .init(status: "provisional-requires-actual-wrist-endpoints", notes: candidate.notes, error: nil)
             } catch {
                 releasePreview = .init(status: "blocked", notes: nil, error: error.localizedDescription)
             }

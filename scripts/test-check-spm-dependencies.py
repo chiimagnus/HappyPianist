@@ -45,9 +45,9 @@ class Fixture:
             ],
         )
         self.package("PerformanceExport", [
-            "../../../../Packages/HappyPianistCore", "../../../../Packages/MusicCore",
+            "../../Packages/HappyPianistCore", "../../Packages/MusicCore",
         ], [target("PerformanceExport", [product("Practice", "HappyPianistCore"), product("MusicCore")])],
-            path=self.root / "scripts/recital/tools/PerformanceExport", executable=True)
+            path=self.root / "Tools/PerformanceExport", executable=True)
         self.package("Roamer", [], [target("RoamerAutomation")], path=base / "Roamer")
         self.project(self.app_project, roamer=False)
         self.project(self.roamer_project, roamer=True)
