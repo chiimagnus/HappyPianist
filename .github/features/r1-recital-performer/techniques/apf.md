@@ -31,3 +31,19 @@
 筛选只在 9 个不一致的标记处取原指法或标记值，512 种留 64 种；同预算优先保持原计划为 5/14、6/14、6/14，亦 3/3 通过。典型硬套失败是右手 F4 后的 A4 都落到拇指，两键机械窗口仍重叠 80 ms。**可借编辑标记给候选排序，不应逐音硬覆盖原计划。** 这是同一批标记的拟合，不是盲测；没有重规划未标音、验证手腕或真实触键，不能据此判断哪版更好或不可演奏。
 
 本机证据在 `research/2026-12-07/native-performance/editor-fingering-bwv779-20261210-evidence.zip`（不随 Git 分发，SHA-256 `ee61bbeb0aa87d81743b16cca9d8168d3615b4e219256a4a190c952323f62fe6`）。包内有参考页码、固定输入及二进制指纹、复算脚本和两轮逐字相同的审计摘要，不含谱本或权重。
+
+## 轻量外部对照：AutoFingering 与 Kanma（2026-12-10）
+
+[Jeong AutoFingering](https://github.com/thegreatkwanghyeon/autofingering/tree/b9b7f1081550ac29e6dd677802569cc7d65f979a) 是另一套 HMM。MIT 作者仓库的完整文件树和 [Releases](https://github.com/thegreatkwanghyeon/autofingering/releases) 没有发布参数；CLI 的 `--in-params` 要自备参数，另一入口需用 PIG 训练，本轮均未运行。[输入](https://github.com/thegreatkwanghyeon/autofingering/blob/b9b7f1081550ac29e6dd677802569cc7d65f979a/autofingering/sheetreader.py#L18-L50)按谱表展开同起音，按[音高和起音差](https://github.com/thegreatkwanghyeon/autofingering/blob/b9b7f1081550ac29e6dd677802569cc7d65f979a/autofingering/hand.py#L37-L72)分手解码；不读物理松键或双手互让。
+
+实际运行 [Kanma 1.0.0](https://github.com/Kanma/piano_fingering/tree/88963cad52bb3c16438d69f600830a6d43d923ce) 原版的逐手动态图搜索，不是机器学习。Mac Python 标准库，作者测试 17/17。预测不读上节的编辑标记，依旧只替换 BWV 779 同一窗的 37 个指码，后续和时钟不变：
+
+| 送入作者算法的范围 | 修改目标窗 | 后验匹配标记 | Swift 离散审计 |
+| --- | ---: | ---: | --- |
+| 项目基线（未调用） | 0 | 5/14 | 通过 |
+| 只看第 1–3 小节 | 21/37 | 6/14 | 不通过 |
+| 看完整乐谱，只回填前 3 小节 | 18/37 | 6/14 | 通过 |
+
+短窗末 G3 与下小节 F3 抢同一左小指，机械窗口重叠 80 ms；整谱上下文改变目标窗 8 个输出，但没有增加编辑标记命中。另一同音、同起音的 R1 对照让 C4 物理松键相差 108 ms，E4 起音落在不同持键状态，作者输出仍完全相同。因此不采用为默认指法或持键规划；这也不是全谱或真实触键验收。Python 移植标 MIT，但署名的 [Performer 上游](https://github.com/blakewest/performer/blob/master/package.json)许可字段为 `Private`，正式复用前仍需澄清。
+
+本机 `research/2026-12-07/native-performance/kanma-fingering-bwv779-20261210-evidence.zip`（不随 Git 分发，SHA-256 `c57fd41c4449f8f530f95ab85be29dbae8c29f6e6a1819ac9d07bf35c444aa84`）含源版本、盲输出、两轮都一致的审计和复算脚本，不含第三方源、原谱或权重。
