@@ -132,6 +132,8 @@ final class RecitalSpatialRuntime {
         try current()
         let performer = try await Entity(contentsOf: spatial.performerURL)
         try current()
+        let lighting = try await RecitalStageLighting()
+        try current()
 
         let geometry = spatial.geometry
         keys = try geometry.keys.map { spec in
@@ -179,10 +181,7 @@ final class RecitalSpatialRuntime {
         root.addChild(piano)
         root.addChild(visiblePerformer)
 
-        let light = DirectionalLight()
-        light.light.intensity = 1_200
-        light.look(at: [0, 0.8, -0.5], from: [-2, 4, 3], relativeTo: nil)
-        root.addChild(light)
+        lighting.install(on: root)
 
         root.components.set(RecitalFrameComponent(runtime: self))
         try apply(at: session?.positionSeconds ?? 0)

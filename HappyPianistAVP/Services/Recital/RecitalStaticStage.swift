@@ -12,15 +12,14 @@ enum RecitalStaticStage {
         try Task.checkCancellation()
         let performer = try await Entity(contentsOf: bundle.appending(path: "performer.usdz"))
         try Task.checkCancellation()
+        let lighting = try await RecitalStageLighting()
+        try Task.checkCancellation()
         performer.stopAllAnimations(recursive: true)
         let root = Entity()
         root.name = "RecitalStaticStage"
         root.addChild(piano)
         root.addChild(performer)
-        let light = DirectionalLight()
-        light.light.intensity = 1_200
-        light.look(at: [0, 0.8, -0.5], from: [-2, 4, 3], relativeTo: nil)
-        root.addChild(light)
+        lighting.install(on: root)
         return root
     }
 }
