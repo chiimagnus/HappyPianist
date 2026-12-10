@@ -47,6 +47,7 @@ struct GrandStaffNotationLayoutService {
         let stem: ScoreStem
         let beams: [BeamMembership]
         let meter: ScoreMeter?
+        let graceSlash: Bool
     }
 
     private struct RestBreak {
@@ -196,6 +197,7 @@ struct GrandStaffNotationLayoutService {
                 keySignatureFifths: source.keySignature?.fifths ?? 0,
                 displayedAccidental: nil,
                 isGrace: source.isGrace,
+                graceSlash: source.graceSlash,
                 articulations: source.articulations,
                 arpeggiate: source.arpeggiate,
                 dotCount: source.writtenRhythm?.dotCount ?? 0
@@ -237,6 +239,7 @@ struct GrandStaffNotationLayoutService {
         let keySignatureFifths: Int
         var displayedAccidental: GrandStaffAccidental?
         let isGrace: Bool
+        let graceSlash: Bool
         let articulations: Set<ScoreArticulation>
         let arpeggiate: ScoreArpeggiate?
         let dotCount: Int
@@ -257,7 +260,8 @@ struct GrandStaffNotationLayoutService {
                     chordID: note.chordID,
                     stem: note.stem,
                     beams: note.beams,
-                    meter: note.meter
+                    meter: note.meter,
+                    graceSlash: note.graceSlash
                 )
             )
         })
@@ -364,6 +368,7 @@ struct GrandStaffNotationLayoutService {
         let spacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
+                chords: chordBuild.chords,
                 rests: rests,
                 ledgerLines: chordBuild.ledgerLines,
                 marks: rawMarks
@@ -439,7 +444,8 @@ struct GrandStaffNotationLayoutService {
                 xPosition: normalizedTick(chord.tick),
                 itemIDs: chord.itemIDs.filter { visibleItemIDs.contains($0) },
                 stem: chord.stem,
-                noteType: chord.noteType
+                noteType: chord.noteType,
+                hasGraceSlash: chord.hasGraceSlash
             )
         }
         let positionedRests = prepared.rests.map { rest in
@@ -1201,6 +1207,7 @@ struct GrandStaffNotationLayoutService {
 
     private func rhythmicColumns(
         items: [GrandStaffNotationItem],
+        chords: [GrandStaffNotationChord],
         rests: [GrandStaffNotationRest],
         ledgerLines: [GrandStaffNotationLedgerLine],
         marks: [GrandStaffNotationMark]
@@ -1236,6 +1243,17 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: item.durationTicks,
                 leftExtent: max(0, -minX),
                 rightExtent: max(0, maxX)
+            ))
+        }
+        for chord in chords {
+            guard let token = chord.graceSlashGlyphToken, let bounds = metrics.bounds(for: token) else { continue }
+            let scale = metrics.glyphScale(isGrace: true)
+            let stemX = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
+            columns.append(.init(
+                tick: chord.tick,
+                durationTicks: 0,
+                leftExtent: max(0, -(stemX + bounds.minX * scale)),
+                rightExtent: max(0, stemX + bounds.maxX * scale)
             ))
         }
         for rest in rests {
@@ -1463,7 +1481,10 @@ struct GrandStaffNotationLayoutService {
                 xPosition: candidate.xPosition,
                 itemIDs: candidate.items.map(\.occurrenceID),
                 stem: stem,
-                noteType: candidate.noteType
+                noteType: candidate.noteType,
+                hasGraceSlash: candidate.items.allSatisfy(\.isGrace) && candidate.items.contains {
+                    notationFactsByOccurrenceID[$0.occurrenceID]?.graceSlash == true
+                }
             ))
 
             for item in candidate.items {

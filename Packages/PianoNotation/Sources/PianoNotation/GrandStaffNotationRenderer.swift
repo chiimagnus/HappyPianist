@@ -973,6 +973,8 @@ struct GrandStaffNotationRenderer {
             path.addLine(to: stem.end)
             context.stroke(path, with: .color(Color.primary.opacity(0.45 * fadeScale)), style: stemStroke)
 
+            drawGraceSlash(chord: chord, stemEnd: stem.end, scale: glyphScale,
+                in: context, fadeScale: fadeScale, layout: layout)
             if let flagToken = chord.noteType.grandStaffFlagGlyphToken(stemDirection: chord.stem.direction) {
                 drawFlag(
                     token: flagToken,
@@ -1109,8 +1111,34 @@ struct GrandStaffNotationRenderer {
                 path.addLine(to: adjustedEnd)
                 let chordScale = itemsByChordID[chord.id].map { chordFadeScale(for: $0, focusedHand: focusedHand) } ?? 1.0
                 context.stroke(path, with: .color(Color.primary.opacity(0.45 * chordScale)), style: stemStroke)
+                if chord.graceSlashGlyphToken != nil {
+                    drawGraceSlash(chord: chord, stemEnd: adjustedEnd,
+                        scale: engravingMetrics.glyphScale(isGrace: true), in: context,
+                        fadeScale: chordScale, layout: layout)
+                }
             }
         }
+    }
+
+    private func drawGraceSlash(
+        chord: GrandStaffNotationChord,
+        stemEnd: CGPoint,
+        scale: Double,
+        in context: GraphicsContext,
+        fadeScale: Double,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        guard let token = chord.graceSlashGlyphToken,
+              let bounds = engravingMetrics.bounds(for: token) else { return }
+        // Center the ink across the free stem, not across the chord's pitch span.
+        // The final stem endpoint is shared with the actual flag or beam.
+        let direction: Double = chord.stem.direction == .up ? 1 : -1
+        let baselineOffset = direction * engravingMetrics.defaultStemLength / 2
+            + (bounds.minY + bounds.maxY) / 2
+        drawGlyph(token, baselineAt: CGPoint(
+            x: stemEnd.x, y: stemEnd.y + baselineOffset * scale * layout.lineSpacing
+        ), centeredOnAdvance: true, scale: scale, color: .primary,
+            opacity: 0.45 * fadeScale, in: context, layout: layout)
     }
 
     private func drawFlag(

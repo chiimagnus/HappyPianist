@@ -259,6 +259,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let staff: Int
         public let voice: Int
         public let isGrace: Bool
+        public let graceSlash: Bool
         public let ties: [ScoreTie]
         public let slurs: [ScoreSlur]
         public let tuplets: [ScoreTuplet]
@@ -289,6 +290,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             staff: Int = 1,
             voice: Int = 1,
             isGrace: Bool = false,
+            graceSlash: Bool = false,
             ties: [ScoreTie] = [],
             slurs: [ScoreSlur] = [],
             tuplets: [ScoreTuplet] = [],
@@ -318,6 +320,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.staff = staff
             self.voice = voice
             self.isGrace = isGrace
+            self.graceSlash = graceSlash
             self.ties = ties
             self.slurs = slurs
             self.tuplets = tuplets

@@ -152,6 +152,8 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "restDoubleWholeLegerLine=E4F3",
         "restWholeLegerLine=E4F4",
         "restHalfLegerLine=E4F5",
+        "graceNoteSlashStemUp=E564",
+        "graceNoteSlashStemDown=E565",
     ])
     #expect(GrandStaffGlyphToken.allCases.allSatisfy { $0.glyph.unicodeScalars.first?.value == $0.smuflCodePoint })
 }

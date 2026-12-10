@@ -187,6 +187,8 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case restDoubleWholeLegerLine
     case restWholeLegerLine
     case restHalfLegerLine
+    case graceNoteSlashStemUp
+    case graceNoteSlashStemDown
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -267,6 +269,8 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .restDoubleWholeLegerLine: 0xE4F3
         case .restWholeLegerLine: 0xE4F4
         case .restHalfLegerLine: 0xE4F5
+        case .graceNoteSlashStemUp: 0xE564
+        case .graceNoteSlashStemDown: 0xE565
         case .arpeggiato: 0xE63C
         case .arpeggiatoUp: 0xE634
         case .arpeggiatoDown: 0xE635

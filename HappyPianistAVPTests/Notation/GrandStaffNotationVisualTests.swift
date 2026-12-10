@@ -444,11 +444,12 @@ private let trillVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 tril
 
 private let restPositionVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 rest position", file: "note-semantics", source: "<rest><display-step>A</display-step><display-octave>5</display-octave></rest>", control: "<rest/>", secondMeasure: true)
 
+private let graceSlashVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true)
+
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
-    .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true),
     .init(rule: "T3 cue size", file: "note-semantics", source: " size=\"cue\"", control: "", secondMeasure: true),
     .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
@@ -1117,5 +1118,40 @@ func notationRestDisplayPositionChangesVisibleInkWithoutSoundingPitch() throws {
         #expect(actual.sampledInkPixelCount > 100 && expected.sampledInkPixelCount > 100)
         #expect(actual.hash != expected.hash)
         print("NOTATION_REST_POSITION_PROBE|\(width)|source=\(actual.hash)|control=\(expected.hash)")
+    }
+}
+
+@MainActor
+@Test
+func notationGraceSlashUsesActualStemDirectionWithoutInventingDuration() throws {
+    try compareNotationSourceRulePixels(graceSlashVisualRuleProbe)
+    let sourceXML = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/grace-notation.musicxml"), encoding: .utf8)
+    let controlXML = sourceXML.replacingOccurrences(of: "slash=\"yes\"", with: "slash=\"no\"")
+    let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+    let control = try MusicXMLParser().parse(data: Data(controlXML.utf8))
+    let sourcePlan = makeTestScorePerformancePlan(from: source)
+    let controlPlan = makeTestScorePerformancePlan(from: control)
+    #expect(sourcePlan.noteEvents.map(\.id) == controlPlan.noteEvents.map(\.id))
+    #expect(sourcePlan.noteEvents.map(\.midiNote) == controlPlan.noteEvents.map(\.midiNote))
+    #expect(sourcePlan.noteEvents.map(\.performedOnTick) == controlPlan.noteEvents.map(\.performedOnTick))
+    #expect(sourcePlan.noteEvents.map(\.performedOffTick) == controlPlan.noteEvents.map(\.performedOffTick))
+    #expect(sourcePlan.noteEvents.map(\.velocityResolution) == controlPlan.noteEvents.map(\.velocityResolution))
+    let q = ScoreTimebase.ticksPerQuarter
+    for (tick, code, beamed) in [(0, UInt32(0xE564), false), (q, 0xE565, false), (4*q, 0xE564, true), (6*q, 0xE565, true)] {
+        let sourceModel = try ruleVisualModel(xml: sourceXML, tick: tick)
+        let controlModel = try ruleVisualModel(xml: controlXML, tick: tick)
+        let layout = GrandStaffNotationLayoutService().makeLayout(projection: sourceModel.projection,
+            measureSpans: sourceModel.measureSpans, context: sourceModel.context, viewportWidthStaffSpaces: 240, scrollTick: Double(tick))
+        let chord = try #require(layout.chords.first { $0.tick == tick && $0.graceSlashGlyphToken != nil })
+        #expect(chord.graceSlashGlyphToken?.smuflCodePoint == code)
+        #expect(layout.beams.contains { $0.chordIDs.contains(chord.id) } == beamed)
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let expected = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && expected.sampledInkPixelCount > 100)
+            #expect(actual.hash != expected.hash)
+            print("NOTATION_GRACE_SLASH_PROBE|\(tick)|\(code)|\(beamed)|\(width)|source=\(actual.hash)|control=\(expected.hash)")
+        }
     }
 }
