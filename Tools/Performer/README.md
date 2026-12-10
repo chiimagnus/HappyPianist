@@ -1,34 +1,8 @@
-# R1 资产制作
+# 人物资产制作
 
-Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit。
-源模型与标定位于 `Resources/Recital/Models/`，原始曲谱和谱纸见[曲谱资源](../../Resources/Recital/Scores/README.md)。
-原生转换入口仍在 `Packages/RealityKitContent/`；演奏事实由 [PerformanceExport](../PerformanceExport/README.md) 导出，声音由 App 的统一原生音频引擎生成。
-
-## 目录职责
-
-| 目录 | 内容 |
-| --- | --- |
-| `piano/` | 钢琴源模型校准、机构与材质生成。 |
-| `performer/` | 人物、手部、外观、离线预览及机械数据检查。 |
-| `score/` | 静态谱纸生成。 |
-| `tests/` | 离线资产回归与测试夹具。 |
-| `sources/` | 自行下载的第三方原件，仅本地保存。 |
+人物源模型、绑定数据与正式 USDZ 位于 `Resources/Performer/`。钢琴标定见 [钢琴资产制作](../Piano/README.md)；曲谱与谱纸见 [乐曲资源](../../Resources/Music/README.md)。
 
 ## 来源
-
-### 钢琴
-
-现用钢琴源为 Roy_1508348 的 [Baby Grand Piano](https://blendswap.com/blend/29080)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)；可商用、修改与重新分发。
-从原网站下载原件并命名为 `sources/baby-grand.blend`（相对于本目录）；原件仅本地保存，Git 忽略，不上传 LFS。SHA-256 为 `779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42`。
-原模型未声明具体厂商型号；保留原琴体、琴盖、琴凳、琴键和五金，按现有演奏坐标校准，修正白键缺口和支撑面，调整黑漆及其他 PBR 材质。
-补全 229 根示意琴弦与 69 个独立制音器；不是特定厂商的精确配弦复刻。
-不再维护旧自制琴体生成器。`piano-geometry.json` 是共享机械标定输入，不随外观替换重写。
-原始资产只供离线生成，App 分发优化后的 USDZ。
-项目模型统一走 Git LFS。钢琴仅保留 `Resources/App/R1StageAssets.bundle/piano.usdz`；制作直接走 Blender → USDZ，坐姿标定和人物预览都使用实际 USDZ，不再生成或保存钢琴 GLB。人物 GLB 仍是现有逐顶点蒙皮、形态及作者身份校验的输入，待同等原生证据成立后退役。
-实际 Blender 5.1.1 人物直出对照：正式包为 22 个材质网格部件，118 个形态目标实例均有法线增量，全部网格固定四项蒙皮影响；直出为 15 网格、60 个形态实例、无形态法线增量，权重宽度为 1–5。三角面总数同为 283,436，骨数同为 61，但不能继承原生模型／部件和连续变形合同。须先建立等价 USD 源几何、法线、权重、形态与材质身份验证，不能仅删除人物 GLB。
-2026-12-11：工具按上述职责重组后，33 项离线回归、真实人物及钢琴输入检查、钢琴 GLB/USDZ 再生成和 158 个动作节点回读通过；不等同于完整演出验收。
-
-### 人物
 
 - 基础人体、眼球与手部：Blender Foundation，Human Base Meshes v1.0.0。
 - 官方说明：[Blender Demo Files](https://www.blender.org/download/demo-files/)。
@@ -52,40 +26,24 @@ Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit�
 
 ## 重新生成
 
-需要 Blender 5.1 或兼容版本。
-先获取 LFS 中的项目模型；只有重新制作钢琴时才需要自行从 BlendSwap 下载原件（网站可能要求登录）。输出目录必须不存在：
-
-```sh
-git lfs pull
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
-  --python-exit-code 1 --python Tools/RecitalAssets/piano/piano.py -- \
-  --output /tmp/hp-piano --fixed-score-paper --preview
-```
-
-`--preview` 另存可编辑 Blend 和四个离线渲染视角；不向产品资产加入预览灯光或地面。
-`--fixed-score-paper` 使用现有 CC0 萨蒂两页谱面，实际欣赏只在谱面 SHA 匹配时显示，曲库通用预览不冒充选中曲目。
-直接生成 `piano.usdz`、`piano-geometry.json` 和 `piano-manifest.json`；不产生 GLB。检查清单、几何、原生实际导入后才替换正式 USDZ 和同版元数据，并更新独立身份合同。
-本版 356,206 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
-USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，实体网格数 289。
-这些证据不等于 visionOS 实际 GPU 画面、全身连续接触或真机验收。旧动作身份不迁移。
-隔离 visionOS 27.2 冷构建（`82b7dfd1`）已到 App 模块编译，240 秒时中断，未进入测试；回执归档至 Feature 的 `research/2026-12-10/cc0-piano-import/`。
-2026-12-11：钢琴 USD-only 生成和实际导入通过。直接导出的 289 个网格、158 个动作节点、三份贴图字节及旧版顶点位置已核对；不同三角化使两个内部五金网格减少 76 个三角面，新候选约 11.7 MB，未替换已验收静态导入的 9.1 MB 正式包。24 项离线回归通过，实际原生视觉与连续演奏仍待验收。
+需要 Blender 5.1 或兼容版本，先执行 `git lfs pull`。
+实际 Blender 5.1.1 人物直出对照：正式包为 22 个材质网格部件，118 个形态目标实例均有法线增量，全部网格固定四项蒙皮影响；直出为 15 网格、60 个形态实例、无形态法线增量，权重宽度为 1–5。三角面总数同为 283,436，骨数同为 61，但不能继承原生模型／部件和连续变形合同。须先建立等价 USD 源几何、法线、权重、形态与材质身份验证，不能仅删除人物 GLB。
 
 人物坐姿直接读取正式 `piano.usdz` 的真实坐垫三角面；不另存琴体。
 将官方人体 ZIP 解压，再执行：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/performer.py -- \
+  --python Tools/Performer/performer.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-base
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/subdivide-performer-hands.py -- \
+  --python Tools/Performer/subdivide-performer-hands.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /tmp/hp-performer-base --output-dir /tmp/hp-performer-subdiv2
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-subdiv2/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/refine-performer-face.py -- \
+  --python Tools/Performer/refine-performer-face.py -- \
   --source /path/to/human_base_meshes_bundle.blend --output-dir /tmp/hp-performer-candidate
 ```
 
@@ -102,10 +60,10 @@ USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /tmp/hp-performer-candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/merge-performer-appearance.py -- \
+  --python Tools/Performer/merge-performer-appearance.py -- \
   --donor /tmp/hp-performer-candidate --output-dir /tmp/hp-performer-final \
   --refine-hands --refine-surfaces --usd
-python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
+python3 Tools/Performer/verify-performer-mechanics.py \
   /tmp/hp-performer-candidate /tmp/hp-performer-final \
   --allow-hand-optics --allow-surface-optics --allow-limit-metadata-relabel
 ```
@@ -155,7 +113,7 @@ python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/tests/test-performer-geometry.py
+  --python Tools/Performer/tests/test-performer-geometry.py
 ```
 
 肩腋保留源人体的连续轮廓；下臂衣料才逐渐过渡到较宽松的袖形。
@@ -189,9 +147,9 @@ BMesh 往返不能把普通网格坐标覆盖到基础形状和表情键；已�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
-  --python-exit-code 1 --python Tools/RecitalAssets/performer/merge-performer-appearance.py -- \
+  --python-exit-code 1 --python Tools/Performer/merge-performer-appearance.py -- \
   --donor /path/to/visual-candidate --output-dir /path/to/merged-candidate
-python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
+python3 Tools/Performer/verify-performer-mechanics.py \
   /path/to/reviewed /path/to/merged-candidate
 ```
 
@@ -235,8 +193,8 @@ python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
 `surface-optics.json` 记录烘焙范围与参数；`--allow-surface-optics` 会检查全部 15 个网格及形变目标，
 只额外允许脸部 `COLOR_0` 和明确列出的光学材质变化，不能放过位置、几何法线、权重、UV、索引或骨矩阵差异。
 
-- `Resources/Recital/Models/performer.blend`：参考人物的可编辑完整源场景。
-- `Resources/Recital/Models/performer.glb`、`performer-rig.json`：冻结参考人物、骨架与几何合同。
+- `Resources/Performer/performer.blend`：参考人物的可编辑完整源场景。
+- `Resources/Performer/performer.glb`、`performer-rig.json`：冻结参考人物、骨架与几何合同。
   候选须按[原生资源契约](../../docs/configuration.md#r1-欣赏资源)转换并独立验收；未完成片段不作为正式接触验收证据。
 - `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不随 App 分发。
 - 原生静态候选中的 `performer.usdc`、`performer.usdz`、`piano.usdz` 与 `textures/`：由下述独立转换入口生成，尚不包含演奏轨迹。
@@ -269,7 +227,7 @@ python3 Tools/RecitalAssets/performer/verify-performer-mechanics.py \
 它会在私有 Blender 场景中对齐导出器舍弃的微小骨影响，不修改来源文件。
 钢琴逐项核对键、踏板和制音器的静止矩阵及几何轴心，保留米制、Y 向上约定。
 
-人物材质通过 MaterialX 消费真实顶点色和原 PNG 字节，共用静态转换器的贴图读取与采样约定。
+人物材质通过 MaterialX 消费真实顶点色和原 PNG 字节，共用人物 GLB 材质辅助模块的贴图读取与采样约定。
 已验证的范围要求不透明表面；法线贴图限 UV0、正轴缩放和偏移。
 UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜色贴图倍率均明确拒绝，不能静默近似。
 高光映射尚未证明与 glTF 的完整反射公式等价。
@@ -285,12 +243,12 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/tests/test-performer-footwear.py
+  --python Tools/Performer/tests/test-performer-footwear.py
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/tests/test-performer-collar.py -- \
+  --python Tools/Performer/tests/test-performer-collar.py -- \
   --blend /path/to/frozen-already-cut-actor/performer.blend
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Tools/RecitalAssets/tests/test-performer-author-identity.py -- \
+  --python Tools/Performer/tests/test-performer-author-identity.py -- \
   --source-dir /path/to/frozen-actor-with-author-ids \
   --legacy-source-dir /path/to/frozen-actor-without-author-ids --work-dir /tmp/new-identity-checks
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
@@ -311,7 +269,7 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/render-performer-preview.py -- \
+  --python Tools/Performer/render-performer-preview.py -- \
   --output-dir /tmp/hp-performer-preview --details hands,face,body
 ```
 
@@ -342,7 +300,7 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
 ## 成年手尺寸与腕线定标
 
 `measure-hand-calibration.py` 从同一份 CC0 源网格测量腕部截面，
-将结果写入 `Resources/Recital/Models/hand-calibration.json`；人物生成器直接读取该记录，不再另存一组尺度常数。
+将结果写入 `Resources/Performer/hand-calibration.json`；人物生成器直接读取该记录，不再另存一组尺度常数。
 测量先在腕部限定区域取横截面，选择面积最小的一圈，再用实际交点的均值作为几何腕线中心。
 
 同源完整男性人体的腕线到最远指端为 195.092 mm。
@@ -361,7 +319,7 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/measure-hand-calibration.py -- \
+  --python Tools/Performer/measure-hand-calibration.py -- \
   --source /path/to/human_base_meshes_bundle.blend
 ```
 
@@ -376,7 +334,7 @@ v31 → v34 的必要变化是凹陷腋窝的局部外扩限制、毛衣颈口�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/subdivide-performer-hands.py -- \
+  --python Tools/Performer/subdivide-performer-hands.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /path/to/reviewed \
   --output-dir /path/to/new-hand-candidate
@@ -418,7 +376,7 @@ CMC 使用独立的腕参考姿态轴，MCP／IP 使用实际拇指远节表面�
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/tests/test-performer-hand-source.py -- \
+  --python Tools/Performer/tests/test-performer-hand-source.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --reference-dir /path/to/reviewed --work-dir /path/to/new-test-output
 ```
@@ -467,7 +425,7 @@ J8 实际导出的 140 姿态、280 行单手记录中，中立交线为零，
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/reviewed/performer.blend \
   --threads 2 --disable-autoexec --python-exit-code 1 \
-  --python Tools/RecitalAssets/performer/refine-performer-face.py -- \
+  --python Tools/Performer/refine-performer-face.py -- \
   --source /path/to/human_base_meshes_bundle.blend \
   --output-dir /path/to/face-candidate
 ```
@@ -540,7 +498,7 @@ Performer_Brow_l / Performer_Brow_r 各自还有 brow_up，用于同步眉毛几
 不启动 Blender，也不生成或替换资产。
 
 ```sh
-python3 Tools/RecitalAssets/tests/test-performer-mechanics.py \
+python3 Tools/Performer/tests/test-performer-mechanics.py \
   --reference /path/to/reviewed/performer.glb
 ```
 

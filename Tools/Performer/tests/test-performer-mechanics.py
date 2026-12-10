@@ -14,7 +14,7 @@ import struct
 import tempfile
 import unittest
 
-ROOT = (Path(__file__).resolve().parents[1] / "performer")
+ROOT = (Path(__file__).resolve().parents[1])
 RECORDS = []
 COMPARISONS = []
 

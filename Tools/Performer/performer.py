@@ -23,8 +23,8 @@ from mathutils.bvhtree import BVHTree
 
 SOURCE_URL = "https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip"
 SOURCE_SHA256 = "46a912c0524072ac3b78c35d5d2471df7b8df102394a050ca8cd7184e3393648"
-ROOT = Path(__file__).resolve().parents[3]
-MODEL_RESOURCES = ROOT / "Resources/Recital/Models"
+ROOT = Path(__file__).resolve().parents[2]
+MODEL_RESOURCES = ROOT / "Resources/Performer"
 OUT = MODEL_RESOURCES
 # XY landmarks measured on the actual CC0 finger tubes, not the native demo rig.
 # Z is fitted between two real skin intersections when each hand is built.
@@ -431,8 +431,8 @@ def fixed_length_joint(head, tail, old_head, old_joint, old_tail):
 
 def calibrate_seating(targets, trousers):
     """Fit the retained CC0 gluteal surface to the actual piano cushion."""
-    path=ROOT/"Resources/App/R1StageAssets.bundle/piano.usdz"
-    spec=importlib.util.spec_from_file_location("piano_usd",Path(__file__).resolve().parents[1]/"piano/piano_usd.py")
+    path=ROOT/"Resources/Piano/piano.usdz"
+    spec=importlib.util.spec_from_file_location("piano_usd",Path(__file__).resolve().parents[1]/"Piano/piano_usd.py")
     native=importlib.util.module_from_spec(spec);spec.loader.exec_module(native)
     points,triangles=native.bench_surface(path)
     points=[Vector(p) for p in points]

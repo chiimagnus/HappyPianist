@@ -22,9 +22,9 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'Tools/RecitalAssets/sources/baby-grand.blend'
-GEOMETRY = ROOT / 'Resources/Recital/Models/piano-geometry.json'
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'Tools/Piano/sources/baby-grand.blend'
+GEOMETRY = ROOT / 'Resources/Piano/piano-geometry.json'
 SOURCE_SHA = '779adaf320dc4b0f3182d4bb110ca8dd14c9d9fe16d989cd36cf3449b695eb42'
 
 
@@ -454,7 +454,7 @@ def build_rack(parts, geometry):
 
 
 def fixed_score(desk, geometry):
-    folder=ROOT/'Resources/Recital/Scores/satie-gymnopedie-1';meta=json.loads((folder/'provenance.json').read_text());d=geometry['musicDesk']
+    folder=ROOT/'Resources/Music/satie-gymnopedie-1';meta=json.loads((folder/'provenance.json').read_text());d=geometry['musicDesk']
     group=empty('reference_score_paper',desk);paper=material('ScorePaper',(.90,.86,.76),.82)
     for index,(name,center) in enumerate(zip(meta['pages'],d['paperCentersLocal']),1):
         im=bpy.data.images.load(str(folder/name),check_existing=False);im.pack();m=material('ScorePage_'+str(index),(1,1,1),.82)
@@ -527,7 +527,7 @@ def main():
     report.update(complete_action(raw,parts,geometry,root,materials));paper=fixed_score(desk,geometry) if a.fixed_score_paper else None
     out.mkdir(parents=True);(out/'piano-geometry.json').write_bytes(geometry_bytes)
     native=export_piano(out/'piano.usdz',geometry)
-    manifest={'generator':'Tools/RecitalAssets/piano/piano.py','blender':bpy.app.version_string,
+    manifest={'generator':'Tools/Piano/piano.py','blender':bpy.app.version_string,
         'source':{'url':'https://blendswap.com/blend/29080','author':'Roy_1508348','license':'CC0 1.0','sha256':SOURCE_SHA},
         'licensing':'CC0 donor geometry; project-created calibration, material and mechanism adaptations follow the repository license.',
         'geometrySha256':hashlib.sha256(geometry_bytes).hexdigest(),'notAReplica':True,

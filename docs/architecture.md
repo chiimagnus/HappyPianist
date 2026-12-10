@@ -129,8 +129,8 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
 练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；`PianoOfflineRenderer` 通过 AVAudioEngine 手动渲染同一序列，欣赏播放器拥有临时 CAF 与实际样本时钟，关闭时释放。
-`scripts/` 仅负责工程检查与测试启动；[R1 资产制作](../Tools/RecitalAssets/README.md) 归入 `Tools/RecitalAssets/`。
-原始模型、标定、曲谱和谱纸统一归入 `Resources/Recital/`；App 内置资源归入 `Resources/App/`（Xcode 同步组）、`Resources/Audio/`、`Resources/SeedScores/` 和独立 RealityKitContent 包；源资产与研究资料不随 App 打包。
+`scripts/` 负责工程检查与测试启动；离线模型制作按实体归入 [Tools/Piano](../Tools/Piano/README.md) 和 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
+`Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

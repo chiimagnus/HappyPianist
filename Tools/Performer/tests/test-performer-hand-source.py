@@ -19,8 +19,8 @@ import bpy
 import bmesh
 import numpy as np
 
-ROOT = (Path(__file__).resolve().parents[1] / "performer")
-MODEL_RESOURCES = ROOT.parents[2]/"Resources/Recital/Models"
+ROOT = (Path(__file__).resolve().parents[1])
+MODEL_RESOURCES = ROOT.parents[1]/"Resources/Performer"
 CLI_RECORDS = []
 REFERENCE_RECORDS = []
 SOURCE_POINT_SHA256 = "d7ca8d75539630017e1348fe50e2e9b3303a5f5b224afd35a19dd93798a4a330"
@@ -150,13 +150,13 @@ class WholeBodyHandSourceTests(unittest.TestCase):
 class CandidateEntryTests(unittest.TestCase):
     def test_real_cli_rejects_invalid_inputs_without_changing_reference_or_assets(self):
         work = ARGS.work_dir/"entry-boundaries"
-        tools = work/"workspace/Tools/RecitalAssets/performer"
+        tools = work/"workspace/Tools/Performer"
         tools.mkdir(parents=True)
         names = ("performer.py", "subdivide-performer-hands.py", "whole_body_hand_source.py",
                  "refine_performer_surfaces.py", "hand-calibration.json", "cmc_source_correctives.py",
                  "source-fold-repair.py", "source-fold-patch.json",
                  "verify-performer-mechanics.py", "merge-performer-appearance.py")
-        protected = work/"workspace/Resources/Recital/Models"
+        protected = work/"workspace/Resources/Performer"
         protected.mkdir(parents=True)
         asset_inputs = ("hand-calibration.json", "source-fold-patch.json")
         for name in names:

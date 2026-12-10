@@ -10,15 +10,15 @@ import bpy
 from mathutils import Vector
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 VIEWS = {"hands", "hand-detail", "face", "side", "body", "body-side", "forearms", "shoulder"}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--piano", type=Path, default=ROOT / "Resources/App/R1StageAssets.bundle/piano.usdz")
-    parser.add_argument("--geometry", type=Path, default=ROOT / "Resources/Recital/Models/piano-geometry.json")
+    parser.add_argument("--piano", type=Path, default=ROOT / "Resources/Piano/piano.usdz")
+    parser.add_argument("--geometry", type=Path, default=ROOT / "Resources/Piano/piano-geometry.json")
     parser.add_argument("--details", default="hands,face,side", help="Comma-separated views: " + ",".join(sorted(VIEWS)))
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])

@@ -12,13 +12,13 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'Tools/RecitalAssets/piano'))
+sys.path.insert(0,str(ROOT/'Tools/Piano'))
 from piano_usd import BASIS, bench_surface, digest, normalize, validate_piano
 sys.path.insert(0,str(ROOT/'Packages/RealityKitContent'))
 from export_recital_assets import piano
 
-MODEL=ROOT/'Resources/App/R1StageAssets.bundle/piano.usdz'
-GEOMETRY=ROOT/'Resources/Recital/Models/piano-geometry.json'
+MODEL=ROOT/'Resources/Piano/piano.usdz'
+GEOMETRY=ROOT/'Resources/Piano/piano-geometry.json'
 
 
 class PianoUSDTests(unittest.TestCase):

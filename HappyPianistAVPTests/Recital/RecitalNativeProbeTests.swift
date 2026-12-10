@@ -467,7 +467,7 @@ struct RecitalNativeProbeTests {
     }
 
     private func bundledStageAssets() throws -> URL {
-        try #require(Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle"))
+        try #require(Bundle.main.resourceURL)
     }
 
     private func stageDescriptor() throws -> Data {

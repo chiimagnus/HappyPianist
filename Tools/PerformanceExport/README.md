@@ -72,7 +72,7 @@ even when a legacy sustain calculation would preserve the audible duration.
 
 The source edition matters. The original Satie MusicXML contains no pedal events;
 the existing `performance.musicxml` is an explicitly edited performance edition.
-Its pedal/tempo/release edits are documented in [scores/README.md](../../Resources/Recital/Scores/README.md).
+Its pedal/tempo/release edits are documented in [scores/README.md](../../Resources/Music/satie-gymnopedie-1/README.md).
 Those edits must not be described as markings in the original score.
 The generated edition keeps internal editorial labels in hidden `other-direction`
 elements; they are not visible performance instructions. Declared dynamics remain
@@ -197,7 +197,7 @@ swift run --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --hand-allocation-probe \
   "/path/to/the-exact-source.musicxml" /tmp/happypianist-native-candidate.json \
-  Resources/Recital/Models/piano-geometry.json \
+  Resources/Piano/piano-geometry.json \
   "$HP_CANDIDATE_DIR/candidate.json" "$HP_CANDIDATE_DIR/report.json" \
   --hand-policy native-source/v1 --initialize-mechanical-gates
 ```

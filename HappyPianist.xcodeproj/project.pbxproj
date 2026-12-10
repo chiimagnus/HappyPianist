@@ -16,7 +16,8 @@
 		A10400000000000000000001 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* Practice */; };
 		A10500000000000000000001 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = A10500000000000000000003 /* PianoNotation */; };
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
-		B20600000000000000000008 /* SeedScores in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000004 /* SeedScores */; };
+		B20600000000000000000008 /* piano.usdz in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000004 /* piano.usdz */; };
+		B2060000000000000000000B /* performer.usdz in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000005 /* performer.usdz */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
 /* End PBXBuildFile section */
@@ -40,12 +41,13 @@
 
 /* Begin PBXFileReference section */
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
-		B20500000000000000000004 /* SeedScores */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SeedScores; path = Resources/SeedScores; sourceTree = "<group>"; };
+		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
+		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/performer.usdz; sourceTree = SOURCE_ROOT; };
 		D85596AC2F83FF72005BE7FE /* RealityKitContent */ = {isa = PBXFileReference; lastKnownFileType = text; path = RealityKitContent; sourceTree = "<group>"; };
 		D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistAVP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = Resources/Recital/Scores/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
+		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -137,7 +139,8 @@
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
-				B20500000000000000000004 /* SeedScores */,
+				B20500000000000000000004 /* piano.usdz */,
+				B20500000000000000000005 /* performer.usdz */,
 				A10800000000000000000002 /* Audio */,
 				B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */,
 				D85596AB2F83FF72005BE7FE /* Packages */,
@@ -154,6 +157,7 @@
 				D85596A52F83FF72005BE7FE /* Sources */,
 				D85596A62F83FF72005BE7FE /* Frameworks */,
 				D85596A72F83FF72005BE7FE /* Resources */,
+				B2060000000000000000000C /* Stage local research music */,
 			);
 			buildRules = (
 			);
@@ -276,12 +280,43 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		B2060000000000000000000C /* Stage local research music */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/Resources/Music/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml",
+				"$(SRCROOT)/Resources/Music/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml",
+				"$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml",
+				"$(SRCROOT)/Resources/Music/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml",
+			);
+			name = "Stage local research music";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\noutput=\"$SCRIPT_OUTPUT_FILE_0\"\n[ \"$output\" = \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SeedScores\" ]\nmkdir -p \"$output\"\nindex=0\nwhile [ \"$index\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n    source=$(printenv \"SCRIPT_INPUT_FILE_$index\")\n    relative=${source#\"$SRCROOT/Resources/Music/\"}\n    [ \"$relative\" != \"$source\" ]\n    target=\"$output/$relative\"\n    declared=$(printenv \"SCRIPT_OUTPUT_FILE_$((1 + SCRIPT_INPUT_FILE_COUNT + index))\")\n    [ \"$target\" = \"$declared\" ]\n    if [ \"$CONFIGURATION\" = Debug ]; then\n        mkdir -p \"$(dirname \"$target\")\"\n        cp \"$source\" \"$target\"\n    else\n        rm -f \"$target\"\n    fi\n    index=$((index + 1))\ndone\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXResourcesBuildPhase section */
 		D85596A72F83FF72005BE7FE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B20600000000000000000008 /* SeedScores in Resources */,
+				B20600000000000000000008 /* piano.usdz in Resources */,
+				B2060000000000000000000B /* performer.usdz in Resources */,
 				A10800000000000000000001 /* Audio in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

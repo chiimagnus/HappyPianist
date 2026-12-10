@@ -24,7 +24,7 @@ import numpy as np
 from pxr import Sdf, Usd, UsdGeom, UsdSkel
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "Tools/RecitalAssets/performer"
+TOOLS = ROOT / "Tools/Performer"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
 PIANO_INPUTS = ("piano.usdz", "piano-geometry.json", "piano-manifest.json")
 
@@ -47,7 +47,7 @@ def reference(path):
 # Blender runs this file without adding its directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from recital_glb_support import package
-sys.path.insert(0, str(ROOT / "Tools/RecitalAssets/piano"))
+sys.path.insert(0, str(ROOT / "Tools/Piano"))
 from piano_usd import finite_number, finite_vector, validate_geometry, validate_piano
 from recital_performer_assets import export_performer_glb, hierarchy
 
