@@ -65,6 +65,15 @@ extension ScoreNoteType {
     }
 }
 
+extension ScoreWrittenAccidental {
+    var glyph: String? {
+        switch self {
+        case let .standard(kind): kind.glyphToken?.glyph
+        case let .named(glyph): UnicodeScalar(glyph.codePoint).map(String.init)
+        }
+    }
+}
+
 extension ScoreAccidentalKind {
     var glyphToken: GrandStaffGlyphToken? {
         switch self {
