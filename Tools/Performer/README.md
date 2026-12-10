@@ -206,7 +206,7 @@ python3 Tools/Performer/verify-performer-mechanics.py \
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
-  --python-exit-code 1 --python Packages/RealityKitContent/export_recital_assets.py -- \
+  --python-exit-code 1 --python Tools/Performer/native/export_recital_assets.py -- \
   --performer /path/to/frozen-performer --piano /path/to/frozen-piano \
   --output /tmp/hp-r1-native-static
 ```
@@ -252,7 +252,7 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
   --source-dir /path/to/frozen-actor-with-author-ids \
   --legacy-source-dir /path/to/frozen-actor-without-author-ids --work-dir /tmp/new-identity-checks
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 \
-  --python Packages/RealityKitContent/test_recital_performer_assets.py
+  --python Tools/Performer/tests/test_recital_performer_assets.py
 ```
 
 领口测试分别用无表情、活动表情、相对表情与无形态键的构造状态，核对 Basis 的真实皮肤／衣领交叉，

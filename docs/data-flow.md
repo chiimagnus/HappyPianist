@@ -136,7 +136,7 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 ```
 
 - 琴键几何与键盘坐标是接触、摆放和显示的共同契约，不维护独立假键盘。
-- 示范双手使用 `Packages/RealityKitContent/generate_piano_demonstration_hands.py` 生成的左右手 USD 资产；
+- 示范双手使用 `Tools/generate-demonstration-hands.py` 生成的左右手 USD 资产；
   rig 验证 21 关节与 rest pose 后加载。荧光用户手使用独立的固定容量 LowLevelMesh，
   不能与示范手 rig 或真实观测混用。
 - 指法与动作规划不在主 Actor 做重计算；结果与曲谱版本、范围、手别、速度、键盘几何和 transport generation 绑定。

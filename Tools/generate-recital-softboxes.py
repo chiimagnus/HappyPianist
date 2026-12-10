@@ -1,7 +1,7 @@
 """Author a local HDR reflection map for R1; no photographs or third-party inputs.
 
 From the repository root:
-  python3 Packages/RealityKitContent/generate_recital_softboxes.py \
+  python3 Tools/generate-recital-softboxes.py \
     Resources/App/RecitalSoftboxes.skybox/RecitalSoftboxes.hdr
 """
 

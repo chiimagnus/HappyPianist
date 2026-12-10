@@ -1,7 +1,7 @@
 """Convert reviewed static R1 sources to native assets without changing geometry.
 
 Run with Blender from the repository root. The output directory must be new:
-  Blender --background --python-exit-code 1 --python Packages/RealityKitContent/export_recital_assets.py -- \
+  Blender --background --python-exit-code 1 --python Tools/Performer/native/export_recital_assets.py -- \
     --performer SOURCE_DIRECTORY --piano SOURCE_DIRECTORY --output OUTPUT_DIRECTORY
 
 This entry exports rest assets only. It does not accept motion, establish rendered
@@ -23,7 +23,7 @@ from mathutils import Matrix
 import numpy as np
 from pxr import Sdf, Usd, UsdGeom, UsdSkel
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 TOOLS = ROOT / "Tools/Performer"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
 PIANO_INPUTS = ("piano.usdz", "piano-geometry.json", "piano-manifest.json")

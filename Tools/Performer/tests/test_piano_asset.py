@@ -10,8 +10,8 @@ from pxr import Gf, Usd, UsdGeom
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"native"))
 from piano_asset import bench_surface, digest, validate_piano
 from export_recital_assets import piano
 
