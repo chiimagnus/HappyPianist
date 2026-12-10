@@ -1,32 +1,40 @@
 import MusicCore
 
 extension ScoreNoteType {
-    func noteheadGlyph(sourceToken: String?, filled: Bool?, smuflName: String? = nil) -> GrandStaffGlyphToken? {
+    func noteheadInk(sourceToken: String?, filled: Bool?, smuflName: String? = nil) -> GrandStaffNoteheadInk? {
         guard let written = ScoreWrittenNotehead(sourceToken: sourceToken, smuflName: smuflName) else { return nil }
-        if case let .named(glyph) = written { return GrandStaffGlyphToken(rawValue: glyph.rawValue) }
+        if case let .named(glyph) = written {
+            return GrandStaffGlyphToken(rawValue: glyph.rawValue).map(GrandStaffNoteheadInk.glyph)
+        }
         guard case let .shape(shape) = written else { return nil }
+        let defaultFilled: Bool = switch self {
+        case .maxima, .long, .breve, .whole, .half: false
+        default: true
+        }
         func variant(
             _ black: GrandStaffGlyphToken, _ half: GrandStaffGlyphToken,
             _ whole: GrandStaffGlyphToken, _ breve: GrandStaffGlyphToken
-        ) -> GrandStaffGlyphToken {
-            if filled == true { return black }
+        ) -> GrandStaffNoteheadInk {
+            if filled == true { return .glyph(black) }
             return switch self {
-            case .maxima, .long, .breve: breve
-            case .whole: whole
-            case .half: half
-            default: filled == false ? half : black
+            case .maxima, .long, .breve: .glyph(breve)
+            case .whole: .glyph(whole)
+            case .half: .glyph(half)
+            default: .glyph(filled == false ? half : black)
             }
         }
         return switch shape {
         case .normal:
             switch (self, filled) {
-            case (.half, true): .noteheadHalfFilled
-            case (.whole, true): .noteheadWholeFilled
+            case (.half, true): .glyph(.noteheadHalfFilled)
+            case (.whole, true): .glyph(.noteheadWholeFilled)
             default:
-                filled == false && grandStaffNoteheadGlyphToken == .noteheadBlack
-                    ? .noteheadHalf : grandStaffNoteheadGlyphToken
+                .glyph(filled == false && grandStaffNoteheadGlyphToken == .noteheadBlack
+                    ? .noteheadHalf : grandStaffNoteheadGlyphToken)
             }
-        case .none: .noteheadNull
+        case .none: .glyph(.noteheadNull)
+        case .rectangle: .rectangle(filled: filled ?? defaultFilled)
+        case .cluster: .cluster(filled: filled ?? defaultFilled)
         case .diamond: variant(.noteheadDiamondBlack, .noteheadDiamondHalf, .noteheadDiamondWhole, .noteheadDiamondDoubleWhole)
         case .square: variant(.noteheadSquareBlack, .noteheadSquareWhite, .noteheadSquareWhite, .noteheadSquareWhite)
         case .x: variant(.noteheadXBlack, .noteheadXHalf, .noteheadXWhole, .noteheadXDoubleWhole)
@@ -41,7 +49,7 @@ extension ScoreNoteType {
         case .arrowUp: variant(.noteheadLargeArrowUpBlack, .noteheadLargeArrowUpHalf, .noteheadLargeArrowUpWhole, .noteheadLargeArrowUpDoubleWhole)
         case .arrowDown: variant(.noteheadLargeArrowDownBlack, .noteheadLargeArrowDownHalf, .noteheadLargeArrowDownWhole, .noteheadLargeArrowDownDoubleWhole)
         case .slash: variant(.noteheadSlashVerticalEnds, .noteheadSlashWhiteHalf, .noteheadSlashWhiteWhole, .noteheadSlashWhiteDoubleWhole)
-        case .circleDot: .noteheadRoundWhiteWithDot
+        case .circleDot: .glyph(.noteheadRoundWhiteWithDot)
         case .shapeDo: variant(.noteShapeTriangleUpBlack, .noteShapeTriangleUpWhite, .noteShapeTriangleUpWhite, .noteShapeTriangleUpDoubleWhole)
         case .shapeRe: variant(.noteShapeMoonBlack, .noteShapeMoonWhite, .noteShapeMoonWhite, .noteShapeMoonDoubleWhole)
         case .shapeMi: variant(.noteShapeDiamondBlack, .noteShapeDiamondWhite, .noteShapeDiamondWhite, .noteShapeDiamondDoubleWhole)

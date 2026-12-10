@@ -35,25 +35,50 @@ import Testing
 func explicitNoteheadShapesPreserveEveryWrittenRhythm(type: ScoreNoteType, shape: ScoreNoteheadShape) throws {
     let fillVariants: [Bool?] = [nil, true, false]
     for filled in fillVariants {
-        let token = try #require(type.noteheadGlyph(sourceToken: shape.rawValue, filled: filled))
-        #expect(GrandStaffEngravingMetrics().bounds(for: token) != nil)
+        let ink = try #require(type.noteheadInk(sourceToken: shape.rawValue, filled: filled))
+        #expect(ink.baseBounds(metrics: GrandStaffEngravingMetrics(), staffStep: 0, noteSize: .full) != nil)
         if shape == .none {
-            #expect(token == .noteheadNull)
+            #expect(ink == .glyph(.noteheadNull))
         } else if shape != .normal {
-            #expect(token != type.grandStaffNoteheadGlyphToken)
+            #expect(ink != .glyph(type.grandStaffNoteheadGlyphToken))
         }
     }
-    #expect(type.noteheadGlyph(sourceToken: "unrecognized", filled: nil) == nil)
+    #expect(type.noteheadInk(sourceToken: "unrecognized", filled: nil) == nil)
 }
 
 @Test func explicitFillAndWrittenNoteheadDurationVariantsRemainDistinct() {
-    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondBlack)
-    #expect(ScoreNoteType.half.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondHalf)
-    #expect(ScoreNoteType.whole.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondWhole)
-    #expect(ScoreNoteType.breve.noteheadGlyph(sourceToken: "diamond", filled: nil) == .noteheadDiamondDoubleWhole)
-    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: false) == .noteheadDiamondHalf)
-    #expect(ScoreNoteType.half.noteheadGlyph(sourceToken: "diamond", filled: true) == .noteheadDiamondBlack)
-    #expect(ScoreNoteType.whole.noteheadGlyph(sourceToken: "normal", filled: true) == .noteheadWholeFilled)
+    #expect(ScoreNoteType.quarter.noteheadInk(sourceToken: "diamond", filled: nil) == .glyph(.noteheadDiamondBlack))
+    #expect(ScoreNoteType.half.noteheadInk(sourceToken: "diamond", filled: nil) == .glyph(.noteheadDiamondHalf))
+    #expect(ScoreNoteType.whole.noteheadInk(sourceToken: "diamond", filled: nil) == .glyph(.noteheadDiamondWhole))
+    #expect(ScoreNoteType.breve.noteheadInk(sourceToken: "diamond", filled: nil) == .glyph(.noteheadDiamondDoubleWhole))
+    #expect(ScoreNoteType.quarter.noteheadInk(sourceToken: "diamond", filled: false) == .glyph(.noteheadDiamondHalf))
+    #expect(ScoreNoteType.half.noteheadInk(sourceToken: "diamond", filled: true) == .glyph(.noteheadDiamondBlack))
+    #expect(ScoreNoteType.whole.noteheadInk(sourceToken: "normal", filled: true) == .glyph(.noteheadWholeFilled))
+}
+
+@Test func primitiveHeadBoundsAndFillFollowWrittenRhythm() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    for type in ScoreNoteType.allCases {
+        let hollow = [ScoreNoteType.maxima, .long, .breve, .whole, .half].contains(type)
+        for (shape, expected) in [("rectangle", GrandStaffNoteheadInk.rectangle(filled: !hollow)),
+                                  ("cluster", GrandStaffNoteheadInk.cluster(filled: !hollow))] {
+            let ink = try #require(type.noteheadInk(sourceToken: shape, filled: nil))
+            #expect(ink == expected)
+            #expect(type.noteheadInk(sourceToken: shape, filled: true) != type.noteheadInk(sourceToken: shape, filled: false))
+            let base = try #require(ink.baseBounds(metrics: metrics, staffStep: 0, noteSize: .full))
+            let enclosed = try #require(ink.bounds(metrics: metrics, staffStep: 0, noteSize: .full,
+                enclosures: [.noteheadParentheses]))
+            #expect(base.width == metrics.noteheadColumnWidth)
+            #expect(base.height > 0)
+            #expect(enclosed.width > base.width)
+        }
+    }
+    for size in ScoreNoteSize.allCases {
+        let span = GrandStaffNoteheadInk.ClusterSpan(ownerID: "owner", minimumStaffStep: -4, maximumStaffStep: 8)
+        let ink = GrandStaffNoteheadInk.cluster(filled: false, span: span)
+        let bounds = try #require(ink.baseBounds(metrics: metrics, staffStep: -4, noteSize: size))
+        #expect(abs(bounds.height * metrics.glyphScale(size: size) - (6 + 1.5 * metrics.glyphScale(size: size))) < 0.000001)
+    }
 }
 
 @Test func enclosedSymbolsUseSameBoundsForPlacementAndInk() throws {
@@ -94,11 +119,11 @@ func explicitNoteheadShapesPreserveEveryWrittenRhythm(type: ScoreNoteType, shape
         }
         for type in ScoreNoteType.allCases {
             for filled: Bool? in [nil, false, true] {
-                #expect(type.noteheadGlyph(sourceToken: "other", filled: filled, smuflName: name.rawValue) == glyph)
+                #expect(type.noteheadInk(sourceToken: "other", filled: filled, smuflName: name.rawValue) == .glyph(glyph))
             }
         }
     }
     #expect(codepoints.count == 158)
-    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: true, smuflName: "noteheadDiamondWhiteWide") == .noteheadDiamondWhiteWide)
-    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "normal", filled: nil, smuflName: "gClef") == nil)
+    #expect(ScoreNoteType.quarter.noteheadInk(sourceToken: "diamond", filled: true, smuflName: "noteheadDiamondWhiteWide") == .glyph(.noteheadDiamondWhiteWide))
+    #expect(ScoreNoteType.quarter.noteheadInk(sourceToken: "normal", filled: nil, smuflName: "gClef") == nil)
 }

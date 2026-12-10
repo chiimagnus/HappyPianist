@@ -35,8 +35,18 @@ extension GrandStaffEngravingMetrics {
         _ token: GrandStaffGlyphToken,
         enclosures: [GrandStaffGlyphEnclosure]
     ) -> GrandStaffEnclosedGlyph? {
-        guard var extent = bounds(for: token) else { return nil }
-        var components: [GrandStaffEnclosedGlyph.Component] = [.init(token: token, x: 0, y: 0, scale: 1)]
+        guard let base = bounds(for: token) else { return nil }
+        let enclosed = enclosing(base, with: enclosures)
+        return GrandStaffEnclosedGlyph(bounds: enclosed.bounds,
+            components: [.init(token: token, x: 0, y: 0, scale: 1)] + enclosed.components)
+    }
+
+    /// Surround any measured body; the caller supplies its own base ink.
+    func enclosing(
+        _ base: GrandStaffGlyphBounds, with enclosures: [GrandStaffGlyphEnclosure]
+    ) -> GrandStaffEnclosedGlyph {
+        var extent = base
+        var components: [GrandStaffEnclosedGlyph.Component] = []
         for enclosure in enclosures {
             let (left, right) = enclosure.pair
             guard let leftBounds = bounds(for: left), let rightBounds = bounds(for: right) else { continue }

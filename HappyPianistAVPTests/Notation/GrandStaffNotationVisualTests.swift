@@ -2354,7 +2354,7 @@ func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
     for shape in shapes {
         for (type, duration) in types {
             for filled: Bool? in [nil, true, false] {
-                let glyph = try #require(type.noteheadGlyph(sourceToken: shape, filled: filled))
+                let glyph = try #require(type.noteheadInk(sourceToken: shape, filled: filled)?.glyphToken)
                 let fillToken = filled.map { $0 ? "yes" : "no" }
                 let attribute = fillToken.map { " filled=\"\($0)\"" } ?? ""
                 try check(name: "\(shape.replacingOccurrences(of: " ", with: "-"))-\(type.rawValue)-\(fillToken ?? "default")",
@@ -2443,6 +2443,82 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
                 #expect(activeTransparent.chromaticInk?.yellow == 0 && activeTransparent.chromaticInk?.cyan == 0)
             }
             print("NOTATION_WRITTEN_COLOR_PROBE|width=\(width)|theme=\(theme)|opaque=\(opaque.hash)|transparent=\(transparent.hash)|red=\(ink.red)|blue=\(ink.blue)|partialRed=\(partialInk.red)|partialBlue=\(partialInk.blue)")
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPrimitiveHeads")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_PRIMITIVE_HEAD_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func model(shape: String, pitches: [String], filled: Bool?, parentheses: Bool = false,
+               type: String = "quarter", color: String = "#FF0000", active: Int? = nil) throws -> VisualNotationModel {
+        let duration = type == "half" ? 2 : 1
+        let fill = filled.map { " filled=\"\($0 ? "yes" : "no")\"" } ?? ""
+        let parens = parentheses ? " parentheses=\"yes\"" : ""
+        let notes = pitches.enumerated().map { index, step in
+            """
+            <note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(step)</step><octave>4</octave></pitch>
+            <duration>\(duration)</duration><type>\(type)</type><stem>none</stem>
+            <notehead color="\(color)"\(fill)\(parens)>\(shape)</notehead></note>
+            """
+        }.joined()
+        let value = try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions>
+            <clef><sign>G</sign><line>2</line></clef></attributes>\(notes)</measure></part></score-partwise>
+            """, tick: 0)
+        #expect(value.projection.fallbacks.isEmpty)
+        #expect(value.projection.sourceNotes.count == pitches.count)
+        guard let active else { return value }
+        let occurrence = value.projection.performedOccurrences[active]
+        return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
+            overlay: .init(activeEventIDs: Set(occurrence.performanceEventIDs), activeTickRange: nil), context: value.context)
+    }
+
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            func snapshot(_ value: VisualNotationModel, name: String? = nil) throws -> VisualSnapshot {
+                let imageURL = width == 800 ? name.flatMap { output?.appending(path: "\(theme)-\($0).png") } : nil
+                return try visualSnapshot(model: value, scrollTick: 0, imageURL: imageURL, viewport: viewport,
+                    fullCanvas: true, inspectColors: true, colorScheme: theme)
+            }
+            for shape in ["rectangle", "cluster"] {
+                let pitches = shape == "rectangle" ? ["G"] : ["E", "G", "B"]
+                let filled = try snapshot(model(shape: shape, pitches: pitches, filled: true), name: "\(shape)-filled")
+                let defaultFill = try snapshot(model(shape: shape, pitches: pitches, filled: nil))
+                let hollow = try snapshot(model(shape: shape, pitches: pitches, filled: false), name: "\(shape)-hollow")
+                let hollowHalf = try snapshot(model(shape: shape, pitches: pitches, filled: nil, type: "half"))
+                let explicitHalf = try snapshot(model(shape: shape, pitches: pitches, filled: false, type: "half"))
+                let parenthesized = try snapshot(model(shape: shape, pitches: pitches, filled: true, parentheses: true), name: "\(shape)-parenthesized")
+                let absent = try snapshot(model(shape: "none", pitches: pitches, filled: nil))
+                let transparent = try snapshot(model(shape: shape, pitches: pitches, filled: true, color: "#00FF0000"))
+                let red = try #require(filled.chromaticInk?.red)
+                let hollowRed = try #require(hollow.chromaticInk?.red)
+                #expect(red > hollowRed && hollowRed > 0)
+                #expect(filled.hash == defaultFill.hash)
+                #expect(hollowHalf.hash == explicitHalf.hash)
+                #expect(filled.hash != absent.hash && hollow.hash != absent.hash)
+                #expect(parenthesized.chromaticInk?.red ?? 0 > red)
+                #expect(transparent.chromaticInk?.red == 0)
+                if shape == "cluster" {
+                    let singleton = try snapshot(model(shape: shape, pitches: ["G"], filled: true))
+                    #expect(red > (singleton.chromaticInk?.red ?? 0) * 2)
+                    let owner = try snapshot(model(shape: shape, pitches: pitches, filled: true, active: 0))
+                    let member = try snapshot(model(shape: shape, pitches: pitches, filled: true, active: 2), name: "cluster-highlighted")
+                    #expect(owner.hash == member.hash && owner.hash != filled.hash)
+                    #expect(member.chromaticInk?.yellow ?? 0 > 0)
+                }
+                print("NOTATION_PRIMITIVE_HEAD_PROBE|\(shape)|width=\(width)|theme=\(theme)|filled=\(filled.hash)|hollow=\(hollow.hash)|red=\(red)|hollowRed=\(hollowRed)")
+            }
         }
     }
 }

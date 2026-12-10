@@ -826,6 +826,15 @@ struct GrandStaffNotationRenderer {
     ) {
         guard items.isEmpty == false else { return }
 
+        var clusterPresentation: [String: (highlighted: Bool, fade: Double)] = [:]
+        for item in items {
+            guard let span = item.noteheadInk?.clusterSpan else { continue }
+            let previous = clusterPresentation[span.ownerID]
+            clusterPresentation[span.ownerID] = (
+                (previous?.highlighted ?? false) || item.isHighlighted,
+                max(previous?.fade ?? 0, handFadeScale(for: item.hand, focusedHand: focusedHand))
+            )
+        }
         for item in items {
             let glyphScale = engravingMetrics.glyphScale(size: item.noteSize)
             let x = layout.xPosition(item.xPosition)
@@ -840,6 +849,7 @@ struct GrandStaffNotationRenderer {
                 y: y,
                 in: context,
                 fadeScale: fadeScale,
+                clusterPresentation: item.noteheadInk?.clusterSpan.flatMap { clusterPresentation[$0.ownerID] },
                 layout: layout
             )
         }
@@ -1546,21 +1556,19 @@ struct GrandStaffNotationRenderer {
         y: CGFloat,
         in context: GraphicsContext,
         fadeScale: Double,
+        clusterPresentation: (highlighted: Bool, fade: Double)?,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let baseOpacity: Double = item.isHighlighted ? 1.0 : 0.55
         let noteColor = resolvedNoteColor(for: item)
-        if let noteheadToken = item.noteheadGlyphToken, noteheadToken != .noteheadNull {
-            drawEnclosedGlyph(
-                noteheadToken,
-                enclosures: item.noteheadEnclosures,
-                baselineAt: CGPoint(x: x, y: y),
-                scale: engravingMetrics.glyphScale(size: item.noteSize),
-                color: writtenColor(item.noteheadARGB, highlight: item.isHighlighted ? noteColor : nil),
-                opacity: baseOpacity * fadeScale,
-                in: context,
-                layout: layout
-            )
+        if let ink = item.noteheadInk, ink.glyphToken != .noteheadNull,
+           ink.clusterSpan == nil || ink.clusterSpan?.ownerID == item.occurrenceID {
+            let highlighted = clusterPresentation?.highlighted ?? item.isHighlighted
+            drawHeadInk(ink, item: item, at: CGPoint(x: x, y: y),
+                color: writtenColor(item.noteheadARGB, highlight: highlighted
+                    ? resolvedNotationColor(isHighlighted: true, staffNumber: item.staffNumber) : nil),
+                opacity: (highlighted ? 1.0 : 0.55) * (clusterPresentation?.fade ?? fadeScale),
+                in: context, layout: layout)
         }
         if let accidentalToken = item.displayedAccidental?.glyphToken,
            let accidentalXOffset = item.accidentalXOffsetStaffSpaces
@@ -1601,6 +1609,43 @@ struct GrandStaffNotationRenderer {
         }
     }
 
+    private func drawHeadInk(
+        _ ink: GrandStaffNoteheadInk, item: GrandStaffNotationItem, at point: CGPoint,
+        color: Color, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let scale = engravingMetrics.glyphScale(size: item.noteSize)
+        if let token = ink.glyphToken {
+            drawEnclosedGlyph(token, enclosures: item.noteheadEnclosures, baselineAt: point,
+                scale: scale, color: color, opacity: opacity, in: context, layout: layout)
+            return
+        }
+        guard let bounds = ink.baseBounds(metrics: engravingMetrics, staffStep: item.staffStep,
+            noteSize: item.noteSize) else { return }
+        let filled: Bool
+        let rounded: Bool
+        switch ink {
+        case let .rectangle(value): filled = value; rounded = false
+        case let .cluster(value, _): filled = value; rounded = true
+        case .glyph: return
+        }
+        let unit = scale * layout.lineSpacing
+        let rect = CGRect(x: point.x + bounds.minX * unit, y: point.y - bounds.maxY * unit,
+            width: bounds.width * unit, height: bounds.height * unit)
+        func body(_ rect: CGRect) -> Path {
+            rounded ? Path(roundedRect: rect, cornerRadius: min(rect.width, rect.height) / 2) : Path(rect)
+        }
+        var path = body(rect)
+        if !filled {
+            let inset = engravingMetrics.stemThickness * unit
+            path.addPath(body(rect.insetBy(dx: inset, dy: inset)))
+        }
+        context.fill(path, with: .color(color.opacity(opacity)), style: FillStyle(eoFill: true))
+        let enclosure = engravingMetrics.enclosing(bounds, with: item.noteheadEnclosures)
+        drawEnclosureComponents(enclosure.components, at: point, scale: scale, color: color,
+            opacity: opacity, in: context, layout: layout)
+    }
+
     private func drawEnclosedGlyph(
         _ token: GrandStaffGlyphToken,
         enclosures: [GrandStaffGlyphEnclosure],
@@ -1617,7 +1662,16 @@ struct GrandStaffNotationRenderer {
             return
         }
         guard let glyph = engravingMetrics.enclosedGlyph(token, enclosures: enclosures) else { return }
-        for component in glyph.components {
+        drawEnclosureComponents(glyph.components, at: point, scale: scale, color: color,
+            opacity: opacity, in: context, layout: layout)
+    }
+
+    private func drawEnclosureComponents(
+        _ components: [GrandStaffEnclosedGlyph.Component], at point: CGPoint, scale: Double,
+        color: Color, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        for component in components {
             drawGlyph(
                 component.token,
                 baselineAt: CGPoint(

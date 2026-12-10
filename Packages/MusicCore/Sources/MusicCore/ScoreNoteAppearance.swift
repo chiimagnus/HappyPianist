@@ -6,6 +6,8 @@ public enum ScoreNoteheadShape: String, CaseIterable, Sendable {
     case none
     case diamond
     case square
+    case rectangle
+    case cluster
     case x
     case cross
     case circleX = "circle-x"
