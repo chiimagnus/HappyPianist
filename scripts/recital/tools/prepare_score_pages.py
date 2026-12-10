@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the CC0 PDF and render original pages; measured layout drives runtime overlays."""
+"""Download the CC0 PDF and render original pages for the static music desk asset."""
 from pathlib import Path
 import hashlib
 import json
@@ -29,7 +29,7 @@ if len(pages) != 2:
 provenance = {'url': URL, 'license': 'CC0 1.0', 'edition': 'Noctave; Mutopia / Evin Robertson',
               'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest(),
               'pages': [p.name for p in pages],
-              'presentation': 'Original score pages with a runtime measure overlay from verified PDF barline regions. No per-note tracking.',
+              'presentation': 'Original score pages for the static printed score on the piano music desk.',
               'performanceEdition': 'Audio adds declared pedal, tempo breathing and release offsets; see scores/README.md.'}
 (OUT / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
 print(json.dumps(provenance, indent=2))

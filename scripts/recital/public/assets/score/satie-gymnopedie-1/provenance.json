@@ -7,6 +7,6 @@
     "page-1.png",
     "page-2.png"
   ],
-  "presentation": "Original score pages with a runtime measure overlay from verified PDF barline regions. No per-note tracking.",
+  "presentation": "Original score pages for the static printed score on the piano music desk.",
   "performanceEdition": "Audio adds declared pedal, tempo breathing and release offsets; see scores/README.md."
 }
