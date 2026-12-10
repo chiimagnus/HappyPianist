@@ -24,6 +24,18 @@
 
 本机忽略归档 `sky-pedal-20261210-evidence.zip` 与上例同目录。取本样本的 `midi.mid`、`body_segments.csv`、`motion_body_raw_flagged.csv`，运行 `python audit_sky_pedal.py <目录> <新报告.json>`。
 
+### 独立踏深对照：Liang 光学踏板
+
+[原作者开放数据](https://doi.org/10.5281/zenodo.3237929)（CC BY 4.0）中，按压缩体量预选最短的肖邦 Op.28 No.7 和 Op.69 No.2。
+实读 22.05 kHz 传感轨及作者 20 ms 分级标签，约 31.55／69.47 秒。
+按合格标签区间的中点，非零四档的相对踏深成对排序为 98.59%／99.82%（16／51 段，71／848 对；二值并列计 50%）。
+第一曲移后 400 ms 仍有 100%，说明档位顺序好不等于时钟正确；两曲均无合格的非零档位直接切换，不据此验证半踏重踩。
+测的是光学信号的相对行程，不是毫米、足部动作、制音器或声学真值。
+
+当前萨蒂归档的 157 条 CC64 只有 0／1，短插值只平滑过渡，不能重建被省略的踏深。
+`RecitalPianoMotion.pedalDepth` 已能消费中间值，不必再加一条平行时钟；使用真实半踏前仍需同一钢琴的踏板与制音校准，本次不把肖邦轨写回萨蒂。
+同目录本机忽略归档 `liang-pedal-depth-observability-20261210-evidence.zip`（SHA-256 `1c9152e9502c3b2d656cae504b0c54c6f8dafc15859d26e0b65546ce5280425f`）含脚本、必要下载范围、输入指纹及两次一致的结果，不含原数据。
+
 ## 独立腕部对照：PianoVAM 人工指法与 MIDI
 
 SKY-Piano 的指法流程借鉴 [PianoVAM](https://huggingface.co/datasets/PianoVAM/PianoVAM_v1/tree/bf69587774aa67d034664eed8f27fde33d7943ac)。用后者两条公开演奏各取 4 MiB 手部数据，共读回 1,535 / 1,523 帧（60 Hz），并各与 150 条人工指法及原 MIDI 起止时间完全配对。先用前 24 音核对相机通道，两个样本均需互换原检测 L/R；仅映射横坐标到 R1 键盘等效尺寸。CC BY-NC 4.0 仅作研究，不分发录制、图像或动作轨。
