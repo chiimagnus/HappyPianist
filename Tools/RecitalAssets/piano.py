@@ -2,7 +2,7 @@
 
 Run with Blender 5.1+ from the repository root:
   /Applications/Blender.app/Contents/MacOS/Blender --background --python \
-    scripts/recital/tools/r1-assets/piano.py -- --preview
+    Tools/RecitalAssets/piano.py -- --preview
 
 Piano and bench geometry and materials are original. The optional fixed paper
 uses the reference score’s existing CC0 engraving.
@@ -25,7 +25,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "public" / "assets" / "r1"
+OUTPUT = ROOT / "Resources/Recital/Models"
 PREVIEWS = Path(tempfile.gettempdir()) / "happypianist-r1-piano"
 PITCH = .0235
 # Conventional-layout candidate. Original C3 (1985) measurements in the
@@ -594,10 +594,9 @@ def convert_and_merge():
 def add_fixed_score(desk):
     """A still, physical paper spread for the display-only native stage.
 
-    The browser already displays pages on the same desk at runtime, so its
-    normal export deliberately has no baked paper.
+    Ordinary exports stay score-neutral; the reference paper is optional.
     """
-    assets = ROOT / "public/assets/score/satie-gymnopedie-1"
+    assets = ROOT / "Resources/Recital/Scores/satie-gymnopedie-1"
     provenance = json.loads((assets / "provenance.json").read_text())
     deck = music_desk_contract()
     first, second = provenance["pages"]
@@ -761,7 +760,7 @@ def export(keys, string_count, fixed_score=None):
             accessor = gltf["accessors"][primitive.get("indices", primitive["attributes"]["POSITION"])]
             triangle_count += accessor["count"] // 3
     manifest = {
-        "generator": "scripts/recital/tools/r1-assets/piano.py",
+        "generator": "Tools/RecitalAssets/piano.py",
         "blender": bpy.app.version_string, "licensing": "Original project asset; repository LICENSE.APGLv3 applies. No third-party mesh or trademark. Any separately licensed engraving is listed below.",
         "externalAssetResearch": [
             {"url":"https://blendswap.com/blend/29080", "author":"Roy_1508348", "declaredLicense":"CC0", "used":False, "reason":"Account-gated download; keyboard/pivot quality unverified. Original asset authored instead."},
@@ -866,7 +865,7 @@ def main():
     parser.add_argument("--output", type=Path, help="Isolated candidate asset directory; preserves the project assets")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     if args.fixed_score_paper and (args.output is None or args.output.resolve() == OUTPUT.resolve() or args.contract_only):
-        parser.error("--fixed-score-paper requires an isolated model output; the web stage supplies its own pages")
+        parser.error("--fixed-score-paper requires an isolated model output; the default model remains score-neutral")
     if args.output is not None:
         OUTPUT = args.output.resolve()
         PREVIEWS = OUTPUT / "previews"

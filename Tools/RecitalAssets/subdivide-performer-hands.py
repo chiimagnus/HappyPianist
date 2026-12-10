@@ -159,7 +159,7 @@ def main():
     reference=args.reference_dir.resolve()
     output=args.output_dir.resolve()
     source=load_module("performer_source",Path(__file__).with_name("performer.py"))
-    protected=source.ROOT/"public/assets/r1"
+    protected=source.MODEL_RESOURCES
     if output==reference or output==protected or output.is_relative_to(protected):
         raise RuntimeError("Candidate output must not replace reference or default assets")
     if output.exists():raise RuntimeError("Candidate output must be a new directory")
@@ -311,7 +311,9 @@ def main():
         "refine_performer_surfaces.py","hand-calibration.json","source-fold-repair.py","source-fold-patch.json"]
     sources.extend(("verify-performer-mechanics.py","merge-performer-appearance.py"))
     if args.cmc_source_correctives:sources.append("cmc_source_correctives.py")
-    metadata["generationSources"]={n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in sources}
+    metadata["generationSources"]={n:hashlib.sha256(
+        (source.MODEL_RESOURCES/n if n in ("hand-calibration.json","source-fold-patch.json") else Path(__file__).with_name(n)).read_bytes()
+    ).hexdigest() for n in sources}
     for path,digest in inputs.items():
         if hashlib.sha256(Path(path).read_bytes()).hexdigest()!=digest:raise RuntimeError("Reference input changed during candidate generation")
     (output/"performer-rig.json").write_text(json.dumps(metadata,indent=2)+"\n")

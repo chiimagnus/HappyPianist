@@ -14,7 +14,7 @@
 - `satie-gymnopedie-1.original.mxl`：下载的原始压缩文件。
 - `satie-gymnopedie-1.original.musicxml`：从原文件原样解包的 MusicXML。
 - `satie-gymnopedie-1.performance.musicxml`：可复现的 HappyPianist 演奏解释。
-- `../../../scripts/recital/public/assets/score/satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
+- `satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
 
 谱页保留原始排版，作为 Blender 钢琴谱架的静态实体谱纸来源；原生记谱与跟谱使用 MusicXML。
 演奏解释的新增踏板、速度、力度目标和滚奏不冒充原谱标记。
@@ -119,7 +119,7 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 ```sh
 python3 Tools/PerformanceExport/prepare_score.py
-python3 scripts/recital/tools/prepare_score_pages.py
+python3 Tools/RecitalAssets/prepare_score_pages.py
 ```
 
 正式演奏 JSON 由 [PerformanceExport](../../../Tools/PerformanceExport/README.md) 生成；使用同一原始演奏版、键盘几何和原生计划，不在脚本中重造音乐事实。

@@ -20,6 +20,7 @@ import bmesh
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
+MODEL_RESOURCES = ROOT.parents[1]/"Resources/Recital/Models"
 CLI_RECORDS = []
 REFERENCE_RECORDS = []
 SOURCE_POINT_SHA256 = "d7ca8d75539630017e1348fe50e2e9b3303a5f5b224afd35a19dd93798a4a330"
@@ -46,7 +47,7 @@ class WholeBodyHandSourceTests(unittest.TestCase):
         cls.source.OUT.mkdir()
         cls.source.configure_whole_body_hand(ARGS.source)
         cls.repair = module("tested_source_fold_repair", ROOT/"source-fold-repair.py")
-        cls.contract = json.loads((ROOT/"source-fold-patch.json").read_text())
+        cls.contract = json.loads((MODEL_RESOURCES/"source-fold-patch.json").read_text())
 
     def setUp(self):
         template = self.source.CALIBRATED_HAND_TEMPLATE
@@ -149,22 +150,27 @@ class WholeBodyHandSourceTests(unittest.TestCase):
 class CandidateEntryTests(unittest.TestCase):
     def test_real_cli_rejects_invalid_inputs_without_changing_reference_or_assets(self):
         work = ARGS.work_dir/"entry-boundaries"
-        tools = work/"workspace/scripts/recital/tools/r1-assets"
+        tools = work/"workspace/Tools/RecitalAssets"
         tools.mkdir(parents=True)
         names = ("performer.py", "subdivide-performer-hands.py", "whole_body_hand_source.py",
                  "refine_performer_surfaces.py", "hand-calibration.json", "cmc_source_correctives.py",
                  "source-fold-repair.py", "source-fold-patch.json",
                  "verify-performer-mechanics.py", "merge-performer-appearance.py")
+        protected = work/"workspace/Resources/Recital/Models"
+        protected.mkdir(parents=True)
+        asset_inputs = ("hand-calibration.json", "source-fold-patch.json")
         for name in names:
-            if (ROOT/name).is_file():
+            if name in asset_inputs:
+                shutil.copyfile(MODEL_RESOURCES/name, protected/name)
+            else:
                 shutil.copyfile(ROOT/name, tools/name)
+        expected_assets = {name: digest(protected/name) for name in asset_inputs}
         reference = work/"reference"
         reference.mkdir()
         ref_names = ("performer.blend", "performer.glb", "performer-rig.json")
         for name in ref_names:
             shutil.copyfile(ARGS.reference_dir/name, reference/name)
         expected_reference = {name: digest(reference/name) for name in ref_names}
-        protected = tools.parents[1]/"public/assets/r1"
         existing = work/"existing-output"
         existing.mkdir()
         (existing/"sentinel.txt").write_text("must remain unchanged\n")
@@ -231,7 +237,7 @@ class CandidateEntryTests(unittest.TestCase):
                     self.assertFalse(output.exists())
                 self.assertEqual(expected_reference, {name: digest(reference/name) for name in ref_names})
                 self.assertEqual((existing/"sentinel.txt").read_text(), "must remain unchanged\n")
-                self.assertFalse(protected.exists())
+                self.assertEqual(expected_assets, {p.name: digest(p) for p in protected.iterdir()})
 
 
 class ReferenceConsistencyTests(unittest.TestCase):
@@ -364,7 +370,7 @@ if __name__ == "__main__":
     record = {"testsRun": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
               "success": result.wasSuccessful(), "blender": bpy.app.version_string,
               "buildHash": bpy.app.build_hash.decode(),
-              "sources": {name: digest(ROOT/name) for name in names if (ROOT/name).is_file()},
+              "sources": {name: digest(MODEL_RESOURCES/name if name == "source-fold-patch.json" else ROOT/name) for name in names},
               "entryFailures": CLI_RECORDS, "referenceConsistency": REFERENCE_RECORDS,
               "scope": "Static source and real input-boundary regressions. No anatomical, native-character or full-performance acceptance."}
     (ARGS.work_dir/"source-tests-result.json").write_text(json.dumps(record, indent=2)+"\n")

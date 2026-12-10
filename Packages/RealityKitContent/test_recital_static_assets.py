@@ -27,7 +27,7 @@ def module(name, path):
 
 
 static = module('tested_static', Path(__file__).with_name('recital_static_assets.py'))
-reader = module('source_reader', ROOT / 'scripts/recital/tools/r1-assets/verify-performer-mechanics.py')
+reader = module('source_reader', ROOT / 'Tools/RecitalAssets/verify-performer-mechanics.py')
 IMAGE = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==')
 
 

@@ -197,7 +197,7 @@ swift run --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
   --hand-allocation-probe \
   "/path/to/the-exact-source.musicxml" /tmp/happypianist-native-candidate.json \
-  scripts/recital/public/assets/r1/piano-geometry.json \
+  Resources/Recital/Models/piano-geometry.json \
   "$HP_CANDIDATE_DIR/candidate.json" "$HP_CANDIDATE_DIR/report.json" \
   --hand-policy native-source/v1 --initialize-mechanical-gates
 ```

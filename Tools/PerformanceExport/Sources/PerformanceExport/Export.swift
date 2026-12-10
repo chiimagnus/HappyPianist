@@ -9,7 +9,7 @@ import Diagnostics
 let exportRepositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
-let exportKeyboardGeometryURL = exportRepositoryRoot.appendingPathComponent("scripts/recital/public/assets/r1/piano-geometry.json")
+let exportKeyboardGeometryURL = exportRepositoryRoot.appendingPathComponent("Resources/Recital/Models/piano-geometry.json")
 let exportHistoricalFixtureURL = exportRepositoryRoot.appendingPathComponent("Tools/PerformanceExport/Fixtures/historical-satie-performance.json")
 
 func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboardLayout {
