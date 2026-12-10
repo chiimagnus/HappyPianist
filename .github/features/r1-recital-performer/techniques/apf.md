@@ -47,3 +47,19 @@
 短窗末 G3 与下小节 F3 抢同一左小指，机械窗口重叠 80 ms；整谱上下文改变目标窗 8 个输出，但没有增加编辑标记命中。另一同音、同起音的 R1 对照让 C4 物理松键相差 108 ms，E4 起音落在不同持键状态，作者输出仍完全相同。因此不采用为默认指法或持键规划；这也不是全谱或真实触键验收。Python 移植标 MIT，但署名的 [Performer 上游](https://github.com/blakewest/performer/blob/master/package.json)许可字段为 `Private`，正式复用前仍需澄清。
 
 本机 `research/2026-12-07/native-performance/kanma-fingering-bwv779-20261210-evidence.zip`（不随 Git 分发，SHA-256 `c57fd41c4449f8f530f95ab85be29dbae8c29f6e6a1819ac9d07bf35c444aa84`）含源版本、盲输出、两轮都一致的审计和复算脚本，不含第三方源、原谱或权重。
+
+## PianoPlayer：时值不是占指锁（2026-12-10）
+
+实跑 [Marco Musy 的 PianoPlayer 3.0.1](https://github.com/marcomusy/pianoplayer/releases/tag/3.0.1)（MIT，固定 `3fa076a7`）的原 `Hand.generate`，不是 ML，也未跑完整 CLI。和完全不输入时值的 Kanma 不同，PianoPlayer [确实读取时值](https://github.com/marcomusy/pianoplayer/blob/3fa076a7c3afefd736e6ffb6b60f3b7a793a1ba7/pianoplayer/hand.py#L228-L246)，但用于相邻音的固定阈值；它没有把此前仍按住的键与手指绑定到松键。
+
+新一小节四音，用原 Swift 导出固定双手、力度、谱面和秒钟，只延后右手 C5 松键 320→780 ms。左手原样；右手 C5/G5/D5 实测指序：
+
+| 来源 | 短持键 | 长持键 |
+| --- | --- | --- |
+| R1 原规划 | 1/2/1，通过 | 1/4/3，通过 |
+| PianoPlayer 原 MIDI 键位 | 1/5/1，通过 | 1/5/1，拇指机械窗冲突 210 ms |
+| PianoPlayer 原谱面键位 | 1/5/2，通过 | 1/5/2，通过 |
+
+默认与显式深度 5 结果一致；同一种键位中，改变松键不改作者指序及代价。谱面映射这次恰好避开冲突，不是它正确跟踪了占指。不能替代 R1 的持键规划；代价如用来提候选，也须先保留完整机械门。
+
+本机 `research/2026-12-07/native-performance/pianoplayer-held-key-20261210-evidence.zip`（不随 Git 分发，SHA-256 `9c45b9f1df04ba43679c0a8e7d5fd8a6bc5cb5800fba264b3926a85330459899`）保留生成器、版本和复验命令。两轮各 10 份离散审计逐字一致，不是实际触键或全曲通过。
