@@ -14,7 +14,7 @@
 
 ## 任务
 
-执行依赖：T1 的全量覆盖清单和基线仍需独立完成；已具备规范依据、真实原谱及可执行 Red 的规则族可进入对应实施任务，不必等待其他独立规则族完成研究。不得因此跳过 T1 或 P1 阶段验收。
+执行依赖：T1 的全量覆盖清单和基线仍需独立完成；已具备规范依据、真实原谱及可执行 Red 的规则族可进入对应实施任务，不必等待其他独立规则族完成研究。不得因此跳过 T1 或 P1 阶段验收。P1-T5 为 P0 边界的自动化回归补项，可在当前任务安全交接后独立实施，最迟必须在进入 P2 前完成；不重新开启已审计的 P0。
 
 <a id="p1-t1"></a>
 ### P1-T1 建立适用记谱规则与外部对照基线
@@ -46,7 +46,17 @@
 - 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。适用的源 placement、print-object、relative/default-x/y、style 等应保留并按合理规则处理；明确源固定排版与滚动视图排版的冲突取舍。
 - **验证**：同 tick 多方向、不同 scope、改变/恢复调拍号、谱表角色、跨段落指示、反复出现与跳转后原谱身份；确认显示与播放独立，尤其隐藏的演奏编辑标记、sound-only 指令不进入可见谱面。完整谱面源记号与用户可见画面逐项对照，不用运行时力度曲线推断不存在的原谱符号。
 
+<a id="p1-t5"></a>
+### P1-T5 将 SPM 单向依赖与独立性变为自动化回归门禁
+
+- **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`website/prototype/tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。P0 已验证依赖方向，但目前缺少可重复执行的专用检查；不为此重拆现有包。
+- 在 `scripts/` 提供一处轻量检查（优先 Python 标准库与 `swift package dump-package` 的结构化输出），以真实 manifest 及 target/product 引用构建依赖图，检查包级和 target 级有向无环、直接及传递依赖是否符合 P0 职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入 Practice、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
+- **接入**：提供独立的 `make check:dependencies` 入口，并在现有 `make test:simulator` / `make test:device` 的构建测试前复用同一检查；独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。
+- **验证**：真实当前图通过；在隔离临时夹具中分别引入自环、双向及多级循环、无环但越层的边、传递反向耦合、未声明 import/重新导出、测试依赖进入生产及错误 product/path，均须准确失败；合法共享依赖、同一依赖身份被多入口使用、仅测试依赖、条件 import 与新增合规 target 不误报。覆盖 manifest 解析错误、缺失文件、重复身份及路径差异，确认单独命令与实际测试入口的退出状态一致。不得修改正在开发的真实 manifests 构造失败夹具。以后阶段修改依赖或新增包时运行同一检查，并在阶段审计核销。
+
 ## 阶段验收
+
+- P1-T5 的依赖边界检查及正反例验证全部通过后才进入 P2；P2–P4 延续此门禁。
 
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
