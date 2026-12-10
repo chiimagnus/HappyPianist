@@ -2,6 +2,8 @@
 
 优先完成架构整理，再推进 P1–P4。将通用音乐事实、MusicXML、MIDI 文件处理和钢琴记谱拆为独立可复用的 Swift Packages，与练习业务及实时设备解耦；保持当前所有可用功能、同版演奏归档和测试证据，不在本阶段新增 MIDI 导入或记谱规则。
 
+> 本页保留已执行的 P0 方案及验收契约。后续确认的[长期目标架构](../../../docs/architecture.md#target-architecture)要求 MusicXML 与 MusicCore 相互独立，当前允许的 MusicXML → MusicCore 边仅是迁移前的过渡状态。整改依据及验收条件见 [P0 补充审查](audit-p0-package-independence.md)；本页原有任务的完成状态不因此改变，具体整改实施另行安排。
+
 ## 方案与依据
 
 基线 dc904b05，现有 `Packages/HappyPianistCore/Package.swift` 中 Notation 依赖 MusicXML 和 Practice；Practice 又依赖 MIDI、Diagnostics、CPianoContactQP。Notation 的实际输入包含 `ScoreNotationProjection`、`MusicXMLMeasureSpan`、`PracticeHandMode` 等。Bravura 由 AVP 的 Info.plist 和 Bundle.main 注册，视觉测试也依赖 App 宿主。独立看谱因此不能独立于练习、实时 MIDI 或接触求解器使用。

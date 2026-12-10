@@ -4,7 +4,69 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 浏览器空间原型用于设计走查，可选 Python 服务用于音乐生成和陪伴决策。
 三者不是三个正式产品入口。
 
-## 模块与所有权
+<a id="target-architecture"></a>
+## 长期目标架构
+
+HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合而成的原生应用。
+移除 App 宿主后，通用音乐包仍有独立使用、测试、演进和公开发布的价值。
+以下是已确认的目标边界，不表示当前实现或公开发布已经完成。
+
+### 整体分层
+
+```text
+产品与平台呈现    HappyPianistAVP · RealityKitContent
+                        │ 装配与呈现
+产品业务          HappyPianistCore
+                 曲库 · 格式适配 · 演奏准备 · 练习 · 诊断
+                        │ 按需组合
+专业引擎          PianoNotation · MusicTranscription · PianoPerformance
+                        │ 消费必要基础能力
+独立基础          MusicXML · MIDIFile · MusicCore · MIDIIO
+```
+
+上图表示逻辑职责层级，不是完整编译依赖图；产品可直接消费所需基础包，无须经过不相关的引擎。
+`MusicTranscription` 与 `PianoPerformance` 是规划中的职责，不要求现在新建 SPM。
+
+<a id="target-package-boundaries"></a>
+### 模块的最终定位与依赖
+
+| 模块 | 唯一职责 | 目标依赖边界 |
+| --- | --- | --- |
+| MusicXML | 忠实读写 MusicXML/MXL，保留格式字段、文档结构、精度、来源及验证结果 | 必要压缩库（现为 ZIPFoundation）；不依赖 MusicCore 或其他音乐包 |
+| MIDIFile | 忠实读写 SMF，保留轨道、通道、时基、事件与元数据 | 不依赖其他音乐包或实时设备 |
+| MusicCore | 格式中立的音高、节奏、谱表、声部、小节、记号、时间、身份及共享音乐规则 | 不依赖具体格式、引擎、平台 I/O 或产品 |
+| MIDIIO | 实时 MIDI 通信、端点、事件、时间戳及设备资源生命周期 | 平台 MIDI API；不依赖文件格式或音乐语义包 |
+| PianoNotation | 消费通用书写事实，完成钢琴排版、字形、几何、绘制与视觉导出 | MusicCore；不依赖具体文件格式、演奏准备或练习 |
+| MusicTranscription（规划） | 从演奏事件推断可审查的乐谱，保留来源与不确定性 | 必要的 MIDIFile、MusicCore；不依赖绘制、文件写出或产品会话 |
+| PianoPerformance（候选） | 钢琴手别、指法、接触及连续动作等可复用规划能力 | 按 R1 实际算法契约确定最少依赖，不依赖产品会话或渲染宿主 |
+| HappyPianistCore | 曲库事务、格式适配、演奏解释与准备、练习、诊断及业务状态 | 按实际 target 职责使用基础包和专业引擎，不反向依赖宿主 |
+| HappyPianistAVP | App 装配、原生空间与界面呈现、平台资源生命周期 | 按需消费业务、记谱与原生资产；不重新实现领域规则 |
+| RealityKitContent | 原生空间资产及其资源契约 | 不承担音乐语义、会话或产品业务 |
+
+MusicXML、MIDIFile、MusicCore、MIDIIO 四个基础包互不依赖；独立不等于拒绝合理的系统 API 或第三方工具库。
+格式模型忠实表达具体文件，通用模型表达音乐本身；转换及产品策略在上层显式完成，优先复用现有适配入口，不预建 Adapter SPM。
+记谱与演奏推断不是读写文件的隐含副作用；静态看谱无需实际播放或连接设备。
+离线工具和测试是独立消费者，不得成为生产依赖。
+具体包、target、公开 API 和支持平台以实际复用、独立测试及发布验收决定，不把概念层级机械拆成包。
+MusicXML 的长期通用格式支持目标与当前钢琴记谱 Feature 的验收范围分开；公开发布、平台扩展及许可核对另行实施。
+
+<a id="architecture-quality"></a>
+### 架构质量判据
+
+| 原则 | 可检查的结果 |
+| --- | --- |
+| 单一职责 | 每项规则、状态及副作用有明确所有者；模块存在理由可用实际输入、输出与消费者解释 |
+| 单向最小依赖 | manifest、target 图、源码 import 和公开类型符合职责边界，无环、越层依赖、隐式重新导出及测试依赖泄漏；不用无关能力也能独立构建与使用 |
+| 事实唯一 | 原始文件、书写事实、实际演奏及显示几何按各自语义保存，以稳定身份连接；同一可写业务事实只有一个 owner，每次实际播放只有一个权威时钟 |
+| 实现唯一 | 同一音乐规则、布局、演奏解释与规划不在不同入口平行实现；替代后删除无消费者的旧实现及桥接 |
+| 独立演进 | 格式内部变更不迫使无关引擎跟随修改；最小外部消费者、独立测试与版本契约证明可复用性 |
+| 克制抽象 | 只有实际职责、能力缺口或可验证的独立复用收益才增加依赖、协议、层或包；不以拆包数量、过度设计或兼容双轨代替质量 |
+
+架构验收不仅检查无循环，还要用真实消费者验证边界，核对书写语义、实际演奏、来源身份、视觉与资源行为不退化。
+统一音乐事实与演奏数据流详见[目标音乐数据流](data-flow.md#target-music-flow)。
+MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补充审查](../.github/features/piano-notation-engine/audit-p0-package-independence.md)；实施安排由相关 Feature Plan 管理。
+
+## 现有模块与所有权
 
 | 范围 | 职责与入口 |
 | --- | --- |
@@ -17,7 +79,7 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 | 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
-`Packages/MusicXML` 是独立格式包，依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。
+`Packages/MusicXML` 已拆为格式包，当前仍直接依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。MusicXML → MusicCore 是待整改的过渡依赖，不符合上述长期目标；现行 manifest 和公共 API 尚未完成分离。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有播放和 Take 导出由 Practice 提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。现有 MIDI 1/2 输入与 MIDI 1 输出保留原行为。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
