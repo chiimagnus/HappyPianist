@@ -25,6 +25,7 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
     }
 
     var argb: UInt32? { GrandStaffWrittenColor.argb(appearance.colorToken) }
+    var writtenPosition: GrandStaffWrittenPosition? { .init(appearance.attributes) }
 
     var placement: GrandStaffNotationPlacement {
         appearance.placementToken == "below" ? .below : .above
@@ -58,6 +59,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
 
     let timing: ScoreWrittenOrnament.Timing
     let argb: UInt32?
+    let writtenPosition: GrandStaffWrittenPosition?
     let scale: Double
     let glyphs: [GlyphComponent]
     let accidentals: [AccidentalComponent]
@@ -69,7 +71,8 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
     }
 
     init?(_ ornament: ScoreWrittenOrnament, accidentals: [GrandStaffAccidentalMarkInk],
-          metrics: GrandStaffEngravingMetrics, argb: UInt32? = nil) {
+          metrics: GrandStaffEngravingMetrics, argb: UInt32? = nil,
+          writtenPosition: GrandStaffWrittenPosition? = nil) {
         let scale = metrics.ordinaryMarkScale
         let glyphs: [GlyphComponent]
         switch ornament.shape {
@@ -117,10 +120,15 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
             let width = row.reduce(0) { $0 + $1.bounds.width } + Double(row.count - 1) * gap
             var left = -width / 2
             for ink in row {
-                let x = left - ink.bounds.minX
-                let y = placement == .above
+                let automaticX = left - ink.bounds.minX
+                let automaticY = placement == .above
                     ? base.maxY + gap - ink.bounds.minY
                     : base.minY - gap - ink.bounds.maxY
+                // Attached accidental positions are relative to the ornament,
+                // not to its note or staff. Use its ink left edge and baseline.
+                let position = ink.writtenPosition
+                let x = position?.x(automatic: automaticX, origin: base.minX) ?? automaticX
+                let y = position?.y(automatic: automaticY, origin: 0) ?? automaticY
                 components.append(.init(ink: ink, x: x, y: y))
                 extent = Self.union(extent, .init(minX: x + ink.bounds.minX, minY: y + ink.bounds.minY,
                     maxX: x + ink.bounds.maxX, maxY: y + ink.bounds.maxY))
@@ -129,6 +137,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
         }
         self.timing = ornament.timing
         self.argb = argb
+        self.writtenPosition = writtenPosition
         self.scale = scale
         self.glyphs = glyphs
         self.bounds = extent
@@ -150,6 +159,24 @@ extension GrandStaffNotationMark {
         }
     }
 
+    var writtenPosition: GrandStaffWrittenPosition? {
+        switch kind {
+        case let .ornament(ink): ink.writtenPosition
+        case let .accidentalMark(ink): ink.writtenPosition
+        default:
+            (fermataAppearance?.attributes ?? articulationAppearance?.attributes).flatMap(GrandStaffWrittenPosition.init)
+        }
+    }
+
+    var writtenXOffset: Double? {
+        guard let position = writtenPosition, position.hasHorizontal else { return nil }
+        return position.x(automatic: rightOffsetStaffSpaces ?? 0, origin: pointReferenceLeft)
+    }
+
+    var hasWrittenPointPosition: Bool {
+        writtenPosition != nil || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil } == true
+    }
+
     var ornamentInk: GrandStaffOrnamentInk? {
         if case let .ornament(ink) = kind { return ink }
         return nil
@@ -167,15 +194,54 @@ extension GrandStaffNotationMark {
     func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
         guard let bounds = measuredInkBounds else { return nil }
         let gap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
+        let automatic: Double
         switch placement {
         case .above:
             guard let step = maximumStaffStep else { return nil }
-            return -Double(step) / 2 - gap + bounds.minY
+            automatic = -Double(step) / 2 - gap + bounds.minY
         case .below:
             guard let step = minimumStaffStep else { return nil }
-            return -Double(step) / 2 + gap + bounds.maxY
+            automatic = -Double(step) / 2 + gap + bounds.maxY
         case .left:
             return nil
         }
+        return writtenPosition.map { -$0.y(automatic: -automatic, origin: 4) } ?? automatic
+    }
+
+    func ordinaryBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double {
+        let level = Double(collisionLevel) * metrics.markCollisionStride
+        var baseline: Double
+        if articulationAppearance?.writtenArticulation?.isPause == true {
+            baseline = placement == .below ? 0.35 + level : -4 - 0.35 - level
+        } else {
+            switch placement {
+            case .above:
+                baseline = (maximumStaffStep.map { -Double($0) / 2 - metrics.markNoteGap } ?? -8.2) - level
+            case .below:
+                baseline = (minimumStaffStep.map { -Double($0) / 2 + metrics.markNoteGap } ?? 2.2) + level
+            case .left:
+                baseline = -2
+            }
+        }
+        if articulationAppearance != nil, let token = glyphToken, let bounds = metrics.bounds(for: token) {
+            let edge = placement == .below ? bounds.maxY : bounds.minY
+            if abs(edge) > 0.02 { baseline += edge * metrics.ordinaryMarkScale }
+        }
+        return writtenPosition.map { -$0.y(automatic: -baseline, origin: 4) } ?? baseline
+    }
+
+    /// The exact positioned ink is used by horizontal spacing and canvas bounds.
+    /// Keep the existing default margins for ordinary, unpositioned marks.
+    func pointInkBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
+        if let measuredInkBounds { return measuredInkBounds }
+        guard writtenPosition != nil, let token = glyphToken, let bounds = metrics.bounds(for: token) else { return nil }
+        let scale = metrics.ordinaryMarkScale
+        let inverted = token == .curlewSign && placement == .below
+        return .init(minX: bounds.minX * scale, minY: (inverted ? -bounds.maxY : bounds.minY) * scale,
+            maxX: bounds.maxX * scale, maxY: (inverted ? -bounds.minY : bounds.maxY) * scale)
+    }
+
+    func pointBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double {
+        measuredInkBaselineFromStaffBottom(metrics: metrics) ?? ordinaryBaselineFromStaffBottom(metrics: metrics)
     }
 }

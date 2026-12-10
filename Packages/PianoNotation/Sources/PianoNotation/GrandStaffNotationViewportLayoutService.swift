@@ -45,9 +45,9 @@ struct GrandStaffNotationViewportLayoutService {
         let keySignatureFontSize: CGFloat
         let timeSignatureFontSize: CGFloat
 
-        func xPosition(_ normalized: Double) -> CGFloat {
-            let clamped = max(-0.2, min(1.2, normalized))
-            return contentMinX + CGFloat(clamped) * (contentMaxX - contentMinX)
+        func xPosition(_ normalized: Double, clamped: Bool = true) -> CGFloat {
+            let position = clamped ? max(-0.2, min(1.2, normalized)) : normalized
+            return contentMinX + CGFloat(position) * (contentMaxX - contentMinX)
         }
 
         func yPosition(staffStep: Int, staffNumber: Int) -> CGFloat {
@@ -63,6 +63,7 @@ struct GrandStaffNotationViewportLayoutService {
         chords: [GrandStaffNotationChord] = [],
         beams: [GrandStaffNotationBeam] = [],
         marks: [GrandStaffNotationMark] = [],
+        writtenPointMarks: [GrandStaffNotationMark] = [],
         wedges: [GrandStaffWedgeSegment] = [],
         noteLines: [GrandStaffNoteLineSegment] = [],
         context: GrandStaffNotationContext?,
@@ -93,8 +94,9 @@ struct GrandStaffNotationViewportLayoutService {
         let trebleExtraBelowUnits = CGFloat(max(0, -bounds.minTrebleStep)) * 0.5
         let bassExtraAboveUnits = CGFloat(max(0, bounds.maxBassStep - 8)) * 0.5
 
-        let topMarkLevel = marks.filter { $0.placement == .above }.map(\.collisionLevel).max()
-        let bottomMarkLevel = marks.filter { $0.placement == .below }.map(\.collisionLevel).max()
+        let boundsMarks = marks + writtenPointMarks
+        let topMarkLevel = boundsMarks.filter { $0.placement == .above }.map(\.collisionLevel).max()
+        let bottomMarkLevel = boundsMarks.filter { $0.placement == .below }.map(\.collisionLevel).max()
         let topPaddingUnits = max(2.6, topMarkLevel.map { 5.2 + CGFloat($0) * 1.35 } ?? 0)
         let bottomPaddingUnits = max(1.8, bottomMarkLevel.map { 3.2 + CGFloat($0) * 1.35 } ?? 0)
         let staffHeightUnits: CGFloat = 4.0
@@ -153,9 +155,9 @@ struct GrandStaffNotationViewportLayoutService {
                 return (center - resolvedLineSpacing * padding, center + resolvedLineSpacing * padding)
             }
         }
-        let measuredMarkBounds = marks.compactMap { mark -> (CGFloat, CGFloat)? in
-            guard let bounds = mark.measuredInkBounds,
-                  let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) else { return nil }
+        let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
+            guard let bounds = mark.pointInkBounds(metrics: engravingMetrics) else { return nil }
+            let baseline = mark.pointBaselineFromStaffBottom(metrics: engravingMetrics)
             let staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)

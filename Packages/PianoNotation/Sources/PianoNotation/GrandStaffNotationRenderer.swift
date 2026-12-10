@@ -625,7 +625,7 @@ struct GrandStaffNotationRenderer {
     ) {
         if let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) {
             let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
-            let point = CGPoint(x: layout.xPosition(mark.xPosition),
+            let point = CGPoint(x: layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointPosition),
                 y: staffBottom + baseline * layout.lineSpacing)
             if case let .ornament(ornament) = mark.kind {
                 drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
@@ -658,13 +658,8 @@ struct GrandStaffNotationRenderer {
                 return
             }
         }
-        var point = markPoint(mark, layout: layout)
+        let point = markPoint(mark, layout: layout)
         if let token = mark.glyphToken {
-            if mark.articulationAppearance != nil, let bounds = engravingMetrics.bounds(for: token) {
-                let edge = mark.placement == .below ? bounds.maxY : bounds.minY
-                // Font bounds within 0.02 spaces are effectively on the baseline.
-                if abs(edge) > 0.02 { point.y += CGFloat(edge * engravingMetrics.ordinaryMarkScale) * layout.lineSpacing }
-            }
             var glyphContext = context
             // SMuFL supplies one curlew glyph; reflect it about its own baseline for inverted use.
             if token == .curlewSign, mark.placement == .below {
@@ -718,29 +713,12 @@ struct GrandStaffNotationRenderer {
         _ mark: GrandStaffNotationMark,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGPoint {
-        let x = layout.xPosition(mark.xPosition) + CGFloat(mark.rightOffsetStaffSpaces ?? 0) * layout.lineSpacing
-        let levelOffset = CGFloat(mark.collisionLevel) * layout.lineSpacing * engravingMetrics.markCollisionStride
-        if mark.articulationAppearance?.writtenArticulation?.isPause == true {
-            let edge = mark.placement == .below
-                ? (mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY)
-                : (mark.staffNumber >= 2 ? layout.bassTopLineY : layout.trebleTopLineY)
-            let gap = layout.lineSpacing * 0.35 + levelOffset
-            return CGPoint(x: x, y: edge + (mark.placement == .below ? gap : -gap))
-        }
-        switch mark.placement {
-        case .above:
-            let base = mark.maximumStaffStep.map {
-                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) - layout.lineSpacing * engravingMetrics.markNoteGap
-            } ?? ((mark.staffNumber >= 2 ? layout.bassTopLineY : layout.trebleTopLineY) - layout.lineSpacing * 4.2)
-            return CGPoint(x: x, y: base - levelOffset)
-        case .below:
-            let base = mark.minimumStaffStep.map {
-                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) + layout.lineSpacing * engravingMetrics.markNoteGap
-            } ?? ((mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY) + layout.lineSpacing * 2.2)
-            return CGPoint(x: x, y: base + levelOffset)
-        case .left:
-            return CGPoint(x: x - layout.lineSpacing, y: layout.yPosition(staffStep: 4, staffNumber: mark.staffNumber))
-        }
+        let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
+        let left = mark.placement == .left ? -1.0 : 0
+        let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointPosition) + (offset + left) * layout.lineSpacing
+        let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
+        return CGPoint(x: x, y: staffBottom
+            + mark.ordinaryBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)
     }
 
     private func drawRepeat(

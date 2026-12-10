@@ -80,6 +80,8 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 `notationPointMarksUseIndependentWrittenColorsAndAlpha()` 覆盖八类点状记号、音符／休止、上下位置、三视口、明暗主题及五种颜色／透明度控制（960 次绘制），另有 18 次装饰音与辅助记号独立颜色绘制。Core 验证反复展开后的源颜色、几何与演奏不变性；MusicCore 保留辅助临时记号的原始颜色值。
 
+`notationPointPositionsUseWrittenOriginsAndActualInk()` 覆盖九类点状记号、双谱表、上下方、音符／休止、三视口、明暗主题及四种定位控制（1,728 次绘制）；Core 核对反复后的源位置、错列和弦成员、四种符头尺寸、远端记号可见性和画布高度稳定。显式 X/Y 使用全局 tenths；附属变音记号以装饰音自身为原点。
+
 常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
 
 ## 独立原生 UI 测试
