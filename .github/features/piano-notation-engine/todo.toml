@@ -232,3 +232,11 @@ status = "pending"
 plan = "plan-p4.md#p4-t4"
 commit = ""
 note = ""
+
+[[tasks]]
+id = "P1-T5"
+title = "将 SPM 单向依赖与独立性变为自动化回归门禁"
+status = "pending"
+plan = "plan-p1.md#p1-t5"
+commit = ""
+note = ""
