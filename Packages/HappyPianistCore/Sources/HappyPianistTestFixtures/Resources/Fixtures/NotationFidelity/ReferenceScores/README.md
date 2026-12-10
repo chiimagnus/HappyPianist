@@ -16,6 +16,7 @@
 
 另有本项目原创、经冻结 MusicXML 4.0 schema 验证的语义夹具：
 
+- `extended-noteheads.musicxml`：十种扩展标准符头和六种显式命名符头，独立制谱引擎对照。
 - `note-semantics.musicxml`：特殊符头、微分音、提示升降号、装饰音、指法替换、延长记号、符杠 fan、连音组比例、倚音斜线、cue 与休止位置、非琶音。
 - `direction-semantics.musicxml`：力度、速度括号、八度线、sostenuto 与 damper、踏板线式、双小节线、复合拍号、导航与隐藏延长记号。
 - `grace-notation.musicxml`：上下符干、独立／连杠倚音、显式与缺省斜杠、隐藏音符、无符干及反复。

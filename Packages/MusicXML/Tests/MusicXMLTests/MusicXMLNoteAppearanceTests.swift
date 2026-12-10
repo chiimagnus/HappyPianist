@@ -15,7 +15,7 @@ func writtenNoteAppearanceSurvivesImportFilteringAndRepeats(variant: Int) throws
     <barline location="left"><repeat direction="forward"/></barline>
     <note><pitch><step>C</step><alter>0.5</alter><octave>4</octave></pitch><duration>1</duration>
       <type>quarter</type><accidental cautionary="yes" editorial="yes" parentheses="yes" bracket="yes">quarter-sharp</accidental>
-      <notehead filled="no" parentheses="yes">diamond</notehead></note>
+      <notehead filled="no" parentheses="yes" smufl="noteheadDiamondWhiteWide" color="#112233" font-family="Bravura" font-size="12">diamond</notehead></note>
     <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
     <barline location="right"><repeat direction="backward"/></barline>
     """
@@ -44,8 +44,12 @@ func writtenNoteAppearanceSurvivesImportFilteringAndRepeats(variant: Int) throws
     #expect(first.writtenPitch?.accidentalToken == "quarter-sharp")
     #expect(first.writtenPitch?.alter == 0.5)
     #expect(first.midiNote == nil)
-    #expect(first.appearance == .init(filledToken: "no", noteheadParenthesesToken: "yes",
-        cautionaryToken: "yes", editorialToken: "yes", accidentalParenthesesToken: "yes", accidentalBracketToken: "yes"))
+    #expect(first.appearance == .init(
+        noteheadAttributes: ["filled": "no", "parentheses": "yes", "smufl": "noteheadDiamondWhiteWide",
+                             "color": "#112233", "font-family": "Bravura", "font-size": "12"],
+        accidentalAttributes: ["cautionary": "yes", "editorial": "yes", "parentheses": "yes", "bracket": "yes"]))
+    #expect(first.appearance.noteheadSMuFLName == "noteheadDiamondWhiteWide")
+    #expect(first.appearance.filled == false && first.appearance.noteheadParenthesized)
     #expect(score.notes.last?.appearance == .init())
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.notes.map(\.appearance) == score.notes.map(\.appearance))

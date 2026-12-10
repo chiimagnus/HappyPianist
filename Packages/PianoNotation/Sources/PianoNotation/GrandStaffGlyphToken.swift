@@ -94,6 +94,109 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case timeSignature8
     case timeSignature9
 
+    case noteheadDoubleWholeSquare
+    case noteheadXOrnate
+    case noteheadXOrnateEllipse
+    case noteheadDoubleWholeWithX
+    case noteheadWholeWithX
+    case noteheadHalfWithX
+    case noteheadVoidWithX
+    case noteheadTriangleUpWhite
+    case noteheadTriangleRightWhite
+    case noteheadTriangleRightBlack
+    case noteheadTriangleDownWhite
+    case noteheadTriangleUpRightWhite
+    case noteheadTriangleUpRightBlack
+    case noteheadMoonWhite
+    case noteheadMoonBlack
+    case noteheadTriangleRoundDownWhite
+    case noteheadTriangleRoundDownBlack
+    case noteheadParenthesis
+    case noteheadDiamondHalfWide
+    case noteheadDiamondBlackWide
+    case noteheadDiamondWhite
+    case noteheadDiamondWhiteWide
+    case noteheadDiamondDoubleWholeOld
+    case noteheadDiamondWholeOld
+    case noteheadDiamondHalfOld
+    case noteheadDiamondBlackOld
+    case noteheadDiamondHalfFilled
+    case noteheadCircledBlackLarge
+    case noteheadCircledHalfLarge
+    case noteheadCircledWholeLarge
+    case noteheadCircledDoubleWholeLarge
+    case noteheadCircledXLarge
+    case noteheadCircleSlash
+    case noteheadHeavyX
+    case noteheadHeavyXHat
+    case noteheadDiamondOpen
+    case noteheadSlashVerticalEnds
+    case noteheadSlashHorizontalEnds
+    case noteheadSlashWhiteWhole
+    case noteheadSlashWhiteHalf
+    case noteheadSlashDiamondWhite
+    case noteheadSlashVerticalEndsSmall
+    case noteheadSlashX
+    case noteheadSlashVerticalEndsMuted
+    case noteheadSlashHorizontalEndsMuted
+    case noteheadSlashWhiteMuted
+    case noteheadSlashWhiteDoubleWhole
+    case noteheadRoundBlackLarge
+    case noteheadRoundWhiteLarge
+    case noteheadRoundWhiteWithDotLarge
+    case noteheadRoundBlack
+    case noteheadRoundWhite
+    case noteheadRoundWhiteWithDot
+    case noteheadRoundBlackSlashedLarge
+    case noteheadRoundWhiteSlashedLarge
+    case noteheadRoundBlackSlashed
+    case noteheadRoundWhiteSlashed
+    case noteheadSquareBlackLarge
+    case noteheadSquareBlackWhite
+    case noteheadRoundBlackDoubleSlashed
+    case noteheadRoundWhiteDoubleSlashed
+    case noteShapeRoundWhite
+    case noteShapeRoundBlack
+    case noteShapeSquareWhite
+    case noteShapeSquareBlack
+    case noteShapeTriangleRightWhite
+    case noteShapeTriangleRightBlack
+    case noteShapeTriangleLeftWhite
+    case noteShapeTriangleLeftBlack
+    case noteShapeDiamondWhite
+    case noteShapeDiamondBlack
+    case noteShapeTriangleUpWhite
+    case noteShapeTriangleUpBlack
+    case noteShapeMoonWhite
+    case noteShapeMoonBlack
+    case noteShapeTriangleRoundWhite
+    case noteShapeTriangleRoundBlack
+    case noteShapeKeystoneWhite
+    case noteShapeKeystoneBlack
+    case noteShapeQuarterMoonWhite
+    case noteShapeQuarterMoonBlack
+    case noteShapeIsoscelesTriangleWhite
+    case noteShapeIsoscelesTriangleBlack
+    case noteShapeMoonLeftWhite
+    case noteShapeMoonLeftBlack
+    case noteShapeArrowheadLeftWhite
+    case noteShapeArrowheadLeftBlack
+    case noteShapeTriangleRoundLeftWhite
+    case noteShapeTriangleRoundLeftBlack
+    case noteShapeRoundDoubleWhole
+    case noteShapeSquareDoubleWhole
+    case noteShapeTriangleRightDoubleWhole
+    case noteShapeTriangleLeftDoubleWhole
+    case noteShapeDiamondDoubleWhole
+    case noteShapeTriangleUpDoubleWhole
+    case noteShapeMoonDoubleWhole
+    case noteShapeTriangleRoundDoubleWhole
+    case noteShapeKeystoneDoubleWhole
+    case noteShapeQuarterMoonDoubleWhole
+    case noteShapeIsoscelesTriangleDoubleWhole
+    case noteShapeMoonLeftDoubleWhole
+    case noteShapeArrowheadLeftDoubleWhole
+    case noteShapeTriangleRoundLeftDoubleWhole
     case noteheadNull
     case noteheadXDoubleWhole
     case noteheadXWhole
@@ -530,6 +633,109 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .timeSignature7: 0xE087
         case .timeSignature8: 0xE088
         case .timeSignature9: 0xE089
+        case .noteheadDoubleWholeSquare: 0xE0A1
+        case .noteheadXOrnate: 0xE0AA
+        case .noteheadXOrnateEllipse: 0xE0AB
+        case .noteheadDoubleWholeWithX: 0xE0B4
+        case .noteheadWholeWithX: 0xE0B5
+        case .noteheadHalfWithX: 0xE0B6
+        case .noteheadVoidWithX: 0xE0B7
+        case .noteheadTriangleUpWhite: 0xE0BD
+        case .noteheadTriangleRightWhite: 0xE0C1
+        case .noteheadTriangleRightBlack: 0xE0C2
+        case .noteheadTriangleDownWhite: 0xE0C6
+        case .noteheadTriangleUpRightWhite: 0xE0C8
+        case .noteheadTriangleUpRightBlack: 0xE0C9
+        case .noteheadMoonWhite: 0xE0CA
+        case .noteheadMoonBlack: 0xE0CB
+        case .noteheadTriangleRoundDownWhite: 0xE0CC
+        case .noteheadTriangleRoundDownBlack: 0xE0CD
+        case .noteheadParenthesis: 0xE0CE
+        case .noteheadDiamondHalfWide: 0xE0DA
+        case .noteheadDiamondBlackWide: 0xE0DC
+        case .noteheadDiamondWhite: 0xE0DD
+        case .noteheadDiamondWhiteWide: 0xE0DE
+        case .noteheadDiamondDoubleWholeOld: 0xE0DF
+        case .noteheadDiamondWholeOld: 0xE0E0
+        case .noteheadDiamondHalfOld: 0xE0E1
+        case .noteheadDiamondBlackOld: 0xE0E2
+        case .noteheadDiamondHalfFilled: 0xE0E3
+        case .noteheadCircledBlackLarge: 0xE0E8
+        case .noteheadCircledHalfLarge: 0xE0E9
+        case .noteheadCircledWholeLarge: 0xE0EA
+        case .noteheadCircledDoubleWholeLarge: 0xE0EB
+        case .noteheadCircledXLarge: 0xE0EC
+        case .noteheadCircleSlash: 0xE0F7
+        case .noteheadHeavyX: 0xE0F8
+        case .noteheadHeavyXHat: 0xE0F9
+        case .noteheadDiamondOpen: 0xE0FC
+        case .noteheadSlashVerticalEnds: 0xE100
+        case .noteheadSlashHorizontalEnds: 0xE101
+        case .noteheadSlashWhiteWhole: 0xE102
+        case .noteheadSlashWhiteHalf: 0xE103
+        case .noteheadSlashDiamondWhite: 0xE104
+        case .noteheadSlashVerticalEndsSmall: 0xE105
+        case .noteheadSlashX: 0xE106
+        case .noteheadSlashVerticalEndsMuted: 0xE107
+        case .noteheadSlashHorizontalEndsMuted: 0xE108
+        case .noteheadSlashWhiteMuted: 0xE109
+        case .noteheadSlashWhiteDoubleWhole: 0xE10A
+        case .noteheadRoundBlackLarge: 0xE110
+        case .noteheadRoundWhiteLarge: 0xE111
+        case .noteheadRoundWhiteWithDotLarge: 0xE112
+        case .noteheadRoundBlack: 0xE113
+        case .noteheadRoundWhite: 0xE114
+        case .noteheadRoundWhiteWithDot: 0xE115
+        case .noteheadRoundBlackSlashedLarge: 0xE116
+        case .noteheadRoundWhiteSlashedLarge: 0xE117
+        case .noteheadRoundBlackSlashed: 0xE118
+        case .noteheadRoundWhiteSlashed: 0xE119
+        case .noteheadSquareBlackLarge: 0xE11A
+        case .noteheadSquareBlackWhite: 0xE11B
+        case .noteheadRoundBlackDoubleSlashed: 0xE11C
+        case .noteheadRoundWhiteDoubleSlashed: 0xE11D
+        case .noteShapeRoundWhite: 0xE1B0
+        case .noteShapeRoundBlack: 0xE1B1
+        case .noteShapeSquareWhite: 0xE1B2
+        case .noteShapeSquareBlack: 0xE1B3
+        case .noteShapeTriangleRightWhite: 0xE1B4
+        case .noteShapeTriangleRightBlack: 0xE1B5
+        case .noteShapeTriangleLeftWhite: 0xE1B6
+        case .noteShapeTriangleLeftBlack: 0xE1B7
+        case .noteShapeDiamondWhite: 0xE1B8
+        case .noteShapeDiamondBlack: 0xE1B9
+        case .noteShapeTriangleUpWhite: 0xE1BA
+        case .noteShapeTriangleUpBlack: 0xE1BB
+        case .noteShapeMoonWhite: 0xE1BC
+        case .noteShapeMoonBlack: 0xE1BD
+        case .noteShapeTriangleRoundWhite: 0xE1BE
+        case .noteShapeTriangleRoundBlack: 0xE1BF
+        case .noteShapeKeystoneWhite: 0xE1C0
+        case .noteShapeKeystoneBlack: 0xE1C1
+        case .noteShapeQuarterMoonWhite: 0xE1C2
+        case .noteShapeQuarterMoonBlack: 0xE1C3
+        case .noteShapeIsoscelesTriangleWhite: 0xE1C4
+        case .noteShapeIsoscelesTriangleBlack: 0xE1C5
+        case .noteShapeMoonLeftWhite: 0xE1C6
+        case .noteShapeMoonLeftBlack: 0xE1C7
+        case .noteShapeArrowheadLeftWhite: 0xE1C8
+        case .noteShapeArrowheadLeftBlack: 0xE1C9
+        case .noteShapeTriangleRoundLeftWhite: 0xE1CA
+        case .noteShapeTriangleRoundLeftBlack: 0xE1CB
+        case .noteShapeRoundDoubleWhole: 0xECD0
+        case .noteShapeSquareDoubleWhole: 0xECD1
+        case .noteShapeTriangleRightDoubleWhole: 0xECD2
+        case .noteShapeTriangleLeftDoubleWhole: 0xECD3
+        case .noteShapeDiamondDoubleWhole: 0xECD4
+        case .noteShapeTriangleUpDoubleWhole: 0xECD5
+        case .noteShapeMoonDoubleWhole: 0xECD6
+        case .noteShapeTriangleRoundDoubleWhole: 0xECD7
+        case .noteShapeKeystoneDoubleWhole: 0xECD8
+        case .noteShapeQuarterMoonDoubleWhole: 0xECD9
+        case .noteShapeIsoscelesTriangleDoubleWhole: 0xECDA
+        case .noteShapeMoonLeftDoubleWhole: 0xECDB
+        case .noteShapeArrowheadLeftDoubleWhole: 0xECDC
+        case .noteShapeTriangleRoundLeftDoubleWhole: 0xECDD
         case .noteheadNull: 0xE0A5
         case .noteheadXDoubleWhole: 0xE0A6
         case .noteheadXWhole: 0xE0A7

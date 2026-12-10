@@ -1010,7 +1010,7 @@ func notationLegalNoteSymbolsAreNotOmitted() throws {
     let microtoneOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == microtone.id })
     let quarterSharp = try #require(layout.items.first { $0.occurrenceID == microtoneOccurrence.id.description })
     #expect(quarterSharp.displayedAccidental?.glyphToken == .accidentalQuarterToneSharpStein)
-    let cautionary = try #require(model.projection.sourceNotes.first { $0.appearance.cautionaryToken == "yes" })
+    let cautionary = try #require(model.projection.sourceNotes.first { $0.appearance.accidentalAttributes["cautionary"] == "yes" })
     let cautionaryOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == cautionary.id })
     let cautionaryItem = try #require(layout.items.first { $0.occurrenceID == cautionaryOccurrence.id.description })
     #expect(cautionaryItem.displayedAccidental?.enclosures == [.accidentalParentheses])
@@ -2264,5 +2264,79 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
         #expect(line.appearance.argb == 0xFFA04020)
         #expect(line.wave?.leading == .wiggleCircularStart && line.wave?.trailing == .wiggleCircularEnd)
         #expect(line.wave?.tile == .wiggleCircular)
+    }
+}
+
+
+@MainActor
+@Test
+func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedHeads")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_EXTENDED_HEAD_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func xml(type: String, duration: Int, declaration: String, stem: String = "") -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+        <note><pitch><step>C</step><octave>5</octave></pitch><duration>\(duration)</duration><type>\(type)</type>\(stem)\(declaration)</note>
+        </measure></part></score-partwise>
+        """
+    }
+
+    func check(name: String, type: ScoreNoteType, duration: Int, declaration: String,
+               glyph: GrandStaffGlyphToken, stem: String = "") throws {
+        let sourceXML = xml(type: type.rawValue, duration: duration, declaration: declaration, stem: stem)
+        let namedXML = xml(type: type.rawValue, duration: duration,
+            declaration: "<notehead smufl=\"\(glyph.rawValue)\">other</notehead>", stem: stem)
+        let absentXML = xml(type: type.rawValue, duration: duration, declaration: "<notehead>none</notehead>", stem: stem)
+        let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+        let control = try MusicXMLParser().parse(data: Data(absentXML.utf8))
+        let plan = makeTestScorePerformancePlan(from: source)
+        let controlPlan = makeTestScorePerformancePlan(from: control)
+        #expect(plan.noteEvents == controlPlan.noteEvents && plan.controllerEvents == controlPlan.controllerEvents && plan.tempoEvents == controlPlan.tempoEvents)
+        let model = try ruleVisualModel(xml: sourceXML, tick: 0)
+        let named = try ruleVisualModel(xml: namedXML, tick: 0)
+        let absent = try ruleVisualModel(xml: absentXML, tick: 0)
+        let layout = GrandStaffNotationLayoutService().makeLayout(projection: model.projection,
+            measureSpans: model.measureSpans, context: model.context, viewportWidthStaffSpaces: 240)
+        #expect(model.projection.fallbacks.isEmpty)
+        #expect(layout.items.first?.noteheadGlyphToken == glyph)
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            let actual = try visualSnapshot(model: model, scrollTick: 0,
+                imageURL: width == 800 ? output?.appending(path: name + ".png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let canonical = try visualSnapshot(model: named, scrollTick: 0, viewport: viewport, fullCanvas: true)
+            let invisible = try visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true)
+            #expect(actual.hash == canonical.hash, Comment(rawValue: "\(name)/\(width): source and exact named glyph differ"))
+            #expect(actual.sampledInkPixelCount > 100)
+            #expect((actual.hash == invisible.hash) == (glyph == .noteheadNull), Comment(rawValue: "\(name)/\(width): missing or unexpected ink"))
+            print("NOTATION_EXTENDED_HEAD_PROBE|\(name)|width=\(width)|source=\(actual.hash)|named=\(canonical.hash)|absent=\(invisible.hash)")
+        }
+    }
+
+    let shapes = ["slash", "circle dot", "do", "re", "mi", "fa", "fa up", "so", "la", "ti"]
+    let types: [(ScoreNoteType, Int)] = [(.quarter, 1), (.half, 2), (.whole, 4), (.breve, 8)]
+    for shape in shapes {
+        for (type, duration) in types {
+            for filled: Bool? in [nil, true, false] {
+                let glyph = try #require(type.noteheadGlyph(sourceToken: shape, filled: filled))
+                let fillToken = filled.map { $0 ? "yes" : "no" }
+                let attribute = fillToken.map { " filled=\"\($0)\"" } ?? ""
+                try check(name: "\(shape.replacingOccurrences(of: " ", with: "-"))-\(type.rawValue)-\(fillToken ?? "default")",
+                    type: type, duration: duration, declaration: "<notehead\(attribute)>\(shape)</notehead>", glyph: glyph)
+            }
+        }
+    }
+    // Isolate actual named glyph ink from the separate stem-anchor/beam task.
+    for name in ScoreNamedNoteheadGlyph.allCases {
+        let glyph = try #require(GrandStaffGlyphToken(rawValue: name.rawValue))
+        try check(name: name.rawValue, type: .quarter, duration: 1,
+            declaration: "<notehead smufl=\"\(name.rawValue)\">other</notehead>", glyph: glyph, stem: "<stem>none</stem>")
     }
 }

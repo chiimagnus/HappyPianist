@@ -1,0 +1,30 @@
+import MusicCore
+import Testing
+
+@Test func writtenNoteheadResolvesCanonicalNamedGlyphsWithoutChangingBaseSemantics() {
+    #expect(ScoreNamedNoteheadGlyph.allCases.count == 158)
+    for glyph in ScoreNamedNoteheadGlyph.allCases {
+        #expect(ScoreWrittenNotehead(sourceToken: "other", smuflName: glyph.rawValue) == .named(glyph))
+        #expect(ScoreWrittenNotehead(sourceToken: "diamond", smuflName: glyph.rawValue) == .named(glyph))
+    }
+    for shape in ScoreNoteheadShape.allCases {
+        #expect(ScoreWrittenNotehead(sourceToken: shape.rawValue) == .shape(shape))
+    }
+    #expect(ScoreWrittenNotehead(sourceToken: nil) == .shape(.normal))
+    for name in ["gClef", "noteheadUnknown", "noteheadParenthesisLeft", "noteheadParenthesisRight", ""] {
+        #expect(ScoreWrittenNotehead(sourceToken: "normal", smuflName: name) == nil)
+    }
+    #expect(ScoreWrittenNotehead(sourceToken: "other") == nil)
+}
+
+@Test func writtenAppearanceRetainsUninterpretedSourceAttributes() {
+    let appearance = ScoreNoteAppearance(
+        noteheadAttributes: ["filled": "no", "parentheses": "yes", "smufl": "noteheadDiamondBlackWide", "color": "#112233"],
+        accidentalAttributes: ["parentheses": "yes", "bracket": "yes", "editorial": "yes", "smufl": "accidentalSharp"])
+    #expect(appearance.filled == false)
+    #expect(appearance.noteheadParenthesized)
+    #expect(appearance.accidentalParenthesized && appearance.accidentalBracketed)
+    #expect(appearance.noteheadSMuFLName == "noteheadDiamondBlackWide")
+    #expect(appearance.noteheadAttributes["color"] == "#112233")
+    #expect(appearance.accidentalAttributes["smufl"] == "accidentalSharp")
+}
