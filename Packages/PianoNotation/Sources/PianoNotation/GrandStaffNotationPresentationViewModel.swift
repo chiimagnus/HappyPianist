@@ -87,6 +87,7 @@ struct GrandStaffNotationPresentationViewModel {
             chords: notationLayout.chords,
             beams: notationLayout.beams,
             marks: notationLayout.marks,
+            writtenPointMarks: prepared.writtenPointMarks.filter { overlay.activeTickRange?.contains($0.tick) ?? true },
             wedges: prepared.wedges,
             noteLines: prepared.noteLines,
             context: notationLayout.context,

@@ -42,6 +42,7 @@ extension ScoreArticulationAppearance {
         stemEndItem: GrandStaffNotationItem?,
         isBeamed: Bool,
         collisionLevel: Int,
+        horizontalOffset: Double = 0,
         metrics: GrandStaffEngravingMetrics
     ) -> ClosedRange<Int> {
         let noteRange = item.staffStep...item.staffStep
@@ -51,8 +52,8 @@ extension ScoreArticulationAppearance {
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
         guard let clearance = metrics.stemTipClearance(
-            inkMinX: ink.minX * metrics.ordinaryMarkScale,
-            inkMaxX: ink.maxX * metrics.ordinaryMarkScale,
+            inkMinX: ink.minX * metrics.ordinaryMarkScale + horizontalOffset,
+            inkMaxX: ink.maxX * metrics.ordinaryMarkScale + horizontalOffset,
             placement: placement, item: item, chord: chord, stemEndItem: end, isBeamed: isBeamed
         ) else { return noteRange }
         let markGap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride

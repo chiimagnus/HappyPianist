@@ -304,6 +304,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let articulationAppearance: ScoreArticulationAppearance?
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
+    let pointReferenceLeft: Double
 
     init(
         id: String,
@@ -324,7 +325,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         leftOffsetStaffSpaces: Double? = nil,
         articulationAppearance: ScoreArticulationAppearance? = nil,
         rightOffsetStaffSpaces: Double? = nil,
-        attachedItemID: String? = nil
+        attachedItemID: String? = nil,
+        pointReferenceLeft: Double = 0
     ) {
         self.id = id
         self.tick = tick
@@ -345,6 +347,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.articulationAppearance = articulationAppearance
         self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
         self.attachedItemID = attachedItemID
+        self.pointReferenceLeft = pointReferenceLeft
     }
 
     var glyphToken: GrandStaffGlyphToken? {

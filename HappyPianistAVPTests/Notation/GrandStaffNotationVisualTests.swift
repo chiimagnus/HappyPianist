@@ -3152,3 +3152,72 @@ func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
         }
     }
 }
+
+@MainActor
+@Test
+func notationPointPositionsUseWrittenOriginsAndActualInk() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointPosition")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_POINT_POSITION_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let families = ["fermata", "accent", "breath", "caesura", "turn", "compound", "standalone", "attached", "delayed"]
+    for family in families {
+        for staff in [1, 2] {
+            for below in [false, true] {
+                for rest in [false, true] {
+                    let direction = below ? -1 : 1
+                    let side = below ? "below" : "above"
+                    let defaultY = direction * (family == "attached" ? 30 : 80)
+                    let relativeY = direction * 15
+                    let controls = [("automatic", ""), ("relative", "relative-x=\"20\" relative-y=\"\(relativeY)\""),
+                        ("combined", "default-x=\"30\" default-y=\"\(defaultY)\" relative-x=\"-10\" relative-y=\"\(-relativeY)\""),
+                        ("absolute", "default-x=\"20\" default-y=\"\(defaultY - relativeY)\"")]
+                    let models = try controls.map { name, position in
+                        let a = "color=\"#FF0000\" \(position)"
+                        let p = "placement=\"\(side)\""
+                        let body: String
+                        switch family {
+                        case "fermata": body = "<fermata type=\"\(below ? "inverted" : "upright")\" \(a)>double-angled</fermata>"
+                        case "accent": body = "<articulations><accent \(p) \(a)/></articulations>"
+                        case "breath": body = "<articulations><breath-mark \(p) \(a)>comma</breath-mark></articulations>"
+                        case "caesura": body = "<articulations><caesura \(p) \(a)>curved</caesura></articulations>"
+                        case "turn": body = "<ornaments><turn \(p) \(a)/></ornaments>"
+                        case "compound": body = "<ornaments><mordent \(p) \(a) long=\"yes\" approach=\"above\" departure=\"below\"/></ornaments>"
+                        case "standalone": body = "<accidental-mark \(p) \(a) parentheses=\"yes\">sharp</accidental-mark>"
+                        case "delayed": body = "<ornaments><delayed-turn \(p) \(a)/></ornaments>"
+                        default: body = "<ornaments><turn \(p) color=\"#0000FF\"/><accidental-mark \(p) \(a)>flat</accidental-mark></ornaments>"
+                        }
+                        return (name, try ruleVisualModel(xml: """
+                            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                            <note>\(rest ? "<rest/>" : "<pitch><step>G</step><octave>\(staff == 1 ? 4 : 2)</octave></pitch>")<duration>1</duration><type>quarter</type>\(rest ? "" : "<stem>none</stem>")<staff>\(staff)</staff><notations>\(body)</notations></note>
+                            <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+                            </measure></part></score-partwise>
+                            """, tick: 0))
+                    }
+                    for width in [480, 800, 1600] {
+                        let viewport = CGSize(width: CGFloat(width), height: 320)
+                        for theme: ColorScheme in [.light, .dark] {
+                            var snapshots: [String: VisualSnapshot] = [:]
+                            for (name, model) in models {
+                                #expect(model.projection.fallbacks.isEmpty)
+                                let imageURL = width == 800 && staff == 1 && !rest ? output?.appending(path: "\(family)-\(side)-\(theme)-\(name).png") : nil
+                                snapshots[name] = try visualSnapshot(model: model, scrollTick: 0,
+                                    imageURL: imageURL, viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                            }
+                            let a = try #require(snapshots["automatic"]), b = try #require(snapshots["relative"])
+                            let c = try #require(snapshots["combined"]), d = try #require(snapshots["absolute"])
+                            #expect(a.hash != b.hash && a.hash != c.hash && b.hash != c.hash, "\(family) / \(staff) / \(side) / \(rest) / \(width) / \(theme)")
+                            #expect(c.hash == d.hash)
+                            #expect([a, b, c, d].allSatisfy { ($0.chromaticInk?.red ?? 0) > 0 })
+                            print("NOTATION_POINT_POSITION|\(family)|\(staff)|\(side)|\(rest)|\(width)|\(theme)|\(a.hash)|\(b.hash)|\(c.hash)|\(d.hash)|\(a.chromaticInk?.red ?? 0)|\(b.chromaticInk?.red ?? 0)|\(c.chromaticInk?.red ?? 0)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

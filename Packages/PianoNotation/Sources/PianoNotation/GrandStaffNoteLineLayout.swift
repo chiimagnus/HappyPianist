@@ -133,7 +133,8 @@ struct GrandStaffNoteLineLayout {
                     else { continue }
                     let centerY = 4 + baseline - (ink.minY + ink.maxY) / 2
                     if mark.ornamentInk != nil, ordinal == 0 {
-                        x = max(x, position(at: anchor.tick) + ink.maxX + 0.25)
+                        let ornamentX = mark.writtenXOffset.map { position(at: mark.tick) + $0 } ?? position(at: anchor.tick)
+                        x = max(x, ornamentX + ink.maxX + 0.25)
                         y = below ? max(y, centerY) : min(y, centerY)
                     } else {
                         let outer = 4 + baseline - (below ? ink.minY : ink.maxY)
