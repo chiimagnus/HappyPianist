@@ -13,7 +13,7 @@ enum RecitalStaticStage {
     }
 
     static func load() async throws -> Entity {
-        guard let bundle = Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle") else {
+        guard let bundle = Bundle.main.resourceURL else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
         let piano = try await Entity(contentsOf: bundle.appending(path: "piano.usdz"))

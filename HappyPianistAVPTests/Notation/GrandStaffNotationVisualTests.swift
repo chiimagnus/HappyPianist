@@ -305,7 +305,7 @@ private func baselineDigest(_ bytes: Data) -> String {
 
 private final class NotationReferenceBundleAnchor: NSObject {}
 
-// Opt-in baseline only: private scores and rendered images never enter the repository.
+// Opt-in baseline: research scores are local LFS inputs; rendered images are not tracked.
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_REFERENCE_PROBE"] == "1"))
 func notationProfessionalReferenceProbe() async throws {

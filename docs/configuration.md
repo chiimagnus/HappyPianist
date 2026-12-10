@@ -30,8 +30,10 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ## 资源与权限
 
-- `Resources/SeedScores` 是 Xcode 引用的本地曲谱资源目录；其内容不随 Git 分发。仅在该目录放置 MusicXML 曲谱；原本的独立音频、MIDI、PDF 等辅助资料可保存在不参与构建的 `Resources/SeedScoresArchive`。
-  缺少目录时先补齐实际构建所需资源，不伪造曲谱。
+- `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，来源说明和元数据使用普通 Git。
+  `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 仅复制两个 USDZ，不打包作者 Blend、GLB 或研究数据。
+  四首本地研究曲目的授权尚未核实；仅 Debug 复制四份 MusicXML 到构建产物的 `SeedScores/`，保持已保存曲目身份；Release 不包含它们。
+  原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 本地 SoundFont、CoreML 模型和 `xiaocheng.usdz` 等部分资源未分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
 - `Packages/RealityKitContent` 承载 Reality Composer Pro 场景及已入库的 USD 资产。
@@ -45,13 +47,13 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ## R1 欣赏资源
 
-原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于本地 `Resources/SeedScores`，不覆盖用户已保存的选曲。
-曲库仅读取 MusicXML，欣赏从同版归档读取 48 kHz 双声道 WAV（9,775,616 帧，203.658667 秒）；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
+原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
+曲库仅读取 MusicXML，欣赏使用同版原生演奏计划与统一 YDP Grand Piano 音源实时生成声音，归档不再分发 WAV；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
 同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
-`R1StageAssets.bundle` 内置同源 J8 人物与钢琴 USDZ，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
+App 内置来自 `Resources/Performer/performer.usdz` 和 `Resources/Piano/piano.usdz` 的两个同源模型，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
 人物沿用 CC0 基础人体衍生模型；钢琴改用 CC0 Baby Grand Piano，经离线校准与原生转换，复用既有键盘几何。
-静态谱纸仅在实际谱面身份匹配时显示；通用曲库预览隐藏固定谱纸。来源与生成命令见 [R1 资产制作](../Tools/RecitalAssets/README.md)。
+静态谱纸仅在实际谱面身份匹配时显示；通用曲库预览隐藏固定谱纸。来源与生成命令见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 新琴体不继承旧人物／钢琴动态验收证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
@@ -92,15 +94,15 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
 钢琴直接从 Blender 生成 USDZ，使用 OpenUSD 将所有局部坐标和网格属性统一为 Y-up 米制，
-不再依赖或保存钢琴 GLB。原生包的几何与全部动作局部矩阵由 `Tools/RecitalAssets/piano/piano_usd.py` 校验；
-人物坐姿读取同一个 USDZ 的实际坐垫三角面。生成命令见 [R1 资产制作](../Tools/RecitalAssets/README.md)。
+不再依赖或保存钢琴 GLB。原生包的几何与全部动作局部矩阵由 `Tools/Piano/piano_usd.py` 校验；
+人物坐姿读取同一个 USDZ 的实际坐垫三角面。生成命令见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 
 完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
 人物暂时保留精确 GLB 蒙皮输入；钢琴目录为原生生成器的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
 
 ## R1 离线工具
 
-浏览器演奏与 TypeScript 工具链已退役。模型制作见 [R1 资产制作](../Tools/RecitalAssets/README.md)，原始曲谱及演奏版见 [曲谱资源](../Resources/Recital/Scores/README.md)，
+浏览器演奏与 TypeScript 工具链已退役。模型制作见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)，原始曲谱及演奏版见 [乐曲资源](../Resources/Music/README.md)，
 演奏计划使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 导出；App 内使用统一原生音频引擎，不再依赖单独的音频构建工具。
 
 ## 钢琴音源

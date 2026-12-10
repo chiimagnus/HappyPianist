@@ -104,7 +104,7 @@ struct RecitalNativeImportContractTests {
         #expect(contracts.filter { $0.pathExtension == "json" }.map(\.lastPathComponent) == [source.url.lastPathComponent])
 
         let contract = try Contract.verified(data: Data(contentsOf: source.url), expectedSHA256: source.sha256)
-        let stage = try #require(Bundle.main.url(forResource: "R1StageAssets", withExtension: "bundle"))
+        let stage = try #require(Bundle.main.resourceURL)
         let performer = try Data(contentsOf: stage.appending(path: "performer.usdz"), options: .mappedIfSafe)
         let digest = SHA256.hash(data: performer).map { String(format: "%02x", $0) }.joined()
         #expect(contract.performerSHA256 == source.performerSHA256)

@@ -56,7 +56,7 @@ private let underPressureSeedScoreURL: URL = {
         .deletingLastPathComponent()
     let directoryName = "Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)"
     return repositoryRoot
-        .appending(path: "Resources/SeedScores")
+        .appending(path: "Resources/Music")
         .appending(path: directoryName)
         .appending(path: "\(directoryName).musicxml")
 }()
@@ -174,7 +174,7 @@ func splitPianoPreparationUsesThePartThatOwnsStructureDirectives() async throws 
 
 @Test(.enabled(
     if: hasUnderPressureSeedScore,
-    "The private SeedScores fixture is not checked out."
+    "The local research MusicXML fixture is missing."
 ))
 func underPressureSeedScorePreparesAndProjectsBothGrandStaffParts() async throws {
     let url = underPressureSeedScoreURL

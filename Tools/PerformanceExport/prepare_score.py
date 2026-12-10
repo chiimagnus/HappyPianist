@@ -7,7 +7,7 @@ import hashlib
 import json
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[2] / 'Resources/Recital/Scores'
+ROOT = Path(__file__).resolve().parents[2] / 'Resources/Music/satie-gymnopedie-1'
 SOURCE = ROOT / 'satie-gymnopedie-1.original.musicxml'
 OUTPUT = ROOT / 'satie-gymnopedie-1.performance.musicxml'
 DIVISIONS = 480

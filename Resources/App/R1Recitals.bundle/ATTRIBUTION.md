@@ -2,7 +2,7 @@
 
 Erik Satie; score from Noctave / Mutopia / Evin Robertson (CC0 1.0).
 The MusicXML is the HappyPianist performance edition, not the historical browser JSON.
-See repository `Resources/Recital/Scores/README.md` for score provenance and editorial changes.
+See repository `Resources/Music/satie-gymnopedie-1/README.md` for score provenance and editorial changes.
 
 Audio is rendered locally from the same native performance plan using YDP Grand Piano.
 See [sound bank attribution](../../Audio/YDP-GrandPiano-LICENSE.txt) in the repository and Audio/ in the App bundle.

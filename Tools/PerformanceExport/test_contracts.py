@@ -18,9 +18,9 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 HISTORICAL_PERFORMANCE = Path(__file__).resolve().parent / 'Fixtures/historical-satie-performance.json'
-SCORES = REPO / 'Resources/Recital/Scores'
+SCORES = REPO / 'Resources/Music/satie-gymnopedie-1'
 LEGACY_SOURCE = SCORES / 'satie-gymnopedie-1.performance.musicxml'
-GEOMETRY = REPO / 'Resources/Recital/Models/piano-geometry.json'
+GEOMETRY = REPO / 'Resources/Piano/piano-geometry.json'
 MOTION_CONTRACT = {
     'kind': 'wrist-quintic/v2',
     'maximumPlaybackRate': 1.25,
@@ -662,7 +662,7 @@ class ExportContracts(unittest.TestCase):
     def test_phrase_release_generator_is_reproducible_and_protects_explicit_source(self):
         copied = self.root / 'edition'
         tools = copied / 'Tools/PerformanceExport'
-        scores = copied / 'Resources/Recital/Scores'
+        scores = copied / 'Resources/Music/satie-gymnopedie-1'
         tools.mkdir(parents=True)
         scores.mkdir(parents=True)
         script = tools / 'prepare_score.py'
@@ -1295,13 +1295,13 @@ class ExportContracts(unittest.TestCase):
         result, source, output = self.native_source_candidate(self.native_note())
         self.assertEqual(result.returncode, 0, result.stderr)
         original_bytes = output.read_bytes()
-        for destination in (output, source, HISTORICAL_PERFORMANCE, REPO / 'Resources/Recital' / 'must-not-publish-private-score.json'):
+        for destination in (output, source, HISTORICAL_PERFORMANCE, REPO / 'Resources/Music' / 'must-not-publish-private-score.json'):
             result = self.run_tool(['--source-candidate', source, destination,
                                     '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('new private candidate path', result.stderr)
         self.assertEqual(output.read_bytes(), original_bytes)
-        self.assertFalse((REPO / 'Resources/Recital' / 'must-not-publish-private-score.json').exists())
+        self.assertFalse((REPO / 'Resources/Music' / 'must-not-publish-private-score.json').exists())
 
     def test_source_candidate_rejects_tie_start_release_but_allows_terminal_release(self):
         start = '<tie type="start"/>'
