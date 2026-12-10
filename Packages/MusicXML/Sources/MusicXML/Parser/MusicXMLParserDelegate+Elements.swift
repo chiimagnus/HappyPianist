@@ -364,6 +364,8 @@ extension MusicXMLParserDelegate {
     func handleEndElement(_ elementName: String, text: String) {
         finalizePerformanceNotationText(elementName: elementName, text: text)
         switch elementName {
+        case "tuplet-number", "tuplet-type", "tuplet-dot":
+            updateTupletPortion(elementName: elementName, text: text)
         case "work-title" where state.elementPath == ["score-partwise", "work", "work-title"]:
             state.workTitle = normalizedMetadataToken(text)
         case "movement-title" where state.elementPath == ["score-partwise", "movement-title"]:

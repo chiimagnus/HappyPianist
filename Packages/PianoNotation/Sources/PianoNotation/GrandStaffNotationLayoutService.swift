@@ -94,7 +94,7 @@ struct GrandStaffNotationLayoutService {
         let numberToken: String?
         let placementToken: String?
         let bracketToken: String?
-        let tupletDisplayNumber: Int?
+        let tupletDisplay: GrandStaffTupletDisplay?
         let typeToken: String?
     }
 
@@ -670,7 +670,7 @@ struct GrandStaffNotationLayoutService {
                 numberToken: tie.numberToken,
                 placementToken: tie.placementToken,
                 bracketToken: nil,
-                tupletDisplayNumber: nil,
+                tupletDisplay: nil,
                 occurrence: occurrence,
                 writtenPitch: source.writtenPitch
             )
@@ -684,7 +684,7 @@ struct GrandStaffNotationLayoutService {
                 numberToken: slur.numberToken,
                 placementToken: slur.placementToken,
                 bracketToken: nil,
-                tupletDisplayNumber: nil,
+                tupletDisplay: nil,
                 occurrence: occurrence,
                 writtenPitch: nil
             )
@@ -698,7 +698,7 @@ struct GrandStaffNotationLayoutService {
                 numberToken: tuplet.numberToken,
                 placementToken: tuplet.placementToken,
                 bracketToken: tuplet.bracketToken,
-                tupletDisplayNumber: source.writtenRhythm?.timeModification?.actualNotes,
+                tupletDisplay: GrandStaffTupletDisplay(tuplet: tuplet, rhythm: source.writtenRhythm),
                 occurrence: occurrence,
                 writtenPitch: nil
             )
@@ -714,7 +714,7 @@ struct GrandStaffNotationLayoutService {
         numberToken: String?,
         placementToken: String?,
         bracketToken: String?,
-        tupletDisplayNumber: Int?,
+        tupletDisplay: GrandStaffTupletDisplay?,
         occurrence: LayoutOccurrence,
         writtenPitch: ScoreWrittenPitch?
     ) -> SpannerEndpoint {
@@ -738,7 +738,7 @@ struct GrandStaffNotationLayoutService {
             numberToken: numberToken,
             placementToken: placementToken,
             bracketToken: bracketToken,
-            tupletDisplayNumber: tupletDisplayNumber,
+            tupletDisplay: tupletDisplay,
             typeToken: typeToken
         )
     }
@@ -778,13 +778,14 @@ struct GrandStaffNotationLayoutService {
     }
 
     private func makeTuplet(_ clipped: ClippedSpannerSegment) -> GrandStaffNotationTuplet? {
-        guard clipped.segment.kind == .tuplet, let endpoint = clipped.segment.start ?? clipped.segment.end else { return nil }
+        guard clipped.segment.kind == .tuplet, let endpoint = clipped.segment.start ?? clipped.segment.end,
+              let display = endpoint.tupletDisplay, display.isVisible else { return nil }
         return GrandStaffNotationTuplet(
             id: spannerID(clipped.segment),
             staffNumber: endpoint.staffNumber,
             voice: endpoint.key.voice,
             numberToken: clipped.segment.start?.numberToken ?? clipped.segment.end?.numberToken,
-            displayNumber: clipped.segment.start?.tupletDisplayNumber ?? clipped.segment.end?.tupletDisplayNumber,
+            display: display,
             bracketToken: clipped.segment.start?.bracketToken ?? clipped.segment.end?.bracketToken,
             placementToken: clipped.segment.start?.placementToken ?? clipped.segment.end?.placementToken,
             startOccurrenceID: clipped.continuesFromPrevious ? nil : clipped.segment.start?.occurrenceID,
@@ -816,7 +817,7 @@ struct GrandStaffNotationLayoutService {
                 staffNumber: tuplet.staffNumber,
                 voice: tuplet.voice,
                 numberToken: tuplet.numberToken,
-                displayNumber: tuplet.displayNumber,
+                display: tuplet.display,
                 bracketToken: tuplet.bracketToken,
                 placementToken: tuplet.placementToken,
                 startOccurrenceID: tuplet.startOccurrenceID,

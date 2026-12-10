@@ -198,7 +198,8 @@ struct GrandStaffNotationTuplet: Equatable, Identifiable {
     let staffNumber: Int
     let voice: Int
     let numberToken: String?
-    let displayNumber: Int?
+    let display: GrandStaffTupletDisplay
+    var displayNumber: Int? { display.actual.number }
     let bracketToken: String?
     let placementToken: String?
     let startOccurrenceID: String?

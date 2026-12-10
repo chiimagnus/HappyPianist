@@ -449,7 +449,6 @@ private let graceSlashVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
-    .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
     .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
@@ -511,6 +510,44 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     #expect(pairing.spans.count == 2)
     #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test
+func notationTupletDisplayIsIndependentOfPerformedRatio() throws {
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 tuplet ratio", file: "note-semantics",
+        source: "show-number=\"both\"", control: "show-number=\"actual\""
+    ))
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/tuplet-notation.musicxml"), encoding: .utf8)
+    let probes: [(String, String, String)] = [
+        ("hidden-number", "show-number=\"none\"", "show-number=\"actual\""),
+        ("ratio", "show-number=\"both\"", "show-number=\"actual\""),
+        ("unit-types", "show-type=\"both\"", "show-type=\"none\""),
+        ("explicit-count", "<tuplet-number>5</tuplet-number>", "<tuplet-number>7</tuplet-number>"),
+        ("dot", "<tuplet-dot/>", ""),
+        ("curved", "bracket=\"yes\" show-number=\"both\"", "bracket=\"yes\" line-shape=\"curved\" show-number=\"both\""),
+        ("bracket", "bracket=\"yes\" show-number=\"both\"", "bracket=\"no\" show-number=\"both\"")
+    ]
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let plan = makeTestScorePerformancePlan(from: score)
+    let tick = ScoreTimebase.ticksPerQuarter
+    let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
+    for (name, token, replacement) in probes {
+        try #require(xml.components(separatedBy: token).count == 2)
+        let control = xml.replacingOccurrences(of: token, with: replacement)
+        let controlScore = try MusicXMLParser().parse(data: Data(control.utf8))
+        #expect(makeTestScorePerformancePlan(from: controlScore).noteEvents == plan.noteEvents)
+        let controlModel = try ruleVisualModel(xml: control, tick: tick)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+            #expect(actual.hash != comparison.hash, Comment(rawValue: name))
+            print("NOTATION_TUPLET_PROBE|\(name)|width=\(width)|source=\(actual.hash)|control=\(comparison.hash)")
+        }
+    }
 }
 
 @MainActor

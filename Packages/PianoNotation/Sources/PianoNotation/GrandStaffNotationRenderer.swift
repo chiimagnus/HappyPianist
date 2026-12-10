@@ -819,21 +819,46 @@ struct GrandStaffNotationRenderer {
             let outwardY = (isAbove ? min(start.y, end.y) : max(start.y, end.y))
                 + (isAbove ? -1 : 1) * layout.lineSpacing * Double(1 + tuplet.nestingLevel)
             let centerX = (start.x + end.x) / 2
-            let numberGap = tuplet.displayNumber == nil ? 0 : layout.lineSpacing * 0.8
+            let label = tupletLabel(tuplet.display, layout: layout).map { context.resolve($0) }
+            let labelSize = label?.measure(in: layout.size) ?? .zero
+            let desiredGap = tuplet.display.isSingleNumber ? layout.lineSpacing * 0.8
+                : (label == nil ? 0 : labelSize.width / 2 + layout.lineSpacing * 0.25)
+            let hasBracket = tuplet.bracketToken?.lowercased() != "no"
+            // If the label cannot leave a legible arm at both ends, keep the full
+            // bracket and place the label outside it instead of collapsing it.
+            let outsideBracket = hasBracket && label != nil
+                && desiredGap + layout.lineSpacing * 0.25 > (end.x - start.x) / 2
+            let numberGap = outsideBracket ? 0 : desiredGap
+            let labelY = outsideBracket
+                ? outwardY + (isAbove ? -1 : 1) * (labelSize.height / 2 + layout.lineSpacing * 0.25)
+                : outwardY
 
-            if tuplet.bracketToken?.lowercased() != "no" {
+            if hasBracket {
                 var bracket = Path()
-                bracket.move(to: CGPoint(x: start.x, y: outwardY))
-                bracket.addLine(to: CGPoint(x: centerX - numberGap, y: outwardY))
-                bracket.move(to: CGPoint(x: centerX + numberGap, y: outwardY))
-                bracket.addLine(to: CGPoint(x: end.x, y: outwardY))
-                if tuplet.continuesFromPrevious == false {
-                    bracket.move(to: CGPoint(x: start.x, y: outwardY))
-                    bracket.addLine(to: CGPoint(x: start.x, y: outwardY + (isAbove ? 0.45 : -0.45) * layout.lineSpacing))
-                }
-                if tuplet.continuesToNext == false {
-                    bracket.move(to: CGPoint(x: end.x, y: outwardY))
-                    bracket.addLine(to: CGPoint(x: end.x, y: outwardY + (isAbove ? 0.45 : -0.45) * layout.lineSpacing))
+                let hook = (isAbove ? 0.45 : -0.45) * layout.lineSpacing
+                let left = CGPoint(x: start.x, y: outwardY)
+                let right = CGPoint(x: end.x, y: outwardY)
+                let leftGap = CGPoint(x: centerX - numberGap, y: outwardY)
+                let rightGap = CGPoint(x: centerX + numberGap, y: outwardY)
+                if tuplet.display.lineShapeToken == "curved" {
+                    bracket.move(to: CGPoint(x: left.x, y: left.y + (tuplet.continuesFromPrevious ? 0 : hook)))
+                    bracket.addQuadCurve(to: leftGap, control: CGPoint(x: (left.x + leftGap.x) / 2, y: outwardY))
+                    bracket.move(to: rightGap)
+                    bracket.addQuadCurve(to: CGPoint(x: right.x, y: right.y + (tuplet.continuesToNext ? 0 : hook)),
+                                         control: CGPoint(x: (right.x + rightGap.x) / 2, y: outwardY))
+                } else {
+                    bracket.move(to: left)
+                    bracket.addLine(to: leftGap)
+                    bracket.move(to: rightGap)
+                    bracket.addLine(to: right)
+                    if !tuplet.continuesFromPrevious {
+                        bracket.move(to: left)
+                        bracket.addLine(to: CGPoint(x: left.x, y: left.y + hook))
+                    }
+                    if !tuplet.continuesToNext {
+                        bracket.move(to: right)
+                        bracket.addLine(to: CGPoint(x: right.x, y: right.y + hook))
+                    }
                 }
                 context.stroke(
                     bracket,
@@ -842,17 +867,37 @@ struct GrandStaffNotationRenderer {
                 )
             }
 
-            if let displayNumber = tuplet.displayNumber {
-                context.draw(
-                    Text(displayNumber, format: .number)
-                        .font(.system(size: layout.lineSpacing * 1.1))
-                        .bold()
-                        .foregroundStyle(Color.primary.opacity(0.7)),
-                    at: CGPoint(x: centerX, y: outwardY),
-                    anchor: .center
-                )
+            if let label {
+                context.draw(label, at: CGPoint(x: centerX, y: labelY), anchor: .center)
             }
         }
+    }
+
+    private func tupletLabel(_ display: GrandStaffTupletDisplay,
+                             layout: GrandStaffNotationViewportLayoutService.Layout) -> Text? {
+        func text(_ portion: GrandStaffTupletDisplay.Portion) -> Text? {
+            let number = portion.number.map { Text($0, format: .number).font(.system(size: layout.lineSpacing * 1.1)).bold() }
+            let unit = portion.noteType.map { type in
+                Text(type.tupletUnitGlyph.glyph + String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: portion.dotCount))
+                    .font(.custom(PianoNotationFont.postScriptName, fixedSize: layout.smuflFontSize * 0.55))
+            }
+            switch (number, unit) {
+            case let (number?, unit?): return Text("\(number) \(unit)")
+            case let (number?, nil): return number
+            case let (nil, unit?): return unit
+            default: return nil
+            }
+        }
+        let label: Text?
+        switch (text(display.actual), text(display.normal)) {
+        case let (actual?, normal?):
+            let colon = Text(":").font(.system(size: layout.lineSpacing * 1.1)).bold()
+            label = Text("\(actual)\(colon)\(normal)")
+        case let (actual?, nil): label = actual
+        case let (nil, normal?): label = normal
+        default: label = nil
+        }
+        return label?.foregroundStyle(Color.primary.opacity(0.7))
     }
 
     private func resolvedIsAbove(placementToken: String?, voice: Int) -> Bool {
