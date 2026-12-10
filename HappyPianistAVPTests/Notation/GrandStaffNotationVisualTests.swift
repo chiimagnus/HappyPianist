@@ -2449,6 +2449,65 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
 
 @MainActor
 @Test
+func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextHeads")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_TEXT_HEAD_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func model(_ label: String, type: String, color: String = "#FF0000", active: Bool = false) throws -> VisualNotationModel {
+        let value = try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+            <note><pitch><step>G</step><octave>4</octave></pitch><duration>\(type == "half" ? 2 : 1)</duration>
+            <type>\(type)</type><stem>none</stem><notehead color="\(color)">normal</notehead>\(label)</note></measure></part></score-partwise>
+            """, tick: 0)
+        #expect(value.projection.fallbacks.isEmpty)
+        guard active else { return value }
+        let events = try #require(value.projection.performedOccurrences.first).performanceEventIDs
+        return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
+            overlay: .init(activeEventIDs: Set(events), activeTickRange: nil), context: value.context)
+    }
+
+    let label = """
+    <notehead-text><display-text font-weight="bold">C</display-text><accidental-text>sharp</accidental-text><display-text>4</display-text></notehead-text>
+    """
+    let colored = label.replacingOccurrences(of: "<accidental-text>", with: "<accidental-text color=\"#0000FF\">")
+    let alternative = label.replacingOccurrences(of: ">C<", with: ">G<")
+    for width in [480, 800, 1600] {
+        for theme: ColorScheme in [.light, .dark] {
+            for type in ["quarter", "half"] {
+                func snapshot(_ text: String, color: String = "#FF0000", active: Bool = false, name: String? = nil) throws -> VisualSnapshot {
+                    let imageURL = width == 800 ? name.flatMap { output?.appending(path: "\(theme)-\(type)-\($0).png") } : nil
+                    return try visualSnapshot(model: model(text, type: type, color: color, active: active),
+                        scrollTick: 0, imageURL: imageURL, viewport: CGSize(width: CGFloat(width), height: 320),
+                        fullCanvas: true, inspectColors: true, colorScheme: theme)
+                }
+                let plain = try snapshot("", name: "plain")
+                let text = try snapshot(label, name: "text")
+                let changed = try snapshot(alternative)
+                let blue = try snapshot(colored, name: "colored")
+                let half = try snapshot(label, color: "#80FF0000")
+                let clear = try snapshot(label, color: "#00FF0000")
+                let highlighted = try snapshot(label, active: true, name: "highlighted")
+                let red = try #require(text.chromaticInk?.red)
+                let halfRed = try #require(half.chromaticInk?.red)
+                #expect(text.hash != plain.hash && text.hash != changed.hash && red > 0)
+                #expect(blue.hash != text.hash && (blue.chromaticInk?.blue ?? 0) > 0)
+                #expect(Double(halfRed) > Double(red) * 0.4 && Double(halfRed) < Double(red) * 0.6)
+                #expect(clear.chromaticInk?.red == 0)
+                #expect(highlighted.hash != text.hash && (highlighted.chromaticInk?.yellow ?? 0) > 0)
+                print("NOTATION_TEXT_HEAD|\(type)|\(theme)|\(width)|\(plain.hash)|\(text.hash)|\(blue.hash)|\(highlighted.hash)")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {

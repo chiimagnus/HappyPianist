@@ -191,6 +191,7 @@ struct GrandStaffNotationLayoutService {
                 tick: occurrence.writtenOnTick
             )
         }
+        let metrics = GrandStaffEngravingMetrics()
         let unresolvedNotes = occurrences.compactMap { occurrence -> LayoutNote? in
             let source = occurrence.source
             guard source.isRest == false,
@@ -200,6 +201,15 @@ struct GrandStaffNotationLayoutService {
             else {
                 return nil
             }
+            let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
+            let baseInk = noteType.noteheadInk(
+                sourceToken: source.noteheadToken, filled: source.appearance.filled,
+                smuflName: source.appearance.noteheadSMuFLName
+            )
+            let headInk = GrandStaffTextNoteheadInk.make(base: baseInk,
+                source: source.appearance.noteheadTextRuns, metrics: metrics,
+                staffStep: 0, noteSize: noteSize)
+                .map(GrandStaffNoteheadInk.text) ?? baseInk
             return LayoutNote(
                 performedID: occurrence.performedID,
                 occurrenceID: occurrence.occurrenceID,
@@ -214,10 +224,7 @@ struct GrandStaffNotationLayoutService {
                 stem: source.stem,
                 meter: source.meter,
                 noteType: noteType,
-                noteheadInk: noteType.noteheadInk(
-                    sourceToken: source.noteheadToken, filled: source.appearance.filled,
-                    smuflName: source.appearance.noteheadSMuFLName
-                ),
+                noteheadInk: headInk,
                 appearance: source.appearance,
                 durationTicks: source.writtenDurationTicks,
                 writtenPitch: writtenPitch,
@@ -225,7 +232,7 @@ struct GrandStaffNotationLayoutService {
                 keySignatureFifths: source.keySignature?.fifths ?? 0,
                 displayedAccidental: nil,
                 isGrace: source.isGrace,
-                noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue),
+                noteSize: noteSize,
                 graceSlash: source.graceSlash,
                 articulations: source.writtenArticulations,
                 arpeggiate: source.arpeggiate,

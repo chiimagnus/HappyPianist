@@ -182,8 +182,8 @@ struct GrandStaffChordLayoutService {
             // Convert each note's column units into a common stem attachment.
             // A mixed-size chord shares one physical stem, not one scale.
             let internalOffsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
-                let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
-                return (note.id, (displacements[note.id] ?? 0) + attachmentOffset * (ratio - 1))
+                let attachment = noteheadAttachmentOffset(note: note, direction: direction, chordScale: chordScale)
+                return (note.id, (displacements[note.id] ?? 0) + attachment)
             })
             let collisionShift = resolvedCollisionShift(
                 chord: chord,
@@ -467,8 +467,11 @@ struct GrandStaffChordLayoutService {
                 }
                 return lhs.id < rhs.id
             }
-            if ordered.contains(where: { $0.noteheadInk?.isCluster == true }) {
-                offsets.merge(clusterNoteheadOffsets(ordered, direction: direction, chordScale: chordScale)) { _, new in new }
+            if ordered.contains(where: { note in
+                if case .text = note.noteheadInk { return true }
+                return note.noteheadInk?.isCluster == true
+            }) {
+                offsets.merge(measuredNoteheadOffsets(ordered, direction: direction, chordScale: chordScale)) { _, new in new }
                 continue
             }
             var previousStep: Int?
@@ -486,9 +489,19 @@ struct GrandStaffChordLayoutService {
         return offsets
     }
 
-    /// The cluster is one measured body, even though each pitch remains an item.
-    /// Ordinary second displacement is insufficient for bodies spanning many steps.
-    private func clusterNoteheadOffsets(
+    private func noteheadAttachmentOffset(note: Note, direction: GrandStaffStemDirection, chordScale: Double) -> Double {
+        let sign: Double = direction == .up ? 1 : -1
+        let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
+        if case let .text(ink) = note.noteheadInk, !ink.body.isEmpty {
+            let bounds = ink.body.cgPath.boundingBoxOfPath
+            let edge = direction == .up ? bounds.maxX : bounds.minX
+            return sign * 0.5 * ratio - edge / metrics.noteheadColumnWidth
+        }
+        return sign * 0.5 * (ratio - 1)
+    }
+
+    /// Ordinary second displacement is insufficient for spanning or widened heads.
+    private func measuredNoteheadOffsets(
         _ ordered: [Note], direction: GrandStaffStemDirection, chordScale: Double
     ) -> [String: Double] {
         var offsets: [String: Double] = [:]
@@ -501,12 +514,17 @@ struct GrandStaffChordLayoutService {
                 offsets[note.id] = offset
                 continue
             }
-            let scale = metrics.glyphScale(size: note.noteSize)
-            let attachment = sign * 0.5 * (chordScale / scale - 1)
+            let attachment = noteheadAttachmentOffset(note: note, direction: direction, chordScale: chordScale)
+            let firstDisplacement: Double
+            if case let .text(ink) = note.noteheadInk {
+                firstDisplacement = max(1, ink.bounds.width / metrics.noteheadColumnWidth)
+            } else {
+                firstDisplacement = 1
+            }
             var offset = 0.0
             var rect = noteheadRect(note: note, xOffset: attachment)
             while placed.contains(where: { $0.intersects(rect) }) {
-                offset += sign
+                offset += sign * (offset == 0 ? firstDisplacement : 1)
                 rect = noteheadRect(note: note, xOffset: offset + attachment)
             }
             offsets[note.id] = offset
