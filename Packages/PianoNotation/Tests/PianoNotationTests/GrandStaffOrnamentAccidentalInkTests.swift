@@ -37,8 +37,8 @@ import Testing
                     if attachment == .note {
                         let standalone = try #require(mark.standaloneMark(occurrenceID: "note", index: 0,
                             tick: 0, staff: 1, voice: 1, staffStep: 8))
-                        #expect(standalone.accidentalInkBounds == mark.bounds)
-                        let baseline = try #require(standalone.accidentalInkBaselineFromStaffBottom(metrics: metrics))
+                        #expect(standalone.measuredInkBounds(metrics: metrics) == mark.bounds)
+                        let baseline = try #require(standalone.measuredInkBaselineFromStaffBottom(metrics: metrics))
                         #expect(abs(baseline - mark.bounds.minY + 4 + metrics.markNoteGap) < 1e-9)
                     }
                 }
@@ -72,7 +72,7 @@ import Testing
             let mark = GrandStaffNotationMark(id: "ornament", tick: 0, xPosition: 0.5, staffNumber: 1,
                 voice: 1, kind: .ornament(token), text: nil, placement: placement, collisionLevel: 2,
                 minimumStaffStep: 8, maximumStaffStep: 8, ornamentAccidentalInk: group)
-            let baseline = try #require(mark.accidentalInkBaselineFromStaffBottom(metrics: metrics))
+            let baseline = try #require(mark.measuredInkBaselineFromStaffBottom(metrics: metrics))
             let gap = metrics.markNoteGap + 2 * metrics.markCollisionStride
             let noteY = -4.0
             if placement == .above {

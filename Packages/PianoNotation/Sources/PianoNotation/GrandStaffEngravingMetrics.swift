@@ -268,6 +268,70 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -1.460, minY: 0.000, maxX: 1.440, maxY: 0.980)
         case .ornamentMordent:
             GrandStaffGlyphBounds(minX: -1.454, minY: -0.292, maxX: 1.458, maxY: 1.276)
+        case .ornamentTremblement:
+            GrandStaffGlyphBounds(minX: -1.966, minY: 0.000, maxX: 1.970, maxY: 0.976)
+        case .ornamentHaydn:
+            GrandStaffGlyphBounds(minX: -1.000, minY: -0.160, maxX: 0.996, maxY: 0.852)
+        case .ornamentShake3:
+            GrandStaffGlyphBounds(minX: -0.570, minY: -0.004, maxX: 0.558, maxY: 1.124)
+        case .ornamentShakeMuffat1:
+            GrandStaffGlyphBounds(minX: -0.438, minY: 0.256, maxX: 0.434, maxY: 1.892)
+        case .ornamentSchleifer:
+            GrandStaffGlyphBounds(minX: -2.286, minY: 0.000, maxX: 2.286, maxY: 2.640)
+        case .ornamentPinceCouperin:
+            GrandStaffGlyphBounds(minX: -1.172, minY: 0.000, maxX: 1.172, maxY: 1.884)
+        case .ornamentTremblementCouperin:
+            GrandStaffGlyphBounds(minX: -1.220, minY: 0.000, maxX: 1.220, maxY: 0.680)
+        case .ornamentPrecompSlide:
+            GrandStaffGlyphBounds(minX: -2.216, minY: 0.000, maxX: 2.216, maxY: 1.232)
+        case .ornamentPrecompDescendingSlide:
+            GrandStaffGlyphBounds(minX: -2.256, minY: -0.740, maxX: 2.260, maxY: 0.976)
+        case .ornamentPrecompAppoggTrill:
+            GrandStaffGlyphBounds(minX: -2.238, minY: 0.000, maxX: 2.238, maxY: 1.924)
+        case .ornamentPrecompAppoggTrillSuffix:
+            GrandStaffGlyphBounds(minX: -1.752, minY: 0.000, maxX: 1.752, maxY: 2.476)
+        case .ornamentPrecompTurnTrillDAnglebert:
+            GrandStaffGlyphBounds(minX: -2.990, minY: 0.000, maxX: 2.986, maxY: 2.040)
+        case .ornamentPrecompSlideTrillDAnglebert:
+            GrandStaffGlyphBounds(minX: -2.292, minY: -1.468, maxX: 2.300, maxY: 0.980)
+        case .ornamentPrecompSlideTrillMarpurg:
+            GrandStaffGlyphBounds(minX: -2.224, minY: -1.468, maxX: 2.224, maxY: 1.524)
+        case .ornamentPrecompTurnTrillBach:
+            GrandStaffGlyphBounds(minX: -2.946, minY: -0.248, maxX: 2.950, maxY: 1.380)
+        case .ornamentPrecompSlideTrillBach:
+            GrandStaffGlyphBounds(minX: -2.096, minY: -1.468, maxX: 2.096, maxY: 1.324)
+        case .ornamentPrecompSlideTrillMuffat:
+            GrandStaffGlyphBounds(minX: -2.804, minY: -0.788, maxX: 2.824, maxY: 2.016)
+        case .ornamentPrecompSlideTrillSuffixMuffat:
+            GrandStaffGlyphBounds(minX: -2.164, minY: -0.784, maxX: 2.164, maxY: 1.524)
+        case .ornamentPrecompTrillSuffixDandrieu:
+            GrandStaffGlyphBounds(minX: -1.898, minY: 0.000, maxX: 1.898, maxY: 1.524)
+        case .ornamentPrecompPortDeVoixMordent:
+            GrandStaffGlyphBounds(minX: -2.612, minY: -0.248, maxX: 2.608, maxY: 1.320)
+        case .ornamentPrecompTrillWithMordent:
+            GrandStaffGlyphBounds(minX: -1.980, minY: -0.248, maxX: 1.980, maxY: 1.332)
+        case .ornamentPrecompCadence:
+            GrandStaffGlyphBounds(minX: -2.212, minY: 0.000, maxX: 2.212, maxY: 1.164)
+        case .ornamentPrecompCadenceWithTurn:
+            GrandStaffGlyphBounds(minX: -2.212, minY: -0.248, maxX: 2.212, maxY: 1.332)
+        case .ornamentPrecompDoubleCadenceLowerPrefix:
+            GrandStaffGlyphBounds(minX: -2.738, minY: 0.000, maxX: 2.738, maxY: 1.164)
+        case .ornamentPrecompCadenceUpperPrefix:
+            GrandStaffGlyphBounds(minX: -2.026, minY: 0.000, maxX: 2.026, maxY: 0.988)
+        case .ornamentPrecompCadenceUpperPrefixTurn:
+            GrandStaffGlyphBounds(minX: -2.026, minY: -0.248, maxX: 2.026, maxY: 1.332)
+        case .ornamentPrecompDoubleCadenceUpperPrefix:
+            GrandStaffGlyphBounds(minX: -2.556, minY: 0.000, maxX: 2.556, maxY: 0.988)
+        case .ornamentPrecompDoubleCadenceUpperPrefixTurn:
+            GrandStaffGlyphBounds(minX: -2.554, minY: -0.248, maxX: 2.554, maxY: 1.332)
+        case .ornamentPrecompMordentRelease:
+            GrandStaffGlyphBounds(minX: -1.386, minY: 0.000, maxX: 1.386, maxY: 1.536)
+        case .ornamentPrecompMordentUpperPrefix:
+            GrandStaffGlyphBounds(minX: -2.446, minY: 0.000, maxX: 2.446, maxY: 1.564)
+        case .ornamentPrecompInvertedMordentUpperPrefix:
+            GrandStaffGlyphBounds(minX: -2.444, minY: -0.248, maxX: 2.444, maxY: 1.560)
+        case .ornamentPrecompTrillLowerSuffix:
+            GrandStaffGlyphBounds(minX: -1.718, minY: -0.888, maxX: 1.718, maxY: 0.984)
         case .restDoubleWholeLegerLine:
             GrandStaffGlyphBounds(minX: -0.588, minY: -0.100, maxX: 0.588, maxY: 1.056)
         case .restWholeLegerLine:

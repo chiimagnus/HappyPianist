@@ -139,9 +139,9 @@ struct GrandStaffNotationViewportLayoutService {
             let halfSpread = resolvedLineSpacing * max(0.4, point.spread / 2)
             return (center - halfSpread, center + halfSpread)
         }
-        let accidentalMarkBounds = marks.compactMap { mark -> (CGFloat, CGFloat)? in
-            guard let bounds = mark.accidentalInkBounds,
-                  let baseline = mark.accidentalInkBaselineFromStaffBottom(metrics: engravingMetrics) else { return nil }
+        let measuredMarkBounds = marks.compactMap { mark -> (CGFloat, CGFloat)? in
+            guard let bounds = mark.measuredInkBounds(metrics: engravingMetrics),
+                  let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) else { return nil }
             let staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
@@ -156,9 +156,9 @@ struct GrandStaffNotationViewportLayoutService {
             beams: beams,
             trebleBottomLineY: trebleBottomLineY,
             bassBottomLineY: bassBottomLineY,
-            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0, accidentalMarkBounds.map(\.0).min() ?? 0),
+            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0),
             contextMaxY: max(totalHeightUnits * resolvedLineSpacing, wedgeBounds.map(\.1).max() ?? 0,
-                accidentalMarkBounds.map(\.1).max() ?? 0),
+                measuredMarkBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
             tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
             engravingMetrics: engravingMetrics

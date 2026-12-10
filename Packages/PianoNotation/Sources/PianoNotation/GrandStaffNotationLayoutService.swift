@@ -1285,9 +1285,8 @@ struct GrandStaffNotationLayoutService {
         }.map { mark in
             let key = "\(mark.tick):\(mark.staffNumber):\(mark.placement)"
             var level = nextLevelByCollisionKey[key, default: 0]
-            // Compound ink uses the actual note/rest boundary and stem tip,
-            // rather than allowing an auxiliary sign to intersect its owner.
-            if let ink = mark.accidentalInkBounds {
+            // Measured ornament and accidental ink clears its actual note/rest boundary and stem tip.
+            if let ink = mark.measuredInkBounds(metrics: metrics) {
                 let outward: Double = mark.placement == .below ? -1 : 1
                 var clearance = metrics.markNoteGap
                 if let rest = mark.attachedRestID.flatMap({ restsByID[$0] }),
@@ -1313,8 +1312,8 @@ struct GrandStaffNotationLayoutService {
                 level = max(level, Int((max(0, clearance - metrics.markNoteGap)
                     / metrics.markCollisionStride).rounded(.up)))
             }
-            // A compound mark occupies its measured height, not just one ordinary lane.
-            let occupiedLevels = mark.accidentalInkBounds.map {
+            // Measured marks occupy their actual height, not just one ordinary lane.
+            let occupiedLevels = mark.measuredInkBounds(metrics: metrics).map {
                 max(1, Int((($0.height + 0.25) / metrics.markCollisionStride).rounded(.up)))
             } ?? 1
             nextLevelByCollisionKey[key] = level + occupiedLevels
@@ -1504,7 +1503,7 @@ struct GrandStaffNotationLayoutService {
         _ mark: GrandStaffNotationMark,
         metrics: GrandStaffEngravingMetrics
     ) -> (left: Double, right: Double) {
-        if let bounds = mark.accidentalInkBounds {
+        if let bounds = mark.measuredInkBounds(metrics: metrics) {
             return (max(0, -bounds.minX) + 0.15, max(0, bounds.maxX) + 0.15)
         }
         if mark.kind == .nonArpeggiate, let offset = mark.leftOffsetStaffSpaces {

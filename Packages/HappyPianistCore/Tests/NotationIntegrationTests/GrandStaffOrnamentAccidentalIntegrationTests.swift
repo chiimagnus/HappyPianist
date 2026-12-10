@@ -62,11 +62,11 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     #expect(standalone.count == 4)
     #expect(Set(groups.flatMap(\.components).compactMap { $0.ink.appearance.sourceID }).count == 4)
     #expect(Set(standalone.compactMap { $0.appearance.sourceID }).count == 2)
-    #expect(layout.marks.filter { $0.accidentalInkBounds != nil }.count == 10)
+    #expect(layout.marks.filter { $0.measuredInkBounds(metrics: GrandStaffEngravingMetrics()) != nil }.count == 10)
     let hiddenProjection = ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures,
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-    #expect(hiddenLayout.marks.allSatisfy { $0.accidentalInkBounds == nil })
+    #expect(hiddenLayout.marks.allSatisfy { $0.measuredInkBounds(metrics: GrandStaffEngravingMetrics()) == nil })
     let staticLayout = service.makeLayout(projection: ScoreNotationProjection(sourceNotes: projection.sourceNotes),
         measureSpans: source.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(staticLayout.marks.compactMap(\.ornamentAccidentalInk).count == 3)

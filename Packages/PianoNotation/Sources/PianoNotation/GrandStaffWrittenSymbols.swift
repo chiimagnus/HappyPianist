@@ -119,6 +119,38 @@ extension ScoreWrittenOrnament {
         case .slashedTurn: .ornamentTurnSlash
         case .verticalTurn: .ornamentTurnUp
         case .invertedVerticalTurn: .ornamentTurnUpS
+        case .tremblement: .ornamentTremblement
+        case .haydn: .ornamentHaydn
+        case .shake3: .ornamentShake3
+        case .shakeMuffat1: .ornamentShakeMuffat1
+        case .schleifer: .ornamentSchleifer
+        case .pinceCouperin: .ornamentPinceCouperin
+        case .tremblementCouperin: .ornamentTremblementCouperin
+        case .precompSlide: .ornamentPrecompSlide
+        case .precompDescendingSlide: .ornamentPrecompDescendingSlide
+        case .precompAppoggTrill: .ornamentPrecompAppoggTrill
+        case .precompAppoggTrillSuffix: .ornamentPrecompAppoggTrillSuffix
+        case .precompTurnTrillDAnglebert: .ornamentPrecompTurnTrillDAnglebert
+        case .precompSlideTrillDAnglebert: .ornamentPrecompSlideTrillDAnglebert
+        case .precompSlideTrillMarpurg: .ornamentPrecompSlideTrillMarpurg
+        case .precompTurnTrillBach: .ornamentPrecompTurnTrillBach
+        case .precompSlideTrillBach: .ornamentPrecompSlideTrillBach
+        case .precompSlideTrillMuffat: .ornamentPrecompSlideTrillMuffat
+        case .precompSlideTrillSuffixMuffat: .ornamentPrecompSlideTrillSuffixMuffat
+        case .precompTrillSuffixDandrieu: .ornamentPrecompTrillSuffixDandrieu
+        case .precompPortDeVoixMordent: .ornamentPrecompPortDeVoixMordent
+        case .precompTrillWithMordent: .ornamentPrecompTrillWithMordent
+        case .precompCadence: .ornamentPrecompCadence
+        case .precompCadenceWithTurn: .ornamentPrecompCadenceWithTurn
+        case .precompDoubleCadenceLowerPrefix: .ornamentPrecompDoubleCadenceLowerPrefix
+        case .precompCadenceUpperPrefix: .ornamentPrecompCadenceUpperPrefix
+        case .precompCadenceUpperPrefixTurn: .ornamentPrecompCadenceUpperPrefixTurn
+        case .precompDoubleCadenceUpperPrefix: .ornamentPrecompDoubleCadenceUpperPrefix
+        case .precompDoubleCadenceUpperPrefixTurn: .ornamentPrecompDoubleCadenceUpperPrefixTurn
+        case .precompMordentRelease: .ornamentPrecompMordentRelease
+        case .precompMordentUpperPrefix: .ornamentPrecompMordentUpperPrefix
+        case .precompInvertedMordentUpperPrefix: .ornamentPrecompInvertedMordentUpperPrefix
+        case .precompTrillLowerSuffix: .ornamentPrecompTrillLowerSuffix
         }
     }
 }

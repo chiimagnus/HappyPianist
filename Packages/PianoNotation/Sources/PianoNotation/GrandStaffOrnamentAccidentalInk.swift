@@ -86,16 +86,20 @@ struct GrandStaffOrnamentAccidentalInk: Equatable, Sendable {
 }
 
 extension GrandStaffNotationMark {
-    var accidentalInkBounds: GrandStaffGlyphBounds? {
+    func measuredInkBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
         if let ornamentAccidentalInk { return ornamentAccidentalInk.bounds }
         if case let .accidentalMark(ink) = kind { return ink.bounds }
+        if case let .ornament(token) = kind, let glyph = metrics.bounds(for: token) {
+            let scale = metrics.ordinaryMarkScale
+            return .init(minX: glyph.minX * scale, minY: glyph.minY * scale,
+                maxX: glyph.maxX * scale, maxY: glyph.maxY * scale)
+        }
         return nil
     }
 
-    /// The entire ink group clears the note by the same gap as other marks.
-    /// Both the viewport extent and renderer consume this exact baseline.
-    func accidentalInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
-        guard let bounds = accidentalInkBounds else { return nil }
+    /// Single and compound ornament ink share the same near-edge clearance.
+    func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
+        guard let bounds = measuredInkBounds(metrics: metrics) else { return nil }
         let gap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
         switch placement {
         case .above:

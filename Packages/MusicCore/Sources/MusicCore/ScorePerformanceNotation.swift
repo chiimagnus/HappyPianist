@@ -19,6 +19,84 @@ public enum ScorePerformanceNotationKind: String, CaseIterable, Codable, Equatab
 public enum ScoreWrittenOrnament: String, CaseIterable, Equatable, Sendable {
     case trill, mordent, invertedMordent, turn, invertedTurn, slashedTurn
     case verticalTurn, invertedVerticalTurn
+    case tremblement
+    case haydn
+    case shake3
+    case shakeMuffat1
+    case schleifer
+    case pinceCouperin
+    case tremblementCouperin
+    case precompSlide
+    case precompDescendingSlide
+    case precompAppoggTrill
+    case precompAppoggTrillSuffix
+    case precompTurnTrillDAnglebert
+    case precompSlideTrillDAnglebert
+    case precompSlideTrillMarpurg
+    case precompTurnTrillBach
+    case precompSlideTrillBach
+    case precompSlideTrillMuffat
+    case precompSlideTrillSuffixMuffat
+    case precompTrillSuffixDandrieu
+    case precompPortDeVoixMordent
+    case precompTrillWithMordent
+    case precompCadence
+    case precompCadenceWithTurn
+    case precompDoubleCadenceLowerPrefix
+    case precompCadenceUpperPrefix
+    case precompCadenceUpperPrefixTurn
+    case precompDoubleCadenceUpperPrefix
+    case precompDoubleCadenceUpperPrefixTurn
+    case precompMordentRelease
+    case precompMordentUpperPrefix
+    case precompInvertedMordentUpperPrefix
+    case precompTrillLowerSuffix
+
+    public init?(smuflName: String) {
+        switch smuflName {
+        case "ornamentTrill": self = .trill
+        case "ornamentTurn": self = .turn
+        case "ornamentTurnInverted": self = .invertedTurn
+        case "ornamentTurnSlash": self = .slashedTurn
+        case "ornamentTurnUp": self = .verticalTurn
+        case "ornamentTurnUpS": self = .invertedVerticalTurn
+        case "ornamentShortTrill": self = .invertedMordent
+        case "ornamentMordent": self = .mordent
+        case "ornamentTremblement": self = .tremblement
+        case "ornamentHaydn": self = .haydn
+        case "ornamentShake3": self = .shake3
+        case "ornamentShakeMuffat1": self = .shakeMuffat1
+        case "ornamentSchleifer": self = .schleifer
+        case "ornamentPinceCouperin": self = .pinceCouperin
+        case "ornamentTremblementCouperin": self = .tremblementCouperin
+        case "ornamentPrecompSlide": self = .precompSlide
+        case "ornamentPrecompDescendingSlide": self = .precompDescendingSlide
+        case "ornamentPrecompAppoggTrill": self = .precompAppoggTrill
+        case "ornamentPrecompAppoggTrillSuffix": self = .precompAppoggTrillSuffix
+        case "ornamentPrecompTurnTrillDAnglebert": self = .precompTurnTrillDAnglebert
+        case "ornamentPrecompSlideTrillDAnglebert": self = .precompSlideTrillDAnglebert
+        case "ornamentPrecompSlideTrillMarpurg": self = .precompSlideTrillMarpurg
+        case "ornamentPrecompTurnTrillBach": self = .precompTurnTrillBach
+        case "ornamentPrecompSlideTrillBach": self = .precompSlideTrillBach
+        case "ornamentPrecompSlideTrillMuffat": self = .precompSlideTrillMuffat
+        case "ornamentPrecompSlideTrillSuffixMuffat": self = .precompSlideTrillSuffixMuffat
+        case "ornamentPrecompTrillSuffixDandrieu": self = .precompTrillSuffixDandrieu
+        case "ornamentPrecompPortDeVoixMordent": self = .precompPortDeVoixMordent
+        case "ornamentPrecompTrillWithMordent": self = .precompTrillWithMordent
+        case "ornamentPrecompCadence": self = .precompCadence
+        case "ornamentPrecompCadenceWithTurn": self = .precompCadenceWithTurn
+        case "ornamentPrecompDoubleCadenceLowerPrefix": self = .precompDoubleCadenceLowerPrefix
+        case "ornamentPrecompCadenceUpperPrefix": self = .precompCadenceUpperPrefix
+        case "ornamentPrecompCadenceUpperPrefixTurn": self = .precompCadenceUpperPrefixTurn
+        case "ornamentPrecompDoubleCadenceUpperPrefix": self = .precompDoubleCadenceUpperPrefix
+        case "ornamentPrecompDoubleCadenceUpperPrefixTurn": self = .precompDoubleCadenceUpperPrefixTurn
+        case "ornamentPrecompMordentRelease": self = .precompMordentRelease
+        case "ornamentPrecompMordentUpperPrefix": self = .precompMordentUpperPrefix
+        case "ornamentPrecompInvertedMordentUpperPrefix": self = .precompInvertedMordentUpperPrefix
+        case "ornamentPrecompTrillLowerSuffix": self = .precompTrillLowerSuffix
+        default: return nil
+        }
+    }
 }
 
 public struct ScoreNotationSourceID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
@@ -51,10 +129,13 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         switch rawElementToken {
         case "trill-mark": return .trill
         case "mordent", "inverted-mordent":
-            // Compound and extended signs require their own glyphs, not a short mordent.
-            guard attributes["long"] == nil || attributes["long"] == "no",
-                  attributes["approach"] == nil, attributes["departure"] == nil else { return nil }
-            return rawElementToken == "mordent" ? .mordent : .invertedMordent
+            // Compound approaches/departures need their own engraving, not a short substitute.
+            guard attributes["approach"] == nil, attributes["departure"] == nil else { return nil }
+            switch attributes["long"] {
+            case nil, "no": return rawElementToken == "mordent" ? .mordent : .invertedMordent
+            case "yes": return rawElementToken == "mordent" ? .precompTrillWithMordent : .tremblement
+            default: return nil
+            }
         case "turn":
             switch attributes["slash"] {
             case nil, "no": return .turn
@@ -66,6 +147,12 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
             return .invertedTurn
         case "vertical-turn": return .verticalTurn
         case "inverted-vertical-turn": return .invertedVerticalTurn
+        // MusicXML shake uses the longer unslashed zig-zag, not the historical
+        // digit-shaped SMuFL shake3. The raw declaration retains its own identity.
+        case "shake": return .tremblement
+        case "haydn": return .haydn
+        case "schleifer": return .schleifer
+        case "other-ornament": return attributes["smufl"].flatMap(ScoreWrittenOrnament.init(smuflName:))
         default: return nil
         }
     }
