@@ -182,7 +182,9 @@ Core 518/518、隔离 Host 4/4，1473 个 XSD 控制、526 组原生码点对照
 XSD 控制、240 组画面、20 PNG 实际像素边界、64 冻结指纹一致。继续共享音簇及其余格式；并行资源整合与专业可读性尚未核销。
 第29批 fb64d279：先解析共享音簇，再测量成员标签，复用实际轮廓、边界及符干连接；PianoNotation 75/75、Core 521/521、隔离 Host 8/8、10 XSD 夹具、\
 210次原生绘制、40 PNG 目视复核、64 冻结指纹一致。更复杂音簇组合、其余书写格式、小字号专业可读性和完整工作树集成待核销。见 \
-research/p1-notehead-text/verification.md。\
+research/p1-notehead-text/verification.md。
+第30批 8b5367d7：保留显式数字/CSS字号实际相对比例，PianoNotation76/76、Core522/522、隔离Host7/7、80 XSD控制、264次绘制、22 PNG、\
+64冻结指纹一致。全谱物理缩放、其他书写格式、专业可读性和最新工作树集成尚未核销。下一组点状记谱印刷样式，见 research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
