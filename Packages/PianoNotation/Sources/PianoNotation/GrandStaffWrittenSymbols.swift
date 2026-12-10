@@ -107,7 +107,7 @@ extension ScoreFermataAppearance {
     }
 }
 
-extension ScoreWrittenOrnament {
+extension ScoreOrnamentGlyph {
     var glyphToken: GrandStaffGlyphToken {
         switch self {
         case .trill: .ornamentTrill

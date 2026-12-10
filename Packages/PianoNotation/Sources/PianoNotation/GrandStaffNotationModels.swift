@@ -279,7 +279,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case endingStop
         case endingDiscontinue
         case articulation(GrandStaffGlyphToken)
-        case ornament(GrandStaffGlyphToken)
+        case ornament(GrandStaffOrnamentInk)
         case accidentalMark(GrandStaffAccidentalMarkInk)
         case arpeggio(GrandStaffGlyphToken)
         case nonArpeggiate
@@ -305,7 +305,6 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let articulationAppearance: ScoreArticulationAppearance?
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
-    let ornamentAccidentalInk: GrandStaffOrnamentAccidentalInk?
 
     init(
         id: String,
@@ -326,8 +325,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         leftOffsetStaffSpaces: Double? = nil,
         articulationAppearance: ScoreArticulationAppearance? = nil,
         rightOffsetStaffSpaces: Double? = nil,
-        attachedItemID: String? = nil,
-        ornamentAccidentalInk: GrandStaffOrnamentAccidentalInk? = nil
+        attachedItemID: String? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -348,7 +346,6 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.articulationAppearance = articulationAppearance
         self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
         self.attachedItemID = attachedItemID
-        self.ornamentAccidentalInk = ornamentAccidentalInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -362,8 +359,9 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:
             nil
-        case let .articulation(token), let .arpeggio(token), let .ornament(token):
+        case let .articulation(token), let .arpeggio(token):
             token
+        case let .ornament(ink): ink.glyphToken
         case let .accidentalMark(ink): ink.token
         case .fingering, .nonArpeggiate:
             nil

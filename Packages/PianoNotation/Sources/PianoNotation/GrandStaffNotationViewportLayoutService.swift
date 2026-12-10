@@ -140,7 +140,7 @@ struct GrandStaffNotationViewportLayoutService {
             return (center - halfSpread, center + halfSpread)
         }
         let measuredMarkBounds = marks.compactMap { mark -> (CGFloat, CGFloat)? in
-            guard let bounds = mark.measuredInkBounds(metrics: engravingMetrics),
+            guard let bounds = mark.measuredInkBounds,
                   let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) else { return nil }
             let staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
             let y = staffBottom + baseline * resolvedLineSpacing

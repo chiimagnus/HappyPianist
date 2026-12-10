@@ -70,7 +70,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 奏法记号由 `writtenArticulationsAndPausesSurviveRepeatsPlacementAndHiddenControl()` 核对书写身份、位置、隐藏与反复；`notationArticulationsAndPausesKeepTheirWrittenShapesAndVisibleInk()` 核对 22 种源声明、上/下位置、上下符干、休止符附着、三种视口的实际墨迹与隐藏对照。MusicCore 独立核对字形语义及合法枚举，MusicXML 核对 partwise/timewise、原始属性、局部源身份及反复。
 
-扩展局部装饰音由 `notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility()` 核对标准长波音、历史装饰音与显式 SMuFL 声明的 40 种真实字形、上下位置、同侧符干净空、三种视口及隐藏对照；Core 验证源属性、反复身份、未知名称诊断和演奏不变性。普通字形与辅助记号组合复用相同墨迹边界。
+扩展局部装饰音由 `notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility()` 核对标准长波音、历史装饰音与显式 SMuFL 声明的 40 种真实字形、上下位置、同侧符干净空、三种视口及隐藏对照；Core 验证源属性、反复身份、未知名称诊断和演奏不变性。普通字形与辅助记号组合复用相同墨迹边界。 `notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk()` 覆盖 36 种波音前后缀／长短／方向组合及 8 种回旋音斜线／延迟／方向组合的三视口墨迹、隐藏对照和延迟位置；MusicCore 验证书写形状与时序，PianoNotation 核对组合笔画实际步进和反射边界，Core 验证反复中的归属和演奏不变性。
 
 辅助临时记号由 `writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts()` 核对具体装饰音归属、独立声明、隐藏、反复与演奏不变性；`notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility()` 验证 40 种标准字形、上下位置、三种视口、显式尺寸、括号组合及音符／休止符墨迹。独立 MusicXML 测试覆盖八种导入组合及跨组孤端，PianoNotation 复用实际字体边界验证组合几何。
 

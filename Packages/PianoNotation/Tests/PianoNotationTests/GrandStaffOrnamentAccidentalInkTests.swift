@@ -37,7 +37,7 @@ import Testing
                     if attachment == .note {
                         let standalone = try #require(mark.standaloneMark(occurrenceID: "note", index: 0,
                             tick: 0, staff: 1, voice: 1, staffStep: 8))
-                        #expect(standalone.measuredInkBounds(metrics: metrics) == mark.bounds)
+                        #expect(standalone.measuredInkBounds == mark.bounds)
                         let baseline = try #require(standalone.measuredInkBaselineFromStaffBottom(metrics: metrics))
                         #expect(abs(baseline - mark.bounds.minY + 4 + metrics.markNoteGap) < 1e-9)
                     }
@@ -51,18 +51,18 @@ import Testing
         attachment: .ornament(owner), parentheses: true, ordinal: 2))
     let third = try #require(try ink(.quarterSharp, size: .graceCue, placement: "below",
         attachment: .ornament(owner), ordinal: 3))
-    for shape in ScoreWrittenOrnament.allCases {
+    for shape in ScoreOrnamentGlyph.allCases {
         let token = shape.glyphToken
         let base = try #require(metrics.bounds(for: token))
-        let group = try #require(GrandStaffOrnamentAccidentalInk(ornament: token,
+        let group = try #require(GrandStaffOrnamentInk(.init(shape: .glyph(shape)),
             accidentals: [first, second, third], metrics: metrics))
-        #expect(group.components.map(\.ink) == [first, second, third])
-        let a = group.components[0], b = group.components[1], c = group.components[2]
+        #expect(group.accidentals.map(\.ink) == [first, second, third])
+        let a = group.accidentals[0], b = group.accidentals[1], c = group.accidentals[2]
         #expect(a.x + a.ink.bounds.maxX < b.x + b.ink.bounds.minX)
         #expect(a.y + a.ink.bounds.minY > base.maxY * metrics.ordinaryMarkScale)
         #expect(b.y + b.ink.bounds.minY > base.maxY * metrics.ordinaryMarkScale)
         #expect(c.y + c.ink.bounds.maxY < base.minY * metrics.ordinaryMarkScale)
-        for component in group.components {
+        for component in group.accidentals {
             #expect(component.x + component.ink.bounds.minX >= group.bounds.minX - 1e-9)
             #expect(component.x + component.ink.bounds.maxX <= group.bounds.maxX + 1e-9)
             #expect(component.y + component.ink.bounds.minY >= group.bounds.minY - 1e-9)
@@ -70,8 +70,8 @@ import Testing
         }
         for placement in [GrandStaffNotationPlacement.above, .below] {
             let mark = GrandStaffNotationMark(id: "ornament", tick: 0, xPosition: 0.5, staffNumber: 1,
-                voice: 1, kind: .ornament(token), text: nil, placement: placement, collisionLevel: 2,
-                minimumStaffStep: 8, maximumStaffStep: 8, ornamentAccidentalInk: group)
+                voice: 1, kind: .ornament(group), text: nil, placement: placement, collisionLevel: 2,
+                minimumStaffStep: 8, maximumStaffStep: 8)
             let baseline = try #require(mark.measuredInkBaselineFromStaffBottom(metrics: metrics))
             let gap = metrics.markNoteGap + 2 * metrics.markCollisionStride
             let noteY = -4.0

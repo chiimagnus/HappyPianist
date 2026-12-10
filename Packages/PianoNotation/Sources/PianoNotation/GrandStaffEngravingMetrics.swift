@@ -252,6 +252,20 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -0.868, minY: -1.620, maxX: 0.868, maxY: 0.000)
         case .curlewSign:
             GrandStaffGlyphBounds(minX: -1.404, minY: 0.000, maxX: 1.404, maxY: 0.792)
+        case .ornamentTopLeftConvexStroke:
+            GrandStaffGlyphBounds(minX: -0.566, minY: 0.084, maxX: 0.614, maxY: 1.552)
+        case .ornamentBottomLeftConcaveStroke:
+            GrandStaffGlyphBounds(minX: -0.226, minY: -1.468, maxX: 1.298, maxY: 0.980)
+        case .ornamentZigZagLineNoRightEnd:
+            GrandStaffGlyphBounds(minX: -0.732, minY: 0.000, maxX: 0.616, maxY: 0.980)
+        case .ornamentZigZagLineWithRightEnd:
+            GrandStaffGlyphBounds(minX: -0.930, minY: 0.000, maxX: 0.910, maxY: 0.980)
+        case .ornamentMiddleVerticalStroke:
+            GrandStaffGlyphBounds(minX: -0.058, minY: -0.244, maxX: 0.062, maxY: 1.324)
+        case .ornamentTopRightConvexStroke:
+            GrandStaffGlyphBounds(minX: -1.152, minY: 0.004, maxX: 0.868, maxY: 2.020)
+        case .ornamentBottomRightConcaveStroke:
+            GrandStaffGlyphBounds(minX: -0.770, minY: -0.880, maxX: 0.554, maxY: 0.972)
         case .ornamentTrill:
             GrandStaffGlyphBounds(minX: -1.042, minY: -0.040, maxX: 1.042, maxY: 1.560)
         case .ornamentTurn:
@@ -538,4 +552,19 @@ struct GrandStaffEngravingMetrics: Equatable {
             nil
         }
     }
+
+    /// Pen advances for the SMuFL strokes used to assemble compound mordents.
+    func ornamentCombiningAdvance(for token: GrandStaffGlyphToken) -> Double? {
+        switch token {
+        case .ornamentTopLeftConvexStroke: 1.132
+        case .ornamentBottomLeftConcaveStroke: 0.460
+        case .ornamentZigZagLineNoRightEnd: 1.048
+        case .ornamentZigZagLineWithRightEnd: 1.428
+        case .ornamentMiddleVerticalStroke: 0.004
+        case .ornamentTopRightConvexStroke: 1.752
+        case .ornamentBottomRightConcaveStroke: 1.108
+        default: nil
+        }
+    }
+
 }
