@@ -43,7 +43,7 @@
 		D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistAVP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = scripts/recital/scores/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
+		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = Resources/Recital/Scores/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */

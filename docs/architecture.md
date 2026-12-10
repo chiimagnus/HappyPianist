@@ -128,7 +128,7 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 不能把它们描述成已经统一的完整演奏者。
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实，[RecitalAudio](../Tools/RecitalAudio/README.md) 渲染声音并准备归档。
-`scripts/` 根目录负责工程检查与测试启动；[R1 资产制作](../scripts/recital/README.md) 当前仍保留 Blender 源和曲谱输入，不承载第二套演奏系统。
+`scripts/` 根目录负责工程检查与测试启动；[R1 资产制作](../scripts/recital/README.md) 当前仍保留 Blender 制作链；曲谱源统一位于 `Resources/Recital/Scores/`，不承载第二套演奏系统。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

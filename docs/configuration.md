@@ -121,7 +121,7 @@ python3 scripts/stage-r1-skeleton-preview.py "$DEBUG_APP" "$D/HappyPianistAVP.ap
 
 ## R1 离线工具
 
-浏览器演奏与 TypeScript 工具链已退役。模型制作和曲谱输入见 [R1 资产制作](../scripts/recital/README.md)，
+浏览器演奏与 TypeScript 工具链已退役。模型制作见 [R1 资产制作](../scripts/recital/README.md)，原始曲谱及演奏版见 [曲谱资源](../Resources/Recital/Scores/README.md)，
 演奏数据与音频分别使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 和 [RecitalAudio](../Tools/RecitalAudio/README.md)；这些不是 App 运行时依赖。
 
 ## 可选 AI 服务

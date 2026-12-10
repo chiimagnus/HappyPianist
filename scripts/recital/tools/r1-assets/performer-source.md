@@ -191,7 +191,7 @@ python3 scripts/recital/tools/r1-assets/verify-performer-mechanics.py \
 
 - `tools/r1-assets/performer.blend`：参考人物的可编辑完整源场景。
 - `public/assets/r1/performer.glb`、`performer-rig.json`：冻结参考人物、骨架与几何合同。
-  使用[发布流程](../../README.md#发布当前开发预览)统一替换并提交；未完成片段不作为正式接触验收证据。
+  候选须按[原生资源契约](../../../../docs/configuration.md#r1-欣赏资源)转换并独立验收；未完成片段不作为正式接触验收证据。
 - `.build/R1Review/`：独立冻结生成源码、研究输入和审查报告；不随 App 分发。
 - 原生静态候选中的 `performer.usdc`、`performer.usdz`、`piano.usdz` 与 `textures/`：由下述独立转换入口生成，尚不包含演奏轨迹。
 

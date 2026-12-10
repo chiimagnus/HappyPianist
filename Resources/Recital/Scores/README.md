@@ -14,7 +14,7 @@
 - `satie-gymnopedie-1.original.mxl`：下载的原始压缩文件。
 - `satie-gymnopedie-1.original.musicxml`：从原文件原样解包的 MusicXML。
 - `satie-gymnopedie-1.performance.musicxml`：可复现的 HappyPianist 演奏解释。
-- `../public/assets/score/satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
+- `../../../scripts/recital/public/assets/score/satie-gymnopedie-1/`：同一 Noctave 版本的原 PDF 与两张静态谱页。
 
 谱页保留原始排版，作为 Blender 钢琴谱架的静态实体谱纸来源；原生记谱与跟谱使用 MusicXML。
 演奏解释的新增踏板、速度、力度目标和滚奏不冒充原谱标记。
@@ -45,7 +45,7 @@ MIDI 记录表演事件，不能替代原谱声部、写谱节奏、连音线和
 
 ## 演奏解释
 
-`tools/prepare_score.py` 保持每个音高、写谱时值、声部、休止符、和弦关系、连音线及反复结构；
+[演奏版生成器](../../../Tools/PerformanceExport/prepare_score.py) 保持每个音高、写谱时值、声部、休止符、和弦关系、连音线及反复结构；
 脚本逐项检查前后写谱事实相等。
 时值分辨率从每拍 1 单位提升至 480，仅为了表达精细演奏偏移，不改变写谱节奏。
 
@@ -75,7 +75,7 @@ MIDI 记录表演事件，不能替代原谱声部、写谱节奏、连音线和
 扣除当前偏好的 45 ms 松键和 35 ms 下压后，这三个手指分别约有 0.147 秒、0.154 秒准备下一触键。
 A4 仍有接触，不能把这段余量当成整手离键飞行。
 
-当前 `r1-piano-physical-ownership-v5` 保留长 F♯ 连音的完整逻辑时长，
+历史 `r1-piano-physical-ownership-v5` 保留长 F♯ 连音的完整逻辑时长，
 用唯一物理击键表记录另一声部重击后的持键所有者及八处踏板承接的同键重新起动。
 声音、接触、范围恢复与导出消费同一张表，不能通过导出器截尾或改手别化解冲突。
 常规键盘几何重规划的候选保留 455 个逻辑音、455 次物理击键和 157 个 CC64 事件；
@@ -89,7 +89,7 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 ### 默认数据与时间偏移
 
-当前默认 JSON 仍是历史 469 事件版本，使用 0.75 秒准备段和 2 秒尾响空间；
+历史 469 事件 JSON 仅保留为导出器的负向回归夹具；
 它与新的源谱身份不同，不能作为新导出的输入或合格基线。
 新候选须从当前 MusicXML 重新生成；源候选命令的准备段为 1 秒，
 具体偏移始终由文件的 `leadInSeconds` 明确保存。
@@ -115,11 +115,11 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 ## 原生导出与复现
 
-在 `scripts/recital/` 生成源谱演奏解释与谱页：
+在仓库根目录执行：
 
 ```sh
-python3 tools/prepare_score.py
-python3 tools/prepare_score_pages.py
+python3 Tools/PerformanceExport/prepare_score.py
+python3 scripts/recital/tools/prepare_score_pages.py
 ```
 
 正式演奏 JSON 由 [PerformanceExport](../../../Tools/PerformanceExport/README.md) 生成；使用同一原始演奏版、键盘几何和原生计划，不在脚本中重造音乐事实。

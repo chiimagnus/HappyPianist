@@ -2,7 +2,7 @@
 
 Erik Satie; score from Noctave / Mutopia / Evin Robertson (CC0 1.0).
 The MusicXML is the HappyPianist performance edition, not the historical browser JSON.
-See repository `scripts/recital/scores/README.md` for score provenance and editorial changes.
+See repository `Resources/Recital/Scores/README.md` for score provenance and editorial changes.
 
 Audio: Alexander Holm, Salamander Grand Piano V3, with tuning by Markus Fiedler and SFZ reconstruction by kinwie (CC BY 3.0 Unported).
 Source: https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404

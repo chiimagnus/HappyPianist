@@ -72,7 +72,7 @@ even when a legacy sustain calculation would preserve the audible duration.
 
 The source edition matters. The original Satie MusicXML contains no pedal events;
 the existing `performance.musicxml` is an explicitly edited performance edition.
-Its pedal/tempo/release edits are documented in [scores/README.md](../../scripts/recital/scores/README.md).
+Its pedal/tempo/release edits are documented in [scores/README.md](../../Resources/Recital/Scores/README.md).
 Those edits must not be described as markings in the original score.
 The generated edition keeps internal editorial labels in hidden `other-direction`
 elements; they are not visible performance instructions. Declared dynamics remain
