@@ -24,6 +24,15 @@
 
 本机忽略归档 `sky-pedal-20261210-evidence.zip` 与上例同目录。取本样本的 `midi.mid`、`body_segments.csv`、`motion_body_raw_flagged.csv`，运行 `python audit_sky_pedal.py <目录> <新报告.json>`。
 
+## 独立腕部对照：PianoVAM 人工指法与 MIDI
+
+SKY-Piano 的指法流程借鉴 [PianoVAM](https://huggingface.co/datasets/PianoVAM/PianoVAM_v1/tree/bf69587774aa67d034664eed8f27fde33d7943ac)。用后者两条公开演奏各取 4 MiB 手部数据，共读回 1,535 / 1,523 帧（60 Hz），并各与 150 条人工指法及原 MIDI 起止时间完全配对。先用前 24 音核对相机通道，两个样本均需互换原检测 L/R；仅映射横坐标到 R1 键盘等效尺寸。CC BY-NC 4.0 仅作研究，不分发录制、图像或动作轨。
+
+- **格里格：** 12 个有前键持续的跳位中，4 个到新音时前键仍未松。其余 8 个固定同腕端点，允许提前移动的误差中位为 7.85 mm，松键才动为 17.32 mm，6/8 改善。直接续接原相机腕速度的最坏误差 281.84 mm，明确对应一帧左右手误识，不应拿其速度作动作先验。
+- **萨蒂同谱：** 前四小节逐音同当前项目；真人第 2 小节低音 D2 用左 5，后续 A3/C♯4/F♯4 用左 5/3/1。低音在和弦前约 705 ms 已物理松键（继续被踏板延响），项目只有 208 ms；真人和弦三个起音还相差 47.9 ms，项目同起。可借 5/3 意图，不能搬用真人移动速度或改写项目时钟。该样本腕点的 ±250 ms 负控未区别原相位，因此不从它推断精确启动时刻或触键。
+
+复验用本机忽略归档 `pianovam-two-wrist-takes-20261210-evidence.zip`，同上目录。按冻结版本取 `metadata.json`，以及 `2024-02-15_21-57-38` 和 `2024-09-05_13-25-10` 两段的 `Fingering_GT`、`MIDI` 和 `Handskeleton`（只取 0–4194303 字节）；依次另存为 `finger.tsv`、`piece.mid`、`partial.json`，另留 `partial.json.headers` 的终态 HTTP 和 Content-Range。运行 `python audit_pianovam_wrist.py <样本目录> <R1 piano-geometry.json> <新报告.json> <样本ID>`。脚本不带第三方数据。
+
 ## R1 对照：同一踏板时钟驱动 Warm 右脚
 
 萨蒂参考谱的 157 条 CC64 与产品归档逐条同身份、同时间（含 1 秒引入）。复用已有两段腿／滚动鞋跟解，在当前 Warm 原生绑定的冻结坐姿和 USD 踏板真实三角面上离线重放；左腿、臀位及骨长保持，不把 SKY 动作幅度复制到项目。2,988 个采样中全程落点行程约 24 mm，78 次下踩与 78 次抬起都与原时钟同向；仅对脚移相 ±250 ms 或令 CC64 常为零，均为 0/156。45 帧作者鞋面抽检底面约高出地板 1 mm、踏板三角点最深入鞋 0.188 mm；不是全曲原生碰撞验收。
