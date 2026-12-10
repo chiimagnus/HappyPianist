@@ -21,5 +21,6 @@
 - `grace-notation.musicxml`：上下符干、独立／连杠倚音、显式与缺省斜杠、隐藏音符、无符干及反复。
 - `cue-notation.musicxml`：提示音静音、显式与缺省书写尺寸、可发声小音符、grace-cue、隐藏提示音、休止及反复。
 - `tuplet-notation.musicxml`：图形数字隐藏、显式书写比例和附点时值单位独立于演奏比例，并在反复后保留。
+- `non-arpeggiate-notation.musicxml`：同谱表及跨谱表非琶音括号、同编号复用、临时记号、隐藏端点、孤端及反复。
 
 萨蒂原版从仓库现有的 `website/prototype/scores/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。

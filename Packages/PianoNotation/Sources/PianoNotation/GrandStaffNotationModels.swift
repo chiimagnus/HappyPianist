@@ -269,6 +269,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case articulation(GrandStaffGlyphToken)
         case ornament(GrandStaffGlyphToken)
         case arpeggio(GrandStaffGlyphToken)
+        case nonArpeggiate
         case fingering
     }
 
@@ -287,6 +288,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let maximumStaffNumber: Int?
     let fermataAppearance: ScoreFermataAppearance?
     let attachedRestID: String?
+    let leftOffsetStaffSpaces: Double?
 
     init(
         id: String,
@@ -303,7 +305,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         minimumStaffNumber: Int? = nil,
         maximumStaffNumber: Int? = nil,
         fermataAppearance: ScoreFermataAppearance? = nil,
-        attachedRestID: String? = nil
+        attachedRestID: String? = nil,
+        leftOffsetStaffSpaces: Double? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -320,6 +323,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.maximumStaffNumber = maximumStaffNumber
         self.fermataAppearance = fermataAppearance
         self.attachedRestID = attachedRestID
+        self.leftOffsetStaffSpaces = leftOffsetStaffSpaces
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -335,7 +339,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
             nil
         case let .articulation(token), let .arpeggio(token), let .ornament(token):
             token
-        case .fingering:
+        case .fingering, .nonArpeggiate:
             nil
         }
     }

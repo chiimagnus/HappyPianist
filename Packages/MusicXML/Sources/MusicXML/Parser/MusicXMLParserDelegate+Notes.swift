@@ -130,6 +130,14 @@ extension MusicXMLParserDelegate {
         return state.nextNoteNotationSourceOrdinal
     }
 
+    func recordNonArpeggiate(attributes: [String: String]) {
+        guard state.isInNote, state.isInNoteNotations else { return }
+        state.noteNonArpeggiates.append(.init(
+            sourceOrdinal: nextNoteNotationSourceOrdinal(), attributes: attributes,
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
+        ))
+    }
+
     func recordFingering(attributes: [String: String]) {
         guard state.isInNote, state.isInTechnical else { return }
         state.noteFingerings.append(.init(
@@ -336,7 +344,11 @@ extension MusicXMLParserDelegate {
                     restDisplayPosition: state.restDisplayStepToken != nil || state.restDisplayOctaveToken != nil
                         ? ScoreRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)
                         : nil,
-                    noteTypeSizeToken: state.noteTypeSizeToken
+                    noteTypeSizeToken: state.noteTypeSizeToken,
+                    nonArpeggiates: state.noteNonArpeggiates.map {
+                        ScoreNonArpeggiate(sourceID: notationSourceID($0.sourceOrdinal),
+                            attributes: $0.attributes, isPrintObjectVisible: $0.isPrintObjectVisible)
+                    }
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,

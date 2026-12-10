@@ -22,6 +22,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedTupletDisplay
             case unsupportedArticulation
             case unsupportedArpeggioDirection
+            case invalidNonArpeggiateEndpoint
             case unsupportedPerformanceNotation
         }
 
@@ -396,6 +397,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let wedgeEndpoints: [WedgeEndpoint]
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
+    public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
 
     public static var empty: ScoreNotationProjection {
         ScoreNotationProjection(
@@ -429,6 +431,12 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.marks = marks
         self.wedgeEndpoints = wedgeEndpoints
         self.attributeChanges = attributeChanges
-        self.fallbacks = fallbacks
+        let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
+        self.nonArpeggiatePairing = pairing
+        self.fallbacks = fallbacks + pairing.invalidEndpoints.map {
+            Fallback(sourceID: $0.sourceID.sourceNoteID, sourceNotationID: $0.sourceID,
+                     kind: .mark, sourceKindToken: "non-arpeggiate",
+                     reason: .invalidNonArpeggiateEndpoint, placeholderPolicy: .omit)
+        }
     }
 }

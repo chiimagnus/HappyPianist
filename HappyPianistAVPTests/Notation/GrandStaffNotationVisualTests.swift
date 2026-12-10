@@ -449,7 +449,6 @@ private let graceSlashVisualRuleProbe: NotationVisualRuleProbe = .init(rule: "T3
 private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
-    .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
     .init(rule: "T4 octave line", file: "direction-semantics", source: "<direction placement=\"above\"><direction-type><octave-shift type=\"down\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><octave-shift type=\"stop\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>"]),
@@ -510,6 +509,31 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     #expect(pairing.spans.count == 2)
     #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test
+func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 non-arpeggiate", file: "note-semantics",
+        source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>",
+        control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"],
+        secondMeasure: true
+    ))
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/non-arpeggiate-notation.musicxml"), encoding: .utf8)
+    let control = xml.replacingOccurrences(of: "<non-arpeggiate[^>]*/>", with: "", options: .regularExpression)
+    for tick in [0, ScoreTimebase.ticksPerQuarter] {
+        let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
+        let controlModel = try ruleVisualModel(xml: control, tick: tick)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+            #expect(actual.hash != comparison.hash)
+            print("NOTATION_NONARPEGGIATE_PROBE|tick=\(tick)|width=\(width)|source=\(actual.hash)|control=\(comparison.hash)")
+        }
+    }
 }
 
 @MainActor

@@ -230,6 +230,7 @@ private func markKind(_ kind: GrandStaffNotationMark.Kind) -> String {
     case let .ornament(token): "ornament:\(token.rawValue)"
     case let .arpeggio(token): "arpeggio:\(token.rawValue)"
     case .fingering: "fingering"
+    case .nonArpeggiate: "nonArpeggiate"
     }
 }
 
