@@ -14,8 +14,8 @@ enum GrandStaffGlyphEnclosure: Equatable, Sendable {
     }
 }
 
-struct GrandStaffEnclosedGlyph {
-    struct Component {
+struct GrandStaffEnclosedGlyph: Equatable, Sendable {
+    struct Component: Equatable, Sendable {
         let token: GrandStaffGlyphToken
         let x: Double
         let y: Double

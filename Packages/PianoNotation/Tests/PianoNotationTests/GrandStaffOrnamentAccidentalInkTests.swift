@@ -25,10 +25,10 @@ import Testing
                     let mark = try #require(try ink(kind, size: size, placement: "above",
                         attachment: attachment, parentheses: parens, brackets: brackets))
                     let token = try #require(kind.glyphToken)
-                    let bounds = try #require(metrics.bounds(for: token, enclosures: mark.enclosures))
-                    #expect(mark.token == token)
+                    let bounds = try #require(metrics.bounds(for: token, enclosures: mark.glyphInk.enclosures))
+                    #expect(mark.glyphInk.glyphName == token.rawValue)
                     #expect(mark.scale == (size.map(metrics.glyphScale) ?? (attachment == .note ? 0.72 : 0.55)))
-                    #expect(mark.enclosures.count == (parens ? 1 : 0) + (brackets ? 1 : 0))
+                    #expect(mark.glyphInk.enclosures.count == (parens ? 1 : 0) + (brackets ? 1 : 0))
                     #expect(mark.bounds.width > 0 && mark.bounds.height > 0)
                     #expect(abs(mark.bounds.width - bounds.width * mark.scale) < 1e-9)
                     #expect(abs(mark.bounds.height - bounds.height * mark.scale) < 1e-9)

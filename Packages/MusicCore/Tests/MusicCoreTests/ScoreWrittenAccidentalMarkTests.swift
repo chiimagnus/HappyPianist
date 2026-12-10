@@ -19,7 +19,7 @@ import Testing
                                 placementToken: placement, textToken: kind.rawValue, attributes: attributes,
                                 isPrintObjectVisible: visible, accidentalMarkAttachment: attachment)
                             let mark = try #require(notation.writtenAccidentalMark)
-                            #expect(mark.kind == kind && mark.sourceID == id && mark.attachment == attachment)
+                            #expect(mark.accidental == .standard(kind) && mark.sourceID == id && mark.attachment == attachment)
                             #expect(mark.size == size && mark.placementToken == placement)
                             #expect(mark.parenthesized == parens && mark.bracketed == brackets)
                             #expect(mark.isPrintObjectVisible == visible)
@@ -32,7 +32,7 @@ import Testing
         }
     }
     for (token, placement, attributes) in [
-        (nil, nil, [:]), ("", nil, [:]), ("other", nil, ["smufl": "accidentalSharp"]),
+        (nil, nil, [:]), ("", nil, [:]), ("other", nil, [:]),
         ("unknown", nil, [:]), ("sharp", "left", [:]), ("sharp", nil, ["size": "huge"]),
         ("sharp", nil, ["parentheses": "maybe"]), ("sharp", nil, ["bracket": "1"])
     ] as [(String?, String?, [String: String])] {
@@ -46,4 +46,22 @@ import Testing
         placementToken: nil, textToken: "natural", attributes: [:], accidentalMarkAttachment: .ornament(nil))
     let orphanMark = try #require(orphan.writtenAccidentalMark)
     #expect(!orphanMark.hasSupportedAttachment(ornamentIDs: [owner]))
+}
+
+@Test func namedAccidentalMarksRetainTheCanonicalSymbolAndRejectInvalidNames() throws {
+    for named in ScoreNamedAccidentalGlyph.allCases {
+        for value in ["other", "sharp"] {
+            let notation = ScorePerformanceNotation(sourceID: nil, kind: .accidentalMark, rawElementToken: "accidental-mark",
+                typeToken: nil, numberToken: nil, placementToken: "below", textToken: value,
+                attributes: ["smufl": named.name, "parentheses": "yes"], accidentalMarkAttachment: .note)
+            let mark = try #require(notation.writtenAccidentalMark)
+            #expect(mark.accidental == .named(named) && mark.parenthesized && mark.placementToken == "below")
+        }
+    }
+    for name in ["accidentalNotARealGlyph", "accSagittalUnused1", "noteheadBlack"] {
+        let notation = ScorePerformanceNotation(sourceID: nil, kind: .accidentalMark, rawElementToken: "accidental-mark",
+            typeToken: nil, numberToken: nil, placementToken: nil, textToken: "sharp",
+            attributes: ["smufl": name], accidentalMarkAttachment: .note)
+        #expect(notation.writtenAccidentalMark == nil)
+    }
 }

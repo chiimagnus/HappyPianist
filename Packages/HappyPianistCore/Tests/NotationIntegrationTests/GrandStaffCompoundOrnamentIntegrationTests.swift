@@ -34,7 +34,7 @@ func compoundOrnamentsKeepWrittenModifiersAndDelayedAnchorsAcrossRepeats() throw
     #expect(marks.compactMap(\.ornamentInk).filter { $0.glyphs.contains { $0.reflectedHorizontally } }.count == 4)
     let combinedAccidentals = marks.compactMap(\.ornamentInk).flatMap(\.accidentals)
     #expect(combinedAccidentals.count == 2)
-    #expect(combinedAccidentals.allSatisfy { $0.ink.appearance.kind == .sharp })
+    #expect(combinedAccidentals.allSatisfy { $0.ink.appearance.accidental == .standard(.sharp) })
     let items = Dictionary(uniqueKeysWithValues: layout.items.map { ($0.id, $0) })
     let delayed = marks.filter { mark in
         guard let owner = mark.attachedItemID.flatMap({ items[$0] }) else { return false }

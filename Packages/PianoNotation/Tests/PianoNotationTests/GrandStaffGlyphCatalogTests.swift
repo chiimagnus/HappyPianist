@@ -523,7 +523,7 @@ func notationModelResolvesHeadsFlagsRestsAndAccidentalsThroughCatalog() {
         .sharp, .flat, .natural, .doubleSharp, .doubleFlat, .unsupported,
     ]
     #expect(accidentals.map {
-        GrandStaffAccidental(kind: $0, sourceToken: nil, alter: 0).glyphToken
+        $0.glyphToken
     } == [
         .accidentalSharp, .accidentalFlat, .accidentalNatural,
         .accidentalDoubleSharp, .accidentalDoubleFlat, nil,

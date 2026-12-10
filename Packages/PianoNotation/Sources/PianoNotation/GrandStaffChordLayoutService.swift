@@ -11,8 +11,7 @@ struct GrandStaffChordLayoutService {
         let noteTypeHasStem: Bool
         let noteheadInk: GrandStaffNoteheadInk?
         let noteheadEnclosures: [GrandStaffGlyphEnclosure]
-        let accidentalToken: GrandStaffGlyphToken?
-        let accidentalEnclosures: [GrandStaffGlyphEnclosure]
+        let accidentalBounds: GrandStaffGlyphBounds?
         let dotCount: Int
         let noteSize: ScoreNoteSize
         let ledgerStaffSteps: [Int]
@@ -26,8 +25,7 @@ struct GrandStaffChordLayoutService {
             noteTypeHasStem: Bool = true,
             noteheadInk: GrandStaffNoteheadInk? = .glyph(.noteheadBlack),
             noteheadEnclosures: [GrandStaffGlyphEnclosure] = [],
-            accidentalToken: GrandStaffGlyphToken? = nil,
-            accidentalEnclosures: [GrandStaffGlyphEnclosure] = [],
+            accidentalBounds: GrandStaffGlyphBounds? = nil,
             dotCount: Int = 0,
             noteSize: ScoreNoteSize = .full,
             ledgerStaffSteps: [Int] = []
@@ -40,8 +38,7 @@ struct GrandStaffChordLayoutService {
             self.noteTypeHasStem = noteTypeHasStem
             self.noteheadInk = noteheadInk
             self.noteheadEnclosures = noteheadEnclosures
-            self.accidentalToken = accidentalToken
-            self.accidentalEnclosures = accidentalEnclosures
+            self.accidentalBounds = accidentalBounds
             self.dotCount = dotCount
             self.noteSize = noteSize
             self.ledgerStaffSteps = ledgerStaffSteps
@@ -282,25 +279,21 @@ struct GrandStaffChordLayoutService {
         }
         for key in sortedKeys {
             let groupNotes = groups[key] ?? []
-            let accidentalPlacements = groupNotes.filter { $0.note.accidentalToken != nil }.sorted {
+            let accidentalPlacements = groupNotes.filter { $0.note.accidentalBounds != nil }.sorted {
                 if $0.note.staffStep != $1.note.staffStep { return $0.note.staffStep > $1.note.staffStep }
                 if $0.note.voice != $1.note.voice { return $0.note.voice < $1.note.voice }
                 return $0.note.id < $1.note.id
             }
             let maximumWidth = accidentalPlacements
                 .compactMap { placement in
-                    placement.note.accidentalToken.flatMap {
-                        metrics.bounds(for: $0, enclosures: placement.note.accidentalEnclosures)
-                    }.map { $0.width * metrics.glyphScale(size: placement.note.noteSize) }
+                    placement.note.accidentalBounds.map { $0.width * metrics.glyphScale(size: placement.note.noteSize) }
                 }
                 .max() ?? 0
             let baseRight = (groupNotes.map(\.rect.minX).min() ?? 0) - metrics.accidentalNoteheadGap
             var placedMarks: [PlacedMark] = []
 
             for placement in accidentalPlacements {
-                guard let token = placement.note.accidentalToken,
-                      let bounds = metrics.bounds(for: token, enclosures: placement.note.accidentalEnclosures)
-                else { continue }
+                guard let bounds = placement.note.accidentalBounds else { continue }
                 let scale = metrics.glyphScale(size: placement.note.noteSize)
                 let centerY = Double(placement.note.staffStep) / 2
                 for column in 0 ... placedMarks.count + 1 {
