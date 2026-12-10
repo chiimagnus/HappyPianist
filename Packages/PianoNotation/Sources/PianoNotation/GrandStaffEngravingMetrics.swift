@@ -133,6 +133,22 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -0.868, minY: -1.620, maxX: 0.868, maxY: 0.000)
         case .curlewSign:
             GrandStaffGlyphBounds(minX: -1.404, minY: 0.000, maxX: 1.404, maxY: 0.792)
+        case .ornamentTrill:
+            GrandStaffGlyphBounds(minX: -1.042, minY: -0.040, maxX: 1.042, maxY: 1.560)
+        case .ornamentTurn:
+            GrandStaffGlyphBounds(minX: -0.920, minY: 0.000, maxX: 0.920, maxY: 0.872)
+        case .ornamentTurnInverted:
+            GrandStaffGlyphBounds(minX: -0.926, minY: 0.000, maxX: 0.914, maxY: 0.872)
+        case .ornamentTurnSlash:
+            GrandStaffGlyphBounds(minX: -0.920, minY: -0.360, maxX: 0.920, maxY: 1.224)
+        case .ornamentTurnUp:
+            GrandStaffGlyphBounds(minX: -0.436, minY: 0.000, maxX: 0.436, maxY: 1.840)
+        case .ornamentTurnUpS:
+            GrandStaffGlyphBounds(minX: -0.446, minY: 0.000, maxX: 0.426, maxY: 1.840)
+        case .ornamentShortTrill:
+            GrandStaffGlyphBounds(minX: -1.460, minY: 0.000, maxX: 1.440, maxY: 0.980)
+        case .ornamentMordent:
+            GrandStaffGlyphBounds(minX: -1.454, minY: -0.292, maxX: 1.458, maxY: 1.276)
         case .arpeggiato:
             GrandStaffGlyphBounds(minX: 0, minY: 0.036, maxX: 0.486, maxY: 5.47)
         case .arpeggiatoUp, .arpeggiatoDown:

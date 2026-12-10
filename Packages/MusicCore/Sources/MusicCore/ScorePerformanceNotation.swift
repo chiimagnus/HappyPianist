@@ -15,6 +15,12 @@ public enum ScorePerformanceNotationKind: String, CaseIterable, Codable, Equatab
     case other
 }
 
+/// The written symbol is independent of the ornament realization in playback.
+public enum ScoreWrittenOrnament: String, CaseIterable, Equatable, Sendable {
+    case trill, mordent, invertedMordent, turn, invertedTurn, slashedTurn
+    case verticalTurn, invertedVerticalTurn
+}
+
 public struct ScoreNotationSourceID: Codable, Equatable, Hashable, CustomStringConvertible, Sendable {
     public let sourceNoteID: ScoreSourceNoteID
     public let sourceOrdinal: Int
@@ -38,6 +44,30 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
     public let placementToken: String?
     public let textToken: String?
     public let attributes: [String: String]
+    public let isPrintObjectVisible: Bool
+
+    public var writtenOrnament: ScoreWrittenOrnament? {
+        switch rawElementToken {
+        case "trill-mark": return .trill
+        case "mordent", "inverted-mordent":
+            // Compound and extended signs require their own glyphs, not a short mordent.
+            guard attributes["long"] == nil || attributes["long"] == "no",
+                  attributes["approach"] == nil, attributes["departure"] == nil else { return nil }
+            return rawElementToken == "mordent" ? .mordent : .invertedMordent
+        case "turn":
+            switch attributes["slash"] {
+            case nil, "no": return .turn
+            case "yes": return .slashedTurn
+            default: return nil
+            }
+        case "inverted-turn":
+            guard attributes["slash"] == nil || attributes["slash"] == "no" else { return nil }
+            return .invertedTurn
+        case "vertical-turn": return .verticalTurn
+        case "inverted-vertical-turn": return .invertedVerticalTurn
+        default: return nil
+        }
+    }
 
     public var diagnosticKindToken: String {
         kind == .other ? rawElementToken : kind.rawValue
@@ -51,7 +81,8 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         numberToken: String?,
         placementToken: String?,
         textToken: String?,
-        attributes: [String: String]
+        attributes: [String: String],
+        isPrintObjectVisible: Bool = true
     ) {
         self.sourceID = sourceID
         self.kind = kind
@@ -61,5 +92,6 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         self.placementToken = placementToken
         self.textToken = textToken
         self.attributes = attributes
+        self.isPrintObjectVisible = isPrintObjectVisible
     }
 }

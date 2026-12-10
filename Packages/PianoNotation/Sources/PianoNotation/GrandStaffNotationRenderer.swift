@@ -499,8 +499,12 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        let point = markPoint(mark, layout: layout)
+        var point = markPoint(mark, layout: layout)
         if let token = mark.glyphToken {
+            if case .ornament = mark.kind, let bounds = engravingMetrics.bounds(for: token) {
+                let edge = mark.placement == .below ? bounds.maxY : bounds.minY
+                point.y += CGFloat(edge * 0.72) * layout.lineSpacing
+            }
             var glyphContext = context
             // SMuFL supplies one curlew glyph; reflect it about its own baseline for inverted use.
             if token == .curlewSign, mark.placement == .below {

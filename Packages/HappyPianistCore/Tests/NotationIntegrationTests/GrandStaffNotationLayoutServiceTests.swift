@@ -676,7 +676,7 @@ func supportedMicrotoneAndUnsupportedMarksKeepRhythmsWithoutChangingPerformanceF
 }
 
 @Test
-func parserAndProjectionPreserveDiamondAndUnsupportedPerformanceNotationIdentity() throws {
+func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotationIdentity() throws {
     let xml = """
     <score-partwise version="4.0">
       <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
@@ -711,28 +711,23 @@ func parserAndProjectionPreserveDiamondAndUnsupportedPerformanceNotationIdentity
         .glissando,
         .breathMark,
     ])
-    #expect(projection.fallbacks.count == 4)
+    #expect(projection.fallbacks.count == 2)
     #expect(!projection.fallbacks.contains { $0.kind == .notehead })
     let markFallbacks = projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }
-    #expect(markFallbacks.count == 4)
-    #expect(Set(markFallbacks.compactMap(\.sourceNotationID)) == Set(sourceNote.performanceNotations.compactMap(\.sourceID)))
-    #expect(Set(markFallbacks.compactMap(\.sourceKindToken)) == [
-        "trill-mark",
-        "mordent",
-        "glissando",
-        "breath-mark",
-    ])
+    #expect(markFallbacks.count == 2)
+    #expect(Set(markFallbacks.compactMap(\.sourceNotationID)) ==
+            Set(sourceNote.performanceNotations.filter { $0.writtenOrnament == nil }.compactMap(\.sourceID)))
+    #expect(Set(markFallbacks.compactMap(\.sourceKindToken)) == ["glissando", "breath-mark"])
+    #expect(Set(layout.marks.compactMap { mark -> GrandStaffGlyphToken? in
+        if case let .ornament(token) = mark.kind { return token }
+        return nil
+    }) == [.ornamentTrill, .ornamentMordent])
     #expect(item.noteheadGlyphToken == .noteheadDiamondBlack)
     #expect(item.xPosition.isFinite)
     #expect(plan.noteEvents == originalEvents)
 
     let samples = PianoPerformanceNotationFallbackDiagnosticSample.aggregated(from: projection.fallbacks)
-    #expect(Set(samples.compactMap(\.sourceKindToken)) == [
-        "trill-mark",
-        "mordent",
-        "glissando",
-        "breath-mark",
-    ])
+    #expect(Set(samples.compactMap(\.sourceKindToken)) == ["glissando", "breath-mark"])
 }
 
 @Test

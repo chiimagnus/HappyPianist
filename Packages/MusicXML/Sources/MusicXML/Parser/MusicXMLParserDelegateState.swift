@@ -17,6 +17,7 @@ struct MusicXMLParserDelegateState {
         let placementToken: String?
         var textToken: String?
         let attributes: [String: String]
+        let isPrintObjectVisible: Bool
     }
 
     struct PendingTie {

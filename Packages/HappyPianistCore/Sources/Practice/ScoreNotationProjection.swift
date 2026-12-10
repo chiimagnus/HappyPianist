@@ -553,8 +553,9 @@ extension ScoreNotationProjection {
                     placeholderPolicy: .omit
                 ))
             }
-            result.append(contentsOf: note.performanceNotations.map { notation in
-                Fallback(
+            result.append(contentsOf: note.performanceNotations.compactMap { notation in
+                guard notation.writtenOrnament == nil else { return nil }
+                return Fallback(
                     sourceID: source.sourceID,
                     sourceNotationID: notation.sourceID,
                     kind: .mark,

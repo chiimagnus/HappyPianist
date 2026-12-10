@@ -340,7 +340,14 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: false
             )
         }
-        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, rests: rests)
+        let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
+            let ornaments = occurrence.source.performanceNotations.filter {
+                $0.isPrintObjectVisible && $0.writtenOrnament != nil
+            }
+            return ornaments.isEmpty ? nil : (occurrence.occurrenceID, ornaments)
+        })
+        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, rests: rests,
+                                     ornamentsByOccurrenceID: ornamentsByOccurrenceID)
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
@@ -926,7 +933,8 @@ struct GrandStaffNotationLayoutService {
     private func notationMarks(
         sourceMarks: [ScoreNotationProjection.Mark],
         items: [GrandStaffNotationItem],
-        rests: [GrandStaffNotationRest]
+        rests: [GrandStaffNotationRest],
+        ornamentsByOccurrenceID: [String: [ScorePerformanceNotation]]
     ) -> [GrandStaffNotationMark] {
         let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
         var marks = sourceMarks.compactMap { source -> GrandStaffNotationMark? in
@@ -995,6 +1003,25 @@ struct GrandStaffNotationLayoutService {
         }
 
         for item in items {
+            for (index, notation) in (ornamentsByOccurrenceID[item.occurrenceID] ?? []).enumerated() {
+                guard let shape = notation.writtenOrnament else { continue }
+                let kind = GrandStaffNotationMark.Kind.ornament(shape.glyphToken)
+                marks.append(GrandStaffNotationMark(
+                    id: "\(item.occurrenceID):ornament:\(notation.sourceID?.sourceOrdinal ?? index)",
+                    tick: item.tick,
+                    xPosition: 0,
+                    staffNumber: item.staffNumber,
+                    voice: item.voice,
+                    kind: kind,
+                    text: nil,
+                    placement: resolvedMarkPlacement(sourceToken: notation.placementToken, kind: kind, voice: item.voice),
+                    collisionLevel: 0,
+                    minimumStaffStep: item.staffStep,
+                    maximumStaffStep: item.staffStep,
+                    minimumStaffNumber: item.staffNumber,
+                    maximumStaffNumber: item.staffNumber
+                ))
+            }
             for (index, token) in item.articulationGlyphTokens.enumerated() {
                 let placement = resolvedMarkPlacement(sourceToken: nil, kind: .articulation(token), voice: item.voice)
                 marks.append(GrandStaffNotationMark(
@@ -1116,7 +1143,7 @@ struct GrandStaffNotationLayoutService {
         default: break
         }
         return switch kind {
-        case .tempo, .text, .endingStart, .endingStop, .endingDiscontinue: .above
+        case .tempo, .text, .ornament, .endingStart, .endingStop, .endingDiscontinue: .above
         case .dynamic, .pedalStart, .pedalStop, .pedalChange, .pedalContinue: .below
         case .repeatForward, .repeatBackward, .arpeggio: .left
         case .fermata, .articulation, .fingering: voice.isMultiple(of: 2) ? .below : .above

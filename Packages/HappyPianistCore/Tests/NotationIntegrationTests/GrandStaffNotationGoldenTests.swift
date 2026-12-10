@@ -227,6 +227,7 @@ private func markKind(_ kind: GrandStaffNotationMark.Kind) -> String {
     case .endingStop: "endingStop"
     case .endingDiscontinue: "endingDiscontinue"
     case let .articulation(token): "articulation:\(token.rawValue)"
+    case let .ornament(token): "ornament:\(token.rawValue)"
     case let .arpeggio(token): "arpeggio:\(token.rawValue)"
     case .fingering: "fingering"
     }

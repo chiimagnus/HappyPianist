@@ -256,6 +256,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case endingStop
         case endingDiscontinue
         case articulation(GrandStaffGlyphToken)
+        case ornament(GrandStaffGlyphToken)
         case arpeggio(GrandStaffGlyphToken)
         case fingering
     }
@@ -318,7 +319,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:
             nil
-        case let .articulation(token), let .arpeggio(token):
+        case let .articulation(token), let .arpeggio(token), let .ornament(token):
             token
         case .fingering:
             nil
