@@ -162,3 +162,72 @@ func wedgeContinuationCannotBindConflictingExplicitVoicesThroughAnUnscopedStart(
     #expect(result.spans.isEmpty)
     #expect(!result.issues.isEmpty)
 }
+
+@Test(arguments: [false, true], [false, true])
+func isolatedOrphanDoesNotDestroyValidDocumentNumberReuse(
+    reverseFirst: Bool, orphanBefore: Bool
+) throws {
+    let pairs: [(ScoreWedgeKind, Int)] = (reverseFirst
+        ? [(.stop, 300), (.crescendoStart, 0)]
+        : [(.crescendoStart, 0), (.stop, 300)])
+        + [(.diminuendoStart, 100), (.stop, 400)]
+    let document = orphanBefore ? [(.stop, 0)] + pairs.map { ($0.0, $0.1 + 10) }
+        : pairs + [(.crescendoStart, 500)]
+    let events = document.enumerated().map { index, value in
+        endpoint(value.0, value.1, voice: 1, ordinal: index)
+    }
+    let result = ScoreWedgePairing(events: events)
+    try #require(result.spans.count == 2)
+    let shift = orphanBefore ? 10 : 0
+    #expect(result.spans.map { events[$0.startIndex].writtenTick } == [shift, 100 + shift])
+    #expect(result.spans.map { events[$0.stopIndex].writtenTick } == [300 + shift, 400 + shift])
+    #expect(result.issues.map(\.index) == [orphanBefore ? 0 : 4])
+}
+
+@Test
+func malformedContinuationDoesNotDiscardDistinctCompleteSpans() throws {
+    let events = [
+        endpoint(.crescendoStart, 0, voice: 1, ordinal: 0),
+        endpoint(.stop, 300, voice: 1, ordinal: 1),
+        endpoint(.diminuendoStart, 100, voice: 1, ordinal: 2),
+        endpoint(.stop, 400, voice: 1, ordinal: 3),
+        endpoint(.continue, 500, voice: 1, ordinal: 4)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.spans.map(\.startIndex) == [0, 2])
+    #expect(result.spans.map(\.stopIndex) == [1, 3])
+    #expect(result.issues.map(\.index) == [4])
+    #expect(result.issues.map(\.reason) == [.orphanContinuation])
+}
+
+@Test
+func malformedOverlappingNumberReuseDoesNotInventOneOfTwoEquallyPossibleAssociations() {
+    let events = [
+        endpoint(.crescendoStart, 0, voice: 1, ordinal: 0),
+        endpoint(.stop, 300, voice: 1, ordinal: 1),
+        endpoint(.diminuendoStart, 100, voice: 1, ordinal: 2)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.spans.isEmpty)
+    #expect(Set(result.issues.map(\.index)) == [0, 1, 2])
+    #expect(result.issues.allSatisfy { $0.reason == .ambiguousEndpoint })
+}
+
+@Test(arguments: [false, true])
+func isolatedOrphanDoesNotReplaceCrossStaffDocumentAssociationWithCoincidentalScope(reverseFirst: Bool) throws {
+    let first = reverseFirst
+        ? [endpoint(.stop, 300, staff: 2, voice: 1, ordinal: 0),
+           endpoint(.crescendoStart, 0, staff: 1, voice: 1, ordinal: 1)]
+        : [endpoint(.crescendoStart, 0, staff: 1, voice: 1, ordinal: 0),
+           endpoint(.stop, 300, staff: 2, voice: 1, ordinal: 1)]
+    let events = first + [
+        endpoint(.diminuendoStart, 100, staff: 2, voice: 1, ordinal: 2),
+        endpoint(.stop, 400, staff: 1, voice: 1, ordinal: 3),
+        endpoint(.crescendoStart, 500, staff: 3, voice: 1, ordinal: 4)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    try #require(result.spans.count == 2)
+    #expect(result.spans.map { events[$0.startIndex].scope.staff } == [1, 2])
+    #expect(result.spans.map { events[$0.stopIndex].scope.staff } == [2, 1])
+    #expect(result.issues.map(\.index) == [4])
+}

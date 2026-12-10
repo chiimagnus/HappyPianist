@@ -341,3 +341,73 @@ func hairpinEnclosingInnerRepeatSurvivesInteriorBackwardVisits(outer: Int, inner
                 == (0..<inner).map { pass * duration + (1 + 2 * $0) * q })
     }
 }
+
+@Test(arguments: ["CRESCENDO", "STOP", "Continue", "", "future"])
+func unsupportedWedgeTypesRetainTheSourceTokenWithoutInventingEndpoints(_ token: String) throws {
+    let score = try traversalScore([
+        traversalWedge(token) + traversalNote
+    ])
+    let event = try #require(score.wedgeEvents.first)
+    #expect(event.kind == .unsupported(token))
+    #expect(ScoreWedgePairing(events: score.wedgeEvents).issues.map(\.reason) == [.unsupportedType])
+}
+
+@Test
+func malformedAppearanceAttributesRemainSourceFactsDuringFilteringAndExpansion() throws {
+    let score = try traversalScore([
+        traversalRepeatStart
+            + "<direction placement=\"sideways\"><direction-type><wedge type=\"crescendo\" number=\"1\" niente=\"maybe\" line-type=\"broken\" dash-length=\"-4\" space-length=\"0x1p2\" default-x=\"1e300\" default-y=\"NaN\" relative-x=\"-3.2.1\" relative-y=\"INF\" color=\"#GGGGGG\" id=\"raw-start\"/></direction-type><staff>1</staff></direction>"
+            + traversalNote
+            + "<direction><direction-type><wedge type=\"stop\" number=\"1\" spread=\"-1\"/></direction-type><staff>1</staff></direction>"
+            + traversalRepeatStop()
+    ])
+    let appearance = try #require(score.wedgeEvents.first?.appearance)
+    #expect(appearance == .init(placementToken: "sideways", nienteToken: "maybe", lineTypeToken: "broken",
+        dashLengthToken: "-4", spaceLengthToken: "0x1p2", defaultXToken: "1e300", defaultYToken: "NaN",
+        relativeXToken: "-3.2.1", relativeYToken: "INF", colorToken: "#GGGGGG", sourceElementID: "raw-start"))
+    let filtered = score.filtering(toPartIDs: ["P1"])
+    #expect(filtered.wedgeEvents == score.wedgeEvents)
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
+    #expect(expanded.wedgeEvents.map(\.appearance) == score.wedgeEvents.map(\.appearance) + score.wedgeEvents.map(\.appearance))
+    #expect(ScoreWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
+}
+
+@Test
+func mixedDamagedCrossStaffNumberReusePreservesEachSourceSpanAfterRepeat() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1">
+    <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <direction><direction-type><wedge type="crescendo" number="1"/></direction-type><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="stop" number="1"/></direction-type><offset sound="yes">8</offset><voice>1</voice><staff>2</staff></direction>
+    <direction><direction-type><wedge type="diminuendo" number="1"/></direction-type><offset sound="yes">4</offset><voice>1</voice><staff>2</staff></direction>
+    <direction><direction-type><wedge type="stop" number="1"/></direction-type><offset sound="yes">12</offset><voice>1</voice><staff>1</staff></direction>
+    <direction><direction-type><wedge type="crescendo" number="1"/></direction-type><offset sound="yes">16</offset><voice>1</voice><staff>1</staff></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type><staff>1</staff></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+    </measure></part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let association = ScoreWedgePairing(events: source.wedgeEvents)
+    #expect(association.spans.map(\.startIndex) == [0, 2])
+    #expect(association.spans.map(\.stopIndex) == [1, 3])
+    #expect(association.issues.map(\.index) == [4])
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+    let performed = ScoreWedgePairing(events: expanded.wedgeEvents)
+    let q = ScoreTimebase.ticksPerQuarter
+    #expect(performed.spans.map { expanded.wedgeEvents[$0.startIndex].tick } == [0, q, 4*q, 5*q])
+    #expect(performed.spans.map { expanded.wedgeEvents[$0.stopIndex].tick } == [2*q, 3*q, 6*q, 7*q])
+    #expect(performed.issues.map(\.index) == [4, 9])
+    #expect(performed.issues.allSatisfy { $0.reason == .missingStop })
+}
+
+@Test
+func absentAndWhitespaceWedgeTypeRemainDistinguishable() throws {
+    let source = try traversalScore([
+        "<direction><direction-type><wedge/></direction-type></direction>"
+            + traversalWedge(" crescendo ") + traversalNote + traversalWedge(" stop ")
+    ])
+    #expect(source.wedgeEvents.map(\.kind) == [.unsupported(nil), .crescendoStart, .stop])
+    #expect(ScoreWedgePairing(events: source.wedgeEvents).spans.count == 1)
+}

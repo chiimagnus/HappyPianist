@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import MusicCore
 @testable import PianoNotation
 import Testing
@@ -48,8 +49,8 @@ private func wedgeEndpoint(
     #expect(abs(segments[0].start.y + 1.6) < 0.0001)
     #expect(segments[0].startNiente)
     #expect(!segments[1].startNiente && !segments[1].endNiente)
-    #expect(segments[0].appearance.lineTypeToken == "dashed")
-    #expect(segments[1].appearance.lineTypeToken == "dotted")
+    #expect(segments[0].appearance.lineType == .dashed)
+    #expect(segments[1].appearance.lineType == .dotted)
     #expect(segments[1].end.x == 40)
 }
 
@@ -107,4 +108,93 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
     let segment = try #require(segments.first)
     let upperY = layout.trebleTopLineY + layout.lineSpacing * (segment.end.y - segment.end.spread / 2)
     #expect(upperY + layout.canvasYOffset >= 0)
+}
+
+@Test(arguments: ["", " ", "NaN", "inf", "-inf", "1e2", "0x1p2", "1,2", "1.2.3", "--1"])
+func wedgeRejectsNonDecimalGeometryTokens(_ token: String) {
+    #expect(GrandStaffWedgeLayout.staffSpaces(token) == nil)
+}
+
+@Test(arguments: ["0", "+0", "-0", ".5", "5.", "+2.5", "-3.5", "  12.5  "])
+func wedgeAcceptsSchemaDecimalGeometryTokens(_ token: String) {
+    let number = Double(token.trimmingCharacters(in: .whitespacesAndNewlines))
+    #expect(GrandStaffWedgeLayout.staffSpaces(token) == number.map { $0 / 10 })
+}
+
+@Test(arguments: ["-1", "NaN", "1e308", "9999999999999999999999999999999999999999999999999999"])
+func malformedOrUnrenderableSpreadUsesTheDefaultOpening(_ value: String) throws {
+    let endpoints = [
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(spreadToken: value))
+    ]
+    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing).first)
+    #expect(segment.end.spread == 1.5)
+    #expect(endpoints[1].source.appearance.spreadToken == value)
+}
+
+@Test(arguments: ["1e308", "9999999999999999999999999999999999999999999999999999", "-9999999999999999999999999999999999999999999999999999"])
+func unrenderableExplicitWedgePositionsDoNotExpandTheCanvasOrLoseTheSpan(_ value: String) throws {
+    let endpoints = [
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(defaultXToken: value, defaultYToken: value,
+            relativeXToken: value, relativeYToken: value)),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(relativeYToken: value))
+    ]
+    let measure = ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0,
+        sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 400)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [measure], spacing: wedgeSpacing)
+    let segment = try #require(segments.first)
+    #expect(segment.start.x == 0)
+    #expect(segment.end.x == 40)
+    #expect(segment.start.y == 6.2 && segment.end.y == 6.2)
+    let layout = GrandStaffNotationViewportLayoutService().makeLayout(
+        size: CGSize(width: 800, height: 320), items: [], wedges: segments, context: nil
+    )
+    #expect(layout.requiredHeight.isFinite && layout.requiredHeight < 1000)
+}
+
+@Test
+func reversedExplicitWedgePositionsFallBackToRhythmicAnchorsRatherThanDroppingInk() throws {
+    let endpoints = [
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(relativeXToken: "450")),
+        wedgeEndpoint(.continue, tick: 100, ordinal: 1, appearance: .init(spreadToken: "10", relativeXToken: "-30")),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 2, appearance: .init(relativeXToken: "-100"))
+    ]
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    try #require(segments.count == 2)
+    #expect(segments.map(\.start.x) == [0, 10])
+    #expect(segments.map(\.end.x) == [10, 40])
+    #expect(segments[0].end.spread == 1)
+}
+
+@Test
+func wedgeZeroSpreadAndExplicitSameTickLengthRemainRepresentable() throws {
+    let endpoints = [
+        wedgeEndpoint(.crescendoStart, tick: 100, ordinal: 0, appearance: .init(nienteToken: " yes ", relativeXToken: "-10")),
+        wedgeEndpoint(.stop, tick: 100, ordinal: 1, appearance: .init(spreadToken: "0", relativeXToken: "10"))
+    ]
+    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing).first)
+    #expect(segment.start.x == 9)
+    #expect(segment.end.x == 11)
+    #expect(segment.end.spread == 0)
+    #expect(segment.startNiente)
+}
+
+@Test(arguments: [8.0, 14.0, 22.0], [false, true])
+func wedgeVerticalDisplayLimitKeepsExtremeValidGeometryFinite(lineSpacing: Double, above: Bool) throws {
+    let y = above ? "640" : "-640"
+    let endpoints = [
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(defaultYToken: y)),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(spreadToken: "640", defaultYToken: y))
+    ]
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    let segment = try #require(segments.first)
+    #expect(segment.start.y == (above ? -64 : 64))
+    #expect(segment.end.spread == 64)
+    let layout = GrandStaffNotationViewportLayoutService().makeLayout(
+        size: CGSize(width: 480, height: 320), lineSpacing: lineSpacing, items: [], wedges: segments, context: nil
+    )
+    let center = layout.trebleTopLineY + lineSpacing * segment.end.y + layout.canvasYOffset
+    #expect(layout.requiredHeight.isFinite)
+    #expect(center - 32 * lineSpacing >= 0)
+    #expect(center + 32 * lineSpacing <= layout.requiredHeight)
 }

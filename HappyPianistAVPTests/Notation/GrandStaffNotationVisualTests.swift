@@ -762,3 +762,80 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
         }
     }
 }
+
+@MainActor
+@Test
+func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let huge = String(repeating: "9", count: 310)
+    func scoreXML(malformed: Bool) -> String {
+        let placement = malformed ? "sideways" : "below"
+        let style = malformed
+            ? "niente=\"maybe\" line-type=\"broken\" color=\"#GGGGGG\" dash-length=\"-2\" space-length=\"0x1p2\" default-x=\"\(huge)\" default-y=\"\(huge)\" relative-x=\"1e308\" relative-y=\"NaN\""
+            : ""
+        let stopStyle = malformed ? "spread=\"-1\" relative-y=\"\(huge)\"" : ""
+        return """
+        <score-partwise version="4.0">
+        <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1">
+        <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+        <barline location="left"><repeat direction="forward"/></barline>
+        <direction><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff></direction>
+        <direction placement="\(placement)"><direction-type><wedge type="crescendo" number="1" \(style)/></direction-type><staff>1</staff></direction>
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+        <direction><direction-type><wedge type="stop" number="1" \(stopStyle)/></direction-type><staff>1</staff></direction>
+        <direction><direction-type><dynamics><f/></dynamics></direction-type><staff>1</staff></direction>
+        <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
+        <barline location="right"><repeat direction="backward"/></barline>
+        </measure></part></score-partwise>
+        """
+    }
+    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let sourceID = UUID()
+    let bad = directory.appending(path: "malformed.musicxml")
+    let good = directory.appending(path: "control.musicxml")
+    try Data(scoreXML(malformed: true).utf8).write(to: bad)
+    try Data(scoreXML(malformed: false).utf8).write(to: good)
+    func prepare(_ url: URL, options: PracticePreparationOptions) async throws -> PreparedPractice {
+        try await service.prepare(songID: sourceID, from: url,
+            file: .init(fileName: url.lastPathComponent, storedURL: url, importedAt: .now),
+            options: options)
+    }
+    let q = ScoreTimebase.ticksPerQuarter
+    for options in [PracticePreparationOptions.practice, .referencePlayback] {
+        let malformed = try await prepare(bad, options: options)
+        let control = try await prepare(good, options: options)
+        let projected = malformed.notationProjection.wedgeEndpoints.map(\.source)
+        #expect(projected == malformed.scoreContext.preparedScore.wedgeEvents)
+        #expect(projected.first?.appearance.defaultYToken == huge)
+        #expect(projected.first?.appearance.lineTypeToken == "broken")
+        #expect(projected.first?.appearance.colorToken == "#GGGGGG")
+        #expect(projected.last?.appearance.spreadToken == "-1")
+        #expect(malformed.performancePlan.noteEvents.map(\.velocityResolution) == control.performancePlan.noteEvents.map(\.velocityResolution))
+        #expect(malformed.performancePlan.noteEvents.map(\.performedOnTick) == control.performancePlan.noteEvents.map(\.performedOnTick))
+        #expect(malformed.performancePlan.noteEvents.map(\.performedOffTick) == control.performancePlan.noteEvents.map(\.performedOffTick))
+        let layout = GrandStaffNotationLayoutService().prepare(input: .init(
+            projection: malformed.notationProjection, measureSpans: malformed.measureSpans
+        ))
+        #expect(layout.wedges.count == (options.scoreOrder == .written ? 1 : 2))
+        for width in [480.0, 800.0, 1200.0] {
+            for tick in options.scoreOrder == .written ? [q] : [q, 5 * q] {
+                func model(_ practice: PreparedPractice) throws -> VisualNotationModel {
+                    VisualNotationModel(measureSpans: practice.measureSpans, projection: practice.notationProjection,
+                        overlay: .empty, context: GrandStaffNotationContext(
+                            attributeTimeline: try #require(practice.attributeTimeline), atTick: tick))
+                }
+                let viewport = CGSize(width: width, height: 320)
+                let rawPixels = try visualSnapshot(model: model(malformed), scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+                let cleanPixels = try visualSnapshot(model: model(control), scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+                #expect(rawPixels.height == cleanPixels.height)
+                #expect(rawPixels.height < 1000)
+                #expect(rawPixels.hash == cleanPixels.hash)
+            }
+        }
+    }
+}

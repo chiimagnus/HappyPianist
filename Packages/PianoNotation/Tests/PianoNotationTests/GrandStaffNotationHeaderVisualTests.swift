@@ -241,4 +241,29 @@ func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
         // MusicXML dashed-formatting applies only to the dashed line type.
         #expect((ink != otherInk) == (style == "dashed"))
     }
+
+    let solid = rendered[1]
+    let defaultDashed = try headerPixels(
+        presentation(style: "dashed", dashLength: "6.5", spaceLength: "4.5"),
+        largeType: false, opaque: true
+    )
+    for invalid in ["", "broken", "DASHED", "solid dashed"] {
+        #expect(try headerPixels(presentation(style: invalid), largeType: false, opaque: true) == solid)
+    }
+    for invalid in ["", "#GGGGGG", "#+12345", "#1234567", "#123", "#abcdef"] {
+        #expect(try headerPixels(presentation(style: "solid", color: invalid), largeType: false, opaque: true) == solid)
+    }
+    for invalid in ["", "-1", "0", "NaN", "1e308", "0x1p2", String(repeating: "9", count: 310)] {
+        #expect(try headerPixels(
+            presentation(style: "dashed", dashLength: invalid, spaceLength: invalid),
+            largeType: false, opaque: true
+        ) == defaultDashed)
+    }
+    #expect(try headerPixels(
+        presentation(style: "  dashed  ", dashLength: " 6.5 ", spaceLength: " 4.5 "),
+        largeType: false, opaque: true
+    ) == defaultDashed)
+    #expect(try headerPixels(presentation(style: "solid", color: "#00FF0000"), largeType: false, opaque: true) == blank)
+    #expect(try headerPixels(presentation(style: "solid", color: " #FFFF0000 "), largeType: false, opaque: true) == rendered[6])
+    #expect(try headerPixels(presentation(style: "solid", color: "#40FF0000"), largeType: false, opaque: true) != rendered[6])
 }

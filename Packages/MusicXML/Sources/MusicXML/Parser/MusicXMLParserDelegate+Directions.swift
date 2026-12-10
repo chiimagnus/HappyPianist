@@ -109,7 +109,7 @@ extension MusicXMLParserDelegate {
         )
         for (ordinal, attributes) in state.pendingWedgeAttributes.enumerated() {
             let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let kind: ScoreWedgeKind = switch rawType?.lowercased() {
+            let kind: ScoreWedgeKind = switch rawType {
             case "crescendo": .crescendoStart
             case "diminuendo": .diminuendoStart
             case "stop": .stop
