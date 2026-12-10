@@ -295,6 +295,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let writtenPitch: ScoreWrittenPitch?
     public let writtenRhythm: ScoreWrittenRhythm?
     public let noteheadToken: String?
+    public let appearance: ScoreNoteAppearance
     public let midiNote: Int?
     public let isRest: Bool
     public let isMeasureRest: Bool
@@ -339,6 +340,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         writtenPitch: ScoreWrittenPitch? = nil,
         writtenRhythm: ScoreWrittenRhythm? = nil,
         noteheadToken: String? = nil,
+        appearance: ScoreNoteAppearance = .init(),
         midiNote: Int?,
         isRest: Bool,
         isMeasureRest: Bool = false,
@@ -374,6 +376,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.writtenPitch = writtenPitch
         self.writtenRhythm = writtenRhythm
         self.noteheadToken = noteheadToken
+        self.appearance = appearance
         self.midiNote = midiNote
         self.isRest = isRest
         self.isMeasureRest = isMeasureRest

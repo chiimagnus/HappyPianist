@@ -399,7 +399,7 @@ func projectionResolvesKeyAndMeasureAccidentalStateWithoutLosingPitchTransforms(
         nil,
         .sharp,
         .natural,
-        .unsupported,
+        .quarterSharp,
     ])
     #expect(projection.sourceNotes.allSatisfy { $0.keySignature?.fifths == 1 })
     #expect(projection.sourceNotes.first?.transpose == .init(
@@ -628,7 +628,7 @@ func meterFallbackStopsAtBeatAndRestBoundaries() throws {
 }
 
 @Test
-func unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts() throws {
+func supportedMicrotoneAndUnsupportedMarksKeepRhythmsWithoutChangingPerformanceFacts() throws {
     let score = unsupportedNotationScore()
     let plan = makeTestScorePerformancePlan(from: score)
     let originalEvents = plan.noteEvents
@@ -639,18 +639,16 @@ func unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts() th
         overlay: .init(activeEventIDs: [activeEvent.id], activeTickRange: nil)
     )
 
-    #expect(projection.fallbacks.count == 4)
+    #expect(projection.fallbacks.count == 3)
     #expect(projection.fallbacks.allSatisfy { $0.sourceID != score.notes[1].sourceID })
-    #expect(projection.fallbacks.contains {
-        $0.kind == .accidental && $0.reason == .microtonalAccidental && $0.placeholderPolicy == .omit
-    })
+    #expect(!projection.fallbacks.contains { $0.kind == .accidental })
     #expect(projection.fallbacks.contains { $0.kind == .beam && $0.reason == .unsupportedBeamValue })
     #expect(projection.fallbacks.count(where: { $0.kind == .mark }) == 2)
 
     let microtonal = try #require(layout.items.first { $0.tick == 0 })
     let breve = try #require(layout.items.first { $0.tick == 240 })
-    #expect(microtonal.displayedAccidental?.kind == .unsupported)
-    #expect(microtonal.displayedAccidental?.glyphToken == nil)
+    #expect(microtonal.displayedAccidental?.kind == .quarterSharp)
+    #expect(microtonal.displayedAccidental?.glyphToken == .accidentalQuarterToneSharpStein)
     #expect(breve.noteType == .breve)
     #expect(breve.noteheadGlyphToken == .noteheadDoubleWhole)
     #expect(breve.xPosition.isFinite)
@@ -667,9 +665,9 @@ func unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts() th
     let diagnosticText = samples.map(\.diagnosticEvent).map {
         "\($0.summary);\($0.reason);\($0.persistence)"
     }.joined(separator: "|")
-    #expect(samples.count == 4)
+    #expect(samples.count == 3)
     #expect(samples.allSatisfy { $0.count == 1 })
-    #expect(diagnosticText.contains("kind=accidental;count=1;reason=microtonalAccidental"))
+    #expect(!diagnosticText.contains("kind=accidental"))
     #expect(diagnosticText.contains("SECRET-P1") == false)
     #expect(diagnosticText.contains("quarter-sharp") == false)
     #expect(diagnosticText.contains("feathered") == false)
@@ -678,7 +676,7 @@ func unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts() th
 }
 
 @Test
-func parserAndProjectionPreserveUnsupportedNoteheadAndPerformanceNotationIdentity() throws {
+func parserAndProjectionPreserveDiamondAndUnsupportedPerformanceNotationIdentity() throws {
     let xml = """
     <score-partwise version="4.0">
       <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
@@ -713,12 +711,8 @@ func parserAndProjectionPreserveUnsupportedNoteheadAndPerformanceNotationIdentit
         .glissando,
         .breathMark,
     ])
-    #expect(projection.fallbacks.count == 5)
-    #expect(projection.fallbacks.contains {
-        $0.kind == .notehead && $0.sourceKindToken == "diamond"
-            && $0.reason == .unsupportedNoteheadToken
-            && $0.placeholderPolicy == .reserveRhythmicSpace
-    })
+    #expect(projection.fallbacks.count == 4)
+    #expect(!projection.fallbacks.contains { $0.kind == .notehead })
     let markFallbacks = projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }
     #expect(markFallbacks.count == 4)
     #expect(Set(markFallbacks.compactMap(\.sourceNotationID)) == Set(sourceNote.performanceNotations.compactMap(\.sourceID)))
@@ -728,13 +722,12 @@ func parserAndProjectionPreserveUnsupportedNoteheadAndPerformanceNotationIdentit
         "glissando",
         "breath-mark",
     ])
-    #expect(item.noteheadGlyphToken == nil)
+    #expect(item.noteheadGlyphToken == .noteheadDiamondBlack)
     #expect(item.xPosition.isFinite)
     #expect(plan.noteEvents == originalEvents)
 
     let samples = PianoPerformanceNotationFallbackDiagnosticSample.aggregated(from: projection.fallbacks)
     #expect(Set(samples.compactMap(\.sourceKindToken)) == [
-        "diamond",
         "trill-mark",
         "mordent",
         "glissando",

@@ -1146,27 +1146,28 @@ struct GrandStaffNotationRenderer {
         fadeScale: Double,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        guard let noteheadToken = item.noteheadGlyphToken else { return }
         let baseOpacity: Double = item.isHighlighted ? 1.0 : 0.55
         let noteColor = resolvedNoteColor(for: item)
-        drawGlyph(
-            noteheadToken,
-            baselineAt: CGPoint(x: x, y: y),
-            centeredOnAdvance: true,
-            scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
-            color: noteColor,
-            opacity: baseOpacity * fadeScale,
-            in: context,
-            layout: layout
-        )
+        if let noteheadToken = item.noteheadGlyphToken, noteheadToken != .noteheadNull {
+            drawEnclosedGlyph(
+                noteheadToken,
+                enclosures: item.noteheadEnclosures,
+                baselineAt: CGPoint(x: x, y: y),
+                scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
+                color: noteColor,
+                opacity: baseOpacity * fadeScale,
+                in: context,
+                layout: layout
+            )
+        }
         if let accidentalToken = item.displayedAccidental?.glyphToken,
            let accidentalXOffset = item.accidentalXOffsetStaffSpaces
         {
             let accidentalOpacity = min(1.0, 0.85 * fadeScale)
-            drawGlyph(
+            drawEnclosedGlyph(
                 accidentalToken,
+                enclosures: item.displayedAccidental?.enclosures ?? [],
                 baselineAt: CGPoint(x: chordBaseX + accidentalXOffset * layout.lineSpacing, y: y),
-                centeredOnAdvance: true,
                 scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
                 color: noteColor,
                 opacity: accidentalOpacity,
@@ -1195,6 +1196,39 @@ struct GrandStaffNotationRenderer {
                     layout: layout
                 )
             }
+        }
+    }
+
+    private func drawEnclosedGlyph(
+        _ token: GrandStaffGlyphToken,
+        enclosures: [GrandStaffGlyphEnclosure],
+        baselineAt point: CGPoint,
+        scale: Double,
+        color: Color,
+        opacity: Double,
+        in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        if enclosures.isEmpty {
+            drawGlyph(token, baselineAt: point, centeredOnAdvance: true, scale: scale,
+                      color: color, opacity: opacity, in: context, layout: layout)
+            return
+        }
+        guard let glyph = engravingMetrics.enclosedGlyph(token, enclosures: enclosures) else { return }
+        for component in glyph.components {
+            drawGlyph(
+                component.token,
+                baselineAt: CGPoint(
+                    x: point.x + component.x * scale * layout.lineSpacing,
+                    y: point.y - component.y * scale * layout.lineSpacing
+                ),
+                centeredOnAdvance: true,
+                scale: scale * component.scale,
+                color: color,
+                opacity: opacity,
+                in: context,
+                layout: layout
+            )
         }
     }
 

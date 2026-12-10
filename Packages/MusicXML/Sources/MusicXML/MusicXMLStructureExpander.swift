@@ -425,6 +425,7 @@ public struct MusicXMLStructureExpander {
                         writtenPitch: note.writtenPitch,
                         writtenRhythm: note.writtenRhythm,
                         noteheadToken: note.noteheadToken,
+                        appearance: note.appearance,
                         midiNote: note.midiNote,
                         isRest: note.isRest,
                         isMeasureRest: note.isMeasureRest,

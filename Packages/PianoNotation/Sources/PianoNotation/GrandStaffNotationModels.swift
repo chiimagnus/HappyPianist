@@ -89,29 +89,13 @@ enum GrandStaffStemDirection: Equatable {
 }
 
 struct GrandStaffAccidental: Equatable {
-    enum Kind: Equatable {
-        case sharp
-        case flat
-        case natural
-        case doubleSharp
-        case doubleFlat
-        case unsupported
-    }
-
-    let kind: Kind
+    let kind: ScoreAccidentalKind
     let sourceToken: String?
     let alter: Double
+    var enclosures: [GrandStaffGlyphEnclosure] = []
 
-    var glyphToken: GrandStaffGlyphToken? {
-        switch kind {
-        case .sharp: .accidentalSharp
-        case .flat: .accidentalFlat
-        case .natural: .accidentalNatural
-        case .doubleSharp: .accidentalDoubleSharp
-        case .doubleFlat: .accidentalDoubleFlat
-        case .unsupported: nil
-        }
-    }
+    var glyphToken: GrandStaffGlyphToken? { kind.glyphToken }
+
 }
 
 struct GrandStaffNotationLayout: Equatable {
@@ -449,6 +433,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let fingerings: [ScoreFingering]
     let noteType: ScoreNoteType
     let noteheadGlyphToken: GrandStaffGlyphToken?
+    var noteheadParenthesized: Bool = false
     let chordID: String?
     let noteheadXOffset: Double
     let accidentalXOffsetStaffSpaces: Double?
@@ -460,6 +445,10 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let articulations: Set<ScoreArticulation>
     let arpeggiate: ScoreArpeggiate?
     let dotCount: Int
+
+    var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
+        noteheadParenthesized ? [.noteheadParentheses] : []
+    }
 
     var articulationGlyphTokens: [GrandStaffGlyphToken] {
         articulations.sorted { $0.rawValue < $1.rawValue }.compactMap(\.grandStaffGlyphToken)

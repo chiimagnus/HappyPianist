@@ -115,6 +115,190 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: 0, minY: -0.032, maxX: 4.076, maxY: 2.22)
         case .keyboardPedalUp:
             GrandStaffGlyphBounds(minX: 0, minY: 0, maxX: 1.8, maxY: 1.8)
+        case .noteheadNull:
+            GrandStaffGlyphBounds(minX: -0.59, minY: -0.50, maxX: 0.59, maxY: 0.50)
+        case .noteheadXDoubleWhole:
+            GrandStaffGlyphBounds(minX: -1.092, minY: -0.620, maxX: 1.092, maxY: 0.620)
+        case .noteheadXWhole:
+            GrandStaffGlyphBounds(minX: -0.754, minY: -0.500, maxX: 0.754, maxY: 0.500)
+        case .noteheadXHalf:
+            GrandStaffGlyphBounds(minX: -0.668, minY: -0.500, maxX: 0.668, maxY: 0.500)
+        case .noteheadXBlack:
+            GrandStaffGlyphBounds(minX: -0.580, minY: -0.500, maxX: 0.580, maxY: 0.500)
+        case .noteheadPlusDoubleWhole:
+            GrandStaffGlyphBounds(minX: -0.946, minY: -0.620, maxX: 0.946, maxY: 0.620)
+        case .noteheadPlusWhole:
+            GrandStaffGlyphBounds(minX: -0.570, minY: -0.500, maxX: 0.570, maxY: 0.500)
+        case .noteheadPlusHalf:
+            GrandStaffGlyphBounds(minX: -0.522, minY: -0.500, maxX: 0.522, maxY: 0.500)
+        case .noteheadPlusBlack:
+            GrandStaffGlyphBounds(minX: -0.502, minY: -0.500, maxX: 0.498, maxY: 0.500)
+        case .noteheadCircleXDoubleWhole:
+            GrandStaffGlyphBounds(minX: -0.844, minY: -0.620, maxX: 0.844, maxY: 0.620)
+        case .noteheadCircleXWhole:
+            GrandStaffGlyphBounds(minX: -0.498, minY: -0.500, maxX: 0.498, maxY: 0.500)
+        case .noteheadCircleXHalf:
+            GrandStaffGlyphBounds(minX: -0.500, minY: -0.500, maxX: 0.500, maxY: 0.500)
+        case .noteheadCircleX:
+            GrandStaffGlyphBounds(minX: -0.498, minY: -0.500, maxX: 0.498, maxY: 0.500)
+        case .noteheadSquareWhite:
+            GrandStaffGlyphBounds(minX: -0.626, minY: -0.500, maxX: 0.626, maxY: 0.500)
+        case .noteheadSquareBlack:
+            GrandStaffGlyphBounds(minX: -0.626, minY: -0.500, maxX: 0.626, maxY: 0.500)
+        case .noteheadTriangleUpDoubleWhole:
+            GrandStaffGlyphBounds(minX: -0.966, minY: -0.620, maxX: 0.966, maxY: 0.620)
+        case .noteheadTriangleUpWhole:
+            GrandStaffGlyphBounds(minX: -0.638, minY: -0.500, maxX: 0.638, maxY: 0.500)
+        case .noteheadTriangleUpHalf:
+            GrandStaffGlyphBounds(minX: -0.570, minY: -0.500, maxX: 0.570, maxY: 0.500)
+        case .noteheadTriangleUpBlack:
+            GrandStaffGlyphBounds(minX: -0.586, minY: -0.500, maxX: 0.586, maxY: 0.500)
+        case .noteheadTriangleLeftWhite:
+            GrandStaffGlyphBounds(minX: -0.678, minY: -0.500, maxX: 0.678, maxY: 0.500)
+        case .noteheadTriangleLeftBlack:
+            GrandStaffGlyphBounds(minX: -0.678, minY: -0.500, maxX: 0.678, maxY: 0.500)
+        case .noteheadTriangleDownDoubleWhole:
+            GrandStaffGlyphBounds(minX: -0.966, minY: -0.620, maxX: 0.966, maxY: 0.620)
+        case .noteheadTriangleDownWhole:
+            GrandStaffGlyphBounds(minX: -0.638, minY: -0.500, maxX: 0.638, maxY: 0.500)
+        case .noteheadTriangleDownHalf:
+            GrandStaffGlyphBounds(minX: -0.570, minY: -0.500, maxX: 0.570, maxY: 0.500)
+        case .noteheadTriangleDownBlack:
+            GrandStaffGlyphBounds(minX: -0.584, minY: -0.500, maxX: 0.584, maxY: 0.500)
+        case .noteheadSlashedBlack1:
+            GrandStaffGlyphBounds(minX: -0.910, minY: -0.660, maxX: 0.910, maxY: 0.668)
+        case .noteheadSlashedBlack2:
+            GrandStaffGlyphBounds(minX: -0.906, minY: -0.656, maxX: 0.914, maxY: 0.672)
+        case .noteheadSlashedHalf1:
+            GrandStaffGlyphBounds(minX: -0.852, minY: -0.568, maxX: 0.960, maxY: 0.640)
+        case .noteheadSlashedHalf2:
+            GrandStaffGlyphBounds(minX: -0.878, minY: -0.536, maxX: 0.934, maxY: 0.672)
+        case .noteheadSlashedWhole1:
+            GrandStaffGlyphBounds(minX: -0.924, minY: -0.628, maxX: 0.896, maxY: 0.592)
+        case .noteheadSlashedWhole2:
+            GrandStaffGlyphBounds(minX: -0.908, minY: -0.616, maxX: 0.908, maxY: 0.604)
+        case .noteheadSlashedDoubleWhole1:
+            GrandStaffGlyphBounds(minX: -1.192, minY: -0.716, maxX: 1.192, maxY: 0.672)
+        case .noteheadSlashedDoubleWhole2:
+            GrandStaffGlyphBounds(minX: -1.192, minY: -0.712, maxX: 1.192, maxY: 0.676)
+        case .noteheadDiamondDoubleWhole:
+            GrandStaffGlyphBounds(minX: -0.864, minY: -0.620, maxX: 0.864, maxY: 0.620)
+        case .noteheadDiamondWhole:
+            GrandStaffGlyphBounds(minX: -0.540, minY: -0.500, maxX: 0.540, maxY: 0.500)
+        case .noteheadDiamondHalf:
+            GrandStaffGlyphBounds(minX: -0.502, minY: -0.500, maxX: 0.502, maxY: 0.500)
+        case .noteheadDiamondBlack:
+            GrandStaffGlyphBounds(minX: -0.500, minY: -0.500, maxX: 0.500, maxY: 0.500)
+        case .noteheadCircledBlack:
+            GrandStaffGlyphBounds(minX: -0.674, minY: -0.684, maxX: 0.694, maxY: 0.668)
+        case .noteheadCircledHalf:
+            GrandStaffGlyphBounds(minX: -0.658, minY: -0.648, maxX: 0.658, maxY: 0.668)
+        case .noteheadCircledWhole:
+            GrandStaffGlyphBounds(minX: -0.874, minY: -0.900, maxX: 0.874, maxY: 0.844)
+        case .noteheadCircledDoubleWhole:
+            GrandStaffGlyphBounds(minX: -1.206, minY: -0.872, maxX: 1.206, maxY: 0.852)
+        case .noteheadLargeArrowUpDoubleWhole:
+            GrandStaffGlyphBounds(minX: -1.100, minY: -0.620, maxX: 1.104, maxY: 1.140)
+        case .noteheadLargeArrowUpWhole:
+            GrandStaffGlyphBounds(minX: -0.720, minY: -0.500, maxX: 0.720, maxY: 1.000)
+        case .noteheadLargeArrowUpHalf:
+            GrandStaffGlyphBounds(minX: -0.720, minY: -0.500, maxX: 0.720, maxY: 1.000)
+        case .noteheadLargeArrowUpBlack:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -0.500, maxX: 0.664, maxY: 1.000)
+        case .noteheadLargeArrowDownDoubleWhole:
+            GrandStaffGlyphBounds(minX: -1.102, minY: -1.140, maxX: 1.102, maxY: 0.620)
+        case .noteheadLargeArrowDownWhole:
+            GrandStaffGlyphBounds(minX: -0.720, minY: -1.000, maxX: 0.720, maxY: 0.500)
+        case .noteheadLargeArrowDownHalf:
+            GrandStaffGlyphBounds(minX: -0.720, minY: -1.000, maxX: 0.720, maxY: 0.500)
+        case .noteheadLargeArrowDownBlack:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -1.000, maxX: 0.664, maxY: 0.500)
+        case .noteheadParenthesisLeft:
+            GrandStaffGlyphBounds(minX: -0.146, minY: -0.724, maxX: 0.290, maxY: 0.724)
+        case .noteheadParenthesisRight:
+            GrandStaffGlyphBounds(minX: -0.290, minY: -0.724, maxX: 0.146, maxY: 0.724)
+        case .noteheadWholeFilled:
+            GrandStaffGlyphBounds(minX: -0.844, minY: -0.500, maxX: 0.844, maxY: 0.500)
+        case .noteheadHalfFilled:
+            GrandStaffGlyphBounds(minX: -0.590, minY: -0.500, maxX: 0.590, maxY: 0.500)
+        case .accidentalTripleSharp:
+            GrandStaffGlyphBounds(minX: -1.026, minY: -1.392, maxX: 1.026, maxY: 1.400)
+        case .accidentalTripleFlat:
+            GrandStaffGlyphBounds(minX: -1.200, minY: -0.700, maxX: 1.184, maxY: 1.756)
+        case .accidentalNaturalFlat:
+            GrandStaffGlyphBounds(minX: -0.918, minY: -1.340, maxX: 0.918, maxY: 1.756)
+        case .accidentalNaturalSharp:
+            GrandStaffGlyphBounds(minX: -0.960, minY: -1.392, maxX: 0.964, maxY: 1.400)
+        case .accidentalSharpSharp:
+            GrandStaffGlyphBounds(minX: -1.038, minY: -1.392, maxX: 1.038, maxY: 1.400)
+        case .accidentalParensLeft:
+            GrandStaffGlyphBounds(minX: -0.282, minY: -0.992, maxX: 0.282, maxY: 0.988)
+        case .accidentalParensRight:
+            GrandStaffGlyphBounds(minX: -0.282, minY: -0.992, maxX: 0.282, maxY: 0.988)
+        case .accidentalBracketLeft:
+            GrandStaffGlyphBounds(minX: -0.154, minY: -0.748, maxX: 0.154, maxY: 0.752)
+        case .accidentalBracketRight:
+            GrandStaffGlyphBounds(minX: -0.154, minY: -0.748, maxX: 0.154, maxY: 0.752)
+        case .accidentalQuarterToneFlatArrowUp:
+            GrandStaffGlyphBounds(minX: -0.664, minY: -0.708, maxX: 0.496, maxY: 2.316)
+        case .accidentalThreeQuarterTonesFlatArrowDown:
+            GrandStaffGlyphBounds(minX: -0.658, minY: -1.672, maxX: 0.502, maxY: 1.768)
+        case .accidentalQuarterToneSharpNaturalArrowUp:
+            GrandStaffGlyphBounds(minX: -0.528, minY: -1.360, maxX: 0.424, maxY: 2.188)
+        case .accidentalQuarterToneFlatNaturalArrowDown:
+            GrandStaffGlyphBounds(minX: -0.330, minY: -2.172, maxX: 0.658, maxY: 1.344)
+        case .accidentalThreeQuarterTonesSharpArrowUp:
+            GrandStaffGlyphBounds(minX: -0.498, minY: -1.388, maxX: 0.602, maxY: 2.120)
+        case .accidentalQuarterToneSharpArrowDown:
+            GrandStaffGlyphBounds(minX: -0.610, minY: -2.136, maxX: 0.498, maxY: 1.396)
+        case .accidentalFiveQuarterTonesSharpArrowUp:
+            GrandStaffGlyphBounds(minX: -0.496, minY: -0.500, maxX: 0.688, maxY: 1.448)
+        case .accidentalThreeQuarterTonesSharpArrowDown:
+            GrandStaffGlyphBounds(minX: -0.688, minY: -1.460, maxX: 0.496, maxY: 0.488)
+        case .accidentalThreeQuarterTonesFlatArrowUp:
+            GrandStaffGlyphBounds(minX: -0.822, minY: -0.700, maxX: 0.822, maxY: 2.492)
+        case .accidentalFiveQuarterTonesFlatArrowDown:
+            GrandStaffGlyphBounds(minX: -1.066, minY: -1.672, maxX: 0.826, maxY: 1.768)
+        case .accidentalArrowUp:
+            GrandStaffGlyphBounds(minX: -0.370, minY: -0.500, maxX: 0.370, maxY: 1.560)
+        case .accidentalArrowDown:
+            GrandStaffGlyphBounds(minX: -0.370, minY: -0.508, maxX: 0.370, maxY: 1.552)
+        case .accidentalQuarterToneFlatStein:
+            GrandStaffGlyphBounds(minX: -0.450, minY: -0.700, maxX: 0.454, maxY: 1.756)
+        case .accidentalThreeQuarterTonesFlatZimmermann:
+            GrandStaffGlyphBounds(minX: -0.928, minY: -0.700, maxX: 0.932, maxY: 1.756)
+        case .accidentalQuarterToneSharpStein:
+            GrandStaffGlyphBounds(minX: -0.358, minY: -1.412, maxX: 0.358, maxY: 1.228)
+        case .accidentalThreeQuarterTonesSharpStein:
+            GrandStaffGlyphBounds(minX: -0.622, minY: -1.388, maxX: 0.634, maxY: 1.476)
+        case .accidentalBuyukMucennebFlat:
+            GrandStaffGlyphBounds(minX: -0.570, minY: -0.696, maxX: 0.574, maxY: 1.752)
+        case .accidentalBakiyeFlat:
+            GrandStaffGlyphBounds(minX: -0.578, minY: -0.700, maxX: 0.570, maxY: 1.756)
+        case .accidentalKucukMucennebSharp:
+            GrandStaffGlyphBounds(minX: -0.682, minY: -1.352, maxX: 0.678, maxY: 1.284)
+        case .accidentalBuyukMucennebSharp:
+            GrandStaffGlyphBounds(minX: -0.686, minY: -1.400, maxX: 0.678, maxY: 1.392)
+        case .accidental1CommaSharp:
+            GrandStaffGlyphBounds(minX: -0.768, minY: -1.392, maxX: 0.812, maxY: 2.076)
+        case .accidental2CommaSharp:
+            GrandStaffGlyphBounds(minX: -0.906, minY: -1.392, maxX: 0.994, maxY: 2.068)
+        case .accidental3CommaSharp:
+            GrandStaffGlyphBounds(minX: -0.868, minY: -1.392, maxX: 0.960, maxY: 2.044)
+        case .accidental5CommaSharp:
+            GrandStaffGlyphBounds(minX: -0.894, minY: -1.392, maxX: 0.934, maxY: 2.040)
+        case .accidental1CommaFlat:
+            GrandStaffGlyphBounds(minX: -0.504, minY: -0.700, maxX: 0.572, maxY: 1.976)
+        case .accidental2CommaFlat:
+            GrandStaffGlyphBounds(minX: -0.642, minY: -0.700, maxX: 0.726, maxY: 1.944)
+        case .accidental3CommaFlat:
+            GrandStaffGlyphBounds(minX: -0.604, minY: -0.700, maxX: 0.672, maxY: 1.912)
+        case .accidental4CommaFlat:
+            GrandStaffGlyphBounds(minX: -0.642, minY: -0.700, maxX: 0.726, maxY: 1.968)
+        case .accidentalKoron:
+            GrandStaffGlyphBounds(minX: -0.604, minY: -1.888, maxX: 0.596, maxY: 0.628)
+        case .accidentalSori:
+            GrandStaffGlyphBounds(minX: -0.842, minY: -1.272, maxX: 0.842, maxY: 1.312)
         default:
             nil
         }

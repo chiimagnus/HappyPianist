@@ -52,6 +52,7 @@ extension ScoreNotationProjection {
                 writtenPitch: note.writtenPitch,
                 writtenRhythm: note.writtenRhythm,
                 noteheadToken: note.noteheadToken,
+                appearance: note.appearance,
                 isRest: note.isRest,
                 isMeasureRest: note.isMeasureRest,
                 isPrintObjectVisible: note.isPrintObjectVisible,
@@ -472,49 +473,38 @@ extension ScoreNotationProjection {
     }
 
     private static func fallbacks(from sources: [CanonicalSource]) -> [Fallback] {
-        let supportedAccidentals = Set([
-            "sharp", "flat", "natural", "double-sharp", "sharp-sharp", "flat-flat", "double-flat",
-        ])
         var result: [Fallback] = []
 
         for source in sources {
             let note = source.note
-            if let noteheadToken = normalizedToken(note.noteheadToken), noteheadToken != "normal" {
+            if ScoreNoteheadShape(sourceToken: note.noteheadToken) == nil {
                 result.append(Fallback(
                     sourceID: source.sourceID,
                     kind: .notehead,
-                    sourceKindToken: noteheadToken,
+                    sourceKindToken: note.noteheadToken,
                     reason: .unsupportedNoteheadToken,
                     placeholderPolicy: .reserveRhythmicSpace
                 ))
             }
 
-            if let pitch = note.writtenPitch {
-                let accidentalToken = pitch.accidentalToken?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                if pitch.alter.isFinite == false || (-2.0 ... 2.0).contains(pitch.alter) == false {
-                    result.append(Fallback(
-                        sourceID: source.sourceID,
-                        kind: .accidental,
-                        reason: .unsupportedAccidentalValue,
-                        placeholderPolicy: .omit
-                    ))
-                } else if pitch.alter.rounded() != pitch.alter {
-                    result.append(Fallback(
-                        sourceID: source.sourceID,
-                        kind: .accidental,
-                        reason: .microtonalAccidental,
-                        placeholderPolicy: .omit
-                    ))
-                } else if let accidentalToken, supportedAccidentals.contains(accidentalToken) == false {
-                    result.append(Fallback(
-                        sourceID: source.sourceID,
-                        kind: .accidental,
-                        reason: .unsupportedAccidentalToken,
-                        placeholderPolicy: .omit
-                    ))
+            if let pitch = note.writtenPitch,
+               ScoreAccidentalKind(sourceToken: pitch.accidentalToken, alter: pitch.alter) == .unsupported
+            {
+                let reason: Fallback.Reason
+                if pitch.accidentalToken != nil {
+                    reason = .unsupportedAccidentalToken
+                } else if pitch.alter.isFinite && pitch.alter.rounded() != pitch.alter {
+                    reason = .microtonalAccidental
+                } else {
+                    reason = .unsupportedAccidentalValue
                 }
+                result.append(Fallback(
+                    sourceID: source.sourceID,
+                    kind: .accidental,
+                    sourceKindToken: pitch.accidentalToken,
+                    reason: reason,
+                    placeholderPolicy: .omit
+                ))
             }
 
             if note.beams.contains(where: {

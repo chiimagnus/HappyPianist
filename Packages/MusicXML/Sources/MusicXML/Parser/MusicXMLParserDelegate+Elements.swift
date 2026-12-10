@@ -216,6 +216,8 @@ extension MusicXMLParserDelegate {
             state.noteOctave = nil
             state.noteDuration = nil
             state.noteNoteheadToken = nil
+            state.noteheadAttributes = [:]
+            state.accidentalAttributes = [:]
             state.noteType = nil
             state.noteDotCount = 0
             state.isInTimeModification = false
@@ -313,6 +315,10 @@ extension MusicXMLParserDelegate {
             if state.isInNote, state.isInTimeModification {
                 state.noteTimeModificationNormalDotCount += 1
             }
+        case "notehead" where state.isInNote:
+            state.noteheadAttributes = attributeDict
+        case "accidental" where state.isInNote:
+            state.accidentalAttributes = attributeDict
         case "beam":
             if state.isInNote {
                 state.currentBeamAttributes = attributeDict
@@ -552,8 +558,7 @@ extension MusicXMLParserDelegate {
         case "type" where state.isInNote:
             state.noteType = text
         case "notehead" where state.isInNote:
-            let token = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            state.noteNoteheadToken = token.isEmpty ? nil : token
+            state.noteNoteheadToken = text.trimmingCharacters(in: .whitespacesAndNewlines)
         case "actual-notes" where state.isInNote && state.isInTimeModification:
             state.noteTimeModificationActualNotes = Int(text)
         case "normal-notes" where state.isInNote && state.isInTimeModification:
