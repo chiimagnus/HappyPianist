@@ -59,6 +59,7 @@ struct GrandStaffNotationLayoutService {
     private struct NotationFacts {
         let chordID: String
         let stem: ScoreStem
+        let stemAttributes: [String: String]
         let meter: ScoreMeter?
         let graceSlash: Bool
         let singleTremolos: [GrandStaffSingleTremolo]
@@ -314,6 +315,7 @@ struct GrandStaffNotationLayoutService {
                 NotationFacts(
                     chordID: note.chordID,
                     stem: note.stem,
+                    stemAttributes: note.appearance.stemAttributes,
                     meter: note.meter,
                     graceSlash: note.graceSlash,
                     singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? [],
@@ -512,7 +514,7 @@ struct GrandStaffNotationLayoutService {
                 } + rests.flatMap { rest in
                     rest.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) }
                         .map { (rest.tick, rest.staffNumber, $0) }
-                },
+                } + writtenStemStaffExtents(chords: chordBuild.chords, items: chordBuild.items, metrics: tremoloMetrics),
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
@@ -536,6 +538,35 @@ struct GrandStaffNotationLayoutService {
                 ($0.id.description, $0.performanceEventIDs)
             })
         )
+    }
+
+    private func writtenStemStaffExtents(
+        chords: [GrandStaffNotationChord], items: [GrandStaffNotationItem], metrics: GrandStaffEngravingMetrics
+    ) -> [(tick: Int, staffNumber: Int, step: Int)] {
+        let positionedChords = chords.filter { chord in
+            guard let position = chord.stem.written?.position else { return false }
+            return position.defaultY != nil || position.relativeY != nil
+        }
+        guard !positionedChords.isEmpty else { return [] }
+        let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        return positionedChords.flatMap { chord -> [(Int, Int, Int)] in
+            guard let written = chord.stem.written, let position = written.position,
+                  position.defaultY != nil || position.relativeY != nil,
+                  let end = itemsByID[chord.stem.endItemID] else { return [] }
+            let sign = chord.stem.direction == .up ? 1.0 : -1.0
+            let center = Double(end.staffStep) / 2
+            let automatic = center + sign * chord.tremoloStemLength(beamed: false, metrics: metrics)
+                * metrics.glyphScale(size: chord.noteSize)
+            if written.staffNumber == end.staffNumber || position.defaultY == nil {
+                let tip = written.tipY(automatic: automatic, noteCenter: center, staffTop: 4, direction: chord.stem.direction)
+                return [(chord.tick, end.staffNumber, Int(sign > 0 ? ceil(tip * 2) : floor(tip * 2)))]
+            }
+            // Cross-staff absolute tips use the source owner's staff. Reserve both
+            // the requested endpoint and normal extension before staff separation.
+            let tip = 4 + (position.defaultY ?? 0) + (position.relativeY ?? 0) * sign
+            return [(chord.tick, written.staffNumber, Int(sign > 0 ? ceil(tip * 2) : floor(tip * 2))),
+                    (chord.tick, end.staffNumber, Int(sign > 0 ? ceil(automatic * 2) : floor(automatic * 2)))]
+        }
     }
 
     func makeLayout(
@@ -563,8 +594,14 @@ struct GrandStaffNotationLayoutService {
         }
 
         let dotMetrics = GrandStaffEngravingMetrics()
-        func isVisible(x: Double, dots: [GrandStaffAugmentationDot]) -> Bool {
+        let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: prepared.chords.compactMap { chord in
+            chord.writtenStemHorizontalBounds(metrics: dotMetrics).map { (chord.id, $0) }
+        })
+        func isVisible(x: Double, dots: [GrandStaffAugmentationDot], stemBounds: ClosedRange<Double>? = nil) -> Bool {
             if x >= -visibleOverscan && x <= 1 + visibleOverscan { return true }
+            if let bounds = stemBounds,
+               x + bounds.upperBound / safeViewportWidth >= -visibleOverscan,
+               x + bounds.lowerBound / safeViewportWidth <= 1 + visibleOverscan { return true }
             return dots.contains { dot in
                 guard dot.hasWrittenGeometry, let bounds = dot.inkBounds(metrics: dotMetrics) else { return false }
                 return x + bounds.maxX / safeViewportWidth >= -visibleOverscan
@@ -575,7 +612,8 @@ struct GrandStaffNotationLayoutService {
             copy(item: item, xPosition: normalizedTick(item.tick), isHighlighted: isHighlighted(item.id))
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
-                isVisible(x: $0.xPosition, dots: $0.augmentationDots)
+                isVisible(x: $0.xPosition, dots: $0.augmentationDots,
+                          stemBounds: $0.chordID.flatMap { stemBoundsByChordID[$0] })
         }
         let visibleItemIDs = Set(positionedItems.map(\.id))
         let visibleChordIDs = Set(positionedItems.compactMap(\.chordID))
@@ -1565,6 +1603,9 @@ struct GrandStaffNotationLayoutService {
         let metrics = GrandStaffEngravingMetrics()
         var columns: [GrandStaffHorizontalSpacingService.RhythmicColumn] = []
         let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
+        let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: chords.compactMap { chord in
+            chord.writtenStemHorizontalBounds(metrics: metrics).map { (chord.id, $0) }
+        })
         for item in items {
             let extents = item.horizontalInkExtents(metrics: metrics)
             let tremoloMargin = doubleTremoloChordIDs.contains(item.chordID ?? "")
@@ -1572,8 +1613,8 @@ struct GrandStaffNotationLayoutService {
             columns.append(.init(
                 tick: item.tick,
                 durationTicks: item.durationTicks,
-                leftExtent: extents.left + tremoloMargin,
-                rightExtent: extents.right + tremoloMargin
+                leftExtent: max(extents.left, -(item.chordID.flatMap { stemBoundsByChordID[$0]?.lowerBound } ?? 0)) + tremoloMargin,
+                rightExtent: max(extents.right, item.chordID.flatMap { stemBoundsByChordID[$0]?.upperBound } ?? 0) + tremoloMargin
             ))
         }
         for chord in chords {
@@ -1887,14 +1928,25 @@ struct GrandStaffNotationLayoutService {
         var updatedItemsByOccurrenceID: [String: GrandStaffNotationItem] = [:]
         updatedItemsByOccurrenceID.reserveCapacity(items.count)
 
+        let metrics = GrandStaffEngravingMetrics()
         for candidate in candidates {
             guard let chordLayout = chordLayoutByID[candidate.id] else { continue }
+            let sourceDirection: ScoreStem = chordLayout.direction == .up ? .up : .down
+            let written = chordLayout.isStemVisible ? candidate.bodyItems.sorted { $0.id < $1.id }.lazy.compactMap { item -> GrandStaffWrittenStem? in
+                guard let facts = notationFactsByOccurrenceID[item.id], facts.stem == sourceDirection,
+                      !facts.stemAttributes.isEmpty else { return nil }
+                let scale = metrics.glyphScale(size: item.noteSize)
+                let center = (chordLayout.noteheadXOffsets[item.id] ?? 0) * metrics.noteheadColumnWidth * scale
+                let left = center + (item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX * scale
+                return GrandStaffWrittenStem(attributes: facts.stemAttributes, staffNumber: item.staffNumber, noteheadLeft: left)
+            }.first : nil
             let stem = GrandStaffNotationStem(
                 direction: chordLayout.direction,
                 isVisible: chordLayout.isStemVisible,
                 startItemID: chordLayout.stemStartItemID,
                 endItemID: chordLayout.stemEndItemID,
-                xOffset: chordLayout.stemXOffset
+                xOffset: chordLayout.stemXOffset,
+                written: written
             )
             if !candidate.bodyItems.isEmpty {
                 chords.append(GrandStaffNotationChord(

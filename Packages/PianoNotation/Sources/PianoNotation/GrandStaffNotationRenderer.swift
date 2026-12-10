@@ -1163,17 +1163,19 @@ struct GrandStaffNotationRenderer {
             let glyphScale = engravingMetrics.glyphScale(size: chord.noteSize)
             guard let stem = chordLayoutService.stemGeometry(
                 stem: chord.stem,
-                chordX: layout.xPosition(chord.xPosition),
+                chordX: layout.xPosition(chord.xPosition, clamped: chord.stem.written?.position?.hasHorizontal != true),
                 noteheadWidth: layout.noteheadColumnWidth * glyphScale,
                 stemLength: layout.lineSpacing * (chord.tremoloStemLength(beamed: false, metrics: engravingMetrics) * glyphScale
                     + (tremoloStemExtensions[chord.id] ?? 0)),
+                lineSpacing: layout.lineSpacing,
+                staffTopY: { layout.yPosition(staffStep: 8, staffNumber: $0) },
                 noteCentersByID: noteCenters(for: chordItems, layout: layout)
             ) else { continue }
 
             var path = Path()
             path.move(to: stem.start)
             path.addLine(to: stem.end)
-            context.stroke(path, with: .color(Color.primary.opacity(0.45 * fadeScale)), style: stemStroke)
+            context.stroke(path, with: .color(writtenColor(chord.stem.written?.argb).opacity(0.45 * fadeScale)), style: stemStroke)
 
             drawGraceSlash(chord: chord, stemEnd: stem.end, scale: glyphScale,
                 in: context, fadeScale: fadeScale, layout: layout)
@@ -1249,10 +1251,12 @@ struct GrandStaffNotationRenderer {
                 let glyphScale = engravingMetrics.glyphScale(size: chord.noteSize)
                 guard let stem = chordLayoutService.stemGeometry(
                     stem: chord.stem,
-                    chordX: layout.xPosition(chord.xPosition),
+                    chordX: layout.xPosition(chord.xPosition, clamped: chord.stem.written?.position?.hasHorizontal != true),
                     noteheadWidth: layout.noteheadColumnWidth * glyphScale,
                     stemLength: layout.lineSpacing * (chord.tremoloStemLength(beamed: true, metrics: engravingMetrics) * glyphScale
                     + (tremoloStemExtensions[chord.id] ?? 0)),
+                    lineSpacing: layout.lineSpacing,
+                    staffTopY: { layout.yPosition(staffStep: 8, staffNumber: $0) },
                     noteCentersByID: noteCenters(for: chordItems, layout: layout)
                 ) else { continue }
                 stemByChordID[chord.id] = (start: stem.start, end: stem.end)
@@ -1280,7 +1284,7 @@ struct GrandStaffNotationRenderer {
             for chord in chords {
                 guard let stem = stemByChordID[chord.id] else { continue }
                 let chordBeamY = yOnBeam(at: stem.end.x, offset: 0)
-                if !chord.singleTremolos.isEmpty || chord.doubleTremoloStrokes > 0 {
+                if !chord.singleTremolos.isEmpty || chord.doubleTremoloStrokes > 0 || chord.stem.written?.position != nil {
                     // The group's common beam line must leave the complete tremolo stack clear.
                     if direction == .up {
                         requiredOffset = min(requiredOffset, stem.end.y - chordBeamY)
@@ -1376,7 +1380,7 @@ struct GrandStaffNotationRenderer {
                 path.move(to: stem.start)
                 path.addLine(to: adjustedEnd)
                 let chordScale = itemsByChordID[chord.id].map { chordFadeScale(for: $0, focusedHand: focusedHand) } ?? 1.0
-                context.stroke(path, with: .color(Color.primary.opacity(0.45 * chordScale)), style: stemStroke)
+                context.stroke(path, with: .color(writtenColor(chord.stem.written?.argb).opacity(0.45 * chordScale)), style: stemStroke)
                 if chord.graceSlashGlyphToken != nil {
                     drawGraceSlash(chord: chord, stemEnd: adjustedEnd,
                         scale: engravingMetrics.glyphScale(size: chord.noteSize), in: context,

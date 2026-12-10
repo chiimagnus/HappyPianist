@@ -256,17 +256,23 @@ struct GrandStaffChordLayoutService {
         chordX: CGFloat,
         noteheadWidth: CGFloat,
         stemLength: CGFloat,
+        lineSpacing: CGFloat,
+        staffTopY: (Int) -> CGFloat,
         noteCentersByID: [String: CGPoint]
     ) -> StemGeometry? {
         guard let startCenter = noteCentersByID[stem.startItemID],
               let endCenter = noteCentersByID[stem.endItemID]
         else { return nil }
         let x = chordX + stem.xOffset * noteheadWidth
-        let endY = endCenter.y + (stem.direction == .up ? -stemLength : stemLength)
-        return StemGeometry(
-            start: CGPoint(x: x, y: startCenter.y),
-            end: CGPoint(x: x, y: endY)
-        )
+        let automaticY = endCenter.y + (stem.direction == .up ? -stemLength : stemLength)
+        guard let written = stem.written, written.position != nil else {
+            return StemGeometry(start: CGPoint(x: x, y: startCenter.y), end: CGPoint(x: x, y: automaticY))
+        }
+        let endX = chordX + written.tipX(automatic: (x - chordX) / lineSpacing) * lineSpacing
+        let endY = -written.tipY(automatic: -automaticY / lineSpacing,
+            noteCenter: -endCenter.y / lineSpacing, staffTop: -staffTopY(written.staffNumber) / lineSpacing,
+            direction: stem.direction) * lineSpacing
+        return StemGeometry(start: CGPoint(x: x, y: startCenter.y), end: CGPoint(x: endX, y: endY))
     }
 
     private func makeNotePlacements(base: BaseLayout) -> [NotePlacement] {
