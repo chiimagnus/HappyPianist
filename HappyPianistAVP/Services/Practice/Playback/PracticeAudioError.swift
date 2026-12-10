@@ -1,7 +1,7 @@
 import Foundation
 
 enum PracticeAudioError: LocalizedError, Equatable {
-    case soundFontMissing(resourceName: String)
+    case soundFontMissing
     case operationFailed(
         operation: PianoPerformanceAudioOperation,
         recovery: PianoPerformanceAudioRecovery,
@@ -28,8 +28,8 @@ enum PracticeAudioError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case let .soundFontMissing(resourceName):
-            "未找到音色文件 \(resourceName).sf2。请确认它已被添加到 HappyPianistAVP 的 App 资源中。"
+        case .soundFontMissing:
+            "钢琴音源缺失，请重新安装应用。"
         case let .operationFailed(operation, _, detail):
             "\(operation.userFacingName)失败：\(detail)"
         }

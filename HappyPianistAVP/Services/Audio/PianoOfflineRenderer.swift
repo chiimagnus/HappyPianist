@@ -1,7 +1,7 @@
 import AVFAudio
 import Foundation
 
-struct PianoAudioFormat: Codable, Equatable, Sendable {
+struct PianoAudioFormat: Sendable {
     let sampleRate: Double
     let channels: UInt32
     let frameCount: Int64
@@ -44,7 +44,7 @@ enum PianoOfflineRenderer {
             graph.engine.disableManualRenderingMode()
         }
         try graph.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: blockSize)
-        try PianoSamplerGraph.loadSoundBank(graph.sampler, soundFontURL, 0)
+        try PianoSamplerGraph.loadSoundBank(graph.sampler, soundFontURL)
         try graph.sequencer.load(from: midiData, options: [])
         PianoSamplerGraph.prepareSequence(graph.sequencer, sampler: graph.sampler)
         graph.engine.prepare()

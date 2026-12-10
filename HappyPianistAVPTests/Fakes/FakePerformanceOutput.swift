@@ -153,14 +153,14 @@ final class FakePerformanceOutput: MIDIOutputSendingProtocol {
                     sequencer: AVAudioSequencer(audioEngine: engine)
                 )
             },
-            resolveSoundFontURL: { [weak self] _ in
+            resolveSoundFontURL: { [weak self] in
                 guard let self, lock.withLock({ $0.isSoundFontAvailable }) else { return nil }
                 return URL(fileURLWithPath: "/tmp/TestSoundFont.sf2")
             },
             configureAudioSession: { [weak self] in
                 try self?.performAudioOperation(.audioSessionConfiguration)
             },
-            loadSoundBank: { [weak self] _, _, _ in
+            loadSoundBank: { [weak self] _, _ in
                 try self?.performAudioOperation(.soundBankLoad)
             },
             startEngine: { [weak self] _ in

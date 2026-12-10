@@ -4,7 +4,6 @@ import Foundation
 struct RecitalAudioSnapshot: Sendable {
     let seconds: Double
     let renderedSeconds: Double
-    let outputLatency: Double
     let playing: Bool
     let finished: Bool
     let issue: String?
@@ -17,7 +16,7 @@ enum RecitalAudioError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidFormat: "演奏音频的格式或长度与清单不一致。"
+        case .invalidFormat: "演奏音频的格式或长度与渲染结果不一致。"
         case .notLoaded: "尚未加载演奏音频。"
         case .invalidPosition: "播放位置无效。"
         }
@@ -25,7 +24,7 @@ enum RecitalAudioError: LocalizedError {
 }
 
 /// Owns one file and one native graph. The player's source-sample timeline is
-/// the only performance clock at the source recording's speed.
+/// the only performance clock at the rendered audio's speed.
 actor RecitalAudioPlayer {
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
@@ -161,7 +160,7 @@ actor RecitalAudioPlayer {
             ? presentationSeconds(for: rendered, outputLatency: latency)
             : pausedPresentationSeconds
         return RecitalAudioSnapshot(seconds: isFinished ? Double(format?.frameCount ?? 0) / sampleRate : heardSeconds,
-                                    renderedSeconds: renderedSeconds, outputLatency: latency,
+                                    renderedSeconds: renderedSeconds,
                                     playing: isPlaying, finished: isFinished, issue: issue)
     }
 
