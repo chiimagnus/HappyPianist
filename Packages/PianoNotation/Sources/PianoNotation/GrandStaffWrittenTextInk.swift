@@ -6,6 +6,8 @@ import Foundation
 struct GrandStaffWrittenTextInk: Equatable {
     let path: CGPath
     let advance: Double
+    /// Written alignment point, retained in the same coordinates through rotation.
+    let alignmentPoint: CGPoint
 
     static func measure(
         _ text: String, attributes: [String: String], musicFont: Bool = false
@@ -79,13 +81,11 @@ struct GrandStaffWrittenTextInk: Equatable {
         let unit = 0.72 / 32
         var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
-        guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit) }
+        guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit, alignmentPoint: .zero) }
         let bounds = scaled.boundingBoxOfPath
         let advance = max(width * unit, bounds.maxX)
-        guard let rotation = finiteNumber(attributes["rotation"]), rotation != 0,
-              (-180...180).contains(rotation) else { return .init(path: scaled, advance: advance) }
-        // MusicXML rotates about the written horizontal/vertical alignment
-        // point; baseline is the last line's baseline, not the ink center.
+        // Position and rotation use the same written alignment point.
+        // Baseline refers to the last line's baseline, not the ink center.
         let x: Double = switch attributes["halign"] ?? attributes["justify"] {
         case "left": bounds.minX
         case "right": bounds.maxX
@@ -97,11 +97,16 @@ struct GrandStaffWrittenTextInk: Equatable {
         case "baseline": -Double(lines.count - 1) * lineHeight * unit
         default: bounds.midY
         }
+        let anchor = CGPoint(x: x, y: y)
+        guard let rotation = finiteNumber(attributes["rotation"]), rotation != 0,
+              (-180...180).contains(rotation) else {
+            return .init(path: scaled, advance: advance, alignmentPoint: anchor)
+        }
         var rotated = CGAffineTransform(translationX: x, y: y)
             .rotated(by: -rotation * .pi / 180)
             .translatedBy(x: -x, y: -y)
         let result = scaled.copy(using: &rotated) ?? scaled
-        return .init(path: result, advance: max(advance, result.boundingBoxOfPath.maxX))
+        return .init(path: result, advance: max(advance, result.boundingBoxOfPath.maxX), alignmentPoint: anchor)
     }
 
     private static func enclosurePath(_ shape: String, bounds: CGRect) -> CGPath? {

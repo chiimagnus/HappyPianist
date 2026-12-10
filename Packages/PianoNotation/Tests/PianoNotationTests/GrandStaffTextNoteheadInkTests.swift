@@ -144,6 +144,53 @@ struct GrandStaffTextNoteheadInkTests {
     }
 
     @Test
+    func writtenOffsetsSurviveAutomaticHeadFittingAtEveryNoteSize() throws {
+        for size: ScoreNoteSize in [.full, .cue, .graceCue, .large] {
+            func make(_ attributes: [String: String]) throws -> GrandStaffTextNoteheadInk {
+                try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
+                    .init(kind: .displayText, text: "C4", attributes: attributes)
+                ], metrics: metrics, staffStep: 4, noteSize: size))
+            }
+            let automatic = try make([:])
+            let moved = try make(["relative-x": "12.5", "relative-y": "-7.5"])
+            let a = automatic.runs[0].path.cgPath.boundingBoxOfPath
+            let b = moved.runs[0].path.cgPath.boundingBoxOfPath
+            let scale = metrics.glyphScale(size: size)
+            #expect(abs((b.midX - a.midX) * scale - 1.25) < 0.0001)
+            #expect(abs((b.midY - a.midY) * scale + 0.75) < 0.0001)
+            #expect(abs(a.width - b.width) < 0.0001 && abs(a.height - b.height) < 0.0001)
+            #expect(moved.body == automatic.body)
+            #expect(moved.bounds.maxX >= b.maxX && moved.bounds.minY <= b.minY)
+            #expect(try make(["relative-x": "nan", "relative-y": "inf"]) == automatic)
+        }
+    }
+
+    @Test
+    func explicitAlignmentUsesNoteLeftAndStaffTopOrigins() throws {
+        for size: ScoreNoteSize in [.full, .cue, .graceCue, .large] {
+            let scale = metrics.glyphScale(size: size)
+            for step in [-2, 4, 10] {
+                for horizontal in ["left", "center", "right"] {
+                    for vertical in ["top", "middle", "bottom"] {
+                        let ink = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadHalf), source: [
+                            .init(kind: .displayText, text: "C4", attributes: ["default-x": "7.5", "default-y": "-17.5",
+                                "relative-x": "2.5", "relative-y": "-2.5", "halign": horizontal, "valign": vertical])
+                        ], metrics: metrics, staffStep: step, noteSize: size))
+                        let body = ink.body.cgPath.boundingBoxOfPath
+                        let bounds = ink.runs[0].path.cgPath.boundingBoxOfPath
+                        let x = horizontal == "left" ? bounds.minX : horizontal == "right" ? bounds.maxX : bounds.midX
+                        let y = vertical == "top" ? bounds.maxY : vertical == "bottom" ? bounds.minY : bounds.midY
+                        #expect(abs((x - body.minX) * scale - 1) < 0.0001)
+                        #expect(abs(y * scale - (Double(8 - step) / 2 - 2)) < 0.0001)
+                        #expect(ink.bounds.minX <= bounds.minX && ink.bounds.maxX >= bounds.maxX)
+                        #expect(ink.bounds.minY <= bounds.minY && ink.bounds.maxY >= bounds.maxY)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     func emptyAndUnsupportedRunsDoNotReplaceTheHead() {
         #expect(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [],
             metrics: metrics, staffStep: 0, noteSize: .full) == nil)

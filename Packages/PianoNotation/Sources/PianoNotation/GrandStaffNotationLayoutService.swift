@@ -9,7 +9,7 @@ struct GrandStaffNotationLayoutService {
 
     struct Prepared: Sendable {
         let input: Input
-        let staffSteps: [(tick: Int, staffNumber: Int, step: Int)]
+        let staffExtentSteps: [(tick: Int, staffNumber: Int, step: Int)]
         let tremoloHeadroomStaffSpaces: Double
         fileprivate let defaultTick: Double
         fileprivate let items: [GrandStaffNotationItem]
@@ -208,7 +208,8 @@ struct GrandStaffNotationLayoutService {
             )
             let headInk = GrandStaffTextNoteheadInk.make(base: baseInk,
                 source: source.appearance.noteheadTextRuns, metrics: metrics,
-                staffStep: 0, noteSize: noteSize)
+                staffStep: staffStep(for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef),
+                noteSize: noteSize)
                 .map(GrandStaffNoteheadInk.text) ?? baseInk
             return LayoutNote(
                 performedID: occurrence.performedID,
@@ -469,11 +470,14 @@ struct GrandStaffNotationLayoutService {
             })
         return Prepared(
             input: input,
-            staffSteps: occurrences.compactMap { occurrence in
+            staffExtentSteps: occurrences.compactMap { occurrence in
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.tick, occurrence.staffNumber,
                     staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
-            } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) },
+            } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
+                + chordBuild.items.flatMap { item in
+                    item.textInkStaffSteps(metrics: tremoloMetrics).map { (item.tick, item.staffNumber, $0) }
+                },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,

@@ -501,6 +501,14 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
         noteheadInk?.bounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize, enclosures: noteheadEnclosures)
     }
 
+    /// Extents for the stable viewport, not additional written pitches.
+    func textInkStaffSteps(metrics: GrandStaffEngravingMetrics) -> [Int] {
+        guard case .text = noteheadInk, let bounds = noteheadBounds(metrics: metrics) else { return [] }
+        let scale = 2 * metrics.glyphScale(size: noteSize)
+        return [floor(Double(staffStep) + bounds.minY * scale),
+                ceil(Double(staffStep) + bounds.maxY * scale)].compactMap { Int(exactly: $0) }
+    }
+
     var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
         noteheadParenthesized ? [.noteheadParentheses] : []
     }

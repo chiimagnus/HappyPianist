@@ -152,3 +152,50 @@ func writtenTextFormattingReachesBothOccurrencesWithoutChangingMusic(enclosure: 
         #expect(ink.runs.allSatisfy { !$0.path.isEmpty })
     }
 }
+
+@MainActor
+@Test(arguments: [ScoreNoteSize.full, .cue, .graceCue, .large])
+func positionedTextUsesGlobalTenthsAcrossStavesAndRepeats(size: ScoreNoteSize) throws {
+    let label = "<notehead-text><display-text default-x=\"7.5\" relative-x=\"2.5\" default-y=\"35\" relative-y=\"5\" halign=\"right\" valign=\"top\">C4</display-text><accidental-text color=\"#0000FF\" relative-x=\"-2\" relative-y=\"3\">sharp</accidental-text></notehead-text>"
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves>
+    <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type size="\(size.rawValue)">quarter</type><notehead>normal</notehead>\(label)<staff>1</staff></note>
+    <note><pitch><step>F</step><octave>3</octave></pitch><duration>1</duration><voice>1</voice><type size="\(size.rawValue)">quarter</type><notehead>normal</notehead>\(label)<staff>2</staff></note>
+    <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: label, with: "").utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+    let controlExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: control)
+    let plan = makeTestScorePerformancePlan(from: expanded)
+    let controlPlan = makeTestScorePerformancePlan(from: controlExpanded)
+    #expect(plan.noteEvents == controlPlan.noteEvents && plan.controllerEvents == controlPlan.controllerEvents && plan.tempoEvents == controlPlan.tempoEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    #expect(projection.fallbacks.isEmpty)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
+    let layout = service.makeLayout(prepared: prepared, overlay: .empty, context: nil, viewportWidthStaffSpaces: 1000, scrollTick: 0)
+    #expect(layout.items.count == 4)
+    #expect(Set(layout.items.map(\.staffNumber)) == [1, 2])
+    let metrics = GrandStaffEngravingMetrics()
+    let scale = metrics.glyphScale(size: size)
+    for item in layout.items {
+        guard case let .text(ink) = item.noteheadInk else { Issue.record("Missing positioned text"); continue }
+        let box = ink.runs[0].path.cgPath.boundingBoxOfPath
+        let body = ink.body.cgPath.boundingBoxOfPath
+        #expect(item.noteSize == size)
+        #expect(abs((box.maxX - body.minX) * scale - 1) < 0.0001)
+        #expect(abs(box.maxY * scale - (Double(8 - item.staffStep) / 2 + 4)) < 0.0001)
+        #expect(prepared.staffExtentSteps.contains { $0.tick == item.tick && $0.staffNumber == item.staffNumber && $0.step >= 16 })
+    }
+    let viewModel = GrandStaffNotationPresentationViewModel()
+    let initial = viewModel.makePresentation(size: .init(width: 480, height: 320), lineSpacing: 22,
+        prepared: prepared, overlay: .empty, context: nil, focusedHand: nil, scrollTick: 0)
+    let later = viewModel.makePresentation(size: .init(width: 480, height: 320), lineSpacing: 22,
+        prepared: prepared, overlay: .empty, context: nil, focusedHand: nil, scrollTick: Double(expanded.measures.last?.startTick ?? 0))
+    #expect(initial.viewportLayout.requiredHeight == later.viewportLayout.requiredHeight)
+    #expect(initial.viewportLayout.canvasYOffset == later.viewportLayout.canvasYOffset)
+}

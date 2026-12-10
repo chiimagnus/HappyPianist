@@ -130,7 +130,7 @@ struct GrandStaffNotationPresentationViewModel {
                 $0.occurrence.startTick < range.upperBound && $0.occurrence.stopTick >= range.lowerBound
             }.flatMap { [$0.occurrence.startTick, $0.occurrence.stopTick] })
         } else { [] }
-        for entry in prepared.staffSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
+        for entry in prepared.staffExtentSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
             let step = entry.step
             if entry.staffNumber >= 2 {
                 minBassStep = min(minBassStep, step)
