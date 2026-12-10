@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 
 struct GrandStaffGlyphBounds: Equatable {
     let minX: Double
@@ -18,7 +19,6 @@ struct GrandStaffGlyphBounds: Equatable {
 struct GrandStaffEngravingMetrics: Equatable {
     // All values are expressed in staff spaces; the viewport applies the display scale once.
     let smuflEmSize = 4.0
-    let graceNoteScale = 0.70
     let staffLineThickness = 0.13
     let stemThickness = 0.12
     let hairpinThickness = 0.16
@@ -39,8 +39,13 @@ struct GrandStaffEngravingMetrics: Equatable {
 
     let noteheadColumnWidth = 1.18
 
-    func glyphScale(isGrace: Bool) -> Double {
-        isGrace ? graceNoteScale : 1
+    func glyphScale(size: ScoreNoteSize) -> Double {
+        switch size {
+        case .full: 1
+        case .cue: 0.70
+        case .graceCue: 0.50
+        case .large: 1.25
+        }
     }
 
     func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {

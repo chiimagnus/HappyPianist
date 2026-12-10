@@ -183,11 +183,13 @@ struct MusicXMLParserDelegateState {
     var noteAttackTicks: Int?
     var noteReleaseTicks: Int?
     var noteIsGrace = false
+    var noteIsCue = false
     var noteGraceSlash = false
     var noteGraceStealTimePrevious: Double?
     var noteGraceStealTimeFollowing: Double?
     var noteGraceMakeTimeTicks: Int?
     var noteType: String?
+    var noteTypeSizeToken: String?
     var noteDotCount = 0
     var isInTimeModification = false
     var noteTimeModificationActualNotes: Int?

@@ -69,6 +69,7 @@ extension ScoreNotationProjection {
                 ),
                 voice: note.voice ?? 1,
                 isGrace: note.isGrace,
+                isCue: note.isCue,
                 graceSlash: note.graceSlash,
                 ties: note.ties,
                 slurs: note.slurs,
@@ -502,6 +503,11 @@ extension ScoreNotationProjection {
                     reason: .unsupportedNoteheadToken,
                     placeholderPolicy: .reserveRhythmicSpace
                 ))
+            }
+
+            if let token = note.appearance.noteTypeSizeToken, ScoreNoteSize(rawValue: token) == nil {
+                result.append(Fallback(sourceID: source.sourceID, kind: .noteSize, sourceKindToken: token,
+                    reason: .unsupportedNoteSize, placeholderPolicy: .reserveRhythmicSpace))
             }
 
             if note.isRest, let position = note.appearance.restDisplayPosition, !position.isValid {

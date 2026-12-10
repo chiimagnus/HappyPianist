@@ -304,7 +304,8 @@ extension MusicXMLParserDelegate {
                     accidentalBracketToken: state.accidentalAttributes["bracket"],
                     restDisplayPosition: state.restDisplayStepToken != nil || state.restDisplayOctaveToken != nil
                         ? ScoreRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)
-                        : nil
+                        : nil,
+                    noteTypeSizeToken: state.noteTypeSizeToken
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,
@@ -312,6 +313,7 @@ extension MusicXMLParserDelegate {
                 isPrintObjectVisible: state.noteIsPrintObjectVisible,
                 isChord: state.noteIsChord,
                 isGrace: state.noteIsGrace,
+                isCue: state.noteIsCue,
                 graceSlash: state.noteGraceSlash,
                 graceStealTimePrevious: state.noteGraceStealTimePrevious,
                 graceStealTimeFollowing: state.noteGraceStealTimeFollowing,

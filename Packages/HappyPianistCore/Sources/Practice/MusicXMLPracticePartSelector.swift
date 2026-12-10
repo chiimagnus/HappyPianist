@@ -8,7 +8,7 @@ public struct MusicXMLPracticePartSelector {
     public func select(from score: MusicXMLScore, instruments: [MusicXMLLogicalInstrument]) -> MusicXMLPracticePartSelection {
         let playable = instruments.filter { instrument in
             score.notes.contains { note in
-                instrument.memberPartIDs.contains(note.partID) && note.isRest == false && note.midiNote != nil
+                instrument.memberPartIDs.contains(note.partID) && note.isSoundingNote && note.midiNote != nil
             }
         }
         let explicitPianos = playable.filter { $0.classification == .piano }

@@ -20,7 +20,7 @@ public struct MusicXMLOrnamentScheduler {
         var generatedNotes: [ScoreGeneratedNoteEvent] = []
         var resolutions: [ScorePerformanceNotationResolution] = []
 
-        for noteIndex in notes.indices {
+        for noteIndex in notes.indices where !notes[noteIndex].isCue {
             for notation in notes[noteIndex].performanceNotations {
                 switch notation.kind {
                 case .trillMark, .mordent, .invertedMordent, .turn, .invertedTurn:
@@ -294,7 +294,7 @@ private extension MusicXMLOrnamentScheduler {
             }
             return lhs < rhs
         }
-        for noteIndex in ordered {
+        for noteIndex in ordered where !notes[noteIndex].isCue {
             for notation in notes[noteIndex].performanceNotations where notation.kind == .tremolo {
                 let type = normalized(notation.typeToken) ?? "single"
                 let lane = lane(for: notes[noteIndex])
@@ -433,7 +433,7 @@ private extension MusicXMLOrnamentScheduler {
             }
             return lhs < rhs
         }
-        for noteIndex in ordered {
+        for noteIndex in ordered where !notes[noteIndex].isCue {
             for notation in notes[noteIndex].performanceNotations where notation.kind == .glissando {
                 let key = PairKey(
                     lane: lane(for: notes[noteIndex]),
