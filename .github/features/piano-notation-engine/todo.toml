@@ -190,6 +190,9 @@ PianoNotation76/76、Core523/523、隔离Host8/8及冻结专项2/2，64指纹一
 research/p1-notehead-text/verification.md。
 第32批996e19bc：点状记号的显式绝对/相对位置、附属记号自身坐标、错列和弦及真实墨迹裁切；288 XSD，MusicCore36、MusicXML45、PianoNotation78、\
 Core526、隔离Host12全部通过；1728绘制、144 PNG、36组精确像素位移、64冻结指纹一致。其余适用字号/字体样式、超界坐标与其他缺口继续核销；完整工作树及专业排版未验收。\
+research/p1-notehead-text/verification.md。
+第33批dfe16201：点状记号与符头文字共享字号比例；1584 XSD，PianoNotation78、Core527、隔离Host14全部通过，1188次绘制、108 PNG、\
+64冻结指纹及432位置/264文字字号指纹一致。沿用9pt归一基准，物理缩放、字体族/字重/风格、极端字号、专业排版及完整工作树仍待验收。\
 research/p1-notehead-text/verification.md。\
 """
 
