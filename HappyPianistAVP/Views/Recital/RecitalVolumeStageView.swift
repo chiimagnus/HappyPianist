@@ -149,13 +149,14 @@ struct RecitalVolumeStageView: View {
         .preferredWindowClippingMargins(.horizontal, worldMetrics.convert(CGFloat(horizontalRequest), from: .meters))
         .preferredWindowClippingMargins(.depth, worldMetrics.convert(CGFloat(depthRequest), from: .meters))
         .task(id: identity) {
+            guard !Task.isCancelled, session.libraryRequest?.id == requestID,
+                  identity.programID == (session.program?.spatial != nil ? session.spatialProgramID : nil) else { return }
             runtime?.stop()
             runtime = nil
             presentation = nil
             stageBounds = nil
             renderedScale = nil
             container.children.removeAll()
-            guard session.libraryRequest?.id == requestID else { return }
             session.spatialState = .opening
             session.spatialError = nil
             var pending: RecitalSpatialRuntime?
