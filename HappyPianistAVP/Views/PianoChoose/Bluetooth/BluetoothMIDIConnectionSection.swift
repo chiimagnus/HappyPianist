@@ -1,6 +1,6 @@
 import CoreAudioKit
 import SwiftUI
-import MIDI
+import MIDIIO
 import Practice
 
 struct BluetoothMIDIConnectionSection: View {

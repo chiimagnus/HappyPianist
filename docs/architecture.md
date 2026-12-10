@@ -13,13 +13,14 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 | R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。`RecitalWindowView` 呈现唯一欣赏 Volume 的乐谱与控制，`RecitalVolumeStageView` 拥有当次 RealityKit 资源。 |
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
-| 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；共享 MIDI 模块提供 CoreMIDI 事件及输出。 |
+| 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；独立 MIDIIO 提供 CoreMIDI 事件及输出；Practice 拥有输出度量与产品诊断映射。 |
 | 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
 `Packages/MusicXML` 是独立格式包，依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有播放和 Take 导出由 Practice 提供确定时基及已排序的通道事件。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包；Notation 仅依赖 MusicCore。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑；MIDI 与 Diagnostics 保留当前设备和诊断职责。
+`Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。现有 MIDI 1/2 输入与 MIDI 1 输出保留原行为。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包；Notation 仅依赖 MusicCore。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑、输出度量及 MIDI 通信诊断映射；Diagnostics 仍拥有记录与持久化。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 

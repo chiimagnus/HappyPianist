@@ -1,6 +1,5 @@
 import CoreMIDI
 import Darwin
-import Diagnostics
 import Foundation
 import os
 
@@ -98,12 +97,19 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
         set { stateLock.withLock { $0.onLastErrorMessageChange = newValue } }
     }
 
-    private let diagnosticsReporter: (any DiagnosticsReporting)?
+    private let namePrefix: String
+    private let issueHandler: (@Sendable (MIDIIOIssue) -> Void)?
     private let refreshScheduler = MIDIRefreshDebouncer(debounce: .milliseconds(200))
     private let stateLock = OSAllocatedUnfairLock(initialState: OutputState())
 
-    public init(diagnosticsReporter: (any DiagnosticsReporting)? = nil) {
-        self.diagnosticsReporter = diagnosticsReporter
+    /// The issue handler runs synchronously on the reporting thread; it must not block
+    /// or reenter this service.
+    public init(
+        namePrefix: String = "MIDIIOOutput",
+        issueHandler: (@Sendable (MIDIIOIssue) -> Void)? = nil
+    ) {
+        self.namePrefix = namePrefix
+        self.issueHandler = issueHandler
     }
 
     deinit {
@@ -185,13 +191,7 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
             return (MIDIFlushOutput(destination), state.onLastErrorMessageChange)
         }
         guard result.0 == noErr else {
-            diagnosticsReporter?.recordSystem(
-                severity: .error,
-                category: .midi,
-                stage: "coreMIDI.flush",
-                summary: "取消 CoreMIDI 未来事件失败",
-                reason: "status=\(result.0)"
-            )
+            issueHandler?(.flushFailed(status: result.0))
             result.1?("MIDIFlushOutput failed: \(result.0)")
             throw CoreMIDIOutputServiceError.flush(result.0)
         }
@@ -226,7 +226,7 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
             if state.clientRef == 0 {
                 var clientRef: MIDIClientRef = 0
                 let status = MIDIClientCreateWithBlock(
-                    "HappyPianistAVPOutputClient" as CFString,
+                    "\(namePrefix)Client" as CFString,
                     &clientRef
                 ) { [weak self] notification in
                     guard MIDIEndpointRouteNotificationPolicy.affectsDestinations(notification) else { return }
@@ -242,7 +242,7 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
                 var outputPortRef: MIDIPortRef = 0
                 let status = MIDIOutputPortCreate(
                     state.clientRef,
-                    "HappyPianistAVPOutputPort" as CFString,
+                    "\(namePrefix)Port" as CFString,
                     &outputPortRef
                 )
                 guard status == noErr else {
@@ -273,13 +273,7 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
             return firstFailure
         }
         if let firstFailure {
-            diagnosticsReporter?.recordSystem(
-                severity: .error,
-                category: .midi,
-                stage: "coreMIDI.routeFlush",
-                summary: "MIDI route 变化时取消未来事件失败",
-                reason: "status=\(firstFailure)"
-            )
+            issueHandler?(.routeFlushFailed(status: firstFailure))
         }
         _ = callbacks.1?()
         scheduleRefreshDestinations()
@@ -308,13 +302,7 @@ public final class CoreMIDIOutputService: MIDIOutputSendingProtocol {
             )
         }
         guard result.0 == noErr else {
-            diagnosticsReporter?.recordSystem(
-                severity: .error,
-                category: .midi,
-                stage: "coreMIDI.send",
-                summary: "发送 MIDI 消息失败",
-                reason: "status=\(result.0)"
-            )
+            issueHandler?(.sendFailed(status: result.0))
             result.1?("MIDISend failed: \(result.0)")
             throw CoreMIDIOutputServiceError.send(result.0)
         }

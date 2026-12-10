@@ -1,6 +1,6 @@
 import CoreMIDI
 import Foundation
-import MIDI
+import MIDIIO
 import Testing
 
 @Test

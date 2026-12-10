@@ -1,7 +1,7 @@
 import AudioToolbox
 import AVFAudio
 import Foundation
-import MIDI
+import MIDIIO
 import Practice
 @testable import HappyPianistAVP
 import os

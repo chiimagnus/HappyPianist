@@ -1,6 +1,6 @@
 import Foundation
 import Diagnostics
-import MIDI
+import MIDIIO
 @testable import Practice
 @testable import MusicXML
 @testable import HappyPianistAVP

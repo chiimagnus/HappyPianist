@@ -1,4 +1,4 @@
-import MIDI
+import MIDIIO
 
 public struct MIDIPerformanceObservationAdapter {
     private var synchronizer: PerformanceClockSynchronizer

@@ -19,7 +19,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 <a id="p3-t1"></a>
 ### P3-T1 选择准确、可维护的 MIDI 解析与推断路线
 
-- **位置**：`Packages/HappyPianistCore/Sources/MIDI/`、`Sources/Practice/PracticePreparationService.swift`、`ScorePerformancePlan.swift`、`ScoreNotationProjection.swift`、`Sources/MusicXML/` 和实际 `Package.swift` 依赖图。
+- **位置**：`Packages/MIDIFile/Sources/MIDIFile/`、`Packages/MIDIIO/Sources/MIDIIO/`、`Sources/Practice/PracticePreparationService.swift`、`ScorePerformancePlan.swift`、`ScoreNotationProjection.swift`、`Sources/MusicXML/` 和实际 `Package.swift` 依赖图。
 - 核对 Apple Docs 与 visionOS 27.2 SDK，使用可控 SMF 样本验证 AudioToolbox MusicSequence、AVFoundation 等候选 API 是否完整保留原始时基、事件顺序、meta、tempo/meter/key、track/channel、重复音及控制器；不能因能播文件就认定能用于无损解析。与成熟 SMF 解析器及 MIDI-to-score 算法对照，核对许可、编译、错误边界、时间精度、离线性能和原生集成成本。
 - 明确记谱推断消费 MIDIFile 原始事件与 MusicCore 共同事实，输出可审查的书写谱面；不依赖 PianoNotation 的绘制、不在 reader 内置钢琴推断。将记谱推断作为单一职责模块 MusicTranscription（名称暂定），独立测试与调用；依赖限于必要的 MIDIFile 原始事件和 MusicCore 共同音乐事实，不调用产品会话、物理手部规划、MusicXML writer 或渲染器。按真实实现与独立复用价值决定独立 package 或明确 target，P0 不拆空包。
 - 冻结已知 MusicXML→MIDI 的配对集（明确导出工具和设置，不以现有固定 60 BPM 播放序列导出作为全部标准样本）、人工钢琴录制、AI/DAW MIDI、公开许可样本与原创边界夹具。对比从 MIDI 推断的记谱与配对原谱，记录等价写法与不可逆信息，不将原谱无法辨识的属性列为算法失败。
@@ -28,7 +28,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 <a id="p3-t2"></a>
 ### P3-T2 完整读取标准 MIDI 文件及时间基
 
-- **位置**：P0 独立 MIDIFile package（新增必要 SMF 读取能力，不放进实时设备 I/O），`Practice` 既有时间、tempo/controller 领域模型；`MIDITests`、`PracticeTests`。
+- **位置**：P0 独立 MIDIFile package（新增必要 SMF 读取能力，不放进实时设备 I/O），`Practice` 既有时间、tempo/controller 领域模型；`MIDIFileTests`、`PracticeTests`。
 - 解析真实 SMF header/chunks、format、division、VLQ、running status、meta events、note-on velocity 0、note-off、音量与 pedal CC64/66/67、tempo map、meter、key、track/channel/instrument、同 tick 原始事件顺序等。明确 format 0/1、format 2 独立序列及 SMPTE timebase 的格式支持边界。MIDIFile 按文件结构解析已支持的合法格式，包括非钢琴、多乐器、多轨、多通道；钢琴适用性、轨道选择、独立序列选择与冲突解释由 P3-T6 的上层负责，不能在通用 reader 内按产品策略过滤音符。
 - 保持原始字节与事件身份；用整数/有理时基或等价精确映射，避免反复换算和累积误差。保留原始 note-on/off、CC、同 tick 顺序及通道/轨道身份；按键释放、踏板余音、重复击键及歧义 note pair 的解释由实际音乐消费者确定，不在格式 reader 隐式改变事件。异常输入使用有界文件大小、轨道/事件数和时间范围验证，解析取消有实际响应，不静默截断。
 - **验证**：独立参考解析事件全量一致，正反例覆盖 format 0/1/2、PPQN/SMPTE、tempo/meter/key 有无与变化、同 tick 顺序、running status、重叠与无配对事件、EOT、未知 meta、SysEx、非钢琴、截断/VLQ/长度/溢出、超限/长曲、Unicode 路径及取消。支持范围明确，未支持输入给具体错误，不进入后续伪造曲谱。

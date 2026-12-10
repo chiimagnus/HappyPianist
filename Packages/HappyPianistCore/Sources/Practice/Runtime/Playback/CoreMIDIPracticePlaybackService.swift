@@ -1,6 +1,6 @@
 import Foundation
 import Diagnostics
-import MIDI
+import MIDIIO
 
 @MainActor
 public final class CoreMIDIPracticePlaybackService: PracticeSequencerPlaybackServiceProtocol {
@@ -37,7 +37,10 @@ public final class CoreMIDIPracticePlaybackService: PracticeSequencerPlaybackSer
         channel: UInt8 = 0
     ) {
         self.destinationUniqueID = destinationUniqueID
-        self.outputService = outputService ?? CoreMIDIOutputService(diagnosticsReporter: diagnosticsReporter)
+        self.outputService = outputService ?? CoreMIDIOutputService(
+            namePrefix: "HappyPianistAVPOutput",
+            issueHandler: { diagnosticsReporter?.recordMIDIIOIssue($0) }
+        )
         self.outputCapabilities = outputCapabilities
         self.diagnosticsReporter = diagnosticsReporter
         self.hostTimeConverter = hostTimeConverter

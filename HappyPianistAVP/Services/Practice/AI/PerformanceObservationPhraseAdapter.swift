@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 import Practice
 
 /// Converts the app's canonical, capability-aware observation into the subset

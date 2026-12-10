@@ -1,6 +1,6 @@
 import Diagnostics
 import Foundation
-import MIDI
+import MIDIIO
 import Practice
 
 /// AVP presentation adapter for the shared MIDI-only practice lifecycle.

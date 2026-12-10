@@ -9,7 +9,6 @@ let package = Package(
     ],
     products: [
         .library(name: "Diagnostics", targets: ["Diagnostics"]),
-        .library(name: "MIDI", targets: ["MIDI"]),
         .library(name: "Practice", targets: ["Practice"]),
         .library(name: "Notation", targets: ["Notation"]),
         .library(name: "Library", targets: ["Library"]),
@@ -19,6 +18,7 @@ let package = Package(
         .package(path: "../MusicCore"),
         .package(path: "../MusicXML"),
         .package(path: "../MIDIFile"),
+        .package(path: "../MIDIIO"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
@@ -33,12 +33,6 @@ let package = Package(
             dependencies: [
                 "Diagnostics",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
-            ]
-        ),
-        .target(
-            name: "MIDI",
-            dependencies: [
-                "Diagnostics",
             ]
         ),
         .target(
@@ -60,7 +54,7 @@ let package = Package(
                 "CPianoContactQP",
                 "Diagnostics",
                 .product(name: "MusicXML", package: "MusicXML"),
-                "MIDI",
+                .product(name: "MIDIIO", package: "MIDIIO"),
             ]
         ),
         .target(
@@ -85,15 +79,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "MIDITests",
-            dependencies: [
-                "MIDI",
-                "Diagnostics",
-            ]
-        ),
-        .testTarget(
             name: "PracticeTests",
             dependencies: [
+                .product(name: "MIDIIO", package: "MIDIIO"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Practice",
                 "Diagnostics",

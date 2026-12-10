@@ -1,4 +1,4 @@
-import MIDI
+import MIDIIO
 import Practice
 import SwiftUI
 

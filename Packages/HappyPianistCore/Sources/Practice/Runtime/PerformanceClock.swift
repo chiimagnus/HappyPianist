@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 
 public struct PerformanceMonotonicInstant: Codable, Comparable, Hashable, Sendable {
     public let nanoseconds: Int64

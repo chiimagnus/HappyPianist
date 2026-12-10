@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 import Practice
 import MusicXML
 import Diagnostics

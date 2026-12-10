@@ -1,5 +1,5 @@
 import Foundation
-import MIDI
+import MIDIIO
 
 public struct RecordingTakeRecorder {
     private struct NoteRoute: Hashable {

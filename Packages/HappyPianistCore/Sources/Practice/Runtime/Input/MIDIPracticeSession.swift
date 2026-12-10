@@ -1,6 +1,6 @@
 import Diagnostics
 import Foundation
-import MIDI
+import MIDIIO
 
 /// Shared, host-agnostic MIDI practice input lifecycle.
 @MainActor

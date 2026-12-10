@@ -1,6 +1,6 @@
 import Diagnostics
 import Foundation
-import MIDI
+import Practice
 import Testing
 
 @Test
