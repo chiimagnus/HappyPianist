@@ -1,0 +1,19 @@
+{
+  "name": "happypianist-recital-tools",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/scene/pianoFacetFilter.test.ts src/scene/pianoCollisionExact.test.ts src/scene/pianoDepthActual.test.ts src/music.test.ts src/scene/lowerBody.test.ts src/scene/scoreLayout.test.ts src/scene/expression.test.ts src/scene/motion.test.ts src/scene/handSelfContact.test.ts src/scene/pianoAction.test.ts tools/r1-assets/piano-surface-review.test.ts tools/r1-assets/observed-motion.test.ts tools/r1-assets/stream-review.test.ts tools/r1-assets/bake-control.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.4",
+    "@types/three": "0.186.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.2"
+  }
+}

@@ -338,7 +338,7 @@ def main():
     source_hash = digest(source)
     output.mkdir(parents=True)
     root = Path(__file__).resolve().parents[2]
-    reader_path = root / 'website/prototype/tools/r1-assets/verify-performer-mechanics.py'
+    reader_path = root / 'scripts/recital/tools/r1-assets/verify-performer-mechanics.py'
     spec = importlib.util.spec_from_file_location('r1_static_reader', reader_path)
     reader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reader)
