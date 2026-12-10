@@ -533,7 +533,12 @@ struct GrandStaffNotationRenderer {
         if let token = mark.glyphToken {
             if case .ornament = mark.kind, let bounds = engravingMetrics.bounds(for: token) {
                 let edge = mark.placement == .below ? bounds.maxY : bounds.minY
-                point.y += CGFloat(edge * 0.72) * layout.lineSpacing
+                point.y += CGFloat(edge * engravingMetrics.ordinaryMarkScale) * layout.lineSpacing
+            }
+            if mark.articulationAppearance != nil, let bounds = engravingMetrics.bounds(for: token) {
+                let edge = mark.placement == .below ? bounds.maxY : bounds.minY
+                // Font bounds within 0.02 spaces are effectively on the baseline.
+                if abs(edge) > 0.02 { point.y += CGFloat(edge * engravingMetrics.ordinaryMarkScale) * layout.lineSpacing }
             }
             var glyphContext = context
             // SMuFL supplies one curlew glyph; reflect it about its own baseline for inverted use.
@@ -544,7 +549,7 @@ struct GrandStaffNotationRenderer {
                 token,
                 baselineAt: point,
                 centeredOnAdvance: mark.kind != .pedalStart && mark.kind != .pedalStop,
-                scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : 0.72,
+                scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : engravingMetrics.ordinaryMarkScale,
                 color: .primary,
                 opacity: 0.68,
                 in: glyphContext,
@@ -569,17 +574,24 @@ struct GrandStaffNotationRenderer {
         _ mark: GrandStaffNotationMark,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGPoint {
-        let x = layout.xPosition(mark.xPosition)
-        let levelOffset = CGFloat(mark.collisionLevel) * layout.lineSpacing * 1.35
+        let x = layout.xPosition(mark.xPosition) + CGFloat(mark.rightOffsetStaffSpaces ?? 0) * layout.lineSpacing
+        let levelOffset = CGFloat(mark.collisionLevel) * layout.lineSpacing * engravingMetrics.markCollisionStride
+        if mark.articulationAppearance?.writtenArticulation?.isPause == true {
+            let edge = mark.placement == .below
+                ? (mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY)
+                : (mark.staffNumber >= 2 ? layout.bassTopLineY : layout.trebleTopLineY)
+            let gap = layout.lineSpacing * 0.35 + levelOffset
+            return CGPoint(x: x, y: edge + (mark.placement == .below ? gap : -gap))
+        }
         switch mark.placement {
         case .above:
             let base = mark.maximumStaffStep.map {
-                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) - layout.lineSpacing * 1.15
+                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) - layout.lineSpacing * engravingMetrics.markNoteGap
             } ?? ((mark.staffNumber >= 2 ? layout.bassTopLineY : layout.trebleTopLineY) - layout.lineSpacing * 4.2)
             return CGPoint(x: x, y: base - levelOffset)
         case .below:
             let base = mark.minimumStaffStep.map {
-                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) + layout.lineSpacing * 1.15
+                layout.yPosition(staffStep: $0, staffNumber: mark.staffNumber) + layout.lineSpacing * engravingMetrics.markNoteGap
             } ?? ((mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY) + layout.lineSpacing * 2.2)
             return CGPoint(x: x, y: base + levelOffset)
         case .left:

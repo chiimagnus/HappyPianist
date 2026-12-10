@@ -20,6 +20,13 @@ struct MusicXMLParserDelegateState {
         let isPrintObjectVisible: Bool
     }
 
+    struct PendingArticulation {
+        let rawElementToken: String
+        let attributes: [String: String]
+        let isPrintObjectVisible: Bool
+        var textToken: String?
+    }
+
     struct PendingNonArpeggiate {
         let sourceOrdinal: Int
         let attributes: [String: String]
@@ -212,6 +219,7 @@ struct MusicXMLParserDelegateState {
     var noteDynamicsOverrideVelocity: UInt8?
     var isInNoteArticulations = false
     var noteArticulations: Set<ScoreArticulation> = []
+    var noteArticulationAppearances: [PendingArticulation] = []
     var noteFermatas: [ScoreFermataAppearance] = []
     var currentFermataAttributes: [String: String]?
     var noteNotationsVisible = true

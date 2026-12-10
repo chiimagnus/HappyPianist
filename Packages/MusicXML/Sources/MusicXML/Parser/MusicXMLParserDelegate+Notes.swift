@@ -355,7 +355,15 @@ extension MusicXMLParserDelegate {
                         guard pending.text != nil else { return nil }
                         return (ScoreFingeringSourceID(sourceNoteID: sourceID, sourceOrdinal: pending.sourceOrdinal),
                                 pending.appearance)
-                    })
+                    }),
+                    // Written-only declarations use the remaining note-local ordinals,
+                    // preserving the established identities of performance notations.
+                    articulationAppearances: state.noteArticulationAppearances.enumerated().map { index, pending in
+                        ScoreArticulationAppearance(
+                            sourceID: notationSourceID(state.nextNoteNotationSourceOrdinal + index),
+                            rawElementToken: pending.rawElementToken, attributes: pending.attributes,
+                            textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible)
+                    }
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,

@@ -1561,6 +1561,106 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
 
 @MainActor
 @Test
+func notationArticulationsAndPausesKeepTheirWrittenShapesAndVisibleInk() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationArticulations")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_ARTICULATION_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let signs: [(String, String, String, UInt32, UInt32)] = [
+        ("accent", "", "", 0xE4A0, 0xE4A1),
+        ("strong-accent", " type=\"up\"", "", 0xE4AC, 0xE4AC),
+        ("strong-accent", " type=\"down\"", "", 0xE4AD, 0xE4AD),
+        ("staccato", "", "", 0xE4A2, 0xE4A3),
+        ("tenuto", "", "", 0xE4A4, 0xE4A5),
+        ("detached-legato", "", "", 0xE4B2, 0xE4B3),
+        ("staccatissimo", "", "", 0xE4A6, 0xE4A7),
+        ("spiccato", "", "", 0xE4AA, 0xE4AB),
+        ("stress", "", "", 0xE4B6, 0xE4B7),
+        ("unstress", "", "", 0xE4B8, 0xE4B9),
+        ("soft-accent", "", "", 0xED40, 0xED41),
+        ("breath-mark", "", "", 0xE4CE, 0xE4CE),
+        ("breath-mark", "", "comma", 0xE4CE, 0xE4CE),
+        ("breath-mark", "", "tick", 0xE4CF, 0xE4CF),
+        ("breath-mark", "", "upbow", 0xE4D0, 0xE4D0),
+        ("breath-mark", "", "salzedo", 0xE4D5, 0xE4D5),
+        ("caesura", "", "", 0xE4D1, 0xE4D1),
+        ("caesura", "", "normal", 0xE4D1, 0xE4D1),
+        ("caesura", "", "thick", 0xE4D2, 0xE4D2),
+        ("caesura", "", "short", 0xE4D3, 0xE4D3),
+        ("caesura", "", "curved", 0xE4D4, 0xE4D4),
+        ("caesura", "", "single", 0xF42C, 0xF42C)
+    ]
+    func xml(sign: String, hidden: Bool = false, rest: Bool = false, stem: String = "up") -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note>\(rest ? "<rest/>" : "<pitch><step>G</step><octave>4</octave></pitch>")<duration>1</duration><voice>1</voice><type>quarter</type>\(rest ? "" : "<stem>\(stem)</stem>")<staff>1</staff>
+        <notations\(hidden ? " print-object=\"no\"" : "")><articulations>\(sign)</articulations></notations></note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+        </measure></part></score-partwise>
+        """
+    }
+    let service = GrandStaffNotationLayoutService()
+    for (rest, stem) in [(false, "up"), (false, "down"), (true, "none")] {
+        let absent = try ruleVisualModel(xml: xml(sign: "", rest: rest, stem: stem), tick: 0)
+        var hashes: [Int: [String: String]] = [:]
+        for (index, sign) in signs.enumerated() where !rest || index >= 11 {
+            let (name, attributes, value, aboveCode, belowCode) = sign
+            for placement in ["above", "below"] {
+                let element = "<\(name)\(attributes) placement=\"\(placement)\">\(value)</\(name)>"
+                let written = try ruleVisualModel(xml: xml(sign: element, rest: rest, stem: stem), tick: 0)
+                let hidden = try ruleVisualModel(xml: xml(sign: element, hidden: true, rest: rest, stem: stem), tick: 0)
+                let layout = service.makeLayout(projection: written.projection, measureSpans: written.measureSpans,
+                    context: written.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+                let mark = try #require(layout.marks.first { $0.articulationAppearance != nil })
+                let expectedCode = placement == "above" ? aboveCode : belowCode
+                #expect(mark.glyphToken?.smuflCodePoint == expectedCode)
+                #expect(mark.placement == (placement == "above" ? .above : .below))
+                #expect(mark.articulationAppearance?.sourceID?.sourceNoteID == written.projection.sourceNotes[0].id)
+                #expect((mark.attachedRestID != nil) == rest)
+                #expect((mark.rightOffsetStaffSpaces != nil) == (index >= 11))
+                #expect(written.projection.fallbacks.isEmpty)
+                if !rest, index == 10 {
+                    let item = try #require(layout.items.first { $0.tick == 0 })
+                    let chord = try #require(layout.chords.first { $0.id == item.chordID })
+                    let metrics = GrandStaffEngravingMetrics()
+                    let sameSide = (stem == "up" && placement == "above") || (stem == "down" && placement == "below")
+                    let anchor = try #require(placement == "above" ? mark.maximumStaffStep : mark.minimumStaffStep)
+                    if sameSide {
+                        let distance = Double(abs(anchor - item.staffStep)) / 2 + metrics.markNoteGap
+                        #expect(distance >= chord.tremoloStemLength(beamed: false, metrics: metrics)
+                            + metrics.stemThickness / 2 + metrics.articulationStemClearance)
+                    } else { #expect(anchor == item.staffStep) }
+                }
+                let key = "\(expectedCode)-\(placement)"
+                for width in [480, 800, 1600] {
+                    let viewport = CGSize(width: CGFloat(width), height: 320)
+                    let prefix = "\(rest ? "rest" : "note")-\(stem)-\(index)-\(placement)"
+                    let actual = try visualSnapshot(model: written, scrollTick: 0,
+                        imageURL: width == 800 ? output?.appending(path: "\(prefix).png") : nil,
+                        viewport: viewport, fullCanvas: true)
+                    let control = try visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                    let invisible = try visualSnapshot(model: hidden, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                    #expect(actual.sampledInkPixelCount > 100 && actual.hash != control.hash)
+                    #expect(invisible.hash == control.hash)
+                    if let prior = hashes[width]?[key] { #expect(prior == actual.hash) }
+                    else {
+                        #expect(hashes[width]?.values.contains(actual.hash) != true)
+                        hashes[width, default: [:]][key] = actual.hash
+                    }
+                    print("NOTATION_ARTICULATION_PROBE|rest=\(rest)|stem=\(stem)|index=\(index)|placement=\(placement)|width=\(width)|source=\(actual.hash)|control=\(control.hash)|hidden=\(invisible.hash)")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationRestDisplayPositionChangesVisibleInkWithoutSoundingPitch() throws {
     try compareNotationSourceRulePixels(restPositionVisualRuleProbe)
     let sourceXML = """
