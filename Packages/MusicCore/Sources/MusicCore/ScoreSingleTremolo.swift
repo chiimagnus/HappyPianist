@@ -32,11 +32,19 @@ public enum ScoreSingleTremolo: Equatable, Hashable, Sendable {
 }
 
 extension ScorePerformanceNotation {
-    public var writtenSingleTremolo: ScoreSingleTremolo? {
+    var writtenTremoloStrokeCount: Int? {
         guard kind == .tremolo,
               let marks = Int(textToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
-              (0...8).contains(marks)
-        else { return nil }
+              (0...8).contains(marks) else { return nil }
+        return marks
+    }
+
+    public var isDoubleTremoloEndpoint: Bool {
+        kind == .tremolo && (typeToken == "start" || typeToken == "stop")
+    }
+
+    public var writtenSingleTremolo: ScoreSingleTremolo? {
+        guard let marks = writtenTremoloStrokeCount else { return nil }
         switch typeToken ?? "single" {
         case "single":
             return .measured(strokes: marks)

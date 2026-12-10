@@ -25,6 +25,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedArticulation
             case unsupportedArpeggioDirection
             case invalidNonArpeggiateEndpoint
+            case invalidDoubleTremoloEndpoint
             case unsupportedPerformanceNotation
         }
 
@@ -401,6 +402,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
     public let beamOccurrences: ScoreBeamOccurrences
+    public let doubleTremoloPairing: ScoreDoubleTremoloPairing
 
     public static var empty: ScoreNotationProjection {
         ScoreNotationProjection(
@@ -438,10 +440,16 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.attributeChanges = attributeChanges
         let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
         self.nonArpeggiatePairing = pairing
+        let tremolos = ScoreDoubleTremoloPairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        self.doubleTremoloPairing = tremolos
         self.fallbacks = fallbacks + pairing.invalidEndpoints.map {
             Fallback(sourceID: $0.sourceID.sourceNoteID, sourceNotationID: $0.sourceID,
                      kind: .mark, sourceKindToken: "non-arpeggiate",
                      reason: .invalidNonArpeggiateEndpoint, placeholderPolicy: .omit)
+        } + tremolos.invalidEndpoints.map {
+            Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.notation.sourceID,
+                     kind: .mark, sourceKindToken: "tremolo",
+                     reason: .invalidDoubleTremoloEndpoint, placeholderPolicy: .omit)
         }
     }
 }

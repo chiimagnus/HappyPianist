@@ -112,6 +112,7 @@ struct GrandStaffNotationLayout: Equatable {
     let wedges: [GrandStaffWedgeSegment]
     let attributeChanges: [GrandStaffNotationAttributeChange]
     let context: GrandStaffNotationContext?
+    var doubleTremolos: [GrandStaffDoubleTremoloSegment] = []
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {
@@ -124,6 +125,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let noteSize: ScoreNoteSize
     var hasGraceSlash = false
     var singleTremolos: [GrandStaffSingleTremolo] = []
+    var doubleTremoloStrokes: Int = 0
 
     var graceSlashGlyphToken: GrandStaffGlyphToken? {
         guard hasGraceSlash, stem.isVisible, noteType.grandStaffHasStem else { return nil }
@@ -483,6 +485,33 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
 
     var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
         noteheadParenthesized ? [.noteheadParentheses] : []
+    }
+
+    func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
+        let scale = metrics.glyphScale(size: noteSize)
+        let noteheadBounds = noteheadGlyphToken.flatMap {
+            metrics.bounds(for: $0, enclosures: noteheadEnclosures)
+        } ?? metrics.noteheadViewportBounds
+        let noteheadCenter = noteheadXOffset * metrics.noteheadColumnWidth * scale
+        var minX = noteheadCenter + noteheadBounds.minX * scale
+        var maxX = noteheadCenter + noteheadBounds.maxX * scale
+        if let token = displayedAccidental?.glyphToken,
+           let center = accidentalXOffsetStaffSpaces,
+           let bounds = metrics.bounds(for: token, enclosures: displayedAccidental?.enclosures ?? [])
+        {
+            minX = min(minX, center + bounds.minX * scale)
+            maxX = max(maxX, center + bounds.maxX * scale)
+        }
+        if dotCount > 0,
+           let center = dotXOffsetStaffSpaces,
+           let bounds = metrics.bounds(for: .augmentationDot)
+        {
+            maxX = max(
+                maxX,
+                center + bounds.maxX * scale + Double(dotCount - 1) * metrics.dotSpacing
+            )
+        }
+        return (max(0, -minX), max(0, maxX))
     }
 
     var articulationGlyphTokens: [GrandStaffGlyphToken] {

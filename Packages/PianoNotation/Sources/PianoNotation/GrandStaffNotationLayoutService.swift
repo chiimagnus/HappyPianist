@@ -22,6 +22,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
         fileprivate let spanners: [SpannerSegment]
         let wedges: [GrandStaffWedgeSegment]
+        let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
     }
 
@@ -349,13 +350,25 @@ struct GrandStaffNotationLayoutService {
             )
         }
         let beamChords = beamChords(occurrences: occurrences, association: input.projection.beamOccurrences)
-        let chordBuild = buildChordsAndBeams(
+        var chordBuild = buildChordsAndBeams(
             items: rawItems,
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
             beamChords: beamChords,
             measureSpans: measureSpans,
             restBreaks: restBreaks
         )
+        let doubleTremoloVisits = GrandStaffDoubleTremoloLayout.visibleOccurrences(
+            input.projection.doubleTremoloPairing, chords: chordBuild.chords)
+        if !doubleTremoloVisits.isEmpty {
+            var strokesByChordID: [String: Int] = [:]
+            for visit in doubleTremoloVisits {
+                strokesByChordID["chord-\(visit.startChordID.description)"] = visit.span.strokes
+                strokesByChordID["chord-\(visit.stopChordID.description)"] = visit.span.strokes
+            }
+            for index in chordBuild.chords.indices {
+                chordBuild.chords[index].doubleTremoloStrokes = strokesByChordID[chordBuild.chords[index].id] ?? 0
+            }
+        }
         let rests = occurrences.compactMap { occurrence -> GrandStaffNotationRest? in
             let source = occurrence.source
             guard source.isRest, source.isPrintObjectVisible
@@ -420,7 +433,7 @@ struct GrandStaffNotationLayoutService {
         )
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = GrandStaffEngravingMetrics()
-        let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty }.map { chord in
+        let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty || $0.doubleTremoloStrokes > 0 }.map { chord in
             chord.tremoloStemLength(beamed: false, metrics: tremoloMetrics)
                 * tremoloMetrics.glyphScale(size: chord.noteSize)
         }.max() ?? 0
@@ -445,6 +458,8 @@ struct GrandStaffNotationLayoutService {
             wedges: GrandStaffWedgeLayout.prepare(
                 endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
             ),
+            doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
+                chords: chordBuild.chords, items: chordBuild.items, spacing: spacing),
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
                 ($0.id.description, $0.performanceEventIDs)
             })
@@ -494,7 +509,8 @@ struct GrandStaffNotationLayoutService {
                 noteType: chord.noteType,
                 noteSize: chord.noteSize,
                 hasGraceSlash: chord.hasGraceSlash,
-                singleTremolos: chord.singleTremolos
+                singleTremolos: chord.singleTremolos,
+                doubleTremoloStrokes: chord.doubleTremoloStrokes
             )
         }
         let positionedRests = prepared.rests.map { rest in
@@ -608,7 +624,10 @@ struct GrandStaffNotationLayoutService {
                 viewportWidth: safeViewportWidth, activeTickRange: activeTickRange
             ),
             attributeChanges: positionedAttributeChanges,
-            context: context
+            context: context,
+            doubleTremolos: GrandStaffDoubleTremoloLayout.visible(prepared.doubleTremolos,
+                spacing: spacing, scrollPosition: scrollPosition, viewportWidth: safeViewportWidth,
+                activeTickRange: activeTickRange, visibleChordIDs: visibleChordIDs)
         )
     }
 
@@ -1332,35 +1351,16 @@ struct GrandStaffNotationLayoutService {
     ) -> [GrandStaffHorizontalSpacingService.RhythmicColumn] {
         let metrics = GrandStaffEngravingMetrics()
         var columns: [GrandStaffHorizontalSpacingService.RhythmicColumn] = []
+        let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
         for item in items {
-            let scale = metrics.glyphScale(size: item.noteSize)
-            let noteheadBounds = item.noteheadGlyphToken.flatMap {
-                metrics.bounds(for: $0, enclosures: item.noteheadEnclosures)
-            } ?? metrics.noteheadViewportBounds
-            let noteheadCenter = item.noteheadXOffset * metrics.noteheadColumnWidth * scale
-            var minX = noteheadCenter + noteheadBounds.minX * scale
-            var maxX = noteheadCenter + noteheadBounds.maxX * scale
-            if let token = item.displayedAccidental?.glyphToken,
-               let center = item.accidentalXOffsetStaffSpaces,
-               let bounds = metrics.bounds(for: token, enclosures: item.displayedAccidental?.enclosures ?? [])
-            {
-                minX = min(minX, center + bounds.minX * scale)
-                maxX = max(maxX, center + bounds.maxX * scale)
-            }
-            if item.dotCount > 0,
-               let center = item.dotXOffsetStaffSpaces,
-               let bounds = metrics.bounds(for: .augmentationDot)
-            {
-                maxX = max(
-                    maxX,
-                    center + bounds.maxX * scale + Double(item.dotCount - 1) * metrics.dotSpacing
-                )
-            }
+            let extents = item.horizontalInkExtents(metrics: metrics)
+            let tremoloMargin = doubleTremoloChordIDs.contains(item.chordID ?? "")
+                ? 0.75 * metrics.glyphScale(size: item.noteSize) : 0
             columns.append(.init(
                 tick: item.tick,
                 durationTicks: item.durationTicks,
-                leftExtent: max(0, -minX),
-                rightExtent: max(0, maxX)
+                leftExtent: extents.left + tremoloMargin,
+                rightExtent: extents.right + tremoloMargin
             ))
         }
         for chord in chords {

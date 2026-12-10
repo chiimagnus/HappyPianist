@@ -605,7 +605,7 @@ extension ScoreNotationProjection {
                 ))
             }
             result.append(contentsOf: note.performanceNotations.compactMap { notation in
-                guard notation.writtenOrnament == nil,
+                guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint,
                       note.isRest || notation.writtenSingleTremolo == nil else { return nil }
                 return Fallback(
                     sourceID: source.sourceID,
