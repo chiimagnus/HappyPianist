@@ -1192,7 +1192,8 @@ struct GrandStaffNotationLayoutService {
             for (index, notation) in (ornamentsByOccurrenceID[occurrenceID] ?? []).enumerated() {
                 guard let ornament = notation.writtenOrnament else { continue }
                 let attached = notation.sourceID.flatMap { byOrnamentID[$0] } ?? []
-                guard let ink = GrandStaffOrnamentInk(ornament, accidentals: attached, metrics: metrics) else { continue }
+                guard let ink = GrandStaffOrnamentInk(ornament, accidentals: attached, metrics: metrics,
+                    argb: GrandStaffWrittenColor.argb(notation.attributes["color"])) else { continue }
                 let kind = GrandStaffNotationMark.Kind.ornament(ink)
                 // A delayed turn belongs to this written note but is engraved in its time interval.
                 let displayTick = tick + (ornament.timing == .delayed ? max(0, durationTicks) / 2 : 0)

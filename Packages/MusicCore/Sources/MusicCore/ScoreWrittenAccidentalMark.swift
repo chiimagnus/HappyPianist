@@ -13,6 +13,7 @@ public struct ScoreWrittenAccidentalMark: Equatable, Sendable {
     public let size: ScoreNoteSize?
     public let parenthesized: Bool
     public let bracketed: Bool
+    public let colorToken: String?
     public let isPrintObjectVisible: Bool
 
     public func hasSupportedAttachment(ornamentIDs: Set<ScoreNotationSourceID>) -> Bool {
@@ -35,6 +36,7 @@ extension ScorePerformanceNotation {
         guard attributes["size"] == nil || size != nil else { return nil }
         return .init(sourceID: sourceID, attachment: attachment, accidental: accidental,
             placementToken: placementToken, size: size, parenthesized: attributes["parentheses"] == "yes",
-            bracketed: attributes["bracket"] == "yes", isPrintObjectVisible: isPrintObjectVisible)
+            bracketed: attributes["bracket"] == "yes", colorToken: attributes["color"],
+            isPrintObjectVisible: isPrintObjectVisible)
     }
 }
