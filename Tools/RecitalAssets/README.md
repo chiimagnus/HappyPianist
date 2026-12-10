@@ -292,17 +292,18 @@ UV1、旋转或镜像法线基、顶点色与颜色贴图相乘、非中性颜�
 并检查旧／新参考与外观来源的四种组合、保存后重新打开并由实际生产入口验证、坏源拒绝与恢复。
 这些测试和中立蒙皮回读不代替整曲动作、衣物、GPU 或现场画面验收。
 
-## Blender 外观与姿态检查
+## Blender 中立外观检查
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b /path/to/candidate/performer.blend \
   --threads 2 --python-exit-code 1 \
-  --python Tools/RecitalAssets/review-performer-poses.py -- \
-  --neutral-only --details hands,face,body --prefix review
+  --python Tools/RecitalAssets/render-performer-preview.py -- \
+  --output-dir /tmp/hp-performer-preview --details hands,face,body
 ```
 
-中立模式仅检查外观和蒙皮，不代表演奏姿态通过。已有同版历史姿态包可以通过 `--poses` 回读；不再维护网页姿态采集和 Three.js 碰撞验证入口。
-实际演奏中的衣料、手部和连续运动在原生候选上独立核对。
+使用当前真实钢琴，不再创建替代琴键或琴凳；检查人物与 GLB 的对应关系及中立外观。
+可用 `--piano` 指定待审查的同版真实钢琴，`--verify-only` 仅核对输入。
+历史网页姿态回放不再维护，按原 Git 版本复现。实际演奏中的衣料、手部和连续运动在原生候选上独立核对。
 
 ## 衣料候选与审查范围
 
