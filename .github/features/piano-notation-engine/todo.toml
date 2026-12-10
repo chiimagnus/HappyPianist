@@ -197,7 +197,10 @@ research/p1-notehead-text/verification.md。
 第34批713a1a4a：合法缺省note type保留源声明、附点及整数duration/divisions精确比例，224数学组合、4 XSD、MusicCore37、MusicXML45、\
 PianoNotation78、Core531全部通过；隔离Host8通过/1历史golden失败（实际哈希与P0完全一致），18对像素等价及64冻结指纹一致。无法推断类型保留诊断并明确拒绝产品准备；\
 小数duration/divisions、附点格式、print-dot/print-leger、其余样式及完整工作树仍待核销。\
-research/p1-notehead-text/verification.md。\
+research/p1-notehead-text/verification.md。
+第35批a86be888：可见主体附点与音符加线独立控制；MusicCore38、MusicXML45、PianoNotation78、Core532全通过，\
+隔离Host9通过/1历史golden失败（原哈希），108绘制、64冻结指纹一致。54合法XSD外部对照，Verovio附点36/54、音符加线18/27符合规范。隐藏主体显式yes、\
+print-spacing、附点独立样式、完整工作树未核销。research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
