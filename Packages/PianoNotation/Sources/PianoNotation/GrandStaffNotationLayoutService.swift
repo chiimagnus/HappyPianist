@@ -484,7 +484,7 @@ struct GrandStaffNotationLayoutService {
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
             marks: rawMarks,
-            writtenPointMarks: rawMarks.filter(\.hasWrittenPointPosition),
+            writtenPointMarks: rawMarks.filter(\.hasWrittenPointGeometry),
             barlineTicks: barlineTicks,
             spacing: spacing,
             spanners: pairedSpannerSegments(occurrences: occurrences),
@@ -608,7 +608,7 @@ struct GrandStaffNotationLayoutService {
             if let restID = mark.attachedRestID,
                mark.ornamentInk?.timing != .delayed || mark.writtenPosition?.defaultX != nil {
                 guard let restPosition = restPositionsByID[restID],
-                      mark.hasWrittenPointPosition || visibleRestIDs.contains(restID) else { return nil }
+                      mark.hasWrittenPointGeometry || visibleRestIDs.contains(restID) else { return nil }
                 xPosition = restPosition
             } else {
                 let position = isBarlineMark(mark.kind)
@@ -619,7 +619,7 @@ struct GrandStaffNotationLayoutService {
             }
             let positioned = copy(mark: mark, xPosition: xPosition + (mark.writtenXOffset ?? 0) / safeViewportWidth)
             guard activeTickRange?.contains(positioned.tick) ?? true else { return nil }
-            if positioned.hasWrittenPointPosition, let bounds = positioned.pointInkBounds(metrics: markMetrics) {
+            if positioned.hasWrittenPointGeometry, let bounds = positioned.pointInkBounds(metrics: markMetrics) {
                 let automaticOffset = positioned.writtenXOffset == nil ? (positioned.rightOffsetStaffSpaces ?? 0) : 0
                 let left = positioned.xPosition + (automaticOffset + bounds.minX) / safeViewportWidth
                 let right = positioned.xPosition + (automaticOffset + bounds.maxX) / safeViewportWidth
@@ -1208,7 +1208,8 @@ struct GrandStaffNotationLayoutService {
                 let attached = notation.sourceID.flatMap { byOrnamentID[$0] } ?? []
                 let position = GrandStaffWrittenPosition(notation.attributes)
                 guard let ink = GrandStaffOrnamentInk(ornament, accidentals: attached, metrics: metrics,
-                    argb: GrandStaffWrittenColor.argb(notation.attributes["color"]), writtenPosition: position) else { continue }
+                    argb: GrandStaffWrittenColor.argb(notation.attributes["color"]), writtenPosition: position,
+                    fontSizeRatio: GrandStaffWrittenFontSize.ratio(notation.attributes["font-size"])) else { continue }
                 let kind = GrandStaffNotationMark.Kind.ornament(ink)
                 // A delayed turn belongs to this written note but is engraved in its time interval.
                 let displayTick = tick + (ornament.timing == .delayed && position?.defaultX == nil ? max(0, durationTicks) / 2 : 0)
@@ -1563,7 +1564,8 @@ struct GrandStaffNotationLayoutService {
         _ mark: GrandStaffNotationMark,
         metrics: GrandStaffEngravingMetrics
     ) -> (left: Double, right: Double) {
-        if let offset = mark.writtenXOffset, let bounds = mark.pointInkBounds(metrics: metrics) {
+        if mark.hasWrittenPointGeometry, let bounds = mark.pointInkBounds(metrics: metrics) {
+            let offset = mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0
             return (max(0, -(bounds.minX + offset)) + 0.15, max(0, bounds.maxX + offset) + 0.15)
         }
         if let bounds = mark.measuredInkBounds {

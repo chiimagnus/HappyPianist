@@ -51,9 +51,10 @@ extension ScoreArticulationAppearance {
               let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
+        let scale = metrics.ordinaryMarkScale * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
         guard let clearance = metrics.stemTipClearance(
-            inkMinX: ink.minX * metrics.ordinaryMarkScale + horizontalOffset,
-            inkMaxX: ink.maxX * metrics.ordinaryMarkScale + horizontalOffset,
+            inkMinX: ink.minX * scale + horizontalOffset,
+            inkMaxX: ink.maxX * scale + horizontalOffset,
             placement: placement, item: item, chord: chord, stemEndItem: end, isBeamed: isBeamed
         ) else { return noteRange }
         let markGap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
@@ -76,9 +77,11 @@ extension ScoreArticulationAppearance {
         guard isPrintObjectVisible, let shape = writtenArticulation else { return nil }
         let placement = resolvedPlacement(voice: voice)
         let token = shape.glyphToken(placement: placement)
-        let bounds = GrandStaffEngravingMetrics().bounds(for: token)
+        let metrics = GrandStaffEngravingMetrics()
+        let bounds = metrics.bounds(for: token)
+        let scale = metrics.ordinaryMarkScale * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
         let offset = shape.isPause
-            ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * GrandStaffEngravingMetrics().ordinaryMarkScale / 2
+            ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * scale / 2
             : nil
         return GrandStaffNotationMark(
             id: "\(occurrenceID):articulation:\(sourceID?.sourceOrdinal ?? index)",
