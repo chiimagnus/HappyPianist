@@ -187,6 +187,9 @@ research/p1-notehead-text/verification.md。
 64冻结指纹一致。全谱物理缩放、其他书写格式、专业可读性和最新工作树集成尚未核销。下一组点状记谱印刷样式，见 research/p1-notehead-text/verification.md。
 第31批 3f4729c5：八类点状记号独立 RGB/ARGB 与整体 alpha，160 XSD 控制、978次绘制、86 PNG；MusicCore36/36、MusicXML45/45、\
 PianoNotation76/76、Core523/523、隔离Host8/8及冻结专项2/2，64指纹一致。适用显式位置、其余样式、专业可读性及完整工作树集成仍待核销。见 \
+research/p1-notehead-text/verification.md。
+第32批996e19bc：点状记号的显式绝对/相对位置、附属记号自身坐标、错列和弦及真实墨迹裁切；288 XSD，MusicCore36、MusicXML45、PianoNotation78、\
+Core526、隔离Host12全部通过；1728绘制、144 PNG、36组精确像素位移、64冻结指纹一致。其余适用字号/字体样式、超界坐标与其他缺口继续核销；完整工作树及专业排版未验收。\
 research/p1-notehead-text/verification.md。\
 """
 
