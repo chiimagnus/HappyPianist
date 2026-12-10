@@ -61,10 +61,71 @@ func oneThousandTwentyFourthNotesUseAllEightFallbackBeamLevels() {
 }
 
 @Test
-func parserRejectsMissingAndUnsupportedWrittenRhythms() {
+func omittedNoteTypesRetainSourceOmissionAndRecoverExactRhythm() throws {
+    let explicit = try MusicXMLParser().parse(data: Data(standardRhythmMusicXML.utf8))
+    let omittedXML = standardRhythmMusicXML.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression)
+    let omitted = try MusicXMLParser().parse(data: Data(omittedXML.utf8))
+    #expect(omitted.notes.count == explicit.notes.count)
+    #expect(omitted.notes.allSatisfy { $0.writtenRhythm?.noteType == nil })
+    #expect(omitted.notes.map(\.durationTicks) == explicit.notes.map(\.durationTicks))
+    let plan = makeTestScorePerformancePlan(from: omitted)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: omitted)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
+    #expect(projection.fallbacks.isEmpty)
+    #expect(layout.items.map(\.noteType) == ScoreNoteType.allCases)
+    #expect(layout.rests.map(\.noteType) == ScoreNoteType.allCases)
+}
+
+@Test
+func omittedTypesPreserveDotsTupletsCuesAndRepeatedOccurrences() throws {
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/omitted-type-notation.musicxml"), encoding: .utf8)
+    let explicit = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let omitted = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression).utf8))
+    #expect(omitted.notes.map { $0.writtenRhythm?.resolvedNoteType } == explicit.notes.map { $0.writtenRhythm?.noteType })
+    #expect(omitted.notes.map { $0.writtenRhythm?.dotCount } == explicit.notes.map { $0.writtenRhythm?.dotCount })
+    #expect(omitted.notes.map { $0.writtenRhythm?.timeModification } == explicit.notes.map { $0.writtenRhythm?.timeModification })
+    #expect(omitted.notes[0].durationTicks == 1097)
+    #expect(omitted.notes[0].writtenRhythm?.omittedTypeDuration == .init(units: 16, unitsPerQuarter: 56))
+    let expander = MusicXMLStructureExpander()
+    let control = expander.expandRepeatAndEndingIfPossible(score: explicit)
+    let expanded = expander.expandRepeatAndEndingIfPossible(score: omitted)
+    #expect(expanded.notes.count == 22)
+    let plan = makeTestScorePerformancePlan(from: expanded)
+    let controlPlan = makeTestScorePerformancePlan(from: control)
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: omitted, performedScore: expanded)
+    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: explicit, performedScore: control)
+    #expect(projection.fallbacks.isEmpty)
+    #expect(projection.sourceNotes.allSatisfy { $0.writtenRhythm?.noteType == nil })
+    let service = GrandStaffNotationLayoutService()
+    #expect(service.makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        == service.makeLayout(projection: controlProjection, measureSpans: control.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0))
+}
+
+@Test
+func ambiguousOmittedTypesRemainExplicitlyUnresolved() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>10000</divisions></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>10001</duration></note>
+    <note><grace/><pitch><step>D</step><octave>4</octave></pitch></note>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>10000</duration><type>quarter</type></note>
+    </measure></part></score-partwise>
+    """
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(score.notes[0].durationTicks == ScoreTimebase.ticksPerQuarter)
+    #expect(score.notes[0].writtenRhythm?.resolvedNoteType == nil)
+    #expect(score.notes[1].writtenRhythm?.resolvedNoteType == nil)
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    #expect(projection.fallbacks.map(\.reason) == [.unresolvedNoteType, .unresolvedNoteType])
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
+    #expect(layout.items.count == 1)
+}
+
+@Test
+func parserRejectsMissingDurationAndUnsupportedWrittenTypes() {
     for (replacement, expected) in [
-        ("", MusicXMLWrittenRhythmFailure.missingType),
-        ("<type>Quarter</type>", .unsupportedType),
+        ("<type>Quarter</type>", MusicXMLWrittenRhythmFailure.unsupportedType),
         ("<type>quarter</type>", .missingDuration),
     ] {
         let xml = """

@@ -218,6 +218,7 @@ extension MusicXMLParserDelegate {
             state.noteAccidentalToken = nil
             state.noteOctave = nil
             state.noteDuration = nil
+            state.noteDurationUnits = nil
             state.noteNoteheadToken = nil
             state.noteheadAttributes = [:]
             state.noteheadTextRuns = []
@@ -600,6 +601,7 @@ extension MusicXMLParserDelegate {
                 let normalizedDuration = normalizeDuration(duration)
                 if state.isInNote {
                     state.noteDuration = normalizedDuration
+                    state.noteDurationUnits = duration
                 } else if state.isInBackup {
                     moveCurrentTick(by: -normalizedDuration)
                 } else if state.isInForward {

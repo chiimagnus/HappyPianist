@@ -53,8 +53,9 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
   实测差异、工具选择和未覆盖条件见[曲谱说明](../Resources/Music/satie-gymnopedie-1/README.md#pdf扫描谱与-omr)；不阻塞已有曲目的演出。
 - 外部 MusicXML/MXL 在导入持久化前验证普通文件和大小；MXL 另验证 archive 路径、条目数、
   解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
-  普通 note/rest 需要标准 written note type，非 grace note 必须有显式 duration；
-  整小节休止按谱面语义处理。
+  非 grace note 必须有显式 duration；MusicXML 允许省略 note type。解析保留缺省事实、附点、连音比例及原始整数 duration/divisions，
+  MusicCore 仅在精确有理数对应标准时值时推断显示类型；显式 type 始终优先，演奏 tick 不受记谱推断影响。整小节休止按谱面语义处理。
+  无法准确确定的缺省类型（如无时长的倚音）保留源事实，静态记谱省略对应墨迹并报告 `unresolvedNoteType`，练习准备返回明确时值错误。
 - 共享解析器按 XML 编码规则识别真实根元素，支持 UTF-8/UTF-16 的 partwise、timewise 及 MXL；
   长文件头、中文和 CDATA 不通过截取字节猜测。作品名、乐章名与显式 composer 署名保留在运行期谱面模型，
   经分谱筛选和反复展开传递。MXL 容器按展开元素名读取入口，等价的默认命名空间和前缀写法结果一致。

@@ -60,8 +60,21 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
 }
 
 @Test
+func preparationAcceptsExactlyRecoverableOmittedType() async throws {
+    let url = try writePreparationFixture(named: "omitted-type", contents: preparationFixture.replacing("<type>quarter</type>", with: ""))
+    defer { try? FileManager.default.removeItem(at: url) }
+    let prepared = try await PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter()).prepare(
+        songID: UUID(), from: url,
+        file: ImportedMusicXMLFile(fileName: "Omitted Type", storedURL: url, importedAt: .now), options: .practice)
+    #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.noteType == nil)
+    #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.resolvedNoteType == .quarter)
+    #expect(!prepared.steps.isEmpty)
+}
+
+@Test
 func preparationMapsInvalidWrittenRhythmToTypedFailure() async throws {
     let invalidFixture = preparationFixture.replacing("<type>quarter</type>", with: "")
+        .replacing("<duration>1</duration>", with: "<duration>3</duration>")
     let url = try writePreparationFixture(named: "missing-rhythm", contents: invalidFixture)
     defer { try? FileManager.default.removeItem(at: url) }
 

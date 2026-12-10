@@ -28,9 +28,9 @@ struct GrandStaffTupletDisplay: Equatable {
                            dotCount: showType && type != nil ? dots : 0)
         }
         actual = portion(tuplet.actual, defaultNumber: modification?.actualNotes,
-                         defaultType: rhythm?.noteType, defaultDots: rhythm?.dotCount ?? 0,
+                         defaultType: rhythm?.resolvedNoteType, defaultDots: rhythm?.dotCount ?? 0,
                          showNumber: numberMode != .none, showType: typeMode != .none)
-        let normalType = modification?.normalTypeToken.map(ScoreNoteType.init(rawValue:)) ?? rhythm?.noteType
+        let normalType = modification?.normalTypeToken.map(ScoreNoteType.init(rawValue:)) ?? rhythm?.resolvedNoteType
         let normalDots = modification?.normalTypeToken == nil ? rhythm?.dotCount ?? 0 : modification?.normalDotCount ?? 0
         normal = portion(tuplet.normal, defaultNumber: modification?.normalNotes,
                          defaultType: normalType, defaultDots: normalDots,

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>56</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification><notations><tuplet type="start" bracket="yes" show-number="both" show-type="both"/></notations></note>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification></note>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>16</duration><type>eighth</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes><normal-type>eighth</normal-type></time-modification><notations><tuplet type="stop"/></notations></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>42</duration><type>eighth</type><dot/></note>
+      <note><rest/><duration>49</duration><type>eighth</type><dot/><dot/></note>
+      <note><cue/><pitch><step>D</step><octave>5</octave></pitch><duration>21</duration><type>16th</type><dot/></note>
+    </measure>
+    <measure number="2">
+      <note><rest measure="yes"/><duration>224</duration></note>
+      <barline location="right"><repeat direction="backward"/></barline>
+    </measure>
+  </part>
+</score-partwise>
