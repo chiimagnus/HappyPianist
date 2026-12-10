@@ -245,6 +245,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */,
+				A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */,
 				A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -656,6 +657,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/MusicXML;
+		};
 		A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/MusicCore;
@@ -679,7 +684,7 @@
 		};
 		A10200000000000000000004 /* MusicXML */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			package = A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */;
 			productName = MusicXML;
 		};
 		A10200000000000000000006 /* HappyPianistTestFixtures */ = {

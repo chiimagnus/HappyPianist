@@ -6,7 +6,8 @@ extension ScoreNotationProjection {
     public init(
         plan: ScorePerformancePlan,
         sourceScore: MusicXMLScore,
-        performedScore: MusicXMLScore? = nil
+        performedScore: MusicXMLScore? = nil,
+        instruments: [MusicXMLLogicalInstrument] = []
     ) {
         let performedScore = performedScore ?? sourceScore
         let sourceAttributeTimeline = ScoreAttributeTimeline(
@@ -20,7 +21,7 @@ extension ScoreNotationProjection {
             clefEvents: performedScore.clefEvents
         )
         let grandStaffRoles = Dictionary(
-            sourceScore.logicalInstruments
+            instruments
                 .flatMap(\.grandStaffPartAssignments)
                 .map { ($0.partID, $0.role) },
             uniquingKeysWith: { first, _ in first }

@@ -1,3 +1,4 @@
+@testable import Practice
 import Foundation
 import MusicCore
 @testable import MusicXML
@@ -41,9 +42,9 @@ func normalizerGroupsExplicitSplitPianoWithoutRewritingSourceParts() throws {
     </score-partwise>
     """
     let raw = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let normalized = MusicXMLPianoGrandStaffNormalizer().normalize(score: raw)
-    let piano = try #require(normalized.logicalInstruments.only)
-    let filtered = normalized.filtering(toLogicalInstrument: piano)
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: raw)
+    let piano = try #require(instruments.only)
+    let filtered = raw.filtering(toPartIDs: Set(piano.memberPartIDs))
 
     #expect(piano.classification == .piano)
     #expect(piano.memberPartIDs == ["LH", "RH"])
@@ -74,12 +75,11 @@ func normalizerDoesNotMergeDistinctNamedPianosFromComplementaryClefs() throws {
     </score-partwise>
     """
 
-    let normalized = try MusicXMLPianoGrandStaffNormalizer().normalize(
-        score: MusicXMLParser().parse(data: Data(xml.utf8))
-    )
+    let parsed = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
 
-    #expect(normalized.logicalInstruments.count == 2)
-    #expect(normalized.logicalInstruments.allSatisfy { $0.memberPartIDs.count == 1 })
+    #expect(instruments.count == 2)
+    #expect(instruments.allSatisfy { $0.memberPartIDs.count == 1 })
 }
 
 @Test
@@ -98,12 +98,11 @@ func normalizerDoesNotMergeIndependentTrebleAndBassInstruments() throws {
       </measure></part>
     </score-partwise>
     """
-    let normalized = try MusicXMLPianoGrandStaffNormalizer().normalize(
-        score: MusicXMLParser().parse(data: Data(xml.utf8))
-    )
-    #expect(normalized.logicalInstruments.count == 2)
-    #expect(normalized.logicalInstruments.allSatisfy { $0.memberPartIDs.count == 1 })
-    #expect(normalized.logicalInstruments.allSatisfy { $0.classification == .other })
+    let parsed = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
+    #expect(instruments.count == 2)
+    #expect(instruments.allSatisfy { $0.memberPartIDs.count == 1 })
+    #expect(instruments.allSatisfy { $0.classification == .other })
 }
 
 private extension Collection {
@@ -116,22 +115,22 @@ private extension Collection {
 func goldenFixtureDoesNotClassifyIndependentInstrumentsAsOnePiano() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "two-instrument-not-piano")
     let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
-    let normalized = MusicXMLPianoGrandStaffNormalizer().normalize(score: parsed)
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
 
-    #expect(normalized.logicalInstruments.count == 2)
-    #expect(Set(normalized.logicalInstruments.flatMap(\.memberPartIDs)) == ["FL", "VC"])
-    #expect(normalized.logicalInstruments.allSatisfy { $0.classification == .other })
-    #expect(Set(normalized.notes.map(\.partID)) == ["FL", "VC"])
-    #expect(Set(normalized.measures.map(\.partID)) == ["FL", "VC"])
+    #expect(instruments.count == 2)
+    #expect(Set(instruments.flatMap(\.memberPartIDs)) == ["FL", "VC"])
+    #expect(instruments.allSatisfy { $0.classification == .other })
+    #expect(Set(parsed.notes.map(\.partID)) == ["FL", "VC"])
+    #expect(Set(parsed.measures.map(\.partID)) == ["FL", "VC"])
 }
 
 @Test
 func splitPianoGoldenFixturePreservesAllPartsAndPerformedOccurrences() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "split-part-grand-staff-piano")
     let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
-    let normalized = MusicXMLPianoGrandStaffNormalizer().normalize(score: parsed)
-    let piano = try #require(normalized.logicalInstruments.only)
-    let source = normalized.filtering(toLogicalInstrument: piano)
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
+    let piano = try #require(instruments.only)
+    let source = parsed.filtering(toPartIDs: Set(piano.memberPartIDs))
 
     #expect(piano.classification == .piano)
     #expect(piano.memberPartIDs == ["LH", "RH"])

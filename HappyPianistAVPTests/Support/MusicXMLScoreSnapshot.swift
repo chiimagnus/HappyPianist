@@ -166,8 +166,8 @@ struct MusicXMLScoreSnapshot {
         return encoder.encode(lines: lines)
     }
 
-    func encodeNormalization(_ score: MusicXMLScore) -> String {
-        encoder.encode(lines: score.logicalInstruments
+    func encodeNormalization(_ instruments: [MusicXMLLogicalInstrument]) -> String {
+        encoder.encode(lines: instruments
             .sorted { $0.id < $1.id }
             .map { instrument in
                 encoder.encode(fields: [
@@ -175,11 +175,15 @@ struct MusicXMLScoreSnapshot {
                     ("id", instrument.id),
                     ("parts", instrument.memberPartIDs.sorted().joined(separator: ",")),
                     ("classification", String(describing: instrument.classification)),
-                    ("evidence", instrument.evidence.map(String.init(describing:)).sorted().joined(separator: ",")),
+                    ("evidence", instrument.evidence.map { evidence in
+                        "MusicXMLLogicalInstrumentEvidence(kind: MusicXML.MusicXMLLogicalInstrumentEvidenceKind.\(evidence.kind.rawValue), partIDs: \(String(reflecting: evidence.partIDs)))"
+                    }.sorted().joined(separator: ",")),
                     (
                         "grandStaffAssignments",
                         instrument.grandStaffPartAssignments
-                            .map(String.init(describing:))
+                            .map { assignment in
+                                "MusicXMLGrandStaffPartAssignment(partID: \(String(reflecting: assignment.partID)), role: MusicXML.MusicXMLGrandStaffPartRole.\(assignment.role.rawValue))"
+                            }
                             .sorted()
                             .joined(separator: ",")
                     ),

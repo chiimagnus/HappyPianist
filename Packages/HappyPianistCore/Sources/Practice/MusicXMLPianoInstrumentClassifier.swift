@@ -1,16 +1,11 @@
+import MusicXML
 import Foundation
 
 
-public struct MusicXMLPianoGrandStaffNormalizer {
+public struct MusicXMLPianoInstrumentClassifier {
     public init() {}
 
-    public func normalize(score: MusicXMLScore) -> MusicXMLScore {
-        var copy = score
-        copy.logicalInstruments = classifyLogicalInstruments(in: score)
-        return copy
-    }
-
-    private func classifyLogicalInstruments(in score: MusicXMLScore) -> [MusicXMLLogicalInstrument] {
+    public func classify(in score: MusicXMLScore) -> [MusicXMLLogicalInstrument] {
         let partIDs = allPartIDs(in: score)
         let metadataByPartID = Dictionary(uniqueKeysWithValues: score.partMetadata.map { ($0.partID, $0) })
         let explicitPianoPartIDs = partIDs.filter { partID in

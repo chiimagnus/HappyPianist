@@ -138,9 +138,9 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             )
         }
         try Self.validateWrittenRhythm(in: rawScore)
-        let normalizedScore = MusicXMLPianoGrandStaffNormalizer().normalize(score: rawScore)
+        let instruments = MusicXMLPianoInstrumentClassifier().classify(in: rawScore)
         let selectedInstrument: MusicXMLLogicalInstrument
-        switch MusicXMLPracticePartSelector().select(from: normalizedScore) {
+        switch MusicXMLPracticePartSelector().select(from: rawScore, instruments: instruments) {
         case let .selected(instrument):
             selectedInstrument = instrument
         case let .ambiguous(ambiguity):
@@ -154,11 +154,11 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
 
         guard let structuralPartID = MusicXMLPracticePartSelector().structuralPartID(
             for: selectedInstrument,
-            in: normalizedScore
+            in: rawScore
         ) else {
             throw PracticePreparationError.noPlayableNotes
         }
-        let sourceScore = normalizedScore.filtering(toLogicalInstrument: selectedInstrument)
+        let sourceScore = rawScore.filtering(toPartIDs: Set(selectedInstrument.memberPartIDs))
 
         try Task.checkCancellation()
         let practiceScore: MusicXMLScore
@@ -181,7 +181,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             )
         }
 
-        let handRouting = MusicXMLHandRouter().assignments(for: practiceScore)
+        let handRouting = MusicXMLHandRouter().assignments(for: practiceScore, instruments: [selectedInstrument])
 
         try Task.checkCancellation()
         let expressivityOptions = MusicXMLRealisticPlaybackDefaults.expressivityOptions
@@ -214,7 +214,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             notes: practiceScore.notes,
             performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
             graceEnabled: expressivityOptions.graceEnabled,
-            logicalInstruments: practiceScore.logicalInstruments,
+            logicalInstruments: [selectedInstrument],
             arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
             interpretationProfile: options.interpretationProfile
         )
@@ -263,7 +263,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let notationProjection = ScoreNotationProjection(
             plan: performancePlan,
             sourceScore: sourceScore,
-            performedScore: practiceScore
+            performedScore: practiceScore,
+            instruments: [selectedInstrument]
         )
 
         let measureSpans = practiceScore.measures.filter { $0.partID == structuralPartID }

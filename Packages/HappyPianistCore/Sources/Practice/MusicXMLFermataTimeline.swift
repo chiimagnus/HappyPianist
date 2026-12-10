@@ -1,3 +1,4 @@
+import MusicXML
 import Foundation
 import MusicCore
 

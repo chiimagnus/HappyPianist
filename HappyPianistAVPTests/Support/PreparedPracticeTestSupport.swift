@@ -1,6 +1,6 @@
 @testable import MusicXML
 import MusicCore
-import Practice
+@testable import Practice
 @testable import HappyPianistAVP
 
 func makeTestPreparedPracticeScoreContext(
@@ -21,7 +21,6 @@ func makeTestPreparedPracticeScoreContext(
     )
     let fallbackScore = MusicXMLScore(
         partMetadata: [MusicXMLPartMetadata(partID: "P1", name: "Piano")],
-        logicalInstruments: [instrument],
         notes: []
     )
     let sourceScore = sourceScore ?? fallbackScore

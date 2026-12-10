@@ -1,3 +1,4 @@
+@testable import Practice
 @testable import MusicXML
 import MusicCore
 @testable import HappyPianistAVP

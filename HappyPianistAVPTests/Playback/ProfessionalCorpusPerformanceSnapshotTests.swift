@@ -105,13 +105,13 @@ private enum CorpusPerformanceSnapshotError: Error, LocalizedError {
 
 private func makeCorpusPerformance(_ fixture: PianoPerformanceCorpusFixture) throws -> CorpusPerformance {
     let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
-    let normalized = MusicXMLPianoGrandStaffNormalizer().normalize(score: parsed)
-    let includedPartIDs = Set(normalized.notes.map(\.partID))
-    let primaryPartID = normalized.logicalInstruments.first?.memberPartIDs.first
-        ?? normalized.notes.first?.partID
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
+    let includedPartIDs = Set(parsed.notes.map(\.partID))
+    let primaryPartID = instruments.first?.memberPartIDs.first
+        ?? parsed.notes.first?.partID
         ?? "P1"
     let performedOrder = MusicXMLStructureExpander().expandStructureIfPossible(
-        score: normalized,
+        score: parsed,
         primaryPartID: primaryPartID,
         includedPartIDs: includedPartIDs
     )

@@ -1,11 +1,12 @@
+import MusicXML
 import Foundation
 
 
 public struct MusicXMLPracticePartSelector {
     public init() {}
 
-    public func select(from score: MusicXMLScore) -> MusicXMLPracticePartSelection {
-        let playable = score.logicalInstruments.filter { instrument in
+    public func select(from score: MusicXMLScore, instruments: [MusicXMLLogicalInstrument]) -> MusicXMLPracticePartSelection {
+        let playable = instruments.filter { instrument in
             score.notes.contains { note in
                 instrument.memberPartIDs.contains(note.partID) && note.isRest == false && note.midiNote != nil
             }

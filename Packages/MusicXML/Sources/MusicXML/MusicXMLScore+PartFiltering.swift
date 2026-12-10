@@ -2,21 +2,13 @@ import Foundation
 
 
 extension MusicXMLScore {
-    public func filtering(toLogicalInstrument instrument: MusicXMLLogicalInstrument) -> MusicXMLScore {
-        filtering(toPartIDs: Set(instrument.memberPartIDs), selectedLogicalInstrument: instrument)
-    }
-
-    private func filtering(
-        toPartIDs partIDs: Set<String>,
-        selectedLogicalInstrument: MusicXMLLogicalInstrument?
-    ) -> MusicXMLScore {
+    public func filtering(toPartIDs partIDs: Set<String>) -> MusicXMLScore {
         MusicXMLScore(
             scoreVersion: scoreVersion,
             workTitle: workTitle,
             movementTitle: movementTitle,
             composers: composers,
             partMetadata: partMetadata.filter { partIDs.contains($0.partID) },
-            logicalInstruments: selectedLogicalInstrument.map { [$0] } ?? [],
             notes: notes.filter { partIDs.contains($0.partID) },
             tempoEvents: tempoEvents.filter { partIDs.contains($0.scope.partID) },
             soundDirectives: soundDirectives.filter { partIDs.contains($0.partID) },
