@@ -140,26 +140,8 @@ node --test src/scene/scoreLayout.test.ts
 
 ## 声音与呈现时刻
 
-调度使用 `AudioContext.currentTime`；
-琴键、人物、踏板和播放位置从同一个 `PerformanceTimeline` 取声音输出时刻对应的演出时间。
-输出位置优先由
-[Web Audio 的 `getOutputTimestamp` 契约](https://www.w3.org/TR/webaudio-1.0/#dom-audiocontext-getoutputtimestamp)
-映射到本帧的 `performance.now()`，没有另行累加的动画时钟。
-有效输出时间戳已经包含设备路径，不再重复减去 `baseLatency` 或 `outputLatency`。
-缺失、过期或异常时间戳才使用浏览器报告的这两个延迟值估计。
-
-声音链还包含压缩器；
-[规范定义的 6 ms 预延迟](https://www.w3.org/TR/webaudio-1.0/#DynamicsCompressorNode)
-在呈现采样时一并扣除，这是规范估计，不是扬声器实测。
-速率变化只影响此后的演奏秒与音频秒映射：
-输出缓冲尚未走到新速率时，仍按对应旧锚点呈现，正在响的采样不改变音高、游标或包络年龄。
-已走过的锚点随输出进度移除，设备估计抖动不会使同一段演奏倒退。
-
-用户暂停立即停止新调度，按钮立刻变为暂停；
-已有输出缓冲对应的少量呈现继续到暂停锚点后冻结。
-隐藏页面、声音上下文中断、WebGL 故障及卸载则立即冻结并清理，不等待排空，也不自动恢复。
-seek、重播和换曲明确重置呈现区间，立刻定位到新位置，等待该位置的声音到达输出设备后继续。
-这些逻辑回归和浏览器输出时间戳测量不能替代外部录音或回环设备对声学输出与屏幕画面的同步测量。
+原生欣赏音频与曲谱的契约见[配置](../../../docs/configuration.md#r1-欣赏资源)；
+既有网页音频测量只作历史证据。
 
 ## 原生导出与复现
 

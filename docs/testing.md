@@ -20,7 +20,7 @@
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
-| 浏览器原型 | 在 `website/prototype/` 运行 `npm test`、`npm run typecheck`、`npm run build` |
+| R1 离线工具与资产检查 | 见 [R1 资产与离线工具](../website/prototype/README.md) |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
@@ -209,14 +209,6 @@ bash scripts/test-roamer.sh "$UDID" notation
 - 修改既有 AI 路径时，验证取消、乱序、代次、播放边界、协议、所选模型身份与失败不回退；
   具体网络与模型研究契约见[AI 陪伴](ai-companion-requirements.md)。
 
-### 浏览器 R1 辅助研究
-
-网页原型不是原生开发或 R1 验收的前置条件，不要求每轮原生改动同步发布网页。
-只有实际改动或使用浏览器路径时，才运行相应测试和 Helium 检查；
-回放须固定同版人物、骨架、钢琴、音乐与真实轨道，标明已有研究范围，不补造全曲或掩盖失败。
-[原型预览发布流程](../website/prototype/README.md#发布当前开发预览)只约束仍需使用的网页输出。
-原生开发候选可直接导出和检验；正式演出仍独立要求完整覆盖与同版质量通过。
-
 ### 原生 R1 欣赏
 
 按 [Roadmap](roadmap.md) 先验 P0 困难动作，再验萨蒂《第一号裸体舞曲》的完整演出。
@@ -317,7 +309,7 @@ AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不通
 | --- | --- | --- |
 | 单元/组件测试 | 规则、模型、输入输出、事务、渲染约束 | 完整平台生命周期与真实设备 |
 | Simulator 集成 | target、场景生命周期、权限模拟、资源契约、用户路径 | 真机追踪、延迟、音画同步、舒适度 |
-| 浏览器设计原型 | 视觉关系、设计操作、状态转场 | 原生 RealityKit、真实曲谱、手部与音频 |
+| 离线模型或浏览器资产探针 | 模型几何、资源身份与显示诊断 | 原生 RealityKit、真实曲谱、手部与音频 |
 | Vision Pro 真机 | 真实输入输出、空间尺度、遮挡、稳定性、帧时间、延迟与恢复 | 专家审美及学习效果 |
 | 钢琴家盲评/教师研究 | 表演质量、评估一致性、指导前后改善与迁移 | 软件正确性 |
 
