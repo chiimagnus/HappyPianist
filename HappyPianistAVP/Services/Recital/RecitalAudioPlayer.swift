@@ -112,8 +112,10 @@ actor RecitalAudioPlayer {
         guard let format else { throw RecitalAudioError.notLoaded }
         guard seconds.isFinite, seconds >= 0 else { throw RecitalAudioError.invalidPosition }
         let wasPlaying = isPlaying
-        let bounded = min(seconds, Double(format.frameCount) / format.sampleRate)
-        let frame = min(format.frameCount, Int64((bounded * format.sampleRate).rounded(.down)))
+        let duration = Double(format.frameCount) / format.sampleRate
+        // The seconds-to-frames round trip can round to either side of the last sample.
+        let frame = seconds >= duration ? format.frameCount
+            : min(format.frameCount - 1, Int64((seconds * format.sampleRate).rounded(.down)))
         if engine == nil {
             guard let fileURL else { throw RecitalAudioError.notLoaded }
             file = try AVAudioFile(forReading: fileURL)
