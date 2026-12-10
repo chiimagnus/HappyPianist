@@ -209,7 +209,10 @@ PianoNotation80/80、Core536/536、隔离Host12通过/1历史golden失败（实�
 research/p1-notehead-text/verification.md。其余字体样式、歌词/占位、符干及其他规则尚未核销；下一组符干Red已准备，172独立对照、192反复显隐控制合法。
 第三十八批6286150d：符干源颜色与绝对/相对端点、反复/显隐/连杠控制；Core Red1/256问题→Green1/1，独立包及Core共702项全通过，\
 隔离Host11通过/1历史golden失败/2跳过，门禁补验2/2；216次原生绘制、154条前序指纹一致，280原生XSD合法。双符干、休止符短干、符杠独立颜色/ID及专业布局仍待核销。见 \
-research/p1-notehead-text/verification.md。\
+research/p1-notehead-text/verification.md。
+第三十九批 e1895ec6：符杠color/id贯通源事实、完整出现组及裁切；独立层级/钩，12份合法XSD、Red 1失败9断言→定向2/2，最终704/704包测试、93次新增原生绘制、\
+178行前序指纹一致；隔离Host 15通过1既存golden失败0跳过，实际哈希不变。详见 research/p1-notehead-text/verification.md；\
+下一组双符干与休止短干，124合法对照已准备，未实施。\
 """
 
 [[tasks]]
