@@ -3010,3 +3010,61 @@ func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
         }
     }
 }
+
+
+@MainActor
+@Test
+func notationTextFontSizesSurviveNativeHeadFitting() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextSize")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_TEXT_SIZE_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let cases: [(String, String, Double)] = [("automatic", "", 1), ("half", "font-size=\"4.5\"", 0.5),
+        ("normal", "font-size=\"9\"", 1), ("double", "font-size=\"18\"", 2),
+        ("xx-small", "font-size=\"xx-small\"", 0.6), ("x-small", "font-size=\"x-small\"", 0.75),
+        ("small", "font-size=\"small\"", 0.85), ("medium", "font-size=\"medium\"", 1),
+        ("large", "font-size=\"large\"", 1.2), ("x-large", "font-size=\"x-large\"", 1.44),
+        ("xx-large", "font-size=\"xx-large\"", 1.73)]
+    for size in ScoreNoteSize.allCases {
+        let models = try cases.map { name, attributes, ratio in
+            (name, ratio, try ruleVisualModel(xml: """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+                <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type size="\(size.rawValue)">quarter</type><stem>none</stem>
+                <notehead color="#FF0000">normal</notehead><notehead-text><accidental-text color="#0000FF" \(attributes)>sharp</accidental-text></notehead-text></note>
+                </measure></part></score-partwise>
+                """, tick: 0))
+        }
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            for theme: ColorScheme in [.light, .dark] {
+                var baseline: CGRect?
+                var hashes: [String: String] = [:]
+                for (name, ratio, model) in models {
+                    #expect(model.projection.fallbacks.isEmpty)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport, lineSpacing: 22,
+                        projection: model.projection, overlay: model.overlay, measureSpans: model.measureSpans,
+                        context: model.context, focusedHand: nil, scrollTick: 0)
+                    let item = try #require(presentation.notationLayout.items.first)
+                    guard case let .text(ink) = item.noteheadInk else { Issue.record("Missing font-size ink"); continue }
+                    let box = ink.runs[0].path.cgPath.boundingBoxOfPath
+                    if baseline == nil { baseline = box }
+                    let reference = try #require(baseline)
+                    #expect(abs(box.height / reference.height - ratio) < 0.005)
+                    #expect(abs(box.width / reference.width - ratio) < 0.005)
+                    let imageURL = width == 800 && size == .full ? output?.appending(path: "\(name)-\(theme).png") : nil
+                    let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        imageURL: imageURL, viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    #expect((snapshot.chromaticInk?.blueOverGreen ?? 0) > 0, "\(name) / \(size.rawValue) / \(width) / \(theme)")
+                    hashes[name] = snapshot.hash
+                    print("NOTATION_TEXT_SIZE|\(name)|\(size.rawValue)|\(width)|\(theme)|\(ratio)|\(box.width)|\(box.height)|\(snapshot.hash)")
+                }
+                #expect(hashes["automatic"] == hashes["normal"] && hashes["normal"] == hashes["medium"])
+                #expect(Set(["automatic", "half", "double", "xx-small", "x-small", "small", "large", "x-large", "xx-large"].compactMap { hashes[$0] }).count == 9)
+            }
+        }
+    }
+}

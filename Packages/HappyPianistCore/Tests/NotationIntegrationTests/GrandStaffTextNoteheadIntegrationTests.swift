@@ -273,3 +273,49 @@ func writtenLabelsPreserveSharedClusterIdentityAndMemberPositions(family: String
         }
     }
 }
+
+@Test(arguments: [ScoreNoteSize.full, .cue, .graceCue, .large], ["normal", "cluster"])
+func explicitTextSizeRatiosSurviveRepeatsAndSharedBodies(size: ScoreNoteSize, head: String) throws {
+    func xml(_ firstSize: String, _ secondSize: String) -> String {
+        let glyph = "<accidental-text font-size=\"\(firstSize)\" color=\"#0000FF\">sharp</accidental-text>"
+            + "<accidental-text font-size=\"\(secondSize)\" color=\"#00FF00\">sharp</accidental-text>"
+        let notes = ["C", "G"].enumerated().map { index, pitch in
+            "<note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(pitch)</step><octave>4</octave></pitch><duration>1</duration><type size=\"\(size.rawValue)\">quarter</type><notehead>\(head)</notehead><notehead-text>\(glyph)</notehead-text></note>"
+        }.joined()
+        return """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+        <barline location="left"><repeat direction="forward"/></barline>\(notes)<barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+        """
+    }
+    func prepared(_ xml: String) throws -> (ScorePerformancePlan, ScoreNotationProjection, GrandStaffNotationLayout) {
+        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+        let plan = makeTestScorePerformancePlan(from: expanded)
+        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        return (plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection,
+            measureSpans: expanded.measures, viewportWidthStaffSpaces: 1000))
+    }
+    let (plan, projection, layout) = try prepared(xml("4.5", "18"))
+    let (controlPlan, _, control) = try prepared(xml("9", "9"))
+    #expect(plan.noteEvents == controlPlan.noteEvents && plan.tempoEvents == controlPlan.tempoEvents && plan.controllerEvents == controlPlan.controllerEvents)
+    #expect(projection.fallbacks.isEmpty && layout.items.count == 4)
+    #expect(layout.items.map(\.id) == control.items.map(\.id))
+    #expect(projection.sourceNotes.allSatisfy { $0.appearance.noteheadTextRuns.map { $0.attributes["font-size"] } == ["4.5", "18"] })
+    for (item, other) in zip(layout.items, control.items) {
+        guard case let .text(ink) = item.noteheadInk, case let .text(normal) = other.noteheadInk else {
+            Issue.record("Missing formatted text ink"); continue
+        }
+        #expect(item.noteSize == size)
+        #expect(item.noteheadInk?.clusterSpan == other.noteheadInk?.clusterSpan)
+        #expect(ink.runs.count == (head == "cluster" ? 4 : 2))
+        for index in ink.runs.indices {
+            let a = ink.runs[index].path.cgPath.boundingBoxOfPath
+            let b = normal.runs[index].path.cgPath.boundingBoxOfPath
+            let expected = index % 2 == 0 ? 0.5 : 2.0
+            #expect(abs(a.height / b.height - expected) < 0.005)
+            #expect(abs(a.width / b.width - expected) < 0.005)
+            #expect(a.minX >= ink.bounds.minX - 0.000001 && a.maxX <= ink.bounds.maxX + 0.000001)
+        }
+    }
+}

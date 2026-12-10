@@ -20,6 +20,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         let runs: [(path: Path, anchor: CGPoint, attributes: [String: String])]
         let extent: CGRect
         let horizontal: CGRect
+        let referenceHeight: Double
     }
 
     private struct Geometry: Equatable, Sendable {
@@ -71,7 +72,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         // Automatic labels occupy their own written pitches. Their common
         // body widens for the widest label, rather than splitting the cluster.
         let labelHeight = min(baseBounds.height * 0.52, gap.map { $0 * 0.8 } ?? .infinity)
-        let fitted = labels.map { label in (label, min(1, labelHeight / label.extent.height)) }
+        let fitted = labels.map { label in (label, min(1, labelHeight / label.referenceHeight)) }
         let widthScale = head.isEmpty ? 1 : max(1, fitted.map { label, scale in
             label.horizontal.width * scale / (baseBounds.width * 0.66)
         }.max() ?? 1)
@@ -123,6 +124,8 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         var measured: [(path: Path, anchor: CGPoint, attributes: [String: String])] = []
         var cursor = 0.0
         var extent = CGRect.null
+        var referenceMinY = Double.infinity
+        var referenceMaxY = -Double.infinity
         for run in member.source {
             let text: String
             let music: Bool
@@ -138,7 +141,11 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             let ink = GrandStaffWrittenTextInk.measure(text, attributes: run.attributes, musicFont: music)
             var transform = CGAffineTransform(translationX: cursor, y: 0)
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
-                extent = extent.union(path.boundingBoxOfPath)
+                let bounds = path.boundingBoxOfPath
+                extent = extent.union(bounds)
+                let ratio = GrandStaffWrittenTextInk.fontSizeRatio(run.attributes["font-size"])
+                referenceMinY = min(referenceMinY, bounds.minY / ratio)
+                referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)
                 measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))
             }
             cursor += ink.advance
@@ -146,7 +153,10 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         guard !extent.isNull, !measured.isEmpty, extent.height > 0 else { return nil }
         let horizontal = CGRect(x: min(0, extent.minX), y: extent.minY,
             width: max(cursor, extent.maxX) - min(0, extent.minX), height: extent.height)
-        return .init(staffStep: member.staffStep, runs: measured, extent: extent, horizontal: horizontal)
+        // Fit the default-size label, then keep the actual written size of
+        // every run. The resulting extent participates in spacing as usual.
+        return .init(staffStep: member.staffStep, runs: measured, extent: extent,
+            horizontal: horizontal, referenceHeight: referenceMaxY - referenceMinY)
     }
 
     private static func measuredBounds(body: Path, runs: [Run]) -> GrandStaffGlyphBounds {
