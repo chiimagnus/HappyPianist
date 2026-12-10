@@ -3,7 +3,7 @@ import MusicCore
 /// A written head can be a font glyph or native geometric ink. All bounds are
 /// measured relative to the written pitch in unscaled staff spaces.
 enum GrandStaffNoteheadInk: Equatable {
-    struct ClusterSpan: Equatable {
+    struct ClusterSpan: Equatable, Sendable {
         let ownerID: String
         let minimumStaffStep: Int
         let maximumStaffStep: Int
@@ -26,6 +26,7 @@ enum GrandStaffNoteheadInk: Equatable {
     var clusterSpan: ClusterSpan? {
         switch self {
         case let .cluster(_, span), let .namedCluster(_, span): span
+        case let .text(ink): ink.clusterSpan
         default: nil
         }
     }
@@ -33,6 +34,7 @@ enum GrandStaffNoteheadInk: Equatable {
     var isCluster: Bool {
         switch self {
         case .cluster, .namedCluster: true
+        case let .text(ink): ink.clusterSpan != nil
         default: false
         }
     }

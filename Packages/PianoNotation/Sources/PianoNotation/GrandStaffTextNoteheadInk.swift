@@ -10,19 +10,120 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         let argb: UInt32?
     }
 
-    let body: Path
-    let runs: [Run]
-    let bounds: GrandStaffGlyphBounds
+    struct Member {
+        let staffStep: Int
+        let source: [ScoreNoteheadTextRun]
+    }
+
+    private struct Label {
+        let staffStep: Int
+        let runs: [(path: Path, anchor: CGPoint, attributes: [String: String])]
+        let extent: CGRect
+        let horizontal: CGRect
+    }
+
+    private struct Geometry: Equatable, Sendable {
+        let body: Path
+        let runs: [Run]
+        let bounds: GrandStaffGlyphBounds
+        let bodyBounds: GrandStaffGlyphBounds?
+    }
+
+    private let geometry: Geometry
+    private let yOffset: Double
+    let clusterSpan: GrandStaffNoteheadInk.ClusterSpan?
+
+    var body: Path { yOffset == 0 ? geometry.body : geometry.body.applying(translation) }
+    var runs: [Run] {
+        yOffset == 0 ? geometry.runs : geometry.runs.map { Run(path: $0.path.applying(translation), argb: $0.argb) }
+    }
+    var bounds: GrandStaffGlyphBounds { translating(geometry.bounds) }
+    var bodyBounds: GrandStaffGlyphBounds? { geometry.bodyBounds.map(translating) }
+
+    private var translation: CGAffineTransform { .init(translationX: 0, y: yOffset) }
+
+    private func translating(_ bounds: GrandStaffGlyphBounds) -> GrandStaffGlyphBounds {
+        .init(minX: bounds.minX, minY: bounds.minY + yOffset,
+              maxX: bounds.maxX, maxY: bounds.maxY + yOffset)
+    }
 
     static func make(
         base: GrandStaffNoteheadInk?, source: [ScoreNoteheadTextRun],
         metrics: GrandStaffEngravingMetrics, staffStep: Int, noteSize: ScoreNoteSize
     ) -> Self? {
-        guard !source.isEmpty else { return nil }
+        make(base: base, members: [.init(staffStep: staffStep, source: source)],
+            metrics: metrics, staffStep: staffStep, noteSize: noteSize)
+    }
+
+    static func make(
+        base: GrandStaffNoteheadInk?, members: [Member],
+        metrics: GrandStaffEngravingMetrics, staffStep: Int, noteSize: ScoreNoteSize
+    ) -> Self? {
+        let labels = members.compactMap(measureLabel)
+        guard !labels.isEmpty else { return nil }
+        let baseBounds = base?.baseBounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize)
+            ?? metrics.noteheadViewportBounds
+        let head = bodyPath(base, bounds: baseBounds, metrics: metrics, staffStep: staffStep, noteSize: noteSize)
+        let glyphScale = metrics.glyphScale(size: noteSize)
+        let shared = members.count > 1
+        let pitches = Set(members.map(\.staffStep)).sorted()
+        let gap = zip(pitches, pitches.dropFirst()).map { Double($1 - $0) / (2 * glyphScale) }.min()
+        // Automatic labels occupy their own written pitches. Their common
+        // body widens for the widest label, rather than splitting the cluster.
+        let labelHeight = min(baseBounds.height * 0.52, gap.map { $0 * 0.8 } ?? .infinity)
+        let fitted = labels.map { label in (label, min(1, labelHeight / label.extent.height)) }
+        let widthScale = head.isEmpty ? 1 : max(1, fitted.map { label, scale in
+            label.horizontal.width * scale / (baseBounds.width * 0.66)
+        }.max() ?? 1)
+        let center = (baseBounds.minX + baseBounds.maxX) / 2
+        var stretch = CGAffineTransform(translationX: center, y: 0)
+            .scaledBy(x: widthScale, y: 1).translatedBy(x: -center, y: 0)
+        guard let body = head.copy(using: &stretch) else { return nil }
+        let noteLeft = body.isEmpty ? baseBounds.minX : body.boundingBoxOfPath.minX
+        let staffTop = Double(8 - staffStep) / (2 * glyphScale)
+        let runs = fitted.flatMap { label, labelScale in
+            let centerY = shared ? Double(label.staffStep - staffStep) / (2 * glyphScale)
+                : (baseBounds.minY + baseBounds.maxY) / 2
+            let place = CGAffineTransform(translationX: center, y: centerY)
+                .scaledBy(x: labelScale, y: labelScale)
+                .translatedBy(x: -label.horizontal.midX, y: -label.extent.midY)
+            // Fit automatic text first; written position overrides its anchor
+            // afterwards, in global tenths rather than font units.
+            return label.runs.map { run -> Run in
+                let path = run.path.applying(place)
+                let anchor = run.anchor.applying(place)
+                let box = path.cgPath.boundingBoxOfPath
+                func offset(_ key: String) -> Double? {
+                    GrandStaffWrittenTextInk.finiteNumber(run.attributes[key]).map { $0 / (10 * glyphScale) }
+                }
+                let horizontal = run.attributes["halign"] ?? run.attributes["justify"]
+                let vertical = run.attributes["valign"]
+                let x = offset("default-x").map { noteLeft + $0 }
+                    ?? (horizontal == nil ? anchor.x : box.midX)
+                let y = offset("default-y").map { staffTop + $0 }
+                    ?? (vertical == nil ? anchor.y : box.midY)
+                let translation = CGAffineTransform(translationX: x - anchor.x + (offset("relative-x") ?? 0),
+                    y: y - anchor.y + (offset("relative-y") ?? 0))
+                return Run(path: path.applying(translation), argb: GrandStaffWrittenColor.argb(run.attributes["color"]))
+            }
+        }
+        let path = Path(body)
+        let box = path.cgPath.boundingBoxOfPath
+        let bodyBounds = path.isEmpty ? nil : GrandStaffGlyphBounds(minX: box.minX, minY: box.minY,
+            maxX: box.maxX, maxY: box.maxY)
+        let geometry = Geometry(body: path, runs: runs, bounds: measuredBounds(body: path, runs: runs), bodyBounds: bodyBounds)
+        return .init(geometry: geometry, yOffset: 0, clusterSpan: base?.clusterSpan)
+    }
+
+    func translatedVertically(by dy: Double) -> Self {
+        .init(geometry: geometry, yOffset: yOffset + dy, clusterSpan: clusterSpan)
+    }
+
+    private static func measureLabel(_ member: Member) -> Label? {
         var measured: [(path: Path, anchor: CGPoint, attributes: [String: String])] = []
         var cursor = 0.0
         var extent = CGRect.null
-        for run in source {
+        for run in member.source {
             let text: String
             let music: Bool
             switch run.kind {
@@ -43,53 +144,20 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             cursor += ink.advance
         }
         guard !extent.isNull, !measured.isEmpty, extent.height > 0 else { return nil }
-        let baseBounds = base?.baseBounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize)
-            ?? metrics.noteheadViewportBounds
-        let head = bodyPath(base, bounds: baseBounds, metrics: metrics, staffStep: staffStep, noteSize: noteSize)
         let horizontal = CGRect(x: min(0, extent.minX), y: extent.minY,
             width: max(cursor, extent.maxX) - min(0, extent.minX), height: extent.height)
-        let labelScale = min(1, baseBounds.height * 0.52 / extent.height)
-        let widthScale = head.isEmpty ? 1 : max(1, horizontal.width * labelScale / (baseBounds.width * 0.66))
-        let center = (baseBounds.minX + baseBounds.maxX) / 2
-        let centerY = (baseBounds.minY + baseBounds.maxY) / 2
-        var stretch = CGAffineTransform(translationX: center, y: 0)
-            .scaledBy(x: widthScale, y: 1).translatedBy(x: -center, y: 0)
-        guard let body = head.copy(using: &stretch) else { return nil }
-        let place = CGAffineTransform(translationX: center, y: centerY)
-            .scaledBy(x: labelScale, y: labelScale)
-            .translatedBy(x: -horizontal.midX, y: -extent.midY)
-        let glyphScale = metrics.glyphScale(size: noteSize)
-        let noteLeft = body.isEmpty ? baseBounds.minX : body.boundingBoxOfPath.minX
-        let staffTop = Double(8 - staffStep) / (2 * glyphScale)
-        // Fit the automatic text flow first. Written positions override its
-        // alignment anchor afterwards, in global tenths rather than font units.
-        let runs = measured.map { run -> Run in
-            let fitted = run.path.applying(place)
-            let anchor = run.anchor.applying(place)
-            let box = fitted.cgPath.boundingBoxOfPath
-            func offset(_ key: String) -> Double? {
-                GrandStaffWrittenTextInk.finiteNumber(run.attributes[key]).map { $0 / (10 * glyphScale) }
-            }
-            let horizontal = run.attributes["halign"] ?? run.attributes["justify"]
-            let vertical = run.attributes["valign"]
-            let x = offset("default-x").map { noteLeft + $0 }
-                ?? (horizontal == nil ? anchor.x : box.midX)
-            let y = offset("default-y").map { staffTop + $0 }
-                ?? (vertical == nil ? anchor.y : box.midY)
-            let translation = CGAffineTransform(translationX: x - anchor.x + (offset("relative-x") ?? 0),
-                y: y - anchor.y + (offset("relative-y") ?? 0))
-            return Run(path: fitted.applying(translation), argb: GrandStaffWrittenColor.argb(run.attributes["color"]))
-        }
-        let boxes = (body.isEmpty ? [] : [body.boundingBoxOfPath]) + runs.map { $0.path.cgPath.boundingBoxOfPath }
-        // Retain measured extrema rather than reconstructing max coordinates
-        // from CGRect origin + width, which can round the ink edge inward.
-        guard let first = boxes.first else { return nil }
-        let bounds = boxes.dropFirst().reduce(GrandStaffGlyphBounds(
-            minX: first.minX, minY: first.minY, maxX: first.maxX, maxY: first.maxY)) { result, box in
+        return .init(staffStep: member.staffStep, runs: measured, extent: extent, horizontal: horizontal)
+    }
+
+    private static func measuredBounds(body: Path, runs: [Run]) -> GrandStaffGlyphBounds {
+        // All constructed inks have at least one measured run. Preserve its
+        // extrema directly instead of CGRect's origin + width reconstruction.
+        let boxes = (body.isEmpty ? [] : [body.cgPath.boundingBoxOfPath]) + runs.map { $0.path.cgPath.boundingBoxOfPath }
+        return boxes.reduce(GrandStaffGlyphBounds(minX: .infinity, minY: .infinity,
+            maxX: -.infinity, maxY: -.infinity)) { result, box in
             .init(minX: min(result.minX, box.minX), minY: min(result.minY, box.minY),
                 maxX: max(result.maxX, box.maxX), maxY: max(result.maxY, box.maxY))
         }
-        return .init(body: Path(body), runs: runs, bounds: bounds)
     }
 
     private static func bodyPath(
@@ -123,6 +191,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             return path
         }
         try? PianoNotationFont.register()
+        var combined: CGPath?
         let font = CTFontCreateWithName(PianoNotationFont.postScriptName as CFString, 4, nil)
         for component in components {
             let characters = Array(component.token.glyph.utf16)
@@ -135,8 +204,12 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             let transform = CGAffineTransform(translationX: component.x, y: component.y)
                 .scaledBy(x: component.scale, y: component.scale)
                 .translatedBy(x: -advance.width / 2, y: 0)
-            path.addPath(outline, transform: transform)
+            var placement = transform
+            guard let piece = outline.copy(using: &placement) else { continue }
+            // Interlocking named pieces form a union, not an even-odd XOR
+            // at their overlaps. The same body can then receive labels.
+            combined = combined.map { $0.union(piece, using: .evenOdd) } ?? piece
         }
-        return path
+        return combined ?? path
     }
 }

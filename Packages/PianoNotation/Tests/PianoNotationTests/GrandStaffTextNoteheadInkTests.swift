@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import MusicCore
 @testable import PianoNotation
 import Testing
@@ -198,4 +199,44 @@ struct GrandStaffTextNoteheadInkTests {
             source: [.init(kind: .accidentalText, text: "invalid")],
             metrics: metrics, staffStep: 0, noteSize: .full) == nil)
     }
+
+    @Test
+    func assembledTextBodiesPreserveTheUnionOfOverlappingCanonicalPieces() throws {
+        try PianoNotationFont.register()
+        let font = CTFontCreateWithName(PianoNotationFont.postScriptName as CFString, 4, nil)
+        for bottom in ScoreNamedClusterGlyph.allCases where bottom.rawValue.hasSuffix("Bottom") {
+            let span = GrandStaffNoteheadInk.ClusterSpan(ownerID: "owner", minimumStaffStep: 0, maximumStaffStep: 5)
+            let assembly = try #require(bottom.assembly(span: span, staffStep: 0, noteSize: .full, metrics: metrics))
+            let ink = try #require(GrandStaffTextNoteheadInk.make(base: .namedCluster(bottom, span: span),
+                members: [.init(staffStep: 0, source: []), .init(staffStep: 1, source: [.init(kind: .displayText, text: "I")]),
+                    .init(staffStep: 5, source: [])], metrics: metrics, staffStep: 0, noteSize: .full))
+            let pieces = try assembly.components.map { component -> CGPath in
+                let chars = Array(component.token.glyph.utf16)
+                var glyph = CGGlyph()
+                #expect(CTFontGetGlyphsForCharacters(font, chars, &glyph, 1))
+                let outline = try #require(CTFontCreatePathForGlyph(font, glyph, nil))
+                var advance = CGSize.zero
+                CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
+                var transform = CGAffineTransform(translationX: component.x, y: component.y)
+                    .scaledBy(x: component.scale, y: component.scale).translatedBy(x: -advance.width / 2, y: 0)
+                return try #require(outline.copy(using: &transform))
+            }
+            let body = ink.body.cgPath
+            let bounds = body.boundingBoxOfPath
+            #expect(abs(bounds.width - assembly.bounds.width) < 0.01)
+            var overlapSamples = 0
+            for x in stride(from: bounds.minX + 0.021, to: bounds.maxX, by: 0.043) {
+                for y in stride(from: bounds.minY + 0.017, to: bounds.maxY, by: 0.037) {
+                    let point = CGPoint(x: x, y: y)
+                    let coverage = pieces.filter { $0.contains(point, using: .evenOdd) }.count
+                    if coverage > 1 {
+                        overlapSamples += 1
+                        #expect(body.contains(point, using: .evenOdd), Comment(rawValue: bottom.rawValue))
+                    }
+                }
+            }
+            #expect(overlapSamples > 0, Comment(rawValue: bottom.rawValue))
+        }
+    }
+
 }

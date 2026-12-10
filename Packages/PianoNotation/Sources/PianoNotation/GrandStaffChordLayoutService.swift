@@ -485,8 +485,7 @@ struct GrandStaffChordLayoutService {
     private func noteheadAttachmentOffset(note: Note, direction: GrandStaffStemDirection, chordScale: Double) -> Double {
         let sign: Double = direction == .up ? 1 : -1
         let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
-        if case let .text(ink) = note.noteheadInk, !ink.body.isEmpty {
-            let bounds = ink.body.cgPath.boundingBoxOfPath
+        if case let .text(ink) = note.noteheadInk, let bounds = ink.bodyBounds {
             let edge = direction == .up ? bounds.maxX : bounds.minX
             return sign * 0.5 * ratio - edge / metrics.noteheadColumnWidth
         }
