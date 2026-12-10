@@ -2,32 +2,22 @@
 
 所属：[T14](../plan-p1.md#p1-t14) · [技术研究](README.md)
 
-**研究结论（截至 2026-12-09）：** 已读公开项目与代码；数据协议/完整样本未核完。
+**结论：** 已复算一段公开双手和全身录制。适合研究骨架和演奏时序；关节存在缺测或补全，不能直接给 R1 当接触或足部基准。完整发行为受限数据，未访问。
 
-## 技术原理
+## 原理与权利
 
-多模态采集把动捕、谱面与 MIDI 对齐；遮挡、缺失及补全置信度影响标注质量。学习 mocap、坐标标定、时钟和指法标签。
+[官方采集与处理仓库](https://github.com/joonhyungbae/skypiano) 将 120 Hz 动捕、Disklavier MIDI 和其他流映射到同一时钟和键盘坐标。手指标签有几何候选、起音深度规则和 BiLSTM 补全，不等同独立人工真值。MIT 仅代码；完整数据另用 CC BY-NC-ND 4.0 与研究附加许可。只取[公开演示](https://joonhyungbae.github.io/skypiano/explorer/)非视频样本，不将原数据或派生轨迹打进 Git/App。
 
-- [官方项目](https://huggingface.co/datasets/SKY-Piano/SKY-Piano)
+## 公开 C 大调音阶 · 2026-12-10
 
-## 复现与实际结果
+固定 [公开样本版本](https://github.com/joonhyungbae/skypiano/tree/c68c25672b0c4bb0386d80d2e5c377e7f7c03038/explorer/samples/240828_C0_N4_T1_Scale_CMajor)，按演示播放器的 30 Hz 解释同起点的 709 行（首末 23.6 秒），核对 raw、imputed、身体线段及 MIDI：
 
-### 版本、输入及实验条件
+- **时钟：** 272 个 MIDI 音符与 272 行标签都能按音高和时间配对；起止误差均小于 0.05 ms（检验标签取整，不是动捕精度）。231 行有指名。仅用 raw 仍可配对的相同事件，起音前 100 ms 下落中位 12.98 mm（128 个），松键后 100 ms 上抬 15.46 mm（122 个）；将动作早/晚取 250 ms 均转负。原作者指名可能由同一轨得到，不能拿这个对照当独立接触验收。
+- **缺测：** raw 的右拇指指尖 709/709 帧全空，却有 46 个音符标为右拇指；补全后显示为完整。双腕和双肘 raw 则都为 709/709 帧、与 imputed 一致。即使两列均有值，左小指最大差仍达 151.77 mm。映射时不能默认补全只改空白，或拿补全指尖当触键真值。
+- **全身：** 前臂到手、大腿到小腿、小腿到足的配对端点完整共享；但这份演示右足端点均距 509.17 mm，左足仅 41.20 mm，不能直接当 R1 足骨。MIDI 无 CC64，不支持验证踩踏。
 
-MIT 仅代码；数据 CC BY-NC-ND 4.0 与补充研究许可另核。gated 数据卡原 README 请求 401；Tier C 指法使用 SKY 与 PIG，Tipiano 微调基线未发布。
+本机忽略归档 `research/2026-12-07/native-performance/sky-public-20261210-evidence.zip` 保存脚本、输入 SHA 与数值，不含第三方数据。按固定版本取 `midi.mid`、`fingering_events.csv`、`motion_hand_raw_flagged.csv`、`motion_hand_imputed.csv`、`body_segments.csv` 和 `body_segment_centers.csv` 到同一目录后，运行 `python audit_sky_public.py <目录> 30 <新报告.json>`（需要 mido）。
 
-### 实际结果、反例与限制
+## 采用条件
 
-没有下载完整数据或运行训练。120 Hz 是作者采集率，不是生成速度，不能用示范视频证明接触真值。
-
-### 复现入口与原件
-
-[12 月 5–6 日资源与许可调查](../research/2026-12-06/resource-research.md) 保留数据协议和来源，[12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2) 保留访问边界。
-
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
-## 下一步复现与采用判据
-
-合法申请后先选少量样本，检查 MusicXML/MIDI、关节、逐指标签、时钟、缺失与置信度；区分原标注和补全标签，评估腕位和手型先验。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
+以已测的腕肘或标出缺测的公开样本做动作参考；若要核足部与踏板，再选有 CC64、足部轨迹可校核的片段。关联的 [Tipiano](https://tipiano.io/) 页面已核：公开 Benchmark 是预录多视角视频，不是传 MIDI 得轨迹的接口；代码/权重及 SKY 微调流水线仍未发布，不计生成复现。未执行训练、新推理或 R1 原生验收。
