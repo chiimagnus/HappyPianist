@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T2"
+current_task_id = "P1-T5"
 
 [[tasks]]
 id = "P0-T1"
@@ -60,10 +60,10 @@ note = "P0 audit Go；规范 XSD 7070 条上下文索引与初步归属；Verovi
 [[tasks]]
 id = "P1-T2"
 title = "完整呈现渐强渐弱发夹及其跨界延续"
-status = "in_progress"
+status = "completed"
 plan = "plan-p1.md#p1-t2"
-commit = ""
-note = "发夹源身份/书写播放tick/样式及原生几何已贯通。修复同号文档顺序与音乐顺序冲突、跨scope关联、D.C./D.S./Coda与嵌套反复（含包围内部反复）、非法编号与声部冲突、极端tick。Red/Green明确；MusicCore 12/12、MusicXML 28/28、PianoNotation 32/32、Core最终544/544、App最终定向4/4；40冻结指纹及萨蒂24区间与上一轮完全一致。App上一轮全量1159通过/1历史golden/24跳过，最后结构小修已重建及定向复验。尚需混合合法/损坏同号端点、全部非法样式值和极端几何核销，不标完成。证据 research/p1-wedge/verification.md。"
+commit = "59d840fc251b7d325f11247b3725c9c009afe419"
+note = "完整发夹源关联、复杂反复/跳转、混合损坏端点、非法类型/样式和极端几何 Red→Green。MusicCore 16/16、MusicXML 32/32、PianoNotation 39/39、Core 544/544、App 定向 5/5；萨蒂24区间及五曲40指纹逐字节一致。最终 App 全量1159通过/2失败/24跳过：原有视觉golden及Duet AI异步计数测试（单独复验），不篡改golden。滚动显示的超界样式采用明确默认策略且保留源值，P2碰撞/分页及其余P1语义不提前核销。证据 research/p1-wedge/verification.md。"
 
 [[tasks]]
 id = "P1-T3"
@@ -236,7 +236,7 @@ note = ""
 [[tasks]]
 id = "P1-T5"
 title = "将 SPM 单向依赖与独立性变为自动化回归门禁"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t5"
 commit = ""
-note = ""
+note = "按已提交的独立依赖门禁补项推进，已核对当前真实 SwiftPM dump-package、主 App 与 Roamer 两工程引用及 ROAMER_AUTOMATION 编译条件；正在落实图与源码检查、隔离夹具及 Make 接入。"
