@@ -2,7 +2,7 @@
 
 From the repository root:
   python3 Packages/RealityKitContent/generate_recital_softboxes.py \
-    HappyPianistAVP/Resources/RecitalSoftboxes.skybox/RecitalSoftboxes.hdr
+    Resources/App/RecitalSoftboxes.skybox/RecitalSoftboxes.hdr
 """
 
 import math

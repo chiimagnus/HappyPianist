@@ -47,10 +47,10 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		D85596C62F83FF74005BE7FE /* Exceptions for "HappyPianistAVP" folder in "HappyPianistAVP" target */ = {
+		D85596C62F83FF74005BE7FE /* Exceptions for "App" folder in "HappyPianistAVP" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Resources/Info.plist,
+				Info.plist,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
@@ -59,11 +59,17 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		D85596AA2F83FF72005BE7FE /* HappyPianistAVP */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				D85596C62F83FF74005BE7FE /* Exceptions for "HappyPianistAVP" folder in "HappyPianistAVP" target */,
-			);
 			path = HappyPianistAVP;
 			sourceTree = "<group>";
+		};
+		A10900000000000000000001 /* App Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				D85596C62F83FF74005BE7FE /* Exceptions for "App" folder in "HappyPianistAVP" target */,
+			);
+			name = "App Resources";
+			path = Resources/App;
+			sourceTree = SOURCE_ROOT;
 		};
 		D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -126,6 +132,7 @@
 				D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */,
 				F70100000000000000000002 /* HappyPianistAVPUITests.xctest */,
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
+				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* SeedScores */,
@@ -151,6 +158,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
+				A10900000000000000000001 /* App Resources */,
 			);
 			name = HappyPianistAVP;
 			packageProductDependencies = (
@@ -344,7 +352,7 @@
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "$(TARGET_NAME)/Resources/Info.plist";
+				INFOPLIST_FILE = Resources/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = HappyPianist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -384,7 +392,7 @@
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "$(TARGET_NAME)/Resources/Info.plist";
+				INFOPLIST_FILE = Resources/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = HappyPianist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = (

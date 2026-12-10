@@ -45,4 +45,4 @@ __pycache__/
 *.mlpackage
 *.mlmodel
 *.mlmodelc
-HappyPianistAVP/Resources/Models/
+Resources/App/Models/
