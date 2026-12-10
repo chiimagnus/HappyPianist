@@ -87,7 +87,6 @@ final class ARGuideAIPerformanceViewModel {
                         isRunningUnitTests
                             ? NoopPracticeSequencerPlaybackService()
                             : AVAudioSequencerPracticePlaybackService(
-                                soundFontResourceName: "SalC5Light2",
                                 channel: 1,
                                 diagnosticsReporter: diagnosticsReporter
                             )

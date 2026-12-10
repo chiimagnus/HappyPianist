@@ -127,9 +127,10 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 前者按曲谱指法与接触计划渲染，后者按 AI 演奏 schedule 渲染角色和另一架琴。
 不能把它们描述成已经统一的完整演奏者。
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
-独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实，[RecitalAudio](../Tools/RecitalAudio/README.md) 渲染声音并准备归档。
+独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
+练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；`PianoOfflineRenderer` 通过 AVAudioEngine 手动渲染同一序列，欣赏播放器拥有临时 CAF 与实际样本时钟，关闭时释放。
 `scripts/` 仅负责工程检查与测试启动；[R1 资产制作](../Tools/RecitalAssets/README.md) 归入 `Tools/RecitalAssets/`。
-原始模型、标定、曲谱和谱纸统一归入 `Resources/Recital/`；App 内置资源归入 `Resources/App/`（Xcode 同步组）、`Resources/SeedScores/` 和独立 RealityKitContent 包；源资产与研究资料不随 App 打包。
+原始模型、标定、曲谱和谱纸统一归入 `Resources/Recital/`；App 内置资源归入 `Resources/App/`（Xcode 同步组）、`Resources/Audio/`、`Resources/SeedScores/` 和独立 RealityKitContent 包；源资产与研究资料不随 App 打包。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

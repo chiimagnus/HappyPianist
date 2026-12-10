@@ -12,6 +12,9 @@ import json
 import math
 import subprocess
 import sys
+import shutil
+import time
+import re
 from pathlib import Path
 
 RATE = 4000
@@ -58,12 +61,54 @@ def locate(a, reference, lo, hi):
     return offset / RATE, score
 
 
+def capture_reference(device, destination):
+    """Copy a new, atomically published native render from the dedicated test App."""
+    started = time.time_ns()
+    deadline = time.monotonic() + 900
+    while time.monotonic() < deadline:
+        try:
+            result = subprocess.run(
+                ["xcrun", "simctl", "get_app_container", device,
+                 "com.chiimagnus.HappyPianistAVP", "data"],
+                capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:
+            continue
+        if result.returncode == 0:
+            folder = Path(result.stdout.strip()) / "tmp"
+            for candidate in folder.glob("recital-render-*.caf"):
+                if not re.fullmatch(r"recital-render-[0-9a-fA-F-]{36}\.caf", candidate.name):
+                    continue
+                try:
+                    if candidate.stat().st_mtime_ns < started:
+                        continue
+                    # The player publishes the final name only after the CAF closes.
+                    with candidate.open("rb") as source, destination.open("xb") as output:
+                        shutil.copyfileobj(source, output)
+                except FileNotFoundError:
+                    continue
+                print("Captured native reference:", destination, flush=True)
+                return
+        time.sleep(1)
+    raise RuntimeError("No completed native render from this test session")
+
+
 def main():
-    root = Path(sys.argv[1])
-    archive = Path(sys.argv[2])
+    if len(sys.argv) == 4 and sys.argv[1] == "capture":
+        capture_reference(sys.argv[2], Path(sys.argv[3]))
+        return
+    if len(sys.argv) != 5:
+        raise SystemExit("Usage: verify-roamer-recordings.py RUN ARCHIVE REFERENCE_CAF SOUNDFONT")
+    root, archive, source, soundfont = map(Path, sys.argv[1:])
     identity = json.loads((archive / "manifest.json").read_text())
-    source = archive / identity["audio"]["file"]
-    assert hashlib.sha256(source.read_bytes()).hexdigest() == identity["audio"]["sha256"]
+    assert identity["version"] == 3
+    for key in ("score", "plan", "performance", "keyboard"):
+        entry = identity[key]
+        with (archive / entry["file"]).open("rb") as file:
+            assert hashlib.file_digest(file, "sha256").hexdigest() == entry["sha256"]
+    with source.open("rb") as file:
+        source_hash = hashlib.file_digest(file, "sha256").hexdigest()
+    with soundfont.open("rb") as file:
+        soundfont_hash = hashlib.file_digest(file, "sha256").hexdigest()
     evidence = []
     for path in (root / "attachments").glob("*.json"):
         record = json.loads(path.read_text())
@@ -128,7 +173,8 @@ def main():
                   "videoFirstOffsetSeconds": manifest["statistics"]["firstVideoOffsetSeconds"]}
         results.append(result)
         print(json.dumps(result, ensure_ascii=False), flush=True)
-    output = {"referenceTitle": title, "sourceSHA256": identity["audio"]["sha256"],
+    output = {"referenceTitle": title, "sourceSHA256": source_hash,
+              "planSHA256": identity["plan"]["sha256"], "soundFontSHA256": soundfont_hash,
               "referenceWindowSeconds": [start, end], "alignmentResolutionSeconds": 1/RATE,
               "takes": results}
     (root / "alignment.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")

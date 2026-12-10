@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "local-9afe4269324911fb",
   "leadInSeconds": 1,
   "performance": {
@@ -17,12 +17,5 @@
   "keyboard": {
     "file": "piano-geometry.json",
     "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
-  },
-  "audio": {
-    "file": "Gymnopédie n° 1.wav",
-    "sha256": "8e507b6dff5632fb6734240f625be62eeafefe1494be2c2d1ba56a119f292627",
-    "sampleRate": 48000,
-    "channels": 2,
-    "frameCount": 9775616
   }
 }

@@ -1,12 +1,6 @@
 import AVFAudio
 import Foundation
 
-struct RecitalAudioFormat: Codable, Equatable, Sendable {
-    let sampleRate: Double
-    let channels: UInt32
-    let frameCount: Int64
-}
-
 struct RecitalAudioSnapshot: Sendable {
     let seconds: Double
     let renderedSeconds: Double
@@ -37,7 +31,8 @@ actor RecitalAudioPlayer {
     private var player: AVAudioPlayerNode?
     private var file: AVAudioFile?
     private var fileURL: URL?
-    private var format: RecitalAudioFormat?
+    private var ownedRenderURL: URL?
+    private var format: PianoAudioFormat?
     private var segmentStart: Int64 = 0
     private var pausedFrame: Int64 = 0
     private var pausedPresentationSeconds = 0.0
@@ -52,9 +47,34 @@ actor RecitalAudioPlayer {
         lifecycleTasks.forEach { $0.cancel() }
         player?.stop()
         engine?.stop()
+        if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
     }
 
-    func load(url: URL, expected: RecitalAudioFormat) throws {
+    func prepare(midiData: Data, minimumDuration: Double) throws -> PianoAudioFormat {
+        close()
+        guard let soundFontURL = PianoSamplerGraph.soundFontURL() else {
+            throw PianoOfflineRenderError.missingSoundFont
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recital-render-\(UUID().uuidString).caf")
+        let pendingURL = url.deletingPathExtension().appendingPathExtension("pending.caf")
+        defer { try? FileManager.default.removeItem(at: pendingURL) }
+        do {
+            let format = try PianoOfflineRenderer.render(midiData: midiData, minimumDuration: minimumDuration,
+                                                        soundFontURL: soundFontURL, outputURL: pendingURL)
+            try Task.checkCancellation()
+            try FileManager.default.moveItem(at: pendingURL, to: url)
+            try load(url: url, expected: format)
+            ownedRenderURL = url
+            return format
+        } catch {
+            close()
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
+    func load(url: URL, expected: PianoAudioFormat) throws {
         close()
         guard expected.sampleRate.isFinite, expected.sampleRate > 0,
               (1...2).contains(expected.channels), expected.frameCount > 0,
@@ -155,6 +175,8 @@ actor RecitalAudioPlayer {
         engine = nil
         file = nil
         fileURL = nil
+        if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
+        ownedRenderURL = nil
         format = nil
         segmentStart = 0
         pausedFrame = 0

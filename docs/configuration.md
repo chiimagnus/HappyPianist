@@ -122,7 +122,15 @@ python3 scripts/stage-r1-skeleton-preview.py "$DEBUG_APP" "$D/HappyPianistAVP.ap
 ## R1 离线工具
 
 浏览器演奏与 TypeScript 工具链已退役。模型制作见 [R1 资产制作](../Tools/RecitalAssets/README.md)，原始曲谱及演奏版见 [曲谱资源](../Resources/Recital/Scores/README.md)，
-演奏数据与音频分别使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 和 [RecitalAudio](../Tools/RecitalAudio/README.md)；这些不是 App 运行时依赖。
+演奏计划使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 导出；App 内使用统一原生音频引擎，不再依赖单独的音频构建工具。
+
+## 钢琴音源
+
+唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
+克隆后执行 `git lfs install` 与 `git lfs pull` 获取实际 SF2；Xcode 直接打包 Audio 文件夹，不下载或解压额外音源。
+署名与许可随 App 分发，源文件 SHA-256 为 `8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21`。
+实时及离线共用 AVAudioUnitSampler、program 0 和固定 -15 dB 余量；欣赏按需生成临时 48 kHz 立体声 CAF，播放、暂停、跳转和结束使用实际样本位置，不随曲谱预存整曲音频。
+YDP 不具有完整 Salamander 的独立琴弦共鸣、松键与踏板噪声采样；标准延音踏板及动态表现仍须实际验证。
 
 ## 可选 AI 服务
 
