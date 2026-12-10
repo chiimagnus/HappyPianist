@@ -13,6 +13,7 @@ final class RecitalSession {
     private(set) var isPlaying = false
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
+    private(set) var durationSeconds = 0.0
     private(set) var errorMessage: String?
     private(set) var spatialProgramID = UUID()
     private(set) var windowPresentationID: UUID?
@@ -43,7 +44,6 @@ final class RecitalSession {
         self.initiallyMuted = initiallyMuted
     }
 
-    var durationSeconds: Double { program?.duration ?? 0 }
     var canPlay: Bool { program != nil && !isBusy }
 
     func presentWindow(_ identity: UUID) {
@@ -130,6 +130,7 @@ final class RecitalSession {
         isLoading = true
         program = nil
         positionSeconds = 0
+        durationSeconds = 0
         isPlaying = false
         observationTask?.cancel()
         observationTask = nil
@@ -140,8 +141,10 @@ final class RecitalSession {
             let loaded = try await loader.load(entry, reusing: previousPreparation)
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
+            let format: PianoAudioFormat
             do {
-                try await nextAudio.load(url: loaded.audioURL, expected: loaded.manifest.audio.format)
+                format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
+                                                         minimumDuration: loaded.duration)
                 try Task.checkCancellation()
                 if initiallyMuted {
                     await nextAudio.setVolume(0)
@@ -153,6 +156,7 @@ final class RecitalSession {
             }
             audio = nextAudio
             program = loaded
+            durationSeconds = format.duration
             isLoading = false
             try await refresh(nextAudio)
         }
@@ -221,6 +225,7 @@ final class RecitalSession {
         isPlaying = false
         isLoading = false
         positionSeconds = 0
+        durationSeconds = 0
         enqueue(cleanup: { await oldAudio?.close() }) {}
     }
 

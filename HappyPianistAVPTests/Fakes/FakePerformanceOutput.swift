@@ -146,7 +146,7 @@ final class FakePerformanceOutput: MIDIOutputSendingProtocol {
                 }
                 let engine = AVAudioEngine()
                 let sampler = AVAudioUnitSampler()
-                return PracticeAudioGraph(
+                return PianoSamplerGraph(
                     engine: engine,
                     sampler: sampler,
                     mixer: AVAudioMixerNode(),

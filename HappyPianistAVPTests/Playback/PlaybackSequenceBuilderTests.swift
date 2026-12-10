@@ -77,7 +77,7 @@ func nativeSamplerPlaysReferenceAndExportedTakeMIDI() async throws {
         outputApproximations: takeSequence.outputApproximations
     )
     for sequence in [reference, reopened] {
-        let service = AVAudioSequencerPracticePlaybackService(soundFontResourceName: "SalC5Light2")
+        let service = AVAudioSequencerPracticePlaybackService()
         do {
             try await service.load(sequence: sequence)
             try await service.play(fromSeconds: 0)

@@ -10,14 +10,14 @@ import Testing
 @testable import HappyPianistAVP
 
 struct RecitalArchiveIntegrationTests {
-    @Test func missingBundledResearchExcerptLeavesAudioAndScoreArchiveUnchanged() async throws {
+    @Test func missingBundledResearchExcerptLeavesMusicPlanUnchanged() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
         let program = try await fixture.loader.load(fixture.entry)
         #expect(program.spatial == nil)
-        #expect(program.audioURL.lastPathComponent == "audio.caf")
-        #expect(program.duration > 6.67)
+        #expect(!program.audioSequence.midiData.isEmpty)
+        #expect(program.duration == program.performance.duration)
         #expect(!program.notationIntervals.isEmpty)
     }
 
@@ -48,6 +48,7 @@ struct RecitalArchiveIntegrationTests {
         try #require(session.canPlay, Comment(rawValue: session.errorMessage ?? "Archive load did not finish"))
         #expect(!session.isPlaying)
         #expect(session.positionSeconds == 0)
+        #expect(session.durationSeconds > 4)
         session.togglePlayback()
         let playDeadline = clock.now.advanced(by: .seconds(5))
         while session.isBusy, clock.now < playDeadline {
@@ -147,13 +148,13 @@ struct RecitalArchiveIntegrationTests {
         await session.close()
     }
 
-    @Test func sameSourceArchiveLoadsWithNotationAndLongAudioTail() async throws {
+    @Test func sameSourceArchiveLoadsWithNotationAndCompletePlan() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let loaded = try await fixture.loader.load(fixture.entry)
         #expect(loaded.prepared.performancePlan == fixture.prepared.performancePlan)
-        #expect(loaded.duration == 12)
-        #expect(loaded.duration > loaded.performance.duration)
+        #expect(loaded.duration == loaded.performance.duration)
+        #expect(loaded.audioSequence.durationSeconds <= loaded.duration)
         #expect(loaded.notationOverlay(at: 0.9).activeEventIDs.isEmpty)
         #expect(loaded.notationOverlay(at: 1.1).activeEventIDs.count == 1)
         #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
@@ -351,15 +352,15 @@ struct RecitalArchiveIntegrationTests {
     }
 
     @Test(arguments: [false, true])
-    func changedAudioBytesCannotLoad(_ reuse: Bool) async throws {
+    func retiredAudioArchiveVersionCannotLoad(_ reuse: Bool) async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
-        let handle = try FileHandle(forWritingTo: fixture.directory.appendingPathComponent("audio.caf"))
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([1]))
-        try handle.close()
-        await #expect(throws: RecitalArchiveError.hashMismatch("audio.caf")) {
+        let url = fixture.directory.appendingPathComponent("manifest.json")
+        var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        manifest["version"] = 2
+        try JSONSerialization.data(withJSONObject: manifest).write(to: url)
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
             _ = try await fixture.loader.load(fixture.entry, reusing: previous)
         }
     }
@@ -423,7 +424,8 @@ struct RecitalArchiveIntegrationTests {
         #expect(second.prepared.measureSpans == first.prepared.measureSpans)
         #expect(second.notationOverlay(at: 1.1).activeEventIDs == first.notationOverlay(at: 1.1).activeEventIDs)
         #expect(second.notationContext(at: 1.1) == first.notationContext(at: 1.1))
-        #expect(second.duration == 12)
+        #expect(second.duration == second.performance.duration)
+        #expect(second.audioSequence.midiData == first.audioSequence.midiData)
     }
 
     @Test(arguments: ["song", "revision", "file-name", "file-url", "file-date",
@@ -785,16 +787,11 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         try performanceData.write(to: directory.appendingPathComponent("performance.json"))
         let planData = try encoder.encode(plan)
         try planData.write(to: directory.appendingPathComponent("plan.json"))
-        // This tone tests archive identity and lifecycle only; it is never a musical render.
-        let tone = try makeRecitalTestAudio()
-        try FileManager.default.moveItem(at: tone, to: directory.appendingPathComponent("audio.caf"))
-        let audioHash = recitalTestHash(try Data(contentsOf: directory.appendingPathComponent("audio.caf")))
-        let manifest = RecitalManifest(version: 2, id: id, leadInSeconds: 1,
+        let manifest = RecitalManifest(version: 3, id: id, leadInSeconds: 1,
             performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
             score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
             plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
-            keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256),
-            audio: .init(file: "audio.caf", sha256: audioHash, sampleRate: 48_000, channels: 2, frameCount: 576_000))
+            keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256))
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
         let entry = RecitalCatalog.Entry(id: id, title: "Archive fixture", composer: "Test", manifest: "manifest.json")
         try encoder.encode(RecitalCatalog(version: 1, pieces: [entry])).write(to: directory.appendingPathComponent("catalog.json"))

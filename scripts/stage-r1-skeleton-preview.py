@@ -22,17 +22,17 @@ COMMON = {
     "R1StageAssets.bundle/performer.usdz": "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb",
     "R1NativeImportContracts.bundle/J8-warm-native-import-contract.json": "a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72",
     str(REFERENCE / "Gymnopédie n° 1.musicxml"): "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
-    str(REFERENCE / "Gymnopédie n° 1.wav"): "8e507b6dff5632fb6734240f625be62eeafefe1494be2c2d1ba56a119f292627",
+    "Audio/YDP-GrandPiano.sf2": "8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21",
     str(REFERENCE / "piano-geometry.json"): "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
 }
 FORMAL = {
-    "manifest.json": "93a1affe01c896b491c6c9471375c54a6e321a70b3bac06a44df67d90b851860",
+    "manifest.json": "5a12b530d4399bfcae1e86d65437d6984ce0556861d201a5699296eae516ed70",
     "plan.json": "23f2e8f49e04d591c530c318fd6f959ea45c3a3507187c54533ffd37f3b0def6",
     "performance.json": "8d7ca1ac5e5502566ffde6e848332d234892e7f21a1803a578b296c636cc93e3",
 }
 # 83ea07e4 的 COMPOSED 与已冻结 B，不能单独替换其中任何一件。
 PREVIEW = {
-    "manifest.json": (820, "745972e3858fdc3d6503ada4eed73f58cdbbd51da894af2d7b8ad278d9a69e98"),
+    "manifest.json": (613, "84f603e525e4d904745a8cc18f0520fd2d86989c2c6ccaec6dc4371fd782e0c8"),
     "plan.json": (2553829, "117bbb70f7ea43e097f3c402b2e42e8b009e8c4e2b14dbca02de09b1c76aac61"),
     "performance.json": (1480798, "4f97c56eb43c964c2fabfb58594a5ebc8c1707d2d531319e769ea3895f4e8017"),
     "R1ResearchMotion.json": (10538334, "1a96e2ec32c2cf43d05ef9729a73d1c2dee7cc7206a64ad34337a3fe6a97b830"),

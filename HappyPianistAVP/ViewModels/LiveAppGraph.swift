@@ -92,14 +92,12 @@ struct LiveAppGraph {
         let makeSleeper: () -> SleeperProtocol = { TaskSleeper() }
         let makeLocalSamplerPlaybackService: () -> PracticeSequencerPlaybackServiceProtocol = {
             AVAudioSequencerPracticePlaybackService(
-                soundFontResourceName: "SalC5Light2",
                 diagnosticsReporter: diagnosticsReporter
             )
         }
         let aiPlaybackServiceFactory = DuetAIPlaybackServiceFactory(
             makeLocalSamplerPlaybackService: {
                 AVAudioSequencerPracticePlaybackService(
-                    soundFontResourceName: "SalC5Light2",
                     channel: 1,
                     diagnosticsReporter: diagnosticsReporter
                 )

@@ -2,7 +2,7 @@
 
 Blender 仅用于离线制作人物和钢琴；运行时使用原生 RealityKit。
 源模型与标定位于 `Resources/Recital/Models/`，原始曲谱和谱纸见[曲谱资源](../../Resources/Recital/Scores/README.md)。
-原生转换入口仍在 `Packages/RealityKitContent/`；演奏事实和音频分别由 [PerformanceExport](../PerformanceExport/README.md) 与 [RecitalAudio](../RecitalAudio/README.md) 生成。
+原生转换入口仍在 `Packages/RealityKitContent/`；演奏事实由 [PerformanceExport](../PerformanceExport/README.md) 导出，声音由 App 的统一原生音频引擎生成。
 
 ## 来源
 

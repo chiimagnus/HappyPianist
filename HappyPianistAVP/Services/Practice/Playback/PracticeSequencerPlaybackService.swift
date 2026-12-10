@@ -35,29 +35,8 @@ extension PracticeSequencerPlaybackServiceProtocol {
     }
 }
 
-struct PracticeAudioGraph {
-    let engine: AVAudioEngine
-    let sampler: AVAudioUnitSampler
-    let mixer: AVAudioMixerNode
-    let sequencer: AVAudioSequencer
-
-    static func live() -> Self {
-        let engine = AVAudioEngine()
-        let sampler = AVAudioUnitSampler()
-        engine.attach(sampler)
-        let mixer = engine.mainMixerNode
-        engine.connect(sampler, to: mixer, format: nil)
-        return Self(
-            engine: engine,
-            sampler: sampler,
-            mixer: mixer,
-            sequencer: AVAudioSequencer(audioEngine: engine)
-        )
-    }
-}
-
 struct PracticeAudioPlatformOperations {
-    let makeAudioGraph: @Sendable () -> PracticeAudioGraph
+    let makeAudioGraph: @Sendable () -> PianoSamplerGraph
     let resolveSoundFontURL: @Sendable (String) -> URL?
     let configureAudioSession: @Sendable () throws -> Void
     let loadSoundBank: @Sendable (AVAudioUnitSampler, URL, UInt8) throws -> Void
@@ -70,23 +49,14 @@ struct PracticeAudioPlatformOperations {
     let sendMIDIEvent: @Sendable (AudioUnit, UInt32, UInt32, UInt32) -> OSStatus
 
     static let live = PracticeAudioPlatformOperations(
-        makeAudioGraph: PracticeAudioGraph.live,
-        resolveSoundFontURL: { resourceName in
-            Bundle.main.url(forResource: resourceName, withExtension: "sf2")
-        },
+        makeAudioGraph: PianoSamplerGraph.live,
+        resolveSoundFontURL: PianoSamplerGraph.soundFontURL(resourceName:),
         configureAudioSession: {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
             try session.setActive(true)
         },
-        loadSoundBank: { sampler, url, program in
-            try sampler.loadSoundBankInstrument(
-                at: url,
-                program: program,
-                bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
-                bankLSB: 0
-            )
-        },
+        loadSoundBank: PianoSamplerGraph.loadSoundBank,
         startEngine: { engine in
             engine.prepare()
             try engine.start()
@@ -153,7 +123,7 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
     private var playbackRate: Float = 1
 
     init(
-        soundFontResourceName: String,
+        soundFontResourceName: String = PianoSamplerGraph.soundFontResourceName,
         userDefaults: UserDefaults = .standard,
         program: UInt8 = 0,
         channel: UInt8 = 0,
@@ -264,11 +234,7 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
         )
         sequencer.currentPositionInSeconds = 0
 
-        for track in sequencer.tracks {
-            track.destinationAudioUnit = sampler
-        }
-        sequencer.tempoTrack.destinationAudioUnit = sampler
-        sequencer.prepareToPlay()
+        PianoSamplerGraph.prepareSequence(sequencer, sampler: sampler)
     }
 
     func play(fromSeconds start: TimeInterval) throws {

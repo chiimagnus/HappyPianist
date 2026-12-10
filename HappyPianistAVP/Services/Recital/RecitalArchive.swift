@@ -19,16 +19,6 @@ struct RecitalCatalog: Codable, Sendable {
 
 struct RecitalManifest: Codable, Sendable {
     struct File: Codable, Sendable { let file: String; let sha256: String }
-    struct Audio: Codable, Sendable {
-        let file: String
-        let sha256: String
-        let sampleRate: Double
-        let channels: UInt32
-        let frameCount: Int64
-        var format: RecitalAudioFormat {
-            RecitalAudioFormat(sampleRate: sampleRate, channels: channels, frameCount: frameCount)
-        }
-    }
     let version: Int
     let id: String
     let leadInSeconds: Double
@@ -36,7 +26,6 @@ struct RecitalManifest: Codable, Sendable {
     let score: File
     let plan: File
     let keyboard: File
-    let audio: Audio
     var spatial: File? = nil
 }
 
@@ -109,14 +98,14 @@ struct LoadedRecital: Sendable {
     let performance: RecitalPerformance
     let prepared: PreparedPractice
     let preparationOptions: PracticePreparationOptions
-    let audioURL: URL
+    let audioSequence: PracticeSequencerSequence
     let timeline: AutoplayPerformanceTimeline
     let schedule: AutoplayTimelineTimeSchedule
     let contactTimeline: PianoKeyContactTimeline
     let notationIntervals: [RecitalNotationInterval]
     var spatial: LoadedRecitalSpatial? = nil
 
-    var duration: Double { Double(manifest.audio.frameCount) / manifest.audio.sampleRate }
+    var duration: Double { performance.duration }
 
     /// The physical key interval, not a sustained audio tail, determines the hint.
     func activeKeys(at seconds: Double) -> Set<Int> {
@@ -163,7 +152,7 @@ enum RecitalArchiveError: LocalizedError, Equatable {
         case .unsafePath: "演出资源路径无效。"
         case .fileTooLarge: "演出资源大小超出支持范围。"
         case let .hashMismatch(file): "演出资源已改变：\(file)。请重新安装完整演出。"
-        case .inconsistentPerformance: "曲谱、演奏计划和音频清单不属于同一版本。"
+        case .inconsistentPerformance: "曲谱、演奏计划和归档清单不属于同一版本。"
         case .inconsistentSpatialAssets: "人物、钢琴或动作资源不完整，或与本次演出版本不符。"
         }
     }
@@ -204,7 +193,7 @@ actor RecitalArchiveLoader {
         return try entries.filter { entry in
             let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
             let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
-            guard manifest.version == 2, manifest.id == entry.id else {
+            guard manifest.version == 3, manifest.id == entry.id else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
             return manifest.score.sha256 == hash
@@ -216,11 +205,8 @@ actor RecitalArchiveLoader {
         guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
-        guard manifest.version == 2, manifest.id == entry.id,
-              manifest.leadInSeconds.isFinite, manifest.leadInSeconds >= 0,
-              manifest.audio.sampleRate.isFinite, manifest.audio.sampleRate > 0,
-              (1...2).contains(manifest.audio.channels), manifest.audio.frameCount > 0,
-              manifest.audio.frameCount <= Int64(UInt32.max) else {
+        guard manifest.version == 3, manifest.id == entry.id,
+              manifest.leadInSeconds.isFinite, manifest.leadInSeconds >= 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let directory = manifestURL.deletingLastPathComponent()
@@ -234,9 +220,6 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
         }
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
-        let audioURL = try validated(.init(file: manifest.audio.file, sha256: manifest.audio.sha256),
-                                     relativeTo: directory, root: rootURL,
-                                     limit: manifest.audio.frameCount * Int64(manifest.audio.channels) * 8 + 1_048_576)
         let decoder = JSONDecoder()
         let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
         let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
@@ -253,8 +236,7 @@ actor RecitalArchiveLoader {
               performance.source.jointPlanning.keyboardSHA256 == keyboardHash,
               performance.source.jointPlanning.leadInSeconds == manifest.leadInSeconds,
               performance.source.handAllocation?.keyboardSHA256 == keyboardHash,
-              performance.duration.isFinite, performance.duration > 0,
-              Double(manifest.audio.frameCount) / manifest.audio.sampleRate >= performance.duration else {
+              performance.duration.isFinite, performance.duration > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let file = ImportedMusicXMLFile(fileName: scoreURL.lastPathComponent, storedURL: scoreURL,
@@ -287,6 +269,12 @@ actor RecitalArchiveLoader {
         }
         try Self.validate(performance: performance, prepared: prepared, timeline: timeline,
                           schedule: schedule, contacts: contacts, tickTime: time)
+        let sequenceBuilder = PracticeSequencerSequenceBuilder()
+        let audioSequence = try sequenceBuilder.buildSequence(from: sequenceBuilder.buildPerformanceEventSchedule(
+            timeline: timeline, tempoMap: tempo, startTick: 0, leadInSeconds: manifest.leadInSeconds))
+        guard audioSequence.durationSeconds <= performance.duration else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
         let eventIDs = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id.description, $0.id) })
         let intervals = try performance.notes.flatMap { note in
             try note.owners.map { owner in
@@ -307,7 +295,7 @@ actor RecitalArchiveLoader {
         }
         #endif
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
-                             preparationOptions: options, audioURL: audioURL, timeline: timeline, schedule: schedule,
+                             preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
                              contactTimeline: contacts, notationIntervals: intervals, spatial: spatial)
     }
 

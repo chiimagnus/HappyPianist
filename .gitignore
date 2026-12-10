@@ -9,6 +9,7 @@ Packages/HappyPianistCore/Package.resolved
 .derivedData
 .derivedData-avp
 *.sf2
+!Resources/Audio/YDP-GrandPiano.sf2
 Resources/SeedScores/
 Resources/SeedScoresArchive/
 Packages/RealityKitContent/Sources/RealityKitContent/RealityKitContent.rkassets/xiaocheng.usdz

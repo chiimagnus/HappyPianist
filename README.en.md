@@ -52,7 +52,7 @@ make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 - [Anticipation](https://github.com/jthickstun/anticipation) and
   [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620)
 - [stanford-crfm/music-large-800k](https://huggingface.co/stanford-crfm/music-large-800k)
-- Salamander Grand Piano soundfont samples
+- [YDP Grand Piano](Resources/Audio/YDP-GrandPiano-LICENSE.txt), Zenph Studios / FreePats, CC BY 3.0
 - Special thanks to 南客松 S2, `njuer勇闯互联网`, `罗恩`, and `大宝哥` for supporting the project
 
 ## License

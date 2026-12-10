@@ -175,7 +175,7 @@ the shared schedule's cumulative pauses, including a fermata followed by a final
 rest with no transport event. Individual commands keep their event-specific times
 when several commands straddle a pause at the same tick.
 It writes the unchanged plan only after all inputs remain unchanged.
-The native archive uses manifest version 2 with a required keyboard file/hash;
+The native archive uses manifest version 3 with a required keyboard file/hash and no stored audio;
 `RecitalArchiveLoader` repeats the same source, geometry and configuration reconstruction.
 The output must be a new private file outside the repository or within its
 `.build` directory. Existing files, input aliases and other repository paths,

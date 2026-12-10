@@ -84,7 +84,6 @@ final class ARGuideRecordingViewModel {
                 isRunningUnitTests
                     ? NoopPracticeSequencerPlaybackService()
                     : AVAudioSequencerPracticePlaybackService(
-                        soundFontResourceName: "SalC5Light2",
                         diagnosticsReporter: diagnosticsReporter
                     )
             self.takePlaybackViewModel = TakePlaybackViewModel(

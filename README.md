@@ -47,7 +47,7 @@ make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 - [Anticipation](https://github.com/jthickstun/anticipation) 与
   [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620)
 - [stanford-crfm/music-large-800k](https://huggingface.co/stanford-crfm/music-large-800k)
-- Salamander Grand Piano 音色采样
+- [YDP Grand Piano](Resources/Audio/YDP-GrandPiano-LICENSE.txt)：Zenph Studios / FreePats，CC BY 3.0
 - 感谢南客松 S2、`njuer勇闯互联网`、`罗恩`、`大宝哥` 对项目的支持
 
 ## 许可证

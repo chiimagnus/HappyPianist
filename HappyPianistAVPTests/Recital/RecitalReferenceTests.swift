@@ -9,7 +9,7 @@ import Testing
 @testable import HappyPianistAVP
 
 struct RecitalReferenceTests {
-    @Test func bundledReferenceResolvesSameScoreAndRecitalAudio() async throws {
+    @Test func bundledReferenceResolvesSameScoreAndNativeAudio() async throws {
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let resources = try #require(Bundle.main.resourceURL)
         let library = BundledSongLibraryProvider(seedRootURLs: [
@@ -24,18 +24,31 @@ struct RecitalReferenceTests {
         #expect(matches.count == 1)
         let entry = try #require(matches.first)
         let program = try await loader.load(entry)
-        let waveform = score.deletingPathExtension().appendingPathExtension("wav")
-        #expect(program.audioURL.resolvingSymlinksInPath() == waveform.resolvingSymlinksInPath())
+        #expect(!FileManager.default.fileExists(atPath: score.deletingPathExtension().appendingPathExtension("wav").path))
+        let soundFont = try #require(PianoSamplerGraph.soundFontURL())
+        let waveform = FileManager.default.temporaryDirectory.appendingPathComponent("r1-reference-\(UUID()).caf")
+        defer { try? FileManager.default.removeItem(at: waveform) }
+        let rendered = try PianoOfflineRenderer.render(midiData: program.audioSequence.midiData,
+            minimumDuration: program.duration, soundFontURL: soundFont, outputURL: waveform)
         #expect(program.entry.composer == "Erik Satie")
         #expect(program.performance.notes.count == 455)
         #expect(program.performance.pedals.count == 157)
         #expect(program.performance.measures.count == 78)
-        #expect(program.duration == 9_775_616.0 / 48_000)
+        #expect(program.duration == program.performance.duration)
+        #expect(rendered.duration > program.duration)
         #expect(program.spatial == nil)
         let audio = try AVAudioFile(forReading: waveform)
-        #expect(audio.length == 9_775_616)
+        #expect(audio.length == rendered.frameCount)
         #expect(audio.processingFormat.sampleRate == 48_000)
         #expect(audio.processingFormat.channelCount == 2)
+        // The generated audio must contain a real attack after the one-second lead-in.
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 96_000))
+        try audio.read(into: buffer, frameCount: 96_000)
+        let samples = try #require(buffer.floatChannelData)
+        let prefix = (0..<47_900).map { abs(samples[0][$0]) }.max() ?? 0
+        let attack = (48_000..<96_000).map { abs(samples[0][$0]) }.max() ?? 0
+        #expect(prefix < 0.00001)
+        #expect(attack > 0.001)
         #expect(program.activeKeys(at: 0).isEmpty)
         for note in program.performance.notes {
             #expect(program.activeKeys(at: note.time).contains(note.midi))
