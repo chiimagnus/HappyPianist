@@ -74,6 +74,24 @@ struct GrandStaffEngravingMetrics: Equatable {
 
     func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {
         switch token {
+        case .wiggleTrillFastest, .wiggleTrillFasterStill, .wiggleTrillFaster, .wiggleTrillFast, .wiggleTrill,
+             .wiggleTrillSlow, .wiggleTrillSlower, .wiggleTrillSlowerStill, .wiggleTrillSlowest, .wiggleArpeggiatoUp,
+             .wiggleArpeggiatoDown, .wiggleArpeggiatoUpSwash, .wiggleArpeggiatoDownSwash, .wiggleArpeggiatoUpArrow, .wiggleArpeggiatoDownArrow,
+             .wiggleGlissando, .wiggleVibrato, .wiggleVibratoWide, .guitarVibratoStroke, .guitarWideVibratoStroke,
+             .wiggleWavyNarrow, .wiggleWavy, .wiggleWavyWide, .wiggleSquareWaveNarrow, .wiggleSquareWave,
+             .wiggleSquareWaveWide, .wiggleSawtoothNarrow, .wiggleSawtooth, .wiggleSawtoothWide, .wiggleGlissandoGroup1,
+             .wiggleGlissandoGroup2, .wiggleGlissandoGroup3, .wiggleCircularConstant, .wiggleCircularConstantFlipped, .wiggleCircularConstantLarge,
+             .wiggleCircularConstantFlippedLarge, .wiggleCircularStart, .wiggleCircularLargest, .wiggleCircularLargerStill, .wiggleCircularLarger,
+             .wiggleCircularLarge, .wiggleCircular, .wiggleCircularSmall, .wiggleCircularEnd, .wiggleVibratoStart,
+             .wiggleVibratoSmallestFastest, .wiggleVibratoSmallestFasterStill, .wiggleVibratoSmallestFaster, .wiggleVibratoSmallestFast, .wiggleVibratoSmallestSlow,
+             .wiggleVibratoSmallestSlower, .wiggleVibratoSmallestSlowest, .wiggleVibratoSmallFastest, .wiggleVibratoSmallFasterStill, .wiggleVibratoSmallFaster,
+             .wiggleVibratoSmallFast, .wiggleVibratoSmallSlow, .wiggleVibratoSmallSlower, .wiggleVibratoSmallSlowest, .wiggleVibratoMediumFastest,
+             .wiggleVibratoMediumFasterStill, .wiggleVibratoMediumFaster, .wiggleVibratoMediumFast, .wiggleVibratoMediumSlow, .wiggleVIbratoMediumSlower,
+             .wiggleVibratoMediumSlowest, .wiggleVibratoLargeFastest, .wiggleVibratoLargeFasterStill, .wiggleVibratoLargeFaster, .wiggleVibratoLargeFast,
+             .wiggleVibratoLargeSlow, .wiggleVibratoLargeSlower, .wiggleVibratoLargeSlowest, .wiggleVibratoLargestFastest, .wiggleVibratoLargestFasterStill,
+             .wiggleVibratoLargestFaster, .wiggleVibratoLargestFast, .wiggleVibratoLargestSlow, .wiggleVIbratoLargestSlower, .wiggleVibratoLargestSlowest,
+             .wiggleRandom1, .wiggleRandom2, .wiggleRandom3, .wiggleRandom4:
+            lineGlyphMetrics(for: token)?.bounds
         case .tremolo1:
             GrandStaffGlyphBounds(minX: -0.9, minY: -0.372, maxX: 0.3, maxY: 0.376)
         case .tremolo2:
@@ -563,6 +581,97 @@ struct GrandStaffEngravingMetrics: Equatable {
         case .ornamentMiddleVerticalStroke: 0.004
         case .ornamentTopRightConvexStroke: 1.752
         case .ornamentBottomRightConcaveStroke: 1.108
+        default: nil
+        }
+    }
+
+    /// Actual Bravura bounds (advance-centered) and pen advance in staff spaces.
+    func lineGlyphMetrics(for token: GrandStaffGlyphToken) -> (bounds: GrandStaffGlyphBounds, advance: Double)? {
+        switch token {
+        case .wiggleTrillFastest: (.init(minX: -0.410, minY: 0.384, maxX: 0.378, maxY: 0.848), 0.548)
+        case .wiggleTrillFasterStill: (.init(minX: -0.454, minY: 0.384, maxX: 0.374, maxY: 0.848), 0.564)
+        case .wiggleTrillFaster: (.init(minX: -0.512, minY: 0.380, maxX: 0.440, maxY: 0.848), 0.688)
+        case .wiggleTrillFast: (.init(minX: -0.542, minY: 0.392, maxX: 0.522, maxY: 0.836), 0.804)
+        case .wiggleTrill: (.init(minX: -0.618, minY: 0.392, maxX: 0.606, maxY: 0.836), 0.948)
+        case .wiggleTrillSlow: (.init(minX: -0.728, minY: 0.392, maxX: 0.684, maxY: 0.836), 1.112)
+        case .wiggleTrillSlower: (.init(minX: -0.840, minY: 0.372, maxX: 0.800, maxY: 0.836), 1.360)
+        case .wiggleTrillSlowerStill: (.init(minX: -1.024, minY: 0.352, maxX: 0.896, maxY: 0.836), 1.592)
+        case .wiggleTrillSlowest: (.init(minX: -1.132, minY: 0.352, maxX: 1.116, maxY: 0.836), 1.976)
+        case .wiggleArpeggiatoUp: (.init(minX: -0.642, minY: 0.000, maxX: 0.658, maxY: 0.476), 1.020)
+        case .wiggleArpeggiatoDown: (.init(minX: -0.642, minY: 0.000, maxX: 0.658, maxY: 0.476), 1.020)
+        case .wiggleArpeggiatoUpSwash: (.init(minX: -1.166, minY: -0.080, maxX: 1.142, maxY: 0.480), 2.116)
+        case .wiggleArpeggiatoDownSwash: (.init(minX: -0.952, minY: 0.000, maxX: 1.004, maxY: 0.580), 1.784)
+        case .wiggleArpeggiatoUpArrow: (.init(minX: -1.220, minY: -0.320, maxX: 1.032, maxY: 0.620), 2.064)
+        case .wiggleArpeggiatoDownArrow: (.init(minX: -1.028, minY: -0.260, maxX: 1.224, maxY: 0.680), 2.064)
+        case .wiggleGlissando: (.init(minX: -0.580, minY: 0.000, maxX: 0.644, maxY: 0.444), 0.960)
+        case .wiggleVibrato: (.init(minX: -0.360, minY: 0.000, maxX: 0.364, maxY: 0.476), 0.608)
+        case .wiggleVibratoWide: (.init(minX: -0.506, minY: 0.000, maxX: 0.498, maxY: 0.896), 0.820)
+        case .guitarVibratoStroke: (.init(minX: -0.360, minY: 0.000, maxX: 0.364, maxY: 0.476), 0.608)
+        case .guitarWideVibratoStroke: (.init(minX: -0.506, minY: 0.000, maxX: 0.498, maxY: 0.896), 0.820)
+        case .wiggleWavyNarrow: (.init(minX: -1.064, minY: -1.064, maxX: 1.064, maxY: 1.064), 2.000)
+        case .wiggleWavy: (.init(minX: -1.564, minY: -1.064, maxX: 1.564, maxY: 1.064), 3.000)
+        case .wiggleWavyWide: (.init(minX: -2.064, minY: -1.064, maxX: 2.064, maxY: 1.064), 4.000)
+        case .wiggleSquareWaveNarrow: (.init(minX: -1.064, minY: -0.564, maxX: 1.064, maxY: 0.564), 2.000)
+        case .wiggleSquareWave: (.init(minX: -1.564, minY: -0.564, maxX: 1.564, maxY: 0.564), 3.000)
+        case .wiggleSquareWaveWide: (.init(minX: -2.064, minY: -0.564, maxX: 2.064, maxY: 0.564), 4.000)
+        case .wiggleSawtoothNarrow: (.init(minX: -1.070, minY: -1.064, maxX: 1.062, maxY: 1.064), 1.996)
+        case .wiggleSawtooth: (.init(minX: -1.564, minY: -1.068, maxX: 1.564, maxY: 1.060), 2.992)
+        case .wiggleSawtoothWide: (.init(minX: -2.068, minY: -1.064, maxX: 2.060, maxY: 1.064), 4.000)
+        case .wiggleGlissandoGroup1: (.init(minX: -0.676, minY: 0.000, maxX: 0.688, maxY: 2.444), 1.224)
+        case .wiggleGlissandoGroup2: (.init(minX: -0.326, minY: 0.000, maxX: 0.322, maxY: 3.220), 0.500)
+        case .wiggleGlissandoGroup3: (.init(minX: -0.326, minY: 0.000, maxX: 0.326, maxY: 4.232), 0.500)
+        case .wiggleCircularConstant: (.init(minX: -0.548, minY: -1.180, maxX: 0.552, maxY: 0.048), 1.072)
+        case .wiggleCircularConstantFlipped: (.init(minX: -0.548, minY: -0.048, maxX: 0.552, maxY: 1.180), 1.072)
+        case .wiggleCircularConstantLarge: (.init(minX: -1.104, minY: -2.312, maxX: 1.104, maxY: 0.048), 2.184)
+        case .wiggleCircularConstantFlippedLarge: (.init(minX: -1.104, minY: -0.048, maxX: 1.104, maxY: 2.312), 2.184)
+        case .wiggleCircularStart: (.init(minX: -0.960, minY: 0.516, maxX: 0.912, maxY: 2.112), 1.920)
+        case .wiggleCircularLargest: (.init(minX: -2.296, minY: 0.000, maxX: 2.168, maxY: 2.192), 4.592)
+        case .wiggleCircularLargerStill: (.init(minX: -1.938, minY: 0.068, maxX: 1.474, maxY: 1.924), 2.964)
+        case .wiggleCircularLarger: (.init(minX: -1.578, minY: 0.096, maxX: 1.134, maxY: 1.760), 2.332)
+        case .wiggleCircularLarge: (.init(minX: -1.242, minY: 0.296, maxX: 0.826, maxY: 1.756), 1.724)
+        case .wiggleCircular: (.init(minX: -1.130, minY: 0.340, maxX: 0.874, maxY: 1.688), 1.836)
+        case .wiggleCircularSmall: (.init(minX: -1.066, minY: 0.384, maxX: 0.530, maxY: 1.704), 1.340)
+        case .wiggleCircularEnd: (.init(minX: -0.792, minY: 1.136, maxX: 0.248, maxY: 1.576), 0.648)
+        case .wiggleVibratoStart: (.init(minX: -0.904, minY: 0.004, maxX: 1.056, maxY: 1.272), 1.808)
+        case .wiggleVibratoSmallestFastest: (.init(minX: -0.304, minY: 0.000, maxX: 0.316, maxY: 0.368), 0.480)
+        case .wiggleVibratoSmallestFasterStill: (.init(minX: -0.352, minY: 0.000, maxX: 0.344, maxY: 0.368), 0.536)
+        case .wiggleVibratoSmallestFaster: (.init(minX: -0.416, minY: 0.000, maxX: 0.372, maxY: 0.368), 0.584)
+        case .wiggleVibratoSmallestFast: (.init(minX: -0.454, minY: 0.000, maxX: 0.442, maxY: 0.368), 0.700)
+        case .wiggleVibratoSmallestSlow: (.init(minX: -0.516, minY: 0.000, maxX: 0.508, maxY: 0.368), 0.832)
+        case .wiggleVibratoSmallestSlower: (.init(minX: -0.594, minY: 0.000, maxX: 0.598, maxY: 0.368), 0.988)
+        case .wiggleVibratoSmallestSlowest: (.init(minX: -0.694, minY: 0.000, maxX: 0.678, maxY: 0.368), 1.148)
+        case .wiggleVibratoSmallFastest: (.init(minX: -0.364, minY: -0.056, maxX: 0.352, maxY: 0.556), 0.544)
+        case .wiggleVibratoSmallFasterStill: (.init(minX: -0.410, minY: -0.056, maxX: 0.406, maxY: 0.556), 0.620)
+        case .wiggleVibratoSmallFaster: (.init(minX: -0.470, minY: -0.056, maxX: 0.454, maxY: 0.556), 0.716)
+        case .wiggleVibratoSmallFast: (.init(minX: -0.534, minY: -0.056, maxX: 0.522, maxY: 0.556), 0.860)
+        case .wiggleVibratoSmallSlow: (.init(minX: -0.632, minY: -0.056, maxX: 0.592, maxY: 0.556), 1.008)
+        case .wiggleVibratoSmallSlower: (.init(minX: -0.722, minY: -0.056, maxX: 0.706, maxY: 0.556), 1.164)
+        case .wiggleVibratoSmallSlowest: (.init(minX: -0.814, minY: -0.056, maxX: 0.854, maxY: 0.556), 1.500)
+        case .wiggleVibratoMediumFastest: (.init(minX: -0.458, minY: -0.164, maxX: 0.458, maxY: 0.800), 0.740)
+        case .wiggleVibratoMediumFasterStill: (.init(minX: -0.522, minY: -0.164, maxX: 0.518, maxY: 0.800), 0.828)
+        case .wiggleVibratoMediumFaster: (.init(minX: -0.600, minY: -0.164, maxX: 0.604, maxY: 0.800), 0.968)
+        case .wiggleVibratoMediumFast: (.init(minX: -0.694, minY: -0.164, maxX: 0.702, maxY: 0.800), 1.180)
+        case .wiggleVibratoMediumSlow: (.init(minX: -0.816, minY: -0.164, maxX: 0.800, maxY: 0.800), 1.384)
+        case .wiggleVIbratoMediumSlower: (.init(minX: -0.968, minY: -0.164, maxX: 0.940, maxY: 0.800), 1.688)
+        case .wiggleVibratoMediumSlowest: (.init(minX: -1.136, minY: -0.164, maxX: 1.104, maxY: 0.800), 2.000)
+        case .wiggleVibratoLargeFastest: (.init(minX: -0.630, minY: -0.508, maxX: 0.642, maxY: 1.272), 1.044)
+        case .wiggleVibratoLargeFasterStill: (.init(minX: -0.740, minY: -0.508, maxX: 0.740, maxY: 1.272), 1.264)
+        case .wiggleVibratoLargeFaster: (.init(minX: -0.876, minY: -0.508, maxX: 0.848, maxY: 1.272), 1.504)
+        case .wiggleVibratoLargeFast: (.init(minX: -1.020, minY: -0.508, maxX: 0.992, maxY: 1.272), 1.760)
+        case .wiggleVibratoLargeSlow: (.init(minX: -1.198, minY: -0.508, maxX: 1.178, maxY: 1.272), 2.156)
+        case .wiggleVibratoLargeSlower: (.init(minX: -1.424, minY: -0.508, maxX: 1.400, maxY: 1.272), 2.592)
+        case .wiggleVibratoLargeSlowest: (.init(minX: -1.662, minY: -0.508, maxX: 1.670, maxY: 1.272), 3.052)
+        case .wiggleVibratoLargestFastest: (.init(minX: -0.890, minY: -1.232, maxX: 0.898, maxY: 2.096), 1.540)
+        case .wiggleVibratoLargestFasterStill: (.init(minX: -1.026, minY: -1.232, maxX: 1.062, maxY: 2.096), 1.884)
+        case .wiggleVibratoLargestFaster: (.init(minX: -1.218, minY: -1.232, maxX: 1.226, maxY: 2.096), 2.244)
+        case .wiggleVibratoLargestFast: (.init(minX: -1.456, minY: -1.232, maxX: 1.420, maxY: 2.096), 2.656)
+        case .wiggleVibratoLargestSlow: (.init(minX: -1.702, minY: -1.232, maxX: 1.702, maxY: 2.096), 3.164)
+        case .wiggleVIbratoLargestSlower: (.init(minX: -2.030, minY: -1.232, maxX: 2.030, maxY: 2.096), 3.828)
+        case .wiggleVibratoLargestSlowest: (.init(minX: -2.416, minY: -1.232, maxX: 2.404, maxY: 2.096), 4.536)
+        case .wiggleRandom1: (.init(minX: -4.000, minY: -0.832, maxX: 4.000, maxY: 1.460), 7.976)
+        case .wiggleRandom2: (.init(minX: -4.000, minY: -0.884, maxX: 4.000, maxY: 1.600), 7.976)
+        case .wiggleRandom3: (.init(minX: -4.000, minY: -1.128, maxX: 4.000, maxY: 1.632), 7.976)
+        case .wiggleRandom4: (.init(minX: -4.000, minY: -1.496, maxX: 4.000, maxY: 2.432), 7.976)
         default: nil
         }
     }

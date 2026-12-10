@@ -31,6 +31,7 @@
 - `articulation-notation.musicxml`：22 种奏法/呼吸/切断声明、显式上下位置、强重音方向、隐藏与整段反复。
 - `extended-point-ornament-notation.musicxml`：长波音、历史装饰音、显式 SMuFL 名称（含未知名称）、上下位置及整段反复。
 - `compound-ornament-notation.musicxml`：36 种波音修饰组合、8 种回旋音形状与延迟组合、辅助临时记号、整段反复。
+- `note-line-notation.musicxml`：滑奏、滑音与延伸波形线，编号复用、跨谱表、线型、颜色、文字和整段反复。
 - `ornament-accidental-notation.musicxml`：装饰音上下辅助临时记号、同一音符的不同装饰音归属、独立临时记号、尺寸和括号、隐藏及反复。
 
 萨蒂原版从仓库现有的 `scripts/recital/scores/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。

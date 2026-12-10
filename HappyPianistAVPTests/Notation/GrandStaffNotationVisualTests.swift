@@ -2115,3 +2115,154 @@ func notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk
         #expect(hashes.values.allSatisfy { $0.count == 44 })
     }
 }
+
+@MainActor
+@Test
+func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNoteLines")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_NOTE_LINE_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let service = GrandStaffNotationLayoutService()
+    let metrics = GrandStaffEngravingMetrics()
+    let q = ScoreTimebase.ticksPerQuarter
+
+    func xml(start: String, stop: String, pitch: String = "G", octave: Int = 4,
+             staff: Int = 1, hidden: Bool = false) -> String {
+        let visibility = hidden ? " print-object=\"no\"" : ""
+        return """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>half</type><staff>1</staff>
+        <notations\(visibility)>\(start)</notations></note>
+        <note><pitch><step>\(pitch)</step><octave>\(octave)</octave></pitch><duration>2</duration><voice>1</voice><type>half</type><staff>\(staff)</staff>
+        <notations\(visibility)>\(stop)</notations></note>
+        </measure></part></score-partwise>
+        """
+    }
+
+    func checkInk(name: String, sourceXML: String, hiddenXML: String, absentXML: String,
+                  verify: (GrandStaffNoteLineSegment) throws -> Void) throws -> [Int: String] {
+        let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+        let hidden = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+        let sourcePlan = makeTestScorePerformancePlan(from: source)
+        let hiddenPlan = makeTestScorePerformancePlan(from: hidden)
+        #expect(sourcePlan.noteEvents == hiddenPlan.noteEvents)
+        #expect(sourcePlan.tempoEvents == hiddenPlan.tempoEvents)
+        #expect(sourcePlan.controllerEvents == hiddenPlan.controllerEvents)
+        let model = try ruleVisualModel(xml: sourceXML, tick: q)
+        let hiddenModel = try ruleVisualModel(xml: hiddenXML, tick: q)
+        let controlModel = try ruleVisualModel(xml: absentXML, tick: q)
+        let prepared = service.prepare(input: .init(projection: model.projection, measureSpans: model.measureSpans))
+        #expect(model.projection.fallbacks.isEmpty)
+        try #require(prepared.noteLines.count == 1)
+        let line = try #require(prepared.noteLines.first)
+        #expect(line.startTick == 0 && line.endTick == 2*q)
+        #expect(line.startID.sourceNoteID == source.notes[0].sourceID)
+        #expect(line.endID.sourceNoteID == source.notes[1].sourceID)
+        #expect(line.start.x < line.end.x && line.start.y.isFinite && line.end.y.isFinite)
+        try verify(line)
+        #expect(service.prepare(input: .init(projection: hiddenModel.projection,
+            measureSpans: hiddenModel.measureSpans)).noteLines.isEmpty)
+        var hashes: [Int: String] = [:]
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            let actual = try visualSnapshot(model: model, scrollTick: Double(q),
+                imageURL: width == 800 ? output?.appending(path: name + ".png") : nil,
+                viewport: viewport, fullCanvas: true)
+            let invisible = try visualSnapshot(model: hiddenModel, scrollTick: Double(q),
+                viewport: viewport, fullCanvas: true)
+            let absent = try visualSnapshot(model: controlModel, scrollTick: Double(q),
+                viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && actual.hash != absent.hash,
+                Comment(rawValue: "Missing line ink: \(name)/\(width)"))
+            #expect(invisible.hash == absent.hash,
+                Comment(rawValue: "Hidden line changed ink: \(name)/\(width)"))
+            hashes[width] = actual.hash
+            print("NOTATION_NOTE_LINE_PROBE|\(name)|width=\(width)|source=\(actual.hash)|hidden=\(invisible.hash)|absent=\(absent.hash)")
+        }
+        return hashes
+    }
+
+    let destinations: [(String, Int, Int, String)] = [
+        ("G", 4, 1, "ascending"), ("F", 3, 1, "descending"), ("C", 4, 1, "unison"),
+        ("G", 3, 2, "cross-staff")
+    ]
+    for kind in [ScoreNoteLinePairing.Kind.glissando, .slide] {
+        for (pitch, octave, staff, direction) in destinations {
+            var hashes: [Int: [ScoreWrittenLineType: String]] = [:]
+            for style in [nil] + ScoreWrittenLineType.allCases.map(Optional.some) {
+                let lineType = style ?? (kind == .slide ? .solid : .wavy)
+                let attribute = style.map { " line-type=\"\($0.rawValue)\"" } ?? ""
+                let dash = lineType == .dashed ? " dash-length=\"8\" space-length=\"4\"" : ""
+                let opening = "<\(kind.rawValue) type=\"start\" number=\"16\"\(attribute)\(dash)>\(kind == .slide ? "slide" : "gliss.")</\(kind.rawValue)>"
+                let closing = "<\(kind.rawValue) type=\"stop\" number=\"16\"/>"
+                let name = "\(kind.rawValue)-\(style?.rawValue ?? "default")-\(direction)"
+                let actual = try checkInk(name: name,
+                    sourceXML: xml(start: opening, stop: closing, pitch: pitch, octave: octave, staff: staff),
+                    hiddenXML: xml(start: opening, stop: closing, pitch: pitch, octave: octave, staff: staff, hidden: true),
+                    absentXML: xml(start: "", stop: "", pitch: pitch, octave: octave, staff: staff)
+                ) { line in
+                    #expect(line.kind == kind && line.appearance.lineType == lineType)
+                    #expect(line.start.staffBlend == 0 && line.end.staffBlend == (staff == 2 ? 1 : 0))
+                    #expect(line.label?.text == (kind == .slide ? "slide" : "gliss."))
+                    #expect(line.wave?.tile == (lineType == .wavy ? .wiggleGlissando : nil))
+                    if lineType == .dashed {
+                        #expect(line.appearance.dashLength == 0.8 && line.appearance.spaceLength == 0.4)
+                    }
+                }
+                for (width, hash) in actual {
+                    if let prior = hashes[width]?[lineType] { #expect(prior == hash) }
+                    else { hashes[width, default: [:]][lineType] = hash }
+                }
+            }
+            #expect(hashes.values.allSatisfy { $0.count == 4 && Set($0.values).count == 4 })
+        }
+    }
+
+    for side in ["above", "below"] {
+        for glyph in ScoreNoteLineGlyph.allCases {
+            let token = try #require(GrandStaffGlyphToken(rawValue: glyph.rawValue))
+            let opening = "<ornaments><wavy-line type=\"start\" number=\"1\" placement=\"\(side)\" smufl=\"\(glyph.rawValue)\"/></ornaments>"
+            let closing = "<ornaments><wavy-line type=\"stop\" number=\"1\" placement=\"\(side)\"/></ornaments>"
+            _ = try checkInk(name: "\(glyph.rawValue)-\(side)",
+                sourceXML: xml(start: opening, stop: closing),
+                hiddenXML: xml(start: opening, stop: closing, hidden: true),
+                absentXML: xml(start: "", stop: "")
+            ) { line in
+                let wave = try #require(line.wave)
+                #expect(line.kind == .wavyLine && line.appearance.lineType == .wavy)
+                if glyph.isCap { #expect(wave.leading == token) }
+                else { #expect(wave.tile == token && wave.leading == nil) }
+                let halfHeight = wave.halfHeight(metrics: metrics)
+                #expect(halfHeight > 0)
+                #expect(line.start.y == line.end.y)
+                let head = try #require(metrics.bounds(for: .noteheadHalf))
+                // C4 is one ledger line below the treble staff; G4 lies inside it.
+                // Clearance is from actual ink, not from the line's center.
+                let clearance = metrics.accidentalNoteheadGap
+                if side == "above" {
+                    #expect(line.start.y + halfHeight <= -clearance + 1e-9)
+                } else {
+                    #expect(line.start.y - halfHeight >= 5 - head.minY + clearance - 1e-9)
+                }
+            }
+        }
+    }
+
+    // Explicit positioning and the finite terminal glyph remain source-addressed.
+    let opening = "<ornaments><wavy-line type=\"start\" placement=\"above\" smufl=\"wiggleCircularStart\" default-y=\"25\" relative-y=\"5\" color=\"#A04020\"/></ornaments>"
+    let closing = "<ornaments><wavy-line type=\"stop\" placement=\"above\" smufl=\"wiggleCircularEnd\" default-y=\"25\" relative-y=\"5\"/></ornaments>"
+    _ = try checkInk(name: "circular-caps-explicit",
+        sourceXML: xml(start: opening, stop: closing), hiddenXML: xml(start: opening, stop: closing, hidden: true),
+        absentXML: xml(start: "", stop: "")) { line in
+        #expect(line.start.y == -3 && line.end.y == -3)
+        #expect(line.appearance.argb == 0xFFA04020)
+        #expect(line.wave?.leading == .wiggleCircularStart && line.wave?.trailing == .wiggleCircularEnd)
+        #expect(line.wave?.tile == .wiggleCircular)
+    }
+}

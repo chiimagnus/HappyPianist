@@ -112,13 +112,13 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
 
 @Test(arguments: ["", " ", "NaN", "inf", "-inf", "1e2", "0x1p2", "1,2", "1.2.3", "--1"])
 func wedgeRejectsNonDecimalGeometryTokens(_ token: String) {
-    #expect(GrandStaffWedgeLayout.staffSpaces(token) == nil)
+    #expect(GrandStaffLineStyle.staffSpaces(token) == nil)
 }
 
 @Test(arguments: ["0", "+0", "-0", ".5", "5.", "+2.5", "-3.5", "  12.5  "])
 func wedgeAcceptsSchemaDecimalGeometryTokens(_ token: String) {
     let number = Double(token.trimmingCharacters(in: .whitespacesAndNewlines))
-    #expect(GrandStaffWedgeLayout.staffSpaces(token) == number.map { $0 / 10 })
+    #expect(GrandStaffLineStyle.staffSpaces(token) == number.map { $0 / 10 })
 }
 
 @Test(arguments: ["-1", "NaN", "1e308", "9999999999999999999999999999999999999999999999999999"])

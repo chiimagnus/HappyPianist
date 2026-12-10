@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions><key><fifths>0</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><glissando type="start" number="1" line-type="wavy" color="#C03020">gliss.</glissando><ornaments><trill-mark/><wavy-line type="start" number="2" placement="above"/></ornaments></notations>
+      </note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><glissando type="stop" number="1"/><slide type="start" number="1" line-type="dashed" dash-length="8" space-length="4">slide</slide><ornaments><wavy-line type="continue" number="2" placement="above"/></ornaments></notations>
+      </note>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>2</staff>
+        <notations><slide type="stop" number="1"/><glissando type="start" number="1" line-type="dotted"/><ornaments><wavy-line type="continue" number="2" placement="below"/></ornaments></notations>
+      </note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>2</staff>
+        <notations><glissando type="stop" number="1"/><ornaments><wavy-line type="stop" number="2" placement="below"/></ornaments></notations>
+      </note>
+      <barline location="right"><repeat direction="backward"/></barline>
+    </measure>
+  </part>
+</score-partwise>

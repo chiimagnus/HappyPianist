@@ -22,6 +22,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
         fileprivate let spanners: [SpannerSegment]
         let wedges: [GrandStaffWedgeSegment]
+        let noteLines: [GrandStaffNoteLineSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
     }
@@ -451,6 +452,12 @@ struct GrandStaffNotationLayoutService {
             chord.tremoloStemLength(beamed: false, metrics: tremoloMetrics)
                 * tremoloMetrics.glyphScale(size: chord.noteSize)
         }.max() ?? 0
+        let noteLineAnchors = input.projection.noteLinePairing.occurrences.isEmpty ? [:] :
+            Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence -> (ScoreNoteOccurrenceID, GrandStaffNoteLineLayout.Anchor)? in
+                guard let pitch = occurrence.source.writtenPitch else { return nil }
+                return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
+                    staffStep: staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
+            })
         return Prepared(
             input: input,
             staffSteps: occurrences.compactMap { occurrence in
@@ -472,6 +479,8 @@ struct GrandStaffNotationLayoutService {
             wedges: GrandStaffWedgeLayout.prepare(
                 endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
             ),
+            noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
+                anchors: noteLineAnchors, items: chordBuild.items, marks: rawMarks, spacing: spacing),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
                 chords: chordBuild.chords, items: chordBuild.items, spacing: spacing),
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
@@ -641,7 +650,9 @@ struct GrandStaffNotationLayoutService {
             context: context,
             doubleTremolos: GrandStaffDoubleTremoloLayout.visible(prepared.doubleTremolos,
                 spacing: spacing, scrollPosition: scrollPosition, viewportWidth: safeViewportWidth,
-                activeTickRange: activeTickRange, visibleChordIDs: visibleChordIDs)
+                activeTickRange: activeTickRange, visibleChordIDs: visibleChordIDs),
+            noteLines: GrandStaffNoteLineLayout.visible(prepared.noteLines, spacing: spacing,
+                scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange)
         )
     }
 
