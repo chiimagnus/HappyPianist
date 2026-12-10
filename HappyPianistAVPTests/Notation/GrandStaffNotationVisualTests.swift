@@ -55,10 +55,11 @@ private func visualSnapshot(
     model: VisualNotationModel,
     scrollTick: Double = 960,
     preparedPresentation: GrandStaffNotationPresentation? = nil,
-    imageURL: URL? = nil
+    imageURL: URL? = nil,
+    viewport: CGSize = CGSize(width: 800, height: 320),
+    fullCanvas: Bool = false
 ) throws -> VisualSnapshot {
     try PianoNotationFont.register()
-    let viewport = CGSize(width: 800, height: 320)
     let presentation = preparedPresentation ?? GrandStaffNotationPresentationViewModel().makePresentation(
         size: viewport,
         lineSpacing: 14,
@@ -70,7 +71,9 @@ private func visualSnapshot(
         scrollTick: scrollTick
     )
     // Research exports include the complete vertical canvas, not just the initial visible crop.
-    let renderSize = imageURL == nil ? viewport : CGSize(width: viewport.width, height: presentation.viewportLayout.requiredHeight)
+    let renderSize = (fullCanvas || imageURL != nil)
+        ? CGSize(width: viewport.width, height: presentation.viewportLayout.requiredHeight)
+        : viewport
     let content = Canvas { context, _ in
         GrandStaffNotationRenderer().draw(
             presentation: presentation,
@@ -271,19 +274,25 @@ private func baselineDigest(_ bytes: Data) -> String {
     SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
 
+private final class NotationReferenceBundleAnchor: NSObject {}
+
 // Opt-in baseline only: private scores and rendered images never enter the repository.
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_REFERENCE_PROBE"] == "1"))
 func notationProfessionalReferenceProbe() async throws {
     let frozen = try baselineScoreURLs(expected: Set(frozenScoreDigests))
+    let originalSatie = try #require(Bundle(for: NotationReferenceBundleAnchor.self)
+        .url(forResource: "satie-gymnopedie-1.original", withExtension: "musicxml"))
+    #expect(baselineDigest(try Data(contentsOf: originalSatie)) ==
+        "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60")
     let publicFiles = [
         "bach-invention-8.mxl", "chopin-nocturne-b49.mxl",
         "chopin-fantaisie-impromptu-op66.mxl", "debussy-arabesque-1.mxl",
-        "extreme.musicxml",
+        "extreme.musicxml", "note-semantics.musicxml", "direction-semantics.musicxml",
     ]
     let samples = try frozenScoreDigests.map { digest in
         try #require(frozen[digest], "Missing frozen reference input")
-    } + publicFiles.map { testFixtureURL("NotationFidelity/ReferenceScores/\($0)") }
+    } + [originalSatie] + publicFiles.map { testFixtureURL("NotationFidelity/ReferenceScores/\($0)") }
     let output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
@@ -296,6 +305,11 @@ func notationProfessionalReferenceProbe() async throws {
         do {
             let score = try MusicXMLParser().parse(fileURL: url)
             let parseMS = elapsedMilliseconds(since: parserStart)
+            if digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60" {
+                verifySatieWedgeIdentity(score, original: true)
+            } else if digest == "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085" {
+                verifySatieWedgeIdentity(score, original: false)
+            }
             print("NOTATION_REFERENCE_SOURCE|\(digest)|notes=\(score.notes.count)|wedges=\(score.wedgeEvents.count)|pedals=\(score.pedalEvents.count)|octaves=\(score.octaveShiftEvents.count)|parse_ms=\(parseMS)")
             let prepareStart = DispatchTime.now().uptimeNanoseconds
             let model: VisualNotationModel
@@ -343,6 +357,10 @@ func notationProfessionalReferenceProbe() async throws {
                 .mapValues(\.count)
             let end = try #require(model.measureSpans.map(\.endTick).max())
             print("NOTATION_REFERENCE_PROJECTION|\(digest)|mode=\(preparationMode)|source_notes=\(model.projection.sourceNotes.count)|occurrences=\(model.projection.performedOccurrences.count)|marks=\(marks.sorted(by: { $0.key < $1.key }))|fallbacks=\(fallbackCounts.sorted(by: { $0.key < $1.key }))|prepare_ms=\(prepareMS)|layout_prepare_ms=\(layoutMS)")
+            if ProcessInfo.processInfo.environment["NOTATION_REFERENCE_SWEEP"] == "1" {
+                referenceScrollSweep(digest: digest, model: model, timeline: timeline,
+                    prepared: preparedLayout, viewModel: viewModel)
+            }
             var anchors: Set<Int> = [0, end / 2, max(0, end - 1)]
             if let firstWedge = score.wedgeEvents.first { anchors.insert(firstWedge.tick) }
             for tick in anchors.sorted() {
@@ -374,4 +392,238 @@ func notationProfessionalReferenceProbe() async throws {
 
 private func elapsedMilliseconds(since start: UInt64) -> Double {
     Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+}
+
+// Independently transcribed from the two frozen MusicXML documents: source
+// measure, direction ordinal, and kind, in document order.
+private func verifySatieWedgeIdentity(_ score: MusicXMLScore, original: Bool) {
+    let measures = [5, 7, 7, 9, 13, 15, 16, 19, 22, 24, 25, 26,
+                    26, 28, 29, 30, 32, 33, 36, 38, 40, 41, 44, 47]
+    let ordinals = original
+        ? [1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        : [3, 3, 4, 4, 4, 3, 2, 3, 2, 3, 2, 3, 4, 3, 2, 3, 3, 3, 2, 4, 3, 3, 2, 5]
+    let starts: [MusicXMLWedgeKind] = [.crescendoStart, .diminuendoStart,
+        .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
+        .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
+        .crescendoStart, .diminuendoStart]
+    #expect(score.wedgeEvents.count == measures.count)
+    for (index, event) in score.wedgeEvents.enumerated() where index < measures.count {
+        #expect(event.sourceID?.sourceMeasureNumberToken == String(measures[index]))
+        #expect(event.sourceID?.sourceMeasureIndex == measures[index])
+        #expect(event.sourceID?.sourceOrdinal == ordinals[index])
+        #expect(event.kind == (index.isMultiple(of: 2) ? starts[index / 2] : .stop))
+        #expect(event.scope.staff == 1)
+        #expect(event.normalizedNumberToken == "1")
+        #expect(event.performedID?.sourceID == event.sourceID)
+    }
+    #expect(Set(score.wedgeEvents.compactMap(\.sourceID)).count == measures.count)
+}
+
+private struct NotationVisualRuleProbe: Sendable, CustomStringConvertible {
+    let rule: String
+    let file: String
+    let source: String
+    let control: String
+    var additionalRemovals: [String] = []
+    var secondMeasure = false
+    var expectsDifference = true
+    var description: String { rule }
+}
+
+private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
+    .init(rule: "T2 wedge span and clipping", file: "extreme", source: "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" spread=\"0\" niente=\"yes\" line-type=\"solid\" default-y=\"18\"/></direction-type><voice>1</voice><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><wedge type=\"continue\" number=\"1\" spread=\"12\"/></direction-type><voice>1</voice><staff>1</staff></direction>", "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" spread=\"15\"/></direction-type><voice>1</voice><staff>1</staff></direction>"]),
+    .init(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\""),
+    .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
+    .init(rule: "T3 square fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"inverted\">normal</fermata>"),
+    .init(rule: "T3 inverted fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"upright\">square</fermata>"),
+    .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
+    .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
+    .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
+    .init(rule: "T3 grace slash", file: "note-semantics", source: "slash=\"yes\"", control: "slash=\"no\"", secondMeasure: true),
+    .init(rule: "T3 cue size", file: "note-semantics", source: " size=\"cue\"", control: "", secondMeasure: true),
+    .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
+    .init(rule: "T3 rest position", file: "note-semantics", source: "<rest><display-step>A</display-step><display-octave>5</display-octave></rest>", control: "<rest/>", secondMeasure: true),
+    .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
+    .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
+    .init(rule: "T4 octave line", file: "direction-semantics", source: "<direction placement=\"above\"><direction-type><octave-shift type=\"down\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><octave-shift type=\"stop\" size=\"8\" number=\"2\"/></direction-type><staff>1</staff></direction>"]),
+    .init(rule: "T4 sostenuto", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><pedal type=\"sostenuto\" number=\"2\" line=\"yes\" sign=\"yes\"/></direction-type><staff>2</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"below\"><direction-type><pedal type=\"stop\" number=\"2\" line=\"yes\" sign=\"no\"/></direction-type><staff>2</staff></direction>"]),
+    .init(rule: "T4 pedal line and sign", file: "direction-semantics", source: "line=\"yes\" sign=\"no\"", control: "line=\"no\" sign=\"yes\"", secondMeasure: true),
+    .init(rule: "T4 double barline", file: "direction-semantics", source: "<bar-style>light-light</bar-style>", control: "<bar-style>regular</bar-style>"),
+    .init(rule: "T4 common time sign", file: "direction-semantics", source: " symbol=\"common\"", control: ""),
+    .init(rule: "T4 hidden notation", file: "direction-semantics", source: "<notations print-object=\"no\"><fermata>normal</fermata></notations>", control: "", secondMeasure: true, expectsDifference: false),
+]
+
+// Explicit Red gate until the corresponding implementation tasks repair each
+// rule. Source and control are schema-checked outside the simulator; the only
+// changed token must result in a different picture (or no picture for hidden
+// notation). A different hash alone is not the final semantic acceptance test.
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"),
+      arguments: notationVisualRuleProbes)
+private func notationSourceRuleChangesPixels(_ probe: NotationVisualRuleProbe) throws {
+    let url = testFixtureURL("NotationFidelity/ReferenceScores/\(probe.file).musicxml")
+    let source = try String(contentsOf: url, encoding: .utf8)
+    try #require(source.contains(probe.source), "Probe source token missing")
+    var control = source.replacingOccurrences(of: probe.source, with: probe.control)
+    for token in probe.additionalRemovals {
+        try #require(control.contains(token), "Paired source token missing")
+        control = control.replacingOccurrences(of: token, with: "")
+    }
+    #expect(source != control)
+    let tick = (probe.secondMeasure ? 5 : 2) * ScoreTimebase.ticksPerQuarter
+    let sourceModel = try ruleVisualModel(xml: source, tick: tick)
+    let controlModel = try ruleVisualModel(xml: control, tick: tick)
+    let viewport = CGSize(width: 1600, height: 320)
+    let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+    let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+    print("NOTATION_RULE_RED|\(probe.rule)|source=\(actual.hash)|control=\(comparison.hash)")
+    #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+    #expect((actual.hash != comparison.hash) == probe.expectsDifference, Comment(rawValue: probe.rule))
+}
+
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
+func notationLegalSourceFactsAreNotOmitted() throws {
+    let extreme = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/extreme.musicxml"))
+    #expect(extreme.wedgeEvents.count == 5)
+    #expect(Set(extreme.wedgeEvents.compactMap(\.sourceID)).count == 5)
+    #expect(Set(extreme.wedgeEvents.compactMap { $0.scope.voice }) == Set([1, 2]))
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/note-semantics.musicxml"), encoding: .utf8)
+    let model = try ruleVisualModel(xml: xml, tick: 0)
+    let layout = GrandStaffNotationLayoutService().makeLayout(
+        projection: model.projection, measureSpans: model.measureSpans,
+        context: model.context, viewportWidthStaffSpaces: 240
+    )
+    let diamond = try #require(model.projection.sourceNotes.first { $0.noteheadToken == "diamond" })
+    let occurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == diamond.id })
+    let diamondItem = try #require(layout.items.first { $0.occurrenceID == occurrence.id.description })
+    #expect(diamondItem.noteheadGlyphToken != nil)
+    #expect(diamondItem.noteheadGlyphToken != .noteheadBlack)
+    let microtone = try #require(model.projection.sourceNotes.first { $0.writtenPitch?.alter == 0.5 })
+    let microtoneOccurrence = try #require(model.projection.performedOccurrences.first { $0.sourceNoteID == microtone.id })
+    let quarterSharp = try #require(layout.items.first { $0.occurrenceID == microtoneOccurrence.id.description })
+    #expect(quarterSharp.displayedAccidental?.glyphToken != nil)
+    #expect(quarterSharp.displayedAccidental?.glyphToken != .accidentalSharp)
+    let directions = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/direction-semantics.musicxml"))
+    let sostenuto = directions.pedalEvents.filter { $0.controller == .sostenuto }
+    #expect(sostenuto.map(\.kind) == [.start, .stop])
+}
+
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
+func notationSatieWedgeSpansChangePixels() throws {
+    let performedDigest = "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085"
+    let frozen = try baselineScoreURLs(expected: [performedDigest])
+    let performed = try #require(frozen[performedDigest])
+    let original = try #require(Bundle(for: NotationReferenceBundleAnchor.self)
+        .url(forResource: "satie-gymnopedie-1.original", withExtension: "musicxml"))
+    let pattern = #"<direction\b[^>]*>\s*<direction-type>\s*<wedge\b[^>]*/>\s*</direction-type>\s*(?:<staff>\s*\d+\s*</staff>\s*)?</direction>"#
+    let regex = try NSRegularExpression(pattern: pattern)
+    for (url, isOriginal) in [(original, true), (performed, false)] {
+        let bytes = try Data(contentsOf: url)
+        let digest = baselineDigest(bytes)
+        let source = try #require(String(data: bytes, encoding: .utf8))
+        let range = NSRange(source.startIndex..<source.endIndex, in: source)
+        try #require(regex.numberOfMatches(in: source, range: range) == 24)
+        let control = regex.stringByReplacingMatches(in: source, range: range, withTemplate: "")
+        let score = try MusicXMLParser().parse(data: bytes)
+        let controlScore = try MusicXMLParser().parse(data: Data(control.utf8))
+        verifySatieWedgeIdentity(score, original: isOriginal)
+        try #require(score.wedgeEvents.count == 24)
+        #expect(controlScore.wedgeEvents.isEmpty)
+        #expect(score.notes == controlScore.notes)
+        for index in stride(from: 0, to: score.wedgeEvents.count, by: 2) {
+            let start = score.wedgeEvents[index]
+            let stop = score.wedgeEvents[index + 1]
+            try #require(start.kind != .stop && stop.kind == .stop && start.tick < stop.tick)
+            let tick = start.tick + (stop.tick - start.tick) / 2
+            let model = try ruleVisualModel(xml: source, tick: tick)
+            let comparison = try ruleVisualModel(xml: control, tick: tick)
+            let actual = try visualSnapshot(model: model, scrollTick: Double(tick), fullCanvas: true)
+            let withoutWedges = try visualSnapshot(model: comparison, scrollTick: Double(tick), fullCanvas: true)
+            print("NOTATION_SATIE_WEDGE_RED|\(digest)|pair=\(index / 2)|start=\(start.tick)|stop=\(stop.tick)|source=\(actual.hash)|control=\(withoutWedges.hash)")
+            #expect(actual.sampledInkPixelCount > 100 && withoutWedges.sampledInkPixelCount > 100)
+            #expect(actual.hash != withoutWedges.hash, "Missing visible wedge at span \(index / 2), \(digest)")
+        }
+    }
+}
+
+@MainActor
+private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationModel {
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let timeline = ScoreAttributeTimeline(
+        timeSignatureEvents: score.timeSignatureEvents,
+        keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents
+    )
+    return VisualNotationModel(
+        measureSpans: score.measures,
+        projection: ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+        overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+    )
+}
+
+// Research-only repeated layout timing. Candidate overlaps are deliberately
+// scoped to different onsets on the same staff; chord seconds may overlap by
+// design. This is a geometry lower bound, not a claim about all ink collisions.
+@MainActor
+private func referenceScrollSweep(
+    digest: String,
+    model: VisualNotationModel,
+    timeline: ScoreAttributeTimeline,
+    prepared: GrandStaffNotationLayoutService.Prepared,
+    viewModel: GrandStaffNotationPresentationViewModel
+) {
+    let ticks = Array(Set(model.measureSpans.map(\.startTick))).sorted()
+    for width in [CGFloat(480), 800, 1200] {
+        var timings: [Double] = []
+        var headPairs = 0
+        var overlappingWindows = 0
+        for repetition in 0..<3 {
+            for tick in ticks {
+                let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+                let start = DispatchTime.now().uptimeNanoseconds
+                let presentation = viewModel.makePresentation(
+                    size: CGSize(width: width, height: 320), lineSpacing: 14,
+                    prepared: prepared, overlay: .empty, context: context,
+                    focusedHand: nil, scrollTick: Double(tick)
+                )
+                timings.append(elapsedMilliseconds(since: start))
+                if repetition == 0 {
+                    let count = overlappingHeadPairs(presentation)
+                    headPairs += count
+                    overlappingWindows += count == 0 ? 0 : 1
+                }
+            }
+        }
+        let sorted = timings.sorted()
+        guard let maximum = sorted.last else { continue }
+        print("NOTATION_REFERENCE_SWEEP|\(digest)|width=\(Int(width))|anchors=\(ticks.count)|samples=\(sorted.count)|median_ms=\(sorted[sorted.count / 2])|p95_ms=\(sorted[Int(Double(sorted.count - 1) * 0.95)])|max_ms=\(maximum)|candidate_head_pairs=\(headPairs)|candidate_windows=\(overlappingWindows)")
+    }
+}
+
+private func overlappingHeadPairs(_ presentation: GrandStaffNotationPresentation) -> Int {
+    let viewport = presentation.viewportLayout
+    let metrics = GrandStaffEngravingMetrics()
+    let boxes = presentation.notationLayout.items.compactMap { item -> (tick: Int, staff: Int, rect: CGRect)? in
+        guard let glyph = item.noteheadGlyphToken, let bounds = metrics.bounds(for: glyph) else { return nil }
+        let scale = metrics.glyphScale(isGrace: item.isGrace)
+        let x = viewport.xPosition(item.xPosition) + item.noteheadXOffset * viewport.noteheadColumnWidth * scale
+        guard x >= viewport.contentMinX, x <= viewport.contentMaxX else { return nil }
+        let y = viewport.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
+        let unit = viewport.lineSpacing * scale
+        return (item.tick, item.staffNumber, CGRect(
+            x: x + bounds.minX * unit, y: y - bounds.maxY * unit,
+            width: bounds.width * unit, height: bounds.height * unit
+        ))
+    }.sorted { $0.rect.minX < $1.rect.minX }
+    var count = 0
+    for (index, box) in boxes.enumerated() {
+        for other in boxes.dropFirst(index + 1) {
+            if other.rect.minX >= box.rect.maxX { break }
+            if box.staff == other.staff, box.tick != other.tick, box.rect.intersects(other.rect) {
+                count += 1
+            }
+        }
+    }
+    return count
 }

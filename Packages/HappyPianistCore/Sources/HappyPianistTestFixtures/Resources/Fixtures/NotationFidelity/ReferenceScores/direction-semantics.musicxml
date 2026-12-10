@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><key><fifths>0</fifths></key><time symbol="common"><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+      <direction placement="above"><direction-type><segno/></direction-type><staff>1</staff><sound segno="start"/></direction>
+      <direction placement="below"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>
+      <direction placement="above"><direction-type><metronome parentheses="yes"><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>80</per-minute></metronome></direction-type><staff>1</staff></direction>
+      <direction placement="above"><direction-type><octave-shift type="down" size="8" number="2"/></direction-type><staff>1</staff></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+      <direction placement="above"><direction-type><octave-shift type="stop" size="8" number="2"/></direction-type><staff>1</staff></direction>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+      <backup><duration>16</duration></backup>
+      <direction placement="below"><direction-type><pedal type="sostenuto" number="2" line="yes" sign="yes"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+      <direction placement="below"><direction-type><pedal type="stop" number="2" line="yes" sign="no"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>D</step><octave>3</octave></pitch><duration>8</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+      <barline location="right"><bar-style>light-light</bar-style></barline>
+    </measure>
+    <measure number="2">
+      <print new-system="yes"/>
+      <attributes><key><fifths>1</fifths></key><time><beats>3+2</beats><beat-type>8</beat-type></time></attributes>
+      <direction placement="below"><direction-type><words font-style="italic">una corda</words></direction-type><staff>2</staff><sound soft-pedal="yes"/></direction>
+      <sound dynamics="80" tempo="90"/>
+      <note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>quarter</type><dot/><staff>1</staff><notations print-object="no"><fermata>normal</fermata></notations></note>
+      <direction placement="above"><direction-type><words>D.S. al Fine</words></direction-type><staff>1</staff><sound dalsegno="start"/></direction>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <backup><duration>10</duration></backup>
+      <direction placement="below"><direction-type><pedal type="start" line="yes" sign="no"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>F</step><alter>1</alter><octave>3</octave></pitch><duration>6</duration><voice>2</voice><type>quarter</type><dot/><staff>2</staff></note>
+      <direction placement="below"><direction-type><pedal type="change" line="yes" sign="no"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>quarter</type><staff>2</staff></note>
+      <direction placement="below"><direction-type><pedal type="stop" line="yes" sign="no"/></direction-type><staff>2</staff></direction>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>
