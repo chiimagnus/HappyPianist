@@ -184,7 +184,7 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(output.read_bytes(), b'existing output')
         repository = base.REPO
-        for directory in (repository / 'Resources/Recital', repository / 'HappyPianistAVP/Resources',
+        for directory in (repository / 'Resources/Recital', repository / 'Resources/App',
                           repository / 'Packages/RealityKitContent', repository / 'docs'):
             with self.subTest(production=directory):
                 forbidden = directory / ('recital-plan-forbidden-'+str(base.os.getpid())+'.json')

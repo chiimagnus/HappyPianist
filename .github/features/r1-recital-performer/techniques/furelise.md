@@ -37,7 +37,7 @@
 从仓库根目录，在已有 NumPy 的环境运行（`$D` 为新包解包目录，`$S` 为已有样本及查看器目录）：
 
 ```sh
-python -B "$D/keycap_probe.py" "$S" HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$D/rerun.json"
+python -B "$D/keycap_probe.py" "$S" Resources/App/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$D/rerun.json"
 ```
 
 帧级原报告 SHA-256 为 `2893a48a426da41bda71e2377ceeef24a5f064d3d6aabed395a27455cc3f1560`。

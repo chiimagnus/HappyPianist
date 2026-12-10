@@ -129,7 +129,7 @@ Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／�
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实，[RecitalAudio](../Tools/RecitalAudio/README.md) 渲染声音并准备归档。
 `scripts/` 仅负责工程检查与测试启动；[R1 资产制作](../Tools/RecitalAssets/README.md) 归入 `Tools/RecitalAssets/`。
-原始模型、标定、曲谱和谱纸统一归入 `Resources/Recital/`；App 内置的运行资源仍由 `HappyPianistAVP/Resources/` 和 RealityKitContent 包负责。
+原始模型、标定、曲谱和谱纸统一归入 `Resources/Recital/`；App 内置资源归入 `Resources/App/`（Xcode 同步组）、`Resources/SeedScores/` 和独立 RealityKitContent 包；源资产与研究资料不随 App 打包。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

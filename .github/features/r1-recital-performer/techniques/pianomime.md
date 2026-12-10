@@ -35,7 +35,7 @@
 
 ```sh
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -B "$S/demo_headless.py" 537 "$S/replay.json"
-python -B "$S/instrument_port.py" HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$S/projection.json"
+python -B "$S/instrument_port.py" Resources/App/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json "$S/projection.json"
 ```
 
 ### 跨手碰撞开关 · 同输入物理试验
