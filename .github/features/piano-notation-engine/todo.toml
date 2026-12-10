@@ -28,10 +28,10 @@ note = "独立 MusicXML 16 项、Core 578 项通过；Host 1162 通过/1 历史�
 [[tasks]]
 id = "P0-T3"
 title = "抽离独立 MIDIFile 文件编码"
-status = "pending"
+status = "completed"
 plan = "plan-p0.md#p0-t3"
-commit = ""
-note = ""
+commit = "e232bf890fd1f136e68fcc21267286aec3ac6720"
+note = "独立 MIDIFile 5 项、Core 581 项通过；Host 1163 通过/1 历史视觉 golden 失败/19 跳过，40 指纹含 MIDI 字节完全一致，实际参考播放与 Take 导出重载通过，离线 plan 字节一致。证据 research/midi-file。"
 
 [[tasks]]
 id = "P0-T6"
