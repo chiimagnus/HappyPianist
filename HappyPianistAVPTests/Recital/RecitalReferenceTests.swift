@@ -49,7 +49,17 @@ struct RecitalReferenceTests {
         let prefix = (0..<47_900).map { abs(samples[0][$0]) }.max() ?? 0
         let attack = (48_000..<96_000).map { abs(samples[0][$0]) }.max() ?? 0
         #expect(prefix < 0.00001)
-        #expect(attack > 0.001)
+        #expect(attack > 0.035, "The opening piano phrase must not be globally attenuated")
+        var peak: Float = attack
+        while audio.framePosition < audio.length {
+            try audio.read(into: buffer)
+            for channel in 0..<Int(audio.processingFormat.channelCount) {
+                for frame in 0..<Int(buffer.frameLength) {
+                    peak = max(peak, abs(samples[channel][frame]))
+                }
+            }
+        }
+        #expect(peak < 0.95, "Full recital must retain output headroom")
         #expect(program.activeKeys(at: 0).isEmpty)
         for note in program.performance.notes {
             #expect(program.activeKeys(at: note.time).contains(note.midi))
