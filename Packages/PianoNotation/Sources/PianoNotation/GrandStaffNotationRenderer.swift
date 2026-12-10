@@ -15,6 +15,15 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         displayScale: CGFloat
     ) {
+        do {
+            try PianoNotationFont.register()
+        } catch {
+            context.draw(Text("乐谱字体不可用"), at: CGPoint(
+                x: presentation.viewportLayout.size.width / 2,
+                y: presentation.viewportLayout.size.height / 2
+            ))
+            return
+        }
         GrandStaffNotationRenderer(displayScale: displayScale)
             .drawInternal(presentation, in: context)
     }
@@ -134,10 +143,10 @@ struct GrandStaffNotationRenderer {
 
         let trebleKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 1)
         let bassKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 2)
-        let trebleClefFont = Font.custom("Bravura", size: layout.trebleClefFontSize)
-        let bassClefFont = Font.custom("Bravura", size: layout.bassClefFontSize)
-        let keySignatureFont = Font.custom("Bravura", size: layout.keySignatureFontSize)
-        let timeSignatureFont = Font.custom("Bravura", size: layout.timeSignatureFontSize)
+        let trebleClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.trebleClefFontSize)
+        let bassClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.bassClefFontSize)
+        let keySignatureFont = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize)
+        let timeSignatureFont = Font.custom(PianoNotationFont.postScriptName, size: layout.timeSignatureFontSize)
 
         var maximumX = max(
             drawLeadingText(
@@ -293,7 +302,7 @@ struct GrandStaffNotationRenderer {
             }
 
             if let fifths = change.keySignatureFifths {
-                let font = Font.custom("Bravura", size: layout.keySignatureFontSize * 0.82)
+                let font = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize * 0.82)
                 if let previous = change.previousKeySignatureFifths, previous != 0, previous != fifths {
                     x += drawKeySignature(
                         fifths: previous,
@@ -320,7 +329,7 @@ struct GrandStaffNotationRenderer {
                     text: timeSignatureText,
                     xStart: x,
                     centerY: layout.yPosition(staffStep: 4, staffNumber: change.staffNumber),
-                    font: .custom("Bravura", size: layout.timeSignatureFontSize * 0.82),
+                    font: .custom(PianoNotationFont.postScriptName, size: layout.timeSignatureFontSize * 0.82),
                     verticalOffset: layout.lineSpacing * 0.78,
                     in: context
                 )
@@ -1113,7 +1122,7 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let text = Text(token.glyph)
-            .font(.custom("Bravura", fixedSize: layout.smuflFontSize * scale))
+            .font(.custom(PianoNotationFont.postScriptName, fixedSize: layout.smuflFontSize * scale))
             .foregroundStyle(color.opacity(opacity))
         let resolved = context.resolve(text)
         let proposal = CGSize(

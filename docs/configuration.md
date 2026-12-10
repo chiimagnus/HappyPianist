@@ -37,6 +37,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 - `Packages/RealityKitContent` 承载 Reality Composer Pro 场景及已入库的 USD 资产。
   示范双手的生成源和 runtime 契约见[数据流](data-flow.md)；
   修改 rig 时保持生成源、左右手资产与接触/关节契约一致。
+- `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；App 不再声明 `UIAppFonts` 或保留重复字体。
 - MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
 - 权限来自 App 的 Info.plist 与实际 provider：麦克风、Bluetooth MIDI、手部追踪、
   虚拟琴所需的 world sensing，以及所选网络 AI 后端所需的 Local Network / Bonjour。

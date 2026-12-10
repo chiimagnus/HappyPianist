@@ -1,6 +1,5 @@
-@testable import MusicXML
 import MusicCore
-@testable import Notation
+@testable import PianoNotation
 import Testing
 
 @Test

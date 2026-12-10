@@ -17,7 +17,7 @@
 <a id="p1-t1"></a>
 ### P1-T1 建立适用记谱规则与外部对照基线
 
-- **位置**：`Sources/MusicXML/`、`Sources/Practice/ScoreNotationProjection.swift`、`Sources/Notation/`（均为迁移前基线）；`Tests/NotationTests/`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
+- **位置**：`Packages/MusicXML/Sources/MusicXML/`、`Packages/MusicCore/Sources/MusicCore/ScoreNotationProjection.swift`、`Packages/HappyPianistCore/Sources/Practice/ScoreNotationProjection.swift`、`Packages/PianoNotation/Sources/PianoNotation/`；`PianoNotationTests`、`NotationIntegrationTests`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
 - 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立格式读取→共同书写事实→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证；区分已支持、部分支持、遗漏、非目标、非法输入，逐项给出最小可复现夹具与规范依据。避免只核对 glyph 列表。
 - 固定同版真实曲谱：`Resources/SeedScores/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `HappyPianistAVP/Resources/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户私有曲谱仅本地验证，不入库。
 - 选择至少一个独立成熟制谱引擎对照整套样本；尝试第二引擎复核争议片段。记录版本、来源、许可、输入哈希、字体、缩放和显示范围；可用外部 CLI 离线渲染，但不引入正式运行时。先测现有代码的完整度、碰撞、加载/滚动成本；用同一片段对比成熟引擎，只有实测缺口、许可证兼容、visionOS 可用及原生集成成本成立，才决定复用具体实现或继续原生修复。
@@ -33,14 +33,14 @@
 <a id="p1-t3"></a>
 ### P1-T3 完整保留钢琴音符与奏法记号
 
-- **位置**：`MusicXMLPerformanceNotation.swift`、`MusicXMLParserDelegate+Notes.swift`、`MusicXMLParserDelegate+Elements.swift`、`ScoreNotationProjection.SourceNote` / `fallbacks`、`GrandStaffGlyphToken`、`GrandStaffNotationModels.swift`、布局与 renderer；既有 articulation/grace/tuplet/attribute tests。
+- **位置**：`ScorePerformanceNotation.swift`（MusicCore）、`MusicXMLPerformanceNotation.swift`、`MusicXMLParserDelegate+Notes.swift`、`MusicXMLParserDelegate+Elements.swift`、`ScoreNotationProjection.SourceNote` / `fallbacks`、`GrandStaffGlyphToken`、`GrandStaffNotationModels.swift`、布局与 renderer；既有 articulation/grace/tuplet/attribute tests。
 - 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、指法及替换指法、延长记号样式等。保留源书写事实、适用样式、位置与真实演奏解释分离。具体是否已有支持以基线为准，避免重复重写。
 - **验证**：十四种时值、复附点、嵌套连音组、符头/休止/升降号/装饰音组合和跨小节/谱表绑定；source→projection→glyph→像素对应。已有省略策略中的合法钢琴项变为正向断言；非法或明确非目标项给出可追踪原因，不用普通音符掩盖含义。微分音等无法用标准 88 键准确演奏的记谱仍保持源显示，不误称可精确播放。
 
 <a id="p1-t4"></a>
 ### P1-T4 补齐方向事件、踏板、结构与书写布局语义
 
-- **位置**：`MusicXMLParserDelegate+Directions.swift` / `+Elements.swift`、`MusicXMLAttributeTimeline`、`MusicXMLPedalTimeline`、`MusicXMLStructureExpander`、`ScoreNotationProjection.marks` / `attributeChanges`、`GrandStaffNotationLayoutService` / renderer。
+- **位置**：`MusicXMLParserDelegate+Directions.swift` / `+Elements.swift`、`ScoreAttributeTimeline`、`MusicXMLPedalTimeline`、`MusicXMLStructureExpander`、`ScoreNotationProjection.marks` / `attributeChanges`、`GrandStaffNotationLayoutService` / renderer。
 - 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。适用的源 placement、print-object、relative/default-x/y、style 等应保留并按合理规则处理；明确源固定排版与滚动视图排版的冲突取舍。
 - **验证**：同 tick 多方向、不同 scope、改变/恢复调拍号、谱表角色、跨段落指示、反复出现与跳转后原谱身份；确认显示与播放独立，尤其隐藏的演奏编辑标记、sound-only 指令不进入可见谱面。完整谱面源记号与用户可见画面逐项对照，不用运行时力度曲线推断不存在的原谱符号。
 
@@ -48,5 +48,5 @@
 
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
-- 测试按 P0 落地后 [docs/testing.md](../../../docs/testing.md) 的各独立 package scheme、HappyPianistCore-Package scheme（visionOS 27.2）与 App Host 测试执行；核对 MusicXMLTests、PracticeTests、NotationTests、现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对退出状态；必要实际画面通过 Roamer。不要运行不支持的 macOS 宿主 swift test。
+- 测试按 P0 落地后 [docs/testing.md](../../../docs/testing.md) 的各独立 package scheme、HappyPianistCore-Package scheme（visionOS 27.2）与 App Host 测试执行；核对 MusicXMLTests、PracticeTests、PianoNotationTests、NotationIntegrationTests、现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对退出状态；必要实际画面通过 Roamer。不要运行不支持的 macOS 宿主 swift test。
 - 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。

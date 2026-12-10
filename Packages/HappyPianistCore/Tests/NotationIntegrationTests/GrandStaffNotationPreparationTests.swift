@@ -1,6 +1,6 @@
 import Foundation
 @testable import MusicXML
-@testable import Notation
+@testable import PianoNotation
 @testable import Practice
 import Testing
 

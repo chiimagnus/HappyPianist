@@ -15,7 +15,7 @@
 <a id="p2-t1"></a>
 ### P2-T1 统一音乐字体度量、锚点和绘制几何
 
-- **位置**：`GrandStaffEngravingMetrics.swift`、`GrandStaffGlyphToken.swift`、`GrandStaffNotationRenderer.drawGlyph`、`GrandStaffChordLayoutService`；`HappyPianistAVP/Resources/Fonts/Bravura.otf`、`GrandStaffGlyphCatalogTests.swift`。
+- **位置**：`GrandStaffEngravingMetrics.swift`、`GrandStaffGlyphToken.swift`、`GrandStaffNotationRenderer.drawGlyph`、`GrandStaffChordLayoutService`；`Packages/PianoNotation/Sources/PianoNotation/Resources/Bravura.otf`、`GrandStaffGlyphCatalogTests.swift`。
 - 核实实际字体版本、许可证、SMuFL glyph metadata、bbox、stem/flag/accidental/augmentation 锚点、advance 与 baseline；用相同度量驱动布局和渲染，避免多处手写不一致值。优先使用同版元数据及原生字体度量；仅在确认缺口时补最少的规则。统一线宽、字形缩放、符号位置、前景对比及 staff-space 坐标。
 - **验证**：全量支持 glyph 在真实字体中存在，源码映射与字形一致；像素边界和布局 bbox 对照，核对五线、符头、符干/符尾连接、加线、谱号、数字、附点、grace/cue、特殊记号；不同尺寸、显示比例及主题无错位、断裂或裁切。不得因 glyph fallback 或缩放而把缺失符号误判为支持。
 
@@ -50,7 +50,7 @@
 <a id="p2-t5"></a>
 ### P2-T5 验收实际原生五线谱的视觉与实时性能
 
-- **位置**：`GrandStaffNotationView`、`GrandStaffNotationPresentationViewModel.prepareOffMain` / `makePresentation`、`GrandStaffNotationPreparation`、`GrandStaffNotationViewportLayoutService`、`PracticeStepView`、`RecitalWindowView`、`GrandStaffNotationVisualTests.swift` 和 `NotationTests`。
+- **位置**：`GrandStaffNotationView`、`GrandStaffNotationPresentationViewModel.prepareOffMain` / `makePresentation`、`GrandStaffNotationPreparation`、`GrandStaffNotationViewportLayoutService`、`PracticeStepView`、`RecitalWindowView`、`GrandStaffNotationVisualTests.swift` 和 `PianoNotationTests`、`NotationIntegrationTests`。
 - 全谱固定几何在非主 Actor 准备、按可见区域绘制；以 P2-T6 完成的连续滚动、自动换行及分页为本任务的实际输入；播放高亮、范围和固定表头继续消费同一演奏快照，不重新计算全部谱面。检查实际尺寸变化、极窄窗口、纵向范围、高低音区、固定谱号/调号/拍号、颜色对比、无障碍阅读和使用实际播放时钟。优化只基于 P1 基线和新测量，不凭代码复杂度推断性能。
 - **验证**：用 P1 全部真实曲谱对相同尺度、范围与参考排版逐小节检查，收集必要截图、墨迹/碰撞数据及专业识谱意见；更新 golden 仅在新结果已独立审查后进行，不以匹配自身旧快照代替质量。测首谱时间、布局与绘制耗时分布、主线程阻塞、帧时间、峰值/稳态内存、长曲滚动和切曲资源释放，基于同设备基线定义可解释的预算；不得有未说明的回归。保持取消/代次、视图退出和来源变化测试。
 

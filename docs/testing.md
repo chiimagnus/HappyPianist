@@ -14,7 +14,7 @@
 | --- | --- |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
-| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md) 的独立 scheme |
+| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 的独立 scheme |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
@@ -23,7 +23,7 @@
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
-各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。
+各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、Practice 与记谱之间的真实交接。
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 
@@ -123,6 +123,7 @@ UDID="YOUR-SIMULATOR-UDID"
 bash scripts/test-roamer.sh "$UDID" viewpoints
 bash scripts/test-roamer.sh "$UDID" recording
 bash scripts/test-roamer.sh "$UDID" spatial
+bash scripts/test-roamer.sh "$UDID" notation
 ```
 
 [启动器](../scripts/test-roamer.sh)从同一源码构建 CLI 与 Swift Package，并调用 `roamer test` 选择测试、
@@ -142,6 +143,7 @@ bash scripts/test-roamer.sh "$UDID" spatial
 | `viewpoints`（默认） | Gymnopédie n° 1 的 100% 舞台、全身／双手／俯视／踏板截图、相机恢复及原生播放控制。 |
 | `recording` | 四个视角各录制 12 秒，实际音源对齐后共同覆盖曲目 16–24 秒。 |
 | `spatial` | 从实际画面定位并拖动进度条，独立核对 XCTest 时钟与 AX，采集舞台／钢琴 Scene，恢复相机后通过 AX Press 播放，再由 XCTest 暂停和退出。 |
+| `notation` | 真实曲库打开参考欣赏谱面、播放跟随及关闭；既有 debug capture route 打开同一曲目的实际练习窗口并截图，不替代钢琴设置或实体输入验收。 |
 
 ### 取景与证据
 

@@ -1,7 +1,7 @@
 import Library
 import MusicCore
 import MusicXML
-import Notation
+import PianoNotation
 import Practice
 import SwiftUI
 

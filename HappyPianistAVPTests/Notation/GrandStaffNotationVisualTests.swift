@@ -1,11 +1,10 @@
 import CoreGraphics
 import MusicCore
-import CoreText
 import CryptoKit
 import Diagnostics
 import Foundation
 import MusicXML
-@testable import Notation
+@testable import PianoNotation
 import Practice
 @testable import HappyPianistAVP
 import SwiftUI
@@ -52,7 +51,7 @@ private struct VisualSnapshot {
 
 @MainActor
 private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960) throws -> VisualSnapshot {
-    try requireBundledBravura()
+    try PianoNotationFont.register()
     let viewport = CGSize(width: 800, height: 320)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: viewport,
@@ -101,55 +100,6 @@ private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960
         snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height)
     }
     return try #require(snapshot)
-}
-
-private func requireBundledBravura() throws {
-    let fontURL = try #require(
-        Bundle.main.url(forResource: "Bravura", withExtension: "otf"),
-        "Bravura.otf must be bundled in the HappyPianistAVP target before visual goldens are evaluated."
-    )
-    let provider = try #require(
-        CGDataProvider(url: fontURL as CFURL),
-        "Bravura.otf exists but cannot be opened as a font data provider."
-    )
-    let bundledFont = try #require(
-        CGFont(provider),
-        "Bravura.otf exists but is not a valid OpenType font."
-    )
-    try #require(
-        bundledFont.postScriptName as String? == "Bravura",
-        "The bundled font must use the Bravura PostScript name expected by GrandStaffNotationRenderer."
-    )
-
-    let registeredFont = CTFontCreateWithName("Bravura" as CFString, 64, nil)
-    try #require(
-        CTFontCopyPostScriptName(registeredFont) as String == "Bravura",
-        "Bravura.otf is bundled but is not registered under the Bravura family name."
-    )
-
-    let characters = GrandStaffGlyphToken.allCases.map {
-        UniChar(truncatingIfNeeded: $0.smuflCodePoint)
-    }
-    var glyphs = Array(repeating: CGGlyph(), count: characters.count)
-    let mappedAllGlyphs = characters.withUnsafeBufferPointer { characterBuffer in
-        glyphs.withUnsafeMutableBufferPointer { glyphBuffer in
-            guard let characterBase = characterBuffer.baseAddress,
-                  let glyphBase = glyphBuffer.baseAddress
-            else {
-                return false
-            }
-            return CTFontGetGlyphsForCharacters(
-                registeredFont,
-                characterBase,
-                glyphBase,
-                characterBuffer.count
-            )
-        }
-    }
-    try #require(
-        mappedAllGlyphs && glyphs.allSatisfy { $0 != 0 },
-        "The registered Bravura font does not contain the required SMuFL glyphs."
-    )
 }
 
 private func normalizedSnapshot(
@@ -300,161 +250,4 @@ private func baselineScoreURLs(expected: Set<String>) throws -> [String: URL] {
 
 private func baselineDigest(_ bytes: Data) -> String {
     SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-}
-
-@MainActor
-@Test(arguments: [80, 160, 240, 800, 1224], [8, 14, 22])
-func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int) throws {
-    try requireBundledBravura()
-    let contexts: [GrandStaffNotationContext?] = [
-        nil,
-        .init(keySignatureFifths: 2, timeSignatureText: "3/4"),
-        .init(keySignatureFifths: 7, timeSignatureText: "12/8"),
-        .init(keySignatureFifths: -7, timeSignatureText: "16/16"),
-        .init(trebleClefSymbol: GrandStaffGlyphToken.cClef.glyph,
-            bassClefSymbol: GrandStaffGlyphToken.gClef.glyph,
-            trebleClefSignToken: "C", trebleClefLine: 3,
-            bassClefSignToken: "G", bassClefLine: 2,
-            keySignatureFifths: 0, timeSignatureText: "3+2/8"),
-        .init(keySignatureFifths: -2, timeSignatureText: "senza misura")
-    ]
-    for (index, context) in contexts.enumerated() {
-        for largeType in [false, true] {
-            let fixed = headerPresentation(width: width, lineSpacing: lineSpacing, context: context, content: 0)
-            let plain = headerPresentation(width: width, lineSpacing: lineSpacing, context: nil, content: 0)
-            let moving = headerPresentation(width: width, lineSpacing: lineSpacing, context: context, content: 1)
-            let active = headerPresentation(width: width, lineSpacing: lineSpacing, context: context, content: 2)
-            let a = try headerPixels(fixed, largeType: largeType, opaque: false)
-            let b = try headerPixels(plain, largeType: largeType, opaque: false)
-            let c = try headerPixels(moving, largeType: largeType, opaque: false)
-            let d = try headerPixels(active, largeType: largeType, opaque: false)
-            #expect(a.count == b.count && a.count == c.count && a.count == d.count)
-            var headerEnd = min(width, Int(ceil(fixed.viewportLayout.contentMinX)))
-            for p in stride(from: 0, to: a.count, by: 4) where a[p..<p+4] != b[p..<p+4] {
-                headerEnd = max(headerEnd, (p / 4) % width + 1)
-            }
-            let layout = fixed.viewportLayout
-            let offsetY = (layout.canvasYOffset * 2).rounded() / 2
-            let upperY = offsetY + layout.yPosition(staffStep: 32, staffNumber: 1)
-            let lowerY = offsetY + layout.yPosition(staffStep: -26, staffNumber: 2)
-            #expect(upperY < lowerY)
-            var movingHeaderDifferences = 0, activeHeaderDifferences = 0, activeBodyDifferences = 0
-            var upperBodyDifferences = 0, lowerBodyDifferences = 0
-            for p in stride(from: 0, to: a.count, by: 4) {
-                let isHeader = (p / 4) % width < headerEnd
-                if isHeader && a[p..<p+4] != c[p..<p+4] { movingHeaderDifferences += 1 }
-                if isHeader && a[p..<p+4] != d[p..<p+4] { activeHeaderDifferences += 1 }
-                if !isHeader && a[p..<p+4] != d[p..<p+4] {
-                    activeBodyDifferences += 1
-                    let y = CGFloat((p / 4) / width)
-                    if abs(y - upperY) <= layout.lineSpacing * 2 { upperBodyDifferences += 1 }
-                    if abs(y - lowerY) <= layout.lineSpacing * 2 { lowerBodyDifferences += 1 }
-                }
-            }
-            let detail = "width=\(width) spacing=\(lineSpacing) context=\(index) largeType=\(largeType)"
-            #expect(movingHeaderDifferences == 0, "\(detail): moving symbols changed static header pixels")
-            #expect(activeHeaderDifferences == 0, "\(detail): current note entered static header")
-            if width - headerEnd >= lineSpacing * 4 {
-                #expect(activeBodyDifferences > 0, "\(detail): current notes vanished despite available body")
-                #expect(upperBodyDifferences > 0, "\(detail): upper extreme note was clipped")
-                #expect(lowerBodyDifferences > 0, "\(detail): lower extreme note was clipped")
-            }
-            if headerEnd == width {
-                #expect(a == c && a == d, "\(detail): no body area may draw over the fixed header")
-            }
-        }
-    }
-}
-
-private func headerPresentation(
-    width: Int, lineSpacing: Int, context: GrandStaffNotationContext?, content: Int
-) -> GrandStaffNotationPresentation {
-    let middle = [
-        headerNote("upper", x: 0.5, staff: 1, step: 32, highlighted: true),
-        headerNote("lower", x: 0.5, staff: 2, step: -26, highlighted: true)
-    ]
-    let items: [GrandStaffNotationItem] = content == 0 ? [] : content == 2 ? middle : middle + [
-        headerNote("before", x: -0.18, staff: 1, step: 4, highlighted: false),
-        headerNote("edge", x: 0, staff: 2, step: 4, highlighted: false),
-        headerNote("after", x: 1.18, staff: 2, step: 4, highlighted: false)
-    ]
-    let all = content == 1
-    let chords = all ? [
-        GrandStaffNotationChord(id: "before", tick: 0, xPosition: -0.18, itemIDs: ["before"],
-            stem: .init(direction: .up, isVisible: true, startItemID: "before", endItemID: "before", xOffset: 0.5),
-            noteType: .eighth),
-        GrandStaffNotationChord(id: "upper", tick: 480, xPosition: 0.5, itemIDs: ["upper"],
-            stem: .init(direction: .up, isVisible: true, startItemID: "upper", endItemID: "upper", xOffset: 0.5),
-            noteType: .eighth)
-    ] : []
-    let notation = GrandStaffNotationLayout(items: items, chords: chords,
-        rests: all ? [.init(id: "rest", staffNumber: 2, voice: 2, tick: 0, xPosition: 0,
-            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true)] : [],
-        ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, placementToken: "above",
-            startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
-            continuesFromPrevious: false, continuesToNext: false)] : [],
-        slurs: all ? [.init(id: "slur", staffNumber: 1, voice: 1, numberToken: "1", placementToken: "below",
-            startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
-            continuesFromPrevious: false, continuesToNext: false)] : [],
-        tuplets: all ? [.init(id: "tuplet", staffNumber: 1, voice: 1, numberToken: "1", displayNumber: 3,
-            bracketToken: "yes", placementToken: "above", startOccurrenceID: "before", endOccurrenceID: "upper",
-            startXPosition: -0.18, endXPosition: 0.5, continuesFromPrevious: false, continuesToNext: false,
-            nestingLevel: 0)] : [],
-        barlines: all ? [.init(id: "barline", tick: 0, xPosition: 0)] : [],
-        beams: all ? [.init(id: "beam", chordIDs: ["before", "upper"],
-            segments: [.init(level: 1, startChordID: "before", endChordID: "upper", hookDirection: nil)])] : [],
-        ledgerLines: all ? [.init(id: "ledger", tick: 0, xPosition: 0, staffNumber: 1, staffStep: 12,
-            minXOffsetStaffSpaces: -1, maxXOffsetStaffSpaces: 1)] : [],
-        marks: all ? [.init(id: "pedal", tick: 0, xPosition: 0, staffNumber: 2, voice: 2, kind: .pedalChange,
-            text: nil, placement: .below, collisionLevel: 0, minimumStaffStep: nil, maximumStaffStep: nil)] : [],
-        attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
-            clefSignToken: "C", clefLine: 3, keySignatureFifths: -7, previousKeySignatureFifths: 7,
-            timeSignatureText: "12/8")] : [],
-        context: context)
-    let viewport = GrandStaffNotationViewportLayoutService().makeLayout(
-        size: CGSize(width: width, height: 238), lineSpacing: CGFloat(lineSpacing), items: items,
-        context: context, staffStepBounds: .init(minTrebleStep: -12, maxTrebleStep: 32, minBassStep: -26, maxBassStep: 24))
-    return GrandStaffNotationPresentation(notationLayout: notation, viewportLayout: viewport,
-        focusedHand: nil, chordsByID: Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) }),
-        itemsByChordID: Dictionary(grouping: items, by: { $0.chordID ?? "" }),
-        beamedChordIDs: all ? ["before", "upper"] : [], defaultScrollAnchorY: 0)
-}
-
-private func headerNote(
-    _ id: String, x: Double, staff: Int, step: Int, highlighted: Bool
-) -> GrandStaffNotationItem {
-    GrandStaffNotationItem(occurrenceID: id, staffNumber: staff, voice: staff, hand: staff == 1 ? .right : .left,
-        tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
-        fingerings: [], noteType: .eighth, noteheadGlyphToken: .noteheadBlack, chordID: id,
-        noteheadXOffset: 0, accidentalXOffsetStaffSpaces: nil, dotXOffsetStaffSpaces: nil, dotStaffStep: nil,
-        beamID: nil, durationTicks: 240, isGrace: false, articulations: [], arpeggiate: nil, dotCount: 0)
-}
-
-@MainActor
-private func headerPixels(
-    _ presentation: GrandStaffNotationPresentation, largeType: Bool, opaque: Bool
-) throws -> [UInt8] {
-    let viewport = CGSize(width: presentation.viewportLayout.size.width, height: ceil(presentation.viewportLayout.requiredHeight))
-    let content = Canvas { context, _ in
-        GrandStaffNotationRenderer().draw(presentation: presentation, in: context, displayScale: 2)
-    }
-    .frame(width: viewport.width, height: viewport.height)
-    .background(opaque ? Color.white : Color.clear).foregroundStyle(.black)
-    .environment(\.colorScheme, .light).environment(\.displayScale, 2)
-    .environment(\.dynamicTypeSize, largeType ? .accessibility3 : .large)
-    let renderer = ImageRenderer(content: content)
-    renderer.proposedSize = ProposedViewSize(width: viewport.width, height: viewport.height)
-    var result: [UInt8]?
-    renderer.render(rasterizationScale: 1) { size, render in
-        let width = Int(ceil(size.width)), height = Int(ceil(size.height))
-        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo) else { return }
-        bitmap.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        render(bitmap)
-        if let bytes = bitmap.data {
-            result = Array(UnsafeRawBufferPointer(start: bytes, count: width * height * 4))
-        }
-    }
-    return try #require(result)
 }

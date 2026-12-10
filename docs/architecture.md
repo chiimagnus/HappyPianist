@@ -20,7 +20,8 @@ HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载�
 `Packages/MusicXML` 是独立格式包，依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有播放和 Take 导出由 Practice 提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。现有 MIDI 1/2 输入与 MIDI 1 输出保留原行为。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包；Notation 仅依赖 MusicCore。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑、输出度量及 MIDI 通信诊断映射；Diagnostics 仍拥有记录与持久化。
+`Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑、输出度量及 MIDI 通信诊断映射；Diagnostics 仍拥有记录与持久化。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 

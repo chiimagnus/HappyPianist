@@ -1,6 +1,6 @@
 @testable import MusicXML
 import MusicCore
-@testable import Notation
+@testable import PianoNotation
 @testable import Practice
 @testable import HappyPianistAVP
 import simd

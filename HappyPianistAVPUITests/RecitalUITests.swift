@@ -168,6 +168,36 @@ final class RecitalUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 30), .completed)
     }
 
+    @MainActor
+    func testScoreFollowsPlaybackAndCanBeClosedDuringPlayback() throws {
+        let app = launch()
+        openReference(app)
+        tap(element(app, "recital.score"))
+        let measure = element(app, "recital.scoreMeasure")
+        XCTAssertTrue(measure.waitForExistence(timeout: 30))
+        let first = measure.label
+        #if ROAMER_AUTOMATION
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            try capture("Notation before playback", with: session)
+        }
+        #endif
+        tap(element(app, "recital.scoreClose"))
+        play(app)
+        advance(app)
+        tap(element(app, "recital.score"))
+        XCTAssertTrue(measure.waitForExistence(timeout: 30))
+        let change = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: measure)
+        XCTAssertEqual(XCTWaiter.wait(for: [change], timeout: 25), .completed)
+        #if ROAMER_AUTOMATION
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            try capture("Notation during playback", with: session)
+        }
+        #endif
+        tap(element(app, "recital.scoreClose"))
+        assertLabel(element(app, "recital.playPause"), "暂停")
+        closeRecital(app, title: referenceTitle)
+    }
+
     #if ROAMER_AUTOMATION
     /// Calibrated for the reference stage at 100% physical scale on visionOS 27.2.
     /// These are absolute observer poses; every run requires visual review.
@@ -201,6 +231,23 @@ final class RecitalUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Exercise the real Practice window using its existing debug capture route.
+    /// The UUID matches the actual decomposed Unicode path in the Simulator bundle.
+    @MainActor
+    func testPracticeNotationCapture() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "--ui-capture", "practice", "--song-id", "f0f0d65a-4120-59e3-bd9c-1a803e273857"]
+        app.launch()
+        let autoplay = element(app, "自动播放")
+        XCTAssertTrue(autoplay.waitForExistence(timeout: 90), "The real Practice session must be ready")
+        XCTAssertTrue(element(app, "正在准备练习…").waitForNonExistence(timeout: 30))
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            try capture("Practice notation", with: session)
+        }
     }
 
     @MainActor
@@ -650,25 +697,6 @@ final class RecitalUITests: XCTestCase {
         closeRecital(app, title: referenceTitle)
     }
 
-    @MainActor
-    func testScoreFollowsPlaybackAndCanBeClosedDuringPlayback() {
-        let app = launch()
-        openReference(app)
-        tap(element(app, "recital.score"))
-        let measure = element(app, "recital.scoreMeasure")
-        XCTAssertTrue(measure.waitForExistence(timeout: 30))
-        let first = measure.label
-        tap(element(app, "recital.scoreClose"))
-        play(app)
-        advance(app)
-        tap(element(app, "recital.score"))
-        XCTAssertTrue(measure.waitForExistence(timeout: 30))
-        let change = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: measure)
-        XCTAssertEqual(XCTWaiter.wait(for: [change], timeout: 25), .completed)
-        tap(element(app, "recital.scoreClose"))
-        assertLabel(element(app, "recital.playPause"), "暂停")
-        closeRecital(app, title: referenceTitle)
-    }
 
     @MainActor
     func testKeyHintsPreservePlayingAndScale() throws {

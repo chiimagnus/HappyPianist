@@ -4,7 +4,7 @@ import Diagnostics
 import Foundation
 import Library
 import MusicXML
-import Notation
+import PianoNotation
 import Practice
 import Testing
 @testable import HappyPianistAVP
