@@ -571,7 +571,10 @@ public struct MusicXMLStructureExpander {
                     tick: currentMeasureStartTick + (event.tick - span.startTick),
                     scope: shiftedScope(event.scope),
                     source: event.source,
-                    placementToken: event.placementToken
+                    placementToken: event.placementToken,
+                    sourceNoteID: event.sourceNoteID,
+                    sourceElementOrdinal: event.sourceElementOrdinal,
+                    appearance: event.appearance
                 ))
             }
             for event in original.timeSignatureEvents

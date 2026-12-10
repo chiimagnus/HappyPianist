@@ -434,10 +434,13 @@ private let wedgeVisualRuleProbe = NotationVisualRuleProbe(rule: "T2 wedge span 
 
 private let cautionaryAccidentalProbe = NotationVisualRuleProbe(rule: "T3 cautionary parentheses", file: "note-semantics", source: "cautionary=\"yes\" parentheses=\"yes\"", control: "cautionary=\"no\" parentheses=\"no\"")
 
-private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
-    .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
+private let fermataVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 square fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"inverted\">normal</fermata>"),
     .init(rule: "T3 inverted fermata", file: "note-semantics", source: "type=\"inverted\">square</fermata>", control: "type=\"upright\">square</fermata>"),
+]
+
+private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
+    .init(rule: "T3 trill", file: "note-semantics", source: "<ornaments><trill-mark placement=\"above\"/></ornaments>", control: ""),
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
@@ -486,6 +489,12 @@ private func compareNotationSourceRulePixels(_ probe: NotationVisualRuleProbe) t
     print("NOTATION_RULE_PROBE|\(probe.rule)|source=\(actual.hash)|control=\(comparison.hash)")
     #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
     #expect((actual.hash != comparison.hash) == probe.expectsDifference, Comment(rawValue: probe.rule))
+}
+
+@MainActor
+@Test(arguments: fermataVisualRuleProbes)
+private func notationFermataSourceRuleChangesPixels(_ probe: NotationVisualRuleProbe) throws {
+    try compareNotationSourceRulePixels(probe)
 }
 
 @MainActor
@@ -882,4 +891,110 @@ func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()
             }
         }
     }
+}
+
+@MainActor
+@Test
+func notationEveryFermataShapeAndOrientationUsesDistinctInkAndStablePlayback() throws {
+    // Independent source tokens and SMuFL reference values: do not derive expected
+    // glyphs from the production shape resolver.
+    let shapes: [(String, UInt32, UInt32)] = [
+        ("normal", 0xE4C0, 0xE4C1), ("angled", 0xE4C4, 0xE4C5),
+        ("square", 0xE4C6, 0xE4C7), ("double-angled", 0xE4C2, 0xE4C3),
+        ("double-square", 0xE4C8, 0xE4C9), ("double-dot", 0xE4CA, 0xE4CB),
+        ("half-curve", 0xE4CC, 0xE4CD), ("curlew", 0xE4D6, 0xE4D6),
+    ]
+    func xml(fermata: String, restFermata: String = "", hidden: Bool = false) -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1">
+        <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <barline location="left"><repeat direction="forward"/></barline>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff>
+          <notations\(hidden ? " print-object=\"no\"" : "")>\(fermata)</notations></note>
+        <note><rest/><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff>\(restFermata)</note>
+        <note><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+        <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+        """
+    }
+    let q = ScoreTimebase.ticksPerQuarter
+    let controlXML = xml(fermata: "<fermata/>")
+    let controlScore = try MusicXMLParser().parse(data: Data(controlXML.utf8))
+    let controlPlan = makeTestScorePerformancePlan(from: controlScore)
+    var hashes: [Int: Set<String>] = [:]
+    for (shape, aboveCode, belowCode) in shapes {
+        for (type, code) in [("upright", aboveCode), ("inverted", belowCode)] {
+            let sourceXML = xml(fermata: "<fermata type=\"\(type)\">\(shape)</fermata>")
+            let score = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+            let plan = makeTestScorePerformancePlan(from: score)
+            #expect(plan.noteEvents == controlPlan.noteEvents)
+            #expect(plan.controllerEvents == controlPlan.controllerEvents)
+            #expect(plan.tempoEvents == controlPlan.tempoEvents)
+            let model = try ruleVisualModel(xml: sourceXML, tick: 0)
+            let source = try #require(model.projection.marks.first { $0.kind == .fermata })
+            #expect(source.fermataAppearance?.shapeToken == shape)
+            #expect(source.fermataAppearance?.attributes["type"] == type)
+            #expect(source.attachedNoteID?.sourceID == score.notes[0].sourceID)
+            let layout = GrandStaffNotationLayoutService().makeLayout(
+                projection: model.projection, measureSpans: model.measureSpans,
+                context: model.context, viewportWidthStaffSpaces: 240, scrollTick: 0
+            )
+            let mark = try #require(layout.marks.first { $0.kind == .fermata })
+            #expect(mark.id == source.id)
+            #expect(mark.glyphToken?.smuflCodePoint == code)
+            #expect(mark.placement == (type == "upright" ? .above : .below))
+            #expect(mark.staffNumber == 2)
+            let attached = try #require(layout.items.first { $0.occurrenceID == source.attachedNoteID?.description })
+            #expect(mark.minimumStaffStep == attached.staffStep)
+            #expect(mark.maximumStaffStep == attached.staffStep)
+            for width in [480, 800, 1600] {
+                let snapshot = try visualSnapshot(
+                    model: model, scrollTick: 0,
+                    viewport: CGSize(width: CGFloat(width), height: 320), fullCanvas: true
+                )
+                #expect(snapshot.sampledInkPixelCount > 100)
+                let inserted = hashes[width, default: []].insert(snapshot.hash).inserted
+                #expect(inserted,
+                        Comment(rawValue: "Duplicate ink: \(shape), \(type), \(width)"))
+                print("NOTATION_FERMATA_PROBE|\(shape)|\(type)|\(width)|\(snapshot.description)")
+            }
+        }
+    }
+    #expect(hashes.values.allSatisfy { $0.count == 16 })
+
+    let multiple = xml(fermata: "<fermata type=\"upright\">angled</fermata><fermata type=\"inverted\">square</fermata>",
+                       restFermata: "<notations><fermata>double-dot</fermata></notations>")
+    let written = try MusicXMLParser().parse(data: Data(multiple.utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
+                                             sourceScore: written, performedScore: expanded)
+    let signs = projection.marks.filter { $0.kind == .fermata }
+    #expect(signs.count == 6)
+    #expect(Set(signs.map(\.id)).count == 6)
+    #expect(signs.map(\.tick) == [0, 0, q, 4*q, 4*q, 5*q])
+    let repeatedLayout = GrandStaffNotationLayoutService().makeLayout(
+        projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 240, scrollTick: Double(3*q)
+    )
+    let restMark = try #require(repeatedLayout.marks.first { $0.kind == .fermata && $0.tick == q })
+    let rest = try #require(repeatedLayout.rests.first { $0.tick == q })
+    #expect(restMark.staffNumber == rest.staffNumber && restMark.minimumStaffStep == rest.staffStep)
+    #expect(restMark.maximumStaffStep == rest.staffStep)
+
+    let hiddenXML = xml(fermata: "<fermata>square</fermata>", hidden: true)
+    let hiddenScore = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+    let hiddenModel = try ruleVisualModel(xml: hiddenXML, tick: 0)
+    #expect(hiddenScore.fermataEvents.first?.appearance?.isPrintObjectVisible == false)
+    #expect(hiddenModel.projection.marks.first { $0.kind == .fermata }?.fermataAppearance?.isPrintObjectVisible == false)
+    #expect(makeTestScorePerformancePlan(from: hiddenScore).noteEvents == controlPlan.noteEvents)
+    let absent = try ruleVisualModel(xml: xml(fermata: ""), tick: 0)
+    for width in [480, 800, 1600] {
+        let viewport = CGSize(width: CGFloat(width), height: 320)
+        #expect(try visualSnapshot(model: hiddenModel, scrollTick: 0, viewport: viewport, fullCanvas: true).hash
+            == visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true).hash)
+    }
+    let invalid = try ruleVisualModel(xml: xml(fermata: "<fermata type=\"inverted\">future</fermata>"), tick: 0)
+    #expect(invalid.projection.marks.first { $0.kind == .fermata }?.fermataAppearance?.shapeToken == "future")
+    #expect(invalid.projection.fallbacks.contains { $0.kind == .mark && $0.sourceKindToken == "fermata" })
+    #expect(try visualSnapshot(model: invalid, scrollTick: 0).hash == visualSnapshot(model: absent, scrollTick: 0).hash)
 }

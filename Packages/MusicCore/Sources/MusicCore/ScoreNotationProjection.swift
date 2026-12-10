@@ -189,6 +189,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let kind: Kind
         public let text: String?
         public let placementToken: String?
+        public let fermataAppearance: ScoreFermataAppearance?
+        public let attachedNoteID: ScoreNoteOccurrenceID?
 
         public init(
             id: String,
@@ -197,7 +199,9 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             voice: Int?,
             kind: Kind,
             text: String?,
-            placementToken: String?
+            placementToken: String?,
+            fermataAppearance: ScoreFermataAppearance? = nil,
+            attachedNoteID: ScoreNoteOccurrenceID? = nil
         ) {
             self.id = id
             self.tick = tick
@@ -206,6 +210,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.kind = kind
             self.text = text
             self.placementToken = placementToken
+            self.fermataAppearance = fermataAppearance
+            self.attachedNoteID = attachedNoteID
         }
     }
 

@@ -273,6 +273,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let maximumStaffStep: Int?
     let minimumStaffNumber: Int?
     let maximumStaffNumber: Int?
+    let fermataAppearance: ScoreFermataAppearance?
 
     init(
         id: String,
@@ -287,7 +288,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         minimumStaffStep: Int?,
         maximumStaffStep: Int?,
         minimumStaffNumber: Int? = nil,
-        maximumStaffNumber: Int? = nil
+        maximumStaffNumber: Int? = nil,
+        fermataAppearance: ScoreFermataAppearance? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -302,13 +304,16 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.maximumStaffStep = maximumStaffStep
         self.minimumStaffNumber = minimumStaffNumber
         self.maximumStaffNumber = maximumStaffNumber
+        self.fermataAppearance = fermataAppearance
     }
 
     var glyphToken: GrandStaffGlyphToken? {
         switch kind {
         case .pedalStart: .keyboardPedalPed
         case .pedalStop, .pedalChange: .keyboardPedalUp
-        case .fermata: placement == .above ? .fermataAbove : .fermataBelow
+        case .fermata:
+            if let fermataAppearance { fermataAppearance.glyphToken(placement: placement) }
+            else { placement == .above ? .fermataAbove : .fermataBelow }
         case .dynamic, .tempo, .text, .pedalContinue,
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:

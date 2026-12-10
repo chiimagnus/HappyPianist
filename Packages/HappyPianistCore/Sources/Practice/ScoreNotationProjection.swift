@@ -28,7 +28,13 @@ extension ScoreNotationProjection {
         )
         let canonicalSources = Self.canonicalSources(from: sourceScore.notes)
         let beamFactsBySourceID = Self.beamFactsBySourceID(from: canonicalSources)
-        let fallbacks = Self.fallbacks(from: canonicalSources)
+        let fallbacks = Self.fallbacks(from: canonicalSources) + sourceScore.fermataEvents.compactMap { event in
+            guard let sourceID = event.sourceNoteID,
+                  let appearance = event.appearance,
+                  !appearance.isRenderable else { return nil }
+            return Fallback(sourceID: sourceID, kind: .mark, sourceKindToken: "fermata",
+                            reason: .unsupportedPerformanceNotation, placeholderPolicy: .omit)
+        }
         let marks = Self.marks(
             from: performedScore,
             structuralSourceScore: sourceScore,
@@ -239,14 +245,24 @@ extension ScoreNotationProjection {
             ))
         }
         marks.append(contentsOf: score.fermataEvents.enumerated().map { index, event in
-            Mark(
-                id: event.performedID?.description ?? "fermata-\(event.tick)-\(index)",
+            let attachedNoteID = event.sourceNoteID.map {
+                ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: event.performedOccurrenceIndex)
+            }
+            let id = attachedNoteID.map { "fermata:\($0.description):\(event.sourceElementOrdinal)" }
+                ?? event.performedID.map {
+                    event.sourceElementOrdinal == 0 ? $0.description : "\($0.description):fermata:\(event.sourceElementOrdinal)"
+                }
+                ?? "fermata-\(event.tick)-\(index)"
+            return Mark(
+                id: id,
                 tick: event.tick,
                 staff: projectedStaff(event.scope),
                 voice: event.scope.voice,
                 kind: .fermata,
                 text: nil,
-                placementToken: event.placementToken
+                placementToken: event.placementToken,
+                fermataAppearance: event.appearance,
+                attachedNoteID: attachedNoteID
             )
         })
         for (index, directive) in structuralSourceScore.repeatDirectives.enumerated() {

@@ -163,6 +163,20 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case accidentalKoron
     case accidentalSori
 
+    case fermataVeryShortAbove
+    case fermataVeryShortBelow
+    case fermataShortAbove
+    case fermataShortBelow
+    case fermataLongAbove
+    case fermataLongBelow
+    case fermataVeryLongAbove
+    case fermataVeryLongBelow
+    case fermataLongHenzeAbove
+    case fermataLongHenzeBelow
+    case fermataShortHenzeAbove
+    case fermataShortHenzeBelow
+    case curlewSign
+
     public var smuflCodePoint: UInt32 {
         switch self {
         case .brace: 0xE000
@@ -218,6 +232,19 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .articulationMarcatoAbove: 0xE4AC
         case .fermataAbove: 0xE4C0
         case .fermataBelow: 0xE4C1
+        case .fermataVeryShortAbove: 0xE4C2
+        case .fermataVeryShortBelow: 0xE4C3
+        case .fermataShortAbove: 0xE4C4
+        case .fermataShortBelow: 0xE4C5
+        case .fermataLongAbove: 0xE4C6
+        case .fermataLongBelow: 0xE4C7
+        case .fermataVeryLongAbove: 0xE4C8
+        case .fermataVeryLongBelow: 0xE4C9
+        case .fermataLongHenzeAbove: 0xE4CA
+        case .fermataLongHenzeBelow: 0xE4CB
+        case .fermataShortHenzeAbove: 0xE4CC
+        case .fermataShortHenzeBelow: 0xE4CD
+        case .curlewSign: 0xE4D6
         case .arpeggiato: 0xE63C
         case .arpeggiatoUp: 0xE634
         case .arpeggiatoDown: 0xE635

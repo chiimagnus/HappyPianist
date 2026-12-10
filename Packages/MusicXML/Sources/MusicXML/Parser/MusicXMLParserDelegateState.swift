@@ -194,8 +194,9 @@ struct MusicXMLParserDelegateState {
     var noteDynamicsOverrideVelocity: UInt8?
     var isInNoteArticulations = false
     var noteArticulations: Set<ScoreArticulation> = []
-    var noteHasFermata = false
-    var noteFermataPlacementToken: String?
+    var noteFermatas: [ScoreFermataAppearance] = []
+    var currentFermataAttributes: [String: String]?
+    var noteNotationsVisible = true
     var noteArpeggiate: ScoreArpeggiate?
     var notePerformanceNotations: [PendingPerformanceNotation] = []
     var currentPerformanceNotationIndexByElement: [String: Int] = [:]

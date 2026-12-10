@@ -340,7 +340,7 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: false
             )
         }
-        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items)
+        let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, rests: rests)
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
@@ -925,10 +925,14 @@ struct GrandStaffNotationLayoutService {
 
     private func notationMarks(
         sourceMarks: [ScoreNotationProjection.Mark],
-        items: [GrandStaffNotationItem]
+        items: [GrandStaffNotationItem],
+        rests: [GrandStaffNotationRest]
     ) -> [GrandStaffNotationMark] {
+        let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
         var marks = sourceMarks.compactMap { source -> GrandStaffNotationMark? in
-            guard source.kind != .pedalContinue else { return nil }
+            guard source.kind != .pedalContinue,
+                  source.fermataAppearance?.isRenderable != false,
+                  source.fermataAppearance?.isPrintObjectVisible != false else { return nil }
             let kind: GrandStaffNotationMark.Kind = switch source.kind {
             case .dynamic: .dynamic
             case .tempo: .tempo
@@ -950,15 +954,28 @@ struct GrandStaffNotationLayoutService {
                     (source.staff == nil || $0.staffNumber == resolvedStaffNumber(source.staff)) &&
                     (source.voice == nil || $0.voice == source.voice)
             }
-            let staffNumber = source.staff.map(resolvedStaffNumber)
+            let attachedItem = source.attachedNoteID.flatMap { id in
+                matchingItems.first { $0.occurrenceID == id.description }
+            }
+            let attachedRest = source.attachedNoteID.flatMap { restsByID[$0.description] }
+            let staffNumber = attachedItem?.staffNumber ?? attachedRest?.staffNumber
+                ?? source.staff.map(resolvedStaffNumber)
                 ?? matchingItems.first?.staffNumber
                 ?? (kind == .pedalStart || kind == .pedalStop || kind == .pedalChange ? 2 : 1)
-            let placement = resolvedMarkPlacement(
-                sourceToken: source.placementToken,
-                kind: kind,
-                voice: voice
-            )
+            let placement: GrandStaffNotationPlacement
+            if let appearance = source.fermataAppearance, let orientation = appearance.orientation {
+                // An explicit MusicXML orientation wins over the legacy direction placement.
+                placement = appearance.attributes["type"] == nil && source.attachedNoteID == nil && source.placementToken == "below"
+                    ? .below : orientation == .upright ? .above : .below
+            } else {
+                placement = resolvedMarkPlacement(sourceToken: source.placementToken, kind: kind, voice: voice)
+            }
             let anchorsToNote = kind == .fermata
+            let anchors = if let attachedItem {
+                matchingItems.filter { $0.staffNumber == staffNumber && $0.chordID == attachedItem.chordID }
+            } else {
+                matchingItems
+            }
             return GrandStaffNotationMark(
                 id: source.id,
                 tick: source.tick,
@@ -969,10 +986,11 @@ struct GrandStaffNotationLayoutService {
                 text: source.text,
                 placement: placement,
                 collisionLevel: 0,
-                minimumStaffStep: anchorsToNote ? matchingItems.map(\.staffStep).min() : nil,
-                maximumStaffStep: anchorsToNote ? matchingItems.map(\.staffStep).max() : nil,
+                minimumStaffStep: anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).min()) : nil,
+                maximumStaffStep: anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).max()) : nil,
                 minimumStaffNumber: anchorsToNote ? staffNumber : nil,
-                maximumStaffNumber: anchorsToNote ? staffNumber : nil
+                maximumStaffNumber: anchorsToNote ? staffNumber : nil,
+                fermataAppearance: source.fermataAppearance
             )
         }
 
@@ -1081,7 +1099,8 @@ struct GrandStaffNotationLayoutService {
                 minimumStaffStep: mark.minimumStaffStep,
                 maximumStaffStep: mark.maximumStaffStep,
                 minimumStaffNumber: mark.minimumStaffNumber,
-                maximumStaffNumber: mark.maximumStaffNumber
+                maximumStaffNumber: mark.maximumStaffNumber,
+                fermataAppearance: mark.fermataAppearance
             )
         }
     }
@@ -1261,7 +1280,8 @@ struct GrandStaffNotationLayoutService {
             minimumStaffStep: mark.minimumStaffStep,
             maximumStaffStep: mark.maximumStaffStep,
             minimumStaffNumber: mark.minimumStaffNumber,
-            maximumStaffNumber: mark.maximumStaffNumber
+            maximumStaffNumber: mark.maximumStaffNumber,
+            fermataAppearance: mark.fermataAppearance
         )
     }
 

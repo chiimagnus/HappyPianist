@@ -166,15 +166,20 @@ extension MusicXMLParserDelegate {
         )
     }
 
-    func recordDirectionFermataEvent() {
+    func recordDirectionFermataEvent(appearance: ScoreFermataAppearance) {
         guard state.isInDirection else { return }
+        let ordinal = state.fermataEvents.reversed().prefix {
+            $0.source == .directionType && $0.sourceID == state.currentDirectionSourceID
+        }.count
         state.fermataEvents.append(
             MusicXMLFermataEvent(
                 sourceID: state.currentDirectionSourceID,
                 tick: currentDirectionEventTick(),
                 scope: ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil),
                 source: .directionType,
-                placementToken: state.currentDirectionPlacementToken
+                placementToken: state.currentDirectionPlacementToken,
+                sourceElementOrdinal: ordinal,
+                appearance: appearance
             )
         )
     }
@@ -404,7 +409,10 @@ extension MusicXMLParserDelegate {
                 tick: shifted,
                 scope: event.scope,
                 source: event.source,
-                placementToken: event.placementToken
+                placementToken: event.placementToken,
+                sourceNoteID: event.sourceNoteID,
+                sourceElementOrdinal: event.sourceElementOrdinal,
+                appearance: event.appearance
             )
         }
 
