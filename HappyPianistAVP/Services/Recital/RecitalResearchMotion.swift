@@ -2,12 +2,18 @@
 import Foundation
 import simd
 
-/// Local, explicitly installed research candidate. Never a RecitalCompleteMotion.
+/// A frozen, bundled Debug simulator excerpt. Never a RecitalCompleteMotion.
 /// ponytail: first-pass bone tracks intentionally retain neutral morphs and unverified
 /// contact/foot motion. Remove this preview when the formal track is accepted.
 struct RecitalResearchMotion: Sendable {
     struct Input: Decodable, Sendable {
+        struct PreviewWindow: Decodable, Sendable {
+            let startSeconds: Double
+            let endSeconds: Double
+        }
+
         let version: Int
+        let previewWindow: PreviewWindow
         let performanceSHA256: String
         let planSHA256: String
         let geometrySHA256: String
@@ -20,6 +26,7 @@ struct RecitalResearchMotion: Sendable {
     }
 
     let binding: RecitalCompleteMotionDocument.Binding
+    let window: ClosedRange<Double>
     private let input: Input
     private let neutralMorphs: [[Double]]
     private let pelvisIndex: Int
@@ -39,7 +46,9 @@ struct RecitalResearchMotion: Sendable {
         guard input.version == 1, input.jointNames == joints.map(\.name),
               input.performerSHA256 == assets.performer.sha256, input.pianoSHA256 == assets.piano.sha256,
               input.geometrySHA256 == assets.geometry.sha256, (2...30_000).contains(count),
-              input.times.first == 0, let end = input.times.last, abs(end - duration) < 0.000001,
+              let start = input.times.first, let end = input.times.last,
+              duration.isFinite, 0 <= start, start < end, end <= duration,
+              start == input.previewWindow.startSeconds, end == input.previewWindow.endSeconds,
               input.times.allSatisfy(\.isFinite),
               zip(input.times, input.times.dropFirst()).allSatisfy({ $0 < $1 }),
               input.pelvis.count == count * 3, input.rotations.count == count * joints.count * 4,
@@ -56,12 +65,13 @@ struct RecitalResearchMotion: Sendable {
         }
         self.input = input
         self.binding = binding
+        window = start...end
         self.pelvisIndex = pelvisIndex
         neutralMorphs = morphs.map { Array(repeating: 0, count: $0.names.count) }
     }
 
-    func pose(at seconds: Double) -> RecitalCompleteMotionDocument.Pose {
-        let time = min(input.times.last!, max(0, seconds))
+    func pose(at time: Double) -> RecitalCompleteMotionDocument.Pose? {
+        guard window.contains(time) else { return nil }
         var low = 0, high = input.times.count - 1
         while low < high {
             let mid = (low + high) / 2
@@ -88,14 +98,13 @@ struct RecitalResearchMotion: Sendable {
 }
 
 extension RecitalArchiveLoader {
-    /// An explicitly copied simulator Documents file activates only the reference recital.
-    /// The regular archive loader and production quality gate remain unchanged.
     func loadResearchSpatial(manifest: RecitalManifest, performance: RecitalPerformance,
-                             keyboardURL: URL) throws -> LoadedRecitalSpatial? {
-        guard manifest.id == "local-9afe4269324911fb",
-              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        let candidate = documents.appendingPathComponent("R1ResearchMotion.json")
-        guard FileManager.default.fileExists(atPath: candidate.path) else { return nil }
+                             keyboardURL: URL, directory: URL, root: URL) throws -> LoadedRecitalSpatial? {
+        // Only the frozen 0–6.670-second excerpt can opt in from the selected archive.
+        let reference = RecitalManifest.File(file: "R1ResearchMotion.json",
+            sha256: "1a96e2ec32c2cf43d05ef9729a73d1c2dee7cc7206a64ad34337a3fe6a97b830")
+        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent(reference.file).path) else { return nil }
+        let candidate = try validated(reference, relativeTo: directory, root: root)
         let input = try JSONDecoder().decode(RecitalResearchMotion.Input.self,
                                              from: limitedData(candidate, limit: 64 * 1_048_576))
         guard input.performanceSHA256 == manifest.performance.sha256,

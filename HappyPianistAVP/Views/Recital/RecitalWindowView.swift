@@ -110,8 +110,8 @@ struct RecitalWindowView: View {
             } else if session.isLoading || session.spatialState == .opening {
                 ProgressView("正在准备欣赏…")
                     .accessibilityIdentifier("recital.loading")
-            } else if session.program?.spatial?.isResearchPreview == true {
-                Text("骨架演奏预览 · 触键尚待核对")
+            } else if let window = session.program?.spatial?.researchPreviewWindow {
+                Text("骨架演奏预览：\(window.lowerBound.formatted())–\(window.upperBound.formatted()) 秒。区间外仍可听音频、看乐谱。")
                     .accessibilityIdentifier("recital.researchPreview")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -206,7 +206,9 @@ private struct RecitalPlaybackStatusView: View {
         if session.isBusy { return "正在更新播放…" }
         if session.isPlaying {
             if session.positionSeconds < (session.program?.manifest.leadInSeconds ?? 0) { return "演出准备" }
-            if session.program?.spatial?.isResearchPreview == true { return "正在回放研究动作" }
+            if let window = session.program?.spatial?.researchPreviewWindow {
+                return window.contains(session.positionSeconds) ? "正在播放骨架预览" : "正在播放音频，骨架预览已结束"
+            }
             return session.program?.spatial?.motion == nil ? "正在播放音频" : "正在演奏"
         }
         if session.durationSeconds > 0, session.positionSeconds >= session.durationSeconds { return "演奏结束" }
