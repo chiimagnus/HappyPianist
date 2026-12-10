@@ -484,7 +484,8 @@ func projectionAndLayoutKeepVisibleRestsSameNumberSlursAndNestedTuplets() throws
     #expect(layout.tuplets.map(\.numberToken) == ["1", "2"])
     #expect(layout.tuplets.map(\.displayNumber) == [3, 3])
     #expect(layout.tuplets.map(\.bracketToken) == ["yes", "no"])
-    #expect(layout.tuplets.map(\.nestingLevel) == [0, 1])
+    #expect(layout.tuplets.map(\.placementToken) == ["above", "below"])
+    #expect(layout.tuplets.map(\.nestingLevel) == [0, 0])
     #expect(layout.tuplets.allSatisfy { $0.startOccurrenceID != nil && $0.endOccurrenceID != nil })
 }
 

@@ -918,11 +918,7 @@ struct GrandStaffNotationRenderer {
     }
 
     private func resolvedIsAbove(placementToken: String?, voice: Int) -> Bool {
-        switch placementToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "above": true
-        case "below": false
-        default: voice.isMultiple(of: 2) == false
-        }
+        GrandStaffNotationPlacement.vertical(sourceToken: placementToken, voice: voice) == .above
     }
 
     private func drawLedgerLines(

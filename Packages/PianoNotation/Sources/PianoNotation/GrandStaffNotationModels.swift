@@ -250,6 +250,14 @@ enum GrandStaffNotationPlacement: Equatable {
     case above
     case below
     case left
+
+    static func vertical(sourceToken: String?, voice: Int) -> Self {
+        switch sourceToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "above": .above
+        case "below": .below
+        default: voice.isMultiple(of: 2) ? .below : .above
+        }
+    }
 }
 
 struct GrandStaffNotationMark: Equatable, Identifiable {
