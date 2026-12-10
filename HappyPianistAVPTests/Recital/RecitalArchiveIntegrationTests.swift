@@ -572,6 +572,57 @@ struct RecitalArchiveIntegrationTests {
         await session.close()
     }
 
+    @MainActor @Test(arguments: [false, true])
+    func lateResolutionCannotOverwriteAnotherAttemptForTheSameRequest(_ cancelOldAttempt: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        let entry = SongLibraryEntry(id: UUID(), displayName: "Recital", musicXMLFileName: "score.musicxml",
+            scoreFileVersionID: UUID(), importedAt: .now)
+        let old = RecitalGatedLibraryResolver(result: .success(ResolvedSongLibraryEntry(entry: entry,
+            scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName), diagnosticFileReference: nil)))
+        let retry = RecitalGatedLibraryResolver(result: .failure(SongLibraryEntryResolutionError(
+            preparationError: .scoreFileNotFound, diagnosticFileReference: nil)))
+        session.setMuted(true)
+        session.requestLibrarySong(songID: entry.id, title: entry.displayName)
+        let request = try #require(session.libraryRequest)
+
+        let first = Task { await session.loadLibrarySong(request, resolver: old) }
+        await TestAsyncWait.until("original recital attempt to enter its resolver") { @Sendable in await old.hasEntered }
+        guard await old.hasEntered else {
+            first.cancel()
+            await old.finish()
+            await first.value
+            await session.close()
+            return
+        }
+
+        if cancelOldAttempt { first.cancel() }
+        let second = Task { await session.loadLibrarySong(request, resolver: retry) }
+        await TestAsyncWait.until("recital retry to enter its resolver") { @Sendable in await retry.hasEntered }
+        guard await retry.hasEntered else {
+            first.cancel()
+            second.cancel()
+            await old.finish()
+            await retry.finish()
+            await first.value
+            await second.value
+            await session.close()
+            return
+        }
+
+        await old.finish()
+        await first.value
+        #expect(session.isLoading && session.selectedID == nil && session.program == nil)
+        #expect(session.errorMessage == nil)
+
+        await retry.finish()
+        await second.value
+        #expect(session.libraryRequest == request && !session.isLoading && !session.isBusy)
+        #expect(session.selectedID == nil && session.program == nil && session.errorMessage != nil)
+        await session.close()
+    }
+
     @MainActor @Test func reusedSelectionRevalidatesErrorsAndCloseDropsTheProgram() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -732,6 +783,30 @@ func recitalTestHash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 
+
+private actor RecitalGatedLibraryResolver: SongLibraryEntryResolving {
+    typealias Resolution = Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError>
+    let result: Resolution
+    private var waiting: CheckedContinuation<Void, Never>?
+    private(set) var hasEntered = false
+    private var isFinished = false
+
+    init(result: Resolution) { self.result = result }
+
+    func resolve(songID: UUID) async -> Resolution {
+        hasEntered = true
+        if !isFinished {
+            await withCheckedContinuation { waiting = $0 }
+        }
+        return result
+    }
+
+    func finish() {
+        isFinished = true
+        waiting?.resume()
+        waiting = nil
+    }
+}
 
 private actor RecitalPreparationCounter: PracticePreparationServiceProtocol {
     private let base = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
