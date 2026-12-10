@@ -20,8 +20,22 @@
 
 手别是夹具编写约定，不是唯一正确指法。36 半音是分配之后同时活动音符的区间，不是原生几何测试。
 
+## 真人按松对照：候选需要保留占键
+
+另取 [PianoVAM 固定版](https://huggingface.co/datasets/PianoVAM/PianoVAM_v1/tree/bf69587774aa67d034664eed8f27fde33d7943ac) 五份真实演奏。900 枚人工标注逐一核对同源 MIDI 起音、物理松键、音高和力度。模型看同一单轨完整起音序列；对照只使用音域或模型概率打分，离散搜索和原按松时钟相同，不看手别标签。
+
+| 候选打分与筛选 | 符合该次人工手别 | 单手同时超过五键的起音时点 |
+| --- | ---: | ---: |
+| 音域分界 MIDI 60，有无持键筛选相同 | 750/900 | 0 |
+| 原权重独立分手，或只筛同起音 | 655/900 | 4 |
+| 原权重，保持手别至真实松键 | 659/900 | 0 |
+
+693 个起音时点仍有前音按下；原权重最坏把七个同时按下的键分给一只手。保留占键改正了四个标注，却仍可能分给一只手 **48 半音**的同时按键；《水之嬉戏》片段则是模型 103/150、音域 99/150。最明显的踏板反例中把声响尾部当手指仍在按，最多同时算成 26 音；真实 MIDI 同段最多 6 音。不要把发声尾部写回物理持键。
+
+这些只判断五个独立手指的容量及与本次录制的一致性，不能覆盖单指双键、合法换手、实际跨度可达性或真实触键；训练作品重合未知。保留独立按松、同钟占键和后续几何，不采用此权重为 R1 默认。两轮摘要逐字一致，脚本、输入指纹及命令见本机忽略归档 `pianohands-physical-hold-20261210-evidence.zip`，与下节归档同目录；不含作者原数据或权重。
+
 ## 复核与采用条件
 
-本机 `research/2026-12-07/native-performance/pianohands-20261210-evidence.zip` 内含脚本与读回，不随 Git 分发。用 [官方权重](https://raw.githubusercontent.com/JuliaMusic/PianoHands.jl/main/model/model-0.92091.jld2)（SHA-256 `d77db5c0ad9743284b5e06f35339c3b8f16e301fe16e463fa0b9b75ad804d5e2`），解压后运行 `python audit_pianohands.py model-0.92091.jld2 new-report.json`（需要 NumPy、PyTorch、h5py、mido）。
+本机 `research/2026-12-07/native-performance/pianohands-20261210-evidence.zip` 内含脚本与读回，不随 Git 分发。用 [官方权重](https://raw.githubusercontent.com/JuliaMusic/PianoHands.jl/main/model/model-0.92091.jld2)（SHA-256 `d77db5c0ad9743284b5e06f35339c3b8f16e301fe16e463fa0b9b75ad804d5e2`），把权重以 `checked-public-model.jld2` 放在脚本同目录，运行 `python audit_pianohands.py new-report.json`（需要 NumPy、PyTorch、h5py、mido）。
 
 若后续将分手概率当建议，先保留所有音轨/松键，再用同谱机械可达性检查候选。没有手指、腕、全身轨迹或原生验收。
