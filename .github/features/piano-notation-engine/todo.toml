@@ -212,7 +212,10 @@ research/p1-notehead-text/verification.md。其余字体样式、歌词/占位�
 research/p1-notehead-text/verification.md。
 第三十九批 e1895ec6：符杠color/id贯通源事实、完整出现组及裁切；独立层级/钩，12份合法XSD、Red 1失败9断言→定向2/2，最终704/704包测试、93次新增原生绘制、\
 178行前序指纹一致；隔离Host 15通过1既存golden失败0跳过，实际哈希不变。详见 research/p1-notehead-text/verification.md；\
-下一组双符干与休止短干，124合法对照已准备，未实施。\
+下一组双符干与休止短干，124合法对照已准备，未实施。
+第四十批 e02afd8a：双符干与休止短干共享书写事实及真实符杠，Red2项32断言→Green2/2，PianoNotation82/82、Core541/541，\
+MusicCore38与MusicXML45同源码复用；隔离Host16通过1历史golden失败0跳过（实际哈希不变），168次绘制、12/12短干接触符杠、193前序指纹一致，\
+56合法原生及124独立对照。复杂组合、其余源样式及专业审查未核销。见 research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
