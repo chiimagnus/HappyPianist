@@ -432,7 +432,7 @@ def fixed_length_joint(head, tail, old_head, old_joint, old_tail):
 def calibrate_seating(targets, trousers):
     """Fit the retained CC0 gluteal surface to the actual piano cushion."""
     path=ROOT/"Resources/Piano/piano.usdz"
-    spec=importlib.util.spec_from_file_location("piano_usd",Path(__file__).resolve().parents[1]/"Piano/piano_usd.py")
+    spec=importlib.util.spec_from_file_location("piano_asset",ROOT/"Packages/RealityKitContent/piano_asset.py")
     native=importlib.util.module_from_spec(spec);spec.loader.exec_module(native)
     points,triangles=native.bench_surface(path)
     points=[Vector(p) for p in points]

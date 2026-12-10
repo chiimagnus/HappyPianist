@@ -1,5 +1,4 @@
 {
-  "generator": "Tools/Piano/piano.py",
   "blender": "5.1.1",
   "source": {
     "url": "https://blendswap.com/blend/29080",
@@ -29,7 +28,7 @@
   "donorCourses": 51,
   "shortestCourseDepthM": 0.1907789525679826,
   "longestCourseDepthM": 1.8410402641563441,
-  "historicalSourceGlbSha256": "2c6f90a28530227583c86f0e30dce9c396e43d3100a18e1d9f46684b22795ca3",
   "meshes": 285,
-  "actionNodes": 158
+  "actionNodes": 158,
+  "authoringRevision": "ed0cd64c"
 }

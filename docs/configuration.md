@@ -53,7 +53,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
 App 内置来自 `Resources/Performer/performer.usdz` 和 `Resources/Piano/piano.usdz` 的两个同源模型，身份与 `J8-warm-native-import-contract.json` 一致；不包含房间、动作或音源。
 人物沿用 CC0 基础人体衍生模型；钢琴改用 CC0 Baby Grand Piano，经离线校准与原生转换，复用既有键盘几何。
-钢琴 USDZ 不包含曲谱。欣赏归档可声明 `engraving`，按同版谱面身份读取真实印刷谱页；RealityKit 使用 `musicDesk` 标定生成独立薄纸实体，仅在曲目加载时创建，通用曲库预览不显示谱纸。未提供真实谱页的曲目不显示纸张。来源与生成命令见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
+钢琴 USDZ 不包含曲谱。欣赏归档可声明 `engraving`，按同版谱面身份读取真实印刷谱页；RealityKit 使用 `musicDesk` 标定生成独立薄纸实体，仅在曲目加载时创建，通用曲库预览不显示谱纸。未提供真实谱页的曲目不显示纸张。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 新琴体不继承旧人物／钢琴动态验收证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
@@ -93,16 +93,16 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
-钢琴直接从 Blender 生成 USDZ，使用 OpenUSD 将所有局部坐标和网格属性统一为 Y-up 米制，
-不再依赖或保存钢琴 GLB。原生包的几何与全部动作局部矩阵由 `Tools/Piano/piano_usd.py` 校验；
-人物坐姿读取同一个 USDZ 的实际坐垫三角面。生成命令见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
+钢琴只维护正式 USDZ、共享机械标定及来源清单，不再维护钢琴制作生成器、原始 Blend 或 GLB。
+原生包的几何与全部动作局部矩阵由 `Packages/RealityKitContent/piano_asset.py` 只读校验；
+人物坐姿读取同一 USDZ 的实际坐垫三角面。维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 
 完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
-人物暂时保留精确 GLB 蒙皮输入；钢琴目录为原生生成器的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
+人物暂时保留精确 GLB 蒙皮输入；钢琴目录为正式资产的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
 
 ## R1 离线工具
 
-浏览器演奏与 TypeScript 工具链已退役。模型制作见 [钢琴资产](../Tools/Piano/README.md)与[人物资产](../Tools/Performer/README.md)，原始曲谱及演奏版见 [乐曲资源](../Resources/Music/README.md)，
+浏览器演奏与 TypeScript 工具链已退役。模型制作见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)，原始曲谱及演奏版见 [乐曲资源](../Resources/Music/README.md)，
 演奏计划使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 导出；App 内使用统一原生音频引擎，不再依赖单独的音频构建工具。
 
 ## 钢琴音源
