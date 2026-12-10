@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 
-struct GrandStaffGlyphBounds: Equatable {
+struct GrandStaffGlyphBounds: Equatable, Sendable {
     let minX: Double
     let minY: Double
     let maxX: Double
@@ -50,6 +50,26 @@ struct GrandStaffEngravingMetrics: Equatable {
         case .graceCue: 0.50
         case .large: 1.25
         }
+    }
+
+    /// Minimum clearance from the stem endpoint's note center for a mark whose
+    /// already-scaled horizontal ink intersects the stem on its outward side.
+    func stemTipClearance(
+        inkMinX: Double, inkMaxX: Double, placement: GrandStaffNotationPlacement,
+        item: GrandStaffNotationItem, chord: GrandStaffNotationChord?,
+        stemEndItem: GrandStaffNotationItem?, isBeamed: Bool
+    ) -> Double? {
+        guard let chord, chord.stem.isVisible, chord.noteType.grandStaffHasStem,
+              let end = stemEndItem, end.staffNumber == item.staffNumber,
+              (placement == .above && chord.stem.direction == .up)
+                || (placement == .below && chord.stem.direction == .down)
+        else { return nil }
+        let scale = glyphScale(size: chord.noteSize)
+        let stemX = chord.stem.xOffset * noteheadColumnWidth * scale
+        let halfStroke = stemThickness / 2
+        guard inkMinX <= stemX + halfStroke, inkMaxX >= stemX - halfStroke else { return nil }
+        return chord.tremoloStemLength(beamed: isBeamed, metrics: self) * scale
+            + halfStroke + articulationStemClearance
     }
 
     func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {

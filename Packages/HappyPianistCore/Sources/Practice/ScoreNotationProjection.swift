@@ -601,8 +601,12 @@ extension ScoreNotationProjection {
                     placeholderPolicy: .omit
                 ))
             }
+            let supportedOrnamentIDs = Set(note.performanceNotations.compactMap { notation in
+                notation.writtenOrnament == nil ? nil : notation.sourceID
+            })
             result.append(contentsOf: note.performanceNotations.compactMap { notation in
                 guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint,
+                      notation.writtenAccidentalMark?.hasSupportedAttachment(ornamentIDs: supportedOrnamentIDs) != true,
                       notation.writtenPauseAppearance?.writtenArticulation == nil,
                       note.isRest || notation.writtenSingleTremolo == nil else { return nil }
                 return Fallback(

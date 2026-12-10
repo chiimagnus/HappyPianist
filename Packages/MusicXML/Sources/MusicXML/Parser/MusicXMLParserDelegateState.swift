@@ -8,8 +8,13 @@ struct MusicXMLSoundEventStartIndices {
 }
 
 struct MusicXMLParserDelegateState {
+    enum PendingAccidentalAttachment {
+        case note
+        case ornament(Int?)
+    }
+
     struct PendingPerformanceNotation {
-        let sourceOrdinal: Int
+        let sourceOrdinal: Int?
         let kind: ScorePerformanceNotationKind
         let rawElementToken: String
         let typeToken: String?
@@ -18,6 +23,7 @@ struct MusicXMLParserDelegateState {
         var textToken: String?
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
+        let accidentalAttachment: PendingAccidentalAttachment?
     }
 
     struct PendingArticulation {
@@ -229,6 +235,7 @@ struct MusicXMLParserDelegateState {
     var currentPerformanceNotationIndexByElement: [String: Int] = [:]
     var isInNoteNotations = false
     var isInNoteOrnaments = false
+    var currentOrnamentSourceOrdinal: Int?
     var noteFingerings: [PendingFingering] = []
     var currentFingeringIndex: Int?
     var isInTechnical = false

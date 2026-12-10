@@ -254,6 +254,7 @@ extension MusicXMLParserDelegate {
             state.currentPerformanceNotationIndexByElement = [:]
             state.isInNoteNotations = false
             state.isInNoteOrnaments = false
+            state.currentOrnamentSourceOrdinal = nil
             state.noteFingerings = []
             state.currentFingeringIndex = nil
             state.isInTechnical = false
@@ -265,6 +266,12 @@ extension MusicXMLParserDelegate {
         case "ornaments":
             if state.isInNote {
                 state.isInNoteOrnaments = true
+                state.currentOrnamentSourceOrdinal = nil
+            }
+        case "accidental-mark":
+            if state.isInNote, let parent = state.elementPath.dropLast().last,
+               parent == "ornaments" || parent == "notations" {
+                recordPerformanceNotation(elementName: elementName, attributes: attributeDict)
             }
         case "slur":
             recordSlur(attributes: attributeDict)
@@ -614,6 +621,7 @@ extension MusicXMLParserDelegate {
         case "ornaments":
             if state.isInNote {
                 state.isInNoteOrnaments = false
+                state.currentOrnamentSourceOrdinal = nil
             }
         case "notations":
             if state.isInNote {

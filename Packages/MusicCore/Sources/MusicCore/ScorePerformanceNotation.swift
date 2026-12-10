@@ -45,6 +45,7 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
     public let textToken: String?
     public let attributes: [String: String]
     public let isPrintObjectVisible: Bool
+    public let accidentalMarkAttachment: ScoreAccidentalMarkAttachment?
 
     public var writtenOrnament: ScoreWrittenOrnament? {
         switch rawElementToken {
@@ -82,7 +83,8 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         placementToken: String?,
         textToken: String?,
         attributes: [String: String],
-        isPrintObjectVisible: Bool = true
+        isPrintObjectVisible: Bool = true,
+        accidentalMarkAttachment: ScoreAccidentalMarkAttachment? = nil
     ) {
         self.sourceID = sourceID
         self.kind = kind
@@ -93,5 +95,6 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         self.textToken = textToken
         self.attributes = attributes
         self.isPrintObjectVisible = isPrintObjectVisible
+        self.accidentalMarkAttachment = accidentalMarkAttachment
     }
 }

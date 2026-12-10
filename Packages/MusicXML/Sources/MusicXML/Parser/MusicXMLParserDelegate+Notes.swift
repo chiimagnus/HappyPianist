@@ -53,8 +53,19 @@ extension MusicXMLParserDelegate {
         let rawElementToken = elementName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard rawElementToken.isEmpty == false else { return }
         let kind = ScorePerformanceNotationKind(rawValue: rawElementToken) ?? .other
+        let parent = state.elementPath.dropLast().last
+        let attachment: MusicXMLParserDelegateState.PendingAccidentalAttachment?
+        if kind == .accidentalMark {
+            attachment = parent == "ornaments" ? .ornament(state.currentOrnamentSourceOrdinal) : .note
+        } else { attachment = nil }
+        // A previously unconsumed standalone written mark must not renumber
+        // existing performance declarations on this note.
+        let ordinal: Int? = if case .note? = attachment { nil } else { nextNoteNotationSourceOrdinal() }
+        if parent == "ornaments", kind != .accidentalMark {
+            state.currentOrnamentSourceOrdinal = ordinal
+        }
         let pending = MusicXMLParserDelegateState.PendingPerformanceNotation(
-            sourceOrdinal: nextNoteNotationSourceOrdinal(),
+            sourceOrdinal: ordinal,
             kind: kind,
             rawElementToken: rawElementToken,
             typeToken: normalizedNotationToken(attributes["type"]),
@@ -62,7 +73,8 @@ extension MusicXMLParserDelegate {
             placementToken: normalizedNotationToken(attributes["placement"]),
             textToken: nil,
             attributes: attributes,
-            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
+            accidentalAttachment: attachment
         )
         state.notePerformanceNotations.append(pending)
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
@@ -296,9 +308,17 @@ extension MusicXMLParserDelegate {
                 isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
+        var nextWrittenAccidentalOrdinal = state.nextNoteNotationSourceOrdinal + state.noteArticulationAppearances.count
         let performanceNotations = state.notePerformanceNotations.map { pending in
-            ScorePerformanceNotation(
-                sourceID: notationSourceID(pending.sourceOrdinal),
+            let ordinal = pending.sourceOrdinal ?? nextWrittenAccidentalOrdinal
+            if pending.sourceOrdinal == nil { nextWrittenAccidentalOrdinal += 1 }
+            let attachment: ScoreAccidentalMarkAttachment? = switch pending.accidentalAttachment {
+            case .note: .note
+            case let .ornament(owner): .ornament(owner.map(notationSourceID))
+            case nil: nil
+            }
+            return ScorePerformanceNotation(
+                sourceID: notationSourceID(ordinal),
                 kind: pending.kind,
                 rawElementToken: pending.rawElementToken,
                 typeToken: pending.typeToken,
@@ -306,7 +326,8 @@ extension MusicXMLParserDelegate {
                 placementToken: pending.placementToken,
                 textToken: pending.textToken,
                 attributes: pending.attributes,
-                isPrintObjectVisible: pending.isPrintObjectVisible
+                isPrintObjectVisible: pending.isPrintObjectVisible,
+                accidentalMarkAttachment: attachment
             )
         }
         let fingerings = state.noteFingerings.compactMap { pending -> ScoreFingering? in

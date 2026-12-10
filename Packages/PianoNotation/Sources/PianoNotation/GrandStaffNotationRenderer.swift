@@ -529,6 +529,29 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
+        if let baseline = mark.accidentalInkBaselineFromStaffBottom(metrics: engravingMetrics) {
+            let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
+            let point = CGPoint(x: layout.xPosition(mark.xPosition),
+                y: staffBottom + baseline * layout.lineSpacing)
+            if let group = mark.ornamentAccidentalInk, let token = mark.glyphToken {
+                drawGlyph(token, baselineAt: point, centeredOnAdvance: true,
+                    scale: engravingMetrics.ordinaryMarkScale, color: .primary, opacity: 0.68,
+                    in: context, layout: layout)
+                for component in group.components {
+                    let ink = component.ink
+                    drawEnclosedGlyph(ink.token, enclosures: ink.enclosures,
+                        baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,
+                            y: point.y - component.y * layout.lineSpacing),
+                        scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
+                }
+                return
+            }
+            if case let .accidentalMark(ink) = mark.kind {
+                drawEnclosedGlyph(ink.token, enclosures: ink.enclosures, baselineAt: point,
+                    scale: ink.scale, color: .primary, opacity: 0.68, in: context, layout: layout)
+                return
+            }
+        }
         var point = markPoint(mark, layout: layout)
         if let token = mark.glyphToken {
             if case .ornament = mark.kind, let bounds = engravingMetrics.bounds(for: token) {

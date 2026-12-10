@@ -1734,3 +1734,172 @@ func notationGraceSlashUsesActualStemDirectionWithoutInventingDuration() throws 
         }
     }
 }
+
+@MainActor
+@Test
+func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationAccidentalMarks")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_ACCIDENTAL_MARK_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+
+    func xml(notations: String, rest: Bool = false, pitch: String = "G", octave: Int = 4) -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note>\(rest ? "<rest/>" : "<pitch><step>\(pitch)</step><octave>\(octave)</octave></pitch>")<duration>1</duration><voice>1</voice><type>quarter</type>\(rest ? "" : "<stem>down</stem>")<staff>1</staff>\(notations)</note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+        </measure></part></score-partwise>
+        """
+    }
+
+    let service = GrandStaffNotationLayoutService()
+    let metrics = GrandStaffEngravingMetrics()
+    func verifyClearance(_ mark: GrandStaffNotationMark, in layout: GrandStaffNotationLayout) throws {
+        let ink = try #require(mark.accidentalInkBounds)
+        let baseline = try #require(mark.accidentalInkBaselineFromStaffBottom(metrics: metrics))
+        let above = mark.placement == .above
+        let nearEdge = baseline - (above ? ink.minY : ink.maxY)
+        if let restID = mark.attachedRestID {
+            let rest = try #require(layout.rests.first { $0.id == restID })
+            let token = try #require(rest.glyphToken)
+            let bounds = try #require(metrics.bounds(for: token))
+            let edge = -Double(rest.staffStep) / 2 - (above ? bounds.maxY : bounds.minY) * metrics.glyphScale(size: rest.noteSize)
+            #expect(above ? nearEdge <= edge - 0.24 : nearEdge >= edge + 0.24)
+        }
+        if let itemID = mark.attachedItemID,
+           let item = layout.items.first(where: { $0.id == itemID }),
+           let chord = layout.chords.first(where: { $0.id == item.chordID }),
+           chord.stem.isVisible, chord.noteType.grandStaffHasStem,
+           above == (chord.stem.direction == .up),
+           let end = layout.items.first(where: { $0.id == chord.stem.endItemID }),
+           end.staffNumber == item.staffNumber {
+            let scale = metrics.glyphScale(size: chord.noteSize)
+            let x = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
+            let halfStroke = metrics.stemThickness / 2
+            if ink.minX <= x + halfStroke && ink.maxX >= x - halfStroke {
+                let stemTip = -Double(end.staffStep) / 2 + (above ? -1 : 1) *
+                    chord.tremoloStemLength(beamed: false, metrics: metrics) * scale
+                let gap = halfStroke + metrics.articulationStemClearance
+                #expect(above ? nearEdge <= stemTip - gap + 1e-9 : nearEdge >= stemTip + gap - 1e-9)
+            }
+        }
+    }
+    let kinds = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }
+    for attached in [false, true] {
+        let empty = try ruleVisualModel(xml: xml(notations: ""), tick: 0)
+        let base = try ruleVisualModel(xml: xml(notations: attached ? "<notations><ornaments><turn/></ornaments></notations>" : ""), tick: 0)
+        for placement in ["above", "below"] {
+            var hashes: [Int: Set<String>] = [:]
+            for kind in kinds {
+                let element = "<accidental-mark placement=\"\(placement)\">\(kind.rawValue)</accidental-mark>"
+                let body = attached ? "<ornaments><turn/>\(element)</ornaments>" : element
+                let source = try ruleVisualModel(xml: xml(notations: "<notations>\(body)</notations>"), tick: 0)
+                let hidden = try ruleVisualModel(xml: xml(notations: "<notations print-object=\"no\">\(body)</notations>"), tick: 0)
+                let layout = service.makeLayout(projection: source.projection, measureSpans: source.measureSpans,
+                    context: source.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+                let mark = try #require(layout.marks.first { $0.accidentalInkBounds != nil })
+                try verifyClearance(mark, in: layout)
+                let ink: GrandStaffAccidentalMarkInk
+                if attached {
+                    let group = try #require(mark.ornamentAccidentalInk)
+                    #expect(group.components.count == 1)
+                    ink = try #require(group.components.first?.ink)
+                    #expect(ink.appearance.attachment != .note)
+                } else {
+                    guard case let .accidentalMark(standalone) = mark.kind else {
+                        Issue.record("Standalone accidental was not rendered independently")
+                        continue
+                    }
+                    ink = standalone
+                    #expect(ink.appearance.attachment == .note)
+                }
+                #expect(ink.token == kind.glyphToken)
+                #expect(ink.placement == (placement == "above" ? .above : .below))
+                #expect(ink.appearance.sourceID?.sourceNoteID == source.projection.sourceNotes[0].id)
+                #expect(source.projection.fallbacks.isEmpty)
+                for width in [480, 800, 1600] {
+                    let viewport = CGSize(width: CGFloat(width), height: 320)
+                    let prefix = "\(attached ? "ornament" : "standalone")-\(kind.rawValue)-\(placement)"
+                    let actual = try visualSnapshot(model: source, scrollTick: 0,
+                        imageURL: width == 800 ? output?.appending(path: "\(prefix).png") : nil,
+                        viewport: viewport, fullCanvas: true)
+                    let control = try visualSnapshot(model: base, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                    let invisible = try visualSnapshot(model: hidden, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                    let absent = try visualSnapshot(model: empty, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                    #expect(actual.sampledInkPixelCount > 100 && actual.hash != control.hash)
+                    #expect(invisible.hash == absent.hash)
+                    #expect(hashes[width, default: []].insert(actual.hash).inserted,
+                        Comment(rawValue: "Duplicate ink: \(prefix) / \(width)"))
+                    print("NOTATION_ACCIDENTAL_MARK_PROBE|\(prefix)|width=\(width)|source=\(actual.hash)|control=\(control.hash)|hidden=\(invisible.hash)|absent=\(absent.hash)")
+                }
+            }
+        }
+    }
+
+    // Enclosure and explicit size are independent from the pitch and owner.
+    for rest in [false, true] {
+        for attached in [false, true] {
+            let empty = try ruleVisualModel(xml: xml(notations: "", rest: rest, octave: 6), tick: 0)
+            let base = try ruleVisualModel(xml: xml(notations: attached ? "<notations><ornaments><turn placement=\"above\"/></ornaments></notations>" : "",
+                rest: rest, octave: 6), tick: 0)
+            var hashes: Set<String> = []
+            for size in ScoreNoteSize.allCases {
+                for (parens, brackets) in [(false, false), (true, false), (false, true), (true, true)] {
+                    let element = "<accidental-mark placement=\"above\" size=\"\(size.rawValue)\" parentheses=\"\(parens ? "yes" : "no")\" bracket=\"\(brackets ? "yes" : "no")\">sharp</accidental-mark>"
+                    let body = attached ? "<ornaments><turn placement=\"above\"/>\(element)</ornaments>" : element
+                    let source = try ruleVisualModel(xml: xml(notations: "<notations>\(body)</notations>", rest: rest, octave: 6), tick: 0)
+                    let hidden = try ruleVisualModel(xml: xml(notations: "<notations print-object=\"no\">\(body)</notations>", rest: rest, octave: 6), tick: 0)
+                    let layout = service.makeLayout(projection: source.projection, measureSpans: source.measureSpans,
+                        context: source.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+                    let mark = try #require(layout.marks.first { $0.accidentalInkBounds != nil })
+                    #expect((mark.attachedRestID != nil) == rest)
+                    try verifyClearance(mark, in: layout)
+                    let ink: GrandStaffAccidentalMarkInk
+                    if attached { ink = try #require(mark.ornamentAccidentalInk?.components.first?.ink) }
+                    else if case let .accidentalMark(standalone) = mark.kind { ink = standalone }
+                    else { Issue.record("Missing standalone glyph"); continue }
+                    #expect(ink.scale == metrics.glyphScale(size: size))
+                    #expect(ink.enclosures.count == (parens ? 1 : 0) + (brackets ? 1 : 0))
+                    let prefix = "style-\(rest)-\(attached)-\(size.rawValue)-\(parens)-\(brackets)"
+                    let actual = try visualSnapshot(model: source, scrollTick: 0,
+                        imageURL: output?.appending(path: "\(prefix).png"), fullCanvas: true)
+                    let control = try visualSnapshot(model: base, scrollTick: 0, fullCanvas: true)
+                    let invisible = try visualSnapshot(model: hidden, scrollTick: 0, fullCanvas: true)
+                    let absent = try visualSnapshot(model: empty, scrollTick: 0, fullCanvas: true)
+                    #expect(actual.hash != control.hash && invisible.hash == absent.hash)
+                    #expect(hashes.insert(actual.hash).inserted)
+                    print("NOTATION_ACCIDENTAL_MARK_PROBE|\(prefix)|width=800|source=\(actual.hash)|control=\(control.hash)|hidden=\(invisible.hash)|absent=\(absent.hash)")
+                }
+            }
+        }
+    }
+
+    let fixture = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/ornament-accidental-notation.musicxml"), encoding: .utf8)
+    let fixtureModel = try ruleVisualModel(xml: fixture, tick: 0)
+    let fixtureLayout = service.makeLayout(projection: fixtureModel.projection, measureSpans: fixtureModel.measureSpans,
+        context: fixtureModel.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+    for mark in fixtureLayout.marks where mark.accidentalInkBounds != nil {
+        try verifyClearance(mark, in: fixtureLayout)
+    }
+    let below = fixtureLayout.marks.filter { $0.tick == 0 && $0.placement == .below && $0.accidentalInkBounds != nil }
+        .sorted { $0.collisionLevel < $1.collisionLevel }
+    #expect(below.count == 2)
+    if below.count == 2 {
+        let a = below[0], b = below[1]
+        let outer = try #require(a.accidentalInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(a.accidentalInkBounds)).minY
+        let inner = try #require(b.accidentalInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(b.accidentalInkBounds)).maxY
+        #expect(inner >= outer + 0.24)
+    }
+    for width in [480, 800, 1600] {
+        let snapshot = try visualSnapshot(model: fixtureModel, scrollTick: 0,
+            imageURL: output?.appending(path: "multiple-\(width).png"),
+            viewport: CGSize(width: CGFloat(width), height: 320), fullCanvas: true)
+        #expect(snapshot.sampledInkPixelCount > 100)
+        print("NOTATION_ACCIDENTAL_MARK_FIXTURE|width=\(width)|\(snapshot.description)")
+    }
+}
