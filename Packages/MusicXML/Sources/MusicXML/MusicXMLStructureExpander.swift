@@ -367,6 +367,24 @@ public struct MusicXMLStructureExpander {
                 : candidates.first { $0.occurrenceIndex == event.performedOccurrenceIndex }
             return inputMeasure?.startTick ?? event.tick
         }
+        // Establish source associations before visiting measures. An interior
+        // repeat may revisit continuations without revisiting either boundary.
+        // A jump across a boundary must start a different association.
+        let directionOffsetResolver = MusicXMLDirectionOffsetResolver()
+        var wedgeSourceGroups = Array(original.wedgeEvents.indices)
+        var wedgeBoundaryMeasures: [Int: ClosedRange<Int>] = [:]
+        for wedge in ScoreWedgePairing(events: original.wedgeEvents).spans {
+            let first = wedgeInputMeasureStarts[wedge.startIndex]
+            let last = wedgeInputMeasureStarts[wedge.stopIndex]
+            wedgeBoundaryMeasures[wedge.startIndex] = min(first, last)...max(first, last)
+            for index in [wedge.startIndex] + wedge.continuationIndices + [wedge.stopIndex] {
+                wedgeSourceGroups[index] = wedge.startIndex
+            }
+        }
+        var wedgeGroupsInTraversal: [Int: Int] = [:]
+        var nextWedgeGroup = 0
+        var previousVisitIndex: Int?
+
         var outputTick = 0
         var outputMeasureNumber = 1
         var passBySourceMeasureID: [ScoreSourceMeasureID: Int] = [:]
@@ -375,6 +393,15 @@ public struct MusicXMLStructureExpander {
             let index = visit.index
             guard primaryMeasures.indices.contains(index) else { continue }
             let span = primaryMeasures[index]
+            if let previousVisitIndex, index <= previousVisitIndex {
+                let previousMeasureStart = primaryMeasures[previousVisitIndex].startTick
+                wedgeGroupsInTraversal = wedgeGroupsInTraversal.filter { group in
+                    guard let boundaries = wedgeBoundaryMeasures[group.key] else { return false }
+                    return boundaries.lowerBound < span.startTick
+                        && previousMeasureStart < boundaries.upperBound
+                }
+            }
+            previousVisitIndex = index
             let duration = max(0, span.endTick - span.startTick)
             let currentMeasureStartTick = outputTick
             let sourceMeasureID = span.sourceMeasureID
@@ -507,12 +534,26 @@ public struct MusicXMLStructureExpander {
                     && wedgeInputMeasureStarts[index] >= span.startTick
                     && wedgeInputMeasureStarts[index] < span.endTick
             {
+                let sourceGroup = wedgeSourceGroups[index]
+                let performedGroup: Int
+                if let existing = wedgeGroupsInTraversal[sourceGroup] {
+                    performedGroup = existing
+                } else {
+                    performedGroup = nextWedgeGroup
+                    nextWedgeGroup += 1
+                    wedgeGroupsInTraversal[sourceGroup] = performedGroup
+                }
                 outputWedgeEvents.append(ScoreWedgeEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
                     sourceElementOrdinal: event.sourceElementOrdinal,
-                    tick: max(0, currentMeasureStartTick + (event.tick - span.startTick)),
-                    writtenTick: max(0, currentMeasureStartTick + (event.writtenTick - span.startTick)),
+                    performedSpanGroup: performedGroup,
+                    tick: directionOffsetResolver.absoluteTick(
+                        directionStartTick: currentMeasureStartTick, offsetTicks: event.tick - span.startTick
+                    ),
+                    writtenTick: directionOffsetResolver.absoluteTick(
+                        directionStartTick: currentMeasureStartTick, offsetTicks: event.writtenTick - span.startTick
+                    ),
                     kind: event.kind,
                     numberToken: event.numberToken,
                     scope: shiftedScope(event.scope),

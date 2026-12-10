@@ -1,3 +1,4 @@
+import Foundation
 import MusicCore
 import Testing
 
@@ -80,4 +81,84 @@ private func endpoint(
     #expect(result.issues.isEmpty)
     #expect(result.spans.map(\.startIndex) == [3, 1])
     #expect(result.spans.map(\.stopIndex) == [2, 0])
+}
+
+@Test(arguments: [false, true], [false, true])
+func wedgeNumberReuseFollowsDocumentAssociationNotOverlappingMusicalOrder(
+    reverseFirst: Bool, reverseSecond: Bool
+) throws {
+    let first: [ScoreWedgeKind] = reverseFirst ? [.stop, .crescendoStart] : [.crescendoStart, .stop]
+    let second: [ScoreWedgeKind] = reverseSecond ? [.stop, .diminuendoStart] : [.diminuendoStart, .stop]
+    let ticks = (reverseFirst ? [300, 0] : [0, 300]) + (reverseSecond ? [400, 100] : [100, 400])
+    let events = (first + second).enumerated().map { ordinal, kind in
+        endpoint(kind, ticks[ordinal], voice: 1, ordinal: ordinal)
+    }
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.issues.isEmpty)
+    try #require(result.spans.count == 2)
+    #expect(result.spans.map { events[$0.startIndex].writtenTick } == [0, 100])
+    #expect(result.spans.map { events[$0.stopIndex].writtenTick } == [300, 400])
+}
+
+@Test(arguments: [false, true])
+func wedgeDocumentNumberReuseTakesPrecedenceOverCoincidentalStaffMatch(reverseFirst: Bool) throws {
+    let first = reverseFirst
+        ? [endpoint(.stop, 300, staff: 2, voice: 1, ordinal: 0),
+           endpoint(.crescendoStart, 0, staff: 1, voice: 1, ordinal: 1)]
+        : [endpoint(.crescendoStart, 0, staff: 1, voice: 1, ordinal: 0),
+           endpoint(.stop, 300, staff: 2, voice: 1, ordinal: 1)]
+    let events = first + [
+        endpoint(.diminuendoStart, 100, staff: 2, voice: 1, ordinal: 2),
+        endpoint(.stop, 400, staff: 1, voice: 1, ordinal: 3)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.issues.isEmpty)
+    try #require(result.spans.count == 2)
+    #expect(result.spans.map { events[$0.startIndex].scope.staff } == [1, 2])
+    #expect(result.spans.map { events[$0.stopIndex].scope.staff } == [2, 1])
+    #expect(result.spans.map { events[$0.stopIndex].tick } == [300, 400])
+}
+
+@Test(arguments: [nil, "1", "01", "+1", " 16 ", "16", "", " ", "0", "-1", "17", "1.0", "x"] as [String?])
+func wedgeNumberLevelDistinguishesAbsentDefaultFromInvalidExplicitValue(number: String?) {
+    let events = [
+        endpoint(.crescendoStart, 0, number: number, ordinal: 0),
+        endpoint(.stop, 100, number: number, ordinal: 1)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    let valid = number == nil || (number.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        .map { (1...16).contains($0) } ?? false)
+    #expect(result.spans.count == (valid ? 1 : 0))
+    #expect(result.issues.map(\.reason) == (valid ? [] : [.invalidNumber, .invalidNumber]))
+}
+
+@Test
+func wedgeOccurrenceAssociationCannotBridgeAnotherSourceOrUnresolvedEndpoints() {
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: 1)
+    let events = [
+        ScoreWedgeEvent(performedSpanGroup: 0, tick: 0, kind: .crescendoStart, numberToken: nil, scope: scope),
+        ScoreWedgeEvent(performedSpanGroup: 1, tick: 100, kind: .stop, numberToken: nil, scope: scope),
+        ScoreWedgeEvent(tick: 200, kind: .stop, numberToken: nil, scope: scope),
+        ScoreWedgeEvent(performedSpanGroup: 2, tick: 300, kind: .diminuendoStart, numberToken: nil, scope: scope),
+        ScoreWedgeEvent(performedSpanGroup: 2, tick: 350, kind: .continue, numberToken: nil, scope: scope),
+        ScoreWedgeEvent(performedSpanGroup: 2, tick: 400, kind: .stop, numberToken: nil, scope: scope)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.spans.count == 1)
+    #expect(result.spans.first?.startIndex == 3)
+    #expect(result.spans.first?.continuationIndices == [4])
+    #expect(result.spans.first?.stopIndex == 5)
+    #expect(result.issues.map(\.index) == [0, 1, 2])
+}
+
+@Test
+func wedgeContinuationCannotBindConflictingExplicitVoicesThroughAnUnscopedStart() {
+    let events = [
+        endpoint(.crescendoStart, 0, voice: nil, ordinal: 0),
+        endpoint(.continue, 50, voice: 1, ordinal: 1),
+        endpoint(.stop, 100, voice: 2, ordinal: 2)
+    ]
+    let result = ScoreWedgePairing(events: events)
+    #expect(result.spans.isEmpty)
+    #expect(!result.issues.isEmpty)
 }

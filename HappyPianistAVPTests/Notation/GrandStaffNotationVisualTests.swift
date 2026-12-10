@@ -663,3 +663,102 @@ private func overlappingHeadPairs(_ presentation: GrandStaffNotationPresentation
     }
     return count
 }
+
+@MainActor
+@Test
+func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async throws {
+    let xml = """
+    <score-partwise version="4.0">
+      <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+      <part id="P1">
+        <measure number="1">
+          <attributes><divisions>2</divisions><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+          <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff></direction>
+          <direction placement="above"><direction-type><wedge type="crescendo" number="1"/></direction-type><staff>1</staff></direction>
+          <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type><staff>1</staff></note>
+        </measure>
+        <measure number="2">
+          <direction><direction-type><segno/></direction-type><sound segno="S1"/></direction>
+          <direction placement="above"><direction-type><wedge type="stop" number="1"/></direction-type><staff>1</staff></direction>
+          <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type><staff>1</staff></direction>
+          <note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type><staff>1</staff></note>
+        </measure>
+        <measure number="3">
+          <direction placement="below"><direction-type><dynamics><ff/></dynamics></direction-type><staff>1</staff></direction>
+          <direction placement="above"><direction-type><wedge type="diminuendo" number="1"/></direction-type><staff>1</staff></direction>
+          <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type><staff>1</staff></note>
+          <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type><staff>1</staff></note>
+          <direction><direction-type><words>D.S.</words></direction-type><sound dalsegno="S1"/></direction>
+        </measure>
+        <measure number="4">
+          <direction placement="above"><direction-type><wedge type="stop" number="1"/></direction-type><staff>1</staff></direction>
+          <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff></direction>
+          <note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type><staff>1</staff></note>
+        </measure>
+      </part>
+    </score-partwise>
+    """
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "dal-segno.musicxml")
+    try Data(xml.utf8).write(to: url)
+    let prepared = try await PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()).prepare(
+        songID: UUID(), from: url,
+        file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url, importedAt: .now),
+        options: .referencePlayback
+    )
+    let score = prepared.scoreContext.preparedScore
+    let projection = prepared.notationProjection
+    let events = prepared.performancePlan.noteEvents
+    #expect(events.map(\.midiNote) == [60, 62, 64, 65, 62, 64, 65, 67])
+    #expect(projection.wedgeEndpoints.map(\.source) == score.wedgeEvents)
+    #expect(score.wedgeEvents.count == 6)
+    let association = ScoreWedgePairing(events: score.wedgeEvents)
+    #expect(association.spans.count == 2)
+    #expect(association.issues.count == 2)
+    let q = ScoreTimebase.ticksPerQuarter
+    let abandoned = try #require(events.first { $0.writtenOnTick == 2 * q + q / 2 })
+    let completed = try #require(events.first { $0.writtenOnTick == 4 * q + q / 2 })
+    #expect(abandoned.velocityResolution.curveVelocity == nil)
+    #expect(Int(abandoned.velocity) == abandoned.velocityResolution.baseVelocity)
+    #expect(try #require(completed.velocityResolution.curveVelocity) < Double(completed.velocityResolution.baseVelocity))
+
+    let layout = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: projection, measureSpans: prepared.measureSpans
+    ))
+    #expect(layout.wedges.map(\.startTick) == [0, 4 * q])
+    #expect(layout.wedges.map(\.endTick) == [q, 5 * q])
+    let drawnIDs = Set(layout.wedges.flatMap { [$0.startID, $0.endID] })
+    let pairedEndpoints = projection.wedgeEndpoints.filter { endpoint in
+        endpoint.source.endpointID.map { drawnIDs.contains($0) } ?? false
+    }
+    #expect(pairedEndpoints.count == 4)
+    let context = GrandStaffNotationContext(
+        attributeTimeline: try #require(prepared.attributeTimeline), atTick: 3 * q
+    )
+    func model(endpoints: [ScoreNotationProjection.WedgeEndpoint]) -> VisualNotationModel {
+        VisualNotationModel(
+            measureSpans: prepared.measureSpans,
+            projection: ScoreNotationProjection(
+                sourceNotes: projection.sourceNotes, performedOccurrences: projection.performedOccurrences,
+                marks: projection.marks, wedgeEndpoints: endpoints,
+                attributeChanges: projection.attributeChanges, fallbacks: projection.fallbacks
+            ),
+            overlay: .init(activeEventIDs: [], activeTickRange: nil), context: context
+        )
+    }
+    for width in [480.0, 800.0, 1200.0] {
+        for tick in [q / 2, 4 * q + q / 2] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: model(endpoints: projection.wedgeEndpoints),
+                                            scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let completeOnly = try visualSnapshot(model: model(endpoints: pairedEndpoints),
+                                                  scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let noWedges = try visualSnapshot(model: model(endpoints: []),
+                                              scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.hash == completeOnly.hash)
+            #expect(actual.hash != noWedges.hash)
+        }
+    }
+}

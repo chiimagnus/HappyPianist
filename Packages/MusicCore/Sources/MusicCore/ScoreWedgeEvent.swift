@@ -71,6 +71,9 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
     public var sourceID: ScoreDirectionSourceID?
     public var performedOccurrenceIndex: Int
     public let sourceElementOrdinal: Int
+    /// Score-local association of endpoints after traversing repeat/jump structure.
+    /// Nil means the written endpoints have not been associated yet.
+    public let performedSpanGroup: Int?
     public var performedID: ScoreDirectionOccurrenceID? {
         sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
@@ -93,6 +96,7 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
         sourceID: ScoreDirectionSourceID? = nil,
         performedOccurrenceIndex: Int = 0,
         sourceElementOrdinal: Int = 0,
+        performedSpanGroup: Int? = nil,
         tick: Int,
         writtenTick: Int? = nil,
         kind: ScoreWedgeKind,
@@ -104,6 +108,7 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
         self.sourceElementOrdinal = sourceElementOrdinal
+        self.performedSpanGroup = performedSpanGroup
         self.tick = tick
         self.writtenTick = writtenTick ?? tick
         self.kind = kind
@@ -114,9 +119,8 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
     }
 
     public var normalizedNumberToken: String {
-        guard let token = numberToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-              token.isEmpty == false
-        else { return "1" }
+        guard let numberToken else { return "1" }
+        let token = numberToken.trimmingCharacters(in: .whitespacesAndNewlines)
         return Int(token).map(String.init) ?? token
     }
 
