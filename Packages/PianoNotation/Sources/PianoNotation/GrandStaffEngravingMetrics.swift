@@ -31,6 +31,7 @@ struct GrandStaffEngravingMetrics: Equatable {
     let ledgerLineThickness = 0.16
     let ledgerLineExtension = 0.40
     let defaultStemLength = 3.50
+    let restStemletLength = 0.75
     let maximumBeamCount = 8
     let accidentalNoteheadGap = 0.25
     let accidentalColumnGap = 0.20
@@ -59,29 +60,28 @@ struct GrandStaffEngravingMetrics: Equatable {
         item: GrandStaffNotationItem, chord: GrandStaffNotationChord?,
         stemEndItem: GrandStaffNotationItem?, isBeamed: Bool
     ) -> Double? {
-        guard let chord, chord.stem.isVisible, chord.noteType.grandStaffHasStem,
-              let end = stemEndItem, end.staffNumber == item.staffNumber,
-              (placement == .above && chord.stem.direction == .up)
-                || (placement == .below && chord.stem.direction == .down)
+        guard let chord, let stem = chord.stem(on: placement), chord.noteType.grandStaffHasStem,
+              let end = stemEndItem, end.staffNumber == item.staffNumber
         else { return nil }
         let scale = glyphScale(size: chord.noteSize)
-        let stemX = chord.stem.xOffset * noteheadColumnWidth * scale
+        let stemX = stem.xOffset * noteheadColumnWidth * scale
         let halfStroke = stemThickness / 2
-        let horizontal = chord.stem.written?.horizontalBounds(automatic: stemX, halfStroke: halfStroke)
+        let horizontal = stem.written?.horizontalBounds(automatic: stemX, halfStroke: halfStroke)
             ?? (stemX - halfStroke)...(stemX + halfStroke)
         guard inkMinX <= horizontal.upperBound, inkMaxX >= horizontal.lowerBound else { return nil }
-        let length = chord.tremoloStemLength(beamed: isBeamed, metrics: self) * scale
-        guard let written = chord.stem.written, written.position != nil else {
+        let primary = stem.direction == chord.stem.direction
+        let length = (primary ? chord.tremoloStemLength(beamed: isBeamed, metrics: self) : defaultStemLength) * scale
+        guard let written = stem.written, written.position != nil else {
             return length + halfStroke + articulationStemClearance
         }
-        let sign = chord.stem.direction == .up ? 1.0 : -1.0
+        let sign = stem.direction == .up ? 1.0 : -1.0
         let center = Double(end.staffStep) / 2
         let automatic = center + sign * length
         let tip = written.staffNumber == end.staffNumber || written.position?.defaultY == nil
-            ? written.tipY(automatic: automatic, noteCenter: center, staffTop: 4, direction: chord.stem.direction)
+            ? written.tipY(automatic: automatic, noteCenter: center, staffTop: 4, direction: stem.direction)
             : automatic
         let writtenLength = (tip - center) * sign
-        let resolvedLength = isBeamed ? max(2.6, writtenLength) : writtenLength
+        let resolvedLength = isBeamed && primary ? max(2.6, writtenLength) : writtenLength
         return resolvedLength + halfStroke + articulationStemClearance
     }
 

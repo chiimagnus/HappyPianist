@@ -65,6 +65,7 @@ struct GrandStaffNotationRenderer {
         }
         drawBeams(
             presentation.notationLayout.beams,
+            rests: presentation.notationLayout.rests,
             chordsByID: presentation.chordsByID,
             itemsByChordID: presentation.itemsByChordID,
             tremoloStemExtensions: tremoloStemExtensions,
@@ -1116,6 +1117,18 @@ struct GrandStaffNotationRenderer {
             let color = resolvedNotationColor(isHighlighted: rest.isHighlighted, staffNumber: rest.staffNumber)
             let scale = engravingMetrics.glyphScale(size: rest.noteSize)
             if rest.isBodyVisible {
+                for stemlet in rest.stemlets where stemlet.beamID == nil {
+                    let geometry = stemlet.standaloneGeometry(
+                        center: CGPoint(x: layout.xPosition(rest.xPosition),
+                                        y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)),
+                        staffTopY: layout.yPosition(staffStep: 8, staffNumber: rest.staffNumber),
+                        lineSpacing: layout.lineSpacing, metrics: engravingMetrics)
+                    var path = Path()
+                    path.move(to: geometry.start)
+                    path.addLine(to: geometry.end)
+                    context.stroke(path, with: .color(writtenColor(stemlet.written?.argb).opacity(0.45)),
+                        style: StrokeStyle(lineWidth: strokeWidth(engravingMetrics.stemThickness, layout: layout), lineCap: .round))
+                }
                 drawGlyph(
                     token,
                     baselineAt: CGPoint(
@@ -1151,8 +1164,29 @@ struct GrandStaffNotationRenderer {
         )
 
         for chord in chords {
-            if beamedChordIDs.contains(chord.id) { continue }
             guard let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false else { continue }
+            if let opposite = chord.oppositeStem {
+                let scale = engravingMetrics.glyphScale(size: chord.noteSize)
+                let fade = chordFadeScale(for: chordItems, focusedHand: focusedHand)
+                if let geometry = chordLayoutService.stemGeometry(
+                    stem: opposite, chordX: layout.xPosition(chord.xPosition),
+                    noteheadWidth: layout.noteheadColumnWidth * scale,
+                    stemLength: layout.lineSpacing * engravingMetrics.defaultStemLength * scale,
+                    lineSpacing: layout.lineSpacing,
+                    staffTopY: { layout.yPosition(staffStep: 8, staffNumber: $0) },
+                    noteCentersByID: noteCenters(for: chordItems, layout: layout)
+                ) {
+                    var path = Path()
+                    path.move(to: geometry.start)
+                    path.addLine(to: geometry.end)
+                    context.stroke(path, with: .color(writtenColor(opposite.written?.argb).opacity(0.45 * fade)), style: stemStroke)
+                    if let token = chord.noteType.grandStaffFlagGlyphToken(stemDirection: opposite.direction) {
+                        drawFlag(token: token, stemEnd: geometry.end, scale: scale,
+                            in: context, fadeScale: fade, layout: layout)
+                    }
+                }
+            }
+            if beamedChordIDs.contains(chord.id) { continue }
             guard chord.noteType.grandStaffHasStem, chord.stem.isVisible else {
                 drawStemlessTremolos(chord: chord, items: chordItems, in: context,
                     fadeScale: chordFadeScale(for: chordItems, focusedHand: focusedHand), layout: layout)
@@ -1196,6 +1230,7 @@ struct GrandStaffNotationRenderer {
 
     private func drawBeams(
         _ beams: [GrandStaffNotationBeam],
+        rests: [GrandStaffNotationRest],
         chordsByID: [String: GrandStaffNotationChord],
         itemsByChordID: [String: [GrandStaffNotationItem]],
         tremoloStemExtensions: [String: Double],
@@ -1215,6 +1250,11 @@ struct GrandStaffNotationRenderer {
         )
         let beamStackStride = layout.lineSpacing * engravingMetrics.beamSpacing
         let minStemLength = layout.lineSpacing * 2.6
+        let connectedRestStems = Dictionary(grouping: rests.flatMap { rest in
+            rest.stemlets.compactMap { stemlet -> (String, GrandStaffNotationRest, GrandStaffRestStemlet)? in
+                stemlet.beamID.map { ($0, rest, stemlet) }
+            }
+        }, by: { $0.0 })
 
         for beam in beams {
             let chords = beam.chordIDs.compactMap { chordsByID[$0] }.sorted { $0.xPosition < $1.xPosition }
@@ -1325,6 +1365,44 @@ struct GrandStaffNotationRenderer {
                 }
             }
 
+            // Rest shafts use the common beam line, never a synthetic pitched member.
+            // Reserve enough space for the complete stack at the rest's horizontal position.
+            let restStems = (connectedRestStems[beam.id] ?? []).compactMap { _, rest, stemlet
+                -> (GrandStaffRestStemlet, CGFloat, CGFloat)? in
+                let centerX = layout.xPosition(rest.xPosition)
+                let centerY = layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
+                guard centerX >= min(x1, xN), centerX <= max(x1, xN) else { return nil }
+                let x = min(max(centerX + stemlet.xOffset * layout.lineSpacing, min(x1, xN)), max(x1, xN))
+                let covering = beam.segments.filter { segment in
+                    guard segment.hookDirection == nil,
+                          let a = stemByChordID[segment.startChordID]?.end.x,
+                          let b = stemByChordID[segment.endChordID]?.end.x else { return false }
+                    return x >= min(a, b) && x <= max(a, b)
+                }
+                guard covering.contains(where: { $0.level == 1 }) else { return nil }
+                let level = covering.map(\.level).max() ?? 1
+                var factor = 1.0
+                if !fanSpacing.isEmpty, let left = chords.last(where: { (stemByChordID[$0.id]?.end.x ?? .infinity) <= x }),
+                   let right = chords.first(where: { (stemByChordID[$0.id]?.end.x ?? -.infinity) >= x }),
+                   let a = stemByChordID[left.id]?.end.x, let b = stemByChordID[right.id]?.end.x {
+                    let t = Double(min(1, max(0, (x - a) / max(1, b - a))))
+                    factor = (fanSpacing[left.id] ?? 1) * (1 - t) + (fanSpacing[right.id] ?? 1) * t
+                }
+                let length = CGFloat(level - 1) * beamStackStride * factor + beamStroke.lineWidth / 2
+                    + stemlet.length(metrics: engravingMetrics) * layout.lineSpacing
+                let base = yOnBeam(at: x, offset: 0)
+                let requested = stemlet.requestedTipY(automatic: base, centerY: centerY,
+                    staffTopY: layout.yPosition(staffStep: 8, staffNumber: rest.staffNumber), lineSpacing: layout.lineSpacing)
+                let minimum = stemlet.restEdge(centerY: centerY, lineSpacing: layout.lineSpacing)
+                    + stemlet.outwardSign * (length + layout.lineSpacing * 0.25)
+                if direction == .up {
+                    requiredOffset = min(requiredOffset, requested - base, minimum - base)
+                } else {
+                    requiredOffset = max(requiredOffset, requested - base, minimum - base)
+                }
+                return (stemlet, x, length)
+            }
+
             for segment in beam.segments {
                 guard let startStem = stemByChordID[segment.startChordID] else { continue }
                 let stride = CGFloat(segment.level - 1) * beamStackStride
@@ -1373,6 +1451,13 @@ struct GrandStaffNotationRenderer {
                 context.stroke(path, with: .color(writtenColor(segment.argb).opacity(0.42 * fadeScale)), style: beamStroke)
             }
 
+            for (stemlet, x, length) in restStems {
+                let tip = yOnBeam(at: x, offset: requiredOffset)
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: tip))
+                path.addLine(to: CGPoint(x: x, y: tip - stemlet.outwardSign * length))
+                context.stroke(path, with: .color(writtenColor(stemlet.written?.argb).opacity(0.45 * fadeScale)), style: stemStroke)
+            }
             for chord in chords {
                 guard let stem = stemByChordID[chord.id] else { continue }
                 let adjustedEnd = CGPoint(x: stem.end.x, y: yOnBeam(at: stem.end.x, offset: requiredOffset))

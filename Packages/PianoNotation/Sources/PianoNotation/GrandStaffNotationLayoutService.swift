@@ -398,6 +398,8 @@ struct GrandStaffNotationLayoutService {
                 chordBuild.chords[index].doubleTremoloStrokes = strokesByChordID[chordBuild.chords[index].id] ?? 0
             }
         }
+        let beamByID = Dictionary(uniqueKeysWithValues: chordBuild.beams.map { ($0.id, $0) })
+        let chordByID = Dictionary(uniqueKeysWithValues: chordBuild.chords.map { ($0.id, $0) })
         let rests = occurrences.compactMap { occurrence -> GrandStaffNotationRest? in
             let source = occurrence.source
             guard source.isRest else { return nil }
@@ -430,6 +432,30 @@ struct GrandStaffNotationLayoutService {
                 referenceLeft: bounds.minX * scale, referenceRight: bounds.maxX * scale,
                 noteScale: scale, metrics: metrics
             )
+            let directions: [GrandStaffStemDirection]
+            if source.isPrintObjectVisible && !source.isMeasureRest {
+                switch source.stem {
+                case .up: directions = [.up]
+                case .down: directions = [.down]
+                case .double: directions = [.up, .down]
+                default: directions = []
+                }
+            } else {
+                directions = []
+            }
+            let beamID = beamChords["chord-\(occurrence.chordOccurrenceID.description)"]?.memberships
+                .first(where: { $0.level == 1 })?.id
+            let beam = beamID.flatMap { beamByID[$0] }
+            let beamDirection = beam?.chordIDs.first.flatMap { chordByID[$0]?.stem.direction }
+            let stemAttributes = source.stem == .double
+                ? source.appearance.stemAttributes.filter { $0.key == "color" } : source.appearance.stemAttributes
+            let written = directions.isEmpty ? nil : GrandStaffWrittenStem(
+                attributes: stemAttributes, staffNumber: occurrence.staffNumber, noteheadLeft: bounds.minX * scale)
+            let stemlets = directions.map { direction in
+                GrandStaffRestStemlet(direction: direction,
+                    beamID: beamDirection == direction ? beam?.id : nil,
+                    written: written, glyphBounds: bounds, scale: scale)
+            }
             return GrandStaffNotationRest(
                 id: occurrence.occurrenceID,
                 staffNumber: occurrence.staffNumber,
@@ -443,7 +469,8 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: false,
                 staffStep: restStaffStep,
                 noteSize: noteSize,
-                isBodyVisible: source.isPrintObjectVisible
+                isBodyVisible: source.isPrintObjectVisible,
+                stemlets: stemlets
             )
         }
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
@@ -515,7 +542,15 @@ struct GrandStaffNotationLayoutService {
                 } + rests.flatMap { rest in
                     rest.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) }
                         .map { (rest.tick, rest.staffNumber, $0) }
-                } + writtenStemStaffExtents(chords: chordBuild.chords, items: chordBuild.items, metrics: tremoloMetrics),
+                } + writtenStemStaffExtents(chords: chordBuild.chords, items: chordBuild.items, metrics: tremoloMetrics)
+                + rests.flatMap { rest in
+                    rest.stemlets.flatMap { stemlet -> [(Int, Int, Int)] in
+                        let geometry = stemlet.standaloneGeometry(center: CGPoint(x: 0, y: -Double(rest.staffStep) / 2),
+                            staffTopY: -4, lineSpacing: 1, metrics: tremoloMetrics)
+                        return [(rest.tick, rest.staffNumber, Int(ceil(-geometry.end.y * 2))),
+                                (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
+                    }
+                },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
@@ -548,9 +583,20 @@ struct GrandStaffNotationLayoutService {
             guard let position = chord.stem.written?.position else { return false }
             return position.defaultY != nil || position.relativeY != nil
         }
-        guard !positionedChords.isEmpty else { return [] }
+        let doubleChords = chords.filter { $0.oppositeStem != nil }
+        guard !positionedChords.isEmpty || !doubleChords.isEmpty else { return [] }
         let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        return positionedChords.flatMap { chord -> [(Int, Int, Int)] in
+        let doubleExtents = doubleChords.flatMap { chord -> [(Int, Int, Int)] in
+            ([chord.stem] + [chord.oppositeStem].compactMap { $0 }).compactMap { stem in
+                guard let end = itemsByID[stem.endItemID] else { return nil }
+                let sign = stem.direction == .up ? 1.0 : -1.0
+                let length = stem.direction == chord.stem.direction
+                    ? chord.tremoloStemLength(beamed: false, metrics: metrics) : metrics.defaultStemLength
+                let tip = Double(end.staffStep) / 2 + sign * length * metrics.glyphScale(size: chord.noteSize)
+                return (chord.tick, end.staffNumber, Int(sign > 0 ? ceil(tip * 2) : floor(tip * 2)))
+            }
+        }
+        return doubleExtents + positionedChords.flatMap { chord -> [(Int, Int, Int)] in
             guard let written = chord.stem.written, let position = written.position,
                   position.defaultY != nil || position.relativeY != nil,
                   let end = itemsByID[chord.stem.endItemID] else { return [] }
@@ -630,7 +676,8 @@ struct GrandStaffNotationLayoutService {
                 noteSize: chord.noteSize,
                 hasGraceSlash: chord.hasGraceSlash,
                 singleTremolos: chord.singleTremolos,
-                doubleTremoloStrokes: chord.doubleTremoloStrokes
+                doubleTremoloStrokes: chord.doubleTremoloStrokes,
+                oppositeStem: chord.oppositeStem
             )
         }
         let allPositionedRests = prepared.rests.map { rest in
@@ -662,12 +709,17 @@ struct GrandStaffNotationLayoutService {
                 isHighlighted: isHighlighted(rest.id),
                 staffStep: rest.staffStep,
                 noteSize: rest.noteSize,
-                isBodyVisible: rest.isBodyVisible
+                isBodyVisible: rest.isBodyVisible,
+                stemlets: rest.stemlets
             )
         }
         let positionedRests = allPositionedRests.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
-                isVisible(x: $0.xPosition, dots: $0.augmentationDots)
+                isVisible(x: $0.xPosition, dots: $0.augmentationDots,
+                    stemBounds: $0.stemlets.isEmpty ? nil : $0.stemlets.reduce(0.0...0.0) { range, stemlet in
+                        let bounds = stemlet.horizontalBounds(metrics: dotMetrics)
+                        return min(range.lowerBound, bounds.lowerBound)...max(range.upperBound, bounds.upperBound)
+                    })
         }
         let positionedLedgerLines = prepared.ledgerLines.map { ledgerLine in
             GrandStaffNotationLedgerLine(
@@ -1442,7 +1494,7 @@ struct GrandStaffNotationLayoutService {
                         clearance = max(clearance, edge * metrics.glyphScale(size: item.noteSize) + 0.25)
                     }
                     let chord = item.chordID.flatMap { chordByID[$0] }
-                    if let end = chord.flatMap({ itemByID[$0.stem.endItemID] }),
+                    if let end = chord?.stem(on: mark.placement).flatMap({ itemByID[$0.endItemID] }),
                        let tip = metrics.stemTipClearance(
                             inkMinX: ink.minX + horizontalOffset, inkMaxX: ink.maxX + horizontalOffset, placement: mark.placement,
                             item: item, chord: chord, stemEndItem: end,
@@ -1462,7 +1514,7 @@ struct GrandStaffNotationLayoutService {
                 guard let item = mark.attachedItemID.flatMap({ itemByID[$0] }) else { return nil }
                 let chord = item.chordID.flatMap { chordByID[$0] }
                 return appearance.staffStepRange(item: item, chord: chord,
-                    stemEndItem: chord.flatMap { itemByID[$0.stem.endItemID] },
+                    stemEndItem: chord?.stem(on: appearance.resolvedPlacement(voice: item.voice)).flatMap { itemByID[$0.endItemID] },
                     isBeamed: item.chordID.map(beamedChordIDs.contains) ?? false,
                     collisionLevel: level, horizontalOffset: horizontalOffset, metrics: metrics)
             }
@@ -1939,22 +1991,32 @@ struct GrandStaffNotationLayoutService {
         let metrics = GrandStaffEngravingMetrics()
         for candidate in candidates {
             guard let chordLayout = chordLayoutByID[candidate.id] else { continue }
-            let sourceDirection: ScoreStem = chordLayout.direction == .up ? .up : .down
-            let written = chordLayout.isStemVisible ? candidate.bodyItems.sorted { $0.id < $1.id }.lazy.compactMap { item -> GrandStaffWrittenStem? in
-                guard let facts = notationFactsByOccurrenceID[item.id], facts.stem == sourceDirection,
-                      !facts.stemAttributes.isEmpty else { return nil }
-                let scale = metrics.glyphScale(size: item.noteSize)
-                let center = (chordLayout.noteheadXOffsets[item.id] ?? 0) * metrics.noteheadColumnWidth * scale
-                let left = center + (item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX * scale
-                return GrandStaffWrittenStem(attributes: facts.stemAttributes, staffNumber: item.staffNumber, noteheadLeft: left)
-            }.first : nil
+            func writtenStem(direction: GrandStaffStemDirection) -> GrandStaffWrittenStem? {
+                guard chordLayout.isStemVisible else { return nil }
+                let sourceDirection: ScoreStem = direction == .up ? .up : .down
+                return candidate.bodyItems.sorted { $0.id < $1.id }.lazy.compactMap { item -> GrandStaffWrittenStem? in
+                    guard let facts = notationFactsByOccurrenceID[item.id],
+                          facts.stem == sourceDirection || facts.stem == .double,
+                          !facts.stemAttributes.isEmpty else { return nil }
+                    let attributes = facts.stem == .double
+                        ? facts.stemAttributes.filter { $0.key == "color" } : facts.stemAttributes
+                    let scale = metrics.glyphScale(size: item.noteSize)
+                    let center = (chordLayout.noteheadXOffsets[item.id] ?? 0) * metrics.noteheadColumnWidth * scale
+                    let left = center + (item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX * scale
+                    return GrandStaffWrittenStem(attributes: attributes, staffNumber: item.staffNumber, noteheadLeft: left)
+                }.first
+            }
+            var oppositeStem = chordLayout.oppositeStem
+            if let direction = oppositeStem?.direction {
+                oppositeStem?.written = writtenStem(direction: direction)
+            }
             let stem = GrandStaffNotationStem(
                 direction: chordLayout.direction,
                 isVisible: chordLayout.isStemVisible,
                 startItemID: chordLayout.stemStartItemID,
                 endItemID: chordLayout.stemEndItemID,
                 xOffset: chordLayout.stemXOffset,
-                written: written
+                written: writtenStem(direction: chordLayout.direction)
             )
             if !candidate.bodyItems.isEmpty {
                 chords.append(GrandStaffNotationChord(
@@ -1970,7 +2032,8 @@ struct GrandStaffNotationLayoutService {
                     },
                     singleTremolos: GrandStaffSingleTremolo.merged(candidate.bodyItems.flatMap {
                         notationFactsByOccurrenceID[$0.occurrenceID]?.singleTremolos ?? []
-                    })
+                    }),
+                    oppositeStem: oppositeStem
                 ))
             }
 
