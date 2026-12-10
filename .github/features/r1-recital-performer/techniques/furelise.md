@@ -43,6 +43,16 @@ python -B "$D/keycap_probe.py" "$S" HappyPianistAVP/Resources/R1Recitals.bundle/
 帧级原报告 SHA-256 为 `2893a48a426da41bda71e2377ceeef24a5f064d3d6aabed395a27455cc3f1560`。
 官方数据为 [CC BY-NC 4.0](https://huggingface.co/datasets/rcwang/for_elise)，不随产品分发。生成源码未公开，人体模型和权重授权另核。
 
+## PiAnnotate：指法候选不等于持续持键（2026-12-10）
+
+实跑 [PiAnnotate 原规则](https://github.com/joonhyungbae/PiAnnotate/blob/3ec06e6510c31d67034d0446a264524256912a95/src/extract_fingering.py)，不是学习探针。作者公布 MIT 代码和统计摘要，但该版本未发布专家逐音标签或检查点。[统计代码](https://github.com/joonhyungbae/PiAnnotate/blob/3ec06e6510c31d67034d0446a264524256912a95/experiments/analyze.py)的 `n_notes` 按已有编辑标签的键－手－帧计数，不是独立起音或动作验收。
+
+从作者查看器读取《哥德堡变奏曲》咏叹调和肖邦第二奏鸣曲各前 3 MiB，共 125 帧、4 次起按和 19 个活动键－帧。原件只有网格和二值键流；把两套公开 MANO 尖端顶点索引分别接到规则的指尖入口，不假定这些顶点就是原始骨点、指腹或人工真值。两套索引在原场景均得到 19/19 候选，最远一个距**静止**键面约 14.9 mm。完整键盘跨度平移后为 0/19。保持琴键与时间不变、只平移可见指尖一个八度，肖邦仍得 7/13 或 6/13：原高键拇指／低键小指分别被另一键的手指借用。能给出候选不等于认对手指，也不能排除出错键。
+
+独立合成同一按松区间：第 7 帧换指、抬高 30 mm 或保持不动，原 MIDI 分支都将起按选出的拇指一路填到松键，输出逐帧相同；直接传入同一二值键流的逐帧分支能读出换指，提前离开后则停止标注。本轮两次报告逐字一致，Mac 单线程约 1 秒。本机 `research/2026-12-07/native-performance/piannotate-real-geometry-20261210-evidence.zip`（不随 Git 分发，SHA-256 `647937436671ee4d2b9ea537d9b6e6301e3e42c87ef2777326952f6f7c4227d8`）含固定输入、复验命令、脚本与摘要。
+
+据此只把该规则用作待审指法建议，不作为持键、松键或连续动作门。实际录制前缀没有可见松键，按持松区分只由合成实验验证；未测键深和原生手指。
+
 ## 采用判据
 
 取得可重定向到同一原生骨架的手形，以及可信的键位、键深和播放对时，再按 [T16](../plan-p1.md#p1-t16) 验收指定指腹、全键避碰与完整动作路径。
