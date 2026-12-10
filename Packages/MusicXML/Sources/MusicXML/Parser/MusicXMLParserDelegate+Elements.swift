@@ -220,6 +220,8 @@ extension MusicXMLParserDelegate {
             state.noteDuration = nil
             state.noteNoteheadToken = nil
             state.noteheadAttributes = [:]
+            state.noteheadTextRuns = []
+            state.noteheadTextRunAttributes = [:]
             state.accidentalAttributes = [:]
             state.noteType = nil
             state.noteTypeSizeToken = nil
@@ -330,6 +332,10 @@ extension MusicXMLParserDelegate {
         case "normal-dot":
             if state.isInNote, state.isInTimeModification {
                 state.noteTimeModificationNormalDotCount += 1
+            }
+        case "display-text", "accidental-text":
+            if state.isInNote, state.elementPath.suffix(3) == ["note", "notehead-text", elementName] {
+                state.noteheadTextRunAttributes = attributeDict
             }
         case "notehead" where state.isInNote:
             state.noteheadAttributes = attributeDict
@@ -602,6 +608,13 @@ extension MusicXMLParserDelegate {
             }
         case "type" where state.isInNote && state.elementPath.suffix(2) == ["note", "type"]:
             state.noteType = text
+        case "display-text", "accidental-text":
+            if state.isInNote, state.elementPath.suffix(3) == ["note", "notehead-text", elementName],
+               let kind = ScoreNoteheadTextRun.Kind(rawValue: elementName) {
+                state.noteheadTextRuns.append(.init(kind: kind, text: state.elementText,
+                                                    attributes: state.noteheadTextRunAttributes))
+                state.noteheadTextRunAttributes = [:]
+            }
         case "notehead" where state.isInNote:
             state.noteNoteheadToken = text.trimmingCharacters(in: .whitespacesAndNewlines)
         case "actual-notes" where state.isInNote && state.isInTimeModification:

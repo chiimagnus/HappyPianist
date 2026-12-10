@@ -196,6 +196,8 @@ struct MusicXMLParserDelegateState {
     var noteDuration: Int?
     var noteNoteheadToken: String?
     var noteheadAttributes: [String: String] = [:]
+    var noteheadTextRuns: [ScoreNoteheadTextRun] = []
+    var noteheadTextRunAttributes: [String: String] = [:]
     var accidentalAttributes: [String: String] = [:]
     var noteStaff: Int?
     var noteVoice: Int?
