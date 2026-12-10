@@ -23,16 +23,16 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     #expect(projection.fallbacks.filter { $0.sourceKindToken == "accidental-mark" }.isEmpty)
     let note = source.notes[0]
     let declarations = note.performanceNotations
-    let turn = try #require(declarations.first { $0.writtenOrnament == .turn }?.sourceID)
-    let mordent = try #require(declarations.first { $0.writtenOrnament == .mordent }?.sourceID)
+    let turn = try #require(declarations.first { $0.writtenOrnament?.shape == .glyph(.turn) }?.sourceID)
+    let mordent = try #require(declarations.first { $0.writtenOrnament?.shape == .glyph(.mordent) }?.sourceID)
     let marks = declarations.compactMap(\.writtenAccidentalMark)
     #expect(marks.map(\.attachment) == [.ornament(turn), .ornament(turn), .ornament(mordent), .note])
     #expect(marks.map(\.kind) == [.sharp, .flat, .natural, .doubleSharp])
     #expect(marks[1].parenthesized && marks[2].bracketed && marks[3].size == .cue)
     #expect(Set(declarations.compactMap(\.sourceID)).count == declarations.count)
     let second = source.notes[1].performanceNotations
-    let hiddenTurn = try #require(second.first { $0.writtenOrnament == .turn }?.sourceID)
-    let trill = try #require(second.first { $0.writtenOrnament == .trill }?.sourceID)
+    let hiddenTurn = try #require(second.first { $0.writtenOrnament?.shape == .glyph(.turn) }?.sourceID)
+    let trill = try #require(second.first { $0.writtenOrnament?.shape == .glyph(.trill) }?.sourceID)
     let secondMarks = second.compactMap(\.writtenAccidentalMark)
     #expect(secondMarks.map(\.attachment) == [.ornament(hiddenTurn), .ornament(hiddenTurn), .ornament(trill)])
     #expect(secondMarks.map(\.isPrintObjectVisible) == [false, false, true])
@@ -52,22 +52,22 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     let service = GrandStaffNotationLayoutService()
     let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
     let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-    let groups = layout.marks.compactMap(\.ornamentAccidentalInk)
+    let groups = layout.marks.compactMap(\.ornamentInk).filter { !$0.accidentals.isEmpty }
     let standalone = layout.marks.compactMap { mark -> GrandStaffAccidentalMarkInk? in
         if case let .accidentalMark(ink) = mark.kind { return ink }
         return nil
     }
     #expect(groups.count == 6)
-    #expect(groups.flatMap(\.components).count == 8)
+    #expect(groups.flatMap(\.accidentals).count == 8)
     #expect(standalone.count == 4)
-    #expect(Set(groups.flatMap(\.components).compactMap { $0.ink.appearance.sourceID }).count == 4)
+    #expect(Set(groups.flatMap(\.accidentals).compactMap { $0.ink.appearance.sourceID }).count == 4)
     #expect(Set(standalone.compactMap { $0.appearance.sourceID }).count == 2)
-    #expect(layout.marks.filter { $0.measuredInkBounds(metrics: GrandStaffEngravingMetrics()) != nil }.count == 10)
+    #expect(layout.marks.filter { $0.measuredInkBounds != nil }.count == 10)
     let hiddenProjection = ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures,
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-    #expect(hiddenLayout.marks.allSatisfy { $0.measuredInkBounds(metrics: GrandStaffEngravingMetrics()) == nil })
+    #expect(hiddenLayout.marks.allSatisfy { $0.measuredInkBounds == nil })
     let staticLayout = service.makeLayout(projection: ScoreNotationProjection(sourceNotes: projection.sourceNotes),
         measureSpans: source.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-    #expect(staticLayout.marks.compactMap(\.ornamentAccidentalInk).count == 3)
+    #expect(staticLayout.marks.compactMap(\.ornamentInk).filter { !$0.accidentals.isEmpty }.count == 3)
 }

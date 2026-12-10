@@ -43,9 +43,9 @@ func ornamentAccidentalsRetainExactOwnerAcrossImportAndRepeat(variant: Int) thro
     }
     try #require(score.notes.count == 2)
     let signs = score.notes[0].performanceNotations
-    let trill = try #require(signs.first { $0.writtenOrnament == .trill }?.sourceID)
-    let turn = try #require(signs.first { $0.writtenOrnament == .turn }?.sourceID)
-    let mordent = try #require(signs.first { $0.writtenOrnament == .mordent }?.sourceID)
+    let trill = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.trill) }?.sourceID)
+    let turn = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.turn) }?.sourceID)
+    let mordent = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.mordent) }?.sourceID)
     let marks = signs.compactMap(\.writtenAccidentalMark)
     #expect(marks.map(\.attachment) == [.note, .ornament(trill), .ornament(turn), .ornament(turn), .note, .ornament(mordent)])
     #expect(marks.map(\.kind) == [.flat, .sharp, .natural, .quarterSharp, .doubleSharp, .flat])

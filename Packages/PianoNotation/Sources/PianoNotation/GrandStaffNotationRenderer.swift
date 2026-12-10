@@ -533,11 +533,17 @@ struct GrandStaffNotationRenderer {
             let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
             let point = CGPoint(x: layout.xPosition(mark.xPosition),
                 y: staffBottom + baseline * layout.lineSpacing)
-            if case let .ornament(token) = mark.kind {
-                drawGlyph(token, baselineAt: point, centeredOnAdvance: true,
-                    scale: engravingMetrics.ordinaryMarkScale, color: .primary, opacity: 0.68,
-                    in: context, layout: layout)
-                for component in mark.ornamentAccidentalInk?.components ?? [] {
+            if case let .ornament(ornament) = mark.kind {
+                for glyph in ornament.glyphs {
+                    let center = CGPoint(x: point.x + glyph.x * layout.lineSpacing, y: point.y)
+                    var glyphContext = context
+                    if glyph.reflectedHorizontally {
+                        glyphContext.concatenate(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * center.x, ty: 0))
+                    }
+                    drawGlyph(glyph.token, baselineAt: center, centeredOnAdvance: true,
+                        scale: ornament.scale, color: .primary, opacity: 0.68, in: glyphContext, layout: layout)
+                }
+                for component in ornament.accidentals {
                     let ink = component.ink
                     drawEnclosedGlyph(ink.token, enclosures: ink.enclosures,
                         baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,

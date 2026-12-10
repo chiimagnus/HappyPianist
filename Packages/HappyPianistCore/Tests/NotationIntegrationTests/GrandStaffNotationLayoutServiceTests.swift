@@ -720,7 +720,7 @@ func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotatio
             Set(sourceNote.performanceNotations.filter { $0.kind == .glissando }.compactMap(\.sourceID)))
     #expect(Set(markFallbacks.compactMap(\.sourceKindToken)) == ["glissando"])
     #expect(Set(layout.marks.compactMap { mark -> GrandStaffGlyphToken? in
-        if case let .ornament(token) = mark.kind { return token }
+        if case let .ornament(ink) = mark.kind { return ink.glyphToken }
         return nil
     }) == [.ornamentTrill, .ornamentMordent])
     #expect(layout.marks.contains { $0.kind == .articulation(.breathMarkComma) })

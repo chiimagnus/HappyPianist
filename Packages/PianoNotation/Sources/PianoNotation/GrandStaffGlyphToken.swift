@@ -200,6 +200,13 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case fermataShortHenzeAbove
     case fermataShortHenzeBelow
     case curlewSign
+    case ornamentTopLeftConvexStroke
+    case ornamentBottomLeftConcaveStroke
+    case ornamentZigZagLineNoRightEnd
+    case ornamentZigZagLineWithRightEnd
+    case ornamentMiddleVerticalStroke
+    case ornamentTopRightConvexStroke
+    case ornamentBottomRightConcaveStroke
     case ornamentTrill
     case ornamentTurn
     case ornamentTurnInverted
@@ -372,6 +379,13 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .fermataShortHenzeAbove: 0xE4CC
         case .fermataShortHenzeBelow: 0xE4CD
         case .curlewSign: 0xE4D6
+        case .ornamentTopLeftConvexStroke: 0xE591
+        case .ornamentBottomLeftConcaveStroke: 0xE59A
+        case .ornamentZigZagLineNoRightEnd: 0xE59D
+        case .ornamentZigZagLineWithRightEnd: 0xE59E
+        case .ornamentMiddleVerticalStroke: 0xE59F
+        case .ornamentTopRightConvexStroke: 0xE5A0
+        case .ornamentBottomRightConcaveStroke: 0xE5A7
         case .ornamentTrill: 0xE566
         case .ornamentTurn: 0xE567
         case .ornamentTurnInverted: 0xE568

@@ -1,0 +1,170 @@
+import MusicCore
+
+/// Actual font ink, including editorial enclosures, at the declared symbol size.
+/// Coordinates use staff spaces and a baseline with positive y upward.
+struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
+    let appearance: ScoreWrittenAccidentalMark
+    let token: GrandStaffGlyphToken
+    let enclosures: [GrandStaffGlyphEnclosure]
+    let scale: Double
+    let bounds: GrandStaffGlyphBounds
+
+    init?(_ appearance: ScoreWrittenAccidentalMark, metrics: GrandStaffEngravingMetrics) {
+        guard appearance.isPrintObjectVisible, let token = appearance.kind.glyphToken else { return nil }
+        var enclosures: [GrandStaffGlyphEnclosure] = []
+        if appearance.parenthesized { enclosures.append(.accidentalParentheses) }
+        if appearance.bracketed { enclosures.append(.accidentalBrackets) }
+        guard let ink = metrics.bounds(for: token, enclosures: enclosures) else { return nil }
+        let scale = appearance.size.map(metrics.glyphScale)
+            ?? (appearance.attachment == .note ? metrics.ordinaryMarkScale : 0.55)
+        self.appearance = appearance
+        self.token = token
+        self.enclosures = enclosures
+        self.scale = scale
+        self.bounds = .init(minX: ink.minX * scale, minY: ink.minY * scale,
+            maxX: ink.maxX * scale, maxY: ink.maxY * scale)
+    }
+
+    var placement: GrandStaffNotationPlacement {
+        appearance.placementToken == "below" ? .below : .above
+    }
+
+    func standaloneMark(occurrenceID: String, index: Int, tick: Int, staff: Int,
+                        voice: Int, staffStep: Int, restID: String? = nil) -> GrandStaffNotationMark? {
+        guard appearance.attachment == .note else { return nil }
+        return .init(id: "\(occurrenceID):accidental-mark:\(appearance.sourceID?.sourceOrdinal ?? index)",
+            tick: tick, xPosition: 0, staffNumber: staff, voice: voice,
+            kind: .accidentalMark(self), text: nil, placement: placement, collisionLevel: 0,
+            minimumStaffStep: staffStep, maximumStaffStep: staffStep,
+            minimumStaffNumber: staff, maximumStaffNumber: staff, attachedRestID: restID,
+            attachedItemID: restID == nil ? occurrenceID : nil)
+    }
+}
+
+/// One measured group for single or assembled glyphs and their own auxiliary accidentals.
+struct GrandStaffOrnamentInk: Equatable, Sendable {
+    struct GlyphComponent: Equatable, Sendable {
+        let token: GrandStaffGlyphToken
+        let x: Double
+        let reflectedHorizontally: Bool
+    }
+
+    struct AccidentalComponent: Equatable, Sendable {
+        let ink: GrandStaffAccidentalMarkInk
+        let x: Double
+        let y: Double
+    }
+
+    let timing: ScoreWrittenOrnament.Timing
+    let scale: Double
+    let glyphs: [GlyphComponent]
+    let accidentals: [AccidentalComponent]
+    let bounds: GrandStaffGlyphBounds
+
+    var glyphToken: GrandStaffGlyphToken? {
+        guard glyphs.count == 1, glyphs[0].reflectedHorizontally == false else { return nil }
+        return glyphs[0].token
+    }
+
+    init?(_ ornament: ScoreWrittenOrnament, accidentals: [GrandStaffAccidentalMarkInk],
+          metrics: GrandStaffEngravingMetrics) {
+        let scale = metrics.ordinaryMarkScale
+        let glyphs: [GlyphComponent]
+        switch ornament.shape {
+        case let .glyph(glyph):
+            glyphs = [.init(token: glyph.glyphToken, x: 0, reflectedHorizontally: false)]
+        case .invertedSlashedTurn:
+            glyphs = [.init(token: .ornamentTurnSlash, x: 0, reflectedHorizontally: true)]
+        case let .compoundMordent(inverted, long, approach, departure):
+            var tokens: [GrandStaffGlyphToken] = []
+            if let approach {
+                tokens.append(approach == .above ? .ornamentTopLeftConvexStroke : .ornamentBottomLeftConcaveStroke)
+            }
+            tokens.append(contentsOf: Array(repeating: .ornamentZigZagLineNoRightEnd, count: long ? 2 : 1))
+            if !inverted { tokens.append(.ornamentMiddleVerticalStroke) }
+            switch departure {
+            case .above: tokens.append(.ornamentTopRightConvexStroke)
+            case .below: tokens.append(.ornamentBottomRightConcaveStroke)
+            case nil: tokens.append(.ornamentZigZagLineWithRightEnd)
+            }
+            let advances = tokens.compactMap(metrics.ornamentCombiningAdvance)
+            guard advances.count == tokens.count else { return nil }
+            var pen = -advances.reduce(0, +) * scale / 2
+            glyphs = zip(tokens, advances).map { token, advance in
+                let width = advance * scale
+                defer { pen += width }
+                return .init(token: token, x: pen + width / 2, reflectedHorizontally: false)
+            }
+        }
+
+        let glyphBounds = glyphs.compactMap { glyph -> GrandStaffGlyphBounds? in
+            guard let ink = metrics.bounds(for: glyph.token) else { return nil }
+            let minX = glyph.reflectedHorizontally ? -ink.maxX : ink.minX
+            let maxX = glyph.reflectedHorizontally ? -ink.minX : ink.maxX
+            return .init(minX: minX * scale + glyph.x, minY: ink.minY * scale,
+                maxX: maxX * scale + glyph.x, maxY: ink.maxY * scale)
+        }
+        guard glyphBounds.count == glyphs.count, let first = glyphBounds.first else { return nil }
+        let base = glyphBounds.dropFirst().reduce(first, Self.union)
+        let gap = 0.25
+        var extent = base
+        var components: [AccidentalComponent] = []
+        for placement in [GrandStaffNotationPlacement.above, .below] {
+            let row = accidentals.filter { $0.placement == placement }
+            guard !row.isEmpty else { continue }
+            let width = row.reduce(0) { $0 + $1.bounds.width } + Double(row.count - 1) * gap
+            var left = -width / 2
+            for ink in row {
+                let x = left - ink.bounds.minX
+                let y = placement == .above
+                    ? base.maxY + gap - ink.bounds.minY
+                    : base.minY - gap - ink.bounds.maxY
+                components.append(.init(ink: ink, x: x, y: y))
+                extent = Self.union(extent, .init(minX: x + ink.bounds.minX, minY: y + ink.bounds.minY,
+                    maxX: x + ink.bounds.maxX, maxY: y + ink.bounds.maxY))
+                left += ink.bounds.width + gap
+            }
+        }
+        self.timing = ornament.timing
+        self.scale = scale
+        self.glyphs = glyphs
+        self.bounds = extent
+        self.accidentals = components
+    }
+
+    private static func union(_ lhs: GrandStaffGlyphBounds, _ rhs: GrandStaffGlyphBounds) -> GrandStaffGlyphBounds {
+        .init(minX: min(lhs.minX, rhs.minX), minY: min(lhs.minY, rhs.minY),
+            maxX: max(lhs.maxX, rhs.maxX), maxY: max(lhs.maxY, rhs.maxY))
+    }
+}
+
+extension GrandStaffNotationMark {
+    var ornamentInk: GrandStaffOrnamentInk? {
+        if case let .ornament(ink) = kind { return ink }
+        return nil
+    }
+
+    var measuredInkBounds: GrandStaffGlyphBounds? {
+        switch kind {
+        case let .ornament(ink): ink.bounds
+        case let .accidentalMark(ink): ink.bounds
+        default: nil
+        }
+    }
+
+    /// Single and compound ornament ink share the same near-edge clearance.
+    func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
+        guard let bounds = measuredInkBounds else { return nil }
+        let gap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
+        switch placement {
+        case .above:
+            guard let step = maximumStaffStep else { return nil }
+            return -Double(step) / 2 - gap + bounds.minY
+        case .below:
+            guard let step = minimumStaffStep else { return nil }
+            return -Double(step) / 2 + gap + bounds.maxY
+        case .left:
+            return nil
+        }
+    }
+}

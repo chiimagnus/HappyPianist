@@ -4,7 +4,7 @@ import Testing
 
 @Test
 func writtenOrnamentShapesHaveDistinctMeasuredGlyphs() {
-    let expected: [(ScoreWrittenOrnament, UInt32)] = [
+    let expected: [(ScoreOrnamentGlyph, UInt32)] = [
         (.trill, 0xE566), (.mordent, 0xE56D), (.invertedMordent, 0xE56C),
         (.turn, 0xE567), (.invertedTurn, 0xE568), (.slashedTurn, 0xE569),
         (.verticalTurn, 0xE56A), (.invertedVerticalTurn, 0xE56B),
@@ -41,11 +41,11 @@ func writtenOrnamentShapesHaveDistinctMeasuredGlyphs() {
         (.precompInvertedMordentUpperPrefix, 0xE5C7),
         (.precompTrillLowerSuffix, 0xE5C8),
     ]
-    #expect(Set(expected.map { $0.0 }) == Set(ScoreWrittenOrnament.allCases))
+    #expect(Set(expected.map { $0.0 }) == Set(ScoreOrnamentGlyph.allCases))
     #expect(Set(expected.map { $0.0.glyphToken }).count == expected.count)
     for (shape, code) in expected {
         #expect(shape.glyphToken.smuflCodePoint == code)
-        #expect(ScoreWrittenOrnament(smuflName: shape.glyphToken.rawValue) == shape)
+        #expect(ScoreOrnamentGlyph(smuflName: shape.glyphToken.rawValue) == shape)
         let bounds = GrandStaffEngravingMetrics().bounds(for: shape.glyphToken)
         #expect((bounds?.width ?? 0) > 0)
         #expect((bounds?.height ?? 0) > 0)

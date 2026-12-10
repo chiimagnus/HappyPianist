@@ -581,7 +581,7 @@ struct GrandStaffNotationLayoutService {
         let restPositionsByID = Dictionary(uniqueKeysWithValues: positionedRests.map { ($0.id, $0.xPosition) })
         let positionedMarks = prepared.marks.compactMap { mark -> GrandStaffNotationMark? in
             let xPosition: Double
-            if let restID = mark.attachedRestID {
+            if let restID = mark.attachedRestID, mark.ornamentInk?.timing != .delayed {
                 guard let restPosition = restPositionsByID[restID] else { return nil }
                 xPosition = restPosition
             } else {
@@ -1146,7 +1146,7 @@ struct GrandStaffNotationLayoutService {
             )
         }
 
-        func ornamentMarks(occurrenceID: String, tick: Int, staff: Int, voice: Int,
+        func ornamentMarks(occurrenceID: String, tick: Int, durationTicks: Int, staff: Int, voice: Int,
                            staffStep: Int, restID: String? = nil) -> [GrandStaffNotationMark] {
             var result: [GrandStaffNotationMark] = []
             let accidentalInks = accidentalsByOccurrenceID[occurrenceID] ?? []
@@ -1165,24 +1165,26 @@ struct GrandStaffNotationLayoutService {
                 }
             }
             for (index, notation) in (ornamentsByOccurrenceID[occurrenceID] ?? []).enumerated() {
-                guard let shape = notation.writtenOrnament else { continue }
-                let kind = GrandStaffNotationMark.Kind.ornament(shape.glyphToken)
+                guard let ornament = notation.writtenOrnament else { continue }
                 let attached = notation.sourceID.flatMap { byOrnamentID[$0] } ?? []
-                let ink = GrandStaffOrnamentAccidentalInk(ornament: shape.glyphToken, accidentals: attached, metrics: metrics)
+                guard let ink = GrandStaffOrnamentInk(ornament, accidentals: attached, metrics: metrics) else { continue }
+                let kind = GrandStaffNotationMark.Kind.ornament(ink)
+                // A delayed turn belongs to this written note but is engraved in its time interval.
+                let displayTick = tick + (ornament.timing == .delayed ? max(0, durationTicks) / 2 : 0)
                 result.append(GrandStaffNotationMark(
                     id: "\(occurrenceID):ornament:\(notation.sourceID?.sourceOrdinal ?? index)",
-                    tick: tick, xPosition: 0, staffNumber: staff, voice: voice, kind: kind, text: nil,
+                    tick: displayTick, xPosition: 0, staffNumber: staff, voice: voice, kind: kind, text: nil,
                     placement: resolvedMarkPlacement(sourceToken: notation.placementToken, kind: kind, voice: voice),
                     collisionLevel: 0, minimumStaffStep: staffStep, maximumStaffStep: staffStep,
                     minimumStaffNumber: staff, maximumStaffNumber: staff,
-                    attachedRestID: restID, attachedItemID: restID == nil ? occurrenceID : nil, ornamentAccidentalInk: ink
+                    attachedRestID: restID, attachedItemID: restID == nil ? occurrenceID : nil
                 ))
             }
             return result
         }
 
         for item in items {
-            marks.append(contentsOf: ornamentMarks(occurrenceID: item.occurrenceID, tick: item.tick,
+            marks.append(contentsOf: ornamentMarks(occurrenceID: item.occurrenceID, tick: item.tick, durationTicks: item.durationTicks,
                 staff: item.staffNumber, voice: item.voice, staffStep: item.staffStep))
             for (index, appearance) in item.articulations.enumerated() {
                 if let mark = appearance.notationMark(
@@ -1218,7 +1220,7 @@ struct GrandStaffNotationLayoutService {
         }
 
         for rest in rests {
-            marks.append(contentsOf: ornamentMarks(occurrenceID: rest.id, tick: rest.tick,
+            marks.append(contentsOf: ornamentMarks(occurrenceID: rest.id, tick: rest.tick, durationTicks: rest.durationTicks,
                 staff: rest.staffNumber, voice: rest.voice, staffStep: rest.staffStep, restID: rest.id))
             let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
             let scale = metrics.glyphScale(size: rest.noteSize)
@@ -1286,7 +1288,7 @@ struct GrandStaffNotationLayoutService {
             let key = "\(mark.tick):\(mark.staffNumber):\(mark.placement)"
             var level = nextLevelByCollisionKey[key, default: 0]
             // Measured ornament and accidental ink clears its actual note/rest boundary and stem tip.
-            if let ink = mark.measuredInkBounds(metrics: metrics) {
+            if let ink = mark.measuredInkBounds {
                 let outward: Double = mark.placement == .below ? -1 : 1
                 var clearance = metrics.markNoteGap
                 if let rest = mark.attachedRestID.flatMap({ restsByID[$0] }),
@@ -1313,7 +1315,7 @@ struct GrandStaffNotationLayoutService {
                     / metrics.markCollisionStride).rounded(.up)))
             }
             // Measured marks occupy their actual height, not just one ordinary lane.
-            let occupiedLevels = mark.measuredInkBounds(metrics: metrics).map {
+            let occupiedLevels = mark.measuredInkBounds.map {
                 max(1, Int((($0.height + 0.25) / metrics.markCollisionStride).rounded(.up)))
             } ?? 1
             nextLevelByCollisionKey[key] = level + occupiedLevels
@@ -1344,8 +1346,7 @@ struct GrandStaffNotationLayoutService {
                 leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
                 articulationAppearance: mark.articulationAppearance,
                 rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
-                attachedItemID: mark.attachedItemID,
-                ornamentAccidentalInk: mark.ornamentAccidentalInk
+                attachedItemID: mark.attachedItemID
             )
         }
     }
@@ -1487,7 +1488,13 @@ struct GrandStaffNotationLayoutService {
             ))
         }
         for mark in marks where isBarlineMark(mark.kind) == false {
-            let duration = items.first { $0.tick == mark.tick }?.durationTicks ?? ScoreTimebase.ticksPerQuarter
+            let ownerDuration = if mark.ornamentInk?.timing == .delayed {
+                items.first { $0.id == mark.attachedItemID }?.durationTicks
+                    ?? rests.first { $0.id == mark.attachedRestID }?.durationTicks
+            } else { nil as Int? }
+            let duration = items.first { $0.tick == mark.tick }?.durationTicks
+                ?? ownerDuration.map { max(1, $0 - $0 / 2) }
+                ?? ScoreTimebase.ticksPerQuarter
             let extents = markHorizontalExtents(mark, metrics: metrics)
             columns.append(.init(
                 tick: mark.tick,
@@ -1503,7 +1510,7 @@ struct GrandStaffNotationLayoutService {
         _ mark: GrandStaffNotationMark,
         metrics: GrandStaffEngravingMetrics
     ) -> (left: Double, right: Double) {
-        if let bounds = mark.measuredInkBounds(metrics: metrics) {
+        if let bounds = mark.measuredInkBounds {
             return (max(0, -bounds.minX) + 0.15, max(0, bounds.maxX) + 0.15)
         }
         if mark.kind == .nonArpeggiate, let offset = mark.leftOffsetStaffSpaces {
@@ -1580,8 +1587,7 @@ struct GrandStaffNotationLayoutService {
             leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
             articulationAppearance: mark.articulationAppearance,
             rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
-            attachedItemID: mark.attachedItemID,
-            ornamentAccidentalInk: mark.ornamentAccidentalInk
+            attachedItemID: mark.attachedItemID
         )
     }
 

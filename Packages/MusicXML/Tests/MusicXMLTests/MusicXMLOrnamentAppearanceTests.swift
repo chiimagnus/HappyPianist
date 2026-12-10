@@ -44,14 +44,18 @@ func ornamentSourceIdentityVisibilityAndShapeSurviveImportAndRepeat(variant: Int
     try #require(score.notes.count == 2)
     let signs = score.notes[0].performanceNotations
     try #require(signs.count == 13)
-    #expect(signs.prefix(8).compactMap(\.writtenOrnament) == [
-        .trill, .mordent, .invertedMordent, .turn, .invertedTurn, .slashedTurn, .verticalTurn, .invertedVerticalTurn
+    #expect(signs.prefix(8).compactMap { $0.writtenOrnament?.shape } == [
+        .glyph(.trill), .glyph(.mordent), .glyph(.invertedMordent), .glyph(.turn), .glyph(.invertedTurn),
+        .glyph(.slashedTurn), .glyph(.verticalTurn), .glyph(.invertedVerticalTurn)
     ])
-    #expect(signs[8].writtenOrnament == .trill)
+    #expect(signs[8].writtenOrnament?.shape == .glyph(.trill))
     #expect(signs[8].isPrintObjectVisible == false)
     #expect(signs.prefix(8).allSatisfy { $0.isPrintObjectVisible })
-    #expect(signs[9].writtenOrnament == .precompTrillWithMordent)
-    #expect(signs.suffix(3).allSatisfy { $0.writtenOrnament == nil && $0.isPrintObjectVisible })
+    #expect(signs[9].writtenOrnament?.shape == .glyph(.precompTrillWithMordent))
+    #expect(signs[10].writtenOrnament?.shape == .compoundMordent(isInverted: false, isLong: false, approach: .above, departure: nil))
+    #expect(signs[11].writtenOrnament == .init(shape: .glyph(.turn), timing: .delayed))
+    #expect(signs[12].writtenOrnament?.shape == .invertedSlashedTurn)
+    #expect(signs.suffix(3).allSatisfy { $0.isPrintObjectVisible })
     #expect(signs[0].attributes == ["placement": "above", "default-x": "4", "color": "#123456"])
     #expect(signs[1].placementToken == "below")
     #expect(signs.compactMap(\.sourceID).count == 13)
