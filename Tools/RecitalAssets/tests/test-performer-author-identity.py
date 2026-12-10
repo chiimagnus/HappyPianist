@@ -9,7 +9,7 @@ import bpy,numpy as np
 
 parser=argparse.ArgumentParser();parser.add_argument('--source-dir',type=Path,required=True);parser.add_argument('--legacy-source-dir',type=Path,required=True);parser.add_argument('--work-dir',type=Path,required=True)
 ARGS=parser.parse_args(sys.argv[sys.argv.index('--')+1:]);ARGS.source_dir=ARGS.source_dir.resolve();ARGS.legacy_source_dir=ARGS.legacy_source_dir.resolve();ARGS.work_dir=ARGS.work_dir.resolve();ARGS.work_dir.mkdir(parents=True,exist_ok=False)
-ROOT=Path(__file__).resolve().parent;CASES=[]
+ROOT=(Path(__file__).resolve().parents[1] / "performer");CASES=[]
 def module(name,filename):
  spec=importlib.util.spec_from_file_location(name,ROOT/filename);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 merge=module('tested_identity_merge','merge-performer-appearance.py');reader=module('tested_identity_reader','verify-performer-mechanics.py')

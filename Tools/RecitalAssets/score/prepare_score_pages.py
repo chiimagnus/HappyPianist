@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'Resources/Recital/Scores/satie-gymnopedie-1'
 URL = 'https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf'
 if not shutil.which('pdftoppm'):

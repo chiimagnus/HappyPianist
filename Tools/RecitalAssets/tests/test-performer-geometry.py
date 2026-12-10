@@ -15,7 +15,7 @@ import unittest
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location('performer_geometry', HERE / 'performer.py')
+spec = importlib.util.spec_from_file_location('performer_geometry', HERE.parent / 'performer' / 'performer.py')
 performer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(performer)
 FIXTURES = json.loads((HERE / 'performer-geometry-fixtures.json').read_text())['witnesses']

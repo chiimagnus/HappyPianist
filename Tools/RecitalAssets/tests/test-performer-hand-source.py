@@ -19,8 +19,8 @@ import bpy
 import bmesh
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent
-MODEL_RESOURCES = ROOT.parents[1]/"Resources/Recital/Models"
+ROOT = (Path(__file__).resolve().parents[1] / "performer")
+MODEL_RESOURCES = ROOT.parents[2]/"Resources/Recital/Models"
 CLI_RECORDS = []
 REFERENCE_RECORDS = []
 SOURCE_POINT_SHA256 = "d7ca8d75539630017e1348fe50e2e9b3303a5f5b224afd35a19dd93798a4a330"
@@ -150,7 +150,7 @@ class WholeBodyHandSourceTests(unittest.TestCase):
 class CandidateEntryTests(unittest.TestCase):
     def test_real_cli_rejects_invalid_inputs_without_changing_reference_or_assets(self):
         work = ARGS.work_dir/"entry-boundaries"
-        tools = work/"workspace/Tools/RecitalAssets"
+        tools = work/"workspace/Tools/RecitalAssets/performer"
         tools.mkdir(parents=True)
         names = ("performer.py", "subdivide-performer-hands.py", "whole_body_hand_source.py",
                  "refine_performer_surfaces.py", "hand-calibration.json", "cmc_source_correctives.py",
@@ -370,7 +370,7 @@ if __name__ == "__main__":
     record = {"testsRun": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
               "success": result.wasSuccessful(), "blender": bpy.app.version_string,
               "buildHash": bpy.app.build_hash.decode(),
-              "sources": {name: digest(MODEL_RESOURCES/name if name == "source-fold-patch.json" else ROOT/name) for name in names},
+              "sources": {name: digest(MODEL_RESOURCES/name if name == "source-fold-patch.json" else Path(__file__) if name == Path(__file__).name else ROOT/name) for name in names},
               "entryFailures": CLI_RECORDS, "referenceConsistency": REFERENCE_RECORDS,
               "scope": "Static source and real input-boundary regressions. No anatomical, native-character or full-performance acceptance."}
     (ARGS.work_dir/"source-tests-result.json").write_text(json.dumps(record, indent=2)+"\n")

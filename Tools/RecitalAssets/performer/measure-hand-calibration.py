@@ -6,7 +6,7 @@ from pathlib import Path
 from mathutils import Vector,Matrix
 parser=argparse.ArgumentParser()
 parser.add_argument("--source",default="/tmp/happypianist-blender-assets/human_base_meshes_bundle.blend")
-parser.add_argument("--output",default=str(Path(__file__).resolve().parents[2]/"Resources/Recital/Models/hand-calibration.json"))
+parser.add_argument("--output",default=str(Path(__file__).resolve().parents[3]/"Resources/Recital/Models/hand-calibration.json"))
 args=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 source=args.source
 source_url="https://download.blender.org/demo/bundles/bundles-3.6/human-base-meshes-bundle-v1.0.0.zip"

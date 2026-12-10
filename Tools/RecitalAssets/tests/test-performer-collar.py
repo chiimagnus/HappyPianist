@@ -12,7 +12,7 @@ parser.add_argument('--blend', type=Path, required=True)
 args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 source = args.blend.resolve()
 source_digest = hashlib.sha256(source.read_bytes()).hexdigest()
-spec = importlib.util.spec_from_file_location('tested_collar_source', Path(__file__).with_name('performer.py'))
+spec = importlib.util.spec_from_file_location('tested_collar_source', Path(__file__).resolve().parents[1] / 'performer' / 'performer.py')
 performer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(performer)
 

@@ -1,5 +1,5 @@
 {
-  "generator": "Tools/RecitalAssets/piano.py",
+  "generator": "Tools/RecitalAssets/piano/piano.py",
   "blender": "5.1.1",
   "source": {
     "url": "https://blendswap.com/blend/29080",

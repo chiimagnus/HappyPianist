@@ -139,7 +139,7 @@ CUDA 依赖、平台限制或训练成本不允许完整复现时，实测能运
 ## P1-T15 · 自然十度手型与实际触键验收
 
 首先核对历史冻结模型与 RealityKit 同源人物资产身份、真实骨架、指腹区域和解剖活动域；
-在 `Tools/RecitalAssets/performer.py`、`whole_body_hand_source.py`、`cmc_source_correctives.py`
+在 `Tools/RecitalAssets/performer/performer.py`、`whole_body_hand_source.py`、`cmc_source_correctives.py`
 及对应原生生成／验证入口追踪手型几何，不把旧独立手的等比例校准当作当前模型已放大。
 测量左右手放松姿态、最大自然伸展的拇指—小指真实指腹直线距离及琴键横向有效跨度，
 不以腕至指尖长度或仅骨骼标记命中作为验收。历史初步数值和版本限定见本地 [实验计划增量归档](research/2026-12-07/native-performance/experiment-plans-20261208.md)；

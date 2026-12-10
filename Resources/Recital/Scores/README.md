@@ -119,7 +119,7 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 ```sh
 python3 Tools/PerformanceExport/prepare_score.py
-python3 Tools/RecitalAssets/prepare_score_pages.py
+python3 Tools/RecitalAssets/score/prepare_score_pages.py
 ```
 
 正式演奏 JSON 由 [PerformanceExport](../../../Tools/PerformanceExport/README.md) 生成；使用同一原始演奏版、键盘几何和原生计划，不在脚本中重造音乐事实。

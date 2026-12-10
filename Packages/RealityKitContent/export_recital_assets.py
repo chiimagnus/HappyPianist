@@ -24,7 +24,7 @@ import numpy as np
 from pxr import Sdf, Usd, UsdGeom, UsdSkel
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "Tools/RecitalAssets"
+TOOLS = ROOT / "Tools/RecitalAssets/performer"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
 PIANO_INPUTS = ("piano.glb", "piano-geometry.json", "piano-manifest.json")
 
