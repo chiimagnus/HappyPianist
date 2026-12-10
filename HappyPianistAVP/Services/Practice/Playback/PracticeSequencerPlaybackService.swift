@@ -37,9 +37,9 @@ extension PracticeSequencerPlaybackServiceProtocol {
 
 struct PracticeAudioPlatformOperations {
     let makeAudioGraph: @Sendable () -> PianoSamplerGraph
-    let resolveSoundFontURL: @Sendable (String) -> URL?
+    let resolveSoundFontURL: @Sendable () -> URL?
     let configureAudioSession: @Sendable () throws -> Void
-    let loadSoundBank: @Sendable (AVAudioUnitSampler, URL, UInt8) throws -> Void
+    let loadSoundBank: @Sendable (AVAudioUnitSampler, URL) throws -> Void
     let startEngine: @Sendable (AVAudioEngine) throws -> Void
     let stopEngine: @Sendable (AVAudioEngine) -> Void
     let isEngineRunning: @Sendable (AVAudioEngine) -> Bool
@@ -50,7 +50,7 @@ struct PracticeAudioPlatformOperations {
 
     static let live = PracticeAudioPlatformOperations(
         makeAudioGraph: PianoSamplerGraph.live,
-        resolveSoundFontURL: PianoSamplerGraph.soundFontURL(resourceName:),
+        resolveSoundFontURL: PianoSamplerGraph.soundFontURL,
         configureAudioSession: {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
@@ -105,8 +105,6 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
     private let diagnosticsReporter: (any DiagnosticsReporting)?
     private let stateHandler: @Sendable (PracticeAudioPlaybackState) -> Void
 
-    private let soundFontResourceName: String
-    private let program: UInt8
     private let channel: UInt8
 
     private var isReady = false
@@ -123,9 +121,7 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
     private var playbackRate: Float = 1
 
     init(
-        soundFontResourceName: String = PianoSamplerGraph.soundFontResourceName,
         userDefaults: UserDefaults = .standard,
-        program: UInt8 = 0,
         channel: UInt8 = 0,
         platform: PracticeAudioPlatformOperations = .live,
         diagnosticsReporter: (any DiagnosticsReporting)? = nil,
@@ -140,8 +136,6 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
         self.platform = platform
         self.diagnosticsReporter = diagnosticsReporter
         self.stateHandler = stateHandler
-        self.soundFontResourceName = soundFontResourceName
-        self.program = program
         self.channel = channel
 
         let initialVolume = AudioOutputVolumeSettings.readAudioOutputVolume(from: userDefaults)
@@ -593,14 +587,14 @@ actor AVAudioSequencerPracticePlaybackService: PracticeSequencerPlaybackServiceP
             return
         }
 
-        guard let url = platform.resolveSoundFontURL(soundFontResourceName) else {
+        guard let url = platform.resolveSoundFontURL() else {
             throw handleFailure(
-                PracticeAudioError.soundFontMissing(resourceName: soundFontResourceName)
+                PracticeAudioError.soundFontMissing
             )
         }
 
         do {
-            try platform.loadSoundBank(sampler, url, program)
+            try platform.loadSoundBank(sampler, url)
         } catch {
             throw handleFailure(
                 operationError(

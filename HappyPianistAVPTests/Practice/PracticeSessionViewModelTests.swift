@@ -1843,7 +1843,7 @@ private final class ThrowingSequencerPlaybackService: TestPracticeSequencerPlayb
     }
 
     func playOneShot(commands _: [PracticePlaybackCommand], durationSeconds _: TimeInterval) throws {
-        throw PracticeAudioError.soundFontMissing(resourceName: "TestSoundFont")
+        throw PracticeAudioError.soundFontMissing
     }
 
     func execute(commands _: [PracticePlaybackCommand]) throws {}

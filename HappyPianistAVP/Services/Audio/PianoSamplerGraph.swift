@@ -10,12 +10,12 @@ struct PianoSamplerGraph {
 
     static let soundFontResourceName = "YDP-GrandPiano"
 
-    static func soundFontURL(resourceName: String = soundFontResourceName) -> URL? {
-        Bundle.main.url(forResource: resourceName, withExtension: "sf2", subdirectory: "Audio")
+    static func soundFontURL() -> URL? {
+        Bundle.main.url(forResource: soundFontResourceName, withExtension: "sf2", subdirectory: "Audio")
     }
 
-    static func loadSoundBank(_ sampler: AVAudioUnitSampler, _ url: URL, _ program: UInt8) throws {
-        try sampler.loadSoundBankInstrument(at: url, program: program,
+    static func loadSoundBank(_ sampler: AVAudioUnitSampler, _ url: URL) throws {
+        try sampler.loadSoundBankInstrument(at: url, program: 0,
             bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: 0)
         // 保留普通演奏的力度差异；仅在接近满幅时由原生限制器控制峰值。
         sampler.overallGain = 3

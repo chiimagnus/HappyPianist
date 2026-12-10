@@ -82,7 +82,6 @@ func audioFailureResetsBeforePublishingAndRetryRecovers() async throws {
     output.failNextAudioOperation(.audioSessionConfiguration)
     let diagnostics = InMemoryDiagnosticsReporter()
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform(),
         diagnosticsReporter: diagnostics,
         stateHandler: output.record(state:)
@@ -128,7 +127,6 @@ func engineSequenceAndRenderFailuresKeepTheirStructuredOperation() async throws 
     let engineOutput = FakePerformanceOutput(capabilities: .localSampler)
     engineOutput.failNextAudioOperation(.engineStart)
     let engineService = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: engineOutput.makeAudioPlatform()
     )
     let engineError = await capturedAudioError {
@@ -140,7 +138,6 @@ func engineSequenceAndRenderFailuresKeepTheirStructuredOperation() async throws 
     let loadOutput = FakePerformanceOutput(capabilities: .localSampler)
     loadOutput.failNextAudioOperation(.sequenceLoad)
     let loadService = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: loadOutput.makeAudioPlatform()
     )
     try await loadService.warmUp()
@@ -152,7 +149,6 @@ func engineSequenceAndRenderFailuresKeepTheirStructuredOperation() async throws 
     let startOutput = FakePerformanceOutput(capabilities: .localSampler)
     startOutput.failNextAudioOperation(.sequenceStart)
     let startService = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: startOutput.makeAudioPlatform()
     )
     try await startService.warmUp()
@@ -165,7 +161,6 @@ func engineSequenceAndRenderFailuresKeepTheirStructuredOperation() async throws 
     let renderOutput = FakePerformanceOutput(capabilities: .localSampler)
     renderOutput.setFailingAudioStatusKinds([0xC0])
     let renderService = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: renderOutput.makeAudioPlatform()
     )
     try await renderService.warmUp()
@@ -184,7 +179,6 @@ func engineSequenceAndRenderFailuresKeepTheirStructuredOperation() async throws 
 func localSamplerPauseResumeAndPlaybackRateUseTheSameSequencer() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform()
     )
     try await service.load(sequence: emptyPracticeSequence())
@@ -207,7 +201,6 @@ func stopAttemptsEveryResetCommandAndPublishesResetFailure() async throws {
     output.setFailingAudioControllers([64])
     let diagnostics = InMemoryDiagnosticsReporter()
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform(),
         diagnosticsReporter: diagnostics,
         stateHandler: output.record(state:)
@@ -250,7 +243,6 @@ func stopAttemptsEveryResetCommandAndPublishesResetFailure() async throws {
 func interruptionRouteAndMediaResetRequireResetBeforeRecovery() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform(),
         stateHandler: output.record(state:)
     )
@@ -313,7 +305,6 @@ func missingSoundFontPublishesUnrecoverableFailure() async {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     output.setSoundFontAvailable(false)
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "MissingSoundFont",
         platform: output.makeAudioPlatform()
     )
     let error = await capturedAudioError {
@@ -327,7 +318,6 @@ func missingSoundFontPublishesUnrecoverableFailure() async {
 func playbackServiceTeardownStopsSequenceResetsAndStopsEngine() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     var service: AVAudioSequencerPracticePlaybackService? = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform()
     )
     try await service?.warmUp()
@@ -352,7 +342,6 @@ func localSamplerReportsSequenceControllerApproximations() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     let diagnostics = InMemoryDiagnosticsReporter()
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform(),
         diagnosticsReporter: diagnostics
     )
@@ -378,7 +367,6 @@ func localSamplerQuantizesLiveControllerAndReportsApproximation() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     let diagnostics = InMemoryDiagnosticsReporter()
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform(),
         diagnosticsReporter: diagnostics
     )
@@ -404,7 +392,6 @@ func localSamplerQuantizesLiveControllerAndReportsApproximation() async throws {
 func readyAudioEngineSkipsRepeatedSessionConfigurationAndRecoversWhenStopped() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     let service = AVAudioSequencerPracticePlaybackService(
-        soundFontResourceName: "TestSoundFont",
         platform: output.makeAudioPlatform()
     )
 
