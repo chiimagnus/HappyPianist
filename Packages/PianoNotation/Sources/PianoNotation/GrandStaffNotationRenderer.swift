@@ -529,15 +529,15 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        if let baseline = mark.accidentalInkBaselineFromStaffBottom(metrics: engravingMetrics) {
+        if let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) {
             let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
             let point = CGPoint(x: layout.xPosition(mark.xPosition),
                 y: staffBottom + baseline * layout.lineSpacing)
-            if let group = mark.ornamentAccidentalInk, let token = mark.glyphToken {
+            if case let .ornament(token) = mark.kind {
                 drawGlyph(token, baselineAt: point, centeredOnAdvance: true,
                     scale: engravingMetrics.ordinaryMarkScale, color: .primary, opacity: 0.68,
                     in: context, layout: layout)
-                for component in group.components {
+                for component in mark.ornamentAccidentalInk?.components ?? [] {
                     let ink = component.ink
                     drawEnclosedGlyph(ink.token, enclosures: ink.enclosures,
                         baselineAt: CGPoint(x: point.x + component.x * layout.lineSpacing,
@@ -554,10 +554,6 @@ struct GrandStaffNotationRenderer {
         }
         var point = markPoint(mark, layout: layout)
         if let token = mark.glyphToken {
-            if case .ornament = mark.kind, let bounds = engravingMetrics.bounds(for: token) {
-                let edge = mark.placement == .below ? bounds.maxY : bounds.minY
-                point.y += CGFloat(edge * engravingMetrics.ordinaryMarkScale) * layout.lineSpacing
-            }
             if mark.articulationAppearance != nil, let bounds = engravingMetrics.bounds(for: token) {
                 let edge = mark.placement == .below ? bounds.maxY : bounds.minY
                 // Font bounds within 0.02 spaces are effectively on the baseline.

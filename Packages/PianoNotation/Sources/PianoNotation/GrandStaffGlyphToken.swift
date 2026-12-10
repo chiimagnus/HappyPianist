@@ -208,6 +208,38 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case ornamentTurnUpS
     case ornamentShortTrill
     case ornamentMordent
+    case ornamentTremblement
+    case ornamentHaydn
+    case ornamentShake3
+    case ornamentShakeMuffat1
+    case ornamentSchleifer
+    case ornamentPinceCouperin
+    case ornamentTremblementCouperin
+    case ornamentPrecompSlide
+    case ornamentPrecompDescendingSlide
+    case ornamentPrecompAppoggTrill
+    case ornamentPrecompAppoggTrillSuffix
+    case ornamentPrecompTurnTrillDAnglebert
+    case ornamentPrecompSlideTrillDAnglebert
+    case ornamentPrecompSlideTrillMarpurg
+    case ornamentPrecompTurnTrillBach
+    case ornamentPrecompSlideTrillBach
+    case ornamentPrecompSlideTrillMuffat
+    case ornamentPrecompSlideTrillSuffixMuffat
+    case ornamentPrecompTrillSuffixDandrieu
+    case ornamentPrecompPortDeVoixMordent
+    case ornamentPrecompTrillWithMordent
+    case ornamentPrecompCadence
+    case ornamentPrecompCadenceWithTurn
+    case ornamentPrecompDoubleCadenceLowerPrefix
+    case ornamentPrecompCadenceUpperPrefix
+    case ornamentPrecompCadenceUpperPrefixTurn
+    case ornamentPrecompDoubleCadenceUpperPrefix
+    case ornamentPrecompDoubleCadenceUpperPrefixTurn
+    case ornamentPrecompMordentRelease
+    case ornamentPrecompMordentUpperPrefix
+    case ornamentPrecompInvertedMordentUpperPrefix
+    case ornamentPrecompTrillLowerSuffix
     case restDoubleWholeLegerLine
     case restWholeLegerLine
     case restHalfLegerLine
@@ -348,6 +380,38 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .ornamentTurnUpS: 0xE56B
         case .ornamentShortTrill: 0xE56C
         case .ornamentMordent: 0xE56D
+        case .ornamentTremblement: 0xE56E
+        case .ornamentHaydn: 0xE56F
+        case .ornamentShake3: 0xE582
+        case .ornamentShakeMuffat1: 0xE584
+        case .ornamentSchleifer: 0xE587
+        case .ornamentPinceCouperin: 0xE588
+        case .ornamentTremblementCouperin: 0xE589
+        case .ornamentPrecompSlide: 0xE5B0
+        case .ornamentPrecompDescendingSlide: 0xE5B1
+        case .ornamentPrecompAppoggTrill: 0xE5B2
+        case .ornamentPrecompAppoggTrillSuffix: 0xE5B3
+        case .ornamentPrecompTurnTrillDAnglebert: 0xE5B4
+        case .ornamentPrecompSlideTrillDAnglebert: 0xE5B5
+        case .ornamentPrecompSlideTrillMarpurg: 0xE5B6
+        case .ornamentPrecompTurnTrillBach: 0xE5B7
+        case .ornamentPrecompSlideTrillBach: 0xE5B8
+        case .ornamentPrecompSlideTrillMuffat: 0xE5B9
+        case .ornamentPrecompSlideTrillSuffixMuffat: 0xE5BA
+        case .ornamentPrecompTrillSuffixDandrieu: 0xE5BB
+        case .ornamentPrecompPortDeVoixMordent: 0xE5BC
+        case .ornamentPrecompTrillWithMordent: 0xE5BD
+        case .ornamentPrecompCadence: 0xE5BE
+        case .ornamentPrecompCadenceWithTurn: 0xE5BF
+        case .ornamentPrecompDoubleCadenceLowerPrefix: 0xE5C0
+        case .ornamentPrecompCadenceUpperPrefix: 0xE5C1
+        case .ornamentPrecompCadenceUpperPrefixTurn: 0xE5C2
+        case .ornamentPrecompDoubleCadenceUpperPrefix: 0xE5C3
+        case .ornamentPrecompDoubleCadenceUpperPrefixTurn: 0xE5C4
+        case .ornamentPrecompMordentRelease: 0xE5C5
+        case .ornamentPrecompMordentUpperPrefix: 0xE5C6
+        case .ornamentPrecompInvertedMordentUpperPrefix: 0xE5C7
+        case .ornamentPrecompTrillLowerSuffix: 0xE5C8
         case .restDoubleWholeLegerLine: 0xE4F3
         case .restWholeLegerLine: 0xE4F4
         case .restHalfLegerLine: 0xE4F5

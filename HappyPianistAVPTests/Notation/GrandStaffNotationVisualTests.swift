@@ -1554,7 +1554,7 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
     let marks = layout.marks.filter { mark in if case .ornament = mark.kind { true } else { false } }
     #expect(marks.count == 4 && Set(marks.map(\.id)).count == 4)
     #expect(marks.map(\.tick) == [0, 0, ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 4])
-    let unsupported = try ruleVisualModel(xml: xml(sign: "<mordent long=\"yes\"/><delayed-turn/>"), tick: 0)
+    let unsupported = try ruleVisualModel(xml: xml(sign: "<mordent approach=\"above\"/><delayed-turn/>"), tick: 0)
     #expect(unsupported.projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }.count == 2)
     #expect(try visualSnapshot(model: unsupported, scrollTick: 0).hash == visualSnapshot(model: absent, scrollTick: 0).hash)
 }
@@ -1735,6 +1735,38 @@ func notationGraceSlashUsesActualStemDirectionWithoutInventingDuration() throws 
     }
 }
 
+private func verifyMeasuredMarkClearance(_ mark: GrandStaffNotationMark, in layout: GrandStaffNotationLayout) throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let ink = try #require(mark.measuredInkBounds(metrics: metrics))
+    let baseline = try #require(mark.measuredInkBaselineFromStaffBottom(metrics: metrics))
+    let above = mark.placement == .above
+    let nearEdge = baseline - (above ? ink.minY : ink.maxY)
+    if let restID = mark.attachedRestID {
+        let rest = try #require(layout.rests.first { $0.id == restID })
+        let token = try #require(rest.glyphToken)
+        let bounds = try #require(metrics.bounds(for: token))
+        let edge = -Double(rest.staffStep) / 2 - (above ? bounds.maxY : bounds.minY) * metrics.glyphScale(size: rest.noteSize)
+        #expect(above ? nearEdge <= edge - 0.24 : nearEdge >= edge + 0.24)
+    }
+    if let itemID = mark.attachedItemID,
+       let item = layout.items.first(where: { $0.id == itemID }),
+       let chord = layout.chords.first(where: { $0.id == item.chordID }),
+       chord.stem.isVisible, chord.noteType.grandStaffHasStem,
+       above == (chord.stem.direction == .up),
+       let end = layout.items.first(where: { $0.id == chord.stem.endItemID }),
+       end.staffNumber == item.staffNumber {
+        let scale = metrics.glyphScale(size: chord.noteSize)
+        let x = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
+        let halfStroke = metrics.stemThickness / 2
+        if ink.minX <= x + halfStroke && ink.maxX >= x - halfStroke {
+            let stemTip = -Double(end.staffStep) / 2 + (above ? -1 : 1) *
+                chord.tremoloStemLength(beamed: false, metrics: metrics) * scale
+            let gap = halfStroke + metrics.articulationStemClearance
+            #expect(above ? nearEdge <= stemTip - gap + 1e-9 : nearEdge >= stemTip + gap - 1e-9)
+        }
+    }
+}
+
 @MainActor
 @Test
 func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
@@ -1759,36 +1791,6 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
 
     let service = GrandStaffNotationLayoutService()
     let metrics = GrandStaffEngravingMetrics()
-    func verifyClearance(_ mark: GrandStaffNotationMark, in layout: GrandStaffNotationLayout) throws {
-        let ink = try #require(mark.accidentalInkBounds)
-        let baseline = try #require(mark.accidentalInkBaselineFromStaffBottom(metrics: metrics))
-        let above = mark.placement == .above
-        let nearEdge = baseline - (above ? ink.minY : ink.maxY)
-        if let restID = mark.attachedRestID {
-            let rest = try #require(layout.rests.first { $0.id == restID })
-            let token = try #require(rest.glyphToken)
-            let bounds = try #require(metrics.bounds(for: token))
-            let edge = -Double(rest.staffStep) / 2 - (above ? bounds.maxY : bounds.minY) * metrics.glyphScale(size: rest.noteSize)
-            #expect(above ? nearEdge <= edge - 0.24 : nearEdge >= edge + 0.24)
-        }
-        if let itemID = mark.attachedItemID,
-           let item = layout.items.first(where: { $0.id == itemID }),
-           let chord = layout.chords.first(where: { $0.id == item.chordID }),
-           chord.stem.isVisible, chord.noteType.grandStaffHasStem,
-           above == (chord.stem.direction == .up),
-           let end = layout.items.first(where: { $0.id == chord.stem.endItemID }),
-           end.staffNumber == item.staffNumber {
-            let scale = metrics.glyphScale(size: chord.noteSize)
-            let x = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
-            let halfStroke = metrics.stemThickness / 2
-            if ink.minX <= x + halfStroke && ink.maxX >= x - halfStroke {
-                let stemTip = -Double(end.staffStep) / 2 + (above ? -1 : 1) *
-                    chord.tremoloStemLength(beamed: false, metrics: metrics) * scale
-                let gap = halfStroke + metrics.articulationStemClearance
-                #expect(above ? nearEdge <= stemTip - gap + 1e-9 : nearEdge >= stemTip + gap - 1e-9)
-            }
-        }
-    }
     let kinds = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }
     for attached in [false, true] {
         let empty = try ruleVisualModel(xml: xml(notations: ""), tick: 0)
@@ -1802,8 +1804,8 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
                 let hidden = try ruleVisualModel(xml: xml(notations: "<notations print-object=\"no\">\(body)</notations>"), tick: 0)
                 let layout = service.makeLayout(projection: source.projection, measureSpans: source.measureSpans,
                     context: source.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
-                let mark = try #require(layout.marks.first { $0.accidentalInkBounds != nil })
-                try verifyClearance(mark, in: layout)
+                let mark = try #require(layout.marks.first { $0.measuredInkBounds(metrics: metrics) != nil })
+                try verifyMeasuredMarkClearance(mark, in: layout)
                 let ink: GrandStaffAccidentalMarkInk
                 if attached {
                     let group = try #require(mark.ornamentAccidentalInk)
@@ -1856,9 +1858,9 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
                     let hidden = try ruleVisualModel(xml: xml(notations: "<notations print-object=\"no\">\(body)</notations>", rest: rest, octave: 6), tick: 0)
                     let layout = service.makeLayout(projection: source.projection, measureSpans: source.measureSpans,
                         context: source.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
-                    let mark = try #require(layout.marks.first { $0.accidentalInkBounds != nil })
+                    let mark = try #require(layout.marks.first { $0.measuredInkBounds(metrics: metrics) != nil })
                     #expect((mark.attachedRestID != nil) == rest)
-                    try verifyClearance(mark, in: layout)
+                    try verifyMeasuredMarkClearance(mark, in: layout)
                     let ink: GrandStaffAccidentalMarkInk
                     if attached { ink = try #require(mark.ornamentAccidentalInk?.components.first?.ink) }
                     else if case let .accidentalMark(standalone) = mark.kind { ink = standalone }
@@ -1883,16 +1885,16 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
     let fixtureModel = try ruleVisualModel(xml: fixture, tick: 0)
     let fixtureLayout = service.makeLayout(projection: fixtureModel.projection, measureSpans: fixtureModel.measureSpans,
         context: fixtureModel.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
-    for mark in fixtureLayout.marks where mark.accidentalInkBounds != nil {
-        try verifyClearance(mark, in: fixtureLayout)
+    for mark in fixtureLayout.marks where mark.measuredInkBounds(metrics: metrics) != nil {
+        try verifyMeasuredMarkClearance(mark, in: fixtureLayout)
     }
-    let below = fixtureLayout.marks.filter { $0.tick == 0 && $0.placement == .below && $0.accidentalInkBounds != nil }
+    let below = fixtureLayout.marks.filter { $0.tick == 0 && $0.placement == .below && $0.measuredInkBounds(metrics: metrics) != nil }
         .sorted { $0.collisionLevel < $1.collisionLevel }
     #expect(below.count == 2)
     if below.count == 2 {
         let a = below[0], b = below[1]
-        let outer = try #require(a.accidentalInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(a.accidentalInkBounds)).minY
-        let inner = try #require(b.accidentalInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(b.accidentalInkBounds)).maxY
+        let outer = try #require(a.measuredInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(a.measuredInkBounds(metrics: metrics))).minY
+        let inner = try #require(b.measuredInkBaselineFromStaffBottom(metrics: metrics)) - (try #require(b.measuredInkBounds(metrics: metrics))).maxY
         #expect(inner >= outer + 0.24)
     }
     for width in [480, 800, 1600] {
@@ -1901,5 +1903,129 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
             viewport: CGSize(width: CGFloat(width), height: 320), fullCanvas: true)
         #expect(snapshot.sampledInkPixelCount > 100)
         print("NOTATION_ACCIDENTAL_MARK_FIXTURE|width=\(width)|\(snapshot.description)")
+    }
+}
+
+@MainActor
+@Test
+func notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedPointOrnaments")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_EXTENDED_ORNAMENT_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    let signs: [(String, UInt32)] = [
+        ("mordent long=\"yes\"", 0xE5BD),
+        ("inverted-mordent long=\"yes\"", 0xE56E),
+        ("shake", 0xE56E),
+        ("haydn", 0xE56F),
+        ("schleifer", 0xE587),
+        ("other-ornament smufl=\"ornamentTrill\"", 0xE566),
+        ("other-ornament smufl=\"ornamentTurn\"", 0xE567),
+        ("other-ornament smufl=\"ornamentTurnInverted\"", 0xE568),
+        ("other-ornament smufl=\"ornamentTurnSlash\"", 0xE569),
+        ("other-ornament smufl=\"ornamentTurnUp\"", 0xE56A),
+        ("other-ornament smufl=\"ornamentTurnUpS\"", 0xE56B),
+        ("other-ornament smufl=\"ornamentShortTrill\"", 0xE56C),
+        ("other-ornament smufl=\"ornamentMordent\"", 0xE56D),
+        ("other-ornament smufl=\"ornamentTremblement\"", 0xE56E),
+        ("other-ornament smufl=\"ornamentHaydn\"", 0xE56F),
+        ("other-ornament smufl=\"ornamentShake3\"", 0xE582),
+        ("other-ornament smufl=\"ornamentShakeMuffat1\"", 0xE584),
+        ("other-ornament smufl=\"ornamentSchleifer\"", 0xE587),
+        ("other-ornament smufl=\"ornamentPinceCouperin\"", 0xE588),
+        ("other-ornament smufl=\"ornamentTremblementCouperin\"", 0xE589),
+        ("other-ornament smufl=\"ornamentPrecompSlide\"", 0xE5B0),
+        ("other-ornament smufl=\"ornamentPrecompDescendingSlide\"", 0xE5B1),
+        ("other-ornament smufl=\"ornamentPrecompAppoggTrill\"", 0xE5B2),
+        ("other-ornament smufl=\"ornamentPrecompAppoggTrillSuffix\"", 0xE5B3),
+        ("other-ornament smufl=\"ornamentPrecompTurnTrillDAnglebert\"", 0xE5B4),
+        ("other-ornament smufl=\"ornamentPrecompSlideTrillDAnglebert\"", 0xE5B5),
+        ("other-ornament smufl=\"ornamentPrecompSlideTrillMarpurg\"", 0xE5B6),
+        ("other-ornament smufl=\"ornamentPrecompTurnTrillBach\"", 0xE5B7),
+        ("other-ornament smufl=\"ornamentPrecompSlideTrillBach\"", 0xE5B8),
+        ("other-ornament smufl=\"ornamentPrecompSlideTrillMuffat\"", 0xE5B9),
+        ("other-ornament smufl=\"ornamentPrecompSlideTrillSuffixMuffat\"", 0xE5BA),
+        ("other-ornament smufl=\"ornamentPrecompTrillSuffixDandrieu\"", 0xE5BB),
+        ("other-ornament smufl=\"ornamentPrecompPortDeVoixMordent\"", 0xE5BC),
+        ("other-ornament smufl=\"ornamentPrecompTrillWithMordent\"", 0xE5BD),
+        ("other-ornament smufl=\"ornamentPrecompCadence\"", 0xE5BE),
+        ("other-ornament smufl=\"ornamentPrecompCadenceWithTurn\"", 0xE5BF),
+        ("other-ornament smufl=\"ornamentPrecompDoubleCadenceLowerPrefix\"", 0xE5C0),
+        ("other-ornament smufl=\"ornamentPrecompCadenceUpperPrefix\"", 0xE5C1),
+        ("other-ornament smufl=\"ornamentPrecompCadenceUpperPrefixTurn\"", 0xE5C2),
+        ("other-ornament smufl=\"ornamentPrecompDoubleCadenceUpperPrefix\"", 0xE5C3),
+        ("other-ornament smufl=\"ornamentPrecompDoubleCadenceUpperPrefixTurn\"", 0xE5C4),
+        ("other-ornament smufl=\"ornamentPrecompMordentRelease\"", 0xE5C5),
+        ("other-ornament smufl=\"ornamentPrecompMordentUpperPrefix\"", 0xE5C6),
+        ("other-ornament smufl=\"ornamentPrecompInvertedMordentUpperPrefix\"", 0xE5C7),
+        ("other-ornament smufl=\"ornamentPrecompTrillLowerSuffix\"", 0xE5C8),
+    ]
+    func xml(sign: String, side: String, hidden: Bool = false) -> String {
+        """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><stem>\(side == "above" ? "up" : "down")</stem><staff>1</staff>
+        <notations\(hidden ? " print-object=\"no\"" : "")><ornaments>\(sign)</ornaments></notations></note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+        </measure></part></score-partwise>
+        """
+    }
+
+    let service = GrandStaffNotationLayoutService()
+    let metrics = GrandStaffEngravingMetrics()
+    for placement in ["above", "below"] {
+        let absent = try ruleVisualModel(xml: xml(sign: "", side: placement), tick: 0)
+        var hashes: [Int: [UInt32: String]] = [:]
+        for (index, sign) in signs.enumerated() {
+            let (element, expectedCode) = sign
+            let body = "<\(element) placement=\"\(placement)\"/>"
+            let sourceXML = xml(sign: body, side: placement)
+            let hiddenXML = xml(sign: body, side: placement, hidden: true)
+            let source = try MusicXMLParser().parse(data: Data(sourceXML.utf8))
+            let hidden = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+            let plan = makeTestScorePerformancePlan(from: source)
+            let hiddenPlan = makeTestScorePerformancePlan(from: hidden)
+            #expect(plan.noteEvents == hiddenPlan.noteEvents)
+            #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
+            #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
+
+            let model = try ruleVisualModel(xml: sourceXML, tick: 0)
+            let hiddenModel = try ruleVisualModel(xml: hiddenXML, tick: 0)
+            let notation = try #require(model.projection.sourceNotes[0].performanceNotations.first)
+            #expect(notation.sourceID?.sourceNoteID == source.notes[0].sourceID)
+            #expect(notation.placementToken == placement)
+            #expect(model.projection.fallbacks.allSatisfy { $0.sourceNotationID != notation.sourceID })
+            let layout = service.makeLayout(projection: model.projection, measureSpans: model.measureSpans,
+                context: model.context, viewportWidthStaffSpaces: 240, scrollTick: 0)
+            let mark = try #require(layout.marks.first { if case .ornament = $0.kind { true } else { false } })
+            #expect(mark.glyphToken?.smuflCodePoint == expectedCode)
+            #expect(mark.placement == (placement == "above" ? .above : .below))
+            #expect(mark.measuredInkBounds(metrics: metrics) != nil)
+            try verifyMeasuredMarkClearance(mark, in: layout)
+            for width in [480, 800, 1600] {
+                let viewport = CGSize(width: CGFloat(width), height: 320)
+                let name = String(format: "%02d-%04X-%@", index, expectedCode, placement)
+                let visible = try visualSnapshot(model: model, scrollTick: 0,
+                    imageURL: width == 800 ? output?.appending(path: name + ".png") : nil,
+                    viewport: viewport, fullCanvas: true)
+                let invisible = try visualSnapshot(model: hiddenModel, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                let control = try visualSnapshot(model: absent, scrollTick: 0, viewport: viewport, fullCanvas: true)
+                #expect(visible.sampledInkPixelCount > 100 && visible.hash != control.hash)
+                #expect(invisible.hash == control.hash)
+                // Different XML declarations for the exact same named glyph keep identical ink.
+                if let prior = hashes[width]?[expectedCode] {
+                    #expect(prior == visible.hash)
+                } else {
+                    hashes[width, default: [:]][expectedCode] = visible.hash
+                }
+                print("NOTATION_EXTENDED_ORNAMENT_PROBE|\(name)|width=\(width)|source=\(visible.hash)|control=\(control.hash)|hidden=\(invisible.hash)")
+            }
+        }
+        #expect(hashes.values.allSatisfy { $0.count == 40 })
+        #expect(hashes.values.allSatisfy { Set($0.values).count == 40 })
     }
 }
