@@ -215,48 +215,9 @@ struct RecitalSpatialTests {
         #expect(await session.spatialSnapshot(programID: session.spatialProgramID) == nil)
     }
 
-    #if DEBUG && targetEnvironment(simulator)
-    @Test func shortResearchExcerptSamplesClosedEndpointsButNeverClampsASeek() throws {
-        let end = 6.67
-        let preview = try RecitalResearchMotion(input: researchExcerpt(end: end, times: [0, end]),
-                                               assets: assets(rootName: "pelvis"), duration: 12)
-        #expect(preview.window == 0...end)
-        let first = try #require(preview.pose(at: 0))
-        let final = try #require(preview.pose(at: end))
-        #expect(first.joints[0].position == [0, 1, 0])
-        #expect(final.joints[0].position == [0.25, 1, 0])
-        #expect(preview.pose(at: end.nextUp) == nil)
-        #expect(preview.pose(at: 12) == nil)
-        #expect(preview.pose(at: .nan) == nil)
-        #expect(preview.pose(at: .infinity) == nil)
-        #expect(preview.pose(at: Double(0).nextDown) == nil)
-        let backInside = try #require(preview.pose(at: end / 2))
-        #expect(backInside.joints[0].position == [0.125, 1, 0])
-    }
-
-    @Test func researchExcerptMustMatchItsExplicitWindowAndFitTheFullClock() throws {
-        let assets = assets(rootName: "pelvis")
-        #expect(throws: RecitalCompleteMotionError.shape) {
-            _ = try RecitalResearchMotion(input: researchExcerpt(end: 6.67, times: [0, 7]),
-                                         assets: assets, duration: 12)
-        }
-        #expect(throws: RecitalCompleteMotionError.shape) {
-            _ = try RecitalResearchMotion(input: researchExcerpt(end: 6.67, times: [0, 6.67]),
-                                         assets: assets, duration: 6)
-        }
-    }
-
-    private func researchExcerpt(end: Double, times: [Double]) -> RecitalResearchMotion.Input {
-        .init(version: 1, previewWindow: .init(startSeconds: 0, endSeconds: end),
-              performanceSHA256: hash, planSHA256: hash, geometrySHA256: hash,
-              performerSHA256: hash, pianoSHA256: hash, jointNames: ["pelvis"],
-              times: times, pelvis: [0, 1, 0, 0.25, 1, 0], rotations: [0, 0, 0, 1, 0, 0, 0, 1])
-    }
-    #endif
-
     private let hash = String(repeating: "a", count: 64)
 
-    private func assets(rootName: String = "root") -> RecitalSpatialAssets {
+    private func assets() -> RecitalSpatialAssets {
         RecitalSpatialAssets(version: 2, units: "metres", upAxis: "Y", pianistDirection: "+Z",
             performer: .init(file: "performer.usdz", sha256: hash),
             piano: .init(file: "piano.usdz", sha256: hash),
@@ -264,7 +225,7 @@ struct RecitalSpatialTests {
             performerSourceSha256: hash, rigSourceSha256: hash,
             meshes: [.init(name: "skin", nativeID: "skin", source: .init(nodeIndex: 1, meshIndex: 0, primitiveIndex: 0), vertices: 4, triangles: 2, morphChannels: [])],
             pianoSourceSha256: hash,
-            joints: [.init(name: rootName, parent: nil, translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1])])
+            joints: [.init(name: "root", parent: nil, translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1])])
     }
 
     private func note(midi: Int = 60, time: Double = 1, release: Double = 1.4,
