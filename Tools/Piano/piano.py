@@ -453,20 +453,6 @@ def build_rack(parts, geometry):
     v,f,sm,mat,group=parts['Sheet Music Page Holder'];v=fit(v,[-.31,-.027,-.006],[.31,.008,.008]);parts['Sheet Music Page Holder']=(v@matrix.T+pivot,f,sm,mat,group)
 
 
-def fixed_score(desk, geometry):
-    folder=ROOT/'Resources/Music/satie-gymnopedie-1';meta=json.loads((folder/'provenance.json').read_text());d=geometry['musicDesk']
-    group=empty('reference_score_paper',desk);paper=material('ScorePaper',(.90,.86,.76),.82)
-    for index,(name,center) in enumerate(zip(meta['pages'],d['paperCentersLocal']),1):
-        im=bpy.data.images.load(str(folder/name),check_existing=False);im.pack();m=material('ScorePage_'+str(index),(1,1,1),.82)
-        t=m.node_tree.nodes.new('ShaderNodeTexImage');t.image=im;m.node_tree.links.new(t.outputs['Color'],m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
-        x,y,z=bl(center); w,h=d['paperWidth']/2,d['paperHeight']/2;th=.00035
-        box('paper_'+str(index),(x-w,y-th/2,z-h),(x+w,y+th/2,z+h),paper,group)
-        v=[(x-w,y-th/2-.00001,z-h),(x+w,y-th/2-.00001,z-h),(x+w,y-th/2-.00001,z+h),(x-w,y-th/2-.00001,z+h)]
-        o=mesh_object('print_'+str(index),v,[(0,1,2,3)],[False],m,group,False);uv=o.data.uv_layers.new(name='Print')
-        for loop in o.data.loops:uv.data[loop.index].uv=((0,0),(1,0),(1,1),(0,1))[loop.vertex_index]
-    return {'source':meta['url'],'license':meta['license'],'scoreSHA256':'9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085','pages':{n:digest(folder/n) for n in meta['pages']}}
-
-
 def render_previews(out):
     scene=bpy.context.scene
     scene.world=bpy.data.worlds.new('Studio');scene.world.use_nodes=True
@@ -497,7 +483,7 @@ def render_previews(out):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=SOURCE);p.add_argument('--geometry',type=Path,default=GEOMETRY);p.add_argument('--output',type=Path,required=True);p.add_argument('--preview',action='store_true');p.add_argument('--fixed-score-paper',action='store_true')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=SOURCE);p.add_argument('--geometry',type=Path,default=GEOMETRY);p.add_argument('--output',type=Path,required=True);p.add_argument('--preview',action='store_true')
     a=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     source=a.source.resolve(); geometry_path=a.geometry.resolve();out=a.output.resolve()
     if out.exists():raise FileExistsError(out)
@@ -524,7 +510,7 @@ def main():
     for k in geometry['keys']:
         midi=k['midi'];node=empty(k['node'],root,bl(k['pivot']));node['midi']=midi;v,f,sm=keys[midi]
         mesh_object('donor_cap_'+str(midi),v,f,sm,materials['Ebony' if k['black'] else 'Ivory'],node)
-    report.update(complete_action(raw,parts,geometry,root,materials));paper=fixed_score(desk,geometry) if a.fixed_score_paper else None
+    report.update(complete_action(raw,parts,geometry,root,materials))
     out.mkdir(parents=True);(out/'piano-geometry.json').write_bytes(geometry_bytes)
     native=export_piano(out/'piano.usdz',geometry)
     manifest={'generator':'Tools/Piano/piano.py','blender':bpy.app.version_string,
@@ -533,7 +519,6 @@ def main():
         'geometrySha256':hashlib.sha256(geometry_bytes).hexdigest(),'notAReplica':True,
         'scope':'Donor cabinet, lid, legs, rack, hardware, key caps and bench fitted to existing concert-stage coordinates. Added illustrative stringwork and damper mechanisms; not a manufacturer stringing plan.',
         'keyCount':88,'whiteKeys':52,'blackKeys':36,**report,**native}
-    if paper:manifest['fixedScorePaper']=paper
     (out/'piano-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     if a.preview:
         bpy.ops.wm.save_as_mainfile(filepath=str(out/'piano.blend'));render_previews(out)

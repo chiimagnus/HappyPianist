@@ -16,6 +16,7 @@ struct RecitalArchiveIntegrationTests {
 
         let program = try await fixture.loader.load(fixture.entry)
         #expect(program.spatial == nil)
+        #expect(program.scorePaper == nil)
         #expect(!program.audioSequence.midiData.isEmpty)
         #expect(program.duration == program.performance.duration)
         #expect(!program.notationIntervals.isEmpty)

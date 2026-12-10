@@ -99,7 +99,17 @@ struct RecitalVolumeStageView: View {
         let attempt: Int
     }
 
+    private struct PaperIdentity: Equatable {
+        let stage: ObjectIdentifier?
+        let program: UUID
+        let score: String?
+        let request: UUID
+    }
+
     var body: some View {
+        let paperIdentity = PaperIdentity(stage: presentation.map(ObjectIdentifier.init),
+                                          program: session.spatialProgramID,
+                                          score: session.program?.manifest.score.sha256, request: requestID)
         let identity = StageIdentity(requestID: requestID,
             programID: session.program?.spatial != nil ? session.spatialProgramID : nil, attempt: attempt)
         let desired = RecitalVolumeLayout.requestedSize(bounds: stageBounds, lifeSize: settings.lifeSize)
@@ -137,7 +147,6 @@ struct RecitalVolumeStageView: View {
                 let activeKeys = settings.illuminateKeys
                     ? session.program?.activeKeys(at: session.positionSeconds) ?? []
                     : []
-                presentation?.showPaper(for: session.program?.manifest.score.sha256)
                 presentation?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
@@ -178,7 +187,6 @@ struct RecitalVolumeStageView: View {
                     return
                 }
                 let nextPresentation = try RecitalVolumePresentation(root: root)
-                nextPresentation.showPaper(for: session.program?.manifest.score.sha256)
                 container.addChild(root)
                 let measured = try RecitalVolumeLayout.measure(root, in: container)
                 root.isEnabled = false
@@ -197,6 +205,32 @@ struct RecitalVolumeStageView: View {
                 session.spatialState = .closed
                 session.spatialError = error.localizedDescription
                 session.suspend(window: requestID)
+            }
+        }
+        .task(id: paperIdentity) {
+            guard let root = container.children.first, paperIdentity.stage != nil else { return }
+            @MainActor func isCurrent() -> Bool {
+                !Task.isCancelled && paperIdentity.stage == presentation.map(ObjectIdentifier.init)
+                    && paperIdentity.program == session.spatialProgramID
+                    && paperIdentity.score == session.program?.manifest.score.sha256
+                    && session.libraryRequest?.id == paperIdentity.request
+                    && root.parent === container
+            }
+            guard isCurrent() else { return }
+            root.findEntity(named: RecitalScorePaper.entityName)?.removeFromParent()
+            guard let paper = session.program?.scorePaper else { return }
+            do {
+                guard let desk = root.findEntity(named: paper.layout.node) else {
+                    throw RecitalArchiveError.inconsistentSpatialAssets
+                }
+                let entity = try await RecitalScorePaper.make(paper)
+                guard isCurrent() else { return }
+                desk.addChild(entity)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard isCurrent() else { return }
+                session.spatialError = error.localizedDescription
             }
         }
         .onDisappear {

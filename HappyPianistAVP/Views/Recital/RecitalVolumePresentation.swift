@@ -11,7 +11,6 @@ final class RecitalVolumePresentation {
         let highlighted: [any Material]
     }
 
-    private let paper: Entity?
     private let keys: [Int: [KeyMaterial]]
     private(set) var activeKeys: Set<Int> = []
 
@@ -35,11 +34,6 @@ final class RecitalVolumePresentation {
             keys[midi] = models
         }
         self.keys = keys
-        paper = root.findEntity(named: "reference_score_paper")
-    }
-
-    func showPaper(for scoreSHA256: String?) {
-        RecitalStaticStage.showPaper(paper, for: scoreSHA256)
     }
 
     func apply(activeKeys: Set<Int>) {

@@ -19,14 +19,14 @@
 git lfs pull
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
   --python-exit-code 1 --python Tools/Piano/piano.py -- \
-  --output /tmp/hp-piano --fixed-score-paper --preview
+  --output /tmp/hp-piano --preview
 ```
 
 `--preview` 另存可编辑 Blend 和四个离线渲染视角；不向产品资产加入预览灯光或地面。
-`--fixed-score-paper` 使用现有 CC0 萨蒂两页谱面，实际欣赏只在谱面 SHA 匹配时显示，曲库通用预览不冒充选中曲目。
+钢琴 USDZ 不包含任何曲目的谱纸、谱面材质或贴图。谱架标定保留在 `piano-geometry.json`，纸张由 App 的 RealityKit 呈现层按曲目资源生成。
 直接生成 `piano.usdz`、`piano-geometry.json` 和 `piano-manifest.json`；不产生 GLB。检查清单、几何、原生实际导入后才替换正式 USDZ 和同版元数据，并更新独立身份合同。
-本版 356,206 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
-USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，实体网格数 289。
+正式包移除谱纸后为 356,178 三角面、88 琴键、69 制音器和延音踏板；采样七个按压深度的 12,642 组邻键组合与 3,696 组键／琴体检查均未发现相交。
+USD 回读检查 158 个动作节点；macOS RealityKit 实际导入的位置误差为 0，移除谱纸后 USD 网格数为 285。
 这些历史证据不等于 visionOS 实际 GPU 画面、全身连续接触或真机验收。旧动作身份不迁移。
 隔离 visionOS 27.2 冷构建（`82b7dfd1`）已到 App 模块编译，240 秒时中断，未进入测试；回执归档至 Feature 的 `research/2026-12-10/cc0-piano-import/`。
 2026-12-11：钢琴 USD-only 生成和实际导入通过。直接导出的 289 个网格、158 个动作节点、三份贴图字节及旧版顶点位置已核对；不同三角化使两个内部五金网格减少 76 个三角面，新候选约 11.7 MB，未替换已验收静态导入的 9.1 MB 正式包。24 项离线回归通过，实际原生视觉与连续演奏仍待验收。

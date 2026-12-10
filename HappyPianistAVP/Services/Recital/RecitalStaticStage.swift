@@ -4,14 +4,6 @@ import RealityKit
 /// Shared authored assets for the library preview and an unanimated recital stage.
 @MainActor
 enum RecitalStaticStage {
-    static let printedScoreSHA256 = "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085"
-
-    static func showPaper(_ paper: Entity?, for scoreSHA256: String?) {
-        guard let paper else { return }
-        let visible = scoreSHA256 == printedScoreSHA256
-        if paper.isEnabled != visible { paper.isEnabled = visible }
-    }
-
     static func load() async throws -> Entity {
         guard let bundle = Bundle.main.resourceURL else {
             throw RecitalArchiveError.inconsistentSpatialAssets
