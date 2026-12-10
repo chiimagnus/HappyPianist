@@ -4,8 +4,8 @@ Run with Blender 5.1+ from the repository root:
   /Applications/Blender.app/Contents/MacOS/Blender --background --python \
     website/prototype/tools/r1-assets/piano.py -- --preview
 
-No third-party mesh, photograph, texture or trademark is used. Geometry and
-procedural surface maps are authored here; the repository license applies.
+Piano and bench geometry and materials are original. The optional fixed paper
+uses the reference score’s existing CC0 engraving.
 The exported GLB and keyboard JSON use metres, +Y up, +Z towards the pianist.
 Blender is authored with +Z up and -Y towards the pianist, then exports Y-up.
 """
@@ -128,19 +128,19 @@ def make_materials():
     base = np.array((.58, .37, .16))
     timber[:, :, :3] = np.clip(base + fibres[:, :, None], 0, 1)
     soundboard = image("soundboard-grain", timber)
-    material("Lacquer", "#111311", .17, .04, .9)
-    material("LidUnderside", "#171712", .22, .025, .55)
-    material("Ebony", "#111210", .29, .0, .2)
-    material("Ivory", "#ede8da", .29, .0, .22)
-    material("CastPlate", "#a18b57", .42, .68)
-    material("Brass", "#aa8b48", .25, .82)
+    material("Lacquer", "#18191c", .18, .0, .9)
+    material("LidUnderside", "#17171a", .25, .0, .55)
+    material("Ebony", "#1b1918", .34, .0, .18)
+    material("Ivory", "#eeeae1", .24, .0, .20)
+    material("CastPlate", "#aa8d58", .38, .64)
+    material("Brass", "#bba67b", .28, .73)
     material("Steel", "#a5a49b", .25, .88)
     material("BassCopper", "#985d36", .36, .78)
     material("Spruce", "#c6a56b", .43, .0, .11, soundboard)
     material("Maple", "#65503a", .53)
     material("DamperFelt", "#c5b9a0", .96)
     material("RedFelt", "#4b181c", .97)
-    material("Leather", "#22241e", .58, .0, .08)
+    material("Leather", "#252327", .37, .0, .19)
     material("Rubber", "#151612", .88)
 
 
@@ -283,7 +283,7 @@ def surface_curve(name, points, radius, mat, parent=None, resolution=3):
 def build_case():
     outer = outline()
     inner = inset(outer, .072)
-    ring("Bent laminated rim", outer, inner, .655, .958, "Lacquer", .003)
+    ring("Bent laminated rim", outer, inner, .655, .958, "Lacquer", .008)
     ring("Inner rim maple lining", inset(outer, .071), inset(outer, .089), .80, .953, "Maple", .001)
     slab("Spruce soundboard", inset(outer, .08), .795, .804, "Spruce", .002)
     ring("Cast plate perimeter", inset(outer, .12), inset(outer, .18), .823, .850, "CastPlate", .004)
@@ -292,14 +292,22 @@ def build_case():
         box(f"Soundboard rib {i}", (-.19, .779, z), (width, .025, .027), "Spruce", .004)
     box("Keyboard bed", (0, .650, -.055), (1.52, .085, .49), "Lacquer", .007)
     box("Keyslip", (0, .699, .175), (1.52, .064, .038), "Lacquer", .004)
-    box("Keyslip brass inlay", (0, .676, .196), (1.465, .0013, .0011), "Brass", .0003)
     box("Closed fallboard behind keys", (0, .824, -.025), (1.32, .164, .047), "Lacquer", .006)
     box("Fallboard lower lip", (0, .748, -.003), (1.25, .008, .014), "Lacquer", .002)
     box("Back rail red felt", (0, .744, -.002), (1.225, .003, .003), "RedFelt", .0003)
+    # Shape the cheek into the side of the cabinet rather than stacking a
+    # rectangular block above the keys. Its inner wall stays outside A0/C8.
+    profile = [(.685, .18)] + bezier((.767, .18), (.766, .063),
+                                    (.854, .020), (.854, -.055), 18)
+    profile += [(.854, -.11), (.685, -.11)]
+    count = len(profile)
     for side in (-1, 1):
-        box(f"Keyboard cheek {side}", (side*.685, .746, .035), (.126, .122, .29), "Lacquer", .008)
-    for x in (-.54, -.18, .18, .54):
-        cylinder("Keybed screw", (x, .686, .195), (x, .686, .1965), .0024, "Brass", 12)
+        vertices = [(side*x, y, z) for x in (.622, .748) for y, z in profile]
+        faces = [tuple(range(count)), tuple(reversed(range(count, 2*count)))]
+        faces += [(i, i+count, ((i+1)%count)+count, (i+1)%count) for i in range(count)]
+        if side < 0:
+            faces = [tuple(reversed(face)) for face in faces]
+        mesh(f"Swept keyboard cheek {side}", vertices, faces, "Lacquer", .005)
 
     lid = empty("lid", (-.762, .967, 0))
     slab("Grand lid", outer, .967, .993, "Lacquer", .006, lid)
@@ -315,24 +323,12 @@ def build_case():
 
     box("Music desk rail", (0, .974, -.18), (.95, .023, .14), "Lacquer", .004)
     desk = empty("music_desk", (0, .985, -.19))
-    box("Music desk panel", (0, 1.09, -.19), (.80, .21, .014), "Lacquer", .007, desk)
+    # In the open grand the left edge of the full-width panel entered the
+    # raised lid. Keep a symmetric .66 m panel with room for the .415 m spread.
+    box("Music desk panel", (0, 1.09, -.19), (.66, .21, .014), "Lacquer", .007, desk)
     box("Music desk lip", (0, .984, -.165), (.83, .014, .060), "Lacquer", .003, desk)
-    # A fine openwork insert is geometric and remains sharp at close range.
-    for x in (-.32, -.24, -.16, -.08, 0, .08, .16, .24, .32):
-        box("Music desk inlay", (x, 1.083, -.181), (.0012, .126, .0008), "Brass", .0003, desk)
     desk.rotation_euler.x = math.radians(-12)
-    text_data = bpy.data.curves.new("HappyPianist wordmark", "FONT")
-    text_data.body = "H A P P Y P I A N I S T"
-    text_data.align_x = "CENTER"
-    text_data.align_y = "CENTER"
-    text_data.size = .013
-    text_data.extrude = .0002
-    text_obj = bpy.data.objects.new("Fallboard wordmark", text_data)
-    bpy.context.collection.objects.link(text_obj)
-    text_obj.location = world((0, .832, .0002))
-    text_obj.rotation_euler.x = math.pi/2
-    text_data.materials.append(MATERIALS["Brass"])
-    attach(text_obj)
+    return desk
 
 
 def damper_spec(index):
@@ -507,53 +503,71 @@ def build_legs_and_pedals():
 
 def build_bench():
     bench = empty("bench")
-    box("Bench frame", (0, .416, .72), (.68, .052, .37), "Lacquer", .008, bench)
-    # A softly rounded cushion plus subtle stitching and six real depressions.
+    box("Bench apron", (0, .418, .72), (.663, .042, .352), "Lacquer", .009, bench)
+    # One closed upholstered shell. Preserve the contact-bearing top samples;
+    # the skirt meets its outer border instead of intersecting a second bevelled box.
     nx, nz = 40, 24
     vertices, faces = [], []
+    corner = .024
     for iz in range(nz+1):
         z = -.17 + .34*iz/nz
         for ix in range(nx+1):
             x = -.325 + .65*ix/nx
             edge = min((.325-abs(x))/.025, (.17-abs(z))/.025, 1)
             crown = .012*math.sin(max(0, edge)*math.pi/2)
-            depression = sum(.0042*math.exp(-((x-bx)**2+(z-bz)**2)/.00011)
-                             for bx in (-.21,0,.21) for bz in (-.075,.075))
-            vertices.append((x, .468+crown-depression, .72+z))
+            dimples = sum(.0042*math.exp(-((x-bx)**2+(z-bz)**2)/.00011)
+                          for bx in (-.21,0,.21) for bz in (-.075,.075))
+            cx = max(abs(x)-(.325-corner), 0)
+            cz = max(abs(z)-(.17-corner), 0)
+            radius = math.hypot(cx, cz)
+            if radius > corner:
+                x_trim = math.copysign(cx*(1-corner/radius), x)
+                z_trim = math.copysign(cz*(1-corner/radius), z)
+            else:
+                x_trim = z_trim = 0
+            vertices.append((x-x_trim, .468+crown-dimples, .72+z-z_trim))
     for iz in range(nz):
         for ix in range(nx):
             a = iz*(nx+1)+ix
             faces.append((a+nx+1,a+nx+2,a+1,a))
-    mesh("Leather cushion surface", vertices, faces, "Leather", 0, bench)
-    box("Leather cushion sides", (0, .453, .72), (.65, .039, .34), "Leather", .016, bench)
-    outline_pts = []
-    for i in range(97):
-        t = 2*math.pi*i/96
-        x = .319*math.copysign(abs(math.cos(t))**.25, math.cos(t))
-        z = .164*math.copysign(abs(math.sin(t))**.25, math.sin(t))
-        outline_pts.append((x, .469, .72+z))
-    surface_curve("Cushion piping", outline_pts, .0012, "Ebony", bench, 1)
+    rim = ([ix for ix in range(nx+1)] +
+           [iz*(nx+1)+nx for iz in range(1,nz+1)] +
+           [nz*(nx+1)+ix for ix in range(nx-1,-1,-1)] +
+           [iz*(nx+1) for iz in range(nz-1,0,-1)])
+    for height, shrink in ((.461, 1.009), (.445, 1.003), (.431, .972)):
+        previous = rim
+        rim = []
+        for i in previous:
+            x, _, z = vertices[i]
+            # The scale values are cumulative and affect only the skirt.
+            rim.append(len(vertices))
+            vertices.append((x*shrink, height, .72+(z-.72)*shrink))
+        for i in range(len(rim)):
+            j = (i+1) % len(rim)
+            faces.append((previous[i],previous[j],rim[j],rim[i]))
+    faces.append(tuple(rim))
+    mesh("Bench upholstery", vertices, faces, "Leather", 0, bench)
     for x in (-.21,0,.21):
         for z in (-.075,.075):
+            # The tuft seats just inside its depression.
             cylinder("Tuft button", (x,.475,.72+z), (x,.4765,.72+z), .0036, "Leather", 12, parent=bench)
     for x in (-.278,.278):
         for z in (.589,.851):
-            box("Bench leg", (x,.217,z), (.038,.378,.038), "Lacquer", .004, bench)
-            box("Bench foot", (x,.014,z), (.041,.028,.041), "Rubber", .003, bench)
-    for x in (-.351,.351):
-        cylinder("Bench adjustment wheel", (x-.009,.42,.72), (x+.009,.42,.72), .026, "Ebony", 32, parent=bench)
-        cylinder("Bench adjustment axle", (x-.012,.42,.72), (x+.012,.42,.72), .007, "Brass", 16, parent=bench)
-
+            beam("Bench tapered leg", (x,.402,z), (x*1.05,.019,.72+(z-.72)*1.05),
+                 .039,.034,"Lacquer",.004,bench)
+            box("Bench foot", (x*1.05,.012,.72+(z-.72)*1.05), (.042,.024,.042), "Rubber", .003, bench)
+    for x in (-.340,.340):
+        cylinder("Bench adjustment wheel", (x-.009,.417,.72), (x+.009,.417,.72), .023, "Ebony", 32, parent=bench)
+        cylinder("Bench adjustment axle", (x-.012,.417,.72), (x+.012,.417,.72), .0055, "Brass", 16, parent=bench)
 
 def convert_and_merge():
     # Keep semantic animated nodes; consolidate their static children by material.
-    for obj in list(ASSETS):
-        if obj.type not in {"MESH", "CURVE", "FONT"}:
-            continue
-        bpy.ops.object.select_all(action="DESELECT")
+    meshes = [obj for obj in ASSETS if obj.type in {"MESH", "CURVE"}]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in meshes:
         obj.select_set(True)
-        bpy.context.view_layer.objects.active = obj
-        bpy.ops.object.convert(target="MESH")
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.convert(target="MESH")
     groups = {}
     for obj in ASSETS:
         if obj.type == "MESH":
@@ -577,6 +591,58 @@ def convert_and_merge():
     bpy.ops.object.select_all(action="DESELECT")
 
 
+def add_fixed_score(desk):
+    """A still, physical paper spread for the display-only native stage.
+
+    The browser already displays pages on the same desk at runtime, so its
+    normal export deliberately has no baked paper.
+    """
+    assets = ROOT / "public/assets/score/satie-gymnopedie-1"
+    provenance = json.loads((assets / "provenance.json").read_text())
+    deck = music_desk_contract()
+    first, second = provenance["pages"]
+    assert provenance["license"] == "CC0 1.0"
+    bpy.context.view_layer.update()
+    # Use the approved original engraving, not an approximation of notes.
+    material("ScorePaper", "#f3eddf", .83, 0)
+    half_width, half_height = deck["paperWidth"]/2, deck["paperHeight"]/2
+    for index, (filename, (x, y, z)) in enumerate(zip((first, second), deck["paperCentersLocal"]), 1):
+        texture = bpy.data.images.load(str(assets / filename), check_existing=False)
+        texture.name = f"Gymnopedie1-Page-{index}"
+        texture.pack()
+        material(f"ScorePrint{index}", "#ffffff", .82, 0, texture=texture)
+        # Work in the tilted desk's local frame, then supply world coordinates
+        # because mesh() and attach() preserve an object's initial world transform.
+        def point(u, v, w):
+            p = desk.matrix_world @ world((u, v, w))
+            return (p.x, p.z, -p.y)
+        thickness = .00035
+        outline = ((x-half_width, y-half_height), (x+half_width, y-half_height),
+                   (x+half_width, y+half_height), (x-half_width, y+half_height))
+        plane = [point(u, v, z+thickness/2) for u, v in outline]
+        print_face = mesh(f"Fixed printed score {index}", plane, [(0,1,2,3)],
+                          f"ScorePrint{index}", parent=desk, smooth=False)
+        uv = print_face.data.uv_layers.active
+        for loop in print_face.data.loops:
+            uv.data[loop.index].uv = ((0,0),(1,0),(1,1),(0,1))[loop.vertex_index]
+        backing = [point(u, v, z-thickness/2) for u, v in outline]
+        mesh(f"Fixed paper edges and reverse {index}", plane+backing,
+             [(7,6,5,4),(1,0,4,5),(2,1,5,6),(3,2,6,7),(0,3,7,4)],
+             "ScorePaper", parent=desk, smooth=False)
+    return {"source": provenance["url"], "edition": provenance["edition"],
+            "license": provenance["license"], "sourcePdfSha256": provenance["sha256"],
+            "pageSha256": {name: hashlib.sha256((assets / name).read_bytes()).hexdigest()
+                           for name in (first, second)},
+            "purpose": "Fixed score at the R1 reference display; not notation for an arbitrary selected piece."}
+
+
+def music_desk_contract():
+    return {"node": "music_desk", "pivot": [0,.985,-.19],
+        "restRotationEuler": [-math.pi/15,0,0], "paperWidth": .205, "paperHeight": .290,
+        "paperCentersLocal": [[-.105,.152,.0085],[.105,.152,.0085]],
+        "paperRotationLocal": [0,0,0], "paperNormalLocal": [0,0,1]}
+
+
 def write_contract(keys):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     geometry = {
@@ -592,10 +658,7 @@ def write_contract(keys):
                     -(PEDAL_CONTACT[2]-PEDAL_PIVOT[2])*math.sin(PEDAL_ANGLE),
                 PEDAL_PIVOT[2]+(PEDAL_CONTACT[1]-PEDAL_PIVOT[1])*math.sin(PEDAL_ANGLE)
                     +(PEDAL_CONTACT[2]-PEDAL_PIVOT[2])*math.cos(PEDAL_ANGLE)]},
-        "musicDesk": {"node": "music_desk", "pivot": [0,.985,-.19],
-            "restRotationEuler": [-math.pi/15,0,0], "paperWidth": .205, "paperHeight": .290,
-            "paperCentersLocal": [[-.105,.152,.0085],[.105,.152,.0085]],
-            "paperRotationLocal": [0,0,0], "paperNormalLocal": [0,0,1]},
+        "musicDesk": music_desk_contract(),
         "dampers": {"node": "dampers", "lift": DAMPER_LIFT,
             "keyLiftStart": .5, "pedalLiftStart": .12, "pedalLiftEnd": .92,
             "action": [damper_spec(index) for index in range(DAMPER_COUNT)],
@@ -605,7 +668,7 @@ def write_contract(keys):
     (OUTPUT/"piano-geometry.json").write_text(json.dumps(geometry, indent=2)+"\n")
 
 
-def export(keys, string_count):
+def export(keys, string_count, fixed_score=None):
     write_contract(keys)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.context.scene.objects:
@@ -699,7 +762,7 @@ def export(keys, string_count):
             triangle_count += accessor["count"] // 3
     manifest = {
         "generator": "website/prototype/tools/r1-assets/piano.py",
-        "blender": bpy.app.version_string, "licensing": "Original project asset; repository LICENSE.APGLv3 applies. No third-party mesh, texture, or trademark incorporated.",
+        "blender": bpy.app.version_string, "licensing": "Original project asset; repository LICENSE.APGLv3 applies. No third-party mesh or trademark. Any separately licensed engraving is listed below.",
         "externalAssetResearch": [
             {"url":"https://blendswap.com/blend/29080", "author":"Roy_1508348", "declaredLicense":"CC0", "used":False, "reason":"Account-gated download; keyboard/pivot quality unverified. Original asset authored instead."},
             {"url":"https://blendswap.com/blend/14121", "author":"Bey987", "declaredLicense":"CC0", "used":False, "reason":"Account-gated download; Blender 2.7 asset and separate action geometry unverified."},
@@ -732,6 +795,8 @@ def export(keys, string_count):
         "fileBytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
         "validated": ["88 independent key pivots", "52 natural and 36 accidental keys", "MIDI 21 through 108", "Y-up metre translations in exported GLB", "identity local rest rotations for keys", "key child meshes baked in pivot-local space", "exported cap top/front bounds match geometry contract", "separate lid, sustain pedal and 69 independent damper heads"],
     }
+    if fixed_score:
+        manifest["fixedScorePaper"] = fixed_score
     (OUTPUT/"piano-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n")
     print("PIANO_EXPORTED", json.dumps(manifest, ensure_ascii=False))
     return manifest
@@ -796,9 +861,12 @@ def main():
     global ROOT_NODE, OUTPUT, PREVIEWS
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--fixed-score-paper", action="store_true", help="Bake a reference score spread into an isolated native stage export")
     parser.add_argument("--contract-only", action="store_true")
     parser.add_argument("--output", type=Path, help="Isolated candidate asset directory; preserves the project assets")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
+    if args.fixed_score_paper and (args.output is None or args.output.resolve() == OUTPUT.resolve() or args.contract_only):
+        parser.error("--fixed-score-paper requires an isolated model output; the web stage supplies its own pages")
     if args.output is not None:
         OUTPUT = args.output.resolve()
         PREVIEWS = OUTPUT / "previews"
@@ -813,7 +881,8 @@ def main():
         print("PIANO_CONTRACT", OUTPUT/"piano-geometry.json")
         return
     print("PIANO_STAGE case", flush=True)
-    build_case()
+    desk = build_case()
+    fixed_score = add_fixed_score(desk) if args.fixed_score_paper else None
     print("PIANO_STAGE strings", flush=True)
     string_count = build_strings()
     print("PIANO_STAGE keyboard", flush=True)
@@ -823,7 +892,7 @@ def main():
     print("PIANO_STAGE consolidate", flush=True)
     convert_and_merge()
     print("PIANO_STAGE export", flush=True)
-    export(keys, string_count)
+    export(keys, string_count, fixed_score)
     if args.preview:
         preview()
 
