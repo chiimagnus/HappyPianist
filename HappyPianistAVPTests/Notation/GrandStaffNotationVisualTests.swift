@@ -64,6 +64,7 @@ private struct VisualSnapshot {
     let hash: String
     let sampledInkPixelCount: Int
     let chromaticInk: ChromaticInk?
+    let pixels: Data?
 
     var description: String {
         "\(name)|\(width)x\(height)|sha256=\(hash)|sampledInk=\(sampledInkPixelCount)"
@@ -79,6 +80,7 @@ private func visualSnapshot(
     viewport: CGSize = CGSize(width: 800, height: 320),
     fullCanvas: Bool = false,
     inspectColors: Bool = false,
+    capturePixels: Bool = false,
     colorScheme: ColorScheme = .light
 ) throws -> VisualSnapshot {
     try PianoNotationFont.register()
@@ -131,7 +133,8 @@ private func visualSnapshot(
         bitmap.setFillColor(CGColor(gray: colorScheme == .dark ? 0 : 1, alpha: 1))
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
-        snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height, inspectColors: inspectColors)
+        snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height,
+            inspectColors: inspectColors, capturePixels: capturePixels)
         if let imageURL,
            let image = bitmap.makeImage(),
            let destination = CGImageDestinationCreateWithURL(imageURL as CFURL, "public.png" as CFString, 1, nil)
@@ -149,7 +152,8 @@ private func normalizedSnapshot(
     bitmap: CGContext,
     width: Int,
     height: Int,
-    inspectColors: Bool
+    inspectColors: Bool,
+    capturePixels: Bool
 ) -> VisualSnapshot? {
     let byteCount = width * height * 4
     guard let data = bitmap.data else { return nil }
@@ -179,7 +183,8 @@ private func normalizedSnapshot(
         height: height,
         hash: hash,
         sampledInkPixelCount: sampledInkPixelCount,
-        chromaticInk: ink
+        chromaticInk: ink,
+        pixels: capturePixels ? Data(bytes) : nil
     )
 }
 
@@ -1012,6 +1017,105 @@ func notationPrintoutControlsMatchIndependentInkControls() throws {
                     #expect(snapshots[0].hash != snapshots[3].hash)
                 }
                 print("NOTATION_PRINTOUT|tick=\(tick)|width=\(width)|theme=\(theme)|hashes=\(snapshots.map(\.hash).joined(separator: ","))")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationHiddenPrintoutComponentsDrawOnlyIndependentInk() throws {
+    for isRest in [false, true] {
+        let content = isRest
+            ? "<rest><display-step>C</display-step><display-octave>6</display-octave></rest>"
+            : "<pitch><step>C</step><alter>1</alter><octave>6</octave></pitch>"
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>4</divisions>
+        <time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+        <note print-object="no" print-dot="yes" print-leger="yes">\(content)<duration>6</duration>
+        <voice>1</voice><type>quarter</type><dot/>\(isRest ? "" : "<accidental>sharp</accidental>")</note>
+        <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
+        <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type></note>
+        </measure></part></score-partwise>
+        """
+        let model = try ruleVisualModel(xml: xml, tick: 0)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                size: viewport, lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0
+            )
+            let source = presentation.notationLayout
+            let viewportLayout = presentation.viewportLayout
+            func control(dots: Bool, ledger: Bool) -> GrandStaffNotationPresentation {
+                let layout = GrandStaffNotationLayout(
+                    items: source.items.filter { dots || $0.tick != 0 },
+                    chords: source.chords,
+                    rests: source.rests.filter { dots || $0.tick != 0 },
+                    ties: source.ties, slurs: source.slurs, tuplets: source.tuplets,
+                    barlines: source.barlines, beams: source.beams,
+                    ledgerLines: source.ledgerLines.filter { ledger || $0.tick != 0 },
+                    marks: source.marks, wedges: source.wedges, attributeChanges: source.attributeChanges,
+                    context: source.context, doubleTremolos: source.doubleTremolos, noteLines: source.noteLines
+                )
+                return GrandStaffNotationPresentation(
+                    notationLayout: layout, viewportLayout: viewportLayout,
+                    focusedHand: presentation.focusedHand, chordsByID: presentation.chordsByID,
+                    itemsByChordID: Dictionary(grouping: layout.items, by: { $0.chordID ?? "" }),
+                    beamedChordIDs: presentation.beamedChordIDs,
+                    defaultScrollAnchorY: presentation.defaultScrollAnchorY
+                )
+            }
+            #expect(source.chords.allSatisfy { $0.tick != 0 })
+            for theme: ColorScheme in [.light, .dark] {
+                let snapshots = try [control(dots: false, ledger: false),
+                    control(dots: true, ledger: false), control(dots: false, ledger: true),
+                    presentation].map {
+                    try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: $0,
+                        viewport: viewport, fullCanvas: true, capturePixels: true, colorScheme: theme)
+                }
+                let blank = try #require(snapshots[0].pixels)
+                let dots = try #require(snapshots[1].pixels)
+                let ledger = try #require(snapshots[2].pixels)
+                let combined = try #require(snapshots[3].pixels)
+                let pixelWidth = snapshots[0].width
+                var dotBounds = CGRect.null
+                var ledgerRows = Set<Int>()
+                var dotCount = 0
+                var ledgerCount = 0
+                var unexpectedPixels = 0
+                for offset in stride(from: 0, to: blank.count, by: 4) {
+                    let range = offset ..< offset + 4
+                    let background = blank[range]
+                    let dotChanged = dots[range] != background
+                    let ledgerChanged = ledger[range] != background
+                    let x = (offset / 4) % pixelWidth
+                    let y = (offset / 4) / pixelWidth
+                    if dotChanged {
+                        dotCount += 1
+                        dotBounds = dotBounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+                    }
+                    if ledgerChanged {
+                        ledgerCount += 1
+                        ledgerRows.insert(y)
+                    }
+                    if dotChanged && ledgerChanged
+                        || combined[range] != (dotChanged ? dots[range] : ledger[range]) {
+                        unexpectedPixels += 1
+                    }
+                }
+                #expect(dotCount > 0)
+                #expect(dotBounds.width < viewportLayout.lineSpacing && dotBounds.height < viewportLayout.lineSpacing)
+                if isRest {
+                    #expect(ledgerCount == 0)
+                } else {
+                    let rowGroups = ledgerRows.filter { !ledgerRows.contains($0 - 1) }.count
+                    #expect(ledgerCount > 0)
+                    #expect(rowGroups == 2)
+                }
+                #expect(unexpectedPixels == 0)
+                print("NOTATION_HIDDEN_PRINTOUT|rest=\(isRest)|width=\(width)|theme=\(theme)|dot=\(dotCount)|dotBounds=\(dotBounds.size)|ledger=\(ledgerCount)|rows=\(ledgerRows.count)|unexpected=\(unexpectedPixels)|hashes=\(snapshots.map(\.hash).joined(separator: ","))")
             }
         }
     }

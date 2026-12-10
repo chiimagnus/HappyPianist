@@ -15,6 +15,7 @@ struct GrandStaffChordLayoutService {
         let dotCount: Int
         let noteSize: ScoreNoteSize
         let ledgerStaffSteps: [Int]
+        let isBodyVisible: Bool
 
         init(
             id: String,
@@ -28,7 +29,8 @@ struct GrandStaffChordLayoutService {
             accidentalBounds: GrandStaffGlyphBounds? = nil,
             dotCount: Int = 0,
             noteSize: ScoreNoteSize = .full,
-            ledgerStaffSteps: [Int] = []
+            ledgerStaffSteps: [Int] = [],
+            isBodyVisible: Bool = true
         ) {
             self.id = id
             self.staffNumber = staffNumber
@@ -42,6 +44,7 @@ struct GrandStaffChordLayoutService {
             self.dotCount = dotCount
             self.noteSize = noteSize
             self.ledgerStaffSteps = ledgerStaffSteps
+            self.isBodyVisible = isBodyVisible
         }
     }
 
@@ -156,43 +159,56 @@ struct GrandStaffChordLayoutService {
     }
 
     func makeLayout(chords: [Chord]) -> Result {
+        // A hidden body may retain independently printed components, but cannot
+        // participate in visible notehead collisions or determine a shared stem.
+        let bodyChords = chords.compactMap { chord -> Chord? in
+            let notes = chord.notes.filter(\.isBodyVisible)
+            guard !notes.isEmpty else { return nil }
+            return Chord(id: chord.id, tick: chord.tick, xPosition: chord.xPosition, notes: notes)
+        }
+        let bodyChordsByID = Dictionary(uniqueKeysWithValues: bodyChords.map { ($0.id, $0) })
         let sortedChords = chords.sorted { lhs, rhs in
             if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
-            let lhsVoice = lhs.notes.map(\.voice).min() ?? 1
-            let rhsVoice = rhs.notes.map(\.voice).min() ?? 1
+            let lhsVoice = (bodyChordsByID[lhs.id] ?? lhs).notes.map(\.voice).min() ?? 1
+            let rhsVoice = (bodyChordsByID[rhs.id] ?? rhs).notes.map(\.voice).min() ?? 1
             if lhsVoice != rhsVoice { return lhsVoice < rhsVoice }
             return lhs.id < rhs.id
         }
-        let chordsByTick = Dictionary(grouping: sortedChords, by: \.tick)
+        let chordsByTick = Dictionary(grouping: bodyChords, by: \.tick)
         var placedNotesByTick: [Int: [PlacedNote]] = [:]
         var baseLayouts: [BaseLayout] = []
         baseLayouts.reserveCapacity(sortedChords.count)
 
         for chord in sortedChords where chord.notes.isEmpty == false {
-            let direction = resolvedDirection(for: chord, among: chordsByTick[chord.tick] ?? [])
-            let noteSize = chord.notes.map(\.noteSize).max {
+            let bodyChord = bodyChordsByID[chord.id]
+            let bodyNotes = bodyChord?.notes ?? []
+            let referenceChord = bodyChord ?? chord
+            let direction = resolvedDirection(for: referenceChord, among: chordsByTick[chord.tick] ?? [])
+            let noteSize = referenceChord.notes.map(\.noteSize).max {
                 metrics.glyphScale(size: $0) < metrics.glyphScale(size: $1)
             } ?? .full
             let chordScale = metrics.glyphScale(size: noteSize)
             let attachmentOffset = direction == .up ? 0.5 : -0.5
-            let displacements = noteheadOffsets(for: chord.notes, direction: direction, chordScale: chordScale)
+            let displacements = noteheadOffsets(for: bodyNotes, direction: direction, chordScale: chordScale)
             // Convert each note's column units into a common stem attachment.
             // A mixed-size chord shares one physical stem, not one scale.
-            let internalOffsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
+            let internalOffsets = Dictionary(uniqueKeysWithValues: bodyNotes.map { note in
                 let attachment = noteheadAttachmentOffset(note: note, direction: direction, chordScale: chordScale)
                 return (note.id, (displacements[note.id] ?? 0) + attachment)
             })
-            let collisionShift = resolvedCollisionShift(
-                chord: chord,
-                internalOffsets: internalOffsets,
-                chordScale: chordScale,
-                placedNotes: placedNotesByTick[chord.tick] ?? []
-            )
+            let collisionShift = bodyChord.map {
+                resolvedCollisionShift(
+                    chord: $0,
+                    internalOffsets: internalOffsets,
+                    chordScale: chordScale,
+                    placedNotes: placedNotesByTick[chord.tick] ?? []
+                )
+            } ?? 0
             let offsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
                 let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
                 return (note.id, (internalOffsets[note.id] ?? 0) + collisionShift * ratio)
             })
-            let highToLow = chord.notes.sorted(by: isVisuallyHigher)
+            let highToLow = referenceChord.notes.sorted(by: isVisuallyHigher)
             guard let highest = highToLow.first, let lowest = highToLow.last else { continue }
             let start = direction == .up ? lowest : highest
             let end = direction == .up ? highest : lowest
@@ -200,15 +216,15 @@ struct GrandStaffChordLayoutService {
                 chord: chord,
                 noteSize: noteSize,
                 direction: direction,
-                isStemVisible: chord.notes.contains { $0.sourceStem == .none } == false &&
-                    chord.notes.allSatisfy(\.noteTypeHasStem) &&
-                    chord.notes.contains { $0.noteheadInk != nil },
+                isStemVisible: bodyNotes.contains { $0.sourceStem == .none } == false &&
+                    bodyNotes.allSatisfy(\.noteTypeHasStem) &&
+                    bodyNotes.contains { $0.noteheadInk != nil },
                 noteheadXOffsets: offsets,
                 stemStartItemID: start.id,
                 stemEndItemID: end.id,
                 stemXOffset: collisionShift + attachmentOffset
             ))
-            placedNotesByTick[chord.tick, default: []].append(contentsOf: chord.notes.map {
+            placedNotesByTick[chord.tick, default: []].append(contentsOf: bodyNotes.map {
                 PlacedNote(
                     staffNumber: $0.staffNumber,
                     rect: noteheadRect(note: $0, xOffset: offsets[$0.id] ?? collisionShift)
@@ -217,7 +233,7 @@ struct GrandStaffChordLayoutService {
         }
 
         let notePlacements = baseLayouts.flatMap(makeNotePlacements)
-        let accidentalOffsets = accidentalOffsets(notePlacements: notePlacements)
+        let accidentalOffsets = accidentalOffsets(notePlacements: notePlacements.filter(\.note.isBodyVisible))
         let dotLayouts = dotLayouts(baseLayouts: baseLayouts, notePlacements: notePlacements)
         let ledgerLines = ledgerLines(notePlacements: notePlacements)
         let layouts = baseLayouts.map { base in
@@ -338,7 +354,8 @@ struct GrandStaffChordLayoutService {
                 if $0.note.staffStep != $1.note.staffStep { return $0.note.staffStep < $1.note.staffStep }
                 return $0.note.id < $1.note.id
             }
-            let rightmostNote = groupNotes.map(\.rect.maxX).max() ?? 0
+            let rightmostNote = groupNotes.filter { $0.note.isBodyVisible || $0.note.dotCount > 0 }
+                .map(\.rect.maxX).max() ?? 0
             var placedDots: [PlacedMark] = []
 
             for placement in dottedNotes {

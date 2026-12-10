@@ -1112,22 +1112,24 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for rest in rests {
-            guard let token = rest.glyphToken else { continue }
+            guard let token = rest.anchorGlyphToken else { continue }
             let color = resolvedNotationColor(isHighlighted: rest.isHighlighted, staffNumber: rest.staffNumber)
             let scale = engravingMetrics.glyphScale(size: rest.noteSize)
-            drawGlyph(
-                token,
-                baselineAt: CGPoint(
-                    x: layout.xPosition(rest.xPosition),
-                    y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
-                ),
-                centeredOnAdvance: true,
-                scale: scale,
-                color: color,
-                opacity: rest.isHighlighted ? 1 : 0.55,
-                in: context,
-                layout: layout
-            )
+            if rest.isBodyVisible {
+                drawGlyph(
+                    token,
+                    baselineAt: CGPoint(
+                        x: layout.xPosition(rest.xPosition),
+                        y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
+                    ),
+                    centeredOnAdvance: true,
+                    scale: scale,
+                    color: color,
+                    opacity: rest.isHighlighted ? 1 : 0.55,
+                    in: context,
+                    layout: layout
+                )
+            }
             if rest.dotCount > 0,
                let restBounds = engravingMetrics.bounds(for: token),
                let dotBounds = engravingMetrics.bounds(for: .augmentationDot)
