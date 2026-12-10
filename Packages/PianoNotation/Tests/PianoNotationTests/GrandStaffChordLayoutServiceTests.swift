@@ -149,6 +149,44 @@ struct GrandStaffChordLayoutServiceTests {
         #expect((shared?.maxXOffsetStaffSpaces ?? 0) > 2)
     }
 
+    @Test
+    func mixedSizeNotesAttachToOneStemAndScaleTheirOwnInk() throws {
+        let metrics = GrandStaffEngravingMetrics()
+        let sizes: [ScoreNoteSize] = [.graceCue, .cue, .full, .large]
+        for direction in [GrandStaffStemDirection.up, .down] {
+            let stem: ScoreStem = direction == .up ? .up : .down
+            for left in sizes {
+                for right in sizes {
+                    let notes = [
+                        note("low", step: -4, stem: stem, accidental: .accidentalSharp, dots: 2, size: left, ledgerSteps: [-4]),
+                        note("high", step: -3, stem: stem, accidental: .accidentalFlat, dots: 1, size: right)
+                    ]
+                    let result = service.makeLayout(chords: [chord(id: "mixed", notes: notes)])
+                    let layout = try #require(result.chords.first)
+                    let scale = metrics.glyphScale(size: layout.noteSize)
+                    #expect(scale == max(metrics.glyphScale(size: left), metrics.glyphScale(size: right)))
+                    let stemX = layout.stemXOffset * metrics.noteheadColumnWidth * scale
+                    for note in notes {
+                        let glyphScale = metrics.glyphScale(size: note.noteSize)
+                        let centerX = try #require(layout.noteheadXOffsets[note.id]) * metrics.noteheadColumnWidth * glyphScale
+                        let distance = abs(centerX - stemX)
+                        #expect(abs(distance - metrics.noteheadColumnWidth * glyphScale / 2) < 0.000001)
+                        let accidental = try #require(layout.accidentalXOffsetsStaffSpaces[note.id])
+                        let bounds = try #require(note.accidentalToken.flatMap(metrics.bounds))
+                        #expect(accidental + bounds.maxX * glyphScale < centerX)
+                        let dots = try #require(layout.dotLayouts[note.id])
+                        #expect(dots.xOffsetStaffSpaces > centerX)
+                    }
+                    let ledger = try #require(result.ledgerLines.first)
+                    let centerX = try #require(layout.noteheadXOffsets["low"]) * metrics.noteheadColumnWidth * metrics.glyphScale(size: left)
+                    let width = metrics.noteheadColumnWidth * metrics.glyphScale(size: left)
+                    #expect(abs(ledger.minXOffsetStaffSpaces - (centerX - width / 2 - metrics.ledgerLineExtension)) < 0.000001)
+                    #expect(abs(ledger.maxXOffsetStaffSpaces - (centerX + width / 2 + metrics.ledgerLineExtension)) < 0.000001)
+                }
+            }
+        }
+    }
+
     private func chord(
         id: String,
         tick: Int = 0,
@@ -165,6 +203,7 @@ struct GrandStaffChordLayoutServiceTests {
         stem: ScoreStem = .unspecified,
         accidental: GrandStaffGlyphToken? = nil,
         dots: Int = 0,
+        size: ScoreNoteSize = .full,
         ledgerSteps: [Int] = []
     ) -> GrandStaffChordLayoutService.Note {
         GrandStaffChordLayoutService.Note(
@@ -175,6 +214,7 @@ struct GrandStaffChordLayoutServiceTests {
             sourceStem: stem,
             accidentalToken: accidental,
             dotCount: dots,
+            noteSize: size,
             ledgerStaffSteps: ledgerSteps
         )
     }

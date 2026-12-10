@@ -432,6 +432,7 @@ public struct MusicXMLStructureExpander {
                         isPrintObjectVisible: note.isPrintObjectVisible,
                         isChord: note.isChord,
                         isGrace: note.isGrace,
+                        isCue: note.isCue,
                         graceSlash: note.graceSlash,
                         graceStealTimePrevious: note.graceStealTimePrevious,
                         graceStealTimeFollowing: note.graceStealTimeFollowing,

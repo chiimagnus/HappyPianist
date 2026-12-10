@@ -84,14 +84,14 @@ private func headerPresentation(
     let chords = all ? [
         GrandStaffNotationChord(id: "before", tick: 0, xPosition: -0.18, itemIDs: ["before"],
             stem: .init(direction: .up, isVisible: true, startItemID: "before", endItemID: "before", xOffset: 0.5),
-            noteType: .eighth),
+            noteType: .eighth, noteSize: .full),
         GrandStaffNotationChord(id: "upper", tick: 480, xPosition: 0.5, itemIDs: ["upper"],
             stem: .init(direction: .up, isVisible: true, startItemID: "upper", endItemID: "upper", xOffset: 0.5),
-            noteType: .eighth)
+            noteType: .eighth, noteSize: .full)
     ] : []
     let notation = GrandStaffNotationLayout(items: items, chords: chords,
         rests: all ? [.init(id: "rest", staffNumber: 2, voice: 2, tick: 0, xPosition: 0,
-            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true, staffStep: 4)] : [],
+            noteType: .quarter, durationTicks: 480, dotCount: 1, isMeasureRest: false, isHighlighted: true, staffStep: 4, noteSize: .full)] : [],
         ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, placementToken: "above",
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
             continuesFromPrevious: false, continuesToNext: false)] : [],
@@ -130,7 +130,7 @@ private func headerNote(
         tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
         fingerings: [], noteType: .eighth, noteheadGlyphToken: .noteheadBlack, chordID: id,
         noteheadXOffset: 0, accidentalXOffsetStaffSpaces: nil, dotXOffsetStaffSpaces: nil, dotStaffStep: nil,
-        beamID: nil, durationTicks: 240, isGrace: false, articulations: [], arpeggiate: nil, dotCount: 0)
+        beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], arpeggiate: nil, dotCount: 0)
 }
 
 @MainActor

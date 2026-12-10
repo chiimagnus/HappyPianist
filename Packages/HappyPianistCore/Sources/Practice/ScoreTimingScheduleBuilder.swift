@@ -226,7 +226,7 @@ private extension ScoreTimingScheduleBuilder {
 
     func makeGraceGroups(notes: [MusicXMLNoteEvent]) -> [GraceGroup] {
         var indicesByKey: [GraceGroupKey: [Int]] = [:]
-        for (index, note) in notes.enumerated() where note.isGrace && note.isRest == false {
+        for (index, note) in notes.enumerated() where note.isGrace && note.isSoundingNote {
             let key = GraceGroupKey(
                 lane: GraceLane(
                     partID: note.partID,
@@ -431,7 +431,7 @@ private extension ScoreTimingScheduleBuilder {
 
         for index in notes.indices {
             let note = notes[index]
-            guard note.isRest == false,
+            guard note.isSoundingNote,
                   note.isGrace == false,
                   let midiNote = note.midiNote,
                   let arpeggiate = note.arpeggiate
@@ -524,7 +524,7 @@ private extension ScoreTimingScheduleBuilder {
         profile: MusicXMLInterpretationProfile,
         entries: inout [MutableEntry]
     ) {
-        for index in notes.indices where notes[index].isGrace == false {
+        for index in notes.indices where !notes[index].isCue && !notes[index].isGrace {
             guard profile.hasDurationRule(for: notes[index].articulations) else { continue }
             let multiplier = profile.durationMultiplier(for: notes[index].articulations)
             let rawDuration = max(0, entries[index].performedOffTick - entries[index].performedOnTick)
@@ -548,7 +548,7 @@ private extension ScoreTimingScheduleBuilder {
         entries: inout [MutableEntry]
     ) {
         let playableIndices = notes.indices.filter { index in
-            notes[index].isRest == false && notes[index].isGrace == false
+            notes[index].isSoundingNote && !notes[index].isGrace
         }
         let indicesByLane = Dictionary(grouping: playableIndices) { lane(for: notes[$0]) }
 
@@ -677,7 +677,7 @@ private extension ScoreTimingScheduleBuilder {
     ) -> [ScoreTimingDirective] {
         var caesuraByTick: [Int: ScoreTimingDirective] = [:]
 
-        for index in notes.indices where notes[index].isRest == false && notes[index].isGrace == false {
+        for index in notes.indices where notes[index].isSoundingNote && !notes[index].isGrace {
             for notation in notes[index].performanceNotations {
                 let provenance = ScoreTimingProvenance.performanceNotation(
                     kind: notation.kind,
@@ -738,7 +738,7 @@ private extension ScoreTimingScheduleBuilder {
     ) -> [Int] {
         let candidates = notes.indices.filter { index in
             let note = notes[index]
-            return note.isRest == false
+            return note.isSoundingNote
                 && note.isGrace == false
                 && lane(for: note) == group.key.lane
                 && note.tick < group.key.tick
@@ -753,7 +753,7 @@ private extension ScoreTimingScheduleBuilder {
     ) -> [Int] {
         let candidates = notes.indices.filter { index in
             let note = notes[index]
-            return note.isRest == false
+            return note.isSoundingNote
                 && note.isGrace == false
                 && lane(for: note) == group.key.lane
                 && note.tick >= group.key.tick

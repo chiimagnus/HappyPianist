@@ -450,7 +450,6 @@ private let notationVisualRuleProbes: [NotationVisualRuleProbe] = [
     .init(rule: "T3 finger substitution", file: "note-semantics", source: "substitution=\"yes\"", control: "substitution=\"no\""),
     .init(rule: "T3 feathered beam", file: "note-semantics", source: " fan=\"accel\"", control: ""),
     .init(rule: "T3 tuplet ratio", file: "note-semantics", source: "show-number=\"both\"", control: "show-number=\"actual\""),
-    .init(rule: "T3 cue size", file: "note-semantics", source: " size=\"cue\"", control: "", secondMeasure: true),
     .init(rule: "T3 non-arpeggiate", file: "note-semantics", source: "<notations><non-arpeggiate type=\"bottom\" number=\"1\"/></notations>", control: "", additionalRemovals: ["<notations><non-arpeggiate type=\"top\" number=\"1\"/></notations>"], secondMeasure: true),
     .init(rule: "T4 sfz", file: "direction-semantics", source: "<direction placement=\"below\"><direction-type><dynamics><sfz/></dynamics></direction-type><staff>1</staff></direction>", control: ""),
     .init(rule: "T4 metronome parentheses", file: "direction-semantics", source: "parentheses=\"yes\"", control: "parentheses=\"no\""),
@@ -512,6 +511,51 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     #expect(pairing.spans.count == 2)
     #expect(pairing.spans.flatMap(\.continuationIndices).count == 1)
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
+}
+
+@MainActor
+@Test
+func notationCueSizeIsIndependentOfCueSilence() throws {
+    // A cue note already defaults to cue size; only an explicit full override changes ink.
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 cue size explicit vs full", file: "note-semantics",
+        source: " size=\"cue\"", control: " size=\"full\"", secondMeasure: true
+    ))
+    try compareNotationSourceRulePixels(.init(
+        rule: "T3 cue size explicit vs implicit", file: "note-semantics",
+        source: " size=\"cue\"", control: "", secondMeasure: true, expectsDifference: false
+    ))
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/cue-notation.musicxml"), encoding: .utf8)
+    let probes: [(String, Int, String, String)] = [
+        ("cue-full", 1, "size=\"full\">quarter", "size=\"cue\">quarter"),
+        ("sounding-small", 2, "<step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type size=\"cue\">",
+            "<step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type size=\"full\">"),
+        ("large", 3, "size=\"large\">quarter", "size=\"full\">quarter"),
+        ("grace-cue", 4, "<voice>1</voice><type>eighth</type></note>", "<voice>1</voice><type size=\"full\">eighth</type></note>"),
+        ("grace-full", 5, "size=\"full\">eighth", "size=\"cue\">eighth"),
+        ("rest", 7, "<rest/><duration>4</duration><voice>1</voice><type size=\"cue\">",
+            "<rest/><duration>4</duration><voice>1</voice><type size=\"full\">")
+    ]
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+    for (name, beat, token, replacement) in probes {
+        try #require(xml.components(separatedBy: token).count == 2)
+        let control = xml.replacingOccurrences(of: token, with: replacement)
+        let controlScore = try MusicXMLParser().parse(data: Data(control.utf8))
+        let controlPlan = makeTestScorePerformancePlan(from: controlScore, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+        #expect(plan.noteEvents == controlPlan.noteEvents)
+        let tick = beat * ScoreTimebase.ticksPerQuarter
+        let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
+        let controlModel = try ruleVisualModel(xml: control, tick: tick)
+        for width in [480.0, 800.0, 1600.0] {
+            let viewport = CGSize(width: width, height: 320)
+            let actual = try visualSnapshot(model: sourceModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            let comparison = try visualSnapshot(model: controlModel, scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
+            #expect(actual.sampledInkPixelCount > 100 && comparison.sampledInkPixelCount > 100)
+            #expect(actual.hash != comparison.hash, Comment(rawValue: name))
+            print("NOTATION_CUE_SIZE_PROBE|\(name)|width=\(width)|source=\(actual.hash)|control=\(comparison.hash)")
+        }
+    }
 }
 
 @MainActor
@@ -698,7 +742,7 @@ private func overlappingHeadPairs(_ presentation: GrandStaffNotationPresentation
     let metrics = GrandStaffEngravingMetrics()
     let boxes = presentation.notationLayout.items.compactMap { item -> (tick: Int, staff: Int, rect: CGRect)? in
         guard let glyph = item.noteheadGlyphToken, let bounds = metrics.bounds(for: glyph) else { return nil }
-        let scale = metrics.glyphScale(isGrace: item.isGrace)
+        let scale = metrics.glyphScale(size: item.noteSize)
         let x = viewport.xPosition(item.xPosition) + item.noteheadXOffset * viewport.noteheadColumnWidth * scale
         guard x >= viewport.contentMinX, x <= viewport.contentMaxX else { return nil }
         let y = viewport.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)

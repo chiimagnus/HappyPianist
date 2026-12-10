@@ -666,7 +666,7 @@ struct GrandStaffNotationRenderer {
         guard items.isEmpty == false else { return }
 
         for item in items {
-            let glyphScale = engravingMetrics.glyphScale(isGrace: item.isGrace)
+            let glyphScale = engravingMetrics.glyphScale(size: item.noteSize)
             let x = layout.xPosition(item.xPosition)
                 + item.noteheadXOffset * layout.noteheadColumnWidth * glyphScale
             let y = layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
@@ -783,7 +783,7 @@ struct GrandStaffNotationRenderer {
                 y: layout.yPosition(staffStep: isAbove ? 8 : 0, staffNumber: staffNumber)
             )
         }
-        let scale = engravingMetrics.glyphScale(isGrace: item.isGrace)
+        let scale = engravingMetrics.glyphScale(size: item.noteSize)
         return CGPoint(
             x: layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
             y: layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
@@ -899,6 +899,7 @@ struct GrandStaffNotationRenderer {
         for rest in rests {
             guard let token = rest.glyphToken else { continue }
             let color = resolvedNotationColor(isHighlighted: rest.isHighlighted, staffNumber: rest.staffNumber)
+            let scale = engravingMetrics.glyphScale(size: rest.noteSize)
             drawGlyph(
                 token,
                 baselineAt: CGPoint(
@@ -906,7 +907,7 @@ struct GrandStaffNotationRenderer {
                     y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
                 ),
                 centeredOnAdvance: true,
-                scale: 1,
+                scale: scale,
                 color: color,
                 opacity: rest.isHighlighted ? 1 : 0.55,
                 in: context,
@@ -917,7 +918,7 @@ struct GrandStaffNotationRenderer {
                let dotBounds = engravingMetrics.bounds(for: .augmentationDot)
             {
                 let dotStaffStep = rest.staffStep.isMultiple(of: 2) ? rest.staffStep + 1 : rest.staffStep
-                let firstDotOffset = restBounds.maxX + engravingMetrics.dotNoteheadGap - dotBounds.minX
+                let firstDotOffset = restBounds.maxX * scale + engravingMetrics.dotNoteheadGap - dotBounds.minX * scale
                 for dotIndex in 0 ..< rest.dotCount {
                     drawGlyph(
                         .augmentationDot,
@@ -928,7 +929,7 @@ struct GrandStaffNotationRenderer {
                             y: layout.yPosition(staffStep: dotStaffStep, staffNumber: rest.staffNumber)
                         ),
                         centeredOnAdvance: true,
-                        scale: 1,
+                        scale: scale,
                         color: color,
                         opacity: rest.isHighlighted ? 1 : 0.55,
                         in: context,
@@ -958,8 +959,7 @@ struct GrandStaffNotationRenderer {
             guard let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false else { continue }
 
             let fadeScale = chordFadeScale(for: chordItems, focusedHand: focusedHand)
-            let isGrace = chordItems.allSatisfy(\.isGrace)
-            let glyphScale = engravingMetrics.glyphScale(isGrace: isGrace)
+            let glyphScale = engravingMetrics.glyphScale(size: chord.noteSize)
             guard let stem = chordLayoutService.stemGeometry(
                 stem: chord.stem,
                 chordX: layout.xPosition(chord.xPosition),
@@ -1028,7 +1028,7 @@ struct GrandStaffNotationRenderer {
                 guard chord.stem.isVisible, chord.noteType.grandStaffHasStem,
                       let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false
                 else { continue }
-                let glyphScale = engravingMetrics.glyphScale(isGrace: chordItems.allSatisfy(\.isGrace))
+                let glyphScale = engravingMetrics.glyphScale(size: chord.noteSize)
                 guard let stem = chordLayoutService.stemGeometry(
                     stem: chord.stem,
                     chordX: layout.xPosition(chord.xPosition),
@@ -1113,7 +1113,7 @@ struct GrandStaffNotationRenderer {
                 context.stroke(path, with: .color(Color.primary.opacity(0.45 * chordScale)), style: stemStroke)
                 if chord.graceSlashGlyphToken != nil {
                     drawGraceSlash(chord: chord, stemEnd: adjustedEnd,
-                        scale: engravingMetrics.glyphScale(isGrace: true), in: context,
+                        scale: engravingMetrics.glyphScale(size: chord.noteSize), in: context,
                         fadeScale: chordScale, layout: layout)
                 }
             }
@@ -1166,7 +1166,7 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> [String: CGPoint] {
         Dictionary(uniqueKeysWithValues: items.map { item in
-            let scale = engravingMetrics.glyphScale(isGrace: item.isGrace)
+            let scale = engravingMetrics.glyphScale(size: item.noteSize)
             return (item.id, CGPoint(
                 x: layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
                 y: layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
@@ -1190,7 +1190,7 @@ struct GrandStaffNotationRenderer {
                 noteheadToken,
                 enclosures: item.noteheadEnclosures,
                 baselineAt: CGPoint(x: x, y: y),
-                scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
+                scale: engravingMetrics.glyphScale(size: item.noteSize),
                 color: noteColor,
                 opacity: baseOpacity * fadeScale,
                 in: context,
@@ -1205,7 +1205,7 @@ struct GrandStaffNotationRenderer {
                 accidentalToken,
                 enclosures: item.displayedAccidental?.enclosures ?? [],
                 baselineAt: CGPoint(x: chordBaseX + accidentalXOffset * layout.lineSpacing, y: y),
-                scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
+                scale: engravingMetrics.glyphScale(size: item.noteSize),
                 color: noteColor,
                 opacity: accidentalOpacity,
                 in: context,
@@ -1226,7 +1226,7 @@ struct GrandStaffNotationRenderer {
                         y: layout.yPosition(staffStep: dotStaffStep, staffNumber: item.staffNumber)
                     ),
                     centeredOnAdvance: true,
-                    scale: engravingMetrics.glyphScale(isGrace: item.isGrace),
+                    scale: engravingMetrics.glyphScale(size: item.noteSize),
                     color: noteColor,
                     opacity: baseOpacity * fadeScale,
                     in: context,

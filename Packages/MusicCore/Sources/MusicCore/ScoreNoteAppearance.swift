@@ -110,6 +110,13 @@ public struct ScoreRestDisplayPosition: Equatable, Sendable {
     public var isValid: Bool { step != nil && octave != nil }
 }
 
+public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
+    case full
+    case cue
+    case graceCue = "grace-cue"
+    case large
+}
+
 /// Raw appearance values are retained even when a renderer cannot interpret them.
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
@@ -120,6 +127,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let accidentalParenthesesToken: String?
     public let accidentalBracketToken: String?
     public let restDisplayPosition: ScoreRestDisplayPosition?
+    public let noteTypeSizeToken: String?
 
     public init(
         filledToken: String? = nil,
@@ -128,7 +136,8 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         editorialToken: String? = nil,
         accidentalParenthesesToken: String? = nil,
         accidentalBracketToken: String? = nil,
-        restDisplayPosition: ScoreRestDisplayPosition? = nil
+        restDisplayPosition: ScoreRestDisplayPosition? = nil,
+        noteTypeSizeToken: String? = nil
     ) {
         self.filledToken = filledToken
         self.noteheadParenthesesToken = noteheadParenthesesToken
@@ -137,6 +146,14 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         self.accidentalParenthesesToken = accidentalParenthesesToken
         self.accidentalBracketToken = accidentalBracketToken
         self.restDisplayPosition = restDisplayPosition
+        self.noteTypeSizeToken = noteTypeSizeToken
+    }
+
+    /// An explicit size overrides the contextual default, independently of sound.
+    public func effectiveSize(isGrace: Bool, isCue: Bool) -> ScoreNoteSize {
+        if let token = noteTypeSizeToken, let size = ScoreNoteSize(rawValue: token) { return size }
+        if isGrace && isCue { return .graceCue }
+        return isGrace || isCue ? .cue : .full
     }
 
     public var filled: Bool? {

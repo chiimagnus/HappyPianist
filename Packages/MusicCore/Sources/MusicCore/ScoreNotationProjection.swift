@@ -6,6 +6,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case accidental
             case notehead
             case rest
+            case noteSize
             case beam
             case mark
         }
@@ -16,6 +17,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedAccidentalToken
             case unsupportedNoteheadToken
             case invalidRestDisplayPosition
+            case unsupportedNoteSize
             case unsupportedBeamValue
             case unsupportedArticulation
             case unsupportedArpeggioDirection
@@ -259,6 +261,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let staff: Int
         public let voice: Int
         public let isGrace: Bool
+        public let isCue: Bool
         public let graceSlash: Bool
         public let ties: [ScoreTie]
         public let slurs: [ScoreSlur]
@@ -290,6 +293,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             staff: Int = 1,
             voice: Int = 1,
             isGrace: Bool = false,
+            isCue: Bool = false,
             graceSlash: Bool = false,
             ties: [ScoreTie] = [],
             slurs: [ScoreSlur] = [],
@@ -320,6 +324,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.staff = staff
             self.voice = voice
             self.isGrace = isGrace
+            self.isCue = isCue
             self.graceSlash = graceSlash
             self.ties = ties
             self.slurs = slurs

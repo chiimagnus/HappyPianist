@@ -197,6 +197,7 @@ struct GrandStaffNotationLayoutService {
                 keySignatureFifths: source.keySignature?.fifths ?? 0,
                 displayedAccidental: nil,
                 isGrace: source.isGrace,
+                noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue),
                 graceSlash: source.graceSlash,
                 articulations: source.articulations,
                 arpeggiate: source.arpeggiate,
@@ -239,6 +240,7 @@ struct GrandStaffNotationLayoutService {
         let keySignatureFifths: Int
         var displayedAccidental: GrandStaffAccidental?
         let isGrace: Bool
+        let noteSize: ScoreNoteSize
         let graceSlash: Bool
         let articulations: Set<ScoreArticulation>
         let arpeggiate: ScoreArpeggiate?
@@ -292,6 +294,7 @@ struct GrandStaffNotationLayoutService {
                 beamID: nil,
                 durationTicks: note.durationTicks,
                 isGrace: note.isGrace,
+                noteSize: note.noteSize,
                 articulations: note.articulations,
                 arpeggiate: note.arpeggiate,
                 dotCount: note.dotCount
@@ -349,7 +352,8 @@ struct GrandStaffNotationLayoutService {
                 dotCount: source.isMeasureRest ? 0 : source.writtenRhythm?.dotCount ?? 0,
                 isMeasureRest: source.isMeasureRest,
                 isHighlighted: false,
-                staffStep: restStaffStep
+                staffStep: restStaffStep,
+                noteSize: source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
             )
         }
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
@@ -445,6 +449,7 @@ struct GrandStaffNotationLayoutService {
                 itemIDs: chord.itemIDs.filter { visibleItemIDs.contains($0) },
                 stem: chord.stem,
                 noteType: chord.noteType,
+                noteSize: chord.noteSize,
                 hasGraceSlash: chord.hasGraceSlash
             )
         }
@@ -475,7 +480,8 @@ struct GrandStaffNotationLayoutService {
                 dotCount: rest.dotCount,
                 isMeasureRest: rest.isMeasureRest,
                 isHighlighted: isHighlighted(rest.id),
-                staffStep: rest.staffStep
+                staffStep: rest.staffStep,
+                noteSize: rest.noteSize
             )
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
@@ -1215,7 +1221,7 @@ struct GrandStaffNotationLayoutService {
         let metrics = GrandStaffEngravingMetrics()
         var columns: [GrandStaffHorizontalSpacingService.RhythmicColumn] = []
         for item in items {
-            let scale = metrics.glyphScale(isGrace: item.isGrace)
+            let scale = metrics.glyphScale(size: item.noteSize)
             let noteheadBounds = item.noteheadGlyphToken.flatMap {
                 metrics.bounds(for: $0, enclosures: item.noteheadEnclosures)
             } ?? metrics.noteheadViewportBounds
@@ -1247,7 +1253,7 @@ struct GrandStaffNotationLayoutService {
         }
         for chord in chords {
             guard let token = chord.graceSlashGlyphToken, let bounds = metrics.bounds(for: token) else { continue }
-            let scale = metrics.glyphScale(isGrace: true)
+            let scale = metrics.glyphScale(size: chord.noteSize)
             let stemX = chord.stem.xOffset * metrics.noteheadColumnWidth * scale
             columns.append(.init(
                 tick: chord.tick,
@@ -1258,13 +1264,14 @@ struct GrandStaffNotationLayoutService {
         }
         for rest in rests {
             let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
-            let dottedRight = bounds.maxX + metrics.dotNoteheadGap
+            let scale = metrics.glyphScale(size: rest.noteSize)
+            let dottedRight = bounds.maxX * scale + metrics.dotNoteheadGap
                 + Double(rest.dotCount) * metrics.dotSpacing
             columns.append(.init(
                 tick: rest.tick,
                 durationTicks: rest.durationTicks,
-                leftExtent: max(0, -bounds.minX),
-                rightExtent: max(bounds.maxX, dottedRight)
+                leftExtent: max(0, -bounds.minX * scale),
+                rightExtent: max(bounds.maxX * scale, dottedRight)
             ))
         }
         for ledgerLine in ledgerLines {
@@ -1333,6 +1340,7 @@ struct GrandStaffNotationLayoutService {
             beamID: item.beamID,
             durationTicks: item.durationTicks,
             isGrace: item.isGrace,
+            noteSize: item.noteSize,
             articulations: item.articulations,
             arpeggiate: item.arpeggiate,
             dotCount: item.dotCount
@@ -1455,7 +1463,7 @@ struct GrandStaffNotationLayoutService {
                         accidentalToken: item.displayedAccidental?.glyphToken,
                         accidentalEnclosures: item.displayedAccidental?.enclosures ?? [],
                         dotCount: item.dotCount,
-                        isGrace: item.isGrace,
+                        noteSize: item.noteSize,
                         ledgerStaffSteps: ledgerStaffSteps(for: item.staffStep)
                     )
                 }
@@ -1482,6 +1490,7 @@ struct GrandStaffNotationLayoutService {
                 itemIDs: candidate.items.map(\.occurrenceID),
                 stem: stem,
                 noteType: candidate.noteType,
+                noteSize: chordLayout.noteSize,
                 hasGraceSlash: candidate.items.allSatisfy(\.isGrace) && candidate.items.contains {
                     notationFactsByOccurrenceID[$0.occurrenceID]?.graceSlash == true
                 }
@@ -1510,6 +1519,7 @@ struct GrandStaffNotationLayoutService {
                     beamID: nil,
                     durationTicks: item.durationTicks,
                     isGrace: item.isGrace,
+                    noteSize: item.noteSize,
                     articulations: item.articulations,
                     arpeggiate: item.arpeggiate,
                     dotCount: item.dotCount
@@ -1555,6 +1565,7 @@ struct GrandStaffNotationLayoutService {
                 beamID: item.chordID.flatMap { beamIDByChordID[$0] },
                 durationTicks: item.durationTicks,
                 isGrace: item.isGrace,
+                noteSize: item.noteSize,
                 articulations: item.articulations,
                 arpeggiate: item.arpeggiate,
                 dotCount: item.dotCount

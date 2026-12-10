@@ -29,6 +29,7 @@ func viewportLayoutKeepsExtremeNotesWithinCanvasBounds() {
             beamID: nil,
             durationTicks: 480,
             isGrace: false,
+            noteSize: .full,
             articulations: [],
             arpeggiate: nil,
             dotCount: 0

@@ -39,7 +39,7 @@ public struct ScorePerformancePlanBuilder {
 
         for noteIndex in notes.indices.sorted(by: { noteOrder($0, $1, notes: notes, timing: timingByNoteIndex) }) {
             let note = notes[noteIndex]
-            guard memberPartIDs.contains(note.partID), note.isRest == false else { continue }
+            guard memberPartIDs.contains(note.partID), note.isSoundingNote else { continue }
             guard note.isGrace == false || expressivity.graceEnabled else { continue }
             guard replacedNoteIndices.contains(noteIndex) == false else { continue }
             guard let midiNote = note.midiNote else {
@@ -204,7 +204,7 @@ private extension ScorePerformancePlanBuilder {
         }
         func ordinarySource(_ index: Int, permitsRelease: Bool) -> Bool {
             let note = notes[index]
-            guard !note.isRest, !note.isGrace, note.articulations.isEmpty, note.performanceNotations.isEmpty,
+            guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.performanceNotations.isEmpty,
                   note.arpeggiate == nil, note.attackTicks == nil || note.attackTicks == 0,
                   let timing = timingByNoteIndex[index],
                   timing.releasePolicy == .writtenDuration || timing.releasePolicy == .slurLegato
@@ -418,7 +418,7 @@ private extension ScorePerformancePlanBuilder {
         for (identity, index) in sourceIndexByIdentity {
             guard let identity else { continue }
             let note = notes[index]
-            guard !note.isRest, !note.isGrace, note.articulations.isEmpty, note.releaseTicks == nil,
+            guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.releaseTicks == nil,
                   note.performanceNotations.isEmpty,
                   let releasePolicy = timingByNoteIndex[index]?.releasePolicy,
                   releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { continue }

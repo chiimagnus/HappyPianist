@@ -20,7 +20,7 @@ public struct MusicXMLHandRouter {
 
     public func assignments(for score: MusicXMLScore, instruments: [MusicXMLLogicalInstrument] = []) -> MusicXMLHandRoutingResult {
         let pitchedNotes = score.notes.filter { note in
-            note.isRest == false && note.midiNote != nil
+            note.isSoundingNote && note.midiNote != nil
         }
         guard pitchedNotes.isEmpty == false else {
             return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])

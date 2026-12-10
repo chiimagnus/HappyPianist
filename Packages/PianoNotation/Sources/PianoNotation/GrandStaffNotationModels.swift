@@ -121,6 +121,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let itemIDs: [String]
     let stem: GrandStaffNotationStem
     let noteType: ScoreNoteType
+    let noteSize: ScoreNoteSize
     var hasGraceSlash = false
 
     var graceSlashGlyphToken: GrandStaffGlyphToken? {
@@ -149,6 +150,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let isMeasureRest: Bool
     let isHighlighted: Bool
     let staffStep: Int
+    let noteSize: ScoreNoteSize
 
     var glyphToken: GrandStaffGlyphToken? {
         if staffStep < 0 || staffStep > 8 {
@@ -459,6 +461,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let beamID: String?
     let durationTicks: Int
     let isGrace: Bool
+    let noteSize: ScoreNoteSize
     let articulations: Set<ScoreArticulation>
     let arpeggiate: ScoreArpeggiate?
     let dotCount: Int

@@ -208,6 +208,7 @@ extension MusicXMLParserDelegate {
                 printObjectToken != "false" && printObjectToken != "0"
             state.noteIsChord = false
             state.noteIsGrace = false
+            state.noteIsCue = false
             state.noteGraceSlash = false
             state.noteGraceStealTimePrevious = nil
             state.noteGraceStealTimeFollowing = nil
@@ -221,6 +222,7 @@ extension MusicXMLParserDelegate {
             state.noteheadAttributes = [:]
             state.accidentalAttributes = [:]
             state.noteType = nil
+            state.noteTypeSizeToken = nil
             state.noteDotCount = 0
             state.isInTimeModification = false
             state.noteTimeModificationActualNotes = nil
@@ -289,6 +291,10 @@ extension MusicXMLParserDelegate {
                 }
                 state.noteArpeggiate = ScoreArpeggiate(numberToken: numberToken, directionToken: directionToken)
             }
+        case "cue" where state.isInNote && state.elementPath.suffix(2) == ["note", "cue"]:
+            state.noteIsCue = true
+        case "type" where state.isInNote && state.elementPath.suffix(2) == ["note", "type"]:
+            state.noteTypeSizeToken = attributeDict["size"]
         case "grace":
             if state.isInNote {
                 state.noteIsGrace = true
@@ -569,7 +575,7 @@ extension MusicXMLParserDelegate {
                     moveCurrentTick(by: normalizedDuration)
                 }
             }
-        case "type" where state.isInNote:
+        case "type" where state.isInNote && state.elementPath.suffix(2) == ["note", "type"]:
             state.noteType = text
         case "notehead" where state.isInNote:
             state.noteNoteheadToken = text.trimmingCharacters(in: .whitespacesAndNewlines)

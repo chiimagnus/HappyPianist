@@ -21,12 +21,16 @@ public struct MusicXMLFermataTimeline: Equatable, Sendable {
         interpretationProfile: MusicXMLInterpretationProfile = .generic
     ) {
         interpretationProfileID = interpretationProfile.id
-        let groups = Dictionary(grouping: fermataEvents) {
+        let cueSourceIDs = Set(notes.filter(\.isCue).compactMap(\.sourceID))
+        let soundingFermatas = fermataEvents.filter { event in
+            event.sourceNoteID.map { !cueSourceIDs.contains($0) } ?? true
+        }
+        let groups = Dictionary(grouping: soundingFermatas) {
             EventKey(tick: $0.tick, performedOccurrenceIndex: $0.performedOccurrenceIndex)
         }
         holds = groups.compactMap { key, events in
             let matchingNotes = notes.filter { note in
-                note.isRest == false
+                note.isSoundingNote
                     && note.tick == key.tick
                     && note.performedOccurrenceIndex == key.performedOccurrenceIndex
                     && events.contains { event in

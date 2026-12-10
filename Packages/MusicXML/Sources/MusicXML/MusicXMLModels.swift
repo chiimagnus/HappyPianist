@@ -311,6 +311,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let isPrintObjectVisible: Bool
     public let isChord: Bool
     public let isGrace: Bool
+    public let isCue: Bool
     public let graceSlash: Bool
     public let graceStealTimePrevious: Double?
     public let graceStealTimeFollowing: Double?
@@ -329,6 +330,9 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let arpeggiate: ScoreArpeggiate?
     public let performanceNotations: [ScorePerformanceNotation]
     public let fingerings: [ScoreFingering]
+
+    /// Cue notes are written and occupy score time, but never produce sound.
+    public var isSoundingNote: Bool { !isRest && !isCue }
 
     public var startsTie: Bool {
         ties.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "start" }
@@ -356,6 +360,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         isPrintObjectVisible: Bool = true,
         isChord: Bool,
         isGrace: Bool = false,
+        isCue: Bool = false,
         graceSlash: Bool = false,
         graceStealTimePrevious: Double? = nil,
         graceStealTimeFollowing: Double? = nil,
@@ -392,6 +397,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.isPrintObjectVisible = isPrintObjectVisible
         self.isChord = isChord
         self.isGrace = isGrace
+        self.isCue = isCue
         self.graceSlash = graceSlash
         self.graceStealTimePrevious = graceStealTimePrevious
         self.graceStealTimeFollowing = graceStealTimeFollowing
