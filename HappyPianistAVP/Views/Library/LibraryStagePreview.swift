@@ -35,6 +35,7 @@ struct LibraryStagePreview: View {
                 loadError = nil
                 do {
                     let root = try await RecitalStaticStage.load()
+                    RecitalStaticStage.showPaper(root.findEntity(named: "reference_score_paper"), for: nil)
                     try Task.checkCancellation()
                     let container = Entity()
                     container.addChild(root)
