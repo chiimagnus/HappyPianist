@@ -12,7 +12,9 @@ struct GrandStaffWrittenTextInk: Equatable {
     static func measure(
         _ text: String, attributes: [String: String], musicFont: Bool = false
     ) -> Self {
-        let size = 32 * fontSizeRatio(attributes["font-size"])
+        // Shape in one reference em; explicit point/CSS sizes scale the
+        // measured ink rather than selecting a second automatic fit.
+        let size = 32.0
         let font = resolvedFont(attributes, size: size, musicFont: musicFont)
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -78,7 +80,7 @@ struct GrandStaffWrittenTextInk: Equatable {
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let unit = 0.72 / 32
+        let unit = 0.72 / size * fontSizeRatio(attributes["font-size"])
         var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
         guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit, alignmentPoint: .zero) }
@@ -186,7 +188,7 @@ struct GrandStaffWrittenTextInk: Equatable {
         return value
     }
 
-    private static func fontSizeRatio(_ token: String?) -> Double {
+    static func fontSizeRatio(_ token: String?) -> Double {
         guard let token else { return 1 }
         if let size = finiteNumber(token), size > 0 { return size / 9 }
         return ["xx-small": 0.6, "x-small": 0.75, "small": 0.85, "medium": 1,

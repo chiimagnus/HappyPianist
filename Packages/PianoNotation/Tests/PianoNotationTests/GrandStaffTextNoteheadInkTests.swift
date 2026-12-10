@@ -83,6 +83,34 @@ struct GrandStaffTextNoteheadInkTests {
     }
 
     @Test
+    func explicitFontSizesSurviveHeadFittingRatherThanBeingNormalizedAway() throws {
+        let sizes: [(String, Double)] = [("4.5", 0.5), ("9", 1), ("18", 2),
+            ("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85), ("medium", 1),
+            ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73)]
+        for noteSize in ScoreNoteSize.allCases {
+            func ink(_ fontSize: String?) throws -> GrandStaffTextNoteheadInk {
+                var attributes = ["font-family": "Bravura"]
+                attributes["font-size"] = fontSize
+                return try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack),
+                    source: [.init(kind: .displayText, text: GrandStaffGlyphToken.accidentalSharp.glyph, attributes: attributes)],
+                    metrics: metrics, staffStep: 0, noteSize: noteSize))
+            }
+            let automatic = try ink(nil)
+            let normal = automatic.runs[0].path.cgPath.boundingBoxOfPath
+            for (token, ratio) in sizes {
+                let written = try ink(token)
+                let actual = written.runs[0].path.cgPath.boundingBoxOfPath
+                #expect(abs(actual.height / normal.height - ratio) < 0.005, "\(token) / \(noteSize)")
+                #expect(abs(actual.width / normal.width - ratio) < 0.005, "\(token) / \(noteSize)")
+                #expect(written.bounds.minY <= actual.minY && written.bounds.maxY >= actual.maxY)
+            }
+            for token in ["0", "-3", "nan", "inf", "not-a-size"] {
+                #expect(try ink(token) == automatic, "\(token)")
+            }
+        }
+    }
+
+    @Test
     func everyWrittenTextEnclosureProducesMeasuredOutline() {
         let plain = GrandStaffWrittenTextInk.measure("C4", attributes: [:])
         let shapes = ["rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle", "diamond",
