@@ -59,6 +59,7 @@ struct GrandStaffNotationLayoutService {
         let meter: ScoreMeter?
         let graceSlash: Bool
         let singleTremolos: [GrandStaffSingleTremolo]
+        let printsLedgerLines: Bool
     }
 
     private struct RestBreak {
@@ -232,7 +233,8 @@ struct GrandStaffNotationLayoutService {
                 graceSlash: source.graceSlash,
                 articulations: source.writtenArticulations,
                 arpeggiate: source.arpeggiate,
-                dotCount: source.writtenRhythm?.dotCount ?? 0
+                dotCount: source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
+                    ? source.writtenRhythm?.dotCount ?? 0 : 0
             )
         }
         let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes)
@@ -301,7 +303,8 @@ struct GrandStaffNotationLayoutService {
                     stem: note.stem,
                     meter: note.meter,
                     graceSlash: note.graceSlash,
-                    singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? []
+                    singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? [],
+                    printsLedgerLines: note.appearance.printsLedgerLines(isObjectVisible: true)
                 )
             )
         })
@@ -405,7 +408,8 @@ struct GrandStaffNotationLayoutService {
                 xPosition: 0,
                 noteType: noteType,
                 durationTicks: source.writtenDurationTicks,
-                dotCount: source.isMeasureRest ? 0 : source.writtenRhythm?.dotCount ?? 0,
+                dotCount: !source.isMeasureRest && source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
+                    ? source.writtenRhythm?.dotCount ?? 0 : 0,
                 isMeasureRest: source.isMeasureRest,
                 isHighlighted: false,
                 staffStep: restStaffStep,
@@ -1805,7 +1809,8 @@ struct GrandStaffNotationLayoutService {
                         accidentalBounds: item.displayedAccidental?.ink.bounds,
                         dotCount: item.dotCount,
                         noteSize: item.noteSize,
-                        ledgerStaffSteps: ledgerStaffSteps(for: item.staffStep)
+                        ledgerStaffSteps: notationFactsByOccurrenceID[item.occurrenceID]?.printsLedgerLines == false
+                            ? [] : ledgerStaffSteps(for: item.staffStep)
                     )
                 }
             )

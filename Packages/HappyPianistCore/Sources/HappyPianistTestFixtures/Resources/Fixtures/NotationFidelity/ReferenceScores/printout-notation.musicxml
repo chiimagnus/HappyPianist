@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <note print-dot="no" print-leger="no"><pitch><step>C</step><octave>6</octave></pitch><duration>14</duration><voice>1</voice><type>quarter</type><dot/><dot/></note>
+      <note print-dot="no"><rest/><duration>14</duration><voice>1</voice><type>quarter</type><dot/><dot/></note>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type></note>
+      <note print-leger="no"><chord/><pitch><step>E</step><octave>6</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type></note>
+    </measure>
+    <measure number="2">
+      <note print-leger="no"><rest measure="yes"><display-step>A</display-step><display-octave>5</display-octave></rest><duration>32</duration><voice>1</voice></note>
+      <barline location="right"><repeat direction="backward"/></barline>
+    </measure>
+  </part>
+</score-partwise>

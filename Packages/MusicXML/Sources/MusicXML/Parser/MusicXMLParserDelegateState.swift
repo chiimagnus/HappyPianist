@@ -188,6 +188,7 @@ struct MusicXMLParserDelegateState {
     var restDisplayStepToken: String?
     var restDisplayOctaveToken: String?
     var noteIsPrintObjectVisible = true
+    var noteAttributes: [String: String] = [:]
     var noteIsChord = false
     var noteStep: String?
     var noteAlter: Double?

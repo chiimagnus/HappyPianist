@@ -132,6 +132,7 @@ public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
 /// Raw appearance values are retained even when a renderer cannot interpret them.
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
+    public let noteAttributes: [String: String]
     public let noteheadAttributes: [String: String]
     public let noteheadTextRuns: [ScoreNoteheadTextRun]
     public let accidentalAttributes: [String: String]
@@ -149,8 +150,10 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         noteTypeSizeToken: String? = nil,
         nonArpeggiates: [ScoreNonArpeggiate] = [],
         fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:],
-        articulationAppearances: [ScoreArticulationAppearance] = []
+        articulationAppearances: [ScoreArticulationAppearance] = [],
+        noteAttributes: [String: String] = [:]
     ) {
+        self.noteAttributes = noteAttributes
         self.noteheadAttributes = noteheadAttributes
         self.noteheadTextRuns = noteheadTextRuns
         self.accidentalAttributes = accidentalAttributes
@@ -159,6 +162,23 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         self.nonArpeggiates = nonArpeggiates
         self.fingeringAppearances = fingeringAppearances
         self.articulationAppearances = articulationAppearances
+    }
+
+    /// Component visibility inherits the body's visibility only when undeclared.
+    public func printsDots(isObjectVisible: Bool) -> Bool {
+        printsComponent("print-dot", isObjectVisible: isObjectVisible)
+    }
+
+    public func printsLedgerLines(isObjectVisible: Bool) -> Bool {
+        printsComponent("print-leger", isObjectVisible: isObjectVisible)
+    }
+
+    private func printsComponent(_ attribute: String, isObjectVisible: Bool) -> Bool {
+        switch noteAttributes[attribute] {
+        case "yes": true
+        case "no": false
+        default: isObjectVisible
+        }
     }
 
     /// An explicit size overrides the contextual default, independently of sound.

@@ -197,6 +197,7 @@ extension MusicXMLParserDelegate {
             state.isInForward = true
         case "note":
             state.isInNote = true
+            state.noteAttributes = attributeDict
             state.noteIsRest = false
             state.noteIsMeasureRest = false
             state.restDisplayStepToken = nil

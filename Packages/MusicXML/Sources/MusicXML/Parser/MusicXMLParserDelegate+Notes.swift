@@ -389,7 +389,8 @@ extension MusicXMLParserDelegate {
                             sourceID: notationSourceID(state.nextNoteNotationSourceOrdinal + index),
                             rawElementToken: pending.rawElementToken, attributes: pending.attributes,
                             textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible)
-                    }
+                    },
+                    noteAttributes: state.noteAttributes
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,
