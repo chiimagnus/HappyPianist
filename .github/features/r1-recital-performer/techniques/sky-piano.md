@@ -18,6 +18,12 @@
 
 本机忽略归档 `research/2026-12-07/native-performance/sky-public-20261210-evidence.zip` 保存脚本、输入 SHA 与数值，不含第三方数据。按固定版本取 `midi.mid`、`fingering_events.csv`、`motion_hand_raw_flagged.csv`、`motion_hand_imputed.csv`、`body_segments.csv` 和 `body_segment_centers.csv` 到同一目录后，运行 `python audit_sky_public.py <目录> 30 <新报告.json>`（需要 mido）。
 
+## 公开踏板对照 · Mozart K.545
+
+[同版演示](https://github.com/joonhyungbae/skypiano/tree/c68c25672b0c4bb0386d80d2e5c377e7f7c03038/explorer/samples/240828_C0_N8_T2_Mozart_K545) 有 1,805 帧和 1,332 条 CC64；在 65 个对照时间窗齐全、前后 100 ms 内 CC64 净变化至少 30 的踏板事件中，右中趾下踏/抬起分别 28/29、35/36 个方向正确，垂向中位 6.20/6.29 mm；移位 ±250 ms 后信号显著减弱或反向。右踝对应变化都不超过 0.03 mm（中位），不能用踝点判断踏板；演示缺左足线段。此结果仅适合做脚尖时序参考，不提供踏板碰撞或踏深标定。
+
+本机忽略归档 `sky-pedal-20261210-evidence.zip` 与上例同目录。取本样本的 `midi.mid`、`body_segments.csv`、`motion_body_raw_flagged.csv`，运行 `python audit_sky_pedal.py <目录> <新报告.json>`。
+
 ## 采用条件
 
-以已测的腕肘或标出缺测的公开样本做动作参考；若要核足部与踏板，再选有 CC64、足部轨迹可校核的片段。关联的 [Tipiano](https://tipiano.io/) 页面已核：公开 Benchmark 是预录多视角视频，不是传 MIDI 得轨迹的接口；代码/权重及 SKY 微调流水线仍未发布，不计生成复现。未执行训练、新推理或 R1 原生验收。
+以已测的腕肘或有原始标记的片段做动作参考；用原始脚趾和 CC64 验证踏板的相对时序，不以演示线段代替 R1 骨骼、键盘或踏板。关联的 [Tipiano](https://tipiano.io/) 页面已核：公开 Benchmark 是预录多视角视频，不是传 MIDI 得轨迹的接口；代码/权重及 SKY 微调流水线仍未发布，不计生成复现。未执行训练、新推理或 R1 原生验收。
