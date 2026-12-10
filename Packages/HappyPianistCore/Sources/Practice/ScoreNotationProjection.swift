@@ -518,6 +518,12 @@ extension ScoreNotationProjection {
                 ))
             }
 
+            for run in note.appearance.noteheadTextRuns where run.kind == .accidentalText && run.writtenAccidental == nil {
+                result.append(Fallback(sourceID: source.sourceID, kind: .accidental,
+                    sourceKindToken: run.attributes["smufl"] ?? run.text,
+                    reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
+            }
+
             if let token = note.appearance.noteTypeSizeToken, ScoreNoteSize(rawValue: token) == nil {
                 result.append(Fallback(sourceID: source.sourceID, kind: .noteSize, sourceKindToken: token,
                     reason: .unsupportedNoteSize, placeholderPolicy: .reserveRhythmicSpace))

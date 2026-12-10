@@ -11,6 +11,11 @@ public struct ScoreNoteheadTextRun: Equatable, Sendable {
     public let text: String
     public let attributes: [String: String]
 
+    public var writtenAccidental: ScoreWrittenAccidental? {
+        guard kind == .accidentalText else { return nil }
+        return ScoreWrittenAccidental(sourceToken: text, alter: 0, smuflName: attributes["smufl"])
+    }
+
     public init(kind: Kind, text: String, attributes: [String: String] = [:]) {
         self.kind = kind
         self.text = text

@@ -103,6 +103,47 @@ struct GrandStaffTextNoteheadInkTests {
     }
 
     @Test
+    func explicitNamedAccidentalsUseTheirOwnInkRatherThanStandardSubstitutes() throws {
+        func ink(_ text: String, name: String? = nil) -> GrandStaffTextNoteheadInk? {
+            GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
+                .init(kind: .accidentalText, text: text, attributes: name.map { ["smufl": $0] } ?? [:])
+            ], metrics: metrics, staffStep: 0, noteSize: .full)
+        }
+        let standard = try #require(ink("sharp"))
+        #expect(ink("other", name: "accidentalSharp") == standard)
+        let names = ["accSagittal5CommaUp", "accidentalSharpOneArrowUp", "medRenFlatHardB", "kievanAccidentalFlat"]
+        for name in names {
+            let named = try #require(ink("other", name: name), "\(name)")
+            #expect(named.runs.count == 1 && named.runs.first?.path.isEmpty == false)
+            #expect(named != standard)
+            #expect(ink("sharp", name: name) == named)
+        }
+        for name in ["accidentalNotARealGlyph", "accSagittalUnused1", "noteheadBlack"] {
+            #expect(ink("sharp", name: name) == nil, "\(name)")
+        }
+    }
+
+    @Test
+    func everyCanonicalNamedAccidentalUsesTheExactBundledFontOutline() throws {
+        try PianoNotationFont.register()
+        #expect(ScoreNamedAccidentalGlyph.allCases.count == 491)
+        for glyph in ScoreNamedAccidentalGlyph.allCases {
+            let scalar = try #require(UnicodeScalar(glyph.codePoint))
+            let expected = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
+                .init(kind: .displayText, text: String(scalar), attributes: ["font-family": "Bravura"])
+            ], metrics: metrics, staffStep: 0, noteSize: .full), "\(glyph.name)")
+            let actual = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
+                .init(kind: .accidentalText, text: "other", attributes: ["smufl": glyph.name])
+            ], metrics: metrics, staffStep: 0, noteSize: .full), "\(glyph.name)")
+            #expect(!actual.runs[0].path.isEmpty, "\(glyph.name)")
+            #expect(actual == expected, "\(glyph.name)")
+            if let token = GrandStaffGlyphToken(rawValue: glyph.name) {
+                #expect(token.smuflCodePoint == glyph.codePoint, "\(glyph.name)")
+            }
+        }
+    }
+
+    @Test
     func emptyAndUnsupportedRunsDoNotReplaceTheHead() {
         #expect(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [],
             metrics: metrics, staffStep: 0, noteSize: .full) == nil)

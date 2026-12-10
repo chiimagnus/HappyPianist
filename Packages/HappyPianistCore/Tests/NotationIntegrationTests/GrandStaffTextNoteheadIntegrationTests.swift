@@ -61,6 +61,54 @@ func writtenNoteheadTextChangesOnlyMeasuredNotation(suffix: String) throws {
     }
 }
 
+@Test(arguments: ["accidentalSharp", "accidentalSharpOneArrowUp", "accSagittal5CommaUp", "medRenFlatHardB",
+    "medRenNatural", "medRenSharpCroix", "kievanAccidentalFlat", "accSagittalUnused1", "accidentalNotARealGlyph", "noteheadBlack"])
+func namedAccidentalTextRetainsItsSourceAndReportsUnsupportedNames(name: String) throws {
+    let written = "<accidental-text smufl=\"\(name)\">sharp</accidental-text>"
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><notehead>normal</notehead>
+    <notehead-text><display-text>C</display-text>\(written)</notehead-text></note>
+    <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
+    """
+    func prepared(_ xml: String) throws -> (ScorePerformancePlan, ScoreNotationProjection, GrandStaffNotationLayout) {
+        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+        let plan = makeTestScorePerformancePlan(from: expanded)
+        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        return (plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 1000))
+    }
+    let (plan, projection, layout) = try prepared(xml)
+    let (controlPlan, _, control) = try prepared(xml.replacingOccurrences(of: written, with: ""))
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    #expect(plan.tempoEvents == controlPlan.tempoEvents)
+    #expect(plan.controllerEvents == controlPlan.controllerEvents)
+    let source = try #require(projection.sourceNotes.first)
+    let run = try #require(source.appearance.noteheadTextRuns.last)
+    #expect(run.text == "sharp" && run.attributes["smufl"] == name)
+    let supported = ScoreNamedAccidentalGlyph(name: name)
+    #expect(run.writtenAccidental == supported.map(ScoreWrittenAccidental.named))
+    if supported == nil {
+        #expect(projection.fallbacks.count == 1)
+        let fallback = try #require(projection.fallbacks.first)
+        #expect(fallback.sourceKindToken == name && fallback.reason == .unsupportedAccidentalToken && fallback.placeholderPolicy == .omit)
+    } else {
+        #expect(projection.fallbacks.isEmpty)
+    }
+    #expect(layout.items.count == 2 && control.items.count == 2)
+    #expect(layout.items.map(\.occurrenceID) == control.items.map(\.occurrenceID))
+    for (item, other) in zip(layout.items, control.items) {
+        guard case let .text(ink) = item.noteheadInk else {
+            Issue.record("Named accidental text lost its head")
+            continue
+        }
+        #expect(ink.runs.count == (supported == nil ? 1 : 2))
+        #expect((item.noteheadInk == other.noteheadInk) == (supported == nil))
+    }
+}
+
 @Test(arguments: ["rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle", "diamond",
     "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"])
 func writtenTextFormattingReachesBothOccurrencesWithoutChangingMusic(enclosure: String) throws {

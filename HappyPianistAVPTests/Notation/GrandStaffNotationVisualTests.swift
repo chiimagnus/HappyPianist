@@ -42,6 +42,7 @@ private struct ChromaticInk {
     var red = 0
     var green = 0
     var blue = 0
+    var blueOverGreen = 0
     var yellow = 0
     var cyan = 0
 
@@ -49,6 +50,8 @@ private struct ChromaticInk {
         red += max(0, r - max(g, b))
         green += max(0, g - max(r, b))
         blue += max(0, b - max(r, g))
+        // Blue ink blended with red can remain red-dominant; red and gray have equal green and blue.
+        blueOverGreen += max(0, b - g)
         yellow += max(0, min(r, g) - b)
         cyan += max(0, min(g, b) - r)
     }
@@ -2502,6 +2505,82 @@ func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
                 #expect(highlighted.hash != text.hash && (highlighted.chromaticInk?.yellow ?? 0) > 0)
                 print("NOTATION_TEXT_HEAD|\(type)|\(theme)|\(width)|\(plain.hash)|\(text.hash)|\(blue.hash)|\(highlighted.hash)")
             }
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
+    let output: URL?
+    if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedAccidentalText")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        print("NOTATION_NAMED_ACCIDENTAL_TEXT_OUTPUT|\(directory.path)")
+        output = directory
+    } else { output = nil }
+    try PianoNotationFont.register()
+    let samples: Set<String> = ["accidentalSharp", "accidentalSharpOneArrowUp", "accSagittal5CommaUp",
+        "medRenFlatHardB", "medRenNatural", "medRenSharpCroix", "kievanAccidentalFlat"]
+    func model(_ run: String) throws -> VisualNotationModel {
+        try ruleVisualModel(xml: """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+            <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+            <stem>none</stem><notehead color="#FF0000">normal</notehead><notehead-text><display-text>C</display-text>\(run)</notehead-text></note></measure></part></score-partwise>
+            """, tick: 0)
+    }
+    func snapshot(_ model: VisualNotationModel, width: Int, theme: ColorScheme, imageURL: URL? = nil) throws -> VisualSnapshot {
+        let viewport = CGSize(width: CGFloat(width), height: 320)
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport, lineSpacing: 22,
+            projection: model.projection, overlay: model.overlay, measureSpans: model.measureSpans,
+            context: model.context, focusedHand: nil, scrollTick: 0)
+        return try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation, imageURL: imageURL,
+            viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+    }
+    let names = ScoreNamedAccidentalGlyph.allCases
+    #expect(names.count == 491)
+    for glyph in names {
+        let scalar = try #require(UnicodeScalar(glyph.codePoint))
+        let named = try model("<accidental-text color=\"#0000FF\" smufl=\"\(glyph.name)\">other</accidental-text>")
+        let direct = try model("<display-text color=\"#0000FF\" font-family=\"Bravura\">\(String(scalar))</display-text>")
+        #expect(named.projection.fallbacks.isEmpty, "\(glyph.name)")
+        #expect(named.projection.sourceNotes.first?.appearance.noteheadTextRuns.last?.writtenAccidental == .named(glyph))
+        let configurations: [(Int, ColorScheme)] = samples.contains(glyph.name)
+            ? [480, 800, 1600].flatMap { width in [ColorScheme.light, .dark].map { (width, $0) } }
+            : [(800, .light)]
+        for (width, theme) in configurations {
+            let imageURL = samples.contains(glyph.name) && width == 800 ? output?.appending(path: "\(glyph.name)-\(theme).png") : nil
+            let actual = try snapshot(named, width: width, theme: theme, imageURL: imageURL)
+            let expected = try snapshot(direct, width: width, theme: theme)
+            #expect(actual.hash == expected.hash, "\(glyph.name) / \(width) / \(theme)")
+            let blueSignal = actual.chromaticInk?.blueOverGreen ?? 0
+            #expect(blueSignal > 0, "\(glyph.name) / \(width) / \(theme)")
+            if (actual.chromaticInk?.blue ?? 0) == 0 {
+                // Preserve geometry and change only alpha to distinguish subpixel ink from omitted ink.
+                let transparent = try model("<accidental-text color=\"#000000FF\" smufl=\"\(glyph.name)\">other</accidental-text>")
+                let stem = "subpixel-\(glyph.name)-\(theme)-\(width)"
+                let control = try snapshot(transparent, width: width, theme: theme,
+                                           imageURL: output?.appending(path: "\(stem)-transparent.png"))
+                #expect(control.chromaticInk?.blueOverGreen == 0, "\(stem)")
+                #expect(actual.hash != control.hash, "\(stem): visible ink must differ from transparent control")
+                if let output {
+                    _ = try snapshot(named, width: width, theme: theme, imageURL: output.appending(path: "\(stem)-blue.png"))
+                }
+                print("NOTATION_NAMED_ACCIDENTAL_SUBPIXEL|\(stem)|\(blueSignal)|\(actual.hash)|\(control.hash)")
+            }
+            print("NOTATION_NAMED_ACCIDENTAL_TEXT|\(glyph.name)|\(glyph.codePoint)|\(theme)|\(width)|\(actual.hash)")
+        }
+    }
+    let plain = try model("")
+    for name in ["accSagittalUnused1", "accSagittalUnused2", "accSagittalUnused3", "accSagittalUnused4", "accidentalNotARealGlyph", "noteheadBlack"] {
+        let unsupported = try model("<accidental-text smufl=\"\(name)\">sharp</accidental-text>")
+        #expect(unsupported.projection.fallbacks.count == 1)
+        #expect(unsupported.projection.fallbacks.first?.sourceKindToken == name)
+        for width in [480, 800, 1600] {
+            let actual = try snapshot(unsupported, width: width, theme: .light)
+            let expected = try snapshot(plain, width: width, theme: .light)
+            #expect(actual.hash == expected.hash, "\(name)")
         }
     }
 }

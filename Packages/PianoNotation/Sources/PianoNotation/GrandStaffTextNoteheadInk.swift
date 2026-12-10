@@ -30,12 +30,8 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 text = run.text
                 music = false
             case .accidentalText:
-                let explicit = run.attributes["smufl"].flatMap { name in
-                    name.hasPrefix("accidental") ? GrandStaffGlyphToken(rawValue: name) : nil
-                }
-                let token = explicit ?? ScoreAccidentalKind(sourceToken: run.text.trimmingCharacters(in: .whitespacesAndNewlines), alter: 0).glyphToken
-                guard let token else { continue }
-                text = token.glyph
+                guard let glyph = run.writtenAccidental?.glyph else { continue }
+                text = glyph
                 music = true
             }
             let ink = GrandStaffWrittenTextInk.measure(text, attributes: run.attributes, musicFont: music)
