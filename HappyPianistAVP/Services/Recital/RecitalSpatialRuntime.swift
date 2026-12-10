@@ -253,7 +253,12 @@ final class RecitalSpatialRuntime {
         #if DEBUG && targetEnvironment(simulator)
         if let preview = spatial.researchMotion {
             guard let researchSkeleton else { throw RecitalCompleteMotionError.binding }
-            researchSkeleton.apply(preview.pose(at: seconds))
+            if let pose = preview.pose(at: seconds) {
+                researchSkeleton.apply(pose)
+                if !researchSkeleton.entity.isEnabled { researchSkeleton.entity.isEnabled = true }
+            } else if researchSkeleton.entity.isEnabled {
+                researchSkeleton.entity.isEnabled = false
+            }
         }
         #endif
         let depths = motion.keyDepths(at: seconds)

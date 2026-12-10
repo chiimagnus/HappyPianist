@@ -302,7 +302,8 @@ actor RecitalArchiveLoader {
         }
         #if DEBUG && targetEnvironment(simulator)
         if spatial == nil {
-            spatial = try loadResearchSpatial(manifest: manifest, performance: performance, keyboardURL: keyboardURL)
+            spatial = try loadResearchSpatial(manifest: manifest, performance: performance, keyboardURL: keyboardURL,
+                                            directory: directory, root: rootURL)
         }
         #endif
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,

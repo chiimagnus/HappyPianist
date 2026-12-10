@@ -141,11 +141,11 @@ struct LoadedRecitalSpatial: Sendable {
     var researchMotion: RecitalResearchMotion? = nil
     #endif
 
-    var isResearchPreview: Bool {
+    var researchPreviewWindow: ClosedRange<Double>? {
         #if DEBUG && targetEnvironment(simulator)
-        researchMotion != nil
+        researchMotion?.window
         #else
-        false
+        nil
         #endif
     }
 }

@@ -101,6 +101,24 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 完整人物与钢琴使用 `export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
 工具冻结并复核两组源文件，最后才发布空间描述。
 
+### 本地骨架预览
+
+仅用于单独的 visionOS 27.2 模拟器 App。用 Xcode 27.2 的 `HappyPianistAVP` scheme 构建 Debug，保留默认 Debug dylib，
+设置 `PRODUCT_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistAVP.R1SkeletonPreview` 和 `CODE_SIGNING_ALLOWED=NO`。
+从仓库根运行下列命令（Python 3.11+；`DEBUG_APP` 指向刚构建的 `.app`）：
+
+```sh
+D=$(mktemp -d)
+python3 scripts/stage-r1-skeleton-preview.py "$DEBUG_APP" "$D/HappyPianistAVP.app"
+```
+
+脚本校验曲谱、琴体和同版资源，只生成新的 App 副本，不安装、不覆盖。将输出副本安装到专用模拟器后，
+在曲库选随包的萨蒂《第一号吉姆诺佩蒂》，进入「欣赏」。骨架仅在曲谱时钟的 0–6.670 秒（含两端）显示；
+超出后只隐藏骨架，声音、乐谱和琴键照常继续。不从 Documents 读取，普通构建和 Release 不变。
+
+已实际构建并装配同版私有 Debug App，尚未安装；编译与资源校验不替代从原生曲库验证播放、跳转及窗口内外的显隐。
+短段只用于看同钟骨架，不代表正式触键、完整演出或真机验收；正式标准见[测试](testing.md#原生-r1-欣赏)。
+
 ## 空间设计原型
 
 `website/prototype/` 是独立浏览器评审工程，不是原生 App 的一部分。

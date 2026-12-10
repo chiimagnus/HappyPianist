@@ -10,6 +10,29 @@ import Testing
 @testable import HappyPianistAVP
 
 struct RecitalArchiveIntegrationTests {
+    @Test func missingBundledResearchExcerptLeavesAudioAndScoreArchiveUnchanged() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+
+        let program = try await fixture.loader.load(fixture.entry)
+        #expect(program.spatial == nil)
+        #expect(program.audioURL.lastPathComponent == "audio.caf")
+        #expect(program.duration > 6.67)
+        #expect(!program.notationIntervals.isEmpty)
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    @Test func unapprovedBundledResearchExcerptIsRejected() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        try Data("{}".utf8).write(to: fixture.directory.appendingPathComponent("R1ResearchMotion.json"))
+
+        await #expect(throws: RecitalArchiveError.hashMismatch("R1ResearchMotion.json")) {
+            _ = try await fixture.loader.load(fixture.entry)
+        }
+    }
+    #endif
+
     @MainActor @Test func sessionCloseReleasesPlayingAndPendingSelections() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
