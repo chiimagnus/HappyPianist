@@ -240,8 +240,9 @@ extension MusicXMLParserDelegate {
             state.noteDynamicsOverrideVelocity = parseMusicXMLDynamicsVelocity(attributeDict["dynamics"])
             state.isInNoteArticulations = false
             state.noteArticulations = []
-            state.noteHasFermata = false
-            state.noteFermataPlacementToken = nil
+            state.noteFermatas = []
+            state.currentFermataAttributes = nil
+            state.noteNotationsVisible = true
             state.noteArpeggiate = nil
             state.notePerformanceNotations = []
             state.currentPerformanceNotationIndexByElement = [:]
@@ -253,6 +254,7 @@ extension MusicXMLParserDelegate {
         case "notations":
             if state.isInNote {
                 state.isInNoteNotations = true
+                state.noteNotationsVisible = attributeDict["print-object"] != "no"
             }
         case "ornaments":
             if state.isInNote {
@@ -271,13 +273,8 @@ extension MusicXMLParserDelegate {
             }
         case "fingering":
             recordFingering(attributes: attributeDict)
-        case "fermata":
-            if state.isInNote {
-                state.noteHasFermata = true
-                state.noteFermataPlacementToken = attributeDict["placement"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            } else if state.isInDirection {
-                recordDirectionFermataEvent()
-            }
+        case "fermata" where state.isInNote || state.isInDirection:
+            state.currentFermataAttributes = attributeDict
         case "arpeggiate":
             if state.isInNote {
                 let numberToken = attributeDict["number"].flatMap { token in
@@ -540,6 +537,21 @@ extension MusicXMLParserDelegate {
                     }
                 }
             }
+        case "fermata":
+            if let attributes = state.currentFermataAttributes {
+                let appearance = ScoreFermataAppearance(
+                    shapeToken: text,
+                    attributes: attributes,
+                    isPrintObjectVisible: !state.isInNote ||
+                        (state.noteIsPrintObjectVisible && state.noteNotationsVisible)
+                )
+                if state.isInNote {
+                    state.noteFermatas.append(appearance)
+                } else if state.isInDirection {
+                    recordDirectionFermataEvent(appearance: appearance)
+                }
+                state.currentFermataAttributes = nil
+            }
         case "technical" where state.isInNote:
             state.isInTechnical = false
         case "fingering" where state.isInNote && state.isInTechnical:
@@ -664,7 +676,10 @@ extension MusicXMLParserDelegate {
                             voice: state.fermataEvents[i].scope.voice
                         ),
                         source: state.fermataEvents[i].source,
-                        placementToken: state.fermataEvents[i].placementToken
+                        placementToken: state.fermataEvents[i].placementToken,
+                        sourceNoteID: state.fermataEvents[i].sourceNoteID,
+                        sourceElementOrdinal: state.fermataEvents[i].sourceElementOrdinal,
+                        appearance: state.fermataEvents[i].appearance
                     )
                 }
                 for i in state.wordsEvents.indices

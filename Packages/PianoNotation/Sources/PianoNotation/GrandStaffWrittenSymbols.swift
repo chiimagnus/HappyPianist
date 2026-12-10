@@ -89,3 +89,20 @@ extension ScoreAccidentalKind {
         }
     }
 }
+
+extension ScoreFermataAppearance {
+    func glyphToken(placement: GrandStaffNotationPlacement) -> GrandStaffGlyphToken? {
+        guard let shape, orientation != nil else { return nil }
+        let above = placement == .above
+        return switch shape {
+        case .normal: above ? .fermataAbove : .fermataBelow
+        case .angled: above ? .fermataShortAbove : .fermataShortBelow
+        case .square: above ? .fermataLongAbove : .fermataLongBelow
+        case .doubleAngled: above ? .fermataVeryShortAbove : .fermataVeryShortBelow
+        case .doubleSquare: above ? .fermataVeryLongAbove : .fermataVeryLongBelow
+        case .doubleDot: above ? .fermataLongHenzeAbove : .fermataLongHenzeBelow
+        case .halfCurve: above ? .fermataShortHenzeAbove : .fermataShortHenzeBelow
+        case .curlew: .curlewSign
+        }
+    }
+}

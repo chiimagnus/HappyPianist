@@ -128,6 +128,19 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "accidental4CommaFlat=E457",
         "accidentalKoron=E460",
         "accidentalSori=E461",
+        "fermataVeryShortAbove=E4C2",
+        "fermataVeryShortBelow=E4C3",
+        "fermataShortAbove=E4C4",
+        "fermataShortBelow=E4C5",
+        "fermataLongAbove=E4C6",
+        "fermataLongBelow=E4C7",
+        "fermataVeryLongAbove=E4C8",
+        "fermataVeryLongBelow=E4C9",
+        "fermataLongHenzeAbove=E4CA",
+        "fermataLongHenzeBelow=E4CB",
+        "fermataShortHenzeAbove=E4CC",
+        "fermataShortHenzeBelow=E4CD",
+        "curlewSign=E4D6",
     ])
     #expect(GrandStaffGlyphToken.allCases.allSatisfy { $0.glyph.unicodeScalars.first?.value == $0.smuflCodePoint })
 }

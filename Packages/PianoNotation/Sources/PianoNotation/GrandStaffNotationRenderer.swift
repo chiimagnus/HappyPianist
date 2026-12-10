@@ -501,6 +501,11 @@ struct GrandStaffNotationRenderer {
     ) {
         let point = markPoint(mark, layout: layout)
         if let token = mark.glyphToken {
+            var glyphContext = context
+            // SMuFL supplies one curlew glyph; reflect it about its own baseline for inverted use.
+            if token == .curlewSign, mark.placement == .below {
+                glyphContext.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * point.y))
+            }
             drawGlyph(
                 token,
                 baselineAt: point,
@@ -508,7 +513,7 @@ struct GrandStaffNotationRenderer {
                 scale: mark.kind == .pedalStart || mark.kind == .pedalStop ? 0.75 : 0.72,
                 color: .primary,
                 opacity: 0.68,
-                in: context,
+                in: glyphContext,
                 layout: layout
             )
             return

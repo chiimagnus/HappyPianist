@@ -81,6 +81,9 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
     public let scope: ScoreEventScope
     public let source: MusicXMLFermataEventSource
     public let placementToken: String?
+    public let sourceNoteID: ScoreSourceNoteID?
+    public let sourceElementOrdinal: Int
+    public let appearance: ScoreFermataAppearance?
 
     public init(
         sourceID: ScoreDirectionSourceID? = nil,
@@ -88,7 +91,10 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
         tick: Int,
         scope: ScoreEventScope,
         source: MusicXMLFermataEventSource,
-        placementToken: String? = nil
+        placementToken: String? = nil,
+        sourceNoteID: ScoreSourceNoteID? = nil,
+        sourceElementOrdinal: Int = 0,
+        appearance: ScoreFermataAppearance? = nil
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
@@ -96,6 +102,9 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
         self.scope = scope
         self.source = source
         self.placementToken = placementToken
+        self.sourceNoteID = sourceNoteID
+        self.sourceElementOrdinal = sourceElementOrdinal
+        self.appearance = appearance
     }
 }
 

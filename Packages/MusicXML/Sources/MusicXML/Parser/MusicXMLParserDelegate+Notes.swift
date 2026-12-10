@@ -328,7 +328,7 @@ extension MusicXMLParserDelegate {
             )
         )
 
-        if state.noteHasFermata {
+        for (ordinal, appearance) in state.noteFermatas.enumerated() {
             state.fermataEvents.append(
                 MusicXMLFermataEvent(
                     tick: startTick,
@@ -338,7 +338,10 @@ extension MusicXMLParserDelegate {
                         voice: state.noteVoice
                     ),
                     source: .noteNotations,
-                    placementToken: state.noteFermataPlacementToken
+                    placementToken: appearance.attributes["placement"],
+                    sourceNoteID: sourceID,
+                    sourceElementOrdinal: ordinal,
+                    appearance: appearance
                 )
             )
         }

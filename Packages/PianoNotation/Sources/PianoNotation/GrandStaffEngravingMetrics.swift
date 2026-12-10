@@ -107,6 +107,32 @@ struct GrandStaffEngravingMetrics: Equatable {
             GrandStaffGlyphBounds(minX: -0.72, minY: -0.03, maxX: 0.72, maxY: 1.012)
         case .fermataAbove, .fermataBelow:
             GrandStaffGlyphBounds(minX: -1.21, minY: -0.658, maxX: 1.21, maxY: 0.658)
+        case .fermataVeryShortAbove:
+            GrandStaffGlyphBounds(minX: -1.470, minY: 0.000, maxX: 1.434, maxY: 1.796)
+        case .fermataVeryShortBelow:
+            GrandStaffGlyphBounds(minX: -1.470, minY: -1.796, maxX: 1.434, maxY: 0.000)
+        case .fermataShortAbove:
+            GrandStaffGlyphBounds(minX: -1.206, minY: 0.000, maxX: 1.210, maxY: 1.364)
+        case .fermataShortBelow:
+            GrandStaffGlyphBounds(minX: -1.206, minY: -1.364, maxX: 1.210, maxY: 0.000)
+        case .fermataLongAbove:
+            GrandStaffGlyphBounds(minX: -1.210, minY: -0.004, maxX: 1.202, maxY: 1.332)
+        case .fermataLongBelow:
+            GrandStaffGlyphBounds(minX: -1.210, minY: -1.332, maxX: 1.202, maxY: 0.004)
+        case .fermataVeryLongAbove:
+            GrandStaffGlyphBounds(minX: -1.432, minY: 0.000, maxX: 1.428, maxY: 1.632)
+        case .fermataVeryLongBelow:
+            GrandStaffGlyphBounds(minX: -1.432, minY: -1.632, maxX: 1.428, maxY: 0.000)
+        case .fermataLongHenzeAbove:
+            GrandStaffGlyphBounds(minX: -1.468, minY: 0.000, maxX: 1.472, maxY: 1.620)
+        case .fermataLongHenzeBelow:
+            GrandStaffGlyphBounds(minX: -1.468, minY: -1.620, maxX: 1.472, maxY: 0.000)
+        case .fermataShortHenzeAbove:
+            GrandStaffGlyphBounds(minX: -0.868, minY: 0.000, maxX: 0.868, maxY: 1.620)
+        case .fermataShortHenzeBelow:
+            GrandStaffGlyphBounds(minX: -0.868, minY: -1.620, maxX: 0.868, maxY: 0.000)
+        case .curlewSign:
+            GrandStaffGlyphBounds(minX: -1.404, minY: 0.000, maxX: 1.404, maxY: 0.792)
         case .arpeggiato:
             GrandStaffGlyphBounds(minX: 0, minY: 0.036, maxX: 0.486, maxY: 5.47)
         case .arpeggiatoUp, .arpeggiatoDown:
