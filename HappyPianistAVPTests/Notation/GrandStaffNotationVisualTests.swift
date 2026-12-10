@@ -3,6 +3,7 @@ import MusicCore
 import CryptoKit
 import Diagnostics
 import Foundation
+import ImageIO
 import MusicXML
 @testable import PianoNotation
 import Practice
@@ -50,10 +51,15 @@ private struct VisualSnapshot {
 }
 
 @MainActor
-private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960) throws -> VisualSnapshot {
+private func visualSnapshot(
+    model: VisualNotationModel,
+    scrollTick: Double = 960,
+    preparedPresentation: GrandStaffNotationPresentation? = nil,
+    imageURL: URL? = nil
+) throws -> VisualSnapshot {
     try PianoNotationFont.register()
     let viewport = CGSize(width: 800, height: 320)
-    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+    let presentation = preparedPresentation ?? GrandStaffNotationPresentationViewModel().makePresentation(
         size: viewport,
         lineSpacing: 14,
         projection: model.projection,
@@ -63,6 +69,8 @@ private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960
         focusedHand: nil,
         scrollTick: scrollTick
     )
+    // Research exports include the complete vertical canvas, not just the initial visible crop.
+    let renderSize = imageURL == nil ? viewport : CGSize(width: viewport.width, height: presentation.viewportLayout.requiredHeight)
     let content = Canvas { context, _ in
         GrandStaffNotationRenderer().draw(
             presentation: presentation,
@@ -70,16 +78,17 @@ private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960
             displayScale: 2
         )
     }
-    .frame(width: viewport.width, height: viewport.height)
+    .frame(width: renderSize.width, height: renderSize.height)
     .background(.white)
     .foregroundStyle(.black)
     .environment(\.colorScheme, .light)
     .environment(\.displayScale, 2)
 
     let renderer = ImageRenderer(content: content)
-    renderer.proposedSize = ProposedViewSize(width: viewport.width, height: viewport.height)
+    renderer.proposedSize = ProposedViewSize(width: renderSize.width, height: renderSize.height)
     let name = "standard"
     var snapshot: VisualSnapshot?
+    var wroteImage = imageURL == nil
     renderer.render(rasterizationScale: 1) { size, render in
         let width = Int(ceil(size.width))
         let height = Int(ceil(size.height))
@@ -98,7 +107,15 @@ private func visualSnapshot(model: VisualNotationModel, scrollTick: Double = 960
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
         snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height)
+        if let imageURL,
+           let image = bitmap.makeImage(),
+           let destination = CGImageDestinationCreateWithURL(imageURL as CFURL, "public.png" as CFString, 1, nil)
+        {
+            CGImageDestinationAddImage(destination, image, nil)
+            wroteImage = CGImageDestinationFinalize(destination)
+        }
     }
+    try #require(wroteImage, "Research image export failed")
     return try #require(snapshot)
 }
 
@@ -170,16 +187,18 @@ private func visualNotationModel() throws -> VisualNotationModel {
 }
 
 // Private inputs are intentionally not distributed with the repository.
+private let frozenScoreDigests = [
+    "04f98b09eb01f58e6a1c11401404a2dba7c943c9b4a21121975a8eb3a6999716",
+    "387a7a9f2b5d1b05bf42ba3720cdec33bae477e4d7edcdd526887029f969ddbe",
+    "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
+    "e610f8eab451d943d218ae890ad82724da786aa9090df143ed522f7b43998839",
+    "eb40e0f61405bb86f3d0f316aad4a7bc833e857103374ffa952138d7396fbd32",
+]
+
 @MainActor
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_BASELINE_PROBE"] == "1"))
 func notationRealScoreBaseline() async throws {
-    let expected = [
-        "04f98b09eb01f58e6a1c11401404a2dba7c943c9b4a21121975a8eb3a6999716",
-        "387a7a9f2b5d1b05bf42ba3720cdec33bae477e4d7edcdd526887029f969ddbe",
-        "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
-        "e610f8eab451d943d218ae890ad82724da786aa9090df143ed522f7b43998839",
-        "eb40e0f61405bb86f3d0f316aad4a7bc833e857103374ffa952138d7396fbd32",
-    ]
+    let expected = frozenScoreDigests
     let scores = try baselineScoreURLs(expected: Set(expected))
     let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
@@ -250,4 +269,109 @@ private func baselineScoreURLs(expected: Set<String>) throws -> [String: URL] {
 
 private func baselineDigest(_ bytes: Data) -> String {
     SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+}
+
+// Opt-in baseline only: private scores and rendered images never enter the repository.
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_REFERENCE_PROBE"] == "1"))
+func notationProfessionalReferenceProbe() async throws {
+    let frozen = try baselineScoreURLs(expected: Set(frozenScoreDigests))
+    let publicFiles = [
+        "bach-invention-8.mxl", "chopin-nocturne-b49.mxl",
+        "chopin-fantaisie-impromptu-op66.mxl", "debussy-arabesque-1.mxl",
+        "extreme.musicxml",
+    ]
+    let samples = try frozenScoreDigests.map { digest in
+        try #require(frozen[digest], "Missing frozen reference input")
+    } + publicFiles.map { testFixtureURL("NotationFidelity/ReferenceScores/\($0)") }
+    let output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
+    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
+    let viewModel = GrandStaffNotationPresentationViewModel()
+    for url in samples {
+        let digest = baselineDigest(try Data(contentsOf: url))
+        let parserStart = DispatchTime.now().uptimeNanoseconds
+        do {
+            let score = try MusicXMLParser().parse(fileURL: url)
+            let parseMS = elapsedMilliseconds(since: parserStart)
+            print("NOTATION_REFERENCE_SOURCE|\(digest)|notes=\(score.notes.count)|wedges=\(score.wedgeEvents.count)|pedals=\(score.pedalEvents.count)|octaves=\(score.octaveShiftEvents.count)|parse_ms=\(parseMS)")
+            let prepareStart = DispatchTime.now().uptimeNanoseconds
+            let model: VisualNotationModel
+            let timeline: ScoreAttributeTimeline
+            let preparationMode: String
+            do {
+                let prepared = try await service.prepare(
+                    songID: songID, from: url,
+                    file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url,
+                        importedAt: Date(timeIntervalSince1970: 0)),
+                    options: .practice
+                )
+                timeline = try #require(prepared.attributeTimeline)
+                model = VisualNotationModel(
+                    measureSpans: prepared.measureSpans,
+                    projection: prepared.notationProjection, overlay: .empty,
+                    context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
+                )
+                preparationMode = "product"
+            } catch {
+                // Record the actual product failure, then independently examine the written-score
+                // adapter. A source-only image must not be mistaken for a successful import.
+                print("NOTATION_REFERENCE_PREPARATION_FAILURE|\(digest)|\(error)")
+                Issue.record("Reference product preparation failed: \(digest): \(error)")
+                timeline = ScoreAttributeTimeline(
+                    timeSignatureEvents: score.timeSignatureEvents,
+                    keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents
+                )
+                model = VisualNotationModel(
+                    measureSpans: score.measures,
+                    projection: ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+                    overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
+                )
+                preparationMode = "source-only"
+            }
+            let prepareMS = elapsedMilliseconds(since: prepareStart)
+            let layoutStart = DispatchTime.now().uptimeNanoseconds
+            let preparedLayout = try await viewModel.prepareOffMain(
+                input: .init(projection: model.projection, measureSpans: model.measureSpans)
+            )
+            let layoutMS = elapsedMilliseconds(since: layoutStart)
+            let fallbackCounts = Dictionary(grouping: model.projection.fallbacks, by: { $0.reason.rawValue })
+                .mapValues(\.count)
+            let marks = Dictionary(grouping: model.projection.marks, by: { String(describing: $0.kind) })
+                .mapValues(\.count)
+            let end = try #require(model.measureSpans.map(\.endTick).max())
+            print("NOTATION_REFERENCE_PROJECTION|\(digest)|mode=\(preparationMode)|source_notes=\(model.projection.sourceNotes.count)|occurrences=\(model.projection.performedOccurrences.count)|marks=\(marks.sorted(by: { $0.key < $1.key }))|fallbacks=\(fallbackCounts.sorted(by: { $0.key < $1.key }))|prepare_ms=\(prepareMS)|layout_prepare_ms=\(layoutMS)")
+            var anchors: Set<Int> = [0, end / 2, max(0, end - 1)]
+            if let firstWedge = score.wedgeEvents.first { anchors.insert(firstWedge.tick) }
+            for tick in anchors.sorted() {
+                let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+                let scrollStart = DispatchTime.now().uptimeNanoseconds
+                let presentation = viewModel.makePresentation(
+                    size: CGSize(width: 800, height: 320), lineSpacing: 14,
+                    prepared: preparedLayout, overlay: .empty, context: context,
+                    focusedHand: nil, scrollTick: Double(tick)
+                )
+                let scrollMS = elapsedMilliseconds(since: scrollStart)
+                let layout = presentation.notationLayout
+                let imageURL = output.appending(path: "\(digest)-\(tick).png")
+                let renderStart = DispatchTime.now().uptimeNanoseconds
+                let snapshot = try visualSnapshot(model: model, scrollTick: Double(tick),
+                    preparedPresentation: presentation, imageURL: imageURL)
+                let renderMS = elapsedMilliseconds(since: renderStart)
+                let measures = model.measureSpans.filter { $0.startTick <= tick && tick < $0.endTick }
+                    .map(\.sourceMeasureNumberToken)
+                print("NOTATION_REFERENCE_VISUAL|\(digest)|tick=\(tick)|measures=\(measures)|items=\(layout.items.count)|rests=\(layout.rests.count)|marks=\(layout.marks.count)|ties=\(layout.ties.count)|slurs=\(layout.slurs.count)|tuplets=\(layout.tuplets.count)|beams=\(layout.beams.count)|scroll_ms=\(scrollMS)|raster_and_write_ms=\(renderMS)|\(snapshot.description)")
+                #expect(snapshot.sampledInkPixelCount > 100)
+            }
+        } catch {
+            print("NOTATION_REFERENCE_FAILURE|\(digest)|\(error)")
+            Issue.record("Reference source or rendering failed: \(digest): \(error)")
+        }
+    }
+}
+
+private func elapsedMilliseconds(since start: UInt64) -> Double {
+    Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
 }
