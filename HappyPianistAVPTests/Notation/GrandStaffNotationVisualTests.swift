@@ -982,6 +982,43 @@ func notationTupletDisplayIsIndependentOfPerformedRatio() throws {
 
 @MainActor
 @Test
+func notationPrintoutControlsMatchIndependentInkControls() throws {
+    let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/printout-notation.musicxml"), encoding: .utf8)
+    let positive = xml.replacingOccurrences(of: "print-dot=\"no\"", with: "print-dot=\"yes\"")
+        .replacingOccurrences(of: "print-leger=\"no\"", with: "print-leger=\"yes\"")
+    let dotsOnly = xml.replacingOccurrences(of: "print-leger=\"no\"", with: "print-leger=\"yes\"")
+    let ledgerOnly = xml.replacingOccurrences(of: "print-dot=\"no\"", with: "print-dot=\"yes\"")
+    let omittedDots = dotsOnly.replacingOccurrences(of: "<dot/><dot/>", with: "")
+    let defaultPrint = positive.replacingOccurrences(of: " print-dot=\"yes\"", with: "")
+        .replacingOccurrences(of: " print-leger=\"yes\"", with: "")
+    for tick in [0, 2 * ScoreTimebase.ticksPerQuarter, 4 * ScoreTimebase.ticksPerQuarter] {
+        let variants = try [xml, positive, dotsOnly, ledgerOnly, omittedDots, defaultPrint].map {
+            try ruleVisualModel(xml: $0, tick: tick)
+        }
+        for width in [480.0, 800.0, 1600.0] {
+            for theme: ColorScheme in [.light, .dark] {
+                let snapshots = try variants.map {
+                    try visualSnapshot(model: $0, scrollTick: Double(tick),
+                        viewport: CGSize(width: width, height: 320), fullCanvas: true, colorScheme: theme)
+                }
+                #expect(snapshots.allSatisfy { $0.sampledInkPixelCount > 100 })
+                #expect(snapshots[1].hash == snapshots[5].hash)
+                #expect(snapshots[2].hash == snapshots[4].hash)
+                if tick == 0 {
+                    #expect(snapshots[0].hash != snapshots[1].hash)
+                    #expect(snapshots[2].hash != snapshots[1].hash)
+                    #expect(snapshots[3].hash != snapshots[1].hash)
+                    #expect(snapshots[0].hash != snapshots[2].hash)
+                    #expect(snapshots[0].hash != snapshots[3].hash)
+                }
+                print("NOTATION_PRINTOUT|tick=\(tick)|width=\(width)|theme=\(theme)|hashes=\(snapshots.map(\.hash).joined(separator: ","))")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationOmittedTypesMatchExplicitRhythmInk() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/omitted-type-notation.musicxml"), encoding: .utf8)
     let omitted = xml.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression)

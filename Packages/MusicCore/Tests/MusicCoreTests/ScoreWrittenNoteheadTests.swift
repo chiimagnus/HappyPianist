@@ -33,3 +33,17 @@ import Testing
     #expect(appearance.noteheadAttributes["color"] == "#112233")
     #expect(appearance.accidentalAttributes["smufl"] == "accidentalSharp")
 }
+
+@Test
+func explicitPrintoutComponentsOverrideBodyVisibility() {
+    for body in [false, true] {
+        for dots in [nil, "yes", "no"] as [String?] {
+            for ledger in [nil, "yes", "no"] as [String?] {
+                let attributes = ["print-dot": dots, "print-leger": ledger].compactMapValues { $0 }
+                let appearance = ScoreNoteAppearance(noteAttributes: attributes)
+                #expect(appearance.printsDots(isObjectVisible: body) == (dots.map { $0 == "yes" } ?? body))
+                #expect(appearance.printsLedgerLines(isObjectVisible: body) == (ledger.map { $0 == "yes" } ?? body))
+            }
+        }
+    }
+}
