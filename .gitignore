@@ -14,7 +14,6 @@ Resources/SeedScores/
 Resources/SeedScoresArchive/
 Packages/RealityKitContent/Sources/RealityKitContent/RealityKitContent.rkassets/xiaocheng.usdz
 *.zip
-!/Resources/R1SkeletonPreview/r1-skeleton-preview.zip
 
 
 # ===== General =====

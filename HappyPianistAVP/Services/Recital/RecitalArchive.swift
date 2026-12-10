@@ -283,17 +283,11 @@ actor RecitalArchiveLoader {
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
-        var spatial = try manifest.spatial.map {
+        let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performance: performance, performanceHash: manifest.performance.sha256,
                             keyboardHash: keyboardHash)
         }
-        #if DEBUG && targetEnvironment(simulator)
-        if spatial == nil {
-            spatial = try loadResearchSpatial(manifest: manifest, performance: performance, keyboardURL: keyboardURL,
-                                            directory: directory, root: rootURL)
-        }
-        #endif
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
                              preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
                              contactTimeline: contacts, notationIntervals: intervals, spatial: spatial)

@@ -101,9 +101,6 @@ final class RecitalSpatialRuntime {
     private var pedal: Entity?
     private var performer: Entity?
     private var performerPose: RecitalPerformerPose?
-    #if DEBUG && targetEnvironment(simulator)
-    private var researchSkeleton: RecitalResearchSkeleton?
-    #endif
     private var request: Task<Void, Never>?
     private var generation = 0
     private var stopped = false
@@ -164,22 +161,9 @@ final class RecitalSpatialRuntime {
         if let clip = spatial.motion {
             performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: clip.track)
         }
-        #if DEBUG && targetEnvironment(simulator)
-        let visiblePerformer: Entity
-        if let preview = spatial.researchMotion {
-            let skeleton = RecitalResearchSkeleton(binding: preview.binding)
-            skeleton.entity.transform = performer.transform
-            researchSkeleton = skeleton
-            visiblePerformer = skeleton.entity
-        } else {
-            visiblePerformer = performer
-        }
-        #else
-        let visiblePerformer = performer
-        #endif
         self.performer = performer
         root.addChild(piano)
-        root.addChild(visiblePerformer)
+        root.addChild(performer)
 
         lighting.install(on: root)
 
@@ -230,9 +214,6 @@ final class RecitalSpatialRuntime {
         request = nil
         root.components.remove(RecitalFrameComponent.self)
         performerPose = nil
-        #if DEBUG && targetEnvironment(simulator)
-        researchSkeleton = nil
-        #endif
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()
         root.removeFromParent()
@@ -249,17 +230,6 @@ final class RecitalSpatialRuntime {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
-        #if DEBUG && targetEnvironment(simulator)
-        if let preview = spatial.researchMotion {
-            guard let researchSkeleton else { throw RecitalCompleteMotionError.binding }
-            if let pose = preview.pose(at: seconds) {
-                researchSkeleton.apply(pose)
-                if !researchSkeleton.entity.isEnabled { researchSkeleton.entity.isEnabled = true }
-            } else if researchSkeleton.entity.isEnabled {
-                researchSkeleton.entity.isEnabled = false
-            }
-        }
-        #endif
         let depths = motion.keyDepths(at: seconds)
         let sustain = motion.pedalDepth(at: seconds)
         for (entity, key) in keys {
