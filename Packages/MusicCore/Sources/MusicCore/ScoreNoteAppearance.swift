@@ -17,6 +17,16 @@ public enum ScoreNoteheadShape: String, CaseIterable, Sendable {
     case backSlashed = "back slashed"
     case arrowUp = "arrow up"
     case arrowDown = "arrow down"
+    case slash
+    case circleDot = "circle dot"
+    case shapeDo = "do"
+    case shapeRe = "re"
+    case shapeMi = "mi"
+    case shapeFa = "fa"
+    case shapeFaUp = "fa up"
+    case shapeSo = "so"
+    case shapeLa = "la"
+    case shapeTi = "ti"
 
     public init?(sourceToken: String?) {
         guard let sourceToken else { self = .normal; return }
@@ -120,12 +130,8 @@ public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
 /// Raw appearance values are retained even when a renderer cannot interpret them.
 /// These facts do not enter the performance plan's Codable pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
-    public let filledToken: String?
-    public let noteheadParenthesesToken: String?
-    public let cautionaryToken: String?
-    public let editorialToken: String?
-    public let accidentalParenthesesToken: String?
-    public let accidentalBracketToken: String?
+    public let noteheadAttributes: [String: String]
+    public let accidentalAttributes: [String: String]
     public let restDisplayPosition: ScoreRestDisplayPosition?
     public let noteTypeSizeToken: String?
     public let nonArpeggiates: [ScoreNonArpeggiate]
@@ -133,24 +139,16 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]
 
     public init(
-        filledToken: String? = nil,
-        noteheadParenthesesToken: String? = nil,
-        cautionaryToken: String? = nil,
-        editorialToken: String? = nil,
-        accidentalParenthesesToken: String? = nil,
-        accidentalBracketToken: String? = nil,
+        noteheadAttributes: [String: String] = [:],
+        accidentalAttributes: [String: String] = [:],
         restDisplayPosition: ScoreRestDisplayPosition? = nil,
         noteTypeSizeToken: String? = nil,
         nonArpeggiates: [ScoreNonArpeggiate] = [],
         fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:],
         articulationAppearances: [ScoreArticulationAppearance] = []
     ) {
-        self.filledToken = filledToken
-        self.noteheadParenthesesToken = noteheadParenthesesToken
-        self.cautionaryToken = cautionaryToken
-        self.editorialToken = editorialToken
-        self.accidentalParenthesesToken = accidentalParenthesesToken
-        self.accidentalBracketToken = accidentalBracketToken
+        self.noteheadAttributes = noteheadAttributes
+        self.accidentalAttributes = accidentalAttributes
         self.restDisplayPosition = restDisplayPosition
         self.noteTypeSizeToken = noteTypeSizeToken
         self.nonArpeggiates = nonArpeggiates
@@ -166,14 +164,15 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     }
 
     public var filled: Bool? {
-        switch filledToken {
+        switch noteheadAttributes["filled"] {
         case "yes": true
         case "no": false
         default: nil
         }
     }
 
-    public var noteheadParenthesized: Bool { noteheadParenthesesToken == "yes" }
-    public var accidentalParenthesized: Bool { accidentalParenthesesToken == "yes" }
-    public var accidentalBracketed: Bool { accidentalBracketToken == "yes" }
+    public var noteheadParenthesized: Bool { noteheadAttributes["parentheses"] == "yes" }
+    public var accidentalParenthesized: Bool { accidentalAttributes["parentheses"] == "yes" }
+    public var accidentalBracketed: Bool { accidentalAttributes["bracket"] == "yes" }
+    public var noteheadSMuFLName: String? { noteheadAttributes["smufl"] }
 }

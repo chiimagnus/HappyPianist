@@ -508,11 +508,11 @@ extension ScoreNotationProjection {
                         reason: .conflictingBeamFan, placeholderPolicy: .omit))
                 }
             }
-            if ScoreNoteheadShape(sourceToken: note.noteheadToken) == nil {
+            if ScoreWrittenNotehead(sourceToken: note.noteheadToken, smuflName: note.appearance.noteheadSMuFLName) == nil {
                 result.append(Fallback(
                     sourceID: source.sourceID,
                     kind: .notehead,
-                    sourceKindToken: note.noteheadToken,
+                    sourceKindToken: note.appearance.noteheadSMuFLName ?? note.noteheadToken,
                     reason: .unsupportedNoteheadToken,
                     placeholderPolicy: .reserveRhythmicSpace
                 ))

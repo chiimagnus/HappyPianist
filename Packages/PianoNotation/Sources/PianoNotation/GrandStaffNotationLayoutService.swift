@@ -215,7 +215,8 @@ struct GrandStaffNotationLayoutService {
                 meter: source.meter,
                 noteType: noteType,
                 noteheadGlyphToken: noteType.noteheadGlyph(
-                    sourceToken: source.noteheadToken, filled: source.appearance.filled
+                    sourceToken: source.noteheadToken, filled: source.appearance.filled,
+                    smuflName: source.appearance.noteheadSMuFLName
                 ),
                 appearance: source.appearance,
                 durationTicks: source.writtenDurationTicks,

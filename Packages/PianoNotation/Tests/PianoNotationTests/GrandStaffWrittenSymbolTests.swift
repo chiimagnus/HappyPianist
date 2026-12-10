@@ -80,3 +80,25 @@ func explicitNoteheadShapesPreserveEveryWrittenRhythm(type: ScoreNoteType, shape
         }
     }
 }
+
+@Test func canonicalNamedHeadsUseExactMeasuredGlyphsAcrossRhythmAndFill() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    var codepoints: Set<UInt32> = []
+    for name in ScoreNamedNoteheadGlyph.allCases {
+        let glyph = try #require(GrandStaffGlyphToken(rawValue: name.rawValue))
+        #expect(codepoints.insert(glyph.smuflCodePoint).inserted)
+        let bounds = try #require(metrics.bounds(for: glyph))
+        #expect(bounds.minX.isFinite && bounds.maxX.isFinite && bounds.minY.isFinite && bounds.maxY.isFinite)
+        if glyph != .noteheadNull {
+            #expect(bounds.width > 0 && bounds.height > 0)
+        }
+        for type in ScoreNoteType.allCases {
+            for filled: Bool? in [nil, false, true] {
+                #expect(type.noteheadGlyph(sourceToken: "other", filled: filled, smuflName: name.rawValue) == glyph)
+            }
+        }
+    }
+    #expect(codepoints.count == 158)
+    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "diamond", filled: true, smuflName: "noteheadDiamondWhiteWide") == .noteheadDiamondWhiteWide)
+    #expect(ScoreNoteType.quarter.noteheadGlyph(sourceToken: "normal", filled: nil, smuflName: "gClef") == nil)
+}

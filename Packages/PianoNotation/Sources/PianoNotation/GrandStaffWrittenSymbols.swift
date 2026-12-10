@@ -1,8 +1,10 @@
 import MusicCore
 
 extension ScoreNoteType {
-    func noteheadGlyph(sourceToken: String?, filled: Bool?) -> GrandStaffGlyphToken? {
-        guard let shape = ScoreNoteheadShape(sourceToken: sourceToken) else { return nil }
+    func noteheadGlyph(sourceToken: String?, filled: Bool?, smuflName: String? = nil) -> GrandStaffGlyphToken? {
+        guard let written = ScoreWrittenNotehead(sourceToken: sourceToken, smuflName: smuflName) else { return nil }
+        if case let .named(glyph) = written { return GrandStaffGlyphToken(rawValue: glyph.rawValue) }
+        guard case let .shape(shape) = written else { return nil }
         func variant(
             _ black: GrandStaffGlyphToken, _ half: GrandStaffGlyphToken,
             _ whole: GrandStaffGlyphToken, _ breve: GrandStaffGlyphToken
@@ -38,6 +40,16 @@ extension ScoreNoteType {
         case .backSlashed: variant(.noteheadSlashedBlack2, .noteheadSlashedHalf2, .noteheadSlashedWhole2, .noteheadSlashedDoubleWhole2)
         case .arrowUp: variant(.noteheadLargeArrowUpBlack, .noteheadLargeArrowUpHalf, .noteheadLargeArrowUpWhole, .noteheadLargeArrowUpDoubleWhole)
         case .arrowDown: variant(.noteheadLargeArrowDownBlack, .noteheadLargeArrowDownHalf, .noteheadLargeArrowDownWhole, .noteheadLargeArrowDownDoubleWhole)
+        case .slash: variant(.noteheadSlashVerticalEnds, .noteheadSlashWhiteHalf, .noteheadSlashWhiteWhole, .noteheadSlashWhiteDoubleWhole)
+        case .circleDot: .noteheadRoundWhiteWithDot
+        case .shapeDo: variant(.noteShapeTriangleUpBlack, .noteShapeTriangleUpWhite, .noteShapeTriangleUpWhite, .noteShapeTriangleUpDoubleWhole)
+        case .shapeRe: variant(.noteShapeMoonBlack, .noteShapeMoonWhite, .noteShapeMoonWhite, .noteShapeMoonDoubleWhole)
+        case .shapeMi: variant(.noteShapeDiamondBlack, .noteShapeDiamondWhite, .noteShapeDiamondWhite, .noteShapeDiamondDoubleWhole)
+        case .shapeFa: variant(.noteShapeTriangleRightBlack, .noteShapeTriangleRightWhite, .noteShapeTriangleRightWhite, .noteShapeTriangleRightDoubleWhole)
+        case .shapeFaUp: variant(.noteShapeTriangleLeftBlack, .noteShapeTriangleLeftWhite, .noteShapeTriangleLeftWhite, .noteShapeTriangleLeftDoubleWhole)
+        case .shapeSo: variant(.noteShapeRoundBlack, .noteShapeRoundWhite, .noteShapeRoundWhite, .noteShapeRoundDoubleWhole)
+        case .shapeLa: variant(.noteShapeSquareBlack, .noteShapeSquareWhite, .noteShapeSquareWhite, .noteShapeSquareDoubleWhole)
+        case .shapeTi: variant(.noteShapeTriangleRoundBlack, .noteShapeTriangleRoundWhite, .noteShapeTriangleRoundWhite, .noteShapeTriangleRoundDoubleWhole)
         }
     }
 }
