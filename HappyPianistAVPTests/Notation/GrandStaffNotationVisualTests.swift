@@ -1373,6 +1373,107 @@ func notationWrittenStemsUseIndependentColorAndEndpoints() throws {
     }
 }
 
+
+@MainActor
+@Test
+func notationDoubleStemsAndRestStemletsUseConnectedNativeInk() throws {
+    func chromaticPixels(_ snapshot: VisualSnapshot, red: Bool) throws -> Set<Int> {
+        let bytes = try #require(snapshot.pixels)
+        return bytes.withUnsafeBytes { raw in
+            let pixels = raw.bindMemory(to: UInt8.self)
+            return Set(stride(from: 0, to: pixels.count, by: 4).compactMap { index in
+                let a = Int(pixels[index + (red ? 0 : 2)])
+                let b = Int(pixels[index + (red ? 2 : 0)])
+                return a - max(Int(pixels[index + 1]), b) > 8 ? index / 4 : nil
+            })
+        }
+    }
+    for staff in [1, 2] {
+        for (width, theme) in [(480, ColorScheme.light), (800, .dark), (1600, .light)] {
+            let pitch = "<pitch><step>C</step><octave>\(staff == 1 ? 5 : 3)</octave></pitch>"
+            let attrs = "<attributes><divisions>8</divisions><time><beats>3</beats><beat-type>8</beat-type></time><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>"
+            func render(notes: String, tick: Int = 0) throws -> VisualSnapshot {
+                let xml = """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1" implicit="yes">\(attrs)\(notes)</measure></part></score-partwise>
+                """
+                return try visualSnapshot(model: ruleVisualModel(xml: xml, tick: tick),
+                    scrollTick: Double(tick), viewport: CGSize(width: width, height: 320), fullCanvas: true,
+                    inspectColors: true, capturePixels: true, colorScheme: theme)
+            }
+            func double(_ direction: String, color: String, kind: String, hidden: Bool = false) throws -> VisualSnapshot {
+                let visibility = hidden ? " print-object=\"no\" print-spacing=\"no\"" : ""
+                return try render(notes: """
+                <note\(visibility)>\(pitch)<duration>\(kind == "quarter" ? 8 : 4)</duration><voice>1</voice><type>\(kind)</type>
+                <stem color="\(color)">\(direction)</stem><staff>\(staff)</staff></note>
+                """)
+            }
+            for kind in ["quarter", "eighth"] {
+                let up = try double("up", color: "#FF0000", kind: kind)
+                let down = try double("down", color: "#FF0000", kind: kind)
+                let both = try double("double", color: "#FF0000", kind: kind)
+                let half = try double("double", color: "#80FF0000", kind: kind)
+                let clear = try double("double", color: "#00FF0000", kind: kind)
+                let hidden = try double("double", color: "#FF0000", kind: kind, hidden: true)
+                let none = try double("none", color: "#FF0000", kind: kind, hidden: true)
+                let red = try #require(both.chromaticInk?.red)
+                let redHalf = try #require(half.chromaticInk?.red)
+                let upInk = try #require(up.chromaticInk?.red)
+                let downInk = try #require(down.chromaticInk?.red)
+                #expect(upInk > 0 && downInk > 0)
+                #expect(red > max(upInk, downInk) * 3 / 2)
+                #expect(redHalf > 0 && redHalf < red)
+                #expect(clear.chromaticInk?.red == 0)
+                #expect(hidden.chromaticInk?.red == 0 && hidden.hash == none.hash)
+                let pixels = try chromaticPixels(both, red: true)
+                // The two shafts occupy distinct horizontal attachment sides.
+                let columns = Set(pixels.map { $0 % both.width })
+                let left = try #require(columns.min())
+                let right = try #require(columns.max())
+                #expect(right - left >= 8)
+                print("NOTATION_DOUBLE_STEM|staff=\(staff)|kind=\(kind)|width=\(width)|theme=\(theme)|red=\(red)|half=\(redHalf)|hashes=\([up,down,both,half,clear,hidden,none].map(\.hash).joined(separator: ","))")
+            }
+            for direction in ["up", "down"] {
+                func stemlet(_ stem: String, hidden: Bool = false) throws -> VisualSnapshot {
+                    let visibility = hidden ? " print-object=\"no\" print-spacing=\"no\"" : ""
+                    let note = "<note>\(pitch)<duration>4</duration><voice>1</voice><type>eighth</type><stem>\(direction)</stem><staff>\(staff)</staff>"
+                    return try render(notes: """
+                    \(note)<beam number="1" color="#0000FF">begin</beam></note>
+                    <note\(visibility)><rest/><duration>4</duration><voice>1</voice><type>eighth</type>\(stem)<staff>\(staff)</staff><beam number="1">continue</beam></note>
+                    \(note)<beam number="1">end</beam></note>
+                    """, tick: ScoreTimebase.ticksPerQuarter / 2)
+                }
+                let absent = try stemlet("")
+                let none = try stemlet("<stem>none</stem>")
+                let short = try stemlet("<stem color=\"#FF0000\">\(direction)</stem>")
+                let half = try stemlet("<stem color=\"#80FF0000\">\(direction)</stem>")
+                let clear = try stemlet("<stem color=\"#00FF0000\">\(direction)</stem>")
+                let hidden = try stemlet("<stem color=\"#FF0000\">\(direction)</stem>", hidden: true)
+                let hiddenAbsent = try stemlet("", hidden: true)
+                #expect(absent.hash == none.hash)
+                #expect(hidden.hash == hiddenAbsent.hash && hidden.chromaticInk?.red == 0)
+                #expect(clear.chromaticInk?.red == 0)
+                let red = try #require(short.chromaticInk?.red)
+                let redHalf = try #require(half.chromaticInk?.red)
+                #expect(red > redHalf && redHalf > 0)
+                let redPixels = try chromaticPixels(short, red: true)
+                let bluePixels = try chromaticPixels(short, red: false)
+                let rows = Set(redPixels.map { $0 / short.width })
+                let span = (rows.max() ?? 0) - (rows.min() ?? 0)
+                #expect(span >= 8 && span <= 22)
+                // A genuinely attached short stem touches primary beam ink.
+                let touches = redPixels.contains { index in
+                    (-2...2).contains { dy in
+                        (-2...2).contains { dx in bluePixels.contains(index + dy * short.width + dx) }
+                    }
+                }
+                #expect(touches)
+                print("NOTATION_REST_STEMLET|staff=\(staff)|direction=\(direction)|width=\(width)|theme=\(theme)|red=\(red)|half=\(redHalf)|span=\(span)|connected=\(touches)|hashes=\([absent,none,short,half,clear,hidden,hiddenAbsent].map(\.hash).joined(separator: ","))")
+            }
+        }
+    }
+}
+
 @MainActor
 @Test
 func notationInvisibleSpacingChangesOnlyRhythmicPlacement() throws {

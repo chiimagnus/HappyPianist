@@ -86,6 +86,7 @@ struct GrandStaffChordLayoutService {
         let stemStartItemID: String
         let stemEndItemID: String
         let stemXOffset: Double
+        let oppositeStem: GrandStaffNotationStem?
     }
 
     struct Result: Equatable {
@@ -147,6 +148,7 @@ struct GrandStaffChordLayoutService {
         let stemStartItemID: String
         let stemEndItemID: String
         let stemXOffset: Double
+        let oppositeStem: GrandStaffNotationStem?
     }
 
     private let collisionStep = 1.15
@@ -210,17 +212,30 @@ struct GrandStaffChordLayoutService {
             guard let highest = highToLow.first, let lowest = highToLow.last else { continue }
             let start = direction == .up ? lowest : highest
             let end = direction == .up ? highest : lowest
+            let isStemVisible = !bodyNotes.contains { $0.sourceStem == .none } &&
+                bodyNotes.allSatisfy(\.noteTypeHasStem) && bodyNotes.contains { $0.noteheadInk != nil }
+            let oppositeStem: GrandStaffNotationStem?
+            if isStemVisible, bodyNotes.contains(where: { $0.sourceStem == .double }) {
+                let opposite: GrandStaffStemDirection = direction == .up ? .down : .up
+                let side: Double = opposite == .up ? 0.5 : -0.5
+                let ratio = metrics.glyphScale(size: end.noteSize) / chordScale
+                let x = ((offsets[end.id] ?? 0)
+                    - noteheadAttachmentOffset(note: end, direction: opposite, chordScale: chordScale)) * ratio + side
+                oppositeStem = GrandStaffNotationStem(direction: opposite, isVisible: true,
+                    startItemID: end.id, endItemID: start.id, xOffset: x)
+            } else {
+                oppositeStem = nil
+            }
             baseLayouts.append(BaseLayout(
                 chord: chord,
                 noteSize: noteSize,
                 direction: direction,
-                isStemVisible: bodyNotes.contains { $0.sourceStem == .none } == false &&
-                    bodyNotes.allSatisfy(\.noteTypeHasStem) &&
-                    bodyNotes.contains { $0.noteheadInk != nil },
+                isStemVisible: isStemVisible,
                 noteheadXOffsets: offsets,
                 stemStartItemID: start.id,
                 stemEndItemID: end.id,
-                stemXOffset: collisionShift + attachmentOffset
+                stemXOffset: collisionShift + attachmentOffset,
+                oppositeStem: oppositeStem
             ))
             placedNotesByTick[chord.tick, default: []].append(contentsOf: bodyNotes.map {
                 PlacedNote(
@@ -245,7 +260,8 @@ struct GrandStaffChordLayoutService {
                 dotLayouts: dotLayouts[base.chord.id] ?? [:],
                 stemStartItemID: base.stemStartItemID,
                 stemEndItemID: base.stemEndItemID,
-                stemXOffset: base.stemXOffset
+                stemXOffset: base.stemXOffset,
+                oppositeStem: base.oppositeStem
             )
         }
         return Result(chords: layouts, ledgerLines: ledgerLines)

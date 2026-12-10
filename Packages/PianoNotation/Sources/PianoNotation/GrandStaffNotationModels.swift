@@ -125,11 +125,27 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     var hasGraceSlash = false
     var singleTremolos: [GrandStaffSingleTremolo] = []
     var doubleTremoloStrokes: Int = 0
+    var oppositeStem: GrandStaffNotationStem? = nil
+
+    func stem(on placement: GrandStaffNotationPlacement) -> GrandStaffNotationStem? {
+        guard placement == .above || placement == .below else { return nil }
+        let direction: GrandStaffStemDirection = placement == .below ? .down : .up
+        if stem.isVisible, stem.direction == direction { return stem }
+        return oppositeStem?.direction == direction ? oppositeStem : nil
+    }
 
     func writtenStemHorizontalBounds(metrics: GrandStaffEngravingMetrics) -> ClosedRange<Double>? {
-        guard stem.isVisible, let written = stem.written, written.position?.hasHorizontal == true else { return nil }
-        let automatic = stem.xOffset * metrics.noteheadColumnWidth * metrics.glyphScale(size: noteSize)
-        return written.horizontalBounds(automatic: automatic, halfStroke: metrics.stemThickness / 2)
+        let scale = metrics.noteheadColumnWidth * metrics.glyphScale(size: noteSize)
+        let halfStroke = metrics.stemThickness / 2
+        let bounds = ([stem] + [oppositeStem].compactMap { $0 }).compactMap { shaft -> ClosedRange<Double>? in
+            guard shaft.isVisible, oppositeStem != nil || shaft.written?.position?.hasHorizontal == true
+            else { return nil }
+            let automatic = shaft.xOffset * scale
+            return shaft.written?.horizontalBounds(automatic: automatic, halfStroke: halfStroke)
+                ?? (automatic - halfStroke)...(automatic + halfStroke)
+        }
+        guard let lower = bounds.map(\.lowerBound).min(), let upper = bounds.map(\.upperBound).max() else { return nil }
+        return lower...upper
     }
 
     var graceSlashGlyphToken: GrandStaffGlyphToken? {
@@ -161,6 +177,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let staffStep: Int
     let noteSize: ScoreNoteSize
     var isBodyVisible = true
+    var stemlets: [GrandStaffRestStemlet] = []
 
     var dotCount: Int { augmentationDots.count }
 
@@ -188,8 +205,9 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
         let bounds = anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
         let scale = metrics.glyphScale(size: noteSize)
         let dots = augmentationDots.compactMap { $0.inkBounds(metrics: metrics) }
-        let minX = min(bounds.minX * scale, dots.map(\.minX).min() ?? 0)
-        let maxX = max(bounds.maxX * scale, dots.map(\.maxX).max() ?? 0)
+        let shafts = stemlets.map { $0.horizontalBounds(metrics: metrics) }
+        let minX = min(bounds.minX * scale, dots.map(\.minX).min() ?? 0, shafts.map(\.lowerBound).min() ?? 0)
+        let maxX = max(bounds.maxX * scale, dots.map(\.maxX).max() ?? 0, shafts.map(\.upperBound).max() ?? 0)
         return (max(0, -minX), max(0, maxX))
     }
 }
