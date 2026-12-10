@@ -1566,7 +1566,10 @@ struct GrandStaffNotationRenderer {
             let highlighted = clusterPresentation?.highlighted ?? item.isHighlighted
             let highlight = highlighted ? resolvedNotationColor(isHighlighted: true, staffNumber: item.staffNumber) : nil
             let opacity = (highlighted ? 1.0 : 0.55) * (clusterPresentation?.fade ?? fadeScale)
-            if ink.isCompositeCluster {
+            if case let .text(textInk) = ink {
+                drawTextHeadInk(textInk, item: item, at: CGPoint(x: x, y: y),
+                    highlight: highlight, opacity: opacity, in: context, layout: layout)
+            } else if ink.isCompositeCluster {
                 // Overlapping segments form one ink body. Apply alpha once,
                 // not once per glyph, so transparent clusters have no seams.
                 let alpha = item.noteheadARGB.map { Double(($0 >> 24) & 0xff) / 255 } ?? 1
@@ -1620,6 +1623,39 @@ struct GrandStaffNotationRenderer {
                 )
             }
         }
+    }
+
+    private func drawTextHeadInk(
+        _ ink: GrandStaffTextNoteheadInk, item: GrandStaffNotationItem, at point: CGPoint,
+        highlight: Color?, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let scale = engravingMetrics.glyphScale(size: item.noteSize)
+        let unit = scale * layout.lineSpacing
+        let alpha = item.noteheadARGB.map { Double(($0 >> 24) & 0xff) / 255 } ?? 1
+        let bodyColor = writtenColor(item.noteheadARGB.map { $0 | 0xff000000 }, highlight: highlight)
+        let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+        var composite = context
+        composite.opacity *= alpha * opacity
+        composite.drawLayer { layer in
+            layer.fill(ink.body.applying(transform), with: .color(bodyColor), style: FillStyle(eoFill: true))
+            for run in ink.runs {
+                let path = run.path.applying(transform)
+                var label = layer
+                if run.argb == nil || highlight != nil {
+                    // Invert the body's ink where a label intersects it, so
+                    // solid and hollow heads retain readable lettering.
+                    label.blendMode = .xor
+                    let runAlpha = run.argb.map { Double(($0 >> 24) & 0xff) / 255 } ?? 1
+                    label.fill(path, with: .color(bodyColor.opacity(runAlpha)))
+                } else {
+                    label.fill(path, with: .color(writtenColor(run.argb, highlight: nil)))
+                }
+            }
+        }
+        let enclosure = engravingMetrics.enclosing(ink.bounds, with: item.noteheadEnclosures)
+        drawEnclosureComponents(enclosure.components, at: point, scale: scale,
+            color: bodyColor, opacity: opacity * alpha, in: context, layout: layout)
     }
 
     private func drawHeadInk(

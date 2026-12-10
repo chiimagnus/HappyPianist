@@ -13,6 +13,7 @@ enum GrandStaffNoteheadInk: Equatable {
     case rectangle(filled: Bool)
     case cluster(filled: Bool, span: ClusterSpan? = nil)
     case namedCluster(ScoreNamedClusterGlyph, span: ClusterSpan? = nil)
+    case text(GrandStaffTextNoteheadInk)
 
     var glyphToken: GrandStaffGlyphToken? {
         switch self {
@@ -42,7 +43,7 @@ enum GrandStaffNoteheadInk: Equatable {
         case let .cluster(filled, _): (filled, true)
         case let .namedCluster(name, _):
             if case let .primitive(rounded, filled) = name.kind { (filled, rounded) } else { nil }
-        case .glyph: nil
+        case .glyph, .text: nil
         }
     }
 
@@ -57,6 +58,8 @@ enum GrandStaffNoteheadInk: Equatable {
     ) -> GrandStaffGlyphBounds? {
         let halfWidth = metrics.noteheadColumnWidth / 2
         switch self {
+        case let .text(ink):
+            return ink.bounds
         case let .glyph(token):
             return metrics.bounds(for: token)
         case .rectangle:
