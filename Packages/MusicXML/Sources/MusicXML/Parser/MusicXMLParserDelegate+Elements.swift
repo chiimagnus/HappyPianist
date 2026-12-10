@@ -248,6 +248,7 @@ extension MusicXMLParserDelegate {
             state.currentFermataAttributes = nil
             state.noteNotationsVisible = true
             state.noteArpeggiate = nil
+            state.noteNonArpeggiates = []
             state.notePerformanceNotations = []
             state.currentPerformanceNotationIndexByElement = [:]
             state.isInNoteNotations = false
@@ -279,6 +280,8 @@ extension MusicXMLParserDelegate {
             recordFingering(attributes: attributeDict)
         case "fermata" where state.isInNote || state.isInDirection:
             state.currentFermataAttributes = attributeDict
+        case "non-arpeggiate":
+            recordNonArpeggiate(attributes: attributeDict)
         case "arpeggiate":
             if state.isInNote {
                 let numberToken = attributeDict["number"].flatMap { token in

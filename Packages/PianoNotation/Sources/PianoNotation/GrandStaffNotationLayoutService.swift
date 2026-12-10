@@ -363,7 +363,9 @@ struct GrandStaffNotationLayoutService {
             return ornaments.isEmpty ? nil : (occurrence.occurrenceID, ornaments)
         })
         let rawMarks = notationMarks(sourceMarks: sourceMarks, items: chordBuild.items, rests: rests,
-                                     ornamentsByOccurrenceID: ornamentsByOccurrenceID)
+                                     ornamentsByOccurrenceID: ornamentsByOccurrenceID,
+                                     nonArpeggiateMarks: nonArpeggiateMarks(input.projection.nonArpeggiatePairing,
+                                         occurrences: occurrences, items: chordBuild.items))
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
@@ -973,7 +975,8 @@ struct GrandStaffNotationLayoutService {
         sourceMarks: [ScoreNotationProjection.Mark],
         items: [GrandStaffNotationItem],
         rests: [GrandStaffNotationRest],
-        ornamentsByOccurrenceID: [String: [ScorePerformanceNotation]]
+        ornamentsByOccurrenceID: [String: [ScorePerformanceNotation]],
+        nonArpeggiateMarks: [GrandStaffNotationMark]
     ) -> [GrandStaffNotationMark] {
         let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
         var marks = sourceMarks.compactMap { source -> GrandStaffNotationMark? in
@@ -1144,6 +1147,7 @@ struct GrandStaffNotationLayoutService {
             ))
         }
 
+        marks.append(contentsOf: nonArpeggiateMarks)
         var nextLevelByCollisionKey: [String: Int] = [:]
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
@@ -1168,8 +1172,54 @@ struct GrandStaffNotationLayoutService {
                 minimumStaffNumber: mark.minimumStaffNumber,
                 maximumStaffNumber: mark.maximumStaffNumber,
                 fermataAppearance: mark.fermataAppearance,
-                attachedRestID: mark.attachedRestID
+                attachedRestID: mark.attachedRestID,
+                leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces
             )
+        }
+    }
+
+    private func nonArpeggiateMarks(
+        _ pairing: ScoreNonArpeggiatePairing, occurrences: [LayoutOccurrence],
+        items: [GrandStaffNotationItem]
+    ) -> [GrandStaffNotationMark] {
+        let occurrencesBySourceID = Dictionary(grouping: occurrences, by: { $0.source.id })
+        let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let itemsByTick = Dictionary(grouping: items, by: \.tick)
+        let metrics = GrandStaffEngravingMetrics()
+        return pairing.spans.flatMap { span -> [GrandStaffNotationMark] in
+            guard span.top.isPrintObjectVisible, span.bottom.isPrintObjectVisible else { return [] }
+            let tops = occurrencesBySourceID[span.top.sourceID.sourceNoteID] ?? []
+            let bottoms = occurrencesBySourceID[span.bottom.sourceID.sourceNoteID] ?? []
+            let bottomsByTick = Dictionary(grouping: bottoms, by: \.tick)
+            return tops.compactMap { occurrence in
+                guard let top = itemsByID[occurrence.occurrenceID],
+                      let candidates = bottomsByTick[occurrence.tick], candidates.count == 1,
+                      let bottom = itemsByID[candidates[0].occurrenceID],
+                      top.staffNumber < bottom.staffNumber ||
+                          (top.staffNumber == bottom.staffNumber && top.staffStep >= bottom.staffStep)
+                else { return nil }
+                let leftEdge = (itemsByTick[top.tick] ?? []).map { item -> Double in
+                    let scale = metrics.glyphScale(size: item.noteSize)
+                    let bounds = item.noteheadGlyphToken.flatMap {
+                        metrics.bounds(for: $0, enclosures: item.noteheadEnclosures)
+                    } ?? metrics.noteheadViewportBounds
+                    var edge = item.noteheadXOffset * metrics.noteheadColumnWidth * scale + bounds.minX * scale
+                    if let token = item.displayedAccidental?.glyphToken,
+                       let center = item.accidentalXOffsetStaffSpaces,
+                       let accidental = metrics.bounds(for: token, enclosures: item.displayedAccidental?.enclosures ?? []) {
+                        edge = min(edge, center + accidental.minX * scale)
+                    }
+                    return edge
+                }.min() ?? 0
+                return GrandStaffNotationMark(
+                    id: "\(top.id):non-arpeggiate:\(span.top.sourceID.sourceOrdinal):\(bottom.id)",
+                    tick: top.tick, xPosition: 0, staffNumber: top.staffNumber, voice: top.voice,
+                    kind: .nonArpeggiate, text: nil, placement: .left, collisionLevel: 0,
+                    minimumStaffStep: bottom.staffStep, maximumStaffStep: top.staffStep,
+                    minimumStaffNumber: bottom.staffNumber, maximumStaffNumber: top.staffNumber,
+                    leftOffsetStaffSpaces: max(0, -leftEdge) + 0.8
+                )
+            }
         }
     }
 
@@ -1186,7 +1236,7 @@ struct GrandStaffNotationLayoutService {
         return switch kind {
         case .tempo, .text, .ornament, .endingStart, .endingStop, .endingDiscontinue: .above
         case .dynamic, .pedalStart, .pedalStop, .pedalChange, .pedalContinue: .below
-        case .repeatForward, .repeatBackward, .arpeggio: .left
+        case .repeatForward, .repeatBackward, .arpeggio, .nonArpeggiate: .left
         case .fermata, .articulation, .fingering: voice.isMultiple(of: 2) ? .below : .above
         }
     }
@@ -1300,6 +1350,9 @@ struct GrandStaffNotationLayoutService {
         _ mark: GrandStaffNotationMark,
         metrics: GrandStaffEngravingMetrics
     ) -> (left: Double, right: Double) {
+        if mark.kind == .nonArpeggiate, let offset = mark.leftOffsetStaffSpaces {
+            return (left: offset + Double(mark.collisionLevel) * 0.7 + 0.1, right: 0)
+        }
         if case let .arpeggio(token) = mark.kind {
             return (left: (metrics.bounds(for: token)?.width ?? 0.9) + 0.45, right: 0)
         }
@@ -1364,7 +1417,8 @@ struct GrandStaffNotationLayoutService {
             minimumStaffNumber: mark.minimumStaffNumber,
             maximumStaffNumber: mark.maximumStaffNumber,
             fermataAppearance: mark.fermataAppearance,
-            attachedRestID: mark.attachedRestID
+            attachedRestID: mark.attachedRestID,
+            leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces
         )
     }
 

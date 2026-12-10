@@ -445,6 +445,23 @@ struct GrandStaffNotationRenderer {
                 drawRepeat(mark, in: context, layout: layout)
             case .endingStart, .endingStop, .endingDiscontinue:
                 continue
+            case .nonArpeggiate:
+                guard let lowest = mark.minimumStaffStep, let highest = mark.maximumStaffStep,
+                      let offset = mark.leftOffsetStaffSpaces else { continue }
+                let lowerY = layout.yPosition(staffStep: lowest, staffNumber: mark.minimumStaffNumber ?? mark.staffNumber)
+                let upperY = layout.yPosition(staffStep: highest, staffNumber: mark.maximumStaffNumber ?? mark.staffNumber)
+                let x = layout.xPosition(mark.xPosition)
+                    - layout.lineSpacing * (offset + Double(mark.collisionLevel) * 0.7)
+                let hook = layout.lineSpacing * 0.45
+                let top = upperY - layout.lineSpacing * 0.45
+                let bottom = lowerY + layout.lineSpacing * 0.45
+                var bracket = Path()
+                bracket.move(to: CGPoint(x: x + hook, y: top))
+                bracket.addLine(to: CGPoint(x: x, y: top))
+                bracket.addLine(to: CGPoint(x: x, y: bottom))
+                bracket.addLine(to: CGPoint(x: x + hook, y: bottom))
+                context.stroke(bracket, with: .color(.primary.opacity(0.65)),
+                    style: .init(lineWidth: strokeWidth(0.10, layout: layout)))
             case let .arpeggio(token):
                 guard let lowest = mark.minimumStaffStep, let highest = mark.maximumStaffStep else { continue }
                 let lowerStaffNumber = mark.minimumStaffNumber ?? mark.staffNumber
