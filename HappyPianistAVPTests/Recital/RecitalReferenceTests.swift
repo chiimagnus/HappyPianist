@@ -96,13 +96,8 @@ struct RecitalReferenceTests {
             $0.components[ModelComponent.self]?.materials.map { String(reflecting: type(of: $0)) } ?? []
         }}
         let presentation = try RecitalVolumePresentation(root: root)
-        let paper = try #require(piano.findEntity(named: "reference_score_paper"))
-        presentation.showPaper(for: nil)
-        #expect(!paper.isEnabled)
-        presentation.showPaper(for: String(repeating: "0", count: 64))
-        #expect(!paper.isEnabled)
-        presentation.showPaper(for: RecitalStaticStage.printedScoreSHA256)
-        #expect(paper.isEnabled)
+        #expect(piano.findEntity(named: "reference_score_paper") == nil)
+        #expect(piano.findEntity(named: RecitalScorePaper.entityName) == nil)
         for active in [Set(21...108), Set([21, 60, 108]), Set<Int>()] {
             presentation.apply(activeKeys: active)
             #expect(presentation.activeKeys == active)

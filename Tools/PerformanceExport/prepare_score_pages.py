@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the CC0 PDF and render original pages for the static music desk asset."""
+"""Download the CC0 PDF and render original pages for independent recital paper textures."""
 from pathlib import Path
 import hashlib
 import json
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'Resources/Music/satie-gymnopedie-1'
 URL = 'https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf'
 if not shutil.which('pdftoppm'):
-    raise RuntimeError('Install Poppler to rebuild the static pages; no browser is used.')
+    raise RuntimeError('Install Poppler to rebuild the printed pages; no browser is used.')
 OUT.mkdir(parents=True, exist_ok=True)
 pdf = OUT / 'score.pdf'
 with tempfile.TemporaryDirectory(prefix='happypianist-score-pages-') as temporary:
@@ -29,7 +29,7 @@ if len(pages) != 2:
 provenance = {'url': URL, 'license': 'CC0 1.0', 'edition': 'Noctave; Mutopia / Evin Robertson',
               'sha256': hashlib.sha256(pdf.read_bytes()).hexdigest(),
               'pages': [p.name for p in pages],
-              'presentation': 'Original score pages for the static printed score on the piano music desk.',
+              'presentation': 'Original printed score pages for independent RealityKit paper textures.',
               'performanceEdition': 'Audio adds declared pedal, tempo breathing and release offsets; see Resources/Music/satie-gymnopedie-1/README.md.'}
 (OUT / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
 print(json.dumps(provenance, indent=2))

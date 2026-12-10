@@ -14,9 +14,9 @@
   "keyCount": 88,
   "whiteKeys": 52,
   "blackKeys": 36,
-  "triangles": 356206,
-  "fileBytes": 9125071,
-  "sha256": "78a379cdccb48ee769126a30d1ad8414fe0c401ac6e04a9976a6725b5dc197cd",
+  "triangles": 356178,
+  "fileBytes": 8835030,
+  "sha256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044",
   "sampleDepths": 7,
   "neighborPosePairs": 12642,
   "intersections": 0,
@@ -29,16 +29,7 @@
   "donorCourses": 51,
   "shortestCourseDepthM": 0.1907789525679826,
   "longestCourseDepthM": 1.8410402641563441,
-  "fixedScorePaper": {
-    "source": "https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf",
-    "license": "CC0 1.0",
-    "scoreSHA256": "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
-    "pages": {
-      "page-1.png": "33a0deb1ef83415b0a29911a0164a3be683f30a471ea8874cf5935bca652460f",
-      "page-2.png": "d1ff38ca4ec99bbbfc30b6423da796fb7c04e076d69129b3f7ed54a800ff69b1"
-    }
-  },
   "historicalSourceGlbSha256": "2c6f90a28530227583c86f0e30dce9c396e43d3100a18e1d9f46684b22795ca3",
-  "meshes": 289,
+  "meshes": 285,
   "actionNodes": 158
 }

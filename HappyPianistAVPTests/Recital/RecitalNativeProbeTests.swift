@@ -154,7 +154,7 @@ struct RecitalNativeProbeTests {
         #expect(stage.assets.geometry.sha256 == baseline.assets.geometry.sha256)
     }
 
-    private let nativeImportContractDigest = "ff73c0d1645ef68b6004a142a8b73aaba1fc1a1929bbb13f5bcb3383252e46ca"
+    private let nativeImportContractDigest = "ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39"
 
     private func nativeImportContractData() throws -> Data {
         let root = try #require(Bundle.main.resourceURL).appendingPathComponent("R1NativeImportContracts.bundle")

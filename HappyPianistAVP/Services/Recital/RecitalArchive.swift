@@ -19,6 +19,7 @@ struct RecitalCatalog: Codable, Sendable {
 
 struct RecitalManifest: Codable, Sendable {
     struct File: Codable, Sendable { let file: String; let sha256: String }
+    struct Engraving: Codable, Sendable { let scoreSHA256: String; let pages: [File] }
     let version: Int
     let id: String
     let leadInSeconds: Double
@@ -27,6 +28,7 @@ struct RecitalManifest: Codable, Sendable {
     let plan: File
     let keyboard: File
     var spatial: File? = nil
+    var engraving: Engraving? = nil
 }
 
 struct RecitalPerformance: Decodable, Sendable {
@@ -104,6 +106,7 @@ struct LoadedRecital: Sendable {
     let contactTimeline: PianoKeyContactTimeline
     let notationIntervals: [RecitalNotationInterval]
     var spatial: LoadedRecitalSpatial? = nil
+    var scorePaper: RecitalScorePaperContent? = nil
 
     var duration: Double { performance.duration }
 
@@ -220,6 +223,18 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
         }
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
+        let scorePaper = try manifest.engraving.map { engraving in
+            guard engraving.scoreSHA256 == manifest.score.sha256 else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
+            struct Geometry: Decodable { let musicDesk: RecitalScorePaperContent.Layout }
+            let layout = try JSONDecoder().decode(Geometry.self, from: keyboardBytes).musicDesk
+            try layout.validate(pageCount: engraving.pages.count)
+            let pages = try engraving.pages.map {
+                try validated($0, relativeTo: directory, root: rootURL, limit: 16 * 1_048_576)
+            }
+            return RecitalScorePaperContent(layout: layout, pages: pages)
+        }
         let decoder = JSONDecoder()
         let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
         let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
@@ -290,7 +305,7 @@ actor RecitalArchiveLoader {
         }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
                              preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
-                             contactTimeline: contacts, notationIntervals: intervals, spatial: spatial)
+                             contactTimeline: contacts, notationIntervals: intervals, spatial: spatial, scorePaper: scorePaper)
     }
 
     static func containedURL(_ path: String, relativeTo directory: URL, root: URL) throws -> URL {
