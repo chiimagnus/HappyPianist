@@ -24,10 +24,6 @@
 
 [固定版本源码核查原件](../research/2026-12-07/native-performance/nvidia-source-review-20261208-evidence.zip)（含 nvidia-source-review.md、原源码 commit、Git blob/SHA-256 及失败/依赖记录；不重复复制可下载的作者源码）；原具体路径及 commit 见其中报告及 [12 月 9 日原始对照报告](../research/2026-12-07/native-performance/README.md#external-candidates-round2)。尚无已运行的复现命令。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ## 下一步复现与采用判据
 
 不建 CUDA 兼容层。独立复现固定控制点、时间律、端点 q/v/a 与非法输入的数学对照，标明非作者原测试；若环境支持再运行原套件。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。

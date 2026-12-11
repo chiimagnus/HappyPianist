@@ -24,10 +24,6 @@ Pinocchio 4.1.0 ARM64 wheel；冻结 q66 原 61 骨、68 轴、四态（q66、�
 
 [第一轮几何实验证据包](../research/2026-12-07/native-performance/geometry-external-candidates-20261209-evidence.zip) 中 `geometry_control.py`、`geometry-control-result.json` 的 pinocchio_rigid 项及 `source-review.json`。冻结模型按记录 SHA 恢复，按其原命令运行。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ## 下一步复现与采用判据
 
 固定指尖局部触点和自由腕，独立核对实际输入的坐标、Jacobian 与 Swift 结果；再衡量真实材料导数、复用价值和完整成本。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。

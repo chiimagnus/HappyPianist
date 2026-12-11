@@ -24,8 +24,6 @@ MuJoCo 4.1.0、mink 1.4.0、DAQP；同源 61 骨／68 参数刚体投影五态�
 
 [第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip) 中 `mink_same_rig.py`、`mink-same-rig-result.json` 和依赖版本。原命令（项目根目录）：`.build/r1-external-candidates-20261209/venv/bin/python .build/r1-external-candidates-20261209/round2/mink_same_rig.py`。归档 manifest 固定 q66 模型及原几何 SHA；恢复后使用独立输出位置。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ### 固定接触时钟：GMR、相对帧软目标和硬等式
 
 [HOI-Retarget 固定源码](https://github.com/leggedrobotics/hoi-retarget/tree/b341dadde3fc745ef5ea606eaacbde9a0cbb916f) 保留输入的物体位姿、接触标记和锚点，但接触距离只是代价；
@@ -45,5 +43,3 @@ MuJoCo 4.1.0、mink 1.4.0、DAQP；同源 61 骨／68 参数刚体投影五态�
 ## 下一步复现与采用判据
 
 用固定局部指尖与有限键帽目标跑双手自由腕、和弦、持键换位及整曲；加入明显碰撞代理，和同输入 DLS/整窗方法独立比较。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。

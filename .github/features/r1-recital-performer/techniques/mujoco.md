@@ -24,10 +24,6 @@ MuJoCo core 4.1.0；先合成单键 hinge，后在 [mink](mink.md) 中按原 61 
 
 批量正负对照见 [第一轮几何实验证据包](../research/2026-12-07/native-performance/geometry-external-candidates-20261209-evidence.zip)；同源 IK 见 [第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip)（与 mink 共用）。整曲初版见 [整曲骨点初版证据包](../research/2026-12-07/native-performance/bone-firstpass-20261209-evidence.zip) 内 generate.py、receipt.json、note-errors.json 和 verification.json。复现时从证据包提取 `generate.py` 及输入，按第一轮的 `python-freeze.txt` 在新临时目录重建 Python 环境，再依据 `receipt.json` 中的实际参数运行；旧 `.build` 实验目录不再保留。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ## 下一步复现与采用判据
 
 以逐音最大误差定位腕位、手型、前瞻、连续时序的失败；对照 mink、整窗优化及现有 Swift，不从合成 batch 推导原生倍率。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
