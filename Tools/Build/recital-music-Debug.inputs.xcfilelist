@@ -1,0 +1,42 @@
+$(SRCROOT)/Resources/Music
+$(SRCROOT)/Resources/Music/ATTRIBUTION.md
+$(SRCROOT)/Resources/Music/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)
+$(SRCROOT)/Resources/Music/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml
+$(SRCROOT)/Resources/Music/DESPACITO piano cover peter bence
+$(SRCROOT)/Resources/Music/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/research-recital
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/research-recital/manifest.json
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/research-recital/performance.json
+$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/research-recital/plan.json
+$(SRCROOT)/Resources/Music/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)
+$(SRCROOT)/Resources/Music/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/bach-prelude-bwv846.musicxml
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/manifest.json
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/performance.json
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/plan.json
+$(SRCROOT)/Resources/Music/burgmuller-op100-2
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/burgmuller-op100-2.musicxml
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/recital
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/recital/manifest.json
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/recital/performance.json
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/recital/plan.json
+$(SRCROOT)/Resources/Music/mozart-menuet-k2
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/mozart-menuet-k2.musicxml
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/recital
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/recital/manifest.json
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/recital/performance.json
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/recital/plan.json
+$(SRCROOT)/Resources/Music/petzold-menuet-bwv-anh114
+$(SRCROOT)/Resources/Music/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/recital
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/recital/manifest.json
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/recital/performance.json
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/recital/plan.json
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml
+$(SRCROOT)/Resources/Piano/piano-geometry.json
+$(SRCROOT)/Tools/Build/install-recital-music.py

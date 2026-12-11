@@ -38,7 +38,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = scripts/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
+		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = Tools/Build/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/performer.usdz; sourceTree = SOURCE_ROOT; };
@@ -54,9 +54,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				R1NativeImportContracts.bundle,
-				R1Recitals.bundle,
-				R1ResearchRecitals.bundle,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
@@ -290,17 +287,17 @@
 			buildActionMask = 2147483647;
 			files = ();
 			inputFileListPaths = (
-				"$(SRCROOT)/scripts/recital-music-$(CONFIGURATION).inputs.xcfilelist",
+				"$(SRCROOT)/Tools/Build/recital-music-$(CONFIGURATION).inputs.xcfilelist",
 			);
 			inputPaths = ();
 			name = "Assemble recital music";
 			outputFileListPaths = (
-				"$(SRCROOT)/scripts/recital-music.outputs.xcfilelist",
+				"$(SRCROOT)/Tools/Build/recital-music.outputs.xcfilelist",
 			);
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/scripts/install-research-recitals.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
 		};
 		B20900000000000000000001 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -312,20 +309,19 @@
 				"$(R1_RESEARCH_MOTION_INPUTS)",
 			);
 			inputPaths = (
-				"$(SRCROOT)/scripts/install-recital-stage.py",
+				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
 				"$(SRCROOT)/Resources/Music",
-				"$(SRCROOT)/Resources/Music/recitals.json",
 				"$(R1_STAGE_CONFIGURATION)",
 			);
 			name = "Stage configured recital assets";
 			outputFileListPaths = (
-				"$(SRCROOT)/scripts/recital-stage.outputs.xcfilelist",
+				"$(SRCROOT)/Tools/Build/recital-stage.outputs.xcfilelist",
 				"$(R1_RESEARCH_MOTION_OUTPUTS)",
 			);
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/scripts/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -437,8 +433,8 @@
 		D85596C32F83FF74005BE7FE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/scripts/recital-motions.empty.xcfilelist";
-				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/scripts/recital-motions.empty.xcfilelist";
+				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
+				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -566,7 +562,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Stage/cc0.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-cc0.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
@@ -634,7 +630,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Stage/cc0.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-cc0.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;

@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("stage_installer", ROOT / "scripts/install-recital-stage.py")
+spec = importlib.util.spec_from_file_location("stage_installer", ROOT / "Tools/Build/install-recital-stage.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
@@ -13,9 +13,9 @@ spec.loader.exec_module(installer)
 def register(path: Path) -> Path:
     path = path.resolve(strict=True)
     music = ROOT / "Resources/Music"
-    for motion, score, _ in installer.registered_motion_files(music):
+    for motion, scores, _ in installer.registered_motion_files(music):
         if motion.resolve() == path:
-            installer.motion_metadata(path, music / score["source"])
+            installer.motion_metadata(path, scores)
             refresh_filelists()
             return path
     raise ValueError("use Resources/Music/<music-directory>/motions/<version>/motion.json")
@@ -25,19 +25,20 @@ def refresh_filelists() -> None:
     # Xcode needs the exact input/output paths before constructing its sandbox.
     inputs, outputs = set(), set()
     music = ROOT / "Resources/Music"
-    for motion, score, candidate_id in installer.registered_motion_files(music):
-        for path in (motion, music / score["source"]):
+    inputs.update("$(SRCROOT)/" + p.relative_to(ROOT).as_posix() for p in music.iterdir() if p.is_dir())
+    for motion, scores, candidate_id in installer.registered_motion_files(music):
+        for path in (motion, motion.parent, motion.parent.parent, *scores):
             relative = path.resolve().relative_to(ROOT.resolve()).as_posix()
             if any(c in relative for c in "\n\r$"):
                 raise ValueError("invalid Xcode input path")
             inputs.add("$(SRCROOT)/" + relative)
         outputs.add("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Stage.bundle/Motion/" + candidate_id + ".json")
-    scripts = ROOT / "scripts"
+    scripts = ROOT / "Tools/Build"
     (scripts / "recital-motions.local.inputs.xcfilelist").write_text("\n".join(sorted(inputs)) + "\n")
     (scripts / "recital-motions.local.outputs.xcfilelist").write_text("\n".join(sorted(outputs)) + "\n")
     (scripts / "recital-motions.local.xcconfig").write_text(
-        "R1_RESEARCH_MOTION_INPUTS = $(SRCROOT)/scripts/recital-motions.local.inputs.xcfilelist\n"
-        "R1_RESEARCH_MOTION_OUTPUTS = $(SRCROOT)/scripts/recital-motions.local.outputs.xcfilelist\n")
+        "R1_RESEARCH_MOTION_INPUTS = $(SRCROOT)/Tools/Build/recital-motions.local.inputs.xcfilelist\n"
+        "R1_RESEARCH_MOTION_OUTPUTS = $(SRCROOT)/Tools/Build/recital-motions.local.outputs.xcfilelist\n")
 
 
 if __name__ == "__main__":

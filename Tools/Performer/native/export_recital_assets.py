@@ -149,7 +149,7 @@ def performer(source, output, merge, reader):
 def export_configured_stage(configuration_path, asset_root, requested_output):
     if requested_output.exists() or requested_output.is_symlink():
         raise RuntimeError("Output must be a new isolated directory")
-    installer = module("r1_stage_configuration", ROOT / "scripts/install-recital-stage.py")
+    installer = module("r1_stage_configuration", ROOT / "Tools/Build/install-recital-stage.py")
     configuration = installer.read_configuration(configuration_path, allow_research=True)
     performer_config, piano_config = configuration["performer"], configuration["piano"]
     root = asset_root.resolve(strict=True)

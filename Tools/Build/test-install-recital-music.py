@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location("install_recitals", Path(__file__).with_name("install-research-recitals.py"))
+spec = importlib.util.spec_from_file_location("install_recitals", Path(__file__).with_name("install-recital-music.py"))
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
@@ -18,19 +18,20 @@ def write_json(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def make_archive(root, identifier, relative, score, geometry):
-    folder = root / relative
-    folder.mkdir(parents=True)
-    manifest = {"version": 3, "id": identifier}
-    for name, path in (("score", score), ("keyboard", geometry)):
-        manifest[name] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    for name in ("performance", "plan"):
-        path = folder / (name + ".json")
-        path.write_bytes((identifier + "-" + name).encode())
-        manifest[name] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    write_json(folder / "manifest.json", manifest)
-    entry = {"id": identifier, "title": identifier, "composer": "", "manifest": relative + "/manifest.json"}
-    write_json(root / "catalog.json", {"version": 1, "pieces": [entry]})
+def make_archive(score, geometry, identifier, relative, public):
+    folder = score.parent / ("recital" if public else "research-recital")
+    folder.mkdir()
+    score_hash = hashlib.sha256(score.read_bytes()).hexdigest()
+    keyboard_hash = hashlib.sha256(geometry.read_bytes()).hexdigest()
+    write_json(folder / "performance.json", {
+        "id": identifier, "composer": "", "leadInSeconds": 1,
+        "source": {"sha256": score_hash, "nativePlanID": identifier,
+                   "jointPlanning": {"keyboardSHA256": keyboard_hash}}})
+    write_json(folder / "plan.json", {
+        "id": {"rawValue": identifier}, "sourceScoreIdentity": {"scoreRevision": score_hash},
+        "physicalKeyPlan": {"planning": {"configuration": {"keyboardSHA256": keyboard_hash}}}})
+    write_json(folder / "manifest.json", {"title": identifier, "score": score.name, "archive": relative})
+    return folder
 
 
 class ResearchRecitalInstallTests(unittest.TestCase):
@@ -51,17 +52,9 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         geometry = self.source / "Resources/Piano/piano-geometry.json"
         geometry.parent.mkdir()
         geometry.write_bytes(b"actual shared geometry")
-        write_json(self.music / "recitals.json", {"version": 1, "scores": [
-            {"slug": "public", "source": str(public.relative_to(self.music)), "distribution": "release",
-             "archive": "SeedScores/R1Reference/manifest.json"},
-            {"slug": "private", "source": str(self.private.relative_to(self.music)), "distribution": "debug",
-             "archive": "ResearchMusic/private/manifest.json"}
-        ]})
-        self.base = self.source / "Resources/App/R1Recitals.bundle"
-        self.research = self.source / "Resources/App/R1ResearchRecitals.bundle"
-        make_archive(self.base, "public", "SeedScores/R1Reference", public, geometry)
-        make_archive(self.research, "private", "ResearchMusic/private", self.private, geometry)
-        (self.base / "ATTRIBUTION.md").write_text("Fixture source credit")
+        self.base = make_archive(public, geometry, "public", "SeedScores/R1Reference", True)
+        self.research = make_archive(self.private, geometry, "private", "ResearchMusic/private", False)
+        (self.music / "ATTRIBUTION.md").write_text("Fixture source credit")
         self.catalog = self.resources / "R1Recitals.bundle/catalog.json"
         self.seed = self.resources / "SeedScores/Private Source/Private Source.musicxml"
 
@@ -79,14 +72,17 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.install("Release")
         self.assertFalse(self.seed.exists())
         self.assertFalse((self.resources / "R1Recitals.bundle/ResearchMusic").exists())
-        self.assertEqual(json.loads(self.catalog.read_text()), json.loads((self.base / "catalog.json").read_text()))
+        self.assertEqual([x["id"] for x in json.loads(self.catalog.read_text())["pieces"]], ["public"])
         self.assertEqual(sentinel.read_bytes(), b"not owned")
         self.install("Debug")
         self.assertEqual(self.seed.read_bytes(), original)
         self.assertEqual(self.private.read_bytes(), original)
 
     def test_corrupt_archive_fails_before_any_install(self):
-        (self.research / "ResearchMusic/private/plan.json").write_bytes(b"changed")
+        plan = self.research / "plan.json"
+        value = json.loads(plan.read_text())
+        value["id"]["rawValue"] = "changed"
+        write_json(plan, value)
         self.install("Release")
         before = self.catalog.read_bytes()
         with self.assertRaisesRegex(ValueError, "differs"):
@@ -96,7 +92,7 @@ class ResearchRecitalInstallTests(unittest.TestCase):
 
     def test_public_archive_materializes_only_canonical_music_and_geometry(self):
         installed = self.resources / "R1Recitals.bundle"
-        original = self.base / "SeedScores/R1Reference"
+        original = self.base
         self.assertEqual({p.name for p in original.iterdir()},
                          {"performance.json", "plan.json", "manifest.json"})
         for configuration in ("Debug", "Release", "Debug"):
@@ -117,11 +113,7 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.assertFalse(self.seed.exists())
 
     def test_unplanned_private_score_can_be_edited_without_checksum_sidecar(self):
-        registry = self.music / "recitals.json"
-        value = json.loads(registry.read_text())
-        value["scores"][1]["archive"] = None
-        write_json(registry, value)
-        write_json(self.research / "catalog.json", {"version": 1, "pieces": []})
+        shutil.rmtree(self.research)
         self.private.write_bytes(b"edited private score")
         self.install("Debug")
         self.assertEqual(self.seed.read_bytes(), b"edited private score")
@@ -137,9 +129,10 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.assertEqual([x["id"] for x in json.loads(self.catalog.read_text())["pieces"]], ["public"])
 
     def test_resource_traversal_and_destination_symlinks_are_rejected(self):
-        value = json.loads((self.research / "catalog.json").read_text())
-        value["pieces"][0]["manifest"] = "../outside.json"
-        write_json(self.research / "catalog.json", value)
+        manifest = self.research / "manifest.json"
+        value = json.loads(manifest.read_text())
+        value["archive"] = "../outside"
+        write_json(manifest, value)
         with self.assertRaises(ValueError):
             self.install("Debug")
         outside = self.root / "outside"
@@ -151,29 +144,40 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.assertFalse(any(outside.iterdir()))
 
     def test_duplicate_id_cannot_override_public_archive(self):
-        manifest = self.research / "ResearchMusic/private/manifest.json"
-        value = json.loads(manifest.read_text())
+        performance = self.research / "performance.json"
+        value = json.loads(performance.read_text())
         value["id"] = "public"
-        write_json(manifest, value)
-        value = json.loads((self.research / "catalog.json").read_text())
-        value["pieces"][0]["id"] = "public"
-        write_json(self.research / "catalog.json", value)
+        write_json(performance, value)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             self.install("Debug")
         self.assertFalse(self.seed.exists())
 
     def test_tracked_build_file_lists_cover_the_actual_music_corpus(self):
-        repo = Path(__file__).resolve().parents[1]
-        registry = json.loads((repo / "Resources/Music/recitals.json").read_text())
+        repo = Path(__file__).resolve().parents[2]
         generated = self.root / "filelists"
-        installer.write_build_file_lists(repo / "Resources/App", registry, generated)
+        installer.write_build_file_lists(repo, generated)
         for path in generated.iterdir():
-            self.assertEqual(path.read_bytes(), (repo / "scripts" / path.name).read_bytes(), path.name)
+            self.assertEqual(path.read_bytes(), (repo / "Tools/Build" / path.name).read_bytes(), path.name)
         release = (generated / "recital-music-Release.inputs.xcfilelist").read_text()
-        self.assertNotIn("R1ResearchRecitals.bundle", release)
-        for row in registry["scores"]:
-            if row["distribution"] == "debug":
-                self.assertNotIn(row["source"], release)
+        self.assertNotIn("/research-recital/", release)
+        for score in installer.library_scores(repo / "Resources/Music"):
+            if not (score.parent / "recital/manifest.json").exists():
+                self.assertNotIn(score.relative_to(repo).as_posix(), release)
+
+    def test_new_source_is_discovered_without_registry_registration(self):
+        extra = self.music / "New song/new.musicxml"
+        extra.parent.mkdir()
+        extra.write_bytes(b"new score")
+        original = extra.with_name("edition.original.musicxml")
+        edited = extra.with_name("edition.performance.musicxml")
+        original.write_bytes(b"original")
+        edited.write_bytes(b"edited")
+        self.install("Debug")
+        self.assertEqual((self.resources / "SeedScores/New song/new.musicxml").read_bytes(), extra.read_bytes())
+        self.assertFalse((self.resources / "SeedScores/New song/edition.original.musicxml").exists())
+        self.assertEqual((self.resources / "SeedScores/New song/edition.performance.musicxml").read_bytes(), b"edited")
+        self.install("Release")
+        self.assertFalse((self.resources / "SeedScores/New song/new.musicxml").exists())
 
     def test_only_built_app_resources_are_valid_destinations(self):
         with self.assertRaisesRegex(ValueError, "built .app"):

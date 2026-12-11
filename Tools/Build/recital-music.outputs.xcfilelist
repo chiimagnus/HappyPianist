@@ -43,3 +43,5 @@ $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome 
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/petzold-menuet-bwv-anh114
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml

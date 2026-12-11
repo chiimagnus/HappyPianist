@@ -3,6 +3,7 @@
 xcuserdata/
 .build/
 **/build/
+!/Tools/Build/
 .swiftpm/
 Packages/HappyPianistCore/Package.resolved
 
@@ -47,4 +48,4 @@ Resources/App/Models/
 
 # Local offline recital motion candidates and generated Xcode file lists
 Resources/Music/*/motions/
-scripts/recital-motions.local.*
+Tools/Build/recital-motions.local.*

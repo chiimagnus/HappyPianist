@@ -115,7 +115,7 @@ def benchmark(piece, plan):
 
 
 # The build and exporter use the same source-to-product mapping.
-spec = importlib.util.spec_from_file_location("recital_installer", REPO / "scripts/install-research-recitals.py")
+spec = importlib.util.spec_from_file_location("recital_installer", REPO / "Tools/Build/install-recital-music.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
@@ -124,13 +124,11 @@ def export(args):
     output = args.output.resolve()
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
-    registry = json.loads(args.registry.read_text())
-    if registry.get("version") != 1:
-        raise ValueError("Unsupported corpus registry")
-    selected = [row for row in registry["scores"] if row.get("archive")
-                and (not args.piece or row["slug"] in args.piece)]
-    if not selected or (args.piece and set(args.piece) != {row["slug"] for row in selected}):
-        raise ValueError("Every requested piece must have a reviewed archive destination")
+    music_root = REPO / "Resources/Music"
+    selected = [path for path in installer.archive_sources(music_root, "Debug")
+                if not args.piece or path.parent.parent.name in args.piece]
+    if not selected or (args.piece and set(args.piece) != {path.parent.parent.name for path in selected}):
+        raise ValueError("Every requested piece must have a reviewed recital directory")
     stage_options = []
     stage_selection = None
     stage_hash = None
@@ -147,26 +145,29 @@ def export(args):
         candidate_options = ["--keyboard-geometry", geometry]
     keyboard_hash = digest(geometry)
     output.mkdir(parents=True)
-    catalogs = {key: {"version": 1, "pieces": []} for key in ("release","debug")}
     reports = []
-    for row in selected:
-        folder = output / row["slug"]
+    for manifest in selected:
+        spec = json.loads(manifest.read_text())
+        song = manifest.parent.parent
+        folder = output / song.name
         folder.mkdir()
-        result = {"slug": row["slug"], "source": row["source"]}
+        source = contained(song, spec["score"])
+        result = {"piece": song.name, "source": str(source.relative_to(REPO))}
         try:
-            source = contained(REPO / "Resources/Music", row["source"])
             source_hash = digest(source)
             result["sourceSHA256"] = source_hash
             performance = folder / "performance.json"
-            if reference := row.get("referencePerformance"):
-                shutil.copyfile(contained(REPO, reference), performance)
+            reviewed_performance = manifest.with_name("performance.json")
+            if spec["archive"] == "SeedScores/R1Reference":
+                shutil.copyfile(reviewed_performance, performance)
             else:
                 run(args.binary, ["--source-candidate", source, performance,
                     "--interpretation-profile", "r1-piano-physical-ownership-v6",
                     *candidate_options], folder / "candidate")
                 piece = json.loads(performance.read_text())
-                piece["source"].update(url=row["sourceURL"], scoreURL="Resources/Music/"+row["source"],
-                    license=row["license"], edition=row["edition"], changes=row["changes"])
+                provenance = json.loads(reviewed_performance.read_text())["source"]
+                piece["source"].update({key: provenance[key] for key in
+                    ("url", "scoreURL", "license", "edition", "changes") if key in provenance})
                 save(performance, piece)
             plan_path = folder / "plan.json"
             exported = run(args.binary, ["--recital-plan", source, performance, geometry, plan_path,
@@ -186,28 +187,20 @@ def export(args):
                 raise ValueError("Archive planning geometry differs from selected keyboard")
             if digest(source) != source_hash or digest(geometry) != keyboard_hash:
                 raise ValueError("Source or selected geometry changed during export")
-            bundle_name = "R1Recitals.bundle" if row["distribution"] == "release" else "R1ResearchRecitals.bundle"
-            archive_path = contained(output / bundle_name, row["archive"])
-            archive_path.parent.mkdir(parents=True, exist_ok=True)
-            score_name = row.get("scoreFileName", source.name)
-            if Path(score_name).name != score_name or not score_name.endswith(".musicxml"):
-                raise ValueError("Archive needs a MusicXML library filename")
-            files = {"performance": (performance, "performance.json"), "plan": (plan_path,"plan.json"),
-                     "score": (source,score_name), "keyboard": (geometry,"piano-geometry.json")}
-            manifest = {"version":3, "id":piece["id"], "leadInSeconds":piece["leadInSeconds"]}
-            for key, (origin, name) in files.items():
-                if key in ("performance", "plan"):
-                    shutil.copyfile(origin, archive_path.parent/name)
-                manifest[key] = {"file":name, "sha256":digest(origin)}
-            save(archive_path,manifest)
+            # Export the same per-song layout that the resource builder consumes.
+            archive_path = folder / manifest.parent.name / "manifest.json"
+            archive_path.parent.mkdir()
+            shutil.move(performance, archive_path.parent / "performance.json")
+            shutil.move(plan_path, archive_path.parent / "plan.json")
+            performance = archive_path.parent / "performance.json"
+            plan_path = archive_path.parent / "plan.json"
+            save(archive_path, spec)
             metrics=benchmark(piece,plan)
             metrics.update(id=piece["id"],sourceSHA256=digest(source),performanceSHA256=digest(performance),
                            planSHA256=digest(plan_path),keyboardSHA256=keyboard_hash)
             if stage_selection:
                 metrics["stageSelection"] = stage_selection
             save(folder/"benchmark.json",metrics)
-            entry={"id":piece["id"],"title":row["title"],"composer":piece["composer"],"manifest":row["archive"]}
-            catalogs[row["distribution"]]["pieces"].append(entry)
             result.update(status="exported",id=piece["id"],durationSeconds=piece["duration"],
                           logicalNotes=metrics["logicalNotes"],physicalNotes=metrics["physicalNotes"],
                           measureOccurrences=metrics["measureOccurrences"],pedalEvents=metrics["pedalEvents"],
@@ -218,19 +211,13 @@ def export(args):
         save(output/"report.json",{"version":1,"keyboardSHA256":keyboard_hash,
                                   "stageSelection":stage_selection,"pieces":reports})
         print(json.dumps(result,ensure_ascii=False),flush=True)
-    for distribution,bundle in (("release","R1Recitals.bundle"),("debug","R1ResearchRecitals.bundle")):
-        save(output/bundle/"catalog.json",catalogs[distribution])
-    success = all(row["status"]=="exported" for row in reports)
-    if success and not args.piece:
-        installer.write_build_file_lists(output, registry, output/"BuildFileLists")
-    return success
+    return all(row["status"] == "exported" for row in reports)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary",required=True,type=Path)
     parser.add_argument("--output",required=True,type=Path)
-    parser.add_argument("--registry",type=Path,default=REPO/"Resources/Music/recitals.json")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--keyboard-geometry",type=Path)
     selection.add_argument("--stage-configuration",type=Path)
@@ -240,7 +227,7 @@ def main():
     if args.keyboard_geometry and args.stage_asset_root:
         parser.error("--stage-asset-root requires a stage configuration")
     if not args.keyboard_geometry and not args.stage_configuration:
-        args.stage_configuration = REPO/"Resources/Stage/cc0.json"
+        args.stage_configuration = REPO/"Tools/Build/stage-cc0.json"
     raise SystemExit(0 if export(args) else 1)
 
 

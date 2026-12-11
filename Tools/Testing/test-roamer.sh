@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo "Usage: bash scripts/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording|spatial|notation]" >&2
+    echo "Usage: bash Tools/Testing/test-roamer.sh <dedicated-test-device-UDID> [viewpoints|recording|spatial|notation]" >&2
     exit 2
 fi
 device="$1"
@@ -16,7 +16,7 @@ case "$mode" in
     notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback testPracticeNotationCapture) ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 roamer="$(cd "$root/../Roamer" && pwd)"
 cd "$root"
 
@@ -42,7 +42,7 @@ out="$(mktemp -d "$root/.build/TestResults/roamer.XXXXXXXX")"
 derived="${ROAMER_TEST_DERIVED_DATA:-$out/derived}"
 printf 'Evidence: %s\n' "$out"
 git rev-parse HEAD > "$out/happypianist-revision.txt"
-git diff --binary HEAD -- HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages scripts Resources/App/R1Recitals.bundle/SeedScores/R1Reference/manifest.json > "$out/happypianist-working.diff"
+git diff --binary HEAD -- HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages Tools Resources/Music/satie-gymnopedie-1/recital > "$out/happypianist-working.diff"
 project="$root/HappyPianistRoamerTests.xcodeproj"
 host_source="$roamer"
 # A fixed Git revision can be verified before any release is published.
@@ -102,7 +102,7 @@ for method in "${methods[@]}"; do
 done
 reference_pid=""
 if [ "$mode" = recording ]; then
-    python3 scripts/verify-roamer-recordings.py capture "$device" "$out/reference.caf" > "$out/reference.log" 2>&1 &
+    python3 Tools/Testing/verify-roamer-recordings.py capture "$device" "$out/reference.caf" > "$out/reference.log" 2>&1 &
     reference_pid=$!
     trap 'if [ -n "$reference_pid" ]; then kill "$reference_pid" 2>/dev/null || true; wait "$reference_pid" 2>/dev/null || true; fi' EXIT
 fi
@@ -130,7 +130,7 @@ if [ "$mode" = recording ]; then
     wait "$reference_pid"
     reference_pid=""
     app="$derived/Build/Products/Debug-xrsimulator/HappyPianistAVP.app"
-    python3 scripts/verify-roamer-recordings.py "$run" \
+    python3 Tools/Testing/verify-roamer-recordings.py "$run" \
         "$app/R1Recitals.bundle/SeedScores/R1Reference" "$out/reference.caf" "$app/Audio/YDP-GrandPiano.sf2"
     verification_status=$?
     printf '%s\n' "$verification_status" > "$out/media-verification.exit"
