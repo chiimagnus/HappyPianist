@@ -335,6 +335,60 @@ Simulator 录像不能证明专业音乐质量、完整人物动作、RealityKit
 AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐藏 checker，不以简单修改 QoS 或延长超时替代执行边界与生命周期修复。
 宿主破音须区分源 PCM 削波与实时 I/O 超载；检查 `coreaudiod` 的 HAL 预算、实际耗时和客户端归属，记录运行时、输出路由及并发负载。独立控制宿主播放、仅 Simulator、App 准备／播放／暂停／关闭与双路同时播放，对照相同设备和音量下的实际输出及超载计数。没有时间对齐的声音证据时，不把日志告警等同于已定位的全部破音，也不把无告警或静音测试当作听评通过。
 
+### Rain 原生研究求解
+
+`RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 是同一原生消费者的显式研究入口。
+它从实际曲库唯一匹配 `SeedScores/R1Reference/manifest.json`，准备真实曲谱与演奏事实，
+再捕获受信 Rain／钢琴、调用唯一 Core 求解器并复测实际写出的 TRS。
+使用 `Tools/Build/stage-rain-research.json`，把下列变量写入隔离源码副本的 Scheme `TestAction.EnvironmentVariables`：
+
+| 测试进程变量 | 值与范围 |
+| --- | --- |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe` 只求无演奏时间的准备姿态和真实首音入口；`generate` 按实际首窗时间格求解，按 Feature Plan 记录并执行本轮预算。 |
+| `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 每次 solve 的最大迭代数，现有输入范围为 0–200；0 用于绑定与初态诊断。 |
+| `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录；每次执行在其中创建唯一 UUID 子目录。 |
+
+确认冻结源码与完整输入身份后，在该副本目录运行。下面的 `HP_RAIN_DEVICE` 必须是实际已核对的 visionOS 27.2 设备 UUID；
+Scheme 中的输出变量须填写本次实际绝对路径，以回执 marker 核实测试进程收到的配置。
+构建依赖同时核对 manifest、resolved pin 与 checkout；研究使用优化的 Swift 和 C，关闭覆盖率。
+下面给出首次独立缓存的配方；同版后续轮次复用已核对的 DerivedData、SourcePackages 与 ModuleCache，只为结果包和原件使用新路径。
+
+```sh
+HP_RAIN_SOURCE="$PWD"
+HP_RAIN_RUN="$(mktemp -d /Volumes/CRH/HappyPianist-RainProbe.XXXXXX)"
+xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
+  -scheme HappyPianistAVP -configuration Debug \
+  -destination "platform=visionOS Simulator,id=$HP_RAIN_DEVICE" \
+  -derivedDataPath "$HP_RAIN_RUN/DerivedData" \
+  -clonedSourcePackagesDirPath "$HP_RAIN_RUN/SourcePackages" \
+  -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+  -resultBundlePath "$HP_RAIN_RUN/probe.xcresult" \
+  -parallel-testing-enabled NO -enableCodeCoverage NO \
+  -test-timeouts-enabled YES \
+  -default-test-execution-time-allowance 1920 \
+  -maximum-test-execution-time-allowance 1920 \
+  CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES \
+  SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule \
+  GCC_OPTIMIZATION_LEVEL=3 \
+  CLANG_MODULE_CACHE_PATH="$HP_RAIN_RUN/ModuleCache.noindex" \
+  R1_STAGE_CONFIGURATION="$HP_RAIN_SOURCE/Tools/Build/stage-rain-research.json" \
+  R1_STAGE_ASSET_ROOT="$HP_RAIN_SOURCE" \
+  '-only-testing:HappyPianistAVPTests/RecitalNativeMotionGenerationTests/actualRainNativeGeneration()'
+```
+
+测试的实际任务 owner 在 1800 秒截止时取消求解并保留失败／恢复记录；XCTest 的 1920 秒上限为收尾留余量，外层命令上限为 3600 秒。
+每轮保存实际退出码、终态时间、原始日志、xcresult、源码与依赖身份；中断后先核已有运行和终态，再接续。
+`RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP` 和 `RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC` 分别证明相应入口确实执行；
+Suite 通过或探针被跳过都不能代替这些实际回执。
+
+输出包含报告、原始顺序追加的 `checkpoint.jsonl`、恢复摘要及绑定往返诊断；失败保留已完成样本与未计算范围。
+检查点的 `acceptedUpdate` 只是数值候选资格，Debug 研究发布可以携带明确的接触残差，不能称为完整演奏通过。
+研究导出只连接原计划时间格中严格相邻的真实候选；不具候选资格（如 `noAcceptedUpdate`）的采样、入口拒绝、缺格或非法绑定断开区间。
+无演奏时间的准备步及静止合同加载诊断不写成演出帧，正式完整动作入口继续拒绝研究候选。
+2026-12-12 已实际执行 0、16 和 200 次上限的端点探针，回执见[本地数值研究](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/)；
+200 上限时首音在 59 次接受更新后停为 `noEffectiveStep`，仍距键帽约 6.40 mm。
+完整 0–4.17 秒首段、松键、连续路径、原生研究播放与交互仍待真实验收。
+
 ### 示范手 Gate
 
 `HandMotionCorpus/manifest.json` 覆盖音阶、琶音、密集和弦、重复音、大跳、跨手和 pause/range。

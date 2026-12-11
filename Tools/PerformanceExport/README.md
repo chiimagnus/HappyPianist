@@ -278,11 +278,26 @@ Generate `research-local-trs/v1` against the selected physical stage and exact
 musical archive. Declare the shared interpolation contract
 `anatomical-parent-offset/slerp-local-rotation/linear-morph`; older labels are rejected.
 Include the complete joint and morph binding, true source time knots, and all
-frames for the declared interval. The research and complete-motion players use `RecitalPoseSampling` for the same samples. Keep the
+frames for the declared interval. The native generator, research player and
+complete-motion player use `RecitalPoseSampling` for the same samples. Keep the
 source identity and known limitations; do not retarget old motion by replacing hashes.
 The actual Rain import binding and its capture/export procedure are owned by
 [Performer authoring](../Performer/README.md#rain-研究绑定).
 
+The native research entry is
+`RecitalNativeMotionGenerationTests.actualRainNativeGeneration` in the Debug
+`stage-rain-research.json` configuration. Its test-host environment uses
+`HAPPYPIANIST_RAIN_MOTION_MODE` (`probe` or `generate`),
+`HAPPYPIANIST_RAIN_MOTION_ITERATIONS` and `HAPPYPIANIST_RAIN_MOTION_OUTPUT`.
+The driver resolves the unique installed catalog entry whose manifest is
+`SeedScores/R1Reference/manifest.json`; it does not assume an installed piece ID.
+Use the build and test-host recipe in [testing](../../docs/testing.md).
+A probe records actual binding, solver and decoded-pose measurements without
+publishing a performance. The rest-contract diagnostic is also never a performance.
+Entry-rejected samples and samples marked `noAcceptedUpdate` remain diagnostics.
+Only eligible, adjacent original-grid samples can form a candidate; missing or
+rejected samples split the candidate range. Keep the report and incremental
+checkpoint with the output so interrupted work and uncomputed times stay explicit.
 
 Place the result inside the corresponding music directory's `motions/<version>/`
 and use [the registration and playback guide](../../Resources/Music/README.md#研究动作版本).
