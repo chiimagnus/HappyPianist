@@ -38,6 +38,11 @@ public enum GrandStaffScorePaperRenderer {
         // This layout is measured only, never allocated as a bitmap.
         let reference = GrandStaffNotationLayoutService().makeLayout(prepared: prepared,
             viewportWidthStaffSpaces: 1_000_000_000, scrollTick: Double(measures[0].startTick))
+        let indivisible = reference.measureStyles.map(\.symbol).filter(\.isMeasureCentered)
+        let legalEnds = measures.indices.map { $0 + 1 }.filter { end in
+            let tick = measures[end - 1].endTick
+            return !indivisible.contains { $0.startTick < tick && tick < $0.endTick }
+        }
         let margin: CGFloat = 48
         let contentWidth = size.width - 2 * margin
         let lineSpacing: CGFloat = 12
@@ -54,7 +59,9 @@ public enum GrandStaffScorePaperRenderer {
                 try Task.checkCancellation()
                 let available = size.height - margin - 28 - y
                 if available < 100, !systems.isEmpty { break }
-                var count = min(4, measures.count - cursor)
+                let availableEnds = legalEnds.filter { $0 > cursor }
+                guard let firstEnd = availableEnds.first else { throw Failure.rasterization }
+                var count = (availableEnds.last(where: { $0 <= cursor + 4 }) ?? firstEnd) - cursor
                 var system: System?
                 while count > 0 {
                     let lower = measures[cursor].startTick
@@ -63,6 +70,9 @@ public enum GrandStaffScorePaperRenderer {
                     let range = lower..<upper
                     let expectedItems = Set(reference.items.filter { range.contains($0.tick) }.map(\.id))
                     let expectedRests = Set(reference.rests.filter { range.contains($0.tick) }.map(\.id))
+                    let expectedStyles = reference.measureStyles.map(\.symbol).filter {
+                        $0.startTick < range.upperBound && $0.endTick > range.lowerBound
+                    }
                     let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
                     let context = GrandStaffNotationContext(attributeTimeline: attributeTimeline, atTick: lower)
                     var width = contentWidth
@@ -75,9 +85,18 @@ public enum GrandStaffScorePaperRenderer {
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
                             + layout.barlines.filter { lower...upper ~= $0.tick }.map(\.xPosition)
+                            + layout.measureStyles.map(\.xPosition)
                         let fits = Set(layout.items.map(\.id)) == expectedItems
                             && Set(layout.rests.map(\.id)) == expectedRests
+                            && layout.measureStyles.map(\.symbol) == expectedStyles
                             && anchors.allSatisfy { (0.09...0.91).contains($0) }
+                            && layout.measureStyles.allSatisfy { placement in
+                                let viewport = presentation.viewportLayout
+                                let x = viewport.xPosition(placement.xPosition, clamped: false)
+                                let bounds = placement.symbol.bounds
+                                return x + bounds.minX * viewport.lineSpacing >= viewport.contentMinX
+                                    && x + bounds.maxX * viewport.lineSpacing <= viewport.contentMaxX
+                            }
                         if fits {
                             system = System(presentation: within(presentation, range: range),
                                 scale: contentWidth / width)
@@ -85,12 +104,12 @@ public enum GrandStaffScorePaperRenderer {
                         }
                         // Break at a real measure boundary. An unusually wide single measure
                         // is rendered wider and fitted to the sheet, rather than dropping its notes.
-                        if count > 1 { break }
+                        if cursor + count > firstEnd { break }
                         width *= 2
                         if width > contentWidth * 64 { throw Failure.rasterization }
                     }
                     if system != nil { break }
-                    count -= 1
+                    count = (availableEnds.last(where: { $0 < cursor + count }) ?? cursor) - cursor
                 }
                 guard let system else { throw Failure.rasterization }
                 if system.height > available, !systems.isEmpty { break }
@@ -152,7 +171,7 @@ public enum GrandStaffScorePaperRenderer {
             marks: layout.marks, wedges: layout.wedges,
             attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
             context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
-            directionLines: layout.directionLines, endings: layout.endings)
+            directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles)
         return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
             focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
             beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)

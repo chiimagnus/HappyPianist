@@ -28,6 +28,7 @@ struct GrandStaffNotationLayoutService {
         let directionLines: [GrandStaffDirectionLineSegment]
         let endings: [GrandStaffEndingSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
+        fileprivate let measureStyleSymbols: [GrandStaffMeasureStyleLayout.Symbol]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
     }
 
@@ -217,9 +218,11 @@ struct GrandStaffNotationLayoutService {
 
     func prepare(input: Input) -> Prepared {
         let projection = input.projection
+        let measureStyles = GrandStaffMeasureStyleLayout.prepare(projection)
         let sourceNotesByID = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
         let occurrences = projection.performedOccurrences.compactMap { occurrence -> LayoutOccurrence? in
-            guard let source = sourceNotesByID[occurrence.sourceNoteID] else { return nil }
+            guard !measureStyles.hiddenIDs.contains(occurrence.id.description),
+                  let source = sourceNotesByID[occurrence.sourceNoteID] else { return nil }
             return LayoutOccurrence(
                 performedID: occurrence.id,
                 occurrenceID: occurrence.id.description,
@@ -245,10 +248,15 @@ struct GrandStaffNotationLayoutService {
                 for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef
             )).isEmpty) else { return nil }
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
-            let baseInk = noteType.noteheadInk(
-                sourceToken: source.noteheadToken, filled: source.appearance.filled,
-                smuflName: source.appearance.noteheadSMuFLName
-            )
+            let style = measureStyles.rhythmicSlashes[occurrence.occurrenceID]
+            let baseInk: GrandStaffNoteheadInk?
+            if let style {
+                let ink = GrandStaffMeasureStyleLayout.slashInk(type: noteType, attributes: style.attributes)
+                baseInk = .measuredGlyph(token: ink.token, path: ink.path)
+            } else {
+                baseInk = noteType.noteheadInk(sourceToken: source.noteheadToken, filled: source.appearance.filled,
+                    smuflName: source.appearance.noteheadSMuFLName)
+            }
             return LayoutNote(
                 performedID: occurrence.performedID,
                 occurrenceID: occurrence.occurrenceID,
@@ -256,11 +264,11 @@ struct GrandStaffNotationLayoutService {
                 voice: occurrence.voice,
                 hand: occurrence.hand,
                 tick: occurrence.tick,
-                fingerings: source.fingerings.filter { fingering in
+                fingerings: style != nil ? [] : source.fingerings.filter { fingering in
                     fingering.sourceID.flatMap { source.appearance.fingeringAppearances[$0]?.isPrintObjectVisible } != false
                 },
                 chordID: occurrence.chordOccurrenceID.description,
-                stem: source.stem,
+                stem: style != nil && source.stem == .none ? .unspecified : source.stem,
                 meter: source.meter,
                 noteType: noteType,
                 noteheadInk: baseInk,
@@ -276,12 +284,13 @@ struct GrandStaffNotationLayoutService {
                 articulations: source.writtenArticulations,
                 dotCount: dotCount,
                 isBodyVisible: source.isPrintObjectVisible,
-                printsLedgerLines: printsLedgerLines
+                printsLedgerLines: style == nil && printsLedgerLines,
+                measureStyle: style
             )
         }
         let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes)
 
-        return prepare(input: input, notes: layoutNotes, occurrences: occurrences)
+        return prepare(input: input, notes: layoutNotes, occurrences: occurrences, measureStyles: measureStyles)
     }
 
     private struct LayoutOccurrence {
@@ -324,12 +333,14 @@ struct GrandStaffNotationLayoutService {
         let dotCount: Int
         let isBodyVisible: Bool
         let printsLedgerLines: Bool
+        let measureStyle: ScoreMeasureStyleSpan?
     }
 
     private func prepare(
         input: Input,
         notes: [LayoutNote],
-        occurrences: [LayoutOccurrence]
+        occurrences: [LayoutOccurrence],
+        measureStyles: GrandStaffMeasureStyleLayout.Prepared
     ) -> Prepared {
         let sourceMarks = input.projection.marks
         let sourceAttributeChanges = input.projection.attributeChanges
@@ -344,8 +355,10 @@ struct GrandStaffNotationLayoutService {
                 NotationFacts(
                     chordID: note.chordID,
                     stem: note.stem,
-                    stemAttributes: note.appearance.stemAttributes,
-                    noteARGB: GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
+                    stemAttributes: note.measureStyle == nil ? note.appearance.stemAttributes :
+                        note.appearance.stemAttributes.filter { $0.key != "color" },
+                    noteARGB: GrandStaffWrittenColor.argb(note.measureStyle?.attributes["color"])
+                        ?? GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
                     meter: note.meter,
                     graceSlash: note.graceSlash,
                     singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? [],
@@ -363,7 +376,7 @@ struct GrandStaffNotationLayoutService {
                 hand: note.hand,
                 tick: note.tick,
                 xPosition: 0,
-                staffStep: staffStep(
+                staffStep: note.measureStyle != nil ? 4 : staffStep(
                     for: note.writtenPitch,
                     staffNumber: note.staffNumber,
                     clef: note.clef
@@ -373,8 +386,9 @@ struct GrandStaffNotationLayoutService {
                 fingerings: note.fingerings,
                 noteType: note.noteType,
                 noteheadInk: note.noteheadInk,
-                noteheadParenthesized: note.appearance.noteheadParenthesized,
-                noteheadARGB: GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"])
+                noteheadParenthesized: note.measureStyle == nil && note.appearance.noteheadParenthesized,
+                noteheadARGB: GrandStaffWrittenColor.argb(note.measureStyle?.attributes["color"])
+                    ?? GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"])
                     ?? GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
                 chordID: nil,
                 noteheadXOffset: 0,
@@ -408,7 +422,7 @@ struct GrandStaffNotationLayoutService {
         var chordBuild = buildChordsAndBeams(
             items: rawItems,
             textRunsByOccurrenceID: Dictionary(uniqueKeysWithValues: notes.compactMap { note in
-                note.appearance.noteheadTextRuns.isEmpty ? nil : (note.occurrenceID, note.appearance.noteheadTextRuns)
+                note.measureStyle != nil || note.appearance.noteheadTextRuns.isEmpty ? nil : (note.occurrenceID, note.appearance.noteheadTextRuns)
             }),
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
             beamChords: beamChords,
@@ -533,9 +547,23 @@ struct GrandStaffNotationLayoutService {
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
-        let barlinesByTick = GrandStaffBarlineLayout.prepare(
+        var barlinesByTick = GrandStaffBarlineLayout.prepare(
             implicitTicks: makeBarlineTicks(measureSpans: measureSpans).union(structuralMarkTicks),
             written: input.projection.writtenBarlines, marks: sourceMarks)
+        // A multimeasure rest owns the internal barlines only on its own staff.
+        // Explicit structural boundaries still belong to their source declarations.
+        let protectedTicks = structuralMarkTicks.union(input.projection.writtenBarlines.compactMap {
+            $0.repeatDirection != nil || ($0.styleToken != nil && $0.styleToken != "regular") ? $0.tick : nil
+        })
+        for (tick, hiddenStaves) in measureStyles.hiddenBarlineStaffs where !protectedTicks.contains(tick) {
+            let remaining = (barlinesByTick[tick] ?? []).flatMap { boundary -> [GrandStaffBarlineLayout.Boundary] in
+                let staves = boundary.staffNumber.map { [$0] } ?? [1, 2]
+                return staves.filter { !hiddenStaves.contains($0) }.map {
+                    .init(staffNumber: $0, appearance: boundary.appearance)
+                }
+            }
+            barlinesByTick[tick] = remaining.isEmpty ? nil : remaining
+        }
         var barlineExtents = barlinesByTick.mapValues { boundaries in
             max(0.12, boundaries.map { $0.appearance.horizontalExtent }.max() ?? 0)
         }
@@ -569,7 +597,7 @@ struct GrandStaffNotationLayoutService {
                 rests: rests,
                 ledgerLines: chordBuild.ledgerLines,
                 marks: rawMarks
-            ) + invisibleSpacingColumns(occurrences: occurrences, items: chordBuild.items, rests: rests),
+            ) + invisibleSpacingColumns(occurrences: occurrences, items: chordBuild.items, rests: rests) + measureStyles.columns,
             barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: Set(attributeGroups.keys),
             barlineExtentsByTick: barlineRightExtents,
@@ -587,7 +615,8 @@ struct GrandStaffNotationLayoutService {
             Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence -> (ScoreNoteOccurrenceID, GrandStaffNoteLineLayout.Anchor)? in
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
-                    staffStep: staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
+                    staffStep: measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? 4 :
+                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
             })
         let spanners = pairedTupletSegments(occurrences: occurrences) +
             curveSegments(pairing: input.projection.curvePairing, occurrences: occurrences)
@@ -597,10 +626,11 @@ struct GrandStaffNotationLayoutService {
             staffExtentSteps: occurrences.compactMap { occurrence in
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.tick, occurrence.staffNumber,
-                    staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
-            } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
+                    measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? 4 :
+                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
+            } + measureStyles.staffExtents + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
                 + chordBuild.items.flatMap { item in
-                    (item.textInkStaffSteps(metrics: tremoloMetrics)
+                    (item.measuredHeadStaffSteps(metrics: tremoloMetrics)
                         + (item.accidentalLayout?.writtenInkStaffSteps ?? [])
                         + item.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) })
                         .map { (item.tick, item.staffNumber, $0) }
@@ -625,7 +655,8 @@ struct GrandStaffNotationLayoutService {
                     return (keySteps + meterSteps + clefSteps).map { (measured.source.tick, measured.source.staff, $0) }
                 },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
-            defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
+            defaultTick: Double([occurrences.first?.tick, measureStyles.symbols.map(\.startTick).min()]
+                .compactMap { $0 }.min() ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
             chords: chordBuild.chords,
             beams: preparedBeamFans(chordBuild.beams, beamChords: beamChords, spacing: spacing),
@@ -648,8 +679,12 @@ struct GrandStaffNotationLayoutService {
                 marks: rawMarks, spacing: spacing),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
                 chords: chordBuild.chords, items: bodyItems, spacing: spacing),
+            measureStyleSymbols: measureStyles.symbols,
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
-                ($0.id.description, $0.performanceEventIDs)
+                let id = $0.id.description
+                let events = measureStyles.extraEvents[id].map { Array($0).sorted { $0.description < $1.description } }
+                    ?? $0.performanceEventIDs
+                return (id, events)
             })
         )
     }
@@ -971,7 +1006,9 @@ struct GrandStaffNotationLayoutService {
             directionLines: GrandStaffDirectionLineLayout.visible(prepared.directionLines, spacing: spacing,
                 scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange),
             endings: GrandStaffEndingLayout.visible(prepared.endings, spacing: spacing,
-                scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange)
+                scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange),
+            measureStyles: GrandStaffMeasureStyleLayout.visible(prepared.measureStyleSymbols, spacing: spacing,
+                scrollPosition: scrollPosition, capacity: safeViewportWidth, overlay: overlay)
         )
     }
 
@@ -1292,7 +1329,7 @@ struct GrandStaffNotationLayoutService {
             if lhs.voice != rhs.voice { return lhs.voice < rhs.voice }
             return lhs.occurrenceID < rhs.occurrenceID
         }.map { note in
-            guard note.isBodyVisible else { return note }
+            guard note.isBodyVisible, note.measureStyle == nil else { return note }
             let writtenPitch = note.writtenPitch
             let performedID = note.performedID
             let measureKey = AccidentalMeasureKey(

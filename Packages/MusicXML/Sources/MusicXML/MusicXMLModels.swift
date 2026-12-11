@@ -22,6 +22,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var wordsEvents: [MusicXMLWordsEvent] = []
     public var writtenDirections: [MusicXMLWrittenDirection] = []
     public var writtenBarlines: [MusicXMLWrittenBarline] = []
+    public var writtenMeasureStyles: [MusicXMLWrittenMeasureStyle] = []
     public var measures: [ScoreMeasureSpan] = []
     public var repeatDirectives: [MusicXMLRepeatDirective] = []
     public var endingDirectives: [MusicXMLEndingDirective] = []
@@ -330,6 +331,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let beams: [ScoreBeam]
     public let staff: Int?
     public let voice: Int?
+    public let voiceToken: String?
     public let attackTicks: Int?
     public let releaseTicks: Int?
     public let dynamicsOverrideVelocity: UInt8?
@@ -379,6 +381,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         beams: [ScoreBeam] = [],
         staff: Int?,
         voice: Int?,
+        voiceToken: String? = nil,
         attackTicks: Int? = nil,
         releaseTicks: Int? = nil,
         dynamicsOverrideVelocity: UInt8? = nil,
@@ -416,6 +419,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.beams = beams
         self.staff = staff
         self.voice = voice
+        self.voiceToken = voiceToken
         self.attackTicks = attackTicks
         self.releaseTicks = releaseTicks
         self.dynamicsOverrideVelocity = dynamicsOverrideVelocity

@@ -57,6 +57,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case accidentalDoubleFlat
     case augmentationDot
     case repeatDot
+    case repeat1Bar
+    case repeat2Bars
+    case repeat4Bars
+    case repeatBarUpperDot
+    case repeatBarSlash
+    case repeatBarLowerDot
     case articulationAccentAbove
     case articulationStaccatoAbove
     case articulationTenutoAbove
@@ -640,6 +646,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .accidentalDoubleFlat: 0xE264
         case .augmentationDot: 0xE1E7
         case .repeatDot: 0xE044
+        case .repeat1Bar: 0xE500
+        case .repeat2Bars: 0xE501
+        case .repeat4Bars: 0xE502
+        case .repeatBarUpperDot: 0xE503
+        case .repeatBarSlash: 0xE504
+        case .repeatBarLowerDot: 0xE505
         case .articulationAccentAbove: 0xE4A0
         case .articulationStaccatoAbove: 0xE4A2
         case .articulationTenutoAbove: 0xE4A4

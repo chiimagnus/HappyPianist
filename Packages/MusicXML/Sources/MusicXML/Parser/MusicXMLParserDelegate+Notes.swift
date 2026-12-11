@@ -416,6 +416,7 @@ extension MusicXMLParserDelegate {
                 beams: state.noteBeams,
                 staff: state.noteStaff,
                 voice: state.noteVoice,
+                voiceToken: state.noteVoiceToken,
                 attackTicks: state.noteAttackTicks,
                 releaseTicks: state.noteReleaseTicks,
                 dynamicsOverrideVelocity: state.noteDynamicsOverrideVelocity,
