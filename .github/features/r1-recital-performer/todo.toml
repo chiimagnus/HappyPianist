@@ -45,6 +45,34 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
+2026-12-12 当前恢复点：T22仍in_progress，当前无活跃构建或求解命令。下一步只对第2轮保存的真实停止态提取Core尾部step/trial证据，\
+定位noEffectiveStep；未授权盲调第三轮。全0–4.17秒首段、release、连续路径、原生研究回放及交互尚未验收。\
+CRH原件根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i，逐phase的run-identity、terminal、\
+summary及receipt均已落盘；中断恢复先读终态，不重启旧command。
+
+已保存基础：合同/唯一采样器1ad37c2ee419df2cfce3565528e9613980615044；\
+同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。55定义/145实例联合Green及21定义/26实例writer \
+Green保留真实probe skip范围；完整冻结集成57定义/147实例和默认门2/2实际用ZIP0.9.21。发现自动解析后保留旧结果，官方锁版本开关恢复主树0.9.20/22787ffb，\
+b2fbcf13真实链1/1通过；manifest/resolved/checkout三者已核，main锁文件未改。六组原生绑定往返固定通道/矩阵/材料差异0，\
+Core/Float误差另计约0.195µm。\
+锚点：research/2026-12-12/native-binding-validation/current-integration/locked-zero/receipt.json，\
+原始失败/Red及canonical各回执保留在native-binding-validation。
+
+有判别力的数值探索已完成2轮（同一主线，均1800s数值/1920s XCTest/3600s外层，\
+Swift-O/noCoverage/C-O3）：第1轮9c9dd558（t22-probe-round1-16-v1）entry16与timed16全接受，\
+G2原生56.3823→18.517854mm，projectionfalse/normal−0.467801，完整pre/encoded surface clear；timed \
+Core2.6032s/wall4.3875s。第2轮647b7087（t22-probe-round2-200-v1）entry200接受、准备残差2.137460mm，\
+timed59接受后noEffectiveStep，G2gap6.402671337mm/projectiontrue/normal−0.943533/sourceface1956-cap4；RH \
+B3是Core硬终态pointTarget行，残差恰0.4mm，非软目标也非G2contact。54参数未触工程界，最小余量0.052338rad；不等于自然域通过。\
+pre/encoded逐值相同且surface clear，6binding接受，timed Core15.7589s/wall17.5406s。两轮均exit0/actual1pass0skip；\
+前置256参数因既有200上限在0.029s被拒（ad138606、无UUID/0求解），保留为第2轮入口失败、不计有判别力探索。\
+锚点：research/2026-12-12/native-rain-generation/round1/receipt.json及round2/actual-200/receipt.json；\
+第2轮report SHAdbbc8875b660e4e22918cb2e9ebdce8ca8fa62b25ef8244667c44a4dfc37caca。
+
+研究候选资格可携带明确质量残差，不冒充触键或完整演奏；两轮均只有真实firstG2@0.965计时采样，未发布连续clip、未具release前提。1155冻结输入与实际0.9.20依赖未变；\
+并行dd681267打印元数据未编入快照，真实P1/Piano源已独审无本轮数值语义影响，候选接当前App时仍须核实际身份/首事件/Research发布。以下保留先前历史记录，仅供追溯，\
+不作为当前运行指令：
+
 2026-12-12 接续唯一主线：T21 已由真实专项、源材料身份与GPU静态显示核销。原生绑定入口的三项旧合同反例已Red；唯一sampler中点Red快照已冻结，随后串行联合Green。\
 本次actual native捕获已与OpenUSD源独立对照，正式research合同与profile已产出，但其visionOS动态发布尚待本轮实测；不借fixture冒充正式合同。\
 下一步按中点Red→联合Green→0迭代/rest/小扰动真实往返→首release实际小窗推进，先量入口与单solve成本，保留不通过姿态/原面见证，尚不跑昂贵整首段。

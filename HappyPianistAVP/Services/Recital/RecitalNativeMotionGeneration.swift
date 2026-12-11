@@ -1,0 +1,1291 @@
+#if DEBUG
+import Foundation
+import Practice
+import RealityKit
+import simd
+
+/// A bounded research consumer of the native material solver. Numerical iterations
+/// are never animation frames; each recorded time has its own actual solve.
+enum RecitalNativeMotionGeneration {
+    enum Failure: Error, Equatable {
+        case input(String)
+        case missingOccurrence(String)
+        case missingBinding
+        case unsupportedPose
+        case budgetExceeded
+    }
+
+    struct Event: Codable, Equatable, Sendable {
+        let id: String
+        let attackEventIDs: [String]
+        let midi: Int
+        let hand: RecitalSkinSurface.Hand
+        let finger: Int
+        let start: Double
+        let strike: Double
+        let release: Double
+        let end: Double
+
+        init(_ note: RecitalPerformance.Note) throws {
+            guard let hand = RecitalSkinSurface.Hand(rawValue: note.hand),
+                  (1...5).contains(note.finger), let start = note.attackStart,
+                  let end = note.releaseEnd, !note.id.isEmpty, !note.attackEventIDs.isEmpty,
+                  (21...108).contains(note.midi),
+                  [start, note.time, note.release, end].allSatisfy(\.isFinite),
+                  start >= 0, start < note.time, note.time <= note.release, note.release < end else {
+                throw Failure.input("Invalid physical event \(note.id)")
+            }
+            id = note.id; attackEventIDs = note.attackEventIDs; midi = note.midi
+            self.hand = hand; finger = note.finger
+            self.start = start; strike = note.time; release = note.release; self.end = end
+        }
+
+        init(id: String, attackEventIDs: [String], midi: Int, hand: RecitalSkinSurface.Hand,
+             finger: Int, start: Double, strike: Double, release: Double, end: Double) throws {
+            guard !id.isEmpty, !attackEventIDs.isEmpty, (21...108).contains(midi),
+                  (1...5).contains(finger), [start, strike, release, end].allSatisfy(\.isFinite),
+                  start >= 0, start < strike, strike <= release, release < end else {
+                throw Failure.input("Invalid physical event \(id)")
+            }
+            self.id = id; self.attackEventIDs = attackEventIDs; self.midi = midi
+            self.hand = hand; self.finger = finger; self.start = start
+            self.strike = strike; self.release = release; self.end = end
+        }
+    }
+
+    struct Identities: Codable, Sendable {
+        let score: String
+        let plan: String
+        let performance: String
+        let physicalConfiguration: String
+    }
+
+    struct Request: Sendable {
+        let events: [Event]
+        let window: ClosedRange<Double>
+        let identities: Identities
+        let pianoMotion: RecitalPianoMotion
+
+        init(program: LoadedRecital, throughOccurrenceID: String) throws {
+            guard let stage = program.stage,
+                  program.performance.source.nativePlanID == program.prepared.performancePlan.id.rawValue else {
+                throw Failure.input("Missing stage or mismatched source performance plan")
+            }
+            let converted: [Event] = try program.performance.notes.map { try Event($0) }
+            events = converted.sorted { left, right in
+                if left.start == right.start { return left.id < right.id }
+                return left.start < right.start
+            }
+            guard Set(events.map(\.id)).count == events.count,
+                  let last = events.first(where: { $0.id == throughOccurrenceID }) else {
+                throw Failure.missingOccurrence(throughOccurrenceID)
+            }
+            guard last.end <= program.duration else { throw Failure.input("Window exceeds actual music") }
+            window = 0...last.end
+            identities = .init(score: program.manifest.score.sha256, plan: program.manifest.plan.sha256,
+                performance: program.manifest.performance.sha256,
+                physicalConfiguration: stage.configuration.physicalIdentity)
+            pianoMotion = try .init(performance: program.performance)
+        }
+
+        /// The caller chooses a musical occurrence, never a hard-coded second or MIDI pitch.
+        static func openingEndOccurrence(in program: LoadedRecital) throws -> String {
+            let converted: [Event] = try program.performance.notes.map { try Event($0) }
+            let events: [Event] = converted.sorted { left, right in
+                if left.start == right.start { return left.id < right.id }
+                return left.start < right.start
+            }
+            guard let first = events.first,
+                  let opposite = events.first(where: { $0.hand != first.hand }),
+                  let returnEvent = events.first(where: {
+                      $0.hand == first.hand && $0.start > opposite.start
+                  }) else { throw Failure.input("Opening needs two hands and a subsequent return") }
+            return returnEvent.id
+        }
+    }
+
+    struct Budget: Codable, Sendable {
+        var maximumIterations = 80
+        var maximumFrameInterval = 1.0 / 60
+        var maximumSeconds = 30.0 * 60
+        var hoverHeightMeters = 0.025
+
+        func validate() throws {
+            guard maximumIterations >= 0, maximumIterations <= 200,
+                  maximumFrameInterval.isFinite, maximumFrameInterval > 0,
+                  maximumFrameInterval <= 1.0 / 30,
+                  maximumSeconds.isFinite, maximumSeconds > 0,
+                  hoverHeightMeters.isFinite, hoverHeightMeters > 0 else {
+                throw Failure.input("Invalid bounded generation budget")
+            }
+        }
+    }
+
+    struct ContactMeasurement: Codable, Sendable {
+        let occurrenceID: String
+        let hand: String
+        let finger: Int
+        let midi: Int
+        let depth: Float
+        let coreDistanceMeters: Double
+        let nativeDistanceMeters: Double
+        let coreProjectionInside: Bool
+        let nativeProjectionInside: Bool
+        let coreNormalDot: Double
+        let nativeNormalDot: Double
+        let compactTriangleIndex: Int
+        let sourceModelID: String
+        let sourcePartID: String
+        let sourceTriangle: Int
+        let sourceKeyCapTriangle: Int
+    }
+
+    struct MaterialPart: Codable, Sendable {
+        let compactPartID: String
+        let hand: String
+        let sourceModelID: String
+        let sourcePartID: String
+        let sourceVertexCount: Int
+        let sourceTriangleCount: Int
+        let globalVertexOffset: Int
+        let globalTriangleOffset: Int
+        let sourceVertexIndices: [Int]
+        let sourceTriangleIndices: [Int]
+    }
+
+    struct Region: Codable, Sendable {
+        struct Face: Codable, Sendable {
+            let modelID: String
+            let partID: String
+            let triangle: Int
+        }
+        struct Vertex: Codable, Sendable {
+            let compactPart: Int
+            let compactIndex: Int
+            let modelID: String
+            let partID: String
+            let sourceIndex: Int
+        }
+        let hand: String
+        let finger: Int
+        let faces: [Face]
+        let vertices: [Vertex]
+    }
+
+    struct Parameter: Codable, Sendable {
+        let joint: String
+        let axis: [Double]
+        let minimumRadians: Double
+        let maximumRadians: Double
+    }
+
+    struct SurfaceWitness: Codable, Sendable {
+        let midi: Int
+        let part: Int
+        let compactTriangleIndex: Int
+        let depthLowerBoundMeters: Double
+        let depthUpperBoundMeters: Double
+    }
+
+    struct SurfaceIssue: Codable, Sendable {
+        let midi: Int?
+        let part: Int?
+        let triangle: Int?
+        let secondTriangle: Int?
+        let vertex: Int?
+        let reason: String
+    }
+
+    struct SurfaceReview: Codable, Sendable {
+        let clear: Bool
+        let skinStatus: String
+        let crossingPairs: [[Int]]
+        let crossingKinds: [String]
+        let keyWitnesses: [SurfaceWitness]
+        let issues: [SurfaceIssue]
+        let reviewedKeyFaces: Int
+        let depthBoundFacetTests: Int
+
+        init(_ trace: PianoHandSurfaceConstraints.Trace) {
+            clear = trace.clear; skinStatus = trace.skinStatus
+            crossingPairs = trace.pairs.map { [$0.pair.first, $0.pair.second] }
+            crossingKinds = trace.pairs.map(\.kind)
+            keyWitnesses = trace.keyWitnesses.map {
+                .init(midi: $0.surfaceIndex + 21, part: $0.part, compactTriangleIndex: $0.triangle,
+                      depthLowerBoundMeters: $0.depthLowerBoundMeters,
+                      depthUpperBoundMeters: $0.depthUpperBoundMeters)
+            }
+            issues = trace.issues.map {
+                .init(midi: $0.surfaceIndex.map { $0 + 21 }, part: $0.part, triangle: $0.triangle,
+                      secondTriangle: $0.secondTriangle, vertex: $0.vertex, reason: $0.reason)
+            }
+            reviewedKeyFaces = trace.reviewedKeyFaceCount
+            depthBoundFacetTests = trace.depthBoundFacetTests
+        }
+    }
+
+    struct NativePose: Codable, Sendable {
+        let jointNames: [String]
+        let joints: [RecitalCompleteMotionDocument.JointTransform]
+    }
+
+    struct Measurement: Codable, Sendable {
+        let maximumCoreNativeDifferenceMeters: Double
+        let lowestCoreVertexY: Double
+        let lowestNativeVertexY: Double
+        let highestKeyCapY: Double
+        let contacts: [ContactMeasurement]
+        let surface: SurfaceReview
+    }
+
+    enum CandidateEligibility: String, Codable, Sendable {
+        case converged, acceptedUpdate, entryRejected, noAcceptedUpdate
+
+        var hasCandidate: Bool { self == .converged || self == .acceptedUpdate }
+    }
+
+    struct SolveTimings: Codable, Sendable {
+        let keyAndConstraintPreparationSeconds: Double
+        let coreSolveSeconds: Double
+        let terminalEvaluationAndNativeSeconds: Double
+        let preconversionMeasurementSeconds: Double
+        let encodedReconstructionAndMeasurementSeconds: Double
+    }
+
+    struct Sample: Codable, Sendable {
+        /// nil means numerical preparation, not an authored musical time.
+        let time: Double?
+        let role: String
+        let values: [Double]
+        let iterations: Int
+        let termination: String
+        let acceptedStepCount: Int
+        let candidateEligibility: CandidateEligibility
+        let wallSeconds: Double
+        /// Non-overlapping measured sections; absent only in earlier evidence.
+        let timings: SolveTimings?
+        let solverContactDistanceMeters: Double
+        let solverPointTargetDistanceMeters: Double
+        let pose: NativePose
+        /// Direct nativePose output before encoding; this is not published contact evidence.
+        let preconversionMeasurement: Measurement
+        /// Reconstructed through the exact JointTransform.nativeTransform used by publication.
+        let encodedPoseMeasurement: Measurement
+
+        var isTimedCandidate: Bool { time != nil && candidateEligibility.hasCandidate }
+    }
+
+    struct FailedSample: Codable, Sendable {
+        let time: Double?
+        let reason: String
+    }
+
+    struct InterpolationSample: Codable, Sendable {
+        let time: Double
+        let lowerTime: Double
+        let upperTime: Double
+        let measurement: Measurement?
+        let failure: String?
+    }
+
+    struct Report: Codable, Sendable {
+        let kind: String
+        let identities: Identities
+        let requestedWindow: [Double]
+        let events: [Event]
+        let budget: Budget
+        let parameters: [Parameter]
+        let materialParts: [MaterialPart]
+        let regions: [Region]
+        let samples: [Sample]
+        let failures: [FailedSample]
+        let interpolationSamples: [InterpolationSample]
+        let remainingRequirements: [String]
+    }
+
+    /// Samples include quality failures. Missing numerical output stays an explicit gap.
+    /// The research loader still enforces native binding and excludes Release publication.
+    struct ResearchExport: Encodable, Sendable {
+        struct Provenance: Encodable, Sendable {
+            let sourceMotionSHA256: String
+            let method: String
+            let morphs: String
+            let limitations: [String]
+        }
+        let version = 1
+        let kind = "research-local-trs/v1"
+        let interpolation = RecitalPoseSampling.interpolation
+        let title: String
+        let identities: Identities
+        let provenance: Provenance
+        let maximumFrameInterval: Double
+        let binding: RecitalCompleteMotionDocument.Binding
+        let frames: [RecitalCompleteMotionDocument.Pose]
+    }
+
+    struct Publication: Encodable, Sendable {
+        let clips: [ResearchExport]
+        let rejectedFrames: [FailedSample]
+    }
+
+    /// Diagnostics only: these untimed poses must never become musical samples.
+    struct BindingProbe: Codable, Sendable {
+        struct ChannelDifference: Codable, Sendable {
+            let joint: String
+            let channel: String
+            let expected: [Double]
+            let actual: [Double]
+            let expectedFloatBits: [UInt32]
+            let actualFloatBits: [UInt32]
+        }
+        struct MatrixDifference: Codable, Sendable {
+            let joint: String
+            let maximumAbsoluteElementDifference: Double
+        }
+        struct MaterialDifference: Codable, Sendable {
+            let sourceModelID: String
+            let sourcePartID: String
+            let sourceVertex: Int
+            let sourcePosition: [Float]
+            let restoredPosition: [Float]
+            let distanceMeters: Double
+        }
+        struct Entry: Codable, Sendable {
+            let label: String
+            let parameterValues: [Double]?
+            let pose: NativePose?
+            let fixedChannelDifferences: [ChannelDifference]
+            let matrixDifferences: [MatrixDifference]
+            let maximumMaterialDifference: MaterialDifference?
+            let bindingFailure: String?
+            let failure: String?
+        }
+        let kind = "native-binding-round-trip-diagnostic/v1"
+        let interpolation = RecitalPoseSampling.interpolation
+        let identities: Identities
+        let binding: RecitalCompleteMotionDocument.Binding?
+        let entries: [Entry]
+        let failure: String?
+    }
+
+    /// Append-only research evidence. One solver task owns the writer. A newline
+    /// commits one complete encoded record; an interrupted tail is never a sample.
+    enum Checkpoint {
+        struct Header: Codable, Sendable {
+            let report: Report
+            let scheduledTimes: [Double]
+            let initialValues: [Double]
+        }
+        struct Attempt: Codable, Sendable {
+            let time: Double?
+            let role: String
+            let initialValues: [Double]
+        }
+        enum Ending: String, Codable, Sendable { case returned, cancelled, failed }
+        enum Record: Codable, Sendable {
+            case header(Header)
+            case attempt(Attempt)
+            case sample(Sample)
+            case failure(FailedSample)
+            case interpolation(InterpolationSample)
+            case end(Ending)
+        }
+        private struct Line: Codable {
+            let index: Int
+            let record: Record
+        }
+        struct WriteFailure: Error { let reason: String }
+
+        final class Writer {
+            private let handle: FileHandle
+            private var index = 0
+            private var failed = false
+
+            init(url: URL) throws {
+                try Data().write(to: url, options: .withoutOverwriting)
+                handle = try FileHandle(forWritingTo: url)
+            }
+
+            func append(_ record: Record) throws {
+                guard !failed else { throw WriteFailure(reason: "Checkpoint writer previously failed") }
+                do {
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.sortedKeys]
+                    var data = try encoder.encode(Line(index: index, record: record))
+                    data.append(0x0a)
+                    try handle.write(contentsOf: data)
+                    try handle.synchronize()
+                    index += 1
+                } catch {
+                    failed = true
+                    throw WriteFailure(reason: String(describing: error))
+                }
+            }
+
+            func close() throws { try handle.close() }
+            deinit { try? handle.close() }
+        }
+
+        struct Summary: Codable, Sendable {
+            let identities: Identities?
+            let completeRecordCount: Int
+            let completeSampleCount: Int
+            let timedCandidateCount: Int
+            let diagnosticTimes: [Double]
+            let failedAttempts: [FailedSample]
+            let blockedSamples: [FailedSample]
+            let lastRecoverableValues: [Double]?
+            let lastRecoverableTime: Double?
+            let lastRecoverableRole: String?
+            let uncomputedTimes: [Double]
+            let uncomputedSampleRanges: [[Double]]
+            let unfinishedAttempt: Attempt?
+            let ending: Ending?
+            let incompleteTrailingBytes: Int
+            let rejectedRecordIndex: Int?
+            let rejection: String?
+        }
+        struct Recovery: Sendable {
+            let report: Report?
+            let summary: Summary
+        }
+
+        /// Returns only the valid, newline-committed prefix. Original evidence is
+        /// never truncated, rewritten, or silently skipped after a damaged record.
+        static func read(_ url: URL) throws -> Recovery {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let chunks = data.split(separator: 0x0a, omittingEmptySubsequences: false)
+            var header: Header?, pending: Attempt?, ending: Ending?
+            var samples: [Sample] = [], failures: [FailedSample] = []
+            var failedAttempts: [FailedSample] = [], blocked: [FailedSample] = []
+            var interpolations: [InterpolationSample] = []
+            var attempted = Set<Double>(), count = 0
+            var rejected: Int?, rejection: String?
+            for (index, chunk) in chunks.dropLast().enumerated() {
+                do {
+                    let line = try JSONDecoder().decode(Line.self, from: Data(chunk))
+                    guard line.index == index, ending == nil else { throw Failure.input("Checkpoint record order") }
+                    switch line.record {
+                    case .header(let value):
+                        guard index == 0, header == nil, value.report.samples.isEmpty,
+                              value.report.failures.isEmpty, value.report.interpolationSamples.isEmpty,
+                              value.initialValues.count == value.report.parameters.count,
+                              value.initialValues.allSatisfy(\.isFinite),
+                              value.scheduledTimes.allSatisfy({ $0.isFinite && $0 >= 0 }),
+                              zip(value.scheduledTimes, value.scheduledTimes.dropFirst()).allSatisfy({ $0.0 < $0.1 }) else {
+                            throw Failure.input("Checkpoint header")
+                        }
+                        header = value
+                    case .attempt(let value):
+                        guard let header, pending == nil,
+                              value.initialValues.count == header.initialValues.count,
+                              value.initialValues.allSatisfy(\.isFinite),
+                              value.time.map({ header.scheduledTimes.contains($0) && !attempted.contains($0) }) ?? true else {
+                            throw Failure.input("Checkpoint attempt")
+                        }
+                        if let time = value.time { attempted.insert(time) }
+                        pending = value
+                    case .sample(let value):
+                        guard let attempt = pending, attempt.time == value.time,
+                              value.values.count == attempt.initialValues.count,
+                              value.values.allSatisfy(\.isFinite) else { throw Failure.input("Incomplete checkpoint sample") }
+                        samples.append(value)
+                        pending = nil
+                    case .failure(let value):
+                        guard header != nil else { throw Failure.input("Checkpoint failure before identity") }
+                        if let attempt = pending {
+                            guard attempt.time == value.time else { throw Failure.input("Checkpoint failed attempt time") }
+                            failedAttempts.append(value)
+                            pending = nil
+                        } else { blocked.append(value) }
+                        failures.append(value)
+                    case .interpolation(let value):
+                        guard header != nil, pending == nil else { throw Failure.input("Checkpoint interpolation order") }
+                        interpolations.append(value)
+                    case .end(let value):
+                        guard header != nil, value != .returned || pending == nil else {
+                            throw Failure.input("Checkpoint ended with an unresolved sample")
+                        }
+                        ending = value
+                    }
+                    count += 1
+                } catch {
+                    rejected = index
+                    rejection = String(describing: error)
+                    break
+                }
+            }
+            let times = header?.scheduledTimes ?? []
+            let uncomputed = times.filter { !attempted.contains($0) }
+            var ranges: [[Double]] = [], run: [Double] = []
+            for time in times {
+                if !attempted.contains(time) { run.append(time) }
+                else if !run.isEmpty { ranges.append([run.first!, run.last!]); run = [] }
+            }
+            if !run.isEmpty { ranges.append([run.first!, run.last!]) }
+            let report = header.map { value in
+                let source = value.report
+                return Report(kind: source.kind, identities: source.identities, requestedWindow: source.requestedWindow,
+                    events: source.events, budget: source.budget, parameters: source.parameters,
+                    materialParts: source.materialParts, regions: source.regions, samples: samples,
+                    failures: failures, interpolationSamples: interpolations,
+                    remainingRequirements: source.remainingRequirements)
+            }
+            let last = samples.last(where: { $0.candidateEligibility.hasCandidate })
+            return .init(report: report, summary: .init(identities: header?.report.identities,
+                completeRecordCount: count, completeSampleCount: samples.count,
+                timedCandidateCount: samples.filter(\.isTimedCandidate).count,
+                diagnosticTimes: samples.filter { !$0.candidateEligibility.hasCandidate }.compactMap(\.time),
+                failedAttempts: failedAttempts, blockedSamples: blocked,
+                lastRecoverableValues: last?.values ?? header?.initialValues, lastRecoverableTime: last?.time,
+                lastRecoverableRole: last?.role ?? (header == nil ? nil : "source-initial"),
+                uncomputedTimes: uncomputed, uncomputedSampleRanges: ranges,
+                unfinishedAttempt: pending, ending: ending, incompleteTrailingBytes: chunks.last?.count ?? 0,
+                rejectedRecordIndex: rejected, rejection: rejection))
+        }
+    }
+
+    struct Engine: Sendable {
+        let rig: RecitalNativeHandRig
+        let keyboard: RecitalPianoContactSurface
+        let parameters: [RecitalNativeHandRig.Parameter]
+        let kinematics: PianoHandKinematics
+        let materials: [PianoHandKinematics.MaterialPoint]
+        let pads: [RecitalNativeHandRig.FingerPad]
+        let triangles: [SIMD3<Int>]
+        let parts: [PianoHandSurfaceConstraints.Part]
+        let partOffsets: [Int]
+        let materialVertexIDs: [Int]
+        let materialParts: [MaterialPart]
+        let regions: [Region]
+
+        init(rig: RecitalNativeHandRig, keyboard: RecitalPianoContactSurface) throws {
+            self.rig = rig; self.keyboard = keyboard
+            parameters = try RecitalSkinSurface.Hand.allCases.flatMap { try rig.researchParameters(for: $0) }
+            kinematics = try rig.kinematics(parameters: parameters)
+            materials = try rig.materialPoints().flatMap { $0 }
+            pads = try rig.fingerPads()
+            guard pads.count == 10, keyboard.keys.map(\.midi) == Array(21...108) else {
+                throw Failure.input("Incomplete original hands or keyboard")
+            }
+            var offset = 0, faces: [SIMD3<Int>] = [], scopes: [PianoHandSurfaceConstraints.Part] = []
+            var offsets: [Int] = [], originalParts: [MaterialPart] = []
+            for part in rig.skin.parts {
+                offsets.append(offset)
+                let start = faces.count
+                guard let source = part.source else { throw Failure.input("Missing original native material identity") }
+                originalParts.append(.init(compactPartID: part.id, hand: part.hand.rawValue,
+                    sourceModelID: source.part.modelID, sourcePartID: source.part.partID,
+                    sourceVertexCount: source.vertexCount, sourceTriangleCount: source.triangleCount,
+                    globalVertexOffset: offset, globalTriangleOffset: start,
+                    sourceVertexIndices: source.vertexIndices, sourceTriangleIndices: source.triangleIndices))
+                for i in stride(from: 0, to: part.triangles.count, by: 3) {
+                    faces.append(.init(Int(part.triangles[i]) + offset,
+                                       Int(part.triangles[i + 1]) + offset,
+                                       Int(part.triangles[i + 2]) + offset))
+                }
+                scopes.append(.init(id: part.id, triangles: start..<faces.count))
+                offset += part.positions.count
+            }
+            triangles = faces; parts = scopes; partOffsets = offsets
+            materialVertexIDs = rig.skin.materialVertexIDs.flatMap { $0 }
+            materialParts = originalParts
+            regions = pads.map { pad in
+                .init(hand: pad.hand.rawValue, finger: pad.finger,
+                    faces: pad.sourceFaces.map { .init(modelID: $0.part.modelID, partID: $0.part.partID, triangle: $0.triangle) },
+                    vertices: pad.vertices.map { .init(compactPart: $0.part, compactIndex: $0.index,
+                        modelID: $0.sourcePart.modelID, partID: $0.sourcePart.partID, sourceIndex: $0.sourceIndex) })
+            }
+            guard materials.count == materialVertexIDs.count else { throw Failure.input("Material mapping") }
+        }
+
+        @MainActor
+        static func capture(stage: LoadedRecitalStage) async throws -> Self {
+            guard stage.configuration.scope == .localResearch,
+                  let contract = stage.nativeImportContract, let assets = stage.assets else { throw Failure.missingBinding }
+            try contract.validate(assets: assets)
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            guard let url = stage.rigURL, let expected = stage.configuration.performer.rig?.sha256 else {
+                throw Failure.input("Missing native anatomical calibration")
+            }
+            let data = try Data(contentsOf: url)
+            guard RecitalStageResources.digest(data) == expected else { throw Failure.input("Rig digest") }
+            let semantics = try JSONDecoder().decode(RecitalNativeHandRig.Semantics.self, from: data)
+            let performer = try await Entity(contentsOf: stage.performerURL)
+            let piano = try await Entity(contentsOf: stage.pianoURL)
+            let root = Entity()
+            root.addChild(performer); root.addChild(piano)
+            var queue = [performer], models: [ModelEntity] = []
+            while let entity = queue.popLast() {
+                if let model = entity as? ModelEntity,
+                   model.jointNames.count == stage.configuration.performer.jointCount { models.append(model) }
+                queue.append(contentsOf: entity.children)
+            }
+            guard models.count == 1, let model = models.first else { throw Failure.input("Ambiguous native skeleton") }
+            let expectedModels = contract.models.filter { $0.entityName == model.name }
+            guard expectedModels.count == 1, let expectedModel = expectedModels.first else { throw Failure.missingBinding }
+            let rig = try RecitalNativeHandRig.capture(model: model, relativeTo: piano, semantics: semantics,
+                modelSHA256: stage.configuration.performer.model.sha256, expectedNativeModel: expectedModel,
+                expectedBinding: binding)
+            let keyboard = try await RecitalPianoContactSurface(piano: piano, geometry: stage.geometry)
+            let task = Task.detached(priority: .userInitiated) { try Self(rig: rig, keyboard: keyboard) }
+            return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        }
+
+        /// First measure the actual entry and first attack. This does not author a clip.
+        func probe(request: Request, budget: Budget,
+                   checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) throws -> Report {
+            try budget.validate()
+            guard let first = request.events.first else { throw Failure.input("No physical events") }
+            let kind = "native-endpoint-probe/v1", times = [first.start]
+            var samples: [Sample] = [], failures: [FailedSample] = []
+            var values = Array(repeating: 0.0, count: parameters.count)
+            try checkpoint?(.header(.init(
+                report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: []),
+                scheduledTimes: times, initialValues: values)))
+            if let entry = try recordedSolve(request: request, time: nil, initial: values, budget: budget,
+                                              samples: &samples, failures: &failures, checkpoint: checkpoint) {
+                values = entry.values
+            }
+            guard let entry = samples.first, entry.preconversionMeasurement.surface.clear,
+                  entry.encodedPoseMeasurement.surface.clear else {
+                failures.append(.init(time: first.start, reason: "The complete preconversion or encoded surface review is not clear; contact search was not entered"))
+                try checkpoint?(.failure(failures.last!))
+                return report(kind: "native-endpoint-probe/v1", request: request, budget: budget,
+                              samples: samples, failures: failures, interpolation: [])
+            }
+            _ = try recordedSolve(request: request, time: first.start, initial: values, budget: budget,
+                                  samples: &samples, failures: &failures, checkpoint: checkpoint)
+            return report(kind: "native-endpoint-probe/v1", request: request, budget: budget,
+                          samples: samples, failures: failures, interpolation: [])
+        }
+
+        func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
+                      checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) throws -> Report {
+            try budget.validate()
+            let kind = "native-timed-solve/v1"
+            guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
+                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            let validation = try binding.poseValidation()
+            let paths = try binding.jointPaths()
+            let morphs = try capturedMorphs(binding: binding, assets: assets)
+            let times = try Self.sampleTimes(events: request.events, window: request.window,
+                                             maximumInterval: budget.maximumFrameInterval)
+            let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
+            let clock = ContinuousClock(), started = ContinuousClock.now
+            var samples: [Sample] = [], failures: [FailedSample] = []
+            var values = Array(repeating: 0.0, count: parameters.count)
+            try checkpoint?(.header(.init(
+                report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: []),
+                scheduledTimes: times, initialValues: values)))
+            if let entry = try recordedSolve(request: request, time: nil, initial: values, budget: budget,
+                                              samples: &samples, failures: &failures, checkpoint: checkpoint) {
+                values = entry.values
+            }
+            guard let entry = samples.first, entry.preconversionMeasurement.surface.clear,
+                  entry.encodedPoseMeasurement.surface.clear else {
+                failures.append(.init(time: request.window.lowerBound,
+                    reason: "The complete preconversion or encoded surface review is not clear; this timed window has no generated frames"))
+                try checkpoint?(.failure(failures.last!))
+                return report(kind: "native-timed-solve/v1", request: request, budget: budget,
+                              samples: samples, failures: failures, interpolation: [])
+            }
+            for time in times {
+                try Task.checkCancellation()
+                if Self.seconds(started.duration(to: clock.now)) >= budget.maximumSeconds {
+                    failures.append(.init(time: time, reason: "Generation budget exhausted; remaining window has no output"))
+                    try checkpoint?(.failure(failures.last!))
+                    break
+                }
+                if let sample = try recordedSolve(request: request, time: time, initial: values, budget: budget,
+                                                   samples: &samples, failures: &failures, checkpoint: checkpoint) {
+                    // A numerical quality failure remains visible; it never substitutes old frames.
+                    values = sample.values
+                }
+            }
+            var interpolated: [InterpolationSample] = []
+            let timed = samples.filter(\.isTimedCandidate)
+            for (a, b) in zip(timed, timed.dropFirst()) {
+                try Task.checkCancellation()
+                guard let lower = a.time, let upper = b.time,
+                      Self.consecutiveSamples(lower, upper, scheduledPositions: scheduledPositions) else { continue }
+                let time = (lower + upper) / 2
+                if time == lower || time == upper { continue }
+                if Self.seconds(started.duration(to: clock.now)) >= budget.maximumSeconds {
+                    failures.append(.init(time: time, reason: "Interpolation audit budget exhausted"))
+                    try checkpoint?(.failure(failures.last!))
+                    break
+                }
+                do {
+                    let pose = try RecitalPoseSampling.interpolate(
+                        boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
+                        boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
+                        at: time, using: validation)
+                    let native = try nativePose(joints: pose.joints, names: paths)
+                    let observation = try measure(native: native, core: doublePositions(native),
+                                                  request: request, time: time)
+                    interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
+                                              measurement: observation, failure: nil))
+                } catch is CancellationError { throw CancellationError() }
+                catch {
+                    interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
+                                              measurement: nil, failure: String(describing: error)))
+                }
+                try checkpoint?(.interpolation(interpolated.last!))
+            }
+            return report(kind: "native-timed-solve/v1", request: request, budget: budget,
+                          samples: samples, failures: failures, interpolation: interpolated)
+        }
+
+        static func sampleTimes(events: [Event], window: ClosedRange<Double>,
+                                maximumInterval: Double) throws -> [Double] {
+            guard window.lowerBound.isFinite, window.upperBound.isFinite,
+                  window.lowerBound >= 0, window.lowerBound < window.upperBound,
+                  maximumInterval.isFinite, maximumInterval > 0 else { throw Failure.input("Time grid") }
+            var boundaries = Set([window.lowerBound, window.upperBound])
+            for event in events {
+                for time in [event.start, event.strike, event.release, event.end] where window.contains(time) {
+                    boundaries.insert(time)
+                }
+            }
+            let ordered = boundaries.sorted()
+            var result = [window.lowerBound]
+            for (start, end) in zip(ordered, ordered.dropFirst()) {
+                let steps = ceil((end - start) / maximumInterval)
+                guard steps.isFinite, steps <= 30_000, Double(result.count) + steps <= 30_000 else {
+                    throw Failure.input("Frame budget")
+                }
+                let count = max(1, Int(steps))
+                if count > 1 {
+                    for i in 1..<count { result.append(start + (end - start) * Double(i) / Double(count)) }
+                }
+                result.append(end)
+            }
+            guard zip(result, result.dropFirst()).allSatisfy({ $0.0 < $0.1 }) else {
+                throw Failure.input("Unrepresentable musical sample grid")
+            }
+            return result
+        }
+
+        static func candidateEligibility(termination: PianoHandContactSolver.Termination,
+                                         acceptedStepCount: Int) -> CandidateEligibility {
+            switch termination {
+            case .initialSurfaceNotClear: return .entryRejected
+            case .residualThresholdsReached: return .converged
+            default: return acceptedStepCount > 0 ? .acceptedUpdate : .noAcceptedUpdate
+            }
+        }
+
+        /// Only real candidates can join a run. Entry rejection remains a diagnostic
+        /// even when moving candidates on either side would hide a repeated posture.
+        static func candidateRuns(_ samples: [Sample], scheduledPositions: [Double: Int]) -> [[Sample]] {
+            var result: [[Sample]] = [], run: [Sample] = []
+            func close() {
+                if !run.isEmpty { result.append(run); run = [] }
+            }
+            for sample in samples {
+                guard let time = sample.time else { continue }
+                guard sample.isTimedCandidate, scheduledPositions[time] != nil else { close(); continue }
+                if let previous = run.last?.time,
+                   !consecutiveSamples(previous, time, scheduledPositions: scheduledPositions) { close() }
+                run.append(sample)
+            }
+            close()
+            return result
+        }
+
+        /// A missing mechanical-boundary solve is a gap even when its neighbours
+        /// are closer together than the nominal maximum frame interval.
+        static func consecutiveSamples(_ lower: Double, _ upper: Double,
+                                       scheduledPositions: [Double: Int]) -> Bool {
+            guard let a = scheduledPositions[lower], let b = scheduledPositions[upper] else { return false }
+            return b == a + 1
+        }
+
+        private func recordedSolve(request: Request, time: Double?, initial: [Double], budget: Budget,
+                                   samples: inout [Sample], failures: inout [FailedSample],
+                                   checkpoint: ((Checkpoint.Record) throws -> Void)?) throws -> Sample? {
+            try checkpoint?(.attempt(.init(time: time,
+                role: time == nil ? "untimed-entry-preparation" : "timed-solve-attempt", initialValues: initial)))
+            let sample: Sample
+            do { sample = try solve(request: request, time: time, initial: initial, budget: budget) }
+            catch is CancellationError { throw CancellationError() }
+            catch {
+                let failure = FailedSample(time: time, reason: String(describing: error))
+                failures.append(failure)
+                try checkpoint?(.failure(failure))
+                return nil
+            }
+            samples.append(sample)
+            // Cancellation after a complete solve must not discard its finished evidence.
+            try checkpoint?(.sample(sample))
+            return sample
+        }
+
+        private func solve(request: Request, time: Double?, initial: [Double], budget: Budget) throws -> Sample {
+            let started = ContinuousClock.now
+            let seconds = time ?? request.window.lowerBound
+            let depths = request.pianoMotion.keyDepths(at: seconds)
+            let keys = try keyboard.keys.map { try keyboard.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
+            let active = time == nil ? [] : request.events.filter { $0.start <= seconds && seconds <= $0.end }
+            let contacts = try active.map { event -> PianoHandContactSolver.Contact in
+                try pad(event).contact(cap: keys[event.midi - 21].cap)
+            }
+            var targets: [PianoHandContactSolver.PointTarget] = []
+            for hand in RecitalSkinSurface.Hand.allCases where !active.contains(where: { $0.hand == hand }) {
+                guard let next = request.events.first(where: { $0.hand == hand && $0.start >= seconds }) else { continue }
+                let pad = try pad(next)
+                let key = keys[next.midi - 21]
+                let reference = try pad.measure(surfaces: rig.skin.deform(rig.rest), cap: key.cap)
+                let triangle = pad.triangles[reference.triangleIndex]
+                let weights = reference.capContact.skinBarycentric
+                let source = [triangle.x, triangle.y, triangle.z].enumerated().flatMap { slot, index in
+                    pad.material[index].influences.map {
+                        PianoHandKinematics.Influence(joint: $0.joint, localPosition: $0.localPosition,
+                                                      weight: $0.weight * weights[slot])
+                    }
+                }
+                let previousEnd = request.events.filter { $0.hand == hand && $0.end < next.start }
+                    .map(\.end).max() ?? request.window.lowerBound
+                let span = next.start - previousEnd
+                let fraction = time == nil ? 0 : (span > 0 ? min(1, max(0, (seconds - previousEnd) / span)) : 1)
+                let lift = budget.hoverHeightMeters * (1 - fraction)
+                targets.append(.init(point: .init(influences: source),
+                    target: reference.capContact.point + SIMD3<Double>(0, lift, 0)))
+            }
+            let clearance = clearanceGeometry(keys: keys)
+            let engine = self
+            let surface = try constraints(keys: keys) { values in
+                let worlds = try engine.kinematics.evaluate(values: values, points: []).worldMatrices
+                let pose = try engine.rig.nativePose(worlds: worlds)
+                return try engine.rig.skin.deform(pose).flatMap(\.positions)
+            }
+            let prepared = ContinuousClock.now
+            let solution = try PianoHandContactSolver.solve(kinematics: kinematics, initial: initial,
+                contacts: contacts, clearanceGeometry: clearance, modelToContact: rig.modelToContact,
+                pointTargets: targets, maximumIterations: budget.maximumIterations,
+                surfaceConstraints: time == nil ? nil : surface)
+            let solved = ContinuousClock.now
+            let evaluation = try kinematics.evaluate(values: solution.values, points: materials)
+            let output = try rig.nativeOutput(worlds: evaluation.worldMatrices)
+            let native = output.surface
+            let core = evaluation.pointPositions.map {
+                let p = rig.modelToContact * SIMD4($0, 1)
+                return SIMD3(p.x, p.y, p.z)
+            }
+            let evaluated = ContinuousClock.now
+            let measured = try measure(native: native, core: core, request: request, time: seconds)
+            let preMeasured = ContinuousClock.now
+            let stored = NativePose(jointNames: native.jointNames, joints: output.joints)
+            let encodedNative = try nativePose(joints: stored.joints, names: stored.jointNames)
+            let encodedMeasurement = try measure(native: encodedNative, core: core, request: request, time: seconds)
+            let encodedMeasured = ContinuousClock.now
+            let timings = SolveTimings(
+                keyAndConstraintPreparationSeconds: Self.seconds(started.duration(to: prepared)),
+                coreSolveSeconds: Self.seconds(prepared.duration(to: solved)),
+                terminalEvaluationAndNativeSeconds: Self.seconds(solved.duration(to: evaluated)),
+                preconversionMeasurementSeconds: Self.seconds(evaluated.duration(to: preMeasured)),
+                encodedReconstructionAndMeasurementSeconds: Self.seconds(preMeasured.duration(to: encodedMeasured)))
+            let eligibility = Self.candidateEligibility(termination: solution.termination,
+                                                        acceptedStepCount: solution.steps.count)
+            return .init(time: time,
+                role: time == nil ? "untimed-entry-preparation" : (eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic"),
+                values: solution.values, iterations: solution.iterations, termination: String(describing: solution.termination),
+                acceptedStepCount: solution.steps.count, candidateEligibility: eligibility,
+                wallSeconds: Self.seconds(started.duration(to: .now)), timings: timings,
+                solverContactDistanceMeters: solution.maximumContactDistanceMeters,
+                solverPointTargetDistanceMeters: solution.maximumPointTargetDistanceMeters,
+                pose: stored, preconversionMeasurement: measured, encodedPoseMeasurement: encodedMeasurement)
+        }
+
+        /// Actual bound rest at two diagnostic timestamps. This only exercises
+        /// the JSON/loader/sampler contract and must never be registered as playing motion.
+        func restContractDiagnostic(report: Report, stage: LoadedRecitalStage,
+                                    sourceMotionSHA256: String) throws -> ResearchExport {
+            guard stage.configuration.scope == .localResearch, let assets = stage.assets,
+                  stage.nativeImportContract != nil,
+                  report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
+                  report.requestedWindow.count == 2, report.requestedWindow[0] < report.requestedWindow[1],
+                  RecitalSpatialAssets.isDigest(sourceMotionSHA256) else { throw Failure.missingBinding }
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            let morphs = try capturedMorphs(binding: binding, assets: assets)
+            let times = try Self.sampleTimes(events: report.events,
+                window: report.requestedWindow[0]...report.requestedWindow[1],
+                maximumInterval: report.budget.maximumFrameInterval)
+            guard times.count >= 2 else { throw Failure.input("Diagnostic rest interval") }
+            let frames = times.prefix(2).map {
+                RecitalCompleteMotionDocument.Pose(time: $0, joints: binding.joints.map(\.rest), morphs: morphs)
+            }
+            return .init(title: "Rain rest contract diagnostic — not a performance", identities: report.identities,
+                provenance: .init(sourceMotionSHA256: sourceMotionSHA256,
+                    method: "Actual trusted native rest; JSON/loader/sampler diagnostic only",
+                    morphs: "Unchanged captured named native weights",
+                    limitations: ["Not solver outputs or timed playing frames. Never register this diagnostic as a performance."]),
+                maximumFrameInterval: (times[1] - times[0]).nextUp, binding: binding, frames: frames)
+        }
+
+        /// Export only actual timed samples. A failed solve's measured residuals remain
+        /// in the source report; a missing/invalid native pose splits the authored range.
+        func publication(report: Report, stage: LoadedRecitalStage, title: String) throws -> Publication {
+            guard report.kind == "native-timed-solve/v1",
+                  report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
+                  stage.configuration.scope == .localResearch,
+                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            let validation = try binding.poseValidation()
+            let paths = try binding.jointPaths()
+            let restMorphs = try capturedMorphs(binding: binding, assets: assets)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let sourceDigest = RecitalStageResources.digest(try encoder.encode(report))
+            guard report.requestedWindow.count == 2,
+                  report.requestedWindow[0].isFinite, report.requestedWindow[1].isFinite,
+                  report.requestedWindow[0] < report.requestedWindow[1] else { throw Failure.input("Reported sample window") }
+            let times = try Self.sampleTimes(events: report.events,
+                window: report.requestedWindow[0]...report.requestedWindow[1],
+                maximumInterval: report.budget.maximumFrameInterval)
+            let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
+            var runs: [[RecitalCompleteMotionDocument.Pose]] = []
+            var run: [RecitalCompleteMotionDocument.Pose] = []
+            var rejected: [FailedSample] = []
+            func closeRun() {
+                if !run.isEmpty { runs.append(run); run = [] }
+            }
+            for sample in report.samples {
+                guard let time = sample.time else { continue }
+                if !sample.isTimedCandidate {
+                    rejected.append(.init(time: time,
+                        reason: "Diagnostic only: \(sample.candidateEligibility.rawValue); \(sample.termination)"))
+                } else if scheduledPositions[time] == nil {
+                    rejected.append(.init(time: time, reason: "Unscheduled musical sample"))
+                }
+            }
+            for candidates in Self.candidateRuns(report.samples, scheduledPositions: scheduledPositions) {
+                for sample in candidates {
+                    guard let time = sample.time else { throw Failure.input("Untimed candidate run") }
+                    do {
+                        let pose = try boundPose(sample.pose, time: time, paths: paths, morphs: restMorphs)
+                        try validation.validate(pose)
+                        run.append(pose)
+                    } catch is CancellationError { throw CancellationError() }
+                    catch {
+                        closeRun()
+                        rejected.append(.init(time: time, reason: String(describing: error)))
+                    }
+                }
+                closeRun()
+            }
+            var clips: [ResearchExport] = []
+            for run in runs {
+                guard run.count >= 2 else {
+                    rejected.append(.init(time: run.first?.time, reason: "Isolated solved sample has no continuous authored interval"))
+                    continue
+                }
+                let first = run[0]
+                let moves = run.dropFirst().contains { pose in
+                    zip(first.joints, pose.joints).contains {
+                        $0.0.position != $0.1.position || $0.0.rotation != $0.1.rotation
+                    }
+                }
+                guard moves else {
+                    rejected.append(.init(time: first.time, reason: "Constant posture is not a generated playing clip"))
+                    continue
+                }
+                let maximumGap = zip(run, run.dropFirst()).map { $0.1.time - $0.0.time }.max()!
+                clips.append(.init(title: "\(title) · \(clips.count + 1)", identities: report.identities,
+                    provenance: .init(sourceMotionSHA256: sourceDigest,
+                        method: "PianoHandContactSolver with actual native Rain material and complete key surfaces",
+                        morphs: "Unchanged captured named native weights",
+                        limitations: report.remainingRequirements + [
+                            "Per-time solver termination, contact residuals, original-face witnesses and failed windows are in source report \(sourceDigest).",
+                            "Research-only candidate; measured quality failures are visible and have not been waived."
+                        ]), maximumFrameInterval: maximumGap.nextUp, binding: binding, frames: run))
+            }
+            return .init(clips: clips, rejectedFrames: rejected)
+        }
+
+        /// No solver iteration or frame is authored here. This isolates Float TRS
+        /// round-trip errors before an expensive continuous solve is attempted.
+        func bindingProbe(report: Report, stage: LoadedRecitalStage) throws -> BindingProbe {
+            guard report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
+                  let assets = stage.assets, stage.nativeImportContract != nil else {
+                return .init(identities: report.identities, binding: nil, entries: [],
+                             failure: "No verified actual native binding is available")
+            }
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            let validation = try binding.poseValidation()
+            let paths = try binding.jointPaths()
+            let morphs = try capturedMorphs(binding: binding, assets: assets)
+            var entries: [BindingProbe.Entry] = []
+            func failed(_ label: String, values: [Double]?, error: Error) -> BindingProbe.Entry {
+                .init(label: label, parameterValues: values, pose: nil, fixedChannelDifferences: [],
+                      matrixDifferences: [], maximumMaterialDifference: nil, bindingFailure: nil,
+                      failure: String(describing: error))
+            }
+            func audit(_ native: RecitalSkinSurface.Pose, stored: NativePose, label: String, values: [Double]?) throws
+                -> (BindingProbe.Entry, RecitalCompleteMotionDocument.Pose) {
+                try Task.checkCancellation()
+                let pose = try boundPose(stored, time: 0, paths: paths, morphs: morphs)
+                var channels: [BindingProbe.ChannelDifference] = []
+                for (joint, value) in zip(binding.joints, pose.joints) {
+                    func compare(_ channel: String, _ expected: [Double], _ actual: [Double]) {
+                        if expected != actual {
+                            channels.append(.init(joint: joint.name, channel: channel,
+                                expected: expected, actual: actual,
+                                expectedFloatBits: expected.map { Float($0).bitPattern },
+                                actualFloatBits: actual.map { Float($0).bitPattern }))
+                        }
+                    }
+                    compare("scale", joint.rest.scale, value.scale)
+                    if joint.anatomicalParent == nil { compare("position", joint.rest.position, value.position) }
+                }
+                var bindingFailure: String?
+                do { try validation.validate(pose) }
+                catch is CancellationError { throw CancellationError() }
+                catch { bindingFailure = String(describing: error) }
+                let restored = try nativePose(joints: pose.joints, names: paths)
+                guard native.jointNames == restored.jointNames else { throw Failure.unsupportedPose }
+                var matrices: [BindingProbe.MatrixDifference] = []
+                for i in native.jointNames.indices {
+                    var error = 0.0
+                    for column in 0..<4 {
+                        for row in 0..<4 {
+                            error = max(error, abs(Double(native.jointTransforms[i][column][row]) -
+                                                   Double(restored.jointTransforms[i][column][row])))
+                        }
+                    }
+                    if error > 0 {
+                        matrices.append(.init(joint: native.jointNames[i], maximumAbsoluteElementDifference: error))
+                    }
+                }
+                let before = try rig.skin.deform(native).flatMap(\.positions)
+                let after = try rig.skin.deform(restored).flatMap(\.positions)
+                guard before.count == after.count, before.count == materials.count else {
+                    throw Failure.input("Native round-trip material mapping")
+                }
+                var worst: (index: Int, distance: Double)?
+                for i in before.indices {
+                    let distance = simd_distance(SIMD3<Double>(before[i]), SIMD3<Double>(after[i]))
+                    if worst == nil || distance > worst!.distance { worst = (i, distance) }
+                }
+                var material: BindingProbe.MaterialDifference?
+                if let worst {
+                    guard let part = materialParts.first(where: {
+                        ($0.globalVertexOffset..<($0.globalVertexOffset + $0.sourceVertexIndices.count)).contains(worst.index)
+                    }) else { throw Failure.input("Original round-trip vertex identity") }
+                    let a = before[worst.index], b = after[worst.index]
+                    material = .init(sourceModelID: part.sourceModelID, sourcePartID: part.sourcePartID,
+                        sourceVertex: part.sourceVertexIndices[worst.index - part.globalVertexOffset],
+                        sourcePosition: [a.x, a.y, a.z], restoredPosition: [b.x, b.y, b.z],
+                        distanceMeters: worst.distance)
+                }
+                return (.init(label: label, parameterValues: values, pose: stored,
+                    fixedChannelDifferences: channels, matrixDifferences: matrices,
+                    maximumMaterialDifference: material, bindingFailure: bindingFailure, failure: nil), pose)
+            }
+            func evaluate(_ values: [Double], label: String) throws -> RecitalCompleteMotionDocument.Pose? {
+                do {
+                    let worlds = try kinematics.evaluate(values: values, points: []).worldMatrices
+                    let output = try rig.nativeOutput(worlds: worlds)
+                    let stored = NativePose(jointNames: output.surface.jointNames, joints: output.joints)
+                    let result = try audit(output.surface, stored: stored, label: label, values: values)
+                    entries.append(result.0)
+                    return result.1
+                } catch is CancellationError { throw CancellationError() }
+                catch { entries.append(failed(label, values: values, error: error)); return nil }
+            }
+            do {
+                let output = rig.nativeRest
+                let stored = NativePose(jointNames: output.surface.jointNames, joints: output.joints)
+                entries.append(try audit(output.surface, stored: stored, label: "captured-native-rest", values: nil).0)
+            }
+            catch is CancellationError { throw CancellationError() }
+            catch { entries.append(failed("captured-native-rest", values: nil, error: error)) }
+            let zero = Array(repeating: 0.0, count: parameters.count)
+            let a = try evaluate(zero, label: "zero-parameter-native-pose")
+            var perturbed = zero
+            guard let parameter = parameters.firstIndex(where: { $0.range.upperBound > 0 || $0.range.lowerBound < 0 }) else {
+                throw Failure.input("No nonzero parameter for native binding diagnostic")
+            }
+            perturbed[parameter] = parameters[parameter].range.upperBound > 0
+                ? min(0.01, parameters[parameter].range.upperBound)
+                : max(-0.01, parameters[parameter].range.lowerBound)
+            let b = try evaluate(perturbed, label: "single-parameter-perturbation-diagnostic-only")
+            if let a, let b {
+                do {
+                    let endpoint = RecitalCompleteMotionDocument.Pose(time: 1, joints: b.joints, morphs: b.morphs)
+                    let middle = try RecitalPoseSampling.interpolate(a, endpoint, at: 0.5, using: validation)
+                    let native = try nativePose(joints: middle.joints, names: paths)
+                    let stored = NativePose(jointNames: paths, joints: middle.joints)
+                    entries.append(try audit(native, stored: stored, label: "shared-sampler-midpoint-diagnostic-only", values: nil).0)
+                } catch is CancellationError { throw CancellationError() }
+                catch { entries.append(failed("shared-sampler-midpoint-diagnostic-only", values: nil, error: error)) }
+            }
+            for (index, sample) in report.samples.enumerated() {
+                _ = try evaluate(sample.values, label: "actual-probe-sample-\(index)-\(sample.role)")
+            }
+            return .init(identities: report.identities, binding: binding, entries: entries, failure: nil)
+        }
+
+        private func pad(_ event: Event) throws -> RecitalNativeHandRig.FingerPad {
+            guard let value = pads.first(where: { $0.hand == event.hand && $0.finger == event.finger }) else {
+                throw Failure.input("Missing actual pad for \(event.id)")
+            }
+            return value
+        }
+
+        private func clearanceGeometry(keys: [RecitalPianoContactSurface.PosedKey]) -> PianoHandContactSolver.ClearanceGeometry {
+            var groups: [PianoHandContactSolver.ClearanceGroup] = []
+            for (part, offset) in zip(rig.skin.parts, partOffsets) {
+                let vertices = Array(offset..<(offset + part.positions.count))
+                for index in keys.indices { groups.append(.init(pointIndices: vertices, surfaceIndex: index)) }
+            }
+            return .init(points: materials, groups: groups, surfaces: keys.map(\.surface))
+        }
+
+        private func constraints(keys: [RecitalPianoContactSurface.PosedKey],
+                                 vertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws -> PianoHandSurfaceConstraints {
+            let posed = try zip(keyboard.keys, keys).enumerated().map { index, pair in
+                let rotation = simd_float4x4(simd_quatf(angle: pair.0.maxAngle * pair.1.depth, axis: [1, 0, 0]))
+                let world = Self.doubleMatrix(pair.0.restTransform) * Self.doubleMatrix(rotation)
+                return try PianoHandSurfaceConstraints.Key(surfaceIndex: index, contactToKey: simd_inverse(world),
+                                                            originalLocalTriangles: pair.0.triangles)
+            }
+            return try .init(pointIndices: Array(materials.indices), triangles: triangles,
+                materialVertexIDs: materialVertexIDs, parts: parts, keys: posed, nativeVertices: vertices)
+        }
+
+        private func measure(native: RecitalSkinSurface.Pose, core: [SIMD3<Double>],
+                             request: Request, time: Double) throws -> Measurement {
+            let surfaces = try rig.skin.deform(native), actual = surfaces.flatMap(\.positions)
+            guard actual.count == core.count else { throw Failure.input("Core/native vertex mapping") }
+            let depths = request.pianoMotion.keyDepths(at: time)
+            let keys = try keyboard.keys.map { try keyboard.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
+            let verifier = try constraints(keys: keys) { _ in actual }
+            let trace = try verifier.review(values: []).trace
+            let contacts = try request.events.filter { $0.start <= time && time <= $0.end }.map { event in
+                let region = try pad(event), cap = keys[event.midi - 21].cap
+                let predicted = region.vertices.map { core[partOffsets[$0.part] + $0.index] }
+                let a = try PianoHandContactSolver.measureContact(vertices: predicted, triangles: region.triangles, cap: cap)
+                let b = try region.measure(surfaces: surfaces, cap: cap)
+                return ContactMeasurement(occurrenceID: event.id, hand: event.hand.rawValue, finger: event.finger,
+                    midi: event.midi, depth: depths[event.midi - 21],
+                    coreDistanceMeters: a.capContact.distanceMeters, nativeDistanceMeters: b.capContact.distanceMeters,
+                    coreProjectionInside: a.projectionInside, nativeProjectionInside: b.projectionInside,
+                    coreNormalDot: simd_dot(a.normal, a.capContact.geometricNormal),
+                    nativeNormalDot: simd_dot(b.normal, b.capContact.geometricNormal),
+                    compactTriangleIndex: b.triangleIndex,
+                    sourceModelID: region.sourceFaces[b.triangleIndex].part.modelID,
+                    sourcePartID: region.sourceFaces[b.triangleIndex].part.partID,
+                    sourceTriangle: region.sourceFaces[b.triangleIndex].triangle,
+                    sourceKeyCapTriangle: keyboard.keys[event.midi - 21].capTriangleIndices[b.capContact.triangleIndex])
+            }
+            return .init(maximumCoreNativeDifferenceMeters: zip(core, actual).map {
+                simd_distance($0.0, SIMD3<Double>($0.1))
+            }.max() ?? 0, lowestCoreVertexY: core.map(\.y).min() ?? .infinity,
+                lowestNativeVertexY: Double(actual.map(\.y).min() ?? .infinity),
+                highestKeyCapY: keys.flatMap(\.capTriangles).flatMap { [$0.a.y, $0.b.y, $0.c.y] }.max() ?? -.infinity,
+                contacts: contacts, surface: .init(trace))
+        }
+
+        private func nativePose(joints: [RecitalCompleteMotionDocument.JointTransform],
+                                names: [String]) throws -> RecitalSkinSurface.Pose {
+            guard Set(names) == Set(rig.rest.jointNames), joints.count == names.count,
+                  Set(names).count == names.count, joints.allSatisfy(\.isValid) else {
+                throw Failure.unsupportedPose
+            }
+            let byName = Dictionary(uniqueKeysWithValues: zip(names, joints))
+            return .init(jointNames: rig.rest.jointNames,
+                jointTransforms: try rig.rest.jointNames.map {
+                    guard let joint = byName[$0] else { throw Failure.unsupportedPose }
+                    return joint.nativeTransform.matrix
+                }, morphWeights: rig.rest.morphWeights, modelToOutput: rig.rest.modelToOutput)
+        }
+
+        private func boundPose(_ native: NativePose, time: Double, paths: [String],
+                               morphs: [[Double]]) throws -> RecitalCompleteMotionDocument.Pose {
+            guard native.jointNames.count == native.joints.count,
+                  Set(native.jointNames).count == native.jointNames.count,
+                  Set(native.jointNames) == Set(paths) else { throw Failure.unsupportedPose }
+            let byName = Dictionary(uniqueKeysWithValues: zip(native.jointNames, native.joints))
+            return .init(time: time, joints: try paths.map {
+                guard let joint = byName[$0] else { throw Failure.unsupportedPose }
+                return joint
+            }, morphs: morphs)
+        }
+
+        private func capturedMorphs(binding: RecitalCompleteMotionDocument.Binding,
+                                    assets: RecitalSpatialAssets) throws -> [[Double]] {
+            try binding.morphs.map { row -> [Double] in
+                guard let spec = assets.meshes.first(where: { $0.source == row.source }) else {
+                    throw Failure.input("Missing bound native morph part")
+                }
+                let names = Set(spec.morphChannels.map(\.nativeName))
+                let groups = rig.rest.morphWeights.filter {
+                    $0.key.hasPrefix(spec.native.modelID + "/") && Set($0.value.keys) == names
+                }
+                guard groups.count == 1, let weights = groups.first?.value else {
+                    throw Failure.input("Ambiguous captured native morph group")
+                }
+                let channels = Dictionary(uniqueKeysWithValues: spec.morphChannels.map { ($0.name, $0.nativeName) })
+                return try row.names.map {
+                    guard let native = channels[$0], let value = weights[native], value.isFinite else {
+                        throw Failure.input("Missing captured morph channel")
+                    }
+                    return Double(value)
+                }
+            }
+        }
+
+        /// Independent Double accumulation for the exact published local-TRS interpolation.
+        private func doublePositions(_ pose: RecitalSkinSurface.Pose) throws -> [SIMD3<Double>] {
+            let index = Dictionary(uniqueKeysWithValues: pose.jointNames.enumerated().map { ($0.element, $0.offset) })
+            var worlds: [simd_double4x4] = []
+            for joint in rig.skin.joints {
+                guard let i = index[joint.name] else { throw Failure.unsupportedPose }
+                worlds.append((joint.parent.map { worlds[$0] } ?? matrix_identity_double4x4) *
+                              Self.doubleMatrix(pose.jointTransforms[i]))
+            }
+            return try rig.skin.materialPoints(morphWeights: pose.morphWeights).flatMap { part in
+                part.map { point in
+                    var result = SIMD4<Double>.zero
+                    for influence in point.influences {
+                        result += influence.weight * (worlds[influence.joint] * influence.localPosition)
+                    }
+                    let p = Self.doubleMatrix(pose.modelToOutput) * SIMD4(result.x, result.y, result.z, 1)
+                    return SIMD3(p.x, p.y, p.z)
+                }
+            }
+        }
+
+        private func report(kind: String, request: Request, budget: Budget, samples: [Sample],
+                            failures: [FailedSample], interpolation: [InterpolationSample]) -> Report {
+            .init(kind: kind, identities: request.identities, requestedWindow: [request.window.lowerBound, request.window.upperBound],
+                events: request.events.filter { $0.start <= request.window.upperBound }, budget: budget,
+                parameters: parameters.map { .init(joint: $0.joint, axis: [$0.axis.x, $0.axis.y, $0.axis.z],
+                    minimumRadians: $0.range.lowerBound, maximumRadians: $0.range.upperBound) },
+                materialParts: materialParts, regions: regions,
+                samples: samples, failures: failures, interpolationSamples: interpolation,
+                remainingRequirements: [
+                    "Research candidates include measured failures; no complete-performance acceptance.",
+                    "preconversionMeasurement precedes local-TRS encoding; encodedPoseMeasurement rechecks the exact nativeTransform matrices used by publication.",
+                    "Entry-rejected and no-accepted-update diagnostic samples never become authored frames; zero-step residual-converged candidates remain eligible.",
+                    "Interpolation audit samples the shared \(RecitalPoseSampling.interpolation) sampler at interval midpoints only.",
+                    "No continuous collision proof, hand/body containment, calibrated natural-domain acceptance or GPU vertex readback.",
+                    "Fixed captured morph weights; shoulder/elbow/wrist parameters do not establish full-body, seat or pedal-foot quality.",
+                    "No real-time native presentation, music synchronization, sustained 60 FPS or professional visual/listening acceptance."
+                ])
+        }
+
+        private static func doubleMatrix(_ m: simd_float4x4) -> simd_double4x4 {
+            .init(SIMD4<Double>(m[0]), SIMD4<Double>(m[1]), SIMD4<Double>(m[2]), SIMD4<Double>(m[3]))
+        }
+
+        private static func seconds(_ duration: Duration) -> Double {
+            let value = duration.components
+            return Double(value.seconds) + Double(value.attoseconds) / 1e18
+        }
+    }
+}
+#endif

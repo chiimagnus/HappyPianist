@@ -85,6 +85,7 @@ T21／T22 先以参考核对首段可见手型与自然动作；T4 用各类技�
 
 首要交付是可观看的 Rain 连续短段。固定当前萨蒂实际版本：从 0 s 准备，经 G2 攻击（0.965 s）、右手 B3／D4／F♯4（1.798333 s），到左手 D2 释放结束（4.170 s）。音乐重建时按事件身份重新定位，不把秒数写死在算法。
 从 `LoadedRecitalStage`、T21 材料与 `RecitalPianoContactSurface` 获取真实输入，沿主线生成双手的准备、攻击、持音、释放和换位，先用最简单可运行的真实求解闭环。不得用静帧、旧人物动画、骨点命中或随意插值补未解段。
+准备入场遵循[原生绑定与入场](../../../docs/piano-performance-quality.md#原生绑定与入场)：全局最高键高度只作准备策略与诊断，实际原手面与 88 个完整有限键体的几何碰撞／接触门不变。2026-12-12 同版零参数的最低手面低于全局最高键约 3.7204 mm，但写出前后完整表面审核均 clear，已证伪把该高度当必要条件；见[原始 v2 report](research/2026-12-12/native-binding-validation/zero-v2/report.json)及[实际回执](research/2026-12-12/native-binding-validation/zero-v2/t22-probe-zero-v2-receipt.json)。准备步不作为演出帧，clear 也不代表触键成功。
 当前 Debug `RecitalResearchMotion` 和 `install-recital-stage.py` 需要 verifiedNativeBinding。以实际 `rig.json` SHA、源骨态与独立原生拓扑、蒙皮、逆绑定证据建立可信研究合同；经 `RecitalNativeHandRig.nativePose`、`RecitalPerformerPose` 及现有曲目研究回放发布。
 Rain 的原生兄弟骨骼经解剖重映射可能需要局部平移；核对 `Binding.validate` 的精确静止平移、固定缩放和许可，独立验证必要可动骨、骨长、剪切及未许可变换负例，不全骨放行、不拿测试夹具当正式合同。
 若主线出现明确失败，按有界实验规则决定唯一备选；不等待全部外部技术或完整正式打包。
