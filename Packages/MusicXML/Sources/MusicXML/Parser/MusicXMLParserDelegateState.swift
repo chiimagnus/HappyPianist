@@ -191,6 +191,7 @@ struct MusicXMLParserDelegateState {
     var nextWrittenDirectionElementOrdinal = 0
     var writtenDirectionStack: [MusicXMLWrittenDirection.Element] = []
     var pendingWrittenDirectionElements: [(ordinal: Int, typeAttributes: [String: String], element: MusicXMLWrittenDirection.Element)] = []
+    var writtenPedalEventRanges: [ScoreDirectionLineEndpoint.SourceKey: Range<Int>] = [:]
     var currentDirectionPlacementToken: String?
     var isInDirectionTypeDynamics = false
 

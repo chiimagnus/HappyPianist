@@ -71,6 +71,8 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 书写点方向专项由 `notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents()` 验证 26 种标准力度、14 种节拍单位及两谱表、三视口、明暗主题的复合控制；MusicXML 核对八种导入组合、源顺序、书写／演奏位置及反复身份，Core 核对点方向与演奏事件隔离、父级 placement 和同方向实际墨迹间距。PianoNotation 独立验证字形边界及内容排列。
 
+方向跨度源配对专项核对编号复用、不同族、文档与音乐顺序、跨谱表、内部反复及废弃起端；踏板控制器专项验证同时存在的 damper 与 sostenuto、视觉断线／续线不生成控制事件、反复后的独立控制器序列和原谱身份，以及 CC64/CC66 进入实际演奏计划。
+
 ## 专业记谱对照
 
 曲谱基线、规范核销和待修复的语义断言位于 Feature `piano-notation-engine`。在专用 visionOS 27.2 Simulator 上，以 `HappyPianistAVP` scheme 定向运行 Host Tests：

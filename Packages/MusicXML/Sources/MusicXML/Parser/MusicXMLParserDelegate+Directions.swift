@@ -242,90 +242,76 @@ extension MusicXMLParserDelegate {
     }
 
     func recordPedalEvent(attributes: [String: String]) {
-        guard state.isInDirection else { return }
+        guard state.isInDirection,
+              let sourceID = state.currentDirectionSourceID,
+              let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        else { return }
 
-        guard let rawType = attributes["type"]?.lowercased() else { return }
-
-        let tick = currentDirectionEventTick()
-        let timeOnlyPasses = parseTimeOnlyPasses(attributes: attributes)
-        let base = (
-            partID: state.currentPartID,
-            measureNumber: state.currentMeasureNumber,
-            tick: tick
-        )
-
+        let changes: [(MusicXMLPedalEventKind, MusicXMLControllerValue?)]
         switch rawType {
-        case "start":
-            state.pedalEvents.append(
-                MusicXMLPedalEvent(
-                    sourceID: state.currentDirectionSourceID,
-                    partID: base.partID,
-                    measureNumber: base.measureNumber,
-                    tick: base.tick,
-                    kind: .start,
-                    value: .on,
-                    timeOnlyPasses: timeOnlyPasses,
-                    staff: state.currentDirectionStaff,
-                    placementToken: state.currentDirectionPlacementToken
-                )
+        case "start", "sostenuto": changes = [(.start, .on)]
+        case "stop": changes = [(.stop, .off)]
+        case "change": changes = [(.change, .off), (.change, .on)]
+        case "continue": changes = [(.continue, nil)]
+        // Discontinuing or resuming an engraved line is not a pedal motion.
+        default: return
+        }
+
+        let first = state.pedalEvents.count
+        let tick = currentDirectionEventTick()
+        let passes = parseTimeOnlyPasses(attributes: attributes)
+        for (kind, value) in changes {
+            state.pedalEvents.append(MusicXMLPedalEvent(
+                sourceID: sourceID,
+                partID: state.currentPartID,
+                measureNumber: state.currentMeasureNumber,
+                tick: tick,
+                kind: kind,
+                controller: rawType == "sostenuto" ? .sostenuto : .damper,
+                value: value,
+                timeOnlyPasses: passes,
+                staff: state.currentDirectionStaff,
+                placementToken: state.currentDirectionPlacementToken
+            ))
+        }
+        // The XML start handler runs before the written child ordinal advances.
+        let key = ScoreDirectionLineEndpoint.SourceKey(
+            direction: sourceID, elementOrdinal: state.nextWrittenDirectionElementOrdinal)
+        state.writtenPedalEventRanges[key] = first..<state.pedalEvents.count
+    }
+
+    /// Resolve controller roles only after staff, voice, offset and all source
+    /// boundaries are known. Sound-attribute events are never members of this
+    /// mapping; visual-only discontinuities have no controller events.
+    func finalizeWrittenPedalControllers() {
+        let endpoints: [ScoreDirectionLineEndpoint] = state.writtenDirections.compactMap { written in
+            guard written.element.name == "pedal" else { return nil }
+            let key = ScoreDirectionLineEndpoint.SourceKey(
+                direction: written.sourceID, elementOrdinal: written.sourceElementOrdinal)
+            guard let indices = state.writtenPedalEventRanges[key],
+                  let index = indices.first else { return nil }
+            return .init(
+                occurrenceID: .init(sourceID: written.sourceID, occurrenceIndex: 0),
+                elementOrdinal: written.sourceElementOrdinal,
+                family: .pedal, tick: state.pedalEvents[index].tick,
+                measureStartTick: written.measureStartTick,
+                scope: written.scope, voiceToken: written.voiceToken,
+                displayStaff: written.scope.staff ?? 1,
+                placementToken: written.placementToken,
+                attributes: written.element.attributes
             )
-        case "stop":
-            state.pedalEvents.append(
-                MusicXMLPedalEvent(
-                    sourceID: state.currentDirectionSourceID,
-                    partID: base.partID,
-                    measureNumber: base.measureNumber,
-                    tick: base.tick,
-                    kind: .stop,
-                    value: .off,
-                    timeOnlyPasses: timeOnlyPasses,
-                    staff: state.currentDirectionStaff,
-                    placementToken: state.currentDirectionPlacementToken
-                )
-            )
-        case "change":
-            state.pedalEvents.append(
-                MusicXMLPedalEvent(
-                    sourceID: state.currentDirectionSourceID,
-                    partID: base.partID,
-                    measureNumber: base.measureNumber,
-                    tick: base.tick,
-                    kind: .change,
-                    value: .off,
-                    timeOnlyPasses: timeOnlyPasses,
-                    staff: state.currentDirectionStaff,
-                    placementToken: state.currentDirectionPlacementToken
-                )
-            )
-            state.pedalEvents.append(
-                MusicXMLPedalEvent(
-                    sourceID: state.currentDirectionSourceID,
-                    partID: base.partID,
-                    measureNumber: base.measureNumber,
-                    tick: base.tick,
-                    kind: .change,
-                    value: .on,
-                    timeOnlyPasses: timeOnlyPasses,
-                    staff: state.currentDirectionStaff,
-                    placementToken: state.currentDirectionPlacementToken
-                )
-            )
-        case "continue":
-            state.pedalEvents.append(
-                MusicXMLPedalEvent(
-                    sourceID: state.currentDirectionSourceID,
-                    partID: base.partID,
-                    measureNumber: base.measureNumber,
-                    tick: base.tick,
-                    kind: .continue,
-                    value: nil,
-                    timeOnlyPasses: timeOnlyPasses,
-                    staff: state.currentDirectionStaff,
-                    placementToken: state.currentDirectionPlacementToken
-                )
-            )
-        default:
-            break
+        }
+        let pairing = ScoreDirectionLinePairing(source: endpoints, performed: [], measures: [])
+        for span in pairing.sourceSpans {
+            guard let first = span.endpoints.first else { continue }
+            let controller: MusicXMLPedalController =
+                first.attributes["type"] == "sostenuto" ? .sostenuto : .damper
+            for endpoint in span.endpoints {
+                guard let indices = state.writtenPedalEventRanges[endpoint.sourceKey] else { continue }
+                for index in indices {
+                    state.pedalEvents[index].controller = controller
+                }
+            }
         }
     }
 
