@@ -443,6 +443,7 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let keySignatureFifths: Int?
     let previousKeySignatureFifths: Int?
     let meter: ScoreMeter?
+    let meterInk: GrandStaffMeterInk.Placement?
     var timeSignatureText: String? { meter?.displayText }
 
     var clefGlyphToken: GrandStaffGlyphToken? {

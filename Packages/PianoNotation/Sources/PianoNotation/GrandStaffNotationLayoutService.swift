@@ -18,7 +18,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let ledgerLines: [GrandStaffNotationLedgerLine]
         fileprivate let rests: [GrandStaffNotationRest]
         fileprivate let marks: [GrandStaffNotationMark]
-        fileprivate let visibleAttributeChanges: [ScoreNotationProjection.AttributeChange]
+        fileprivate let visibleAttributeChanges: [MeasuredAttributeChange]
         let writtenPointMarks: [GrandStaffNotationMark]
         fileprivate let barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]]
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
@@ -29,6 +29,13 @@ struct GrandStaffNotationLayoutService {
         let endings: [GrandStaffEndingSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
+    }
+
+    fileprivate struct MeasuredAttributeChange: Sendable {
+        let source: ScoreNotationProjection.AttributeChange
+        let meterInk: GrandStaffMeterInk.Placement?
+        let leftExtent: Double
+        let rightExtent: Double
     }
 
     private struct ChordKey: Hashable {
@@ -534,7 +541,8 @@ struct GrandStaffNotationLayoutService {
             barlineExtents[mark.tick] = max(barlineExtents[mark.tick] ?? 0, max(extents.left, extents.right))
         }
         let measuredAttributes = measureAttributeChanges(sourceAttributeChanges)
-        let attributeTicks = Set(measuredAttributes.extents.keys)
+        let attributeTicks = Set(measuredAttributes.map { $0.source.tick })
+        let attributeGroups = Dictionary(grouping: measuredAttributes, by: { $0.source.tick })
         let spacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
@@ -547,7 +555,8 @@ struct GrandStaffNotationLayoutService {
             attributeTicks: attributeTicks,
             barlineExtentsByTick: barlineExtents.merging(
                 Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max),
-            attributeRightExtentsByTick: measuredAttributes.extents
+            attributeLeftExtentsByTick: attributeGroups.mapValues { $0.map(\.leftExtent).max() ?? 1.1 },
+            attributeRightExtentsByTick: attributeGroups.mapValues { $0.map(\.rightExtent).max() ?? 1.1 }
         )
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = GrandStaffEngravingMetrics()
@@ -587,7 +596,12 @@ struct GrandStaffNotationLayoutService {
                         return [(rest.tick, rest.staffNumber, Int(ceil(-geometry.end.y * 2))),
                                 (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
                     }
-                } + explicitCurveExtents,
+                } + explicitCurveExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
+                    guard let bounds = measured.meterInk?.bounds else { return [] }
+                    return [floor(4 + 2 * bounds.minY), ceil(4 + 2 * bounds.maxY)].compactMap {
+                        Int(exactly: $0).map { (measured.source.tick, measured.source.staff, $0) }
+                    }
+                },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
@@ -596,7 +610,7 @@ struct GrandStaffNotationLayoutService {
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
             marks: rawMarks,
-            visibleAttributeChanges: measuredAttributes.visibleChanges,
+            visibleAttributeChanges: measuredAttributes,
             writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.verticalMarkHorizontalBounds != nil },
             barlinesByTick: barlinesByTick,
             spacing: spacing,
@@ -859,10 +873,16 @@ struct GrandStaffNotationLayoutService {
             }
             return positioned
         }
-        let positionedAttributeChanges = prepared.visibleAttributeChanges.compactMap { change -> GrandStaffNotationAttributeChange? in
+        let positionedAttributeChanges = prepared.visibleAttributeChanges.compactMap { measured -> GrandStaffNotationAttributeChange? in
+            let change = measured.source
             guard let position = spacing.attributePositionsByTick[change.tick] else { return nil }
             let xPosition = normalized(position)
-            guard xPosition >= -visibleOverscan, xPosition <= 1 + visibleOverscan else { return nil }
+            let anchorVisible = xPosition >= -visibleOverscan && xPosition <= 1 + visibleOverscan
+            let meterVisible = measured.meterInk.map {
+                xPosition + $0.bounds.maxX / safeViewportWidth >= -visibleOverscan
+                    && xPosition + $0.bounds.minX / safeViewportWidth <= 1 + visibleOverscan
+            } ?? false
+            guard anchorVisible || meterVisible else { return nil }
             return GrandStaffNotationAttributeChange(
                 id: change.id,
                 tick: change.tick,
@@ -872,7 +892,8 @@ struct GrandStaffNotationLayoutService {
                 clefLine: change.clef?.line,
                 keySignatureFifths: change.keySignatureFifths,
                 previousKeySignatureFifths: change.previousKeySignatureFifths,
-                meter: change.meter
+                meter: change.meter,
+                meterInk: measured.meterInk
             )
         }
         let spanners = clippedSpannerSegments(
@@ -1813,21 +1834,27 @@ struct GrandStaffNotationLayoutService {
 
     private func measureAttributeChanges(
         _ changes: [ScoreNotationProjection.AttributeChange]
-    ) -> (visibleChanges: [ScoreNotationProjection.AttributeChange], extents: [Int: Double]) {
-        var visibleChanges: [ScoreNotationProjection.AttributeChange] = []
-        var extents: [Int: Double] = [:]
-        for change in changes {
-            let meterInk = change.meter.flatMap(GrandStaffMeterInk.make)
-            guard change.clef != nil || change.keySignatureFifths != nil || meterInk != nil else { continue }
-            visibleChanges.append(change)
+    ) -> [MeasuredAttributeChange] {
+        changes.compactMap { change in
+            let automaticX = GrandStaffMeterInk.inlineStart(clef: change.clef?.signToken,
+                fifths: change.keySignatureFifths, previousFifths: change.previousKeySignatureFifths)
+            let ink = change.meter.flatMap(GrandStaffMeterInk.make)
+            let placed = ink.flatMap {
+                $0.placed(change.meter?.attributes ?? [:], automaticX: automaticX,
+                    scale: GrandStaffMeterInk.inlineScale)
+            }
+            guard change.clef != nil || change.keySignatureFifths != nil || placed != nil else { return nil }
             let clefWidth = change.clef == nil ? 0 : 1.7
             let cancellationWidth = Double(abs(change.previousKeySignatureFifths ?? 0)) * 0.78
             let keyWidth = Double(abs(change.keySignatureFifths ?? 0)) * 0.78
-            let meterWidth = (meterInk?.width ?? 0) * GrandStaffMeterInk.inlineScale
-            let width = max(1.1, clefWidth + cancellationWidth + keyWidth + meterWidth + 0.8)
-            extents[change.tick] = max(extents[change.tick] ?? 0, width)
+            let precedingWidth = clefWidth + cancellationWidth + keyWidth
+            // Keep the ordinary attribute column's clearance, replacing the
+            // automatic meter extent with its actual written right edge.
+            let meterExtent = placed.map { max(0, $0.bounds.maxX - automaticX) } ?? 0
+            return .init(source: change, meterInk: placed,
+                leftExtent: max(1.1, -(placed?.bounds.minX ?? 0) + 0.1),
+                rightExtent: max(1.1, precedingWidth + meterExtent + 0.8))
         }
-        return (visibleChanges, extents)
     }
 
     /// A hidden rhythmic object may reserve width without producing any ink

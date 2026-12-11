@@ -451,12 +451,12 @@ struct GrandStaffNotationRenderer {
         return max(
             maximumX,
             drawTimeSignature(
-                meter: staffContext.meters[1], xStart: timeMinX, centerY: trebleKeyCenterY,
-                scale: layout.lineSpacing, in: context
+                ink: layout.headerMeterInk[1], originX: timeMinX, centerY: trebleKeyCenterY,
+                lineSpacing: layout.lineSpacing, in: context
             ),
             drawTimeSignature(
-                meter: staffContext.meters[2], xStart: timeMinX, centerY: bassKeyCenterY,
-                scale: layout.lineSpacing, in: context
+                ink: layout.headerMeterInk[2], originX: timeMinX, centerY: bassKeyCenterY,
+                lineSpacing: layout.lineSpacing, in: context
             )
         )
     }
@@ -502,18 +502,19 @@ struct GrandStaffNotationRenderer {
 
     @discardableResult
     private func drawTimeSignature(
-        meter: ScoreMeter?, xStart: CGFloat, centerY: CGFloat,
-        scale: CGFloat, in context: GraphicsContext
+        ink: GrandStaffMeterInk.Placement?, originX: CGFloat, centerY: CGFloat,
+        lineSpacing: CGFloat, in context: GraphicsContext
     ) -> CGFloat {
-        guard let meter, let ink = GrandStaffMeterInk.make(meter) else { return 0 }
-        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: xStart, ty: centerY)
-        let path = Path(ink.path).applying(transform)
-        if let argb = GrandStaffWrittenColor.argb(meter.attributes["color"]) {
+        guard let ink else { return 0 }
+        let transform = CGAffineTransform(a: lineSpacing, b: 0, c: 0, d: -lineSpacing,
+            tx: originX, ty: centerY)
+        let path = ink.path.applying(transform)
+        if let argb = ink.argb {
             context.fill(path, with: .color(writtenColor(argb)))
         } else {
             context.fill(path, with: .foreground)
         }
-        return xStart + ink.width * scale
+        return originX + ink.bounds.maxX * lineSpacing
     }
 
     private func drawLeadingText(_ text: Text, at point: CGPoint, in context: GraphicsContext) -> CGFloat {
@@ -529,7 +530,8 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for change in changes {
-            var x = layout.xPosition(change.xPosition) - layout.lineSpacing
+            let originX = layout.xPosition(change.xPosition, clamped: false)
+            var x = originX - layout.lineSpacing
             if let clef = change.clefGlyphToken {
                 let line = min(5, max(1, change.clefLine ?? defaultClefLine(clef)))
                 drawGlyph(
@@ -572,9 +574,9 @@ struct GrandStaffNotationRenderer {
             }
 
             drawTimeSignature(
-                meter: change.meter, xStart: x,
+                ink: change.meterInk, originX: originX,
                 centerY: layout.yPosition(staffStep: 4, staffNumber: change.staffNumber),
-                scale: layout.lineSpacing * GrandStaffMeterInk.inlineScale, in: context
+                lineSpacing: layout.lineSpacing, in: context
             )
         }
     }

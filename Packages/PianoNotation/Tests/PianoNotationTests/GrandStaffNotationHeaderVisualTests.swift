@@ -121,7 +121,10 @@ private func headerPresentation(
         wedges: [],
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
             clefSignToken: "C", clefLine: 3, keySignatureFifths: -7, previousKeySignatureFifths: 7,
-            meter: .init(beats: 12, beatType: 8))] : [],
+            meter: .init(beats: 12, beatType: 8),
+            meterInk: GrandStaffMeterInk.make(.init(beats: 12, beatType: 8))?.placed([:],
+                automaticX: GrandStaffMeterInk.inlineStart(clef: "C", fifths: -7, previousFifths: 7),
+                scale: GrandStaffMeterInk.inlineScale))] : [],
         context: context)
     let viewport = GrandStaffNotationViewportLayoutService().makeLayout(
         size: CGSize(width: width, height: 238), lineSpacing: CGFloat(lineSpacing), items: items,

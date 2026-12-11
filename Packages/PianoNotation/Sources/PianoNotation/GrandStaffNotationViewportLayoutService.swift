@@ -21,6 +21,7 @@ struct GrandStaffNotationViewportLayoutService {
     struct Layout: Equatable {
         let size: CGSize
         let context: GrandStaffNotationContext?
+        let headerMeterInk: [Int: GrandStaffMeterInk.Placement]
         let requiredHeight: CGFloat
         let canvasYOffset: CGFloat
 
@@ -166,6 +167,13 @@ struct GrandStaffNotationViewportLayoutService {
             return (center + resolvedLineSpacing * extent.range.lowerBound,
                 center + resolvedLineSpacing * extent.range.upperBound)
         }
+        let headerMeterInk = context?.meters.compactMapValues { meter in
+            GrandStaffMeterInk.make(meter)?.placed(meter.attributes, automaticX: 0, scale: 1)
+        } ?? [:]
+        let headerMeterBounds = headerMeterInk.map { staff, ink -> (CGFloat, CGFloat) in
+            let center = (staff >= 2 ? bassBottomLineY : trebleBottomLineY) - resolvedLineSpacing * 2
+            return (center - ink.bounds.maxY * resolvedLineSpacing, center - ink.bounds.minY * resolvedLineSpacing)
+        }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
             if let bounds = mark.verticalMarkBounds(staffBottomDistance:
                     Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)) {
@@ -188,8 +196,8 @@ struct GrandStaffNotationViewportLayoutService {
             beams: beams,
             trebleBottomLineY: trebleBottomLineY,
             bassBottomLineY: bassBottomLineY,
-            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
-            contextMaxY: max(totalHeightUnits * resolvedLineSpacing, wedgeBounds.map(\.1).max() ?? 0,
+            contextMinY: min(0, headerMeterBounds.map(\.0).min() ?? 0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
+            contextMaxY: max(totalHeightUnits * resolvedLineSpacing, headerMeterBounds.map(\.1).max() ?? 0, wedgeBounds.map(\.1).max() ?? 0,
                 measuredMarkBounds.map(\.1).max() ?? 0, noteLineBounds.map(\.1).max() ?? 0, directionLineBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
             tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
@@ -216,6 +224,7 @@ struct GrandStaffNotationViewportLayoutService {
         return Layout(
             size: CGSize(width: size.width, height: canvasMetrics.requiredHeight),
             context: context,
+            headerMeterInk: headerMeterInk,
             requiredHeight: canvasMetrics.requiredHeight,
             canvasYOffset: canvasMetrics.contentYOffset,
             lineSpacing: resolvedLineSpacing,

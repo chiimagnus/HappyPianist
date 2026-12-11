@@ -123,3 +123,54 @@ func meterFontSizeScalesEntireMeasuredSignatureAndPreservesCanonicalMusicGlyphs(
     let scaledText = try #require(GrandStaffMeterInk.make(meter(["font-size": "18"], text: "libero")))
     #expect(abs(scaledText.width - text.width * 2) < 1e-8)
 }
+
+@Test
+func meterWrittenAnchorsUseGlobalTenthsIndependentlyOfGlyphAndInlineScale() throws {
+    try PianoNotationFont.register()
+    func meter(_ attributes: [String: String] = [:], text: String? = nil) -> ScoreMeter {
+        .init(components: text == nil ? [.init(beatGroups: [3], beatType: 4)] : [],
+            symbolToken: nil, isSenzaMisura: text != nil, approximation: nil,
+            senzaMisuraText: text, attributes: attributes)
+    }
+    func near(_ actual: Double, _ expected: Double) {
+        #expect(abs(actual - expected) < 1e-8)
+    }
+    for inline in [1.0, GrandStaffMeterInk.inlineScale] {
+        for size in ["x-small", "9", "18"] {
+            let ink = try #require(GrandStaffMeterInk.make(meter(["font-size": size])))
+            let normal = try #require(ink.placed([:], automaticX: 3.7, scale: inline))
+            let moved = try #require(ink.placed(["relative-x": "15", "relative-y": "-10"],
+                automaticX: 3.7, scale: inline))
+            near(moved.bounds.minX - normal.bounds.minX, 1.5)
+            near(moved.bounds.minY - normal.bounds.minY, -1)
+            near(moved.bounds.width, normal.bounds.width)
+            near(moved.bounds.height, normal.bounds.height)
+            let absolute = try #require(ink.placed(["default-x": "20", "relative-x": "5",
+                "default-y": "-5", "relative-y": "10", "halign": "left", "valign": "top"],
+                automaticX: 3.7, scale: inline))
+            near(absolute.bounds.minX, 2.5)
+            near(absolute.bounds.maxY, 2.5)
+            let centered = try #require(ink.placed(["default-x": "25", "default-y": "5",
+                "halign": "center", "valign": "middle"], automaticX: -2, scale: inline))
+            near((centered.bounds.minX + centered.bounds.maxX) / 2, 2.5)
+            near((centered.bounds.minY + centered.bounds.maxY) / 2, 2.5)
+            let trailing = try #require(ink.placed(["default-x": "25", "default-y": "5",
+                "halign": "right", "valign": "bottom"], automaticX: 0, scale: inline))
+            near(trailing.bounds.maxX, 2.5)
+            near(trailing.bounds.minY, 2.5)
+            let invalid = try #require(ink.placed(["default-x": "nan", "relative-x": "invalid",
+                "default-y": "inf", "relative-y": "1000000", "halign": "unknown", "valign": "unknown"],
+                automaticX: 3.7, scale: inline))
+            #expect(invalid == normal)
+        }
+        let literal = try #require(GrandStaffMeterInk.make(meter(text: "libero")))
+        let baseline = try #require(literal.placed(["valign": "baseline", "default-y": "0"],
+            automaticX: 0, scale: inline))
+        let source = GrandStaffWrittenTextInk.measure("libero", attributes: [:], referenceEmStaffSpaces: 2)
+        near(baseline.bounds.minY, 2 + source.path.boundingBoxOfPath.minY * inline)
+        near(baseline.bounds.maxY, 2 + source.path.boundingBoxOfPath.maxY * inline)
+    }
+    near(GrandStaffMeterInk.inlineStart(clef: nil, fifths: nil, previousFifths: nil), -1)
+    near(GrandStaffMeterInk.inlineStart(clef: "G", fifths: -2, previousFifths: 3),
+        -1 + 1.7 + 3 * 0.78 + 0.3 + 2 * 0.78 + 0.4)
+}
