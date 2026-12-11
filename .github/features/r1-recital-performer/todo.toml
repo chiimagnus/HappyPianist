@@ -45,18 +45,34 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；唯一活跃命令26304231-806a-4a08-9da0-ce72e7ec4b38，\
-phase=t22-full-opening-200-v1，首次真实MODE=generate/200全窗0–4.17秒257格逐步warm-start。\
-CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i；\
-phase-run-identity.json/-invocation.json/.terminal.json与输出generate-opening-200/rain-generate-6C8DDF2D-9AF9-4C4B-8F5F-A95AE73670AA保存现场。\
-完全复用刚验源码、research配置、visionOS27.2、-O/noCoverage/C-O3、ZIP0.9.20/22787ffb，只改现有Scheme模式/输出；\
-owner总1800s/test1920s/outer3600s。按entry/0/.965/首和弦/release实报推进，不因质量残差提前停止；若超时保留partial/recovery，\
-现入口无自动resume，不重跑整个前缀。前置aff2包验5定义/12实例、ef623行级原生3/3均rc0；同200全部旧字段排耗时0差，binding/recovery逐字同。\
-行级report5914ca09…c71fa，\
-唯一raw在probe-safety-row-diagnostics/rain-probe-C72729F9-DBBD-48AF-998E-4C6E84506376；\
-长期锚点research/2026-12-12/native-rain-generation/round2/safety-row-diagnostics/{core,native}/receipt.json。\
-原安全比较LH末行残差−1.0636nm→+1.9929nm而Armijo满足，这是搜索行观测，非实测穿透；原算法/门未改，参数探索仍2轮。5文件观察增量已完成独立专项验收，\
-与活跃full生成分开归档；旧观察基线cb61624已存。probe跳到.965的6.4mm残差不代表full路径同失败；全窗、真实release、连续路径及研究交互尚未验收。
+2026-12-12 当前恢复点：T22仍in_progress，当前无活跃命令。归属根修已通过Core Red→Green及三格真实原态重放，正归档独立审查并准备7路径原子提交。
+CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i。\
+69118de9（t22-surface-issue-replay-v2）已rc0、2tests/0fail/skip；\
+raw=replay-surface-issues-v2/rain-replay-ECB408A9-5AD5-4F17-91CE-9423593329F0。
+已验源码Core c07/Tests766/c2、Gen a2c3/GenTests a500；后者仅9a78补显式RealityKit import。\
+主树44b3含source-export仍未实跑，提交必须精确暂存a500，不覆盖或提前提交44b3增量。
+回执research/2026-12-12/native-rain-generation/surface-issue-attribution/native-replay-v2/receipt.json；\
+report SHA6bd589ef50154f76b1c8bc0914e5fcbb9ccd3678d64d94669e5f192f7ec98b84。
+原record74/78/80分别取Attempt73/77/79真实初值，64/41/38accepted后noEffectiveStep；RH各6原生矩阵变，74另LH18变，其余LH不动。\
+两后验逐值同且full surface clear，Core/native最大0.230–0.231µm；准备残差1.434466/2.503481/2.934434mm，\
+0音乐contact/中点/发布，不回填旧轨。
+旧997+相同Tests的Red50847046为3实例2失败/1通过，换c07后930319ac为7定义/9实例0fail/skip；未知身份仍全拒，最终Native门未改，\
+Red/Green回执同目录。
+前置fa98/v1仅缺RealityKit显式import而编译exit65，0测试/0求解，失败原件保留replay-build-v1。
+下一步已授权：提交上述已验版本后仅换Tests44b3，现actual入口MODE=source-export/ITERATIONS200/源SHA3c318…，0新求解导出原始合法准备前缀；\
+核来源/断格/孤点/0中点后在隔离App注册，用Roamer近手/全景诊断。之后仍需新source真实全窗，尚不改工程盒或停止语义。
+首次full26304231按owner1800s自然取消，actual1808.669s budgetExceeded/xcodebuild65。完整原checkpoint \
+SHA3c31847506db7255d44dfe44091024687916e8a3d111c2e4e9b4c6d0e0b096c9，6218261bytes；\
+归档full-opening-200-v1/receipt.json及raw。
+97记录/47sample=entry+46timed、43候选+3诊断、0坏尾；末完整0.74870689655，unfinished0.76534482759，\
+另210未算[0.78198275862,4.17]，首音/中点/发布未到；1155输入运行中0变化。
+三旧断格的左手F#2原面1529/7533 Native ambiguousBoundary被旧归属扩成全局否决；返回base clear不等于被拒trial clear，不称假阳性。\
+三格parameter4左前臂扭转均在工程盒−0.5rad下界，92/94距界2.74e−8rad；未经自然域/视频标定，不据此称自然不可达。
+旧慢格94仅最后步LH27q不动、RH最大Δq3.33527e−7rad、Native材料步0.266976µm；原记录分解为可行RH弱偏好下降、准备误差略增且≤0.4mm。不能外推全部200轮，\
+动态学习/耦合反例未关闭，不改停止门。
+数值参数探索仍2轮；所有本次实际运行同visionOS27.2、Swift-O/noCoverage/C-O3、ZIP0.9.20/22787ffb。\
+已验原安全行观察e730f0a5与aff2/ef623回执保留round2/safety-row-diagnostics。
+全窗、实际触键/release、连续路径及研究交互尚未验收。
 
 已保存基础：合同/唯一采样器1ad37c2ee419df2cfce3565528e9613980615044；\
 同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。\

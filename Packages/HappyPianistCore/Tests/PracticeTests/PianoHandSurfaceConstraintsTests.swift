@@ -314,6 +314,67 @@ struct PianoHandSurfaceConstraintsTests {
         }
     }
 
+    @Test func knownIssueFacesUseGlobalIndicesWithoutMaskingOtherVetoes() throws {
+        typealias Surface = PianoHandSurfaceConstraints
+        let vertices: [SIMD3<Float>] = [[0,0,0], [1,0,0], [0,1,0],
+                                       [3,0,0], [4,0,0], [3,1,0],
+                                       [6,0,0], [7,0,0], [6,1,0]]
+        let cube: [SIMD3<Double>] = [[10,10,10], [11,10,10], [11,10,11], [10,10,11],
+                                    [10,11,10], [11,11,10], [11,11,11], [10,11,11]]
+        let faces = [[0,1,2], [0,2,3], [4,7,6], [4,6,5], [0,4,5], [0,5,1],
+                     [3,2,6], [3,6,7], [0,3,7], [0,7,4], [1,5,6], [1,6,2]]
+        let key = try Surface.Key(surfaceIndex: 0, contactToKey: matrix_identity_double4x4,
+            originalLocalTriangles: faces.map { .init(cube[$0[0]], cube[$0[1]], cube[$0[2]]) })
+        let model = try Surface(pointIndices: Array(vertices.indices),
+            triangles: [[0,1,2], [3,4,5], [6,7,8]], materialVertexIDs: Array(vertices.indices),
+            parts: [.init(id: "first", triangles: 0..<1), .init(id: "second", triangles: 1..<3)],
+            keys: [key]) { _ in vertices }
+        let runtime = Surface.Runtime(model)
+        func issue(surface: Int? = nil, part: Int? = nil, triangle: Int? = nil,
+                   second: Int? = nil, vertex: Int? = nil, reason: String = "ambiguousBoundary") -> Surface.Issue {
+            .init(surfaceIndex: surface, part: part, triangle: triangle,
+                secondTriangle: second, vertex: vertex, reason: reason)
+        }
+        func trace(_ issues: [Surface.Issue], witnesses: [Surface.KeyWitness] = [],
+                   steps: [Surface.MaterialStep] = []) -> Surface.Trace {
+            .init(vertexCount: vertices.count, triangleCount: model.triangles.count, skinStatus: "clear",
+                pairs: [], keyWitnesses: witnesses, issues: issues, reviewedKeyFaceCount: 0,
+                depthBoundFacetTests: 0, maximumMaterialStep: nil, materialStepViolations: steps)
+        }
+        // These are attribution-only records. A part-relative index would point to the
+        // wrong face: review() has already translated it into this global index.
+        let keyed = issue(surface: 0, part: 1, triangle: 2)
+        #expect(runtime.affectedVertices(trace([keyed])) == [6,7,8])
+        let skinFace = issue(triangle: 2, reason: "degenerateTriangle")
+        #expect(runtime.affectedVertices(trace([skinFace])) == [6,7,8])
+        let pair = issue(triangle: 0, second: 2, reason: "exactArithmeticCapacity")
+        #expect(runtime.affectedVertices(trace([pair])) == [0,1,2,6,7,8])
+        let witness = Surface.KeyWitness(surfaceIndex: 0, part: 0, triangle: 0,
+            support: .init(vertices: [0], weights: [1]), pointInKey: .zero,
+            depthLowerBoundMeters: 0.001, depthUpperBoundMeters: 0.001)
+        #expect(runtime.affectedVertices(trace([keyed], witnesses: [witness],
+            steps: [.init(vertex: 3, distanceMeters: 0.0021)])) == [0,3,6,7,8])
+
+        let unlocalized = [
+            issue(reason: "vertexCountMismatch"),
+            issue(vertex: 4, reason: "nonfiniteVertex"),
+            issue(surface: 0, part: 1),
+            issue(surface: 0, part: 2, triangle: 2),
+            issue(surface: 0, part: 0, triangle: 2),
+            issue(surface: 0, part: 1, triangle: 3),
+            issue(surface: 0, part: 1, triangle: -1),
+            issue(surface: 1, part: 1, triangle: 2),
+            issue(surface: 0, triangle: 2),
+            issue(triangle: 0, second: 3, reason: "exactArithmeticCapacity"),
+            issue(triangle: 0, second: -1, reason: "exactArithmeticCapacity"),
+            issue(triangle: 2, vertex: 4, reason: "inconsistentIssueIdentity")
+        ]
+        for unresolved in unlocalized {
+            #expect(runtime.affectedVertices(trace([unresolved])) == Array(vertices.indices))
+            #expect(runtime.affectedVertices(trace([keyed, unresolved])) == Array(vertices.indices))
+        }
+    }
+
     @Test func cancellationCannotPublishSurfaceAcceptance() async throws {
         let ready=AsyncStream<Void>.makeStream(),gate=AsyncStream<Void>.makeStream()
         let model=try PianoHandSurfaceConstraints(pointIndices:[0,1,2],triangles:[[0,1,2]],materialVertexIDs:[0,1,2],

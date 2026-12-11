@@ -344,9 +344,16 @@ AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐
 
 | 测试进程变量 | 值与范围 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe` 只求无演奏时间的准备姿态和真实首音入口；`generate` 按实际首窗时间格求解，按 Feature Plan 记录并执行本轮预算。 |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe` 只求无演奏时间的准备姿态和真实首音入口；`generate` 按实际首窗时间格求解；`replay` 从已固定检查点独立复验选定样本的真实前态。按 Feature Plan 记录并执行本轮预算。 |
 | `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 每次 solve 的最大迭代数，现有输入范围为 0–200；0 用于绑定与初态诊断。 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录；每次执行在其中创建唯一 UUID 子目录。 |
+| `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | `replay` 必填：已停止追加的原 `checkpoint.jsonl` 绝对路径。 |
+| `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | `replay` 必填：原检查点完整文件的 SHA-256。 |
+| `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | `replay` 必填：逗号分隔的完整 sample 记录 `index`，从零开始；不是时间格序号或物理行号。 |
+
+`replay` 先校验合法检查点前缀、完整输入身份、预算、参数与原材料映射，再取对应原 Attempt 的 `initialValues` 分别求解。
+每格完成后保存 `replay-native-record-ID.json`，核对实际左右手参数和改变的原生局部 TRS；`replay-source.json` 保留来源哈希、记录身份和原恢复状态。
+它不拼接发布、不自动续算；取消时保留真实完成前缀，不能给 pending 尝试补造结果。测试成功仍须另读实际候选资格、完整表面和原生变化。
 
 确认冻结源码与完整输入身份后，在该副本目录运行。下面的 `HP_RAIN_DEVICE` 必须是实际已核对的 visionOS 27.2 设备 UUID；
 Scheme 中的输出变量须填写本次实际绝对路径，以回执 marker 核实测试进程收到的配置。
@@ -378,8 +385,9 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 
 测试的实际任务 owner 在 1800 秒截止时取消求解并保留失败／恢复记录；XCTest 的 1920 秒上限为收尾留余量，外层命令上限为 3600 秒。
 每轮保存实际退出码、终态时间、原始日志、xcresult、源码与依赖身份；中断后先核已有运行和终态，再接续。
-`RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP` 和 `RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC` 分别证明相应入口确实执行；
-Suite 通过或探针被跳过都不能代替这些实际回执。
+`RAIN_NATIVE_GENERATION_REPORT` 证明报告已落盘；`probe` 另外以 `RAIN_NATIVE_BINDING_ROUND_TRIP` 和 `RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC` 核实绑定往返与加载链确实执行。
+`replay` 用每格的 `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE` 对照所选原记录和实际结果；它不运行 `probe` 的两项静止诊断，也不导出研究 clip。
+Suite 通过、报告完成或探针被跳过均不能代替相应的质量与真实副作用验收。
 
 输出包含报告、原始顺序追加的 `checkpoint.jsonl`、恢复摘要及绑定往返诊断；失败保留已完成样本与未计算范围。
 当前恢复摘要可回读真实前缀与最后候选参数，不会自动续算；超时后先核对这些原件，不把整窗重跑当作断点恢复。
@@ -395,6 +403,14 @@ Suite 通过或探针被跳过都不能代替这些实际回执。
 同输入安全行取证通过 5 个 Core 测试定义／12 个实例及 3 个原生测试，全部原报告字段除耗时外逐值相同，绑定与恢复文件逐字相同；原件见[本地安全行回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/round2/safety-row-diagnostics/)。
 最后一个试探的左手改善与 Armijo 判据成立，但原键体支撑行从约 −1.064 nm 残差变为 +1.993 nm，仍被原安全门拒绝；右手块的局部判定可保留，但该共享 trial 整体未接受，没有新增发布姿态。此观察没有修复算法或证明实测穿透。
 `probe` 从准备姿态直接跳到首音入口；`generate` 从零时刻按真实时间格连续 warm-start，因此不能用端点探针的残差推断整窗路径也失败。
+首次全窗尝试在原 1800 秒 owner 预算结束后取消，完整前缀包含准备样本及 46 个计时样本，最后完成到 0.7487 秒；另有 1 个未完成尝试和 210 个未计算时间格，尚未到首音、共享采样中点或发布。
+原件与逐字校验见[本地全窗前缀回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/full-opening-200-v1/receipt.json)。返回样本的完整表面通过，不代表其内部被拒试探也通过。
+该前缀的 3 个断格暴露了已知局部原面问题被错误扩为全顶点否决的归属缺陷。修复仅限定可核对的原面归属；缺失或矛盾身份仍全局否决，最终完整 Native 审核不放宽。
+相同测试在旧实现得到真实断言失败，仅替换归属函数后 7 个定义／9 个实例通过，覆盖独立块、结构耦合、坏原生几何和最终共享试探；见[本地归属回归](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/surface-issue-attribution/)。
+随后从原检查点 74／78／80 的真实 Attempt 前态独立重放，分别得到 64／41／38 次接受更新；3 格右手均有 6 个实际 Float 原生局部矩阵改变，第 74 格左手另有 18 个改变，其余两格左手保持原态。
+写出前后测量逐值相同，完整手部表面与 88 个闭合键体审核均 clear；Core／原生最大差约 0.230–0.231 µm。仍有约 1.434／2.503／2.934 mm 的准备目标残差，0 个音乐接触，末尾不合格试探继续拒绝。
+原件见[本地三格原生回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/surface-issue-attribution/native-replay-v2/receipt.json)。这证明归属修复恢复真实独立更新；3 个离散结果不回填旧轨迹，也不代替新版本完整连续路径与播放验收。
+三个旧断格的左前臂局部扭转参数均在工程搜索盒下界 −0.5 rad；该范围未经自然域或视频标定，不能据此称人物自然不可达，本轮归属修复保持它不变。
 完整 0–4.17 秒首段、松键、连续路径、原生研究播放与交互仍待真实验收。
 
 ### 示范手 Gate

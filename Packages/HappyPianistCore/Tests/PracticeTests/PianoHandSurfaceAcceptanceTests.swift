@@ -94,4 +94,59 @@ struct PianoHandSurfaceAcceptanceTests {
         #expect(result.surfaceFeatures?.pairs.count == 1)
         #expect(result.constraintTrials.allSatisfy { !$0.accepted || $0.surfaceReview?.clear == true })
     }
+
+    /// Reuses the independent-block endpoint fixture. The native hook produces a real
+    /// review issue; this verifies propagation and preservation of the other block,
+    /// not the Rain pose or its ambiguous key boundary.
+    @Test(arguments: [false, true])
+    func knownNativeFaceIssuesPreserveIndependentProgress(hasFaceIdentity: Bool) throws {
+        let k = try K(joints: [joint(parent: nil), joint(parent: 0), joint(parent: 0)],
+            rotations: [.init(joint: 1, axis: [0, 0, 1], range: 0...0.02),
+                        .init(joint: 2, axis: [0, 0, 1], range: 0...0.02)])
+        let points = [point([0.05, 0, 0], joint: 1), point([0.049, -0.0015, -0.001], joint: 1),
+                      point([0.051, -0.0015, 0.001], joint: 1), point([0.04, 0, -0.01], joint: 0),
+                      point([0.06, 0, -0.01], joint: 0), point([0.05, 0, 0.01], joint: 0),
+                      point([-0.05, 0, 0.05], joint: 2), point([-0.049, 0, 0.049], joint: 2),
+                      point([-0.051, 0, 0.049], joint: 2)]
+        let model = try PianoHandSurfaceConstraints(pointIndices: Array(points.indices),
+            triangles: [[0,1,2], [3,4,5], [6,7,8]], materialVertexIDs: Array(points.indices),
+            parts: [.init(id: "local-issue", triangles: 0..<2), .init(id: "independent", triangles: 2..<3)], keys: []) { q in
+                var native = try k.positions(values: q, points: points).map { SIMD3<Float>($0) }
+                guard q[0] > 0 else { return native }
+                if !hasFaceIdentity { return Array(native.dropLast()) }
+                native[1] = native[0]; native[2] = native[0]
+                return native
+            }
+        #expect(try model.review(values: [0, 0]).trace.clear)
+        let invalid = try model.review(values: [0.02, 0.02])
+        #expect(!invalid.trace.clear)
+        let issue = try #require(invalid.trace.issues.first)
+        #expect(issue.triangle == (hasFaceIdentity ? 0 : nil))
+        #expect(issue.reason == (hasFaceIdentity ? "degenerateTriangle" : "vertexCountMismatch"))
+
+        let target = try k.positions(values: [0.02, 0.02], points: points)
+        let result = try S.solve(kinematics: k, initial: [0, 0], contacts: [],
+            clearanceGeometry: .init(points: points, groups: [], surfaces: []),
+            pointTargets: zip(points, target).map { .init(point: $0, target: $1) },
+            maximumIterations: 1, surfaceConstraints: model)
+        #expect(result.constraintTrials.count == 16)
+        if hasFaceIdentity {
+            let accepted = try #require(result.constraintTrials.first { $0.accepted })
+            #expect(accepted.trial == 16)
+            #expect(accepted.fractions[0] == 0 && accepted.fractions[1] > 0)
+            #expect(result.constraintTrials.dropLast().contains {
+                !$0.accepted && $0.retainedBlocks == [false, true]
+                    && $0.surfaceReview?.issues.contains(where: { $0.triangle == 0 }) == true
+            })
+            #expect(result.values[0] == 0 && result.values[1] > 0)
+            #expect(accepted.surfaceReview?.clear == true)
+            #expect(!result.steps.isEmpty)
+        } else {
+            #expect(result.steps.isEmpty && result.values == [0, 0])
+            #expect(result.termination == .noEffectiveStep)
+            #expect(result.constraintTrials.allSatisfy { !$0.accepted })
+        }
+        #expect(result.constraintTrials.allSatisfy { !$0.accepted || $0.surfaceReview?.clear == true })
+        #expect(result.surfaceReview?.clear == true)
+    }
 }

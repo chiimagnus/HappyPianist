@@ -2,7 +2,9 @@
 import Diagnostics
 import Foundation
 import Practice
+import RealityKit
 import Testing
+import simd
 @testable import HappyPianistAVP
 
 @Suite(.serialized)
@@ -222,6 +224,242 @@ struct RecitalNativeMotionGenerationTests {
         #expect(current.blockAcceptance?.isEmpty == true)
     }
 
+
+    private struct ReplayInput: Codable, Sendable {
+        let checkpointPath: String
+        let checkpointSHA256: String
+        let sampleRecordIndices: [Int]
+    }
+
+    private struct ReplayReference: Codable, Sendable {
+        let sampleRecordIndex: Int
+        let sampleRecordSHA256: String
+        let attemptRecordIndex: Int
+        let attemptRecordSHA256: String
+        let previousSampleRecordIndex: Int
+        let time: Double
+        let initialValues: [Double]
+    }
+
+    private struct ReplaySelection: Sendable {
+        let reference: ReplayReference
+        let previous: Generation.Sample
+    }
+
+    private struct ReplayManifest: Encodable {
+        let kind = "independent-frozen-sample-replay-diagnostic/v1"
+        let source: ReplayInput
+        let sourceRecovery: Generation.Checkpoint.Summary
+        let selections: [ReplayReference]
+    }
+
+    private struct ReplayHandChange: Encodable {
+        struct JointChange: Encodable {
+            let joint: String
+            let before: RecitalCompleteMotionDocument.JointTransform
+            let after: RecitalCompleteMotionDocument.JointTransform
+        }
+        let hand: String
+        let parameterIndices: [Int]
+        let initialRadians: [Double]
+        let resultRadians: [Double]
+        /// Exact captured semantic-chain membership, compared as native Float matrices.
+        let changedNativeLocalJoints: [JointChange]
+    }
+
+    private struct ReplayObservation: Encodable {
+        let kind = "independent-replay-native-pose-observation/v1"
+        let sourceCheckpointSHA256: String
+        let source: ReplayReference
+        let hands: [ReplayHandChange]
+        // The full new Sample is the matching time in this run's checkpoint.jsonl.
+    }
+
+    private static func requireReplayMatch<T: Encodable>(_ actual: T, _ expected: T, _ label: String) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard try encoder.encode(actual) == encoder.encode(expected) else {
+            throw Generation.Failure.input("Frozen replay identity mismatch: \(label)")
+        }
+    }
+
+    private static func readFrozenReplay(_ input: ReplayInput) throws
+        -> (header: Generation.Checkpoint.Header, selections: [ReplaySelection], recovery: Generation.Checkpoint.Summary) {
+        guard input.checkpointPath.hasPrefix("/"),
+              RecitalStageConfiguration.isDigest(input.checkpointSHA256),
+              !input.sampleRecordIndices.isEmpty,
+              Set(input.sampleRecordIndices).count == input.sampleRecordIndices.count else {
+            throw Generation.Failure.input("Explicit frozen checkpoint digest and unique sample record indices are required")
+        }
+        let url = URL(fileURLWithPath: input.checkpointPath)
+        let data = try Data(contentsOf: url)
+        guard RecitalStageResources.digest(data) == input.checkpointSHA256 else {
+            throw Generation.Failure.input("Frozen replay checkpoint digest")
+        }
+        let recovered = try Generation.Checkpoint.read(url)
+        guard recovered.summary.rejection == nil,
+              RecitalStageResources.digest(try Data(contentsOf: url)) == input.checkpointSHA256 else {
+            throw Generation.Failure.input("Frozen replay checkpoint changed or has an invalid prefix")
+        }
+        struct Line: Decodable { let index: Int; let record: Generation.Checkpoint.Record }
+        let chunks = data.split(separator: 0x0a, omittingEmptySubsequences: false).dropLast()
+        let lines = try chunks.prefix(recovered.summary.completeRecordCount).map {
+            try JSONDecoder().decode(Line.self, from: Data($0))
+        }
+        guard let first = lines.first, case .header(let header) = first.record,
+              lines.count == recovered.summary.completeRecordCount,
+              lines.enumerated().allSatisfy({ $0.offset == $0.element.index }) else {
+            throw Generation.Failure.input("Frozen replay complete record prefix")
+        }
+        let selected = Set(input.sampleRecordIndices)
+        var previous: (index: Int, sample: Generation.Sample)?
+        var pending: (index: Int, attempt: Generation.Checkpoint.Attempt)?
+        var selections: [ReplaySelection] = []
+        for line in lines {
+            switch line.record {
+            case .attempt(let attempt): pending = (line.index, attempt)
+            case .sample(let sample):
+                if selected.contains(line.index) {
+                    guard let pending, let previous, let time = sample.time,
+                          pending.index + 1 == line.index, pending.attempt.time == time,
+                          pending.attempt.role == "timed-solve-attempt",
+                          header.scheduledTimes.contains(time),
+                          pending.attempt.initialValues == previous.sample.values else {
+                        throw Generation.Failure.input("Replay sample \(line.index) has no exact recorded warm-start seed")
+                    }
+                    if !sample.candidateEligibility.hasCandidate {
+                        guard sample.acceptedStepCount == 0, sample.values == pending.attempt.initialValues else {
+                            throw Generation.Failure.input("Replay diagnostic \(line.index) changed without an accepted update")
+                        }
+                        try requireReplayMatch(sample.pose, previous.sample.pose, "original zero-update native pose")
+                    }
+                    let reference = ReplayReference(sampleRecordIndex: line.index,
+                        sampleRecordSHA256: RecitalStageResources.digest(Data(chunks[line.index])),
+                        attemptRecordIndex: pending.index,
+                        attemptRecordSHA256: RecitalStageResources.digest(Data(chunks[pending.index])),
+                        previousSampleRecordIndex: previous.index, time: time,
+                        initialValues: pending.attempt.initialValues)
+                    selections.append(.init(reference: reference, previous: previous.sample))
+                }
+                previous = (line.index, sample)
+                pending = nil
+            case .failure: pending = nil
+            default: break
+            }
+        }
+        guard selections.count == selected.count else {
+            throw Generation.Failure.input("A selected record is missing, incomplete, or not a timed sample")
+        }
+        return (header, selections, recovered.summary)
+    }
+
+    private static func validateReplay(_ header: Generation.Checkpoint.Header, request: Generation.Request,
+                                       engine: Generation.Engine, budget: Generation.Budget) throws {
+        guard header.report.kind == "native-timed-solve/v1" else {
+            throw Generation.Failure.input("Replay requires an original full-generation checkpoint")
+        }
+        try requireReplayMatch(header.report.identities, request.identities, "score/plan/performance/physical assets")
+        try requireReplayMatch(header.report.requestedWindow, [request.window.lowerBound, request.window.upperBound], "window")
+        try requireReplayMatch(header.report.events, request.events.filter { $0.start <= request.window.upperBound }, "events")
+        try requireReplayMatch(header.report.budget, budget, "budget")
+        let times = try Generation.Engine.sampleTimes(events: request.events, window: request.window,
+                                                       maximumInterval: budget.maximumFrameInterval)
+        try requireReplayMatch(header.scheduledTimes, times, "original complete grid")
+        try requireReplayMatch(header.initialValues, Array(repeating: 0.0, count: engine.parameters.count), "source initial values")
+        let parameters: [Generation.Parameter] = engine.parameters.map {
+            .init(joint: $0.joint, axis: [$0.axis.x, $0.axis.y, $0.axis.z],
+                  minimumRadians: $0.range.lowerBound, maximumRadians: $0.range.upperBound)
+        }
+        try requireReplayMatch(header.report.parameters, parameters, "parameter joints/axes/bounds")
+        try requireReplayMatch(header.report.materialParts, engine.materialParts, "original material mappings")
+        try requireReplayMatch(header.report.regions, engine.regions, "original ten-finger regions")
+    }
+
+    private static func replayReport(_ source: Generation.Report, samples: [Generation.Sample],
+                                     failures: [Generation.FailedSample]) -> Generation.Report {
+        .init(kind: "independent-frozen-sample-replay-diagnostic/v1", identities: source.identities,
+              requestedWindow: source.requestedWindow, events: source.events, budget: source.budget,
+              parameters: source.parameters, materialParts: source.materialParts, regions: source.regions,
+              samples: samples, failures: failures, interpolationSamples: [],
+              remainingRequirements: ["Each sample starts from its own frozen original Attempt; results are independent diagnostics.",
+                  "No replay sample is a continuous motion frame, interpolation audit, published clip, or recovered trajectory."]
+                + source.remainingRequirements)
+    }
+
+    private static func replayHandChanges(selection: ReplaySelection, result: Generation.Sample,
+                                          engine: Generation.Engine) throws -> [ReplayHandChange] {
+        let before = selection.previous.pose, after = result.pose
+        guard before.jointNames == engine.rig.rest.jointNames, after.jointNames == before.jointNames,
+              before.joints.count == before.jointNames.count, after.joints.count == before.joints.count else {
+            throw Generation.Failure.input("Replay captured native joint identity")
+        }
+        let indices = Dictionary(uniqueKeysWithValues: before.jointNames.enumerated().map { ($0.element, $0.offset) })
+        return try RecitalSkinSurface.Hand.allCases.map { hand in
+            let chain = engine.rig.semantics.chain(hand)
+            let names = chain.arm + chain.digits.flatMap { $0 }
+            let membership = Set(names)
+            let parameters = engine.parameters.indices.filter { membership.contains(engine.parameters[$0].joint) }
+            var joints: [ReplayHandChange.JointChange] = []
+            for name in names {
+                guard let index = indices[name] else { throw Generation.Failure.input("Replay semantic joint \(name)") }
+                if before.joints[index].nativeTransform.matrix != after.joints[index].nativeTransform.matrix {
+                    joints.append(.init(joint: name, before: before.joints[index], after: after.joints[index]))
+                }
+            }
+            return .init(hand: hand.rawValue, parameterIndices: parameters,
+                         initialRadians: parameters.map { selection.reference.initialValues[$0] },
+                         resultRadians: parameters.map { result.values[$0] }, changedNativeLocalJoints: joints)
+        }
+    }
+
+    @Test func frozenReplayUsesActualAttemptsAndRejectsWrongRecordsOrIdentity() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rain-replay-pairing-\(UUID().uuidString).jsonl")
+        let brokenURL = url.deletingPathExtension().appendingPathExtension("wrong-seed.jsonl")
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: brokenURL)
+        }
+        let a = try fixtureSample(time: 0, value: 0.25)
+        let b = try fixtureSample(time: 1, value: 0.25, termination: .noEffectiveStep, acceptedStepCount: 0)
+        for (destination, seed) in [(url, 0.25), (brokenURL, 0.5)] {
+            let writer = try Generation.Checkpoint.Writer(url: destination)
+            try writer.append(.header(checkpointFixtureHeader()))
+            try writer.append(.attempt(.init(time: 0, role: "timed-solve-attempt", initialValues: [0])))
+            try writer.append(.sample(a))
+            try writer.append(.attempt(.init(time: 1, role: "timed-solve-attempt", initialValues: [seed])))
+            try writer.append(.sample(b))
+            // A cancelled later attempt does not invalidate the earlier complete pair.
+            try writer.append(.attempt(.init(time: 2, role: "timed-solve-attempt", initialValues: b.values)))
+            try writer.append(.end(.cancelled))
+            try writer.close()
+        }
+        let digest = RecitalStageResources.digest(try Data(contentsOf: url))
+        let recovered = try Self.readFrozenReplay(.init(checkpointPath: url.path, checkpointSHA256: digest,
+                                                       sampleRecordIndices: [4]))
+        #expect(recovered.selections[0].reference.attemptRecordIndex == 3)
+        #expect(recovered.selections[0].reference.previousSampleRecordIndex == 2)
+        #expect(recovered.selections[0].reference.initialValues == [0.25])
+        for records in [[3], [6], [4, 4]] {
+            #expect(throws: Generation.Failure.self) {
+                try Self.readFrozenReplay(.init(checkpointPath: url.path, checkpointSHA256: digest,
+                                                sampleRecordIndices: records))
+            }
+        }
+        #expect(throws: Generation.Failure.self) {
+            try Self.readFrozenReplay(.init(checkpointPath: url.path, checkpointSHA256: String(repeating: "0", count: 64),
+                                            sampleRecordIndices: [4]))
+        }
+        #expect(throws: Generation.Failure.self) {
+            try Self.readFrozenReplay(.init(checkpointPath: brokenURL.path,
+                checkpointSHA256: RecitalStageResources.digest(try Data(contentsOf: brokenURL)), sampleRecordIndices: [4]))
+        }
+        var differentBudget = Generation.Budget()
+        differentBudget.hoverHeightMeters += 0.001
+        #expect(throws: Generation.Failure.self) {
+            try Self.requireReplayMatch(Generation.Budget(), differentBudget, "budget")
+        }
+    }
+
     /// Explicitly selected research operation. The first run uses zero iterations
     /// unless the coordinator supplies a bounded exploration budget.
     @MainActor
@@ -229,13 +467,26 @@ struct RecitalNativeMotionGenerationTests {
     func actualRainNativeGeneration() async throws {
         let environment = ProcessInfo.processInfo.environment
         let mode = try #require(environment["HAPPYPIANIST_RAIN_MOTION_MODE"])
-        try #require(mode == "probe" || mode == "generate")
+        try #require(mode == "probe" || mode == "generate" || mode == "replay")
         let outputRoot = try #require(environment["HAPPYPIANIST_RAIN_MOTION_OUTPUT"])
         let iterationText = environment["HAPPYPIANIST_RAIN_MOTION_ITERATIONS"] ?? "0"
         let iterations = try #require(Int(iterationText))
         var budget = Generation.Budget()
         budget.maximumIterations = iterations
         try budget.validate()
+        let replayInput: ReplayInput?
+        if mode == "replay" {
+            let path = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT"])
+            let digest = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256"])
+            let records = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS"])
+                .split(separator: ",", omittingEmptySubsequences: false)
+            let indices = try records.map { text -> Int in
+                let index = try #require(Int(text))
+                try #require(index > 0)
+                return index
+            }
+            replayInput = .init(checkpointPath: path, checkpointSHA256: digest, sampleRecordIndices: indices)
+        } else { replayInput = nil }
 
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
@@ -264,6 +515,49 @@ struct RecitalNativeMotionGenerationTests {
                 let result: Generation.Report
                 if mode == "probe" {
                     result = try engine.probe(request: request, budget: explorationBudget, checkpoint: writer.append)
+                } else if let replayInput {
+                    let frozen = try Self.readFrozenReplay(replayInput)
+                    try Self.validateReplay(frozen.header, request: request, engine: engine, budget: explorationBudget)
+                    let manifest = ReplayManifest(source: replayInput, sourceRecovery: frozen.recovery,
+                                                  selections: frozen.selections.map(\.reference))
+                    try encoder.encode(manifest).write(to: directory.appendingPathComponent("replay-source.json"),
+                                                       options: .withoutOverwriting)
+                    let source = frozen.header.report
+                    let empty = Self.replayReport(source, samples: [], failures: [])
+                    try writer.append(.header(.init(report: empty,
+                        scheduledTimes: frozen.selections.map { $0.reference.time },
+                        initialValues: frozen.selections[0].reference.initialValues)))
+                    var samples: [Generation.Sample] = [], failures: [Generation.FailedSample] = []
+                    for selection in frozen.selections {
+                        try Task.checkCancellation()
+                        let reference = selection.reference
+                        try writer.append(.attempt(.init(time: reference.time, role: "independent-replay-attempt",
+                                                        initialValues: reference.initialValues)))
+                        print("RAIN_NATIVE_REPLAY_STARTED", "sourceRecord", reference.sampleRecordIndex,
+                              "time", reference.time, "checkpoint", checkpointURL.path)
+                        let sample: Generation.Sample
+                        do {
+                            sample = try engine.solve(request: request, time: reference.time,
+                                                      initial: reference.initialValues, budget: explorationBudget)
+                        } catch is CancellationError { throw CancellationError() }
+                        catch {
+                            let failure = Generation.FailedSample(time: reference.time, reason: String(describing: error))
+                            failures.append(failure)
+                            try writer.append(.failure(failure))
+                            print("RAIN_NATIVE_REPLAY_FAILED", "sourceRecord", reference.sampleRecordIndex,
+                                  "time", reference.time, "checkpoint", checkpointURL.path, failure.reason)
+                            continue
+                        }
+                        samples.append(sample)
+                        try writer.append(.sample(sample))
+                        let observation = ReplayObservation(sourceCheckpointSHA256: replayInput.checkpointSHA256,
+                            source: reference, hands: try Self.replayHandChanges(selection: selection, result: sample, engine: engine))
+                        let observationURL = directory.appendingPathComponent("replay-native-record-\(reference.sampleRecordIndex).json")
+                        try encoder.encode(observation).write(to: observationURL, options: .withoutOverwriting)
+                        print("RAIN_NATIVE_REPLAY_COMPLETE", "sourceRecord", reference.sampleRecordIndex,
+                              "time", reference.time, "checkpoint", checkpointURL.path, "nativeObservation", observationURL.path)
+                    }
+                    result = Self.replayReport(source, samples: samples, failures: failures)
                 } else {
                     result = try engine.generate(request: request, stage: stage, budget: explorationBudget, checkpoint: writer.append)
                 }
@@ -377,6 +671,10 @@ struct RecitalNativeMotionGenerationTests {
         #expect(report.samples.allSatisfy { $0.values.allSatisfy(\.isFinite) })
         #expect(report.samples.filter { $0.role == "untimed-entry-preparation" }.allSatisfy { $0.time == nil })
         if mode == "probe" { #expect(report.kind == "native-endpoint-probe/v1") }
+        if mode == "replay" {
+            #expect(report.kind == "independent-frozen-sample-replay-diagnostic/v1")
+            #expect(report.interpolationSamples.isEmpty)
+        }
         #expect(report.identities.plan == program.manifest.plan.sha256)
         #expect(report.identities.performance == program.manifest.performance.sha256)
         #expect(report.identities.physicalConfiguration == stage.configuration.physicalIdentity)
