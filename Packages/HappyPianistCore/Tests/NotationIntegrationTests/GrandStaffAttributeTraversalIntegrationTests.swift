@@ -738,3 +738,110 @@ func splitPianoHeaderUsesEachWrittenPartAndRestoresItsOwnAttributes(lowerFirst: 
         }
     }
 }
+
+@MainActor
+@Test(arguments: ["G", "F", "C"], [-2, -1, 0, 1, 2])
+func transposingClefsKeepWrittenPitchPlacementAndRepeatIdentity(sign: String, octave: Int) throws {
+    try PianoNotationFont.register()
+    let line = sign == "G" ? 2 : sign == "F" ? 4 : 3
+    let base = sign == "G" ? -2 : sign == "F" ? 10 : 4
+    let q = ScoreTimebase.ticksPerQuarter
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>"
+    func clef(_ change: Int) -> String {
+        "<clef><sign>\(sign)</sign><line>\(line)</line><clef-octave-change>\(change)</clef-octave-change></clef>"
+    }
+    func score(_ change: Int) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key><fifths>1</fifths><key-octave number="1">4</key-octave></key><time><beats>1</beats><beat-type>4</beat-type></time>\(clef(0))</attributes>\(note)</measure>
+        <measure number="2"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+        <measure number="3"><attributes>\(clef(change))</attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+        <measure number="4">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let source = try score(octave)
+    let control = try score(0)
+    let expander = MusicXMLStructureExpander()
+    let performed = expander.expandRepeatAndEndingIfPossible(score: source)
+    let performedControl = expander.expandRepeatAndEndingIfPossible(score: control)
+    let plan = makeTestScorePerformancePlan(from: performed)
+    let controlPlan = makeTestScorePerformancePlan(from: performedControl)
+    #expect(plan.noteEvents == controlPlan.noteEvents)
+    #expect(performed.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures))
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
+        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let model = GrandStaffNotationPresentationViewModel()
+    for visit in performed.measures {
+        let changed = visit.sourceMeasureIndex >= 3
+        let expectedOctave = changed ? octave : 0
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: visit.startTick)
+        let layout = service.makeLayout(prepared: prepared, context: context, viewportWidthStaffSpaces: 100,
+            scrollTick: Double(visit.startTick))
+        let item = try #require(layout.items.first { $0.tick == visit.startTick })
+        #expect(item.staffStep == base - 7 * expectedOctave)
+        #expect(context.keyRun(staffNumber: 1)?.staffSteps == [base + 3 - 7 * expectedOctave])
+        #expect(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 1)?.octaveChange == expectedOctave)
+        if sign != "C" {
+            let expectedCodePoint = sign == "G"
+                ? [-2: 0xE051, -1: 0xE052, 0: 0xE050, 1: 0xE053, 2: 0xE054][expectedOctave]
+                : [-2: 0xE063, -1: 0xE064, 0: 0xE062, 1: 0xE065, 2: 0xE066][expectedOctave]
+            #expect(context.trebleClefSymbol.unicodeScalars.first?.value == UInt32(expectedCodePoint!))
+        }
+        if visit.sourceMeasureIndex == 3 {
+            // Change only fixed-header clef ink; the key and all prepared body geometry are identical.
+            let baseGlyph = try #require(GrandStaffClefPlacement.glyphToken(signToken: sign, octaveChange: 0)).glyph
+            let initial = GrandStaffNotationContext(trebleClefSymbol: baseGlyph, trebleClefSignToken: sign,
+                trebleClefLine: line, trebleClefOctaveChange: 0)
+            let shifted = GrandStaffNotationContext(trebleClefSymbol: baseGlyph, trebleClefSignToken: sign,
+                trebleClefLine: line, trebleClefOctaveChange: octave)
+            let full = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
+                prepared: prepared, overlay: .empty, context: shifted, focusedHand: nil,
+                scrollTick: Double(visit.startTick + q))
+            let unchanged = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
+                prepared: prepared, overlay: .empty, context: initial, focusedHand: nil,
+                scrollTick: Double(visit.startTick + q))
+            let a = try notationRasterInk(full), b = try notationRasterInk(unchanged)
+            #expect((a.hash == b.hash) == (octave == 0))
+            print("CLEF_OCTAVE_INK|\(sign)|\(octave)|\(visit.occurrenceIndex)|\(a.hash)|\(b.hash)")
+            if octave != 0 {
+                let change = try #require(layout.attributeChanges.first {
+                    $0.tick == visit.startTick && $0.staffNumber == 1
+                })
+                #expect(change.clefOctaveChange == octave)
+                #expect(change.clefGlyphToken == context.trebleClefGlyphToken)
+            }
+        }
+    }
+}
+
+@Test(arguments: ["G", "F", "C"], [-2, -1, 0, 1, 2])
+func inlineClefColumnReservesMeasuredWidthForFollowingAttributes(sign: String, octave: Int) throws {
+    try PianoNotationFont.register()
+    let line = sign == "G" ? 2 : sign == "F" ? 4 : 3
+    let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure>
+        <measure number="2"><attributes><key><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>\(sign)</sign><line>\(line)</line><clef-octave-change>\(octave)</clef-octave-change></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure>
+        </part></score-partwise>
+        """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures))
+    let tick = ScoreTimebase.ticksPerQuarter
+    let layout = service.makeLayout(prepared: prepared, context: nil, viewportWidthStaffSpaces: 100,
+        scrollTick: Double(tick))
+    let change = try #require(layout.attributeChanges.first { $0.tick == tick && $0.staffNumber == 1 })
+    let glyph = try #require(change.clefGlyphToken).glyph
+    let ink = GrandStaffClefInk.make(glyph: glyph, signToken: sign, octaveChange: octave)
+    let clefRight = -1 + 0.78 * Double(ink.bounds.maxX)
+    let key = try #require(change.keyLayout.inline.first)
+    let meter = try #require(change.meterInk)
+    #expect(key.x >= clefRight + 0.2 - 1e-8)
+    #expect(meter.bounds.minX >= key.x + key.width + 0.4 - 1e-8)
+    print("CLEF_COLUMN|\(sign)|\(octave)|\(GrandStaffMeterInk.inlineStart(clef: sign))|\(clefRight)|\(key.x)|\(meter.bounds.minX)")
+}

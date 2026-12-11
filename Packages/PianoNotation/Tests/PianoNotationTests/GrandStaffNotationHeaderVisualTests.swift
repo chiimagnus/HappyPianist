@@ -120,7 +120,7 @@ private func headerPresentation(
             text: nil, placement: .below, collisionLevel: 0, minimumStaffStep: nil, maximumStaffStep: nil)] : [],
         wedges: [],
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
-            clefSignToken: "C", clefLine: 3, keySignature: .init(fifths: -7),
+            clefSignToken: "C", clefLine: 3, clefOctaveChange: nil, keySignature: .init(fifths: -7),
             keyLayout: GrandStaffKeyLayout.make(signature: .init(fifths: -7), previous: .init(fifths: 7),
                 cancellation: .init(fifths: 7), clef: .init(signToken: "C", line: 3, staffNumber: 1),
                 origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil),

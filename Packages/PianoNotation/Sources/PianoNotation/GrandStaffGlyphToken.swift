@@ -5,6 +5,15 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case gClef
     case fClef
     case cClef
+    case gClef15mb
+    case gClef8vb
+    case gClef8va
+    case gClef15ma
+    case fClef15mb
+    case fClef8vb
+    case fClef8va
+    case fClef15ma
+    case cClef8vb
     case mensuralWhiteMaxima
     case mensuralWhiteLonga
     case noteheadDoubleWhole
@@ -579,6 +588,15 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .gClef: 0xE050
         case .fClef: 0xE062
         case .cClef: 0xE05C
+        case .gClef15mb: 0xE051
+        case .gClef8vb: 0xE052
+        case .gClef8va: 0xE053
+        case .gClef15ma: 0xE054
+        case .fClef15mb: 0xE063
+        case .fClef8vb: 0xE064
+        case .fClef8va: 0xE065
+        case .fClef15ma: 0xE066
+        case .cClef8vb: 0xE05D
         case .mensuralWhiteMaxima: 0xE95C
         case .mensuralWhiteLonga: 0xE95D
         case .noteheadDoubleWhole: 0xE0A0
