@@ -108,7 +108,8 @@ struct RecitalFoundationTests {
                     root.transform = placement.transform()
                     let actual = root.visualBounds(relativeTo: container)
                     #expect(simd_distance(actual.extents, bounds.extents * placement.scale) < 0.001)
-                    #expect(simd_length(actual.center) < 0.001)
+                    #expect(abs(actual.center.x) < 0.001 && abs(actual.center.z) < 0.001)
+                    #expect(abs(actual.min.y + available.y / 2) < 0.001)
                     #expect(content.transform.matrix == authored.matrix)
                 }
             }
