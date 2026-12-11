@@ -113,6 +113,7 @@ final class RecitalSpatialRuntime {
 
     var presentationScale: Float { stage?.configuration.presentation.scale ?? 1 }
     var performerTitle: String? { stage?.configuration.performer.title }
+    var performerLicense: String? { stage?.configuration.performer.license }
     private(set) var presentation: RecitalVolumePresentation?
 
     init(stage: LoadedRecitalStage, session: RecitalSession) {

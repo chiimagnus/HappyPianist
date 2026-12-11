@@ -14,7 +14,7 @@ BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 SOURCE = REPO / "Resources/Music/mozart-menuet-k2/mozart-menuet-k2.musicxml"
 ARCHIVE = REPO / "Resources/Music/mozart-menuet-k2/recital"
 GEOMETRY = REPO / "Resources/Piano/piano-geometry.json"
-STAGE = REPO / "Tools/Build/stage-cc0.json"
+STAGE = REPO / "Tools/Build/stage-rain-v4.json"
 
 
 class StageSelectionTests(unittest.TestCase):
@@ -50,7 +50,7 @@ class StageSelectionTests(unittest.TestCase):
         self.assertFalse(output.exists(), result.stderr)
         return result.stderr
 
-    def test_complete_plan_is_identical_with_explicit_cc0_stage(self):
+    def test_complete_plan_is_identical_with_explicit_rain_stage(self):
         output, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
                                          name="plan.json", recital=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -60,7 +60,7 @@ class StageSelectionTests(unittest.TestCase):
 
     def test_presentation_changes_preserve_same_musical_candidate(self):
         original, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
-                                           name="cc0.json")
+                                           name="rain.json")
         self.assertEqual(result.returncode, 0, result.stderr)
         changed = copy.deepcopy(self.configuration)
         changed["id"] = "same-assets-different-display"
@@ -72,8 +72,7 @@ class StageSelectionTests(unittest.TestCase):
         self.assertEqual(original.read_bytes(), modified.read_bytes())
 
     def test_each_physical_resource_hash_is_enforced_before_output(self):
-        references = [("performer","model"),("performer","rig"),("performer","calibration"),
-                      ("performer","nativeImportContract"),("piano","model"),("piano","geometry")]
+        references = [("performer","model"),("performer","calibration"),("piano","model"),("piano","geometry")]
         for index, (owner, key) in enumerate(references):
             with self.subTest(resource=f"{owner}.{key}"):
                 changed = copy.deepcopy(self.configuration)

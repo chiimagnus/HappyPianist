@@ -8,70 +8,12 @@ import Testing
 
 @Suite(.serialized)
 struct RecitalFoundationTests {
-    @Test func researchMotionBindsMusicAndAssetsAndHasNoPoseOutsideItsWindow() async throws {
-        let fixture = try await makeRecitalArchiveFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let program = try await fixture.loader.load(fixture.entry)
-        let selected = try await RecitalStageResources.bundled()
-        let assets = try #require(selected.assets)
-        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(selected.configuration)) as? [String: Any])
-        json["scope"] = "localResearch"
-        let bytes = try JSONSerialization.data(withJSONObject: json)
-        let configuration = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
-        let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: RecitalStageResources.digest(bytes),
-            performerURL: selected.performerURL, pianoURL: selected.pianoURL, geometryURL: selected.geometryURL,
-            geometry: selected.geometry, assets: assets, nativeImportContract: selected.nativeImportContract,
-            researchMotionURLs: [:])
-        let binding = RecitalCompleteMotionDocument.Binding(joints: assets.joints.map {
-            .init(name: $0.name, parent: $0.parent,
-                  rest: .init(position: $0.translation.map(Double.init),
-                              rotation: $0.rotation.map(Double.init), scale: $0.scale.map(Double.init)))
-        }, morphs: assets.meshes.filter { !$0.morphChannels.isEmpty }.map {
-            .init(mesh: $0.name, source: $0.source, names: $0.morphChannels.map(\.name))
-        })
-        let morphs = binding.morphs.map { Array(repeating: 0.0, count: $0.names.count) }
-        let frames = [0.25, 0.30, 0.35].map {
-            RecitalCompleteMotionDocument.Pose(time: $0, joints: binding.joints.map(\.rest), morphs: morphs)
-        }
-        func document(score: String? = nil, plan: String? = nil, physical: String? = nil,
-                      frames changedFrames: [RecitalCompleteMotionDocument.Pose]? = nil) -> RecitalResearchMotion.Document {
-            .init(version: 1, kind: "research-local-trs/v1", title: "Representation unit fixture",
-                identities: .init(score: score ?? program.manifest.score.sha256, plan: plan ?? program.manifest.plan.sha256,
-                    performance: program.manifest.performance.sha256,
-                    physicalConfiguration: physical ?? configuration.physicalIdentity),
-                provenance: .init(sourceMotionSHA256: String(repeating: "a", count: 64),
-                    method: "Unit fixture; no measured performance", morphs: "Unit neutral weights",
-                    limitations: ["No contact or animation-quality evidence"]),
-                maximumFrameInterval: 0.051, binding: binding, frames: changedFrames ?? frames)
-        }
-        let clip = try RecitalResearchMotion(document: document(), stage: stage, program: program)
-        #expect(clip.window == 0.25...0.35)
-        #expect(try clip.applies(to: program))
-        let otherScore = try RecitalResearchMotion(document: document(score: String(repeating: "b", count: 64)), stage: stage)
-        #expect(try !otherScore.applies(to: program))
-        #expect(try clip.applies(to: program))
-        let wrongPlan = try RecitalResearchMotion(document: document(plan: String(repeating: "c", count: 64)), stage: stage)
-        #expect(throws: RecitalCompleteMotionError.self) { try wrongPlan.applies(to: program) }
-        #expect(throws: RecitalCompleteMotionError.self) {
-            try RecitalResearchMotion(document: document(score: String(repeating: "b", count: 64), physical: "another-calibration"), stage: stage)
-        }
-        #expect(try clip.pose(at: 0.24) == nil)
-        #expect(try clip.pose(at: 0.36) == nil)
-        #expect(try clip.pose(at: .nan) == nil)
-        #expect(try clip.pose(at: 0.25)?.joints.map(\.position) == frames[0].joints.map(\.position))
-        #expect(try clip.pose(at: 0.275)?.time == 0.275)
-        #expect(throws: RecitalCompleteMotionError.self) {
-            try RecitalResearchMotion(document: document(score: String(repeating: "b", count: 64)), stage: stage, program: program)
-        }
-        #expect(throws: RecitalCompleteMotionError.self) {
-            try RecitalResearchMotion(document: document(physical: "another-calibration"), stage: stage, program: program)
-        }
-        #expect(throws: RecitalCompleteMotionError.self) {
-            try RecitalResearchMotion(document: document(frames: [frames[0], frames[2]]), stage: stage, program: program)
-        }
-        #expect(throws: RecitalCompleteMotionError.self) {
-            try RecitalResearchMotion(document: document(frames: [frames[0], frames[0]]), stage: stage, program: program)
-        }
+    @Test func staticStageDoesNotPublishUnverifiedResearchMotion() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        #expect(stage.configuration.performer.binding == .staticPreview)
+        #expect(stage.assets == nil)
+        #expect(stage.nativeImportContract == nil)
+        #expect(stage.researchMotionURLs.isEmpty)
     }
 
     @MainActor

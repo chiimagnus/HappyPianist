@@ -1,10 +1,10 @@
 {
   "version": 1,
   "id": "rain-v4",
-  "scope": "localResearch",
+  "scope": "distribution",
   "performer": {
     "id": "rain-v4",
-    "title": "Rain · 静态研究",
+    "title": "Rain",
     "model": {
       "file": "Resources/Performer/Rain/performer.usdz",
       "sha256": "561c9fc36605a59b30f30498c0d11002b8e49d3e75e5a3a52f2866123ab33b1c"
@@ -18,7 +18,7 @@
     "nativeImportContract": null,
     "binding": "staticPreview",
     "jointCount": 393,
-    "license": "CC-BY-4.0; Rain Rig (CC) Blender Foundation | studio.blender.org; adapted seated preview; see Resources/Performer/Rain/ATTRIBUTION.md"
+    "license": "Rain Rig (CC) Blender Foundation | https://studio.blender.org/characters/rain/v4/ | CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ | Adapted seated pose, native rig and materials."
   },
   "piano": {
     "id": "cc0-baby-grand",

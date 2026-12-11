@@ -7,7 +7,7 @@ import simd
 /// The source exporter uses identity geometry-bind and mesh-instance transforms.
 /// POSITION morphs are applied before linear skinning; shading normals are not sampled.
 struct RecitalSkinSurface: Sendable {
-    enum Hand: String, CaseIterable, Sendable { case left, right }
+    enum Hand: String, CaseIterable, Codable, Sendable { case left, right }
     enum Failure: Error, Equatable {
         case binding(String)
         case pose(String)
@@ -148,7 +148,7 @@ struct RecitalSkinSurface: Sendable {
     /// A single native Contents read supplies both the hand surface and all-part identity.
     /// Hand arrays are shared by value with the geometry snapshot. No RealityKit object escapes.
     @MainActor
-    static func capture(model: ModelEntity) throws -> Capture {
+    static func capture(model: ModelEntity, handByNativeID: [String: Hand]) throws -> Capture {
         try autoreleasepool {
             guard let mesh = model.model?.mesh else { throw Failure.binding("Missing model mesh") }
             let contents = mesh.contents
@@ -165,10 +165,7 @@ struct RecitalSkinSurface: Sendable {
             var parts: [Part] = []
             var geometry: [RecitalNativeImportContract.PartGeometry] = []
             for item in contents.models {
-                let hand: Hand?
-                if item.id.hasPrefix("Performer_Hand_l_P") { hand = .left }
-                else if item.id.hasPrefix("Performer_Hand_r_P") { hand = .right }
-                else { hand = nil }
+                let hand = handByNativeID[item.id]
                 if hand != nil {
                     let instances = contents.instances.filter { $0.model == item.id }
                     // ponytail: 当前导出源 geomBind=identity，实际导入每 primitive 一个 identity instance。

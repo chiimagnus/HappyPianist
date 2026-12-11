@@ -18,7 +18,7 @@ class StageInstallationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="recital-stage-test-")
         self.root = Path(self.temporary.name)
         self.output = self.root / "HappyPianist.app"
-        self.value = json.loads((ROOT / "Tools/Build/stage-cc0.json").read_text())
+        self.value = json.loads((ROOT / "Tools/Build/stage-rain-v4.json").read_text())
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -31,11 +31,15 @@ class StageInstallationTests(unittest.TestCase):
     def installed_configuration(self):
         return json.loads((self.output / "R1Stage.bundle/configuration.json").read_text())
 
-    def test_release_configuration_contains_only_verified_references(self):
+    def test_release_contains_only_the_reviewed_rain_static_assets(self):
         installer.install(ROOT, self.output, "Release")
         value = self.installed_configuration()
-        self.assertEqual(value["id"], "cc0-reference")
-        references = [value["performer"][key] for key in ("model", "rig", "calibration", "nativeImportContract")]
+        self.assertEqual(value["id"], "rain-v4")
+        self.assertEqual(value["performer"]["binding"], "staticPreview")
+        self.assertEqual(value["performer"]["jointCount"], 393)
+        self.assertIsNone(value["performer"]["rig"])
+        self.assertIsNone(value["performer"]["nativeImportContract"])
+        references = [value["performer"][key] for key in ("model", "calibration")]
         references += [value["piano"][key] for key in ("model", "geometry")]
         root = self.output / "R1Stage.bundle"
         self.assertEqual({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},
@@ -57,7 +61,7 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(research["performer"]["jointCount"], 387)
         research_hash = research["performer"]["model"]["sha256"]
         installer.install(ROOT, self.output, "Release")
-        self.assertEqual(self.installed_configuration()["id"], "cc0-reference")
+        self.assertEqual(self.installed_configuration()["id"], "rain-v4")
         self.assertFalse(any(installer.digest(p) == research_hash for p in (self.output / "R1Stage.bundle").rglob("*.usdz")))
         self.assertEqual(installer.digest(self.output / "R1Stage.bundle/Calibration/calibration.json"),
                          self.value["performer"]["calibration"]["sha256"])
@@ -81,7 +85,7 @@ class StageInstallationTests(unittest.TestCase):
             elif reason == "path": value["performer"]["model"]["file"] = "../outside.usdz"
             elif reason == "scale": value["presentation"]["scale"] = 0
             elif reason == "yaw": value["presentation"]["yawRadians"] = 4
-            elif reason == "contract": value["performer"]["nativeImportContract"] = None
+            elif reason == "contract": value["performer"]["binding"] = "verifiedNativeBinding"
             elif reason == "source": value["performer"]["sourceSHA256"] = "invalid"
             elif reason == "title": value["performer"]["title"] = ""
             else: value["presentation"]["scale"] = True
@@ -115,7 +119,13 @@ class StageInstallationTests(unittest.TestCase):
                     "physicalConfiguration": ("other" if identifier == "other-stage"
                                               else installer.physical_identity(self.value))}}
                 (folder / "motion.json").write_text(json.dumps(motion))
-        candidates = installer.discover_research_motions(music, self.value)
+        # The actual Rain profile is static and must reject a matching motion.
+        with self.assertRaisesRegex(ValueError, "verified native binding"):
+            installer.discover_research_motions(music, self.value)
+        # Pure registry fixture: not an imported asset or distributable profile.
+        fixture = copy.deepcopy(self.value)
+        fixture["performer"]["binding"] = "verifiedNativeBinding"
+        candidates = installer.discover_research_motions(music, fixture)
         self.assertEqual([value["id"] for _, value in candidates],
                          ["song-a--alpha", "song-a--beta", "song-b--alpha", "song-b--beta"])
         for path, value in candidates:
@@ -125,15 +135,15 @@ class StageInstallationTests(unittest.TestCase):
         value = json.loads(path.read_text())
         path.write_text("corrupt")
         with self.assertRaises(ValueError):
-            installer.discover_research_motions(music, self.value)
+            installer.discover_research_motions(music, fixture)
         value["identities"]["score"] = installer.digest(music / "song-b/score.musicxml")
         path.write_text(json.dumps(value))
         with self.assertRaisesRegex(ValueError, "another score"):
-            installer.discover_research_motions(music, self.value)
+            installer.discover_research_motions(music, fixture)
         value["identities"]["score"] = installer.digest(music / "song-a/score.musicxml")
         value["title"] = "updated candidate"
         path.write_text(json.dumps(value))
-        self.assertEqual(installer.discover_research_motions(music, self.value)[0][1]["title"], "updated candidate")
+        self.assertEqual(installer.discover_research_motions(music, fixture)[0][1]["title"], "updated candidate")
 
     def test_registration_generates_private_xcode_lists_without_sidecar(self):
         spec = importlib.util.spec_from_file_location("motion_register", ROOT / "Tools/PerformanceExport/register_research_motion.py")
