@@ -8,6 +8,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
         let translation: [Float]
         let rotation: [Float]
         let scale: [Float]
+        var allowsTranslation: Bool? = nil
     }
     struct Mesh: Codable, Equatable, Sendable {
         struct MorphChannel: Codable, Equatable, Sendable {
@@ -51,7 +52,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
                       && mesh.morphChannels.allSatisfy { !$0.name.isEmpty && !$0.nativeName.isEmpty }
               }),
               let keyboardHash, Self.isDigest(keyboardHash), geometry.sha256 == keyboardHash,
-              !joints.isEmpty, joints.count <= 256,
+              !joints.isEmpty,
               Set(joints.map(\.name)).count == joints.count,
               joints.allSatisfy({ joint in
                   !joint.name.isEmpty && joint.translation.count == 3 && joint.rotation.count == 4
@@ -63,7 +64,8 @@ struct RecitalSpatialAssets: Codable, Sendable {
         _ = try RecitalCompleteMotionDocument.Binding(joints: joints.map { joint in
             .init(name: joint.name, parent: joint.parent,
                   rest: .init(position: joint.translation.map(Double.init),
-                              rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)))
+                              rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)),
+                  allowsTranslation: joint.allowsTranslation)
         }, morphs: []).jointPaths()
         if let motion {
             guard !motion.file.isEmpty, Self.isDigest(motion.sha256) else {
@@ -146,60 +148,25 @@ struct RecitalPianoGeometry: Codable, Sendable {
 }
 
 struct LoadedRecitalSpatial: Sendable {
-    let assets: RecitalSpatialAssets
-    let performerURL: URL
-    let pianoURL: URL
-    let geometry: RecitalPianoGeometry
-    var motion: RecitalCompleteMotion? = nil
-    var nativeImportContract: RecitalNativeImportContract? = nil
+    let motion: RecitalCompleteMotion
 }
 
 extension RecitalArchiveLoader {
     func loadSpatial(_ reference: RecitalManifest.File, relativeTo directory: URL, root: URL,
                      performance: RecitalPerformance, performanceHash: String, keyboardHash: String?,
-                     stage: LoadedRecitalStage? = nil) throws -> LoadedRecitalSpatial {
+                     stage: LoadedRecitalStage?) throws -> LoadedRecitalSpatial {
+        guard let stage, let trustedAssets = stage.assets, let contract = stage.nativeImportContract,
+              let keyboardHash else { throw RecitalArchiveError.inconsistentSpatialAssets }
         let url = try validated(reference, relativeTo: directory, root: root, limit: 1_048_576)
         let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: limitedData(url, limit: 1_048_576))
         try assets.validate(keyboardHash: keyboardHash)
-        let nativeImportContract: RecitalNativeImportContract
-        if let stage {
-            try assets.validate(configuration: stage.configuration)
-            guard let contract = stage.nativeImportContract else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            nativeImportContract = contract
-        } else {
-            let sources = nativeImportContractSources.filter { $0.performerSHA256 == assets.performer.sha256 }
-            guard sources.count == 1, let source = sources.first else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            nativeImportContract = try RecitalNativeImportContract.verified(
-                data: limitedData(source.url, limit: 1_048_576), expectedSHA256: source.sha256)
-        }
-        try nativeImportContract.validate(assets: assets)
-        let assetDirectory = url.deletingLastPathComponent()
-        // ponytail: 资源是离线冻结的 USDZ；每个上限为 256 MiB，不能在运行时解包任意引用。
-        let performer = try validated(assets.performer, relativeTo: assetDirectory, root: root, limit: 256 * 1_048_576)
-        let piano = try validated(assets.piano, relativeTo: assetDirectory, root: root, limit: 256 * 1_048_576)
-        guard performer.pathExtension == "usdz", piano.pathExtension == "usdz" else {
-            throw RecitalArchiveError.inconsistentSpatialAssets
-        }
-        let geometryURL = try validated(assets.geometry, relativeTo: assetDirectory, root: root, limit: 1_048_576)
-        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: limitedData(geometryURL, limit: 1_048_576))
-        try geometry.validate()
-        let motion: RecitalCompleteMotion?
-        if let reference = assets.motion {
-            let motionURL = try validated(reference, relativeTo: assetDirectory, root: root)
-            guard let keyboardHash else { throw RecitalArchiveError.inconsistentSpatialAssets }
-            motion = try RecitalCompleteMotion(data: limitedData(motionURL, limit: 64 * 1_048_576), assets: assets, performance: performance,
-                                               performanceHash: performanceHash, keyboardHash: keyboardHash)
-        } else {
-            motion = nil
-        }
-
-
-        return LoadedRecitalSpatial(assets: assets, performerURL: performer, pianoURL: piano,
-                                    geometry: geometry, motion: motion,
-                                    nativeImportContract: nativeImportContract)
+        try assets.validate(configuration: stage.configuration)
+        try contract.validate(assets: assets)
+        guard let reference = assets.motion else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        let motionURL = try validated(reference, relativeTo: url.deletingLastPathComponent(), root: root)
+        // A song supplies only its motion. Model, skeleton and piano are owned by the selected stage.
+        let motion = try RecitalCompleteMotion(data: limitedData(motionURL, limit: 64 * 1_048_576),
+            assets: trustedAssets, performance: performance, performanceHash: performanceHash, keyboardHash: keyboardHash)
+        return LoadedRecitalSpatial(motion: motion)
     }
 }

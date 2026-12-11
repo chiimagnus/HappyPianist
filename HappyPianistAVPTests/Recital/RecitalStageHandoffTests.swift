@@ -23,6 +23,19 @@ struct RecitalStageHandoffTests {
         let originalLoad = stage.metrics.loadSeconds
         libraryContainer.addChild(root)
         let firstKey = try #require(root.findEntity(named: "key_60"))
+        func performerModels(in entity: Entity) -> [Entity] {
+            let own = entity.components[SkeletalPosesComponent.self] == nil ? [] : [entity]
+            return own + entity.children.flatMap { performerModels(in: $0) }
+        }
+        let configuredPerformer = performerModels(in: root)
+        try #require(!configuredPerformer.isEmpty)
+        let configuredIdentities = configuredPerformer.map(ObjectIdentifier.init)
+        if stage.performerTitle == "Rain" {
+            let paths = Set(configuredPerformer.flatMap {
+                $0.components[SkeletalPosesComponent.self]?.poses.default?.jointNames ?? []
+            })
+            #expect(paths.count == 393)
+        }
         let originalModels = stage.models.map(ObjectIdentifier.init)
         let neutral = stage.models.map { $0.jointTransforms.map(\.matrix) }
         let entries = try await loader.catalog()
@@ -55,6 +68,7 @@ struct RecitalStageHandoffTests {
         #endif
         try stage.bind(second, id: UUID(), at: second.performance.notes.first?.time ?? 0)
         #expect(stage.root === root)
+        #expect(performerModels(in: root).map(ObjectIdentifier.init) == configuredIdentities)
         #expect(root.findEntity(named: "key_60") === firstKey)
         #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
         #expect(stage.metrics.loadSeconds == originalLoad)
@@ -68,6 +82,7 @@ struct RecitalStageHandoffTests {
         #expect(abs(firstKey.orientation.angle) < 0.000001)
         let returned = try await session.acquireStage(owner: returnedLibrary)
         #expect(returned === stage)
+        #expect(performerModels(in: root).map(ObjectIdentifier.init) == configuredIdentities)
         returnContainer.addChild(root)
         #expect(stage.metrics.loadSeconds == originalLoad)
         session.releaseStage(owner: returnedLibrary, transferring: false)

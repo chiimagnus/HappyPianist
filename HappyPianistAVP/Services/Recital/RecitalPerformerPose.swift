@@ -11,125 +11,22 @@ extension RecitalCompleteMotionDocument.JointTransform {
     }
 }
 
-/// One actual model's skin and the publisher's already resolved morph mapping cross the actor together.
-struct RecitalPerformerSkinBinding: Sendable {
-    struct Morph: Sendable {
-        let row: Int
-        let groupID: String
-        let names: [String]
-        let channels: [Int]
-
-        /// The complete source pose is validated before this shared conversion is used.
-        func weights(in rows: [[Double]]) -> [Float] {
-            channels.map { Float(rows[row][$0]) }
-        }
-    }
-
-    struct CMCCorrectives: Sendable {
-        static let sourceNames = RecitalCMCCorrectives.sourceNames
-        let drivers: [PianoCMCCorrectiveField.Driver]
-        let materialCorrections: [String: RecitalSkinSurface.CMCCorrection]
-        private let source: RecitalCMCCorrectives
-
-        init(performer: RecitalPerformerSkinBinding) throws {
-            let binding = performer.binding, skin = performer.skin
-            let paths = try binding.jointPaths()
-            let nativeJoints = Dictionary(uniqueKeysWithValues: skin.joints.enumerated().map { ($0.element.name, $0.offset) })
-            var drivers: [PianoCMCCorrectiveField.Driver] = []
-            for (side, suffix) in [(PianoCMCCorrectiveField.Side.left, "l"), (.right, "r")] {
-                guard let source = binding.joints.firstIndex(where: { $0.name == "thumb_1_\(suffix)" }),
-                      let native = nativeJoints[paths[source]] else { throw RecitalCompleteMotionError.binding }
-                drivers.append(.init(joint: native,
-                    restLocalRotation: simd_quatd(vector: SIMD4(binding.joints[source].rest.rotation)), side: side))
-            }
-            let groups = Dictionary(uniqueKeysWithValues: performer.morphs.map { ($0.groupID, $0) })
-            var materialCorrections: [String: RecitalSkinSurface.CMCCorrection] = [:]
-            var rowDrivers: [Int: Int] = [:]
-            for part in skin.parts {
-                guard let groupID = part.morphGroupID, let group = groups[groupID] else {
-                    throw RecitalCompleteMotionError.binding
-                }
-                let names = binding.morphs[group.row].names
-                guard names.count == Self.sourceNames.count, Set(names) == Set(Self.sourceNames) else {
-                    throw RecitalCompleteMotionError.binding
-                }
-                let driver = part.hand == .left ? 0 : 1
-                if let prior = rowDrivers[group.row], prior != driver { throw RecitalCompleteMotionError.binding }
-                rowDrivers[group.row] = driver
-                let nativeNames = try Self.sourceNames.map { name -> String in
-                    guard let source = names.firstIndex(of: name),
-                          let native = group.channels.firstIndex(of: source) else {
-                        throw RecitalCompleteMotionError.binding
-                    }
-                    return group.names[native]
-                }
-                materialCorrections[part.id] = .init(driver: driver, morphNames: nativeNames)
-            }
-            guard Set(rowDrivers.values) == [0, 1] else { throw RecitalCompleteMotionError.binding }
-            self.drivers = drivers
-            self.materialCorrections = materialCorrections
-            source = try .init(binding: binding, rowDrivers: rowDrivers)
-        }
-
-        func applying(to pose: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
-            try source.applying(to: pose)
-        }
-
-        func validate(_ pose: RecitalCompleteMotionDocument.Pose) throws {
-            try source.validate(pose)
-        }
-    }
-
-    let skin: RecitalSkinSurface
-    let binding: RecitalCompleteMotionDocument.Binding
-    private let morphs: [Morph]
-
-    init(skin: RecitalSkinSurface, binding: RecitalCompleteMotionDocument.Binding,
-                     morphs: [Morph]) throws {
-        guard Set(morphs.map(\.groupID)).count == morphs.count,
-              Set(morphs.map(\.row)).count == morphs.count,
-              morphs.allSatisfy({ morph in
-                  binding.morphs.indices.contains(morph.row) && !morph.groupID.isEmpty
-                      && Set(morph.names).count == morph.names.count
-                      && morph.names.count == morph.channels.count
-                      && morph.channels.sorted() == Array(binding.morphs[morph.row].names.indices)
-              }) else { throw RecitalCompleteMotionError.binding }
-        let groups = Dictionary(uniqueKeysWithValues: morphs.map { ($0.groupID, $0) })
-        guard skin.parts.allSatisfy({ part in
-            guard let groupID = part.morphGroupID else { return part.morphs.isEmpty }
-            guard let group = groups[groupID] else { return false }
-            return group.names.count == part.morphs.count && Set(group.names) == Set(part.morphs.map(\.name))
-        }) else { throw RecitalCompleteMotionError.binding }
-        self.skin = skin
-        self.binding = binding
-        self.morphs = morphs
-    }
-
-    func morphWeights(for pose: RecitalCompleteMotionDocument.Pose) throws -> [String: [String: Float]] {
-        try binding.validate(pose)
-        return Dictionary(uniqueKeysWithValues: morphs.map { morph in
-            (morph.groupID, Dictionary(uniqueKeysWithValues: zip(morph.names, morph.weights(in: pose.morphs))))
-        })
-    }
-}
-
 /// Binds the reviewed full pose to the actual imported skeleton and every primitive's own weight set.
 @MainActor
 final class RecitalPerformerPose {
     private struct MorphTarget {
         let value: BlendShapeWeightsData
-        let mapping: RecitalPerformerSkinBinding.Morph
+        let row: Int
+        let channels: [Int]
     }
     private struct Target {
         let entity: ModelEntity
-        let contract: RecitalNativeImportContract.Model
         let joints: [Int]
         let component: BlendShapeWeightsComponent
         let morphs: [MorphTarget]
     }
 
     private let binding: RecitalCompleteMotionDocument.Binding
-    private let handByNativeID: [String: RecitalSkinSurface.Hand]
     private var targets: [Target]
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
@@ -148,9 +45,6 @@ final class RecitalPerformerPose {
         self.binding = binding
         let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
-        handByNativeID = Dictionary(uniqueKeysWithValues: assets.meshes.compactMap { mesh in
-            mesh.hand.map { (mesh.nativeID, $0) }
-        })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
         let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
         var seenMeshes = Set<String>(), seenMorphs = Set<RecitalSourcePrimitive>()
@@ -206,12 +100,11 @@ final class RecitalPerformerPose {
                     guard let index = channelIndexes[name] else { throw RecitalCompleteMotionError.binding }
                     return index
                 }
-                mapped.append(MorphTarget(value: group, mapping: .init(row: row, groupID: group.id,
-                    names: group.weightNames, channels: orderedChannels)))
+                mapped.append(MorphTarget(value: group, row: row, channels: orderedChannels))
             }
             guard usedGroups.count == groups.count else { throw RecitalCompleteMotionError.binding }
             groupCount += mapped.count
-            prepared.append(Target(entity: model, contract: nativeModel.contract, joints: jointMap,
+            prepared.append(Target(entity: model, joints: jointMap,
                                    component: component, morphs: mapped))
         }
         guard !prepared.isEmpty, seenMeshes == Set(meshSpecs.keys), seenMorphs == Set(morphRows.keys) else {
@@ -222,29 +115,6 @@ final class RecitalPerformerPose {
         morphGroupCount = groupCount
     }
 
-    /// A solver binding requires full geometry evidence for this owned model. Metadata-only
-    /// preparation and general pose publication do not claim this stronger verification.
-    func skinBinding(for model: ModelEntity) async throws -> RecitalPerformerSkinBinding {
-        guard let target = targets.first(where: { $0.entity === model }) else {
-            throw RecitalCompleteMotionError.binding
-        }
-        try target.contract.requireGeometryIdentity()
-        try Task.checkCancellation()
-        let capture = try RecitalSkinSurface.capture(model: model, handByNativeID: handByNativeID)
-        let contract = target.contract
-        let verification = Task.detached(priority: .userInitiated) {
-            try contract.validateGeometry(capture.geometry)
-            return try RecitalSkinSurface(joints: capture.joints, parts: capture.parts)
-        }
-        let skin = try await withTaskCancellationHandler {
-            try await verification.value
-        } onCancel: {
-            verification.cancel()
-        }
-        try Task.checkCancellation()
-        return try .init(skin: skin, binding: binding, morphs: target.morphs.map(\.mapping))
-    }
-
     /// Validate the complete transaction before mutating any native joint or weight.
     func apply(_ pose: RecitalCompleteMotionDocument.Pose) throws {
         try binding.validate(pose)
@@ -253,7 +123,7 @@ final class RecitalPerformerPose {
             var component = target.component
             for morph in target.morphs {
                 var value = morph.value
-                value.weights = BlendShapeWeights(morph.mapping.weights(in: pose.morphs))
+                value.weights = BlendShapeWeights(morph.channels.map { Float(pose.morphs[morph.row][$0]) })
                 component.weightSet.set(value)
             }
             target.entity.jointTransforms = target.joints.map { transforms[$0] }

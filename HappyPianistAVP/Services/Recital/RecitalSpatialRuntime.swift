@@ -93,8 +93,7 @@ final class RecitalSpatialRuntime {
     let root = Entity()
     private(set) var models: [ModelEntity] = []
     private(set) var metrics = Metrics()
-    private let stage: LoadedRecitalStage?
-    private let spatial: LoadedRecitalSpatial?
+    private let stage: LoadedRecitalStage
     private var program: LoadedRecital?
     private var programID: UUID?
     private weak var session: RecitalSession?
@@ -111,40 +110,28 @@ final class RecitalSpatialRuntime {
     private var generation = 0
     private var stopped = false
 
-    var presentationScale: Float { stage?.configuration.presentation.scale ?? 1 }
-    var performerTitle: String? { stage?.configuration.performer.title }
-    var performerLicense: String? { stage?.configuration.performer.license }
+    var presentationScale: Float { stage.configuration.presentation.scale }
+    var performerTitle: String? { stage.configuration.performer.title }
+    var performerLicense: String? { stage.configuration.performer.license }
     private(set) var presentation: RecitalVolumePresentation?
 
     init(stage: LoadedRecitalStage, session: RecitalSession) {
         self.stage = stage
-        spatial = nil
         self.session = session
         geometry = stage.geometry
         root.name = "R1Recital"
     }
 
-    /// Direct archive playback also uses the same stage loader and binding path.
-    init(program: LoadedRecital, session: RecitalSession) throws {
-        stage = program.stage
-        spatial = program.spatial
+    convenience init(program: LoadedRecital, session: RecitalSession) throws {
+        guard let stage = program.stage else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        self.init(stage: stage, session: session)
         self.program = program
         programID = session.spatialProgramID
-        self.session = session
-        guard let geometry = program.stage?.geometry ?? program.spatial?.geometry else {
-            throw RecitalArchiveError.inconsistentSpatialAssets
-        }
-        self.geometry = geometry
-        root.name = "R1Recital"
     }
 
     /// Imports and validates the actual piano, performer and lighting once.
     /// The entities are not owned by a particular song or animation version.
     func load() async throws {
-        guard let pianoURL = stage?.pianoURL ?? spatial?.pianoURL,
-              let performerURL = stage?.performerURL ?? spatial?.performerURL else {
-            throw RecitalArchiveError.inconsistentSpatialAssets
-        }
         let currentGeneration = generation
         let clock = ContinuousClock(), started = clock.now
         let initialProgram = program
@@ -157,9 +144,9 @@ final class RecitalSpatialRuntime {
                   initialID == nil || session?.spatialProgramID == initialID else { throw CancellationError() }
         }
         try current()
-        let piano = try await Entity(contentsOf: pianoURL)
+        let piano = try await Entity(contentsOf: stage.pianoURL)
         try current()
-        let performer = try await Entity(contentsOf: performerURL)
+        let performer = try await Entity(contentsOf: stage.performerURL)
         try current()
         keys = try geometry.keys.map { spec in
             let entity = try Self.required(spec.node, in: piano)
@@ -177,27 +164,19 @@ final class RecitalSpatialRuntime {
             try Self.checkMatrix(entity.transformMatrix(relativeTo: piano), expected: expected.matrix)
             return (entity, spec)
         }
-        if let contract = stage?.nativeImportContract ?? spatial?.nativeImportContract,
-           let assets = stage?.assets ?? spatial?.assets {
+        if let contract = stage.nativeImportContract,
+           let assets = stage.assets {
             let prepared = try contract.prepare(performer, assets: assets)
             imported = prepared
             models = prepared.models.map(\.entity)
             restTransforms = models.map(\.jointTransforms)
             metrics.modelCount = prepared.partCount
         } else {
-            guard let stage else { throw RecitalArchiveError.inconsistentSpatialAssets }
             try RecitalStaticStage.validatePerformer(performer, stage: stage)
         }
         performer.stopAllAnimations(recursive: true)
         self.performer = performer
-        if let stage {
-            try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
-        } else {
-            let lighting = try await RecitalStageLighting()
-            root.addChild(piano)
-            root.addChild(performer)
-            lighting.install(on: root)
-        }
+        try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
         presentation = try RecitalVolumePresentation(root: root)
         if let initialProgram, let initialID {
@@ -213,9 +192,7 @@ final class RecitalSpatialRuntime {
         guard !stopped, performer != nil else { throw RecitalArchiveError.inconsistentSpatialAssets }
         if programID == id, motion != nil, next != nil { return }
         if let next {
-            guard next.stage?.configurationSHA256 == stage?.configurationSHA256,
-                  next.stage != nil || (next.spatial?.pianoURL == spatial?.pianoURL
-                      && next.spatial?.performerURL == spatial?.performerURL) else {
+            guard next.stage?.configurationSHA256 == stage.configurationSHA256 else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
         }
@@ -223,13 +200,13 @@ final class RecitalSpatialRuntime {
         guard let next else { return }
         let nextMotion = try RecitalPianoMotion(performance: next.performance)
         let nextPose: RecitalPerformerPose?
-        if let track = next.spatial?.motion?.track {
-            guard let imported, let assets = next.spatial?.assets else { throw RecitalCompleteMotionError.binding }
+        if let track = next.spatial?.motion.track {
+            guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
             nextPose = try RecitalPerformerPose(imported: imported, assets: assets, track: track)
         } else {
             #if DEBUG
             if let clip = next.researchMotion {
-                guard let imported, let assets = stage?.assets else { throw RecitalCompleteMotionError.binding }
+                guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
                 nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: clip.binding)
             } else {
                 nextPose = nil
@@ -331,7 +308,7 @@ final class RecitalSpatialRuntime {
 
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let program, let motion else { return }
-        if let track = program.spatial?.motion?.track, let pose = try track.pose(at: seconds) {
+        if let track = program.spatial?.motion.track, let pose = try track.pose(at: seconds) {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }

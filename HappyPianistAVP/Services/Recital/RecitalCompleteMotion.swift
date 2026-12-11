@@ -29,7 +29,6 @@ enum RecitalCompleteMotionError: LocalizedError, Equatable {
 struct RecitalCompleteMotionDocument: Decodable, Sendable {
     struct Contract: Decodable, Sendable {
         let kind: String
-        let maximumPlaybackRate: Double
         let interpolation: String
     }
     struct Hashes: Decodable, Sendable {
@@ -64,6 +63,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             let name: String
             let parent: String?
             let rest: JointTransform
+            var allowsTranslation: Bool? = nil
         }
         struct Morph: Decodable, Sendable {
             let mesh: String
@@ -74,30 +74,34 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         let morphs: [Morph]
 
         func jointPaths() throws -> [String] {
-            guard !joints.isEmpty, joints.count <= 256,
+            guard !joints.isEmpty,
                   Set(joints.map(\.name)).count == joints.count,
                   joints.filter({ $0.parent == nil }).count == 1,
                   joints.allSatisfy({ !$0.name.isEmpty && !$0.name.contains("/") && $0.rest.isValid })
             else { throw RecitalCompleteMotionError.binding }
             let indexes = Dictionary(uniqueKeysWithValues: joints.enumerated().map { ($0.element.name, $0.offset) })
             var paths = [String?](repeating: nil, count: joints.count)
-            var visiting = Set<Int>()
-            func visit(_ index: Int) throws -> String {
-                if let path = paths[index] { return path }
-                guard visiting.insert(index).inserted else { throw RecitalCompleteMotionError.binding }
-                let joint = joints[index]
-                let path: String
-                if let parent = joint.parent {
+            for index in joints.indices where paths[index] == nil {
+                var chain: [Int] = []
+                var visiting = Set<Int>()
+                var cursor = index
+                var parentPath: String?
+                while paths[cursor] == nil {
+                    guard visiting.insert(cursor).inserted else { throw RecitalCompleteMotionError.binding }
+                    chain.append(cursor)
+                    guard let parent = joints[cursor].parent else { break }
                     guard let parentIndex = indexes[parent] else { throw RecitalCompleteMotionError.binding }
-                    path = try visit(parentIndex) + "/" + joint.name
-                } else {
-                    path = joint.name
+                    cursor = parentIndex
                 }
-                visiting.remove(index)
-                paths[index] = path
-                return path
+                parentPath = paths[cursor]
+                for child in chain.reversed() {
+                    let name = joints[child].name
+                    let path = parentPath.map { $0 + "/" + name } ?? name
+                    paths[child] = path
+                    parentPath = path
+                }
             }
-            return try joints.indices.map(visit)
+            return paths.compactMap { $0 }
         }
 
         /// Checks the authored binding independently of a native entity's current pose.
@@ -116,7 +120,8 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             }
             var nativeRest: [JointTransform] = []
             for joint in joints {
-                guard let source = declaredJoints[joint.name], source.parent == joint.parent else {
+                guard let source = declaredJoints[joint.name], source.parent == joint.parent,
+                      (source.allowsTranslation ?? false) == (joint.allowsTranslation ?? false) else {
                     throw RecitalCompleteMotionError.binding
                 }
                 nativeRest.append(.init(position: source.translation.map(Double.init),
@@ -142,7 +147,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             for (index, value) in pose.joints.enumerated() {
                 let joint = joints[index]
                 guard value.isValid, value.scale == joint.rest.scale,
-                      joint.parent == nil || joint.name == "pelvis" || value.position == joint.rest.position
+                      joint.parent == nil || joint.allowsTranslation == true || value.position == joint.rest.position
                 else { throw RecitalCompleteMotionError.binding }
             }
             for (index, values) in pose.morphs.enumerated() {
@@ -156,14 +161,22 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         func worldMatrices(_ transforms: [JointTransform]) -> [simd_double4x4] {
             let indexes = Dictionary(uniqueKeysWithValues: joints.enumerated().map { ($0.element.name, $0.offset) })
             var worlds = [simd_double4x4?](repeating: nil, count: joints.count)
-            func world(_ index: Int) -> simd_double4x4 {
-                if let matrix = worlds[index] { return matrix }
-                let local = transforms[index].matrix
-                let value = joints[index].parent.map { world(indexes[$0]!) * local } ?? local
-                worlds[index] = value
-                return value
+            // The hierarchy was validated before sampling; build parent chains iteratively.
+            for index in joints.indices where worlds[index] == nil {
+                var chain: [Int] = []
+                var cursor = index
+                while worlds[cursor] == nil {
+                    chain.append(cursor)
+                    guard let parent = joints[cursor].parent else { break }
+                    cursor = indexes[parent]!
+                }
+                var parentWorld = worlds[cursor] ?? matrix_identity_double4x4
+                for child in chain.reversed() {
+                    parentWorld = parentWorld * transforms[child].matrix
+                    worlds[child] = parentWorld
+                }
             }
-            return joints.indices.map(world)
+            return worlds.compactMap { $0 }
         }
     }
     struct Pose: Decodable, Sendable {
@@ -230,9 +243,8 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     let review: Review
 
     func validateShape() throws -> [String] {
-        guard version == 5, motionContract.kind == "complete-local-trs/v1",
-              motionContract.maximumPlaybackRate == 1.25,
-              motionContract.interpolation == "linear-position-and-non-cmc-morph/slerp-local-rotation/pose-driven-cmc",
+        guard version == 6, motionContract.kind == "complete-local-trs/v1",
+              motionContract.interpolation == "linear-position-and-morph/slerp-local-rotation",
               hashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               !sourceHashes.isEmpty, sourceHashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               frames.count >= 2, binding.morphs.count <= 128,
@@ -276,48 +288,13 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         try validateBinding(assets)
     }
 
-    /// Every primitive of an authored hand mesh instance uses the same thumb driver.
-    /// Source node/mesh identity is explicit; display names and morph row order are not bindings.
-    func cmcRowDrivers() throws -> [Int: Int] {
-        guard hands.map(\.side) == ["left", "right"] else { throw RecitalCompleteMotionError.binding }
-        let instances = try hands.map { hand -> RecitalSourcePrimitive in
-            guard let first = hand.digits.first?.surface.source,
-                  hand.digits.allSatisfy({ $0.surface.source.nodeIndex == first.nodeIndex
-                      && $0.surface.source.meshIndex == first.meshIndex }) else {
-                throw RecitalCompleteMotionError.binding
-            }
-            return first
-        }
-        guard instances[0].nodeIndex != instances[1].nodeIndex
-                || instances[0].meshIndex != instances[1].meshIndex else {
-            throw RecitalCompleteMotionError.binding
-        }
-        var rows: [Int: Int] = [:]
-        for (row, morph) in binding.morphs.enumerated() {
-            let matches = instances.indices.filter { index in
-                instances[index].nodeIndex == morph.source.nodeIndex
-                    && instances[index].meshIndex == morph.source.meshIndex
-            }
-            if let driver = matches.first {
-                guard matches.count == 1 else { throw RecitalCompleteMotionError.binding }
-                rows[row] = driver
-            }
-        }
-        return rows
-    }
-
     func validateBinding(_ assets: RecitalSpatialAssets) throws {
         try binding.validateAssets(assets)
         let meshes = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.source, $0) })
-        for (row, driver) in try cmcRowDrivers() {
-            guard let mesh = meshes[binding.morphs[row].source],
-                  mesh.hand == (driver == 0 ? .left : .right) else {
-                throw RecitalCompleteMotionError.binding
-            }
-        }
         for (handIndex, hand) in hands.enumerated() {
             for (digitIndex, digit) in hand.digits.enumerated() {
                 guard let mesh = meshes[digit.surface.source], digit.surface.index < mesh.vertices,
+                      mesh.name == digit.surface.mesh,
                       mesh.hand == (handIndex == 0 ? .left : .right) else {
                     throw RecitalCompleteMotionError.binding
                 }
@@ -401,85 +378,14 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     }
 }
 
-/// One authored CMC field for numerical candidates and the sampled motion pose.
-/// Native joint indices and native channel names remain the skin binding's responsibility.
-struct RecitalCMCCorrectives: Sendable {
-    static let sourceNames = (0...2).flatMap { x in
-        (0...2).flatMap { y in (0...2).map { "CMC_SourceDetail_\(x)\(y)\($0)" } }
-    }
-    let drivers: [PianoCMCCorrectiveField.Driver]
-    private let binding: RecitalCompleteMotionDocument.Binding
-    private let rows: [(index: Int, driver: Int, channels: [Int])]
-
-    init(binding: RecitalCompleteMotionDocument.Binding, rowDrivers: [Int: Int]) throws {
-        _ = try binding.jointPaths()
-        guard Set(rowDrivers.values) == [0, 1],
-              rowDrivers.keys.allSatisfy({ binding.morphs.indices.contains($0) }) else {
-            throw RecitalCompleteMotionError.binding
-        }
-        for (index, morph) in binding.morphs.enumerated() {
-            if morph.names.contains(where: { $0.hasPrefix("CMC_SourceDetail_") }),
-               rowDrivers[index] == nil { throw RecitalCompleteMotionError.binding }
-        }
-        var drivers: [PianoCMCCorrectiveField.Driver] = []
-        for (side, suffix) in [(PianoCMCCorrectiveField.Side.left, "l"), (.right, "r")] {
-            guard let joint = binding.joints.firstIndex(where: { $0.name == "thumb_1_\(suffix)" }) else {
-                throw RecitalCompleteMotionError.binding
-            }
-            drivers.append(.init(joint: joint,
-                restLocalRotation: simd_quatd(vector: SIMD4(binding.joints[joint].rest.rotation)), side: side))
-        }
-        self.drivers = drivers
-        self.binding = binding
-        rows = try rowDrivers.keys.sorted().map { row in
-            let names = binding.morphs[row].names
-            guard names.count == Self.sourceNames.count, Set(names) == Set(Self.sourceNames) else {
-                throw RecitalCompleteMotionError.binding
-            }
-            let channels = try Self.sourceNames.map { name -> Int in
-                guard let index = names.firstIndex(of: name) else { throw RecitalCompleteMotionError.binding }
-                return index
-            }
-            return (row, rowDrivers[row]!, channels)
-        }
-    }
-
-    func applying(to pose: RecitalCompleteMotionDocument.Pose) throws -> RecitalCompleteMotionDocument.Pose {
-        try binding.validate(pose)
-        let weights = try drivers.map { driver in
-            try PianoCMCCorrectiveField.evaluate(driver: driver,
-                currentLocalRotation: simd_quatd(vector: SIMD4(pose.joints[driver.joint].rotation))).weights
-        }
-        var morphs = pose.morphs
-        for row in rows {
-            for (channel, source) in row.channels.enumerated() {
-                morphs[row.index][source] = weights[row.driver][channel]
-            }
-        }
-        return .init(time: pose.time, joints: pose.joints, morphs: morphs)
-    }
-
-    func validate(_ pose: RecitalCompleteMotionDocument.Pose) throws {
-        let expected = try applying(to: pose)
-        for row in rows {
-            guard pose.morphs[row.index].map(Float.init) == expected.morphs[row.index].map(Float.init) else {
-                throw RecitalCompleteMotionError.binding
-            }
-        }
-    }
-}
-
 /// Validates representation once; offline tests may inspect a track that fails production quality gates.
 struct RecitalPerformerTrack: Sendable {
     let document: RecitalCompleteMotionDocument
     let jointPaths: [String]
-    private let cmc: RecitalCMCCorrectives
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
 
     init(document: RecitalCompleteMotionDocument) throws {
         jointPaths = try document.validateShape()
-        cmc = try .init(binding: document.binding, rowDrivers: document.cmcRowDrivers())
-        for frame in document.frames { try cmc.validate(frame.pose) }
         self.document = document
     }
 
@@ -493,7 +399,7 @@ struct RecitalPerformerTrack: Sendable {
         let b = frames[right].pose
         if time == b.time { return b }
         let a = frames[right - 1].pose
-        return try cmc.applying(to: RecitalPoseSampling.interpolate(a, b, at: time))
+        return RecitalPoseSampling.interpolate(a, b, at: time)
     }
 }
 

@@ -102,7 +102,6 @@ struct RecitalNativeImportContractTests {
         #expect(stage.configuration.performer.binding == .staticPreview)
         #expect(stage.nativeImportContract == nil)
         #expect(stage.assets == nil)
-        #expect(Contract.bundledSources().isEmpty)
     }
 
     @Test func packedNativeBuffersMatchIndependentKnownDigests() throws {
