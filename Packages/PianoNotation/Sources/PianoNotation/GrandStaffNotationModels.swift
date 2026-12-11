@@ -501,7 +501,10 @@ public struct GrandStaffNotationContext: Equatable {
         let clef = GrandStaffClefPlacement(signToken: lower ? bassClefSignToken : trebleClefSignToken,
             line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber)
         let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef)
-        return run.glyphs.isEmpty ? nil : run
+        guard !run.glyphs.isEmpty else { return nil }
+        let position = GrandStaffWrittenPosition(key.attributes)
+        return run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,
+            verticalOffset: run.verticalOffset(for: position))
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.

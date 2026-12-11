@@ -1849,10 +1849,11 @@ struct GrandStaffNotationLayoutService {
             let hasInline = change.clef != nil || !key.inline.isEmpty || placed != nil
             guard hasInline || key.beforeBarline != nil else { return nil }
             let clefWidth = origin + 1
-            let precedingWidth = clefWidth + key.inlineWidth
+            let precedingWidth = max(clefWidth, (key.inlineMaxX ?? origin) + 1)
             let meterExtent = placed.map { max(0, $0.bounds.maxX - automaticX) } ?? 0
             return .init(source: change, meterInk: placed, keyLayout: key, hasInline: hasInline,
-                leftExtent: max(1.1, -(placed?.bounds.minX ?? 0) + 0.1),
+                leftExtent: max(1.1, -(placed?.bounds.minX ?? 0) + 0.1,
+                    -(key.inlineMinX ?? 0) + 0.1),
                 rightExtent: max(1.1, precedingWidth + meterExtent + 0.8))
         }
     }

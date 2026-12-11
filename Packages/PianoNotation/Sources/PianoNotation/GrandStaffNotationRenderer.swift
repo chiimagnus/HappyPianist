@@ -471,12 +471,14 @@ struct GrandStaffNotationRenderer {
             maximumX = max(maximumX, drawMusicGlyph(
                 glyph.ink.glyph,
                 baselineAt: CGPoint(x: xStart + CGFloat(glyph.x) * layout.lineSpacing,
-                    y: layout.yPosition(staffStep: glyph.staffStep, staffNumber: staffNumber)),
-                centeredOnAdvance: glyph.centeredOnAdvance, scale: scale, color: .primary, opacity: 1,
+                    y: layout.yPosition(staffStep: glyph.staffStep, staffNumber: staffNumber)
+                        - run.verticalOffset * layout.lineSpacing),
+                centeredOnAdvance: glyph.centeredOnAdvance, scale: scale * run.fontScale,
+                color: writtenColor(run.argb), opacity: 1,
                 in: context, layout: layout
             ))
         }
-        return (run.width * layout.lineSpacing, maximumX)
+        return (max(0, run.x + run.width) * layout.lineSpacing, maximumX)
     }
 
     @discardableResult
