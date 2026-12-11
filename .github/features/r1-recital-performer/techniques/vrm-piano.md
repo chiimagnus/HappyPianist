@@ -24,8 +24,6 @@ MIDI→指法搜索→手腕和十指 IK→骨骼动画。学习 Viterbi／束�
 
 先恢复固定作者源码及原许可模型，在原目录执行 `node fingering/test.js`、`node expression/test.js`；原两曲 CLI 和 Helium evaluateFit 操作见 [作者测试与共同曲谱原报告](../research/2026-12-07/native-performance/vrm-piano-20261208.md)，原适配脚本和证据见 [VRM 同谱脚本和原始回执](../research/2026-12-07/native-performance/vrm-piano-candidate7-20261208-evidence.zip)。同谱固定 performance SHA-256 `8d7ca1ac5e5502566ffde6e848332d234892e7f21a1803a578b296c636cc93e3`；原物理释放与发声结束分别映射 fingerEnd/end，不补造踏板。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ## HappyPianist 整曲原生研究回放（2026-12-11）
 
 冻结作者 commit 与 Three.js r170，不运行网页播放器。用原 `PianoPerformer._apply` 在 Node 中离线计算；适配实际 CC0 导入合同的骨骼层级与 88 个琴键接触点，建立归一化参考姿态并将结果还原为原生骨骼局部旋转。保留萨蒂演奏归档的 455 音、手别、指法、物理松键和声音结束；使用本项目既有琴键、踏板、音频及回放时钟。脚和 morph 使用静态原始值，不声称生成了踩踏板或表情动作。
@@ -34,11 +32,11 @@ MIDI→指法搜索→手腕和十指 IK→骨骼动画。学习 Viterbi／束�
 
 通过 `research-local-trs/v1` 现有格式保存 49,377,846 字节原生动作，以独立 `localResearch` 舞台装入已验证的 Debug App 副本并重新签名，未改 Swift 或默认发行配置。visionOS 27.2 私有设备实际加载并播放，读回 2.645233／17.2159／65.2799 秒；Roamer 8 秒原生音画录制自然完成，231 帧，音频最大 −26 dB。App 准备较慢；未逐时验完整曲可见动作、实际皮肤接触、足部、连续碰撞、专业听评或正式发布质量。保留原基准 App 副本，不以加载成功代替正式验收。
 
-本机归档 [vrm-piano-native](../research/2026-12-11/vrm-piano-native/)：`receipt.json` 记录版本、哈希、实测与复算；`export-vrm.mjs`、`source-motion.json` 为离线求解脚本及真实原始轨迹；`research-motion.json` 与 `configuration.json` 保存本轮原始原生动作与当时的舞台配置，录像已按用户要求删除，保留观察及音画回执。现行运行入口统一为 [研究动作版本注册](../../../../Resources/Music/README.md#研究动作版本)，原始候选已放入 `Resources/Music/satie-gymnopedie-1/motions/vrm-piano-v1/`；历史单动作舞台配置仅作实验回执，不再作为构建入口。 若重新求解，在隔离目录恢复固定作者源码、Three.js 0.170.0 与该导出脚本（依赖归档 SHA 见回执），在 HappyPianist 根执行 `node <隔离目录>/export-vrm.mjs`。此次原生打包由独立实验完成，不宣称已有通用第三方转换器。后续以此真实回放作为同源对照，修正手指张合、接触与离键运动后再评估采用。
+本机归档 [vrm-piano-native](../research/2026-12-11/vrm-piano-native/) 保留版本与数值回执、导出脚本、历史舞台配置及播放观察；原始轨迹、生成动作和录像已退役。原人物与研究版本不再是当前运行入口；如需重新评估，须按现行计划以许可明确的输入重新生成和验收。原实验不证明已有通用第三方转换器。
 
 ### 同谱参数对照
 
-为验证多版本选择，冻结相同人物、钢琴、455 音与原计时，另外运行作者原算法的 `tipSolve=false`（关闭末尾横向割线修正），不是另一种独立算法。真实输出 5,990 帧，21,374 个骨骼×帧旋转与原候选不同；18,997 个按键采样中横向超半键宽从 1,903 增至 7,573，垂直悬空超过 8 mm 仍为 5,463。两者使用同一指腹标记近似指标，不能据此宣称完整皮肤接触通过。原件见 [no-lateral](../research/2026-12-11/vrm-piano-native/no-lateral/)，注册候选 `Resources/Music/satie-gymnopedie-1/motions/vrm-piano-v1-no-lateral/`。新算法的真实结果可独立注册，不需要复制音乐归档或重新选择舞台。
+为验证多版本选择，冻结相同人物、钢琴、455 音与原计时，另外运行作者原算法的 `tipSolve=false`（关闭末尾横向割线修正），不是另一种独立算法。真实输出 5,990 帧，21,374 个骨骼×帧旋转与原候选不同；18,997 个按键采样中横向超半键宽从 1,903 增至 7,573，垂直悬空超过 8 mm 仍为 5,463。两者使用同一指腹标记近似指标，不能据此宣称完整皮肤接触通过。历史 [no-lateral 回执](../research/2026-12-11/vrm-piano-native/no-lateral/export-receipt.json) 保留，原动作轨迹及注册版本已退役。
 
 ## 独立对照：Hand-thesia 的连续动作与原谱持键
 
@@ -71,5 +69,3 @@ MIDI→指法搜索→手腕和十指 IK→骨骼动画。学习 Viterbi／束�
 ## 下一步复现与采用判据
 
 以 Rain 同版资产重新生成整曲原生轨迹后，独立核对实际有限键帽、指腹接触、持键、释放、连续碰撞、自然指间开合及脚部姿态；同源比较现有自研求解。未通过正式质量门前不替换默认演出。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。

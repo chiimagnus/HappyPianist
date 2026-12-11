@@ -1,61 +1,27 @@
 # R1 技术研究与复现
 
-[T12–T14](../plan-p1.md#p1-t12) 的统一研究目录。每项技术只维护一个 Markdown：原理、官方来源、版本与输入、实际复现方法、结果、失败、尚缺证据及采用判据。未运行的技术明确记录真实阻塞及下一实验，不将文献阅读当作复现。
+当前技术决策以 [Feature Plan](../plan-p1.md#algorithm-decision) 为准：Swift V2 联合规划、现有原生运动链及接触求解；[midi-to-PianoMotion](midi-to-pianomotion.md) 是唯一跨环节参考，[CasADi](casadi.md) + [IPOPT](ipopt.md) 是一组有界连续优化备选，不开启其它并行路线或自训练。
 
-本目录是参考资料与历史实证，不是研发队列。当前初步选型以 [Feature Plan 的技术决策](../plan-p1.md#algorithm-decision) 为唯一依据：Swift V2 联合规划、现有原生运动链及接触求解；midi-to-PianoMotion 为唯一跨环节参考，CasADi + IPOPT 仅为连续优化的有界备选。其余专题的“下一步”是历史待验证条件，不是当前执行指令；不再遍历本表。
-仅在现有路线有明确证据不足时才重新选择一个已有合法模型或非神经网络方法，不自行训练神经网络。
-产品需求和实时状态分别见 [idea.md](../idea.md) 与 [todo.toml](../todo.toml)。
+每项技术只维护一个专题，保留原理、来源、实际复现、关键结果、失败与采用条件。以下目录是历史参考，不是研发队列；专题中的下一步仅表示适用条件，不是当前指令。
 
-既有历史报告、日志、脚本及原始回执仍保留在 [research](../research/README.md) 供审计及重跑；不在本目录另建资料、任务副本、日期分卷或符号链接。新的技术结论和复现步骤直接更新相应专题，只将确有必要的原始证据归档至 research。原始实验归档继续遵循仓库现有本地忽略策略；仅有 Git 检出时，复现所需历史原件须从本地归档恢复，不将缺少原件视为已完成复现。
+## [T12 · 程序化演奏](../plan-p1.md#p1-t12)
 
-## [T12 · 程序化钢琴演奏](../plan-p1.md#p1-t12)
+- [vrm-piano](vrm-piano.md)
+- [midi-to-PianoMotion](midi-to-pianomotion.md)
 
-| 技术 | 已核证据 | 下一步最小输入 |
-| --- | --- | --- |
-| [vrm-piano](vrm-piano.md) | 原版整段与同谱；松键身份有丢失 | 同版 R1 可用的绑定、有限键帽与短段连续轨，比较持键和实际释放 |
-| [midi-to-PianoMotion](midi-to-pianomotion.md) | 原几何调度及键回程；R1 拒绝原骨架导出 | 许可明确的原兼容角色与逐指接触校准；或有同等语义的 R1 骨架转换 |
+## [T13 · 运动学、接触与控制](../plan-p1.md#p1-t13)
 
-## [T13 · 运动学、接触与灵巧控制](../plan-p1.md#p1-t13)
+- 运动学：[mink](mink.md)、[Pinocchio](pinocchio.md)、[Dex Retargeting](dex-retargeting.md)
+- 优化与碰撞：[CasADi](casadi.md)、[IPOPT](ipopt.md)、[TrajOpt](trajopt.md)、[IPC Toolkit](ipc-toolkit.md)、[cuRobo](curobo.md)
+- 仿真与控制：[MuJoCo](mujoco.md)、[RoboPianist](robopianist.md)、[RP1M](rp1m.md)、[Isaac Lab](isaac-lab.md)、[SPIDER](spider.md)
 
-| 技术 | 已核证据 | 下一步最小输入 |
-| --- | --- | --- |
-| [MuJoCo](mujoco.md) | 原版 CPU 仿真；整曲刚体初版 | 同版物理材料、致动器和独立键深参考，才可做人体接触对照 |
-| [mink](mink.md) | 原版同骨架 IK；同钟硬等式负控 | 有真实初态、目标键面和释放条件的连续复音乐句 |
-| [RoboPianist](robopianist.md) | 原控制、5 ms 动键与仿真力正负控 | 新策略需有合法权重及配套谱；原生采用另需独立键面与速度验证 |
-| [RP1M](rp1m.md) | 两曲原始轨作同钟复算；历史写出器未证 | 原采集写出器与逐步记录，才可判目标存在哪个步或前瞻槽 |
-| [cuRobo](curobo.md) | 固定源码；原轨迹入口依赖 CUDA | 支持原测试的 CUDA 环境及同几何短段；不做空壳移植 |
-| [Isaac Lab](isaac-lab.md) | 原 CPU 位置核实跑；双指、角域负控 | 完整原仿真需对应版本的运行环境；R1 比较先具备同钟多触点轨 |
-| [SPIDER](spider.md) | 核原 CPU 入口；未跑原 MPC | 许可覆盖用途的场景、控制配置与同钟参考输入 |
-| [Dex Retargeting](dex-retargeting.md) | 原三类优化；骨架预览未通过接触 | 标定的双手局部运动、逐指键时序和独立失败例 |
-| [Pinocchio](pinocchio.md) | 原版同骨架刚体正运动学与雅可比 | 同版材料点的真实导数和有限步位姿；骨点不能认证蒙皮 |
-| [CasADi](casadi.md) | 原局部几何与合成多时刻对照 | 封存连续难段、全几何与独立碰撞复核 |
-| [IPOPT](ipopt.md) | 与 CasADi 同一次局部原版实测 | 与其它求解器共用的完整时间窗、冻结初值与允许预算 |
-| [TrajOpt](trajopt.md) | 原局部优化；遗漏一条清距的反例 | 同一非线性难段的多时刻约束、原面全路径负控 |
-| [IPC Toolkit](ipc-toolkit.md) | 原静止／回弹键帽的非线性正负控 | 有定义的真实多关节连续函数与保守导数界；采样不能补作真轨 |
+## [T14 · 学习型动作与演奏先验](../plan-p1.md#p1-t14)
 
-## [T14 · 学习型动作与专业演奏先验](../plan-p1.md#p1-t14)
+- 手别与指法：[PianoHands.jl](pianohands.md)、[APF](apf.md)、[Lumikey](lumikey.md)、[PIG](pig.md)、[自训练研究（暂停）](self-training.md)
+- 演奏与动作：[PianoMime](pianomime.md)、[MUSIC](music.md)、[PianoMotion10M](pianomotion10m.md)、[FürElise](furelise.md)、[Pianoid](pianoid.md)、[SKY-Piano](sky-piano.md)、[MMIP](mmip.md)、[PianoFlow](pianoflow.md)、[BACH](bach.md)、[VPT](vpt.md)
 
-不独立调度此组实验；仅按主线明确失败及有界备选规则选择其中一个可用方法。下表为历史证据及原待验条件，不是当前开发队列。
+## 证据及维护
 
-| 技术 | 已核证据 | 下一步最小输入 |
-| --- | --- | --- |
-| [PianoMime](pianomime.md) | 原示范闭环、逐帧持键与限速负控 | 可用的生成权重／统计和明确许可，再按同谱触键验 |
-| [MUSIC](music.md) | 逐曲原权重实跑；换谱失败 | 许可明确的另一权重及配套谱，只能先验第二首曲子的可复现性 |
-| [PianoMotion10M](pianomotion10m.md) | 原手形及配对 MIDI 有效帧核对 | 权利清楚、可在现有设备运行的权重，及标定 MANO 接入 |
-| [FürElise](furelise.md) | 公开网格与键流；无独立指腹真值 | 同帧真实指名及接触，或合法可跑的生成源码与模型 |
-| [Pianoid](pianoid.md) | 公开标记；原第 4 阶段推理 | 第 2／3 阶段先需同段作者起音密度／特征及许可；不是手指生成 |
-| [Lumikey](lumikey.md) | 原权重与同候选筛选；未证物理收益 | 作品隔离的复音片段和已判定的真实接触正负候选 |
-| [APF](apf.md) | 原模型源码；其它指法算法另测 | 权利明确的权重才可复现原分数；持键研究须另有真正读取松键的实现 |
-| [PIG](pig.md) | 只核来源及许可 | 获准的精确作品／演奏者标注；不能作为触键真值 |
-| [PianoHands.jl](pianohands.md) | 原权重 CPU 重放；跨度和持键负控 | 原 CLI 需 Julia；只有另有可验证触键的人手标注才重复分手比较 |
-| [SKY-Piano](sky-piano.md) | 公开同钟动捕及双手近位对照 | 未补全手部、键深和独立指名接触组成的同钟跨手或复音窗口 |
-| [MMIP](mmip.md) | 核作者播放器；无同段数字原件 | 合法同 ID 的 FBX 与 MIDI，先核骨链、时钟和键盘对应 |
-| [PianoFlow](pianoflow.md) | 论文与时序指标反例 | 作者可执行发布或合法的配对数字轨和按松状态 |
-| [BACH](bach.md) | 论文及演示；没有公开可复算轨 | 获准的配套谱、局部骨架和原过渡输出 |
-| [VPT](vpt.md) | 原模型实跑；仅音频到键深先验 | 同一真实琴的键深和音频传感对照；不能替手部动作 |
-| [自训练小型模型](self-training.md) | 暂停，不计入 29 项外部技术 | 无当前试验，不拿自训填权重或标签缺口 |
+源码查阅、作者发布输出、原版实跑和 Rain 原生验收是不同证据层；未运行的方案不算复现。所有历史实测仅适用于记录的版本、输入与条件。现有路线出现明确瓶颈且同源验证条件齐备时，才按计划择一备选。
 
-## 继续条件
-
-优先读取已有回执，不重复已验证的实验。实际 Rain 连续失败窗口、同版键面与真实材料、冻结基线和预算齐备时，才按当前交付计划选取一个备选；没有合法原件、设备或模型运行条件时不扩展搜索队列。
-源码、作者输出、原版实跑和当前原生验收是不同证据层；各技术均未以正式 Rain 整曲通过原生真机验收。采用或拒绝的真实结果回写对应专题，必要原始证据归现有 research，不另建报告。
+新技术结论直接更新所属专题，只将必要实测结果、失败反例、复现输入、来源许可和回执存入 [research](../research/README.md)。已被替代的资产、完整构建与测试包、重复快照、过时媒体和可重建中间产物不长期保留。归档后删除逐字节相同的工作副本；当前实验依赖与不可替代证据除外。历史路径与 SHA 仅标识当时的原件，不保证仍可恢复；缺件须重新验证，不得借历史结果宣称 Rain 演出通过。

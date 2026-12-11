@@ -24,10 +24,6 @@ ARM64 `tesseract-robotics-nanobind==0.36.0.0rc1`、trajopt_ifopt、OSQPEigenSolv
 
 [第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip) 中 `trajopt_control.py`、`trajopt-result.json`、`deps-trajopt-venv.txt` 与安装失败日志。原命令：`.build/r1-external-candidates-20261209/round2/trajopt-venv/bin/python .build/r1-external-candidates-20261209/round2/trajopt_control.py`。
 
-原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
-
 ## 下一步复现与采用判据
 
 在真实多时刻、同等相关自由度和质量门下测试重新线性化、约束恢复及换位中间路径；独立比较完整耗时。
-
-共同条件见 [T16](../plan-p1.md#p1-t16)，正式需求见 [idea.md](../idea.md)；任务状态由 [Todo](../todo.toml) 维护。后续本技术的原理、复现、失败和采用判断直接更新本页，不另起平行报告。
