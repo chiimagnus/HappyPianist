@@ -117,7 +117,10 @@ enum RecitalStageResources {
 extension RecitalArchiveLoader {
     func loadStage() throws -> LoadedRecitalStage {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        return try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
-                                                allowResearch: RecitalStageResources.allowsResearch)
+        if let loadedStage { return loadedStage }
+        let stage = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
+                                                     allowResearch: RecitalStageResources.allowsResearch)
+        loadedStage = stage
+        return stage
     }
 }

@@ -104,29 +104,33 @@ struct RecitalVolumeStageView: View {
     @Environment(\.windowClippingMargins) private var clippingMargins
     @State private var container = Entity()
     @State private var runtime: RecitalSpatialRuntime?
-    @State private var presentation: RecitalVolumePresentation?
+    @State private var owner = UUID()
     @State private var stageBounds: RecitalVolumeLayout.Bounds?
     @State private var stagePresentationScale: Float = 1
 
     private struct StageIdentity: Equatable {
         let requestID: UUID
-        let programID: UUID?
         let attempt: Int
+    }
+
+    private struct ProgramIdentity: Equatable {
+        let stage: ObjectIdentifier?
+        let program: UUID
+        let loaded: Bool
     }
 
     private struct PaperIdentity: Equatable {
         let stage: ObjectIdentifier?
-        let program: UUID
         let score: String?
         let request: UUID
     }
 
     var body: some View {
-        let paperIdentity = PaperIdentity(stage: presentation.map(ObjectIdentifier.init),
-                                          program: session.spatialProgramID,
-                                          score: session.program?.manifest.score.sha256, request: requestID)
-        let identity = StageIdentity(requestID: requestID,
-            programID: session.program != nil ? session.spatialProgramID : nil, attempt: attempt)
+        let programIdentity = ProgramIdentity(stage: runtime.map(ObjectIdentifier.init),
+            program: session.spatialProgramID, loaded: session.program != nil)
+        let paperIdentity = PaperIdentity(stage: runtime.map(ObjectIdentifier.init),
+            score: session.program?.manifest.score.sha256, request: requestID)
+        let identity = StageIdentity(requestID: requestID, attempt: attempt)
         let desired = RecitalVolumeLayout.requestedSize(bounds: stageBounds, lifeSize: settings.lifeSize)
         // Keep physical metres invariant as the system scales the window.
         let worldMetrics = physicalMetrics.worldScalingCompensation(.unscaled)
@@ -150,7 +154,7 @@ struct RecitalVolumeStageView: View {
             RealityView { content in
                 content.add(container)
             } update: { content in
-                guard let placement, let root = container.children.first else { return }
+                guard session.ownsStage(owner), let placement, let root = container.children.first else { return }
                 // The entities are children of the RealityView, not of the scene's
                 // floor origin. Convert the actual local frame into that root space.
                 let viewBounds = content.convert(geometry.frame(in: .local), from: .local, to: container)
@@ -163,7 +167,7 @@ struct RecitalVolumeStageView: View {
                 let activeKeys = settings.illuminateKeys
                     ? session.program?.activeKeys(at: session.positionSeconds) ?? []
                     : []
-                presentation?.apply(activeKeys: activeKeys)
+                runtime?.presentation?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
                 renderedScale = placement?.scale
@@ -175,65 +179,41 @@ struct RecitalVolumeStageView: View {
         .preferredWindowClippingMargins(.horizontal, worldMetrics.convert(CGFloat(horizontalRequest), from: .meters))
         .preferredWindowClippingMargins(.depth, worldMetrics.convert(CGFloat(depthRequest), from: .meters))
         .task(id: identity) {
-            guard !Task.isCancelled, session.libraryRequest?.id == requestID,
-                  identity.programID == (session.program != nil ? session.spatialProgramID : nil) else { return }
-            runtime?.stop()
-            runtime = nil
-            presentation = nil
-            stageBounds = nil
-            stagePresentationScale = 1
-            renderedScale = nil
-            container.children.removeAll()
+            guard !Task.isCancelled, session.libraryRequest?.id == requestID else { return }
             session.spatialState = .opening
             session.spatialError = nil
-            var pending: RecitalSpatialRuntime?
             do {
-                let root: Entity
-                let presentationScale: Float
-                if let program = session.program {
-                    presentationScale = program.stage?.configuration.presentation.scale ?? 1
-                    let next = try RecitalSpatialRuntime(program: program, session: session)
-                    pending = next
-                    try await next.load()
-                    root = next.root
-                } else {
-                    let stage = try await session.loadStage()
-                    presentationScale = stage.configuration.presentation.scale
-                    root = try await RecitalStaticStage.load(stage: stage)
-                }
+                let stage = try await session.acquireStage(owner: owner)
                 try Task.checkCancellation()
-                guard session.libraryRequest?.id == requestID,
-                      identity.programID == (session.program != nil ? session.spatialProgramID : nil) else {
-                    pending?.stop()
-                    return
+                guard session.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
+                if stage.root.parent !== container {
+                    stage.root.isEnabled = false
+                    stage.root.removeFromParent()
+                    container.addChild(stage.root)
                 }
-                let nextPresentation = try RecitalVolumePresentation(root: root)
-                container.addChild(root)
-                let measured = try RecitalVolumeLayout.measure(root, in: container, presentationScale: presentationScale)
-                root.isEnabled = false
-                stagePresentationScale = presentationScale
-                stageBounds = measured
-                runtime = pending
-                presentation = nextPresentation
-                session.spatialState = .open
+                stagePresentationScale = stage.presentationScale
+                stageBounds = try RecitalVolumeLayout.measure(stage.root, in: container,
+                    presentationScale: stage.presentationScale)
+                runtime = stage
+                bindProgram(to: stage)
             } catch is CancellationError {
-                pending?.stop()
+                return
             } catch {
-                pending?.stop()
-                guard !Task.isCancelled, session.libraryRequest?.id == requestID else { return }
-                container.children.removeAll()
-                stageBounds = nil
-                renderedScale = nil
+                guard !Task.isCancelled, session.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
                 session.spatialState = .closed
                 session.spatialError = error.localizedDescription
                 session.suspend(window: requestID)
             }
         }
+        .onChange(of: programIdentity) {
+            guard let runtime, session.ownsStage(owner), session.libraryRequest?.id == requestID else { return }
+            bindProgram(to: runtime)
+        }
         .task(id: paperIdentity) {
             guard let root = container.children.first, paperIdentity.stage != nil else { return }
             @MainActor func isCurrent() -> Bool {
-                !Task.isCancelled && paperIdentity.stage == presentation.map(ObjectIdentifier.init)
-                    && paperIdentity.program == session.spatialProgramID
+                !Task.isCancelled && session.ownsStage(owner)
+                    && paperIdentity.stage == runtime.map(ObjectIdentifier.init)
                     && paperIdentity.score == session.program?.manifest.score.sha256
                     && session.libraryRequest?.id == paperIdentity.request
                     && root.parent === container
@@ -256,11 +236,21 @@ struct RecitalVolumeStageView: View {
             }
         }
         .onDisappear {
-            runtime?.stop()
+            session.releaseStage(owner: owner, transferring: true)
             runtime = nil
-            presentation = nil
             container.children.removeAll()
         }
     }
 
+    private func bindProgram(to stage: RecitalSpatialRuntime) {
+        do {
+            try stage.bind(session.program, id: session.spatialProgramID, at: session.positionSeconds)
+            session.spatialState = .open
+            session.spatialError = nil
+        } catch {
+            session.spatialState = .closed
+            session.spatialError = error.localizedDescription
+            session.suspend(window: requestID)
+        }
+    }
 }

@@ -543,7 +543,7 @@ P2 再集中完善人物全身协调、头颈呼吸表情、服装鞋发、踏�
 
 复用 `HappyPianistAVPApp`／`LiveAppGraph`、既有曲库数据和唯一欣赏会话。
 改造曲库平面窗口：移除黑胶展示及专属拖拽，嵌入同源人物与钢琴的静态 RealityView，使用原生选曲、导入与确认删除控件。预览不启动演奏会话；在所选曲目旁点击「欣赏」后才进入独立 Volume。
-不加载房间或布景，不启动欣赏 ImmersiveSpace，不另开平面控制窗口；控制置于 Volume Ornament，提供真实大小（优先 1:1；受实际 Volume 尺寸及系统授予的绘制余量限制时保持完整显示并报告实际比例）；不提供额外贴地或表面吸附功能。所有展示设置不重载资产、不更改动作轨迹与音乐时间。固定初始舞台朝向；模拟器全身、双手和踏板取景统一使用 Roamer 头部位姿并保存验收参数，具体命令见[Roamer 取景与录制](../../../docs/testing.md#roamer-取景与录制)，不提供 App 内固定视角选择。
+不加载房间或布景，不启动欣赏 ImmersiveSpace，不另开平面控制窗口；控制置于 Volume Ornament，提供真实大小（优先 1:1；受实际 Volume 尺寸及系统授予的绘制余量限制时保持完整显示并报告实际比例）；不提供额外贴地或表面吸附功能。所有展示设置不重载资产、不更改动作轨迹与音乐时间。曲库与欣赏窗口交接同一组实际原生实体，切曲与研究动作版本更新只替换曲目绑定，不销毁舞台。前下沿单一 Ornament 使用系统玻璃材质、原生按钮和 Slider，遵循 Apple [Ornaments](https://developer.apple.com/design/human-interface-guidelines/ornaments)、[Windows](https://developer.apple.com/design/human-interface-guidelines/windows) 和 [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)；实际尺寸及多观察角度不得被琴体遮挡。固定初始舞台朝向；模拟器全身、双手和踏板取景统一使用 Roamer 头部位姿并保存验收参数，具体命令见[Roamer 取景与录制](../../../docs/testing.md#roamer-取景与录制)，不提供 App 内固定视角选择。
 曲库实际谱面 SHA-256 必须匹配归档，不用曲名猜测、不播放其它曲目。内置萨蒂 Gymnopédie n° 1 为首位共同音乐基准，曲库仅读取谱面，欣赏匹配后使用同版归档音频；没有完整动作时明确标注音频与乐谱预览，没有匹配音乐归档时仅静态预览。
 使用原生 SwiftUI 提供播放／暂停、进度拖动、重播、跟随演奏的乐谱、琴键提示、前后台、关闭和失败恢复；
 不提供曲库独立音频导入与试听、欣赏内选曲、日夜切换、素材说明面板、速度、静音、音量或前后跳秒控件；

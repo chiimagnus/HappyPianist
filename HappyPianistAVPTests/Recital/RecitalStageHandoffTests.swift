@@ -1,0 +1,78 @@
+import Diagnostics
+import Foundation
+import Practice
+import RealityKit
+import simd
+import Testing
+@testable import HappyPianistAVP
+
+@Suite(.serialized)
+@MainActor
+struct RecitalStageHandoffTests {
+    @Test func stageSurvivesSongAndMotionBindingAndWindowHandoff() async throws {
+        let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let loader = RecitalArchiveLoader(rootURL: bundle,
+            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
+        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true)
+        let library = UUID(), volume = UUID(), returnedLibrary = UUID()
+        let libraryContainer = Entity(), volumeContainer = Entity(), returnContainer = Entity()
+
+        let stage = try await session.acquireStage(owner: library)
+        let root = stage.root
+        let originalLoad = stage.metrics.loadSeconds
+        libraryContainer.addChild(root)
+        let firstKey = try #require(root.findEntity(named: "key_60"))
+        let originalModels = stage.models.map(ObjectIdentifier.init)
+        let neutral = stage.models.map { $0.jointTransforms.map(\.matrix) }
+        let entries = try await loader.catalog()
+        try #require(entries.count >= 2)
+        let first = try await loader.load(entries[0])
+        let second = try await loader.load(entries[1])
+
+        // Claim before the old view disappears: it may no longer release or mutate the root.
+        let active = try await session.acquireStage(owner: volume)
+        #expect(active === stage)
+        volumeContainer.addChild(root)
+        session.releaseStage(owner: library, transferring: false)
+        #expect(root.parent === volumeContainer)
+        #expect(session.ownsStage(volume))
+
+        let paper = Entity()
+        paper.name = RecitalScorePaper.entityName
+        root.addChild(paper)
+        try stage.bind(first, id: UUID(), at: first.performance.notes.first?.time ?? 0)
+        #expect(root.components[RecitalFrameComponent.self] != nil)
+        #if DEBUG
+        for candidate in first.availableResearchMotions {
+            let animated = try await loader.attachingResearchMotion(to: first, candidateID: candidate.id)
+            try stage.bind(animated, id: UUID(), at: animated.researchPlaybackRange?.lowerBound ?? 0)
+            #expect(root.findEntity(named: RecitalScorePaper.entityName) === paper)
+            #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
+            try stage.bind(first, id: UUID(), at: 0)
+            #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
+        }
+        #endif
+        try stage.bind(second, id: UUID(), at: second.performance.notes.first?.time ?? 0)
+        #expect(stage.root === root)
+        #expect(root.findEntity(named: "key_60") === firstKey)
+        #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
+        #expect(stage.metrics.loadSeconds == originalLoad)
+
+        // Return to library, release only playback state. Then reenter on the same stage.
+        session.releaseStage(owner: volume, transferring: true)
+        #expect(root.parent == nil)
+        #expect(root.components[RecitalFrameComponent.self] == nil)
+        #expect(root.findEntity(named: RecitalScorePaper.entityName) == nil)
+        #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
+        #expect(abs(firstKey.orientation.angle) < 0.000001)
+        let returned = try await session.acquireStage(owner: returnedLibrary)
+        #expect(returned === stage)
+        returnContainer.addChild(root)
+        #expect(stage.metrics.loadSeconds == originalLoad)
+        session.releaseStage(owner: returnedLibrary, transferring: false)
+        #expect(root.children.isEmpty)
+        #expect(root.parent == nil)
+        #expect(stage.models.isEmpty)
+    }
+}
