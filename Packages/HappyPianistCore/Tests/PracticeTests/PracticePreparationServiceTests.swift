@@ -150,6 +150,39 @@ func preparationRejectsMissingMeasureStructure() async throws {
     }
 }
 
+@Test(arguments: [MusicXMLScoreOrder.written, .performed])
+func preparationBindsSplitPartAttributesToTheSameWrittenAndPerformedStaffRoles(order: MusicXMLScoreOrder) async throws {
+    let fixture = HappyPianistTestFixtures.url(named: "SplitPartGrandStaffPiano.musicxml")
+    let original = try String(contentsOf: fixture, encoding: .utf8)
+    let xml = original
+        .replacingOccurrences(of: "<divisions>1</divisions><clef><sign>G</sign>",
+            with: "<divisions>1</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign>")
+        .replacingOccurrences(of: "<divisions>1</divisions><clef><sign>F</sign>",
+            with: "<divisions>1</divisions><key><fifths>-2</fifths></key><time><beats>2</beats><beat-type>8</beat-type></time><clef><sign>F</sign>")
+    let url = try writePreparationFixture(named: "split-part-attributes", contents: xml)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let prepared = try await service.prepare(songID: UUID(), from: url,
+        file: ImportedMusicXMLFile(fileName: "Split Piano", storedURL: url, importedAt: .now),
+        options: .init(scoreOrder: order))
+    let timeline = try #require(prepared.attributeTimeline)
+    let sourceTimeline = prepared.scoreContext.logicalInstrument.attributeTimeline(for: prepared.scoreContext.sourceScore)
+    let upper = ScoreEventScope(partID: "RH", staff: 1, voice: nil)
+    let lower = ScoreEventScope(partID: "LH", staff: 1, voice: nil)
+    #expect(timeline.displayStaffScopes == [1: upper, 2: lower])
+    #expect(sourceTimeline.displayStaffScopes == timeline.displayStaffScopes)
+    #expect(prepared.measureSpans.count == (order == .written ? 2 : 4))
+    #expect(Set(prepared.notationProjection.sourceNotes.map(\.staff)) == [1, 2])
+    for visit in prepared.measureSpans {
+        #expect(timeline.keySignature(atTick: visit.startTick, partID: "RH", staffNumber: 1)?.signature.fifths == 2)
+        #expect(timeline.keySignature(atTick: visit.startTick, partID: "LH", staffNumber: 1)?.signature.fifths == -2)
+        #expect(timeline.meter(atTick: visit.startTick, partID: "RH", staffNumber: 1)?.displayText == "1/4")
+        #expect(timeline.meter(atTick: visit.startTick, partID: "LH", staffNumber: 1)?.displayText == "2/8")
+        #expect(timeline.clef(atTick: visit.startTick, partID: "RH", staffNumber: 1)?.signToken == "G")
+        #expect(timeline.clef(atTick: visit.startTick, partID: "LH", staffNumber: 1)?.signToken == "F")
+    }
+}
+
 @Test
 func r1JointPreparationSelectsPerformanceFactsWithoutRewritingTheScore() async throws {
     let xml = """

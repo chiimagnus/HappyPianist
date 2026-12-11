@@ -91,3 +91,48 @@ func fixedHeaderPreservesIndependentStaffKeysAndTheirSharedRestoration() {
         #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick).keySignatures.compactMapValues(\.fifths) == expected)
     }
 }
+
+@Test
+func splitPartHeaderNeverBorrowsAttributesFromAnotherPart() {
+    let upper = ScoreEventScope(partID: "upper", staff: 1, voice: nil)
+    let lower = ScoreEventScope(partID: "lower", staff: 1, voice: nil)
+    let foreign = ScoreEventScope(partID: "foreign", staff: nil, voice: nil)
+    let meters: [ScoreTimeSignatureEvent] = [
+        .init(tick: 0, beats: 3, beatType: 4, scope: upper),
+        .init(tick: 0, beats: 7, beatType: 8, scope: foreign),
+        .init(tick: 480, beats: 6, beatType: 8, scope: lower)
+    ]
+    let keys: [ScoreKeySignatureEvent] = [
+        .init(tick: 0, fifths: 2, modeToken: nil, scope: upper),
+        .init(tick: 0, fifths: 5, modeToken: nil, scope: foreign),
+        .init(tick: 480, fifths: -2, modeToken: nil, scope: lower)
+    ]
+    let clefs: [ScoreClefEvent] = [
+        .init(tick: 0, signToken: "C", line: 3, octaveChange: nil, numberToken: "1", scope: upper),
+        .init(tick: 0, signToken: "G", line: 1, octaveChange: nil, numberToken: "1", scope: foreign),
+        .init(tick: 480, signToken: "F", line: 4, octaveChange: nil, numberToken: "1", scope: lower)
+    ]
+    let raw = ScoreAttributeTimeline(timeSignatureEvents: meters, keySignatureEvents: keys, clefEvents: clefs)
+    let unmapped = GrandStaffNotationContext(attributeTimeline: raw, atTick: 480)
+    #expect(unmapped.keySignatures.isEmpty && unmapped.meters.isEmpty)
+    #expect(unmapped.trebleClefSignToken == nil && unmapped.bassClefSignToken == nil)
+
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: meters, keySignatureEvents: keys,
+        clefEvents: clefs, displayStaffScopes: [1: upper, 2: lower])
+    for tick in [0, 479, 480, 481] {
+        let header = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        #expect(header.keySignatures[1]?.fifths == 2)
+        #expect(header.keySignatures[2]?.fifths == (tick >= 480 ? -2 : nil))
+        #expect(header.meters[1]?.displayText == "3/4")
+        #expect(header.meters[2]?.displayText == (tick >= 480 ? "6/8" : nil))
+        #expect(header.trebleClefSignToken == "C")
+        #expect(header.bassClefSignToken == (tick >= 480 ? "F" : nil))
+    }
+    // The display binding must not alter source queries used outside notation.
+    #expect(timeline.keySignature(atTick: 480, partID: "foreign", staffNumber: 1) ==
+            raw.keySignature(atTick: 480, partID: "foreign", staffNumber: 1))
+    #expect(timeline.timeSignature(atTick: 480, partID: "lower", staffNumber: 1) ==
+            raw.timeSignature(atTick: 480, partID: "lower", staffNumber: 1))
+    #expect(timeline.clef(atTick: 480, partID: "lower", staffNumber: 1) ==
+            raw.clef(atTick: 480, partID: "lower", staffNumber: 1))
+}

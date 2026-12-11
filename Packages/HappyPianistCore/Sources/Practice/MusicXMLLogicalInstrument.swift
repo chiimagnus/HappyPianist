@@ -1,5 +1,6 @@
 import Foundation
-
+import MusicCore
+import MusicXML
 
 public enum MusicXMLLogicalInstrumentClassification: String, Codable, Equatable, Hashable, Sendable {
     case piano
@@ -53,6 +54,22 @@ public struct MusicXMLLogicalInstrument: Codable, Equatable, Hashable, Identifia
         self.classification = classification
         self.evidence = evidence
         self.grandStaffPartAssignments = grandStaffPartAssignments.sorted { $0.partID < $1.partID }
+    }
+
+    /// Preserve source attribute scopes; display staves address the same facts through the selected instrument.
+    public func attributeTimeline(for score: MusicXMLScore) -> ScoreAttributeTimeline {
+        let scopes: [Int: ScoreEventScope]
+        if memberPartIDs.count == 1, let partID = memberPartIDs.first {
+            scopes = [1: .init(partID: partID, staff: 1, voice: nil),
+                      2: .init(partID: partID, staff: 2, voice: nil)]
+        } else {
+            scopes = Dictionary(grandStaffPartAssignments.map {
+                ($0.role.displayStaff, ScoreEventScope(partID: $0.partID, staff: 1, voice: nil))
+            }, uniquingKeysWith: { first, _ in first })
+        }
+        return ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
+            keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents,
+            displayStaffScopes: scopes)
     }
 }
 

@@ -640,3 +640,101 @@ func writtenKeyStylesReachHeaderAndInlineCanvasWithoutChangingPerformance(mixed:
         }
     }
 }
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func splitPianoHeaderUsesEachWrittenPartAndRestoresItsOwnAttributes(lowerFirst: Bool, explicitStaff: Bool) throws {
+    try PianoNotationFont.register()
+    let order = lowerFirst ? ["lower", "upper"] : ["upper", "lower"]
+    let q = ScoreTimebase.ticksPerQuarter
+    let partList = order.map { id in
+        "<score-part id=\"\(id)\"><part-name>Piano \(id == "upper" ? "RH" : "LH")</part-name></score-part>"
+    }.joined()
+    let parts = order.map { id in
+        let upper = id == "upper"
+        let attributes = """
+        <divisions>4</divisions><key><fifths>\(upper ? 2 : -2)</fifths></key><time><beats>\(upper ? 3 : 6)</beats><beat-type>\(upper ? 4 : 8)</beat-type></time><clef><sign>\(upper ? "G" : "F")</sign><line>\(upper ? 2 : 4)</line></clef>
+        """
+        let changed = upper
+            ? "<key><fifths>4</fifths></key><clef><sign>C</sign><line>3</line></clef>"
+            : "<key><key-step>B</key-step><key-alter>-1</key-alter><key-step>C</key-step><key-alter>0.5</key-alter></key><clef><sign>G</sign><line>1</line></clef>"
+        let note = """
+        <note><pitch><step>\(upper ? "F" : "B")</step><alter>\(upper ? 1 : -1)</alter><octave>\(upper ? 4 : 3)</octave></pitch><duration>12</duration><type>half</type><dot/>\(explicitStaff ? "<staff>1</staff>" : "")</note>
+        """
+        return """
+        <part id="\(id)"><measure number="1"><attributes>\(attributes)</attributes>\(note)</measure>
+        <measure number="2"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+        <measure number="3"><attributes>\(changed)</attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+        <measure number="4">\(note)</measure></part>
+        """
+    }.joined()
+    let source = try MusicXMLParser().parse(data: Data("<score-partwise version=\"4.0\"><part-list>\(partList)</part-list>\(parts)</score-partwise>".utf8))
+    let instruments = MusicXMLPianoInstrumentClassifier().classify(in: source)
+    let instrument = try #require(instruments.first)
+    #expect(instruments.count == 1)
+    #expect(instrument.grandStaffPartAssignments.count == 2)
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source,
+        primaryPartID: "upper", includedPartIDs: Set(order))
+    #expect(result.approximationReason == nil)
+    let performed = result.score
+    let spans = performed.measures.filter { $0.partID == "upper" }
+    #expect(spans.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
+    let plan = makeTestScorePerformancePlan(from: performed)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: source,
+        performedScore: performed, instruments: instruments)
+    let timeline = instrument.attributeTimeline(for: performed)
+    let writtenTimeline = instrument.attributeTimeline(for: source)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: spans))
+    let model = GrandStaffNotationPresentationViewModel()
+    for visit in spans {
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: visit.startTick)
+        let changed = visit.sourceMeasureIndex >= 3
+        #expect(context.keySignatures[1]?.fifths == (changed ? 4 : 2))
+        #expect(context.keySignatures[2]?.fifths == (changed ? nil : -2))
+        if changed {
+            #expect(context.keySignatures[2]?.alterations.map(\.step) == ["B", "C"])
+        }
+        #expect(context.meters[1]?.displayText == "3/4")
+        #expect(context.meters[2]?.displayText == "6/8")
+        #expect(context.trebleClefSignToken == (changed ? "C" : "G"))
+        #expect(context.trebleClefLine == (changed ? 3 : 2))
+        #expect(context.bassClefSignToken == (changed ? "G" : "F"))
+        #expect(context.bassClefLine == (changed ? 1 : 4))
+        let layout = service.makeLayout(prepared: prepared, context: context, viewportWidthStaffSpaces: 100,
+            scrollTick: Double(visit.startTick + q))
+        #expect(Set(layout.items.filter { $0.tick == visit.startTick }.map(\.staffNumber)) == Set([1, 2]))
+        let written = try #require(source.measures.first {
+            $0.partID == "upper" && $0.sourceMeasureIndex == visit.sourceMeasureIndex
+        })
+        let writtenContext = GrandStaffNotationContext(attributeTimeline: writtenTimeline, atTick: written.startTick)
+        #expect(context == writtenContext)
+
+        let expected = GrandStaffNotationContext(
+            trebleClefSymbol: (changed ? GrandStaffGlyphToken.cClef : .gClef).glyph,
+            bassClefSymbol: (changed ? GrandStaffGlyphToken.gClef : .fClef).glyph,
+            trebleClefSignToken: changed ? "C" : "G", trebleClefLine: changed ? 3 : 2,
+            bassClefSignToken: changed ? "G" : "F", bassClefLine: changed ? 1 : 4,
+            keySignatures: [
+                1: try #require(timeline.keySignature(atTick: visit.startTick, partID: "upper", staffNumber: 1)).signature,
+                2: try #require(timeline.keySignature(atTick: visit.startTick, partID: "lower", staffNumber: 1)).signature
+            ],
+            meters: [1: .init(beats: 3, beatType: 4), 2: .init(beats: 6, beatType: 8)])
+        for width in [480, 800, 1600] {
+            for theme in [ColorScheme.light, .dark] {
+                func render(_ header: GrandStaffNotationContext) throws -> NotationRasterInk {
+                    let presentation = model.makePresentation(size: CGSize(width: width, height: 320), lineSpacing: 14,
+                        prepared: prepared, overlay: .empty, context: header, focusedHand: nil,
+                        scrollTick: Double(visit.startTick))
+                    return try notationRasterInk(presentation, colorScheme: theme)
+                }
+                let actual = try render(context)
+                let reference = try render(expected)
+                let missing = try render(.init())
+                #expect(actual.hash == reference.hash)
+                #expect(actual.hash != missing.hash)
+                print("NOTATION_PART_ROLE|\(lowerFirst)|\(explicitStaff)|\(visit.startTick)|\(width)|\(theme)|\(actual.hash)|\(reference.hash)|\(missing.hash)")
+            }
+        }
+    }
+}
