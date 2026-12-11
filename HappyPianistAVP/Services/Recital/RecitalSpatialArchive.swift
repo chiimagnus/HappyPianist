@@ -16,7 +16,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
             let nativeName: String
         }
         let name: String
-        let nativeID: String
+        let native: RecitalNativePartID
         let source: RecitalSourcePrimitive
         let vertices: Int
         let triangles: Int
@@ -39,13 +39,13 @@ struct RecitalSpatialAssets: Codable, Sendable {
     var stagePhysicalIdentity: String? = nil
 
     func validate(keyboardHash: String?) throws {
-        guard version == 2, units == "metres", upAxis == "Y", pianistDirection == "+Z",
+        guard version == 3, units == "metres", upAxis == "Y", pianistDirection == "+Z",
               Self.isDigest(performerSourceSha256), Self.isDigest(rigSourceSha256), Self.isDigest(pianoSourceSha256),
               !meshes.isEmpty, meshes.count <= 128,
-              Set(meshes.map(\.name)).count == meshes.count, Set(meshes.map(\.nativeID)).count == meshes.count,
+              Set(meshes.map(\.name)).count == meshes.count, Set(meshes.map(\.native)).count == meshes.count,
               Set(meshes.map(\.source)).count == meshes.count,
               meshes.allSatisfy({ mesh in
-                  !mesh.name.isEmpty && !mesh.nativeID.isEmpty && !mesh.nativeID.contains("/")
+                  !mesh.name.isEmpty && mesh.native.isValid
                       && mesh.source.isValid && mesh.vertices > 0 && mesh.triangles > 0
                       && Set(mesh.morphChannels.map(\.name)).count == mesh.morphChannels.count
                       && Set(mesh.morphChannels.map(\.nativeName)).count == mesh.morphChannels.count

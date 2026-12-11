@@ -17,3 +17,5 @@
 Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 以正式钢琴的实际琴凳、琴键及延音踏板三角面标定坐姿。当前 0.74 m 白键与 0.48 m 琴凳已能满足静态摆位，不改琴体；双手距键面最小约 4 mm，右鞋距踏板约 1 mm。实测数据、物理资产身份与适用边界见同目录角色 `calibration.json` 的 `staticFit`。
 
 `Tools/Build/stage-rain-v4.json` 是 Debug 与 Release 的唯一默认舞台配置；App 曲库显示 CC BY 署名。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
+
+Rain 实际原生部件的回归基准位于 `HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json`：源 USD 的骨骼静止变换、16 个源网格与材质子集，以及独立 macOS RealityKit 捕获的 21 部件拓扑与几何哈希；visionOS 27.2 通过同版资产实测复核。原生部件以 modelID 与 partID 的组合标识，不假定一网格一材质。该夹具仅测试原生绑定，不是正式动态合同；模型身份改变时按同版资产重新捕获。

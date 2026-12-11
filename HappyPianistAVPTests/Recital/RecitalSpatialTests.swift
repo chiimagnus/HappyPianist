@@ -218,12 +218,12 @@ struct RecitalSpatialTests {
     private let hash = String(repeating: "a", count: 64)
 
     private func assets() -> RecitalSpatialAssets {
-        RecitalSpatialAssets(version: 2, units: "metres", upAxis: "Y", pianistDirection: "+Z",
+        RecitalSpatialAssets(version: 3, units: "metres", upAxis: "Y", pianistDirection: "+Z",
             performer: .init(file: "performer.usdz", sha256: hash),
             piano: .init(file: "piano.usdz", sha256: hash),
             geometry: .init(file: "piano-geometry.json", sha256: hash),
             performerSourceSha256: hash, rigSourceSha256: hash,
-            meshes: [.init(name: "skin", nativeID: "skin", source: .init(nodeIndex: 1, meshIndex: 0, primitiveIndex: 0), vertices: 4, triangles: 2, morphChannels: [])],
+            meshes: [.init(name: "skin", native: .init(modelID: "skin", partID: "part"), source: .init(nodeIndex: 1, meshIndex: 0, primitiveIndex: 0), vertices: 4, triangles: 2, morphChannels: [])],
             pianoSourceSha256: hash,
             joints: [.init(name: "root", parent: nil, translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1])])
     }

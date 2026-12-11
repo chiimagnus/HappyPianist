@@ -4,6 +4,14 @@ import Practice
 import RealityKit
 import simd
 
+/// RealityKit addresses a part by both its containing model and its part identifier.
+struct RecitalNativePartID: Codable, Hashable, Sendable {
+    let modelID: String
+    let partID: String
+
+    var isValid: Bool { !modelID.isEmpty && !partID.isEmpty }
+}
+
 /// Immutable values produced by a reviewed exact native import. The expected digest
 /// must come from the app's independent resource identity, never the recital archive.
 struct RecitalNativeImportContract: Codable, Sendable {
@@ -16,6 +24,8 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let skeletonID: String
         let blendShapeNames: [String]
         let blendShapeOffsetCounts: [String: Int]
+
+        var identity: RecitalNativePartID { .init(modelID: modelID, partID: partID) }
 
         // Some pinned imports contain metadata only. Absence is unverified geometry,
         // never permission for the solver to bind a raw surface.
@@ -124,6 +134,8 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let normals: [SIMD3<Float>]
         let triangleIndices: [UInt32]
         let morphs: [String: [SIMD3<Float>]]
+
+        var identity: RecitalNativePartID { .init(modelID: modelID, partID: partID) }
     }
 
     struct Group: Codable, Sendable {
@@ -141,7 +153,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let jointPaths: [String]
 
         func requireGeometryIdentity() throws {
-            guard !parts.isEmpty, Set(parts.map(\.modelID)).count == parts.count else {
+            guard !parts.isEmpty, Set(parts.map(\.identity)).count == parts.count else {
                 throw GeometryFailure.invalidEvidence(entityName)
             }
             for part in parts { try part.requireGeometryIdentity() }
@@ -149,15 +161,15 @@ struct RecitalNativeImportContract: Codable, Sendable {
 
         func validateGeometry(_ actual: [PartGeometry]) throws {
             try requireGeometryIdentity()
-            guard actual.count == parts.count, Set(actual.map(\.modelID)).count == actual.count,
-                  Set(actual.map(\.modelID)) == Set(parts.map(\.modelID)) else {
+            guard actual.count == parts.count, Set(actual.map(\.identity)).count == actual.count,
+                  Set(actual.map(\.identity)) == Set(parts.map(\.identity)) else {
                 throw GeometryFailure.mismatch(entityName)
             }
-            let byModel = Dictionary(uniqueKeysWithValues: actual.map { ($0.modelID, $0) })
+            let byPart = Dictionary(uniqueKeysWithValues: actual.map { ($0.identity, $0) })
             for part in parts {
                 try Task.checkCancellation()
-                guard let imported = byModel[part.modelID] else {
-                    throw GeometryFailure.mismatch(part.modelID)
+                guard let imported = byPart[part.identity] else {
+                    throw GeometryFailure.mismatch(part.modelID + "/" + part.partID)
                 }
                 try part.validateGeometry(imported)
             }
@@ -198,7 +210,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
     func validate(assets: RecitalSpatialAssets) throws {
         try assets.validate(keyboardHash: assets.geometry.sha256)
         try validateGeometryEvidence()
-        guard version == 2, performerSHA256 == assets.performer.sha256,
+        guard version == 3, performerSHA256 == assets.performer.sha256,
               performerSourceSha256 == assets.performerSourceSha256, rigSourceSha256 == assets.rigSourceSha256,
               pianoSHA256 == assets.piano.sha256, pianoSourceSha256 == assets.pianoSourceSha256,
               geometrySHA256 == assets.geometry.sha256,
@@ -207,10 +219,10 @@ struct RecitalNativeImportContract: Codable, Sendable {
               !models.isEmpty, Set(models.map(\.entityName)).count == models.count else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        let specs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
+        let specs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.native, $0) })
         let binding = try skeletonBinding()
         let paths = try binding.jointPaths()
-        var seen = Set<String>()
+        var seen = Set<RecitalNativePartID>()
         for model in models {
             guard !model.entityName.isEmpty, model.materialCount > 0,
                   model.expectedMaterialCount == model.materialCount,
@@ -220,7 +232,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
             }
             var usedGroups = Set<String>()
             for part in model.parts {
-                guard let spec = specs[part.modelID], seen.insert(part.modelID).inserted,
+                guard let spec = specs[part.identity], seen.insert(part.identity).inserted,
                       !part.partID.isEmpty, !part.skeletonID.isEmpty,
                       part.vertices == spec.vertices, part.triangles == spec.triangles,
                       (0..<model.materialCount).contains(part.materialIndex) else {
