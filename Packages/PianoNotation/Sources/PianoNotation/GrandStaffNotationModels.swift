@@ -116,6 +116,7 @@ struct GrandStaffNotationLayout: Equatable {
     var directionLines: [GrandStaffDirectionLineSegment] = []
     var endings: [GrandStaffEndingSegment] = []
     var measureStyles: [GrandStaffMeasureStyleLayout.Placement] = []
+    var staffRegions: [GrandStaffStaffGeometry.Region] = []
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {
@@ -472,18 +473,18 @@ public struct GrandStaffNotationContext: Equatable {
         self.meters = meters
     }
 
-    func headerClef(staffNumber: Int) -> GrandStaffClefInk.Placement? {
+    func headerClef(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> GrandStaffClefInk.Placement? {
         let clef = (staffNumber >= 2 ? bassClef : trebleClef)
             ?? .init(signToken: nil, line: nil, octaveChange: nil, numberToken: nil)
-        return .init(clef, x: 0.6, headerStaff: staffNumber)
+        return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions)
     }
 
-    func keyRun(staffNumber: Int) -> GrandStaffKeyLayout.Run? {
+    func keyRun(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> GrandStaffKeyLayout.Run? {
         guard let key = keySignatures[staffNumber], key.isPrintObjectVisible else { return nil }
         let written = staffNumber >= 2 ? bassClef : trebleClef
         let clef = GrandStaffClefPlacement(signToken: written?.signToken,
-            line: written?.line, staffNumber: staffNumber, octaveChange: written?.octaveChange)
-        let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef)
+            line: written?.line, staffNumber: staffNumber, octaveChange: written?.octaveChange, lineCount: dimensions.lineCount)
+        let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions)
         guard !run.glyphs.isEmpty else { return nil }
         let position = GrandStaffWrittenPosition(key.attributes)
         return run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,

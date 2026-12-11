@@ -23,7 +23,9 @@ struct GrandStaffMeterInk {
     }
 
     /// Written offsets use global tenths and never scale with the glyph.
-    func placed(_ attributes: [String: String], automaticX: Double, scale: Double) -> Placement? {
+    func placed(_ attributes: [String: String], automaticX: Double, scale: Double,
+                dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Placement? {
+        let scale = scale * dimensions.inkScale
         let box = path.boundingBoxOfPath
         let anchorX: Double = switch attributes["halign"] {
         case "center": box.midX
@@ -39,7 +41,7 @@ struct GrandStaffMeterInk {
         }
         let written = GrandStaffWrittenPosition(attributes)
         let x = written?.x(automatic: automaticX, origin: 0) ?? automaticX
-        let y = written?.y(automatic: 0, origin: 2) ?? 0
+        let y = written?.y(automatic: 0, origin: dimensions.height / 2) ?? 0
         var transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
             tx: x - anchorX * scale, ty: y - anchorY * scale)
         guard let placed = path.copy(using: &transform) else { return nil }

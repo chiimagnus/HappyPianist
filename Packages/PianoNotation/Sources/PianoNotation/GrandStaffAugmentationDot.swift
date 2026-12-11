@@ -19,7 +19,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
         referenceRight: Double,
         noteScale: Double,
         metrics: GrandStaffEngravingMetrics,
-        inheritedARGB: UInt32? = nil
+        inheritedARGB: UInt32? = nil,
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) -> [Self] {
         guard count > 0, let bounds = metrics.bounds(for: .augmentationDot) else { return [] }
         var additionalAdvance = 0.0
@@ -42,11 +43,11 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                 }
             }
             return Self(
-                xOffsetStaffSpaces: position?.x(automatic: automaticX, origin: referenceLeft) ?? automaticX,
-                staffStep: 2 * (position?.y(automatic: Double(step) / 2, origin: 4) ?? Double(step) / 2),
+                xOffsetStaffSpaces: dimensions.localX(position, automatic: automaticX, origin: referenceLeft),
+                staffStep: 2 * dimensions.localY(position, automaticStep: step),
                 scale: scale,
                 argb: GrandStaffWrittenColor.argb(source["color"]) ?? inheritedARGB,
-                hasWrittenGeometry: position != nil || ratio != 1
+                hasWrittenGeometry: position != nil || ratio != 1 || dimensions != .standard
             )
         }
     }
@@ -59,8 +60,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                      maxY: staffStep / 2 + bounds.maxY * scale)
     }
 
-    func writtenInkStaffSteps(metrics: GrandStaffEngravingMetrics) -> [Int] {
+    func writtenInkStaffSteps(metrics: GrandStaffEngravingMetrics, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> [Int] {
         guard hasWrittenGeometry, let bounds = inkBounds(metrics: metrics) else { return [] }
-        return [floor(bounds.minY * 2), ceil(bounds.maxY * 2)].compactMap { Int(exactly: $0) }
+        return dimensions.staffSteps(lower: dimensions.globalInk(bounds.minY), upper: dimensions.globalInk(bounds.maxY))
     }
 }

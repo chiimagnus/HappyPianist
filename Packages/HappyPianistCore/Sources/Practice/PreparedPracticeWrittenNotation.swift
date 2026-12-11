@@ -18,6 +18,7 @@ public extension PreparedPractice {
             directionLinePairing: projected.directionLinePairing,
             writtenBarlines: projected.writtenBarlines, endingPairing: projected.endingPairing,
             measureStyleSpans: projected.measureStyleSpans,
+            staffLayout: projected.staffLayout,
             sourceBarlineContinuations: continuations, attributeChanges: projected.attributeChanges)
     }
 }

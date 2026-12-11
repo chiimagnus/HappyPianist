@@ -57,13 +57,15 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
         if let metadataError = delegate.metadataError {
             throw metadataError
         }
+        let staffTimeline = MusicXMLStaffLayoutTimeline(measures: delegate.measures,
+            attributes: delegate.writtenAttributes, notes: delegate.notes)
         return MusicXMLScore(
             scoreVersion: delegate.scoreVersion,
             workTitle: delegate.workTitle,
             movementTitle: delegate.movementTitle,
             composers: delegate.composers,
             partMetadata: delegate.partMetadata,
-            notes: delegate.notes,
+            notes: staffTimeline.classify(delegate.notes, measures: delegate.measures),
             tempoEvents: delegate.tempoEvents,
             soundDirectives: delegate.soundDirectives,
             pedalEvents: delegate.pedalEvents,
@@ -78,7 +80,7 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
             wordsEvents: delegate.wordsEvents,
             writtenDirections: delegate.writtenDirections,
             writtenBarlines: delegate.writtenBarlines,
-            writtenMeasureStyles: delegate.writtenMeasureStyles,
+            writtenAttributes: delegate.writtenAttributes,
             measures: delegate.measures,
             repeatDirectives: delegate.repeatDirectives,
             endingDirectives: delegate.endingDirectives

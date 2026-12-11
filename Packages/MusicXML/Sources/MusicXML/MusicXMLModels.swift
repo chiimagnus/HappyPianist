@@ -22,7 +22,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var wordsEvents: [MusicXMLWordsEvent] = []
     public var writtenDirections: [MusicXMLWrittenDirection] = []
     public var writtenBarlines: [MusicXMLWrittenBarline] = []
-    public var writtenMeasureStyles: [MusicXMLWrittenMeasureStyle] = []
+    public var writtenAttributes: [MusicXMLWrittenAttribute] = []
     public var measures: [ScoreMeasureSpan] = []
     public var repeatDirectives: [MusicXMLRepeatDirective] = []
     public var endingDirectives: [MusicXMLEndingDirective] = []
@@ -320,6 +320,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let isChord: Bool
     public let isGrace: Bool
     public let isCue: Bool
+    public internal(set) var staffTypeToken: String?
     public let graceSlash: Bool
     public let graceStealTimePrevious: Double?
     public let graceStealTimeFollowing: Double?
@@ -340,8 +341,8 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let performanceNotations: [ScorePerformanceNotation]
     public let fingerings: [ScoreFingering]
 
-    /// Cue notes are written and occupy score time, but never produce sound.
-    public var isSoundingNote: Bool { !isRest && !isCue }
+    /// Cue notes and alternate-staff copies are written, but never produce sound.
+    public var isSoundingNote: Bool { !isRest && !isCue && staffTypeToken != "alternate" }
 
     public var startsTie: Bool {
         ties.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "start" }
@@ -370,6 +371,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         isChord: Bool,
         isGrace: Bool = false,
         isCue: Bool = false,
+        staffTypeToken: String? = nil,
         graceSlash: Bool = false,
         graceStealTimePrevious: Double? = nil,
         graceStealTimeFollowing: Double? = nil,
@@ -408,6 +410,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.isChord = isChord
         self.isGrace = isGrace
         self.isCue = isCue
+        self.staffTypeToken = staffTypeToken
         self.graceSlash = graceSlash
         self.graceStealTimePrevious = graceStealTimePrevious
         self.graceStealTimeFollowing = graceStealTimeFollowing

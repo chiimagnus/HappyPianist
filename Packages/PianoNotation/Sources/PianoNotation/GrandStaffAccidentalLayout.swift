@@ -37,8 +37,10 @@ struct GrandStaffAccidentalLayout: Equatable {
         self.hasWrittenGeometry = hasWrittenGeometry
     }
 
-    var writtenInkStaffSteps: [Int] {
+    var writtenInkStaffSteps: [Int] { writtenInkStaffSteps(dimensions: .standard) }
+
+    func writtenInkStaffSteps(dimensions: GrandStaffStaffGeometry.Dimensions) -> [Int] {
         guard hasWrittenGeometry else { return [] }
-        return [floor(bounds.minY * 2), ceil(bounds.maxY * 2)].compactMap(Int.init(exactly:))
+        return dimensions.staffSteps(lower: dimensions.globalInk(bounds.minY), upper: dimensions.globalInk(bounds.maxY))
     }
 }

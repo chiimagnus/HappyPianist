@@ -56,3 +56,25 @@ func augmentationDotAutomaticSpacingRetainsAllWrittenOrdinalsAndHandlesInvalidAt
         }
     }
 }
+
+@Test(arguments: [50.0, 100.0, 150.0])
+func writtenNoteComponentsUseGlobalCoordinatesUnderIndependentStaffScaling(inkPercent: Double) throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let dimensions = GrandStaffStaffGeometry.Dimensions(.init(
+        lineCount: 6, staffSizePercent: 75, notationSizePercent: inkPercent))
+    let dots = GrandStaffAugmentationDot.layout(count: 2,
+        attributes: [["default-x": "20", "relative-x": "10", "default-y": "-20", "relative-y": "-10"], [:]],
+        staffStep: 4, automaticStep: 5, referenceLeft: -1, referenceRight: 1,
+        noteScale: 1, metrics: metrics, dimensions: dimensions)
+    #expect(abs(dimensions.globalInk(dots[0].xOffsetStaffSpaces + 1) - 3) < 1e-9)
+    #expect(abs(dimensions.globalInk(dots[0].staffStep / 2) - (dimensions.height - 3)) < 1e-9)
+    #expect(abs(dimensions.globalInk(dots[1].staffStep / 2) - dimensions.baseline(5)) < 1e-9)
+    let glyph = try #require(metrics.bounds(for: .accidentalSharp))
+    let note = GrandStaffChordLayoutService.Note(id: "n", staffNumber: 1, staffStep: 4, voice: 1,
+        sourceStem: .up, accidentalBounds: glyph,
+        accidentalStyle: .init(attributes: ["default-y": "-20", "relative-y": "-10"]),
+        dimensions: dimensions)
+    let result = GrandStaffChordLayoutService().makeLayout(chords: [.init(id: "c", tick: 0, notes: [note])])
+    let accidental = try #require(result.chords.first?.accidentalLayouts["n"])
+    #expect(abs(dimensions.globalInk(accidental.staffStep / 2) - (dimensions.height - 3)) < 1e-9)
+}

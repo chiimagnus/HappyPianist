@@ -39,10 +39,10 @@ func measureStyleDeclarationsRemainSourceFactsAcrossFormatsAndRepeats(timewise: 
     let root = timewise ? "score-timewise" : "score-partwise"
     let xml = "<\(root) version=\"4.0\">\(header)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let styles = score.writtenMeasureStyles
+    let styles = score.writtenAttributes.filter { $0.element.name == "measure-style" }
     #expect(styles.count == 7)
     #expect(styles.map(\.sourceMeasureID.sourceMeasureIndex) == [1, 3, 3, 4, 4, 4, 4])
-    #expect(styles.map(\.sourceOrdinal) == [0, 0, 1, 0, 1, 2, 3])
+    #expect(styles.map(\.sourceOrdinal) == [1, 0, 1, 0, 1, 2, 3])
     let q = ScoreTimebase.ticksPerQuarter
     #expect(styles.map(\.offsetTicks) == [0, 0, 2*q, 0, 0, 0, 2*q])
     let rest = try #require(styles.first)
@@ -55,7 +55,7 @@ func measureStyleDeclarationsRemainSourceFactsAcrossFormatsAndRepeats(timewise: 
     #expect(beat.element.children.first?.children.map(\.text) == ["eighth", "", "2"])
     let performed = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(performed.approximationReason == nil)
-    #expect(performed.score.writtenMeasureStyles == styles)
+    #expect(performed.score.writtenAttributes == score.writtenAttributes)
     #expect(performed.score.notes.count == 14)
-    #expect(score.filtering(toPartIDs: ["P2"]).writtenMeasureStyles.isEmpty)
+    #expect(score.filtering(toPartIDs: ["P2"]).writtenAttributes.isEmpty)
 }

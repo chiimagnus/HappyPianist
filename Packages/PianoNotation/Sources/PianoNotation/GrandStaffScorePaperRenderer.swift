@@ -171,7 +171,8 @@ public enum GrandStaffScorePaperRenderer {
             marks: layout.marks, wedges: layout.wedges,
             attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
             context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
-            directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles)
+            directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
+            staffRegions: layout.staffRegions)
         return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
             focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
             beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)
