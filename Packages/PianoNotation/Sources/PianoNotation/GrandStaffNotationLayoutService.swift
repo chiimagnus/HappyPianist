@@ -563,7 +563,7 @@ struct GrandStaffNotationLayoutService {
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
             marks: rawMarks,
-            writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.arpeggioInk != nil },
+            writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.verticalMarkHorizontalBounds != nil },
             barlineTicks: barlineTicks,
             spacing: spacing,
             spanners: pairedSpannerSegments(occurrences: occurrences),
@@ -766,9 +766,9 @@ struct GrandStaffNotationLayoutService {
             }
             let positioned = copy(mark: mark, xPosition: xPosition + (mark.writtenXOffset ?? 0) / safeViewportWidth)
             guard activeTickRange?.contains(positioned.tick) ?? true else { return nil }
-            if let ink = positioned.arpeggioInk {
-                let left = positioned.xPosition + ink.horizontalBounds.lowerBound / safeViewportWidth
-                let right = positioned.xPosition + ink.horizontalBounds.upperBound / safeViewportWidth
+            if let bounds = positioned.verticalMarkHorizontalBounds {
+                let left = positioned.xPosition + bounds.lowerBound / safeViewportWidth
+                let right = positioned.xPosition + bounds.upperBound / safeViewportWidth
                 guard right >= -visibleOverscan, left <= 1 + visibleOverscan else { return nil }
             } else if positioned.hasWrittenPointGeometry, let bounds = positioned.pointInkBounds(metrics: markMetrics) {
                 let automaticOffset = positioned.writtenXOffset == nil ? (positioned.rightOffsetStaffSpaces ?? 0) : 0
@@ -1511,11 +1511,11 @@ struct GrandStaffNotationLayoutService {
                 maximumStaffNumber: mark.maximumStaffNumber,
                 fermataAppearance: mark.fermataAppearance,
                 attachedRestID: mark.attachedRestID,
-                leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
                 articulationAppearance: mark.articulationAppearance,
                 rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
                 attachedItemID: mark.attachedItemID,
-                pointReferenceLeft: referenceLeft, arpeggioInk: mark.arpeggioInk
+                pointReferenceLeft: referenceLeft, arpeggioInk: mark.arpeggioInk,
+                nonArpeggiateInk: mark.nonArpeggiateInk
             )
         }
     }
@@ -1642,22 +1642,41 @@ struct GrandStaffNotationLayoutService {
                       top.staffNumber < bottom.staffNumber ||
                           (top.staffNumber == bottom.staffNumber && top.staffStep >= bottom.staffStep)
                 else { return nil }
-                let leftEdge = (itemsByTick[top.tick] ?? []).map { item -> Double in
-                    let scale = metrics.glyphScale(size: item.noteSize)
-                    let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
-                    var edge = item.noteheadXOffset * metrics.noteheadColumnWidth * scale + bounds.minX * scale
-                    if let accidental = item.accidentalLayout {
-                        edge = min(edge, accidental.bounds.minX)
-                    }
-                    return edge
-                }.min() ?? 0
+                let leftExtent = (itemsByTick[top.tick] ?? [top])
+                    .map { $0.horizontalInkExtents(metrics: metrics).left }.max() ?? 0
+                let automaticX = -leftExtent - 0.8
+                let topPosition = GrandStaffWrittenPosition(span.top.attributes)
+                let bottomPosition = GrandStaffWrittenPosition(span.bottom.attributes)
+                func writtenX(_ position: GrandStaffWrittenPosition?, item: GrandStaffNotationItem)
+                    -> (x: Double, isAbsolute: Bool)? {
+                    guard let position, position.hasHorizontal else { return nil }
+                    let head = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
+                    let left = (item.noteheadXOffset * metrics.noteheadColumnWidth + head.minX)
+                        * metrics.glyphScale(size: item.noteSize)
+                    return (position.x(automatic: automaticX, origin: left), position.defaultX != nil)
+                }
+                let topX = writtenX(topPosition, item: top)
+                let bottomX = writtenX(bottomPosition, item: bottom)
+                let a = topX ?? bottomX ?? (automaticX, false)
+                let b = bottomX ?? topX ?? (automaticX, false)
+                let automaticUpper = Double(top.staffStep) / 2 + 0.45
+                let automaticLower = Double(bottom.staffStep) / 2 - 0.45
+                let ink = GrandStaffNonArpeggiateInk(
+                    upper: .init(staffNumber: top.staffNumber,
+                        yStaffSpaces: topPosition?.y(automatic: automaticUpper, origin: 4) ?? automaticUpper,
+                        x: a.x, isAbsoluteX: a.isAbsolute),
+                    lower: .init(staffNumber: bottom.staffNumber,
+                        yStaffSpaces: bottomPosition?.y(automatic: automaticLower, origin: 4) ?? automaticLower,
+                        x: b.x, isAbsoluteX: b.isAbsolute),
+                    argb: GrandStaffWrittenColor.argb(span.top.attributes["color"])
+                        ?? GrandStaffWrittenColor.argb(span.bottom.attributes["color"]))
                 return GrandStaffNotationMark(
                     id: "\(top.id):non-arpeggiate:\(span.top.sourceID.sourceOrdinal):\(bottom.id)",
                     tick: top.tick, xPosition: 0, staffNumber: top.staffNumber, voice: top.voice,
                     kind: .nonArpeggiate, text: nil, placement: .left, collisionLevel: 0,
                     minimumStaffStep: bottom.staffStep, maximumStaffStep: top.staffStep,
                     minimumStaffNumber: bottom.staffNumber, maximumStaffNumber: top.staffNumber,
-                    leftOffsetStaffSpaces: max(0, -leftEdge) + 0.8
+                    nonArpeggiateInk: ink
                 )
             }
         }
@@ -1810,12 +1829,13 @@ struct GrandStaffNotationLayoutService {
         if let bounds = mark.measuredInkBounds {
             return (max(0, -bounds.minX) + 0.15, max(0, bounds.maxX) + 0.15)
         }
-        if mark.kind == .nonArpeggiate, let offset = mark.leftOffsetStaffSpaces {
-            return (left: offset + Double(mark.collisionLevel) * 0.7 + 0.1, right: 0)
-        }
-        if let ink = mark.arpeggioInk {
-            return (left: max(0, -ink.horizontalBounds.lowerBound) + 0.15,
-                    right: max(0, ink.horizontalBounds.upperBound) + 0.15)
+        if let bounds = mark.verticalMarkHorizontalBounds {
+            if mark.nonArpeggiateInk != nil {
+                return (left: max(0, -bounds.lowerBound + 0.05),
+                        right: max(0, bounds.upperBound + 0.05))
+            }
+            return (left: max(0, -bounds.lowerBound) + 0.15,
+                    right: max(0, bounds.upperBound) + 0.15)
         }
         if let token = mark.glyphToken, let bounds = metrics.bounds(for: token) {
             if let offset = mark.rightOffsetStaffSpaces {
@@ -1881,11 +1901,11 @@ struct GrandStaffNotationLayoutService {
             maximumStaffNumber: mark.maximumStaffNumber,
             fermataAppearance: mark.fermataAppearance,
             attachedRestID: mark.attachedRestID,
-            leftOffsetStaffSpaces: mark.leftOffsetStaffSpaces,
             articulationAppearance: mark.articulationAppearance,
             rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
             attachedItemID: mark.attachedItemID,
-            pointReferenceLeft: mark.pointReferenceLeft, arpeggioInk: mark.arpeggioInk
+            pointReferenceLeft: mark.pointReferenceLeft, arpeggioInk: mark.arpeggioInk,
+            nonArpeggiateInk: mark.nonArpeggiateInk
         )
     }
 

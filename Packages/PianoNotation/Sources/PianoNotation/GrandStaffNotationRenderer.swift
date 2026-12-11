@@ -557,22 +557,22 @@ struct GrandStaffNotationRenderer {
             case .endingStart, .endingStop, .endingDiscontinue:
                 continue
             case .nonArpeggiate:
-                guard let lowest = mark.minimumStaffStep, let highest = mark.maximumStaffStep,
-                      let offset = mark.leftOffsetStaffSpaces else { continue }
-                let lowerY = layout.yPosition(staffStep: lowest, staffNumber: mark.minimumStaffNumber ?? mark.staffNumber)
-                let upperY = layout.yPosition(staffStep: highest, staffNumber: mark.maximumStaffNumber ?? mark.staffNumber)
-                let x = layout.xPosition(mark.xPosition)
-                    - layout.lineSpacing * (offset + Double(mark.collisionLevel) * 0.7)
-                let hook = layout.lineSpacing * 0.45
-                let top = upperY - layout.lineSpacing * 0.45
-                let bottom = lowerY + layout.lineSpacing * 0.45
+                guard let ink = mark.nonArpeggiateInk else { continue }
+                let geometry = ink.geometry(staffBottomDistance:
+                    Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing),
+                    collisionLevel: mark.collisionLevel)
+                let x = layout.xPosition(mark.xPosition, clamped: false)
+                let y = layout.trebleBottomLineY
+                func point(_ dx: Double, _ dy: Double) -> CGPoint {
+                    CGPoint(x: x + dx * layout.lineSpacing, y: y + dy * layout.lineSpacing)
+                }
                 var bracket = Path()
-                bracket.move(to: CGPoint(x: x + hook, y: top))
-                bracket.addLine(to: CGPoint(x: x, y: top))
-                bracket.addLine(to: CGPoint(x: x, y: bottom))
-                bracket.addLine(to: CGPoint(x: x + hook, y: bottom))
-                context.stroke(bracket, with: .color(.primary.opacity(0.65)),
-                    style: .init(lineWidth: strokeWidth(0.10, layout: layout)))
+                bracket.move(to: point(geometry.upperX + GrandStaffNonArpeggiateInk.hook, geometry.upperY))
+                bracket.addLine(to: point(geometry.upperX, geometry.upperY))
+                bracket.addLine(to: point(geometry.lowerX, geometry.lowerY))
+                bracket.addLine(to: point(geometry.lowerX + GrandStaffNonArpeggiateInk.hook, geometry.lowerY))
+                context.stroke(bracket, with: .color(writtenColor(ink.argb).opacity(0.65)),
+                    style: .init(lineWidth: strokeWidth(GrandStaffNonArpeggiateInk.lineWidth, layout: layout)))
             case let .arpeggio(token):
                 guard let ink = mark.arpeggioInk else { continue }
                 let geometry = ink.geometry(staffBottomDistance:

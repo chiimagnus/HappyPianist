@@ -2003,6 +2003,125 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
 }
 
 @MainActor
+@Test
+func notationNonArpeggiateStylesUseMeasuredBracketInk() throws {
+    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
+        let data = try #require(snapshot.pixels)
+        return data.withUnsafeBytes { raw in
+            let pixels = raw.bindMemory(to: UInt8.self)
+            var bounds = CGRect.null
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
+                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
+                        width: 1, height: 1))
+                }
+            }
+            return bounds
+        }
+    }
+    let controls: [(String, String, String, Bool, Bool)] = [
+        ("plain", "", "", false, false),
+        ("opaque", ##" color="#FF0000""##, "", false, false),
+        ("lower-color", "", ##" color="#FF0000""##, false, false),
+        ("half", ##" color="#80FF0000""##, "", false, false),
+        ("transparent", ##" color="#00FF0000""##, "", false, false),
+        ("conflict", ##" color="#FF0000""##, ##" color="#0000FF""##, false, false),
+        ("relative", ##" color="#FF0000" relative-x="-15" relative-y="10""##, #" relative-y="-10""#, false, false),
+        ("absolute", ##" color="#FF0000" default-x="-35" default-y="30""##, #" default-y="-20""#, false, false),
+        ("equivalent", ##" color="#FF0000" default-x="-30" relative-x="-5" default-y="20" relative-y="10""##, #" default-y="-10" relative-y="-10""#, false, false),
+        ("bottom-x", ##" color="#FF0000""##, #" default-x="-35""#, false, false),
+        ("split-x", ##" color="#FF0000" default-x="-20""##, #" default-x="-40""#, false, false),
+        ("source-id", ##" color="#FF0000" id="bracket-top""##, #" id="bracket-bottom""#, false, false),
+        ("invalid", ##" color="#invalid" relative-x="nan" default-y="inf""##, "", false, false),
+        ("top-hidden", ##" color="#FF0000""##, "", true, false),
+        ("bottom-hidden", ##" color="#FF0000""##, "", false, true),
+        ("both-hidden", ##" color="#FF0000""##, "", true, true)
+    ]
+    for cross in [false, true] {
+        let lowerStaff = cross ? 2 : 1
+        let lowerOctave = cross ? 3 : 4
+        let models = try controls.map { name, top, bottom, topHidden, bottomHidden in
+            let a = topHidden ? #" print-object="no""# : ""
+            let b = bottomHidden ? #" print-object="no""# : ""
+            let xml = """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+            <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+            <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations\(a)><non-arpeggiate type="top" number="1"\(top)/></notations></note>
+            <backup><duration>1</duration></backup>
+            <note><pitch><step>C</step><octave>\(lowerOctave)</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>\(lowerStaff)</staff><notations\(b)><non-arpeggiate type="bottom" number="1"\(bottom)/></notations></note>
+            </measure></part></score-partwise>
+            """
+            return (name, try ruleVisualModel(xml: xml, tick: 0), topHidden || bottomHidden)
+        }
+        for width in [480, 800, 1600] {
+            for theme in [ColorScheme.light, .dark] {
+                let viewport = CGSize(width: width, height: 320)
+                var hashes: [String: String] = [:]
+                var colors: [String: Int] = [:]
+                var geometries: [String: GrandStaffNonArpeggiateInk.Geometry] = [:]
+                for (name, model, hidden) in models {
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                        lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                        measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                    let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        viewport: viewport, fullCanvas: true, inspectColors: true, capturePixels: true, colorScheme: theme)
+                    hashes[name] = snapshot.hash
+                    colors[name] = snapshot.chromaticInk?.red ?? 0
+                    let marks = presentation.notationLayout.marks.filter { $0.kind == .nonArpeggiate }
+                    #expect(marks.count == (hidden ? 0 : 1))
+                    let box = try redBounds(snapshot)
+                    if hidden || ["plain", "transparent", "invalid"].contains(name) {
+                        #expect(box.isNull)
+                        continue
+                    }
+                    let mark = try #require(marks.first)
+                    let ink = try #require(mark.nonArpeggiateInk)
+                    let layout = presentation.viewportLayout
+                    let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
+                    let geometry = ink.geometry(staffBottomDistance: distance, collisionLevel: mark.collisionLevel)
+                    geometries[name] = geometry
+                    let translation = try #require(snapshot.contentTranslation)
+                    let baseline = layout.trebleBottomLineY + translation.y
+                    let origin = layout.xPosition(mark.xPosition, clamped: false) + translation.x
+                    let bounds = geometry.bounds
+                    let expected = CGRect(x: origin + bounds.minX * layout.lineSpacing,
+                        y: baseline + bounds.minY * layout.lineSpacing, width: bounds.width * layout.lineSpacing,
+                        height: bounds.height * layout.lineSpacing)
+                    #expect(!box.isNull, "\(name) cross=\(cross) \(width) \(theme)")
+                    #expect(abs(box.minX - expected.minX) <= 2)
+                    #expect(abs(box.maxX - expected.maxX) <= 2)
+                    #expect(abs(box.minY - expected.minY) <= 2)
+                    #expect(abs(box.maxY - expected.maxY) <= 2)
+                    #expect(snapshot.chromaticInk?.blue == 0)
+                }
+                #expect(hashes["opaque"] == hashes["lower-color"])
+                #expect(hashes["opaque"] == hashes["conflict"])
+                #expect(hashes["opaque"] == hashes["source-id"])
+                #expect(hashes["absolute"] == hashes["equivalent"])
+                let slanted = try #require(geometries["split-x"])
+                #expect(abs(slanted.upperX - slanted.lowerX) > 1)
+                #expect(slanted.bounds.width > 2)
+                let bottomPositioned = try #require(geometries["bottom-x"])
+                #expect(bottomPositioned.upperX == bottomPositioned.lowerX)
+                #expect(hashes["invalid"] == hashes["plain"])
+                #expect(hashes["top-hidden"] == hashes["bottom-hidden"])
+                #expect(hashes["top-hidden"] == hashes["both-hidden"])
+                let opaque = try #require(colors["opaque"])
+                let half = try #require(colors["half"])
+                #expect(opaque > 0)
+                #expect(abs(Double(half) / Double(opaque) - 0.5) < 0.05)
+                let before = try #require(geometries["opaque"])
+                let after = try #require(geometries["relative"])
+                #expect(abs(after.bounds.minX - before.bounds.minX + 1.5) < 0.000001)
+                #expect(abs(after.bounds.minY - before.bounds.minY + 1) < 0.000001)
+                #expect(abs(after.bounds.maxY - before.bounds.maxY - 1) < 0.000001)
+                print("NOTATION_NONARPEGGIATE_STYLE|cross=\(cross)|width=\(width)|theme=\(theme)|opaque=\(opaque)|half=\(half)|hashes=\(controls.compactMap { hashes[$0.0] }.joined(separator: ","))")
+            }
+        }
+    }
+}
+
+@MainActor
 private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationModel {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     let timeline = ScoreAttributeTimeline(

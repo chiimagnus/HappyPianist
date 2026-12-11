@@ -28,7 +28,7 @@ func nonArpeggiatePairsRetainWrittenIdentityAcrossStavesAndRepeats() throws {
     #expect(marks.filter { $0.minimumStaffNumber == 2 && $0.maximumStaffNumber == 1 }.count == 2)
     #expect(marks.filter { $0.minimumStaffNumber == 1 && $0.maximumStaffNumber == 1 }.count == 2)
     #expect(marks.filter { $0.minimumStaffNumber == 2 && $0.maximumStaffNumber == 2 }.count == 2)
-    #expect(marks.allSatisfy { ($0.leftOffsetStaffSpaces ?? 0) > 0.8 })
+    #expect(marks.allSatisfy { ($0.verticalMarkHorizontalBounds?.lowerBound ?? 0) < -0.8 })
     let controlXML = try String(contentsOf: url, encoding: .utf8)
         .replacingOccurrences(of: "<non-arpeggiate[^>]*/>", with: "", options: .regularExpression)
     let control = try MusicXMLParser().parse(data: Data(controlXML.utf8))
