@@ -14,10 +14,7 @@ Their complete provenance and compressed/extracted hashes are recorded in
 `Resources/Music/<piece>/provenance.json`. No notes, markings or source credits were edited.
 The Satie performance edition retains its documented pedal and tempo editing;
 the original score has no such pedal markings.
-Its two static score pages retain the original Noctave PDF engraving (CC0 1.0),
-without the performance edition's added pedal or timing annotations. The bundled
-`page-1.png` and `page-2.png` are byte-identical copies of the tracked pages in
-`Resources/Music/satie-gymnopedie-1/`; their identities are recorded in the manifest.
+The App renders the selected written MusicXML, including the documented performance-edition markings, for the piano music desk.
 
 Audio is rendered locally from the same native performance plan using YDP Grand Piano.
 See [sound bank attribution](../../Audio/YDP-GrandPiano-LICENSE.txt) in the repository and Audio/ in the App bundle.

@@ -11,23 +11,21 @@
 其来源是 [Mutopia / Evin Robertson](https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/)，
 据 Dover 版本排版；作曲本身属于公版。
 
-- `satie-gymnopedie-1.original.mxl`：下载的原始压缩文件。
 - `satie-gymnopedie-1.original.musicxml`：从原文件原样解包的 MusicXML。
 - `satie-gymnopedie-1.performance.musicxml`：可复现的 HappyPianist 演奏解释。
-- `score.pdf`、`page-1.png`、`page-2.png`：同一 Noctave 版本的原 PDF 与静态谱页。
 
-谱页保留原始排版，作为 Blender 钢琴谱架的静态实体谱纸来源；原生记谱与跟谱使用 MusicXML。
+原始 MXL 的 XML 字节与保留的原谱完全一致，故不重复保存压缩文件。App 从当前演奏版 MusicXML 生成谱架纹理，来源与历史 PDF 的 SHA 保存在 provenance.json。
 演奏解释的新增踏板、速度、力度目标和滚奏不冒充原谱标记。
 这些编辑同样以 CC0 1.0 提供。
 
 ## PDF、扫描谱与 OMR
 
 正式谱面事实仍来自原生 MusicXML / MXL 准备链。
-MIDI 记录表演事件，不能替代原谱声部、写谱节奏、连音线和排版；原 PDF 可以直接作为谱页展示。
+MIDI 记录表演事件，不能替代原谱声部、写谱节奏、连音线和排版；历史 PDF 仅作为 OMR 研究来源，不再参与原生谱架生成。
 完整输入边界由[数据流](../../../docs/data-flow.md#曲谱与参考演奏)维护。
 
 2026-12-06 使用 [Audiveris 5.11.0](https://github.com/Audiveris/audiveris/releases)
-对本目录来源的两页 CC0 PDF 进行了真实本地批处理。引擎成功导出 MXL，但不能直接演出：
+对同一来源的两页 CC0 PDF 进行了真实本地批处理。引擎成功导出 MXL，但不能直接演出：
 289 个有声音符被拆成 Piano 267 个及两个 Voice part 共 22 个；
 第 9–12 小节 F♯ 连音链、全部 12 个 slur 元素和起始速度 72 丢失。
 合并全部 part 后有 285 个音高 / 起音 / 时长 / tie 元组匹配，
@@ -119,7 +117,6 @@ A4 仍有接触，不能把这段余量当成整手离键飞行。
 
 ```sh
 python3 Tools/PerformanceExport/prepare_score.py
-python3 Tools/PerformanceExport/prepare_score_pages.py
 ```
 
 正式演奏 JSON 由 [PerformanceExport](../../../Tools/PerformanceExport/README.md) 生成；使用同一原始演奏版、键盘几何和原生计划，不在脚本中重造音乐事实。

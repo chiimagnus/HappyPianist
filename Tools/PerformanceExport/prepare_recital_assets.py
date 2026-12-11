@@ -122,7 +122,6 @@ def write_build_file_lists(bundles, registry, destination):
         inputs.add(Path("Resources/App/R1Recitals.bundle")/entry["manifest"])
         value = json.loads(manifest.read_text())
         references = [value[key] for key in ("score", "performance", "plan", "keyboard")]
-        references.extend(value.get("engraving", {}).get("pages", []))
         for reference in references:
             relative = manifest.parent.relative_to(bundles)/reference["file"]
             inputs.add(Path("Resources/App")/relative)
@@ -232,12 +231,6 @@ def export(args):
             for key, (origin, name) in files.items():
                 shutil.copyfile(origin, archive_path.parent/name)
                 manifest[key] = {"file":name, "sha256":digest(origin)}
-            if pages := row.get("engravingPages"):
-                manifest["engraving"]={"scoreSHA256":row["sourceSHA256"],"pages":[]}
-                for relative in pages:
-                    origin=contained(REPO / "Resources/Music",relative)
-                    shutil.copyfile(origin,archive_path.parent/origin.name)
-                    manifest["engraving"]["pages"].append({"file":origin.name,"sha256":digest(origin)})
             save(archive_path,manifest)
             metrics=benchmark(piece,plan)
             metrics.update(id=piece["id"],sourceSHA256=digest(source),performanceSHA256=digest(performance),

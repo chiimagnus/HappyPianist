@@ -1,5 +1,8 @@
 import Diagnostics
 import Foundation
+import CoreGraphics
+import MusicCore
+import PianoNotation
 import Practice
 import RealityKit
 import simd
@@ -11,13 +14,15 @@ struct RecitalScorePaperTests {
     @Test func selectedScoreProvidesIndependentNativePaper() async throws {
         let archive = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: archive,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
+            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let entries = try await loader.catalog()
         let entry = try #require(entries.first)
         let program = try await loader.load(entry)
         let content = try #require(program.scorePaper)
-        #expect(content.pages.count == 2)
-        #expect(program.manifest.engraving?.scoreSHA256 == program.manifest.score.sha256)
+        #expect(content.measureSpans.count == 47)
+        #expect(content.projection.performedOccurrences.count == content.projection.sourceNotes.count)
+        #expect(content.projection.performedOccurrences.allSatisfy { $0.performanceEventIDs.isEmpty })
         let stage = try await RecitalStaticStage.load()
         #expect(stage.findEntity(named: "reference_score_paper") == nil)
         #expect(stage.findEntity(named: RecitalScorePaper.entityName) == nil)
@@ -49,33 +54,50 @@ struct RecitalScorePaperTests {
         #expect(second.parent == nil)
     }
 
-    @Test func engravingMustBelongToSelectedScoreAndMatchItsPageBytes() async throws {
-        let archive = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
-        let copy = FileManager.default.temporaryDirectory.appending(path: "score-paper-\(UUID())")
-        try FileManager.default.copyItem(at: archive, to: copy)
-        defer { try? FileManager.default.removeItem(at: copy) }
-        let loader = RecitalArchiveLoader(rootURL: copy,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
-        let entries = try await loader.catalog()
-        let entry = try #require(entries.first)
-        let manifestURL = copy.appending(path: entry.manifest)
-        let original = try Data(contentsOf: manifestURL)
-        var manifest = try JSONDecoder().decode(RecitalManifest.self, from: original)
-        let engraving = try #require(manifest.engraving)
-        manifest.engraving = .init(scoreSHA256: String(repeating: "0", count: 64), pages: engraving.pages)
-        try JSONEncoder().encode(manifest).write(to: manifestURL)
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) { _ = try await loader.load(entry) }
-        try original.write(to: manifestURL)
-        let page = try #require(engraving.pages.first)
-        try Data("wrong page".utf8).write(to: manifestURL.deletingLastPathComponent().appending(path: page.file))
-        await #expect(throws: RecitalArchiveError.hashMismatch(page.file)) { _ = try await loader.load(entry) }
+    @Test func differentWrittenMusicProducesDifferentNativePageInk() async throws {
+        let first = try await page(pitch: "C")
+        let second = try await page(pitch: "G")
+        #expect(first.width == 1200)
+        #expect(first.height == 1698)
+        #expect(second.width == first.width)
+        #expect(try pixels(first) != pixels(second))
+        let bytes = try pixels(first)
+        #expect(bytes.contains { $0 < 64 })
+        #expect(bytes.contains { $0 > 240 })
+    }
+
+    private func page(pitch: String) async throws -> CGImage {
+        let quarter = ScoreTimebase.ticksPerQuarter
+        let measure = ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0,
+            sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: quarter * 4)
+        let notes = [1, 2].map { staff in
+            let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
+                staff: staff, voice: 1, sourceOrdinal: staff)
+            return ScoreNotationProjection.SourceNote(id: id, chordID: id,
+                writtenOnTick: 0, writtenDurationTicks: quarter,
+                writtenPitch: .init(step: pitch, octave: staff == 1 ? 4 : 3),
+                writtenRhythm: .init(noteType: .quarter), staff: staff)
+        }
+        let result = try await GrandStaffScorePaperRenderer.openingPages(
+            projection: .init(sourceNotes: notes), measureSpans: [measure],
+            attributeTimeline: .init(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: []),
+            title: "Test", composer: "", size: CGSize(width: 600, height: 849), maximumPages: 2)
+        #expect(result.count == 1)
+        return try #require(result.first)
+    }
+
+    private func pixels(_ image: CGImage) throws -> Data {
+        let data = try #require(image.dataProvider?.data)
+        return data as Data
     }
 
     @Test func cancelledPaperDoesNotAttachOrLoad() async {
         let layout = RecitalScorePaperContent.Layout(node: "music_desk", paperWidth: 0.205,
             paperHeight: 0.29, paperCentersLocal: [[0, 0.152, 0.0085]],
             paperRotationLocal: [0, 0, 0], paperNormalLocal: [0, 0, 1])
-        let content = RecitalScorePaperContent(layout: layout, pages: [URL(fileURLWithPath: "/unused.png")])
+        let content = RecitalScorePaperContent(layout: layout, projection: .empty, measureSpans: [],
+            attributeTimeline: .init(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: []),
+            title: "", composer: "")
         let task = Task { @MainActor in try await RecitalScorePaper.make(content) }
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }

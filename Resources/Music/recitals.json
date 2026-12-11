@@ -13,11 +13,7 @@
       "edition": "HappyPianist performance edition",
       "changes": "See satie-gymnopedie-1/README.md; source bytes are preserved.",
       "referencePerformance": "Resources/App/R1Recitals.bundle/SeedScores/R1Reference/performance.json",
-      "scoreFileName": "Gymnopédie n° 1.musicxml",
-      "engravingPages": [
-        "satie-gymnopedie-1/page-1.png",
-        "satie-gymnopedie-1/page-2.png"
-      ]
+      "scoreFileName": "Gymnopédie n° 1.musicxml"
     },
     {
       "slug": "bohemian-rhapsody",

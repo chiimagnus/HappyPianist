@@ -37,13 +37,6 @@ def catalog(root):
             raise ValueError("Catalog/manifest identity mismatch")
         directory = contained(root, piece["manifest"]).parent
         references = [manifest[key] for key in ("score", "performance", "plan", "keyboard")]
-        if engraving := manifest.get("engraving"):
-            if engraving.get("scoreSHA256") != manifest["score"]["sha256"]:
-                raise ValueError("Engraving score identity mismatch")
-            pages = engraving.get("pages")
-            if not isinstance(pages, list) or not pages:
-                raise ValueError("Engraving requires its complete page references")
-            references.extend(pages)
         for reference in references:
             source = contained(root, str((directory / reference["file"]).relative_to(root)))
             if hashlib.sha256(source.read_bytes()).hexdigest() != reference["sha256"]:

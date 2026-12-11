@@ -1,7 +1,5 @@
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/manifest.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/page-1.png
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/page-2.png
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/performance.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/plan.json

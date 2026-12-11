@@ -18,7 +18,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def make_archive(root, identifier, relative, engraving=False):
+def make_archive(root, identifier, relative):
     folder = root / relative
     folder.mkdir(parents=True)
     manifest = {"version": 3, "id": identifier}
@@ -26,13 +26,6 @@ def make_archive(root, identifier, relative, engraving=False):
         path = folder / (name + ".json")
         path.write_bytes((identifier + "-" + name).encode())
         manifest[name] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    if engraving:
-        pages = []
-        for number in (1, 2):
-            page = folder / f"page-{number}.png"
-            page.write_bytes(f"{identifier}-page-{number}".encode())
-            pages.append({"file": page.name, "sha256": hashlib.sha256(page.read_bytes()).hexdigest()})
-        manifest["engraving"] = {"scoreSHA256": manifest["score"]["sha256"], "pages": pages}
     write_json(folder / "manifest.json", manifest)
     entry = {"id": identifier, "title": identifier, "composer": "", "manifest": relative + "/manifest.json"}
     write_json(root / "catalog.json", {"version": 1, "pieces": [entry]})
@@ -56,7 +49,7 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         ]})
         self.base = self.source / "Resources/App/R1Recitals.bundle"
         self.research = self.source / "Resources/App/R1ResearchRecitals.bundle"
-        make_archive(self.base, "public", "SeedScores/R1Reference", engraving=True)
+        make_archive(self.base, "public", "SeedScores/R1Reference")
         make_archive(self.research, "private", "ResearchMusic/private")
         shutil.copytree(self.base, self.resources / "R1Recitals.bundle")
         self.catalog = self.resources / "R1Recitals.bundle/catalog.json"
@@ -90,46 +83,18 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.assertFalse(self.seed.exists())
         self.assertEqual(self.catalog.read_bytes(), before)
 
-    def test_missing_source_engraving_cannot_hide_behind_complete_installed_pages(self):
-        relative = "SeedScores/R1Reference/page-1.png"
-        original = (self.base / relative).read_bytes()
-        installed = self.resources / "R1Recitals.bundle" / relative
-        self.assertEqual(installed.read_bytes(), original)
-        (self.base / relative).unlink()
-        before = self.catalog.read_bytes()
-        for configuration in ("Debug", "Release"):
-            with self.subTest(configuration=configuration):
-                with self.assertRaises(FileNotFoundError):
-                    self.install(configuration)
-                self.assertEqual(installed.read_bytes(), original)
-                self.assertEqual(self.catalog.read_bytes(), before)
-                self.assertFalse(self.seed.exists())
-
-    def test_engraving_score_and_page_identities_are_preflighted(self):
-        path = self.base / "SeedScores/R1Reference/manifest.json"
-        original = path.read_bytes()
-        value = json.loads(original)
-        value["engraving"]["scoreSHA256"] = "0" * 64
-        write_json(path, value)
-        with self.assertRaisesRegex(ValueError, "Engraving score identity"):
-            self.install("Debug")
-        path.write_bytes(original)
-        (path.parent / "page-2.png").write_bytes(b"unreviewed page bytes")
-        with self.assertRaisesRegex(ValueError, "Corrupt recital resource"):
-            self.install("Debug")
-        self.assertFalse(self.seed.exists())
-
-    def test_clean_copy_and_recopy_preserve_engraving_across_configurations(self):
+    def test_public_archive_needs_only_musical_sources(self):
         installed = self.resources / "R1Recitals.bundle"
         for configuration in ("Debug", "Release", "Debug"):
             with self.subTest(configuration=configuration):
-                # Reproduce CpResource replacing the bundle, with no cached pages left.
                 shutil.rmtree(installed)
                 shutil.copytree(self.base, installed)
                 self.install(configuration)
-                for number in (1, 2):
-                    relative = f"SeedScores/R1Reference/page-{number}.png"
-                    self.assertEqual((installed / relative).read_bytes(), (self.base / relative).read_bytes())
+                folder = installed / "SeedScores/R1Reference"
+                manifest = json.loads((folder / "manifest.json").read_text())
+                self.assertNotIn("engraving", manifest)
+                self.assertEqual({p.name for p in folder.iterdir()},
+                                 {"score.json", "performance.json", "plan.json", "keyboard.json", "manifest.json"})
                 installer.catalog(installed)
 
     def test_changed_private_score_cannot_silently_enter_build(self):
@@ -181,7 +146,7 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(exporter)
         registry = json.loads((repo / "Resources/Music/recitals.json").read_text())
-        # Validate all declared public pages even when a previous build still has them.
+        # Validate the actual musical resource closure, with no pre-rendered pages.
         installer.catalog(repo / "Resources/App/R1Recitals.bundle")
         generated = self.root / "filelists"
         exporter.write_build_file_lists(repo / "Resources/App", registry, generated)

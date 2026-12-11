@@ -359,6 +359,7 @@ Packages/RealityKitContent/piano_asset.py；28 项离线回归和实际完整人
 Swift 原生资源包，10 个离线 Python 脚本迁入 Tools（人物转换归 Performer/native，测试归 Performer/tests）；28 项离线回归、\
 实际完整人物与钢琴装配、HDR 字节复现及手模型生成器输出路径验证通过。运行资产和 Swift 代码均未改变。回执见 \
 research/2026-12-11/realitykit-content-cleanup/。\
+2026-12-11：谱架改为同版 MusicXML 书写事实经 PianoNotation 原生绘制、CGImage 内存纹理与 RealityKit 薄纸；删除预制 PDF/PNG、重复 MXL、旧生成工具及打包入口。资源安装 9 项通过，visionOS 27.2 Debug arm64 构建通过，萨蒂真实舞台双页显示已观察；新增 Swift 专项及其它曲目未运行，专业分页、近距离可读性和翻页仍待记谱引擎阶段验收。回执见 research/2026-12-11/native-score-paper/。\
 """
 
 [[tasks]]

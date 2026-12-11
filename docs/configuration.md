@@ -131,7 +131,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
 默认舞台选择 `Resources/Performer/performer.usdz` 和 `Resources/Piano/piano.usdz`，身份与配置引用的 `J8-warm-native-import-contract.json` 一致；不包含房间。音乐音源独立复用下述 YDP 资源。
 人物沿用 CC0 基础人体衍生模型；钢琴改用 CC0 Baby Grand Piano，经离线校准与原生转换，复用既有键盘几何。
-钢琴 USDZ 不包含曲谱。欣赏归档可声明 `engraving`，按同版谱面身份读取真实印刷谱页；RealityKit 使用 `musicDesk` 标定生成独立薄纸实体，仅在曲目加载时创建，通用曲库预览不显示谱纸。未提供真实谱页的曲目不显示纸张。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
+钢琴 USDZ 不包含曲谱。欣赏从同版 MusicXML 的书写顺序生成原生五线谱开篇，使用 `musicDesk` 标定在谱架创建独立薄纸实体及内存纹理，不写回仓库，也不分发预制 PDF / PNG。通用曲库预览不显示谱纸。当前按谱架容量最多呈现两页，完整专业分页与翻页不在本轮范围。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 新琴体不继承旧人物／钢琴动态验收证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
@@ -144,11 +144,10 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 | `plan` | PerformanceExport `--recital-plan` 导出的完整原生计划 JSON 与 SHA-256；必须能从同一谱面精确重建。 |
 | `performance` | schema 2 的物理演奏 JSON 与 SHA-256，含物理击键、所有者、踏板、小节与解释配置身份。 |
 | `keyboard` | 联合手别／指法规划实际使用的键盘几何 JSON 与 SHA-256；必须与计划及 performance 的规划配置一致。 |
-| `engraving` | 可选：对应 `score.sha256` 的印刷谱面身份及按顺序排列的 1–2 张真实谱页，逐文件 SHA-256 校验。源图片归曲目，Xcode 复制到同版演奏归档；不属于钢琴模型。 |
 | `spatial` | 可选空间描述文件和 SHA-256；记录人物／钢琴 USDZ、实际键盘几何、源资产身份、全部网格覆盖与关节静止姿态。正式演出还必须具备同版完整动作。 |
 
 路径必须留在 bundle 内，拒绝绝对路径、越级与符号链接逃逸。
-目录及 manifest 上限 1 MiB，谱面与计划等文档上限 64 MiB，独立谱页每张上限 16 MiB；文件按 SHA-256 流式校验。
+目录及 manifest 上限 1 MiB，谱面与计划等文档上限 64 MiB；文件按 SHA-256 流式校验。
 曲目接入步骤和音源、资产、完整演出及真机质量门必须一起核销，格式校验成功不等于验收通过。
 运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
 

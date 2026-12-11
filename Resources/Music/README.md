@@ -78,8 +78,8 @@ python3 Tools/PerformanceExport/register_research_motion.py \
 
 `scripts/install-research-recitals.py` 由 Xcode 资源阶段调用。Debug 合并四个公开演出与一个研究演出，并安装原有四份私谱；Release 恢复四个公开演出，移除私谱及研究归档，切换构建配置时也不残留。保持萨蒂首位，每个可播放归档在曲库中只有一个源入口。MP3、MIDI 和私谱 PDF 不进入 App。完整重建同时生成 `BuildFileLists/` 下三份精确读写清单，接受新归档时与 `scripts/recital-music*.xcfilelist` 同步；测试会检查清单是否覆盖当前全部资源，继续启用 Xcode 脚本沙盒。
 
-静态谱页属于归档的完整输入。萨蒂的两张 App PNG 从本目录已跟踪的原 Noctave 谱页原样复制，并按 manifest SHA 校验；它们保留原版排版，不额外绘出演奏版踏板编辑。页面与其他公开归档资源一同由 Xcode 复制。安装预检核对谱面身份及每一页的存在和 SHA，缺少源码页图时即失败，旧构建残留不能掩盖缺失；增量重复制和 Debug / Release 切换均保留公开页图。
+谱架五线谱由 App 从当前同版 MusicXML 原生生成，不再保存或分发静态谱页。呈现范围与几何契约见[配置](../../docs/configuration.md#音乐与空间归档)。
 
-本地研究资料的原谱、编曲、录音和 PDF 重新分发授权尚未核实；按用户要求以 Git LFS 本地版本化不等于公开发布许可。乐曲数据（MusicXML/MXL、MIDI、MP3、PDF、谱页）使用 Git LFS，来源 JSON 与文档保留普通 Git；先执行 `git lfs pull`。源录音与辅助 MIDI 不替代统一计划生成的 YDP 音频。
+本地研究资料的原谱、编曲、录音和 PDF 重新分发授权尚未核实；按用户要求以 Git LFS 本地版本化不等于公开发布许可。乐曲数据（MusicXML/MXL、MIDI、MP3、PDF）使用 Git LFS，来源 JSON 与文档保留普通 Git；先执行 `git lfs pull`。源录音与辅助 MIDI 不替代统一计划生成的 YDP 音频。
 
 `RecitalCorpusTests` 在原生 visionOS test host 中逐曲核对唯一曲库来源、完整计划、每个触键的谱面对应和整曲 YDP 渲染的首尾音频，再复用该完整音频检查原生播放器的暂停、seek、自然结束、重播及关闭。实际 App 交互验收另检查五曲操作与切曲释放；仅导出或构建通过不代表原生验收完成。

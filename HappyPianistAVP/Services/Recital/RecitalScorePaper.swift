@@ -1,4 +1,7 @@
 import Foundation
+import MusicCore
+import PianoNotation
+import Practice
 import RealityKit
 
 /// Placement belongs to the piano; printed content belongs to the selected score.
@@ -23,7 +26,11 @@ struct RecitalScorePaperContent: Sendable {
     }
 
     let layout: Layout
-    let pages: [URL]
+    let projection: ScoreNotationProjection
+    let measureSpans: [ScoreMeasureSpan]
+    let attributeTimeline: ScoreAttributeTimeline
+    let title: String
+    let composer: String
 }
 
 @MainActor
@@ -32,17 +39,26 @@ enum RecitalScorePaper {
     static let thickness: Float = 0.00035
 
     static func make(_ content: RecitalScorePaperContent) async throws -> Entity {
-        try content.layout.validate(pageCount: content.pages.count)
+        try Task.checkCancellation()
         let layout = content.layout
+        let capacity = layout.paperCentersLocal.count
+        try layout.validate(pageCount: capacity)
+        let width: CGFloat = 1000
+        let pages = try await GrandStaffScorePaperRenderer.openingPages(
+            projection: content.projection, measureSpans: content.measureSpans,
+            attributeTimeline: content.attributeTimeline, title: content.title, composer: content.composer,
+            size: CGSize(width: width, height: width * CGFloat(layout.paperHeight / layout.paperWidth)),
+            maximumPages: capacity)
+        try layout.validate(pageCount: pages.count)
         let mesh = MeshResource.generateBox(width: layout.paperWidth, height: layout.paperHeight,
                                             depth: thickness, splitFaces: true)
         var paper = PhysicallyBasedMaterial()
         paper.roughness = 0.85
         let group = Entity()
         group.name = entityName
-        for (index, url) in content.pages.enumerated() {
+        for (index, image) in pages.enumerated() {
             try Task.checkCancellation()
-            let texture = try await TextureResource(contentsOf: url, options: .init(semantic: .color))
+            let texture = try await TextureResource(image: image, options: .init(semantic: .color))
             try Task.checkCancellation()
             var printed = paper
             printed.baseColor.texture = .init(texture)

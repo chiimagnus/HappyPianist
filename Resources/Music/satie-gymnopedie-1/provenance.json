@@ -1,12 +1,12 @@
 {
-  "url": "https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf",
+  "source": "https://noctavepiano.com/en/sheet-music/satie-gymnopedie-1/",
   "license": "CC0 1.0",
   "edition": "Noctave; Mutopia / Evin Robertson",
-  "sha256": "a8453bb11625c38279988be518ec92ab33d0b7f89c3e79a43976297d08e038dd",
-  "pages": [
-    "page-1.png",
-    "page-2.png"
-  ],
-  "presentation": "Original printed score pages for independent RealityKit paper textures.",
-  "performanceEdition": "Audio adds declared pedal, tempo breathing and release offsets; see Resources/Music/satie-gymnopedie-1/README.md."
+  "originalMXL_SHA256": "05bdb928f786df771a07d6593670c904546c42c7c794fabc24cba348bd635caa",
+  "originalMusicXML_SHA256": "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60",
+  "performanceMusicXML_SHA256": "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
+  "historicalOMRSource": {
+    "url": "https://noctavepiano.com/partitions/satie-gymnopedie-1/satie-gymnopedie-1.pdf",
+    "sha256": "a8453bb11625c38279988be518ec92ab33d0b7f89c3e79a43976297d08e038dd"
+  }
 }
