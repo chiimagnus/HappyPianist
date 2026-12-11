@@ -518,6 +518,69 @@ enum RecitalNativeMotionGeneration {
             }
         }
 
+        enum SafetyRow: Codable, Sendable {
+            case clearance(assembledPointIndex: Int, materialPointIndex: Int, surfaceIndex: Int)
+            case surface(Row)
+
+            init(_ raw: PianoHandContactSolver.SafetyRowID) {
+                switch raw {
+                case .clearance(let assembled, let material, let surface):
+                    self = .clearance(assembledPointIndex: assembled, materialPointIndex: material, surfaceIndex: surface)
+                case .surface(let row):
+                    self = .surface(Row(row))
+                }
+            }
+        }
+
+        struct SafetyViolation: Codable, Sendable {
+            let id: SafetyRow
+            /// Nil means the original rows did not contain this ID; comparison fallback remains separate.
+            let previousNormalizedResidual: Number?
+            let comparisonPreviousNormalizedResidual: Number
+            let trialNormalizedResidual: Number
+            /// Signed search-bound residuals, not complete-surface penetration measurements.
+            let previousResidualMeters: Number?
+            let trialResidualMeters: Number
+
+            init(_ raw: PianoHandContactSolver.SafetyViolationTrace) {
+                id = SafetyRow(raw.id)
+                previousNormalizedResidual = raw.previousNormalizedResidual.map(Number.init)
+                comparisonPreviousNormalizedResidual = Number(raw.comparisonPreviousNormalizedResidual)
+                trialNormalizedResidual = Number(raw.trialNormalizedResidual)
+                previousResidualMeters = raw.previousResidualMeters.map(Number.init)
+                trialResidualMeters = Number(raw.trialResidualMeters)
+            }
+        }
+
+        struct BlockAcceptance: Codable, Sendable {
+            let parameterIndices: [Int]
+            let physicalMeritBefore: Number
+            let physicalMeritAfter: Number
+            let physicalProgress: Number
+            let evaluatedFraction: Number
+            let armijoUpperBound: Number?
+            let physicalMeritDecreased: Bool
+            let armijoSatisfied: Bool?
+            let createsSafetyViolation: Bool
+            let newSafetyViolations: [SafetyViolation]
+            /// The Core retention decision before complete native surface review.
+            let retained: Bool
+
+            init(_ raw: PianoHandContactSolver.BlockAcceptanceTrace) {
+                parameterIndices = raw.parameterIndices
+                physicalMeritBefore = Number(raw.physicalMeritBefore)
+                physicalMeritAfter = Number(raw.physicalMeritAfter)
+                physicalProgress = Number(raw.physicalProgress)
+                evaluatedFraction = Number(raw.evaluatedFraction)
+                armijoUpperBound = raw.armijoUpperBound.map(Number.init)
+                physicalMeritDecreased = raw.physicalMeritDecreased
+                armijoSatisfied = raw.armijoSatisfied
+                createsSafetyViolation = raw.createsSafetyViolation
+                newSafetyViolations = raw.newSafetyViolations.map { SafetyViolation($0) }
+                retained = raw.retained
+            }
+        }
+
         struct Trial: Codable, Sendable {
             let iteration: Int
             let trial: Int
@@ -532,6 +595,8 @@ enum RecitalNativeMotionGeneration {
             let retainedBlocks: [Bool]
             let accepted: Bool
             let rejection: String?
+            /// Nil is earlier unrecorded evidence; an empty array records that no block reached this comparison.
+            let blockAcceptance: [BlockAcceptance]?
             let corrections: [Correction]
             let correctionProposals: [Correction]
             let correctionFailures: [String?]
@@ -552,6 +617,7 @@ enum RecitalNativeMotionGeneration {
                 rejectedMaterialDistances = raw.rejectedMaterialDistances.map(Number.init)
                 physicalMerits = raw.physicalMerits.map { $0.map(Number.init) }; retainedBlocks = raw.retainedBlocks
                 accepted = raw.accepted; rejection = raw.rejection
+                blockAcceptance = raw.blockAcceptance.map { BlockAcceptance($0) }
                 corrections = raw.corrections.map { Correction($0) }
                 correctionProposals = raw.correctionProposals.map { Correction($0) }; correctionFailures = raw.correctionFailures
                 surfaceReview = raw.surfaceReview.map { Surface($0) }; surfaceAddedRows = raw.surfaceAddedRows.map { Row($0) }

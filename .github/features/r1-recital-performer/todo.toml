@@ -45,17 +45,18 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress，当前无活跃构建或求解。\
-尾部诊断28e99315-4585-4fcd-88c8-95b9c1aae546（t22-stop-diagnostics-v1）已exit0/3pass0skip；\
-两新小测及同200确定性probe31.943s通过，探索仍2轮。与第2轮全部旧report字段仅排timings/wall后逐值0差，binding/recovery逐字相同；\
-没有算法/目标/阈值/预算变化。真实最后接受iteration59，停止iteration60的16个拒绝trial完整记录，normalY=-0.943533，终态clearance \
-deficit/normal violation均0，minimum search margin约20.1476µm；这些是停步线索，不先定根因。\
-下一步根据该真实trial/活动约束做定向复现和根因修复，不盲增迭代。CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i，\
-phase前缀terminal/identity/comparison与probe-stop-diagnostics/rain-probe-9657B069-20CB-4293-B7A1-1EB3C66B9F80；\
-report SHA5e44e41620db114a8dd16662792ac5776997b666f16121b6eaef05226390a31a，\
-长期锚点research/2026-12-12/native-rain-generation/round2/stop-diagnostics/receipt.json。\
-诊断两文件冻结Gen33297574…/Tests3036d064…，完整旧端点输入保留source-endpoint-baseline，仅owned增量进入工作副本。全0–4.17秒、\
-release、连续路径及原生研究交互尚未验收。
+2026-12-12 当前恢复点：T22仍in_progress；唯一活跃命令26304231-806a-4a08-9da0-ce72e7ec4b38，\
+phase=t22-full-opening-200-v1，首次真实MODE=generate/200全窗0–4.17秒257格逐步warm-start。\
+CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i；\
+phase-run-identity.json/-invocation.json/.terminal.json与输出generate-opening-200/rain-generate-6C8DDF2D-9AF9-4C4B-8F5F-A95AE73670AA保存现场。\
+完全复用刚验源码、research配置、visionOS27.2、-O/noCoverage/C-O3、ZIP0.9.20/22787ffb，只改现有Scheme模式/输出；\
+owner总1800s/test1920s/outer3600s。按entry/0/.965/首和弦/release实报推进，不因质量残差提前停止；若超时保留partial/recovery，\
+现入口无自动resume，不重跑整个前缀。前置aff2包验5定义/12实例、ef623行级原生3/3均rc0；同200全部旧字段排耗时0差，binding/recovery逐字同。\
+行级report5914ca09…c71fa，\
+唯一raw在probe-safety-row-diagnostics/rain-probe-C72729F9-DBBD-48AF-998E-4C6E84506376；\
+长期锚点research/2026-12-12/native-rain-generation/round2/safety-row-diagnostics/{core,native}/receipt.json。\
+原安全比较LH末行残差−1.0636nm→+1.9929nm而Armijo满足，这是搜索行观测，非实测穿透；原算法/门未改，参数探索仍2轮。5文件观察增量已完成独立专项验收，\
+与活跃full生成分开归档；旧观察基线cb61624已存。probe跳到.965的6.4mm残差不代表full路径同失败；全窗、真实release、连续路径及研究交互尚未验收。
 
 已保存基础：合同/唯一采样器1ad37c2ee419df2cfce3565528e9613980615044；\
 同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。\

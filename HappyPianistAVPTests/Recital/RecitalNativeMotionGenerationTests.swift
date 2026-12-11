@@ -190,7 +190,7 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test func diagnosticTailNeverRelabelsTheLastAcceptedTrialAsAStoppingTrial() {
+    @Test func diagnosticTailNeverRelabelsTheLastAcceptedTrialAsAStoppingTrial() throws {
         typealias Diagnostics = Generation.SolverDiagnostics
         // Failed trials of the accepted round remain distinct from later attempts.
         let recorded = [58, 59, 59, 60, 60]
@@ -200,6 +200,26 @@ struct RecitalNativeMotionGenerationTests {
         #expect(Diagnostics.trialIndices(after: 59, in: [58, 59]) == [])
         #expect(Diagnostics.trialIndices(after: nil, in: [1, 1]) == [0, 1])
         #expect(Diagnostics.trialIndices(after: nil, in: []) == [])
+
+        // Earlier committed checkpoints did not record the Core comparison.
+        // Their absence must not become a newly observed empty comparison list.
+        let oldData = Data(#"""
+        {
+          "iteration": 60, "trial": 1, "proposedValues": [], "fractions": [],
+          "rejectedCMCDrivers": [], "rejectedMaterialIndices": [], "rejectedMaterialDistances": [],
+          "retainedBlocks": [], "accepted": false, "corrections": [], "correctionProposals": [],
+          "correctionFailures": [], "surfaceAddedRows": [], "surfaceBlocksBefore": [],
+          "surfaceBlocksAfter": [], "surfaceDirections": [], "surfaceRelinearizedMerits": [],
+          "correctionPaths": []
+        }
+        """#.utf8)
+        let old = try JSONDecoder().decode(Diagnostics.Trial.self, from: oldData)
+        #expect(old.blockAcceptance?.isEmpty == nil)
+        var currentObject = try #require(JSONSerialization.jsonObject(with: oldData) as? [String: Any])
+        currentObject["blockAcceptance"] = [Any]()
+        let currentData = try JSONSerialization.data(withJSONObject: currentObject)
+        let current = try JSONDecoder().decode(Diagnostics.Trial.self, from: currentData)
+        #expect(current.blockAcceptance?.isEmpty == true)
     }
 
     /// Explicitly selected research operation. The first run uses zero iterations

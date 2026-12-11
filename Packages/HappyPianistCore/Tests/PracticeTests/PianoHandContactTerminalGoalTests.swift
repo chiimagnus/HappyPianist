@@ -73,6 +73,12 @@ struct PianoHandContactTerminalGoalTests {
             // allowed to trade error with the other goal; it remains mandatory at the final pose.
             let samples = try fixture.samples(firstActual.vertices.map { SIMD3<Double>($0) })
             #expect(samples[0].capContact.distanceMeters > TerminalSolver.contactDistanceScaleMeters)
+            let accepted = try #require(one.constraintTrials.last { $0.accepted })
+            let comparison = try #require(accepted.blockAcceptance.first)
+            #expect(comparison.parameterIndices == [0])
+            #expect(!comparison.createsSafetyViolation && comparison.newSafetyViolations.isEmpty)
+            #expect(comparison.physicalMeritDecreased && comparison.armijoSatisfied == true)
+            #expect(comparison.retained)
         }
 
         let solved = try fixture.solve(iterations: 24)

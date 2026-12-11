@@ -147,6 +147,55 @@ public enum PianoHandContactSolver {
         public let maximumRejectedMaterialStepMeters: Double?
     }
 
+    public enum SafetyRowID: Equatable, Sendable {
+        /// The assembled index includes contact/target prefixes; the material index does not.
+        case clearance(assembledPointIndex: Int, materialPointIndex: Int, surfaceIndex: Int)
+        case surface(PianoHandSurfaceConstraints.RowID)
+    }
+
+    public struct SafetyViolationTrace: Equatable, Sendable {
+        public let id: SafetyRowID
+        /// Nil means this ID was absent from the iteration's original rows, not a measured zero.
+        public let previousNormalizedResidual: Double?
+        /// The original comparison's value, including its zero fallback for an absent row.
+        public let comparisonPreviousNormalizedResidual: Double
+        public let trialNormalizedResidual: Double
+        /// Restored with the original row scale. Clearance/key rows are minimum search
+        /// margin minus signed distance; pair rows are the negative frozen separating gap.
+        /// Neither quantity is a complete-surface penetration measurement.
+        public let previousResidualMeters: Double?
+        public let trialResidualMeters: Double
+
+        init(id: SafetyRowID, previousNormalizedResidual: Double?, trialNormalizedResidual: Double) {
+            self.id = id
+            self.previousNormalizedResidual = previousNormalizedResidual
+            comparisonPreviousNormalizedResidual = previousNormalizedResidual ?? 0
+            self.trialNormalizedResidual = trialNormalizedResidual
+            previousResidualMeters = previousNormalizedResidual.map { $0 * clearanceDeficitScaleMeters }
+            trialResidualMeters = trialNormalizedResidual * clearanceDeficitScaleMeters
+        }
+    }
+
+    /// A comparison actually reached by the Core retention gate, before complete native review.
+    /// Material/CMC-rejected and unchanged blocks have no comparison record.
+    /// Component predicates use the same captured scalars; their values do not assert
+    /// that the unchanged short-circuit expression evaluated every operand.
+    public struct BlockAcceptanceTrace: Equatable, Sendable {
+        public let parameterIndices: [Int]
+        public let physicalMeritBefore: Double
+        public let physicalMeritAfter: Double
+        public let physicalProgress: Double
+        public let evaluatedFraction: Double
+        /// Nil when the original branch uses zero physical merit and a pose preference.
+        public let armijoUpperBound: Double?
+        public let physicalMeritDecreased: Bool
+        public let armijoSatisfied: Bool?
+        public let createsSafetyViolation: Bool
+        public let newSafetyViolations: [SafetyViolationTrace]
+        /// The Core decision here, not acceptance by the later complete native surface gate.
+        public let retained: Bool
+    }
+
     public struct ConstraintTrialTrace: Equatable, Sendable {
         public let iteration: Int
         public let trial: Int
@@ -160,6 +209,8 @@ public enum PianoHandContactSolver {
         public let retainedBlocks: [Bool]
         public let accepted: Bool
         public let rejection: String?
+        /// Only comparisons actually performed before the full native surface review.
+        public var blockAcceptance: [BlockAcceptanceTrace] = []
         /// Corrections included in this trial's proposed values; their source trials retain their own original evidence.
         public var corrections: [ConstraintCorrectionTrace] = []
         /// Proposals queued for a later trial in the same shared budget, not already accepted or evaluated.
@@ -1252,6 +1303,7 @@ public enum PianoHandContactSolver {
                         fraction: correctedPathFractions[block])
                 }
                 var trialRejectedDrivers = Set<Int>()
+                var blockAcceptance: [BlockAcceptanceTrace] = []
                 do {
                     var domainRejected = Set<Int>()
                     for violation in try kinematics.cmcDomainViolations(values: trialValues) {
@@ -1332,6 +1384,33 @@ public enum PianoHandContactSolver {
                             retained[block] = after == 0 && !createsViolation
                                 && preference(trial, block) < preference(current, block)
                         }
+                        let violations: [SafetyViolationTrace] = createsViolation
+                            ? trial.physicalRows.compactMap { physical in
+                                guard physical.isSafetyConstraint,
+                                      dependencies.block(physical.row.dependency) == block,
+                                      physical.row.value > 0, (oldRows[physical.id] ?? 0) <= 0 else { return nil }
+                                let id: SafetyRowID
+                                switch physical.id {
+                                case .clearance(let point, let surface):
+                                    id = .clearance(assembledPointIndex: point,
+                                        materialPointIndex: point - clearanceOffset, surfaceIndex: surface)
+                                case .surface(let row):
+                                    id = .surface(row)
+                                case .contact, .target:
+                                    return nil
+                                }
+                                return .init(id: id, previousNormalizedResidual: oldRows[physical.id],
+                                    trialNormalizedResidual: physical.row.value)
+                            } : []
+                        let armijoUpperBound: Double? = before[block] > 0
+                            ? before[block] * (1 - 1e-4 * fractions[block] * progress[block]) : nil
+                        blockAcceptance.append(.init(parameterIndices: dependencies.parameters[block],
+                            physicalMeritBefore: before[block], physicalMeritAfter: after,
+                            physicalProgress: progress[block], evaluatedFraction: fractions[block],
+                            armijoUpperBound: armijoUpperBound, physicalMeritDecreased: after < before[block],
+                            armijoSatisfied: armijoUpperBound.map { after <= $0 },
+                            createsSafetyViolation: createsViolation, newSafetyViolations: violations,
+                            retained: retained[block]))
                     }
                     var accepted = trial.thresholdsMet
                         || (trial.materialStepFailures.isEmpty && retained.allSatisfy({ $0 }))
@@ -1462,6 +1541,7 @@ public enum PianoHandContactSolver {
                                     rejectedMaterialDistances: trial.materialStepFailures.map(\.distance),
                                     physicalMerits: nil, retainedBlocks: oldRetained, accepted: false,
                                     rejection: "complete original surface; constraints learned in this shared trial budget"))
+                                trials[trials.count - 1].blockAcceptance = blockAcceptance
                                 trials[trials.count - 1].corrections = appliedCorrections
                                 trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                                 trials[trials.count - 1].surfaceReview = snapshot.trace
@@ -1505,6 +1585,7 @@ public enum PianoHandContactSolver {
                         physicalMerits: (0..<blockCount).map { merit(trial, $0) },
                         retainedBlocks: retained, accepted: accepted,
                         rejection: accepted ? nil : "material, new physical violation, or insufficient physical progress"))
+                    trials[trials.count - 1].blockAcceptance = blockAcceptance
                     trials[trials.count - 1].corrections = appliedCorrections
                     trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                     trials[trials.count - 1].correctionProposals = proposedCorrections.compactMap { $0?.trace }
@@ -1561,6 +1642,7 @@ public enum PianoHandContactSolver {
                         rejectedCMCDrivers: trialRejectedDrivers.sorted(), rejectedMaterialIndices: [],
                         rejectedMaterialDistances: [], physicalMerits: nil, retainedBlocks: retained,
                         accepted: false, rejection: String(describing: error)))
+                    trials[trials.count - 1].blockAcceptance = blockAcceptance
                     trials[trials.count - 1].corrections = appliedCorrections
                     trials[trials.count - 1].correctionPaths = appliedCorrectionPaths
                     for block in 0..<blockCount { reduce(block) }
