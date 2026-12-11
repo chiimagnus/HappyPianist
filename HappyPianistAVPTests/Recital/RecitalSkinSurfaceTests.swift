@@ -296,6 +296,43 @@ struct RecitalSkinSurfaceTests {
         #expect(throws: Skin.Failure.self) { try bound.deform(pose()) }
     }
 
+    @Test(arguments: ["emptyModel", "emptyPart", "shortVertices", "duplicateVertices", "negativeVertex",
+                      "vertexBeyondSource", "shortTriangles", "duplicateTriangles", "negativeTriangle",
+                      "triangleBeyondSource", "vertexCount", "triangleCount"])
+    func originalMaterialMappingRejectsIncompleteOrAmbiguousIndices(_ invalid: String) throws {
+        let points: [SIMD3<Float>] = [[-2,0,0],[-1,0,0],[-1,1,0],[0,0,0],[1,0,0],[1,1,0],[2,0,0]]
+        let triangles: [UInt32] = [0,1,2,1,3,2,3,4,5,4,6,5]
+        let influences = [1,1,1,0,2,2,2].map { Skin.Influence(joint: $0, weight: 1) }
+        let nativePart = RecitalNativePartID(modelID: "body", partID: "skin")
+        var left = try #require(try Skin.extractHand(nativePart: nativePart, hand: .left, region: [1],
+            positions: points, triangles: triangles, influences: influences, width: 1, morphGroupID: nil, morphs: []))
+        let right = try #require(try Skin.extractHand(nativePart: nativePart, hand: .right, region: [2],
+            positions: points, triangles: triangles, influences: influences, width: 1, morphGroupID: nil, morphs: []))
+        var originalPart = nativePart, vertices = [0,1,2,3], faces = [0,1]
+        var vertexCount = 7, triangleCount = 4
+        switch invalid {
+        case "emptyModel": originalPart = .init(modelID: "", partID: "skin")
+        case "emptyPart": originalPart = .init(modelID: "body", partID: "")
+        case "shortVertices": vertices = [0,1,2]
+        case "duplicateVertices": vertices = [0,1,2,2]
+        case "negativeVertex": vertices = [-1,1,2,3]
+        case "vertexBeyondSource": vertices = [0,1,2,7]
+        case "shortTriangles": faces = [0]
+        case "duplicateTriangles": faces = [0,0]
+        case "negativeTriangle": faces = [-1,1]
+        case "triangleBeyondSource": faces = [0,4]
+        case "vertexCount": vertexCount = -1
+        default: triangleCount = 1
+        }
+        left.source = .init(part: originalPart, vertexCount: vertexCount, triangleCount: triangleCount,
+                            vertexIndices: vertices, triangleIndices: faces)
+        #expect(throws: Skin.Failure.self) {
+            try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity),
+                              .init(name: "left", parent: 0, inverseBind: identity),
+                              .init(name: "right", parent: 0, inverseBind: identity)], parts: [left,right])
+        }
+    }
+
     @Test func contactsUsePosedTriangleAndRejectInvalidWitnesses() throws {
         let binding = try Skin(joints: [.init(name: "root", parent: nil, inverseBind: identity)],
                                parts: [part("left", .left), part("right", .right)])

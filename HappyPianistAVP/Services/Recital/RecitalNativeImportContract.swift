@@ -123,6 +123,12 @@ struct RecitalNativeImportContract: Codable, Sendable {
         case mismatch(String)
     }
 
+    /// All imported slots are retained, including zero-weight padding and their original order.
+    struct Skin: Sendable {
+        let influencesPerVertex: Int
+        let influences: [RecitalSkinSurface.Influence]
+    }
+
     /// Owned values from the same native Contents read as the solver's hand surface.
     /// This is a transient snapshot, not another asset or persisted contract format.
     struct PartGeometry: Sendable {
@@ -134,6 +140,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let normals: [SIMD3<Float>]
         let triangleIndices: [UInt32]
         let morphs: [String: [SIMD3<Float>]]
+        var skin: Skin? = nil
 
         var identity: RecitalNativePartID { .init(modelID: modelID, partID: partID) }
     }

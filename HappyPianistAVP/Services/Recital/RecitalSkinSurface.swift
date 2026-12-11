@@ -31,6 +31,15 @@ struct RecitalSkinSurface: Sendable {
     }
 
     struct Part: Sendable {
+        /// Exact source identity; the two index arrays map compact storage back to native buffers.
+        struct Source: Sendable, Equatable {
+            let part: RecitalNativePartID
+            let vertexCount: Int
+            let triangleCount: Int
+            let vertexIndices: [Int]
+            let triangleIndices: [Int]
+        }
+
         let id: String
         let hand: Hand
         let positions: [SIMD3<Float>]
@@ -39,9 +48,8 @@ struct RecitalSkinSurface: Sendable {
         let influencesPerVertex: Int
         let morphGroupID: String?
         let morphs: [Morph]
-        // Original native buffer indices when extracting a hand from a shared body part.
-        var sourceVertexIndices: [Int]? = nil
-        var sourceTriangleIndices: [Int]? = nil
+        // Pure numerical fixtures may have no native source; imported hand regions always do.
+        var source: Source? = nil
     }
 
     struct CMCCorrection: Sendable {
@@ -97,6 +105,7 @@ struct RecitalSkinSurface: Sendable {
         let positions: [SIMD3<Float>]
         /// Authored triangle order and vertex identities are retained for collision/contact witnesses.
         let triangles: [UInt32]
+        var source: Part.Source? = nil
 
         struct Contact: Sendable {
             let position: SIMD3<Float>
@@ -185,18 +194,23 @@ struct RecitalSkinSurface: Sendable {
                     }
                     let positions = part.positions.elements.map { $0 }
                     let indices = triangles.elements.map { $0 }
+                    let capturedSkin: RecitalNativeImportContract.Skin?
+                    if let nativeSkin = part.jointInfluences {
+                        guard !positions.isEmpty, nativeSkin.influences.count % positions.count == 0,
+                              nativeSkin.influences.count >= positions.count else {
+                            throw Failure.binding("Incomplete native skin: \(item.id)/\(part.id)")
+                        }
+                        let influences = nativeSkin.influences.elements.map { Influence(joint: $0.jointIndex, weight: $0.weight) }
+                        capturedSkin = .init(influencesPerVertex: influences.count / positions.count, influences: influences)
+                    } else { capturedSkin = nil }
                     geometry.append(.init(modelID: item.id, partID: part.id,
                         materialIndex: part.materialIndex, skeletonID: part.skeletonID,
                         positions: positions, normals: normals.elements.map { $0 }, triangleIndices: indices,
-                        morphs: Dictionary(uniqueKeysWithValues: morphs.map { ($0.name, $0.offsets) })))
-                    guard !regions.isEmpty, let skin = part.jointInfluences,
+                        morphs: Dictionary(uniqueKeysWithValues: morphs.map { ($0.name, $0.offsets) }), skin: capturedSkin))
+                    guard !regions.isEmpty, let skin = capturedSkin,
                           part.skeletonID == skeleton.id else { continue }
-                    guard !positions.isEmpty, skin.influences.count % positions.count == 0,
-                          skin.influences.count >= positions.count else {
-                        throw Failure.binding("Incomplete skin or triangle topology: \(item.id)")
-                    }
-                    let influences = skin.influences.elements.map { Influence(joint: $0.jointIndex, weight: $0.weight) }
-                    let width = influences.count / positions.count
+                    let influences = skin.influences
+                    let width = skin.influencesPerVertex
                     let selected = regions.filter { _, joints in
                         influences.contains { $0.weight > 0 && joints.contains($0.joint) }
                     }
@@ -214,7 +228,7 @@ struct RecitalSkinSurface: Sendable {
                     }
                     for hand in Hand.allCases {
                         guard let region = selected[hand] else { continue }
-                        if let extracted = try extractHand(id: item.id + "/" + part.id, hand: hand,
+                        if let extracted = try extractHand(nativePart: .init(modelID: item.id, partID: part.id), hand: hand,
                             region: region, positions: positions, triangles: indices,
                             influences: influences, width: width,
                             morphGroupID: names.isEmpty ? nil : matches.first?.id, morphs: morphs) {
@@ -257,10 +271,11 @@ struct RecitalSkinSurface: Sendable {
 
     /// Keep every triangle touching the selected weighted region, including the boundary,
     /// and all original influences of every retained vertex. Reindex only storage.
-    static func extractHand(id: String, hand: Hand, region: Set<Int>, positions: [SIMD3<Float>],
+    static func extractHand(nativePart: RecitalNativePartID, hand: Hand, region: Set<Int>, positions: [SIMD3<Float>],
                             triangles: [UInt32], influences: [Influence], width: Int,
                             morphGroupID: String?, morphs: [Morph]) throws -> Part? {
-        guard width > 0, influences.count == positions.count * width,
+        let id = nativePart.modelID + "/" + nativePart.partID
+        guard nativePart.isValid, width > 0, influences.count == positions.count * width,
               triangles.count.isMultiple(of: 3), triangles.allSatisfy({ Int($0) < positions.count }),
               morphs.allSatisfy({ $0.offsets.count == positions.count }) else {
             throw Failure.binding("Invalid original hand buffers: " + id)
@@ -292,7 +307,8 @@ struct RecitalSkinSurface: Sendable {
             influences: sourceVertices.flatMap { influences[($0 * width)..<(($0 + 1) * width)] },
             influencesPerVertex: width, morphGroupID: morphGroupID,
             morphs: morphs.map { morph in .init(name: morph.name, offsets: sourceVertices.map { morph.offsets[$0] }) },
-            sourceVertexIndices: sourceVertices, sourceTriangleIndices: sourceTriangles)
+            source: .init(part: nativePart, vertexCount: positions.count, triangleCount: triangles.count / 3,
+                          vertexIndices: sourceVertices, triangleIndices: sourceTriangles))
     }
 
     init(joints: [Joint], parts: [Part]) throws {
@@ -320,6 +336,18 @@ struct RecitalSkinSurface: Sendable {
                   part.morphs.allSatisfy({ !$0.name.isEmpty && $0.offsets.count == part.positions.count
                       && $0.offsets.allSatisfy(Self.finite) }) else {
                 throw Failure.binding("Invalid surface buffers: \(part.id)")
+            }
+            if let source = part.source {
+                guard source.part.isValid, source.vertexCount >= part.positions.count,
+                      source.triangleCount >= part.triangles.count / 3,
+                      source.vertexIndices.count == part.positions.count,
+                      source.triangleIndices.count == part.triangles.count / 3,
+                      Set(source.vertexIndices).count == source.vertexIndices.count,
+                      Set(source.triangleIndices).count == source.triangleIndices.count,
+                      source.vertexIndices.allSatisfy({ (0..<source.vertexCount).contains($0) }),
+                      source.triangleIndices.allSatisfy({ (0..<source.triangleCount).contains($0) }) else {
+                    throw Failure.binding("Invalid original material mapping: \(part.id)")
+                }
             }
             for vertex in part.positions.indices {
                 var total: Float = 0
@@ -471,7 +499,7 @@ struct RecitalSkinSurface: Sendable {
                 guard Self.finite(position) else { throw Failure.pose("Nonfinite deformed surface: \(part.id)") }
                 positions.append(position)
             }
-            return Surface(id: part.id, hand: part.hand, positions: positions, triangles: part.triangles)
+            return Surface(id: part.id, hand: part.hand, positions: positions, triangles: part.triangles, source: part.source)
         }
     }
 
