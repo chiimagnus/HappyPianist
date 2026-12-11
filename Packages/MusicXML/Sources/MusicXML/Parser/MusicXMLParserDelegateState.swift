@@ -157,12 +157,29 @@ struct MusicXMLParserDelegateState {
     var elementText = ""
 
     var isInAttributes = false
+    struct PendingMeterSignature {
+        var beatGroups: [[Int]] = []
+        var beatTypes: [Int] = []
+        var symbolToken: String?
+        var separatorToken: String?
+    }
+
     var isInTime = false
-    var timeBeatGroups: [[Int]] = []
-    var timeBeatTypes: [Int] = []
-    var timeSymbolToken: String?
+    var primaryMeter = PendingMeterSignature()
+    var interchangeableMeter: PendingMeterSignature?
+    var isInInterchangeableMeter = false
+    var timeRelationToken: String?
     var timeNumberToken: String?
-    var timeIsSenzaMisura = false
+    var timePrintObjectToken: String?
+    var timeSenzaMisuraText: String?
+
+    var currentMeterSignature: PendingMeterSignature {
+        get { isInInterchangeableMeter ? interchangeableMeter ?? PendingMeterSignature() : primaryMeter }
+        set {
+            if isInInterchangeableMeter { interchangeableMeter = newValue }
+            else { primaryMeter = newValue }
+        }
+    }
     var isInKey = false
     var keyFifths: Int?
     var keyModeToken: String?

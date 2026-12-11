@@ -81,12 +81,19 @@ extension MusicXMLParserDelegate {
         case "time":
             if state.isInAttributes {
                 state.isInTime = true
-                state.timeBeatGroups = []
-                state.timeBeatTypes = []
-                state.timeSymbolToken = normalizedMetadataToken(attributeDict["symbol"])
+                state.primaryMeter = .init(symbolToken: normalizedMetadataToken(attributeDict["symbol"]),
+                    separatorToken: normalizedMetadataToken(attributeDict["separator"]))
+                state.interchangeableMeter = nil
+                state.isInInterchangeableMeter = false
+                state.timeRelationToken = nil
                 state.timeNumberToken = normalizedMetadataToken(attributeDict["number"])
-                state.timeIsSenzaMisura = false
+                state.timePrintObjectToken = normalizedMetadataToken(attributeDict["print-object"])
+                state.timeSenzaMisuraText = nil
             }
+        case "interchangeable" where state.isInTime:
+            state.interchangeableMeter = .init(symbolToken: normalizedMetadataToken(attributeDict["symbol"]),
+                separatorToken: normalizedMetadataToken(attributeDict["separator"]))
+            state.isInInterchangeableMeter = true
         case "key":
             if state.isInAttributes {
                 state.isInKey = true
@@ -405,14 +412,18 @@ extension MusicXMLParserDelegate {
             }
         case "beats" where state.isInTime:
             if let groups = parseMeterBeatGroups(text) {
-                state.timeBeatGroups.append(groups)
+                state.currentMeterSignature.beatGroups.append(groups)
             }
         case "beat-type" where state.isInTime:
             if let beatType = Int(text), beatType > 0 {
-                state.timeBeatTypes.append(beatType)
+                state.currentMeterSignature.beatTypes.append(beatType)
             }
+        case "time-relation" where state.isInInterchangeableMeter:
+            state.timeRelationToken = normalizedMetadataToken(text)
+        case "interchangeable" where state.isInInterchangeableMeter:
+            state.isInInterchangeableMeter = false
         case "senza-misura" where state.isInTime:
-            state.timeIsSenzaMisura = true
+            state.timeSenzaMisuraText = text
         case "time" where state.isInTime:
             let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
             if let meter = makeCurrentMeter() {

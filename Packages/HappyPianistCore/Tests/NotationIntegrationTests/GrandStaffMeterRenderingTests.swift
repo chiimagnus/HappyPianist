@@ -105,3 +105,72 @@ func additiveCompositeAndStaffSpecificMetersKeepTheirMeasuredInkAndScope() throw
         }
     }
 }
+
+@MainActor
+@Test
+func hiddenUnmeasuredAndInterchangeableMetersPreserveRhythmAndWrittenInk() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let fraction = "<beats>3</beats><beat-type>4</beat-type>"
+    let alternate = "<beats>6</beats><beat-type>8</beat-type>"
+    let relations = ["parentheses", "bracket", "equals", "slash", "space", "hyphen"]
+    let separators = ["horizontal", "diagonal", "vertical", "adjacent"]
+    let variants = [
+        ("omitted", ""),
+        ("normal", "<time>\(fraction)</time>"),
+        ("hidden", "<time print-object=\"no\">\(fraction)</time>"),
+        ("unmeasured", "<time><senza-misura/></time>"),
+        ("unmeasured-x", "<time><senza-misura>X</senza-misura></time>"),
+        ("unmeasured-text", "<time><senza-misura>libero</senza-misura></time>")
+    ] + separators.map { ("separator-\($0)", "<time separator=\"\($0)\">\(fraction)</time>") }
+      + relations.map { ("relation-\($0)", "<time>\(fraction)<interchangeable><time-relation>\($0)</time-relation>\(alternate)</interchangeable></time>") }
+    func score(_ time: String) throws -> MusicXMLScore {
+        let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(note)</measure>
+        <measure number="2"><attributes>\(time)</attributes>\(note)</measure><measure number="3">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let scores = try variants.map { try score($0.1) }
+    let plan = makeTestScorePerformancePlan(from: scores[0])
+    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
+    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
+    let noMeter = GrandStaffNotationContext(attributeTimeline: ScoreAttributeTimeline(
+        timeSignatureEvents: [], keySignatureEvents: scores[0].keySignatureEvents,
+        clefEvents: scores[0].clefEvents), atTick: q)
+    let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    #expect(contexts[2].meters[1]?.totalBeats == 3)
+    #expect(contexts[3].meters[1]?.isSenzaMisura == true)
+    for index in variants.indices where variants[index].0.hasPrefix("relation-") {
+        #expect(contexts[index].meters[1]?.components == [.init(beatGroups: [3], beatType: 4)])
+        #expect(contexts[index].meters[1]?.totalBeats == 3)
+    }
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> String {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme).hash
+            }
+            let headers = try contexts.map { try render(projections[0], $0) }
+            let inline = try projections.map { try render($0, initial) }
+            let blankHeader = try render(projections[0], noMeter)
+            #expect(headers[2] == blankHeader)
+            #expect(headers[3] == blankHeader)
+            #expect(inline[2] == inline[0])
+            #expect(inline[3] == inline[0])
+            let visible = variants.indices.filter { ![0, 2, 3].contains($0) }
+            #expect(Set(visible.map { headers[$0] }).count == visible.count)
+            #expect(Set(visible.map { inline[$0] }).count == visible.count)
+            #expect(visible.allSatisfy { headers[$0] != blankHeader && inline[$0] != inline[0] })
+            print("NOTATION_METER_APPEARANCE|\(width)|\(theme)|\(blankHeader)|\(headers.joined(separator: "|"))|\(inline.joined(separator: "|"))")
+        }
+    }
+}
