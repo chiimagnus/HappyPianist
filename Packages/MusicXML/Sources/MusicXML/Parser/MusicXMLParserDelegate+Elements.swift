@@ -160,9 +160,7 @@ extension MusicXMLParserDelegate {
             }
             recordPedalEventsFromSound(attributes: attributeDict)
             recordSoundDynamicsAttributeIfPresent(attributes: attributeDict)
-            if state.isInDirection {
-                recordSoundDirective(attributes: attributeDict)
-            }
+            recordSoundDirective(attributes: attributeDict)
         case "backup":
             state.isInBackup = true
         case "forward":
