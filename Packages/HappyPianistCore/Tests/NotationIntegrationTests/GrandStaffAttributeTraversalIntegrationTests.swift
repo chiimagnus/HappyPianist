@@ -81,7 +81,7 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
     let actualContext = GrandStaffNotationContext(attributeTimeline: timeline(performed), atTick: tick)
     let omittedContext = GrandStaffNotationContext(attributeTimeline: timeline(omitted), atTick: tick)
     #expect(actualContext.keySignatureFifths == 2)
-    #expect(actualContext.timeSignatureText == "1/4")
+    #expect(actualContext.meters[1]?.displayText == "1/4")
     #expect(actualContext.trebleClefGlyphToken == .gClef)
     #expect(actualContext.bassClefGlyphToken == .fClef)
     #expect(actualContext != omittedContext)

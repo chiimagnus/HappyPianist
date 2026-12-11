@@ -442,7 +442,8 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let clefLine: Int?
     let keySignatureFifths: Int?
     let previousKeySignatureFifths: Int?
-    let timeSignatureText: String?
+    let meter: ScoreMeter?
+    var timeSignatureText: String? { meter?.displayText }
 
     var clefGlyphToken: GrandStaffGlyphToken? {
         switch clefSignToken?.uppercased() {
@@ -463,7 +464,7 @@ public struct GrandStaffNotationContext: Equatable {
     let bassClefLine: Int?
     let keySignatureText: String?
     let keySignatureFifths: Int?
-    let timeSignatureText: String?
+    let meters: [Int: ScoreMeter]
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
         Self.clefGlyphToken(signToken: trebleClefSignToken)
@@ -482,7 +483,7 @@ public struct GrandStaffNotationContext: Equatable {
         bassClefLine: Int? = 4,
         keySignatureText: String? = nil,
         keySignatureFifths: Int? = nil,
-        timeSignatureText: String? = nil
+        meters: [Int: ScoreMeter] = [:]
     ) {
         self.trebleClefSymbol = trebleClefSymbol
         self.bassClefSymbol = bassClefSymbol
@@ -492,7 +493,7 @@ public struct GrandStaffNotationContext: Equatable {
         self.bassClefLine = bassClefLine
         self.keySignatureText = keySignatureText
         self.keySignatureFifths = keySignatureFifths
-        self.timeSignatureText = timeSignatureText
+        self.meters = meters
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.
@@ -514,7 +515,9 @@ public struct GrandStaffNotationContext: Equatable {
             bassClefLine: bass?.line,
             keySignatureText: keyText,
             keySignatureFifths: key?.fifths,
-            timeSignatureText: attributeTimeline.meter(atTick: tick)?.displayText
+            meters: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
+                attributeTimeline.meter(atTick: tick, staffNumber: staff).map { (staff, $0) }
+            })
         )
     }
 

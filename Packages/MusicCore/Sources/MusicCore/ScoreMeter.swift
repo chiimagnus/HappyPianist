@@ -37,6 +37,11 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
         components.first?.beatType ?? 4
     }
 
+    public init(beats: Int, beatType: Int, symbolToken: String? = nil) {
+        self.init(components: [.init(beatGroups: [beats], beatType: beatType)],
+                  symbolToken: symbolToken, isSenzaMisura: false, approximation: nil)
+    }
+
     public init(
         components: [Component],
         symbolToken: String?,

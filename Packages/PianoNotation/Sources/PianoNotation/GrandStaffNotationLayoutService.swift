@@ -869,7 +869,7 @@ struct GrandStaffNotationLayoutService {
                 clefLine: change.clef?.line,
                 keySignatureFifths: change.keySignatureFifths,
                 previousKeySignatureFifths: change.previousKeySignatureFifths,
-                timeSignatureText: change.meterText
+                meter: change.meter
             )
         }
         let spanners = clippedSpannerSegments(
@@ -1816,7 +1816,7 @@ struct GrandStaffNotationLayoutService {
                 let clefWidth = change.clef == nil ? 0 : 1.7
                 let cancellationWidth = Double(abs(change.previousKeySignatureFifths ?? 0)) * 0.78
                 let keyWidth = Double(abs(change.keySignatureFifths ?? 0)) * 0.78
-                let meterWidth = change.meterText == nil ? 0 : 1.8
+                let meterWidth = (change.meter.flatMap(GrandStaffMeterInk.make)?.width ?? 0) * GrandStaffMeterInk.inlineScale
                 return max(1.1, clefWidth + cancellationWidth + keyWidth + meterWidth + 0.8)
             }.max() ?? 1.1
         }

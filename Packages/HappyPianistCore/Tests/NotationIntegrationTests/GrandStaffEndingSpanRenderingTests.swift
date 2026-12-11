@@ -44,7 +44,7 @@ func writtenEndingSpanRemainsVisibleAcrossViewports() throws {
                     for tick in [4*q, 40*q, 76*q] {
                         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
                             size: size, lineSpacing: 14, prepared: prepared, overlay: .empty,
-                            context: .init(keySignatureFifths: 0, timeSignatureText: "4/4"),
+                            context: .init(keySignatureFifths: 0, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]),
                             focusedHand: nil, scrollTick: Double(tick))
                         for theme in [ColorScheme.light, .dark] {
                             let ink = try notationRasterInk(presentation, colorScheme: theme)
