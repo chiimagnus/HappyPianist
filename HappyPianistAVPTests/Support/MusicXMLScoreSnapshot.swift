@@ -245,7 +245,7 @@ struct MusicXMLScoreSnapshot {
         }.joined(separator: ",") + "]"
     }
 
-    private func snapshotClef(_ clef: ScoreNotationProjection.ClefFact?) -> String {
+    private func snapshotClef(_ clef: ScoreClef?) -> String {
         guard let clef else { return "nil" }
         return "Optional(Practice.ScoreNotationProjection.ClefFact(signToken: \(String(reflecting: clef.signToken)), line: \(String(reflecting: clef.line)), octaveChange: \(String(reflecting: clef.octaveChange)), numberToken: \(String(reflecting: clef.numberToken))))"
     }

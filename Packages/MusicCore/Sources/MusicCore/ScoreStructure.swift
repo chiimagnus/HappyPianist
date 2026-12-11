@@ -81,17 +81,51 @@ public struct ScoreKeySignatureEvent: Equatable, Identifiable, Sendable {
     }
 }
 
+/// Written clef state and its source appearance, independent of sounding pitch.
+public struct ScoreClef: Equatable, Sendable {
+    public let signToken: String?
+    public let line: Int?
+    public let octaveChange: Int?
+    public let numberToken: String?
+    public let attributes: [String: String]
+
+    public var isPrintObjectVisible: Bool {
+        attributes["print-object"] != "no" && signToken?.lowercased() != "none"
+    }
+
+    public init(
+        signToken: String?,
+        line: Int?,
+        octaveChange: Int?,
+        numberToken: String?,
+        attributes: [String: String] = [:]
+    ) {
+        self.signToken = signToken
+        self.line = line
+        self.octaveChange = octaveChange
+        self.numberToken = numberToken
+        self.attributes = attributes
+    }
+}
+
 public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
     public var id: String {
         "\(tick)-\(signToken ?? "")-\(line ?? -1)-\(octaveChange ?? 0)-\(numberToken ?? "")-\(scope.partID)"
     }
 
     public let tick: Int
-    public let signToken: String?
-    public let line: Int?
-    public let octaveChange: Int?
-    public let numberToken: String?
+    public let clef: ScoreClef
     public let scope: ScoreEventScope
+    public var signToken: String? { clef.signToken }
+    public var line: Int? { clef.line }
+    public var octaveChange: Int? { clef.octaveChange }
+    public var numberToken: String? { clef.numberToken }
+
+    public init(tick: Int, clef: ScoreClef, scope: ScoreEventScope) {
+        self.tick = tick
+        self.clef = clef
+        self.scope = scope
+    }
 
     public init(
         tick: Int,
@@ -99,14 +133,11 @@ public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
         line: Int?,
         octaveChange: Int?,
         numberToken: String?,
-        scope: ScoreEventScope
+        scope: ScoreEventScope,
+        attributes: [String: String] = [:]
     ) {
-        self.tick = tick
-        self.signToken = signToken
-        self.line = line
-        self.octaveChange = octaveChange
-        self.numberToken = numberToken
-        self.scope = scope
+        self.init(tick: tick, clef: .init(signToken: signToken, line: line, octaveChange: octaveChange,
+            numberToken: numberToken, attributes: attributes), scope: scope)
     }
 }
 

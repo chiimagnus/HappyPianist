@@ -8,6 +8,9 @@ struct GrandStaffClefPlacement: Equatable, Sendable {
         case "G": reference = (32, 2)
         case "F": reference = (24, 4)
         case "C": reference = (28, 3)
+        case "NONE":
+            bottomLineDiatonicIndex = 30
+            return
         default:
             bottomLineDiatonicIndex = staffNumber >= 2 ? 18 : 30
             return

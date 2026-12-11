@@ -152,25 +152,6 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         }
     }
 
-    public struct ClefFact: Equatable, Sendable {
-        public let signToken: String?
-        public let line: Int?
-        public let octaveChange: Int?
-        public let numberToken: String?
-
-        public init(
-            signToken: String?,
-            line: Int?,
-            octaveChange: Int?,
-            numberToken: String?
-        ) {
-            self.signToken = signToken
-            self.line = line
-            self.octaveChange = octaveChange
-            self.numberToken = numberToken
-        }
-    }
-
     public struct Mark: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
             case dynamic
@@ -230,8 +211,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let id: String
         public let tick: Int
         public let staff: Int
-        public let clef: ClefFact?
-        public let precedingClef: ClefFact?
+        public let clef: ScoreClef?
+        public let precedingClef: ScoreClef?
         public let keySignature: ScoreKeySignature?
         public let previousKeySignature: ScoreKeySignature?
         public let keyCancellation: ScoreKeyCancellation?
@@ -242,8 +223,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             id: String,
             tick: Int,
             staff: Int,
-            clef: ClefFact?,
-            precedingClef: ClefFact?,
+            clef: ScoreClef?,
+            precedingClef: ScoreClef?,
             keySignature: ScoreKeySignature?,
             previousKeySignature: ScoreKeySignature?,
             keyCancellation: ScoreKeyCancellation? = nil,
@@ -289,7 +270,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let fingerings: [ScoreFingering]
         public let keySignature: ScoreKeySignature?
         public let meter: ScoreMeter?
-        public let clef: ClefFact?
+        public let clef: ScoreClef?
         public let transpose: TransposeFact?
         public let octaveShifts: [OctaveShiftFact]
 
@@ -328,7 +309,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             fingerings: [ScoreFingering] = [],
             keySignature: ScoreKeySignature? = nil,
             meter: ScoreMeter? = nil,
-            clef: ClefFact? = nil,
+            clef: ScoreClef? = nil,
             transpose: TransposeFact? = nil,
             octaveShifts: [OctaveShiftFact] = []
         ) {

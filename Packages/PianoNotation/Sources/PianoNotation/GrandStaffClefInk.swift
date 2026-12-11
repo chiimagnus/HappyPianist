@@ -25,6 +25,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
     }()
 
     static func make(glyph: String, signToken: String?, octaveChange: Int?) -> Self {
+        guard !glyph.isEmpty else { return .init(path: Path(), advance: 0) }
         let key = key(glyph: glyph, signToken: signToken, octaveChange: octaveChange)
         return catalog[key] ?? measure(key)
     }
