@@ -507,7 +507,12 @@ struct GrandStaffNotationRenderer {
     ) -> CGFloat {
         guard let meter, let ink = GrandStaffMeterInk.make(meter) else { return 0 }
         let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: xStart, ty: centerY)
-        context.fill(Path(ink.path).applying(transform), with: .foreground)
+        let path = Path(ink.path).applying(transform)
+        if let argb = GrandStaffWrittenColor.argb(meter.attributes["color"]) {
+            context.fill(path, with: .color(writtenColor(argb)))
+        } else {
+            context.fill(path, with: .foreground)
+        }
         return xStart + ink.width * scale
     }
 

@@ -169,8 +169,7 @@ struct MusicXMLParserDelegateState {
     var interchangeableMeter: PendingMeterSignature?
     var isInInterchangeableMeter = false
     var timeRelationToken: String?
-    var timeNumberToken: String?
-    var timePrintObjectToken: String?
+    var timeAttributes: [String: String] = [:]
     var timeSenzaMisuraText: String?
 
     var currentMeterSignature: PendingMeterSignature {

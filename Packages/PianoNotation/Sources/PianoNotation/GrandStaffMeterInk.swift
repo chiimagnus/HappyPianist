@@ -11,6 +11,10 @@ struct GrandStaffMeterInk {
 
     static func make(_ meter: ScoreMeter) -> Self? {
         guard meter.isPrintObjectVisible else { return nil }
+        let attributes = meter.attributes
+        let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        // Shape text at the default size, then scale the complete signature once.
+        let textAttributes = attributes.filter { ["font-family", "font-weight", "font-style"].contains($0.key) }
         func music(_ glyphs: [GrandStaffGlyphToken]) -> CGPath {
             GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
                 attributes: [:], musicFont: true, referenceEmStaffSpaces: 4).path
@@ -130,7 +134,7 @@ struct GrandStaffMeterInk {
         let path = CGMutablePath()
         if meter.isSenzaMisura {
             guard let text = meter.senzaMisuraText, !text.isEmpty else { return nil }
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: [:], referenceEmStaffSpaces: 2).path
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: textAttributes, referenceEmStaffSpaces: 2).path
             place(ink, in: path, x: 0, y: 0)
         } else {
             guard let primary = signature(components: meter.components, symbol: meter.symbolToken,
@@ -151,7 +155,7 @@ struct GrandStaffMeterInk {
                 }
                 func appendDelimiter(_ text: String) {
                     guard !text.isEmpty else { return }
-                    let ink = GrandStaffWrittenTextInk.measure(text, attributes: [:],
+                    let ink = GrandStaffWrittenTextInk.measure(text, attributes: textAttributes,
                         referenceEmStaffSpaces: 3).path
                     place(ink, in: path, x: x, y: 0)
                     x += ink.boundingBoxOfPath.width + 0.15
@@ -163,6 +167,8 @@ struct GrandStaffMeterInk {
             }
         }
         guard !path.isEmpty else { return nil }
-        return .init(path: path, width: path.boundingBoxOfPath.width)
+        var transform = CGAffineTransform(scaleX: scale, y: scale)
+        guard let scaled = path.copy(using: &transform) else { return nil }
+        return .init(path: scaled, width: scaled.boundingBoxOfPath.width)
     }
 }

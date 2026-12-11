@@ -35,11 +35,13 @@ extension MusicXMLParserDelegate {
 
     func makeCurrentMeter() -> ScoreMeter? {
         let primary = state.primaryMeter
+        let attributes = state.timeAttributes
+        let printObject = normalizedMetadataToken(attributes["print-object"])
         if let senzaText = state.timeSenzaMisuraText {
             return ScoreMeter(components: [], symbolToken: primary.symbolToken,
                 isSenzaMisura: true, approximation: nil,
-                separatorToken: primary.separatorToken, printObjectToken: state.timePrintObjectToken,
-                senzaMisuraText: senzaText)
+                separatorToken: primary.separatorToken, printObjectToken: printObject,
+                senzaMisuraText: senzaText, attributes: attributes)
         }
         func components(_ signature: MusicXMLParserDelegateState.PendingMeterSignature) -> [ScoreMeter.Component] {
             guard let fallbackBeatType = signature.beatTypes.last else { return [] }
@@ -66,7 +68,7 @@ extension MusicXMLParserDelegate {
         }
         return ScoreMeter(components: primaryComponents, symbolToken: primary.symbolToken,
             isSenzaMisura: false, approximation: approximation,
-            separatorToken: primary.separatorToken, printObjectToken: state.timePrintObjectToken,
-            interchangeable: alternate)
+            separatorToken: primary.separatorToken, printObjectToken: printObject,
+            interchangeable: alternate, attributes: attributes)
     }
 }

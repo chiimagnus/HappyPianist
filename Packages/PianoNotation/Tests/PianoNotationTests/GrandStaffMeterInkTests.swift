@@ -92,3 +92,34 @@ func meterAppearanceUsesMeasuredSeparatorsAndAlternatesWithoutChangingPrimaryRhy
         previous.append(ink.path)
     }
 }
+
+@Test
+func meterFontSizeScalesEntireMeasuredSignatureAndPreservesCanonicalMusicGlyphs() throws {
+    try PianoNotationFont.register()
+    func meter(_ attributes: [String: String] = [:], text: String? = nil) -> ScoreMeter {
+        .init(components: text == nil ? [.init(beatGroups: [3], beatType: 4)] : [],
+            symbolToken: nil, isSenzaMisura: text != nil, approximation: nil, senzaMisuraText: text,
+            interchangeable: text == nil ? .init(components: [.init(beatGroups: [6], beatType: 8)],
+                symbolToken: "dotted-note", separatorToken: "vertical", relationToken: "parentheses") : nil,
+            attributes: attributes)
+    }
+    let original = try #require(GrandStaffMeterInk.make(meter()))
+    for (token, ratio) in [("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85),
+                           ("medium", 1.0), ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73),
+                           ("9", 1.0), ("18", 2.0), ("4.5", 0.5), ("0", 1.0),
+                           ("-3", 1.0), ("NaN", 1.0), ("unknown", 1.0)] {
+        let styled = try #require(GrandStaffMeterInk.make(meter(["font-size": token])))
+        #expect(abs(styled.width - original.width * ratio) < 1e-8)
+        #expect(abs(styled.path.boundingBoxOfPath.height - original.path.boundingBoxOfPath.height * ratio) < 1e-8)
+    }
+    for color in ["#FF0000", "#800000FF", "#00FF0000", "invalid"] {
+        #expect(GrandStaffMeterInk.make(meter(["color": color]))?.path == original.path)
+    }
+    let text = try #require(GrandStaffMeterInk.make(meter(text: "libero")))
+    for attributes in [["font-family": "Menlo"], ["font-style": "italic"], ["font-weight": "bold"]] {
+        let written = try #require(GrandStaffMeterInk.make(meter(attributes, text: "libero")))
+        #expect(written.path != text.path)
+    }
+    let scaledText = try #require(GrandStaffMeterInk.make(meter(["font-size": "18"], text: "libero")))
+    #expect(abs(scaledText.width - text.width * 2) < 1e-8)
+}
