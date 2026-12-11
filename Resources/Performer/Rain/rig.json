@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "modelSHA256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4",
+  "left": {
+    "arm": [
+      "RainRoot/DEF_Upperarm1_L",
+      "RainRoot/DEF_Forearm1_L",
+      "RainRoot/DEF_Hand_L"
+    ],
+    "digits": [
+      [
+        "RainRoot/DEF_Hand_L/DEF_Thumb1_L",
+        "RainRoot/DEF_Hand_L/DEF_Thumb2_L",
+        "RainRoot/DEF_Hand_L/DEF_Thumb2_L/DEF_Thumb3_L"
+      ],
+      [
+        "RainRoot/DEF_Hand_L/DEF_Index1_L",
+        "RainRoot/DEF_Hand_L/DEF_Index2_L",
+        "RainRoot/DEF_Hand_L/DEF_Index2_L/DEF_Index3_L",
+        "RainRoot/DEF_Hand_L/DEF_Index2_L/DEF_Index3_L/DEF_Index4_L"
+      ],
+      [
+        "RainRoot/DEF_Hand_L/DEF_Middle1_L",
+        "RainRoot/DEF_Hand_L/DEF_Middle2_L",
+        "RainRoot/DEF_Hand_L/DEF_Middle2_L/DEF_Middle3_L",
+        "RainRoot/DEF_Hand_L/DEF_Middle2_L/DEF_Middle3_L/DEF_Middle4_L"
+      ],
+      [
+        "RainRoot/DEF_Hand_L/DEF_Ring1_L",
+        "RainRoot/DEF_Hand_L/DEF_Ring2_L",
+        "RainRoot/DEF_Hand_L/DEF_Ring3_L",
+        "RainRoot/DEF_Hand_L/DEF_Ring4_L"
+      ],
+      [
+        "RainRoot/DEF_Hand_L/DEF_Pinky1_L",
+        "RainRoot/DEF_Hand_L/DEF_Pinky2_L",
+        "RainRoot/DEF_Hand_L/DEF_Pinky3_L",
+        "RainRoot/DEF_Hand_L/DEF_Pinky4_L"
+      ]
+    ]
+  },
+  "right": {
+    "arm": [
+      "RainRoot/DEF_Upperarm1_R",
+      "RainRoot/DEF_Forearm1_R",
+      "RainRoot/DEF_Hand_R"
+    ],
+    "digits": [
+      [
+        "RainRoot/DEF_Hand_R/DEF_Thumb1_R",
+        "RainRoot/DEF_Hand_R/DEF_Thumb2_R",
+        "RainRoot/DEF_Hand_R/DEF_Thumb2_R/DEF_Thumb3_R"
+      ],
+      [
+        "RainRoot/DEF_Hand_R/DEF_Index1_R",
+        "RainRoot/DEF_Hand_R/DEF_Index2_R",
+        "RainRoot/DEF_Hand_R/DEF_Index2_R/DEF_Index3_R",
+        "RainRoot/DEF_Hand_R/DEF_Index2_R/DEF_Index3_R/DEF_Index4_R"
+      ],
+      [
+        "RainRoot/DEF_Hand_R/DEF_Middle1_R",
+        "RainRoot/DEF_Hand_R/DEF_Middle2_R",
+        "RainRoot/DEF_Hand_R/DEF_Middle2_R/DEF_Middle3_R",
+        "RainRoot/DEF_Hand_R/DEF_Middle2_R/DEF_Middle3_R/DEF_Middle4_R"
+      ],
+      [
+        "RainRoot/DEF_Hand_R/DEF_Ring1_R",
+        "RainRoot/DEF_Hand_R/DEF_Ring2_R",
+        "RainRoot/DEF_Hand_R/DEF_Ring3_R",
+        "RainRoot/DEF_Hand_R/DEF_Ring4_R"
+      ],
+      [
+        "RainRoot/DEF_Hand_R/DEF_Pinky1_R",
+        "RainRoot/DEF_Hand_R/DEF_Pinky2_R",
+        "RainRoot/DEF_Hand_R/DEF_Pinky3_R",
+        "RainRoot/DEF_Hand_R/DEF_Pinky4_R"
+      ]
+    ]
+  }
+}

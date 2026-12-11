@@ -129,7 +129,7 @@ struct RecitalNativeImportContractTests {
         #expect(Set(expected.sourceMeshes.map { $0.native.modelID }).count == 16)
         #expect(expected.sourceJoints.count == 393)
         for model in imported.models {
-            let capture = try RecitalSkinSurface.capture(model: model.entity, handByNativePart: [:])
+            let capture = try RecitalSkinSurface.capture(model: model.entity)
             try model.contract.validateGeometry(capture.geometry)
         }
         let binding = RecitalCompleteMotionDocument.Binding(joints: expected.sourceJoints.map {

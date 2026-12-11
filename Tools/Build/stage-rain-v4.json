@@ -10,7 +10,10 @@
       "sha256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4"
     },
     "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
-    "rig": null,
+    "rig": {
+      "file": "Resources/Performer/Rain/rig.json",
+      "sha256": "e90a68d213aa381da5d8985b035b5c5dc744db6a55e0354f32e37bd9bd88d6c2"
+    },
     "calibration": {
       "file": "Resources/Performer/Rain/calibration.json",
       "sha256": "b6ad664bdb30c7b0c686f3d6aed27894c5b0fdd80fe1565e79adcd00a79ba4be"
