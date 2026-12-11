@@ -132,7 +132,8 @@ Volume 在前下沿使用单一原生玻璃 Ornament（`bottomFront`），避免
 不能把它们描述成已经统一的完整演奏者。
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
-练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；`PianoOfflineRenderer` 通过 AVAudioEngine 手动渲染同一序列，欣赏播放器拥有临时 CAF 与实际样本时钟，关闭时释放。
+练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；离线图在接线前进入手动渲染模式，销毁前不切回实时硬件模式。欣赏播放器拥有临时 CAF 与实际样本时钟，仅在播放时创建输出图，暂停、曲终及关闭时释放输出图；恢复从实际呈现的源样本位置继续，避免跳过未播放的缓冲尾部。同步音频文件及图操作由独立串行执行器承载，不阻塞 Swift 协作执行器。
+音频会话属于进程，而非某个播放器：欣赏、练习合成、AI 及麦克风尚未统一会话所有权，不能由单一播放器擅自停用全局 `AVAudioSession`。统一所有权与按实际输入需求选择类别仍待专项实施及验收（见 P1-T6）。
 `Tools/Build/` 负责构建装配和工程检查，`Tools/Testing/` 负责测试启动与录制验收；钢琴直接维护[正式资产](../Resources/Piano/README.md)，人物制作归入 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
 `Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
 `Packages/RealityKitContent/` 只提供原生运行资源；离线转换及测试归 `Tools/Performer/native/` 和 `Tools/Performer/tests/`，独立手部和光照生成入口归 `Tools/`。
