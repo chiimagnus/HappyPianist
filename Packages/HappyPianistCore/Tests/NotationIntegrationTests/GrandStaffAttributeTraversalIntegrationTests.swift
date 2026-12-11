@@ -572,3 +572,71 @@ func midMeasureKeyChangeResetsOnlyTheAffectedStaffAccidentalState() throws {
         #expect(items.map { $0.displayedAccidental != nil } == (staff == 1 ? [true, false, true, false] : [true, false, false, false]))
     }
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func writtenKeyStylesReachHeaderAndInlineCanvasWithoutChangingPerformance(mixed: Bool) throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let body = mixed
+        ? "<key-step>F</key-step><key-alter>1</key-alter><key-step>B</key-step><key-alter>-1</key-alter><key-step>C</key-step><key-alter>0.5</key-alter>"
+        : "<fifths>3</fifths>"
+    let styles = [
+        "",
+        "color=\"#FF0000\"",
+        "color=\"#800000FF\"",
+        "color=\"#00FF0000\"",
+        "font-size=\"18\"",
+        "font-size=\"x-small\"",
+        "relative-x=\"20\" relative-y=\"10\"",
+        "default-x=\"20\" relative-x=\"10\" default-y=\"20\" relative-y=\"10\"",
+        "default-x=\"30\" default-y=\"30\"",
+        "default-y=\"-30\"",
+        "print-object=\"no\" color=\"#FF0000\" font-size=\"18\" relative-y=\"30\""
+    ]
+    func score(_ style: String) throws -> MusicXMLScore {
+        let notes = """
+        <note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>F</step><alter>1</alter><octave>3</octave></pitch><duration>4</duration><type>quarter</type><staff>2</staff></note>
+        """
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(notes)</measure>
+        <measure number="2"><attributes><key \(style)>\(body)</key></attributes>\(notes)</measure>
+        <measure number="3">\(notes)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let scores = try styles.map(score)
+    let plans = scores.map { makeTestScorePerformancePlan(from: $0) }
+    #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
+    let projections = zip(plans, scores).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
+    let service = GrandStaffNotationLayoutService()
+    let prepared = zip(projections, scores).map { service.prepare(input: .init(projection: $0.0, measureSpans: $0.1.measures)) }
+    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents, keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
+    let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ source: GrandStaffNotationLayoutService.Prepared, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320), lineSpacing: 14,
+                    prepared: source, overlay: .empty, context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            let headers = try contexts.map { try render(prepared[0], $0) }
+            let inline = try prepared.map { try render($0, initial) }
+            for samples in [headers, inline] {
+                #expect(samples[1].red > 0 && samples[1].blue == 0)
+                #expect(samples[2].blue > 0 && samples[2].red == 0)
+                #expect(samples[3].red == 0 && samples[3].blue == 0 && samples[3].hash != samples[0].hash)
+                #expect(Set([0, 4, 5].map { samples[$0].hash }).count == 3)
+                #expect(samples[7].hash == samples[8].hash)
+                #expect(Set([0, 6, 7, 9].map { samples[$0].hash }).count == 4)
+                #expect(samples[10].red == 0 && samples[10].hash != samples[0].hash)
+            }
+            print("NOTATION_KEY_STYLE|\(mixed)|\(width)|\(theme)|\(headers.map(\.hash).joined(separator: "|"))|\(inline.map(\.hash).joined(separator: "|"))")
+        }
+    }
+}
