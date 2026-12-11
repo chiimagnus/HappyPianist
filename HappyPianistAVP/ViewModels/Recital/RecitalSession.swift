@@ -146,7 +146,8 @@ final class RecitalSession {
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
             #if DEBUG
-            loaded = try await loader.attachingResearchMotion(to: loaded)
+            loaded = try await loader.attachingResearchMotion(to: loaded,
+                candidateID: loaded.availableResearchMotions.first?.id)
             #endif
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
@@ -178,6 +179,35 @@ final class RecitalSession {
             try await refresh(nextAudio)
         }
     }
+
+    #if DEBUG
+    /// Versions share the prepared score, audio render, key motion and stage.
+    /// Pause and retain the same musical position when it belongs to the new clip.
+    func selectResearchMotion(_ candidateID: String?) {
+        guard canPlay, let current = program, let audio,
+              current.researchMotionID != candidateID else { return }
+        enqueue { [weak self] in
+            guard let self else { return }
+            await audio.pause()
+            try Task.checkCancellation()
+            let previousPosition = (await audio.snapshot()).seconds
+            isPlaying = false
+            let loaded = try await loader.attachingResearchMotion(to: current, candidateID: candidateID)
+            try Task.checkCancellation()
+            let range = try await audio.setPlaybackRange(loaded.researchPlaybackRange)
+            if range.contains(previousPosition), previousPosition < range.upperBound {
+                try await audio.seek(to: previousPosition)
+            }
+            try Task.checkCancellation()
+            playbackStartSeconds = range.lowerBound
+            durationSeconds = range.upperBound
+            program = loaded
+            spatialProgramID = UUID()
+            spatialError = nil
+            try await refresh(audio)
+        }
+    }
+    #endif
 
     func togglePlayback() {
         guard let audio, program != nil else { return }

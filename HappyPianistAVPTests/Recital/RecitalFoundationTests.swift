@@ -21,7 +21,7 @@ struct RecitalFoundationTests {
         let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: RecitalStageResources.digest(bytes),
             performerURL: selected.performerURL, pianoURL: selected.pianoURL, geometryURL: selected.geometryURL,
             geometry: selected.geometry, assets: assets, nativeImportContract: selected.nativeImportContract,
-            researchMotionURL: nil)
+            researchMotionURLs: [:])
         let binding = RecitalCompleteMotionDocument.Binding(joints: assets.joints.map {
             .init(name: $0.name, parent: $0.parent,
                   rest: .init(position: $0.translation.map(Double.init),

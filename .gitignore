@@ -44,3 +44,7 @@ __pycache__/
 *.mlmodel
 *.mlmodelc
 Resources/App/Models/
+
+# Local offline recital motion candidates and generated Xcode file lists
+Resources/Music/*/motions/
+scripts/recital-motions.local.*

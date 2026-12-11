@@ -256,9 +256,7 @@ bash scripts/test-roamer.sh "$UDID" notation
 每首另从 App 实际操作播放、暂停、进度拖动、重播、关闭后切曲与重开，纯值测试不能替代这些入口。
 
 研究片段须固定曲谱、演奏计划、人物、钢琴、原动作及有证据的标定身份，界面显示实际时间区间。
-旧候选没有记录标定来源时保持 `calibration: null`，恢复适配器拒绝关联当前校准；不据回放配置补造原生成证据。
-片段自身的文件、物理绑定和所有帧先完整校验。合法片段仅属于另一源谱时，该曲仍播放音乐、琴键与乐谱并提示动作不适用；
-同谱的计划／演奏身份不符、任意物理输入错配或损坏仍拒绝加载。
+研究版本先按清单过滤曲谱、计划、演奏与物理身份，再校验所选文件和全部帧。其它曲目、异版计划与不同舞台的动作不出现于菜单；损坏或清单与真实动作不符的版本拒绝加载。切换版本须验证暂停、同时间定位、片段范围、复用音频与原生实体重建；切回「仅音乐与琴键」恢复完整播放区间。
 `RecitalAudioPlayerTests` 验证非零起点、48／44.1 kHz 样本边界、自然结束、重播、旧回调与音路重建；
 播放器只调度片段范围内的真实源样本，不能仅缩短界面时长而继续播放范围外声音。
 `RecitalFoundationTests.researchMotionBindsMusicAndAssetsAndHasNoPoseOutsideItsWindow()` 验证身份、帧覆盖与范围外无姿态。
@@ -266,39 +264,9 @@ bash scripts/test-roamer.sh "$UDID" notation
 最终仍需 Roamer 全景和手键近景实际连续画面、必要音画证据及关闭后重开；
 未达到最低可见要求时保留具体失败，不把骨架、静止模型或局部数值成功写成可观看 Demo。
 
-固定工程基线由 `Resources/Stage/cc0-opening-research.json` 选择，最小运行资产保存在
-`Resources/ResearchDemo/opening/`，不依赖旧构建目录或未跟踪的完整研究轨迹。
-该配置只在 Debug 中使用原候选 0–3.4408333333333334 秒的 111 个原始节点；
-人物、旧琴和独立合同的身份见[配置](configuration.md#r1-欣赏资源)，候选替换入口见
-[离线导出工具的候选替换入口](../Tools/PerformanceExport/README.md#replace-a-research-motion-candidate)。从仓库根可复现固定样例：
+从[乐曲资源](../Resources/Music/README.md#研究动作版本)注册两个同谱实际候选，以当前 CC0 舞台构建 Debug App；用 Roamer 从曲库进入欣赏，核对两个版本菜单项、切换和暂停／定位、切回仅音乐、关闭与重开。其它曲目不得显示本曲的候选。无本地候选的 Debug 与 Release 均应正常播放音乐。研究时优先直接观察实际 App；无需为版本选择录制视频。原生运动质量的完整判据独立于工程回放。
 
-```sh
-roamer devices
-R1_SIMULATOR_ID="<默认集合中实际的-visionOS-27.2-UDID>"
-R1_DEMO_DERIVED=.build/r1-demo-replay
-xcodebuild build -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
-  -configuration Debug \
-  -destination "platform=visionOS Simulator,id=$R1_SIMULATOR_ID" \
-  -derivedDataPath "$R1_DEMO_DERIVED" CODE_SIGNING_ALLOWED=NO \
-  R1_STAGE_CONFIGURATION="$PWD/Resources/Stage/cc0-opening-research.json"
-xcrun simctl install "$R1_SIMULATOR_ID" \
-  "$R1_DEMO_DERIVED/Build/Products/Debug-xrsimulator/HappyPianistAVP.app"
-roamer --device "$R1_SIMULATOR_ID" launch com.chiimagnus.HappyPianistAVP
-```
-
-这些命令面向默认 CoreSimulator 集合；先从 `roamer devices` 选择实际的 visionOS 27.2 设备并替换占位。
-本轮私有集合的路径和设备身份以验收回执为准；私有集合须给 `simctl` 与 Roamer 同时传入对应集合，不能直接把其 UDID 代入上述默认集合命令。
-在曲库选择萨蒂并进入「欣赏」，界面应显示研究范围；选择其他曲目应显示动作不适用且保持全曲长度，
-再切回萨蒂应恢复同一短段。每次使用新观察目录，按当前 AX 或原始截图操作；
-查看全景、手键近景后恢复同设备的 `roamer handoff`。完整验收原件与实际构建身份统一归档于
-[本轮原生验证索引](../.github/features/r1-recital-performer/research/2026-12-11/foundation-runtime/README.md)。
-
-这个固定样例已通过完整人物与双手短段可见性的最低门；末段左腕短促小幅抬落仍保留。
-部分指尖受到遮挡，逐指接触深度、精确 MIDI 对应和毫秒级音画同步没有获得视觉认证。
-原轨迹 4.133333–4.166667 秒的已知腕部跳变位于固定范围之外；这不证明原 6818 帧全曲可用。
-短段结束时源踏板仍按下，音频按样本边界停止，不补造松踏或尾音，也不把它视为完整音乐收束。
-
-底座验收后停止，后续动作研究由用户另行确定。以下完整 R1 质量门保留：
+以下完整 R1 质量门保留：
 八度、轮指、跨指、持音时另一指触键、和弦、远距离换位分别覆盖左右手、黑白键、首击／末次释放及支持速度边界；
 检查实际皮肤接触、相邻键／指间碰撞、腕臂姿态和帧间连续性，不能以离散指法成立代替可执行动作。
 原生 IK、碰撞和物理与既有算法必须使用相同资产、输入、初始姿态和实际片段，

@@ -35,9 +35,20 @@ extension LoadedRecital {
         #endif
     }
 
+    #if DEBUG
+    var availableResearchMotions: [RecitalStageConfiguration.ResearchMotion] {
+        guard spatial?.motion == nil, let stage else { return [] }
+        return (stage.configuration.researchMotions ?? []).filter {
+            $0.matches(score: manifest.score.sha256, plan: manifest.plan.sha256,
+                       performance: manifest.performance.sha256)
+        }
+    }
+    #endif
+
     var researchMotionUnavailableForScore: Bool {
         #if DEBUG
-        return stage?.researchMotionURL != nil && researchMotion == nil && spatial?.motion == nil
+        return stage?.configuration.researchMotions?.isEmpty == false
+            && availableResearchMotions.isEmpty && spatial?.motion == nil
         #else
         return false
         #endif
@@ -153,17 +164,26 @@ struct RecitalResearchMotion: Sendable {
 }
 
 extension RecitalArchiveLoader {
-    func attachingResearchMotion(to program: LoadedRecital) throws -> LoadedRecital {
-        guard let stage = program.stage, let url = stage.researchMotionURL else { return program }
-        guard program.spatial?.motion == nil else { throw RecitalCompleteMotionError.identity }
+    /// Load only the selected candidate. Registry metadata filters unrelated music
+    /// without decoding every large trajectory, but never substitutes for the clip's checks.
+    func attachingResearchMotion(to program: LoadedRecital, candidateID: String?) throws -> LoadedRecital {
+        var result = program
+        result.researchMotion = nil
+        result.researchMotionID = nil
+        guard let candidateID else { return result }
+        guard let stage = program.stage,
+              let candidate = program.availableResearchMotions.first(where: { $0.id == candidateID }),
+              let url = stage.researchMotionURLs[candidateID] else {
+            throw RecitalCompleteMotionError.identity
+        }
         let data = try limitedData(url, limit: 64 * 1_048_576)
-        guard RecitalStageResources.digest(data) == stage.configuration.researchMotion?.sha256 else {
+        guard RecitalStageResources.digest(data) == candidate.motion.sha256 else {
             throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
         }
         let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
-        let clip = try RecitalResearchMotion(document: document, stage: stage)
-        var result = program
-        result.researchMotion = try clip.applies(to: program) ? clip : nil
+        guard document.title == candidate.title else { throw RecitalCompleteMotionError.identity }
+        result.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
+        result.researchMotionID = candidate.id
         return result
     }
 }

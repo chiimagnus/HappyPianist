@@ -55,6 +55,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = scripts/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/performer.usdz; sourceTree = SOURCE_ROOT; };
@@ -329,14 +330,18 @@
 			files = ();
 			inputFileListPaths = (
 				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
+				"$(R1_RESEARCH_MOTION_INPUTS)",
 			);
 			inputPaths = (
 				"$(SRCROOT)/scripts/install-recital-stage.py",
+				"$(SRCROOT)/Resources/Music",
+				"$(SRCROOT)/Resources/Music/recitals.json",
 				"$(R1_STAGE_CONFIGURATION)",
 			);
 			name = "Stage configured recital assets";
 			outputFileListPaths = (
 				"$(SRCROOT)/scripts/recital-stage.outputs.xcfilelist",
+				"$(R1_RESEARCH_MOTION_OUTPUTS)",
 			);
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
@@ -411,6 +416,7 @@
 /* Begin XCBuildConfiguration section */
 		D85596C22F83FF74005BE7FE /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B21000000000000000000001 /* MotionRegistry.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -452,6 +458,8 @@
 		D85596C32F83FF74005BE7FE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/scripts/recital-motions.empty.xcfilelist";
+				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/scripts/recital-motions.empty.xcfilelist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;

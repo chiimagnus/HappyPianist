@@ -110,6 +110,7 @@ struct LoadedRecital: Sendable {
     var stage: LoadedRecitalStage? = nil
     #if DEBUG
     var researchMotion: RecitalResearchMotion? = nil
+    var researchMotionID: String? = nil
     #endif
 
     var duration: Double { performance.duration }

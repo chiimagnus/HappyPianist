@@ -1,0 +1,3 @@
+R1_RESEARCH_MOTION_INPUTS = $(SRCROOT)/scripts/recital-motions.empty.xcfilelist
+R1_RESEARCH_MOTION_OUTPUTS = $(SRCROOT)/scripts/recital-motions.empty.xcfilelist
+#include? "recital-motions.local.xcconfig"

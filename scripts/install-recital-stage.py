@@ -17,7 +17,6 @@ ASSET_LOCATIONS = (
     ("performer", "rig", "Calibration/rig.json", 1 << 20),
     ("performer", "calibration", "Calibration/calibration.json", 1 << 20),
     ("performer", "nativeImportContract", "Contracts/native-import-contract.json", 1 << 20),
-    (None, "researchMotion", "Motion/research-motion.json", 64 << 20),
 )
 
 
@@ -72,8 +71,8 @@ def read_configuration(config_path, allow_research):
         raise ValueError("verified binding needs independent rig and native contract")
     if performer["binding"] == "staticPreview" and performer.get("nativeImportContract"):
         raise ValueError("static preview cannot declare a verified native contract")
-    if value.get("researchMotion") and (scope != "localResearch" or not allow_research):
-        raise ValueError("research motion is Debug-only")
+    if value.get("researchMotions"):
+        raise ValueError("source stage profiles select physical assets only; register motion versions under the corresponding music directory")
     if not performer["title"]:
         raise ValueError("missing performer title")
     for owner in (performer, piano):
@@ -88,6 +87,62 @@ def read_configuration(config_path, allow_research):
 def stage_references(value):
     return [(reference, relative, limit) for owner, key, relative, limit in ASSET_LOCATIONS
             if (reference := (value[owner] if owner else value).get(key))]
+
+
+def valid_id(value):
+    return isinstance(value, str) and bool(value) and all(c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in value)
+
+
+def music_folders(music_root):
+    """The existing music catalog owns the score identity and source directory."""
+    root = music_root.resolve(strict=True)
+    catalog = json.loads((root / "recitals.json").read_text(encoding="utf-8"))
+    seen = set()
+    for score in catalog["scores"]:
+        folder = (root / score["source"]).parent.resolve(strict=True)
+        if folder.parent != root or folder in seen or not valid_id(score["slug"]):
+            raise ValueError("invalid or duplicated music directory")
+        seen.add(folder)
+        yield folder, score
+
+
+def registered_motion_manifests(music_root):
+    for folder, score in music_folders(music_root):
+        for manifest in sorted((folder / "motions").glob("*/manifest.json")):
+            identifier = manifest.parent.name
+            if not valid_id(identifier) or not manifest.resolve(strict=True).is_relative_to(folder):
+                raise ValueError("invalid registered candidate directory")
+            yield manifest, score, score["slug"] + "--" + identifier
+
+
+def discover_research_motions(music_root, stage):
+    """Select manifest identities before reading any large motion files."""
+    selected = []
+    seen = set()
+    for manifest, score, candidate_id in registered_motion_manifests(music_root):
+        if not 0 < manifest.stat().st_size <= 1 << 20:
+            raise ValueError("invalid research manifest size")
+        value = json.loads(manifest.read_text(encoding="utf-8"))
+        identity = value["identities"]
+        if (value["id"] != manifest.parent.name or candidate_id in seen
+                or not isinstance(value["title"], str) or not value["title"].strip()
+                or identity["score"] != score["sourceSHA256"]
+                or any(len(identity[key]) != 64 or any(c not in "0123456789abcdef" for c in identity[key])
+                       for key in ("score", "plan", "performance"))):
+            raise ValueError("invalid research motion manifest or mismatched music directory")
+        seen.add(candidate_id)
+        if identity["physicalConfiguration"] != physical_identity(stage):
+            continue
+        if value["motion"]["file"] != "motion.json":
+            raise ValueError("research candidate must contain motion.json")
+        source = source_file(value["motion"], manifest.parent.resolve(strict=True), 64 << 20)
+        if not source.is_relative_to(manifest.parent.parent.parent.resolve(strict=True)):
+            raise ValueError("research motion escapes its music directory")
+        value["id"] = candidate_id
+        selected.append((source, value))
+    if selected and stage["performer"]["binding"] != "verifiedNativeBinding":
+        raise ValueError("research motions require a verified native binding")
+    return selected
 
 
 def write_input_file_list(configuration_path, asset_root=None):
@@ -115,11 +170,16 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
     if configuration != "Debug" and config_path != default.resolve(strict=True):
         raise ValueError("Release accepts only the repository's reviewed default stage configuration")
     value = read_configuration(config_path, allow_research=configuration == "Debug")
-    scope = value["scope"]
     performer, piano = value["performer"], value["piano"]
     staged = copy.deepcopy(value)
     references = stage_references(staged)
     checked = [(source_file(reference, root, limit), reference, relative) for reference, relative, limit in references]
+    motions = discover_research_motions(source_root / "Resources/Music", value) if configuration == "Debug" else []
+    if motions:
+        staged["scope"] = "localResearch"
+        staged["researchMotions"] = [candidate for _, candidate in motions]
+        for source, candidate in motions:
+            checked.append((source, candidate["motion"], "Motion/" + candidate["id"] + ".json"))
     resources_root = resources_root.resolve()
     if not any(path.suffix == ".app" for path in (resources_root, *resources_root.parents)) or resources_root.is_relative_to(source_root / "Resources"):
         raise ValueError("destination must be a built App resource directory, outside source resources")
@@ -144,7 +204,7 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
             raise ValueError("source asset changed while staging")
         target["file"] = relative
     (output / "configuration.json").write_text(json.dumps(staged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"id": value["id"], "scope": scope, "configuration": configuration,
+    print(json.dumps({"id": value["id"], "scope": staged["scope"], "configuration": configuration,
                       "performerSHA256": performer["model"]["sha256"],
                       "pianoSHA256": piano["model"]["sha256"], "files": len(checked)}, ensure_ascii=False))
 
