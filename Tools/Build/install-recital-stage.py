@@ -90,29 +90,19 @@ def valid_id(value):
     return isinstance(value, str) and bool(value) and all(c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in value)
 
 
-def music_folders(music_root):
-    """The existing music catalog owns the score identity and source directory."""
-    root = music_root.resolve(strict=True)
-    catalog = json.loads((root / "recitals.json").read_text(encoding="utf-8"))
-    seen = set()
-    for score in catalog["scores"]:
-        folder = (root / score["source"]).parent.resolve(strict=True)
-        if folder.parent != root or folder in seen or not valid_id(score["slug"]):
-            raise ValueError("invalid or duplicated music directory")
-        seen.add(folder)
-        yield folder, score
-
-
 def registered_motion_files(music_root):
-    for folder, score in music_folders(music_root):
-        for motion in sorted((folder / "motions").glob("*/motion.json")):
-            identifier = motion.parent.name
-            if not valid_id(identifier) or not motion.resolve(strict=True).is_relative_to(folder):
-                raise ValueError("invalid registered candidate directory")
-            yield motion, score, score["slug"] + "--" + identifier
+    for motion in sorted(music_root.glob("*/motions/*/motion.json")):
+        folder = motion.parent.parent.parent
+        identifier = motion.parent.name
+        if not valid_id(identifier) or not motion.resolve(strict=True).is_relative_to(folder.resolve()):
+            raise ValueError("invalid motion directory")
+        scores = sorted(folder.glob("*.musicxml"))
+        # Candidate identity is independent of any separately registered song slug.
+        slug = folder.name if valid_id(folder.name) else hashlib.sha256(folder.name.encode()).hexdigest()[:16]
+        yield motion, scores, slug + "--" + identifier
 
 
-def motion_metadata(path, score_path):
+def motion_metadata(path, scores):
     """The trajectory itself owns its title and binding; no sidecar manifest."""
     if not 0 < path.stat().st_size <= 64 << 20:
         raise ValueError("invalid motion file size")
@@ -121,7 +111,7 @@ def motion_metadata(path, score_path):
     if document["version"] != 1 or document["kind"] != "research-local-trs/v1" or not document["title"].strip():
         raise ValueError("invalid research motion format")
     identities = document["identities"]
-    if identities["score"] != digest(score_path):
+    if not any(identities["score"] == digest(score) for score in scores):
         raise ValueError("motion belongs to another score or edition")
     return {"title": document["title"], "identities": identities,
             "motion": {"file": "motion.json", "sha256": hashlib.sha256(data).hexdigest()}}
@@ -130,8 +120,8 @@ def motion_metadata(path, score_path):
 def discover_research_motions(music_root, stage):
     selected = []
     physical = physical_identity(stage)
-    for motion, score, candidate_id in registered_motion_files(music_root):
-        candidate = motion_metadata(motion, music_root / score["source"])
+    for motion, scores, candidate_id in registered_motion_files(music_root):
+        candidate = motion_metadata(motion, scores)
         if candidate["identities"]["physicalConfiguration"] != physical:
             continue
         candidate["id"] = candidate_id
@@ -144,7 +134,7 @@ def discover_research_motions(music_root, stage):
 def write_input_file_list(configuration_path, asset_root=None):
     """Declare the selected files before Xcode constructs its script sandbox."""
     value = read_configuration(configuration_path, allow_research=True)
-    root = (asset_root or Path(__file__).resolve().parents[1]).resolve(strict=True)
+    root = (asset_root or Path(__file__).resolve().parents[2]).resolve(strict=True)
     references = stage_references(value)
     for reference, _, limit in references:
         source_file(reference, root, limit)
@@ -161,7 +151,7 @@ def write_input_file_list(configuration_path, asset_root=None):
 def install(source_root, resources_root, configuration, selection=None, asset_root=None):
     source_root = source_root.resolve(strict=True)
     root = (asset_root or source_root).resolve(strict=True)
-    default = source_root / "Resources/Stage/cc0.json"
+    default = source_root / "Tools/Build/stage-cc0.json"
     config_path = Path(selection).resolve(strict=True) if selection else default
     if configuration != "Debug" and config_path != default.resolve(strict=True):
         raise ValueError("Release accepts only the repository's reviewed default stage configuration")
@@ -213,7 +203,7 @@ def main():
     selection = args.stage_configuration or (Path(os.environ["R1_STAGE_CONFIGURATION"]) if os.environ.get("R1_STAGE_CONFIGURATION") else None)
     asset_root = args.asset_root or (Path(os.environ["R1_STAGE_ASSET_ROOT"]) if os.environ.get("R1_STAGE_ASSET_ROOT") else None)
     if args.write_xcode_inputs:
-        print(write_input_file_list(selection or args.source_root / "Resources/Stage/cc0.json", asset_root or args.source_root))
+        print(write_input_file_list(selection or args.source_root / "Tools/Build/stage-cc0.json", asset_root or args.source_root))
     else:
         if not args.resources_root:
             parser.error("--resources-root is required when installing App resources")

@@ -7,8 +7,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("stage_installer", ROOT / "scripts/install-recital-stage.py")
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("stage_installer", ROOT / "Tools/Build/install-recital-stage.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
@@ -18,7 +18,7 @@ class StageInstallationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="recital-stage-test-")
         self.root = Path(self.temporary.name)
         self.output = self.root / "HappyPianist.app"
-        self.value = json.loads((ROOT / "Resources/Stage/cc0.json").read_text())
+        self.value = json.loads((ROOT / "Tools/Build/stage-cc0.json").read_text())
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -44,13 +44,13 @@ class StageInstallationTests(unittest.TestCase):
             self.assertEqual(installer.digest(root / reference["file"]), reference["sha256"])
         self.assertEqual(installer.physical_identity(value), installer.physical_identity(self.value))
         prefix = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"
-        declared = {line.removeprefix(prefix) for line in (ROOT / "scripts/recital-stage.outputs.xcfilelist").read_text().splitlines()
+        declared = {line.removeprefix(prefix) for line in (ROOT / "Tools/Build/recital-stage.outputs.xcfilelist").read_text().splitlines()
                     if line and not line.startswith("#")}
         actual = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
         self.assertTrue(actual <= declared, actual - declared)
 
     def test_actual_korsica_then_release_replaces_every_research_file(self):
-        installer.install(ROOT, self.output, "Debug", ROOT / "Resources/Stage/korsica-v3.json")
+        installer.install(ROOT, self.output, "Debug", ROOT / "Tools/Build/stage-korsica-v3.json")
         research = self.installed_configuration()
         self.assertEqual(research["performer"]["binding"], "staticPreview")
         self.assertIsNone(research["performer"]["nativeImportContract"])
@@ -68,7 +68,7 @@ class StageInstallationTests(unittest.TestCase):
             installer.install(ROOT, self.output, "Release", profile)
         self.assertFalse(self.output.exists())
         with self.assertRaisesRegex(ValueError, "reviewed default"):
-            installer.install(ROOT, self.output, "Release", ROOT / "Resources/Stage/korsica-v3.json")
+            installer.install(ROOT, self.output, "Release", ROOT / "Tools/Build/stage-korsica-v3.json")
         self.assertFalse(self.output.exists())
 
     def test_invalid_source_and_transform_do_not_replace_prior_product(self):
@@ -103,7 +103,6 @@ class StageInstallationTests(unittest.TestCase):
         music = self.root / "Music"
         scores = [{"slug": slug, "source": slug + "/score.musicxml"} for slug in ("song-a", "song-b")]
         music.mkdir()
-        (music / "recitals.json").write_text(json.dumps({"scores": scores}))
         for score in scores:
             source = music / score["source"]
             source.parent.mkdir()
@@ -143,11 +142,9 @@ class StageInstallationTests(unittest.TestCase):
         module.ROOT = self.root
         folder = self.root / "Resources/Music/song/motions/test-version"
         folder.mkdir(parents=True)
-        (self.root / "scripts").mkdir()
+        (self.root / "Tools/Build").mkdir(parents=True)
         source = self.root / "Resources/Music/song/score.musicxml"
         source.write_text("actual source score")
-        (self.root / "Resources/Music/recitals.json").write_text(json.dumps({"scores": [
-            {"slug": "song", "source": "song/score.musicxml"}]}))
         motion = folder / "motion.json"
         document = {"version": 1, "kind": "research-local-trs/v1", "title": "Test fixture",
                     "identities": {"score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
@@ -155,19 +152,19 @@ class StageInstallationTests(unittest.TestCase):
         motion.write_text(json.dumps(document))
         self.assertEqual(module.register(motion), motion.resolve())
         self.assertFalse((folder / "manifest.json").exists())
-        inputs = (self.root / "scripts/recital-motions.local.inputs.xcfilelist").read_text()
+        inputs = (self.root / "Tools/Build/recital-motions.local.inputs.xcfilelist").read_text()
         self.assertIn("/song/motions/test-version/motion.json", inputs)
         self.assertIn("/song/score.musicxml", inputs)
         self.assertNotIn("manifest.json", inputs)
-        self.assertIn("/Motion/song--test-version.json", (self.root / "scripts/recital-motions.local.outputs.xcfilelist").read_text())
-        self.assertIn("local.inputs.xcfilelist", (self.root / "scripts/recital-motions.local.xcconfig").read_text())
+        self.assertIn("/Motion/song--test-version.json", (self.root / "Tools/Build/recital-motions.local.outputs.xcfilelist").read_text())
+        self.assertIn("local.inputs.xcfilelist", (self.root / "Tools/Build/recital-motions.local.xcconfig").read_text())
         document["identities"]["score"] = "d" * 64
         motion.write_text(json.dumps(document))
         with self.assertRaisesRegex(ValueError, "another score"):
             module.register(motion)
         motion.unlink()
         module.refresh_filelists()
-        self.assertNotIn("test-version", (self.root / "scripts/recital-motions.local.inputs.xcfilelist").read_text())
+        self.assertNotIn("test-version", (self.root / "Tools/Build/recital-motions.local.inputs.xcfilelist").read_text())
 
     def test_release_does_not_install_registered_motion_catalog(self):
         installer.install(ROOT, self.output, "Debug")

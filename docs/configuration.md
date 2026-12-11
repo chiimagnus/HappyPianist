@@ -49,8 +49,8 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ### 选择研发舞台
 
-默认构建选择 `Resources/Stage/cc0.json`，曲库预览与欣赏共用该配置及已有归档加载者。
-`Resources/Stage/korsica-v3.json` 选择已有 Korsica v3 静态候选；须先具备该文件引用的真实 USDZ 与标定，缺失或身份改变会报错，不回退默认人物。
+默认构建选择 `Tools/Build/stage-cc0.json`，曲库预览与欣赏共用该配置及已有归档加载者。
+`Tools/Build/stage-korsica-v3.json` 选择已有 Korsica v3 静态候选；须先具备该文件引用的真实 USDZ 与标定，缺失或身份改变会报错，不回退默认人物。
 这两份精确输入保存在原本地研究专题的 `korsica-v3-stage-inputs.zip`，压缩包约 2.64 MB；不含作者 Blend 或构建缓存，也不进入 Git、Release 或公开分发。
 已有 `.build/R1Review/korsica-calibration-v3/` 可直接复用。需要恢复时，在仓库根目录执行：
 
@@ -77,7 +77,7 @@ SHA256
 ```sh
 xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
   -configuration Debug -destination 'platform=visionOS Simulator,id=<27.2 Simulator UDID>' \
-  R1_STAGE_CONFIGURATION="$PWD/Resources/Stage/korsica-v3.json" build
+  R1_STAGE_CONFIGURATION="$PWD/Tools/Build/stage-korsica-v3.json" build
 ```
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；若真实资产位于仓库外，将其设为包含所选文件的资产根目录。
@@ -86,13 +86,13 @@ Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明�
 新增配置或更改文件引用时，先用同一安装工具验证并更新清单，再执行上述构建命令：
 
 ```sh
-/usr/bin/python3 scripts/install-recital-stage.py --source-root "$PWD" --configuration Debug \
-  --stage-configuration "$PWD/Resources/Stage/korsica-v3.json" --asset-root "$PWD" --write-xcode-inputs
+/usr/bin/python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
+  --stage-configuration "$PWD/Tools/Build/stage-korsica-v3.json" --asset-root "$PWD" --write-xcode-inputs
 ```
 
 清单仍通过 `R1_STAGE_ASSET_ROOT` 解析资源，换仓库位置无需写入绝对路径；外部资产根须在生成和构建时一致。
 包内输出采用固定的模型、几何、标定、合同及动作目录布局，配置切换会清理上一套选择。
-构建脚本 `scripts/install-recital-stage.py` 只安装当前配置到 App 的 `R1Stage.bundle`，重写为包内相对引用。
+构建脚本 `Tools/Build/install-recital-stage.py` 只安装当前配置到 App 的 `R1Stage.bundle`，重写为包内相对引用。
 Release 只接受仓库受控默认配置；显式传入研究或其它配置会构建失败，即使其自行标为 `distribution`。
 正式模型与研究模型不交换同名源文件，也不把所有人物顺带打包。
 
@@ -113,7 +113,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --disable-autoexec \
   --python-exit-code 1 --python Tools/Performer/native/export_recital_assets.py -- \
-  --stage-configuration Resources/Stage/cc0.json --stage-asset-root . --output NEW_DIRECTORY
+  --stage-configuration Tools/Build/stage-cc0.json --stage-asset-root . --output NEW_DIRECTORY
 ```
 
 只有具备独立原生绑定合同的配置能导出该空间描述。Korsica 静态配置直接使用构建安装器，不伪造完整骨架／形态合同。
@@ -135,7 +135,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 新琴体不继承旧人物／钢琴动态验收证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
-仓库只保留原曲谱、共享几何、计划及演奏数据；Xcode 构建时装配运行资源。包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
+每首曲目的计划和演奏数据保存在 Resources/Music 对应目录；Xcode 直接从这些目录和共享钢琴几何装配运行资源，生成包内 catalog 与 manifest。曲目发现及资源清单刷新见[乐曲资源](../Resources/Music/README.md)。包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
 manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。
 
 | 资源 | 契约 |

@@ -1,6 +1,19 @@
 # 乐曲资源
 
-每首曲目一个目录，保留 MusicXML、实际存在的原 MIDI、必要说明和离线动作；萨蒂原版与演奏版内容不同，均在对应曲目目录。[recitals.json](recitals.json) 是源文件路径、部署位置与发布范围的唯一清单；源归档仅保存计划、演奏数据与清单；构建时从本目录取 MusicXML、从 Resources/Piano 取唯一几何文件，装配 App bundle。原谱保持完整，音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。没有另写解析器或为通过规划而删音、截段、改谱。
+每首曲目一个目录，保留 MusicXML、实际存在的原 MIDI、必要说明、已验收的演奏计划与离线动作。萨蒂原版与演奏版内容不同，均在对应目录。
+
+```text
+Music/<曲目>/
+  *.musicxml
+  *.mid                         # 如有原 MIDI
+  recital/                      # 已获准发布的完整演出
+    manifest.json               # 选用的谱面、显示名称及安装位置
+    plan.json
+    performance.json
+  motions/<版本>/motion.json     # 如有研究动作
+```
+
+仅本地研究的完整演出使用 `research-recital/`。不需要中央曲目清单；构建时扫描曲目目录，从实际数据生成 App 内的目录及版本身份。原谱、音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。
 
 ## 首批完整演出归档
 
@@ -16,7 +29,7 @@
 
 Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商业编曲的所有版本。该文件没有文档级作曲者元数据，原生归档保留空值。萨蒂继续使用已经验证的 candidate 7 和完整探索配置，performance / plan SHA 保持不变。其 157 个 CC64 事件来自已说明的演奏编辑，不能称为原出版谱上的踏板标记。其余四份演出源均没有踏板指令，不自动补踏板。
 
-四份原 MXL 解压所得 XML 与现有 MusicXML 逐字节一致，已去除压缩副本。各曲来源和许可见曲目清单及下列署名；原谱内版权文字完整保留。
+四份原 MXL 解压所得 XML 与现有 MusicXML 逐字节一致，已去除压缩副本。各曲来源和许可见下列署名；原谱内版权文字完整保留。
 
 - Gymnopédie n° 1：Noctave / Mutopia（Evin Robertson），CC0 1.0；详见[演奏版说明](satie-gymnopedie-1/README.md)。
 - Prélude en do majeur, BWV 846：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Johann Sebastian Bach (1685–1750), public domain. Source: Mutopia Project (Tobias Erbsland) https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/bach-prelude-bwv846/).
@@ -40,7 +53,7 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 
 ## 保留的完整源与未通过原因
 
-原有四首用户资料继续按原相对路径进入 Debug 曲库，维持稳定曲库身份；只有完整原生规划通过的 Awesome 进入演出 catalog。其余曲目保留原字节及诊断，不通过改变谱面规避问题：
+原有四首用户资料及 Petzold 原谱按原相对路径进入 Debug 曲库，维持稳定曲库身份；只有完整原生规划通过的 Awesome 进入演出 catalog。其余曲目保留原字节及诊断，不通过改变谱面规避问题：
 
 - Bohemian Rhapsody：132 小节；部分同键持续 owner 与重击回弹窗口无法同时满足完整覆盖。
 - Despacito：81 小节；同键 owner 覆盖与回弹间隔验证失败。
@@ -78,9 +91,15 @@ python3 Tools/PerformanceExport/register_research_motion.py \
 
 ## 重建、打包与验证
 
-[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令，默认使用 `Resources/Stage/cc0.json`；也可显式选择其他舞台配置。角色/模型身份只进入研究回执，音乐事实保持独立。演出 manifest 只记录实际版本绑定，构建直接引用原 MusicXML 和唯一钢琴几何，不存重复源文件或额外的源谱 SHA 清单；原生准备服务负责音乐一致性。
+[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令；默认舞台选择为 `Tools/Build/stage-cc0.json`。构建使用本目录的 MusicXML 和 `Resources/Piano` 的唯一几何文件，不保存重复源谱或独立 SHA 清单。
 
-`scripts/install-research-recitals.py` 由 Xcode 资源阶段调用。Debug 装配四个公开演出与一个研究演出，并安装原有四份私谱；Release 只装配四个公开演出，移除私谱及研究归档，切换构建配置时也不残留。保持萨蒂首位，每个可播放归档在曲库中只有一个源入口。MP3 和私谱 PDF 已移除；原 MIDI 保留在对应曲目目录，不进入正式演出。安装与导出共用一套资源映射，生成 `BuildFileLists/` 中的 Xcode 清单；接受新归档时同步到 `scripts/recital-music*.xcfilelist`，测试检查映射一致，继续启用 Xcode 脚本沙盒。
+新增、删除或移动曲目后，从仓库根目录刷新 Xcode 资源清单：
+
+```sh
+python3 Tools/Build/install-recital-music.py --source-root "$PWD" --write-xcode-inputs
+```
+
+Debug 自动发现曲目，并装配四个公开演出、一个研究演出；Release 只装配获准发布的完整演出。切换配置不残留私谱或研究归档。萨蒂保持首位，每个可播放归档只有一个实际曲库来源。Xcode 资源脚本沙盒继续启用。
 
 谱架五线谱由 App 从当前同版 MusicXML 原生生成，不再保存或分发静态谱页。呈现范围与几何契约见[配置](../../docs/configuration.md#音乐与空间归档)。
 

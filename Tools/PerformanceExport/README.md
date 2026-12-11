@@ -102,7 +102,7 @@ the tool rechecks those bytes before writing. Omitting this option uses the curr
 reference keyboard geometry. The selected geometry and the source score remain unchanged.
 
 To select the same authored stage as the App, use
-`--stage-configuration Resources/Stage/cc0.json --stage-asset-root .` instead.
+`--stage-configuration Tools/Build/stage-cc0.json --stage-asset-root .` instead.
 The shared `Practice.RecitalStageConfiguration` validates the configuration;
 the exporter checks every model, rig, calibration, native import contract, geometry
 and optional research-motion file against its recorded SHA before preparation and
@@ -208,12 +208,11 @@ of wrist evidence or musical interpretation.
 
 ## Rebuild the reviewed music corpus
 
-[Resources/Music/recitals.json](../../Resources/Music/recitals.json) owns the exact
-source paths/hashes, approved archive destinations and Debug/Release scope.
-[Music documentation](../../Resources/Music/README.md) records all five complete
-playable source editions, musical counts, measured research windows and retained
-source failures. The generator uses the existing Swift commands above for every
-complete piece. It does not implement MusicXML interpretation, planning or playback.
+[Resources/Music](../../Resources/Music/README.md) is organized by song.
+Each reviewed `recital/` or `research-recital/` contains the actual plan and
+performance plus the selected score, display title and installation path.
+The generator uses the existing Swift commands; it does not implement separate
+MusicXML interpretation, planning or playback.
 
 ```sh
 swift build --package-path Tools/PerformanceExport \
@@ -223,16 +222,16 @@ HP_EXPORT_BINARY="$(swift build --package-path Tools/PerformanceExport \
   -c release --show-bin-path)/PerformanceExport"
 python3 Tools/PerformanceExport/prepare_recital_assets.py \
   --binary "$HP_EXPORT_BINARY" --output .build/r1-music-review \
-  --stage-configuration Resources/Stage/cc0.json --stage-asset-root .
+  --stage-configuration Tools/Build/stage-cc0.json --stage-asset-root .
 ```
 
-Use a new output directory. The default stage is `Resources/Stage/cc0.json`;
-`--piece <registry-slug>` can select one or several reviewed pieces.
+Use a new output directory. The default stage is `Tools/Build/stage-cc0.json`;
+`--piece <music-directory-name>` can select one or several reviewed pieces.
 An explicit `--keyboard-geometry` remains available for a geometry-only experiment.
-The generator writes candidate/plan logs and a report, then separates
-`R1Recitals.bundle` (approved public scores) from
-`R1ResearchRecitals.bundle` (local research). It continues independent pieces after
-a failure and exits unsuccessfully if any selected piece failed.
+The generator writes candidate/plan logs and a report, with each song's accepted
+candidate in its own `recital/` or `research-recital/` directory.
+It continues independent pieces after a failure and returns a failing exit status
+if any selected piece failed.
 
 The source archive retains native physical performance, full `ScorePerformancePlan` and its manifest. The build assembles the unchanged MusicXML and shared geometry from their canonical locations. Satie reuses the frozen
 candidate 7 performance and reconstructs its exact plan; it is never silently replaced
@@ -247,20 +246,20 @@ is recorded separately from musical identities. A finger-order reversal is only 
 discrete study candidate. A rolled chord's very short interval must not be presented
 as a sustained playing-speed requirement or a difficulty rating.
 
-A successful full-corpus run also derives three exact Xcode path lists in
-`BuildFileLists/`: Debug inputs, Release inputs, and the complete owned output tree
-(including paths owned by the installer). Xcode's script sandbox grants literal paths;
-a directory entry does not permit arbitrary descendants. The installation test
-regenerates this closure from actual archives and compares the tracked lists.
-
-The generator never installs or replaces product resources. After reviewing a new
-output, copy its accepted archives to their registry destinations and its three
-`recital-music*.xcfilelist` files into `scripts/`; retain the original production
-Satie bytes. Xcode's `install-research-recitals.py` assembles the complete runtime bundle, adds the reviewed research archives and private seed paths in Debug, and removes them for Release. It does not copy source recordings or auxiliary MIDI.
-The installer assembles both public and permitted research archives from the same path mapping; every canonical input is hashed at most once.
+The generator never overwrites source resources. Review the output, then copy
+accepted per-song recital directories back into their matching music directories.
+Retain the reviewed Satie candidate. Refresh the Xcode file lists with:
 
 ```sh
-python3 scripts/test_install_research_recitals.py
+python3 Tools/Build/install-recital-music.py --source-root "$PWD" --write-xcode-inputs
+```
+
+The build scans the actual score directories, assembles the runtime catalog and
+manifests, and excludes local research from Release. Xcode uses the generated
+input/output lists for its sandbox. No separate repertoire registry is required.
+
+```sh
+python3 Tools/Build/test-install-recital-music.py
 python3 Tools/PerformanceExport/test_stage_selection.py "$HP_EXPORT_BINARY"
 ```
 

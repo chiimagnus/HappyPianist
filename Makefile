@@ -1,6 +1,6 @@
 # HappyPianistAVP visionOS 构建、测试与开发辅助命令。
 # 使用 Xcode 默认的 DerivedData，让命令行与 Xcode 共用构建产物。
-# 默认值来自 config.yaml，可在命令行覆盖。
+# 默认值可在命令行覆盖。
 
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
@@ -151,7 +151,7 @@ help: ## 显示可用命令。
 check\:dependencies: check-dependencies
 
 check-dependencies:
-	@python3 scripts/check-spm-dependencies.py
+	@python3 Tools/Build/check-spm-dependencies.py
 
 doctor: ## 检查所需 Apple 命令行工具和 Xcode 工程是否存在。
 	@command -v xcodebuild >/dev/null || { echo '错误：未找到 xcodebuild'; exit 1; }

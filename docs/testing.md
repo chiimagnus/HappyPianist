@@ -12,13 +12,13 @@
 
 | 范围 | 命令 |
 | --- | --- |
-| SwiftPM / Xcode 依赖边界 | `make check:dependencies`（隔离正反例：`python3 scripts/test-check-spm-dependencies.py`） |
+| SwiftPM / Xcode 依赖边界 | `make check:dependencies`（隔离正反例：`python3 Tools/Build/test-check-spm-dependencies.py`） |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
 | 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 的独立 scheme |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
-| Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`scripts/test-roamer.sh`） |
+| Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`Tools/Testing/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | R1 离线工具与资产检查 | [演奏导出](../Tools/PerformanceExport/README.md)、[钢琴资产](../Resources/Piano/README.md)、[人物制作](../Tools/Performer/README.md) |
 | 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
@@ -176,13 +176,13 @@ R1 不增加 App 内相机控件。使用已启动的专用 visionOS 27.2 Simula
 
 ```sh
 UDID="YOUR-SIMULATOR-UDID"
-bash scripts/test-roamer.sh "$UDID" viewpoints
-bash scripts/test-roamer.sh "$UDID" recording
-bash scripts/test-roamer.sh "$UDID" spatial
-bash scripts/test-roamer.sh "$UDID" notation
+bash Tools/Testing/test-roamer.sh "$UDID" viewpoints
+bash Tools/Testing/test-roamer.sh "$UDID" recording
+bash Tools/Testing/test-roamer.sh "$UDID" spatial
+bash Tools/Testing/test-roamer.sh "$UDID" notation
 ```
 
-[启动器](../scripts/test-roamer.sh)从同一源码构建 CLI 与 Swift Package，并调用 `roamer test` 选择测试、
+[启动器](../Tools/Testing/test-roamer.sh)从同一源码构建 CLI 与 Swift Package，并调用 `roamer test` 选择测试、
 检查统一退出状态与导出附件。宿主与会话由 Roamer 管理；默认使用同级工作区。
 设置环境变量 `ROAMER_TEST_REVISION` 为同级 Roamer 仓库中可解析的 commit，
 可在隔离工程验证固定版本依赖与同版宿主，不修改主工程或原有依赖锁。
@@ -211,7 +211,7 @@ bash scripts/test-roamer.sh "$UDID" notation
 `run/test.xcresult` 是 XCTest 报告，`run/attachments/` 是导出的原始附件，
 `run/artifacts/<UUID>/` 保存结构化取证及录制文件。
 独立 Scheme 使用系统截图而非自动录像，避免同时启动两套硬件编码器。
-录制验证由 [verify-roamer-recordings.py](../scripts/verify-roamer-recordings.py) 负责，
+录制验证由 [verify-roamer-recordings.py](../Tools/Testing/verify-roamer-recordings.py) 负责，
 从专用模拟器复制本次原生生成并完整发布的 CAF，校验完整解码、原始时间戳、PCM 逐样本一致性、演奏计划及音源 SHA-256，
 并在 `alignment.json` 记录各录像对应同一乐段的实际时间范围及相关度。
 搜索网格不是物理音画同步误差保证；不裁剪或重编码原始证据。
@@ -310,7 +310,7 @@ bash scripts/test-roamer.sh "$UDID" notation
 同时从旧提交 `b370b6fb` 提取原独立合同至诊断 bundle 的 `native-import-contract.json`：
 
 ```sh
-git show b370b6fb:Resources/App/R1NativeImportContracts.bundle/J8-warm-native-import-contract.json > "$DIAGNOSTIC_BUNDLE/native-import-contract.json"
+git show b370b6fb:Resources/Performer/native-import-contract.json > "$DIAGNOSTIC_BUNDLE/native-import-contract.json"
 ```
 
 `DIAGNOSTIC_BUNDLE` 指向上述诊断资源目录。原合同 SHA-256 为 `a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`。

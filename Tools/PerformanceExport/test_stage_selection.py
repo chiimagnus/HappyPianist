@@ -12,9 +12,9 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 SOURCE = REPO / "Resources/Music/mozart-menuet-k2/mozart-menuet-k2.musicxml"
-ARCHIVE = REPO / "Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2"
+ARCHIVE = REPO / "Resources/Music/mozart-menuet-k2/recital"
 GEOMETRY = REPO / "Resources/Piano/piano-geometry.json"
-STAGE = REPO / "Resources/Stage/cc0.json"
+STAGE = REPO / "Tools/Build/stage-cc0.json"
 
 
 class StageSelectionTests(unittest.TestCase):

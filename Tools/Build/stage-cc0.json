@@ -19,7 +19,7 @@
       "sha256": "8206ec8d379bd755cd4bf2219955dcd3b8928e2cef6bfc687e09b78a426172a8"
     },
     "nativeImportContract": {
-      "file": "Resources/App/R1NativeImportContracts.bundle/J8-warm-native-import-contract.json",
+      "file": "Resources/Performer/native-import-contract.json",
       "sha256": "ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39"
     },
     "binding": "verifiedNativeBinding",

@@ -10,8 +10,8 @@ import tempfile
 import unittest
 
 
-REPO = Path(__file__).resolve().parents[1]
-CHECK = REPO / "scripts/check-spm-dependencies.py"
+REPO = Path(__file__).resolve().parents[2]
+CHECK = REPO / "Tools/Build/check-spm-dependencies.py"
 
 
 def target(name, deps=(), test=False):
@@ -320,8 +320,8 @@ import Practice
     def test_actual_make_entrypoints_stop_before_xcode(self):
         self.f.add_package_edge("MIDIFile", "../MIDIIO")
         shutil.copy(REPO / "Makefile", self.f.root / "Makefile")
-        (self.f.root / "scripts").mkdir()
-        shutil.copy(CHECK, self.f.root / "scripts" / CHECK.name)
+        (self.f.root / "Tools/Build").mkdir(parents=True)
+        shutil.copy(CHECK, self.f.root / "Tools/Build" / CHECK.name)
         marker = self.f.root / "unexpected-xcode-call"
         bin_dir = self.f.root / "bin"
         for name in ["xcodebuild", "xcrun", "xcode-select"]:
