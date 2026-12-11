@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "rain-v4",
+  "scope": "localResearch",
+  "performer": {
+    "id": "rain-v4",
+    "title": "Rain · 静态研究",
+    "model": {
+      "file": "Resources/Performer/Rain/performer.usdz",
+      "sha256": "5da5d483b0bdb1499db2e8efc0c0531c144846ca941ad2d45a2b0177728fb000"
+    },
+    "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
+    "rig": null,
+    "calibration": {
+      "file": "Resources/Performer/Rain/calibration.json",
+      "sha256": "c178ab22e16fb6821c4f9c7d8bd754e68dc651bc5245f7bf7de9e49d8610f1ef"
+    },
+    "nativeImportContract": null,
+    "binding": "staticPreview",
+    "jointCount": 393,
+    "license": "CC-BY-4.0; Rain Rig (CC) Blender Foundation | studio.blender.org; adapted seated preview; see Resources/Performer/Rain/ATTRIBUTION.md"
+  },
+  "piano": {
+    "id": "cc0-baby-grand",
+    "model": {
+      "file": "Resources/Piano/piano.usdz",
+      "sha256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044"
+    },
+    "sourceSHA256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044",
+    "geometry": {
+      "file": "Resources/Piano/piano-geometry.json",
+      "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+    },
+    "license": "CC0; provenance: Resources/Piano/README.md"
+  },
+  "presentation": {
+    "scale": 1,
+    "yawRadians": 0
+  }
+}
