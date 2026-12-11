@@ -1,0 +1,83 @@
+import Foundation
+import MusicCore
+import MusicXML
+@testable import Practice
+@testable import PianoNotation
+import Testing
+
+@Test
+func writtenDirectionSpansUseRawSourceAndActualMeasureVisits() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1">
+    <measure number="a"><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <direction placement="above"><direction-type><octave-shift type="down" size="8" number="2"/></direction-type><staff>1</staff></direction>
+    <direction placement="below"><direction-type><pedal type="sostenuto" line="yes" sign="yes" number="1"/></direction-type><staff>2</staff></direction>
+    <direction><direction-type><words/></direction-type><sound damper-pedal="yes"/></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+    </measure>
+    <measure number="b">
+    <direction placement="above"><direction-type><octave-shift type="continue" number="02"/></direction-type><staff>1</staff></direction>
+    <direction placement="above"><direction-type><dashes type="start" number="2" dash-length="10" space-length="4"/></direction-type><staff>1</staff></direction>
+    <direction placement="below"><direction-type><pedal type="change" line="yes" number="1"/></direction-type><staff>2</staff></direction>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+    </measure>
+    <measure number="c">
+    <direction placement="above"><direction-type><octave-shift type="stop" number="2"/></direction-type><staff>1</staff></direction>
+    <direction placement="above"><direction-type><dashes type="stop" number="2"/></direction-type><staff>1</staff></direction>
+    <direction placement="below"><direction-type><pedal type="stop" line="yes" number="1"/></direction-type><staff>2</staff></direction>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+    </measure></part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
+    let q = ScoreTimebase.ticksPerQuarter
+    for (score, count) in [(source, 1), (expanded, 2)] {
+        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score),
+            sourceScore: source, performedScore: score)
+        let pairing = projection.directionLinePairing
+        #expect(pairing.sourceSpans.count == 3)
+        #expect(pairing.performedSpans.count == 3 * count)
+        #expect(pairing.unresolvedSourceEndpoints.isEmpty)
+        for occurrence in 0..<count {
+            let local = pairing.performedSpans.filter {
+                guard let first = $0.endpoints.first else { return false }
+                return first.tick >= occurrence * 3*q && first.tick < (occurrence+1)*3*q
+            }
+            let octave = try #require(local.first { $0.endpoints.first?.family == .octaveShift })
+            #expect(octave.endpoints.map(\.tick) == [0, q, 2*q].map { $0 + occurrence*3*q })
+            let pedal = try #require(local.first { $0.endpoints.first?.family == .pedal })
+            #expect(pedal.endpoints.map(\.displayStaff) == [2, 2, 2])
+            #expect(pedal.endpoints.map { $0.attributes["type"] } == ["sostenuto", "change", "stop"])
+            #expect(pedal.endpoints.map(\.tick) == [0, q, 2*q].map { $0 + occurrence*3*q })
+        }
+    }
+}
+
+@Test
+func writtenDirectionLinesAffectNativeLayoutIndependentlyOfPlayback() throws {
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    <direction placement="above"><direction-type><dashes type="start" number="2" color="#FF0000"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>1</staff></note>
+    <direction placement="above"><direction-type><dashes type="stop" number="02"/></direction-type><staff>1</staff></direction>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>1</staff></note>
+    </measure></part></score-partwise>
+    """
+    let control = xml.replacingOccurrences(of: "<direction placement=\"above\"><direction-type><dashes type=\"start\" number=\"2\" color=\"#FF0000\"/></direction-type><staff>1</staff></direction>", with: "")
+        .replacingOccurrences(of: "<direction placement=\"above\"><direction-type><dashes type=\"stop\" number=\"02\"/></direction-type><staff>1</staff></direction>", with: "")
+    func layout(_ input: String) throws -> GrandStaffNotationLayout {
+        let score = try MusicXMLParser().parse(data: Data(input.utf8))
+        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        return GrandStaffNotationLayoutService().makeLayout(projection: projection,
+            measureSpans: score.measures, viewportWidthStaffSpaces: 200, scrollTick: 0)
+    }
+    let marked = try layout(xml)
+    let plain = try layout(control)
+    #expect(marked != plain)
+    #expect(marked.items == plain.items)
+    #expect(marked.marks == plain.marks)
+}

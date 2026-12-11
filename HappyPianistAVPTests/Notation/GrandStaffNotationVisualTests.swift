@@ -4513,3 +4513,146 @@ func notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents() throws 
         }
     }
 }
+
+@MainActor
+@Test
+func notationWrittenDirectionSpansDrawActualLineInkAcrossViewports() throws {
+    let q = ScoreTimebase.ticksPerQuarter
+    struct Control {
+        let name: String
+        let first: String
+        let middle: String
+        let last: String
+        let line: Bool
+        let ink: Bool
+
+        init(_ name: String, _ first: String, _ middle: String, _ last: String,
+             line: Bool = true, ink: Bool = true) {
+            self.name = name
+            self.first = first
+            self.middle = middle
+            self.last = last
+            self.line = line
+            self.ink = ink
+        }
+    }
+    let controls: [Control] = [
+        .init("blank", "", "", "", line: false, ink: false),
+        .init("pedal-none", "<pedal type=\"start\" line=\"no\" sign=\"no\" color=\"#FF0000\"/>", "",
+            "<pedal type=\"stop\" line=\"no\" sign=\"no\"/>", line: false, ink: false),
+        .init("pedal-sign", "<pedal type=\"start\" line=\"no\" sign=\"yes\" color=\"#FF0000\"/>", "",
+            "<pedal type=\"stop\" line=\"no\" sign=\"yes\" color=\"#FF0000\"/>", line: false),
+        .init("pedal-line", "<pedal type=\"start\" line=\"yes\" sign=\"no\" color=\"#FF0000\"/>", "",
+            "<pedal type=\"stop\" line=\"yes\" sign=\"no\"/>"),
+        .init("pedal-notch", "<pedal type=\"sostenuto\" number=\"2\" line=\"yes\" sign=\"no\" color=\"#FF0000\"/>",
+            "<pedal type=\"change\" number=\"02\" line=\"yes\" sign=\"no\"/>",
+            "<pedal type=\"stop\" number=\"2\" line=\"yes\" sign=\"no\"/>"),
+        .init("pedal-both", "<pedal type=\"sostenuto\" line=\"yes\" sign=\"yes\" color=\"#FF0000\"/>", "",
+            "<pedal type=\"stop\" line=\"yes\" sign=\"yes\" color=\"#FF0000\"/>"),
+        .init("octave", "<octave-shift type=\"down\" size=\"8\" color=\"#FF0000\"/>",
+            "<octave-shift type=\"continue\" size=\"8\"/>", "<octave-shift type=\"stop\" size=\"8\"/>"),
+        .init("dashes", "<dashes type=\"start\" color=\"#FF0000\" dash-length=\"6\" space-length=\"3\"/>",
+            "<dashes type=\"continue\"/>", "<dashes type=\"stop\"/>"),
+        .init("bracket", "<bracket type=\"start\" line-end=\"both\" end-length=\"8\" line-type=\"solid\" color=\"#FF0000\"/>",
+            "<bracket type=\"continue\" line-end=\"none\"/>", "<bracket type=\"stop\" line-end=\"arrow\" end-length=\"8\"/>")
+    ]
+    func model(_ control: Control, staff: Int) throws -> VisualNotationModel {
+        let placement = control.name.hasPrefix("pedal") || control.name.hasPrefix("octave-up") ? "below" : "above"
+        func direction(_ body: String) -> String {
+            body.isEmpty ? "" : "<direction placement=\"\(placement)\"><direction-type>\(body)</direction-type><staff>\(staff)</staff></direction>"
+        }
+        return try ruleVisualModel(xml: """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        \(direction(control.first))
+        <note><pitch><step>C</step><octave>\(staff == 1 ? 4 : 3)</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+        \(direction(control.middle))
+        <note><pitch><step>E</step><octave>\(staff == 1 ? 4 : 3)</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+        <note><pitch><step>G</step><octave>\(staff == 1 ? 4 : 3)</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+        \(direction(control.last))
+        <note><pitch><step>C</step><octave>\(staff == 1 ? 5 : 4)</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+        </measure></part></score-partwise>
+        """, tick: q)
+    }
+
+    for width in [480, 800, 1600] {
+        for staff in [1, 2] {
+            for theme in [ColorScheme.light, .dark] {
+                let viewport = CGSize(width: CGFloat(width), height: 320)
+                var results: [String: VisualSnapshot] = [:]
+                for control in controls {
+                    let value = try model(control, staff: staff)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                        size: viewport, lineSpacing: 14, projection: value.projection,
+                        overlay: value.overlay, measureSpans: value.measureSpans, context: value.context,
+                        focusedHand: nil, scrollTick: Double(q))
+                    let snapshot = try visualSnapshot(model: value, scrollTick: Double(q),
+                        preparedPresentation: presentation, viewport: viewport,
+                        fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    let lines = presentation.notationLayout.directionLines
+                    #expect(lines.isEmpty == !control.line, "\(control.name) / \(staff) / \(width)")
+                    #expect(((snapshot.chromaticInk?.red ?? 0) > 0) == control.ink,
+                        "\(control.name) / \(staff) / \(width) / \(theme)")
+                    if control.line {
+                        #expect(lines.allSatisfy { $0.startEndpoint.displayStaff == staff })
+                        #expect(lines.contains { $0.body != nil })
+                    }
+                    results[control.name] = snapshot
+                    print("NOTATION_DIRECTION_LINE|\(control.name)|\(width)|\(staff)|\(theme)|\(snapshot.chromaticInk?.red ?? 0)|\(snapshot.hash)")
+                }
+                #expect(results["pedal-none"]?.hash == results["blank"]?.hash)
+                #expect(results["pedal-line"]?.hash != results["pedal-sign"]?.hash)
+                #expect(results["pedal-line"]?.hash != results["pedal-notch"]?.hash)
+                #expect(results["pedal-both"]?.hash != results["pedal-sign"]?.hash)
+                #expect(results["dashes"]?.hash != results["bracket"]?.hash)
+            }
+        }
+    }
+
+    var octaveHashes = Set<String>()
+    for size in [8, 15, 22] {
+        for type in ["up", "down"] {
+            let control = Control("octave-\(type)-\(size)",
+                "<octave-shift type=\"\(type)\" size=\"\(size)\" color=\"#FF0000\"/>", "",
+                "<octave-shift type=\"stop\" size=\"\(size)\"/>")
+            let value = try model(control, staff: 1)
+            let viewport = CGSize(width: 1600, height: 320)
+            let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                size: viewport, lineSpacing: 14, projection: value.projection, overlay: value.overlay,
+                measureSpans: value.measureSpans, context: value.context, focusedHand: nil, scrollTick: Double(q))
+            let image = try visualSnapshot(model: value, scrollTick: Double(q), preparedPresentation: presentation,
+                viewport: viewport, fullCanvas: true, inspectColors: true)
+            #expect((image.chromaticInk?.red ?? 0) > 0)
+            #expect(presentation.notationLayout.directionLines.count == 1)
+            #expect(presentation.notationLayout.marks.filter { $0.directionInk != nil }.count == 1)
+            octaveHashes.insert(image.hash)
+            print("NOTATION_DIRECTION_OCTAVE|\(control.name)|\(image.chromaticInk?.red ?? 0)|\(image.hash)")
+        }
+    }
+    #expect(octaveHashes.count == 6)
+
+    // All four written line styles and all five bracket endings must reach
+    // Canvas, rather than differing only in projection or layout metadata.
+    var bracketHashes = Set<String>()
+    for style in ["solid", "dashed", "dotted", "wavy"] {
+        for cap in ["up", "down", "both", "arrow", "none"] {
+            let control = Control("bracket-\(style)-\(cap)",
+                "<bracket type=\"start\" line-end=\"\(cap)\" line-type=\"\(style)\" color=\"#FF0000\" dash-length=\"6\" space-length=\"3\" end-length=\"10\"/>",
+                "<bracket type=\"continue\" line-end=\"none\" color=\"#0000FF\"/>",
+                "<bracket type=\"stop\" line-end=\"\(cap)\" end-length=\"10\"/>")
+            let value = try model(control, staff: 1)
+            let viewport = CGSize(width: 1600, height: 320)
+            let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                size: viewport, lineSpacing: 14, projection: value.projection, overlay: value.overlay,
+                measureSpans: value.measureSpans, context: value.context, focusedHand: nil, scrollTick: Double(q))
+            let image = try visualSnapshot(model: value, scrollTick: Double(q), preparedPresentation: presentation,
+                viewport: viewport, fullCanvas: true, inspectColors: true)
+            #expect((image.chromaticInk?.red ?? 0) > 0)
+            #expect((image.chromaticInk?.blue ?? 0) > 0)
+            #expect(presentation.notationLayout.directionLines.count == 2)
+            bracketHashes.insert(image.hash)
+            print("NOTATION_DIRECTION_BRACKET|\(control.name)|\(image.chromaticInk?.red ?? 0)|\(image.chromaticInk?.blue ?? 0)|\(image.hash)")
+        }
+    }
+    #expect(bracketHashes.count == 20)
+}

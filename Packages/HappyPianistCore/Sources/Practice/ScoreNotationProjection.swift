@@ -35,9 +35,16 @@ extension ScoreNotationProjection {
             return Fallback(sourceID: sourceID, kind: .mark, sourceKindToken: "fermata",
                             reason: .unsupportedPerformanceNotation, placeholderPolicy: .omit)
         }
+        let directionLines = WrittenDirectionLineProjection.pairing(
+            source: sourceScore, performed: performedScore,
+            displayStaff: { scope in
+                Self.displayStaff(sourceStaff: scope.staff, partID: scope.partID,
+                    grandStaffRoles: grandStaffRoles)
+            })
         let marks = Self.marks(
             from: performedScore,
             structuralSourceScore: sourceScore,
+            directionLines: directionLines,
             performedMeasures: performedScore.measures,
             grandStaffRoles: grandStaffRoles
         )
@@ -159,6 +166,7 @@ extension ScoreNotationProjection {
                     )
                 )
             },
+            directionLinePairing: directionLines,
             attributeChanges: attributeChanges,
             fallbacks: fallbacks
         )
@@ -167,6 +175,7 @@ extension ScoreNotationProjection {
     private static func marks(
         from score: MusicXMLScore,
         structuralSourceScore: MusicXMLScore,
+        directionLines: ScoreDirectionLinePairing,
         performedMeasures: [ScoreMeasureSpan],
         grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
     ) -> [Mark] {
@@ -179,7 +188,7 @@ extension ScoreNotationProjection {
             )
         }
         marks.append(contentsOf: WrittenPointDirectionProjection.marks(
-            from: score.writtenDirections, displayStaff: projectedStaff))
+            from: score.writtenDirections, directionLines: directionLines, displayStaff: projectedStaff))
         marks.append(contentsOf: score.fermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
                 ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: event.performedOccurrenceIndex)

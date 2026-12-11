@@ -118,6 +118,7 @@ struct GrandStaffNotationRenderer {
         )
         drawWedges(presentation.notationLayout.wedges, in: translatedContext, layout: layout)
         drawNoteLines(presentation.notationLayout.noteLines, in: translatedContext, layout: layout)
+        drawDirectionLines(presentation.notationLayout.directionLines, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
         return CGPoint(x: contentOffsetX, y: alignedToPixel(layout.canvasYOffset))
     }
@@ -285,6 +286,78 @@ struct GrandStaffNotationRenderer {
                 let gap = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.15) * spacing
                 local.draw(text.foregroundStyle(color), at: CGPoint(x: length * fraction,
                     y: -gap - size * 0.65), anchor: .center)
+            }
+        }
+    }
+
+    private func drawDirectionLines(
+        _ lines: [GrandStaffDirectionLineSegment], in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) {
+        let unit = layout.lineSpacing
+        let width = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
+        func point(_ p: GrandStaffLinePoint) -> CGPoint {
+            .init(x: layout.contentMinX + p.x * unit,
+                y: layout.trebleTopLineY + (layout.bassTopLineY - layout.trebleTopLineY) * p.staffBlend
+                    + p.y * unit)
+        }
+        for line in lines {
+            let color = writtenColor(line.appearance.argb)
+            if let body = line.body {
+                let a = point(body.start), b = point(body.end)
+                let dx = b.x - a.x, dy = b.y - a.y
+                let length = hypot(dx, dy)
+                if dx > 0, length.isFinite, length > 0 {
+                    let phase = body.phase * unit * length / dx
+                    let type = line.appearance.lineType
+                    let dash: [CGFloat] = switch type {
+                    case .dashed: [max(width, line.appearance.dashLength * unit),
+                                   max(width, line.appearance.spaceLength * unit)]
+                    case .dotted: [width, max(width, unit * 0.45)]
+                    default: []
+                    }
+                    var path = Path()
+                    path.move(to: a)
+                    if type == .wavy {
+                        let wavelength = unit * 0.75
+                        let count = max(1, Int(ceil(dx / wavelength * 8)))
+                        for index in 1...count {
+                            let t = CGFloat(index) / CGFloat(count)
+                            let wave = sin((phase + length * t) * 2 * .pi / wavelength) * unit * 0.12
+                            path.addLine(to: CGPoint(x: a.x + dx * t - dy / length * wave,
+                                y: a.y + dy * t + dx / length * wave))
+                        }
+                    } else {
+                        path.addLine(to: b)
+                    }
+                    context.stroke(path, with: .color(color), style: .init(
+                        lineWidth: width, lineCap: type == .dotted ? .round : .butt,
+                        dash: dash, dashPhase: phase))
+                }
+            }
+            for decoration in line.decorations {
+                let anchor = point(decoration.anchor)
+                func p(_ x: Double, _ y: Double) -> CGPoint {
+                    .init(x: anchor.x + x * unit, y: anchor.y + y * unit)
+                }
+                var path = Path()
+                switch decoration.kind {
+                case let .jog(offsets):
+                    for y in offsets {
+                        path.move(to: anchor)
+                        path.addLine(to: p(0, y))
+                    }
+                case let .arrow(direction, length):
+                    path.move(to: p(-direction * length, -length * 0.4))
+                    path.addLine(to: anchor)
+                    path.addLine(to: p(-direction * length, length * 0.4))
+                case let .notch(halfWidth, height):
+                    path.move(to: p(-halfWidth, 0))
+                    path.addLine(to: p(0, height))
+                    path.addLine(to: p(halfWidth, 0))
+                }
+                context.stroke(path, with: .color(writtenColor(decoration.argb)),
+                    style: .init(lineWidth: width, lineCap: .butt, lineJoin: .round))
             }
         }
     }

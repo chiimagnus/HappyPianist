@@ -69,6 +69,7 @@ struct GrandStaffNotationViewportLayoutService {
         writtenPointMarks: [GrandStaffNotationMark] = [],
         wedges: [GrandStaffWedgeSegment] = [],
         noteLines: [GrandStaffNoteLineSegment] = [],
+        directionLines: [GrandStaffDirectionLineSegment] = [],
         context: GrandStaffNotationContext?,
         staffStepBounds: StaffStepBounds? = nil,
         tremoloHeadroomStaffSpaces: Double = 0
@@ -158,6 +159,14 @@ struct GrandStaffNotationViewportLayoutService {
                 return (center - resolvedLineSpacing * padding, center + resolvedLineSpacing * padding)
             }
         }
+        let directionLineBounds = directionLines.flatMap { line in
+            line.verticalExtents.map { extent -> (CGFloat, CGFloat) in
+                let center = trebleTopLineY + (bassTopLineY - trebleTopLineY) * extent.point.staffBlend
+                    + resolvedLineSpacing * extent.point.y
+                return (center + resolvedLineSpacing * extent.range.lowerBound,
+                    center + resolvedLineSpacing * extent.range.upperBound)
+            }
+        }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
             if let bounds = mark.verticalMarkBounds(staffBottomDistance:
                     Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)) {
@@ -180,9 +189,9 @@ struct GrandStaffNotationViewportLayoutService {
             beams: beams,
             trebleBottomLineY: trebleBottomLineY,
             bassBottomLineY: bassBottomLineY,
-            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0),
+            contextMinY: min(0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
             contextMaxY: max(totalHeightUnits * resolvedLineSpacing, wedgeBounds.map(\.1).max() ?? 0,
-                measuredMarkBounds.map(\.1).max() ?? 0, noteLineBounds.map(\.1).max() ?? 0),
+                measuredMarkBounds.map(\.1).max() ?? 0, noteLineBounds.map(\.1).max() ?? 0, directionLineBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
             tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
             engravingMetrics: engravingMetrics

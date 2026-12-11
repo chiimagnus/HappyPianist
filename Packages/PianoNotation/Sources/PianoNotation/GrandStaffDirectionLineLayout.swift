@@ -1,0 +1,242 @@
+import Foundation
+import MusicCore
+
+/// A direction line retains its original endpoints even when its ink is clipped.
+struct GrandStaffDirectionLineSegment: Equatable, Sendable {
+    typealias Point = GrandStaffLinePoint
+
+    struct Body: Equatable, Sendable {
+        let start: Point
+        let end: Point
+        let phase: Double
+
+        func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
+            let a = max(start.x, lower), b = min(end.x, upper)
+            guard a < b else { return nil }
+            let width = end.x - start.x
+            return .init(start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
+                end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
+                phase: phase + a - start.x)
+        }
+    }
+
+    struct Decoration: Equatable, Sendable {
+        enum Kind: Equatable, Sendable {
+            case jog([Double])
+            case arrow(direction: Double, length: Double)
+            case notch(halfWidth: Double, height: Double)
+        }
+        let anchor: Point
+        let kind: Kind
+        let argb: UInt32?
+
+        var horizontalExtent: Double {
+            switch kind {
+            case .jog: 0
+            case let .arrow(_, length): length
+            case let .notch(halfWidth, _): halfWidth
+            }
+        }
+
+        var verticalBounds: ClosedRange<Double> {
+            switch kind {
+            case let .jog(offsets): min(0, offsets.min() ?? 0)...max(0, offsets.max() ?? 0)
+            case let .arrow(_, length): (-length * 0.4)...(length * 0.4)
+            case let .notch(_, height): min(0, height)...max(0, height)
+            }
+        }
+
+        func translated(origin: Double) -> Self {
+            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+                kind: kind, argb: argb)
+        }
+    }
+
+    let startEndpoint: ScoreDirectionLineEndpoint
+    let endEndpoint: ScoreDirectionLineEndpoint
+    let appearance: GrandStaffLineStyle
+    let body: Body?
+    let decorations: [Decoration]
+
+    func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
+        let visibleBody = body?.clipped(lower: lower, upper: upper, origin: origin)
+        let visibleDecorations = decorations.filter {
+            $0.anchor.x + $0.horizontalExtent >= lower && $0.anchor.x - $0.horizontalExtent <= upper
+        }.map { $0.translated(origin: origin) }
+        guard visibleBody != nil || !visibleDecorations.isEmpty else { return nil }
+        return .init(startEndpoint: startEndpoint, endEndpoint: endEndpoint,
+            appearance: appearance, body: visibleBody, decorations: visibleDecorations)
+    }
+
+    var verticalExtents: [(point: Point, range: ClosedRange<Double>)] {
+        let margin = appearance.lineType == .wavy ? 0.3 : 0.1
+        let lineBounds = body.map { [$0.start, $0.end].map { ($0, (-margin)...margin) } } ?? []
+        return lineBounds + decorations.map { ($0.anchor, $0.verticalBounds) }
+    }
+}
+
+struct GrandStaffDirectionLineLayout {
+    private typealias Endpoint = ScoreDirectionLineEndpoint
+    private typealias Segment = GrandStaffDirectionLineSegment
+    private typealias Point = Segment.Point
+    private typealias Decoration = Segment.Decoration
+
+    static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
+                        spacing: GrandStaffHorizontalSpacingService.Layout) -> [GrandStaffDirectionLineSegment] {
+        let metrics = GrandStaffEngravingMetrics()
+        let marksBySource = Dictionary(grouping: marks.compactMap { mark in
+            mark.directionInk.map { ($0.source.occurrenceID.sourceID, mark) }
+        }, by: { $0.0 })
+
+        func position(_ tick: Int) -> Double {
+            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
+                ?? spacing.position(at: Double(tick))
+        }
+        func markPoint(_ mark: GrandStaffNotationMark) -> Point {
+            let origin = if let source = mark.directionInk?.source, mark.writtenPosition?.defaultX != nil {
+                spacing.barlinePositionsByTick[source.measureStartTick] ?? position(source.measureStartTick)
+            } else { position(mark.tick) }
+            return .init(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
+                staffBlend: mark.staffNumber >= 2 ? 1 : 0,
+                y: 4 + mark.ordinaryBaselineFromStaffBottom(metrics: metrics))
+        }
+        func sameDirection(_ endpoint: Endpoint) -> [GrandStaffNotationMark] {
+            (marksBySource[endpoint.occurrenceID.sourceID] ?? []).map(\.1).filter {
+                $0.tick == endpoint.tick && $0.staffNumber == endpoint.displayStaff
+            }
+        }
+        func endpointMark(_ endpoint: Endpoint) -> GrandStaffNotationMark? {
+            sameDirection(endpoint).first { $0.directionInk?.source.sourceElementOrdinal == endpoint.elementOrdinal }
+        }
+
+        var segments: [Segment] = []
+        for span in pairing.performedSpans {
+            let endpoints = span.endpoints
+            guard let first = endpoints.first, endpoints.count > 1 else { continue }
+            let family = first.family
+            guard family != .pedal || first.attributes["line"] == "yes" else { continue }
+            let placement = first.placementToken ?? (family == .pedal || first.attributes["type"] == "up" ? "below" : "above")
+            let below = placement == "below"
+            let linkedWord = (family == .bracket || family == .dashes) ? sameDirection(first).last {
+                ($0.kind == .text || $0.kind == .rehearsal)
+                    && ($0.directionInk?.source.sourceElementOrdinal ?? Int.max) < first.elementOrdinal
+            } : nil
+            let firstMark = endpointMark(first) ?? linkedWord
+            let initialY = firstMark.map { markPoint($0).y } ?? (below ? 6.2 : -4.2)
+            let inheritedY = GrandStaffWrittenPosition(first.attributes)?.defaultY.map { -$0 } ?? initialY
+            func anchor(_ endpoint: Endpoint) -> Point {
+                if let mark = endpointMark(endpoint) { return markPoint(mark) }
+                let explicit = GrandStaffWrittenPosition(endpoint.attributes)
+                let x = explicit?.x(automatic: position(endpoint.tick),
+                    origin: spacing.barlinePositionsByTick[endpoint.measureStartTick] ?? position(endpoint.measureStartTick))
+                    ?? position(endpoint.tick)
+                let y = -(explicit?.y(automatic: -inheritedY, origin: 0) ?? -inheritedY)
+                return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
+            }
+            var points = endpoints.map(anchor)
+            if let linkedWord, let bounds = linkedWord.directionInk?.bounds,
+               GrandStaffWrittenPosition(first.attributes)?.defaultX == nil {
+                let p = markPoint(linkedWord)
+                points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
+                    staffBlend: points[0].staffBlend, y: points[0].y)
+            }
+            // A fixed page X must not reverse a rolling line.
+            if zip(points, points.dropFirst()).contains(where: { $0.0.x > $0.1.x }) {
+                points = zip(endpoints, points).map {
+                    .init(x: position($0.0.tick), staffBlend: $0.1.staffBlend, y: $0.1.y)
+                }
+            }
+
+            func bracketCap(_ endpoint: Endpoint, point: Point, start: Bool, color: UInt32?) -> Decoration? {
+                let length = GrandStaffLineStyle.staffSpaces(endpoint.attributes["end-length"], within: 0...64) ?? 0.8
+                let kind: Decoration.Kind
+                switch endpoint.attributes["line-end"] {
+                case "up": kind = .jog([-length])
+                case "down": kind = .jog([length])
+                case "both": kind = .jog([-length, length])
+                case "arrow": kind = .arrow(direction: start ? -1 : 1, length: length)
+                default: return nil
+                }
+                return .init(anchor: point, kind: kind, argb: GrandStaffWrittenColor.argb(endpoint.attributes["color"]) ?? color)
+            }
+            var activeStyle = first.attributes
+            var phase = 0.0
+            var priorStyle: GrandStaffLineStyle?
+            func notchWidth(_ i: Int) -> Double {
+                guard i > 0, i + 1 < points.count else { return 0 }
+                return min(0.45, max(0, (points[i].x - points[i-1].x) / 3),
+                    max(0, (points[i+1].x - points[i].x) / 3))
+            }
+            for i in 0..<(points.count - 1) {
+                let a = points[i], b = points[i+1]
+                let start = endpoints[i], end = endpoints[i+1]
+                activeStyle.merge(start.attributes) { _, new in new }
+                if family == .pedal && activeStyle["line"] == "no" { continue }
+                let isFirst = i == 0, isLast = i == points.count - 2
+                let defaultLineType: ScoreWrittenLineType = family == .octaveShift || family == .dashes ? .dashed : .solid
+                let style = GrandStaffLineStyle(
+                    lineType: activeStyle["line-type"].flatMap(ScoreWrittenLineType.init(rawValue:)) ?? defaultLineType,
+                    dashLength: GrandStaffLineStyle.dashLength(activeStyle["dash-length"]) ?? 0.65,
+                    spaceLength: GrandStaffLineStyle.dashLength(activeStyle["space-length"]) ?? 0.45,
+                    argb: GrandStaffWrittenColor.argb(activeStyle["color"]))
+                if priorStyle != style { phase = 0 }
+                priorStyle = style
+                var decorations: [Decoration] = []
+                var left = a.x, right = b.x
+                let color = style.argb
+                let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
+                let hook: [Double] = [below ? -0.8 : 0.8]
+                if isFirst, let bounds = endpointMark(start)?.directionInk?.bounds { left += max(0, bounds.maxX) + 0.25 }
+                if isLast, family == .pedal, let bounds = endpointMark(end)?.directionInk?.bounds { right += min(0, bounds.minX) - 0.25 }
+                switch family {
+                case .pedal:
+                    if isFirst, start.attributes["type"] != "resume", endpointMark(start) == nil {
+                        decorations.append(.init(anchor: a, kind: .jog(hook), argb: color))
+                    }
+                    if start.attributes["type"] == "change", notchWidth(i) > 0 {
+                        let w = notchWidth(i)
+                        decorations.append(.init(anchor: a, kind: .notch(halfWidth: w, height: hook[0]), argb: color))
+                        left += w
+                    }
+                    if end.attributes["type"] == "change" { right -= notchWidth(i+1) }
+                    if isLast, end.attributes["type"] == "stop", endpointMark(end) == nil {
+                        decorations.append(.init(anchor: b, kind: .jog(hook), argb: endColor))
+                    }
+                case .octaveShift:
+                    if isLast { decorations.append(.init(anchor: b, kind: .jog(hook), argb: endColor)) }
+                case .bracket:
+                    if isFirst, let d = bracketCap(start, point: a, start: true, color: color) { decorations.append(d) }
+                    if isLast, let d = bracketCap(end, point: b, start: false, color: endColor) { decorations.append(d) }
+                case .dashes: break
+                }
+                let width = b.x - a.x
+                let body: Segment.Body?
+                if width > 0, left < right {
+                    body = .init(start: a.interpolated(to: b, fraction: (left-a.x)/width, x: left),
+                        end: a.interpolated(to: b, fraction: (right-a.x)/width, x: right), phase: phase)
+                    phase += right-left
+                } else { body = nil }
+                if body != nil || !decorations.isEmpty {
+                    segments.append(.init(startEndpoint: start, endEndpoint: end, appearance: style,
+                        body: body, decorations: decorations))
+                }
+            }
+        }
+        return segments
+    }
+
+    static func visible(_ segments: [GrandStaffDirectionLineSegment],
+                        spacing: GrandStaffHorizontalSpacingService.Layout,
+                        scrollPosition: Double, viewportWidth: Double,
+                        activeTickRange: Range<Int>?) -> [GrandStaffDirectionLineSegment] {
+        let origin = scrollPosition - viewportWidth / 2
+        func position(_ tick: Int) -> Double {
+            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
+                ?? spacing.position(at: Double(tick))
+        }
+        let lower = max(origin, activeTickRange.map { position($0.lowerBound) } ?? origin)
+        let upper = min(origin + viewportWidth, activeTickRange.map { position($0.upperBound) } ?? origin + viewportWidth)
+        guard lower < upper else { return [] }
+        return segments.compactMap { $0.clipped(lower: lower, upper: upper, origin: origin) }
+    }
+}
