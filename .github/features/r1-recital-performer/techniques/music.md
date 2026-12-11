@@ -56,8 +56,7 @@ SHA-256 `6a2c1df5bffcb43378c12ae77dea846c0a861ad9c01cb320e140c7bba6adf1ca`。
 ```sh
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$V" -B "$S/music_live_probe.py" "$LIBS" 180 "$S/paired.json"
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$V" -B "$S/music_live_probe.py" "$LIBS" 180 "$S/authored.json" "$S/authored-two-hands.txt"
-R1=Resources/App/R1Recitals.bundle/SeedScores/R1Reference
-"$V" -B "$S/music_r1_screen.py" "$S/paired.json" "$R1/piano-geometry.json" "$S/r1-screen.json"
+"$V" -B "$S/music_r1_screen.py" "$S/paired.json" Resources/Piano/piano-geometry.json "$S/r1-screen.json"
 ```
 
 从仓库根目录运行。最后一步按冻结的轨迹数值和键盘 SHA 做精确回读，与耗时或 RSS 无关；不同版本的轨迹偏差必须另记，不将其自动当作原证据。

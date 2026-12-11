@@ -234,8 +234,7 @@ The generator writes candidate/plan logs and a report, then separates
 `R1ResearchRecitals.bundle` (local research). It continues independent pieces after
 a failure and exits unsuccessfully if any selected piece failed.
 
-Every archive contains the complete unchanged source, native physical performance,
-full `ScorePerformancePlan`, geometry and SHA-bound manifest. Satie reuses the frozen
+The source archive retains native physical performance, full `ScorePerformancePlan` and its manifest. The build assembles the unchanged MusicXML and shared geometry from their canonical locations. Satie reuses the frozen
 candidate 7 performance and reconstructs its exact plan; it is never silently replaced
 by the CLI's default candidate 0. Other pieces receive only reviewed provenance
 metadata after candidate generation, followed by full native-plan reconstruction.
@@ -250,17 +249,15 @@ as a sustained playing-speed requirement or a difficulty rating.
 
 A successful full-corpus run also derives three exact Xcode path lists in
 `BuildFileLists/`: Debug inputs, Release inputs, and the complete owned output tree
-(including temporary and deletion paths). Xcode's script sandbox grants literal paths;
+(including paths owned by the installer). Xcode's script sandbox grants literal paths;
 a directory entry does not permit arbitrary descendants. The installation test
 regenerates this closure from actual archives and compares the tracked lists.
 
 The generator never installs or replaces product resources. After reviewing a new
 output, copy its accepted archives to their registry destinations and its three
 `recital-music*.xcfilelist` files into `scripts/`; retain the original production
-Satie bytes. Xcode's `install-research-recitals.py` merges only
-the reviewed Debug research archives, installs the original private seed paths and
-removes them again for Release. It does not copy source recordings or auxiliary MIDI.
-Its preflight validates the four musical references; both build configurations use the exact current musical input closure.
+Satie bytes. Xcode's `install-research-recitals.py` assembles the complete runtime bundle, adds the reviewed research archives and private seed paths in Debug, and removes them for Release. It does not copy source recordings or auxiliary MIDI.
+The installer assembles both public and permitted research archives from the same path mapping; every canonical input is hashed at most once.
 
 ```sh
 python3 scripts/test_install_research_recitals.py

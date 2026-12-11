@@ -18,11 +18,13 @@ def write_json(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def make_archive(root, identifier, relative):
+def make_archive(root, identifier, relative, score, geometry):
     folder = root / relative
     folder.mkdir(parents=True)
     manifest = {"version": 3, "id": identifier}
-    for name in ("score", "performance", "plan", "keyboard"):
+    for name, path in (("score", score), ("keyboard", geometry)):
+        manifest[name] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    for name in ("performance", "plan"):
         path = folder / (name + ".json")
         path.write_bytes((identifier + "-" + name).encode())
         manifest[name] = {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
@@ -43,15 +45,23 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.private = self.music / "Private Source/Private Source.musicxml"
         self.private.parent.mkdir(parents=True)
         self.private.write_bytes(b"unchanged private score")
+        public = self.music / "Public/public.musicxml"
+        public.parent.mkdir()
+        public.write_bytes(b"public score")
+        geometry = self.source / "Resources/Piano/piano-geometry.json"
+        geometry.parent.mkdir()
+        geometry.write_bytes(b"actual shared geometry")
         write_json(self.music / "recitals.json", {"version": 1, "scores": [
-            {"slug": "private", "source": "Private Source/Private Source.musicxml",
-             "sourceSHA256": hashlib.sha256(self.private.read_bytes()).hexdigest(), "distribution": "debug"}
+            {"slug": "public", "source": str(public.relative_to(self.music)), "distribution": "release",
+             "archive": "SeedScores/R1Reference/manifest.json"},
+            {"slug": "private", "source": str(self.private.relative_to(self.music)), "distribution": "debug",
+             "archive": "ResearchMusic/private/manifest.json"}
         ]})
         self.base = self.source / "Resources/App/R1Recitals.bundle"
         self.research = self.source / "Resources/App/R1ResearchRecitals.bundle"
-        make_archive(self.base, "public", "SeedScores/R1Reference")
-        make_archive(self.research, "private", "ResearchMusic/private")
-        shutil.copytree(self.base, self.resources / "R1Recitals.bundle")
+        make_archive(self.base, "public", "SeedScores/R1Reference", public, geometry)
+        make_archive(self.research, "private", "ResearchMusic/private", self.private, geometry)
+        (self.base / "ATTRIBUTION.md").write_text("Fixture source credit")
         self.catalog = self.resources / "R1Recitals.bundle/catalog.json"
         self.seed = self.resources / "SeedScores/Private Source/Private Source.musicxml"
 
@@ -77,31 +87,44 @@ class ResearchRecitalInstallTests(unittest.TestCase):
 
     def test_corrupt_archive_fails_before_any_install(self):
         (self.research / "ResearchMusic/private/plan.json").write_bytes(b"changed")
+        self.install("Release")
         before = self.catalog.read_bytes()
-        with self.assertRaisesRegex(ValueError, "Corrupt"):
+        with self.assertRaisesRegex(ValueError, "differs"):
             self.install("Debug")
         self.assertFalse(self.seed.exists())
         self.assertEqual(self.catalog.read_bytes(), before)
 
-    def test_public_archive_needs_only_musical_sources(self):
+    def test_public_archive_materializes_only_canonical_music_and_geometry(self):
         installed = self.resources / "R1Recitals.bundle"
+        original = self.base / "SeedScores/R1Reference"
+        self.assertEqual({p.name for p in original.iterdir()},
+                         {"performance.json", "plan.json", "manifest.json"})
         for configuration in ("Debug", "Release", "Debug"):
             with self.subTest(configuration=configuration):
-                shutil.rmtree(installed)
-                shutil.copytree(self.base, installed)
                 self.install(configuration)
                 folder = installed / "SeedScores/R1Reference"
                 manifest = json.loads((folder / "manifest.json").read_text())
-                self.assertNotIn("engraving", manifest)
                 self.assertEqual({p.name for p in folder.iterdir()},
-                                 {"score.json", "performance.json", "plan.json", "keyboard.json", "manifest.json"})
-                installer.catalog(installed)
+                                 {"public.musicxml", "performance.json", "plan.json", "piano-geometry.json", "manifest.json"})
+                for name in ("score", "performance", "plan", "keyboard"):
+                    ref = manifest[name]
+                    self.assertEqual(hashlib.sha256((folder / ref["file"]).read_bytes()).hexdigest(), ref["sha256"])
 
-    def test_changed_private_score_cannot_silently_enter_build(self):
-        self.private.write_bytes(b"new edition without registry identity")
-        with self.assertRaisesRegex(ValueError, "changed"):
+    def test_changed_score_with_stale_archive_is_rejected(self):
+        self.private.write_bytes(b"new edition without rebuilt performance")
+        with self.assertRaisesRegex(ValueError, "differs"):
             self.install("Debug")
         self.assertFalse(self.seed.exists())
+
+    def test_unplanned_private_score_can_be_edited_without_checksum_sidecar(self):
+        registry = self.music / "recitals.json"
+        value = json.loads(registry.read_text())
+        value["scores"][1]["archive"] = None
+        write_json(registry, value)
+        write_json(self.research / "catalog.json", {"version": 1, "pieces": []})
+        self.private.write_bytes(b"edited private score")
+        self.install("Debug")
+        self.assertEqual(self.seed.read_bytes(), b"edited private score")
 
     def test_release_does_not_require_or_read_private_inputs(self):
         self.install("Debug")
@@ -141,15 +164,9 @@ class ResearchRecitalInstallTests(unittest.TestCase):
 
     def test_tracked_build_file_lists_cover_the_actual_music_corpus(self):
         repo = Path(__file__).resolve().parents[1]
-        spec = importlib.util.spec_from_file_location("prepare_recitals",
-            repo / "Tools/PerformanceExport/prepare_recital_assets.py")
-        exporter = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(exporter)
         registry = json.loads((repo / "Resources/Music/recitals.json").read_text())
-        # Validate the actual musical resource closure, with no pre-rendered pages.
-        installer.catalog(repo / "Resources/App/R1Recitals.bundle")
         generated = self.root / "filelists"
-        exporter.write_build_file_lists(repo / "Resources/App", registry, generated)
+        installer.write_build_file_lists(repo / "Resources/App", registry, generated)
         for path in generated.iterdir():
             self.assertEqual(path.read_bytes(), (repo / "scripts" / path.name).read_bytes(), path.name)
         release = (generated / "recital-music-Release.inputs.xcfilelist").read_text()

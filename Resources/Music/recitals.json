@@ -4,7 +4,6 @@
     {
       "slug": "satie-gymnopedie-1",
       "source": "satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml",
-      "sourceSHA256": "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
       "title": "Gymnopédie n° 1",
       "distribution": "release",
       "archive": "SeedScores/R1Reference/manifest.json",
@@ -18,7 +17,6 @@
     {
       "slug": "bohemian-rhapsody",
       "source": "Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml",
-      "sourceSHA256": "04f98b09eb01f58e6a1c11401404a2dba7c943c9b4a21121975a8eb3a6999716",
       "title": "Bohemian Rhapsody (arr. Phillip Keveren)",
       "distribution": "debug",
       "archive": null,
@@ -30,7 +28,6 @@
     {
       "slug": "despacito",
       "source": "DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml",
-      "sourceSHA256": "eb40e0f61405bb86f3d0f316aad4a7bc833e857103374ffa952138d7396fbd32",
       "title": "Despacito (Peter Bence piano cover)",
       "distribution": "debug",
       "archive": null,
@@ -42,7 +39,6 @@
     {
       "slug": "the-awesome-piano",
       "source": "The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml",
-      "sourceSHA256": "387a7a9f2b5d1b05bf42ba3720cdec33bae477e4d7edcdd526887029f969ddbe",
       "title": "The Awesome Piano (Acoustic Version)",
       "distribution": "debug",
       "archive": "ResearchMusic/the-awesome-piano/manifest.json",
@@ -54,7 +50,6 @@
     {
       "slug": "under-pressure",
       "source": "Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml",
-      "sourceSHA256": "e610f8eab451d943d218ae890ad82724da786aa9090df143ed522f7b43998839",
       "title": "Under Pressure (Piano Solo)",
       "distribution": "debug",
       "archive": null,
@@ -66,7 +61,6 @@
     {
       "slug": "bach-prelude-bwv846",
       "source": "bach-prelude-bwv846/bach-prelude-bwv846.musicxml",
-      "sourceSHA256": "69da25df5759cfd1565e439917af1ac20fabfe7eafab03f81d72594e9b4c2bbc",
       "title": "Prélude en do majeur, BWV 846",
       "distribution": "release",
       "archive": "SeedScores/Study/bach-prelude-bwv846/manifest.json",
@@ -84,7 +78,6 @@
     {
       "slug": "burgmuller-op100-2",
       "source": "burgmuller-op100-2/burgmuller-op100-2.musicxml",
-      "sourceSHA256": "415c7e0d025d0c8fbd6d7275ec5e167d0cd068bf38ed52aa7a261f213a884544",
       "title": "L’arabesque, op. 100 n° 2",
       "distribution": "release",
       "archive": "SeedScores/Study/burgmuller-op100-2/manifest.json",
@@ -102,7 +95,6 @@
     {
       "slug": "mozart-menuet-k2",
       "source": "mozart-menuet-k2/mozart-menuet-k2.musicxml",
-      "sourceSHA256": "b832a20d007c94a8ab956a9e7baef753207b5a005a6a75ae4c3158336bd1d641",
       "title": "Menuet en fa majeur, K. 2",
       "distribution": "release",
       "archive": "SeedScores/Study/mozart-menuet-k2/manifest.json",
@@ -120,7 +112,6 @@
     {
       "slug": "petzold-menuet-bwv-anh114",
       "source": "petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml",
-      "sourceSHA256": "2d21a18d48fc0ce26999e3f52eb52472c56f124f91d5f6b62229d157c1eb51dd",
       "title": "Menuet en sol majeur, BWV Anh. 114",
       "distribution": "release",
       "archive": null,

@@ -1,6 +1,6 @@
 # 乐曲资源
 
-每首曲目一个目录，保留 MusicXML、实际存在的原 MIDI、必要说明和离线动作；萨蒂原版与演奏版内容不同，均在对应曲目目录。[recitals.json](recitals.json) 是源文件身份、部署位置与发布范围的唯一清单；App bundle 是明确的部署归档。原谱保持完整，音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。没有另写解析器或为通过规划而删音、截段、改谱。
+每首曲目一个目录，保留 MusicXML、实际存在的原 MIDI、必要说明和离线动作；萨蒂原版与演奏版内容不同，均在对应曲目目录。[recitals.json](recitals.json) 是源文件路径、部署位置与发布范围的唯一清单；源归档仅保存计划、演奏数据与清单；构建时从本目录取 MusicXML、从 Resources/Piano 取唯一几何文件，装配 App bundle。原谱保持完整，音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。没有另写解析器或为通过规划而删音、截段、改谱。
 
 ## 首批完整演出归档
 
@@ -59,10 +59,8 @@ satie-gymnopedie-1/
   motions/
     vrm-piano-v1/
       motion.json
-      manifest.json
     vrm-piano-v1-no-lateral/
       motion.json
-      manifest.json
 ```
 
 使用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
@@ -72,7 +70,7 @@ python3 Tools/PerformanceExport/register_research_motion.py \
   Resources/Music/satie-gymnopedie-1/motions/vrm-piano-v1/motion.json
 ```
 
-版本名使用小写字母、数字与连字符，同一曲目内唯一。注册工具核对所属曲谱，生成相邻的 manifest（显示名称、曲谱／计划／演奏／物理身份和动作 SHA-256），并刷新本机 Xcode 资源清单。删除候选目录后，无参数运行同一命令刷新清单。不需要修改 Swift 或舞台配置。
+版本名使用小写字母、数字与连字符，同一曲目内唯一。动作文件自身保存显示名称和音乐／物理版本。注册工具核对所属曲谱并刷新 Xcode 资源清单，不再生成独立 manifest。删除候选目录后，无参数运行同一命令刷新清单。不需要修改 Swift 或舞台配置。
 
 重新构建 Debug App，进入对应曲目的欣赏界面，从「演奏动作版本」菜单选择。仅匹配当前音乐归档及真实人物、钢琴、标定的版本可用；切换暂停播放，在新范围内保持原播放位置，超出范围回到起点，复用原有音频。也可选择「仅音乐与琴键」恢复完整音乐播放。
 
@@ -80,9 +78,9 @@ python3 Tools/PerformanceExport/register_research_motion.py \
 
 ## 重建、打包与验证
 
-[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令，默认使用 `Resources/Stage/cc0.json`；也可显式选择其他舞台配置。角色/模型身份只进入研究回执，音乐事实保持独立。每个 manifest 固定完整源谱、物理事件、原生计划及琴键几何的 SHA；加载时再次通过原生准备服务核对。
+[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令，默认使用 `Resources/Stage/cc0.json`；也可显式选择其他舞台配置。角色/模型身份只进入研究回执，音乐事实保持独立。演出 manifest 只记录实际版本绑定，构建直接引用原 MusicXML 和唯一钢琴几何，不存重复源文件或额外的源谱 SHA 清单；原生准备服务负责音乐一致性。
 
-`scripts/install-research-recitals.py` 由 Xcode 资源阶段调用。Debug 合并四个公开演出与一个研究演出，并安装原有四份私谱；Release 恢复四个公开演出，移除私谱及研究归档，切换构建配置时也不残留。保持萨蒂首位，每个可播放归档在曲库中只有一个源入口。MP3 和私谱 PDF 已移除；原 MIDI 保留在对应曲目目录，不进入正式演出。完整重建同时生成 `BuildFileLists/` 下三份精确读写清单，接受新归档时与 `scripts/recital-music*.xcfilelist` 同步；测试会检查清单是否覆盖当前全部资源，继续启用 Xcode 脚本沙盒。
+`scripts/install-research-recitals.py` 由 Xcode 资源阶段调用。Debug 装配四个公开演出与一个研究演出，并安装原有四份私谱；Release 只装配四个公开演出，移除私谱及研究归档，切换构建配置时也不残留。保持萨蒂首位，每个可播放归档在曲库中只有一个源入口。MP3 和私谱 PDF 已移除；原 MIDI 保留在对应曲目目录，不进入正式演出。安装与导出共用一套资源映射，生成 `BuildFileLists/` 中的 Xcode 清单；接受新归档时同步到 `scripts/recital-music*.xcfilelist`，测试检查映射一致，继续启用 Xcode 脚本沙盒。
 
 谱架五线谱由 App 从当前同版 MusicXML 原生生成，不再保存或分发静态谱页。呈现范围与几何契约见[配置](../../docs/configuration.md#音乐与空间归档)。
 

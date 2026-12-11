@@ -1,3 +1,5 @@
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ATTRIBUTION.md
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
@@ -5,15 +7,33 @@ $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/Resea
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/performance.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/piano-geometry.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/plan.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/manifest.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/performance.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/piano-geometry.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/plan.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/manifest.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/performance.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/plan.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/Prélude en do majeur, BWV 846.musicxml
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/manifest.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/performance.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/piano-geometry.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/plan.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/L’arabesque, op. 100 n° 2.musicxml
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/manifest.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/performance.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/piano-geometry.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/plan.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/Menuet en fa majeur, K. 2.musicxml
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/manifest.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/performance.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/piano-geometry.json
+$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/plan.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/catalog.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/catalog.json.pending
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml
