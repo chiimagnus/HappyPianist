@@ -9,6 +9,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         let cancellation: Bool
         let x: Double
         let firstIndex: Int
+        let clef: GrandStaffClefPlacement
 
         static let stride = 0.78
 
@@ -22,14 +23,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             abs(min(7, max(-7, fifths)))
         }
 
-        func staffSteps(staffNumber: Int) -> [Int] {
-            let steps: [Int]
-            if staffNumber >= 2 {
-                steps = fifths > 0 ? [6, 3, 7, 4, 8, 5, 9] : [2, 5, 1, 4, 0, 3, -1]
-            } else {
-                steps = fifths > 0 ? [8, 5, 2, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 8]
-            }
-            return Array(steps[indices])
+        var staffSteps: [Int] {
+            Array(clef.traditionalKeySteps(sharps: fifths > 0)[indices])
         }
     }
 
@@ -44,7 +39,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
 
     static func make(
         signature: ScoreKeySignature?, previous: ScoreKeySignature?,
-        cancellation: ScoreKeyCancellation?, origin: Double,
+        cancellation: ScoreKeyCancellation?, clef: GrandStaffClefPlacement,
+        precedingClef: GrandStaffClefPlacement? = nil, origin: Double,
         barlineExtent: Double?
     ) -> Self {
         guard let signature, signature.isPrintObjectVisible else {
@@ -67,7 +63,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         func append(_ value: Int, cancellation: Bool, firstIndex: Int = 0) {
             guard firstIndex < Run.count(value) else { return }
             if !inline.isEmpty { x += 0.3 }
-            let run = Run(fifths: value, cancellation: cancellation, x: x, firstIndex: firstIndex)
+            let run = Run(fifths: value, cancellation: cancellation, x: x, firstIndex: firstIndex, clef: clef)
             inline.append(run)
             x += run.width
         }
@@ -75,7 +71,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         if location == "before-barline", let barlineExtent, cancellationCount > 0 {
             beforeBarline = .init(fifths: cancelled, cancellation: true,
                 x: -barlineExtent - Double(cancellationCount) * Run.stride - 0.3,
-                firstIndex: sharedCount)
+                firstIndex: sharedCount, clef: precedingClef ?? clef)
         } else if location != "right" {
             append(cancelled, cancellation: true, firstIndex: sharedCount)
         }

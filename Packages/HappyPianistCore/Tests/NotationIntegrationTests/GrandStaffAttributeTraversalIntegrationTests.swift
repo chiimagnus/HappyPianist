@@ -267,3 +267,54 @@ func explicitTraditionalKeyCancellationControlsNativeOrderWithoutChangingNotes()
         }
     }
 }
+
+@MainActor
+@Test
+func traditionalKeysUseTheActiveClefAndCancellationUsesItsActualSideOfBarline() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let notes = """
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type><staff>2</staff></note>
+        """
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><key><fifths>7</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves>
+    <clef number="1"><sign>F</sign><line>4</line></clef><clef number="2"><sign>G</sign><line>2</line></clef></attributes>\(notes)</measure>
+    <measure number="2"><attributes><key><fifths>-7</fifths></key></attributes>\(notes)</measure>
+    <measure number="3"><attributes><key><cancel location="before-barline">-7</cancel><fifths>7</fifths></key>
+    <clef number="1"><sign>C</sign><line>3</line></clef><clef number="2"><sign>C</sign><line>4</line></clef></attributes>\(notes)</measure>
+    <measure number="4">\(notes)</measure>
+    </part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures))
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
+        keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+    let initial = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
+    let expectedFlats = [[2, 5, 1, 4, 0, 3, -1], [4, 7, 3, 6, 2, 5, 1]]
+    let expectedSharps = [[7, 4, 8, 5, 2, 6, 3], [2, 6, 3, 7, 4, 8, 5]]
+    for tick in [q, 2 * q] {
+        let layout = service.makeLayout(prepared: prepared, context: initial,
+            viewportWidthStaffSpaces: 120, scrollTick: Double(tick))
+        let changes = layout.attributeChanges.filter { $0.tick == tick }.sorted { $0.staffNumber < $1.staffNumber }
+        #expect(changes.count == 2)
+        for change in changes {
+            let index = change.staffNumber - 1
+            let run = try #require(change.keyLayout.inline.first { !$0.cancellation })
+            #expect(run.staffSteps == (tick == q ? expectedFlats[index] : expectedSharps[index]))
+            if tick == 2 * q {
+                let prior = try #require(change.keyLayout.beforeBarline)
+                #expect(prior.staffSteps == expectedFlats[index])
+            }
+        }
+    }
+    #expect(initial.keyRun(staffNumber: 1)?.staffSteps == [6, 3, 7, 4, 1, 5, 2])
+    #expect(initial.keyRun(staffNumber: 2)?.staffSteps == [8, 5, 9, 6, 3, 7, 4])
+    let changed = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 2 * q)
+    #expect(changed.keyRun(staffNumber: 1)?.staffSteps == expectedSharps[0])
+    #expect(changed.keyRun(staffNumber: 2)?.staffSteps == expectedSharps[1])
+}

@@ -290,6 +290,9 @@ extension ScoreNotationProjection {
             let previousKeyEvent = kinds.contains(.key)
                 ? timeline.keySignature(atTick: key.tick - 1, partID: key.partID, staffNumber: key.sourceStaff)
                 : nil
+            let precedingClef = keyEvent.flatMap { _ in
+                timeline.clef(atTick: key.tick - 1, partID: key.partID, staffNumber: key.sourceStaff)
+            }
             return AttributeChange(
                 id: "attribute-\(key.partID)-\(key.tick)-staff-\(key.displayStaff)",
                 tick: key.tick,
@@ -301,6 +304,10 @@ extension ScoreNotationProjection {
                         octaveChange: $0.octaveChange,
                         numberToken: $0.numberToken
                     )
+                },
+                precedingClef: precedingClef.map {
+                    ClefFact(signToken: $0.signToken, line: $0.line,
+                        octaveChange: $0.octaveChange, numberToken: $0.numberToken)
                 },
                 keySignature: keyEvent?.signature,
                 previousKeySignature: previousKeyEvent?.signature,

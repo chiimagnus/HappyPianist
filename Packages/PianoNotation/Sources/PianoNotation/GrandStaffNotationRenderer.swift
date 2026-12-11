@@ -417,7 +417,6 @@ struct GrandStaffNotationRenderer {
         let bassKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 2)
         let trebleClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.trebleClefFontSize)
         let bassClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.bassClefFontSize)
-        let keySignatureFont = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize)
 
         var maximumX = max(
             drawLeadingText(
@@ -436,10 +435,9 @@ struct GrandStaffNotationRenderer {
         var timeMinX = timeMinXBase
 
         for staff in [1, 2] {
-            guard let key = staffContext.keySignatures[staff], key.isPrintObjectVisible, key.fifths != 0 else { continue }
-            let run = GrandStaffKeyLayout.Run(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0)
+            guard let run = staffContext.keyRun(staffNumber: staff) else { continue }
             let drawn = drawKeySignature(
-                run, staffNumber: staff, originX: keyMinX, font: keySignatureFont,
+                run, staffNumber: staff, originX: keyMinX, scale: 1,
                 in: context, layout: layout
             )
             maximumX = max(maximumX, drawn.maximumX)
@@ -463,19 +461,20 @@ struct GrandStaffNotationRenderer {
         _ run: GrandStaffKeyLayout.Run,
         staffNumber: Int,
         originX: CGFloat,
-        font: Font,
+        scale: Double,
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> (advance: CGFloat, maximumX: CGFloat) {
         let xStart = originX + run.x * layout.lineSpacing
         let xStride = layout.lineSpacing * GrandStaffKeyLayout.Run.stride
         var maximumX = xStart
-        for (index, step) in run.staffSteps(staffNumber: staffNumber).enumerated() {
-            maximumX = max(maximumX, drawLeadingText(
-                Text(run.glyphToken.glyph).font(font),
-                at: CGPoint(x: xStart + CGFloat(index) * xStride,
+        for (index, step) in run.staffSteps.enumerated() {
+            maximumX = max(maximumX, drawMusicGlyph(
+                run.glyphToken.glyph,
+                baselineAt: CGPoint(x: xStart + CGFloat(index) * xStride,
                     y: layout.yPosition(staffStep: step, staffNumber: staffNumber)),
-                in: context
+                centeredOnAdvance: false, scale: scale, color: .primary, opacity: 1,
+                in: context, layout: layout
             ))
         }
         return (run.width * layout.lineSpacing, maximumX)
@@ -530,10 +529,9 @@ struct GrandStaffNotationRenderer {
                 )
             }
 
-            let font = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize * 0.82)
             func drawRun(_ run: GrandStaffKeyLayout.Run, origin: CGFloat) {
                 _ = drawKeySignature(run, staffNumber: change.staffNumber,
-                    originX: origin, font: font, in: context, layout: layout)
+                    originX: origin, scale: 0.82, in: context, layout: layout)
             }
             if let run = change.keyLayout.beforeBarline, let barlineX = change.barlineXPosition {
                 drawRun(run, origin: layout.xPosition(barlineX, clamped: false))
@@ -1909,11 +1907,12 @@ struct GrandStaffNotationRenderer {
             scale: scale, color: color, opacity: opacity, in: context, layout: layout)
     }
 
+    @discardableResult
     private func drawMusicGlyph(
         _ glyph: String, baselineAt point: CGPoint, centeredOnAdvance: Bool, scale: Double,
         color: Color, opacity: Double, in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
-    ) {
+    ) -> CGFloat {
         let text = Text(glyph)
             .font(.custom(PianoNotationFont.postScriptName, fixedSize: layout.smuflFontSize * scale))
             .foregroundStyle(color.opacity(opacity))
@@ -1929,6 +1928,7 @@ struct GrandStaffNotationRenderer {
             at: CGPoint(x: x, y: point.y - resolved.firstBaseline(in: proposal)),
             anchor: .topLeading
         )
+        return x + size.width
     }
 
     private func resolvedNoteColor(for item: GrandStaffNotationItem) -> Color {

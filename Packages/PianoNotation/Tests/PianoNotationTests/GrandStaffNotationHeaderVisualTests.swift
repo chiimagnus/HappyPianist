@@ -122,12 +122,13 @@ private func headerPresentation(
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
             clefSignToken: "C", clefLine: 3, keySignature: .init(fifths: -7),
             keyLayout: GrandStaffKeyLayout.make(signature: .init(fifths: -7), previous: .init(fifths: 7),
-                cancellation: .init(fifths: 7), origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil),
+                cancellation: .init(fifths: 7), clef: .init(signToken: "C", line: 3, staffNumber: 1),
+                origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil),
             barlineXPosition: nil, meter: .init(beats: 12, beatType: 8),
             meterInk: GrandStaffMeterInk.make(.init(beats: 12, beatType: 8))?.placed([:],
                 automaticX: GrandStaffMeterInk.inlineStart(clef: "C") + GrandStaffKeyLayout.make(
                     signature: .init(fifths: -7), previous: .init(fifths: 7), cancellation: .init(fifths: 7),
-                    origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil).advance,
+                    clef: .init(signToken: "C", line: 3, staffNumber: 1), origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil).advance,
                 scale: GrandStaffMeterInk.inlineScale))] : [],
         context: context)
     let viewport = GrandStaffNotationViewportLayoutService().makeLayout(

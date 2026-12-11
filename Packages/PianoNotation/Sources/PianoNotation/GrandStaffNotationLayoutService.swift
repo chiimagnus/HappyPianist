@@ -1257,31 +1257,8 @@ struct GrandStaffNotationLayoutService {
         staffNumber: Int,
         clef: ScoreNotationProjection.ClefFact?
     ) -> Int {
-        let fallbackBottomLine = staffNumber >= 2
-            ? writtenDiatonicIndex(step: "G", octave: 2)
-            : writtenDiatonicIndex(step: "E", octave: 4)
-        guard let clef,
-              let line = clef.line,
-              (1 ... 5).contains(line),
-              let referencePitch = clefReferencePitch(signToken: clef.signToken)
-        else {
-            return writtenDiatonicIndex(step: step, octave: octave)
-                - fallbackBottomLine
-        }
-        let bottomLineIndex = writtenDiatonicIndex(
-            step: referencePitch.step,
-            octave: referencePitch.octave
-        ) - (line - 1) * 2
-        return writtenDiatonicIndex(step: step, octave: octave) - bottomLineIndex
-    }
-
-    private func clefReferencePitch(signToken: String?) -> (step: String, octave: Int)? {
-        switch signToken?.uppercased() {
-        case "G": ("G", 4)
-        case "F": ("F", 3)
-        case "C": ("C", 4)
-        default: nil
-        }
+        GrandStaffClefPlacement(signToken: clef?.signToken, line: clef?.line, staffNumber: staffNumber)
+            .staffStep(step: step, octave: octave)
     }
 
     private func resolvingDisplayedAccidentals(_ notes: [LayoutNote]) -> [LayoutNote] {
@@ -1343,11 +1320,6 @@ struct GrandStaffNotationLayoutService {
             ? ["F", "C", "G", "D", "A", "E", "B"]
             : ["B", "E", "A", "D", "G", "C", "F"]
         return orderedSteps.prefix(abs(clamped)).contains(step.uppercased()) ? (clamped >= 0 ? 1 : -1) : 0
-    }
-
-    private func writtenDiatonicIndex(step: String, octave: Int) -> Int {
-        let stepIndex = ["C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6][step.uppercased()] ?? 0
-        return octave * 7 + stepIndex
     }
 
     private func ledgerStaffSteps(for staffStep: Int) -> [Int] {
@@ -1859,9 +1831,14 @@ struct GrandStaffNotationLayoutService {
     ) -> [MeasuredAttributeChange] {
         changes.compactMap { change in
             let origin = GrandStaffMeterInk.inlineStart(clef: change.clef?.signToken)
+            let effectiveClef = change.clef ?? change.precedingClef
+            let clef = GrandStaffClefPlacement(signToken: effectiveClef?.signToken,
+                line: effectiveClef?.line, staffNumber: change.staff)
+            let precedingClef = GrandStaffClefPlacement(signToken: change.precedingClef?.signToken,
+                line: change.precedingClef?.line, staffNumber: change.staff)
             let key = GrandStaffKeyLayout.make(signature: change.keySignature,
                 previous: change.previousKeySignature, cancellation: change.keyCancellation,
-                origin: origin, barlineExtent: barlineExtents[change.tick])
+                clef: clef, precedingClef: precedingClef, origin: origin, barlineExtent: barlineExtents[change.tick])
             let automaticX = origin + key.advance
             let ink = change.meter.flatMap(GrandStaffMeterInk.make)
             let placed = ink.flatMap {
