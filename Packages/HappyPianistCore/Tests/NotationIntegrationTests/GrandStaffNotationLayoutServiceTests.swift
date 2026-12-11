@@ -156,6 +156,7 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
       <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
       <part id="P1">
         <measure number="1">
+          <barline location="left"><ending number="1" type="start"/></barline>
           <attributes>
             <divisions>1</divisions>
             <key><fifths>0</fifths></key>
@@ -184,9 +185,10 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
               <arpeggiate direction="up"/>
             </notations>
           </note>
-          <barline location="right"><ending number="1" type="start"/><repeat direction="backward" times="2"/></barline>
+          <barline location="right"><repeat direction="backward" times="2"/></barline>
         </measure>
         <measure number="2">
+          <barline location="left"><repeat direction="forward"/></barline>
           <attributes>
             <key><fifths>2</fifths></key>
             <time><beats>3</beats><beat-type>4</beat-type></time>
@@ -197,7 +199,7 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
             <pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
             <voice>1</voice><staff>1</staff>
           </note>
-          <barline location="right"><ending number="1" type="stop"/><repeat direction="forward"/></barline>
+          <barline location="right"><ending number="1" type="stop"/></barline>
         </measure>
       </part>
     </score-partwise>
@@ -260,6 +262,15 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
         startTick: ScoreTimebase.ticksPerQuarter * 2,
         endTick: ScoreTimebase.ticksPerQuarter * 3
     ))
+    let visit = try #require(performedScore.measures.last)
+    performedScore.writtenBarlines += score.writtenBarlines
+        .filter { $0.sourceMeasureID == sourceFirstMeasure.sourceMeasureID }
+        .map { source in
+            var declaration = source
+            declaration.measureOccurrenceID = visit.occurrenceID
+            declaration.tick += visit.startTick - sourceFirstMeasure.startTick
+            return declaration
+        }
     performedScore.repeatDirectives = []
     performedScore.endingDirectives = []
     let repeatedProjection = ScoreNotationProjection(

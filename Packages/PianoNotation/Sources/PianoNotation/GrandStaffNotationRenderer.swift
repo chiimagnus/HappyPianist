@@ -634,9 +634,7 @@ struct GrandStaffNotationRenderer {
                 continue
             }
             switch mark.kind {
-            case .repeatForward, .repeatBackward:
-                drawRepeat(mark, in: context, layout: layout)
-            case .endingStart, .endingStop, .endingDiscontinue:
+            case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue:
                 continue
             case .nonArpeggiate:
                 guard let ink = mark.nonArpeggiateInk else { continue }
@@ -795,49 +793,6 @@ struct GrandStaffNotationRenderer {
             + mark.ordinaryBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)
     }
 
-    private func drawRepeat(
-        _ mark: GrandStaffNotationMark,
-        in context: GraphicsContext,
-        layout: GrandStaffNotationViewportLayoutService.Layout
-    ) {
-        let x = alignedToPixel(layout.xPosition(mark.xPosition))
-        let isForward = mark.kind == .repeatForward
-        let thickX = x + (isForward ? -0.25 : 0.25) * layout.lineSpacing
-        var line = Path()
-        line.move(to: CGPoint(x: thickX, y: layout.trebleTopLineY))
-        line.addLine(to: CGPoint(x: thickX, y: layout.bassBottomLineY))
-        context.stroke(
-            line,
-            with: .color(Color.primary.opacity(0.55)),
-            style: .init(lineWidth: strokeWidth(0.35, layout: layout))
-        )
-        let dotX = x + (isForward ? 0.55 : -0.55) * layout.lineSpacing
-        for staffNumber in [1, 2] {
-            for staffStep in [3, 5] {
-                drawGlyph(
-                    .augmentationDot,
-                    baselineAt: CGPoint(
-                        x: dotX,
-                        y: layout.yPosition(staffStep: staffStep, staffNumber: staffNumber)
-                    ),
-                    centeredOnAdvance: true,
-                    scale: 0.9,
-                    color: .primary,
-                    opacity: 0.6,
-                    in: context,
-                    layout: layout
-                )
-            }
-        }
-        if let text = mark.text {
-            context.draw(
-                Text(text).font(.caption).foregroundStyle(Color.primary.opacity(0.65)),
-                at: CGPoint(x: x, y: layout.trebleTopLineY - layout.lineSpacing * 1.3),
-                anchor: .center
-            )
-        }
-    }
-
     private func drawEndings(
         _ marks: [GrandStaffNotationMark],
         in context: GraphicsContext,
@@ -880,18 +835,61 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        guard barlines.isEmpty == false else { return }
-
-        let stroke = StrokeStyle(lineWidth: 1.2)
-        let topY = layout.trebleTopLineY
-        let bottomY = layout.bassBottomLineY
-
+        let unit = layout.lineSpacing
         for barline in barlines {
-            let x = alignedToPixel(layout.xPosition(barline.xPosition))
-            var path = Path()
-            path.move(to: CGPoint(x: x, y: alignedToPixel(topY)))
-            path.addLine(to: CGPoint(x: x, y: alignedToPixel(bottomY)))
-            context.stroke(path, with: .color(Color.primary.opacity(0.25)), style: stroke)
+            let x = layout.xPosition(barline.xPosition, clamped: false)
+            let staves = barline.staffNumber.map { [$0] } ?? [1, 2]
+            let appearance = barline.appearance
+            func top(_ staff: Int) -> CGFloat {
+                staff == 1 ? layout.trebleTopLineY : layout.bassTopLineY
+            }
+            func bottom(_ staff: Int) -> CGFloat {
+                staff == 1 ? layout.trebleBottomLineY : layout.bassBottomLineY
+            }
+
+            for layer in appearance.layers {
+                let color = layer.argb.map { writtenColor($0) } ?? Color.primary.opacity(0.25)
+                for stroke in layer.ink.strokes {
+                    let center = alignedToPixel(x + (layer.offset + stroke.offset) * unit)
+                    let ranges: [(CGFloat, CGFloat)]
+                    switch stroke.range {
+                    case .full:
+                        ranges = [(top(staves[0]), bottom(staves[staves.count - 1]))]
+                    case .tick:
+                        ranges = staves.map { (top($0) - unit * 0.5, top($0) + unit * 0.5) }
+                    case .short:
+                        ranges = staves.map { (top($0) + unit, top($0) + unit * 3) }
+                    }
+                    let width = strokeWidth(stroke.width, layout: layout)
+                    let dash: [CGFloat] = switch stroke.type {
+                    case .dashed: [unit * 0.75, unit * 0.45]
+                    case .dotted: [width, max(width, unit * 0.45)]
+                    default: []
+                    }
+                    var path = Path()
+                    for (first, last) in ranges {
+                        path.move(to: .init(x: center, y: alignedToPixel(first)))
+                        path.addLine(to: .init(x: center, y: alignedToPixel(last)))
+                    }
+                    context.stroke(path, with: .color(color), style: .init(
+                        lineWidth: width, lineCap: stroke.type == .dotted ? .round : .butt,
+                        dash: dash))
+                }
+            }
+            // Repeat dots belong to the boundary and sit beyond its complete
+            // stroke extent, including the shared center of opposing repeats.
+            let dotOffset = (appearance.strokeExtent + 0.35) * unit
+            for direction in [-1.0, 1.0] where direction < 0 ? appearance.backward : appearance.forward {
+                for staff in staves {
+                    for step in [3, 5] {
+                        drawGlyph(.augmentationDot,
+                            baselineAt: CGPoint(x: x + direction * dotOffset,
+                                y: layout.yPosition(staffStep: step, staffNumber: staff)),
+                            centeredOnAdvance: true, scale: 0.9, color: .primary,
+                            opacity: 0.6, in: context, layout: layout)
+                    }
+                }
+            }
         }
     }
 

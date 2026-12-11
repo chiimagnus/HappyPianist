@@ -4656,3 +4656,50 @@ func notationWrittenDirectionSpansDrawActualLineInkAcrossViewports() throws {
     }
     #expect(bracketHashes.count == 20)
 }
+
+@MainActor
+@Test
+func notationWrittenBarlineStylesDrawActualInkAcrossViewports() throws {
+    let q = ScoreTimebase.ticksPerQuarter
+    let styles = ["regular", "dotted", "dashed", "heavy", "light-light", "light-heavy",
+                  "heavy-light", "heavy-heavy", "tick", "short", "none"]
+
+    func model(style: String, location: String, color: String) throws -> (VisualNotationModel, Int) {
+        let barline = "<barline location=\"\(location)\"><bar-style color=\"\(color)\">\(style)</bar-style></barline>"
+        let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>1</staff></note>"
+        let tick = location == "left" ? 4 * q : location == "middle" ? 6 * q : 8 * q
+        let value = try ruleVisualModel(xml: """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(note)\(note)</measure>
+        <measure number="2">\(location == "left" ? barline : "")\(note)\(location == "middle" ? barline : "")\(note)\(location == "right" ? barline : "")</measure>
+        <measure number="3">\(note)\(note)</measure>
+        </part></score-partwise>
+        """, tick: tick)
+        return (value, tick)
+    }
+
+    for location in ["left", "middle", "right"] {
+        for width in [480, 800, 1600] {
+            let viewport = CGSize(width: CGFloat(width), height: 320)
+            for theme in [ColorScheme.light, .dark] {
+                var hashes = Set<String>()
+                for style in styles {
+                    let (value, tick) = try model(style: style, location: location, color: "#FF0000")
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+                        size: viewport, lineSpacing: 14, projection: value.projection,
+                        overlay: value.overlay, measureSpans: value.measureSpans, context: value.context,
+                        focusedHand: nil, scrollTick: Double(tick))
+                    let image = try visualSnapshot(model: value, scrollTick: Double(tick),
+                        preparedPresentation: presentation, viewport: viewport,
+                        fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    let red = image.chromaticInk?.red ?? 0
+                    #expect((red > 0) == (style != "none"), "\(style)/\(location)/\(width)/\(theme)")
+                    hashes.insert(image.hash)
+                    print("NOTATION_BARLINE_STYLE|\(style)|\(location)|\(width)|\(theme)|\(red)|\(image.hash)")
+                }
+                #expect(hashes.count == styles.count, "\(location)/\(width)/\(theme)")
+            }
+        }
+    }
+}
