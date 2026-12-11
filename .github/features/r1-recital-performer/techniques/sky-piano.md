@@ -94,7 +94,7 @@ SKY-Piano 的指法流程借鉴 [PianoVAM](https://huggingface.co/datasets/Piano
 
 接入时应让同一 `pedalDepth` 推动踏板与右侧 `thigh_r → shin_r → foot_r`，并在首次呈现前就摆到未压踏板的坐姿。原预览与这份初态的脚尖相差 36.77 mm，等第一声踩踏才启用会出现跳变。首 0.8–8.8 秒按 60/120/240 Hz 加密，脚尖最大帧步长为 8.74/4.64/2.35 mm；这是数值连续性对照，不是原生帧率、脚感或真机观感。
 
-本机忽略归档 `warm-pedal-canonical-20261210-evidence.zip` 与上例同目录，含只读脚本和三关节见证。用现版资产和同 SHA 的首轮原生预览 `.build/r1-bone-firstpass-20261209/R1ResearchMotion.json`。在独占临时目录内用 `usdcat --flatten --mask /root/piano/pedal_sustain` 从当前 `R1StageAssets.bundle/piano.usdz` 导出 `piano-pedal-test.usda`；运行 `node audit-warm-pedal.mjs <仓库> <hp-r1-ml.* 下的 warm-pedal.* 临时目录> float-control`。使用现有网页工具链做几何计算，不启动网页、App 或模拟器，不改正式动画。
+本机忽略归档 `warm-pedal-canonical-20261210-evidence.zip` 与上例同目录，含只读脚本和三关节见证。用现版资产及 `native-bone-firstpass-playback-20261209-evidence.zip` 内同 SHA 的 `R1ResearchMotion.json`。在独占临时目录内用 `usdcat --flatten --mask /root/piano/pedal_sustain` 从当前 `R1StageAssets.bundle/piano.usdz` 导出 `piano-pedal-test.usda`；运行 `node audit-warm-pedal.mjs <仓库> <hp-r1-ml.* 下的 warm-pedal.* 临时目录> float-control`。使用现有网页工具链做几何计算，不启动网页、App 或模拟器，不改正式动画。
 
 ## 采用条件
 

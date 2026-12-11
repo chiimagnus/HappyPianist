@@ -22,7 +22,7 @@ MuJoCo core 4.1.0；先合成单键 hinge，后在 [mink](mink.md) 中按原 61 
 
 ### 复现入口与原件
 
-批量正负对照见 [第一轮几何实验证据包](../research/2026-12-07/native-performance/geometry-external-candidates-20261209-evidence.zip)；同源 IK 见 [第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip)（与 mink 共用）。整曲初版见 [整曲骨点初版证据包](../research/2026-12-07/native-performance/bone-firstpass-20261209-evidence.zip) 内 generate.py、receipt.json、note-errors.json 和 verification.json。原入口从项目根目录：`.build/r1-external-candidates-20261209/venv/bin/python .build/r1-bone-firstpass-20261209/generate.py`。先核对归档输入和当前版本，活动目录可能由其他开发任务使用，不覆盖。
+批量正负对照见 [第一轮几何实验证据包](../research/2026-12-07/native-performance/geometry-external-candidates-20261209-evidence.zip)；同源 IK 见 [第二轮原始证据包](../research/2026-12-07/native-performance/external-candidates-round2-20261209-evidence.zip)（与 mink 共用）。整曲初版见 [整曲骨点初版证据包](../research/2026-12-07/native-performance/bone-firstpass-20261209-evidence.zip) 内 generate.py、receipt.json、note-errors.json 和 verification.json。复现时从证据包提取 `generate.py` 及输入，按第一轮的 `python-freeze.txt` 在新临时目录重建 Python 环境，再依据 `receipt.json` 中的实际参数运行；旧 `.build` 实验目录不再保留。
 
 原始回执记录当时版本与条件。本次迁移整理没有重新运行该实验；对于未执行的候选，以下为待验证方案，不是已完成结果。
 
