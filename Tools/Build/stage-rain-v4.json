@@ -7,13 +7,13 @@
     "title": "Rain",
     "model": {
       "file": "Resources/Performer/Rain/performer.usdz",
-      "sha256": "561c9fc36605a59b30f30498c0d11002b8e49d3e75e5a3a52f2866123ab33b1c"
+      "sha256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4"
     },
     "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
     "rig": null,
     "calibration": {
       "file": "Resources/Performer/Rain/calibration.json",
-      "sha256": "c28b1797eef1976e8d094e055cef56da4d8fa6ba53f33afb870e35a038739152"
+      "sha256": "b6ad664bdb30c7b0c686f3d6aed27894c5b0fdd80fe1565e79adcd00a79ba4be"
     },
     "nativeImportContract": null,
     "binding": "staticPreview",

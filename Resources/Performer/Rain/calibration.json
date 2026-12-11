@@ -186,97 +186,113 @@
       "name": "Rain-gums_upper",
       "vertices": 3069,
       "polygons": 2880,
-      "source": "GEO-rain-gums_upper"
+      "source": "GEO-rain-gums_upper",
+      "maxNonzeroInfluences": 4
     },
     {
       "name": "Rain-gums_lower",
       "vertices": 3068,
       "polygons": 2880,
-      "source": "GEO-rain-gums_lower"
+      "source": "GEO-rain-gums_lower",
+      "maxNonzeroInfluences": 3
     },
     {
       "name": "Rain-tongue",
       "vertices": 275,
       "polygons": 264,
-      "source": "GEO-rain-tongue"
+      "source": "GEO-rain-tongue",
+      "maxNonzeroInfluences": 2
     },
     {
       "name": "Rain-eyebrows",
       "vertices": 296,
       "polygons": 260,
-      "source": "GEO-rain-eyebrows"
+      "source": "GEO-rain-eyebrows",
+      "maxNonzeroInfluences": 21
     },
     {
       "name": "Rain-eyelashes",
       "vertices": 240,
       "polygons": 236,
-      "source": "GEO-rain-eyelashes"
+      "source": "GEO-rain-eyelashes",
+      "maxNonzeroInfluences": 3
     },
     {
       "name": "Rain-head",
       "vertices": 6395,
       "polygons": 6318,
-      "source": "GEO-rain-head"
+      "source": "GEO-rain-head",
+      "maxNonzeroInfluences": 30
     },
     {
       "name": "Rain-body",
       "vertices": 6128,
       "polygons": 6004,
-      "source": "GEO-rain-body"
+      "source": "GEO-rain-body",
+      "maxNonzeroInfluences": 10
     },
     {
       "name": "Rain-eyes",
       "vertices": 1418,
       "polygons": 1410,
-      "source": "GEO-rain-eyes"
+      "source": "GEO-rain-eyes",
+      "maxNonzeroInfluences": 1
     },
     {
       "name": "Rain-scarf",
       "vertices": 1285,
       "polygons": 1217,
-      "source": "GEO-rain-scarf"
+      "source": "GEO-rain-scarf",
+      "maxNonzeroInfluences": 5
     },
     {
       "name": "Rain-shoes",
       "vertices": 6634,
       "polygons": 6254,
-      "source": "GEO-rain-shoes"
+      "source": "GEO-rain-shoes",
+      "maxNonzeroInfluences": 3
     },
     {
       "name": "Rain-top",
       "vertices": 3264,
       "polygons": 3268,
-      "source": "GEO-rain-top"
+      "source": "GEO-rain-top",
+      "maxNonzeroInfluences": 7
     },
     {
       "name": "Rain-jeans",
       "vertices": 4280,
       "polygons": 4192,
-      "source": "GEO-rain-jeans"
+      "source": "GEO-rain-jeans",
+      "maxNonzeroInfluences": 6
     },
     {
       "name": "Rain-hair_main",
       "vertices": 2204,
       "polygons": 1965,
-      "source": "GEO-rain-hair_main"
+      "source": "GEO-rain-hair_main",
+      "maxNonzeroInfluences": 13
     },
     {
       "name": "Rain-hair_ponytail",
       "vertices": 579,
       "polygons": 569,
-      "source": "GEO-rain-hair_ponytail"
+      "source": "GEO-rain-hair_ponytail",
+      "maxNonzeroInfluences": 3
     },
     {
       "name": "Rain-hair_strand",
       "vertices": 400,
       "polygons": 393,
-      "source": "GEO-rain-hair_strand"
+      "source": "GEO-rain-hair_strand",
+      "maxNonzeroInfluences": 3
     },
     {
       "name": "Rain-hairband",
       "vertices": 480,
       "polygons": 480,
-      "source": "GEO-rain-hairband"
+      "source": "GEO-rain-hairband",
+      "maxNonzeroInfluences": 1
     }
   ],
   "sourceControlJointCount": 2166,
@@ -2639,10 +2655,11 @@
       0.4269646888971329
     ]
   },
-  "modelSHA256": "561c9fc36605a59b30f30498c0d11002b8e49d3e75e5a3a52f2866123ab33b1c",
+  "modelSHA256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4",
   "notes": [
     "Source evaluated geometry was rebound in the seated pose.",
     "Original control rig and morph correctives are retained in the pinned source, not claimed as native dynamic controls.",
-    "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted."
+    "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted.",
+    "Authoring-only masks and zero skin slots removed; all nonzero deform influences retained."
   ]
 }

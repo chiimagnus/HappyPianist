@@ -79,16 +79,10 @@ for original in objects:
     scene.collection.objects.link(obj)
     obj.parent = new_rig
     obj.matrix_world = stage @ original.matrix_world
-    # Vertex group indices in evaluated mesh refer to the original group table.
-    for group in original.vertex_groups:
-        obj.vertex_groups.new(name=group.name)
-    for v in mesh.vertices:
-        weights = [(g.group, g.weight) for g in v.groups
-                   if g.weight > 0 and original.vertex_groups[g.group].name in deforms]
-        assert weights, (original.name, v.index)
-        total = sum(w for _, w in weights)
-        for g, w in weights:
-            obj.vertex_groups[g].add([v.index], w/total, "REPLACE")
+    # new_from_object already retains the original named group table and all
+    # authoring weights (including zero slots). Keep them until texture baking,
+    # then rebuild the skin from only the real nonzero deform influences.
+    assert [g.name for g in obj.vertex_groups] == [g.name for g in original.vertex_groups]
     arm = obj.modifiers.new("Rain skin", "ARMATURE")
     arm.object = new_rig
     if obj.data.uv_layers.get("UVMap"):
@@ -189,6 +183,27 @@ for obj in meshes:
         p.inputs["Roughness"].default_value = roughness
         p.inputs["Metallic"].default_value = metallic
         obj.data.materials[index] = m
+    # All shader inputs have been baked. Recreate the skin, rather than
+    # duplicating inherited vertex groups or exporting authoring masks.
+    names = [group.name for group in obj.vertex_groups]
+    weights = [[(names[g.group], g.weight) for g in v.groups
+                if g.weight > 0 and names[g.group] in deforms] for v in obj.data.vertices]
+    assert all(weights), obj.name
+    obj.vertex_groups.clear()
+    groups = {name: obj.vertex_groups.new(name=name)
+              for name in sorted({name for row in weights for name, _ in row})}
+    for index, row in enumerate(weights):
+        total = sum(w for _, w in row)
+        for name, weight in row:
+            groups[name].add([index], weight / total, "REPLACE")
+    # Keep geometry topology, normals, material assignments and the one baked UV.
+    # Named authoring/color attributes no longer have a runtime consumer.
+    for attr in list(obj.data.attributes):
+        if not attr.is_required and not attr.name.startswith(".") and attr.name not in (
+                "UVMap", "material_index", "sharp_edge", "sharp_face"):
+            obj.data.attributes.remove(attr)
+    record = next(row for row in records if row["name"] == obj.name)
+    record["maxNonzeroInfluences"] = max(map(len, weights))
     print("BAKED",obj.name,size*tile_count,size,flush=True)
 
 bpy.ops.object.select_all(action="DESELECT")
@@ -200,7 +215,7 @@ bpy.context.view_layer.objects.active = new_rig
 model = out / "performer.usdz"
 bpy.ops.wm.usd_export(filepath=str(model), selected_objects_only=True,
     export_animation=False, export_armatures=True, only_deform_bones=True,
-    export_shapekeys=False, export_materials=True, generate_preview_surface=True,
+    export_shapekeys=False, export_materials=True, export_mesh_colors=False, generate_preview_surface=True,
     export_lights=False, export_cameras=False, export_custom_properties=False,
     export_subdivision="IGNORE", triangulate_meshes=True, convert_orientation=True,
     export_global_forward_selection="NEGATIVE_Z", export_global_up_selection="Y")
@@ -211,6 +226,19 @@ joints=list(skeletons[0].GetJointsAttr().Get())
 assert len(joints)==len(deforms)+1, len(joints)
 readback=[p for p in usd.Traverse() if p.IsA(UsdGeom.Mesh)]
 assert len(readback)==len(meshes), (len(readback),len(meshes))
+# Assert the runtime asset contains no padded authoring group slots beyond
+# the maximum actual nonzero influences, and no unused shader primvars.
+for prim in readback:
+    binding = UsdSkel.BindingAPI(prim)
+    weights = binding.GetJointWeightsPrimvar()
+    stride = weights.GetElementSize()
+    values = list(weights.Get())
+    assert stride == max(sum(w > 0 for w in values[i:i+stride])
+                         for i in range(0, len(values), stride)), prim.GetPath()
+    extra = [v.GetPrimvarName() for v in UsdGeom.PrimvarsAPI(prim).GetPrimvars()
+             if v.HasValue() and not str(v.GetPrimvarName()).startswith("skel:")
+             and str(v.GetPrimvarName()) != "st"]
+    assert not extra, (prim.GetPath(), extra)
 def stage_point(v):
     return [-float(v.x),float(v.z),float(v.y)+shift]
 report = {
@@ -227,7 +255,8 @@ report = {
     "modelSHA256":hashlib.sha256(model.read_bytes()).hexdigest(),
     "notes":["Source evaluated geometry was rebound in the seated pose.",
         "Original control rig and morph correctives are retained in the pinned source, not claimed as native dynamic controls.",
-        "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted."],
+        "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted.",
+        "Authoring-only masks and zero skin slots removed; all nonzero deform influences retained."],
 }
 (out/"calibration.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
 print("RAIN_EXPORT",len(joints),len(meshes),model.stat().st_size,flush=True)
