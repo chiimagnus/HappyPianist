@@ -89,6 +89,8 @@ public struct ScoreClef: Equatable, Sendable {
     public let numberToken: String?
     public let attributes: [String: String]
 
+    public var isAdditional: Bool { attributes["additional"] == "yes" }
+
     public var isPrintObjectVisible: Bool {
         attributes["print-object"] != "no" && signToken?.lowercased() != "none"
     }

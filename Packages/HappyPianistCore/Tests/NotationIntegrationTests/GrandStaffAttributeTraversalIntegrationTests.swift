@@ -810,8 +810,8 @@ func transposingClefsKeepWrittenPitchPlacementAndRepeatIdentity(sign: String, oc
                 let change = try #require(layout.attributeChanges.first {
                     $0.tick == visit.startTick && $0.staffNumber == 1
                 })
-                #expect(change.clefOctaveChange == octave)
-                #expect(change.clefGlyphToken == context.trebleClefGlyphToken)
+                #expect(change.clefPlacements.first?.source.octaveChange == octave)
+                #expect(change.clefPlacements.first?.glyph == context.trebleClefGlyphToken)
             }
         }
     }
@@ -835,9 +835,7 @@ func inlineClefColumnReservesMeasuredWidthForFollowingAttributes(sign: String, o
     let layout = service.makeLayout(prepared: prepared, context: nil, viewportWidthStaffSpaces: 100,
         scrollTick: Double(tick))
     let change = try #require(layout.attributeChanges.first { $0.tick == tick && $0.staffNumber == 1 })
-    let glyph = try #require(change.clefGlyphToken).glyph
-    let ink = GrandStaffClefInk.make(glyph: glyph, signToken: sign, octaveChange: octave)
-    let clefRight = -1 + 0.78 * Double(ink.bounds.maxX)
+    let clefRight = try #require(change.clefPlacements.first).maxX
     let key = try #require(change.keyLayout.inline.first)
     let meter = try #require(change.meterInk)
     #expect(key.x >= clefRight + 0.2 - 1e-8)
@@ -947,8 +945,166 @@ func hiddenClefWithSharedKeyAndMeterUsesWrittenPitchWithoutInk(staff: Int, decla
     let expectedStep = sign == "none" ? -2 : 10 - 7 * octave
     #expect(item.staffNumber == staff && item.staffStep == expectedStep)
     let change = try #require(layout.attributeChanges.first { $0.tick == tick && $0.staffNumber == staff })
-    #expect(change.clefGlyphToken == nil)
+    #expect(change.clefPlacements.isEmpty)
     #expect(change.keyLayout.inline.first?.glyphs.first?.staffStep == expectedStep + 3)
     #expect(change.meterInk != nil)
     #expect(change.keyLayout.inline.first?.x == GrandStaffMeterInk.inlineStart(clef: nil))
+}
+
+
+@Test(arguments: ["cue", "full", "grace-cue", "large"], [true, false])
+func additionalClefsAreLocalWrittenDeclarationsNotPersistentPitchState(size: String, hidden: Bool) throws {
+    try PianoNotationFont.register()
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let primary = "<clef><sign>G</sign><line>2</line></clef>"
+    let auxiliary = "<clef additional=\"yes\" size=\"\(size)\" print-object=\"\(hidden ? "no" : "yes")\" id=\"cue-clef\"><sign>F</sign><line>1</line></clef>"
+    func parse(_ extra: String) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time>\(primary)</attributes>\(note)</measure>
+        <measure number="2"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+        <measure number="3"><attributes>\(extra)</attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+        <measure number="4">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let source = try parse(auxiliary)
+    let control = try parse("")
+    let expander = MusicXMLStructureExpander()
+    let performed = expander.expandRepeatAndEndingIfPossible(score: source)
+    let performedControl = expander.expandRepeatAndEndingIfPossible(score: control)
+    let plan = makeTestScorePerformancePlan(from: performed)
+    #expect(plan.noteEvents == makeTestScorePerformancePlan(from: performedControl).noteEvents)
+    #expect(performed.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
+    #expect(source.clefEvents.filter { $0.clef.attributes["additional"] == "yes" }.count == 1)
+    let writtenVisits = performed.measures.filter { $0.sourceMeasureIndex == 3 }
+    let copied = performed.clefEvents.filter { $0.clef.attributes["id"] == "cue-clef" }
+    #expect(copied.map(\.tick) == writtenVisits.map(\.startTick))
+    #expect(copied.allSatisfy { $0.clef.attributes["size"] == size && $0.line == 1 })
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
+        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures))
+    for visit in performed.measures {
+        let current = try #require(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 1))
+        #expect(current.signToken == "G")
+        let header = GrandStaffNotationContext(attributeTimeline: timeline, atTick: visit.startTick)
+        #expect(header.trebleClefGlyphToken == .gClef)
+        let layout = service.makeLayout(prepared: prepared, context: header, viewportWidthStaffSpaces: 100,
+            scrollTick: Double(visit.startTick))
+        let item = try #require(layout.items.first { $0.tick == visit.startTick })
+        #expect(item.staffStep == -2)
+        let local = layout.attributeChanges.filter { $0.tick == visit.startTick && $0.staffNumber == 1 }
+        #expect(local.isEmpty == (hidden || visit.sourceMeasureIndex != 3))
+    }
+}
+
+@Test(arguments: [1, 2], [true, false])
+func additionalClefNeverReplacesSimultaneousPrimaryOrInitialHeader(staff: Int, additionalFirst: Bool) throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let primary = "<clef number=\"\(staff)\"><sign>C</sign><line>3</line></clef>"
+    let additional = "<clef number=\"\(staff)\" additional=\"yes\" size=\"cue\" id=\"first-cue\"><sign>G</sign><line>5</line></clef>"
+    let later = "<clef number=\"\(staff)\" additional=\"yes\" size=\"full\" id=\"later-cue\"><sign>F</sign><line>1</line></clef>"
+    let initial = additionalFirst ? additional + primary : primary + additional
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>"
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves>\(initial)</attributes>\(note)</measure>
+    <measure number="2"><attributes>\(later)</attributes>\(note)</measure>
+    <measure number="3">\(note)</measure></part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(source.clefEvents.count == 3)
+    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures))
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
+        keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+    for tick in [0, q, 2 * q] {
+        let current = try #require(timeline.clef(atTick: tick, partID: "P1", staffNumber: staff))
+        #expect(current.signToken == "C" && current.line == 3)
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        #expect((staff == 1 ? context.trebleClefGlyphToken : context.bassClefGlyphToken) == .cClef)
+        let layout = service.makeLayout(prepared: prepared, context: context, viewportWidthStaffSpaces: 100,
+            scrollTick: Double(tick))
+        let item = try #require(layout.items.first { $0.tick == tick })
+        #expect(item.staffStep == 4)
+        #expect(layout.attributeChanges.contains { $0.staffNumber == staff && $0.tick == tick } == (tick != 2*q))
+    }
+}
+
+@MainActor
+@Test(arguments: [1, 2])
+func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff: Int) throws {
+    try PianoNotationFont.register()
+    let tick = ScoreTimebase.ticksPerQuarter
+    func make(_ declarations: String) throws -> (GrandStaffNotationLayoutService.Prepared, GrandStaffNotationContext) {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key number="\(staff)"><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="\(staff)"><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note></measure>
+        <measure number="2"><attributes><key number="\(staff)"><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef number="\(staff)" additional="no"><sign>F</sign><line>4</line></clef>\(declarations)</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>\(staff)</staff></note></measure>
+        </part></score-partwise>
+        """
+        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let plan = makeTestScorePerformancePlan(from: source)
+        let projection = ScoreNotationProjection(plan: plan, sourceScore: source)
+        let service = GrandStaffNotationLayoutService()
+        let timeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
+            keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+        return (service.prepare(input: .init(projection: projection, measureSpans: source.measures)),
+            GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick))
+    }
+    func declarations(_ size: ScoreNoteSize, line: Int, hidden: Bool) -> String {
+        """
+        <clef number="\(staff)" additional="yes" size="\(size.rawValue)" print-object="\(hidden ? "no" : "yes")" id="cue-g"><sign>G</sign><line>\(line)</line></clef>
+        <clef number="\(staff)" additional="yes" size="cue" print-object="\(hidden ? "no" : "yes")" id="cue-c"><sign>C</sign><line>\(line)</line></clef>
+        """
+    }
+    let control = try make("")
+    let service = GrandStaffNotationLayoutService()
+    let model = GrandStaffNotationPresentationViewModel()
+    for size in ScoreNoteSize.allCases {
+        let actual = try make(declarations(size, line: 1, hidden: false))
+        let differentLine = try make(declarations(size, line: 5, hidden: false))
+        let hidden = try make(declarations(size, line: 1, hidden: true))
+        #expect(actual.1 == control.1 && hidden.1 == control.1)
+        let layout = service.makeLayout(prepared: actual.0, context: actual.1,
+            viewportWidthStaffSpaces: 100, scrollTick: Double(tick))
+        let item = try #require(layout.items.first { $0.tick == tick && $0.staffNumber == staff })
+        #expect(item.staffStep == 10)
+        let change = try #require(layout.attributeChanges.first { $0.tick == tick && $0.staffNumber == staff })
+        let runs = change.clefPlacements
+        #expect(runs.map(\.glyph) == [.fClef, .gClef, .cClef])
+        #expect(runs.map { $0.source.attributes["id"] } == [nil, "cue-g", "cue-c"])
+        let primary = try #require(runs.first)
+        let auxiliary = try #require(runs.dropFirst().first)
+        let last = try #require(runs.last)
+        #expect(primary.scale == 0.78)
+        #expect(auxiliary.scale == GrandStaffEngravingMetrics().glyphScale(size: size))
+        #expect(auxiliary.staffStep == 2 && last.staffStep == 4)
+        #expect(auxiliary.minX >= primary.maxX + 0.2 - 1e-8)
+        #expect(last.minX >= auxiliary.maxX + 0.2 - 1e-8)
+        let key = try #require(change.keyLayout.inline.first)
+        #expect(key.x >= last.maxX + 0.2 - 1e-8)
+        let meter = try #require(change.meterInk)
+        #expect(meter.bounds.minX >= key.x + key.width + 0.4 - 1e-8)
+        for width in [480.0, 800, 1200] {
+            for scheme in [ColorScheme.light, .dark] {
+                func ink(_ value: (GrandStaffNotationLayoutService.Prepared, GrandStaffNotationContext)) throws -> String {
+                    let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                        lineSpacing: 14, prepared: value.0, overlay: .empty, context: value.1,
+                        focusedHand: nil, scrollTick: Double(tick))
+                    return try notationRasterInk(presentation, colorScheme: scheme).hash
+                }
+                let shown = try ink(actual), omitted = try ink(control)
+                let suppressed = try ink(hidden), movedLine = try ink(differentLine)
+                #expect(shown != omitted)
+                #expect(suppressed == omitted)
+                #expect(movedLine == shown)
+                print("CLEF_ADDITIONAL|\(staff)|\(size.rawValue)|\(width)|\(scheme)|\(shown)|\(omitted)")
+            }
+        }
+    }
 }

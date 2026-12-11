@@ -69,7 +69,7 @@ public struct ScoreAttributeTimeline: Equatable, Sendable {
     public func clef(atTick tick: Int, partID: String? = nil, staffNumber: Int) -> ScoreClefEvent? {
         let filtered = clefEvents.filter { event in
             let eventStaff = event.scope.staff ?? event.numberToken.flatMap(Int.init) ?? 1
-            return (partID == nil || event.scope.partID == partID) && eventStaff == staffNumber
+            return !event.clef.isAdditional && (partID == nil || event.scope.partID == partID) && eventStaff == staffNumber
         }
         return filtered.last { $0.tick <= max(0, tick) }
     }

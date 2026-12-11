@@ -41,7 +41,7 @@ func layoutPositionsWrittenPitchUsingTheActiveClef() throws {
 
     #expect(projection.sourceNotes.map { $0.clef?.signToken } == ["G", "F"])
     #expect(layout.items.map(\.staffStep) == [-2, 10])
-    #expect(layout.attributeChanges.first?.clefGlyphToken == .fClef)
+    #expect(layout.attributeChanges.first?.clefPlacements.first?.glyph == .fClef)
 }
 
 @Test

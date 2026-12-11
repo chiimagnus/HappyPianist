@@ -33,7 +33,7 @@ struct GrandStaffNotationLayoutService {
 
     fileprivate struct MeasuredAttributeChange: Sendable {
         let source: ScoreNotationProjection.AttributeChange
-        var visibleClef: ScoreClef? { source.clef.flatMap { $0.isPrintObjectVisible ? $0 : nil } }
+        let clefPlacements: [GrandStaffClefInk.Placement]
         let meterInk: GrandStaffMeterInk.Placement?
         let keyLayout: GrandStaffKeyLayout
         let hasInline: Bool
@@ -612,13 +612,7 @@ struct GrandStaffNotationLayoutService {
                     let meterSteps = measured.meterInk.map { ink in
                         [floor(4 + 2 * ink.bounds.minY), ceil(4 + 2 * ink.bounds.maxY)].compactMap { Int(exactly: $0) }
                     } ?? []
-                    let clefSteps = measured.visibleClef.flatMap { clef -> [Int]? in
-                        guard let token = GrandStaffClefPlacement.glyphToken(signToken: clef.signToken,
-                            octaveChange: clef.octaveChange) else { return nil }
-                        let line = min(5, max(1, clef.line ?? GrandStaffClefPlacement.defaultLine(signToken: clef.signToken)))
-                        return GrandStaffClefInk.make(glyph: token.glyph, signToken: clef.signToken,
-                            octaveChange: clef.octaveChange).staffSteps(anchor: (line - 1) * 2, scale: 0.78)
-                    } ?? []
+                    let clefSteps = measured.clefPlacements.flatMap(\.staffSteps)
                     return (keySteps + meterSteps + clefSteps).map { (measured.source.tick, measured.source.staff, $0) }
                 },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
@@ -912,15 +906,16 @@ struct GrandStaffNotationLayoutService {
             let cancellationVisible = measured.keyLayout.beforeBarline.flatMap { run in
                 barlineX.map { visible(origin: $0, left: run.x, right: run.x + run.width) }
             } ?? false
-            guard anchorVisible || meterVisible || keyVisible || cancellationVisible else { return nil }
+            let clefVisible = measured.clefPlacements.contains {
+                visible(origin: xPosition, left: $0.minX, right: $0.maxX)
+            }
+            guard anchorVisible || clefVisible || meterVisible || keyVisible || cancellationVisible else { return nil }
             return GrandStaffNotationAttributeChange(
                 id: change.id,
                 tick: change.tick,
                 xPosition: xPosition,
                 staffNumber: change.staff,
-                clefSignToken: measured.visibleClef?.signToken,
-                clefLine: measured.visibleClef?.line,
-                clefOctaveChange: measured.visibleClef?.octaveChange,
+                clefPlacements: measured.clefPlacements,
                 keySignature: change.keySignature,
                 keyLayout: measured.keyLayout,
                 barlineXPosition: barlineX,
@@ -1841,15 +1836,14 @@ struct GrandStaffNotationLayoutService {
         barlineExtents: [Int: Double]
     ) -> [MeasuredAttributeChange] {
         changes.compactMap { change in
-            let visibleClef = change.clef.flatMap { $0.isPrintObjectVisible ? $0 : nil }
-            let clefWidth = visibleClef.flatMap { clef -> Double? in
-                guard let token = GrandStaffClefPlacement.glyphToken(signToken: clef.signToken,
-                    octaveChange: clef.octaveChange) else { return nil }
-                return GrandStaffClefInk.make(glyph: token.glyph, signToken: clef.signToken,
-                    octaveChange: clef.octaveChange).advance * 0.78
-            } ?? 0
-            let defaultOrigin = GrandStaffMeterInk.inlineStart(clef: visibleClef?.signToken)
-            let origin = clefWidth > 0 ? max(defaultOrigin, -1 + clefWidth + 0.2) : defaultOrigin
+            let primary = change.clef.flatMap { GrandStaffClefInk.Placement($0, x: -1) }
+            var clefPlacements = [primary].compactMap { $0 }
+            var origin = max(GrandStaffMeterInk.inlineStart(clef: primary?.source.signToken), primary?.nextX ?? -1)
+            for auxiliary in change.additionalClefs {
+                guard let placement = GrandStaffClefInk.Placement(auxiliary, x: origin) else { continue }
+                clefPlacements.append(placement)
+                origin = placement.nextX
+            }
             let effectiveClef = change.clef ?? change.precedingClef
             let clef = GrandStaffClefPlacement(signToken: effectiveClef?.signToken,
                 line: effectiveClef?.line, staffNumber: change.staff, octaveChange: effectiveClef?.octaveChange)
@@ -1864,12 +1858,13 @@ struct GrandStaffNotationLayoutService {
                 $0.placed(change.meter?.attributes ?? [:], automaticX: automaticX,
                     scale: GrandStaffMeterInk.inlineScale)
             }
-            let hasInline = visibleClef != nil || !key.inline.isEmpty || placed != nil
+            let hasInline = !clefPlacements.isEmpty || !key.inline.isEmpty || placed != nil
             guard hasInline || key.beforeBarline != nil else { return nil }
             let precedingWidth = max(origin + 1, (key.inlineMaxX ?? origin) + 1)
             let meterExtent = placed.map { max(0, $0.bounds.maxX - automaticX) } ?? 0
-            return .init(source: change, meterInk: placed, keyLayout: key, hasInline: hasInline,
+            return .init(source: change, clefPlacements: clefPlacements, meterInk: placed, keyLayout: key, hasInline: hasInline,
                 leftExtent: max(1.1, -(placed?.bounds.minX ?? 0) + 0.1,
+                    -(clefPlacements.map(\.minX).min() ?? 0) + 0.1,
                     -(key.inlineMinX ?? 0) + 0.1),
                 rightExtent: max(1.1, precedingWidth + meterExtent + 0.8))
         }

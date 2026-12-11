@@ -212,6 +212,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let tick: Int
         public let staff: Int
         public let clef: ScoreClef?
+        public let additionalClefs: [ScoreClef]
         public let precedingClef: ScoreClef?
         public let keySignature: ScoreKeySignature?
         public let previousKeySignature: ScoreKeySignature?
@@ -224,6 +225,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             tick: Int,
             staff: Int,
             clef: ScoreClef?,
+            additionalClefs: [ScoreClef] = [],
             precedingClef: ScoreClef?,
             keySignature: ScoreKeySignature?,
             previousKeySignature: ScoreKeySignature?,
@@ -234,6 +236,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.tick = tick
             self.staff = staff
             self.clef = clef
+            self.additionalClefs = additionalClefs
             self.precedingClef = precedingClef
             self.keySignature = keySignature
             self.previousKeySignature = previousKeySignature

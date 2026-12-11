@@ -123,3 +123,25 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
     #expect(ScoreWrittenRhythm(noteType: nil).resolvedNoteType == nil)
     #expect(ScoreWrittenRhythm(noteType: .eighth, omittedTypeDuration: .init(units: 3, unitsPerQuarter: 1)).resolvedNoteType == .eighth)
 }
+
+@Test(arguments: [true, false])
+func additionalClefDoesNotReplaceEffectiveStaffState(auxiliaryFirst: Bool) {
+    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let primary = ScoreClefEvent(tick: 0, signToken: "C", line: 3, octaveChange: nil,
+        numberToken: "1", scope: scope, attributes: ["additional": "no"])
+    let auxiliary = ScoreClefEvent(tick: 0, signToken: "G", line: 5, octaveChange: 1,
+        numberToken: "1", scope: scope, attributes: ["additional": "yes", "size": "cue"])
+    let later = ScoreClefEvent(tick: 3840, signToken: "F", line: 1, octaveChange: nil,
+        numberToken: "1", scope: scope, attributes: ["additional": "yes", "print-object": "no"])
+    let events = (auxiliaryFirst ? [auxiliary, primary] : [primary, auxiliary]) + [later]
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: events)
+    #expect(!primary.clef.isAdditional && auxiliary.clef.isAdditional && later.clef.isAdditional)
+    #expect(auxiliary.clef.isPrintObjectVisible && !later.clef.isPrintObjectVisible)
+    for tick in [0, 3840, 7680] {
+        #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 1) == primary)
+        #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 2) == nil)
+    }
+    let onlyAuxiliary = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [],
+        clefEvents: [auxiliary, later])
+    #expect(onlyAuxiliary.clef(atTick: 7680, partID: "P1", staffNumber: 1) == nil)
+}

@@ -14,12 +14,13 @@ enum MusicXMLAttributeTraversal {
         tick: KeyPath<Event, Int>,
         scope: KeyPath<Event, ScoreEventScope>,
         staff: (Event) -> Int?,
+        persists: (Event) -> Bool = { _ in true },
         restore: ((Event, Int) -> Event)? = nil,
         retime: (Event, Int) -> Event
     ) {
         func snapshot(_ events: [Event], partID: String, at boundary: Int) -> [Int?: Event] {
             var latest: [Int?: Event] = [:]
-            for event in events where event[keyPath: scope].partID == partID
+            for event in events where persists(event) && event[keyPath: scope].partID == partID
                 && event[keyPath: tick] <= boundary {
                 let key = staff(event)
                 if let previous = latest[key], previous[keyPath: tick] > event[keyPath: tick] {

@@ -622,7 +622,8 @@ public struct MusicXMLStructureExpander {
             MusicXMLAttributeTraversal.append(source: original.clefEvents,
                 output: &outputClefEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
-                tick: \.tick, scope: \.scope, staff: { $0.scope.staff ?? $0.numberToken.flatMap(Int.init) ?? 1 }) {
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff ?? $0.numberToken.flatMap(Int.init) ?? 1 },
+                persists: { !$0.clef.isAdditional }) {
                     ScoreClefEvent(tick: $1, clef: $0.clef, scope: $0.scope)
                 }
             MusicXMLAttributeTraversal.append(source: original.transposeEvents,
