@@ -872,13 +872,38 @@ struct GrandStaffNotationRenderer {
                         dash: dash))
                 }
             }
+            for wing in appearance.wings {
+                let center = alignedToPixel(x + wing.offset * unit)
+                let width = strokeWidth(wing.width, layout: layout)
+                let dx = wing.side * GrandStaffBarlineAppearance.Wing.reach * unit
+                let rise = GrandStaffBarlineAppearance.Wing.rise * unit
+                let color = wing.argb.map { writtenColor($0) } ?? Color.primary.opacity(0.25)
+                for (boundary, sign) in [(top(staves[0]), -1.0), (bottom(staves[staves.count - 1]), 1.0)] {
+                    let y = alignedToPixel(boundary)
+                    let tip = CGPoint(x: center + dx, y: y + sign * rise)
+                    var path = Path()
+                    if wing.curved {
+                        // A curved wing tapers from the actual stroke to the outer tip.
+                        path.move(to: .init(x: center - wing.side * width / 2, y: y))
+                        path.addQuadCurve(to: tip, control: .init(x: tip.x, y: y))
+                        path.addQuadCurve(to: .init(x: center + wing.side * width / 2, y: y),
+                            control: .init(x: center + dx * 0.7, y: y + sign * rise * 0.12))
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color))
+                    } else {
+                        path.move(to: .init(x: center, y: y))
+                        path.addLine(to: tip)
+                        context.stroke(path, with: .color(color), lineWidth: width)
+                    }
+                }
+            }
             // Repeat dots belong to the boundary and sit beyond its complete
             // stroke extent, including the shared center of opposing repeats.
             let dotOffset = (appearance.strokeExtent + 0.35) * unit
             for direction in [-1.0, 1.0] where direction < 0 ? appearance.backward : appearance.forward {
                 for staff in staves {
                     for step in [3, 5] {
-                        drawGlyph(.augmentationDot,
+                        drawGlyph(.repeatDot,
                             baselineAt: CGPoint(x: x + direction * dotOffset,
                                 y: layout.yPosition(staffStep: step, staffNumber: staff)),
                             centeredOnAdvance: true, scale: 0.9, color: .primary,

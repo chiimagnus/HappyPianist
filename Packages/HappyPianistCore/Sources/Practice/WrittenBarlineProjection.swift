@@ -17,7 +17,8 @@ enum WrittenBarlineProjection {
                 staff: displayStaff(event.sourceMeasureID.partID),
                 locationToken: event.locationToken, styleToken: style?.text,
                 colorToken: style?.attributes["color"],
-                repeatDirection: repeatElement?.attributes["direction"].flatMap(ScoreWrittenBarline.RepeatDirection.init(rawValue:))
+                repeatDirection: repeatElement?.attributes["direction"].flatMap(ScoreWrittenBarline.RepeatDirection.init(rawValue:)),
+                repeatWingToken: repeatElement?.attributes["winged"]
             )
         }
     }

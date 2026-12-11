@@ -16,6 +16,12 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         case forward, backward
     }
 
+    public enum RepeatWing: String, CaseIterable, Sendable {
+        case none, straight, curved
+        case doubleStraight = "double-straight"
+        case doubleCurved = "double-curved"
+    }
+
     public let measureOccurrenceID: ScoreMeasureOccurrenceID
     public let sourceOrdinal: Int
     public let tick: Int
@@ -25,6 +31,7 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
     public let styleToken: String?
     public let colorToken: String?
     public let repeatDirection: RepeatDirection?
+    public let repeatWingToken: String?
 
     public init(
         measureOccurrenceID: ScoreMeasureOccurrenceID,
@@ -34,7 +41,8 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         locationToken: String,
         styleToken: String?,
         colorToken: String?,
-        repeatDirection: RepeatDirection?
+        repeatDirection: RepeatDirection?,
+        repeatWingToken: String? = nil
     ) {
         self.measureOccurrenceID = measureOccurrenceID
         self.sourceOrdinal = sourceOrdinal
@@ -44,6 +52,14 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         self.styleToken = styleToken
         self.colorToken = colorToken
         self.repeatDirection = repeatDirection
+        self.repeatWingToken = repeatWingToken
+    }
+
+    public var repeatWing: RepeatWing {
+        guard repeatDirection != nil, let token = repeatWingToken?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return .none
+        }
+        return RepeatWing(rawValue: token) ?? .none
     }
 
     public var style: Style {

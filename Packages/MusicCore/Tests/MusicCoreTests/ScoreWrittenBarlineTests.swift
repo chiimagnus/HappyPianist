@@ -15,6 +15,7 @@ func writtenBarlineStyleIsIndependentOfRepeatDirection() {
     }
 
     #expect(make(nil, nil).style == .regular)
+    #expect(make(nil, .forward).repeatWing == .none)
     #expect(make(nil, .forward).style == .heavyLight)
     #expect(make(nil, .backward).style == .lightHeavy)
     for style in ScoreWrittenBarline.Style.allCases {
