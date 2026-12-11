@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T3"
+current_task_id = "P1-T4"
 
 [[tasks]]
 id = "P0-T1"
@@ -87,6 +87,7 @@ research/p1-reference/observed-unindexed-note-paths.json，未把未索引直接
 research/p1-reference/coverage-baseline.md。
 第46批曲线编号、slur续接出端控制共4个精确partwise路径新增限定证据，累计282/7070；已有type路径补充continue及let-ring实际结果。\
 P1-T4点方向80份独立XSD/Verovio参考已建立。\
+第47批点方向新增58条精确partwise限定证据，累计340/7070；80独立及69原生/解析XSD合法，实际原生点方向专项通过。其他组合不自动核销。\
 """
 
 [[tasks]]
@@ -252,10 +253,14 @@ research/p1-notehead-text/verification.md。\
 [[tasks]]
 id = "P1-T4"
 title = "补齐方向事件、踏板、结构与书写布局语义"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = ""
+note = """
+按现有P1依赖规则启动独立点方向族；已确认演奏事件兼任书写标记导致多声明、偏移、隐显与sound-only错误。第47批先贯通书写点方向源事实、反复身份与实际墨迹；其余方向、踏板线及结构继续核销。\
+80份独立参考已验证，P1-T1/T3仍进行中。\
+第47批 d70e12ea：书写点方向、独立源身份/顺序/offset/placement/反复；26力度、14节拍及文字/导航/踏板符号的实际墨迹。MusicCore44、MusicXML46、PianoNotation88、Core554共732项通过；隔离Host30通过/1既存golden失败/0跳过，196次原生绘制通过；前序422/480逐字一致，58条仅记谱与像素变化，演奏事实和发夹起止一致。几何golden仅核对后更新坐标/碰撞层，历史视觉golden未改。见research/p1-notehead-text/verification.md。第48批踏板控制器关联、源跨度配对及原生线待实施；116份独立方向跨度参考合法并渲染，测试草稿已准备。\
+"""
 
 [[tasks]]
 id = "P2-T1"
