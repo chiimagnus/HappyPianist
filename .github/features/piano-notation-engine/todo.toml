@@ -79,7 +79,10 @@ research/p1-reference/coverage-baseline.md 与 research/p1-wedge/verification.md
 第41批补齐既有证据索引：7070上下文不变；189个精确partwise路径具有限定子集证据，未核销其余取值/组合/timewise等。
 第42批新增6个普通变音符尺寸/字号/坐标精确路径证据；累计195个partwise限定子集、7070上下文不变，其余取值/组合/timewise仍待核销。
 第43批琶音源身份、编号、方向、unbroken提示、颜色、相对位置及ID八条精确路径具有限定证据，累计203条，7070上下文不变，其他组合、\
-timewise及default-x/y实际专项仍待核销。\
+timewise及default-x/y实际专项仍待核销。
+第44批恢复历史实测路径的39条遗漏索引，新增非琶音端点样式及ID六条限定证据；累计248个精确partwise路径，7070上下文不变。真实13份合法样本未索引路径另存 \
+research/p1-reference/observed-unindexed-note-paths.json，未把未索引直接等同于未支持。\
+下一组延音线/圆滑线80份独立合法XSD及Verovio对照已备。\
 """
 
 [[tasks]]
@@ -229,7 +232,11 @@ research/p1-notehead-text/verification.md。下一组琶音跨voice分组与书�
 第43批 8ee6a45b：琶音书写身份数组及跨声部/谱表组与反复；192独立对照、36合法原生控制及合法重叠声明，Red1项38断言→Green。MusicCore38/38、\
 MusicXML45/45、PianoNotation83/83、Core547/547，共713项；24组216次实际绘制通过，301前序指纹一致。\
 Host独立25通过/1历史golden失败0跳过，最终琶音和结构展开复验2通过。几何golden仅实际预留导致的两行X微调，历史像素golden未改。证据 \
-research/p1-notehead-text/verification.md。后续非琶音88独立及30原生控制已准备；专业/组合/集成仍待。\
+research/p1-notehead-text/verification.md。后续非琶音88独立及30原生控制已准备；专业/组合/集成仍待。
+第44批 e03fc10e：非琶音独立书写端点、坐标、颜色优先与alpha、原配对/反复/显隐；88独立对照、32原生控制(30合法2非法)，实际Red1失败8断言→Green2/2。\
+PianoNotation83/83、Core549/549、同源MusicCore38及MusicXML45复用共715项；12组192次原生墨迹及旧非琶音6组探针通过，\
+425条前序实际指纹逐字一致。隔离Host27通过/1历史golden失败0跳过，实际哈希不变。证据 research/p1-notehead-text/verification.md；\
+下一组延音线及圆滑线源样式/隐藏与配对待实现，80独立参考及Red草稿已准备。全阶段仍未验收。\
 """
 
 [[tasks]]
