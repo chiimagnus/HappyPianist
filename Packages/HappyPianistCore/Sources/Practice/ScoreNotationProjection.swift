@@ -214,8 +214,8 @@ extension ScoreNotationProjection {
             displayStaff: { grandStaffRoles[$0]?.displayStaff }))
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
-            if let a = $0.writtenDirection, let b = $1.writtenDirection,
-               a.occurrenceID == b.occurrenceID {
+            if let a = $0.writtenPoint, let b = $1.writtenPoint,
+               a.owner == b.owner {
                 return a.sourceElementOrdinal < b.sourceElementOrdinal
             }
             return $0.id < $1.id

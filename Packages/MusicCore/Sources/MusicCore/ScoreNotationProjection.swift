@@ -212,7 +212,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let placementToken: String?
         public let fermataAppearance: ScoreFermataAppearance?
         public let attachedNoteID: ScoreNoteOccurrenceID?
-        public let writtenDirection: ScoreWrittenDirectionMark?
+        public let writtenPoint: ScoreWrittenPointMark?
 
         public init(
             id: String,
@@ -224,7 +224,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             placementToken: String?,
             fermataAppearance: ScoreFermataAppearance? = nil,
             attachedNoteID: ScoreNoteOccurrenceID? = nil,
-            writtenDirection: ScoreWrittenDirectionMark? = nil
+            writtenPoint: ScoreWrittenPointMark? = nil
         ) {
             self.id = id
             self.tick = tick
@@ -235,7 +235,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.placementToken = placementToken
             self.fermataAppearance = fermataAppearance
             self.attachedNoteID = attachedNoteID
-            self.writtenDirection = writtenDirection
+            self.writtenPoint = writtenPoint
         }
     }
 

@@ -159,7 +159,7 @@ extension GrandStaffNotationMark {
         switch kind {
         case let .ornament(ink): ink.argb
         case let .accidentalMark(ink): ink.argb
-        default: GrandStaffWrittenColor.argb(directionInk?.source.attributes["color"] ?? fermataAppearance?.attributes["color"] ?? articulationAppearance?.attributes["color"])
+        default: GrandStaffWrittenColor.argb(pointInk?.source.attributes["color"] ?? fermataAppearance?.attributes["color"] ?? articulationAppearance?.attributes["color"])
         }
     }
 
@@ -168,7 +168,7 @@ extension GrandStaffNotationMark {
         case let .ornament(ink): ink.writtenPosition
         case let .accidentalMark(ink): ink.writtenPosition
         default:
-            (directionInk?.source.attributes ?? fermataAppearance?.attributes ?? articulationAppearance?.attributes).flatMap(GrandStaffWrittenPosition.init)
+            (pointInk?.source.attributes ?? fermataAppearance?.attributes ?? articulationAppearance?.attributes).flatMap(GrandStaffWrittenPosition.init)
         }
     }
 
@@ -186,7 +186,7 @@ extension GrandStaffNotationMark {
     }
 
     var hasWrittenPointGeometry: Bool {
-        directionInk != nil || writtenPosition != nil || pointFontSizeRatio != 1
+        pointInk != nil || writtenPosition != nil || pointFontSizeRatio != 1
             || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil || $0.ink.fontSizeRatio != 1 } == true
     }
 
@@ -203,7 +203,7 @@ extension GrandStaffNotationMark {
         switch kind {
         case let .ornament(ink): ink.bounds
         case let .accidentalMark(ink): ink.bounds
-        default: directionInk?.bounds
+        default: pointInk?.bounds
         }
     }
 

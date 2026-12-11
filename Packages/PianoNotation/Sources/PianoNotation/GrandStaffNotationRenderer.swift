@@ -624,7 +624,7 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for mark in marks {
-            if let ink = mark.directionInk {
+            if let ink = mark.pointInk {
                 let point = markPoint(mark, layout: layout)
                 let unit = layout.lineSpacing
                 let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
@@ -790,7 +790,7 @@ struct GrandStaffNotationRenderer {
         let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry) + (offset + left) * layout.lineSpacing
         let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
         return CGPoint(x: x, y: staffBottom
-            + mark.ordinaryBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)
+            + mark.pointBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)
     }
 
     private func drawEndings(

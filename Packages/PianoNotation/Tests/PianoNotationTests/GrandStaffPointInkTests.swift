@@ -2,14 +2,14 @@ import MusicCore
 @testable import PianoNotation
 import Testing
 
-private func directionInk(_ runs: [ScoreWrittenDirectionMark.Run],
+private func directionInk(_ runs: [ScoreWrittenPointMark.Run],
                           kind: GrandStaffNotationMark.Kind,
-                          attributes: [String: String] = [:]) throws -> GrandStaffDirectionInk {
-    let source = ScoreWrittenDirectionMark(
-        occurrenceID: .init(sourceID: .init(partID: "P1", sourceMeasureIndex: 0,
-            sourceMeasureNumberToken: "1", sourceOrdinal: 0), occurrenceIndex: 0),
-        sourceElementOrdinal: 0, measureStartTick: 0, attributes: attributes, runs: runs)
-    return try #require(GrandStaffDirectionInk.make(source: source, kind: kind))
+                          attributes: [String: String] = [:]) throws -> GrandStaffPointInk {
+    let source = ScoreWrittenPointMark(
+        owner: .direction(.init(sourceID: .init(partID: "P1", sourceMeasureIndex: 0,
+            sourceMeasureNumberToken: "1", sourceOrdinal: 0), occurrenceIndex: 0)),
+        sourceElementOrdinal: 0, horizontalOriginTick: 0, attributes: attributes, runs: runs)
+    return try #require(GrandStaffPointInk.make(source: source, kind: kind))
 }
 
 @Test
@@ -60,4 +60,30 @@ func writtenDirectionInkUsesMeasuredSizeAlignmentEnclosureAndRotation() throws {
     let turned = try directionInk([.text("dolce")], kind: .text, attributes: ["rotation": "90"])
     #expect(abs(turned.bounds.width - plain.bounds.height) < 1e-8)
     #expect(abs(turned.bounds.height - plain.bounds.width) < 1e-8)
+}
+
+@Test
+func writtenBoundaryFermatasUseAllShapeAndOrientationInk() throws {
+    let owner = ScoreWrittenPointMark.Owner.barline(
+        measure: .init(sourceMeasureID: .init(partID: "P1", sourceMeasureIndex: 0), occurrenceIndex: 1),
+        ordinal: 0)
+    var inks: [GrandStaffPointInk] = []
+    for shape in ScoreFermataAppearance.Shape.allCases {
+        for orientation in ScoreFermataAppearance.Orientation.allCases {
+            let attributes = ["type": orientation.rawValue]
+            let appearance = ScoreFermataAppearance(shapeToken: shape.rawValue, attributes: attributes)
+            let source = ScoreWrittenPointMark(owner: owner, sourceElementOrdinal: inks.count,
+                horizontalOriginTick: 0, attributes: attributes, runs: [.fermata])
+            let ink = try #require(GrandStaffPointInk.make(source: source, kind: .fermata,
+                fermataAppearance: appearance))
+            #expect(ink.bounds.width > 0 && ink.bounds.height > 0)
+            inks.append(ink)
+        }
+    }
+    for i in inks.indices {
+        for j in inks.indices where j > i {
+            #expect(inks[i].path != inks[j].path)
+        }
+    }
+    #expect(inks.count == 16)
 }
