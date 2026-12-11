@@ -6,6 +6,7 @@ import SwiftUI
 struct RecitalVolumeSettings: Equatable {
     var lifeSize = false
     var illuminateKeys = false
+    var heightAdjustment: Double = 0 // Physical metres, relative to the recommended placement.
 }
 
 enum RecitalVolumeLayout {
@@ -16,10 +17,13 @@ enum RecitalVolumeLayout {
     // visionOS 27.2 Simulator 实测每轴上限为 2700 points。
     // ponytail: 真机若允许更大尺寸，按实际系统限制重新核验该上限，不能用未获准的 frame 尺寸计算比例。
     static let maximumWindowPoints: CGFloat = 2700
+    static let maximumHeightAdjustment: Double = 0.30
 
     struct Bounds: Equatable {
         let min: SIMD3<Float>
         let max: SIMD3<Float>
+        // Measured distance from the lowest visible stage geometry to middle C.
+        var keyboardHeight: Float = 0
         var center: SIMD3<Float> { (min + max) / 2 }
         var extents: SIMD3<Float> { max - min }
     }
@@ -27,15 +31,31 @@ enum RecitalVolumeLayout {
     // Fixed initial stage orientation. Viewing position belongs to the user.
     static let stageRotation = simd_quatf(angle: -.pi * 0.39, axis: [0, 1, 0])
 
+    struct VerticalMargins: Equatable {
+        var bottom: Float = 0
+        var top: Float = 0
+        var isSnapped = false
+    }
+
+    struct Height: Equatable {
+        /// Position of the lowest visible geometry relative to the Volume baseplate.
+        let baseplateOffset: Float
+        let adjustment: Double
+        let range: ClosedRange<Double>
+        let isSnapped: Bool
+    }
+
     struct Placement: Equatable {
         /// Effective ratio to source metres, including the configured presentation scale.
         let scale: Float
         let position: SIMD3<Float>
+        let height: Height?
         private let rootScale: Float
 
-        init(scale: Float, position: SIMD3<Float>, presentationScale: Float = 1) {
+        init(scale: Float, position: SIMD3<Float>, presentationScale: Float = 1, height: Height? = nil) {
             self.scale = scale
             self.position = position
+            self.height = height
             rootScale = scale / presentationScale
         }
 
@@ -55,10 +75,18 @@ enum RecitalVolumeLayout {
         defer { root.transform = original }
         root.transform = Transform(rotation: stageRotation)
         let measured = root.visualBounds(relativeTo: container)
-        let bounds = Bounds(min: measured.min / presentationScale, max: measured.max / presentationScale)
+        // The actual white key surface provides the reachable reference height.
+        // Use the imported geometry, not an assumed wearer height or a fixed piano dimension.
+        guard let middleC = root.findEntity(named: "key_60") else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        let keyTop = middleC.visualBounds(relativeTo: container).max.y
+        let bounds = Bounds(min: measured.min / presentationScale, max: measured.max / presentationScale,
+                            keyboardHeight: (keyTop - measured.min.y) / presentationScale)
         let extent = bounds.extents
         guard extent.x.isFinite, extent.y.isFinite, extent.z.isFinite,
-              extent.x > 0, extent.y > 0, extent.z > 0 else {
+              extent.x > 0, extent.y > 0, extent.z > 0,
+              bounds.keyboardHeight.isFinite, (0...extent.y).contains(bounds.keyboardHeight) else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
         return bounds
@@ -78,8 +106,15 @@ enum RecitalVolumeLayout {
         window + SIMD3(2 * max(0, horizontal), 0, 2 * max(0, depth))
     }
 
+    static func verticalRequest(bounds: Bounds?, lifeSize: Bool, isSnapped: Bool) -> VerticalMargins {
+        guard lifeSize, let bounds else { return .init(isSnapped: isSnapped) }
+        let adjustment = Float(maximumHeightAdjustment)
+        return .init(bottom: isSnapped ? 0 : bounds.keyboardHeight + adjustment,
+                     top: adjustment, isSnapped: isSnapped)
+    }
+
     static func placement(bounds: Bounds, available: SIMD3<Float>, settings: RecitalVolumeSettings,
-                          presentationScale: Float = 1) -> Placement? {
+                          presentationScale: Float = 1, vertical: VerticalMargins = .init()) -> Placement? {
         guard presentationScale.isFinite, presentationScale > 0, presentationScale <= 1,
               available.x.isFinite, available.y.isFinite, available.z.isFinite,
               available.x > 0, available.y > 0, available.z > 0 else { return nil }
@@ -90,7 +125,26 @@ enum RecitalVolumeLayout {
         let insetMaximum = min(insetRatios.x, insetRatios.y, insetRatios.z)
         let scale = settings.lifeSize ? min(1, max(0, insetMaximum)) : 0.86 * min(1, maximum) * presentationScale
         guard scale > 0, (scale / presentationScale).isFinite else { return nil }
-        return Placement(scale: scale, position: -bounds.center * scale, presentationScale: presentationScale)
+        var position = -bounds.center * scale
+        guard settings.lifeSize else {
+            return Placement(scale: scale, position: position, presentationScale: presentationScale)
+        }
+        // The system owns the window's world position. In free placement, use
+        // granted visual margins to lower the whole stage until its keyboard
+        // approaches the native bar. When snapped, never extend below the surface.
+        let lower = vertical.isSnapped ? 0 : -max(0, vertical.bottom)
+        let upper = max(0, available.y + max(0, vertical.top) - bounds.extents.y * scale)
+        let preferred = vertical.isSnapped ? 0 : -bounds.keyboardHeight * scale
+        let baseline = min(upper, max(lower, preferred))
+        let minimumAdjustment = max(-maximumHeightAdjustment, Double(lower - baseline))
+        let maximumAdjustment = min(maximumHeightAdjustment, Double(upper - baseline))
+        let range = minimumAdjustment...maximumAdjustment
+        let adjustment = min(range.upperBound, max(range.lowerBound, settings.heightAdjustment))
+        let offset = baseline + Float(adjustment)
+        position.y = -available.y / 2 + offset - bounds.min.y * scale
+        return Placement(scale: scale, position: position, presentationScale: presentationScale,
+                         height: Height(baseplateOffset: offset, adjustment: adjustment, range: range,
+                                        isSnapped: vertical.isSnapped))
     }
 }
 
@@ -99,7 +153,8 @@ struct RecitalVolumeStageView: View {
     let requestID: UUID
     let attempt: Int
     let settings: RecitalVolumeSettings
-    @Binding var renderedScale: Float?
+    @Binding var renderedPlacement: RecitalVolumeLayout.Placement?
+    @Environment(\.surfaceSnappingInfo) private var snappingInfo
     @Environment(\.physicalMetrics) private var physicalMetrics
     @Environment(\.windowClippingMargins) private var clippingMargins
     @State private var container = Entity()
@@ -143,13 +198,19 @@ struct RecitalVolumeStageView: View {
         let depthRequest = max(0, (desired.z - requested.z) / 2)
         let horizontalGrant = min(horizontalRequest, Float(worldMetrics.convert(min(clippingMargins.leading, clippingMargins.trailing), to: .meters)))
         let depthGrant = min(depthRequest, Float(worldMetrics.convert(min(clippingMargins.front, clippingMargins.back), to: .meters)))
+        let verticalRequest = RecitalVolumeLayout.verticalRequest(bounds: stageBounds, lifeSize: settings.lifeSize,
+                                                                 isSnapped: snappingInfo.isSnapped)
+        let verticalGrant = RecitalVolumeLayout.VerticalMargins(
+            bottom: min(verticalRequest.bottom, Float(worldMetrics.convert(clippingMargins.bottom, to: .meters))),
+            top: min(verticalRequest.top, Float(worldMetrics.convert(clippingMargins.top, to: .meters))),
+            isSnapped: snappingInfo.isSnapped)
         GeometryReader3D { geometry in
             let meters = worldMetrics.convert(geometry.size, to: .meters)
             let window = RecitalVolumeLayout.windowSize(requested: SIMD3(Float(meters.width), Float(meters.height), Float(meters.depth)), maximum: maximum)
             let available = RecitalVolumeLayout.drawableSize(window: window, horizontal: horizontalGrant, depth: depthGrant)
             let placement = stageBounds.flatMap {
                 RecitalVolumeLayout.placement(bounds: $0, available: available, settings: settings,
-                                              presentationScale: stagePresentationScale)
+                                              presentationScale: stagePresentationScale, vertical: verticalGrant)
             }
             RealityView { content in
                 content.add(container)
@@ -170,7 +231,7 @@ struct RecitalVolumeStageView: View {
                 runtime?.presentation?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
-                renderedScale = placement?.scale
+                renderedPlacement = placement
             }
         }
         .frame(width: min(RecitalVolumeLayout.maximumWindowPoints, worldMetrics.convert(CGFloat(requested.x), from: .meters)),
@@ -178,6 +239,8 @@ struct RecitalVolumeStageView: View {
         .frame(depth: min(RecitalVolumeLayout.maximumWindowPoints, worldMetrics.convert(CGFloat(requested.z), from: .meters)))
         .preferredWindowClippingMargins(.horizontal, worldMetrics.convert(CGFloat(horizontalRequest), from: .meters))
         .preferredWindowClippingMargins(.depth, worldMetrics.convert(CGFloat(depthRequest), from: .meters))
+        .preferredWindowClippingMargins(.bottom, worldMetrics.convert(CGFloat(verticalRequest.bottom), from: .meters))
+        .preferredWindowClippingMargins(.top, worldMetrics.convert(CGFloat(verticalRequest.top), from: .meters))
         .task(id: identity) {
             guard !Task.isCancelled, session.libraryRequest?.id == requestID else { return }
             session.spatialState = .opening

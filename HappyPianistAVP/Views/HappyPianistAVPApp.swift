@@ -70,7 +70,6 @@ struct HappyPianistAVPApp: App {
 
         Window("欣赏", id: WindowID.recital) {
             RecitalWindowView(session: graph.recitalSession, resolver: graph.songLibraryEntryResolver)
-                .volumeBaseplateVisibility(.hidden)
         }
         .windowStyle(.volumetric)
         .restorationBehavior(.disabled)

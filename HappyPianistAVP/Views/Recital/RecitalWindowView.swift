@@ -11,8 +11,9 @@ struct RecitalWindowView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.surfaceSnappingInfo) private var snappingInfo
     @State private var volumeSettings = RecitalVolumeSettings()
-    @State private var renderedScale: Float?
+    @State private var renderedPlacement: RecitalVolumeLayout.Placement?
     @State private var presentationID: UUID?
     @State private var attempt = 0
     @State private var showsScore = false
@@ -27,7 +28,7 @@ struct RecitalWindowView: View {
         Group {
             if let request = session.libraryRequest {
                 RecitalVolumeStageView(session: session, requestID: request.id, attempt: attempt,
-                                       settings: volumeSettings, renderedScale: $renderedScale)
+                                       settings: volumeSettings, renderedPlacement: $renderedPlacement)
             } else {
                 Color.clear
             }
@@ -51,6 +52,10 @@ struct RecitalWindowView: View {
             }
             showsScore = false
             await session.loadLibrarySong(request, resolver: resolver)
+        }
+        .onChange(of: snappingInfo.isSnapped) {
+            // A new surface/free placement establishes a new recommended height.
+            volumeSettings.heightAdjustment = 0
         }
         .onChange(of: scenePhase) { _, phase in
             guard let presentationID, phase == .background else { return }
@@ -96,7 +101,7 @@ struct RecitalWindowView: View {
                     motionMenu(program)
                 }
                 #endif
-                RecitalStageControls(settings: $volumeSettings, renderedScale: renderedScale,
+                RecitalStageControls(settings: $volumeSettings, placement: renderedPlacement,
                                      hasProgram: session.program != nil)
                     .disabled(session.spatialState != .open)
                 Button {
@@ -281,13 +286,15 @@ private struct RecitalPlaybackStatusView: View {
 
 private struct RecitalStageControls: View {
     @Binding var settings: RecitalVolumeSettings
-    let renderedScale: Float?
+    let placement: RecitalVolumeLayout.Placement?
     let hasProgram: Bool
+    @State private var showsHeight = false
 
     var body: some View {
         HStack(spacing: 2) {
-            if let renderedScale {
+            if let renderedScale = placement?.scale {
                 Text(renderedScale, format: .percent.precision(.fractionLength(0)))
+                    .fixedSize(horizontal: true, vertical: false)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("recital.scale")
@@ -303,6 +310,23 @@ private struct RecitalStageControls: View {
             .buttonBorderShape(.circle)
             .controlSize(.extraLarge)
             .accessibilityIdentifier("recital.lifeSize")
+            if settings.lifeSize, let height = placement?.height {
+                Button {
+                    showsHeight.toggle()
+                } label: {
+                    Label("高度", systemImage: "arrow.up.and.down")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 60, minHeight: 60)
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.extraLarge)
+                .accessibilityIdentifier("recital.height")
+                .accessibilityValue(height.adjustment.formatted(.number.sign(strategy: .always()).precision(.fractionLength(2))) + " 米")
+                .accessibilityHint("调节钢琴和人物的整体高度")
+                .popover(isPresented: $showsHeight) {
+                    heightControls(height)
+                }
+            }
             Toggle(isOn: $settings.illuminateKeys) {
                 Label("琴键提示", systemImage: "pianokeys").labelStyle(.iconOnly)
                     .frame(minWidth: 60, minHeight: 60)
@@ -314,6 +338,37 @@ private struct RecitalStageControls: View {
             .accessibilityValue(settings.illuminateKeys ? "开启" : "关闭")
             .disabled(!hasProgram)
         }
+    }
+
+    private func heightControls(_ height: RecitalVolumeLayout.Height) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("舞台高度").font(.headline)
+                Spacer()
+                Text("\(Int((height.adjustment * 100).rounded())) cm")
+                    .monospacedDigit()
+                    .accessibilityIdentifier("recital.heightValue")
+            }
+            if height.range.lowerBound < height.range.upperBound {
+                Slider(value: Binding(get: { height.adjustment }, set: { settings.heightAdjustment = $0 }),
+                       in: height.range) {
+                    Text("相对推荐高度")
+                }
+                .accessibilityIdentifier("recital.heightSlider")
+            }
+            Button("恢复推荐高度", systemImage: "arrow.counterclockwise") {
+                settings.heightAdjustment = 0
+            }
+            .disabled(height.adjustment == 0)
+            .accessibilityIdentifier("recital.heightReset")
+            Text(height.isSnapped
+                 ? "已吸附表面。可向上微调，不能穿过表面。"
+                 : "拖动系统窗口条靠近地面可吸附；高度微调受可用空间限制。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .frame(width: 320)
     }
 }
 
