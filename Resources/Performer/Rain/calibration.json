@@ -1,0 +1,2490 @@
+{
+  "version": 1,
+  "source": {
+    "url": "https://studio.blender.org/characters/rain/v4/",
+    "sha256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
+    "license": "CC-BY-4.0",
+    "credit": "Rain Rig (CC) Blender Foundation | studio.blender.org",
+    "authoringBlender": [
+      5,
+      2,
+      45
+    ],
+    "converterBlender": [
+      5,
+      1,
+      1
+    ]
+  },
+  "scope": "Seated static preview; no dynamic contact, collision, expression or performance validation.",
+  "stage": {
+    "units": "metres",
+    "upAxis": "Y",
+    "pianistDirection": "+Z",
+    "shiftM": 0.66
+  },
+  "meshRecords": [
+    {
+      "name": "Rain-gums_upper",
+      "vertices": 3069,
+      "polygons": 2880,
+      "source": "GEO-rain-gums_upper"
+    },
+    {
+      "name": "Rain-gums_lower",
+      "vertices": 3068,
+      "polygons": 2880,
+      "source": "GEO-rain-gums_lower"
+    },
+    {
+      "name": "Rain-tongue",
+      "vertices": 275,
+      "polygons": 264,
+      "source": "GEO-rain-tongue"
+    },
+    {
+      "name": "Rain-eyebrows",
+      "vertices": 296,
+      "polygons": 260,
+      "source": "GEO-rain-eyebrows"
+    },
+    {
+      "name": "Rain-eyelashes",
+      "vertices": 240,
+      "polygons": 236,
+      "source": "GEO-rain-eyelashes"
+    },
+    {
+      "name": "Rain-head",
+      "vertices": 6395,
+      "polygons": 6318,
+      "source": "GEO-rain-head"
+    },
+    {
+      "name": "Rain-body",
+      "vertices": 6128,
+      "polygons": 6004,
+      "source": "GEO-rain-body"
+    },
+    {
+      "name": "Rain-eyes",
+      "vertices": 1418,
+      "polygons": 1410,
+      "source": "GEO-rain-eyes"
+    },
+    {
+      "name": "Rain-scarf",
+      "vertices": 1285,
+      "polygons": 1217,
+      "source": "GEO-rain-scarf"
+    },
+    {
+      "name": "Rain-shoes",
+      "vertices": 6634,
+      "polygons": 6254,
+      "source": "GEO-rain-shoes"
+    },
+    {
+      "name": "Rain-top",
+      "vertices": 3264,
+      "polygons": 3268,
+      "source": "GEO-rain-top"
+    },
+    {
+      "name": "Rain-jeans",
+      "vertices": 4280,
+      "polygons": 4192,
+      "source": "GEO-rain-jeans"
+    },
+    {
+      "name": "Rain-hair_main",
+      "vertices": 2204,
+      "polygons": 1965,
+      "source": "GEO-rain-hair_main"
+    },
+    {
+      "name": "Rain-hair_ponytail",
+      "vertices": 579,
+      "polygons": 569,
+      "source": "GEO-rain-hair_ponytail"
+    },
+    {
+      "name": "Rain-hair_strand",
+      "vertices": 400,
+      "polygons": 393,
+      "source": "GEO-rain-hair_strand"
+    },
+    {
+      "name": "Rain-hairband",
+      "vertices": 480,
+      "polygons": 480,
+      "source": "GEO-rain-hairband"
+    }
+  ],
+  "sourceControlJointCount": 2166,
+  "deformJointCount": 392,
+  "nativeJointCount": 393,
+  "jointPaths": [
+    "RainRoot",
+    "RainRoot/DEF_Teeth_Top_1_L",
+    "RainRoot/DEF_Teeth_Top_1_L/DEF_Teeth_Top_2_L",
+    "RainRoot/DEF_Teeth_Top_1_R",
+    "RainRoot/DEF_Teeth_Top_1_R/DEF_Teeth_Top_2_R",
+    "RainRoot/DEF_Teeth_Bot_1_L",
+    "RainRoot/DEF_Teeth_Bot_1_L/DEF_Teeth_Bot_2_L",
+    "RainRoot/DEF_Teeth_Bot_1_R",
+    "RainRoot/DEF_Teeth_Bot_1_R/DEF_Teeth_Bot_2_R",
+    "RainRoot/DEF_Lip_Top_Across_M",
+    "RainRoot/DEF_Cheek_1_4_L",
+    "RainRoot/DEF_LaughLine_5_L",
+    "RainRoot/DEF_LaughLine_5_R",
+    "RainRoot/DEF_LaughLine_4_L",
+    "RainRoot/DEF_Lip_Bot_Bot_1_L",
+    "RainRoot/DEF_Lip_Bot_Across_M",
+    "RainRoot/DEF_Lip_Bot_Bot_1_R",
+    "RainRoot/DEF_Lip_Bot_Top_1_L",
+    "RainRoot/DEF_Lip_Bot_Top_1_R",
+    "RainRoot/DEF_Toe_L",
+    "RainRoot/DEF_COR_Shin_Top_L",
+    "RainRoot/DEF_JawLine_3_L",
+    "RainRoot/DEF_Nose_4_M",
+    "RainRoot/DEF_FaceRing_4_L",
+    "RainRoot/DEF_NoseCrease_2_L",
+    "RainRoot/DEF_Cheek_Cheek_Across_2_L",
+    "RainRoot/DEF_Cheek_Jawline_Across_3_L",
+    "RainRoot/DEF_Cheek_Cheek_Across_1_L",
+    "RainRoot/DEF_Cheek_2_3_L",
+    "RainRoot/DEF_Cheek_1_1_L",
+    "RainRoot/DEF_NoseRing_4_L",
+    "RainRoot/DEF_Nose_Lip_Across_L",
+    "RainRoot/DEF_NoseRing_2_L",
+    "RainRoot/DEF_NoseFront_2_L",
+    "RainRoot/DEF_NoseMidLine_1_L",
+    "RainRoot/DEF_NoseRing_5_L",
+    "RainRoot/DEF_NoseMidLine_2_L",
+    "RainRoot/DEF_LaughLine_3_L",
+    "RainRoot/DEF_LaughLine_1_L",
+    "RainRoot/DEF_LaughLine_Cheek_Across_1_1_L",
+    "RainRoot/DEF_FaceRing_5_L",
+    "RainRoot/DEF_Cheek_2_2_L",
+    "RainRoot/DEF_FaceRing_6_L",
+    "RainRoot/DEF_Cheek_3_2_L",
+    "RainRoot/DEF_JawLine_2_L",
+    "RainRoot/DEF_LaughLine_2_L",
+    "RainRoot/DEF_LaughLine_Cheek_Across_2_1_L",
+    "RainRoot/DEF_Cheek_1_3_L",
+    "RainRoot/DEF_LaughLine_Cheek_Across_2_2_L",
+    "RainRoot/DEF_Cheek_Jawline_Across_L",
+    "RainRoot/DEF_Cheek_4_3_L",
+    "RainRoot/DEF_Cheek_1_2_L",
+    "RainRoot/DEF_LaughLine_Cheek_Across_1_2_L",
+    "RainRoot/DEF_Lip_Top_Top_2_L",
+    "RainRoot/DEF_Lip_Top_Bot_2_L",
+    "RainRoot/DEF_LaughLine_Lip_Across_1_L",
+    "RainRoot/DEF_LaughLine_Lip_Across_2_L",
+    "RainRoot/DEF_Tongue1",
+    "RainRoot/DEF_Tongue2",
+    "RainRoot/Properties_IKFK",
+    "RainRoot/Properties_IKFK/Properties_Character_Rain",
+    "RainRoot/Properties_IKFK/Properties_Face",
+    "RainRoot/IK_Leg_Stretch_L",
+    "RainRoot/DEF_Spine1",
+    "RainRoot/DEF_Spine1/DEF_Spine2",
+    "RainRoot/DEF_Spine1/DEF_Spine2/DEF_Spine3",
+    "RainRoot/DEF_Spine1/DEF_Spine2/DEF_Spine3/DEF_Neck",
+    "RainRoot/DEF_Pelvis",
+    "RainRoot/IK_Leg_Stretch_R",
+    "RainRoot/DEF_Clavicle_L",
+    "RainRoot/DEF_COR_Clavicle_Front_L",
+    "RainRoot/IK_Arm_Stretch_L",
+    "RainRoot/DEF_Clavicle_R",
+    "RainRoot/DEF_COR_Clavicle_Front_R",
+    "RainRoot/IK_Arm_Stretch_R",
+    "RainRoot/DEF_Scarf1",
+    "RainRoot/DEF_Scarf3",
+    "RainRoot/DEF_Scarf2",
+    "RainRoot/DEF_Foot_L",
+    "RainRoot/DEF_COR_Shin_Bot_L",
+    "RainRoot/DEF_COR_ShinCap_L",
+    "RainRoot/DEF_Shin1_L",
+    "RainRoot/DEF_Shin1_L/DEF_Shin2_L",
+    "RainRoot/DEF_Thigh1_L",
+    "RainRoot/DEF_Thigh1_L/DEF_Thigh2_L",
+    "RainRoot/DEF_COR_Thigh_Back_L",
+    "RainRoot/DEF_Hand_L",
+    "RainRoot/DEF_Hand_L/DEF_Index1_L",
+    "RainRoot/DEF_Hand_L/DEF_Index1_L/DEF_COR_Thumb_3_L",
+    "RainRoot/DEF_Hand_L/DEF_Index1_L/DEF_COR_HLP_Thumb1_L",
+    "RainRoot/DEF_Hand_L/DEF_Index2_L",
+    "RainRoot/DEF_Hand_L/DEF_Index2_L/DEF_Index3_L",
+    "RainRoot/DEF_Hand_L/DEF_Index2_L/DEF_Index3_L/DEF_Index4_L",
+    "RainRoot/DEF_Hand_L/DEF_Middle1_L",
+    "RainRoot/DEF_Hand_L/DEF_Middle2_L",
+    "RainRoot/DEF_Hand_L/DEF_Middle2_L/DEF_Middle3_L",
+    "RainRoot/DEF_Hand_L/DEF_Middle2_L/DEF_Middle3_L/DEF_Middle4_L",
+    "RainRoot/DEF_Hand_L/DEF_Ring1_L",
+    "RainRoot/DEF_Hand_L/DEF_Ring2_L",
+    "RainRoot/DEF_Hand_L/DEF_Ring3_L",
+    "RainRoot/DEF_Hand_L/DEF_Ring4_L",
+    "RainRoot/DEF_Hand_L/DEF_Pinky1_L",
+    "RainRoot/DEF_Hand_L/DEF_Pinky2_L",
+    "RainRoot/DEF_Hand_L/DEF_Pinky3_L",
+    "RainRoot/DEF_Hand_L/DEF_Pinky4_L",
+    "RainRoot/DEF_Hand_L/DEF_Thumb1_L",
+    "RainRoot/DEF_Hand_L/DEF_Thumb2_L",
+    "RainRoot/DEF_Hand_L/DEF_Thumb2_L/DEF_Thumb3_L",
+    "RainRoot/DEF_Hand_L/DEF_Thumb2_L/DEF_COR_Thumb_2_L",
+    "RainRoot/DEF_Hand_L/DEF_Thumb2_L/DEF_COR_HLP_Thumb2_L",
+    "RainRoot/DEF_Hand_L/DEF_COR_Thumb_1_L",
+    "RainRoot/DEF_Forearm1_L",
+    "RainRoot/DEF_Forearm1_L/DEF_Forearm2_L",
+    "RainRoot/DEF_Upperarm1_L",
+    "RainRoot/DEF_Upperarm1_L/DEF_Upperarm2_L",
+    "RainRoot/DEF_COR_Upperarm_Bot_L",
+    "RainRoot/DEF_COR_Upperarm_Top_L",
+    "RainRoot/DEF_COR_Upperarm_Front_L",
+    "RainRoot/DEF_Head",
+    "RainRoot/DEF_Head/LTC_Head_Main",
+    "RainRoot/DEF_Head/MSTR_Head_Lower",
+    "RainRoot/DEF_Head/MSTR_Head_Lower/DEF_Jaw",
+    "RainRoot/DEF_Head/MSTR_Head_Lower/DEF_Jaw/DEF_JawLine_5_L",
+    "RainRoot/DEF_Head/MSTR_Head_Lower/DEF_Jaw/DEF_JawLine_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Lower/DEF_Jaw/DEF_JawLine_5_R",
+    "RainRoot/DEF_Head/MSTR_Head_Lower/DEF_Jaw/DEF_JawLine_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Nose_Lip_Across_M",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseRing_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseRing_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_1_M",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_2_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_1_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_4_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_3_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Temple_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_FaceRing_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Temple_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Nose_1_M",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_M",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_FaceRing_8_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_5_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Ponytail1",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Ponytail2",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Ponytail4",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Ponytail3",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Strand1",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Head_Top/DEF_Hair_Strand2",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_5_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_9_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_5_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_10_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_1_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_6_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_7_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_8_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eye_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseCrease_0_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseCrease_0_L/DEF_NoseCrease_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_2_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_2_1_L/DEF_NoseBridge_2_2_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_3_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_2_0_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_2_0_L/DEF_Cheek_2_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_4_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_3_0_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_3_0_L/DEF_Cheek_3_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_4_0_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_4_0_L/DEF_Cheek_4_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_1_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/EyeDot_L",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_2_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_1_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_4_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Forehead_3_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Temple_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_FaceRing_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Across_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Brow_Crease_Across_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Upper_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyebrow_Lower_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Temple_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_FaceRing_8_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_5_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_5_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_9_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_5_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_10_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_1_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Crease_Lid_Across_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_6_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_7_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_EyeLid_Crease_8_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eye_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseCrease_0_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseCrease_0_R/DEF_NoseCrease_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_2_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_NoseBridge_2_1_R/DEF_NoseBridge_2_2_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_3_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_2_0_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_2_0_R/DEF_Cheek_2_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Bot_4_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_3_0_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_3_0_R/DEF_Cheek_3_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_4_0_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Cheek_4_0_R/DEF_Cheek_4_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/DEF_Eyelid_Top_1_R",
+    "RainRoot/DEF_Head/MSTR_Head_Upper/EyeDot_R",
+    "RainRoot/DEF_Lip_Bot_Bot_2_L",
+    "RainRoot/DEF_Lip_Bot_Across_L",
+    "RainRoot/DEF_Lip_Bot_Top_2_L",
+    "RainRoot/DEF_Lip_Bot_Bot_2_R",
+    "RainRoot/DEF_Lip_Bot_Across_R",
+    "RainRoot/DEF_Lip_Bot_Top_2_R",
+    "RainRoot/DEF_Lip_Top_Across_L",
+    "RainRoot/DEF_Lip_Top_Top_1_L",
+    "RainRoot/DEF_Lip_Top_Bot_1_L",
+    "RainRoot/DEF_Lip_Top_Across_R",
+    "RainRoot/DEF_Lip_Top_Top_1_R",
+    "RainRoot/DEF_Lip_Top_Bot_1_R",
+    "RainRoot/DEF_FaceRing_7_L",
+    "RainRoot/DEF_Cheek_Jawline_Across_1_L",
+    "RainRoot/DEF_Cheek_4_2_L",
+    "RainRoot/DEF_JawLine_1_L",
+    "RainRoot/DEF_Forehead_2_M",
+    "RainRoot/DEF_FaceRing_3_L",
+    "RainRoot/DEF_NoseBridge_2_3_L",
+    "RainRoot/DEF_NoseMidLine_3_L",
+    "RainRoot/DEF_Nose_3_M",
+    "RainRoot/DEF_FaceRing_3_R",
+    "RainRoot/DEF_NoseBridge_2_3_R",
+    "RainRoot/DEF_NoseMidLine_3_R",
+    "RainRoot/DEF_Forehead_2_2_L",
+    "RainRoot/DEF_Forehead_4_2_L",
+    "RainRoot/DEF_Forehead_3_2_L",
+    "RainRoot/DEF_Forehead_1_2_L",
+    "RainRoot/DEF_Forehead_1_2_L/DEF_Brow_Crease_Across_1_L",
+    "RainRoot/DEF_Cheek_1_4_R",
+    "RainRoot/DEF_LaughLine_4_R",
+    "RainRoot/DEF_JawLine_3_R",
+    "RainRoot/DEF_FaceRing_4_R",
+    "RainRoot/DEF_NoseCrease_2_R",
+    "RainRoot/DEF_Cheek_Jawline_Across_3_R",
+    "RainRoot/DEF_Cheek_Cheek_Across_2_R",
+    "RainRoot/DEF_Cheek_2_3_R",
+    "RainRoot/DEF_Cheek_Cheek_Across_1_R",
+    "RainRoot/DEF_NoseRing_4_R",
+    "RainRoot/DEF_Cheek_1_1_R",
+    "RainRoot/DEF_NoseRing_2_R",
+    "RainRoot/DEF_Nose_Lip_Across_R",
+    "RainRoot/DEF_NoseFront_2_R",
+    "RainRoot/DEF_NoseMidLine_1_R",
+    "RainRoot/DEF_NoseRing_5_R",
+    "RainRoot/DEF_NoseMidLine_2_R",
+    "RainRoot/DEF_LaughLine_3_R",
+    "RainRoot/DEF_LaughLine_1_R",
+    "RainRoot/DEF_LaughLine_Cheek_Across_1_1_R",
+    "RainRoot/DEF_FaceRing_5_R",
+    "RainRoot/DEF_Cheek_2_2_R",
+    "RainRoot/DEF_FaceRing_6_R",
+    "RainRoot/DEF_Cheek_3_2_R",
+    "RainRoot/DEF_JawLine_2_R",
+    "RainRoot/DEF_LaughLine_2_R",
+    "RainRoot/DEF_LaughLine_Cheek_Across_2_1_R",
+    "RainRoot/DEF_Cheek_1_3_R",
+    "RainRoot/DEF_LaughLine_Cheek_Across_2_2_R",
+    "RainRoot/DEF_Cheek_Jawline_Across_R",
+    "RainRoot/DEF_Cheek_4_3_R",
+    "RainRoot/DEF_Cheek_1_2_R",
+    "RainRoot/DEF_LaughLine_Cheek_Across_1_2_R",
+    "RainRoot/DEF_Lip_Top_Top_2_R",
+    "RainRoot/DEF_Lip_Top_Bot_2_R",
+    "RainRoot/DEF_LaughLine_Lip_Across_1_R",
+    "RainRoot/DEF_LaughLine_Lip_Across_2_R",
+    "RainRoot/DEF_FaceRing_7_R",
+    "RainRoot/DEF_Cheek_Jawline_Across_1_R",
+    "RainRoot/DEF_Cheek_4_2_R",
+    "RainRoot/DEF_JawLine_1_R",
+    "RainRoot/DEF_Forehead_2_2_R",
+    "RainRoot/DEF_Forehead_4_2_R",
+    "RainRoot/DEF_Forehead_3_2_R",
+    "RainRoot/DEF_Forehead_1_2_R",
+    "RainRoot/DEF_Forehead_1_2_R/DEF_Brow_Crease_Across_1_R",
+    "RainRoot/DEF_FaceRing_2_L",
+    "RainRoot/DEF_NoseBridge_1_1_L",
+    "RainRoot/DEF_Nose_2_M",
+    "RainRoot/DEF_FaceRing_2_R",
+    "RainRoot/DEF_NoseBridge_1_1_R",
+    "RainRoot/CTR_COR_Thumb_2_L",
+    "RainRoot/DEF_Nose_5_M",
+    "RainRoot/DEF_NoseFront_1_L",
+    "RainRoot/DEF_NoseFront_1_R",
+    "RainRoot/DEF_NoseRing_3_L",
+    "RainRoot/DEF_NoseRing_3_R",
+    "RainRoot/DEF_Toe_R",
+    "RainRoot/DEF_COR_Shin_Top_R",
+    "RainRoot/DEF_Foot_R",
+    "RainRoot/DEF_COR_Shin_Bot_R",
+    "RainRoot/DEF_COR_ShinCap_R",
+    "RainRoot/DEF_Shin1_R",
+    "RainRoot/DEF_Shin1_R/DEF_Shin2_R",
+    "RainRoot/DEF_Thigh1_R",
+    "RainRoot/DEF_Thigh1_R/DEF_Thigh2_R",
+    "RainRoot/DEF_COR_Thigh_Back_R",
+    "RainRoot/DEF_Hand_R",
+    "RainRoot/DEF_Hand_R/DEF_Index1_R",
+    "RainRoot/DEF_Hand_R/DEF_Index1_R/DEF_COR_Thumb_3_R",
+    "RainRoot/DEF_Hand_R/DEF_Index1_R/DEF_COR_HLP_Thumb1_R",
+    "RainRoot/DEF_Hand_R/DEF_Index2_R",
+    "RainRoot/DEF_Hand_R/DEF_Index2_R/DEF_Index3_R",
+    "RainRoot/DEF_Hand_R/DEF_Index2_R/DEF_Index3_R/DEF_Index4_R",
+    "RainRoot/DEF_Hand_R/DEF_Middle1_R",
+    "RainRoot/DEF_Hand_R/DEF_Middle2_R",
+    "RainRoot/DEF_Hand_R/DEF_Middle2_R/DEF_Middle3_R",
+    "RainRoot/DEF_Hand_R/DEF_Middle2_R/DEF_Middle3_R/DEF_Middle4_R",
+    "RainRoot/DEF_Hand_R/DEF_Ring1_R",
+    "RainRoot/DEF_Hand_R/DEF_Ring2_R",
+    "RainRoot/DEF_Hand_R/DEF_Ring3_R",
+    "RainRoot/DEF_Hand_R/DEF_Ring4_R",
+    "RainRoot/DEF_Hand_R/DEF_Pinky1_R",
+    "RainRoot/DEF_Hand_R/DEF_Pinky2_R",
+    "RainRoot/DEF_Hand_R/DEF_Pinky3_R",
+    "RainRoot/DEF_Hand_R/DEF_Pinky4_R",
+    "RainRoot/DEF_Hand_R/DEF_Thumb1_R",
+    "RainRoot/DEF_Hand_R/DEF_Thumb2_R",
+    "RainRoot/DEF_Hand_R/DEF_Thumb2_R/DEF_Thumb3_R",
+    "RainRoot/DEF_Hand_R/DEF_Thumb2_R/DEF_COR_Thumb_2_R",
+    "RainRoot/DEF_Hand_R/DEF_Thumb2_R/DEF_COR_HLP_Thumb2_R",
+    "RainRoot/DEF_Hand_R/DEF_COR_Thumb_1_R",
+    "RainRoot/DEF_Forearm1_R",
+    "RainRoot/DEF_Forearm1_R/DEF_Forearm2_R",
+    "RainRoot/DEF_Upperarm1_R",
+    "RainRoot/DEF_Upperarm1_R/DEF_Upperarm2_R",
+    "RainRoot/DEF_COR_Upperarm_Bot_R",
+    "RainRoot/DEF_COR_Upperarm_Top_R",
+    "RainRoot/DEF_COR_Upperarm_Front_R",
+    "RainRoot/CTR_COR_Thumb_2_R",
+    "RainRoot/Root_Ear_L",
+    "RainRoot/Root_Ear_L/DEF_Ear_Bot_L",
+    "RainRoot/Root_Ear_L/DEF_Ear_Top_L",
+    "RainRoot/Root_Ear_R",
+    "RainRoot/Root_Ear_R/DEF_Ear_Bot_R",
+    "RainRoot/Root_Ear_R/DEF_Ear_Top_R"
+  ],
+  "seatedJointPointsM": {
+    "DEF-Teeth_Top_1.L": [
+      -0.034411679953336716,
+      1.116936445236206,
+      0.5001288241147995
+    ],
+    "DEF-Teeth_Top_2.L": [
+      -0.02764647826552391,
+      1.1107020378112793,
+      0.473012570142746
+    ],
+    "DEF-Teeth_Top_1.R": [
+      0.034411508589982986,
+      1.1169370412826538,
+      0.5001288390159607
+    ],
+    "DEF-Teeth_Top_2.R": [
+      0.027646422386169434,
+      1.110702395439148,
+      0.4730125999450684
+    ],
+    "DEF-Teeth_Bot_1.L": [
+      -0.034519705921411514,
+      1.1069669723510742,
+      0.5041699296236039
+    ],
+    "DEF-Teeth_Bot_2.L": [
+      -0.024899937212467194,
+      1.098026990890503,
+      0.47491784751415256
+    ],
+    "DEF-Teeth_Bot_1.R": [
+      0.034519683569669724,
+      1.1069674491882324,
+      0.5041699594259262
+    ],
+    "DEF-Teeth_Bot_2.R": [
+      0.02490004152059555,
+      1.0980274677276611,
+      0.47491783261299136
+    ],
+    "DEF-Lip_Top_Across.M": [
+      -2.5878096110432125e-08,
+      1.1104509830474854,
+      0.44043086826801303
+    ],
+    "DEF-Cheek_1_4.L": [
+      -0.019756319001317024,
+      1.0760459899902344,
+      0.4700514262914658
+    ],
+    "DEF-LaughLine_5.L": [
+      1.8168364590565034e-07,
+      1.0766981840133667,
+      0.46103600025177005
+    ],
+    "DEF-LaughLine_5.R": [
+      1.8168364590565034e-07,
+      1.0766981840133667,
+      0.46103600025177005
+    ],
+    "DEF-LaughLine_4.L": [
+      -0.015459205955266953,
+      1.081639289855957,
+      0.46626298487186435
+    ],
+    "DEF-Lip_Bot_Bot_1.L": [
+      1.6175175687749288e-07,
+      1.0851800441741943,
+      0.45125265777111057
+    ],
+    "DEF-Lip_Bot_Across.M": [
+      1.6175175687749288e-07,
+      1.0851800441741943,
+      0.45125265777111057
+    ],
+    "DEF-Lip_Bot_Bot_1.R": [
+      1.6175175687749288e-07,
+      1.0851800441741943,
+      0.45125265777111057
+    ],
+    "DEF-Lip_Bot_Top_1.L": [
+      6.578193278983235e-08,
+      1.0980428457260132,
+      0.44650112450122836
+    ],
+    "DEF-Lip_Bot_Top_1.R": [
+      6.578193278983235e-08,
+      1.0980428457260132,
+      0.44650112450122836
+    ],
+    "DEF-Toe.L": [
+      -0.12311264872550964,
+      0.02744903601706028,
+      0.08564445734024051
+    ],
+    "DEF-COR-Shin_Top.L": [
+      -0.11029781401157379,
+      0.4618293046951294,
+      0.4726243650913239
+    ],
+    "DEF-JawLine_3.L": [
+      -0.08357132226228714,
+      1.116255521774292,
+      0.553676944077015
+    ],
+    "DEF-Nose_4.M": [
+      3.007329851811846e-08,
+      1.151674509048462,
+      0.43625772356987
+    ],
+    "DEF-FaceRing_4.L": [
+      -0.031590260565280914,
+      1.1501814126968384,
+      0.463165540099144
+    ],
+    "DEF-NoseCrease_2.L": [
+      -0.031590286642313004,
+      1.1501814126968384,
+      0.4631655251979828
+    ],
+    "DEF-Cheek_Cheek_Across_2.L": [
+      -0.08112501353025436,
+      1.1118589639663696,
+      0.502214584350586
+    ],
+    "DEF-Cheek_Jawline_Across_3.L": [
+      -0.08123868703842163,
+      1.1118988990783691,
+      0.5023004746437073
+    ],
+    "DEF-Cheek_Cheek_Across_1.L": [
+      -0.05650952085852623,
+      1.1014095544815063,
+      0.4852265751361847
+    ],
+    "DEF-Cheek_2_3.L": [
+      -0.05662139132618904,
+      1.101406455039978,
+      0.4853206312656403
+    ],
+    "DEF-Cheek_1_1.L": [
+      -0.021199634298682213,
+      1.142706274986267,
+      0.45705633223056796
+    ],
+    "DEF-NoseRing_4.L": [
+      -0.021199649199843407,
+      1.142706274986267,
+      0.4570562875270844
+    ],
+    "DEF-Nose_Lip_Across.L": [
+      -0.015195561572909355,
+      1.1244062185287476,
+      0.45091529548168185
+    ],
+    "DEF-NoseRing_2.L": [
+      -0.015195604413747787,
+      1.1244064569473267,
+      0.45091529548168185
+    ],
+    "DEF-NoseFront_2.L": [
+      -0.016639908775687218,
+      1.136922001838684,
+      0.4359675979614258
+    ],
+    "DEF-NoseMidLine_1.L": [
+      -0.016639811918139458,
+      1.1369218826293945,
+      0.43596771717071536
+    ],
+    "DEF-NoseRing_5.L": [
+      -0.01249913964420557,
+      1.1475356817245483,
+      0.44577330708503726
+    ],
+    "DEF-NoseMidLine_2.L": [
+      -0.012499111704528332,
+      1.1475355625152588,
+      0.4457734262943268
+    ],
+    "DEF-LaughLine_3.L": [
+      -0.029380666092038155,
+      1.092330813407898,
+      0.4713626539707184
+    ],
+    "DEF-LaughLine_1.L": [
+      -0.03169896453619003,
+      1.1110751628875732,
+      0.4647735393047333
+    ],
+    "DEF-LaughLine_Cheek_Across_1_1.L": [
+      -0.031672872602939606,
+      1.110967993736267,
+      0.4647997355461121
+    ],
+    "DEF-FaceRing_5.L": [
+      -0.060345083475112915,
+      1.1308585405349731,
+      0.46920648574829105
+    ],
+    "DEF-Cheek_2_2.L": [
+      -0.060343921184539795,
+      1.1308581829071045,
+      0.46920599400997165
+    ],
+    "DEF-FaceRing_6.L": [
+      -0.08356423676013947,
+      1.1415154933929443,
+      0.4867132490873337
+    ],
+    "DEF-Cheek_3_2.L": [
+      -0.08366579562425613,
+      1.1415599584579468,
+      0.48678969204425815
+    ],
+    "DEF-JawLine_2.L": [
+      -0.0963011309504509,
+      1.1464134454727173,
+      0.5485503336787224
+    ],
+    "DEF-LaughLine_2.L": [
+      -0.03356606513261795,
+      1.0994625091552734,
+      0.4711471235752106
+    ],
+    "DEF-LaughLine_Cheek_Across_2_1.L": [
+      -0.033427853137254715,
+      1.0994333028793335,
+      0.4710861480236054
+    ],
+    "DEF-Cheek_1_3.L": [
+      -0.04069965332746506,
+      1.0994422435760498,
+      0.4734194761514664
+    ],
+    "DEF-LaughLine_Cheek_Across_2_2.L": [
+      -0.040553655475378036,
+      1.0994572639465332,
+      0.473366249203682
+    ],
+    "DEF-Cheek_Jawline_Across.L": [
+      -0.08869784325361252,
+      1.1290907859802246,
+      0.5253247952461243
+    ],
+    "DEF-Cheek_4_3.L": [
+      -0.08869784325361252,
+      1.1290907859802246,
+      0.5253247952461243
+    ],
+    "DEF-Cheek_1_2.L": [
+      -0.0404273085296154,
+      1.11813485622406,
+      0.46548280477523807
+    ],
+    "DEF-LaughLine_Cheek_Across_1_2.L": [
+      -0.040363773703575134,
+      1.1180862188339233,
+      0.46547727644443515
+    ],
+    "DEF-Lip_Top_Top_2.L": [
+      -0.028107542544603348,
+      1.0989423990249634,
+      0.4672604537010193
+    ],
+    "DEF-Lip_Top_Bot_2.L": [
+      -0.028107542544603348,
+      1.0989423990249634,
+      0.4672604537010193
+    ],
+    "DEF-LaughLine_Lip_Across_1.L": [
+      -0.028107542544603348,
+      1.0989423990249634,
+      0.4672604537010193
+    ],
+    "DEF-LaughLine_Lip_Across_2.L": [
+      -0.027070287615060806,
+      1.0978329181671143,
+      0.4681936538219452
+    ],
+    "DEF-Tongue1": [
+      2.0710652393063356e-07,
+      1.0756398439407349,
+      0.5446443220973015
+    ],
+    "DEF-Tongue2": [
+      1.281780015460754e-08,
+      1.1027156114578247,
+      0.519332948923111
+    ],
+    "Properties_IKFK": [
+      -0.0,
+      0.0,
+      1.0157192385196687
+    ],
+    "Properties_Character_Rain": [
+      -0.0,
+      0.10000000149011612,
+      1.0157192385196687
+    ],
+    "Properties_Face": [
+      -0.0,
+      0.05000000074505806,
+      1.0157192385196687
+    ],
+    "IK-Leg_Stretch.L": [
+      -0.08163904398679733,
+      0.5759294033050537,
+      0.6384589782357216
+    ],
+    "DEF-Spine1": [
+      3.4229681365554026e-16,
+      0.5411357283592224,
+      0.6406597568094731
+    ],
+    "DEF-Spine2": [
+      -1.8196050222130111e-09,
+      0.7319377660751343,
+      0.6017326115071774
+    ],
+    "DEF-Spine3": [
+      -6.250773232352458e-10,
+      0.8706229329109192,
+      0.5744666716456414
+    ],
+    "DEF-Neck": [
+      -4.060927150106863e-09,
+      1.0033122301101685,
+      0.5865514314174652
+    ],
+    "DEF-Pelvis": [
+      4.006560708202933e-15,
+      0.5411356687545776,
+      0.6406597772985697
+    ],
+    "IK-Leg_Stretch.R": [
+      0.08163904398679733,
+      0.5759294033050537,
+      0.6384589894115925
+    ],
+    "DEF-Clavicle.L": [
+      -0.023121468722820282,
+      0.9612485766410828,
+      0.5786214879155159
+    ],
+    "DEF-COR-Clavicle_Front.L": [
+      -0.029989713802933693,
+      0.9549071788787842,
+      0.5565941369533539
+    ],
+    "IK-Arm_Stretch.L": [
+      -0.11308661103248596,
+      0.963848352432251,
+      0.6061990483105183
+    ],
+    "DEF-Clavicle.R": [
+      0.02312147431075573,
+      0.9612485766410828,
+      0.5786214879155159
+    ],
+    "DEF-COR-Clavicle_Front.R": [
+      0.02998971939086914,
+      0.9549071788787842,
+      0.5565941444039345
+    ],
+    "IK-Arm_Stretch.R": [
+      0.11308661103248596,
+      0.963848352432251,
+      0.6061991079151631
+    ],
+    "DEF-Scarf1": [
+      -0.006012441590428352,
+      1.0039981603622437,
+      0.5590636393427849
+    ],
+    "DEF-Scarf3": [
+      -0.013162914663553238,
+      0.8522548079490662,
+      0.46085650086402896
+    ],
+    "DEF-Scarf2": [
+      -0.013247134163975716,
+      0.9392465949058533,
+      0.5073513126373291
+    ],
+    "DEF-Foot.L": [
+      -0.11999956518411636,
+      0.07999128103256226,
+      0.18999702095985416
+    ],
+    "DEF-COR-Shin_Bot.L": [
+      -0.13835935294628143,
+      0.42624935507774353,
+      0.3124291038513184
+    ],
+    "DEF-COR-ShinCap.L": [
+      -0.13786356151103973,
+      0.5177662372589111,
+      0.2646676635742188
+    ],
+    "DEF-Shin1.L": [
+      -0.13624900579452515,
+      0.46202871203422546,
+      0.2713938093185425
+    ],
+    "DEF-Shin2.L": [
+      -0.12775222957134247,
+      0.24980497360229492,
+      0.24895909786224368
+    ],
+    "DEF-Thigh1.L": [
+      -0.08163905888795853,
+      0.5759294629096985,
+      0.638458870202303
+    ],
+    "DEF-Thigh2.L": [
+      -0.10896755754947662,
+      0.5189961194992065,
+      0.45497051239013675
+    ],
+    "DEF-COR-Thigh_Back.L": [
+      -0.08034814149141312,
+      0.5149725079536438,
+      0.7209045699238777
+    ],
+    "DEF-Hand.L": [
+      -0.22999493777751923,
+      0.790004312992096,
+      0.2800068593025208
+    ],
+    "DEF-Index1.L": [
+      -0.21008241176605225,
+      0.7874119877815247,
+      0.25772154688835147
+    ],
+    "DEF-COR-Thumb_3.L": [
+      -0.1868695765733719,
+      0.7752106785774231,
+      0.20707315564155582
+    ],
+    "DEF-COR-HLP-Thumb1.L": [
+      -0.1868695765733719,
+      0.7752106785774231,
+      0.20707315564155582
+    ],
+    "DEF-Index2.L": [
+      -0.19621029496192932,
+      0.7817408442497253,
+      0.20811263084411624
+    ],
+    "DEF-Index3.L": [
+      -0.1900370717048645,
+      0.7740376591682434,
+      0.17194438338279727
+    ],
+    "DEF-Index4.L": [
+      -0.18607306480407715,
+      0.7655181288719177,
+      0.15093121290206912
+    ],
+    "DEF-Middle1.L": [
+      -0.2245306819677353,
+      0.7884132862091064,
+      0.2552951312065125
+    ],
+    "DEF-Middle2.L": [
+      -0.2154606133699417,
+      0.7834107875823975,
+      0.20170709848403934
+    ],
+    "DEF-Middle3.L": [
+      -0.2104053646326065,
+      0.7736155986785889,
+      0.16125798583030704
+    ],
+    "DEF-Middle4.L": [
+      -0.20761947333812714,
+      0.7660098075866699,
+      0.14062616586685184
+    ],
+    "DEF-Ring1.L": [
+      -0.23811961710453033,
+      0.7878847122192383,
+      0.253151867389679
+    ],
+    "DEF-Ring2.L": [
+      -0.23480528593063354,
+      0.7826394438743591,
+      0.20585850238800052
+    ],
+    "DEF-Ring3.L": [
+      -0.23315240442752838,
+      0.7769489884376526,
+      0.16678378343582156
+    ],
+    "DEF-Ring4.L": [
+      -0.23168860375881195,
+      0.7695503234863281,
+      0.14396682739257816
+    ],
+    "DEF-Pinky1.L": [
+      -0.25175726413726807,
+      0.7846006155014038,
+      0.2518919146060944
+    ],
+    "DEF-Pinky2.L": [
+      -0.25327128171920776,
+      0.7809448838233948,
+      0.2089113032817841
+    ],
+    "DEF-Pinky3.L": [
+      -0.2542310655117035,
+      0.7755875587463379,
+      0.1791067457199097
+    ],
+    "DEF-Pinky4.L": [
+      -0.25424352288246155,
+      0.7702822685241699,
+      0.16333198904991153
+    ],
+    "DEF-Thumb1.L": [
+      -0.2150038182735443,
+      0.7864946126937866,
+      0.27211884021759036
+    ],
+    "DEF-Thumb2.L": [
+      -0.18476249277591705,
+      0.7711869478225708,
+      0.24361151814460758
+    ],
+    "DEF-Thumb3.L": [
+      -0.16819162666797638,
+      0.7584306597709656,
+      0.21726611614227298
+    ],
+    "DEF-COR-Thumb_2.L": [
+      -0.17661012709140778,
+      0.7680768966674805,
+      0.2172425425052643
+    ],
+    "DEF-COR-HLP-Thumb2.L": [
+      -0.17661012709140778,
+      0.7680768966674805,
+      0.2172425425052643
+    ],
+    "DEF-COR-Thumb_1.L": [
+      -0.23740807175636292,
+      0.7743656039237976,
+      0.26396119952201846
+    ],
+    "DEF-Forearm1.L": [
+      -0.2429037094116211,
+      0.8752740025520325,
+      0.4749666786193848
+    ],
+    "DEF-Forearm2.L": [
+      -0.23664572834968567,
+      0.8334046602249146,
+      0.37927675604820255
+    ],
+    "DEF-Upperarm1.L": [
+      -0.11308659613132477,
+      0.9638485908508301,
+      0.6061989849805832
+    ],
+    "DEF-Upperarm2.L": [
+      -0.1785091906785965,
+      0.91921067237854,
+      0.5400631985068322
+    ],
+    "DEF-COR-Upperarm_Bot.L": [
+      -0.1129639595746994,
+      0.9255157709121704,
+      0.6006268335878849
+    ],
+    "DEF-COR-Upperarm_Top.L": [
+      -0.1317819505929947,
+      1.0018439292907715,
+      0.6027411109209061
+    ],
+    "DEF-COR-Upperarm_Front.L": [
+      -0.11554582417011261,
+      0.9662414789199829,
+      0.5610777175426483
+    ],
+    "DEF-Head": [
+      -3.6784557622127068e-09,
+      1.1047526597976685,
+      0.5831670424342156
+    ],
+    "LTC-Head_Main": [
+      -6.320369227985623e-10,
+      1.1625487804412842,
+      0.5693683511018753
+    ],
+    "MSTR-Head_Lower": [
+      1.7558971165954063e-08,
+      1.1440718173980713,
+      0.49335168659687045
+    ],
+    "DEF-Jaw": [
+      1.6015885284659248e-09,
+      1.1171693801879883,
+      0.5529748609662056
+    ],
+    "DEF-JawLine_5.L": [
+      -0.02613740600645542,
+      1.0627882480621338,
+      0.4856900161504746
+    ],
+    "DEF-JawLine_4.L": [
+      -0.06532289832830429,
+      1.0851777791976929,
+      0.519215259552002
+    ],
+    "DEF-JawLine_5.R": [
+      0.026137443259358406,
+      1.0627882480621338,
+      0.4856900310516358
+    ],
+    "DEF-JawLine_4.R": [
+      0.06532289832830429,
+      1.0851776599884033,
+      0.5192152893543244
+    ],
+    "MSTR-Head_Upper": [
+      1.7558990705879296e-08,
+      1.159050703048706,
+      0.4930888152122498
+    ],
+    "DEF-Nose_Lip_Across.M": [
+      2.9242640309234957e-08,
+      1.122788667678833,
+      0.44453759849071506
+    ],
+    "DEF-NoseRing_1.L": [
+      2.9242640309234957e-08,
+      1.122788667678833,
+      0.44453759849071506
+    ],
+    "DEF-NoseRing_1.R": [
+      2.9242640309234957e-08,
+      1.122788667678833,
+      0.44453759849071506
+    ],
+    "DEF-Forehead_1.M": [
+      2.4765338224597144e-08,
+      1.2848491668701172,
+      0.4606393760442734
+    ],
+    "DEF-Forehead_2_1.L": [
+      -0.07953211665153503,
+      1.2706857919692993,
+      0.4901112055778504
+    ],
+    "DEF-Forehead_1_1.L": [
+      -0.09569274634122849,
+      1.253603458404541,
+      0.5171767508983612
+    ],
+    "DEF-Forehead_4_1.L": [
+      -0.021732013672590256,
+      1.2836432456970215,
+      0.4628451949357987
+    ],
+    "DEF-Forehead_3_1.L": [
+      -0.04613172635436058,
+      1.281938910484314,
+      0.46930072069168094
+    ],
+    "DEF-Temple_1.L": [
+      -0.09569274634122849,
+      1.253603458404541,
+      0.5171767508983612
+    ],
+    "DEF-Eyebrow_Across_3.L": [
+      -0.019676262512803078,
+      1.2242891788482666,
+      0.4443059003353119
+    ],
+    "DEF-Eyebrow_Upper_4.L": [
+      -0.01966744288802147,
+      1.2242872714996338,
+      0.44430435061454776
+    ],
+    "DEF-FaceRing_1.L": [
+      -0.022724010050296783,
+      1.2108173370361328,
+      0.44491981327533725
+    ],
+    "DEF-Brow_Crease_Across_4.L": [
+      -0.022724010050296783,
+      1.2108173370361328,
+      0.44491981327533725
+    ],
+    "DEF-Eyebrow_Lower_4.L": [
+      -0.022714488208293915,
+      1.2108145952224731,
+      0.44491809964179996
+    ],
+    "DEF-Eyebrow_Upper_3.L": [
+      -0.04258652776479721,
+      1.2301496267318726,
+      0.4486440306901932
+    ],
+    "DEF-Eyebrow_Across_2.L": [
+      -0.04259548336267471,
+      1.2301493883132935,
+      0.4486482179164887
+    ],
+    "DEF-Brow_Crease_Across_3.L": [
+      -0.04213925823569298,
+      1.2160985469818115,
+      0.4486643409729004
+    ],
+    "DEF-Eyebrow_Lower_3.L": [
+      -0.04213925823569298,
+      1.2160985469818115,
+      0.4486643409729004
+    ],
+    "DEF-Eyebrow_Across_1.L": [
+      -0.0770890936255455,
+      1.2291877269744873,
+      0.464924413561821
+    ],
+    "DEF-Eyebrow_Upper_2.L": [
+      -0.07708648592233658,
+      1.2291905879974365,
+      0.4649184381961823
+    ],
+    "DEF-Brow_Crease_Across_2.L": [
+      -0.07496005296707153,
+      1.2173044681549072,
+      0.46282782018184665
+    ],
+    "DEF-Eyebrow_Lower_2.L": [
+      -0.0749536007642746,
+      1.217312216758728,
+      0.46281671881675723
+    ],
+    "DEF-Eyebrow_Upper_1.L": [
+      -0.08843344449996948,
+      1.204580545425415,
+      0.48751503586769107
+    ],
+    "DEF-Eyebrow_Lower_1.L": [
+      -0.08843344449996948,
+      1.204580545425415,
+      0.48751503586769107
+    ],
+    "DEF-Temple_2.L": [
+      -0.09775258600711823,
+      1.2023916244506836,
+      0.5371234229207039
+    ],
+    "DEF-Nose_1.M": [
+      2.7481657838279716e-08,
+      1.2066863775253296,
+      0.44306579589843753
+    ],
+    "DEF-Eyebrow_Across.M": [
+      2.670102183799372e-08,
+      1.2238634824752808,
+      0.44267389535903934
+    ],
+    "DEF-FaceRing_8.L": [
+      -0.09237933158874512,
+      1.1875174045562744,
+      0.5028952991962433
+    ],
+    "DEF-Cheek_5_2.L": [
+      -0.09237916022539139,
+      1.1875200271606445,
+      0.5028951650857926
+    ],
+    "DEF-Head_Top": [
+      -9.411351697963255e-10,
+      1.208942174911499,
+      0.56985157340765
+    ],
+    "DEF-Hair_Ponytail1": [
+      -0.0025812089443206787,
+      1.291670322418213,
+      0.6869122142344714
+    ],
+    "DEF-Hair_Ponytail2": [
+      -0.0014943310525268316,
+      1.297654628753662,
+      0.7068446277081967
+    ],
+    "DEF-Hair_Ponytail4": [
+      -0.0004183631972409785,
+      1.0236711502075195,
+      0.8334188795089722
+    ],
+    "DEF-Hair_Ponytail3": [
+      -0.0004137326613999903,
+      1.1560664176940918,
+      0.7970882391929627
+    ],
+    "DEF-Hair_Strand1": [
+      0.09107308089733124,
+      1.2801501750946045,
+      0.4748153573274613
+    ],
+    "DEF-Hair_Strand2": [
+      0.11407153308391571,
+      1.225726842880249,
+      0.5046580618619919
+    ],
+    "DEF-EyeLid_Crease_5.L": [
+      -0.024719178676605225,
+      1.1690406799316406,
+      0.4738094544410706
+    ],
+    "DEF-EyeLid_Crease_9.L": [
+      -0.08140783756971359,
+      1.1727386713027954,
+      0.4874784237146378
+    ],
+    "DEF-Cheek_5_1.L": [
+      -0.08262365311384201,
+      1.1815311908721924,
+      0.4885700529813767
+    ],
+    "DEF-EyeLid_Crease_10.L": [
+      -0.08262366056442261,
+      1.1815311908721924,
+      0.4885700529813767
+    ],
+    "DEF-Crease_Lid_Across_1.L": [
+      -0.08114293962717056,
+      1.1913671493530273,
+      0.48439164817333225
+    ],
+    "DEF-EyeLid_Crease_1.L": [
+      -0.0811409279704094,
+      1.1913723945617676,
+      0.4843829905986786
+    ],
+    "DEF-Crease_Lid_Across_3.L": [
+      -0.04864467307925224,
+      1.203926682472229,
+      0.46725891888141635
+    ],
+    "DEF-EyeLid_Crease_3.L": [
+      -0.04864467307925224,
+      1.203926682472229,
+      0.46725891888141635
+    ],
+    "DEF-Crease_Lid_Across_4.L": [
+      -0.027922147884964943,
+      1.1937147378921509,
+      0.46830281972885135
+    ],
+    "DEF-EyeLid_Crease_4.L": [
+      -0.027922147884964943,
+      1.1937147378921509,
+      0.46830281972885135
+    ],
+    "DEF-NoseBridge_1_2.L": [
+      -0.027922147884964943,
+      1.1937147378921509,
+      0.46830281972885135
+    ],
+    "DEF-Crease_Lid_Across_2.L": [
+      -0.06934569776058197,
+      1.2005410194396973,
+      0.47343607604503635
+    ],
+    "DEF-EyeLid_Crease_2.L": [
+      -0.06934599578380585,
+      1.2005420923233032,
+      0.47343534588813785
+    ],
+    "DEF-EyeLid_Crease_6.L": [
+      -0.03546109423041344,
+      1.1597243547439575,
+      0.4725284463167191
+    ],
+    "DEF-EyeLid_Crease_7.L": [
+      -0.05625340715050697,
+      1.1560096740722656,
+      0.47398008763790134
+    ],
+    "DEF-EyeLid_Crease_8.L": [
+      -0.07399529218673706,
+      1.162391185760498,
+      0.48141694426536563
+    ],
+    "DEF-Eye.L": [
+      -0.04682153835892677,
+      1.1849058866500854,
+      0.5086636132001877
+    ],
+    "DEF-NoseCrease_0.L": [
+      -0.03665489703416824,
+      1.1667197942733765,
+      0.4742853975296021
+    ],
+    "DEF-NoseCrease_1.L": [
+      -0.035459648817777634,
+      1.159716248512268,
+      0.4725264197587967
+    ],
+    "DEF-Eyelid_Bot_2.L": [
+      -0.036654867231845856,
+      1.1667197942733765,
+      0.4742853975296021
+    ],
+    "DEF-Eyelid_Top_3.L": [
+      -0.047774605453014374,
+      1.1982959508895874,
+      0.46909703671932224
+    ],
+    "DEF-Eyelid_Top_4.L": [
+      -0.030751969665288925,
+      1.1903579235076904,
+      0.47066867709159854
+    ],
+    "DEF-Eyelid_Top_2.L": [
+      -0.0661541298031807,
+      1.1951024532318115,
+      0.4744425749778748
+    ],
+    "DEF-Eyelid_Bot_1.L": [
+      -0.027486314997076988,
+      1.1711163520812988,
+      0.47637352705001834
+    ],
+    "DEF-NoseBridge_2_1.L": [
+      -0.026757145300507545,
+      1.1721482276916504,
+      0.47604553759098056
+    ],
+    "DEF-NoseBridge_2_2.L": [
+      -0.02452862076461315,
+      1.1687504053115845,
+      0.4736002272367478
+    ],
+    "DEF-Eyelid_Bot_3.L": [
+      -0.053788524121046066,
+      1.1658823490142822,
+      0.4739757513999939
+    ],
+    "DEF-Cheek_2_0.L": [
+      -0.053788553923368454,
+      1.1658823490142822,
+      0.4739757513999939
+    ],
+    "DEF-Cheek_2_1.L": [
+      -0.056238241493701935,
+      1.1560701131820679,
+      0.47398005783557895
+    ],
+    "DEF-Eyelid_Bot_4.L": [
+      -0.06949780136346817,
+      1.1704070568084717,
+      0.47978109478950504
+    ],
+    "DEF-Cheek_3_0.L": [
+      -0.06949783116579056,
+      1.1704070568084717,
+      0.47978110969066623
+    ],
+    "DEF-Cheek_3_1.L": [
+      -0.07400085031986237,
+      1.1623811721801758,
+      0.481418970823288
+    ],
+    "DEF-Cheek_4_0.L": [
+      -0.07931951433420181,
+      1.1795570850372314,
+      0.48656981050968173
+    ],
+    "DEF-Cheek_4_1.L": [
+      -0.08140893280506134,
+      1.1727349758148193,
+      0.487478900551796
+    ],
+    "DEF-Eyelid_Top_1.L": [
+      -0.07911548018455505,
+      1.182057499885559,
+      0.4860046243667603
+    ],
+    "EyeDot.L": [
+      -0.04682152718305588,
+      1.1842167377471924,
+      0.4693929141759873
+    ],
+    "DEF-Forehead_2_1.R": [
+      0.07953214645385742,
+      1.2706857919692993,
+      0.49011123538017276
+    ],
+    "DEF-Forehead_1_1.R": [
+      0.09569276124238968,
+      1.253603458404541,
+      0.5171767956018448
+    ],
+    "DEF-Forehead_4_1.R": [
+      0.021732058376073837,
+      1.2836432456970215,
+      0.4628451949357987
+    ],
+    "DEF-Forehead_3_1.R": [
+      0.04613177850842476,
+      1.281938910484314,
+      0.4693007504940033
+    ],
+    "DEF-Temple_1.R": [
+      0.09569276124238968,
+      1.253603458404541,
+      0.5171767956018448
+    ],
+    "DEF-Eyebrow_Across_3.R": [
+      0.019676318392157555,
+      1.2242891788482666,
+      0.4443059003353119
+    ],
+    "DEF-Eyebrow_Upper_4.R": [
+      0.019667498767375946,
+      1.2242872714996338,
+      0.44430435061454776
+    ],
+    "DEF-FaceRing_1.R": [
+      0.02272406592965126,
+      1.2108173370361328,
+      0.44491982817649844
+    ],
+    "DEF-Brow_Crease_Across_4.R": [
+      0.02272406592965126,
+      1.2108173370361328,
+      0.44491982817649844
+    ],
+    "DEF-Eyebrow_Lower_4.R": [
+      0.02271454408764839,
+      1.2108145952224731,
+      0.44491811454296115
+    ],
+    "DEF-Eyebrow_Upper_3.R": [
+      0.04258657991886139,
+      1.2301496267318726,
+      0.4486440455913544
+    ],
+    "DEF-Eyebrow_Across_2.R": [
+      0.04259553551673889,
+      1.2301493883132935,
+      0.4486482328176499
+    ],
+    "DEF-Brow_Crease_Across_3.R": [
+      0.042139310389757156,
+      1.2160985469818115,
+      0.4486643558740616
+    ],
+    "DEF-Eyebrow_Lower_3.R": [
+      0.042139310389757156,
+      1.2160985469818115,
+      0.4486643558740616
+    ],
+    "DEF-Eyebrow_Across_1.R": [
+      0.07708913832902908,
+      1.2291877269744873,
+      0.4649244582653046
+    ],
+    "DEF-Eyebrow_Upper_2.R": [
+      0.07708653062582016,
+      1.2291905879974365,
+      0.46491848289966586
+    ],
+    "DEF-Brow_Crease_Across_2.R": [
+      0.07496009767055511,
+      1.2173044681549072,
+      0.46282786488533023
+    ],
+    "DEF-Eyebrow_Lower_2.R": [
+      0.07495364546775818,
+      1.217312216758728,
+      0.4628167635202408
+    ],
+    "DEF-Eyebrow_Upper_1.R": [
+      0.08843347430229187,
+      1.204580545425415,
+      0.48751508057117465
+    ],
+    "DEF-Eyebrow_Lower_1.R": [
+      0.08843347430229187,
+      1.204580545425415,
+      0.48751508057117465
+    ],
+    "DEF-Temple_2.R": [
+      0.09775258600711823,
+      1.2023917436599731,
+      0.5371234676241875
+    ],
+    "DEF-FaceRing_8.R": [
+      0.09237934648990631,
+      1.1875174045562744,
+      0.5028953438997269
+    ],
+    "DEF-Cheek_5_2.R": [
+      0.09237917512655258,
+      1.1875200271606445,
+      0.5028952097892762
+    ],
+    "DEF-EyeLid_Crease_5.R": [
+      0.024719225242733955,
+      1.1690406799316406,
+      0.4738094544410706
+    ],
+    "DEF-EyeLid_Crease_9.R": [
+      0.08140788972377777,
+      1.1727385520935059,
+      0.48747846841812137
+    ],
+    "DEF-Cheek_5_1.R": [
+      0.0826236754655838,
+      1.1815311908721924,
+      0.4885700678825379
+    ],
+    "DEF-EyeLid_Crease_10.R": [
+      0.0826236829161644,
+      1.1815311908721924,
+      0.4885700678825379
+    ],
+    "DEF-Crease_Lid_Across_1.R": [
+      0.08114296197891235,
+      1.1913671493530273,
+      0.48439164817333225
+    ],
+    "DEF-EyeLid_Crease_1.R": [
+      0.08114095032215118,
+      1.1913723945617676,
+      0.4843829905986786
+    ],
+    "DEF-Crease_Lid_Across_3.R": [
+      0.048644717782735825,
+      1.2039265632629395,
+      0.46725891888141635
+    ],
+    "DEF-EyeLid_Crease_3.R": [
+      0.048644717782735825,
+      1.2039265632629395,
+      0.46725891888141635
+    ],
+    "DEF-Crease_Lid_Across_4.R": [
+      0.027922241017222404,
+      1.1937146186828613,
+      0.46830281972885135
+    ],
+    "DEF-EyeLid_Crease_4.R": [
+      0.027922241017222404,
+      1.1937146186828613,
+      0.46830281972885135
+    ],
+    "DEF-NoseBridge_1_2.R": [
+      0.027922241017222404,
+      1.1937146186828613,
+      0.46830281972885135
+    ],
+    "DEF-Crease_Lid_Across_2.R": [
+      0.06934571266174316,
+      1.2005409002304077,
+      0.47343609094619754
+    ],
+    "DEF-EyeLid_Crease_2.R": [
+      0.06934601068496704,
+      1.2005419731140137,
+      0.47343536078929904
+    ],
+    "DEF-EyeLid_Crease_6.R": [
+      0.03546113520860672,
+      1.1597237586975098,
+      0.47252855062484744
+    ],
+    "DEF-EyeLid_Crease_7.R": [
+      0.056253574788570404,
+      1.1560089588165283,
+      0.47398025155067447
+    ],
+    "DEF-EyeLid_Crease_8.R": [
+      0.07399546355009079,
+      1.1623907089233398,
+      0.48141712307929996
+    ],
+    "DEF-Eye.R": [
+      0.04682156816124916,
+      1.1849058866500854,
+      0.5086636281013489
+    ],
+    "DEF-NoseCrease_0.R": [
+      0.036654941737651825,
+      1.1667197942733765,
+      0.4742854124307633
+    ],
+    "DEF-NoseCrease_1.R": [
+      0.03545970842242241,
+      1.1597157716751099,
+      0.47252655386924747
+    ],
+    "DEF-Eyelid_Bot_2.R": [
+      0.03665491193532944,
+      1.1667197942733765,
+      0.4742854124307633
+    ],
+    "DEF-Eyelid_Top_3.R": [
+      0.04777474328875542,
+      1.19829523563385,
+      0.46909679830074313
+    ],
+    "DEF-Eyelid_Top_4.R": [
+      0.030752090737223625,
+      1.1903574466705322,
+      0.4706686025857926
+    ],
+    "DEF-Eyelid_Top_2.R": [
+      0.06615423411130905,
+      1.1951017379760742,
+      0.47444241106510165
+    ],
+    "DEF-Eyelid_Bot_1.R": [
+      0.027486354112625122,
+      1.1711163520812988,
+      0.47637352705001834
+    ],
+    "DEF-NoseBridge_2_1.R": [
+      0.02675718441605568,
+      1.1721482276916504,
+      0.47604553759098056
+    ],
+    "DEF-NoseBridge_2_2.R": [
+      0.024528658017516136,
+      1.1687504053115845,
+      0.4736002123355866
+    ],
+    "DEF-Eyelid_Bot_3.R": [
+      0.05378856509923935,
+      1.1658823490142822,
+      0.4739757513999939
+    ],
+    "DEF-Cheek_2_0.R": [
+      0.05378859490156174,
+      1.1658823490142822,
+      0.4739757513999939
+    ],
+    "DEF-Cheek_2_1.R": [
+      0.056238409131765366,
+      1.1560693979263306,
+      0.4739802217483521
+    ],
+    "DEF-Eyelid_Bot_4.R": [
+      0.06949783861637115,
+      1.1704070568084717,
+      0.47978109478950504
+    ],
+    "DEF-Cheek_3_0.R": [
+      0.06949786841869354,
+      1.1704070568084717,
+      0.47978110969066623
+    ],
+    "DEF-Cheek_3_1.R": [
+      0.07400102913379669,
+      1.1623806953430176,
+      0.4814191496372223
+    ],
+    "DEF-Cheek_4_0.R": [
+      0.0793195515871048,
+      1.1795570850372314,
+      0.4865698403120041
+    ],
+    "DEF-Cheek_4_1.R": [
+      0.08140898495912552,
+      1.1727348566055298,
+      0.48747894525527957
+    ],
+    "DEF-Eyelid_Top_1.R": [
+      0.07911550998687744,
+      1.182057499885559,
+      0.48600466907024387
+    ],
+    "EyeDot.R": [
+      0.046821579337120056,
+      1.1842167377471924,
+      0.46939292907714847
+    ],
+    "DEF-Lip_Bot_Bot_2.L": [
+      -0.014057787135243416,
+      1.0890107154846191,
+      0.4566926991939545
+    ],
+    "DEF-Lip_Bot_Across.L": [
+      -0.014058301225304604,
+      1.0890108346939087,
+      0.45669280350208286
+    ],
+    "DEF-Lip_Bot_Top_2.L": [
+      -0.014831225387752056,
+      1.0970768928527832,
+      0.451808232665062
+    ],
+    "DEF-Lip_Bot_Bot_2.R": [
+      0.014058048836886883,
+      1.0890108346939087,
+      0.4566927587985993
+    ],
+    "DEF-Lip_Bot_Across.R": [
+      0.01405856292694807,
+      1.0890109539031982,
+      0.45669286310672763
+    ],
+    "DEF-Lip_Bot_Top_2.R": [
+      0.014831370674073696,
+      1.0970770120620728,
+      0.45180829226970676
+    ],
+    "DEF-Lip_Top_Across.L": [
+      -0.017043456435203552,
+      1.1069121360778809,
+      0.450086105465889
+    ],
+    "DEF-Lip_Top_Top_1.L": [
+      -0.01703348010778427,
+      1.1069217920303345,
+      0.4500710999965668
+    ],
+    "DEF-Lip_Top_Bot_1.L": [
+      -0.014884509146213531,
+      1.1008539199829102,
+      0.45438555240631107
+    ],
+    "DEF-Lip_Top_Across.R": [
+      0.017043452709913254,
+      1.10691237449646,
+      0.4500860607624054
+    ],
+    "DEF-Lip_Top_Top_1.R": [
+      0.017033476382493973,
+      1.1069220304489136,
+      0.4500710552930832
+    ],
+    "DEF-Lip_Top_Bot_1.R": [
+      0.014884592033922672,
+      1.1008540391921997,
+      0.4543855077028275
+    ],
+    "DEF-FaceRing_7.L": [
+      -0.09375544637441635,
+      1.1665667295455933,
+      0.5039214080572129
+    ],
+    "DEF-Cheek_Jawline_Across_1.L": [
+      -0.09374697506427765,
+      1.1664918661117554,
+      0.5039023941755295
+    ],
+    "DEF-Cheek_4_2.L": [
+      -0.09374697506427765,
+      1.1664918661117554,
+      0.5039023941755295
+    ],
+    "DEF-JawLine_1.L": [
+      -0.09883391112089157,
+      1.1715871095657349,
+      0.5434172710776329
+    ],
+    "DEF-Forehead_2.M": [
+      2.513866093067918e-08,
+      1.2542682886123657,
+      0.4478021150827408
+    ],
+    "DEF-FaceRing_3.L": [
+      -0.015979615971446037,
+      1.164208173751831,
+      0.45904173314571384
+    ],
+    "DEF-NoseBridge_2_3.L": [
+      -0.015979573130607605,
+      1.164207935333252,
+      0.45904170334339145
+    ],
+    "DEF-NoseMidLine_3.L": [
+      -0.015979573130607605,
+      1.164207935333252,
+      0.45904170334339145
+    ],
+    "DEF-Nose_3.M": [
+      2.9302514192863782e-08,
+      1.166440486907959,
+      0.44960373997688297
+    ],
+    "DEF-FaceRing_3.R": [
+      0.015979671850800514,
+      1.164208173751831,
+      0.45904174804687503
+    ],
+    "DEF-NoseBridge_2_3.R": [
+      0.015979629009962082,
+      1.164207935333252,
+      0.45904171824455264
+    ],
+    "DEF-NoseMidLine_3.R": [
+      0.015979629009962082,
+      1.164207935333252,
+      0.45904171824455264
+    ],
+    "DEF-Forehead_2_2.L": [
+      -0.07896795123815536,
+      1.2518811225891113,
+      0.4762938952445984
+    ],
+    "DEF-Forehead_4_2.L": [
+      -0.019899049773812294,
+      1.253279447555542,
+      0.4484432077407837
+    ],
+    "DEF-Forehead_3_2.L": [
+      -0.04441617429256439,
+      1.2558344602584839,
+      0.4549212193489075
+    ],
+    "DEF-Forehead_1_2.L": [
+      -0.09274876117706299,
+      1.228354811668396,
+      0.5026868170499802
+    ],
+    "DEF-Brow_Crease_Across_1.L": [
+      -0.08843570947647095,
+      1.2045793533325195,
+      0.4875255858898163
+    ],
+    "DEF-Cheek_1_4.R": [
+      0.019756630063056946,
+      1.076046109199524,
+      0.4700514560937882
+    ],
+    "DEF-LaughLine_4.R": [
+      0.015459572896361351,
+      1.0816394090652466,
+      0.4662630444765091
+    ],
+    "DEF-JawLine_3.R": [
+      0.08357132226228714,
+      1.116255521774292,
+      0.5536769738793373
+    ],
+    "DEF-FaceRing_4.R": [
+      0.031590308994054794,
+      1.1501814126968384,
+      0.4631655848026276
+    ],
+    "DEF-NoseCrease_2.R": [
+      0.031590335071086884,
+      1.1501814126968384,
+      0.4631655699014664
+    ],
+    "DEF-Cheek_Jawline_Across_3.R": [
+      0.08123871684074402,
+      1.1118988990783691,
+      0.5023005193471909
+    ],
+    "DEF-Cheek_Cheek_Across_2.R": [
+      0.08112504333257675,
+      1.1118589639663696,
+      0.5022146290540696
+    ],
+    "DEF-Cheek_2_3.R": [
+      0.05662142112851143,
+      1.101406455039978,
+      0.4853206610679627
+    ],
+    "DEF-Cheek_Cheek_Across_1.R": [
+      0.05650955066084862,
+      1.1014095544815063,
+      0.4852266049385071
+    ],
+    "DEF-NoseRing_4.R": [
+      0.021199699491262436,
+      1.1427061557769775,
+      0.45705633223056796
+    ],
+    "DEF-Cheek_1_1.R": [
+      0.021199684590101242,
+      1.1427061557769775,
+      0.45705637693405154
+    ],
+    "DEF-NoseRing_2.R": [
+      0.015195658430457115,
+      1.124406337738037,
+      0.45091532528400424
+    ],
+    "DEF-Nose_Lip_Across.R": [
+      0.015195615589618683,
+      1.124406099319458,
+      0.45091532528400424
+    ],
+    "DEF-NoseFront_2.R": [
+      0.01663997583091259,
+      1.1369218826293945,
+      0.4359675979614258
+    ],
+    "DEF-NoseMidLine_1.R": [
+      0.01663987897336483,
+      1.136921763420105,
+      0.43596771717071536
+    ],
+    "DEF-NoseRing_5.R": [
+      0.01249918807297945,
+      1.1475355625152588,
+      0.44577330708503726
+    ],
+    "DEF-NoseMidLine_2.R": [
+      0.012499160133302212,
+      1.1475354433059692,
+      0.4457734262943268
+    ],
+    "DEF-LaughLine_3.R": [
+      0.02938086912035942,
+      1.0923312902450562,
+      0.4713627135753632
+    ],
+    "DEF-LaughLine_1.R": [
+      0.031698938459157944,
+      1.111075520515442,
+      0.4647735691070557
+    ],
+    "DEF-LaughLine_Cheek_Across_1_1.R": [
+      0.031672846525907516,
+      1.1109683513641357,
+      0.4647997653484345
+    ],
+    "DEF-FaceRing_5.R": [
+      0.0603451281785965,
+      1.1308585405349731,
+      0.46920651555061343
+    ],
+    "DEF-Cheek_2_2.R": [
+      0.060343965888023376,
+      1.1308581829071045,
+      0.46920602381229404
+    ],
+    "DEF-FaceRing_6.R": [
+      0.08356428146362305,
+      1.1415154933929443,
+      0.4867132937908173
+    ],
+    "DEF-Cheek_3_2.R": [
+      0.08366584032773972,
+      1.1415599584579468,
+      0.48678973674774173
+    ],
+    "DEF-JawLine_2.R": [
+      0.09630114585161209,
+      1.1464134454727173,
+      0.548550378382206
+    ],
+    "DEF-LaughLine_2.R": [
+      0.03356616199016571,
+      1.0994629859924316,
+      0.47114719808101657
+    ],
+    "DEF-LaughLine_Cheek_Across_2_1.R": [
+      0.033427949994802475,
+      1.0994337797164917,
+      0.47108622252941135
+    ],
+    "DEF-Cheek_1_3.R": [
+      0.04069974273443222,
+      1.099442720413208,
+      0.47341952085495
+    ],
+    "DEF-LaughLine_Cheek_Across_2_2.R": [
+      0.0405537448823452,
+      1.0994577407836914,
+      0.47336629390716556
+    ],
+    "DEF-Cheek_Jawline_Across.R": [
+      0.08869785815477371,
+      1.1290907859802246,
+      0.5253248399496079
+    ],
+    "DEF-Cheek_4_3.R": [
+      0.08869785815477371,
+      1.1290907859802246,
+      0.5253248399496079
+    ],
+    "DEF-Cheek_1_2.R": [
+      0.04042728245258331,
+      1.1181350946426392,
+      0.46548284947872165
+    ],
+    "DEF-LaughLine_Cheek_Across_1_2.R": [
+      0.040363747626543045,
+      1.1180864572525024,
+      0.46547732114791873
+    ],
+    "DEF-Lip_Top_Top_2.R": [
+      0.028107646852731705,
+      1.0989428758621216,
+      0.4672604387998581
+    ],
+    "DEF-Lip_Top_Bot_2.R": [
+      0.028107646852731705,
+      1.0989428758621216,
+      0.4672604387998581
+    ],
+    "DEF-LaughLine_Lip_Across_1.R": [
+      0.028107646852731705,
+      1.0989428758621216,
+      0.4672604387998581
+    ],
+    "DEF-LaughLine_Lip_Across_2.R": [
+      0.027070412412285805,
+      1.0978331565856934,
+      0.46819371342659
+    ],
+    "DEF-FaceRing_7.R": [
+      0.09375547617673874,
+      1.1665667295455933,
+      0.5039214527606964
+    ],
+    "DEF-Cheek_Jawline_Across_1.R": [
+      0.09374700486660004,
+      1.1664918661117554,
+      0.5039024388790131
+    ],
+    "DEF-Cheek_4_2.R": [
+      0.09374700486660004,
+      1.1664918661117554,
+      0.5039024388790131
+    ],
+    "DEF-JawLine_1.R": [
+      0.09883392602205276,
+      1.1715871095657349,
+      0.5434173157811165
+    ],
+    "DEF-Forehead_2_2.R": [
+      0.07896798104047775,
+      1.2518811225891113,
+      0.4762939250469208
+    ],
+    "DEF-Forehead_4_2.R": [
+      0.019899098202586174,
+      1.253279447555542,
+      0.4484432077407837
+    ],
+    "DEF-Forehead_3_2.R": [
+      0.044416218996047974,
+      1.2558344602584839,
+      0.4549212491512299
+    ],
+    "DEF-Forehead_1_2.R": [
+      0.09274882078170776,
+      1.2283546924591064,
+      0.502686876654625
+    ],
+    "DEF-Brow_Crease_Across_1.R": [
+      0.08843573182821274,
+      1.2045793533325195,
+      0.4875256007909775
+    ],
+    "DEF-FaceRing_2.L": [
+      -0.016429353505373,
+      1.1879754066467285,
+      0.45467748105525974
+    ],
+    "DEF-NoseBridge_1_1.L": [
+      -0.016429133713245392,
+      1.1879751682281494,
+      0.4546775257587433
+    ],
+    "DEF-Nose_2.M": [
+      2.763376194536704e-08,
+      1.1873074769973755,
+      0.4483880287408829
+    ],
+    "DEF-FaceRing_2.R": [
+      0.016429409384727478,
+      1.1879754066467285,
+      0.4546775108575821
+    ],
+    "DEF-NoseBridge_1_1.R": [
+      0.01642918959259987,
+      1.1879751682281494,
+      0.4546775555610657
+    ],
+    "CTR-COR-Thumb_2.L": [
+      -0.18709802627563477,
+      0.7767991423606873,
+      0.23204800844192508
+    ],
+    "DEF-Nose_5.M": [
+      3.793201486246289e-08,
+      1.1375792026519775,
+      0.4268789625167847
+    ],
+    "DEF-NoseFront_1.L": [
+      3.793201486246289e-08,
+      1.1375792026519775,
+      0.4268789625167847
+    ],
+    "DEF-NoseFront_1.R": [
+      3.793201486246289e-08,
+      1.1375792026519775,
+      0.4268789625167847
+    ],
+    "DEF-NoseRing_3.L": [
+      -0.025274598971009254,
+      1.13088059425354,
+      0.45899446666240695
+    ],
+    "DEF-NoseRing_3.R": [
+      0.02527470514178276,
+      1.13088059425354,
+      0.45899451136589053
+    ],
+    "DEF-Toe.R": [
+      0.12311267107725143,
+      0.027449240908026695,
+      0.04564467430114749
+    ],
+    "DEF-COR-Shin_Top.R": [
+      0.1076144427061081,
+      0.4565196633338928,
+      0.4759548789262772
+    ],
+    "DEF-Foot.R": [
+      0.11999987810850143,
+      0.07999779284000397,
+      0.14999923467636112
+    ],
+    "DEF-COR-Shin_Bot.R": [
+      0.13399627804756165,
+      0.4163006842136383,
+      0.3111812210083008
+    ],
+    "DEF-COR-ShinCap.R": [
+      0.1336144655942917,
+      0.5085650682449341,
+      0.2699875569343567
+    ],
+    "DEF-Shin1.R": [
+      0.1322910040616989,
+      0.4503399431705475,
+      0.2746539449691773
+    ],
+    "DEF-Shin2.R": [
+      0.12585146725177765,
+      0.24201741814613342,
+      0.2280436491966248
+    ],
+    "DEF-Thigh1.R": [
+      0.08163906633853912,
+      0.5759295225143433,
+      0.6384589000046254
+    ],
+    "DEF-Thigh2.R": [
+      0.1069880872964859,
+      0.5131462812423706,
+      0.4566026216745377
+    ],
+    "DEF-COR-Thigh_Back.R": [
+      0.08011189103126526,
+      0.5181403160095215,
+      0.7214215061068535
+    ],
+    "DEF-Hand.R": [
+      0.23000144958496094,
+      0.7899969220161438,
+      0.27999455094337466
+    ],
+    "DEF-Index1.R": [
+      0.21008892357349396,
+      0.7874045968055725,
+      0.25770923852920535
+    ],
+    "DEF-COR-Thumb_3.R": [
+      0.1868761032819748,
+      0.7752032279968262,
+      0.2070608472824097
+    ],
+    "DEF-COR-HLP-Thumb1.R": [
+      0.1868761032819748,
+      0.7752032279968262,
+      0.2070608472824097
+    ],
+    "DEF-Index2.R": [
+      0.19621682167053223,
+      0.7817333936691284,
+      0.20810032248497012
+    ],
+    "DEF-Index3.R": [
+      0.1900436133146286,
+      0.7740302085876465,
+      0.17193210482597354
+    ],
+    "DEF-Index4.R": [
+      0.18607962131500244,
+      0.7655106782913208,
+      0.1509189343452454
+    ],
+    "DEF-Middle1.R": [
+      0.224537193775177,
+      0.7884058952331543,
+      0.25528285264968875
+    ],
+    "DEF-Middle2.R": [
+      0.21546714007854462,
+      0.7834033966064453,
+      0.2016948199272156
+    ],
+    "DEF-Middle3.R": [
+      0.2104118913412094,
+      0.7736082077026367,
+      0.1612457072734833
+    ],
+    "DEF-Middle4.R": [
+      0.20762600004673004,
+      0.7660024166107178,
+      0.14061394691467288
+    ],
+    "DEF-Ring1.R": [
+      0.23812612891197205,
+      0.7878773212432861,
+      0.25313958883285526
+    ],
+    "DEF-Ring2.R": [
+      0.23481181263923645,
+      0.782632052898407,
+      0.2058462238311768
+    ],
+    "DEF-Ring3.R": [
+      0.2331589311361313,
+      0.7769415974617004,
+      0.16677153468132022
+    ],
+    "DEF-Ring4.R": [
+      0.23169514536857605,
+      0.7695428729057312,
+      0.1439546084403992
+    ],
+    "DEF-Pinky1.R": [
+      0.25176379084587097,
+      0.7845932245254517,
+      0.25187963604927066
+    ],
+    "DEF-Pinky2.R": [
+      0.25327783823013306,
+      0.7809374928474426,
+      0.20889905452728275
+    ],
+    "DEF-Pinky3.R": [
+      0.25423765182495117,
+      0.7755801677703857,
+      0.17909449696540836
+    ],
+    "DEF-Pinky4.R": [
+      0.2542501389980316,
+      0.7702748775482178,
+      0.1633197402954102
+    ],
+    "DEF-Thumb1.R": [
+      0.21501033008098602,
+      0.7864872217178345,
+      0.27210653185844424
+    ],
+    "DEF-Thumb2.R": [
+      0.18476900458335876,
+      0.7711795568466187,
+      0.24359920978546146
+    ],
+    "DEF-Thumb3.R": [
+      0.1681981384754181,
+      0.7584232687950134,
+      0.21725380778312686
+    ],
+    "DEF-COR-Thumb_2.R": [
+      0.17661665380001068,
+      0.7680695056915283,
+      0.2172302341461182
+    ],
+    "DEF-COR-HLP-Thumb2.R": [
+      0.17661665380001068,
+      0.7680695056915283,
+      0.2172302341461182
+    ],
+    "DEF-COR-Thumb_1.R": [
+      0.23741458356380463,
+      0.7743582129478455,
+      0.26394889116287235
+    ],
+    "DEF-Forearm1.R": [
+      0.2429039627313614,
+      0.8752739429473877,
+      0.47496681272983554
+    ],
+    "DEF-Forearm2.R": [
+      0.23664909601211548,
+      0.833401083946228,
+      0.3792710041999817
+    ],
+    "DEF-Upperarm1.R": [
+      0.11308654397726059,
+      0.9638485312461853,
+      0.6061990743875504
+    ],
+    "DEF-Upperarm2.R": [
+      0.17850928008556366,
+      0.9192105531692505,
+      0.5400633177161217
+    ],
+    "DEF-COR-Upperarm_Bot.R": [
+      0.11296392977237701,
+      0.9255155324935913,
+      0.6006269043684006
+    ],
+    "DEF-COR-Upperarm_Top.R": [
+      0.13178184628486633,
+      1.0018436908721924,
+      0.6027412487566471
+    ],
+    "DEF-COR-Upperarm_Front.R": [
+      0.11554577201604843,
+      0.9662415385246277,
+      0.5610778293013573
+    ],
+    "CTR-COR-Thumb_2.R": [
+      0.18712115287780762,
+      0.7767820954322815,
+      0.23202464342117313
+    ],
+    "Root_Ear.L": [
+      -0.0935438796877861,
+      1.1682254076004028,
+      0.5599725431203842
+    ],
+    "DEF-Ear_Bot.L": [
+      -0.09689303487539291,
+      1.163550853729248,
+      0.5688165163993836
+    ],
+    "DEF-Ear_Top.L": [
+      -0.09730707108974457,
+      1.1750506162643433,
+      0.5680512151122094
+    ],
+    "Root_Ear.R": [
+      0.0935438796877861,
+      1.1682254076004028,
+      0.5599725878238678
+    ],
+    "DEF-Ear_Bot.R": [
+      0.09689302742481232,
+      1.163550853729248,
+      0.5688165611028672
+    ],
+    "DEF-Ear_Top.R": [
+      0.09730707108974457,
+      1.1750506162643433,
+      0.5680512598156929
+    ]
+  },
+  "modelSHA256": "5da5d483b0bdb1499db2e8efc0c0531c144846ca941ad2d45a2b0177728fb000",
+  "notes": [
+    "Source evaluated geometry was rebound in the seated pose.",
+    "Original control rig and morph correctives are retained in the pinned source, not claimed as native dynamic controls.",
+    "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted."
+  ]
+}

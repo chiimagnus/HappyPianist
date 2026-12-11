@@ -18,11 +18,25 @@
   `Hand  - Realistic`。
 - 原 blend 的逐项许可：`Body Male - Realistic` 集合由 Julien Kaspar 提供，包含上述人体及两眼，标记为 CC0；
   `Hand  - Realistic` 由 Dan Ulrich 提供，也标记为 CC0。
-  包内 README 明确这些基础资产为 CC0；另存的 Rain Rig CC-BY 许可文本不作为本项目自建骨骼或其他资产的许可依据，本项目不分发该 Rig。
+  包内 README 明确这些基础资产为 CC0；Rain 的 CC BY 许可独立适用于下述 Rain 角色资产，不作为本项目自建 CC0 参考骨骼或其他资产的许可依据。
 - 本项目新增：坐姿骨骼、蒙皮、手部衔接、衣服与短发、材质、面部控制、指腹标记。
   生成源与产物遵循本仓库的项目许可；不改变原 CC0 基础网格的许可。
 
 资产不使用仓库中的 `xiaocheng.usdz`，也未使用 AI 生成图像、第三方视频或研究模型权重。
+
+## Rain 动画电影风格候选
+
+[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。该角色使用官方 Rain v4 源文件，保留原美术设计，坐姿与马尾经过静态适配。下载官方页面实际提供的 `rain-v3.4.blend`，按署名文件的 SHA-256 核对源身份。转换命令：
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --threads 4 --disable-autoexec \
+  /path/to/rain-v3.4.blend --python-exit-code 1 \
+  --python Tools/Performer/native/export_rain_preview.py -- NEW_DIRECTORY
+```
+
+实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。现有 USDZ 由 Git LFS 保存，重新转换的不同字节必须重新核验，不能冒用已有标定身份。
+
+通过 `Tools/Build/stage-rain-v4.json` 选用，不替换默认 CC0 参考角色。坐姿仅供静态预览；下一阶段须独立建立个体关节域、指腹/踏板/座椅接触、动态形变与原生绑定合同后，才能接入演奏轨迹。现有动作不可跨角色复用。
 
 ## 重新生成
 

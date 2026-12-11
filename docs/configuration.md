@@ -72,7 +72,9 @@ SHA256
 同目录 `korsica-v3-stage-inputs-receipt.json` 记录来源、制作脚本与回读身份；源 Blender SHA-256 为 `753ae790e4e557b8dd55e2a74ab6e9a22ad91aca66663257136fe2ef390df9fc`。
 该候选保留 387 个骨骼节点及既有静态标定；自然关节域和连续演奏尚未建立。没有本地研究归档时，不能从 Git checkout 自动取得受限资产，也不能用重新导出的不同字节冒充此候选。
 
-同一 Xcode 构建入口通过设置选择配置，无需改 Swift 源码或替换正式模型：
+`Tools/Build/stage-rain-v4.json` 选择动画电影风格的 Rain 静态候选；其可再分发的 CC BY 4.0 USDZ 与静态标定由仓库直接管理，详见[人物资产制作](../Tools/Performer/README.md#rain-动画电影风格候选)。该候选拥有独立身份，不继承任何旧人物的动作合同，尚未进入 Release。
+
+同一 Xcode 构建入口通过设置选择配置，无需改 Swift 源码或替换正式模型。将下列配置文件名换成 `stage-rain-v4.json` 即可选择 Rain：
 
 ```sh
 xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
@@ -82,7 +84,7 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；若真实资产位于仓库外，将其设为包含所选文件的资产根目录。
 配置中的每个 `file` 都相对这个根目录，禁止绝对路径、越级与符号链接逃逸；每个引用逐文件核对 SHA-256。
-Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；CC0 与 Korsica 均提供对应清单。
+Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；CC0、Korsica 与 Rain 均提供对应清单。
 新增配置或更改文件引用时，先用同一安装工具验证并更新清单，再执行上述构建命令：
 
 ```sh
@@ -98,7 +100,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 
 | 配置内容 | 行为与边界 |
 | --- | --- |
-| `performer` | 引用原生模型、源身份、rig、个体标定、独立原生导入合同、实际骨数与许可。只有静态标定或未建立关节域的模型只能静态显示；Korsica 不继承 CC0 的动态合同。 |
+| `performer` | 引用原生模型、源身份、rig、个体标定、独立原生导入合同、实际骨数与许可。只有静态标定或未建立关节域的模型只能静态显示；Korsica 与 Rain 均不继承 CC0 的动态合同。 |
 | `piano` | 引用原生模型与同版键盘／键程／踏板／琴凳几何；音乐规划、琴键与踏板回放核对同一几何身份。 |
 | `presentation.scale` | `(0, 1]` 的普通预览目标比例，默认 `1`，同时缩放人物与钢琴；窗口适配可进一步缩小。真实大小模式按源资产米制 1:1，外层补偿内部展示比例；系统限制空间时显示最终实际比例，不把半尺寸报为 100%。 |
 | `presentation.yawRadians` | `[-π, π]` 的整体舞台朝向，默认 `0`；内部舞台节点保存该变换，窗口居中与尺寸适配不会覆盖它。 |
