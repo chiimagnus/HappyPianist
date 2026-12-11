@@ -45,8 +45,19 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；无活跃测试或求解。准备段source-export已验，下一步仅在隔离App注册这两段原字节动作，\
-核真实候选后跑既有StageHandoff与Roamer近手/全景、暂停seek关闭；GPU与交互尚pending。
+2026-12-12 当前恢复点：T22仍in_progress；source-export已提交22cc07f87effdaf704d67994075fe3f2805bec42。\
+唯一活跃命令58948ba2-da47-41aa-8778-09b9edccb8ec，phase=t22-full-opening-200-c07-v1，\
+只选actualRainNativeGeneration；fresh generate从0起257格至4.17s，不拼旧prefix/replay。
+同CRH缓存/1157冻结输入，identity SHA4d4d6a713b13e9e31b2dded829d058c5fe8ea2d36f4bff5dca82dde0be678e00；\
+预算每solve200、整任务owner1800s/XCTest1920s/外层3600s，数值参数探索仍2轮，全窗尝试第2次。未改54轴/搜索盒/停止门/目标/资产音乐；当前主树并行记谱未编入。
+运行指针在CRH根t22-full-opening-200-c07-v1-{run-identity,invocation}.json，\
+真实终态将写t22-full-opening-200-c07-v1.terminal.json；\
+原件OUTPUT=generate-opening-200-c07/rain-generate-258A9D6F-B0A3-45E9-B3DC-E9CA5D93EC65。\
+下一步只读完整checkpoint的entry/0/首音及后续边界，不重复启动或延预算。
+准备段实际App已验：9acc build rc0，f176 StageHandoff rc0/1pass0skip；实际bundle2候选非空且同源。Roamer原速近手/全景显示、\
+clip1自然结束/重播/真实暂停/seek、切clip2/自然结束、仅音乐rest和关闭回库均取得实际状态；handoff恢复native camera。
+本地原件与范围见research/2026-12-12/native-rain-generation/preparation-native-app/receipt.json（SHA990ff33e93355c4a2c3b4b02bbabec60d897f8c6b867c54354a2ca55bc209644）。\
+手型仍偏伸展、左腕遮挡，专业自然度/触键/连续几何未过；可见房间地面上方外观，静态支承/场景放置未验。仅音乐rest未见下肢相对琴新偏移；曲库关闭后空间取景完整性未核销。
 CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i；\
 09e3955b-daa7-4b19-bdca-484e808efb43（t22-preparation-source-export-v1）真实rc0、2tests/0fail/skip，\
 Tests44b3；1155实际输入运行中0变化。
@@ -72,7 +83,7 @@ full-opening-200-v1/receipt.json。
 三个旧断格left F#2原面1529/7533 ambiguousBoundary被错误扩为全局否决；返回base clear不等于被拒trial clear。\
 parameter4在未验自然域的工程盒−0.5rad下界，不据此称自然不可达；旧慢格94仅最后步弱偏好微调不能外推全部200轮，不改搜索盒/停止门。
 数值参数探索仍2轮；Swift-O/noCoverage/C-O3、visionOS27.2、ZIP0.9.20/22787ffb，原安全行观察e730f0a5与aff2/ef623锚点保留。\
-准备段原生查看后仍需新source完整首窗回归；实际触键/release、连续路径与研究交互未验收。
+准备段仅完成上述有界原生查看；完整首窗、实际触键/release、连续路径与正式演出交互仍待验收。
 
 已保存基础：合同/唯一采样器1ad37c2ee419df2cfce3565528e9613980615044；\
 同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。\
