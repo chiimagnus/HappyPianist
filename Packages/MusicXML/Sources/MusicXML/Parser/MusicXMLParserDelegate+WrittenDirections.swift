@@ -10,12 +10,12 @@ extension MusicXMLParserDelegate {
             state.currentWrittenDirectionOffsetAttributes = [:]
             state.currentWrittenDirectionTypeAttributes = [:]
             state.nextWrittenDirectionElementOrdinal = 0
-            state.writtenDirectionStack = []
+            state.writtenElementStack = []
             state.pendingWrittenDirectionElements = []
             return
         }
-        if !state.writtenDirectionStack.isEmpty {
-            state.writtenDirectionStack.append(.init(name: name, attributes: attributes))
+        if !state.writtenElementStack.isEmpty {
+            state.writtenElementStack.append(.init(name: name, attributes: attributes))
             return
         }
         if name == "offset", state.elementPath.dropLast().last == "direction" {
@@ -30,17 +30,18 @@ extension MusicXMLParserDelegate {
         state.nextWrittenDirectionElementOrdinal += 1
         // Wedge and fermata already have their own written fact models.
         guard name != "wedge", name != "fermata" else { return }
-        state.writtenDirectionStack.append(.init(name: name, attributes: attributes))
+        state.writtenElementStack.append(.init(name: name, attributes: attributes))
     }
 
     func endWrittenDirectionElement(_ name: String) {
+        guard state.isInDirection else { return }
         if name == "offset", state.elementPath.dropLast().last == "direction" {
             state.currentWrittenDirectionOffsetToken = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        guard state.writtenDirectionStack.last?.name == name,
-              let element = state.writtenDirectionStack.popLast() else { return }
-        if let parent = state.writtenDirectionStack.indices.last {
-            state.writtenDirectionStack[parent].children.append(element)
+        guard state.writtenElementStack.last?.name == name,
+              let element = state.writtenElementStack.popLast() else { return }
+        if let parent = state.writtenElementStack.indices.last {
+            state.writtenElementStack[parent].children.append(element)
         } else {
             state.pendingWrittenDirectionElements.append((
                 ordinal: state.nextWrittenDirectionElementOrdinal - 1,
@@ -53,7 +54,7 @@ extension MusicXMLParserDelegate {
     func finalizeWrittenDirections() {
         defer {
             state.pendingWrittenDirectionElements = []
-            state.writtenDirectionStack = []
+            state.writtenElementStack = []
             state.currentWrittenDirectionAttributes = [:]
             state.currentWrittenDirectionTypeAttributes = [:]
         }

@@ -7,7 +7,7 @@ import MusicXML
 enum WrittenPointDirectionProjection {
     typealias Mark = ScoreNotationProjection.Mark
     typealias Run = ScoreWrittenDirectionMark.Run
-    typealias Element = MusicXMLWrittenDirection.Element
+    typealias Element = MusicXMLWrittenElement
 
     private static let dynamicTokens = Set(
         "p pp ppp pppp ppppp pppppp f ff fff ffff fffff ffffff mp mf sf sfp sfpp fp rf rfz sfz sffz fz n pf sfzp".split(separator: " ").map(String.init)
