@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "id": "local-69da25df5759cfd1",
+  "leadInSeconds": 1,
+  "performance": {
+    "file": "performance.json",
+    "sha256": "478744f2f2263e3f209f8d422d667495ace356e9df52b9fa664c8c5628812a46"
+  },
+  "plan": {
+    "file": "plan.json",
+    "sha256": "8330e0ed112cfbe67d15eab93c38d10f6fa0c8e6e162e3d597611da070fea63d"
+  },
+  "score": {
+    "file": "Prélude en do majeur, BWV 846.musicxml",
+    "sha256": "69da25df5759cfd1565e439917af1ac20fabfe7eafab03f81d72594e9b4c2bbc"
+  },
+  "keyboard": {
+    "file": "piano-geometry.json",
+    "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+  }
+}

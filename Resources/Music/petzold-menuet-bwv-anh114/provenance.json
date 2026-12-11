@@ -1,0 +1,17 @@
+{
+  "retrieved": "2026-12-11",
+  "pageURL": "https://noctavepiano.com/en/sheet-music/petzold-menuet-bwv-anh114/",
+  "downloadURL": "https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.mxl",
+  "finalDownloadURL": "https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.mxl",
+  "license": "CC0-1.0",
+  "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "encodedRights": [
+    "Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Christian Petzold (1677–1733), public domain. Source: Mutopia Project (Allen Garvin), d'après la Bach-Gesellschaft https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/).",
+    "Public domain composition. MusicXML transcription by the Noctave project, CC0 1.0, from the public-domain Mutopia Project edition (Allen Garvin, after the Bach-Gesellschaft)."
+  ],
+  "compressedSHA256": "e40c8ebcaadc1c1e5474d5c4018362362d4e82704910afe54c450e35087fdc4b",
+  "sourceSHA256": "2d21a18d48fc0ce26999e3f52eb52472c56f124f91d5f6b62229d157c1eb51dd",
+  "containerRootfile": "score.musicxml",
+  "changes": "Unchanged XML bytes extracted from the source MXL; no notes, timing, markings or metadata edited.",
+  "scope": "Complete source piece, including written repeats; no excerpt or easy arrangement."
+}

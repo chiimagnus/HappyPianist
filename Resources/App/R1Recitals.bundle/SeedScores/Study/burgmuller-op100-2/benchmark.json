@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "logicalNotes": 480,
+  "physicalNotes": 480,
+  "measureOccurrences": 55,
+  "pedalEvents": 0,
+  "durationSeconds": 61.50928571428572,
+  "pitchRange": [
+    45,
+    93
+  ],
+  "maximumChordNotesPerHand": 3,
+  "shortestSameHandOnsetIntervalSeconds": 0.1339285714285694,
+  "allNotesHavePlannedFingers": true,
+  "motionProvided": false,
+  "windows": [
+    {
+      "kind": "opening",
+      "startSeconds": 0.965,
+      "endSeconds": 5.3307142857142855,
+      "physicalEventIDs": [
+        "P1:1:1:2:5:1@0",
+        "P1:1:1:2:5:2@0",
+        "P1:1:1:2:5:3@0",
+        "P1:1:1:2:5:4@0",
+        "P1:1:1:2:5:5@0",
+        "P1:1:1:2:5:6@0",
+        "P1:2:2:2:5:1@1",
+        "P1:2:2:2:5:2@1",
+        "P1:2:2:2:5:3@1",
+        "P1:2:2:2:5:4@1",
+        "P1:2:2:2:5:5@1",
+        "P1:2:2:2:5:6@1",
+        "P1:3:3:1:1:0@2",
+        "P1:3:3:2:5:6@2",
+        "P1:3:3:2:5:7@2",
+        "P1:3:3:2:5:8@2",
+        "P1:3:3:1:1:1@2",
+        "P1:3:3:1:1:2@2",
+        "P1:3:3:1:1:3@2",
+        "P1:3:3:1:1:4@2",
+        "P1:3:3:2:5:10@2",
+        "P1:3:3:2:5:11@2",
+        "P1:3:3:2:5:9@2",
+        "P1:4:4:1:1:0@3",
+        "P1:4:4:2:5:6@3",
+        "P1:4:4:2:5:7@3",
+        "P1:4:4:2:5:8@3",
+        "P1:4:4:1:1:1@3",
+        "P1:4:4:1:1:2@3",
+        "P1:4:4:1:1:3@3",
+        "P1:4:4:1:1:4@3",
+        "P1:4:4:2:5:10@3",
+        "P1:4:4:2:5:11@3",
+        "P1:4:4:2:5:9@3"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 1,
+          "occurrence": 0,
+          "index": 0
+        },
+        {
+          "number": 2,
+          "occurrence": 1,
+          "index": 1
+        },
+        {
+          "number": 3,
+          "occurrence": 2,
+          "index": 2
+        },
+        {
+          "number": 4,
+          "occurrence": 3,
+          "index": 3
+        },
+        {
+          "number": 5,
+          "occurrence": 4,
+          "index": 4
+        }
+      ],
+      "measurements": {}
+    },
+    {
+      "kind": "simultaneous-chord",
+      "startSeconds": 8.465,
+      "endSeconds": 9.000636160714285,
+      "physicalEventIDs": [
+        "P1:8:8:2:5:3@7",
+        "P1:8:8:2:5:4@7",
+        "P1:8:8:2:5:5@7"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 7,
+          "occurrence": 6,
+          "index": 6
+        },
+        {
+          "number": 8,
+          "occurrence": 7,
+          "index": 7
+        }
+      ],
+      "measurements": {
+        "hand": "left",
+        "noteCount": 3,
+        "spanSemitones": 10
+      }
+    },
+    {
+      "kind": "written-octave",
+      "startSeconds": 57.75071428571429,
+      "endSeconds": 57.964642857142856,
+      "physicalEventIDs": [
+        "P1:32:32:1:1:0@53",
+        "P1:32:32:2:5:6@53"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 31,
+          "occurrence": 52,
+          "index": 52
+        },
+        {
+          "number": 32,
+          "occurrence": 53,
+          "index": 53
+        }
+      ],
+      "measurements": {
+        "hand": "right"
+      }
+    },
+    {
+      "kind": "shortest-same-hand-onset-interval",
+      "startSeconds": 20.384642857142858,
+      "endSeconds": 20.7325,
+      "physicalEventIDs": [
+        "P1:12:12:2:5:3@18",
+        "P1:12:12:2:5:4@18"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 12,
+          "occurrence": 18,
+          "index": 18
+        }
+      ],
+      "measurements": {
+        "hand": "left",
+        "intervalSeconds": 0.1339285714285694
+      }
+    },
+    {
+      "kind": "large-register-transition",
+      "startSeconds": 57.215,
+      "endSeconds": 57.964642857142856,
+      "physicalEventIDs": [
+        "P1:31:31:1:1:4@52",
+        "P1:32:32:1:1:0@53",
+        "P1:32:32:2:5:6@53"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 31,
+          "occurrence": 52,
+          "index": 52
+        },
+        {
+          "number": 32,
+          "occurrence": 53,
+          "index": 53
+        }
+      ],
+      "measurements": {
+        "hand": "right",
+        "meanPitchDistanceSemitones": 35.0,
+        "onsetIntervalSeconds": 0.5357142857142847
+      }
+    },
+    {
+      "kind": "finger-order-reversal-candidate",
+      "startSeconds": 20.786428571428573,
+      "endSeconds": 21.53607142857143,
+      "physicalEventIDs": [
+        "P1:12:12:2:5:6@18",
+        "P1:13:13:2:5:2@19"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 12,
+          "occurrence": 18,
+          "index": 18
+        },
+        {
+          "number": 13,
+          "occurrence": 19,
+          "index": 19
+        }
+      ],
+      "measurements": {
+        "limitation": "Discrete finger selection only; no verified thumb crossing or motion."
+      }
+    }
+  ],
+  "id": "local-415c7e0d025d0c8f",
+  "sourceSHA256": "415c7e0d025d0c8fbd6d7275ec5e167d0cd068bf38ed52aa7a261f213a884544",
+  "performanceSHA256": "182d1f8a6626ddc12a0f6064bf2f04422a1c5c709f7fba0699c762b54ead4daa",
+  "planSHA256": "3072bcaeb371675cbfac583103c6782bc909287e1e03aa501e90874d0f51ca81",
+  "keyboardSHA256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
+  "stageSelection": {
+    "id": "cc0-reference",
+    "configurationSHA256": "e4ea89490d4f333349a6c1392c4ed4992c4231c8b363481e7d694b8484176dc5",
+    "physicalIdentity": "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb:3272a3c74426a80dd1819846891dadadf34e62085d60d361ea278e2c4da77119:1aa0015964cb3c3d1e70525f4109f70c10914eb8cb606c4a1f927c02e460dfa0:8206ec8d379bd755cd4bf2219955dcd3b8928e2cef6bfc687e09b78a426172a8:ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+  }
+}

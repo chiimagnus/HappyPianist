@@ -74,6 +74,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				R1ResearchRecitals.bundle,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
@@ -308,27 +309,18 @@
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = ();
-			inputPaths = (
-				"$(SRCROOT)/Resources/Music/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml",
-				"$(SRCROOT)/Resources/Music/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml",
-				"$(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml",
-				"$(SRCROOT)/Resources/Music/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml",
+			inputFileListPaths = (
+				"$(SRCROOT)/scripts/recital-music-$(CONFIGURATION).inputs.xcfilelist",
 			);
+			inputPaths = ();
 			name = "Stage local research music";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml",
+			outputFileListPaths = (
+				"$(SRCROOT)/scripts/recital-music.outputs.xcfilelist",
 			);
+			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\noutput=\"$SCRIPT_OUTPUT_FILE_0\"\n[ \"$output\" = \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SeedScores\" ]\nmkdir -p \"$output\"\nindex=0\nwhile [ \"$index\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n    source=$(printenv \"SCRIPT_INPUT_FILE_$index\")\n    relative=${source#\"$SRCROOT/Resources/Music/\"}\n    [ \"$relative\" != \"$source\" ]\n    target=\"$output/$relative\"\n    declared=$(printenv \"SCRIPT_OUTPUT_FILE_$((1 + SCRIPT_INPUT_FILE_COUNT + index))\")\n    [ \"$target\" = \"$declared\" ]\n    if [ \"$CONFIGURATION\" = Debug ]; then\n        mkdir -p \"$(dirname \"$target\")\"\n        cp \"$source\" \"$target\"\n    else\n        rm -f \"$target\"\n    fi\n    index=$((index + 1))\ndone\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/scripts/install-research-recitals.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

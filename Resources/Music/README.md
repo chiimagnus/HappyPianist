@@ -1,8 +1,56 @@
 # 乐曲资源
 
-每首曲目一个目录，MusicXML、MXL、原谱 PDF、MIDI、录音与谱页均在同一曲目下，不再维护 SeedScoresArchive 等平行目录。
+每首曲目一个目录，保留制作源、来源及辅助资料。[recitals.json](recitals.json) 是源文件身份、部署位置与发布范围的唯一清单；App bundle 是明确的部署归档。原谱保持完整，音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。没有另写解析器或为通过规划而删音、截段、改谱。
 
-- [萨蒂《第一号吉姆诺佩蒂》](satie-gymnopedie-1/README.md)：CC0 来源、原谱与演奏编辑。`Resources/App/R1Recitals.bundle` 中的同版资源是明确的 App 部署归档，不是第二份制作源。
-- 其余四首为用户提供的本地研究曲目，尚未核实原谱、编曲、录音及 PDF 的重新分发授权。按用户要求本地 Git LFS 版本化；不得据此认定具有公开发布许可。仅 Debug 构建选择这四份 MusicXML，保留原曲库相对路径和身份；MP3、MIDI、PDF 不进入 App。Release 仅包含已明确获许可的共同基准曲。
+## 首批完整演出归档
 
-乐曲数据（MusicXML/MXL、MIDI、MP3、PDF、谱页）通过 Git LFS 管理，文档与来源 JSON 保留普通 Git；先执行 `git lfs pull`。源谱与辅助资料不被演奏音频引擎作为替代音源。
+以下计数来自完整原谱和重新构建的原生计划。写定小节与反复展开后的小节分别列出；含音高 XML 节点含连音的后续节点，因此不等于合并连音、展开反复后的逻辑音。物理音指实际触键事件。时长含一秒准备及原生计划尾段。
+
+| 曲目 | 写定 / 展开小节 | 含音高 XML 节点 | 逻辑音 / 物理音 | CC64 事件 | 时长 | 发布范围 |
+|---|---:|---:|---:|---:|---:|---|
+| [Satie · Gymnopédie n° 1](satie-gymnopedie-1/README.md) | 47 / 78 | 289 | 455 / 455 | 157 | 199.617 s | Release / Debug |
+| [Bach · Prelude BWV 846](bach-prelude-bwv846/provenance.json) | 35 / 35 | 617 | 549 / 549 | 0 | 131.136 s | Release / Debug |
+| [Burgmüller · Arabesque Op. 100 No. 2](burgmuller-op100-2/provenance.json) | 33 / 55 | 285 | 480 / 480 | 0 | 61.509 s | Release / Debug |
+| [Mozart · Minuet K. 2](mozart-menuet-k2/provenance.json) | 24 / 32 | 130 | 176 / 176 | 0 | 54.545 s | Release / Debug |
+| The Awesome Piano (Acoustic Version) · 用户提供谱 | 28 / 28 | 309 | 291 / 291 | 0 | 69.200 s | 仅 Debug |
+
+Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商业编曲的所有版本。该文件没有文档级作曲者元数据，原生归档保留空值。萨蒂继续使用已经验证的 candidate 7 和完整探索配置，performance / plan SHA 保持不变。其 157 个 CC64 事件来自已说明的演奏编辑，不能称为原出版谱上的踏板标记。其余四份演出源均没有踏板指令，不自动补踏板。
+
+Bach、Burgmüller、Mozart 的原 MXL 与从容器逐字节提取的 MusicXML 同时保留。各曲的 `provenance.json` 记录原始下载地址、编辑者、CC0 声明、完整版权文字、MXL/XML SHA-256；公开许可来自乐谱发布页和文件本身。新曲未编辑任何音符、节奏、标记或原署名。
+
+## 共同比较窗口
+
+每个部署归档旁的 `benchmark.json` 由同一导出入口生成，包含完整源 / performance / plan / keyboard SHA、原生事件 ID、小节 occurrence、秒区间及测量值。以下是可直接定位的代表窗口；它们是后续动作研究输入，不表示已经解决人物动作。
+
+| 曲目与材料差异 | 可定位窗口（演出秒） | 实际数据 |
+|---|---|---|
+| Satie：慢速旋律、和弦与踏板编辑 | 61.331–65.497 持音期间再触键；64.664–66.306 和弦；96.705–99.688 八度 | 同手持音重叠 1.5625 s；左手四音、跨度 14 半音 |
+| Bach：巴洛克分解和弦与持续声部 | 120.738–121.727 音区转移；124.601–130.136 终止持续和弦 | 转移 17 半音；同手持音重叠 5.440 s；终止琶音相邻起音 14.205 ms |
+| Burgmüller：练习曲、快速级进与和弦 | 8.465–9.001 左手和弦；20.385–20.733 快速相邻起音；57.215–57.965 音区转移 | 三音和弦；133.929 ms 起音间隔；35 半音转移；保留原谱 26 处指法 |
+| Mozart：小步舞曲、双手声部与反复 | 23.644–24.081 相邻起音；39.001–41.224 左手音区转移 | 178.571 ms 起音间隔；16 半音转移；24 小节完整展开为 32 |
+| Awesome：当代钢琴编曲材料 | 34.940–35.170 相邻起音；36.290–37.045 持音期间再触键 | 75 ms 起音间隔；同手持音重叠 300 ms |
+
+难度不能从曲名或单个最短间隔推断。[Noctave 的 Bach 页面](https://noctavepiano.com/en/sheet-music/bach-prelude-bwv846/)、[Burgmüller 页面](https://noctavepiano.com/en/sheet-music/burgmuller-op100-2/)与[Mozart 页面](https://noctavepiano.com/en/sheet-music/mozart-menuet-k2/)分别标为 4/10、5/10、3/10；这些是来源方的教学分级。实际比较应同时看密度、持音、和弦、音区变化和谱上约束。Bach 的 14.205 ms 来自终止琶音展开，不代表整曲连续弹奏速度。窗口中的 `finger-order-reversal-candidate` 只表示离散指序变化，不能当作已验证的拇指穿越或手部轨迹。
+
+## 保留的完整源与未通过原因
+
+原有四首用户资料继续按原相对路径进入 Debug 曲库，维持稳定曲库身份；只有完整原生规划通过的 Awesome 进入演出 catalog。其余曲目保留原字节及诊断，不通过改变谱面规避问题：
+
+- Bohemian Rhapsody：132 小节；部分同键持续 owner 与重击回弹窗口无法同时满足完整覆盖。
+- Despacito：81 小节；同键 owner 覆盖与回弹间隔验证失败。
+- Under Pressure：两个 part、合计 220 个 part-measure 节点；150.965–151.045 s 在当前 200 mm 离散跨度模型下需要三个手分组。该工程模型结果不证明人类无法弹奏；源文件标题/作者仍为 Music21 Fragment / Music21。
+- [Petzold · Minuet BWV Anh. 114](petzold-menuet-bwv-anh114/provenance.json)：完整 32 小节 CC0 原谱已保留；反复连接约 72.965–73.045 s 的当前离散占用模型未找到两手解，不打包为可播放演出。
+
+这些问题归入后续算法研究。完整原始日志与重建回执保存在 Feature 的 `research/2026-12-11/music-foundation/` 中；不得把未通过原谱或单独的 catalog 条目计入可播放曲目数。
+
+## 重建、打包与验证
+
+[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令，默认使用 `Resources/Stage/cc0.json`；也可显式选择其他舞台配置。角色/模型身份只进入研究回执，音乐事实保持独立。每个 manifest 固定完整源谱、物理事件、原生计划及琴键几何的 SHA；加载时再次通过原生准备服务核对。
+
+`scripts/install-research-recitals.py` 由 Xcode 资源阶段调用。Debug 合并四个公开演出与一个研究演出，并安装原有四份私谱；Release 恢复四个公开演出，移除私谱及研究归档，切换构建配置时也不残留。保持萨蒂首位，每个可播放归档在曲库中只有一个源入口。MP3、MIDI 和私谱 PDF 不进入 App。完整重建同时生成 `BuildFileLists/` 下三份精确读写清单，接受新归档时与 `scripts/recital-music*.xcfilelist` 同步；测试会检查清单是否覆盖当前全部资源，继续启用 Xcode 脚本沙盒。
+
+静态谱页属于归档的完整输入。萨蒂的两张 App PNG 从本目录已跟踪的原 Noctave 谱页原样复制，并按 manifest SHA 校验；它们保留原版排版，不额外绘出演奏版踏板编辑。页面与其他公开归档资源一同由 Xcode 复制。安装预检核对谱面身份及每一页的存在和 SHA，缺少源码页图时即失败，旧构建残留不能掩盖缺失；增量重复制和 Debug / Release 切换均保留公开页图。
+
+本地研究资料的原谱、编曲、录音和 PDF 重新分发授权尚未核实；按用户要求以 Git LFS 本地版本化不等于公开发布许可。乐曲数据（MusicXML/MXL、MIDI、MP3、PDF、谱页）使用 Git LFS，来源 JSON 与文档保留普通 Git；先执行 `git lfs pull`。源录音与辅助 MIDI 不替代统一计划生成的 YDP 音频。
+
+`RecitalCorpusTests` 在原生 visionOS test host 中逐曲核对唯一曲库来源、完整计划、每个触键的谱面对应和整曲 YDP 渲染的首尾音频，再复用该完整音频检查原生播放器的暂停、seek、自然结束、重播及关闭。实际 App 交互验收另检查五曲操作与切曲释放；仅导出或构建通过不代表原生验收完成。

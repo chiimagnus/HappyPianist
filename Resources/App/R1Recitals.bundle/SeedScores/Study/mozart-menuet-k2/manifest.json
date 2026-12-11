@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "id": "local-b832a20d007c94a8",
+  "leadInSeconds": 1,
+  "performance": {
+    "file": "performance.json",
+    "sha256": "c3468968c5b85c75e23746bf4b94b3ea808a3e3e03e856acefba9ce04fc929f4"
+  },
+  "plan": {
+    "file": "plan.json",
+    "sha256": "2eecac45b37c51ba0a0c0f4c1552a30ed59fd59a65fa81164f40be2c23de1b30"
+  },
+  "score": {
+    "file": "Menuet en fa majeur, K. 2.musicxml",
+    "sha256": "b832a20d007c94a8ab956a9e7baef753207b5a005a6a75ae4c3158336bd1d641"
+  },
+  "keyboard": {
+    "file": "piano-geometry.json",
+    "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+  }
+}

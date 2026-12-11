@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "logicalNotes": 176,
+  "physicalNotes": 176,
+  "measureOccurrences": 32,
+  "pedalEvents": 0,
+  "durationSeconds": 54.545,
+  "pitchRange": [
+    41,
+    81
+  ],
+  "maximumChordNotesPerHand": 2,
+  "shortestSameHandOnsetIntervalSeconds": 0.17857142857142705,
+  "allNotesHavePlannedFingers": true,
+  "motionProvided": false,
+  "windows": [
+    {
+      "kind": "opening",
+      "startSeconds": 0.965,
+      "endSeconds": 5.3307142857142855,
+      "physicalEventIDs": [
+        "P1:1:1:1:1:0@0",
+        "P1:1:1:2:5:4@0",
+        "P1:1:1:1:1:1@0",
+        "P1:1:1:1:1:2@0",
+        "P1:1:1:1:1:3@0",
+        "P1:1:1:2:5:5@0",
+        "P1:2:2:1:1:0@1",
+        "P1:2:2:2:5:4@1",
+        "P1:2:2:1:1:1@1",
+        "P1:2:2:1:1:2@1",
+        "P1:2:2:1:1:3@1",
+        "P1:2:2:2:5:5@1",
+        "P1:3:3:1:1:0@2",
+        "P1:3:3:2:5:4@2",
+        "P1:3:3:1:1:1@2",
+        "P1:3:3:1:1:2@2"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 1,
+          "occurrence": 0,
+          "index": 0
+        },
+        {
+          "number": 2,
+          "occurrence": 1,
+          "index": 1
+        },
+        {
+          "number": 3,
+          "occurrence": 2,
+          "index": 2
+        }
+      ],
+      "measurements": {}
+    },
+    {
+      "kind": "shortest-same-hand-onset-interval",
+      "startSeconds": 23.64357142857143,
+      "endSeconds": 24.080714285714286,
+      "physicalEventIDs": [
+        "P1:7:7:1:1:1@14",
+        "P1:7:7:1:1:2@14"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 7,
+          "occurrence": 14,
+          "index": 14
+        }
+      ],
+      "measurements": {
+        "hand": "right",
+        "intervalSeconds": 0.17857142857142705
+      }
+    },
+    {
+      "kind": "large-register-transition",
+      "startSeconds": 39.00071428571429,
+      "endSeconds": 41.22357142857143,
+      "physicalEventIDs": [
+        "P1:16:16:2:5:4@23",
+        "P1:17:17:2:5:4@24"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 16,
+          "occurrence": 23,
+          "index": 23
+        },
+        {
+          "number": 17,
+          "occurrence": 24,
+          "index": 24
+        },
+        {
+          "number": 18,
+          "occurrence": 25,
+          "index": 25
+        }
+      ],
+      "measurements": {
+        "hand": "left",
+        "meanPitchDistanceSemitones": 16.0,
+        "onsetIntervalSeconds": 0.5357142857142847
+      }
+    },
+    {
+      "kind": "finger-order-reversal-candidate",
+      "startSeconds": 39.53642857142857,
+      "endSeconds": 42.830714285714286,
+      "physicalEventIDs": [
+        "P1:17:17:2:5:4@24",
+        "P1:18:18:2:5:4@25"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 16,
+          "occurrence": 23,
+          "index": 23
+        },
+        {
+          "number": 17,
+          "occurrence": 24,
+          "index": 24
+        },
+        {
+          "number": 18,
+          "occurrence": 25,
+          "index": 25
+        },
+        {
+          "number": 19,
+          "occurrence": 26,
+          "index": 26
+        }
+      ],
+      "measurements": {
+        "limitation": "Discrete finger selection only; no verified thumb crossing or motion."
+      }
+    }
+  ],
+  "id": "local-b832a20d007c94a8",
+  "sourceSHA256": "b832a20d007c94a8ab956a9e7baef753207b5a005a6a75ae4c3158336bd1d641",
+  "performanceSHA256": "c3468968c5b85c75e23746bf4b94b3ea808a3e3e03e856acefba9ce04fc929f4",
+  "planSHA256": "2eecac45b37c51ba0a0c0f4c1552a30ed59fd59a65fa81164f40be2c23de1b30",
+  "keyboardSHA256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
+  "stageSelection": {
+    "id": "cc0-reference",
+    "configurationSHA256": "e4ea89490d4f333349a6c1392c4ed4992c4231c8b363481e7d694b8484176dc5",
+    "physicalIdentity": "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb:3272a3c74426a80dd1819846891dadadf34e62085d60d361ea278e2c4da77119:1aa0015964cb3c3d1e70525f4109f70c10914eb8cb606c4a1f927c02e460dfa0:8206ec8d379bd755cd4bf2219955dcd3b8928e2cef6bfc687e09b78a426172a8:ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+  }
+}

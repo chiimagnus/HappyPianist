@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "logicalNotes": 549,
+  "physicalNotes": 549,
+  "measureOccurrences": 35,
+  "pedalEvents": 0,
+  "durationSeconds": 131.13590909090908,
+  "pitchRange": [
+    36,
+    81
+  ],
+  "maximumChordNotesPerHand": 1,
+  "shortestSameHandOnsetIntervalSeconds": 0.014204545454532536,
+  "allNotesHavePlannedFingers": true,
+  "motionProvided": false,
+  "windows": [
+    {
+      "kind": "opening",
+      "startSeconds": 0.965,
+      "endSeconds": 6.499545454545454,
+      "physicalEventIDs": [
+        "P1:1:1:2:6:20@0",
+        "P1:1:1:2:5:15@0",
+        "P1:1:1:1:1:1@0",
+        "P1:1:1:1:1:2@0",
+        "P1:1:1:1:1:3@0",
+        "P1:1:1:1:1:4@0",
+        "P1:1:1:1:1:5@0",
+        "P1:1:1:1:1:6@0",
+        "P1:1:1:2:6:21@0",
+        "P1:1:1:2:5:18@0",
+        "P1:1:1:1:1:8@0",
+        "P1:1:1:1:1:9@0",
+        "P1:1:1:1:1:10@0",
+        "P1:1:1:1:1:11@0",
+        "P1:1:1:1:1:12@0",
+        "P1:1:1:1:1:13@0",
+        "P1:2:2:2:6:20@0",
+        "P1:2:2:2:5:15@0"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 1,
+          "occurrence": 0,
+          "index": 0
+        },
+        {
+          "number": 2,
+          "occurrence": 1,
+          "index": 1
+        }
+      ],
+      "measurements": {}
+    },
+    {
+      "kind": "shortest-same-hand-onset-interval",
+      "startSeconds": 124.62977272727274,
+      "endSeconds": 130.13590909090908,
+      "physicalEventIDs": [
+        "P1:35:35:1:1:0@0",
+        "P1:35:35:1:1:1@0"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 34,
+          "occurrence": 33,
+          "index": 33
+        },
+        {
+          "number": 35,
+          "occurrence": 34,
+          "index": 34
+        }
+      ],
+      "measurements": {
+        "hand": "right",
+        "intervalSeconds": 0.014204545454532536
+      }
+    },
+    {
+      "kind": "large-register-transition",
+      "startSeconds": 120.73772727272727,
+      "endSeconds": 121.72681818181819,
+      "physicalEventIDs": [
+        "P1:33:33:1:1:14@0",
+        "P1:34:34:1:1:1@0"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 33,
+          "occurrence": 32,
+          "index": 32
+        },
+        {
+          "number": 34,
+          "occurrence": 33,
+          "index": 33
+        }
+      ],
+      "measurements": {
+        "hand": "right",
+        "meanPitchDistanceSemitones": 17.0,
+        "onsetIntervalSeconds": 0.681818181818187
+      }
+    },
+    {
+      "kind": "new-attack-during-held-note",
+      "startSeconds": 124.60136363636364,
+      "endSeconds": 130.13590909090908,
+      "physicalEventIDs": [
+        "P1:35:35:2:6:4@0",
+        "P1:35:35:2:5:3@0"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 34,
+          "occurrence": 33,
+          "index": 33
+        },
+        {
+          "number": 35,
+          "occurrence": 34,
+          "index": 34
+        }
+      ],
+      "measurements": {
+        "hand": "left",
+        "overlapSeconds": 5.4403409090909065
+      }
+    },
+    {
+      "kind": "finger-order-reversal-candidate",
+      "startSeconds": 50.28318181818182,
+      "endSeconds": 53.69225378787879,
+      "physicalEventIDs": [
+        "P1:14:14:2:5:18@0",
+        "P1:15:15:2:6:20@0"
+      ],
+      "sourceMeasures": [
+        {
+          "number": 14,
+          "occurrence": 13,
+          "index": 13
+        },
+        {
+          "number": 15,
+          "occurrence": 14,
+          "index": 14
+        }
+      ],
+      "measurements": {
+        "limitation": "Discrete finger selection only; no verified thumb crossing or motion."
+      }
+    }
+  ],
+  "id": "local-69da25df5759cfd1",
+  "sourceSHA256": "69da25df5759cfd1565e439917af1ac20fabfe7eafab03f81d72594e9b4c2bbc",
+  "performanceSHA256": "478744f2f2263e3f209f8d422d667495ace356e9df52b9fa664c8c5628812a46",
+  "planSHA256": "8330e0ed112cfbe67d15eab93c38d10f6fa0c8e6e162e3d597611da070fea63d",
+  "keyboardSHA256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
+  "stageSelection": {
+    "id": "cc0-reference",
+    "configurationSHA256": "e4ea89490d4f333349a6c1392c4ed4992c4231c8b363481e7d694b8484176dc5",
+    "physicalIdentity": "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb:3272a3c74426a80dd1819846891dadadf34e62085d60d361ea278e2c4da77119:1aa0015964cb3c3d1e70525f4109f70c10914eb8cb606c4a1f927c02e460dfa0:8206ec8d379bd755cd4bf2219955dcd3b8928e2cef6bfc687e09b78a426172a8:ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044:0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+  }
+}

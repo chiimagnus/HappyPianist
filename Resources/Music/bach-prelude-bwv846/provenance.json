@@ -1,0 +1,17 @@
+{
+  "retrieved": "2026-12-11",
+  "pageURL": "https://noctavepiano.com/en/sheet-music/bach-prelude-bwv846/",
+  "downloadURL": "https://noctavepiano.com/partitions/bach-prelude-bwv846/bach-prelude-bwv846.mxl",
+  "finalDownloadURL": "https://noctavepiano.com/partitions/bach-prelude-bwv846/bach-prelude-bwv846.mxl",
+  "license": "CC0-1.0",
+  "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "encodedRights": [
+    "Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Johann Sebastian Bach (1685–1750), public domain. Source: Mutopia Project (Tobias Erbsland) https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/bach-prelude-bwv846/).",
+    "Public domain composition. Encoded for the Noctave project after the public domain Mutopia Project edition by Tobias Erbsland, CC0 1.0."
+  ],
+  "compressedSHA256": "1bfe6a105c2285cf22eb13a0d0c3bd46cd8a6c39a7158ce0545d5e5662b55049",
+  "sourceSHA256": "69da25df5759cfd1565e439917af1ac20fabfe7eafab03f81d72594e9b4c2bbc",
+  "containerRootfile": "score.musicxml",
+  "changes": "Unchanged XML bytes extracted from the source MXL; no notes, timing, markings or metadata edited.",
+  "scope": "Complete source piece, including written repeats; no excerpt or easy arrangement."
+}
