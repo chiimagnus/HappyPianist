@@ -70,6 +70,9 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 `RecitalPianoContactSurfaceTests` 从实际打包钢琴捕获全部 88 键，在零、半、满键深逐顶点对照实体的原生 Float 变换，核对配置触点、有限边界及完整闭体内外；开口体、无顶平台、独立同高平台、缺失网格和非法键深必须拒绝。
 当前可接触支撑域采用原始有限顶平台三角，保留实际高度与边界。倒角及侧面仍全部参与闭体碰撞；落在平台外的候选只是不属于当前支撑域，不能据此宣称物理不可达。旧的“上半部全部朝上”假设不适用于当前倒角网格。
 
+`RecitalNativeHandRigTests` 与 `RecitalSkinSurfaceTests` 核对实际 Rain 的 model/part、原始顶点与三角身份、双手共用部件和全部蒙皮槽，验证十指独立小扰动的 Core／原生 Float 一致性。固定指腹使用静止参考姿态选出的原面，移动后不重新选面；缺失标定、错误原索引及换手表面须拒绝。交换 rig 的左右或指序但未更新受信 SHA 必须在实际 Stage 入口被拒，新签署的标定仍需独立解剖审查。
+需要区域可视证据时，在测试进程中设置 `HAPPYPIANIST_NATIVE_PAD_OUTPUT` 为新的 JSON 输出路径，保留原材料身份并与 Roamer 实际画面分别核对。工程搜索轴域不等于自然活动域，静态显示和小扰动通过不证明连续触键、碰撞安全或完整演奏。
+
 ## 依赖门禁
 
 `make check:dependencies` 使用 Python 标准库、SwiftPM manifest 的结构化输出及实际 Xcode 工程引用检查包级、target 级依赖和仓库内模块的源码 import；不构建、不启动模拟器、不下载依赖。检查包含 Roamer 测试工程，需按现有配置将 Roamer 置于同级目录。ZIPFoundation 是已审核的外部依赖边界，实际版本解析与 SDK/Swift 语言检查仍由构建工具负责。
