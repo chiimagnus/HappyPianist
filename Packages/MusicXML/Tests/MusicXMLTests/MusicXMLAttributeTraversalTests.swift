@@ -115,3 +115,45 @@ func attributeRestorationDoesNotDuplicateExplicitOrUnchangedStates(scenario: Str
     #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 1)?.signToken == (scenario == "explicit" ? "F" : "G"))
     #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 2)?.signToken == "F")
 }
+
+@Test
+func meterAppearancePreservesIndependentAlternateAndRepeatRestoration() throws {
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let primary = """
+        <time separator="horizontal" print-object="yes"><beats>3</beats><beat-type>4</beat-type>
+        <interchangeable symbol="dotted-note" separator="vertical"><time-relation>equals</time-relation>
+        <beats>6</beats><beat-type>8</beat-type></interchangeable></time>
+        """
+    let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions>\(primary)<staves>2</staves></attributes>\(note)</measure>
+        <measure number="2"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+        <measure number="3"><attributes><time print-object="no"><beats>2</beats><beat-type>4</beat-type></time></attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+        <measure number="4"><attributes><time number="1"><senza-misura/></time><time number="2" symbol="common"><senza-misura>X</senza-misura></time></attributes>\(note)</measure>
+        </part></score-partwise>
+        """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let events = source.timeSignatureEvents
+    #expect(events.count == 4)
+    let meter = try #require(events.first?.meter)
+    #expect(meter.components == [.init(beatGroups: [3], beatType: 4)])
+    #expect(meter.totalBeats == 3 && meter.primaryBeatType == 4)
+    #expect(meter.separatorToken == "horizontal" && meter.printObjectToken == "yes")
+    let alternate = try #require(meter.interchangeable)
+    #expect(alternate.components == [.init(beatGroups: [6], beatType: 8)])
+    #expect(alternate.symbolToken == "dotted-note" && alternate.separatorToken == "vertical")
+    #expect(alternate.relationToken == "equals")
+    #expect(events[1].meter.printObjectToken == "no" && !events[1].meter.isPrintObjectVisible)
+    #expect(events[1].meter.totalBeats == 2 && events[1].meter.interchangeable == nil)
+    #expect(events[2].scope.staff == 1 && events[2].meter.isSenzaMisura && events[2].meter.senzaMisuraText == "")
+    #expect(events[3].scope.staff == 2 && events[3].meter.isSenzaMisura && events[3].meter.senzaMisuraText == "X")
+    #expect(events[3].meter.symbolToken == "common" && events[3].meter.interchangeable == nil)
+    let expansion = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(expansion.approximationReason == nil)
+    #expect(expansion.score.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
+    let restored = try #require(expansion.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expansion.score.timeSignatureEvents,
+        keySignatureEvents: [], clefEvents: [])
+    #expect(timeline.meter(atTick: restored.startTick, staffNumber: 1) == meter)
+    #expect(timeline.meter(atTick: restored.startTick, staffNumber: 2) == meter)
+}

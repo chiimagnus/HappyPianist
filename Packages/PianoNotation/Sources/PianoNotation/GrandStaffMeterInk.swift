@@ -10,6 +10,7 @@ struct GrandStaffMeterInk {
     static let inlineScale = 0.82
 
     static func make(_ meter: ScoreMeter) -> Self? {
+        guard meter.isPrintObjectVisible else { return nil }
         func music(_ glyphs: [GrandStaffGlyphToken]) -> CGPath {
             GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
                 attributes: [:], musicFont: true, referenceEmStaffSpaces: 4).path
@@ -49,22 +50,22 @@ struct GrandStaffMeterInk {
         func centered(_ ink: CGPath, in path: CGMutablePath, x: Double, width: Double, y: Double) {
             place(ink, in: path, x: x + (width - ink.boundingBoxOfPath.width) / 2, y: y)
         }
-        let path = CGMutablePath()
-        if meter.isSenzaMisura {
-            let ink = GrandStaffWrittenTextInk.measure("senza misura", attributes: [:],
-                referenceEmStaffSpaces: 1).path
-            place(ink, in: path, x: 0, y: 0)
-        } else if meter.components.count == 1,
-                  let component = meter.components.first,
-                  component.beatGroups.count == 1,
-                  let beats = component.beatGroups.first,
-                  (meter.symbolToken == "common" && beats == 4 && component.beatType == 4) ||
-                  (meter.symbolToken == "cut" && beats == 2 && component.beatType == 2) {
-            place(music([meter.symbolToken == "common" ? .timeSignatureCommon : .timeSignatureCutCommon]),
-                  in: path, x: 0, y: 0)
-        } else {
+        func signature(
+            components: [ScoreMeter.Component], symbol: String?, separator: String?
+        ) -> CGPath? {
+            let path = CGMutablePath()
+            if components.count == 1,
+               let component = components.first,
+               component.beatGroups.count == 1,
+               let beats = component.beatGroups.first,
+               (symbol == "common" && beats == 4 && component.beatType == 4) ||
+               (symbol == "cut" && beats == 2 && component.beatType == 2) {
+                place(music([symbol == "common" ? .timeSignatureCommon : .timeSignatureCutCommon]),
+                    in: path, x: 0, y: 0)
+                return path
+            }
             var x = 0.0
-            for (index, component) in meter.components.enumerated() {
+            for (index, component) in components.enumerated() {
                 guard !component.beatGroups.isEmpty, component.beatGroups.allSatisfy({ $0 > 0 }),
                       component.beatType > 0 else { return nil }
                 if index > 0 {
@@ -72,9 +73,9 @@ struct GrandStaffMeterInk {
                     place(plus, in: path, x: x + 0.25, y: 0)
                     x += plus.boundingBoxOfPath.width + 0.5
                 }
-                let dotted = meter.symbolToken == "dotted-note" && component.beatType.isMultiple(of: 2)
+                let dotted = symbol == "dotted-note" && component.beatType.isMultiple(of: 2)
                     && component.beatGroups.allSatisfy { $0.isMultiple(of: 3) }
-                let note = meter.symbolToken == "note" || dotted
+                let note = symbol == "note" || dotted
                 let noteDenominator = note ? downstemNote(
                     dotted ? component.beatType / 2 : component.beatType, dotted: dotted) : nil
                 let groups = dotted && noteDenominator != nil ? component.beatGroups.map { $0 / 3 } : component.beatGroups
@@ -82,17 +83,83 @@ struct GrandStaffMeterInk {
                     (index == 0 ? [] : [GrandStaffGlyphToken.timeSignaturePlusSmall]) + digits(beats)
                 })
                 guard !numerator.isEmpty else { return nil }
-                if meter.symbolToken == "single-number" {
+                let numeratorBounds = numerator.boundingBoxOfPath
+                if symbol == "single-number" {
                     place(numerator, in: path, x: x, y: 0)
-                    x += numerator.boundingBoxOfPath.width
-                } else {
-                    let denominator = noteDenominator ?? music(digits(component.beatType))
-                    guard !denominator.isEmpty else { return nil }
-                    let columnWidth = max(numerator.boundingBoxOfPath.width, denominator.boundingBoxOfPath.width)
+                    x += numeratorBounds.width
+                    continue
+                }
+                let denominator = noteDenominator ?? music(digits(component.beatType))
+                guard !denominator.isEmpty else { return nil }
+                let denominatorBounds = denominator.boundingBoxOfPath
+                let columnWidth = max(numeratorBounds.width, denominatorBounds.width)
+                switch separator {
+                case "adjacent", "vertical", "diagonal":
+                    let diagonal = separator == "diagonal"
+                    place(numerator, in: path, x: x, y: diagonal ? 0.65 : 0)
+                    x += numeratorBounds.width + 0.25
+                    if separator == "vertical" {
+                        let height = max(numeratorBounds.height, denominatorBounds.height)
+                        path.addRect(CGRect(x: x, y: -height / 2, width: 0.12, height: height))
+                        x += 0.37
+                    } else if diagonal {
+                        let line = CGMutablePath()
+                        line.move(to: CGPoint(x: x, y: -1.4))
+                        line.addLine(to: CGPoint(x: x + 0.9, y: 1.4))
+                        path.addPath(line.copy(strokingWithWidth: 0.12, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
+                        x += 1.15
+                    }
+                    place(denominator, in: path, x: x, y: diagonal ? -0.65 : 0)
+                    x += denominatorBounds.width
+                case "horizontal":
+                    centered(numerator, in: path, x: x + 0.1, width: columnWidth,
+                        y: numeratorBounds.height / 2 + 0.18)
+                    centered(denominator, in: path, x: x + 0.1, width: columnWidth,
+                        y: -(denominatorBounds.height / 2 + 0.18))
+                    path.addRect(CGRect(x: x, y: -0.06, width: columnWidth + 0.2, height: 0.12))
+                    x += columnWidth + 0.2
+                default:
                     centered(numerator, in: path, x: x, width: columnWidth, y: 1)
                     centered(denominator, in: path, x: x, width: columnWidth, y: -1)
                     x += columnWidth
                 }
+            }
+            return path.isEmpty ? nil : path
+        }
+
+        let path = CGMutablePath()
+        if meter.isSenzaMisura {
+            guard let text = meter.senzaMisuraText, !text.isEmpty else { return nil }
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: [:], referenceEmStaffSpaces: 2).path
+            place(ink, in: path, x: 0, y: 0)
+        } else {
+            guard let primary = signature(components: meter.components, symbol: meter.symbolToken,
+                separator: meter.separatorToken) else { return nil }
+            path.addPath(primary)
+            if let alternate = meter.interchangeable,
+               let secondary = signature(components: alternate.components, symbol: alternate.symbolToken,
+                    separator: alternate.separatorToken) {
+                var x = path.boundingBoxOfPath.maxX + 0.35
+                let relation = alternate.relationToken ?? "parentheses"
+                let delimiters: (String, String) = switch relation {
+                case "bracket": ("[", "]")
+                case "equals": ("=", "")
+                case "slash": ("/", "")
+                case "space": ("", "")
+                case "hyphen": ("-", "")
+                default: ("(", ")")
+                }
+                func appendDelimiter(_ text: String) {
+                    guard !text.isEmpty else { return }
+                    let ink = GrandStaffWrittenTextInk.measure(text, attributes: [:],
+                        referenceEmStaffSpaces: 3).path
+                    place(ink, in: path, x: x, y: 0)
+                    x += ink.boundingBoxOfPath.width + 0.15
+                }
+                appendDelimiter(delimiters.0)
+                place(secondary, in: path, x: x, y: 0)
+                x += secondary.boundingBoxOfPath.width + 0.15
+                appendDelimiter(delimiters.1)
             }
         }
         guard !path.isEmpty else { return nil }

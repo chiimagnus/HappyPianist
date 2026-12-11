@@ -34,35 +34,39 @@ extension MusicXMLParserDelegate {
     }
 
     func makeCurrentMeter() -> ScoreMeter? {
-        if state.timeIsSenzaMisura {
-            return ScoreMeter(
-                components: [],
-                symbolToken: state.timeSymbolToken,
-                isSenzaMisura: true,
-                approximation: nil
-            )
+        let primary = state.primaryMeter
+        if let senzaText = state.timeSenzaMisuraText {
+            return ScoreMeter(components: [], symbolToken: primary.symbolToken,
+                isSenzaMisura: true, approximation: nil,
+                separatorToken: primary.separatorToken, printObjectToken: state.timePrintObjectToken,
+                senzaMisuraText: senzaText)
         }
-        guard state.timeBeatGroups.isEmpty == false,
-              state.timeBeatTypes.isEmpty == false
-        else { return nil }
+        func components(_ signature: MusicXMLParserDelegateState.PendingMeterSignature) -> [ScoreMeter.Component] {
+            guard let fallbackBeatType = signature.beatTypes.last else { return [] }
+            return signature.beatGroups.enumerated().map { index, groups in
+                ScoreMeter.Component(beatGroups: groups, beatType: signature.beatTypes.indices.contains(index)
+                    ? signature.beatTypes[index] : fallbackBeatType)
+            }
+        }
 
-        let fallbackBeatType = state.timeBeatTypes.last ?? 4
-        let components = state.timeBeatGroups.enumerated().map { index, groups in
-            ScoreMeter.Component(
-                beatGroups: groups,
-                beatType: state.timeBeatTypes.indices.contains(index)
-                    ? state.timeBeatTypes[index]
-                    : fallbackBeatType
-            )
+        let primaryComponents = components(primary)
+        guard !primaryComponents.isEmpty else { return nil }
+        let alternate = state.interchangeableMeter.map {
+            ScoreMeter.Interchangeable(components: components($0), symbolToken: $0.symbolToken,
+                separatorToken: $0.separatorToken, relationToken: state.timeRelationToken)
         }
-        let approximation = state.timeBeatGroups.count == state.timeBeatTypes.count
-            ? nil
-            : "beat-group-count-mismatch"
-        return ScoreMeter(
-            components: components,
-            symbolToken: state.timeSymbolToken,
-            isSenzaMisura: false,
-            approximation: approximation
-        )
+        let approximation: String?
+        if primary.beatGroups.count != primary.beatTypes.count {
+            approximation = "beat-group-count-mismatch"
+        } else if let signature = state.interchangeableMeter,
+                  signature.beatGroups.isEmpty || signature.beatGroups.count != signature.beatTypes.count {
+            approximation = "interchangeable-beat-group-count-mismatch"
+        } else {
+            approximation = nil
+        }
+        return ScoreMeter(components: primaryComponents, symbolToken: primary.symbolToken,
+            isSenzaMisura: false, approximation: approximation,
+            separatorToken: primary.separatorToken, printObjectToken: state.timePrintObjectToken,
+            interchangeable: alternate)
     }
 }

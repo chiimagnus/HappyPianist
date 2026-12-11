@@ -48,3 +48,47 @@ func meterEngravingUsesCanonicalGlyphsAndSeparateFractionColumns() throws {
         #expect(dotted.path != (try ink(.init(beats: 2, beatType: denominator, symbolToken: "note"))).path)
     }
 }
+
+@Test
+func meterAppearanceUsesMeasuredSeparatorsAndAlternatesWithoutChangingPrimaryRhythm() throws {
+    try PianoNotationFont.register()
+    let components = [ScoreMeter.Component(beatGroups: [3], beatType: 4)]
+    func meter(separator: String? = nil, printObject: String? = nil,
+               alternate: ScoreMeter.Interchangeable? = nil) -> ScoreMeter {
+        .init(components: components, symbolToken: nil, isSenzaMisura: false,
+            approximation: nil, separatorToken: separator, printObjectToken: printObject, interchangeable: alternate)
+    }
+    let ordinary = try #require(GrandStaffMeterInk.make(meter()))
+    let none = try #require(GrandStaffMeterInk.make(meter(separator: "none")))
+    #expect(ordinary.path == none.path)
+    #expect(GrandStaffMeterInk.make(meter(printObject: "no")) == nil)
+    #expect(meter(printObject: "no").totalBeats == 3)
+    let blank = ScoreMeter(components: [], symbolToken: "common", isSenzaMisura: true,
+        approximation: nil, senzaMisuraText: "")
+    #expect(GrandStaffMeterInk.make(blank) == nil)
+    let x = ScoreMeter(components: [], symbolToken: "common", isSenzaMisura: true,
+        approximation: nil, senzaMisuraText: "X")
+    let literal = GrandStaffWrittenTextInk.measure("X", attributes: [:], referenceEmStaffSpaces: 2).path
+    let bounds = literal.boundingBoxOfPath
+    var centered = CGAffineTransform(translationX: -bounds.minX, y: -bounds.midY)
+    #expect(GrandStaffMeterInk.make(x)?.path == literal.copy(using: &centered))
+    let separators = try ["horizontal", "diagonal", "vertical", "adjacent"].map {
+        try #require(GrandStaffMeterInk.make(meter(separator: $0)))
+    }
+    for (index, ink) in separators.enumerated() {
+        #expect(ink.path != ordinary.path)
+        #expect(abs(ink.path.boundingBoxOfPath.width - ink.width) < 1e-8)
+        #expect(separators.prefix(index).allSatisfy { $0.path != ink.path })
+    }
+    var previous: [CGPath] = []
+    for relation in ["parentheses", "bracket", "equals", "slash", "space", "hyphen"] {
+        let alternate = ScoreMeter.Interchangeable(components: [.init(beatGroups: [6], beatType: 8)],
+            symbolToken: "dotted-note", separatorToken: "vertical", relationToken: relation)
+        let written = meter(separator: "horizontal", alternate: alternate)
+        let ink = try #require(GrandStaffMeterInk.make(written))
+        #expect(written.totalBeats == 3 && written.primaryBeatType == 4)
+        #expect(ink.width > ordinary.width)
+        #expect(!previous.contains(ink.path))
+        previous.append(ink.path)
+    }
+}
