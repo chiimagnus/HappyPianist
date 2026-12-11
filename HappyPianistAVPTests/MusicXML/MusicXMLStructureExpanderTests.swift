@@ -272,11 +272,11 @@ func structureExpanderExpandsDalSegnoJumpOnce() throws {
           </note>
         </measure>
         <measure number="3">
-          <direction><sound dalsegno="S1"/></direction>
           <note>
             <pitch><step>D</step><octave>4</octave></pitch>
             <duration>1</duration><type>quarter</type>
           </note>
+          <sound dalsegno="S1"/>
         </measure>
       </part>
     </score-partwise>

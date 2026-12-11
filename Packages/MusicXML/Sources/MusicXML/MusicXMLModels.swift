@@ -189,14 +189,16 @@ public struct MusicXMLSoundDirective: Equatable, Sendable {
     }
 
     public let partID: String
-    public let measureNumber: Int
-    public let tick: Int
+    public var measureNumber: Int
+    public var tick: Int
     public let segno: String?
     public let coda: String?
     public let tocoda: String?
     public let dalsegno: String?
     public let dacapo: String?
     public let timeOnlyPasses: [Int]?
+    public var fineToken: String? = nil
+    public var forwardRepeatToken: String? = nil
 }
 
 public enum MusicXMLPedalEventKind: String, Equatable, Sendable {
@@ -260,17 +262,20 @@ public struct MusicXMLRepeatDirective: Equatable, Sendable {
     public let measureNumber: Int
     public let direction: MusicXMLRepeatDirection
     public let times: Int?
+    public let afterJump: Bool?
 
     public init(
         partID: String,
         measureNumber: Int,
         direction: MusicXMLRepeatDirection,
-        times: Int? = nil
+        times: Int? = nil,
+        afterJump: Bool? = nil
     ) {
         self.partID = partID
         self.measureNumber = measureNumber
         self.direction = direction
         self.times = times
+        self.afterJump = afterJump
     }
 }
 

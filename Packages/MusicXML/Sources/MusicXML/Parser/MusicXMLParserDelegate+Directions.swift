@@ -346,18 +346,7 @@ extension MusicXMLParserDelegate {
         }
 
         for i in state.soundDirectives.indices where state.soundDirectives[i].sourceID == sourceID {
-            state.soundDirectives[i] = MusicXMLSoundDirective(
-                sourceID: state.soundDirectives[i].sourceID,
-                partID: state.soundDirectives[i].partID,
-                measureNumber: state.soundDirectives[i].measureNumber,
-                tick: shifted,
-                segno: state.soundDirectives[i].segno,
-                coda: state.soundDirectives[i].coda,
-                tocoda: state.soundDirectives[i].tocoda,
-                dalsegno: state.soundDirectives[i].dalsegno,
-                dacapo: state.soundDirectives[i].dacapo,
-                timeOnlyPasses: state.soundDirectives[i].timeOnlyPasses
-            )
+            state.soundDirectives[i].tick = shifted
         }
 
         for i in state.pedalEvents.indices where state.pedalEvents[i].sourceID == sourceID {
@@ -460,18 +449,7 @@ extension MusicXMLParserDelegate {
 
         if state.currentSoundEventStartIndices.sound < state.soundDirectives.count {
             for i in state.currentSoundEventStartIndices.sound ..< state.soundDirectives.count {
-                state.soundDirectives[i] = MusicXMLSoundDirective(
-                    sourceID: state.soundDirectives[i].sourceID,
-                    partID: state.soundDirectives[i].partID,
-                    measureNumber: state.soundDirectives[i].measureNumber,
-                    tick: tick,
-                    segno: state.soundDirectives[i].segno,
-                    coda: state.soundDirectives[i].coda,
-                    tocoda: state.soundDirectives[i].tocoda,
-                    dalsegno: state.soundDirectives[i].dalsegno,
-                    dacapo: state.soundDirectives[i].dacapo,
-                    timeOnlyPasses: state.soundDirectives[i].timeOnlyPasses
-                )
+                state.soundDirectives[i].tick = tick
             }
         }
 
@@ -544,7 +522,11 @@ extension MusicXMLParserDelegate {
         let dalsegno = attributes["dalsegno"].flatMap { $0.isEmpty ? nil : $0 }
         let dacapo = attributes["dacapo"].flatMap { $0.isEmpty ? nil : $0 }
 
-        guard segno != nil || coda != nil || tocoda != nil || dalsegno != nil || dacapo != nil else {
+        let fine = attributes["fine"]
+        let forwardRepeat = attributes["forward-repeat"]
+
+        guard segno != nil || coda != nil || tocoda != nil || dalsegno != nil || dacapo != nil
+                || fine != nil || forwardRepeat != nil else {
             return
         }
 
@@ -561,7 +543,9 @@ extension MusicXMLParserDelegate {
                 tocoda: tocoda,
                 dalsegno: dalsegno,
                 dacapo: dacapo,
-                timeOnlyPasses: timeOnlyPasses
+                timeOnlyPasses: timeOnlyPasses,
+                fineToken: fine,
+                forwardRepeatToken: forwardRepeat
             )
         )
     }

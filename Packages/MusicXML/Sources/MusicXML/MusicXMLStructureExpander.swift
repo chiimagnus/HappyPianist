@@ -15,25 +15,8 @@ public struct MusicXMLStructureExpander {
         primaryPartID: String = "P1",
         includedPartIDs: Set<String>? = nil
     ) -> MusicXMLStructureExpansionResult {
-        let repeatResult = expandRepeatAndEnding(
-            score: score,
-            primaryPartID: primaryPartID,
-            includedPartIDs: includedPartIDs
-        )
-        guard repeatResult.approximationReason == nil else { return repeatResult }
-
-        let result = expandSoundJumpsIfPossible(
-            score: repeatResult.score,
-            primaryPartID: primaryPartID,
-            includedPartIDs: includedPartIDs
-        )
-        guard result.approximationReason == nil else {
-            return MusicXMLStructureExpansionResult(
-                score: score,
-                approximationReason: result.approximationReason
-            )
-        }
-        return result
+        expand(score: score, primaryPartID: primaryPartID, includedPartIDs: includedPartIDs,
+               includeRepeats: true, includeJumps: true)
     }
 
     public func expandRepeatAndEndingIfPossible(
@@ -41,75 +24,77 @@ public struct MusicXMLStructureExpander {
         primaryPartID: String = "P1",
         includedPartIDs: Set<String>? = nil
     ) -> MusicXMLScore {
-        expandRepeatAndEnding(
-            score: score,
-            primaryPartID: primaryPartID,
-            includedPartIDs: includedPartIDs
-        ).score
+        expand(score: score, primaryPartID: primaryPartID, includedPartIDs: includedPartIDs,
+               includeRepeats: true, includeJumps: false).score
     }
 
-    private func expandRepeatAndEnding(
+    public func expandSoundJumpsIfPossible(
+        score: MusicXMLScore,
+        primaryPartID: String = "P1",
+        includedPartIDs: Set<String>? = nil
+    ) -> MusicXMLStructureExpansionResult {
+        expand(score: score, primaryPartID: primaryPartID, includedPartIDs: includedPartIDs,
+               includeRepeats: false, includeJumps: true)
+    }
+
+    private func expand(
         score: MusicXMLScore,
         primaryPartID: String,
-        includedPartIDs: Set<String>?
+        includedPartIDs: Set<String>?,
+        includeRepeats: Bool,
+        includeJumps: Bool
     ) -> MusicXMLStructureExpansionResult {
-        let repeats = score.repeatDirectives.filter { $0.partID == primaryPartID }
-        let endings = score.endingDirectives.filter { $0.partID == primaryPartID }
-        guard repeats.isEmpty == false || endings.isEmpty == false else {
-            return MusicXMLStructureExpansionResult(score: score, approximationReason: nil)
-        }
-
+        let repeats = includeRepeats ? score.repeatDirectives.filter { $0.partID == primaryPartID } : []
+        let endings = includeRepeats ? score.endingDirectives.filter { $0.partID == primaryPartID } : []
         let primaryMeasures = score.measures
             .filter { $0.partID == primaryPartID }
             .sorted { $0.startTick < $1.startTick }
-
-        guard primaryMeasures.isEmpty == false else {
-            return repeatExpansionFallback(score: score, reason: "structure-expansion-invalid-repeat-ending")
+        guard !primaryMeasures.isEmpty else {
+            return MusicXMLStructureExpansionResult(score: score,
+                approximationReason: repeats.isEmpty && endings.isEmpty ? nil : "structure-expansion-invalid-repeat-ending")
         }
 
-        var measureIndexByNumber: [Int: Int] = [:]
-        for (index, span) in primaryMeasures.enumerated() {
-            if measureIndexByNumber[span.measureNumber] == nil {
-                measureIndexByNumber[span.measureNumber] = index
-            }
+        let navigation = MusicXMLNavigationPlan(score: score, measures: primaryMeasures,
+            partID: primaryPartID, includeJumps: includeJumps, includeRepeats: includeRepeats)
+        guard !navigation.invalidImpliedRepeat else {
+            return repeatExpansionFallback(score: score, reason: "structure-expansion-interior-navigation")
+        }
+        guard !repeats.isEmpty || !endings.isEmpty || !navigation.impliedRepeatStarts.isEmpty
+                || navigation.hasInstructions else {
+            return MusicXMLStructureExpansionResult(score: score, approximationReason: nil)
         }
 
+        let measureIndexByNumber = Dictionary(primaryMeasures.enumerated().map {
+            ($0.element.measureNumber, $0.offset)
+        }, uniquingKeysWith: { first, _ in first })
         let indexedRepeats = repeats.compactMap { directive -> (Int, MusicXMLRepeatDirective)? in
             guard let index = measureIndexByNumber[directive.measureNumber] else { return nil }
             return (index, directive)
         }
         guard indexedRepeats.count == repeats.count,
-              let endingSpans = resolveEndingSpans(
-                  directives: endings,
-                  measureIndexByNumber: measureIndexByNumber
-              )
+              let endingSpans = resolveEndingSpans(directives: endings, measureIndexByNumber: measureIndexByNumber)
         else {
             return repeatExpansionFallback(score: score, reason: "structure-expansion-invalid-repeat-ending")
         }
-
-        let directivesByMeasure = Dictionary(grouping: indexedRepeats, by: \.0)
+        var directivesByMeasure = Dictionary(grouping: indexedRepeats, by: \.0)
             .mapValues { $0.map(\.1) }
-        let expansion = repeatSequence(
-            measureCount: primaryMeasures.count,
-            directivesByMeasure: directivesByMeasure,
-            endingSpans: endingSpans
-        )
+        for index in navigation.impliedRepeatStarts {
+            if directivesByMeasure[index, default: []].contains(where: { $0.direction == .forward }) == false {
+                directivesByMeasure[index, default: []].append(MusicXMLRepeatDirective(
+                    partID: primaryPartID, measureNumber: primaryMeasures[index].measureNumber, direction: .forward))
+            }
+        }
+        let expansion = traversalSequence(measureCount: primaryMeasures.count,
+            directivesByMeasure: directivesByMeasure, endingSpans: endingSpans, navigation: navigation)
         guard let sequence = expansion.sequence else {
-            return repeatExpansionFallback(
-                score: score,
-                reason: expansion.approximationReason ?? "structure-expansion-invalid-repeat-ending"
-            )
+            return repeatExpansionFallback(score: score,
+                reason: expansion.approximationReason ?? "structure-expansion-invalid-repeat-ending")
         }
 
         return MusicXMLStructureExpansionResult(
-            score: materializeExpandedScore(
-                original: score,
-                primaryPartID: primaryPartID,
-                primaryMeasures: primaryMeasures,
-                sequence: sequence,
-                includeSoundDirectives: true,
-                includedPartIDs: includedPartIDs
-            ),
+            score: materializeExpandedScore(original: score, primaryPartID: primaryPartID,
+                primaryMeasures: primaryMeasures, sequence: sequence,
+                includeSoundDirectives: !navigation.hasInstructions, includedPartIDs: includedPartIDs),
             approximationReason: nil
         )
     }
@@ -130,12 +115,13 @@ public struct MusicXMLStructureExpander {
         let approximationReason: String?
     }
 
-    private func repeatSequence(
+    private func traversalSequence(
         measureCount: Int,
         directivesByMeasure: [Int: [MusicXMLRepeatDirective]],
-        endingSpans: [EndingSpan]
+        endingSpans: [EndingSpan],
+        navigation: MusicXMLNavigationPlan
     ) -> RepeatSequenceResult {
-        guard directivesByMeasure.isEmpty == false else {
+        guard !directivesByMeasure.isEmpty || endingSpans.isEmpty else {
             return RepeatSequenceResult(
                 sequence: nil,
                 approximationReason: "structure-expansion-invalid-repeat-ending"
@@ -155,7 +141,30 @@ public struct MusicXMLStructureExpander {
         var implicitRepeatStart = 0
         var trailingCompletedPass: Int?
         var transitionCount = 0
+        var navigationState = MusicXMLNavigationPlan.State()
         let transitionLimit = max(1024, min(maxOutputMeasures, 100_000) * 4 + min(measureCount, 100_000) * 4)
+
+        func apply(_ action: MusicXMLNavigationPlan.Action) -> RepeatSequenceResult? {
+            switch action {
+            case .advance:
+                return nil
+            case let .jump(destination, isReturn):
+                guard navigationState.jumps < maxJumps else {
+                    return RepeatSequenceResult(sequence: nil, approximationReason: "structure-expansion-jump-limit")
+                }
+                navigationState.jumps += 1
+                if isReturn { navigationState.returned = true }
+                currentIndex = destination
+                implicitRepeatStart = destination
+                frames.removeAll()
+                trailingCompletedPass = nil
+                return nil
+            case .finish:
+                return RepeatSequenceResult(sequence: sequence, approximationReason: nil)
+            case let .failure(reason):
+                return RepeatSequenceResult(sequence: nil, approximationReason: reason)
+            }
+        }
 
         while currentIndex < measureCount {
             transitionCount += 1
@@ -201,7 +210,20 @@ public struct MusicXMLStructureExpander {
                         approximationReason: "structure-expansion-output-measure-limit"
                     )
                 }
-                sequence.append(MeasureVisit(index: currentIndex, repeatPass: currentPass))
+                let before = navigation.action(at: currentIndex, afterMeasure: false, state: &navigationState)
+                if before != .advance {
+                    if let result = apply(before) { return result }
+                    continue
+                }
+
+                let pass = frames.last?.pass ?? trailingCompletedPass
+                sequence.append(MeasureVisit(index: currentIndex, repeatPass: pass))
+
+                let after = navigation.action(at: currentIndex, afterMeasure: true, state: &navigationState)
+                if after != .advance {
+                    if let result = apply(after) { return result }
+                    continue
+                }
             }
 
             guard let backward = backwards.first else {
@@ -228,7 +250,8 @@ public struct MusicXMLStructureExpander {
             }
             frame.totalPasses = totalPasses
 
-            if frame.pass < totalPasses {
+            let skipAfterReturn = navigationState.returned && backward.afterJump == false
+            if frame.pass < totalPasses && !skipAfterReturn {
                 frame.pass += 1
                 frames.append(frame)
                 trailingCompletedPass = nil
@@ -490,19 +513,11 @@ public struct MusicXMLStructureExpander {
                     if let timeOnlyPasses = event.timeOnlyPasses, timeOnlyPasses.contains(pass) == false {
                         continue
                     }
-                    outputSoundDirectives.append(MusicXMLSoundDirective(
-                        sourceID: event.sourceID,
-                        performedOccurrenceIndex: occurrenceIndex,
-                        partID: event.partID,
-                        measureNumber: outputMeasureNumber,
-                        tick: currentMeasureStartTick + (event.tick - span.startTick),
-                        segno: event.segno,
-                        coda: event.coda,
-                        tocoda: event.tocoda,
-                        dalsegno: event.dalsegno,
-                        dacapo: event.dacapo,
-                        timeOnlyPasses: event.timeOnlyPasses
-                    ))
+                    var copied = event
+                    copied.performedOccurrenceIndex = occurrenceIndex
+                    copied.measureNumber = outputMeasureNumber
+                    copied.tick = currentMeasureStartTick + (event.tick - span.startTick)
+                    outputSoundDirectives.append(copied)
                 }
             }
 
@@ -782,168 +797,5 @@ public struct MusicXMLStructureExpander {
 
     private func shiftedScope(_ scope: ScoreEventScope) -> ScoreEventScope {
         scope
-    }
-}
-
-extension MusicXMLStructureExpander {
-    private struct JumpInstruction {
-        enum Kind {
-            case dacapo
-            case dalsegno(value: String)
-            case tocoda(value: String)
-        }
-
-        let tick: Int
-        let atMeasureIndex: Int
-        let kind: Kind
-    }
-
-    public func expandSoundJumpsIfPossible(
-        score: MusicXMLScore,
-        primaryPartID: String = "P1",
-        includedPartIDs: Set<String>? = nil
-    ) -> MusicXMLStructureExpansionResult {
-        let primarySoundDirectives = score.soundDirectives.filter { $0.partID == primaryPartID }
-        guard primarySoundDirectives.isEmpty == false else {
-            return MusicXMLStructureExpansionResult(score: score, approximationReason: nil)
-        }
-
-        let primaryMeasures = score.measures
-            .filter { $0.partID == primaryPartID }
-            .sorted { $0.startTick < $1.startTick }
-
-        guard primaryMeasures.isEmpty == false else {
-            return MusicXMLStructureExpansionResult(score: score, approximationReason: nil)
-        }
-
-        var measureIndexByNumber: [Int: Int] = [:]
-        for (index, span) in primaryMeasures.enumerated() {
-            if measureIndexByNumber[span.measureNumber] == nil {
-                measureIndexByNumber[span.measureNumber] = index
-            }
-        }
-
-        var segnoIndexByValue: [String: Int] = [:]
-        var codaIndexByValue: [String: Int] = [:]
-        var instructions: [JumpInstruction] = []
-
-        for directive in primarySoundDirectives {
-            guard let index = measureIndexByNumber[directive.measureNumber] else { continue }
-
-            if let value = directive.segno {
-                if segnoIndexByValue[value] == nil {
-                    segnoIndexByValue[value] = index
-                }
-            }
-
-            if let value = directive.coda {
-                if codaIndexByValue[value] == nil {
-                    codaIndexByValue[value] = index
-                }
-            }
-
-            if let value = directive.tocoda {
-                instructions.append(JumpInstruction(
-                    tick: directive.tick,
-                    atMeasureIndex: index,
-                    kind: .tocoda(value: value)
-                ))
-            }
-
-            if let value = directive.dalsegno {
-                instructions.append(JumpInstruction(
-                    tick: directive.tick,
-                    atMeasureIndex: index,
-                    kind: .dalsegno(value: value)
-                ))
-            }
-
-            if directive.dacapo != nil {
-                instructions.append(JumpInstruction(tick: directive.tick, atMeasureIndex: index, kind: .dacapo))
-            }
-        }
-
-        guard instructions.isEmpty == false else {
-            return MusicXMLStructureExpansionResult(score: score, approximationReason: nil)
-        }
-
-        let instructionsByMeasure = Dictionary(grouping: instructions) { $0.atMeasureIndex }
-
-        var outputSequence: [Int] = []
-        outputSequence.reserveCapacity(min(primaryMeasures.count * 2, maxOutputMeasures))
-
-        var currentIndex = 0
-        var jumpCount = 0
-        var executedInstructionIDs: Set<String> = []
-        var limitReason: String?
-
-        while currentIndex < primaryMeasures.count {
-            if outputSequence.count >= maxOutputMeasures {
-                limitReason = "structure-expansion-output-measure-limit"
-                break
-            }
-            if jumpCount >= maxJumps {
-                limitReason = "structure-expansion-jump-limit"
-                break
-            }
-
-            outputSequence.append(currentIndex)
-
-            guard let candidateInstructions = instructionsByMeasure[currentIndex] else {
-                currentIndex += 1
-                continue
-            }
-
-            let sortedCandidates = candidateInstructions.sorted { $0.tick < $1.tick }
-            var didJump = false
-
-            for instruction in sortedCandidates {
-                let instructionID = switch instruction.kind {
-                case .dacapo:
-                    "\(instruction.tick)-\(instruction.atMeasureIndex)-dacapo"
-                case let .dalsegno(value):
-                    "\(instruction.tick)-\(instruction.atMeasureIndex)-dalsegno-\(value)"
-                case let .tocoda(value):
-                    "\(instruction.tick)-\(instruction.atMeasureIndex)-tocoda-\(value)"
-                }
-                guard executedInstructionIDs.contains(instructionID) == false else { continue }
-
-                let destinationIndex: Int? = switch instruction.kind {
-                case .dacapo:
-                    0
-                case let .dalsegno(value):
-                    segnoIndexByValue[value]
-                case let .tocoda(value):
-                    codaIndexByValue[value]
-                }
-
-                guard let destinationIndex else { continue }
-                executedInstructionIDs.insert(instructionID)
-                jumpCount += 1
-                currentIndex = destinationIndex
-                didJump = true
-                break
-            }
-
-            if didJump == false {
-                currentIndex += 1
-            }
-        }
-
-        if let limitReason {
-            return MusicXMLStructureExpansionResult(score: score, approximationReason: limitReason)
-        }
-
-        return MusicXMLStructureExpansionResult(
-            score: materializeExpandedScore(
-                original: score,
-                primaryPartID: primaryPartID,
-                primaryMeasures: primaryMeasures,
-                sequence: outputSequence.map { MeasureVisit(index: $0, repeatPass: nil) },
-                includeSoundDirectives: false,
-                includedPartIDs: includedPartIDs
-            ),
-            approximationReason: nil
-        )
     }
 }

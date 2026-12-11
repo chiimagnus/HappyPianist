@@ -127,7 +127,7 @@ func writtenBarlineAndDirectionOccurrencesAreNotDuplicatedByRepeatThenNavigation
     <measure number="a"><barline location="left"><repeat direction="forward"/></barline><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
     <direction><direction-type><words>A</words></direction-type></direction><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure>
     <measure number="b"><direction><direction-type><words>B</words></direction-type></direction><note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><barline><repeat direction="backward"/></barline></measure>
-    <measure number="c"><direction><direction-type><words>D.C.</words></direction-type><sound dacapo="yes"/></direction><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><barline><bar-style>light-heavy</bar-style></barline></measure>
+    <measure number="c"><direction><direction-type><words>D.C.</words></direction-type></direction><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note><sound dacapo="yes"/><barline><bar-style>light-heavy</bar-style></barline></measure>
     </part></score-partwise>
     """
     let source = try MusicXMLParser().parse(data: Data(xml.utf8))

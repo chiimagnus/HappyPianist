@@ -278,7 +278,7 @@ func repeatExpansionThenDaCapoKeepsSeparatePerformedAssociations() throws {
 func forwardCodaJumpKeepsSameSourceAssociationButOmitsUnvisitedContinuation() throws {
     let score = try traversalScore([
         traversalWedge("crescendo") + traversalNote,
-        traversalNote + "<direction><direction-type><words>To Coda</words></direction-type><sound tocoda=\"C1\"/></direction>",
+        traversalNote + "<direction><direction-type><words>To Coda</words></direction-type><sound tocoda=\"C1\" time-only=\"1\"/></direction>",
         traversalWedge("continue") + traversalNote,
         "<direction><direction-type><coda/></direction-type><sound coda=\"C1\"/></direction>" + traversalNote + traversalWedge("stop")
     ])

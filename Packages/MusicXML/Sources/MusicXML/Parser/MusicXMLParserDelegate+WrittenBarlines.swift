@@ -40,7 +40,8 @@ extension MusicXMLParserDelegate {
                       let direction = MusicXMLRepeatDirection(rawValue: raw) else { continue }
                 state.repeatDirectives.append(.init(
                     partID: state.currentPartID, measureNumber: state.currentMeasureNumber,
-                    direction: direction, times: attributes["times"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }))
+                    direction: direction, times: attributes["times"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
+                    afterJump: attributes["after-jump"].flatMap { ["yes": true, "no": false][$0] }))
             case "ending":
                 guard let number = attributes["number"], let raw = attributes["type"],
                       let type = MusicXMLEndingType(rawValue: raw) else { continue }
