@@ -133,6 +133,9 @@ enum RecitalNativeMotionGeneration {
         let nativeProjectionInside: Bool
         let coreNormalDot: Double
         let nativeNormalDot: Double
+        /// Canonical contact-space Y, read directly from the same query; absent in earlier evidence.
+        let coreNormalY: Double?
+        let nativeNormalY: Double?
         let compactTriangleIndex: Int
         let sourceModelID: String
         let sourcePartID: String
@@ -252,6 +255,350 @@ enum RecitalNativeMotionGeneration {
         let encodedReconstructionAndMeasurementSeconds: Double
     }
 
+    /// A bounded copy of diagnostics already returned by the solver. These are not
+    /// musical frames and do not perform additional numerical or geometry queries.
+    struct SolverDiagnostics: Codable, Sendable {
+        /// Only diagnostic scalars accept explicit nonfinite categories. Pose and
+        /// performance fields retain the ordinary finite JSON contract.
+        enum Number: Codable, Equatable, Sendable {
+            case finite(Double), nan, positiveInfinity, negativeInfinity
+
+            init(_ value: Double) {
+                if value.isNaN { self = .nan }
+                else if value == .infinity { self = .positiveInfinity }
+                else if value == -.infinity { self = .negativeInfinity }
+                else { self = .finite(value) }
+            }
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                if let value = try? container.decode(Double.self), value.isFinite {
+                    self = .finite(value)
+                    return
+                }
+                switch try container.decode(String.self) {
+                case "nan": self = .nan
+                case "positiveInfinity": self = .positiveInfinity
+                case "negativeInfinity": self = .negativeInfinity
+                default:
+                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown diagnostic number")
+                }
+            }
+
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                switch self {
+                case .finite(let value):
+                    guard value.isFinite else {
+                        throw EncodingError.invalidValue(value, .init(codingPath: encoder.codingPath,
+                            debugDescription: "A finite diagnostic number must be finite"))
+                    }
+                    try container.encode(value)
+                case .nan: try container.encode("nan")
+                case .positiveInfinity: try container.encode("positiveInfinity")
+                case .negativeInfinity: try container.encode("negativeInfinity")
+                }
+            }
+        }
+
+        struct Support: Codable, Sendable {
+            let vertices: [Int]
+            let weights: [Number]
+            init(_ raw: PianoHandSurfaceConstraints.Support) {
+                vertices = raw.vertices; weights = raw.weights.map(Number.init)
+            }
+        }
+
+        enum Row: Codable, Sendable {
+            case pair(first: Int, second: Int, feature: Int)
+            case key(surface: Int, support: Support)
+            init(_ raw: PianoHandSurfaceConstraints.RowID) {
+                switch raw {
+                case .pair(let pair, let feature):
+                    self = .pair(first: pair.first, second: pair.second, feature: feature)
+                case .key(let surface, let support):
+                    self = .key(surface: surface, support: Support(support))
+                }
+            }
+        }
+
+        struct Surface: Codable, Sendable {
+            struct Pair: Codable, Sendable {
+                let first: Int
+                let second: Int
+                let kind: String
+            }
+            struct Witness: Codable, Sendable {
+                let surfaceIndex: Int
+                let part: Int
+                let triangle: Int
+                let support: Support
+                let pointInKey: [Number]
+                let depthLowerBoundMeters: Number
+                let depthUpperBoundMeters: Number
+            }
+            struct Issue: Codable, Sendable {
+                let surfaceIndex: Int?
+                let part: Int?
+                let triangle: Int?
+                let secondTriangle: Int?
+                let vertex: Int?
+                let reason: String
+            }
+            struct MaterialStep: Codable, Sendable {
+                /// Complete native vertex order; materialParts retains its original source mapping.
+                let vertex: Int
+                let distanceMeters: Number
+                init(_ raw: PianoHandSurfaceConstraints.MaterialStep) {
+                    vertex = raw.vertex; distanceMeters = Number(raw.distanceMeters)
+                }
+            }
+            let vertexCount: Int
+            let triangleCount: Int
+            let clear: Bool
+            let skinStatus: String
+            let pairs: [Pair]
+            let keyWitnesses: [Witness]
+            let issues: [Issue]
+            let reviewedKeyFaceCount: Int
+            let depthBoundFacetTests: Int
+            let maximumMaterialStep: MaterialStep?
+            let materialStepViolations: [MaterialStep]
+
+            init(_ raw: PianoHandSurfaceConstraints.Trace) {
+                vertexCount = raw.vertexCount; triangleCount = raw.triangleCount
+                clear = raw.clear; skinStatus = raw.skinStatus
+                pairs = raw.pairs.map { .init(first: $0.pair.first, second: $0.pair.second, kind: $0.kind) }
+                keyWitnesses = raw.keyWitnesses.map {
+                    .init(surfaceIndex: $0.surfaceIndex, part: $0.part, triangle: $0.triangle,
+                        support: Support($0.support),
+                        pointInKey: [$0.pointInKey.x, $0.pointInKey.y, $0.pointInKey.z].map(Number.init),
+                        depthLowerBoundMeters: Number($0.depthLowerBoundMeters),
+                        depthUpperBoundMeters: Number($0.depthUpperBoundMeters))
+                }
+                issues = raw.issues.map { .init(surfaceIndex: $0.surfaceIndex, part: $0.part,
+                    triangle: $0.triangle, secondTriangle: $0.secondTriangle, vertex: $0.vertex, reason: $0.reason) }
+                reviewedKeyFaceCount = raw.reviewedKeyFaceCount; depthBoundFacetTests = raw.depthBoundFacetTests
+                maximumMaterialStep = raw.maximumMaterialStep.map { MaterialStep($0) }
+                materialStepViolations = raw.materialStepViolations.map { MaterialStep($0) }
+            }
+        }
+
+        struct Learned: Codable, Sendable {
+            struct Key: Codable, Sendable {
+                let surfaceIndex: Int
+                let support: Support
+                let sourceTriangles: [Int]
+            }
+            let pairs: [[Int]]
+            let keys: [Key]
+            init(_ raw: PianoHandSurfaceConstraints.Learned) {
+                pairs = raw.pairs.map { [$0.first, $0.second] }
+                keys = raw.keys.map { .init(surfaceIndex: $0.surfaceIndex, support: Support($0.support),
+                    sourceTriangles: $0.sourceTriangles) }
+            }
+        }
+
+        struct Block: Codable, Sendable {
+            let parameterIndices: [Int]
+            let damping: Number
+            let acceptedFraction: Number
+            let backtrackingReductions: Int
+            let materialStepRejections: Int
+            let cmcDomainRejections: Int
+            let rejectedCMCDriverIndices: [Int]
+            let maximumRejectedMaterialPointIndex: Int?
+            let maximumRejectedMaterialStepMeters: Number?
+
+            init(_ raw: PianoHandContactSolver.BlockStepTrace) {
+                parameterIndices = raw.parameterIndices; damping = Number(raw.damping)
+                acceptedFraction = Number(raw.acceptedFraction); backtrackingReductions = raw.backtrackingReductions
+                materialStepRejections = raw.materialStepRejections; cmcDomainRejections = raw.cmcDomainRejections
+                rejectedCMCDriverIndices = raw.rejectedCMCDriverIndices
+                maximumRejectedMaterialPointIndex = raw.maximumRejectedMaterialPointIndex
+                maximumRejectedMaterialStepMeters = raw.maximumRejectedMaterialStepMeters.map(Number.init)
+            }
+        }
+
+        struct Direction: Codable, Sendable {
+            let parameterIndices: [Int]
+            let physicalRowCount: Int
+            let physicalProgress: Number
+            let phaseOneIterations: Int
+            let preferenceIterations: Int
+            let preferenceAccepted: Bool
+            let preferenceCombinationFraction: Number?
+            let preferenceCombinationObjectiveDecrease: Number?
+            let preferenceFailure: String?
+            let supportPlaneCount: Int
+            let maximumLinearMaterialStepMeters: Number
+            let maximumLinearPhysicalBackwardError: Number
+            let maximumNormalizedKKTResidual: Number
+
+            init(_ raw: PianoHandContactSolver.ConstraintStepTrace) {
+                parameterIndices = raw.parameterIndices; physicalRowCount = raw.physicalRowCount
+                physicalProgress = Number(raw.physicalProgress); phaseOneIterations = raw.phaseOneIterations
+                preferenceIterations = raw.preferenceIterations; preferenceAccepted = raw.preferenceAccepted
+                preferenceCombinationFraction = raw.preferenceCombinationFraction.map(Number.init)
+                preferenceCombinationObjectiveDecrease = raw.preferenceCombinationObjectiveDecrease.map(Number.init)
+                preferenceFailure = raw.preferenceFailure; supportPlaneCount = raw.supportPlaneCount
+                maximumLinearMaterialStepMeters = Number(raw.maximumLinearMaterialStepMeters)
+                maximumLinearPhysicalBackwardError = Number(raw.maximumLinearPhysicalBackwardError)
+                maximumNormalizedKKTResidual = Number(raw.maximumNormalizedKKTResidual)
+            }
+        }
+
+        struct Correction: Codable, Sendable {
+            let parameterIndices: [Int]
+            let sourceTrial: Int
+            let correction: [Number]
+            let physicalRowCount: Int
+            let maximumInwardProposalResidual: Number
+            let iterations: Int
+            let maximumLinearPhysicalBackwardError: Number
+            let maximumNormalizedKKTResidual: Number
+
+            init(_ raw: PianoHandContactSolver.ConstraintCorrectionTrace) {
+                parameterIndices = raw.parameterIndices; sourceTrial = raw.sourceTrial
+                correction = raw.correction.map(Number.init); physicalRowCount = raw.physicalRowCount
+                maximumInwardProposalResidual = Number(raw.maximumInwardProposalResidual)
+                iterations = raw.iterations
+                maximumLinearPhysicalBackwardError = Number(raw.maximumLinearPhysicalBackwardError)
+                maximumNormalizedKKTResidual = Number(raw.maximumNormalizedKKTResidual)
+            }
+        }
+
+        struct CorrectionPath: Codable, Sendable {
+            let parameterIndices: [Int]
+            let sourceTrial: Int
+            let totalStep: [Number]
+            let fraction: Number
+            init(_ raw: PianoHandContactSolver.ConstraintCorrectionPathTrace) {
+                parameterIndices = raw.parameterIndices; sourceTrial = raw.sourceTrial
+                totalStep = raw.totalStep.map(Number.init); fraction = Number(raw.fraction)
+            }
+        }
+
+        struct Step: Codable, Sendable {
+            let iteration: Int
+            let quadraticStep: [Number]
+            let quadraticIterations: Int
+            let maximumNormalizedKKTResidual: Number
+            let values: [Number]
+            let blocks: [Block]
+            let sharedBacktrackingTrials: Int
+            let materialStepRejections: Int
+            let cmcDomainRejections: Int
+            let rejectedCMCDriverIndices: [Int]
+            let maximumRejectedMaterialPointIndex: Int?
+            let maximumRejectedMaterialStepMeters: Number?
+            let objectiveBefore: Number
+            let objectiveAfter: Number
+            let constraintSteps: [Direction]
+            let constraintFailures: [String?]
+            let constraintCorrections: [Correction]
+            let surfaceReview: Surface?
+            let correctionPaths: [CorrectionPath]
+
+            init(_ raw: PianoHandContactSolver.StepTrace) {
+                iteration = raw.iteration; quadraticStep = raw.quadraticStep.map(Number.init)
+                quadraticIterations = raw.quadraticIterations
+                maximumNormalizedKKTResidual = Number(raw.maximumNormalizedKKTResidual)
+                values = raw.values.map(Number.init); blocks = raw.blocks.map { Block($0) }
+                sharedBacktrackingTrials = raw.sharedBacktrackingTrials
+                materialStepRejections = raw.materialStepRejections; cmcDomainRejections = raw.cmcDomainRejections
+                rejectedCMCDriverIndices = raw.rejectedCMCDriverIndices
+                maximumRejectedMaterialPointIndex = raw.maximumRejectedMaterialPointIndex
+                maximumRejectedMaterialStepMeters = raw.maximumRejectedMaterialStepMeters.map(Number.init)
+                objectiveBefore = Number(raw.objectiveBefore); objectiveAfter = Number(raw.objectiveAfter)
+                constraintSteps = raw.constraintSteps.map { Direction($0) }; constraintFailures = raw.constraintFailures
+                constraintCorrections = raw.constraintCorrections.map { Correction($0) }
+                surfaceReview = raw.surfaceReview.map { Surface($0) }
+                correctionPaths = raw.correctionPaths.map { CorrectionPath($0) }
+            }
+        }
+
+        struct Trial: Codable, Sendable {
+            let iteration: Int
+            let trial: Int
+            let proposedValues: [Number]
+            let evaluatedValues: [Number]?
+            let fractions: [Number]
+            let rejectedCMCDrivers: [Int]
+            /// ClearanceGeometry.points indices, kept distinct from native surface-step vertices.
+            let rejectedMaterialIndices: [Int]
+            let rejectedMaterialDistances: [Number]
+            let physicalMerits: [Number]?
+            let retainedBlocks: [Bool]
+            let accepted: Bool
+            let rejection: String?
+            let corrections: [Correction]
+            let correctionProposals: [Correction]
+            let correctionFailures: [String?]
+            let surfaceReview: Surface?
+            let surfaceAddedRows: [Row]
+            let surfaceBlocksBefore: [[Int]]
+            let surfaceBlocksAfter: [[Int]]
+            let surfaceDirections: [Direction]
+            let surfaceRelinearizedMerits: [Number]
+            let correctionPaths: [CorrectionPath]
+
+            init(_ raw: PianoHandContactSolver.ConstraintTrialTrace) {
+                iteration = raw.iteration; trial = raw.trial
+                proposedValues = raw.proposedValues.map(Number.init)
+                evaluatedValues = raw.evaluatedValues.map { $0.map(Number.init) }
+                fractions = raw.fractions.map(Number.init); rejectedCMCDrivers = raw.rejectedCMCDrivers
+                rejectedMaterialIndices = raw.rejectedMaterialIndices
+                rejectedMaterialDistances = raw.rejectedMaterialDistances.map(Number.init)
+                physicalMerits = raw.physicalMerits.map { $0.map(Number.init) }; retainedBlocks = raw.retainedBlocks
+                accepted = raw.accepted; rejection = raw.rejection
+                corrections = raw.corrections.map { Correction($0) }
+                correctionProposals = raw.correctionProposals.map { Correction($0) }; correctionFailures = raw.correctionFailures
+                surfaceReview = raw.surfaceReview.map { Surface($0) }; surfaceAddedRows = raw.surfaceAddedRows.map { Row($0) }
+                surfaceBlocksBefore = raw.surfaceBlocksBefore; surfaceBlocksAfter = raw.surfaceBlocksAfter
+                surfaceDirections = raw.surfaceDirections.map { Direction($0) }
+                surfaceRelinearizedMerits = raw.surfaceRelinearizedMerits.map(Number.init)
+                correctionPaths = raw.correctionPaths.map { CorrectionPath($0) }
+            }
+        }
+
+        let maximumNormalViolation: Number
+        let minimumSearchMarginLowerBoundMeters: Number?
+        let maximumClearanceDeficitMeters: Number
+        let objective: Number
+        /// This is the last accepted direction, never a fabricated stopping direction.
+        let lastAcceptedStep: Step?
+        let valuesBeforeLastAcceptedStep: [Number]?
+        let trialsAfterLastAcceptedStep: [Trial]
+        let lastRecordedTrialIteration: Int?
+        let unrecordedTrialNotice: String?
+        let surfaceReview: Surface?
+        let surfaceFeatures: Learned?
+
+        static func trialIndices(after lastAcceptedIteration: Int?, in iterations: [Int]) -> [Int] {
+            guard let lastAcceptedIteration else { return Array(iterations.indices) }
+            return iterations.indices.filter { iterations[$0] > lastAcceptedIteration }
+        }
+
+        init(_ raw: PianoHandContactSolver.Result, initialValues: [Double]) {
+            maximumNormalViolation = Number(raw.maximumNormalViolation)
+            minimumSearchMarginLowerBoundMeters = raw.minimumSearchMarginLowerBoundMeters.map(Number.init)
+            maximumClearanceDeficitMeters = Number(raw.maximumClearanceDeficitMeters); objective = Number(raw.objective)
+            lastAcceptedStep = raw.steps.last.map { Step($0) }
+            valuesBeforeLastAcceptedStep = raw.steps.isEmpty ? nil
+                : (raw.steps.dropLast().last?.values ?? initialValues).map(Number.init)
+            let indices = Self.trialIndices(after: raw.steps.last?.iteration,
+                                            in: raw.constraintTrials.map(\.iteration))
+            trialsAfterLastAcceptedStep = indices.map { Trial(raw.constraintTrials[$0]) }
+            lastRecordedTrialIteration = raw.constraintTrials.map(\.iteration).max()
+            unrecordedTrialNotice = indices.isEmpty
+                ? "No post-acceptance ConstraintTrialTrace was retained; no unrecorded direction or rejection is inferred."
+                : nil
+            surfaceReview = raw.surfaceReview.map { Surface($0) }
+            surfaceFeatures = raw.surfaceFeatures.map { Learned($0) }
+        }
+    }
+
     struct Sample: Codable, Sendable {
         /// nil means numerical preparation, not an authored musical time.
         let time: Double?
@@ -264,6 +611,8 @@ enum RecitalNativeMotionGeneration {
         let wallSeconds: Double
         /// Non-overlapping measured sections; absent only in earlier evidence.
         let timings: SolveTimings?
+        /// Absent in earlier evidence; never substitutes a missing timed candidate.
+        let solverDiagnostics: SolverDiagnostics?
         let solverContactDistanceMeters: Double
         let solverPointTargetDistanceMeters: Double
         let pose: NativePose
@@ -889,11 +1238,13 @@ enum RecitalNativeMotionGeneration {
                 encodedReconstructionAndMeasurementSeconds: Self.seconds(preMeasured.duration(to: encodedMeasured)))
             let eligibility = Self.candidateEligibility(termination: solution.termination,
                                                         acceptedStepCount: solution.steps.count)
+            let diagnostics = SolverDiagnostics(solution, initialValues: initial)
             return .init(time: time,
                 role: time == nil ? "untimed-entry-preparation" : (eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic"),
                 values: solution.values, iterations: solution.iterations, termination: String(describing: solution.termination),
                 acceptedStepCount: solution.steps.count, candidateEligibility: eligibility,
                 wallSeconds: Self.seconds(started.duration(to: .now)), timings: timings,
+                solverDiagnostics: diagnostics,
                 solverContactDistanceMeters: solution.maximumContactDistanceMeters,
                 solverPointTargetDistanceMeters: solution.maximumPointTargetDistanceMeters,
                 pose: stored, preconversionMeasurement: measured, encodedPoseMeasurement: encodedMeasurement)
@@ -1175,6 +1526,7 @@ enum RecitalNativeMotionGeneration {
                     coreProjectionInside: a.projectionInside, nativeProjectionInside: b.projectionInside,
                     coreNormalDot: simd_dot(a.normal, a.capContact.geometricNormal),
                     nativeNormalDot: simd_dot(b.normal, b.capContact.geometricNormal),
+                    coreNormalY: a.normal.y, nativeNormalY: b.normal.y,
                     compactTriangleIndex: b.triangleIndex,
                     sourceModelID: region.sourceFaces[b.triangleIndex].part.modelID,
                     sourcePartID: region.sourceFaces[b.triangleIndex].part.partID,
