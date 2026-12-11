@@ -615,8 +615,9 @@ public struct MusicXMLStructureExpander {
             MusicXMLAttributeTraversal.append(source: original.keySignatureEvents,
                 output: &outputKeySignatureEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
-                tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
-                    ScoreKeySignatureEvent(tick: $1, fifths: $0.fifths, modeToken: $0.modeToken, scope: $0.scope)
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff },
+                restore: { .init(tick: $1, signature: $0.signature, scope: $0.scope) }) {
+                    ScoreKeySignatureEvent(tick: $1, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope)
                 }
             MusicXMLAttributeTraversal.append(source: original.clefEvents,
                 output: &outputClefEvents, partIDs: orderedSelectedPartIDs,

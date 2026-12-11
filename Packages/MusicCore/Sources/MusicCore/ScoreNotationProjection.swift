@@ -152,19 +152,6 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         }
     }
 
-    public struct KeySignatureFact: Equatable, Sendable {
-        public let fifths: Int
-        public let modeToken: String?
-
-        public init(
-            fifths: Int,
-            modeToken: String?
-        ) {
-            self.fifths = fifths
-            self.modeToken = modeToken
-        }
-    }
-
     public struct ClefFact: Equatable, Sendable {
         public let signToken: String?
         public let line: Int?
@@ -244,8 +231,9 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let tick: Int
         public let staff: Int
         public let clef: ClefFact?
-        public let keySignatureFifths: Int?
-        public let previousKeySignatureFifths: Int?
+        public let keySignature: ScoreKeySignature?
+        public let previousKeySignature: ScoreKeySignature?
+        public let keyCancellation: ScoreKeyCancellation?
         public let meter: ScoreMeter?
         public var meterText: String? { meter?.displayText }
 
@@ -254,16 +242,18 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             tick: Int,
             staff: Int,
             clef: ClefFact?,
-            keySignatureFifths: Int?,
-            previousKeySignatureFifths: Int?,
+            keySignature: ScoreKeySignature?,
+            previousKeySignature: ScoreKeySignature?,
+            keyCancellation: ScoreKeyCancellation? = nil,
             meter: ScoreMeter?
         ) {
             self.id = id
             self.tick = tick
             self.staff = staff
             self.clef = clef
-            self.keySignatureFifths = keySignatureFifths
-            self.previousKeySignatureFifths = previousKeySignatureFifths
+            self.keySignature = keySignature
+            self.previousKeySignature = previousKeySignature
+            self.keyCancellation = keyCancellation
             self.meter = meter
         }
     }
@@ -294,7 +284,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let arpeggiates: [ScoreArpeggiate]
         public let performanceNotations: [ScorePerformanceNotation]
         public let fingerings: [ScoreFingering]
-        public let keySignature: KeySignatureFact?
+        public let keySignature: ScoreKeySignature?
         public let meter: ScoreMeter?
         public let clef: ClefFact?
         public let transpose: TransposeFact?
@@ -333,7 +323,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             arpeggiates: [ScoreArpeggiate] = [],
             performanceNotations: [ScorePerformanceNotation] = [],
             fingerings: [ScoreFingering] = [],
-            keySignature: KeySignatureFact? = nil,
+            keySignature: ScoreKeySignature? = nil,
             meter: ScoreMeter? = nil,
             clef: ClefFact? = nil,
             transpose: TransposeFact? = nil,

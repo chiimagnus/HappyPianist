@@ -136,6 +136,9 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 延长记号不再由导出与原生加载各写一套停顿映射。乐谱按实际 guide tick 定位，
 调号、拍号和谱号统一经 `GrandStaffNotationContext` 从 MusicCore 的 `ScoreAttributeTimeline` 映射，练习与欣赏复用同一解释。
 固定谱首的传统调号逐谱表解析；同 tick 的分谱表声明优先于共享声明，后续共享声明重新生效，拍号槽依据两个谱表中较宽的调号预留。
+`ScoreKeySignature` 保留书写调号状态及源属性，`ScoreKeyCancellation` 单独保存一次性取消声明；跳转恢复继承状态时不重放历史取消声明。
+`print-object="no"` 只抑制调号及取消记号的绘制和对应间距，不改变调号的临时记号状态。显式取消保留原调号及位置声明；小节线前的取消独立锚定该小节线，无小节线时按左侧处理。没有显式声明时仍采用已有自动取消约定。
+同方向缩减升降号时的选择性还原、非传统记号、具体八度及其他源样式属性尚待专业记谱阶段落实。
 `ScoreNotationProjection` 持有不可变书写事实及可选 occurrence 关联；Practice 的 MusicXML/演奏计划适配器显式建立这些关联，静态看谱可独立构造书写音符而不生成演奏事件。PianoNotation 仅消费可选 `focusedHand`，不持有练习手别配置或状态。
 
 原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。

@@ -14,6 +14,7 @@ enum MusicXMLAttributeTraversal {
         tick: KeyPath<Event, Int>,
         scope: KeyPath<Event, ScoreEventScope>,
         staff: (Event) -> Int?,
+        restore: ((Event, Int) -> Event)? = nil,
         retime: (Event, Int) -> Event
     ) {
         func snapshot(_ events: [Event], partID: String, at boundary: Int) -> [Int?: Event] {
@@ -34,8 +35,12 @@ enum MusicXMLAttributeTraversal {
             return latest
         }
 
+        func restored(_ event: Event, at tick: Int) -> Event {
+            restore?(event, tick) ?? retime(event, tick)
+        }
+
         func matches(_ expected: Event, _ actual: Event?) -> Bool {
-            actual.map { retime($0, 0) == retime(expected, 0) } ?? false
+            actual.map { restored($0, at: 0) == restored(expected, at: 0) } ?? false
         }
 
         let selectedParts = Set(partIDs)
@@ -58,12 +63,12 @@ enum MusicXMLAttributeTraversal {
                     // overrides inherited from the abandoned traversal.
                     let staleOverride = current.contains { key, _ in key != nil && desired[key] == nil }
                     if !matches(global, current[nil]) || staleOverride {
-                        let restored = retime(global, outputTick)
-                        output.append(restored)
+                        let restoredEvent = restored(global, at: outputTick)
+                        output.append(restoredEvent)
                         current = current.filter { key, event in
                             key != nil && event[keyPath: tick] == outputTick
                         }
-                        current[nil] = restored
+                        current[nil] = restoredEvent
                     }
                 }
 
@@ -71,7 +76,7 @@ enum MusicXMLAttributeTraversal {
                     guard let expected = desired[key] else { continue }
                     let actual = current[key] ?? current[nil]
                     if !matches(expected, actual) {
-                        output.append(retime(expected, outputTick))
+                        output.append(restored(expected, at: outputTick))
                     }
                 }
             }

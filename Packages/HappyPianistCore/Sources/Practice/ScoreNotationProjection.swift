@@ -302,8 +302,9 @@ extension ScoreNotationProjection {
                         numberToken: $0.numberToken
                     )
                 },
-                keySignatureFifths: keyEvent?.fifths,
-                previousKeySignatureFifths: previousKeyEvent?.fifths,
+                keySignature: keyEvent?.signature,
+                previousKeySignature: previousKeyEvent?.signature,
+                keyCancellation: keyEvent?.cancellation,
                 meter: kinds.contains(.meter)
                     ? timeline.meter(
                         atTick: key.tick,
@@ -588,12 +589,12 @@ extension ScoreNotationProjection {
     private static func keySignatureFact(
         for note: MusicXMLNoteEvent,
         in timeline: ScoreAttributeTimeline
-    ) -> KeySignatureFact? {
+    ) -> ScoreKeySignature? {
         timeline.keySignature(
             atTick: note.tick,
             partID: note.partID,
             staffNumber: note.staff ?? 1
-        ).map { KeySignatureFact(fifths: $0.fifths, modeToken: $0.modeToken) }
+        )?.signature
     }
 
     private static func clefFact(

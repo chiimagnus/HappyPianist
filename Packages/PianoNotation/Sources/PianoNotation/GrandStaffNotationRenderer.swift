@@ -436,13 +436,13 @@ struct GrandStaffNotationRenderer {
         var timeMinX = timeMinXBase
 
         for staff in [1, 2] {
-            guard let fifths = staffContext.keySignatureFifthsByStaff[staff], fifths != 0 else { continue }
-            let key = drawKeySignature(
-                fifths: fifths, staffNumber: staff, xStart: keyMinX, font: keySignatureFont,
+            guard let key = staffContext.keySignatures[staff], key.isPrintObjectVisible, key.fifths != 0 else { continue }
+            let drawn = drawKeySignature(
+                fifths: key.fifths, staffNumber: staff, xStart: keyMinX, font: keySignatureFont,
                 in: context, layout: layout
             )
-            maximumX = max(maximumX, key.maximumX)
-            timeMinX = max(timeMinX, keyMinX + key.advance + layout.lineSpacing * 0.8)
+            maximumX = max(maximumX, drawn.maximumX)
+            timeMinX = max(timeMinX, keyMinX + drawn.advance + layout.lineSpacing * 0.8)
         }
 
         return max(
@@ -484,7 +484,7 @@ struct GrandStaffNotationRenderer {
             isSharp ? stepsTrebleSharps : stepsTrebleFlats
         }
 
-        let xStride = layout.lineSpacing * 0.78
+        let xStride = layout.lineSpacing * GrandStaffKeyLayout.Run.stride
         var maximumX = xStart
         for i in 0 ..< min(count, steps.count) {
             let y = layout.yPosition(staffStep: steps[i], staffNumber: staffNumber)
@@ -528,7 +528,7 @@ struct GrandStaffNotationRenderer {
     ) {
         for change in changes {
             let originX = layout.xPosition(change.xPosition, clamped: false)
-            var x = originX - layout.lineSpacing
+            let x = originX - layout.lineSpacing
             if let clef = change.clefGlyphToken {
                 let line = min(5, max(1, change.clefLine ?? defaultClefLine(clef)))
                 drawGlyph(
@@ -544,31 +544,18 @@ struct GrandStaffNotationRenderer {
                     in: context,
                     layout: layout
                 )
-                x += layout.lineSpacing * 1.7
             }
 
-            if let fifths = change.keySignatureFifths {
-                let font = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize * 0.82)
-                if let previous = change.previousKeySignatureFifths, previous != 0, previous != fifths {
-                    x += drawKeySignature(
-                        fifths: previous,
-                        staffNumber: change.staffNumber,
-                        xStart: x,
-                        font: font,
-                        glyphOverride: .accidentalNatural,
-                        in: context,
-                        layout: layout
-                    ).advance + layout.lineSpacing * 0.3
-                }
-                x += drawKeySignature(
-                    fifths: fifths,
-                    staffNumber: change.staffNumber,
-                    xStart: x,
-                    font: font,
-                    in: context,
-                    layout: layout
-                ).advance + layout.lineSpacing * 0.4
+            let font = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize * 0.82)
+            func drawRun(_ run: GrandStaffKeyLayout.Run, origin: CGFloat) {
+                _ = drawKeySignature(fifths: run.fifths, staffNumber: change.staffNumber,
+                    xStart: origin + run.x * layout.lineSpacing, font: font,
+                    glyphOverride: run.cancellation ? .accidentalNatural : nil, in: context, layout: layout)
             }
+            if let run = change.keyLayout.beforeBarline, let barlineX = change.barlineXPosition {
+                drawRun(run, origin: layout.xPosition(barlineX, clamped: false))
+            }
+            for run in change.keyLayout.inline { drawRun(run, origin: originX) }
 
             drawTimeSignature(
                 ink: change.meterInk, originX: originX,

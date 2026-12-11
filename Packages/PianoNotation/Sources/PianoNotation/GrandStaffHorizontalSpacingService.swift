@@ -76,6 +76,7 @@ struct GrandStaffHorizontalSpacingService {
         barlineTicks: Set<Int> = [],
         attributeTicks: Set<Int> = [],
         barlineExtentsByTick: [Int: Double] = [:],
+        barlineLeftExtentsByTick: [Int: Double] = [:],
         attributeLeftExtentsByTick: [Int: Double] = [:],
         attributeRightExtentsByTick: [Int: Double] = [:]
     ) -> Layout {
@@ -102,7 +103,7 @@ struct GrandStaffHorizontalSpacingService {
                         tick: $0,
                         kind: .barline,
                         durationTicks: 0,
-                        leftExtent: barlineExtentsByTick[$0] ?? barlineExtent,
+                        leftExtent: barlineLeftExtentsByTick[$0] ?? barlineExtentsByTick[$0] ?? barlineExtent,
                         rightExtent: barlineExtentsByTick[$0] ?? barlineExtent
                     )
                 } +
