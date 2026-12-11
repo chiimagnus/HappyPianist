@@ -3322,7 +3322,7 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
         guard case .note(let startID, _) = line.startIdentity,
               case .note(let endID, _) = line.endIdentity else {
             Issue.record("Expected note-owned line endpoints")
-            return
+            return [:]
         }
         #expect(startID.sourceNoteID == source.notes[0].sourceID)
         #expect(endID.sourceNoteID == source.notes[1].sourceID)
