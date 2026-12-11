@@ -83,7 +83,25 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     public let performer: Performer
     public let piano: Piano
     public let presentation: Presentation
-    public let researchMotion: File?
+    /// Packaged by the Debug stage installer from the per-candidate registry.
+    public struct ResearchMotion: Codable, Equatable, Identifiable, Sendable {
+        public struct Identities: Codable, Equatable, Sendable {
+            public let score: String
+            public let plan: String
+            public let performance: String
+            public let physicalConfiguration: String
+        }
+        public let id: String
+        public let title: String
+        public let identities: Identities
+        public let motion: File
+
+        public func matches(score: String, plan: String, performance: String) -> Bool {
+            identities.score == score && identities.plan == plan && identities.performance == performance
+        }
+    }
+
+    public let researchMotions: [ResearchMotion]?
 
     /// Geometry changes are represented by new calibrated file identities. Display
     /// scale and yaw move the complete stage together and never alter motion input.
@@ -96,7 +114,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
 
     public var files: [File] {
         [performer.model, performer.rig, performer.calibration, performer.nativeImportContract,
-         piano.model, piano.geometry, researchMotion].compactMap { $0 }
+         piano.model, piano.geometry].compactMap { $0 } + (researchMotions ?? []).map(\.motion)
     }
 
     public func validate(allowResearch: Bool) throws {
@@ -104,7 +122,17 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
               !piano.id.isEmpty, !performer.license.isEmpty, !piano.license.isEmpty,
               performer.jointCount > 0 else { throw Failure.format }
         guard allowResearch || scope == .distribution else { throw Failure.researchAsset }
-        guard researchMotion == nil || (allowResearch && scope == .localResearch) else { throw Failure.researchAsset }
+        let motions = researchMotions ?? []
+        guard motions.isEmpty || (allowResearch && scope == .localResearch && performer.binding == .verifiedNativeBinding) else {
+            throw Failure.researchAsset
+        }
+        guard Set(motions.map(\.id)).count == motions.count,
+              motions.allSatisfy({ candidate in
+                  !candidate.id.isEmpty && !candidate.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  && candidate.id.utf8.allSatisfy { (48...57).contains($0) || (97...122).contains($0) || $0 == 45 }
+                  && candidate.identities.physicalConfiguration == physicalIdentity
+                  && [candidate.identities.score, candidate.identities.plan, candidate.identities.performance].allSatisfy(Self.isDigest)
+              }) else { throw Failure.identity }
         guard Self.isDigest(performer.sourceSHA256), Self.isDigest(piano.sourceSHA256) else { throw Failure.identity }
         for file in files { try file.validate() }
         guard performer.model.file.hasSuffix(".usdz"), piano.model.file.hasSuffix(".usdz") else { throw Failure.format }

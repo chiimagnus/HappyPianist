@@ -132,6 +132,38 @@ struct RecitalWindowView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            #if DEBUG
+            if let program = session.program, !program.availableResearchMotions.isEmpty {
+                Menu {
+                    Button {
+                        session.selectResearchMotion(nil)
+                    } label: {
+                        if program.researchMotionID == nil {
+                            Label("仅音乐与琴键", systemImage: "checkmark")
+                        } else {
+                            Text("仅音乐与琴键")
+                        }
+                    }
+                    ForEach(program.availableResearchMotions) { candidate in
+                        Button {
+                            session.selectResearchMotion(candidate.id)
+                        } label: {
+                            if program.researchMotionID == candidate.id {
+                                Label(candidate.title, systemImage: "checkmark")
+                            } else {
+                                Text(candidate.title)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(program.researchMotion?.title ?? "仅音乐与琴键", systemImage: "person.crop.rectangle")
+                }
+                .accessibilityIdentifier("recital.motionVersion")
+                .accessibilityLabel("演奏动作版本")
+                .accessibilityValue(program.researchMotion?.title ?? "仅音乐与琴键")
+                .disabled(!session.canPlay || session.spatialState != .open)
+            }
+            #endif
             HStack {
                 if session.program != nil {
                     RecitalPlaybackStatusView(session: session)

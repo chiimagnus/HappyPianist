@@ -82,7 +82,7 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；若真实资产位于仓库外，将其设为包含所选文件的资产根目录。
 配置中的每个 `file` 都相对这个根目录，禁止绝对路径、越级与符号链接逃逸；每个引用逐文件核对 SHA-256。
-Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；CC0、Korsica 与固定研究 Demo 均提供对应清单。
+Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；CC0 与 Korsica 均提供对应清单。
 新增配置或更改文件引用时，先用同一安装工具验证并更新清单，再执行上述构建命令：
 
 ```sh
@@ -91,7 +91,7 @@ Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明�
 ```
 
 清单仍通过 `R1_STAGE_ASSET_ROOT` 解析资源，换仓库位置无需写入绝对路径；外部资产根须在生成和构建时一致。
-包内输出采用固定的模型、几何、标定、合同及可选动作文件布局，配置切换会清理上一套选择。
+包内输出采用固定的模型、几何、标定、合同及动作目录布局，配置切换会清理上一套选择。
 构建脚本 `scripts/install-recital-stage.py` 只安装当前配置到 App 的 `R1Stage.bundle`，重写为包内相对引用。
 Release 只接受仓库受控默认配置；显式传入研究或其它配置会构建失败，即使其自行标为 `distribution`。
 正式模型与研究模型不交换同名源文件，也不把所有人物顺带打包。
@@ -102,7 +102,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 | `piano` | 引用原生模型与同版键盘／键程／踏板／琴凳几何；音乐规划、琴键与踏板回放核对同一几何身份。 |
 | `presentation.scale` | `(0, 1]` 的普通预览目标比例，默认 `1`，同时缩放人物与钢琴；窗口适配可进一步缩小。真实大小模式按源资产米制 1:1，外层补偿内部展示比例；系统限制空间时显示最终实际比例，不把半尺寸报为 100%。 |
 | `presentation.yawRadians` | `[-π, π]` 的整体舞台朝向，默认 `0`；内部舞台节点保存该变换，窗口居中与尺寸适配不会覆盖它。 |
-| `researchMotion` | 可选、仅 Debug 本地研究配置可声明的动作文件。候选必须与当前模型、个体标定、琴体、几何及曲目身份一致，不能放行正式完整动作。 |
+| 研究动作版本 | 源舞台配置不声明动作。Debug 从各曲目自己的 `motions/` 目录发现与当前物理配置匹配的候选，打包生成 `researchMotions` 清单；Release 完全排除。 |
 
 身体尺度、坐姿与触键几何已烘焙在对应资产和标定中，不能用展示比例修改人物而保留旧接触轨迹。
 替换任一物理输入后，`physicalIdentity` 改变；研究动作和配置化完整动作须重新产生对应身份。
@@ -119,30 +119,9 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 只有具备独立原生绑定合同的配置能导出该空间描述。Korsica 静态配置直接使用构建安装器，不伪造完整骨架／形态合同。
 音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
-### 固定研究 Demo
+### 研究动作版本
 
-`Resources/Stage/cc0-opening-research.json` 是第三个舞台选择，仅供 Debug。它复用同一加载者、原生 ECS 与音频采样时钟，把已有萨蒂开场候选限制在真实的 **0–3.440833 秒、111 个源帧** 内；暂停、定位、自然结束和重播都受此区间约束。
-
-```sh
-xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
-  -configuration Debug -destination 'platform=visionOS Simulator,id=<27.2 Simulator UDID>' \
-  R1_STAGE_CONFIGURATION="$PWD/Resources/Stage/cc0-opening-research.json" \
-  R1_STAGE_ASSET_ROOT="$PWD" build
-```
-
-选择萨蒂进入固定样例。此配置下其它有合法音乐归档的曲目仍可完整播放音乐、琴键、踏板和乐谱；合法的异谱研究轨不会冒充它们的人物动作。默认 `cc0.json` 与完整五曲基准继续使用当前新琴，切回该配置即可播放没有人物动作约束的完整萨蒂。
-
-样例保留旧琴和独立合同的原始字节，人物仍复用既有 CC0 模型。以下三个文件位于 `Resources/ResearchDemo/opening/`，只由选定配置打包：
-
-| 文件 | SHA-256 |
-| --- | --- |
-| `piano.usdz` | `4569e052222ae33db608abe8804759857ddd27b4a8af0a35c9d2882fe4b14a36` |
-| `native-import-contract.json` | `a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72` |
-| `research-motion.json` | `ad58f1aeb865661eb0163bddf4640354cce6e00e141786af457bd10773b52e6e` |
-
-`calibration` 明确为 `null`：原候选未记录可绑定的个体标定，不能借用后来的标定来补称已验证。该物理身份与研究轨一起冻结，后续换模型、合同、标定或琴体都必须重新核对。配置及旁边的 `.inputs.xcfilelist` 是长期入口，不依赖临时构建目录中的旧配置路径。
-
-这是一段工程上可观看、可反复加载和比较的研究基线，末段左腕仍有短促的小幅抬落，部分指尖与踏板接触不可判；不表示通用动作、整曲人物运动或精细接触通过。候选替换命令与实际原生验收见[测试说明](testing.md)。Release 继续只接受默认 `cc0.json`，不会携带这段轨迹、旧琴或旧合同。
+舞台配置只负责人物、钢琴及物理标定。动作版本归属于具体曲目，注册及选择方法见[乐曲资源](../Resources/Music/README.md#研究动作版本)。Debug 只打包匹配当前物理配置的候选；Release 不携带研究动作。
 
 ### 音乐与空间归档
 

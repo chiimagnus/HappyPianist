@@ -96,9 +96,15 @@ actor RecitalAudioPlayer {
 
     /// Schedule only the authored source-sample interval. The audio callback ends
     /// the clip; UI polling never decides how much of the score is audible.
-    func setPlaybackRange(_ range: ClosedRange<Double>) throws -> ClosedRange<Double> {
+    func setPlaybackRange(_ range: ClosedRange<Double>?) throws -> ClosedRange<Double> {
         guard let format else { throw RecitalAudioError.notLoaded }
         let duration = Double(format.frameCount) / format.sampleRate
+        guard let range else {
+            playbackFrames = 0...format.frameCount
+            schedule(from: 0)
+            engine?.pause()
+            return 0...duration
+        }
         guard range.lowerBound.isFinite, range.upperBound.isFinite,
               range.lowerBound >= 0, range.lowerBound < range.upperBound,
               range.upperBound <= duration else { throw RecitalAudioError.invalidPosition }

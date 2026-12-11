@@ -82,8 +82,26 @@ struct RecitalStageConfigurationTests {
     }
 
     @Test func researchMotionRequiresExplicitResearchScope() throws {
-        let value = try configuration { $0["researchMotion"] = ["file": "motion.json", "sha256": String(repeating: "a", count: 64)] }
+        let hash = String(repeating: "a", count: 64)
+        let physical = try configuration().physicalIdentity
+        let candidate: [String: Any] = ["id": "candidate", "title": "Candidate",
+            "identities": ["score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical],
+            "motion": ["file": "Motion/candidate.json", "sha256": hash]]
+        let value = try configuration { $0["researchMotions"] = [candidate] }
         #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try value.validate(allowResearch: true) }
+        let research = try configuration {
+            $0["scope"] = "localResearch"
+            $0["researchMotions"] = [candidate]
+        }
+        try research.validate(allowResearch: true)
+        #expect(research.researchMotions?.first?.matches(score: hash, plan: hash, performance: hash) == true)
+        #expect(research.researchMotions?.first?.matches(score: hash, plan: String(repeating: "b", count: 64), performance: hash) == false)
+        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try research.validate(allowResearch: false) }
+        let duplicated = try configuration {
+            $0["scope"] = "localResearch"
+            $0["researchMotions"] = [candidate, candidate]
+        }
+        #expect(throws: RecitalStageConfiguration.Failure.identity) { try duplicated.validate(allowResearch: true) }
     }
 
     @Test func symlinksCannotEscapeTheConfiguredAssetRoot() throws {

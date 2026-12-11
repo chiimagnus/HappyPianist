@@ -12,7 +12,7 @@ struct LoadedRecitalStage: Sendable {
     let geometry: RecitalPianoGeometry
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
-    let researchMotionURL: URL?
+    let researchMotionURLs: [String: URL]
 }
 
 enum RecitalStageResources {
@@ -80,11 +80,13 @@ enum RecitalStageResources {
             nativeImportContract = nil
             assets = nil
         }
-        let researchMotion = try configuration.researchMotion.map { try validated($0, root: root, limit: 64 * 1_048_576) }
+        let researchMotionURLs = try Dictionary(uniqueKeysWithValues: (configuration.researchMotions ?? []).map {
+            ($0.id, try $0.motion.resolvedURL(relativeTo: root))
+        })
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
             performerURL: performer, pianoURL: piano, geometryURL: geometryURL, geometry: geometry,
-            assets: assets, nativeImportContract: nativeImportContract, researchMotionURL: researchMotion)
+            assets: assets, nativeImportContract: nativeImportContract, researchMotionURLs: researchMotionURLs)
     }
 
     static func validated(_ file: RecitalStageConfiguration.File, root: URL, limit: Int) throws -> URL {

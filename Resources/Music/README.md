@@ -43,6 +43,35 @@ Bach、Burgmüller、Mozart 的原 MXL 与从容器逐字节提取的 MusicXML �
 
 这些问题归入后续算法研究。完整原始日志与重建回执保存在 Feature 的 `research/2026-12-11/music-foundation/` 中；不得把未通过原谱或单独的 catalog 条目计入可播放曲目数。
 
+## 研究动作版本
+
+每首曲目的离线动作放在自己的 `motions/` 子目录，例如：
+
+```text
+satie-gymnopedie-1/
+  satie-gymnopedie-1.performance.musicxml
+  motions/
+    vrm-piano-v1/
+      motion.json
+      manifest.json
+    vrm-piano-v1-no-lateral/
+      motion.json
+      manifest.json
+```
+
+使用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
+
+```sh
+python3 Tools/PerformanceExport/register_research_motion.py \
+  Resources/Music/satie-gymnopedie-1/motions/vrm-piano-v1/motion.json
+```
+
+版本名使用小写字母、数字与连字符，同一曲目内唯一。注册工具核对所属曲谱，生成相邻的 manifest（显示名称、曲谱／计划／演奏／物理身份和动作 SHA-256），并刷新本机 Xcode 资源清单。删除候选目录后，无参数运行同一命令刷新清单。不需要修改 Swift 或舞台配置。
+
+重新构建 Debug App，进入对应曲目的欣赏界面，从「演奏动作版本」菜单选择。仅匹配当前音乐归档及真实人物、钢琴、标定的版本可用；切换暂停播放，在新范围内保持原播放位置，超出范围回到起点，复用原有音频。也可选择「仅音乐与琴键」恢复完整音乐播放。
+
+本地生成的研究动作与本机清单默认不进入 Git，Release 不打包这些动作。研究结果的原始证据另按 Feature 归档；只保存真实生成的候选，不能用旧物理身份的动作替代当前结果。
+
 ## 重建、打包与验证
 
 [PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令，默认使用 `Resources/Stage/cc0.json`；也可显式选择其他舞台配置。角色/模型身份只进入研究回执，音乐事实保持独立。每个 manifest 固定完整源谱、物理事件、原生计划及琴键几何的 SHA；加载时再次通过原生准备服务核对。

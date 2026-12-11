@@ -181,6 +181,12 @@ struct RecitalAudioPlayerTests {
         let next = try await snapshot(player) { $0.renderedSeconds > replacement.lowerBound + 0.15 }
         #expect(next.playing && !next.finished)
         #expect(next.seconds >= replacement.lowerBound && next.seconds < replacement.upperBound)
+        let whole = try await player.setPlaybackRange(nil)
+        #expect(whole == 0...12)
+        #expect(await player.snapshot().seconds == 0)
+        #expect(!(await player.snapshot().playing))
+        try await player.seek(to: 11)
+        #expect(await player.snapshot().seconds == 11)
         await player.close()
         let closed = await player.snapshot()
         #expect(closed.seconds == 0 && !closed.playing && !closed.finished)
