@@ -122,6 +122,21 @@ public struct ScorePrintLayout: Equatable, Sendable {
         }
     }
 
+    public struct PartLabel: Equatable, Sendable {
+        public let partID: String
+        public let staffNumbers: [Int]
+        public var name: NameDisplay?
+        public var abbreviation: NameDisplay?
+
+        public init(partID: String, staffNumbers: [Int], name: NameDisplay? = nil,
+                    abbreviation: NameDisplay? = nil) {
+            self.partID = partID
+            self.staffNumbers = staffNumbers
+            self.name = name
+            self.abbreviation = abbreviation
+        }
+    }
+
     public struct Measure: Equatable, Sendable {
         public var width: Double?
         public var distance: Double?
@@ -134,8 +149,7 @@ public struct ScorePrintLayout: Equatable, Sendable {
         public var page: Page = .init()
         public var system: System = .init()
         public var numbering: Numbering?
-        public var partName: NameDisplay?
-        public var abbreviation: NameDisplay?
+        public var partLabels: [PartLabel] = []
 
         public init() {}
     }

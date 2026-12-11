@@ -13,7 +13,8 @@ enum WrittenPrintLayoutProjection {
         let millimeters = scaling.flatMap { positive(number(child("millimeters", in: $0)?.text)) }
         let tenths = scaling.flatMap { positive(number(child("tenths", in: $0)?.text)) }
         guard !prints.isEmpty || !source.writtenMeasureAttributes.isEmpty
-                || page != .init() || system != .init() else {
+                || page != .init() || system != .init()
+                || source.partMetadata.contains(where: { !$0.writtenNames.isEmpty }) else {
             return .init(millimeters: millimeters, tenths: tenths)
         }
 
@@ -26,10 +27,14 @@ enum WrittenPrintLayoutProjection {
             ?? order.first { parts[$0] != nil }
         var result: [ScoreSourceMeasureID: ScorePrintLayout.Measure] = [:]
         var firstByTick: [Int: ScorePrintLayout.Measure] = [:]
+        var labelsByTick: [Int: [ScorePrintLayout.PartLabel]] = [:]
         for part in ([first].compactMap { $0 } + parts.keys.sorted().filter { $0 != first }) {
             var numbering: ScorePrintLayout.Numbering?
-            var name: ScorePrintLayout.NameDisplay?
-            var abbreviation: ScorePrintLayout.NameDisplay?
+            let names = source.partMetadata.first { $0.partID == part }?.writtenNames ?? []
+            var label = ScorePrintLayout.PartLabel(partID: part,
+                staffNumbers: Set([displayStaff(part, 1), displayStaff(part, 2)]).sorted(),
+                name: headerName("part-name", in: names),
+                abbreviation: headerName("part-abbreviation", in: names))
             for span in (parts[part] ?? []).sorted(by: { $0.sourceMeasureIndex < $1.sourceMeasureIndex }) {
                 let id = span.sourceMeasureID
                 let attributes = source.writtenMeasureAttributes[id] ?? [:]
@@ -66,12 +71,11 @@ enum WrittenPrintLayoutProjection {
                         numbering = .init(frequency: frequency, staffNumber: displayStaff(part, staff),
                                           attributes: element.attributes)
                     }
-                    if let element = child("part-name-display", in: print) { name = nameDisplay(element) }
-                    if let element = child("part-abbreviation-display", in: print) { abbreviation = nameDisplay(element) }
+                    if let element = child("part-name-display", in: print) { label.name = nameDisplay(element) }
+                    if let element = child("part-abbreviation-display", in: print) { label.abbreviation = nameDisplay(element) }
                 }
                 value.numbering = numbering ?? value.numbering
-                value.partName = name ?? value.partName
-                value.abbreviation = abbreviation ?? value.abbreviation
+                labelsByTick[span.startTick, default: []].append(label)
                 result[id] = value
                 if part == first { firstByTick[span.startTick] = value }
                 else if var owner = firstByTick[span.startTick] {
@@ -80,11 +84,20 @@ enum WrittenPrintLayoutProjection {
                 }
             }
         }
-        // The paper renderer selects one representative of each simultaneous
-        // measure, so all its identities must agree on system spacing.
-        for span in source.measures {
-            if let owner = firstByTick[span.startTick] {
-                result[span.sourceMeasureID]?.system = owner.system
+        // Every simultaneous measure has the same system labels, regardless of
+        // which part supplies the representative measure or where its bars end.
+        var activeLabels: [String: ScorePrintLayout.PartLabel] = [:]
+        let measuresByTick = Dictionary(grouping: source.measures, by: \.startTick)
+        for tick in measuresByTick.keys.sorted() {
+            for label in labelsByTick[tick] ?? [] { activeLabels[label.partID] = label }
+            let labels = activeLabels.values.sorted {
+                let lhs = $0.staffNumbers.first ?? 1
+                let rhs = $1.staffNumbers.first ?? 1
+                return lhs == rhs ? $0.partID < $1.partID : lhs < rhs
+            }
+            for span in measuresByTick[tick] ?? [] {
+                if let owner = firstByTick[tick] { result[span.sourceMeasureID]?.system = owner.system }
+                result[span.sourceMeasureID]?.partLabels = labels
             }
         }
         return .init(millimeters: millimeters, tenths: tenths, page: page,
@@ -158,6 +171,16 @@ enum WrittenPrintLayoutProjection {
             }
         }
         return value
+    }
+
+    private static func headerName(_ name: String, in elements: [MusicXMLWrittenElement]) -> ScorePrintLayout.NameDisplay? {
+        if let display = elements.first(where: { $0.name == name + "-display" }) {
+            return nameDisplay(display)
+        }
+        return elements.first(where: { $0.name == name }).map {
+            .init(isVisible: $0.attributes["print-object"] != "no",
+                runs: [.init(text: $0.text, isAccidental: false, attributes: $0.attributes)])
+        }
     }
 
     private static func nameDisplay(_ element: MusicXMLWrittenElement) -> ScorePrintLayout.NameDisplay {

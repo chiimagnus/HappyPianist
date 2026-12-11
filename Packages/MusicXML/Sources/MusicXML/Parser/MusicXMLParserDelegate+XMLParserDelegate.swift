@@ -6,7 +6,10 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         "staves", "instruments", "staff-details", "part-symbol", "measure-style"
     ]
 
-    private static let writtenLayoutRoots = writtenAttributeNames.union(["defaults", "print"])
+    private static let writtenPartNames: Set<String> = [
+        "part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"
+    ]
+    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print"])
 
     func parser(
         _ parser: XMLParser,
@@ -25,7 +28,9 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
-            || (elementName == "defaults" && state.elementPath.count == 2) {
+            || (elementName == "defaults" && state.elementPath.count == 2)
+            || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
+                && state.currentScorePartMetadata != nil) {
             state.writtenElementStack.append(.init(name: elementName, attributes: attributeDict))
             return
         }
@@ -68,6 +73,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                 state.writtenElementStack[index].children.append(element)
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
+            } else if Self.writtenPartNames.contains(element.name) {
+                state.currentScorePartMetadata?.writtenNames.append(element)
             } else {
                 let measure = ScoreSourceMeasureID(partID: state.currentPartID,
                     sourceMeasureIndex: state.currentMeasureIndex,

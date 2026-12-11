@@ -18,7 +18,7 @@ public enum GrandStaffScorePaperRenderer {
         let origin: CGPoint
         let measures: ArraySlice<ScoreMeasureSpan>
         let style: ScorePrintLayout.System
-        let name: ScorePrintLayout.NameDisplay?
+        let names: [PartNameInk]
 
         var height: CGFloat { ceil(presentation.viewportLayout.requiredHeight * scale) }
         var unit: CGFloat { presentation.viewportLayout.globalUnit * scale }
@@ -127,8 +127,10 @@ public enum GrandStaffScorePaperRenderer {
                 let style = printLayout.system.overriding(start.system)
                 let left = min(frame.content.width * 0.35, (style.leftMargin ?? 0) * frame.unit)
                 let right = min(frame.content.width * 0.35, (style.rightMargin ?? 0) * frame.unit)
-                let name = systemIndex == 0 ? start.partName : (start.abbreviation ?? start.partName)
-                let nameWidth = nameInk(name).reduce(0.0) { $0 + $1.ink.advance } * frame.unit
+                let names = start.partLabels.compactMap { label in
+                    nameInk(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers)
+                }
+                let nameWidth = (names.map(\.leftExtent).max() ?? 0) * frame.unit
                 let x = max(0, frame.content.minX + left, frame.content.minX + min(frame.content.width * 0.25, nameWidth + (nameWidth > 0 ? frame.unit : 0)))
                 let contentWidth = max(1, min(size.width, frame.content.maxX - right) - x)
                 let lineSpacing = max(8, min(22, frame.unit))
@@ -197,7 +199,7 @@ public enum GrandStaffScorePaperRenderer {
                                 y = max(headerEnd, style.topDistance.map { frame.content.minY + $0 * frame.unit - topLine } ?? headerEnd)
                             }
                             system = System(presentation: bounded, scale: scale, origin: CGPoint(x: x, y: y),
-                                measures: measures[cursor..<(cursor + count)], style: style, name: name)
+                                measures: measures[cursor..<(cursor + count)], style: style, names: names)
                             break
                         }
                         // Keep indivisible written groups intact; reflow before shrinking a single group.
@@ -214,7 +216,7 @@ public enum GrandStaffScorePaperRenderer {
                 let y = min(system.origin.y, max(headerEnd, frame.bottom - 128))
                 let fitted = System(presentation: system.presentation,
                     scale: min(system.scale, system.scale * max(1, frame.bottom - 28 - y) / max(1, system.height)),
-                    origin: CGPoint(x: system.origin.x, y: y), measures: system.measures, style: system.style, name: system.name)
+                    origin: CGPoint(x: system.origin.x, y: y), measures: system.measures, style: system.style, names: system.names)
                 systems.append(fitted)
                 cursor += count
                 systemIndex += 1
@@ -317,9 +319,20 @@ public enum GrandStaffScorePaperRenderer {
         }
     }
 
-    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?) -> [(ink: GrandStaffWrittenTextInk, attributes: [String: String])] {
-        guard let name, name.isVisible else { return [] }
-        return name.runs.compactMap { run in
+    private struct PartNameInk {
+        struct Run {
+            let ink: GrandStaffWrittenTextInk
+            let attributes: [String: String]
+            let x: Double
+        }
+        let staffNumbers: [Int]
+        let runs: [Run]
+        let leftExtent: Double
+    }
+
+    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int]) -> PartNameInk? {
+        guard let name, name.isVisible else { return nil }
+        let shaped: [(ink: GrandStaffWrittenTextInk, attributes: [String: String])] = name.runs.compactMap { run in
             let text: String
             if run.isAccidental {
                 guard let glyph = ScoreWrittenAccidental(sourceToken: run.text, alter: 0,
@@ -329,22 +342,41 @@ public enum GrandStaffScorePaperRenderer {
             return (GrandStaffWrittenTextInk.measure(text, attributes: run.attributes,
                 musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85), run.attributes)
         }
+        guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
+        var pen = -0.5 - shaped.reduce(0.0) { $0 + $1.ink.advance }
+        let runs: [PartNameInk.Run] = shaped.compactMap { run in
+            let automatic = pen + run.ink.alignmentPoint.x
+            pen += run.ink.advance
+            guard !run.ink.path.isEmpty else { return nil }
+            let anchor = GrandStaffWrittenPosition(run.attributes)?.x(automatic: automatic, origin: 0) ?? automatic
+            return .init(ink: run.ink, attributes: run.attributes, x: anchor - run.ink.alignmentPoint.x)
+        }
+        let left = runs.map { -($0.x + $0.ink.path.boundingBoxOfPath.minX) }.max() ?? 0
+        return .init(staffNumbers: staffNumbers, runs: runs, leftExtent: max(0, left))
     }
 
     private static func drawPartName(_ system: System, frame: PageFrame, in context: GraphicsContext) {
-        let runs = nameInk(system.name)
-        let advance = runs.reduce(0.0) { $0 + $1.ink.advance }
-        guard advance > 0 else { return }
-        let available = max(1, system.origin.x - frame.content.minX - system.unit * 0.5)
-        let unit = min(system.unit, available / advance)
-        var x = system.origin.x - system.unit * 0.5 - advance * unit
-        let y = (system.origin.y + system.topLine + system.bottomLine) / 2
-        for run in runs {
-            let bounds = run.ink.path.boundingBoxOfPath
-            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
-                tx: x, ty: y + bounds.midY * unit)
-            context.fill(Path(run.ink.path).applying(transform), with: .color(color(run.attributes)))
-            x += run.ink.advance * unit
+        guard let tick = system.measures.first?.startTick else { return }
+        let layout = system.presentation.viewportLayout
+        for name in system.names {
+            let visibleStaves = name.staffNumbers.filter { layout.prints(atTick: tick, staffNumber: $0) }
+            guard let first = visibleStaves.first, let last = visibleStaves.last else { continue }
+            let upper = layout.scoped(atTick: tick, staffNumber: first)
+            let lower = layout.scoped(atTick: tick, staffNumber: last)
+            let top = (first == 1 ? upper.trebleTopLineY : upper.bassTopLineY) + layout.canvasYOffset
+            let bottom = (last == 1 ? lower.trebleBottomLineY : lower.bassBottomLineY) + layout.canvasYOffset
+            let available = max(1, system.origin.x - frame.content.minX)
+            let fit = name.leftExtent > 0 ? min(1, available / (name.leftExtent * system.unit)) : 1
+            let unit = system.unit * fit
+            let originY = system.origin.y + top * system.scale
+            let automaticY = -(bottom - top) * system.scale / (2 * unit)
+            for run in name.runs {
+                let y = GrandStaffWrittenPosition(run.attributes)?.y(automatic: automaticY, origin: 0) ?? automaticY
+                let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                    tx: system.origin.x + run.x * unit,
+                    ty: originY - y * unit + run.ink.alignmentPoint.y * unit)
+                context.fill(Path(run.ink.path).applying(transform), with: .color(color(run.attributes)))
+            }
         }
     }
 
