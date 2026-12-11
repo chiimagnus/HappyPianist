@@ -17,7 +17,7 @@ plan = "plan-p1.md#p1-t2"
 commit = ""
 note = """
 2026-12-11 · 默认人物切换为 Rain：保留 1.623 m 原始尺度及 393 个原生骨骼，已完成静态标定。旧男性人物专属制作链、资产与动作夹具退出当前项目；自然关节域、有效跨度、动态绑定、接触及连续演出须以 Rain 重新验收。以下研发底座回执仅证明记录时的资产，不代表 Rain 动态验收。
-2026-12-11 · 深层退役：移除男性角色专属触键适配器及其 CMC 通道／骨名依赖；完整动作统一 schema 6，关节平移许可由当前可信资产声明，曲目不能再提供独立人物加载入口。Rain 继续使用唯一正式舞台，现有角色不具备动态合同；保留共享数学求解和必要的历史数值回归证据。 visionOS 27.2 最终构建及 RecitalMotionBindingTests、RecitalNativeImportContractTests、RecitalStageConfigurationTests、RecitalStageHandoffTests 共 22 项全部通过，真实 Rain 393 骨及舞台复用已验证；Simulator Metal 报 31 buffer 上限而部分管线要求 32/33，不能据此宣告 GPU 画面或完整动态验收。
+2026-12-11 · 深层退役：移除男性角色专属触键适配器及其 CMC 通道／骨名依赖；完整动作统一 schema 6，关节平移许可由当前可信资产声明，曲目不能再提供独立人物加载入口。Rain 继续使用唯一正式舞台，现有角色不具备动态合同；保留共享数学求解和必要的历史数值回归证据。 visionOS 27.2 最终构建及 RecitalMotionBindingTests、RecitalNativeImportContractTests、RecitalStageConfigurationTests、RecitalStageHandoffTests 共 22 项全部通过，真实 Rain 393 骨及舞台复用已验证；Simulator Metal 报 31 buffer 上限而部分管线要求 32/33，Roamer 实际曲库 AX 返回“已加载 · Rain”，曲库及欣赏 Volume 均观察到 Rain 和钢琴；仅核销静态画面，不宣告全部 GPU 管线、连续触键或完整动态验收。证据见 research/2026-12-11/rain-retirement/。
 
 2026-12-11 · 本轮研发底座更新：T18配置接入后，默认CC0／新琴与Korsica v3均在visionOS27.2实际加载、显示；Korsica真实387骨静态导入与配置专项4／4通过，\
 0.5显示比例／0.6 yaw及原生真实大小已核对。必要钢琴基础包含实际88键、延音踏板与69制音器的同钟驱动及释放。本轮已完成v3静态原生复验；自然关节域、有效跨度、动态人物标定、\
