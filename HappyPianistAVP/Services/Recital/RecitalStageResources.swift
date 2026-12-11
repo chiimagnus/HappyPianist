@@ -13,6 +13,7 @@ struct LoadedRecitalStage: Sendable {
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
     let researchMotionURLs: [String: URL]
+    var rigURL: URL? = nil
 }
 
 enum RecitalStageResources {
@@ -51,7 +52,7 @@ enum RecitalStageResources {
         let root = configurationURL.deletingLastPathComponent()
         let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
         let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
-        if let rig = configuration.performer.rig { _ = try validated(rig, root: root, limit: 1_048_576) }
+        let rigURL = try configuration.performer.rig.map { try validated($0, root: root, limit: 1_048_576) }
         if let calibration = configuration.performer.calibration { _ = try validated(calibration, root: root, limit: 1_048_576) }
         let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
         let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf: geometryURL))
@@ -86,7 +87,7 @@ enum RecitalStageResources {
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
             performerURL: performer, pianoURL: piano, geometryURL: geometryURL, geometry: geometry,
-            assets: assets, nativeImportContract: nativeImportContract, researchMotionURLs: researchMotionURLs)
+            assets: assets, nativeImportContract: nativeImportContract, researchMotionURLs: researchMotionURLs, rigURL: rigURL)
     }
 
     static func validated(_ file: RecitalStageConfiguration.File, root: URL, limit: Int) throws -> URL {

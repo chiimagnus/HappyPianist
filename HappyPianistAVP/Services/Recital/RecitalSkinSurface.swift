@@ -39,6 +39,9 @@ struct RecitalSkinSurface: Sendable {
         let influencesPerVertex: Int
         let morphGroupID: String?
         let morphs: [Morph]
+        // Original native buffer indices when extracting a hand from a shared body part.
+        var sourceVertexIndices: [Int]? = nil
+        var sourceTriangleIndices: [Int]? = nil
     }
 
     struct CMCCorrection: Sendable {
@@ -148,7 +151,7 @@ struct RecitalSkinSurface: Sendable {
     /// A single native Contents read supplies both the hand surface and all-part identity.
     /// Hand arrays are shared by value with the geometry snapshot. No RealityKit object escapes.
     @MainActor
-    static func capture(model: ModelEntity, handByNativePart: [RecitalNativePartID: Hand]) throws -> Capture {
+    static func capture(model: ModelEntity, handRoots: [Hand: String] = [:]) throws -> Capture {
         try autoreleasepool {
             guard let mesh = model.model?.mesh else { throw Failure.binding("Missing model mesh") }
             let contents = mesh.contents
@@ -160,6 +163,7 @@ struct RecitalSkinSurface: Sendable {
             guard model.jointNames.count == joints.count, Set(model.jointNames) == Set(joints.map(\.name)) else {
                 throw Failure.binding("Default pose does not cover the imported skeleton")
             }
+            let regions = try Self.handJointRegions(joints: joints, roots: handRoots)
             let mapping = BlendShapeWeightsComponent(weightsMapping: BlendShapeWeightsMapping(meshResource: mesh))
             let weightGroups = Array(mapping.weightSet)
             var parts: [Part] = []
@@ -185,17 +189,21 @@ struct RecitalSkinSurface: Sendable {
                         materialIndex: part.materialIndex, skeletonID: part.skeletonID,
                         positions: positions, normals: normals.elements.map { $0 }, triangleIndices: indices,
                         morphs: Dictionary(uniqueKeysWithValues: morphs.map { ($0.name, $0.offsets) })))
-                    let identity = RecitalNativePartID(modelID: item.id, partID: part.id)
-                    guard let hand = handByNativePart[identity] else { continue }
+                    guard !regions.isEmpty, let skin = part.jointInfluences,
+                          part.skeletonID == skeleton.id else { continue }
+                    guard !positions.isEmpty, skin.influences.count % positions.count == 0,
+                          skin.influences.count >= positions.count else {
+                        throw Failure.binding("Incomplete skin or triangle topology: \(item.id)")
+                    }
+                    let influences = skin.influences.elements.map { Influence(joint: $0.jointIndex, weight: $0.weight) }
+                    let width = influences.count / positions.count
+                    let selected = regions.filter { _, joints in
+                        influences.contains { $0.weight > 0 && joints.contains($0.joint) }
+                    }
+                    guard !selected.isEmpty else { continue }
                     let instances = contents.instances.filter { $0.model == item.id }
-                    // ponytail: Only a single identity instance is currently measured.
-                    // A nonidentity geometry/instance bind must be calibrated before sampling.
                     guard instances.count == 1, instances.first?.transform == matrix_identity_float4x4 else {
                         throw Failure.binding("Unsupported hand instance transform: " + item.id)
-                    }
-                    guard part.skeletonID == skeleton.id, let skin = part.jointInfluences,
-                          !positions.isEmpty, skin.influences.count % positions.count == 0 else {
-                        throw Failure.binding("Incomplete skin or triangle topology: \(item.id)")
                     }
                     let matches = weightGroups.filter {
                         $0.id.hasPrefix(item.id + "/") && Set($0.weightNames) == Set(names)
@@ -204,15 +212,87 @@ struct RecitalSkinSurface: Sendable {
                     guard names.isEmpty || matches.count == 1 else {
                         throw Failure.binding("Ambiguous morph group: \(item.id)")
                     }
-                    parts.append(.init(id: item.id + "/" + part.id, hand: hand,
-                        positions: positions, triangles: indices,
-                        influences: skin.influences.elements.map { .init(joint: $0.jointIndex, weight: $0.weight) },
-                        influencesPerVertex: skin.influences.count / positions.count,
-                        morphGroupID: names.isEmpty ? nil : matches.first?.id, morphs: morphs))
+                    for hand in Hand.allCases {
+                        guard let region = selected[hand] else { continue }
+                        if let extracted = try extractHand(id: item.id + "/" + part.id, hand: hand,
+                            region: region, positions: positions, triangles: indices,
+                            influences: influences, width: width,
+                            morphGroupID: names.isEmpty ? nil : matches.first?.id, morphs: morphs) {
+                            parts.append(extracted)
+                        }
+                    }
                 }
             }
             return Capture(joints: joints, parts: parts, geometry: geometry)
         }
+    }
+
+    /// Descendants include all author deform/corrective joints under the calibrated wrist.
+    /// Membership comes from the imported weights, not the name of a whole mesh or a position mask.
+    private static func handJointRegions(joints: [Joint], roots: [Hand: String]) throws -> [Hand: Set<Int>] {
+        guard !roots.isEmpty else { return [:] }
+        guard Set(roots.keys) == Set(Hand.allCases),
+              Set(joints.map(\.name)).count == joints.count else {
+            throw Failure.binding("Incomplete hand semantics")
+        }
+        var regions: [Hand: Set<Int>] = [:]
+        for side in Hand.allCases {
+            guard let root = joints.firstIndex(where: { $0.name == roots[side] }) else {
+                throw Failure.binding("Missing calibrated wrist")
+            }
+            var region: Set<Int> = [root]
+            for (index, joint) in joints.enumerated() {
+                guard joint.parent.map({ $0 >= 0 && $0 < index }) ?? true else {
+                    throw Failure.binding("Invalid hand skeleton hierarchy")
+                }
+                if let parent = joint.parent, region.contains(parent) { region.insert(index) }
+            }
+            regions[side] = region
+        }
+        guard regions[.left]!.isDisjoint(with: regions[.right]!) else {
+            throw Failure.binding("Overlapping hand skeletons")
+        }
+        return regions
+    }
+
+    /// Keep every triangle touching the selected weighted region, including the boundary,
+    /// and all original influences of every retained vertex. Reindex only storage.
+    static func extractHand(id: String, hand: Hand, region: Set<Int>, positions: [SIMD3<Float>],
+                            triangles: [UInt32], influences: [Influence], width: Int,
+                            morphGroupID: String?, morphs: [Morph]) throws -> Part? {
+        guard width > 0, influences.count == positions.count * width,
+              triangles.count.isMultiple(of: 3), triangles.allSatisfy({ Int($0) < positions.count }),
+              morphs.allSatisfy({ $0.offsets.count == positions.count }) else {
+            throw Failure.binding("Invalid original hand buffers: " + id)
+        }
+        let selected = positions.indices.map { vertex in
+            influences[(vertex * width)..<((vertex + 1) * width)].contains {
+                $0.weight > 0 && region.contains($0.joint)
+            }
+        }
+        var indices: [Int: UInt32] = [:]
+        var sourceVertices: [Int] = [], sourceTriangles: [Int] = [], remapped: [UInt32] = []
+        for offset in stride(from: 0, to: triangles.count, by: 3) {
+            let face = triangles[offset..<(offset + 3)].map(Int.init)
+            guard face.contains(where: { selected[$0] }) else { continue }
+            sourceTriangles.append(offset / 3)
+            for vertex in face {
+                if let existing = indices[vertex] { remapped.append(existing) }
+                else {
+                    let index = UInt32(sourceVertices.count)
+                    indices[vertex] = index
+                    sourceVertices.append(vertex)
+                    remapped.append(index)
+                }
+            }
+        }
+        guard !sourceTriangles.isEmpty else { return nil }
+        return Part(id: id + "/" + hand.rawValue, hand: hand,
+            positions: sourceVertices.map { positions[$0] }, triangles: remapped,
+            influences: sourceVertices.flatMap { influences[($0 * width)..<(($0 + 1) * width)] },
+            influencesPerVertex: width, morphGroupID: morphGroupID,
+            morphs: morphs.map { morph in .init(name: morph.name, offsets: sourceVertices.map { morph.offsets[$0] }) },
+            sourceVertexIndices: sourceVertices, sourceTriangleIndices: sourceTriangles)
     }
 
     init(joints: [Joint], parts: [Part]) throws {

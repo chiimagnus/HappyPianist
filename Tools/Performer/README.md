@@ -18,4 +18,10 @@ Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），�
 
 `Tools/Build/stage-rain-v4.json` 是 Debug 与 Release 的唯一默认舞台配置；App 曲库显示 CC BY 署名。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
 
+### 资产制作与原生运动
+
+原始 Blender 文件及 Python 转换、静态坐姿标定仅负责资产制作和可重复导出；常规演奏求解不执行 Blender，不要求逐曲修改模型。
+`Resources/Performer/Rain/rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
+CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读回 GPU 最终顶点，也不自动证明自然关节域、连续碰撞或完整演奏。
+
 Rain 实际原生部件的回归基准位于 `HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json`：源 USD 的骨骼静止变换、16 个源网格与材质子集，以及独立 macOS RealityKit 捕获的 21 部件拓扑与几何哈希；visionOS 27.2 通过同版资产实测复核。原生部件以 modelID 与 partID 的组合标识，不假定一网格一材质。该夹具仅测试原生绑定，不是正式动态合同；模型身份改变时按同版资产重新捕获。

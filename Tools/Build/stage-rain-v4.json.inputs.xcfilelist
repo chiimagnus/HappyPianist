@@ -2,4 +2,5 @@
 $(R1_STAGE_ASSET_ROOT)/Resources/Performer/Rain/performer.usdz
 $(R1_STAGE_ASSET_ROOT)/Resources/Piano/piano.usdz
 $(R1_STAGE_ASSET_ROOT)/Resources/Piano/piano-geometry.json
+$(R1_STAGE_ASSET_ROOT)/Resources/Performer/Rain/rig.json
 $(R1_STAGE_ASSET_ROOT)/Resources/Performer/Rain/calibration.json

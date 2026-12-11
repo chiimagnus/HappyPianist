@@ -37,9 +37,9 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(value["id"], "rain-v4")
         self.assertEqual(value["performer"]["binding"], "staticPreview")
         self.assertEqual(value["performer"]["jointCount"], 393)
-        self.assertIsNone(value["performer"]["rig"])
+        self.assertIsNotNone(value["performer"]["rig"])
         self.assertIsNone(value["performer"]["nativeImportContract"])
-        references = [value["performer"][key] for key in ("model", "calibration")]
+        references = [value["performer"][key] for key in ("model", "rig", "calibration")]
         references += [value["piano"][key] for key in ("model", "geometry")]
         root = self.output / "R1Stage.bundle"
         self.assertEqual({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},
