@@ -37,6 +37,11 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 - Menuet en fa majeur, K. 2：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Wolfgang Amadeus Mozart (1756–1791), public domain. Source: Mutopia Project (Nicolas Morant), d'après Breitkopf & Härtel, Alte Mozart-Ausgabe (1877–1910) https://www.mutopiaproject.org/ftp/MozartWA/KV2/menuet_k2/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/mozart-menuet-k2/).
 - Menuet en sol majeur, BWV Anh. 114：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Christian Petzold (1677–1733), public domain. Source: Mutopia Project (Allen Garvin), d'après la Bach-Gesellschaft https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/).
 
+## 独立保留曲
+
+[Burgmüller · La candeur, Op. 100 No. 1](burgmuller-op100-1/README.md) 仅保存原样 MusicXML 和来源／许可，作为 R1 T23 的独立保留曲。
+共享算法尚未冻结，未运行本曲的原生解析、指法、演奏规划或动作生成；不计入已验演出，按 T23 冻结同一算法后验证。
+
 ## 共同比较窗口
 
 离线导出在实验输出的曲目目录中生成 `benchmark.json`，记录原生事件 ID、小节 occurrence、秒区间及测量值；分析报告不打包进 App。以下是可直接定位的代表窗口；它们是后续动作研究输入，不表示已经解决人物动作。

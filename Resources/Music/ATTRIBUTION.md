@@ -23,3 +23,9 @@ Satie retains 455 physical strikes and 157 pedal events. Runtime version binding
 
 These complete music archives contain no performer motion.
 The separate Debug research corpus has its own local-use boundary and is excluded from Release.
+
+## Source-only holdout
+
+Burgmüller · La candeur, Op. 100 No. 1 is preserved as an independent R1 T23 holdout source, with no performance archive or motion.
+The Noctave edition is CC0 1.0; its Mutopia / Bas Wassink source is marked Public Domain. Original rights text is retained.
+See [source identity and holdout boundary](burgmuller-op100-1/README.md). It is not included in the complete recital archives above.
