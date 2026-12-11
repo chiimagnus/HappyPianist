@@ -3,11 +3,13 @@ import MusicCore
 
 struct GrandStaffNotationRenderer {
     private let displayScale: CGFloat
-    private let engravingMetrics = GrandStaffEngravingMetrics()
-    private let chordLayoutService = GrandStaffChordLayoutService()
+    private let engravingMetrics: GrandStaffEngravingMetrics
+    private let chordLayoutService: GrandStaffChordLayoutService
 
-    init(displayScale: CGFloat = 1) {
+    init(displayScale: CGFloat = 1, metrics: GrandStaffEngravingMetrics = .init()) {
         self.displayScale = displayScale
+        self.engravingMetrics = metrics
+        self.chordLayoutService = .init(metrics: metrics)
     }
 
     /// Returns the translation from notation-content coordinates to the rendered canvas.
@@ -26,7 +28,7 @@ struct GrandStaffNotationRenderer {
             ))
             return nil
         }
-        return GrandStaffNotationRenderer(displayScale: displayScale)
+        return GrandStaffNotationRenderer(displayScale: displayScale, metrics: presentation.viewportLayout.engravingMetrics)
             .drawInternal(presentation, in: context)
     }
 
@@ -302,11 +304,11 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let unit = layout.lineSpacing
-        let width = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
         func point(_ p: GrandStaffLinePoint) -> CGPoint {
             layout.staffLinePoint(x: p.x, staffBlend: p.staffBlend, y: p.y)
         }
         for line in lines {
+            let width = strokeWidth(line.lineWidth, layout: layout)
             let color = writtenColor(line.appearance.argb)
             if let body = line.body {
                 let a = point(body.start), b = point(body.end)
@@ -483,7 +485,7 @@ struct GrandStaffNotationRenderer {
                         centeredOnAdvance: false, scale: Double(span / unit) / 3.988,
                         color: color, opacity: argb == nil ? 0.7 : 1, in: context, layout: layout)
                 } else {
-                    let thickness = unit * (symbol.kind == .line ? 0.12 : 0.22)
+                    let thickness = unit * engravingMetrics.lineWidth("bracket", fallback: symbol.kind == .line ? 0.12 : 0.22)
                     let hook = symbol.kind == .square ? unit * 0.55 : unit * 0.72
                     var path = Path()
                     path.move(to: .init(x: x, y: top))
@@ -793,11 +795,11 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let unit = layout.lineSpacing
-        let width = strokeWidth(0.10, layout: layout)
         func point(_ p: GrandStaffLinePoint) -> CGPoint {
             layout.staffLinePoint(x: p.x, staffBlend: p.staffBlend, y: p.y)
         }
         for ending in endings {
+            let width = strokeWidth(ending.lineWidth, layout: layout)
             if let body = ending.body {
                 var path = Path()
                 path.move(to: point(body.start))
@@ -971,6 +973,8 @@ struct GrandStaffNotationRenderer {
                 voice: tie.voice,
                 appearance: tie.appearance,
                 height: 0.65,
+                widthFamily: "tie",
+                leadingContinuation: tie.continuesFromPrevious, trailingContinuation: tie.continuesToNext,
                 localTie: tie.startOccurrenceID != nil && tie.startOccurrenceID == tie.endOccurrenceID,
                 itemsByID: itemsByID,
                 in: context,
@@ -987,6 +991,8 @@ struct GrandStaffNotationRenderer {
                 voice: slur.voice,
                 appearance: slur.appearance,
                 height: 1.4,
+                widthFamily: "slur",
+                leadingContinuation: slur.continuesFromPrevious, trailingContinuation: slur.continuesToNext,
                 itemsByID: itemsByID,
                 in: context,
                 layout: layout
@@ -1003,6 +1009,8 @@ struct GrandStaffNotationRenderer {
         voice: Int,
         appearance: GrandStaffCurveAppearance,
         height: CGFloat,
+        widthFamily: String,
+        leadingContinuation: Bool, trailingContinuation: Bool,
         localTie: Bool = false,
         itemsByID: [String: GrandStaffNotationItem],
         in context: GraphicsContext,
@@ -1069,7 +1077,20 @@ struct GrandStaffNotationRenderer {
         } else {
             path.addQuadCurve(to: end, control: curve.quadraticControl)
         }
-        let lineWidth = strokeWidth(0.10, layout: layout)
+        let middleKey = widthFamily + " middle", tipKey = widthFamily + " tip"
+        let middle = engravingMetrics.lineWidth(middleKey, fallback: 0.10)
+        let tip = engravingMetrics.lineWidth(tipKey, fallback: 0.10)
+        if engravingMetrics.defaults.lineWidths[middleKey] != nil || engravingMetrics.defaults.lineWidths[tipKey] != nil {
+            if appearance.line.lineType == .solid || appearance.line.lineType == .wavy {
+                let points = appearance.line.lineType == .wavy ? curve.wavePoints(spacing: layout.lineSpacing)
+                    : (0...64).map { curve.point(at: CGFloat($0) / 64) }
+                let ink = curve.outline(points: points, tip: tip * layout.globalUnit, middle: middle * layout.globalUnit,
+                    leadingContinuation: leadingContinuation, trailingContinuation: trailingContinuation)
+                context.fill(Path(ink), with: .color(writtenColor(appearance.line.argb).opacity(0.42)))
+                return
+            }
+        }
+        let lineWidth = strokeWidth(middle, layout: layout)
         let dash: [CGFloat] = switch appearance.line.lineType {
         case .dashed: [max(lineWidth, appearance.line.dashLength * layout.lineSpacing),
                        max(lineWidth, appearance.line.spaceLength * layout.lineSpacing)]
@@ -1179,7 +1200,7 @@ struct GrandStaffNotationRenderer {
                 context.stroke(
                     bracket,
                     with: .color(Color.primary.opacity(0.42)),
-                    style: .init(lineWidth: strokeWidth(0.10, layout: layout))
+                    style: .init(lineWidth: strokeWidth(engravingMetrics.lineWidth("tuplet bracket", fallback: 0.10), layout: layout))
                 )
             }
 
@@ -1258,7 +1279,8 @@ struct GrandStaffNotationRenderer {
         for rest in rests {
             guard layout.prints(atTick: rest.tick, staffNumber: rest.staffNumber) else { continue }
             let layout = layout.scoped(atTick: rest.tick, staffNumber: rest.staffNumber)
-            guard let token = rest.anchorGlyphToken else { continue }
+            guard let baseToken = rest.anchorGlyphToken else { continue }
+            let token = engravingMetrics.glyph(for: baseToken)
             let color = resolvedNotationColor(isHighlighted: rest.isHighlighted, staffNumber: rest.staffNumber)
             let scale = engravingMetrics.glyphScale(size: rest.noteSize)
             if rest.isBodyVisible {

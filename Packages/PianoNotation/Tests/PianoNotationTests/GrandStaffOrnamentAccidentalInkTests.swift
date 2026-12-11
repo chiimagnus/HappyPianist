@@ -19,7 +19,7 @@ import Testing
         return GrandStaffAccidentalMarkInk(try #require(notation.writtenAccidentalMark), metrics: metrics)
     }
     for kind in ScoreAccidentalKind.allCases where kind != .unsupported {
-        for size in [nil] + ScoreNoteSize.allCases.map(Optional.some) {
+        for size in [nil] + ScoreNoteSize.writtenSizes.map(Optional.some) {
             for (parens, brackets) in [(false, false), (true, false), (false, true), (true, true)] {
                 for attachment in [ScoreAccidentalMarkAttachment.note, .ornament(owner)] {
                     let mark = try #require(try ink(kind, size: size, placement: "above",

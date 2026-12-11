@@ -60,7 +60,7 @@ func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
     #expect(joined[100]?.count == 1)
     #expect(boundary.staffNumber == nil)
     #expect(boundary.appearance.forward && boundary.appearance.backward)
-    #expect(boundary.appearance.layers.first?.ink == .joinedRepeats)
+    #expect(boundary.appearance.layers.first?.ink == .joinedRepeats())
     #expect(boundary.appearance.layers.first?.ink.strokes.count == 3)
 
     let conflicting = GrandStaffBarlineLayout.prepare(implicitTicks: [100],
@@ -108,12 +108,12 @@ func repeatWingsAttachToTheirOwnFullStrokesAndReserveInk() throws {
     #expect(appearances([bar(.backward, "curved", style: "none")]).first?.wings.isEmpty == true)
     #expect(appearances([bar(.backward, "curved", style: "short")]).first?.wings.isEmpty == true)
     let joined = try #require(appearances([bar(.backward, "double-curved"), bar(.forward, "straight")]).first)
-    #expect(joined.layers.first?.ink == .joinedRepeats)
+    #expect(joined.layers.first?.ink == .joinedRepeats())
     #expect(joined.wings.count == 3)
     #expect(joined.wings.filter { $0.direction == .forward }.map(\.offset) == [0])
     #expect(joined.wings.filter { $0.direction == .backward }.map(\.offset) == [0, -0.73])
     let hiddenAtJoin = appearances([bar(.backward, "none"), bar(.forward, "none"), bar(.forward, "curved", style: "none")])
-    #expect(hiddenAtJoin.first?.layers.first?.ink == .joinedRepeats)
+    #expect(hiddenAtJoin.first?.layers.first?.ink == .joinedRepeats())
     #expect(hiddenAtJoin.first?.wings.isEmpty == true)
     let split = appearances([bar(.forward, "straight", staff: 1), bar(.backward, "curved", staff: 2)])
     #expect(split.count == 2)

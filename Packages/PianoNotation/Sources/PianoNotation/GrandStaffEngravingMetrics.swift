@@ -16,19 +16,35 @@ struct GrandStaffGlyphBounds: Equatable, Sendable {
     }
 }
 
-struct GrandStaffEngravingMetrics: Equatable {
+struct GrandStaffEngravingMetrics: Equatable, Sendable {
+    let defaults: ScoreEngravingDefaults
+
+    init(defaults: ScoreEngravingDefaults = .init()) {
+        self.defaults = defaults
+    }
+
+    func lineWidth(_ type: String, fallback: Double) -> Double {
+        guard let value = defaults.lineWidths[type], value.isFinite, value > 0 else { return fallback }
+        return value
+    }
+
+    func wordAttributes(_ local: [String: String]) -> [String: String] {
+        defaults.wordFont.merging(local) { _, explicit in explicit }
+    }
     // All values are expressed in staff spaces; the viewport applies the display scale once.
     let smuflEmSize = 4.0
-    let staffLineThickness = 0.13
-    let stemThickness = 0.12
+    var staffLineThickness: Double { lineWidth("staff", fallback: 0.13) }
+    var stemThickness: Double { lineWidth("stem", fallback: 0.12) }
     let ordinaryMarkScale = 0.72
     let markNoteGap = 1.15
     let markCollisionStride = 1.35
     let articulationStemClearance = 0.20
-    let hairpinThickness = 0.16
-    let beamThickness = 0.50
-    let beamSpacing = 0.75
-    let ledgerLineThickness = 0.16
+    var hairpinThickness: Double { lineWidth("wedge", fallback: 0.16) }
+    var beamThickness: Double { lineWidth("beam", fallback: 0.50) }
+    var beamSpacing: Double {
+        beamThickness + (defaults.distances["beam"].flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0.25)
+    }
+    var ledgerLineThickness: Double { lineWidth("leger", fallback: 0.16) }
     let ledgerLineExtension = 0.40
     let defaultStemLength = 3.50
     let restStemletLength = 0.75
@@ -45,12 +61,14 @@ struct GrandStaffEngravingMetrics: Equatable {
     let noteheadColumnWidth = 1.18
 
     func glyphScale(size: ScoreNoteSize) -> Double {
-        switch size {
+        let fallback: Double = switch size {
         case .full: 1
-        case .cue: 0.70
+        case .cue, .grace: 0.70
         case .graceCue: 0.50
         case .large: 1.25
         }
+        guard size != .full, let value = defaults.noteSizes[size.rawValue], value.isFinite, value > 0 else { return fallback }
+        return value
     }
 
     /// Minimum clearance from the stem endpoint's note center for a mark whose
@@ -85,8 +103,76 @@ struct GrandStaffEngravingMetrics: Equatable {
         return resolvedLength + halfStroke + articulationStemClearance
     }
 
-    func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {
+    /// Defaults apply to the written element's role, never to an explicitly
+    /// named symbol. F/C variants keep the octave numeral as separate ink.
+    static func clefAlternatives(for token: GrandStaffGlyphToken) -> (family: String, glyphs: [GrandStaffGlyphToken])? {
         switch token {
+        case .fClef, .fClef15mb, .fClef8vb, .fClef8va, .fClef15ma:
+            ("f-clef", [.fClef, .fClefFrench, .fClef19thCentury, .fClefSmall])
+        case .cClef, .cClef8vb:
+            ("c-clef", [.cClef, .cClefSquare, .cClefFrench, .cClefSmall, .cClefFrench20C])
+        case .gClef8vb:
+            ("g-clef-ottava-bassa", [.gClef8vb, .gClef8vbOld, .gClef8vbCClef])
+        default: nil
+        }
+    }
+
+    func glyph(for token: GrandStaffGlyphToken) -> GrandStaffGlyphToken {
+        if token == .restQuarter {
+            return selectedGlyph(family: "quarter-rest", alternatives: [.restQuarter, .restQuarterOld, .restQuarterZ],
+                                 fallback: token)
+        }
+        guard let family = Self.clefAlternatives(for: token) else { return token }
+        return selectedGlyph(family: family.family, alternatives: family.glyphs, fallback: token)
+    }
+
+    func octaveGlyph(size: Int, direction: ScoreWrittenPointMark.OctaveDirection,
+                     continuation: Bool) -> GrandStaffGlyphToken? {
+        let alternatives: [GrandStaffGlyphToken]
+        let neutral: GrandStaffGlyphToken
+        switch (size, direction) {
+        case (8, .down):
+            alternatives = [.ottavaAlta, .ottava]; neutral = .ottava
+        case (8, .up):
+            alternatives = [.ottavaBassaVb, .ottavaBassa, .ottavaBassaBa, .octaveBassa, .ottava]; neutral = .ottava
+        case (15, .down):
+            alternatives = [.quindicesimaAlta, .quindicesima, .sedicesimaAlta, .sedicesima]; neutral = .quindicesima
+        case (15, .up):
+            alternatives = [.quindicesimaBassaMb, .quindicesimaBassa, .quindicesima,
+                .sedicesimaBassaMb, .sedicesimaBassa, .sedicesima]; neutral = .quindicesima
+        case (22, .down):
+            alternatives = [.ventiduesimaAlta, .ventiduesima, .ventiquattresimaAlta, .ventiquattresima]; neutral = .ventiduesima
+        case (22, .up):
+            alternatives = [.ventiduesimaBassaMb, .ventiduesimaBassa, .ventiduesima,
+                .ventiquattresimaBassaMb, .ventiquattresimaBassa, .ventiquattresima]; neutral = .ventiduesima
+        default: return nil
+        }
+        let family = "octave-shift-\(continuation ? "continue" : direction.rawValue)-\(size)"
+        return selectedGlyph(family: family, alternatives: alternatives,
+                             fallback: continuation ? neutral : alternatives[0])
+    }
+
+    private func selectedGlyph(family: String, alternatives: [GrandStaffGlyphToken],
+                               fallback: GrandStaffGlyphToken) -> GrandStaffGlyphToken {
+        guard let name = defaults.glyphs[family], let alternate = GrandStaffGlyphToken(rawValue: name),
+              alternatives.contains(alternate) else { return fallback }
+        return alternate
+    }
+
+    private static let alternateRestBounds: [GrandStaffGlyphToken: GrandStaffGlyphBounds] = {
+        Dictionary(uniqueKeysWithValues: [GrandStaffGlyphToken.restQuarterOld, .restQuarterZ].compactMap { token in
+            let ink = GrandStaffWrittenTextInk.measure(token.glyph, attributes: [:], musicFont: true, referenceEmStaffSpaces: 4)
+            guard !ink.path.isEmpty else { return nil }
+            let box = ink.path.boundingBoxOfPath
+            return (token, .init(minX: box.minX - ink.advance / 2, minY: box.minY,
+                                 maxX: box.maxX - ink.advance / 2, maxY: box.maxY))
+        })
+    }()
+
+    func bounds(for token: GrandStaffGlyphToken) -> GrandStaffGlyphBounds? {
+        let token = glyph(for: token)
+        if token == .restQuarterOld || token == .restQuarterZ { return Self.alternateRestBounds[token] }
+        return switch token {
         case .wiggleTrillFastest, .wiggleTrillFasterStill, .wiggleTrillFaster, .wiggleTrillFast, .wiggleTrill,
              .wiggleTrillSlow, .wiggleTrillSlower, .wiggleTrillSlowerStill, .wiggleTrillSlowest, .wiggleArpeggiatoUp,
              .wiggleArpeggiatoDown, .wiggleArpeggiatoUpSwash, .wiggleArpeggiatoDownSwash, .wiggleArpeggiatoUpArrow, .wiggleArpeggiatoDownArrow,

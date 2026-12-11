@@ -42,21 +42,23 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
     let appearance: GrandStaffLineStyle
     let body: GrandStaffLineBody?
     let decorations: [Decoration]
+    var lineWidth: Double = 0.16
 
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
         let visibleBody = body?.clipped(lower: lower, upper: upper, origin: origin)
         let visibleDecorations = decorations.filter {
-            $0.anchor.x + $0.horizontalExtent >= lower && $0.anchor.x - $0.horizontalExtent <= upper
+            $0.anchor.x + $0.horizontalExtent + lineWidth / 2 >= lower &&
+                $0.anchor.x - $0.horizontalExtent - lineWidth / 2 <= upper
         }.map { $0.translated(origin: origin) }
         guard visibleBody != nil || !visibleDecorations.isEmpty else { return nil }
         return .init(startEndpoint: startEndpoint, endEndpoint: endEndpoint,
-            appearance: appearance, body: visibleBody, decorations: visibleDecorations)
+            appearance: appearance, body: visibleBody, decorations: visibleDecorations, lineWidth: lineWidth)
     }
 
     var verticalExtents: [(point: Point, range: ClosedRange<Double>)] {
-        let margin = appearance.lineType == .wavy ? 0.3 : 0.1
+        let margin = max(appearance.lineType == .wavy ? 0.3 : 0.1, lineWidth / 2)
         let lineBounds = body.map { [$0.start, $0.end].map { ($0, (-margin)...margin) } } ?? []
-        return lineBounds + decorations.map { ($0.anchor, $0.verticalBounds) }
+        return lineBounds + decorations.map { ($0.anchor, ($0.verticalBounds.lowerBound - lineWidth / 2)...($0.verticalBounds.upperBound + lineWidth / 2)) }
     }
 }
 
@@ -67,8 +69,8 @@ struct GrandStaffDirectionLineLayout {
     private typealias Decoration = Segment.Decoration
 
     static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
-                        spacing: GrandStaffHorizontalSpacingService.Layout) -> [GrandStaffDirectionLineSegment] {
-        let metrics = GrandStaffEngravingMetrics()
+                        spacing: GrandStaffHorizontalSpacingService.Layout,
+                        metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffDirectionLineSegment] {
         let marksBySource = Dictionary(grouping: marks.compactMap { mark -> (ScoreDirectionSourceID, GrandStaffNotationMark)? in
             guard let source = mark.pointInk?.source,
                   case let .direction(occurrence) = source.owner else { return nil }
@@ -173,8 +175,13 @@ struct GrandStaffDirectionLineLayout {
                 let color = style.argb
                 let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
                 let hook: [Double] = [below ? -0.8 : 0.8]
-                if isFirst, let bounds = endpointMark(start)?.pointInk?.bounds { left += max(0, bounds.maxX) + 0.25 }
-                if isLast, family == .pedal, let bounds = endpointMark(end)?.pointInk?.bounds { right += min(0, bounds.minX) - 0.25 }
+                if isFirst || family == .octaveShift, let bounds = endpointMark(start)?.pointInk?.bounds {
+                    left += max(0, bounds.maxX) + 0.25
+                }
+                if family == .octaveShift || (isLast && family == .pedal),
+                   let bounds = endpointMark(end)?.pointInk?.bounds {
+                    right += min(0, bounds.minX) - 0.25
+                }
                 switch family {
                 case .pedal:
                     if isFirst, start.attributes["type"] != "resume", endpointMark(start) == nil {
@@ -205,7 +212,7 @@ struct GrandStaffDirectionLineLayout {
                 } else { body = nil }
                 if body != nil || !decorations.isEmpty {
                     segments.append(.init(startEndpoint: start, endEndpoint: end, appearance: style,
-                        body: body, decorations: decorations))
+                        body: body, decorations: decorations, lineWidth: metrics.lineWidth(family == .octaveShift ? "octave shift" : family.rawValue, fallback: 0.16)))
                 }
             }
         }

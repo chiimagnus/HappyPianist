@@ -87,12 +87,12 @@ struct GrandStaffDoubleTremoloLayout {
     }
 
     static func prepare(occurrences: [ScoreDoubleTremoloPairing.Occurrence], chords: [GrandStaffNotationChord],
-                        items: [GrandStaffNotationItem], spacing: GrandStaffHorizontalSpacingService.Layout)
+                        items: [GrandStaffNotationItem], spacing: GrandStaffHorizontalSpacingService.Layout,
+                        metrics: GrandStaffEngravingMetrics = .init())
         -> [GrandStaffDoubleTremoloSegment] {
         guard !occurrences.isEmpty else { return [] }
         let chordsByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
         let itemsByChordID = Dictionary(grouping: items, by: { $0.chordID ?? "" })
-        let metrics = GrandStaffEngravingMetrics()
         typealias Point = GrandStaffDoubleTremoloSegment.Point
         func endpoint(_ chord: GrandStaffNotationChord, _ items: [GrandStaffNotationItem],
                       placement: String?, strokes: Int) -> Point? {

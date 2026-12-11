@@ -20,11 +20,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
         let dimensions: GrandStaffStaffGeometry.Dimensions
 
         init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil, beforeBarline: Bool = false,
-              dimensions: GrandStaffStaffGeometry.Dimensions = .standard) {
+              dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+              metrics: GrandStaffEngravingMetrics = .init()) {
             guard source.isPrintObjectVisible else { return nil }
             let writtenGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
                 octaveChange: source.octaveChange)
-            guard let glyph = writtenGlyph ?? headerStaff.map({ $0 >= 2 ? .fClef : .gClef }) else { return nil }
+            guard let baseGlyph = writtenGlyph ?? headerStaff.map({ $0 >= 2 ? .fClef : .gClef }) else { return nil }
+            let glyph = metrics.glyph(for: baseGlyph)
             self.source = source
             self.dimensions = dimensions
             self.glyph = glyph
@@ -35,7 +37,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
             let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
             staffStep = (line - 1) * 2
             let baseScale = headerStaff != nil ? 1 : source.isAdditional
-                ? GrandStaffEngravingMetrics().glyphScale(size: ScoreNoteSize(rawValue: source.attributes["size"] ?? "") ?? .full)
+                ? metrics.glyphScale(size: ScoreNoteSize(writtenToken: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
             scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"]) * dimensions.inkScale
             let written = GrandStaffWrittenPosition(source.attributes)
@@ -73,8 +75,11 @@ struct GrandStaffClefInk: Equatable, Sendable {
         for sign in ["G", "F", "C"] {
             for shift in -9...9 {
                 guard let token = GrandStaffClefPlacement.glyphToken(signToken: sign, octaveChange: shift) else { continue }
-                let key = key(glyph: token.glyph, signToken: sign, octaveChange: shift)
-                if result[key] == nil { result[key] = measure(key) }
+                let alternatives = GrandStaffEngravingMetrics.clefAlternatives(for: token)?.glyphs ?? []
+                for glyph in [token] + alternatives {
+                    let key = key(glyph: glyph.glyph, signToken: sign, octaveChange: shift)
+                    if result[key] == nil { result[key] = measure(key) }
+                }
             }
         }
         return result
@@ -91,8 +96,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
     }
 
     private static func key(glyph: String, signToken: String?, octaveChange: Int?) -> Key {
-        let number = GrandStaffClefPlacement.supplementalOctaveNumber(signToken: signToken, octaveChange: octaveChange)
-        return Key(glyph: glyph, number: number, above: number != nil && (octaveChange ?? 0) > 0)
+        let canonical = GrandStaffClefPlacement.glyphToken(signToken: signToken, octaveChange: octaveChange)
+        let shift = GrandStaffClefPlacement.displayOctaveChange(octaveChange)
+        let separateOctave = shift != 0 && canonical?.glyph != glyph &&
+            ["F", "C"].contains(signToken?.uppercased() ?? "")
+        let number = separateOctave ? String(7 * abs(shift) + 1) :
+            GrandStaffClefPlacement.supplementalOctaveNumber(signToken: signToken, octaveChange: octaveChange)
+        return Key(glyph: glyph, number: number, above: number != nil && shift > 0)
     }
 
     private static func measure(_ key: Key, textAttributes: [String: String] = [:]) -> Self {

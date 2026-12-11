@@ -588,6 +588,33 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case dynamicSforzatoFF
     case dynamicSforzatoPiano
     case dynamicZ
+    case restQuarterOld
+    case restQuarterZ
+    case fClefFrench
+    case fClef19thCentury
+    case cClefFrench
+    case cClefSquare
+    case cClefSmall
+    case fClefSmall
+    case cClefFrench20C
+    case gClef8vbOld
+    case gClef8vbCClef
+    case ottava
+    case ottavaBassa
+    case ottavaBassaBa
+    case quindicesima
+    case quindicesimaBassa
+    case ventiduesima
+    case ventiduesimaBassa
+    case octaveBassa
+    case sedicesima
+    case sedicesimaAlta
+    case sedicesimaBassa
+    case sedicesimaBassaMb
+    case ventiquattresima
+    case ventiquattresimaAlta
+    case ventiquattresimaBassa
+    case ventiquattresimaBassaMb
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -1176,6 +1203,33 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .dynamicSforzatoFF: 0xE53B
         case .dynamicSforzatoPiano: 0xE53A
         case .dynamicZ: 0xE525
+        case .restQuarterOld: 0xE4F2
+        case .restQuarterZ: 0xE4F6
+        case .fClefFrench: 0xF406
+        case .fClef19thCentury: 0xF407
+        case .cClefFrench: 0xF408
+        case .cClefSquare: 0xE060
+        case .cClefSmall: 0xF473
+        case .fClefSmall: 0xF474
+        case .cClefFrench20C: 0xF4BF
+        case .gClef8vbOld: 0xE055
+        case .gClef8vbCClef: 0xE056
+        case .ottava: 0xE510
+        case .ottavaBassa: 0xE512
+        case .ottavaBassaBa: 0xE513
+        case .quindicesima: 0xE514
+        case .quindicesimaBassa: 0xE516
+        case .ventiduesima: 0xE517
+        case .ventiduesimaBassa: 0xE519
+        case .octaveBassa: 0xE51F
+        case .sedicesima: 0xF4C2
+        case .sedicesimaAlta: 0xF4C3
+        case .sedicesimaBassa: 0xF4C4
+        case .sedicesimaBassaMb: 0xF4C8
+        case .ventiquattresima: 0xF4C5
+        case .ventiquattresimaAlta: 0xF4C6
+        case .ventiquattresimaBassa: 0xF4C7
+        case .ventiquattresimaBassaMb: 0xF4C9
         }
     }
 

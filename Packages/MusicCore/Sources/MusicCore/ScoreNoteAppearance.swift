@@ -127,6 +127,15 @@ public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
     case cue
     case graceCue = "grace-cue"
     case large
+    /// Contextual grace size, not a legal MusicXML type/@size token.
+    case grace
+
+    public static var writtenSizes: [Self] { [.full, .cue, .graceCue, .large] }
+
+    public init?(writtenToken: String) {
+        guard let size = Self(rawValue: writtenToken), size != .grace else { return nil }
+        self = size
+    }
 }
 
 /// Raw appearance values are retained even when a renderer cannot interpret them.
@@ -193,9 +202,12 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
 
     /// An explicit size overrides the contextual default, independently of sound.
     public func effectiveSize(isGrace: Bool, isCue: Bool) -> ScoreNoteSize {
-        if let token = noteTypeSizeToken, let size = ScoreNoteSize(rawValue: token) { return size }
+        if let token = noteTypeSizeToken, let size = ScoreNoteSize(writtenToken: token) {
+            return size == .cue && isGrace ? .grace : size
+        }
         if isGrace && isCue { return .graceCue }
-        return isGrace || isCue ? .cue : .full
+        if isGrace { return .grace }
+        return isCue ? .cue : .full
     }
 
     public var filled: Bool? {

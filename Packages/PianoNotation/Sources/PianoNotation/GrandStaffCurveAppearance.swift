@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import MusicCore
 
 /// Resolve the written endpoint appearance once from the declarations.
@@ -128,6 +129,35 @@ struct GrandStaffCurveGeometry {
             previous = p
         }
         result.append(end)
+        return result
+    }
+}
+
+extension GrandStaffCurveGeometry {
+    func outline(points: [CGPoint], tip: CGFloat, middle: CGFloat,
+                 leadingContinuation: Bool, trailingContinuation: Bool) -> CGPath {
+        let result = CGMutablePath()
+        guard points.count > 1 else { return result }
+        var upper: [CGPoint] = [], lower: [CGPoint] = []
+        for (index, point) in points.enumerated() {
+            let t = CGFloat(index) / CGFloat(points.count - 1)
+            let position = (leadingContinuation ? 0.5 : 0) +
+                t * ((trailingContinuation ? 0.5 : 1) - (leadingContinuation ? 0.5 : 0))
+            let half = (tip + (middle - tip) * sin(.pi * position)) / 2
+            let a = points[max(0, index - 1)], b = points[min(points.count - 1, index + 1)]
+            let length = hypot(b.x - a.x, b.y - a.y)
+            guard length > 0 else { continue }
+            let dx = -(b.y - a.y) / length * half
+            let dy = (b.x - a.x) / length * half
+            upper.append(CGPoint(x: point.x + dx, y: point.y + dy))
+            lower.append(CGPoint(x: point.x - dx, y: point.y - dy))
+        }
+        if let first = upper.first {
+            result.move(to: first)
+            for point in upper.dropFirst() { result.addLine(to: point) }
+            for point in lower.reversed() { result.addLine(to: point) }
+            result.closeSubpath()
+        }
         return result
     }
 }

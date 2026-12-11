@@ -37,7 +37,7 @@ func clefInkSharesTheWrittenPitchAnchorAndConventionalKeyPitchClasses(sign: Stri
     #expect(steps.count == 2 && steps[0] < steps[1])
 }
 
-@Test(arguments: ["G", "F", "C"], ScoreNoteSize.allCases)
+@Test(arguments: ["G", "F", "C"], ScoreNoteSize.writtenSizes)
 func additionalClefInkUsesSymbolSizeAndIgnoresDeclaredLine(sign: String, size: ScoreNoteSize) throws {
     try PianoNotationFont.register()
     let expectedScale = GrandStaffEngravingMetrics().glyphScale(size: size)

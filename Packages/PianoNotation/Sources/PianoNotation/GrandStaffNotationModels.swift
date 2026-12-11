@@ -473,10 +473,11 @@ public struct GrandStaffNotationContext: Equatable {
         self.meters = meters
     }
 
-    func headerClef(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> GrandStaffClefInk.Placement? {
+    func headerClef(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+                    metrics: GrandStaffEngravingMetrics = .init()) -> GrandStaffClefInk.Placement? {
         let clef = (staffNumber >= 2 ? bassClef : trebleClef)
             ?? .init(signToken: nil, line: nil, octaveChange: nil, numberToken: nil)
-        return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions)
+        return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions, metrics: metrics)
     }
 
     func keyRun(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> GrandStaffKeyLayout.Run? {

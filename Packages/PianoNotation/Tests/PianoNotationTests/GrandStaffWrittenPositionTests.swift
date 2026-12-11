@@ -43,7 +43,7 @@ func auxiliaryAccidentalPositionsMeasureFromOrnamentRatherThanStaff() throws {
     let owner = ScoreNotationSourceID(sourceNoteID: note, sourceOrdinal: 0)
     for shape in ScoreOrnamentGlyph.allCases {
         for side in ["above", "below"] {
-            for size in ScoreNoteSize.allCases {
+            for size in ScoreNoteSize.writtenSizes {
                 func group(_ position: [String: String]) throws -> GrandStaffOrnamentInk {
                     var attrs = position
                     attrs["size"] = size.rawValue
