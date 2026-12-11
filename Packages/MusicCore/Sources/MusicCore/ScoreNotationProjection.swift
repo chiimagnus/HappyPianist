@@ -421,6 +421,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let performedOccurrences: [PerformedOccurrence]
     public let marks: [Mark]
     public let wedgeEndpoints: [WedgeEndpoint]
+    public let directionLinePairing: ScoreDirectionLinePairing
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
@@ -445,6 +446,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         performedOccurrences: [PerformedOccurrence]? = nil,
         marks: [Mark] = [],
         wedgeEndpoints: [WedgeEndpoint] = [],
+        directionLinePairing: ScoreDirectionLinePairing = .init(source: [], performed: [], measures: []),
         attributeChanges: [AttributeChange] = [],
         fallbacks: [Fallback] = []
     ) {
@@ -462,6 +464,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             performedOccurrences: self.performedOccurrences)
         self.marks = marks
         self.wedgeEndpoints = wedgeEndpoints
+        self.directionLinePairing = directionLinePairing
         self.attributeChanges = attributeChanges
         let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
         self.nonArpeggiatePairing = pairing

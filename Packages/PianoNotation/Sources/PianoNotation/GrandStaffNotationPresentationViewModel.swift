@@ -90,6 +90,7 @@ struct GrandStaffNotationPresentationViewModel {
             writtenPointMarks: prepared.writtenPointMarks.filter { overlay.activeTickRange?.contains($0.tick) ?? true },
             wedges: prepared.wedges,
             noteLines: prepared.noteLines,
+            directionLines: prepared.directionLines,
             context: notationLayout.context,
             staffStepBounds: staffStepBounds,
             tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces

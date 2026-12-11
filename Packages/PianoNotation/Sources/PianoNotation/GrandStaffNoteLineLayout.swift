@@ -3,17 +3,7 @@ import MusicCore
 
 /// The source span is prepared once; scrolling clips that geometry, not its identity.
 struct GrandStaffNoteLineSegment: Equatable, Sendable {
-    struct Point: Equatable, Sendable {
-        let x: Double
-        let staffBlend: Double
-        /// Positive down from the corresponding top staff line.
-        let y: Double
-
-        func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
-            .init(x: x, staffBlend: staffBlend + (other.staffBlend - staffBlend) * fraction,
-                y: y + (other.y - y) * fraction)
-        }
-    }
+    typealias Point = GrandStaffLinePoint
 
     struct Wave: Equatable, Sendable {
         let tile: GrandStaffGlyphToken

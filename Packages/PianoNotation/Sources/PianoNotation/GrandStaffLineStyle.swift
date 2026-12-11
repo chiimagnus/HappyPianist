@@ -1,6 +1,18 @@
 import Foundation
 import MusicCore
 
+struct GrandStaffLinePoint: Equatable, Sendable {
+    let x: Double
+    let staffBlend: Double
+    /// Positive down from the corresponding top staff line.
+    let y: Double
+
+    func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
+        .init(x: x, staffBlend: staffBlend + (other.staffBlend - staffBlend) * fraction,
+            y: y + (other.y - y) * fraction)
+    }
+}
+
 /// Common written line style used by all staff-space line geometry.
 struct GrandStaffLineStyle: Equatable, Sendable {
     let lineType: ScoreWrittenLineType

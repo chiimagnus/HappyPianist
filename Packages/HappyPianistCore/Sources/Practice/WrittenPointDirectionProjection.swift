@@ -16,8 +16,24 @@ enum WrittenPointDirectionProjection {
         "font-family font-size font-style font-weight color justify halign valign underline overline line-through rotation letter-spacing line-height enclosure xml:lang dir xml:space".split(separator: " ").map(String.init)
     )
 
+    private struct EndpointKey: Hashable {
+        let source: ScoreDirectionLineEndpoint.SourceKey
+        let tick: Int
+    }
+
     static func marks(from events: [MusicXMLWrittenDirection],
+                      directionLines: ScoreDirectionLinePairing,
                       displayStaff: (ScoreEventScope) -> Int?) -> [Mark] {
+        var pedalLines: Set<EndpointKey> = []
+        for span in directionLines.performedSpans where span.endpoints.first?.family == .pedal {
+            var drawsLine = false
+            for endpoint in span.endpoints {
+                drawsLine = endpoint.attributes["line"].map { $0 == "yes" } ?? drawsLine
+                if drawsLine {
+                    pedalLines.insert(.init(source: endpoint.sourceKey, tick: endpoint.tick))
+                }
+            }
+        }
         var result: [Mark] = []
         for group in Dictionary(grouping: events, by: \.performedID).values {
             var inherited: [String: String] = [:]
@@ -27,16 +43,24 @@ enum WrittenPointDirectionProjection {
                 for (key, value) in element.attributes where inheritableStyle.contains(key) {
                     inherited[key] = value
                 }
+                let key = EndpointKey(source: .init(direction: event.sourceID,
+                    elementOrdinal: event.sourceElementOrdinal), tick: event.tick)
+                let pedalLine = element.attributes["line"].map { $0 == "yes" } ?? pedalLines.contains(key)
                 guard event.isPrintObjectVisible,
-                      let content = content(element) else { continue }
+                      let content = content(element, pedalLine: pedalLine) else { continue }
                 var style = attributes
                 if element.name == "rehearsal" && style["enclosure"] == nil {
                     style["enclosure"] = "square"
                 }
+                if element.name == "octave-shift" && style["halign"] == nil {
+                    style["halign"] = "left"
+                }
+                let placement = event.placementToken ?? (element.name == "octave-shift"
+                    ? (element.attributes["type"] == "up" ? "below" : "above") : nil)
                 result.append(.init(id: event.id, tick: event.tick,
                     staff: displayStaff(event.scope), voice: event.scope.voice,
                     kind: content.kind, text: content.text,
-                    placementToken: event.placementToken,
+                    placementToken: placement,
                     writtenDirection: .init(occurrenceID: event.performedID,
                         sourceElementOrdinal: event.sourceElementOrdinal,
                         measureStartTick: event.measureStartTick, attributes: style,
@@ -59,7 +83,7 @@ enum WrittenPointDirectionProjection {
         let runs: [Run]
     }
 
-    private static func content(_ element: Element) -> Content? {
+    private static func content(_ element: Element, pedalLine: Bool) -> Content? {
         let text = element.attributes["xml:space"] == "preserve" ? element.text :
             element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
@@ -90,12 +114,23 @@ enum WrittenPointDirectionProjection {
         case "symbol":
             guard !text.isEmpty else { return nil }
             return .init(kind: .symbol, text: text, runs: [.symbol(text)])
+        case "octave-shift":
+            let name: String? = switch (element.attributes["type"], Int(element.attributes["size"] ?? "8")) {
+            case ("down", 8): "ottavaAlta"
+            case ("up", 8): "ottavaBassaVb"
+            case ("down", 15): "quindicesimaAlta"
+            case ("up", 15): "quindicesimaBassaMb"
+            case ("down", 22): "ventiduesimaAlta"
+            case ("up", 22): "ventiduesimaBassaMb"
+            default: nil
+            }
+            guard let name else { return nil }
+            return .init(kind: .symbol, text: name, runs: [.symbol(name)])
         case "pedal":
-            // A line and its sign are independent written facts. Only draw an
-            // explicitly applicable sign here; line geometry is a span.
-            let line = element.attributes["line"] == "yes"
-            let sign = element.attributes["sign"].map { $0 == "yes" } ?? !line
-            guard sign else { return nil }
+            let sign = element.attributes["sign"].map { $0 == "yes" } ?? !pedalLine
+            // The change notch belongs to the written line, not to a second
+            // release/restart sign. Controller changes remain independent.
+            guard sign, !(pedalLine && element.attributes["type"] == "change") else { return nil }
             let short = element.attributes["abbreviated"] == "yes"
             switch element.attributes["type"] {
             case "start":

@@ -24,6 +24,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let spanners: [SpannerSegment]
         let wedges: [GrandStaffWedgeSegment]
         let noteLines: [GrandStaffNoteLineSegment]
+        let directionLines: [GrandStaffDirectionLineSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
     }
@@ -590,6 +591,8 @@ struct GrandStaffNotationLayoutService {
             ),
             noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
                 anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing),
+            directionLines: GrandStaffDirectionLineLayout.prepare(
+                pairing: input.projection.directionLinePairing, marks: rawMarks, spacing: spacing),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
                 chords: chordBuild.chords, items: bodyItems, spacing: spacing),
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
@@ -874,6 +877,8 @@ struct GrandStaffNotationLayoutService {
                 spacing: spacing, scrollPosition: scrollPosition, viewportWidth: safeViewportWidth,
                 activeTickRange: activeTickRange, visibleChordIDs: visibleChordIDs),
             noteLines: GrandStaffNoteLineLayout.visible(prepared.noteLines, spacing: spacing,
+                scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange),
+            directionLines: GrandStaffDirectionLineLayout.visible(prepared.directionLines, spacing: spacing,
                 scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange)
         )
     }

@@ -533,6 +533,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case dynamicMP
     case dynamicMezzo
     case dynamicNiente
+    case ottavaAlta
+    case ottavaBassaVb
+    case quindicesimaAlta
+    case quindicesimaBassaMb
+    case ventiduesimaAlta
+    case ventiduesimaBassaMb
     case dynamicPF
     case dynamicPP
     case dynamicPPP
@@ -1084,6 +1090,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .dynamicMP: 0xE52C
         case .dynamicMezzo: 0xE521
         case .dynamicNiente: 0xE526
+        case .ottavaAlta: 0xE511
+        case .ottavaBassaVb: 0xE51C
+        case .quindicesimaAlta: 0xE515
+        case .quindicesimaBassaMb: 0xE51D
+        case .ventiduesimaAlta: 0xE518
+        case .ventiduesimaBassaMb: 0xE51E
         case .dynamicPF: 0xE52E
         case .dynamicPP: 0xE52B
         case .dynamicPPP: 0xE52A
