@@ -46,5 +46,6 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     func parserDidEndDocument(_ parser: XMLParser) {
         guard abortIfCancelled(parser) == false else { return }
         state.tempoEvents = finalizeTempoEvents()
+        finalizeWrittenPedalControllers()
     }
 }
