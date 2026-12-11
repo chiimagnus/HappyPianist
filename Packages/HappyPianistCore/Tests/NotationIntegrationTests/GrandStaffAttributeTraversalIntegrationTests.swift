@@ -318,3 +318,87 @@ func traditionalKeysUseTheActiveClefAndCancellationUsesItsActualSideOfBarline() 
     #expect(changed.keyRun(staffNumber: 1)?.staffSteps == expectedSharps[0])
     #expect(changed.keyRun(staffNumber: 2)?.staffSteps == expectedSharps[1])
 }
+
+@MainActor
+@Test
+func writtenTraditionalKeyOctavesReachHeaderAndInlineInkWithoutChangingPerformance() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let notes = """
+        <note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>F</step><alter>1</alter><octave>3</octave></pitch><duration>4</duration><type>quarter</type><staff>2</staff></note>
+        """
+    func score(header: String, change: String) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key><fifths>3</fifths>\(header)</key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(notes)</measure>
+        <measure number="2"><attributes><key><cancel location="before-barline">3</cancel><fifths>1</fifths>\(change)</key></attributes>\(notes)</measure>
+        <measure number="3">\(notes)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let plain = try score(header: "", change: "")
+    let written = try score(header: "<key-octave number=\"1\">4</key-octave><key-octave number=\"3\">6</key-octave>",
+        change: "<key-octave number=\"1\">3</key-octave><key-octave number=\"2\" cancel=\"yes\">5</key-octave><key-octave number=\"3\" cancel=\"yes\">4</key-octave>")
+    let plainPlan = makeTestScorePerformancePlan(from: plain)
+    let writtenPlan = makeTestScorePerformancePlan(from: written)
+    #expect(plainPlan.noteEvents == writtenPlan.noteEvents)
+    let service = GrandStaffNotationLayoutService()
+    let projection = ScoreNotationProjection(plan: writtenPlan, sourceScore: written)
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: written.measures))
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: written.timeSignatureEvents,
+        keySignatureEvents: written.keySignatureEvents, clefEvents: written.clefEvents)
+    let initial = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
+    #expect(initial.keyRun(staffNumber: 1)?.staffSteps == [1, 5, 16])
+    #expect(initial.keyRun(staffNumber: 2)?.staffSteps == [13, 3, 28])
+    let layout = service.makeLayout(prepared: prepared, context: initial,
+        viewportWidthStaffSpaces: 120, scrollTick: Double(q))
+    let changes = layout.attributeChanges.filter { $0.tick == q }.sorted { $0.staffNumber < $1.staffNumber }
+    #expect(changes.count == 2)
+    for change in changes {
+        let upper = change.staffNumber == 1
+        #expect(change.keyLayout.inline.first?.staffSteps == [upper ? -6 : 6])
+        #expect(change.keyLayout.beforeBarline?.staffSteps == (upper ? [5, 2] : [17, 14]))
+    }
+    let plainProjection = ScoreNotationProjection(plan: plainPlan, sourceScore: plain)
+    let plainTimeline = ScoreAttributeTimeline(timeSignatureEvents: plain.timeSignatureEvents,
+        keySignatureEvents: plain.keySignatureEvents, clefEvents: plain.clefEvents)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            for tick in [0, q] {
+                func presentation(_ projection: ScoreNotationProjection, _ timeline: ScoreAttributeTimeline) -> GrandStaffNotationPresentation {
+                    model.makePresentation(size: CGSize(width: width, height: 320), lineSpacing: 14,
+                        projection: projection, overlay: .empty, measureSpans: written.measures,
+                        context: .init(attributeTimeline: timeline, atTick: tick), focusedHand: nil,
+                        scrollTick: Double(tick))
+                }
+                let control = presentation(plainProjection, plainTimeline)
+                let actual = presentation(projection, timeline)
+                let viewport = actual.viewportLayout
+                func verifyExtent(_ run: GrandStaffKeyLayout.Run, staff: Int, scale: Double) {
+                    for step in run.displacedInkStaffSteps(scale: scale) {
+                        let y = viewport.yPosition(staffStep: step, staffNumber: staff) + viewport.canvasYOffset
+                        #expect(y >= 0 && y <= viewport.requiredHeight)
+                    }
+                }
+                for staff in [1, 2] {
+                    if let run = viewport.context?.keyRun(staffNumber: staff) {
+                        verifyExtent(run, staff: staff, scale: 1)
+                    }
+                }
+                for change in actual.notationLayout.attributeChanges {
+                    for run in change.keyLayout.inline + [change.keyLayout.beforeBarline].compactMap({ $0 }) {
+                        verifyExtent(run, staff: change.staffNumber, scale: 0.82)
+                    }
+                }
+                let actualInk = try notationRasterInk(actual, colorScheme: theme)
+                let controlInk = try notationRasterInk(control, colorScheme: theme)
+                #expect(actualInk.hash != controlInk.hash)
+                print("NOTATION_KEY_OCTAVE|\(width)|\(theme)|\(tick)|\(actualInk.hash)|\(controlInk.hash)")
+            }
+        }
+    }
+}

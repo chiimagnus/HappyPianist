@@ -184,7 +184,9 @@ struct MusicXMLParserDelegateState {
     var keyModeToken: String?
     var keyAttributes: [String: String] = [:]
     var keyCancellationLocationToken: String?
-    var keyCancellation: ScoreKeyCancellation?
+    var keyCancellationFifths: Int?
+    var keyOctaves: [ScoreKeyOctave] = []
+    var keyOctaveAttributes: [String: String] = [:]
     var isInClef = false
     var clefSignToken: String?
     var clefLine: Int?

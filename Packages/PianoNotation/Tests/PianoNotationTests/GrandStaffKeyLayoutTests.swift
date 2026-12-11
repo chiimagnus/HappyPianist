@@ -1,3 +1,4 @@
+import CoreGraphics
 import MusicCore
 @testable import PianoNotation
 import Testing
@@ -109,4 +110,74 @@ func headerKeyUsesActualClefAndSharesDefaultPlacementWithNotes() {
     #expect(bassPlacement.staffStep(step: "G", octave: 2) == 0)
     #expect(GrandStaffClefPlacement(signToken: "F", line: nil, staffNumber: 1) == bassPlacement)
     #expect(GrandStaffClefPlacement(signToken: "G", line: nil, staffNumber: 2) == treblePlacement)
+}
+
+@Test(arguments: ["G", "F", "C"])
+func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: String) {
+    for line in 1...5 {
+        let clef = GrandStaffClefPlacement(signToken: sign, line: line, staffNumber: 1)
+        for fifths in [-7, 7] {
+            let pitches = fifths > 0 ? ["F", "C", "G", "D", "A", "E", "B"] : ["B", "E", "A", "D", "G", "C", "F"]
+            let defaults = clef.traditionalKeySteps(sharps: fifths > 0)
+            for number in 1...7 {
+                for octave in 0...9 {
+                    let run = GrandStaffKeyLayout.Run(fifths: fifths, cancellation: false, x: 0, firstIndex: 0,
+                        clef: clef, octaves: [.init(number: number, octave: octave)])
+                    var expected = defaults
+                    expected[number - 1] = clef.staffStep(step: pitches[number - 1], octave: octave)
+                    #expect(run.staffSteps == expected)
+                    #expect(run.width == 7 * GrandStaffKeyLayout.Run.stride)
+                    #expect(run.displacedInkStaffSteps(scale: 1).isEmpty == (expected == defaults))
+                }
+            }
+        }
+    }
+}
+
+@Test(arguments: ["left", "right", "before-barline"])
+func numberedCancellationOctavesOverrideInheritedOctavesWithoutReindexing(location: String) throws {
+    let prior = ScoreKeySignature(fifths: 3, octaves: [
+        .init(number: 2, octave: 4), .init(number: 3, octave: 6)
+    ])
+    let new = ScoreKeySignature(fifths: 1, octaves: [.init(number: 1, octave: 4)])
+    let layout = GrandStaffKeyLayout.make(signature: new, previous: prior,
+        cancellation: .init(fifths: 3, locationToken: location, octaves: [.init(number: 3, octave: 4, cancelToken: "yes")]),
+        clef: treblePlacement, precedingClef: bassPlacement, origin: -1, barlineExtent: 0.6)
+    let cancellation = try #require(layout.beforeBarline ?? layout.inline.first(where: \.cancellation))
+    #expect(cancellation.indices == 1..<3)
+    #expect(cancellation.staffSteps == (location == "before-barline" ? [10, 14] : [-2, 2]))
+    #expect(layout.inline.first { !$0.cancellation }?.staffSteps == [1])
+    let implicit = GrandStaffKeyLayout.make(signature: .init(fifths: 0), previous: prior,
+        cancellation: nil, clef: treblePlacement, origin: -1, barlineExtent: nil)
+    #expect(implicit.inline.first?.staffSteps == [8, -2, 16])
+    let invalid = GrandStaffKeyLayout.Run(fifths: 3, cancellation: false, x: 0, firstIndex: 0,
+        clef: treblePlacement, octaves: [.init(number: 0, octave: 4), .init(number: Int.max, octave: 4),
+            .init(number: 1, octave: Int.min), .init(number: 1, octave: 4), .init(number: 1, octave: 5)])
+    #expect(invalid.staffSteps == [8, 5, 9])
+    #expect(invalid.displacedInkStaffSteps(scale: 1).isEmpty)
+}
+
+@Test(arguments: [0, 9])
+func extremeExplicitHeaderKeyOctavesReserveTheirVerticalInk(octave: Int) throws {
+    for fifths in [-7, 7] {
+        for width in [480, 800, 1600] {
+            for lineSpacing in [8, 14, 22] {
+                let key = ScoreKeySignature(fifths: fifths,
+                    octaves: (1...7).map { .init(number: $0, octave: octave) })
+                let context = GrandStaffNotationContext(keySignatures: [1: key, 2: key])
+                let layout = GrandStaffNotationViewportLayoutService().makeLayout(
+                    size: CGSize(width: width, height: 320), lineSpacing: CGFloat(lineSpacing),
+                    items: [], context: context)
+                for staff in [1, 2] {
+                    let run = try #require(context.keyRun(staffNumber: staff))
+                    let steps = run.displacedInkStaffSteps(scale: 1)
+                    #expect(steps.count == 14)
+                    for step in steps {
+                        let y = layout.yPosition(staffStep: step, staffNumber: staff) + layout.canvasYOffset
+                        #expect(y >= 0 && y <= layout.requiredHeight)
+                    }
+                }
+            }
+        }
+    }
 }

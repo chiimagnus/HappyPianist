@@ -99,11 +99,15 @@ extension MusicXMLParserDelegate {
                 state.keyFifths = nil
                 state.keyModeToken = nil
                 state.keyAttributes = attributeDict
-                state.keyCancellation = nil
+                state.keyCancellationFifths = nil
+                state.keyOctaves = []
+                state.keyOctaveAttributes = [:]
                 state.keyCancellationLocationToken = nil
             }
         case "cancel" where state.isInKey:
             state.keyCancellationLocationToken = normalizedMetadataToken(attributeDict["location"])
+        case "key-octave" where state.isInKey:
+            state.keyOctaveAttributes = attributeDict
         case "transpose":
             if state.isInAttributes {
                 state.isInTranspose = true
@@ -444,8 +448,12 @@ extension MusicXMLParserDelegate {
             }
             state.isInTime = false
         case "cancel" where state.isInKey:
-            if let fifths = Int(text) {
-                state.keyCancellation = .init(fifths: fifths, locationToken: state.keyCancellationLocationToken)
+            state.keyCancellationFifths = Int(text)
+        case "key-octave" where state.isInKey:
+            if let number = normalizedMetadataToken(state.keyOctaveAttributes["number"]).flatMap(Int.init),
+               number > 0, let octave = Int(text), (0...9).contains(octave) {
+                state.keyOctaves.append(.init(number: number, octave: octave,
+                    cancelToken: normalizedMetadataToken(state.keyOctaveAttributes["cancel"])))
             }
         case "fifths" where state.isInKey:
             state.keyFifths = Int(text)
@@ -458,8 +466,12 @@ extension MusicXMLParserDelegate {
                 state.keySignatureEvents.append(
                     ScoreKeySignatureEvent(
                         tick: tick,
-                        signature: .init(fifths: fifths, modeToken: state.keyModeToken, attributes: state.keyAttributes),
-                        cancellation: state.keyCancellation,
+                        signature: .init(fifths: fifths, modeToken: state.keyModeToken,
+                            attributes: state.keyAttributes, octaves: state.keyOctaves.filter { $0.cancelToken != "yes" }),
+                        cancellation: state.keyCancellationFifths.map { fifths in
+                            .init(fifths: fifths, locationToken: state.keyCancellationLocationToken,
+                                octaves: state.keyOctaves.filter { $0.cancelToken == "yes" })
+                        },
                         scope: ScoreEventScope(
                             partID: state.currentPartID,
                             staff: normalizedMetadataToken(state.keyAttributes["number"]).flatMap(Int.init),
