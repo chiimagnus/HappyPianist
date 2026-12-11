@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "korsica-v3",
+  "scope": "localResearch",
+  "performer": {
+    "id": "korsica-v3",
+    "title": "Korsica · 静态研究",
+    "model": {
+      "file": ".build/R1Review/korsica-calibration-v3/performer.usdz",
+      "sha256": "bdbabafa993e1e3a1ebdd4aeab5307b6bf7aaeabb00f520515c23f826a072aba"
+    },
+    "sourceSHA256": "753ae790e4e557b8dd55e2a74ab6e9a22ad91aca66663257136fe2ef390df9fc",
+    "rig": null,
+    "calibration": {
+      "file": ".build/R1Review/korsica-calibration-v3/calibration.json",
+      "sha256": "40907c2faccdb3ccd4990d0a6b4130d5b850e0471a25c1bd3a17aa95c37f1ccd"
+    },
+    "nativeImportContract": null,
+    "binding": "staticPreview",
+    "jointCount": 387,
+    "license": "Local research only; commercial use and redistribution not cleared"
+  },
+  "piano": {
+    "id": "cc0-baby-grand",
+    "model": {
+      "file": "Resources/Piano/piano.usdz",
+      "sha256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044"
+    },
+    "sourceSHA256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044",
+    "geometry": {
+      "file": "Resources/Piano/piano-geometry.json",
+      "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+    },
+    "license": "CC0; provenance: Resources/Piano/README.md"
+  },
+  "presentation": {
+    "scale": 1,
+    "yawRadians": 0
+  },
+  "researchMotion": null
+}

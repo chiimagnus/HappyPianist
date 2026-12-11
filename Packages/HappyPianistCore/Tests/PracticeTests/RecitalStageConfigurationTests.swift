@@ -1,0 +1,102 @@
+import Foundation
+import Testing
+@testable import Practice
+
+struct RecitalStageConfigurationTests {
+    private func configuration(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> RecitalStageConfiguration {
+        let identity = String(repeating: "a", count: 64)
+        func file(_ name: String) -> [String: String] { ["file": name, "sha256": identity] }
+        var value: [String: Any] = [
+            "version": 1, "id": "reference", "scope": "distribution",
+            "performer": ["id": "reference", "title": "Reference", "model": file("Models/performer.usdz"),
+                "sourceSHA256": identity, "rig": file("rig.json"), "calibration": file("calibration.json"),
+                "nativeImportContract": file("contract.json"), "binding": "verifiedNativeBinding",
+                "jointCount": 61, "license": "CC0"],
+            "piano": ["id": "piano", "model": file("Models/piano.usdz"), "sourceSHA256": identity,
+                "geometry": file("geometry.json"), "license": "CC0"],
+            "presentation": ["scale": 1.0, "yawRadians": 0.0]
+        ]
+        change(&value)
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        return try decoder.decode(RecitalStageConfiguration.self, from: JSONSerialization.data(withJSONObject: value))
+    }
+
+    @Test func displayChangesPreservePhysicalIdentityAndCalibrationChangesInvalidateIt() throws {
+        let original = try configuration()
+        try original.validate(allowResearch: false)
+        let display = try configuration { $0["presentation"] = ["scale": 0.5, "yawRadians": 1.2] }
+        try display.validate(allowResearch: false)
+        #expect(display.physicalIdentity == original.physicalIdentity)
+        let recalibrated = try configuration {
+            var performer = $0["performer"] as! [String: Any]
+            performer["calibration"] = ["file": "calibration.json", "sha256": String(repeating: "b", count: 64)]
+            $0["performer"] = performer
+        }
+        #expect(recalibrated.physicalIdentity != original.physicalIdentity)
+    }
+
+    @Test(arguments: ["", "/absolute.usdz", "../outside.usdz", "a/../b.usdz", "a//b.usdz", "./model.usdz", "a\\b.usdz", "https:model.usdz"])
+    func unsafeAssetPathsAreRejected(_ path: String) throws {
+        let file = RecitalStageConfiguration.File(file: path, sha256: String(repeating: "a", count: 64))
+        #expect(throws: RecitalStageConfiguration.Failure.path) { try file.validate() }
+    }
+
+    @Test(arguments: [0.0, -1.0, 1.0001])
+    func invalidDisplayScalesAreRejected(_ scale: Double) throws {
+        let value = try configuration { $0["presentation"] = ["scale": scale, "yawRadians": 0.0] }
+        #expect(throws: RecitalStageConfiguration.Failure.presentation) { try value.validate(allowResearch: true) }
+    }
+
+    @Test(arguments: ["NaN", "Infinity", "-Infinity"])
+    func nonfiniteDisplayValuesAreRejected(_ value: String) throws {
+        for property in ["scale", "yawRadians"] {
+            let configuration = try configuration {
+                var presentation: [String: Any] = ["scale": 1.0, "yawRadians": 0.0]
+                presentation[property] = value
+                $0["presentation"] = presentation
+            }
+            #expect(throws: RecitalStageConfiguration.Failure.presentation) { try configuration.validate(allowResearch: true) }
+        }
+    }
+
+    @Test func uncalibratedStaticResearchCannotClaimNativeBindingOrEnterRelease() throws {
+        let preview = try configuration {
+            $0["scope"] = "localResearch"
+            var performer = $0["performer"] as! [String: Any]
+            performer["binding"] = "staticPreview"
+            performer.removeValue(forKey: "rig")
+            performer.removeValue(forKey: "calibration")
+            performer.removeValue(forKey: "nativeImportContract")
+            $0["performer"] = performer
+        }
+        try preview.validate(allowResearch: true)
+        #expect(preview.performer.calibration == nil)
+        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try preview.validate(allowResearch: false) }
+        let missingRig = try configuration {
+            var performer = $0["performer"] as! [String: Any]
+            performer.removeValue(forKey: "rig")
+            $0["performer"] = performer
+        }
+        #expect(throws: RecitalStageConfiguration.Failure.binding) { try missingRig.validate(allowResearch: true) }
+    }
+
+    @Test func researchMotionRequiresExplicitResearchScope() throws {
+        let value = try configuration { $0["researchMotion"] = ["file": "motion.json", "sha256": String(repeating: "a", count: 64)] }
+        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try value.validate(allowResearch: true) }
+    }
+
+    @Test func symlinksCannotEscapeTheConfiguredAssetRoot() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "recital-stage-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let outside = root.deletingLastPathComponent().appending(path: "recital-outside-\(UUID()).usdz")
+        try Data("outside asset".utf8).write(to: outside)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: outside)
+        }
+        try FileManager.default.createSymbolicLink(at: root.appending(path: "escape"), withDestinationURL: root.deletingLastPathComponent())
+        let file = RecitalStageConfiguration.File(file: "escape/\(outside.lastPathComponent)", sha256: String(repeating: "a", count: 64))
+        #expect(throws: RecitalStageConfiguration.Failure.path) { _ = try file.resolvedURL(relativeTo: root) }
+    }
+}
