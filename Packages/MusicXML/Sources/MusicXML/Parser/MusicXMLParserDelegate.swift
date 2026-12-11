@@ -97,6 +97,10 @@ final class MusicXMLParserDelegate: NSObject {
         state.writtenDirections
     }
 
+    var writtenBarlines: [MusicXMLWrittenBarline] {
+        state.writtenBarlines
+    }
+
     var measures: [ScoreMeasureSpan] {
         state.measures
     }

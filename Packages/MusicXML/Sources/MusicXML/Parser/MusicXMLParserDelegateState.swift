@@ -115,6 +115,7 @@ struct MusicXMLParserDelegateState {
     var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     var wordsEvents: [MusicXMLWordsEvent] = []
     var writtenDirections: [MusicXMLWrittenDirection] = []
+    var writtenBarlines: [MusicXMLWrittenBarline] = []
     var measures: [ScoreMeasureSpan] = []
     var repeatDirectives: [MusicXMLRepeatDirective] = []
     var endingDirectives: [MusicXMLEndingDirective] = []
@@ -143,6 +144,7 @@ struct MusicXMLParserDelegateState {
     var currentMeasureNumberToken: String?
     var currentSourceNoteOrdinal = 0
     var currentDirectionSourceOrdinal = 0
+    var currentBarlineSourceOrdinal = 0
     var currentDirectionSourceID: ScoreDirectionSourceID?
     var currentSoundSourceID: ScoreDirectionSourceID?
 
@@ -189,8 +191,8 @@ struct MusicXMLParserDelegateState {
     var currentWrittenDirectionOffsetAttributes: [String: String] = [:]
     var currentWrittenDirectionTypeAttributes: [String: String] = [:]
     var nextWrittenDirectionElementOrdinal = 0
-    var writtenDirectionStack: [MusicXMLWrittenDirection.Element] = []
-    var pendingWrittenDirectionElements: [(ordinal: Int, typeAttributes: [String: String], element: MusicXMLWrittenDirection.Element)] = []
+    var writtenElementStack: [MusicXMLWrittenElement] = []
+    var pendingWrittenDirectionElements: [(ordinal: Int, typeAttributes: [String: String], element: MusicXMLWrittenElement)] = []
     var writtenPedalEventRanges: [ScoreDirectionLineEndpoint.SourceKey: Range<Int>] = [:]
     var currentDirectionPlacementToken: String?
     var isInDirectionTypeDynamics = false

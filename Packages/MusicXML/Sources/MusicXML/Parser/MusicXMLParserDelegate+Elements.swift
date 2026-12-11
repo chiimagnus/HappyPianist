@@ -70,6 +70,7 @@ extension MusicXMLParserDelegate {
             state.currentMeasureNumberToken = attributeDict["number"]
             state.currentSourceNoteOrdinal = 0
             state.currentDirectionSourceOrdinal = 0
+            state.currentBarlineSourceOrdinal = 0
             state.currentDirectionSourceID = nil
             state.currentSoundSourceID = nil
             state.currentMeasureStartTick = state.partTick[state.currentPartID] ?? 0
@@ -138,35 +139,6 @@ extension MusicXMLParserDelegate {
             }
         case "barline":
             state.isInBarline = true
-        case "repeat":
-            if state.isInBarline,
-               let rawDirection = attributeDict["direction"],
-               let direction = MusicXMLRepeatDirection(rawValue: rawDirection)
-            {
-                state.repeatDirectives.append(
-                    MusicXMLRepeatDirective(
-                        partID: state.currentPartID,
-                        measureNumber: state.currentMeasureNumber,
-                        direction: direction,
-                        times: attributeDict["times"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
-                    )
-                )
-            }
-        case "ending":
-            if state.isInBarline,
-               let number = attributeDict["number"],
-               let rawType = attributeDict["type"],
-               let type = MusicXMLEndingType(rawValue: rawType)
-            {
-                state.endingDirectives.append(
-                    MusicXMLEndingDirective(
-                        partID: state.currentPartID,
-                        measureNumber: state.currentMeasureNumber,
-                        number: number,
-                        type: type
-                    )
-                )
-            }
         case "metronome":
             if state.isInDirection {
                 state.isInDirectionTypeMetronome = true

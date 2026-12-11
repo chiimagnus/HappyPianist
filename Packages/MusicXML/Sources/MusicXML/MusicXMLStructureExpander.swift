@@ -330,6 +330,7 @@ public struct MusicXMLStructureExpander {
         var outputOctaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
         var outputWordsEvents: [MusicXMLWordsEvent] = []
         var outputWrittenDirections: [MusicXMLWrittenDirection] = []
+        var outputWrittenBarlines: [MusicXMLWrittenBarline] = []
         var outputMeasures: [ScoreMeasureSpan] = []
 
         outputNotes.reserveCapacity(original.notes.count)
@@ -346,6 +347,7 @@ public struct MusicXMLStructureExpander {
         outputOctaveShiftEvents.reserveCapacity(original.octaveShiftEvents.count)
         outputWordsEvents.reserveCapacity(original.wordsEvents.count)
         outputWrittenDirections.reserveCapacity(original.writtenDirections.count)
+        outputWrittenBarlines.reserveCapacity(original.writtenBarlines.count)
         outputMeasures.reserveCapacity(sequence.count * selectedPartIDs.count)
 
         let orderedSelectedPartIDs = orderedPartIDs(
@@ -354,6 +356,7 @@ public struct MusicXMLStructureExpander {
         )
 
         let sourceMeasuresByID = Dictionary(grouping: original.measures, by: \.sourceMeasureID)
+        let writtenBarlinesByMeasure = Dictionary(grouping: original.writtenBarlines, by: \.measureOccurrenceID)
         let writtenDirectionsByMeasure = Dictionary(grouping: original.writtenDirections) { event in
             ScoreSourceMeasureID(partID: event.sourceID.partID,
                 sourceMeasureIndex: event.sourceID.sourceMeasureIndex,
@@ -661,7 +664,10 @@ public struct MusicXMLStructureExpander {
                     matching: span,
                     in: original.measures
                 ) else { continue }
-                for event in writtenDirectionsByMeasure[sourceSpan.sourceMeasureID] ?? [] {
+                for event in writtenDirectionsByMeasure[sourceSpan.sourceMeasureID] ?? []
+                    where sourceMeasuresByID[sourceSpan.sourceMeasureID]?.count == 1
+                        || event.performedOccurrenceIndex == sourceSpan.occurrenceIndex {
+
                     var shifted = event
                     shifted.performedOccurrenceIndex = occurrenceIndex
                     shifted.measureStartTick = currentMeasureStartTick
@@ -669,6 +675,17 @@ public struct MusicXMLStructureExpander {
                         directionStartTick: currentMeasureStartTick,
                         offsetTicks: event.tick - event.measureStartTick)
                     outputWrittenDirections.append(shifted)
+                }
+                for event in writtenBarlinesByMeasure[sourceSpan.occurrenceID] ?? [] {
+                    var shifted = event
+                    shifted.measureOccurrenceID = .init(sourceMeasureID: event.sourceMeasureID,
+                                                        occurrenceIndex: occurrenceIndex)
+                    switch event.locationToken {
+                    case "left": shifted.tick = currentMeasureStartTick
+                    case "middle": shifted.tick = currentMeasureStartTick + (event.tick - sourceSpan.startTick)
+                    default: shifted.tick = currentMeasureStartTick + duration
+                    }
+                    outputWrittenBarlines.append(shifted)
                 }
                 outputMeasures.append(ScoreMeasureSpan(
                     partID: partID,
@@ -728,6 +745,7 @@ public struct MusicXMLStructureExpander {
             octaveShiftEvents: outputOctaveShiftEvents,
             wordsEvents: outputWordsEvents,
             writtenDirections: outputWrittenDirections,
+            writtenBarlines: outputWrittenBarlines,
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: []
@@ -750,8 +768,11 @@ public struct MusicXMLStructureExpander {
         matching primarySpan: ScoreMeasureSpan,
         in measures: [ScoreMeasureSpan]
     ) -> ScoreMeasureSpan? {
+        if partID == primarySpan.partID { return primarySpan }
         let partMeasures = measures.filter { $0.partID == partID }
-        return partMeasures.first { $0.sourceMeasureIndex == primarySpan.sourceMeasureIndex }
+        return partMeasures.first {
+            $0.sourceMeasureIndex == primarySpan.sourceMeasureIndex && $0.occurrenceIndex == primarySpan.occurrenceIndex
+        } ?? partMeasures.first { $0.sourceMeasureIndex == primarySpan.sourceMeasureIndex }
             ?? partMeasures.first {
                 $0.sourceMeasureNumberToken != nil
                     && $0.sourceMeasureNumberToken == primarySpan.sourceMeasureNumberToken
