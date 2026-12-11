@@ -1,0 +1,133 @@
+import Foundation
+import MusicCore
+
+/// Resolve the written endpoint appearance once from the declarations.
+/// Position and control coordinates are global staff spaces, not glyph sizes.
+struct GrandStaffCurveAppearance: Equatable, Sendable {
+    struct Endpoint: Equatable, Sendable {
+        let position: GrandStaffWrittenPosition?
+        let controlX: Double?
+        let controlY: Double?
+
+        init(_ attributes: [String: String]) {
+            position = GrandStaffWrittenPosition(attributes)
+            controlX = GrandStaffLineStyle.staffSpaces(attributes["bezier-x"], within: -256...256)
+            controlY = GrandStaffLineStyle.staffSpaces(attributes["bezier-y"], within: -64...64)
+        }
+
+        var hasControl: Bool { controlX != nil || controlY != nil }
+        var hasWrittenVerticalGeometry: Bool {
+            position?.defaultY != nil || position?.relativeY != nil || controlY != nil
+        }
+
+        func staffY(automatic: Double) -> Double {
+            position?.y(automatic: automatic, origin: 4) ?? automatic
+        }
+    }
+
+    let start: Endpoint
+    let end: Endpoint
+    let placementToken: String?
+    let isOver: Bool?
+    let line: GrandStaffLineStyle
+
+    init(start: [String: String], end: [String: String]) {
+        self.start = Endpoint(start)
+        self.end = Endpoint(end)
+        let declarations = [start, end]
+        func first<T>(_ key: String, _ transform: (String?) -> T?) -> T? {
+            declarations.compactMap { transform($0[key]) }.first
+        }
+        placementToken = first("placement") {
+            let token = GrandStaffLineStyle.token($0)
+            return token == "above" || token == "below" ? token : nil
+        }
+        isOver = first("orientation") {
+            switch GrandStaffLineStyle.token($0) {
+            case "over": true
+            case "under": false
+            default: nil
+            }
+        }
+        line = GrandStaffLineStyle(
+            lineType: first("line-type") { GrandStaffLineStyle.token($0).flatMap(ScoreWrittenLineType.init(rawValue:)) } ?? .solid,
+            dashLength: first("dash-length", GrandStaffLineStyle.dashLength) ?? 0.65,
+            spaceLength: first("space-length", GrandStaffLineStyle.dashLength) ?? 0.45,
+            argb: first("color", GrandStaffWrittenColor.argb)
+        )
+    }
+
+    func anchorIsAbove(voice: Int) -> Bool {
+        if let placementToken { return placementToken == "above" }
+        return isOver ?? !voice.isMultiple(of: 2)
+    }
+
+    func curveIsAbove(voice: Int) -> Bool { isOver ?? anchorIsAbove(voice: voice) }
+}
+
+/// Cubic controls use the source offsets when supplied. Missing coordinates
+/// inherit the equivalent controls of the ordinary quadratic curve.
+struct GrandStaffCurveGeometry {
+    let start: CGPoint
+    let end: CGPoint
+    let quadraticControl: CGPoint
+    let control1: CGPoint
+    let control2: CGPoint
+    let usesCubic: Bool
+
+    init(start: CGPoint, end: CGPoint, startControl: GrandStaffCurveAppearance.Endpoint?,
+         endControl: GrandStaffCurveAppearance.Endpoint?, isAbove: Bool, height: CGFloat, spacing: CGFloat) {
+        self.start = start
+        self.end = end
+        let q = CGPoint(x: (start.x + end.x) / 2,
+            y: (isAbove ? min(start.y, end.y) : max(start.y, end.y)) + (isAbove ? -1 : 1) * spacing * height)
+        quadraticControl = q
+        let a = CGPoint(x: start.x + (q.x - start.x) * 2 / 3,
+                        y: start.y + (q.y - start.y) * 2 / 3)
+        let b = CGPoint(x: end.x + (q.x - end.x) * 2 / 3,
+                        y: end.y + (q.y - end.y) * 2 / 3)
+        control1 = CGPoint(x: startControl?.controlX.map { start.x + $0 * spacing } ?? a.x,
+                          y: startControl?.controlY.map { start.y - $0 * spacing } ?? a.y)
+        control2 = CGPoint(x: endControl?.controlX.map { end.x + $0 * spacing } ?? b.x,
+                          y: endControl?.controlY.map { end.y - $0 * spacing } ?? b.y)
+        usesCubic = startControl?.hasControl == true || endControl?.hasControl == true
+    }
+
+    func point(at t: CGFloat) -> CGPoint {
+        let u = 1 - t
+        let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+        return CGPoint(x: a * start.x + b * control1.x + c * control2.x + d * end.x,
+                       y: a * start.y + b * control1.y + c * control2.y + d * end.y)
+    }
+
+    /// Follow the curved centerline at staff-space wavelength, rather than
+    /// substituting a dashed curve or repeatedly drawing a horizontal glyph.
+    func wavePoints(spacing: CGFloat) -> [CGPoint] {
+        func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
+        let length = distance(start, control1) + distance(control1, control2) + distance(control2, end)
+        let count = max(8, min(8192, Int(ceil(length / (spacing * 0.08)))))
+        var result = [start]
+        result.reserveCapacity(count + 1)
+        var previous = start
+        var travelled: CGFloat = 0
+        for i in 1..<count {
+            let t = CGFloat(i) / CGFloat(count)
+            let p = point(at: t)
+            travelled += distance(previous, p)
+            let next = point(at: CGFloat(i + 1) / CGFloat(count))
+            let dx = next.x - previous.x, dy = next.y - previous.y
+            let tangentLength = hypot(dx, dy)
+            if tangentLength > 0 {
+                let envelope = min(1, min(travelled, distance(p, end)) / (spacing * 0.3))
+                let wave = sin(travelled * 2 * .pi / (spacing * 0.8)) * spacing * 0.12 * envelope
+                result.append(CGPoint(x: p.x - dy / tangentLength * wave,
+                                      y: p.y + dx / tangentLength * wave))
+            } else {
+                result.append(p)
+            }
+            previous = p
+        }
+        result.append(end)
+        return result
+    }
+}

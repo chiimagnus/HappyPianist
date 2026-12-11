@@ -227,9 +227,7 @@ private func makeTie(_ typeToken: String) -> ScoreTie {
     ScoreTie(
         sourceID: nil,
         sourceElement: .notation,
-        typeToken: typeToken,
-        numberToken: nil,
-        placementToken: nil
+        attributes: ["type": typeToken]
     )
 }
 

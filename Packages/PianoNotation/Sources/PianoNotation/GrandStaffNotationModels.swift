@@ -219,7 +219,8 @@ struct GrandStaffNotationTie: Equatable, Identifiable {
     let staffNumber: Int
     let voice: Int
     let numberToken: String?
-    let placementToken: String?
+    let appearance: GrandStaffCurveAppearance
+    var placementToken: String? { appearance.placementToken }
     let startOccurrenceID: String?
     let endOccurrenceID: String?
     let startXPosition: Double
@@ -233,7 +234,8 @@ struct GrandStaffNotationSlur: Equatable, Identifiable {
     let staffNumber: Int
     let voice: Int
     let numberToken: String?
-    let placementToken: String?
+    let appearance: GrandStaffCurveAppearance
+    var placementToken: String? { appearance.placementToken }
     let startOccurrenceID: String?
     let endOccurrenceID: String?
     let startXPosition: Double

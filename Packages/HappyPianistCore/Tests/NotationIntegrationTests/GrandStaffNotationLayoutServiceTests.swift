@@ -1099,9 +1099,7 @@ private func notationTieScore() -> MusicXMLScore {
             ties: [ScoreTie(
                 sourceID: nil,
                 sourceElement: .notation,
-                typeToken: "start",
-                numberToken: "1",
-                placementToken: "above"
+                attributes: ["type": "start", "number": "1", "placement": "above"]
             )],
             staff: 1,
             voice: 1
@@ -1127,9 +1125,7 @@ private func notationTieScore() -> MusicXMLScore {
             ties: [ScoreTie(
                 sourceID: nil,
                 sourceElement: .notation,
-                typeToken: "stop",
-                numberToken: "1",
-                placementToken: "above"
+                attributes: ["type": "stop", "number": "1", "placement": "above"]
             )],
             staff: 1,
             voice: 1
@@ -1182,13 +1178,13 @@ private func notationRestAndSpannerScore() -> MusicXMLScore {
     let notes = pitches.enumerated().map { index, step in
         let slurs: [ScoreSlur] = switch index {
         case 0:
-            [.init(sourceID: nil, typeToken: "start", numberToken: "2", placementToken: "above")]
+            [.init(sourceID: nil, attributes: ["type": "start", "number": "2", "placement": "above"])]
         case 1:
-            [.init(sourceID: nil, typeToken: "stop", numberToken: "2", placementToken: "above")]
+            [.init(sourceID: nil, attributes: ["type": "stop", "number": "2", "placement": "above"])]
         case 2:
-            [.init(sourceID: nil, typeToken: "start", numberToken: "2", placementToken: "below")]
+            [.init(sourceID: nil, attributes: ["type": "start", "number": "2", "placement": "below"])]
         default:
-            [.init(sourceID: nil, typeToken: "stop", numberToken: "2", placementToken: "below")]
+            [.init(sourceID: nil, attributes: ["type": "stop", "number": "2", "placement": "below"])]
         }
         let tuplets: [ScoreTuplet] = switch index {
         case 0:

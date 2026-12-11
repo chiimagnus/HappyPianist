@@ -48,16 +48,14 @@ struct MusicXMLParserDelegateState {
     struct PendingTie {
         let sourceOrdinal: Int
         let sourceElement: ScoreTieSourceElement
-        let typeToken: String?
-        let numberToken: String?
-        let placementToken: String?
+        let attributes: [String: String]
+        let isPrintObjectVisible: Bool
     }
 
     struct PendingSlur {
         let sourceOrdinal: Int
-        let typeToken: String?
-        let numberToken: String?
-        let placementToken: String?
+        let attributes: [String: String]
+        let isPrintObjectVisible: Bool
     }
 
     struct PendingTuplet {

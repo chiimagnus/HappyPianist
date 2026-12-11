@@ -408,11 +408,10 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
                 ties: [.init(
                     sourceID: nil,
                     sourceElement: .notation,
-                    typeToken: "start",
-                    numberToken: "1",
-                    placementToken: "above"
+                    attributes: ["type": "start", "number": "1", "placement": "above"],
+                    isPrintObjectVisible: false
                 )],
-                slurs: [.init(sourceID: nil, typeToken: "start", numberToken: "2", placementToken: "below")],
+                slurs: [.init(sourceID: nil, attributes: ["type": "start", "number": "2", "placement": "below"], isPrintObjectVisible: false)],
                 tuplets: [.init(
                     sourceID: nil,
                     typeToken: "start",
