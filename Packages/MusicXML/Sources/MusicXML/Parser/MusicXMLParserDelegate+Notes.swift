@@ -91,9 +91,8 @@ extension MusicXMLParserDelegate {
         state.noteTies.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
             sourceElement: sourceElement,
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            placementToken: normalizedNotationToken(attributes["placement"])
+            attributes: attributes,
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         ))
     }
 
@@ -101,9 +100,8 @@ extension MusicXMLParserDelegate {
         guard state.isInNote else { return }
         state.noteSlurs.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            placementToken: normalizedNotationToken(attributes["placement"])
+            attributes: attributes,
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         ))
     }
 
@@ -296,17 +294,15 @@ extension MusicXMLParserDelegate {
             ScoreTie(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 sourceElement: pending.sourceElement,
-                typeToken: pending.typeToken,
-                numberToken: pending.numberToken,
-                placementToken: pending.placementToken
+                attributes: pending.attributes,
+                isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
         let slurs = state.noteSlurs.map { pending in
             ScoreSlur(
                 sourceID: notationSourceID(pending.sourceOrdinal),
-                typeToken: pending.typeToken,
-                numberToken: pending.numberToken,
-                placementToken: pending.placementToken
+                attributes: pending.attributes,
+                isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
         let tuplets = state.noteTuplets.map { pending in

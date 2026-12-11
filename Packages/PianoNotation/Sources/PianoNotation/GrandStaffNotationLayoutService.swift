@@ -116,6 +116,8 @@ struct GrandStaffNotationLayoutService {
         let bracketToken: String?
         let tupletDisplay: GrandStaffTupletDisplay?
         let typeToken: String?
+        let curveAttributes: [String: String]
+        let isVisible: Bool
     }
 
     fileprivate struct SpannerSegment {
@@ -123,6 +125,14 @@ struct GrandStaffNotationLayoutService {
         let start: SpannerEndpoint?
         let end: SpannerEndpoint?
         var nestingLevel: Int = 0
+
+        var curveAppearance: GrandStaffCurveAppearance {
+            .init(start: start?.curveAttributes ?? [:], end: end?.curveAttributes ?? [:])
+        }
+
+        var hasVisibleEndpoints: Bool {
+            start?.isVisible != false && end?.isVisible != false
+        }
     }
 
     private struct TupletNestingScope: Hashable {
@@ -531,6 +541,8 @@ struct GrandStaffNotationLayoutService {
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
                     staffStep: staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
             })
+        let spanners = pairedSpannerSegments(occurrences: occurrences)
+        let explicitCurveExtents = writtenCurveStaffExtents(segments: spanners, items: chordBuild.items)
         return Prepared(
             input: input,
             staffExtentSteps: occurrences.compactMap { occurrence in
@@ -554,7 +566,7 @@ struct GrandStaffNotationLayoutService {
                         return [(rest.tick, rest.staffNumber, Int(ceil(-geometry.end.y * 2))),
                                 (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
                     }
-                },
+                } + explicitCurveExtents,
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
             items: chordBuild.items,
@@ -566,7 +578,7 @@ struct GrandStaffNotationLayoutService {
             writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.verticalMarkHorizontalBounds != nil },
             barlineTicks: barlineTicks,
             spacing: spacing,
-            spanners: pairedSpannerSegments(occurrences: occurrences),
+            spanners: spanners,
             wedges: GrandStaffWedgeLayout.prepare(
                 endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
             ),
@@ -578,6 +590,30 @@ struct GrandStaffNotationLayoutService {
                 ($0.id.description, $0.performanceEventIDs)
             })
         )
+    }
+
+    // Explicit source geometry can extend beyond the note's own staff extent.
+    // Use its control hull; ordinary unpositioned curves retain their existing layout.
+    private func writtenCurveStaffExtents(
+        segments: [SpannerSegment], items: [GrandStaffNotationItem]
+    ) -> [(tick: Int, staffNumber: Int, step: Int)] {
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        return segments.flatMap { segment -> [(Int, Int, Int)] in
+            guard segment.kind != .tuplet, let owner = segment.start ?? segment.end else { return [] }
+            let appearance = segment.curveAppearance
+            guard appearance.start.hasWrittenVerticalGeometry || appearance.end.hasWrittenVerticalGeometry else { return [] }
+            let side = appearance.anchorIsAbove(voice: owner.key.voice) ? 0.45 : -0.45
+            let bulge = (segment.kind == .tie ? 0.65 : 1.4)
+                * (appearance.curveIsAbove(voice: owner.key.voice) ? 1 : -1)
+            return [(segment.start, appearance.start), (segment.end, appearance.end)].flatMap {
+                declaration, endpoint -> [(Int, Int, Int)] in
+                guard let declaration, let item = byID[declaration.occurrenceID] else { return [] }
+                let y = endpoint.staffY(automatic: Double(item.staffStep) / 2 + side)
+                let c = y + (endpoint.controlY ?? bulge)
+                return [(item.tick, item.staffNumber, Int(floor(2 * (min(y, c) - 0.2)))),
+                        (item.tick, item.staffNumber, Int(ceil(2 * (max(y, c) + 0.2))))]
+            }
+        }
     }
 
     private func writtenStemStaffExtents(
@@ -912,7 +948,9 @@ struct GrandStaffNotationLayoutService {
                 SpannerSegment(kind: $0.key.kind, start: $0, end: nil)
             })
         }
-        return resolvingTupletNesting(segments).sorted { lhs, rhs in
+        return resolvingTupletNesting(segments.filter {
+            $0.kind == .tuplet || $0.hasVisibleEndpoints
+        }).sorted { lhs, rhs in
             let lhsTick = lhs.start?.tick ?? lhs.end?.tick ?? Int.min
             let rhsTick = rhs.start?.tick ?? rhs.end?.tick ?? Int.min
             if lhsTick != rhsTick { return lhsTick < rhsTick }
@@ -979,7 +1017,9 @@ struct GrandStaffNotationLayoutService {
                 bracketToken: nil,
                 tupletDisplay: nil,
                 occurrence: occurrence,
-                writtenPitch: source.writtenPitch
+                writtenPitch: source.writtenPitch,
+                curveAttributes: tie.attributes,
+                isVisible: tie.isPrintObjectVisible && source.isPrintObjectVisible
             )
         }
         let slurEndpoints = source.slurs.enumerated().map { ordinal, slur in
@@ -993,7 +1033,9 @@ struct GrandStaffNotationLayoutService {
                 bracketToken: nil,
                 tupletDisplay: nil,
                 occurrence: occurrence,
-                writtenPitch: nil
+                writtenPitch: nil,
+                curveAttributes: slur.attributes,
+                isVisible: slur.isPrintObjectVisible && source.isPrintObjectVisible
             )
         }
         let tupletEndpoints = source.tuplets.enumerated().map { ordinal, tuplet in
@@ -1023,7 +1065,9 @@ struct GrandStaffNotationLayoutService {
         bracketToken: String?,
         tupletDisplay: GrandStaffTupletDisplay?,
         occurrence: LayoutOccurrence,
-        writtenPitch: ScoreWrittenPitch?
+        writtenPitch: ScoreWrittenPitch?,
+        curveAttributes: [String: String] = [:],
+        isVisible: Bool = true
     ) -> SpannerEndpoint {
         let normalizedNumber = normalizedSpannerNumber(numberToken)
         let localID = sourceID?.description ?? "\(kind.rawValue):\(fallbackOrdinal)"
@@ -1046,7 +1090,9 @@ struct GrandStaffNotationLayoutService {
             placementToken: placementToken,
             bracketToken: bracketToken,
             tupletDisplay: tupletDisplay,
-            typeToken: typeToken
+            typeToken: typeToken,
+            curveAttributes: curveAttributes,
+            isVisible: isVisible
         )
     }
 
@@ -1057,7 +1103,7 @@ struct GrandStaffNotationLayoutService {
             staffNumber: endpoint.staffNumber,
             voice: endpoint.key.voice,
             numberToken: clipped.segment.start?.numberToken ?? clipped.segment.end?.numberToken,
-            placementToken: clipped.segment.start?.placementToken ?? clipped.segment.end?.placementToken,
+            appearance: clipped.segment.curveAppearance,
             startOccurrenceID: clipped.continuesFromPrevious ? nil : clipped.segment.start?.occurrenceID,
             endOccurrenceID: clipped.continuesToNext ? nil : clipped.segment.end?.occurrenceID,
             startXPosition: clipped.startXPosition,
@@ -1074,7 +1120,7 @@ struct GrandStaffNotationLayoutService {
             staffNumber: endpoint.staffNumber,
             voice: endpoint.key.voice,
             numberToken: clipped.segment.start?.numberToken ?? clipped.segment.end?.numberToken,
-            placementToken: clipped.segment.start?.placementToken ?? clipped.segment.end?.placementToken,
+            appearance: clipped.segment.curveAppearance,
             startOccurrenceID: clipped.continuesFromPrevious ? nil : clipped.segment.start?.occurrenceID,
             endOccurrenceID: clipped.continuesToNext ? nil : clipped.segment.end?.occurrenceID,
             startXPosition: clipped.startXPosition,

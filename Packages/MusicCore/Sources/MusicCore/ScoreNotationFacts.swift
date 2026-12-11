@@ -53,45 +53,48 @@ public enum ScoreTieSourceElement: String, Equatable, Sendable {
     case notation = "tied"
 }
 
+/// The source declaration is authoritative; typed tokens are derived without
+/// discarding notation-only geometry or sound-only attributes.
 public struct ScoreTie: Equatable, Sendable {
     public let sourceID: ScoreNotationSourceID?
     public let sourceElement: ScoreTieSourceElement
-    public let typeToken: String?
-    public let numberToken: String?
-    public let placementToken: String?
+    public let attributes: [String: String]
+    public let isPrintObjectVisible: Bool
 
-    public init(
-        sourceID: ScoreNotationSourceID?,
-        sourceElement: ScoreTieSourceElement,
-        typeToken: String?,
-        numberToken: String?,
-        placementToken: String?
-    ) {
+    public var typeToken: String? { curveToken(attributes["type"]) }
+    public var numberToken: String? { curveToken(attributes["number"]) }
+    public var placementToken: String? { curveToken(attributes["placement"]) }
+
+    public init(sourceID: ScoreNotationSourceID?, sourceElement: ScoreTieSourceElement,
+                attributes: [String: String], isPrintObjectVisible: Bool = true) {
         self.sourceID = sourceID
         self.sourceElement = sourceElement
-        self.typeToken = typeToken
-        self.numberToken = numberToken
-        self.placementToken = placementToken
+        self.attributes = attributes
+        self.isPrintObjectVisible = sourceElement == .notation && isPrintObjectVisible
     }
 }
 
 public struct ScoreSlur: Equatable, Sendable {
     public let sourceID: ScoreNotationSourceID?
-    public let typeToken: String?
-    public let numberToken: String?
-    public let placementToken: String?
+    public let attributes: [String: String]
+    public let isPrintObjectVisible: Bool
 
-    public init(
-        sourceID: ScoreNotationSourceID?,
-        typeToken: String?,
-        numberToken: String?,
-        placementToken: String?
-    ) {
+    public var typeToken: String? { curveToken(attributes["type"]) }
+    public var numberToken: String? { curveToken(attributes["number"]) }
+    public var placementToken: String? { curveToken(attributes["placement"]) }
+
+    public init(sourceID: ScoreNotationSourceID?, attributes: [String: String],
+                isPrintObjectVisible: Bool = true) {
         self.sourceID = sourceID
-        self.typeToken = typeToken
-        self.numberToken = numberToken
-        self.placementToken = placementToken
+        self.attributes = attributes
+        self.isPrintObjectVisible = isPrintObjectVisible
     }
+}
+
+private func curveToken(_ raw: String?) -> String? {
+    guard let token = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !token.isEmpty else { return nil }
+    return token
 }
 
 /// Explicit graphical tuplet units are independent of the sounding time-modification ratio.

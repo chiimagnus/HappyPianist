@@ -347,18 +347,14 @@ private func makeTie(typeToken: String) -> ScoreTie {
     ScoreTie(
         sourceID: nil,
         sourceElement: .notation,
-        typeToken: typeToken,
-        numberToken: nil,
-        placementToken: nil
+        attributes: ["type": typeToken]
     )
 }
 
 private func makeSlur(typeToken: String, numberToken: String? = nil) -> ScoreSlur {
     ScoreSlur(
         sourceID: nil,
-        typeToken: typeToken,
-        numberToken: numberToken,
-        placementToken: nil
+        attributes: ["type": typeToken, "number": numberToken].compactMapValues { $0 }
     )
 }
 

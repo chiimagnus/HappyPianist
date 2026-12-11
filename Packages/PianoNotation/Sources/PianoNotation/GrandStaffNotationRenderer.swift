@@ -857,14 +857,14 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for tie in ties {
-            let isAbove = resolvedIsAbove(placementToken: tie.placementToken, voice: tie.voice)
             drawCurve(
                 startOccurrenceID: tie.startOccurrenceID,
                 endOccurrenceID: tie.endOccurrenceID,
                 startXPosition: tie.startXPosition,
                 endXPosition: tie.endXPosition,
                 staffNumber: tie.staffNumber,
-                isAbove: isAbove,
+                voice: tie.voice,
+                appearance: tie.appearance,
                 height: 0.65,
                 itemsByID: itemsByID,
                 in: context,
@@ -872,14 +872,14 @@ struct GrandStaffNotationRenderer {
             )
         }
         for slur in slurs {
-            let isAbove = resolvedIsAbove(placementToken: slur.placementToken, voice: slur.voice)
             drawCurve(
                 startOccurrenceID: slur.startOccurrenceID,
                 endOccurrenceID: slur.endOccurrenceID,
                 startXPosition: slur.startXPosition,
                 endXPosition: slur.endXPosition,
                 staffNumber: slur.staffNumber,
-                isAbove: isAbove,
+                voice: slur.voice,
+                appearance: slur.appearance,
                 height: 1.4,
                 itemsByID: itemsByID,
                 in: context,
@@ -894,12 +894,14 @@ struct GrandStaffNotationRenderer {
         startXPosition: Double,
         endXPosition: Double,
         staffNumber: Int,
-        isAbove: Bool,
-        height: Double,
+        voice: Int,
+        appearance: GrandStaffCurveAppearance,
+        height: CGFloat,
         itemsByID: [String: GrandStaffNotationItem],
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
+        let isAbove = appearance.anchorIsAbove(voice: voice)
         var start = curveEndpoint(
             occurrenceID: startOccurrenceID,
             xPosition: startXPosition,
@@ -916,21 +918,49 @@ struct GrandStaffNotationRenderer {
             itemsByID: itemsByID,
             layout: layout
         )
+        func positioned(_ automatic: CGPoint, occurrenceID: String?,
+                        endpoint: GrandStaffCurveAppearance.Endpoint) -> CGPoint {
+            guard let occurrenceID, let item = itemsByID[occurrenceID],
+                  let position = endpoint.position else { return automatic }
+            let scale = engravingMetrics.glyphScale(size: item.noteSize)
+            let head = item.noteheadBounds(metrics: engravingMetrics) ?? engravingMetrics.noteheadViewportBounds
+            let headLeft = automatic.x + head.minX * scale * layout.lineSpacing
+            let bottom = item.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
+            return CGPoint(
+                x: position.x(automatic: automatic.x / layout.lineSpacing,
+                              origin: headLeft / layout.lineSpacing) * layout.lineSpacing,
+                y: bottom - endpoint.staffY(automatic: (bottom - automatic.y) / layout.lineSpacing) * layout.lineSpacing
+            )
+        }
+        start = positioned(start, occurrenceID: startOccurrenceID, endpoint: appearance.start)
+        end = positioned(end, occurrenceID: endOccurrenceID, endpoint: appearance.end)
         if startOccurrenceID == nil { start.y = end.y }
         if endOccurrenceID == nil { end.y = start.y }
         guard end.x > start.x else { return }
-        let controlY = (isAbove ? min(start.y, end.y) : max(start.y, end.y))
-            + (isAbove ? -1 : 1) * layout.lineSpacing * height
+        let curve = GrandStaffCurveGeometry(start: start, end: end,
+            startControl: startOccurrenceID == nil ? nil : appearance.start,
+            endControl: endOccurrenceID == nil ? nil : appearance.end,
+            isAbove: appearance.curveIsAbove(voice: voice), height: height, spacing: layout.lineSpacing)
         var path = Path()
         path.move(to: start)
-        path.addQuadCurve(
-            to: end,
-            control: CGPoint(x: (start.x + end.x) / 2, y: controlY)
-        )
+        if appearance.line.lineType == .wavy {
+            for point in curve.wavePoints(spacing: layout.lineSpacing).dropFirst() { path.addLine(to: point) }
+        } else if curve.usesCubic {
+            path.addCurve(to: end, control1: curve.control1, control2: curve.control2)
+        } else {
+            path.addQuadCurve(to: end, control: curve.quadraticControl)
+        }
+        let lineWidth = strokeWidth(0.10, layout: layout)
+        let dash: [CGFloat] = switch appearance.line.lineType {
+        case .dashed: [max(lineWidth, appearance.line.dashLength * layout.lineSpacing),
+                       max(lineWidth, appearance.line.spaceLength * layout.lineSpacing)]
+        case .dotted: [lineWidth, max(lineWidth, layout.lineSpacing * 0.45)]
+        default: []
+        }
         context.stroke(
             path,
-            with: .color(Color.primary.opacity(0.42)),
-            style: .init(lineWidth: strokeWidth(0.10, layout: layout), lineCap: .round)
+            with: .color(writtenColor(appearance.line.argb).opacity(0.42)),
+            style: .init(lineWidth: lineWidth, lineCap: .round, dash: dash)
         )
     }
 

@@ -2122,6 +2122,92 @@ func notationNonArpeggiateStylesUseMeasuredBracketInk() throws {
 }
 
 @MainActor
+@Test
+func notationTieAndSlurUseWrittenCurveInk() throws {
+    let controls: [(String, String, String, Bool, Bool)] = [
+        ("plain", "", "", false, false),
+        ("solid", #" line-type="solid""#, "", false, false),
+        ("opaque", ##" color="#FF0000""##, "", false, false),
+        ("stop-color", "", ##" color="#FF0000""##, false, false),
+        ("half", ##" color="#80FF0000""##, "", false, false),
+        ("transparent", ##" color="#00FF0000""##, "", false, false),
+        ("conflict", ##" color="#FF0000""##, ##" color="#0000FF""##, false, false),
+        ("dashed", ##" color="#FF0000" line-type="dashed""##, "", false, false),
+        ("custom-dash", ##" color="#FF0000" line-type="dashed" dash-length="10" space-length="8""##, "", false, false),
+        ("dotted", ##" color="#FF0000" line-type="dotted""##, "", false, false),
+        ("wavy", ##" color="#FF0000" line-type="wavy""##, "", false, false),
+        ("under", ##" color="#FF0000" orientation="under""##, "", false, false),
+        ("below", ##" color="#FF0000" placement="below""##, "", false, false),
+        ("absolute", ##" color="#FF0000" default-y="30""##, #" default-y="30""#, false, false),
+        ("equivalent", ##" color="#FF0000" default-y="20" relative-y="10""##, #" default-y="20" relative-y="10""#, false, false),
+        ("controls", ##" color="#FF0000" bezier-x="10" bezier-y="20""##, #" bezier-x="-10" bezier-y="20""#, false, false),
+        ("relative", ##" color="#FF0000" relative-x="2" relative-y="10""##, #" relative-x="2" relative-y="10""#, false, false),
+        ("invalid", ##" color="#invalid" relative-x="nan" bezier-y="inf""##, "", false, false),
+        ("hidden-start", ##" color="#FF0000""##, "", true, false),
+        ("hidden-stop", ##" color="#FF0000""##, "", false, true),
+        ("hidden-both", ##" color="#FF0000""##, "", true, true)
+    ]
+    for staff in [1, 2] {
+        for kind in ["tied", "slur"] {
+            let octave = staff == 1 ? 5 : 3
+            let models = try controls.map { name, a, b, hideA, hideB in
+                func note(type: String, attributes: String, hidden: Bool) -> String {
+                    let step = kind == "tied" || type == "start" ? "C" : "E"
+                    let sound = kind == "tied" ? "<tie type=\"\(type)\"/>" : ""
+                    let printout = hidden ? #" print-object="no""# : ""
+                    return "<note><pitch><step>\(step)</step><octave>\(octave)</octave></pitch><duration>1</duration>\(sound)<voice>1</voice><type>quarter</type><staff>\(staff)</staff><notations\(printout)><\(kind) type=\"\(type)\"\(attributes)/></notations></note>"
+                }
+                let xml = """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                \(note(type: "start", attributes: a, hidden: hideA))
+                \(note(type: "stop", attributes: b, hidden: hideB))
+                </measure></part></score-partwise>
+                """
+                return (name, try ruleVisualModel(xml: xml, tick: 0), hideA || hideB)
+            }
+            for width in [480, 800, 1600] {
+                for theme in [ColorScheme.light, .dark] {
+                    let viewport = CGSize(width: width, height: 320)
+                    var hashes: [String: String] = [:]
+                    var red: [String: Int] = [:]
+                    for (name, model, hidden) in models {
+                        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                            lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                            measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                        let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                            viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                        hashes[name] = snapshot.hash
+                        red[name] = snapshot.chromaticInk?.red ?? 0
+                        let count = kind == "tied" ? presentation.notationLayout.ties.count : presentation.notationLayout.slurs.count
+                        #expect(count == (hidden ? 0 : 1))
+                        if hidden || ["plain", "solid", "transparent", "invalid"].contains(name) {
+                            #expect(red[name] == 0)
+                        } else {
+                            #expect((red[name] ?? 0) > 0, "\(name) staff=\(staff) \(kind) \(width) \(theme)")
+                            #expect(snapshot.chromaticInk?.blue == 0)
+                        }
+                    }
+                    #expect(hashes["plain"] == hashes["solid"] && hashes["plain"] == hashes["invalid"])
+                    #expect(hashes["opaque"] == hashes["stop-color"] && hashes["opaque"] == hashes["conflict"])
+                    #expect(hashes["under"] == hashes["below"])
+                    #expect(hashes["absolute"] == hashes["equivalent"])
+                    #expect(hashes["hidden-start"] == hashes["hidden-stop"] && hashes["hidden-start"] == hashes["hidden-both"])
+                    #expect(hashes["transparent"] == hashes["hidden-both"])
+                    let variants = ["opaque", "dashed", "custom-dash", "dotted", "wavy", "under", "absolute", "controls", "relative"]
+                    #expect(Set(variants.compactMap { hashes[$0] }).count == variants.count)
+                    let opaque = try #require(red["opaque"])
+                    let half = try #require(red["half"])
+                    #expect(opaque > 0 && abs(Double(half) / Double(opaque) - 0.5) < 0.06)
+                    #expect((red["custom-dash"] ?? 0) < opaque && (red["dotted"] ?? 0) < opaque)
+                    print("NOTATION_CURVE_STYLE|staff=\(staff)|kind=\(kind)|width=\(width)|theme=\(theme)|opaque=\(opaque)|half=\(half)|hashes=\(controls.compactMap { hashes[$0.0] }.joined(separator: ","))")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
 private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationModel {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     let timeline = ScoreAttributeTimeline(
