@@ -14,11 +14,6 @@ Resources/Audio/YDP-GrandPiano.sf2 filter=lfs diff=lfs merge=lfs -text
 
 # Music library asset data (metadata and documentation remain ordinary Git).
 Resources/Music/**/*.musicxml filter=lfs diff=lfs merge=lfs -text
-Resources/Music/**/*.mxl filter=lfs diff=lfs merge=lfs -text
 Resources/Music/**/*.mid filter=lfs diff=lfs merge=lfs -text
-Resources/Music/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
-Resources/Music/**/*.pdf filter=lfs diff=lfs merge=lfs -text
-Resources/Music/**/*.png filter=lfs diff=lfs merge=lfs -text
 Resources/App/R1Recitals.bundle/**/*.musicxml filter=lfs diff=lfs merge=lfs -text
-Resources/App/R1Recitals.bundle/**/*.png filter=lfs diff=lfs merge=lfs -text
 Resources/App/R1ResearchRecitals.bundle/**/*.musicxml filter=lfs diff=lfs merge=lfs -text
