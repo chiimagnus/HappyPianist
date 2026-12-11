@@ -137,7 +137,7 @@ private func headerNote(
         tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
         fingerings: [], noteType: .eighth, noteheadInk: .glyph(.noteheadBlack), chordID: id,
         noteheadXOffset: 0, accidentalLayout: nil, augmentationDots: [],
-        beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], arpeggiate: nil, dotCount: 0)
+        beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], dotCount: 0)
 }
 
 @MainActor

@@ -77,7 +77,7 @@ extension ScoreNotationProjection {
                 stem: note.stem,
                 beams: beamFactsBySourceID[sourceID] ?? [],
                 articulations: note.articulations,
-                arpeggiate: note.arpeggiate,
+                arpeggiates: note.arpeggiates,
                 performanceNotations: note.performanceNotations,
                 fingerings: note.fingerings,
                 keySignature: Self.keySignatureFact(for: note, in: sourceAttributeTimeline),
@@ -597,12 +597,9 @@ extension ScoreNotationProjection {
                     kind: .mark, sourceKindToken: appearance.rawElementToken,
                     reason: .unsupportedArticulation, placeholderPolicy: .omit))
             }
-            if let arpeggiate = note.arpeggiate,
-               arpeggiate.directionToken != nil,
-               arpeggiate.direction == nil
-            {
+            for arpeggiate in note.arpeggiates where arpeggiate.directionToken != nil && arpeggiate.direction == nil {
                 result.append(Fallback(
-                    sourceID: source.sourceID,
+                    sourceID: source.sourceID, sourceNotationID: arpeggiate.sourceID,
                     kind: .mark,
                     reason: .unsupportedArpeggioDirection,
                     placeholderPolicy: .omit

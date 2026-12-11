@@ -448,7 +448,7 @@ public struct MusicXMLStructureExpander {
                         releaseTicks: note.releaseTicks,
                         dynamicsOverrideVelocity: note.dynamicsOverrideVelocity,
                         articulations: note.articulations,
-                        arpeggiate: note.arpeggiate,
+                        arpeggiates: note.arpeggiates,
                         performanceNotations: note.performanceNotations,
                         fingerings: note.fingerings
                     )

@@ -353,6 +353,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
     let pointReferenceLeft: Double
+    let arpeggioInk: GrandStaffArpeggioInk?
 
     init(
         id: String,
@@ -374,7 +375,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         articulationAppearance: ScoreArticulationAppearance? = nil,
         rightOffsetStaffSpaces: Double? = nil,
         attachedItemID: String? = nil,
-        pointReferenceLeft: Double = 0
+        pointReferenceLeft: Double = 0,
+        arpeggioInk: GrandStaffArpeggioInk? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -396,6 +398,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
         self.attachedItemID = attachedItemID
         self.pointReferenceLeft = pointReferenceLeft
+        self.arpeggioInk = arpeggioInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -542,7 +545,6 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let isGrace: Bool
     let noteSize: ScoreNoteSize
     let articulations: [ScoreArticulationAppearance]
-    let arpeggiate: ScoreArpeggiate?
     let dotCount: Int
 
     var noteheadGlyphToken: GrandStaffGlyphToken? { noteheadInk?.glyphToken }

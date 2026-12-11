@@ -205,7 +205,7 @@ private extension ScorePerformancePlanBuilder {
         func ordinarySource(_ index: Int, permitsRelease: Bool) -> Bool {
             let note = notes[index]
             guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.performanceNotations.isEmpty,
-                  note.arpeggiate == nil, note.attackTicks == nil || note.attackTicks == 0,
+                  note.arpeggiates.isEmpty, note.attackTicks == nil || note.attackTicks == 0,
                   let timing = timingByNoteIndex[index],
                   timing.releasePolicy == .writtenDuration || timing.releasePolicy == .slurLegato
                     || (permitsRelease && timing.releasePolicy == .performanceOffsets)

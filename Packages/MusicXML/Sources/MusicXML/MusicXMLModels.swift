@@ -327,7 +327,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let releaseTicks: Int?
     public let dynamicsOverrideVelocity: UInt8?
     public let articulations: Set<ScoreArticulation>
-    public let arpeggiate: ScoreArpeggiate?
+    public let arpeggiates: [ScoreArpeggiate]
     public let performanceNotations: [ScorePerformanceNotation]
     public let fingerings: [ScoreFingering]
 
@@ -376,7 +376,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         releaseTicks: Int? = nil,
         dynamicsOverrideVelocity: UInt8? = nil,
         articulations: Set<ScoreArticulation> = [],
-        arpeggiate: ScoreArpeggiate? = nil,
+        arpeggiates: [ScoreArpeggiate] = [],
         performanceNotations: [ScorePerformanceNotation] = [],
         fingerings: [ScoreFingering] = []
     ) {
@@ -413,7 +413,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.releaseTicks = releaseTicks
         self.dynamicsOverrideVelocity = dynamicsOverrideVelocity
         self.articulations = articulations
-        self.arpeggiate = arpeggiate
+        self.arpeggiates = arpeggiates
         self.performanceNotations = performanceNotations
         self.fingerings = fingerings
     }

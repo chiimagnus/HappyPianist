@@ -10,11 +10,13 @@ struct GrandStaffNotationRenderer {
         self.displayScale = displayScale
     }
 
+    /// Returns the translation from notation-content coordinates to the rendered canvas.
+    @discardableResult
     func draw(
         presentation: GrandStaffNotationPresentation,
         in context: GraphicsContext,
         displayScale: CGFloat
-    ) {
+    ) -> CGPoint? {
         do {
             try PianoNotationFont.register()
         } catch {
@@ -22,16 +24,16 @@ struct GrandStaffNotationRenderer {
                 x: presentation.viewportLayout.size.width / 2,
                 y: presentation.viewportLayout.size.height / 2
             ))
-            return
+            return nil
         }
-        GrandStaffNotationRenderer(displayScale: displayScale)
+        return GrandStaffNotationRenderer(displayScale: displayScale)
             .drawInternal(presentation, in: context)
     }
 
     private func drawInternal(
         _ presentation: GrandStaffNotationPresentation,
         in context: GraphicsContext
-    ) {
+    ) -> CGPoint? {
         let layout = presentation.viewportLayout
         let focusedHand = presentation.focusedHand
         var translatedContext = context
@@ -39,7 +41,7 @@ struct GrandStaffNotationRenderer {
         drawGrandStaffLines(in: translatedContext, layout: layout)
         let contextMaximumX = drawContext(in: translatedContext, layout: layout)
         let contentMinX = max(layout.contentMinX, contextMaximumX + layout.lineSpacing * 0.8)
-        guard contentMinX < layout.contentMaxX else { return }
+        guard contentMinX < layout.contentMaxX else { return nil }
         let contentOffsetX = (contentMinX - layout.contentMinX) / 2
         translatedContext.translateBy(x: contentOffsetX, y: 0)
         translatedContext.clip(to: Path(CGRect(
@@ -117,6 +119,7 @@ struct GrandStaffNotationRenderer {
         drawWedges(presentation.notationLayout.wedges, in: translatedContext, layout: layout)
         drawNoteLines(presentation.notationLayout.noteLines, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
+        return CGPoint(x: contentOffsetX, y: alignedToPixel(layout.canvasYOffset))
     }
 
     private func drawWedges(
@@ -571,26 +574,14 @@ struct GrandStaffNotationRenderer {
                 context.stroke(bracket, with: .color(.primary.opacity(0.65)),
                     style: .init(lineWidth: strokeWidth(0.10, layout: layout)))
             case let .arpeggio(token):
-                guard let lowest = mark.minimumStaffStep, let highest = mark.maximumStaffStep else { continue }
-                let lowerStaffNumber = mark.minimumStaffNumber ?? mark.staffNumber
-                let upperStaffNumber = mark.maximumStaffNumber ?? mark.staffNumber
-                let lowerY = layout.yPosition(staffStep: lowest, staffNumber: lowerStaffNumber)
-                let upperY = layout.yPosition(staffStep: highest, staffNumber: upperStaffNumber)
-                let nativeHeight = engravingMetrics.bounds(for: token)?.height ?? 5.5
-                let requiredHeight = max(2.2, Double(abs(lowerY - upperY) / layout.lineSpacing) + 1)
-                drawGlyph(
-                    token,
-                    baselineAt: CGPoint(
-                        x: layout.xPosition(mark.xPosition) - layout.lineSpacing * 1.2,
-                        y: lowerY + layout.lineSpacing * 0.5
-                    ),
-                    centeredOnAdvance: false,
-                    scale: requiredHeight / nativeHeight,
-                    color: .primary,
-                    opacity: 0.65,
-                    in: context,
-                    layout: layout
-                )
+                guard let ink = mark.arpeggioInk else { continue }
+                let geometry = ink.geometry(staffBottomDistance:
+                    Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing))
+                drawGlyph(token, baselineAt: CGPoint(
+                    x: layout.xPosition(mark.xPosition, clamped: false) + geometry.x * layout.lineSpacing,
+                    y: layout.trebleBottomLineY + geometry.baselineY * layout.lineSpacing),
+                    centeredOnAdvance: false, scale: geometry.scale,
+                    color: writtenColor(ink.argb), opacity: 0.65, in: context, layout: layout)
             case .pedalChange:
                 let point = markPoint(mark, layout: layout)
                 drawGlyph(

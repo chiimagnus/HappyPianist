@@ -1,5 +1,5 @@
 item@0:s1:v1:step=-2|x=0.346|headX=0.000|accX=-1.338|dotX=-|dotStep=-
-item@3840:s1:v1:step=-1|x=0.378|headX=0.000|accX=-1.292|dotX=-|dotStep=-
+item@3840:s1:v1:step=-1|x=0.377|headX=0.000|accX=-1.292|dotX=-|dotStep=-
 item@7680:s1:v1:step=1|x=0.392|headX=0.000|accX=-|dotX=-|dotStep=-
 item@7680:s2:v2:step=1|x=0.392|headX=0.000|accX=-|dotX=-|dotStep=-
 item@9600:s1:v1:step=2|x=0.402|headX=0.000|accX=-|dotX=-|dotStep=-
@@ -29,7 +29,7 @@ item@49920:s1:v1:step=6|x=0.716|headX=0.000|accX=-|dotX=-|dotStep=-
 item@51200:s1:v1:step=7|x=0.725|headX=0.000|accX=-|dotX=-|dotStep=-
 item@52480:s1:v1:step=8|x=0.733|headX=0.000|accX=-|dotX=-|dotStep=-
 chord@0|x=0.346|stem=up:visible=true:x=0.500
-chord@3840|x=0.378|stem=up:visible=true:x=0.500
+chord@3840|x=0.377|stem=up:visible=true:x=0.500
 chord@7680|x=0.392|stem=up:visible=true:x=0.500
 chord@7680|x=0.392|stem=up:visible=true:x=0.500
 chord@9600|x=0.402|stem=up:visible=true:x=0.500

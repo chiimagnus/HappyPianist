@@ -100,7 +100,7 @@ private func note(sourceOrdinal: Int, midiNote: Int, staff: Int = 1) -> MusicXML
         releaseTicks: 0,
         dynamicsOverrideVelocity: nil,
         articulations: [],
-        arpeggiate: nil,
+        arpeggiates: [],
         fingerings: []
     )
 }

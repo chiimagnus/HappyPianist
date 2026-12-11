@@ -434,11 +434,17 @@ private extension ScoreTimingScheduleBuilder {
             guard note.isSoundingNote,
                   note.isGrace == false,
                   let midiNote = note.midiNote,
-                  let arpeggiate = note.arpeggiate
+                  let arpeggiate = note.arpeggiates.last
             else {
                 continue
             }
 
+            // Overlapping declarations are retained in written facts. A sounding note
+            // has one onset; retain the existing last declaration policy and diagnose
+            // conflicting groups rather than delaying the same note twice.
+            if Set(note.arpeggiates.map(\.normalizedNumberToken)).count > 1 {
+                entries[index].appendProvenance(.approximation(reason: "arpeggio-multiple-groups-last-declaration"))
+            }
             let key = ArpeggioGroupKey(
                 logicalInstrumentID: instrumentIDByPartID[note.partID] ?? "part:\(note.partID)",
                 performedTick: entries[index].performedOnTick,

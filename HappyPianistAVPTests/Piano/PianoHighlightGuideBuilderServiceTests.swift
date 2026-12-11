@@ -162,7 +162,7 @@ func highlightGuideBuilderUsesPlanGraceSchedule() throws {
 func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.arpeggiateEnabled = true
-    let arpeggiate = ScoreArpeggiate(numberToken: nil, directionToken: nil)
+    let arpeggiate = ScoreArpeggiate(attributes: [:])
     let score = MusicXMLScore(notes: [
         makeNote(tick: 0, duration: 480, midi: 60, arpeggiate: arpeggiate),
         makeNote(tick: 0, duration: 480, midi: 64, isChord: true, arpeggiate: arpeggiate),
@@ -219,7 +219,7 @@ private func makeNote(
         attackTicks: attackTicks,
         releaseTicks: releaseTicks,
         articulations: articulations,
-        arpeggiate: arpeggiate
+        arpeggiates: arpeggiate.map { [$0] } ?? []
     )
 }
 

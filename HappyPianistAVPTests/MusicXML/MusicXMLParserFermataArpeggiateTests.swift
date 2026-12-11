@@ -35,9 +35,11 @@ struct MusicXMLParserFermataArpeggiateTests {
         let score = try MusicXMLParser().parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         let note = try #require(score.notes.first)
-        #expect(note.arpeggiate == ScoreArpeggiate(numberToken: "1", directionToken: "up"))
-        #expect(note.arpeggiate?.normalizedNumberToken == "1")
-        #expect(note.arpeggiate?.direction == .up)
+        #expect(note.arpeggiates.count == 1)
+        #expect(note.arpeggiates.first?.attributes == ["number": "1", "direction": "up"])
+        #expect(note.arpeggiates.first?.sourceID?.sourceNoteID == note.sourceID)
+        #expect(note.arpeggiates.first?.normalizedNumberToken == "1")
+        #expect(note.arpeggiates.first?.direction == .up)
 
         #expect(score.fermataEvents.count == 1)
         let fermata = try #require(score.fermataEvents.first)
@@ -143,7 +145,7 @@ struct MusicXMLParserFermataArpeggiateTests {
             isChord: midi != 60,
             staff: staff,
             voice: 1,
-            arpeggiate: ScoreArpeggiate(numberToken: number, directionToken: direction)
+            arpeggiates: [ScoreArpeggiate(attributes: ["number": number, "direction": direction])]
         )
     }
 }

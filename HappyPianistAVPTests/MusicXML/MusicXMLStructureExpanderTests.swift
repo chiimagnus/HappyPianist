@@ -428,7 +428,7 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
                 releaseTicks: 20,
                 dynamicsOverrideVelocity: 88,
                 articulations: [.staccato],
-                arpeggiate: ScoreArpeggiate(numberToken: "1", directionToken: "up"),
+                arpeggiates: [ScoreArpeggiate(attributes: ["number": "1", "direction": "up"])],
                 fingerings: [ScoreFingering(text: "3", provenance: .score)]
             ),
             MusicXMLNoteEvent(
@@ -492,7 +492,7 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
     #expect(preserved?.releaseTicks == 20)
     #expect(preserved?.dynamicsOverrideVelocity == 88)
     #expect(preserved?.articulations == [.staccato])
-    #expect(preserved?.arpeggiate == ScoreArpeggiate(numberToken: "1", directionToken: "up"))
+    #expect(preserved?.arpeggiates == [ScoreArpeggiate(attributes: ["number": "1", "direction": "up"])])
     #expect(preserved?.fingerings.map(\.text) == ["3"])
     #expect(expanded.dynamicEvents.isEmpty == false)
     #expect(expanded.wedgeEvents.isEmpty == false)
