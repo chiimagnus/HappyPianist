@@ -72,6 +72,26 @@ enum WrittenBarlineProjection {
                                 staff: endpoint.attributes["system"] == "only-top" ? 1 : endpoint.displayStaff,
                                 voice: nil, kind: kind, text: endpoint.label,
                                 placementToken: "above")
+                case "segno", "coda":
+                    let name = child.attributes["smufl"] ?? child.name
+                    guard name.hasPrefix(child.name) else { return nil }
+                    return Mark(id: "\(id)-\(index)", tick: event.tick,
+                                staff: displayStaff(measure.partID) ?? 1, voice: nil,
+                                kind: .symbol, text: name, placementToken: "above",
+                                writtenPoint: .init(owner: .barline(measure: event.measureOccurrenceID, ordinal: event.sourceOrdinal),
+                                    sourceElementOrdinal: index, horizontalOriginTick: event.tick,
+                                    attributes: child.attributes, runs: [.symbol(name)]))
+                case "fermata":
+                    let appearance = ScoreFermataAppearance(shapeToken: child.text, attributes: child.attributes)
+                    guard appearance.isRenderable, let orientation = appearance.orientation else { return nil }
+                    let upright = orientation == .upright
+                    return Mark(id: "\(id)-\(index)", tick: event.tick,
+                                staff: displayStaff(measure.partID) ?? (upright ? 1 : 2), voice: nil,
+                                kind: .fermata, text: nil, placementToken: upright ? "above" : "below",
+                                fermataAppearance: appearance,
+                                writtenPoint: .init(owner: .barline(measure: event.measureOccurrenceID, ordinal: event.sourceOrdinal),
+                                    sourceElementOrdinal: index, horizontalOriginTick: event.tick,
+                                    attributes: child.attributes, runs: [.fermata]))
                 default:
                     return nil
                 }

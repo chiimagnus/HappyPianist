@@ -362,7 +362,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let pointReferenceLeft: Double
     let arpeggioInk: GrandStaffArpeggioInk?
     let nonArpeggiateInk: GrandStaffNonArpeggiateInk?
-    let directionInk: GrandStaffDirectionInk?
+    let pointInk: GrandStaffPointInk?
 
     init(
         id: String,
@@ -386,7 +386,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         pointReferenceLeft: Double = 0,
         arpeggioInk: GrandStaffArpeggioInk? = nil,
         nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil,
-        directionInk: GrandStaffDirectionInk? = nil
+        pointInk: GrandStaffPointInk? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -409,7 +409,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.pointReferenceLeft = pointReferenceLeft
         self.arpeggioInk = arpeggioInk
         self.nonArpeggiateInk = nonArpeggiateInk
-        self.directionInk = directionInk
+        self.pointInk = pointInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {

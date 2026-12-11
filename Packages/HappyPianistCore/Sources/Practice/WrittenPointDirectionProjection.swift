@@ -6,7 +6,7 @@ import MusicXML
 /// events that the performance plan uses.
 enum WrittenPointDirectionProjection {
     typealias Mark = ScoreNotationProjection.Mark
-    typealias Run = ScoreWrittenDirectionMark.Run
+    typealias Run = ScoreWrittenPointMark.Run
     typealias Element = MusicXMLWrittenElement
 
     private static let dynamicTokens = Set(
@@ -61,16 +61,16 @@ enum WrittenPointDirectionProjection {
                     staff: displayStaff(event.scope), voice: event.scope.voice,
                     kind: content.kind, text: content.text,
                     placementToken: placement,
-                    writtenDirection: .init(occurrenceID: event.performedID,
+                    writtenPoint: .init(owner: .direction(event.performedID),
                         sourceElementOrdinal: event.sourceElementOrdinal,
-                        measureStartTick: event.measureStartTick, attributes: style,
+                        horizontalOriginTick: event.measureStartTick, attributes: style,
                         runs: content.runs)))
             }
         }
         return result.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
-            if let a = $0.writtenDirection, let b = $1.writtenDirection,
-               a.occurrenceID == b.occurrenceID {
+            if let a = $0.writtenPoint, let b = $1.writtenPoint,
+               a.owner == b.owner {
                 return a.sourceElementOrdinal < b.sourceElementOrdinal
             }
             return $0.id < $1.id

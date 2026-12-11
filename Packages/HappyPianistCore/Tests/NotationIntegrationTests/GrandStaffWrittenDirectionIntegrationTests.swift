@@ -62,10 +62,10 @@ func writtenPointDirectionsPreserveIndependentOrderOffsetAndVisibility() throws 
     // with actual bounds and clearance rather than estimated text width.
     for offset in [0, 4*q] {
         let local = layout.marks.filter { $0.tick == offset + q + q/2 && $0.kind == .dynamic }
-            .sorted { ($0.directionInk?.source.sourceElementOrdinal ?? 0) < ($1.directionInk?.source.sourceElementOrdinal ?? 0) }
+            .sorted { ($0.pointInk?.source.sourceElementOrdinal ?? 0) < ($1.pointInk?.source.sourceElementOrdinal ?? 0) }
         try #require(local.count == 2)
-        let first = try #require(local[0].directionInk)
-        let second = try #require(local[1].directionInk)
+        let first = try #require(local[0].pointInk)
+        let second = try #require(local[1].pointInk)
         let firstRight = (local[0].writtenXOffset ?? local[0].rightOffsetStaffSpaces ?? 0) + first.bounds.maxX
         let secondLeft = (local[1].writtenXOffset ?? local[1].rightOffsetStaffSpaces ?? 0) + second.bounds.minX
         #expect(local[0].placement == .below && local[1].placement == .below)

@@ -2,14 +2,15 @@ import Foundation
 import MusicCore
 import SwiftUI
 
-/// Measured source-direction ink. Each SMuFL run uses the package font;
+/// Measured written point-mark ink. Each SMuFL run uses the package font;
 /// text runs use the same native shaping as written notehead text.
-struct GrandStaffDirectionInk: Equatable {
-    let source: ScoreWrittenDirectionMark
+struct GrandStaffPointInk: Equatable {
+    let source: ScoreWrittenPointMark
     let path: Path
     let bounds: GrandStaffGlyphBounds
 
-    static func make(source: ScoreWrittenDirectionMark, kind: GrandStaffNotationMark.Kind) -> Self? {
+    static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
+                     fermataAppearance: ScoreFermataAppearance? = nil) -> Self? {
         var attributes = source.attributes
         let enclosure = attributes.removeValue(forKey: "enclosure")
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.removeValue(forKey: "rotation"))
@@ -23,6 +24,7 @@ struct GrandStaffDirectionInk: Equatable {
         let pedal = kind == .pedalStart || kind == .pedalStop || kind == .pedalChange
         for run in source.runs {
             let shaped: GrandStaffWrittenTextInk
+            var reflected = false
             switch run {
             case let .text(text):
                 var style = attributes
@@ -45,8 +47,16 @@ struct GrandStaffDirectionInk: Equatable {
                 guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88)
+            case .fermata:
+                guard let appearance = fermataAppearance,
+                      let orientation = appearance.orientation,
+                      let glyph = appearance.glyphToken(placement: orientation == .upright ? .above : .below) else { return nil }
+                shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
+                    musicFont: true, referenceEmStaffSpaces: 4 * GrandStaffEngravingMetrics().ordinaryMarkScale)
+                reflected = glyph == .curlewSign && orientation == .inverted
             }
-            path.addPath(shaped.path, transform: CGAffineTransform(translationX: pen, y: 0))
+            path.addPath(shaped.path, transform: CGAffineTransform(a: 1, b: 0, c: 0,
+                d: reflected ? -1 : 1, tx: pen, ty: 0))
             pen += shaped.advance
         }
         guard !path.isEmpty else { return nil }

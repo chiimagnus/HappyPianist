@@ -69,8 +69,10 @@ struct GrandStaffDirectionLineLayout {
     static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
                         spacing: GrandStaffHorizontalSpacingService.Layout) -> [GrandStaffDirectionLineSegment] {
         let metrics = GrandStaffEngravingMetrics()
-        let marksBySource = Dictionary(grouping: marks.compactMap { mark in
-            mark.directionInk.map { ($0.source.occurrenceID.sourceID, mark) }
+        let marksBySource = Dictionary(grouping: marks.compactMap { mark -> (ScoreDirectionSourceID, GrandStaffNotationMark)? in
+            guard let source = mark.pointInk?.source,
+                  case let .direction(occurrence) = source.owner else { return nil }
+            return (occurrence.sourceID, mark)
         }, by: { $0.0 })
 
         func position(_ tick: Int) -> Double {
@@ -78,8 +80,8 @@ struct GrandStaffDirectionLineLayout {
                 ?? spacing.position(at: Double(tick))
         }
         func markPoint(_ mark: GrandStaffNotationMark) -> Point {
-            let origin = if let source = mark.directionInk?.source, mark.writtenPosition?.defaultX != nil {
-                spacing.barlinePositionsByTick[source.measureStartTick] ?? position(source.measureStartTick)
+            let origin = if let source = mark.pointInk?.source, mark.writtenPosition?.defaultX != nil {
+                spacing.barlinePositionsByTick[source.horizontalOriginTick] ?? position(source.horizontalOriginTick)
             } else { position(mark.tick) }
             return .init(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
                 staffBlend: mark.staffNumber >= 2 ? 1 : 0,
@@ -91,7 +93,7 @@ struct GrandStaffDirectionLineLayout {
             }
         }
         func endpointMark(_ endpoint: Endpoint) -> GrandStaffNotationMark? {
-            sameDirection(endpoint).first { $0.directionInk?.source.sourceElementOrdinal == endpoint.elementOrdinal }
+            sameDirection(endpoint).first { $0.pointInk?.source.sourceElementOrdinal == endpoint.elementOrdinal }
         }
 
         var segments: [Segment] = []
@@ -104,7 +106,7 @@ struct GrandStaffDirectionLineLayout {
             let below = placement == "below"
             let linkedWord = (family == .bracket || family == .dashes) ? sameDirection(first).last {
                 ($0.kind == .text || $0.kind == .rehearsal)
-                    && ($0.directionInk?.source.sourceElementOrdinal ?? Int.max) < first.elementOrdinal
+                    && ($0.pointInk?.source.sourceElementOrdinal ?? Int.max) < first.elementOrdinal
             } : nil
             let firstMark = endpointMark(first) ?? linkedWord
             let initialY = firstMark.map { markPoint($0).y } ?? (below ? 6.2 : -4.2)
@@ -119,7 +121,7 @@ struct GrandStaffDirectionLineLayout {
                 return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
             }
             var points = endpoints.map(anchor)
-            if let linkedWord, let bounds = linkedWord.directionInk?.bounds,
+            if let linkedWord, let bounds = linkedWord.pointInk?.bounds,
                GrandStaffWrittenPosition(first.attributes)?.defaultX == nil {
                 let p = markPoint(linkedWord)
                 points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
@@ -171,8 +173,8 @@ struct GrandStaffDirectionLineLayout {
                 let color = style.argb
                 let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
                 let hook: [Double] = [below ? -0.8 : 0.8]
-                if isFirst, let bounds = endpointMark(start)?.directionInk?.bounds { left += max(0, bounds.maxX) + 0.25 }
-                if isLast, family == .pedal, let bounds = endpointMark(end)?.directionInk?.bounds { right += min(0, bounds.minX) - 0.25 }
+                if isFirst, let bounds = endpointMark(start)?.pointInk?.bounds { left += max(0, bounds.maxX) + 0.25 }
+                if isLast, family == .pedal, let bounds = endpointMark(end)?.pointInk?.bounds { right += min(0, bounds.minX) - 0.25 }
                 switch family {
                 case .pedal:
                     if isFirst, start.attributes["type"] != "resume", endpointMark(start) == nil {

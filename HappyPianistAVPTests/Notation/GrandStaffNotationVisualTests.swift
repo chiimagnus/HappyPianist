@@ -4496,7 +4496,7 @@ func notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents() throws 
                         #expect(snapshot.chromaticInk?.red == 0)
                     } else {
                         let mark = try #require(presentation.notationLayout.marks.first)
-                        let ink = try #require(mark.directionInk)
+                        let ink = try #require(mark.pointInk)
                         #expect(ink.bounds.width > 0 && ink.bounds.height > 0)
                         #expect(mark.staffNumber == staff)
                         #expect((snapshot.chromaticInk?.red ?? 0) > 0, "\(name) / \(staff) / \(width) / \(theme)")
@@ -4624,7 +4624,7 @@ func notationWrittenDirectionSpansDrawActualLineInkAcrossViewports() throws {
                 viewport: viewport, fullCanvas: true, inspectColors: true)
             #expect((image.chromaticInk?.red ?? 0) > 0)
             #expect(presentation.notationLayout.directionLines.count == 1)
-            #expect(presentation.notationLayout.marks.filter { $0.directionInk != nil }.count == 1)
+            #expect(presentation.notationLayout.marks.filter { $0.pointInk != nil }.count == 1)
             octaveHashes.insert(image.hash)
             print("NOTATION_DIRECTION_OCTAVE|\(control.name)|\(image.chromaticInk?.red ?? 0)|\(image.hash)")
         }
