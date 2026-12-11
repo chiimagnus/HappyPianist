@@ -297,17 +297,20 @@ from the same independent native import contract, and retains the contract's aut
 morph defaults. It does not solve motion, retarget assets, synthesize missing poses
 or claim dynamic morph evidence. Both interval endpoints must already be source knots.
 
-The command below reproduces the reviewed excerpt when the recovered source exists
-at the shown local path. On another checkout, explicitly obtain and select the actual
-candidate with `HP_MOTION_SOURCE`; the repository does not recreate its 6,818 source
+The command below restores the exact historical candidate from the local research
+archive and reproduces the reviewed excerpt. On another checkout without that archive,
+obtain the actual candidate first; the repository does not recreate its 6,818 source
 frames. Those historical frames are not an accepted complete performance. The selected
 source must match the configuration's performer, piano and geometry, and the manifest's
 performance and plan identities.
 
 ```sh
-HP_MOTION_SOURCE=".build/t20-demo-20261211/frozen/R1ResearchMotion.json"
+HP_MOTION_ARCHIVE=".github/features/r1-recital-performer/research/2026-12-07/native-performance/r1-t7-opening-wrist-candidates-20261209.zip"
 mkdir -p .build
 HP_RESEARCH_DIR="$(mktemp -d "$PWD/.build/r1-research-replacement.XXXXXX")"
+HP_MOTION_SOURCE="$HP_RESEARCH_DIR/R1ResearchMotion.json"
+unzip -p "$HP_MOTION_ARCHIVE" both-wrists/R1ResearchMotion.json > "$HP_MOTION_SOURCE"
+printf '%s  %s\n' 'c5aefa461c5df436c2e7284e85ac527eafce60ea2e38f08d87ce560366141d1f' "$HP_MOTION_SOURCE" | shasum -a 256 -c
 cp Resources/Stage/cc0-opening-research.json "$HP_RESEARCH_DIR/configuration.json"
 
 python3 Tools/PerformanceExport/prepare_research_demo.py \
