@@ -348,12 +348,12 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let maximumStaffNumber: Int?
     let fermataAppearance: ScoreFermataAppearance?
     let attachedRestID: String?
-    let leftOffsetStaffSpaces: Double?
     let articulationAppearance: ScoreArticulationAppearance?
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
     let pointReferenceLeft: Double
     let arpeggioInk: GrandStaffArpeggioInk?
+    let nonArpeggiateInk: GrandStaffNonArpeggiateInk?
 
     init(
         id: String,
@@ -371,12 +371,12 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         maximumStaffNumber: Int? = nil,
         fermataAppearance: ScoreFermataAppearance? = nil,
         attachedRestID: String? = nil,
-        leftOffsetStaffSpaces: Double? = nil,
         articulationAppearance: ScoreArticulationAppearance? = nil,
         rightOffsetStaffSpaces: Double? = nil,
         attachedItemID: String? = nil,
         pointReferenceLeft: Double = 0,
-        arpeggioInk: GrandStaffArpeggioInk? = nil
+        arpeggioInk: GrandStaffArpeggioInk? = nil,
+        nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -393,12 +393,12 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.maximumStaffNumber = maximumStaffNumber
         self.fermataAppearance = fermataAppearance
         self.attachedRestID = attachedRestID
-        self.leftOffsetStaffSpaces = leftOffsetStaffSpaces
         self.articulationAppearance = articulationAppearance
         self.rightOffsetStaffSpaces = rightOffsetStaffSpaces
         self.attachedItemID = attachedItemID
         self.pointReferenceLeft = pointReferenceLeft
         self.arpeggioInk = arpeggioInk
+        self.nonArpeggiateInk = nonArpeggiateInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {

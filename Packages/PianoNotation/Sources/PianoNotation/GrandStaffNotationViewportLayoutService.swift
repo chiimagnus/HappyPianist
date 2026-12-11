@@ -159,9 +159,8 @@ struct GrandStaffNotationViewportLayoutService {
             }
         }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
-            if let ink = mark.arpeggioInk {
-                let bounds = ink.geometry(staffBottomDistance:
-                    Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)).bounds
+            if let bounds = mark.verticalMarkBounds(staffBottomDistance:
+                    Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)) {
                 return (trebleBottomLineY + bounds.minY * resolvedLineSpacing,
                         trebleBottomLineY + bounds.maxY * resolvedLineSpacing)
             }
