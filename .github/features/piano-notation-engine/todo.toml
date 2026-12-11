@@ -77,7 +77,9 @@ P0 audit Go；规范 XSD 7070 条上下文索引与初步归属；Verovio 14 份
 7155 次布局采样；2 合法夹具/22 控制变体及既有 Red。发夹族已具备独立 Red/Green，允许 T2 实施，其余适用规则、组合及完整碰撞尚未核销。证据 \
 research/p1-reference/coverage-baseline.md 与 research/p1-wedge/verification.md。
 第41批补齐既有证据索引：7070上下文不变；189个精确partwise路径具有限定子集证据，未核销其余取值/组合/timewise等。
-第42批新增6个普通变音符尺寸/字号/坐标精确路径证据；累计195个partwise限定子集、7070上下文不变，其余取值/组合/timewise仍待核销。\
+第42批新增6个普通变音符尺寸/字号/坐标精确路径证据；累计195个partwise限定子集、7070上下文不变，其余取值/组合/timewise仍待核销。
+第43批琶音源身份、编号、方向、unbroken提示、颜色、相对位置及ID八条精确路径具有限定证据，累计203条，7070上下文不变，其他组合、\
+timewise及default-x/y实际专项仍待核销。\
 """
 
 [[tasks]]
@@ -223,7 +225,11 @@ MusicCore38与MusicXML45同源码复用；隔离Host16通过1历史golden失败0
 research/p1-notehead-text/verification.md。
 第42批 f9556e17：普通变音符独立尺寸与坐标共用实际墨迹矩形，88独立XSD/Verovio、112合法原生及8非法预期拒绝；Red1项72断言→Green1/1，\
 PianoNotation83/83、Core545/545、同源下层83项复用。720次原生绘制、253前序指纹一致；隔离Host18通过/1历史golden失败0跳过（实际哈希不变）。见 \
-research/p1-notehead-text/verification.md。下一组琶音跨voice分组与书写样式192独立对照已完成，Red草稿已备。全量集成及专业/真机仍待。\
+research/p1-notehead-text/verification.md。下一组琶音跨voice分组与书写样式192独立对照已完成，Red草稿已备。全量集成及专业/真机仍待。
+第43批 8ee6a45b：琶音书写身份数组及跨声部/谱表组与反复；192独立对照、36合法原生控制及合法重叠声明，Red1项38断言→Green。MusicCore38/38、\
+MusicXML45/45、PianoNotation83/83、Core547/547，共713项；24组216次实际绘制通过，301前序指纹一致。\
+Host独立25通过/1历史golden失败0跳过，最终琶音和结构展开复验2通过。几何golden仅实际预留导致的两行X微调，历史像素golden未改。证据 \
+research/p1-notehead-text/verification.md。后续非琶音88独立及30原生控制已准备；专业/组合/集成仍待。\
 """
 
 [[tasks]]
