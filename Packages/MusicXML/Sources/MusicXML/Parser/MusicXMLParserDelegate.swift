@@ -102,6 +102,8 @@ final class MusicXMLParserDelegate: NSObject {
     }
 
     var writtenAttributes: [MusicXMLWrittenAttribute] { state.writtenAttributes }
+    var writtenDefaults: MusicXMLWrittenElement? { state.writtenDefaults }
+    var writtenMeasureAttributes: [ScoreSourceMeasureID: [String: String]] { state.writtenMeasureAttributes }
 
     var measures: [ScoreMeasureSpan] {
         state.measures

@@ -15,7 +15,53 @@ public enum GrandStaffScorePaperRenderer {
     private struct System {
         let presentation: GrandStaffNotationPresentation
         let scale: CGFloat
+        let origin: CGPoint
+        let measures: ArraySlice<ScoreMeasureSpan>
+        let style: ScorePrintLayout.System
+        let name: ScorePrintLayout.NameDisplay?
+
         var height: CGFloat { ceil(presentation.viewportLayout.requiredHeight * scale) }
+        var unit: CGFloat { presentation.viewportLayout.globalUnit * scale }
+        var topLine: CGFloat {
+            let layout = presentation.viewportLayout
+            return (layout.trebleTopLineY + layout.canvasYOffset) * scale
+        }
+        var bottomLine: CGFloat {
+            let layout = presentation.viewportLayout
+            let bottom = layout.staffGeometry?.header.bottom ?? layout.bassBottomLineY
+            return origin.y + (bottom + layout.canvasYOffset) * scale
+        }
+    }
+
+    private struct PageFrame {
+        let unit: CGFloat
+        let content: CGRect
+        let bottom: CGFloat
+
+        init(size: CGSize, defaults: ScorePrintLayout.Page,
+             override: ScorePrintLayout.Page, number: Int) {
+            let width = override.width ?? defaults.width
+            let height = override.height ?? defaults.height
+            let fitted = min(width.map { size.width / $0 } ?? .infinity,
+                             height.map { size.height / $0 } ?? .infinity)
+            let unit = fitted.isFinite ? max(0.1, fitted) : 12
+            self.unit = unit
+            let pageWidth = min(size.width, width.map { $0 * unit } ?? size.width)
+            let pageHeight = min(size.height, height.map { $0 * unit } ?? size.height)
+            let margins = defaults.resolvedMargins(pageNumber: number, override: override)
+            let left = Self.inset(margins.left, unit: unit, extent: pageWidth)
+            let right = Self.inset(margins.right, unit: unit, extent: pageWidth)
+            let top = Self.inset(margins.top, unit: unit, extent: pageHeight)
+            let lower = Self.inset(margins.bottom, unit: unit, extent: pageHeight)
+            content = CGRect(x: (size.width - pageWidth) / 2 + left,
+                             y: (size.height - pageHeight) / 2 + top,
+                             width: pageWidth - left - right, height: pageHeight - top - lower)
+            bottom = content.maxY
+        }
+
+        private static func inset(_ value: Double?, unit: CGFloat, extent: CGFloat) -> CGFloat {
+            min(extent * 0.35, max(0, value.map { $0 * unit } ?? 48))
+        }
     }
 
     /// Rasterizes written music, using the same Canvas renderer as the score window.
@@ -30,10 +76,15 @@ public enum GrandStaffScorePaperRenderer {
               (1...2).contains(maximumPages) else { throw Failure.invalidPageSize }
         try Task.checkCancellation()
         try PianoNotationFont.register()
-        let measures = measureSpans.sorted { $0.startTick < $1.startTick }
+        let measures = Dictionary(grouping: measureSpans, by: \.startTick).values.compactMap { group in
+            group.sorted {
+                if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
+                return $0.partID < $1.partID
+            }.first
+        }.sorted { $0.startTick < $1.startTick }
         guard !measures.isEmpty, !projection.sourceNotes.isEmpty else { throw Failure.emptyScore }
         let model = GrandStaffNotationPresentationViewModel()
-        let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measures))
+        let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measureSpans, usesWrittenPrintLayout: true))
         // Obtain the actual positioned ink anchors, not a guess based on a fixed number of beats.
         // This layout is measured only, never allocated as a bitmap.
         let reference = GrandStaffNotationLayoutService().makeLayout(prepared: prepared,
@@ -43,25 +94,59 @@ public enum GrandStaffScorePaperRenderer {
             let tick = measures[end - 1].endTick
             return !indivisible.contains { $0.startTick < tick && tick < $0.endTick }
         }
-        let margin: CGFloat = 48
-        let contentWidth = size.width - 2 * margin
-        let lineSpacing: CGFloat = 12
+        let printLayout = projection.printLayout
+        let legalEndSet = Set(legalEnds)
         let gap: CGFloat = 14
         var cursor = 0
+        var number = 1
+        var systemIndex = 0
         var images: [CGImage] = []
         while cursor < measures.count, images.count < maximumPages {
             try Task.checkCancellation()
+            let pageStart = printLayout.measure(measures[cursor].sourceMeasureID)
+            let pageLabel = pageStart.newPage == true ? pageStart.pageNumber : nil
+            if pageStart.newPage == true {
+                for _ in 0..<min(pageStart.blankPages ?? 0, maximumPages - images.count) {
+                    images.append(try rasterize(size: size) { _, _ in })
+                    number += 1
+                }
+                if let explicitNumber = pageLabel.flatMap(Int.init), explicitNumber > 0, explicitNumber < Int.max - maximumPages {
+                    number = explicitNumber
+                }
+            }
+            guard images.count < maximumPages else { break }
             let firstPage = images.isEmpty
+            let frame = PageFrame(size: size, defaults: printLayout.page, override: pageStart.page, number: number)
             let headerHeight: CGFloat = firstPage ? 100 : 48
-            var y = margin + headerHeight
+            let headerEnd = frame.content.minY + headerHeight
             var systems: [System] = []
             while cursor < measures.count {
                 try Task.checkCancellation()
-                let available = size.height - margin - 28 - y
-                if available < 100, !systems.isEmpty { break }
+                let start = printLayout.measure(measures[cursor].sourceMeasureID)
+                if !systems.isEmpty, start.newPage == true { break }
+                let style = printLayout.system.overriding(start.system)
+                let left = min(frame.content.width * 0.35, (style.leftMargin ?? 0) * frame.unit)
+                let right = min(frame.content.width * 0.35, (style.rightMargin ?? 0) * frame.unit)
+                let name = systemIndex == 0 ? start.partName : (start.abbreviation ?? start.partName)
+                let nameWidth = nameInk(name).reduce(0.0) { $0 + $1.ink.advance } * frame.unit
+                let x = max(0, frame.content.minX + left, frame.content.minX + min(frame.content.width * 0.25, nameWidth + (nameWidth > 0 ? frame.unit : 0)))
+                let contentWidth = max(1, min(size.width, frame.content.maxX - right) - x)
+                let lineSpacing = max(8, min(22, frame.unit))
+                let preferredScale = frame.unit / lineSpacing
                 let availableEnds = legalEnds.filter { $0 > cursor }
                 guard let firstEnd = availableEnds.first else { throw Failure.rasterization }
-                var count = (availableEnds.last(where: { $0 <= cursor + 4 }) ?? firstEnd) - cursor
+                let nextBreak = ((cursor + 1)..<measures.count).first { index in
+                    guard legalEndSet.contains(index) else { return false }
+                    let measure = printLayout.measure(measures[index].sourceMeasureID)
+                    return measure.newPage == true || measure.newSystem == true
+                }
+                var desiredEnd = nextBreak ?? min(measures.count, cursor + 4)
+                while desiredEnd < measures.count {
+                    let next = printLayout.measure(measures[desiredEnd].sourceMeasureID)
+                    guard next.newSystem == false, next.newPage != true else { break }
+                    desiredEnd += 1
+                }
+                var count = (availableEnds.last(where: { $0 <= desiredEnd }) ?? firstEnd) - cursor
                 var system: System?
                 while count > 0 {
                     let lower = measures[cursor].startTick
@@ -75,12 +160,14 @@ public enum GrandStaffScorePaperRenderer {
                     }
                     let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
                     let context = GrandStaffNotationContext(attributeTimeline: attributeTimeline, atTick: lower)
-                    var width = contentWidth
+                    let initialWidth = max(400, contentWidth / preferredScale)
+                    var width = initialWidth
                     while true {
                         let presentation = model.makePresentation(
                             size: CGSize(width: width, height: size.height), lineSpacing: lineSpacing,
                             prepared: prepared, overlay: overlay, context: context, focusedHand: nil,
-                            scrollTick: Double(lower) + Double(upper - lower) / 2
+                            scrollTick: Double(lower) + Double(upper - lower) / 2,
+                            writtenStaffDistance: style.staffDistances[2]
                         )
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
@@ -98,66 +185,201 @@ public enum GrandStaffScorePaperRenderer {
                                     && x + bounds.maxX * viewport.lineSpacing <= viewport.contentMaxX
                             }
                         if fits {
-                            system = System(presentation: within(presentation, range: range),
-                                scale: contentWidth / width)
+                            let scale = contentWidth / width
+                            let bounded = within(presentation, range: range)
+                            let layout = bounded.viewportLayout
+                            let topLine = (layout.trebleTopLineY + layout.canvasYOffset) * scale
+                            let y: CGFloat
+                            if let previous = systems.last {
+                                let safe = previous.origin.y + previous.height + gap
+                                y = max(safe, style.distance.map { previous.bottomLine + $0 * frame.unit - topLine } ?? safe)
+                            } else {
+                                y = max(headerEnd, style.topDistance.map { frame.content.minY + $0 * frame.unit - topLine } ?? headerEnd)
+                            }
+                            system = System(presentation: bounded, scale: scale, origin: CGPoint(x: x, y: y),
+                                measures: measures[cursor..<(cursor + count)], style: style, name: name)
                             break
                         }
-                        // Break at a real measure boundary. An unusually wide single measure
-                        // is rendered wider and fitted to the sheet, rather than dropping its notes.
+                        // Keep indivisible written groups intact; reflow before shrinking a single group.
                         if cursor + count > firstEnd { break }
                         width *= 2
-                        if width > contentWidth * 64 { throw Failure.rasterization }
+                        if width > initialWidth * 64 { throw Failure.rasterization }
                     }
                     if system != nil { break }
                     count = (availableEnds.last(where: { $0 < cursor + count }) ?? cursor) - cursor
                 }
                 guard let system else { throw Failure.rasterization }
+                let available = frame.bottom - 28 - system.origin.y
                 if system.height > available, !systems.isEmpty { break }
+                let y = min(system.origin.y, max(headerEnd, frame.bottom - 128))
                 let fitted = System(presentation: system.presentation,
-                    scale: min(system.scale, system.scale * max(1, available) / max(1, system.height)))
+                    scale: min(system.scale, system.scale * max(1, frame.bottom - 28 - y) / max(1, system.height)),
+                    origin: CGPoint(x: system.origin.x, y: y), measures: system.measures, style: system.style, name: system.name)
                 systems.append(fitted)
-                y += fitted.height + gap
                 cursor += count
+                systemIndex += 1
                 await Task.yield()
             }
-            let number = images.count + 1
-            let page = Canvas { context, _ in
-                let heading = Text(firstPage ? title : title + " · " + String(number))
+            let pageNumber = pageLabel ?? String(number)
+            images.append(try rasterize(size: size) { context, _ in
+                let heading = Text(firstPage ? title : title + " · " + pageNumber)
                     .font(.system(size: firstPage ? 32 : 20, weight: .semibold, design: .serif))
                     .foregroundStyle(Color.black)
-                context.draw(heading, in: CGRect(x: margin, y: margin,
-                    width: contentWidth, height: firstPage ? 50 : 32))
+                context.draw(heading, in: CGRect(x: frame.content.minX, y: frame.content.minY,
+                    width: frame.content.width, height: firstPage ? 50 : 32))
                 if firstPage {
                     context.draw(Text(composer).font(.system(size: 21, design: .serif)).foregroundStyle(Color.black),
-                        in: CGRect(x: margin, y: margin + 51, width: contentWidth, height: 30))
+                        in: CGRect(x: frame.content.minX, y: frame.content.minY + 51, width: frame.content.width, height: 30))
                 }
-                var top = margin + headerHeight
-                for system in systems {
+                for (index, system) in systems.enumerated() {
                     var row = context
-                    row.translateBy(x: margin, y: top)
+                    row.translateBy(x: system.origin.x, y: system.origin.y)
                     row.scaleBy(x: system.scale, y: system.scale)
                     row.clip(to: Path(CGRect(origin: .zero, size: system.presentation.viewportLayout.size)))
                     GrandStaffNotationRenderer().draw(presentation: system.presentation, in: row,
                         displayScale: max(1, 2 * system.scale))
-                    top += system.height + gap
+                    drawPartName(system, frame: frame, in: context)
+                    drawMeasureNumbers(system, printLayout: printLayout, in: context)
+                    if index > 0 {
+                        drawDividers(system, previous: systems[index - 1], frame: frame, in: context)
+                    }
                 }
-                context.draw(Text(String(number)).font(.system(size: 18)).foregroundStyle(Color.black),
-                    at: CGPoint(x: size.width / 2, y: size.height - margin / 2))
-            }
+                context.draw(Text(pageNumber).font(.system(size: 18)).foregroundStyle(Color.black),
+                    at: CGPoint(x: size.width / 2, y: min(size.height - 12, (frame.bottom + size.height) / 2)))
+            })
+            number += 1
+        }
+        return images
+    }
+
+    private static func rasterize(size: CGSize, draw: @escaping (GraphicsContext, CGSize) -> Void) throws -> CGImage {
+        let page = Canvas { context, size in draw(context, size) }
             .frame(width: size.width, height: size.height)
             .background(Color.white)
             .foregroundStyle(Color.black)
             .environment(\.colorScheme, .light)
             .environment(\.dynamicTypeSize, .large)
             .environment(\.displayScale, 2)
-            let renderer = ImageRenderer(content: page)
-            renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
-            renderer.scale = 2
-            renderer.isOpaque = true
-            guard let image = renderer.cgImage else { throw Failure.rasterization }
-            images.append(image)
+        let renderer = ImageRenderer(content: page)
+        renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
+        renderer.scale = 2
+        renderer.isOpaque = true
+        guard let image = renderer.cgImage else { throw Failure.rasterization }
+        return image
+    }
+
+    private static func drawMeasureNumbers(_ system: System, printLayout: ScorePrintLayout, in context: GraphicsContext) {
+        let layout = system.presentation.viewportLayout
+        let notation = system.presentation.notationLayout
+        for (index, measure) in system.measures.enumerated() {
+            let value = printLayout.measure(measure.sourceMeasureID)
+            guard !value.isImplicit, let numbering = value.numbering, numbering.frequency != .none else { continue }
+            let staff = switch numbering.attributes["system"] {
+            case "only-top": 1
+            case "only-bottom": 2
+            default: numbering.staffNumber
+            }
+            let multipleRest = notation.measureStyles.map(\.symbol).first {
+                guard $0.staffNumber == staff, $0.startTick <= measure.startTick, measure.startTick < $0.endTick else { return false }
+                if case .multipleRest = $0.style.kind { return true }
+                return false
+            }
+            if let multipleRest, multipleRest.startTick != measure.startTick { continue }
+            guard numbering.frequency == .measure || index == 0
+                || (multipleRest != nil && numbering.attributes["multiple-rest-always"] == "yes") else { continue }
+            var label = value.label ?? String(measure.measureNumber)
+            if let multipleRest, numbering.attributes["multiple-rest-range"] == "yes",
+               let end = system.measures.last(where: { $0.endTick <= multipleRest.endTick && $0.startTick >= multipleRest.startTick }),
+               end.sourceMeasureID != measure.sourceMeasureID {
+                label += "–" + (printLayout.measure(end.sourceMeasureID).label ?? String(end.measureNumber))
+            }
+            guard layout.prints(atTick: measure.startTick, staffNumber: staff) else { continue }
+            let barline = notation.barlines.first { $0.tick == measure.startTick }
+            let x = barline.map { layout.xPosition($0.xPosition, clamped: false) } ?? layout.contentMinX
+            let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff)
+            let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
+            let anchor = CGPoint(x: system.origin.x + x * system.scale,
+                                 y: system.origin.y + y * system.scale)
+            drawText(label, attributes: numbering.attributes,
+                anchor: anchor, automaticY: 1, unit: system.unit, in: context)
+            let extraStaff: Int? = switch numbering.attributes["system"] {
+            case "also-top" where staff != 1: 1
+            case "also-bottom" where staff != 2: 2
+            default: nil
+            }
+            if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
+                let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
+                let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
+                drawText(label, attributes: numbering.attributes, anchor: CGPoint(x: anchor.x,
+                    y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
+                    automaticY: 1, unit: system.unit, in: context)
+            }
         }
-        return images
+    }
+
+    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?) -> [(ink: GrandStaffWrittenTextInk, attributes: [String: String])] {
+        guard let name, name.isVisible else { return [] }
+        return name.runs.compactMap { run in
+            let text: String
+            if run.isAccidental {
+                guard let glyph = ScoreWrittenAccidental(sourceToken: run.text, alter: 0,
+                    smuflName: run.attributes["smufl"])?.glyph else { return nil }
+                text = glyph
+            } else { text = run.text }
+            return (GrandStaffWrittenTextInk.measure(text, attributes: run.attributes,
+                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85), run.attributes)
+        }
+    }
+
+    private static func drawPartName(_ system: System, frame: PageFrame, in context: GraphicsContext) {
+        let runs = nameInk(system.name)
+        let advance = runs.reduce(0.0) { $0 + $1.ink.advance }
+        guard advance > 0 else { return }
+        let available = max(1, system.origin.x - frame.content.minX - system.unit * 0.5)
+        let unit = min(system.unit, available / advance)
+        var x = system.origin.x - system.unit * 0.5 - advance * unit
+        let y = (system.origin.y + system.topLine + system.bottomLine) / 2
+        for run in runs {
+            let bounds = run.ink.path.boundingBoxOfPath
+            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                tx: x, ty: y + bounds.midY * unit)
+            context.fill(Path(run.ink.path).applying(transform), with: .color(color(run.attributes)))
+            x += run.ink.advance * unit
+        }
+    }
+
+    private static func drawDividers(_ system: System, previous: System, frame: PageFrame, in context: GraphicsContext) {
+        let y = (system.origin.y + system.topLine + previous.bottomLine) / 2
+        for (divider, x) in [(system.style.leftDivider, system.origin.x),
+                             (system.style.rightDivider, system.origin.x + system.presentation.viewportLayout.size.width * system.scale)] {
+            guard let divider, divider.isVisible else { continue }
+            var attributes = divider.attributes
+            attributes["halign"] = attributes["halign"] ?? "center"
+            attributes["valign"] = attributes["valign"] ?? "middle"
+            drawText(GrandStaffGlyphToken.systemDivider.glyph, attributes: attributes,
+                     anchor: CGPoint(x: x, y: y), automaticY: 0,
+                     unit: frame.unit, musicFont: true, in: context)
+        }
+    }
+
+    private static func color(_ attributes: [String: String]) -> Color {
+        guard let argb = GrandStaffWrittenColor.argb(attributes["color"]) else { return .black }
+        return Color(red: Double((argb >> 16) & 255) / 255, green: Double((argb >> 8) & 255) / 255,
+                     blue: Double(argb & 255) / 255, opacity: Double(argb >> 24) / 255)
+    }
+
+    private static func drawText(_ text: String, attributes: [String: String], anchor: CGPoint,
+                                 automaticY: Double, unit: CGFloat, musicFont: Bool = false, in context: GraphicsContext) {
+        var style = attributes
+        style["halign"] = style["halign"] ?? "left"
+        style["valign"] = style["valign"] ?? "bottom"
+        let ink = GrandStaffWrittenTextInk.measure(text, attributes: style, musicFont: musicFont, referenceEmStaffSpaces: musicFont ? 4 : 0.72)
+        let position = GrandStaffWrittenPosition(style)
+        let x = anchor.x + (position?.x(automatic: 0, origin: 0) ?? 0) * unit
+        let y = anchor.y - (position?.y(automatic: automaticY, origin: 0) ?? automaticY) * unit
+        let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+            tx: x - ink.alignmentPoint.x * unit, ty: y + ink.alignmentPoint.y * unit)
+        context.fill(Path(ink.path).applying(transform), with: .color(color(style)))
     }
 
     private static func within(_ value: GrandStaffNotationPresentation, range: Range<Int>) -> GrandStaffNotationPresentation {

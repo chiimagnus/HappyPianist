@@ -68,6 +68,11 @@ extension MusicXMLParserDelegate {
             state.currentMeasureIndex += 1
             state.currentMeasureNumber = state.currentMeasureIndex
             state.currentMeasureNumberToken = attributeDict["number"]
+            if attributeDict.keys.contains(where: { $0 != "number" }) {
+                let id = ScoreSourceMeasureID(partID: state.currentPartID, sourceMeasureIndex: state.currentMeasureIndex,
+                    sourceNumberToken: state.currentMeasureNumberToken)
+                state.writtenMeasureAttributes[id] = attributeDict
+            }
             state.currentSourceNoteOrdinal = 0
             state.currentDirectionSourceOrdinal = 0
             state.currentBarlineSourceOrdinal = 0

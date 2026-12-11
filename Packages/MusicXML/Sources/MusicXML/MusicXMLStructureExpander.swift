@@ -750,6 +750,8 @@ public struct MusicXMLStructureExpander {
             writtenDirections: outputWrittenDirections,
             writtenBarlines: outputWrittenBarlines,
             writtenAttributes: original.writtenAttributes.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
+            writtenDefaults: original.writtenDefaults,
+            writtenMeasureAttributes: original.writtenMeasureAttributes.filter { selectedPartIDs.contains($0.key.partID) },
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: []

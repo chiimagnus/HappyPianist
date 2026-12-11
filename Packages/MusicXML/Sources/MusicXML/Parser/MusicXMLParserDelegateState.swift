@@ -117,6 +117,8 @@ struct MusicXMLParserDelegateState {
     var writtenDirections: [MusicXMLWrittenDirection] = []
     var writtenBarlines: [MusicXMLWrittenBarline] = []
     var writtenAttributes: [MusicXMLWrittenAttribute] = []
+    var writtenDefaults: MusicXMLWrittenElement?
+    var writtenMeasureAttributes: [ScoreSourceMeasureID: [String: String]] = [:]
     var currentWrittenAttributeOrdinal = 0
     var measures: [ScoreMeasureSpan] = []
     var repeatDirectives: [MusicXMLRepeatDirective] = []

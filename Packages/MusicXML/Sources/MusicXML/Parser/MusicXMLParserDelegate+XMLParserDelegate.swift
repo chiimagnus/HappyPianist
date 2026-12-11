@@ -6,6 +6,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         "staves", "instruments", "staff-details", "part-symbol", "measure-style"
     ]
 
+    private static let writtenLayoutRoots = writtenAttributeNames.union(["defaults", "print"])
+
     func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
@@ -19,8 +21,11 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.elementText = ""
         // The raw attribute subtree has its own element scope. Its nested
         // pitch, voice and slash tokens must not mutate note or direction state.
-        if state.writtenElementStack.first.map({ Self.writtenAttributeNames.contains($0.name) }) == true
-            || (Self.writtenAttributeNames.contains(elementName) && state.elementPath.dropLast().last == "attributes") {
+        let parent = state.elementPath.dropLast().last
+        if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
+            || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
+            || (elementName == "print" && parent == "measure")
+            || (elementName == "defaults" && state.elementPath.count == 2) {
             state.writtenElementStack.append(.init(name: elementName, attributes: attributeDict))
             return
         }
@@ -54,11 +59,15 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
-        if state.writtenElementStack.first.map({ Self.writtenAttributeNames.contains($0.name) }) == true {
+        if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true {
             guard var element = state.writtenElementStack.popLast() else { return }
-            element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if element.attributes["xml:space"] != "preserve" {
+                element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             if let index = state.writtenElementStack.indices.last {
                 state.writtenElementStack[index].children.append(element)
+            } else if element.name == "defaults" {
+                state.writtenDefaults = element
             } else {
                 let measure = ScoreSourceMeasureID(partID: state.currentPartID,
                     sourceMeasureIndex: state.currentMeasureIndex,

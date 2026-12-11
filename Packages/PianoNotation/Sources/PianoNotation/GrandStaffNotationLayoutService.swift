@@ -5,6 +5,13 @@ struct GrandStaffNotationLayoutService {
     struct Input: Equatable, Sendable {
         let projection: ScoreNotationProjection
         let measureSpans: [ScoreMeasureSpan]
+        let usesWrittenPrintLayout: Bool
+
+        init(projection: ScoreNotationProjection, measureSpans: [ScoreMeasureSpan], usesWrittenPrintLayout: Bool = false) {
+            self.projection = projection
+            self.measureSpans = measureSpans
+            self.usesWrittenPrintLayout = usesWrittenPrintLayout
+        }
     }
 
     struct Prepared: Sendable {
@@ -614,7 +621,7 @@ struct GrandStaffNotationLayoutService {
                 barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, clef.maxX + 0.1)
             }
         }
-        let spacing = horizontalSpacingService.makeLayout(
+        let naturalSpacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
                 chords: chordBuild.chords,
@@ -630,6 +637,9 @@ struct GrandStaffNotationLayoutService {
             attributeLeftExtentsByTick: attributeGroups.mapValues { $0.map(\.leftExtent).max() ?? 1.1 },
             attributeRightExtentsByTick: attributeGroups.mapValues { $0.map(\.rightExtent).max() ?? 1.1 }
         )
+        let spacing = if input.usesWrittenPrintLayout {
+            naturalSpacing.applyingWrittenMeasures(writtenMeasureSpacings(input))
+        } else { naturalSpacing }
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = GrandStaffEngravingMetrics()
         let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty || $0.doubleTremoloStrokes > 0 }.map { chord in
@@ -1924,6 +1934,22 @@ struct GrandStaffNotationLayoutService {
         switch kind {
         case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue: true
         default: false
+        }
+    }
+
+    private func writtenMeasureSpacings(_ input: Input) -> [GrandStaffHorizontalSpacingService.WrittenMeasureSpacing] {
+        let measures = Dictionary(grouping: input.measureSpans, by: \.startTick).values.compactMap { group in
+            group.sorted {
+                if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
+                return $0.partID < $1.partID
+            }.first
+        }.sorted { $0.startTick < $1.startTick }
+        return measures.enumerated().map { index, measure in
+            let print = input.projection.printLayout.measure(measure.sourceMeasureID)
+            let distance = index == 0 || print.newSystem == true || print.newPage == true
+                ? 0 : min(4096, print.distance ?? 0)
+            return .init(startTick: measure.startTick, endTick: measure.endTick,
+                minimumWidth: print.width.map { min(4096, $0) }, leadingDistance: distance)
         }
     }
 
