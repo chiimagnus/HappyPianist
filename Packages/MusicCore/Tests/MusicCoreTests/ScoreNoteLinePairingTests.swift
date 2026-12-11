@@ -124,6 +124,61 @@ private func lineNote(
     #expect(Set(ambiguous.unpairedVisits.map(\.noteID)) == Set((first + [duplicate]).map(\.id)))
 }
 
+@Test func barlineContinuationsBelongToUniqueOriginalSpansAndActualVisits() {
+    let start = lineNote(0, tick: 0, type: "start", kind: .wavyLine, number: "02")
+    let stop = lineNote(1, tick: 1920, type: "stop", kind: .wavyLine, number: "2")
+    let measure = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0, sourceNumberToken: "1")
+    func boundary(tick: Int, visit: Int = 0, ordinal: Int = 1, part: String = "P1",
+                  type: String = "continue", number: String = "2", glyph: String = "wiggleTrillFast") -> ScoreBarlineLineContinuation {
+        .init(measureOccurrenceID: .init(sourceMeasureID: .init(partID: part,
+            sourceMeasureIndex: measure.sourceMeasureIndex, sourceNumberToken: measure.sourceNumberToken),
+            occurrenceIndex: visit), barlineOrdinal: ordinal, elementOrdinal: 0,
+            tick: tick, displayStaff: nil, attributes: ["type": type, "number": number, "smufl": glyph])
+    }
+    let original = boundary(tick: 960)
+    let repeated = boundary(tick: 3840, visit: 1)
+    func visit(_ note: ScoreNotationProjection.SourceNote, index: Int, tick: Int) -> ScoreNotationProjection.PerformedOccurrence {
+        .init(id: .init(sourceID: note.id, occurrenceIndex: index), sourceNoteID: note.id,
+            performanceEventIDs: [], writtenOnTick: tick, handAssignment: .unknown)
+    }
+    let notes = [start, stop]
+    let visits = [visit(start, index: 0, tick: 0), visit(stop, index: 0, tick: 1920),
+        visit(start, index: 1, tick: 2880), visit(stop, index: 1, tick: 4800)]
+    let pairing = ScoreNotationProjection(sourceNotes: notes, performedOccurrences: visits,
+        sourceBarlineContinuations: [original], performedBarlineContinuations: [repeated, original]).noteLinePairing
+    #expect(pairing.spans.first?.barlineContinuations == [original])
+    #expect(pairing.occurrences.map(\.barlineVisits) == [[original], [repeated]])
+    #expect(pairing.unresolvedBarlineContinuations.isEmpty && pairing.unpairedBarlineVisits.isEmpty)
+    let incomplete = ScoreNotationProjection(sourceNotes: notes, performedOccurrences: visits,
+        sourceBarlineContinuations: [original], performedBarlineContinuations: [repeated]).noteLinePairing
+    #expect(incomplete.occurrences.map(\.barlineVisits) == [[repeated]])
+    #expect(incomplete.unpairedVisits.count == 2)
+    let duplicate = ScoreNotationProjection(sourceNotes: notes, performedOccurrences: visits,
+        sourceBarlineContinuations: [original], performedBarlineContinuations: [original, original, repeated]).noteLinePairing
+    #expect(duplicate.occurrences.map(\.barlineVisits) == [[repeated]])
+    #expect(duplicate.unpairedBarlineVisits == [original, original])
+
+    let invalid = [boundary(tick: 960, ordinal: 2, part: "P2"),
+        boundary(tick: 960, ordinal: 3, type: "start"), boundary(tick: 960, ordinal: 4, number: "1"),
+        boundary(tick: 960, ordinal: 5, glyph: "unknown"), boundary(tick: 0, ordinal: 6),
+        boundary(tick: 2400, ordinal: 7)]
+    let rejected = ScoreNotationProjection(sourceNotes: notes, sourceBarlineContinuations: invalid).noteLinePairing
+    #expect(rejected.unresolvedBarlineContinuations == invalid)
+    #expect(rejected.unpairedBarlineVisits == invalid)
+    #expect(rejected.spans.first?.barlineContinuations.isEmpty == true)
+    let collision = ScoreNotationProjection(sourceNotes: notes,
+        sourceBarlineContinuations: [original, boundary(tick: 960, ordinal: 8)]).noteLinePairing
+    #expect(collision.unresolvedBarlineContinuations.count == 2)
+    #expect(collision.spans.first?.barlineContinuations.isEmpty == true)
+
+    let otherStart = lineNote(2, tick: 480, type: "start", kind: .wavyLine, number: "2", staff: 2)
+    let otherStop = lineNote(3, tick: 2400, type: "stop", kind: .wavyLine, number: "2", staff: 2)
+    let overlapping = ScoreNotationProjection(sourceNotes: notes + [otherStart, otherStop],
+        sourceBarlineContinuations: [original]).noteLinePairing
+    #expect(overlapping.spans.count == 2)
+    #expect(overlapping.unresolvedBarlineContinuations == [original])
+}
+
 @Test func noteLineGlyphNamesAndInvalidAppearanceRetainSourceDiagnostics() {
     #expect(ScoreNoteLineGlyph.allCases.count == 84)
     for glyph in ScoreNoteLineGlyph.allCases {

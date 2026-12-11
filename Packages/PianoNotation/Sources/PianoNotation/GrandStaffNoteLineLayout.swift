@@ -27,11 +27,14 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
         let bold: Bool
     }
 
+    enum EndpointIdentity: Equatable, Sendable {
+        case note(source: ScoreNotationSourceID, visit: ScoreNoteOccurrenceID)
+        case barline(ScoreBarlineLineContinuation.OccurrenceID)
+    }
+
     let kind: ScoreNoteLinePairing.Kind
-    let startID: ScoreNotationSourceID
-    let endID: ScoreNotationSourceID
-    let startVisit: ScoreNoteOccurrenceID
-    let endVisit: ScoreNoteOccurrenceID
+    let startIdentity: EndpointIdentity
+    let endIdentity: EndpointIdentity
     let startTick: Int
     let endTick: Int
     let start: Point
@@ -53,7 +56,7 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
         let a = max(start.x, lower), b = min(end.x, upper)
         guard a < b, start.x < end.x else { return nil }
         let width = end.x - start.x
-        return .init(kind: kind, startID: startID, endID: endID, startVisit: startVisit, endVisit: endVisit,
+        return .init(kind: kind, startIdentity: startIdentity, endIdentity: endIdentity,
             startTick: startTick, endTick: endTick,
             start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
             end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
@@ -66,6 +69,46 @@ struct GrandStaffNoteLineLayout {
         let tick: Int
         let staff: Int
         let staffStep: Int
+    }
+
+    private enum WrittenEndpoint {
+        case note(ScoreNoteLinePairing.Endpoint, ScoreNoteLinePairing.Visit)
+        case barline(ScoreBarlineLineContinuation)
+
+        var tick: Int {
+            switch self {
+            case .note(_, let visit): visit.tick
+            case .barline(let boundary): boundary.tick
+            }
+        }
+
+        var attributes: [String: String] {
+            switch self {
+            case .note(let endpoint, _): endpoint.notation.attributes
+            case .barline(let boundary): boundary.attributes
+            }
+        }
+
+        var placement: String? {
+            switch self {
+            case .note(let endpoint, _): endpoint.notation.placementToken
+            case .barline(let boundary): boundary.attributes["placement"]
+            }
+        }
+
+        var identity: GrandStaffNoteLineSegment.EndpointIdentity? {
+            switch self {
+            case .note(let endpoint, let visit):
+                endpoint.notation.sourceID.map { .note(source: $0, visit: visit.noteID) }
+            case .barline(let boundary):
+                .barline(boundary.occurrenceID)
+            }
+        }
+
+        var text: String? {
+            if case .note(let endpoint, _) = self { return endpoint.notation.textToken }
+            return nil
+        }
     }
 
     static func prepare(
@@ -162,9 +205,9 @@ struct GrandStaffNoteLineLayout {
             }
         }
 
-        func label(_ notation: ScorePerformanceNotation) -> GrandStaffNoteLineSegment.Label? {
-            guard let text = notation.textToken, !text.isEmpty else { return nil }
-            let attributes = notation.attributes
+        func label(_ endpoint: WrittenEndpoint) -> GrandStaffNoteLineSegment.Label? {
+            guard let text = endpoint.text, !text.isEmpty else { return nil }
+            let attributes = endpoint.attributes
             let fontSize: Double
             switch attributes["font-size"] {
             case "xx-small": fontSize = 0.55
@@ -188,15 +231,25 @@ struct GrandStaffNoteLineLayout {
 
         return pairing.occurrences.flatMap { occurrence -> [GrandStaffNoteLineSegment] in
             let span = occurrence.span
-            guard span.isVisible, span.endpoints.count == occurrence.visits.count,
-                  let first = span.endpoints.first else { return [] }
+            guard span.isVisible, span.endpoints.count == occurrence.visits.count else { return [] }
+            let notes = zip(span.endpoints, occurrence.visits).map { WrittenEndpoint.note($0, $1) }
+            // At the same tick a barline column precedes the rhythmic column.
+            let endpoints = (notes + occurrence.barlineVisits.map(WrittenEndpoint.barline))
+                .enumerated().sorted {
+                    if $0.element.tick != $1.element.tick { return $0.element.tick < $1.element.tick }
+                    if case .barline = $0.element, case .note = $1.element { return true }
+                    if case .note = $0.element, case .barline = $1.element { return false }
+                    return $0.offset < $1.offset
+                }.map(\.element)
+            guard let first = endpoints.first else { return [] }
             // An explicitly unknown glyph cannot masquerade as a regular trill.
             // Keep its source fallback, but do not fabricate its line.
             guard span.endpoints.allSatisfy({ $0.notation.hasSupportedNoteLineAppearance }) else { return [] }
-            let styles = (0..<(span.endpoints.count - 1)).compactMap { i -> (GrandStaffLineStyle, GrandStaffNoteLineSegment.Wave?)? in
-                let start = span.endpoints[i], end = span.endpoints[i + 1]
-                let attributes = [start.notation.attributes, first.notation.attributes, end.notation.attributes]
-                func styleToken(_ name: String) -> String? { attributes.lazy.compactMap { $0[name] }.first }
+            var inheritedAttributes: [String: String] = [:]
+            let styles = (0..<(endpoints.count - 1)).compactMap { i -> (GrandStaffLineStyle, GrandStaffNoteLineSegment.Wave?)? in
+                let start = endpoints[i], end = endpoints[i + 1]
+                inheritedAttributes.merge(start.attributes) { _, new in new }
+                func styleToken(_ name: String) -> String? { inheritedAttributes[name] ?? end.attributes[name] }
                 let type = styleToken("line-type").flatMap(ScoreWrittenLineType.init(rawValue:))
                     ?? (span.kind == .slide ? .solid : .wavy)
                 let appearance = GrandStaffLineStyle(lineType: type,
@@ -208,55 +261,83 @@ struct GrandStaffNoteLineLayout {
                     let explicitName = styleToken("smufl").flatMap(ScoreNoteLineGlyph.init(rawValue:))
                     let tileName = explicitName.map(capTile) ?? (span.kind == .wavyLine ? .wiggleTrill : .wiggleGlissando)
                     guard let tile = lineGlyph(tileName) else { return nil }
-                    let startName = start.notation.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
-                    let endName = end.notation.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
+                    let startName = start.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
+                    let endName = end.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
                     wave = .init(tile: tile,
                         leading: startName.flatMap { $0.isCap ? lineGlyph($0) : nil },
-                        trailing: i == span.endpoints.count - 2
+                        trailing: i == endpoints.count - 2
                             ? endName.flatMap { $0.isCap || capTile($0) != tileName ? lineGlyph($0) : nil } : nil)
                 } else { wave = nil }
                 return (appearance, wave)
             }
-            guard styles.count == span.endpoints.count - 1 else { return [] }
+            guard styles.count == endpoints.count - 1 else { return [] }
             let waveHeights = styles.map { $0.1?.halfHeight(metrics: metrics) ?? 0 }
             func points(explicit: Bool) -> [GrandStaffNoteLineSegment.Point] {
-                zip(span.endpoints, occurrence.visits).enumerated().compactMap { ordinal, pair in
-                    point(endpoint: pair.0, visit: pair.1, kind: span.kind, ordinal: ordinal,
-                        count: span.endpoints.count, inheritedPlacement: first.notation.placementToken,
-                        waveHalfHeight: max(ordinal > 0 ? waveHeights[ordinal - 1] : 0,
-                            ordinal < waveHeights.count ? waveHeights[ordinal] : 0), explicit: explicit)
+                var inheritedStaff = 1
+                var inheritedPlacement = first.placement
+                var result: [GrandStaffNoteLineSegment.Point] = []
+                for (ordinal, endpoint) in endpoints.enumerated() {
+                    let waveHeight = max(ordinal > 0 ? waveHeights[ordinal - 1] : 0,
+                        ordinal < waveHeights.count ? waveHeights[ordinal] : 0)
+                    let resolved: GrandStaffNoteLineSegment.Point
+                    switch endpoint {
+                    case .note(let note, let visit):
+                        guard let anchor = anchors[visit.noteID],
+                              let notePoint = point(endpoint: note, visit: visit, kind: span.kind, ordinal: ordinal,
+                                count: endpoints.count, inheritedPlacement: inheritedPlacement,
+                                waveHalfHeight: waveHeight, explicit: explicit) else { return [] }
+                        inheritedStaff = anchor.staff
+                        resolved = notePoint
+                    case .barline(let boundary):
+                        guard let origin = spacing.barlinePositionsByTick[boundary.tick] else { return [] }
+                        let staff = boundary.displayStaff ?? inheritedStaff
+                        let below = (endpoint.placement ?? inheritedPlacement) == "below"
+                        let clearance = waveHeight + metrics.accidentalNoteheadGap
+                        var x = origin
+                        var y = below ? max(5.5, 4 + clearance) : min(-1.5, -clearance)
+                        if explicit {
+                            x += GrandStaffLineStyle.staffSpaces(endpoint.attributes["default-x"], within: horizontalRange) ?? 0
+                            x += GrandStaffLineStyle.staffSpaces(endpoint.attributes["relative-x"], within: horizontalRange) ?? 0
+                            y = GrandStaffLineStyle.staffSpaces(endpoint.attributes["default-y"], within: verticalRange).map { -$0 } ?? y
+                            let adjustedY = y - (GrandStaffLineStyle.staffSpaces(endpoint.attributes["relative-y"], within: verticalRange) ?? 0)
+                            if verticalRange.contains(adjustedY) { y = adjustedY }
+                        }
+                        inheritedStaff = staff
+                        resolved = .init(x: x, staffBlend: staff >= 2 ? 1 : 0, y: y)
+                    }
+                    inheritedPlacement = endpoint.placement ?? inheritedPlacement
+                    result.append(resolved)
                 }
+                return result
             }
             let explicit = points(explicit: true)
             let positions = zip(explicit, explicit.dropFirst()).allSatisfy { $0.x < $1.x }
                 ? explicit : points(explicit: false)
-            guard positions.count == span.endpoints.count else { return [] }
+            guard positions.count == endpoints.count else { return [] }
 
             // An ordinary same-staff extension stays at one level. Explicit
             // positions and cross-staff/placement changes remain distinct.
             let resolvedPoints: [GrandStaffNoteLineSegment.Point]
             if span.kind == .wavyLine,
                Set(positions.map(\.staffBlend)).count == 1,
-               span.endpoints.allSatisfy({
-                   $0.notation.attributes["default-y"] == nil && $0.notation.attributes["relative-y"] == nil
-                       && ($0.notation.placementToken ?? first.notation.placementToken ?? "above")
-                           == (first.notation.placementToken ?? "above")
+               endpoints.allSatisfy({
+                   $0.attributes["default-y"] == nil && $0.attributes["relative-y"] == nil
+                       && ($0.placement ?? first.placement ?? "above") == (first.placement ?? "above")
                }) {
-                let below = first.notation.placementToken == "below"
+                let below = first.placement == "below"
                 let y = below ? positions.map(\.y).max() : positions.map(\.y).min()
                 resolvedPoints = positions.map { .init(x: $0.x, staffBlend: $0.staffBlend, y: y ?? $0.y) }
             } else { resolvedPoints = positions }
 
-            return (0..<(span.endpoints.count - 1)).compactMap { i in
-                let start = span.endpoints[i], end = span.endpoints[i + 1]
+            return (0..<(endpoints.count - 1)).compactMap { i in
+                let start = endpoints[i], end = endpoints[i + 1]
                 let a = resolvedPoints[i], b = resolvedPoints[i + 1]
-                guard a.x < b.x, let startID = start.notation.sourceID, let endID = end.notation.sourceID else { return nil }
+                guard a.x < b.x, let startIdentity = start.identity, let endIdentity = end.identity else { return nil }
                 let (appearance, wave) = styles[i]
-                return .init(kind: span.kind, startID: startID, endID: endID,
-                    startVisit: occurrence.visits[i].noteID, endVisit: occurrence.visits[i + 1].noteID,
-                    startTick: occurrence.visits[i].tick, endTick: occurrence.visits[i + 1].tick,
+                return .init(kind: span.kind, startIdentity: startIdentity, endIdentity: endIdentity,
+                    startTick: start.tick, endTick: end.tick,
                     start: a, end: b, appearance: appearance, wave: wave,
-                    label: label(start.notation) ?? (i == span.endpoints.count - 2 ? label(end.notation) : nil),
+                    label: label(start) ?? (i == endpoints.count - 2 ? label(end) : nil),
                     sourceWidth: b.x - a.x, phase: 0)
             }
         }

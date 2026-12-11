@@ -169,6 +169,10 @@ extension ScoreNotationProjection {
                 displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             endingPairing: WrittenBarlineProjection.endingPairing(source: sourceScore,
                 performed: performedScore, displayStaff: { grandStaffRoles[$0]?.displayStaff }),
+            sourceBarlineContinuations: WrittenBarlineProjection.lineContinuations(from: sourceScore.writtenBarlines,
+                displayStaff: { grandStaffRoles[$0]?.displayStaff }),
+            performedBarlineContinuations: WrittenBarlineProjection.lineContinuations(from: performedScore.writtenBarlines,
+                displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             attributeChanges: attributeChanges,
             fallbacks: fallbacks
         )

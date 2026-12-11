@@ -3319,8 +3319,13 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
         try #require(prepared.noteLines.count == 1)
         let line = try #require(prepared.noteLines.first)
         #expect(line.startTick == 0 && line.endTick == 2*q)
-        #expect(line.startID.sourceNoteID == source.notes[0].sourceID)
-        #expect(line.endID.sourceNoteID == source.notes[1].sourceID)
+        guard case .note(let startID, _) = line.startIdentity,
+              case .note(let endID, _) = line.endIdentity else {
+            Issue.record("Expected note-owned line endpoints")
+            return
+        }
+        #expect(startID.sourceNoteID == source.notes[0].sourceID)
+        #expect(endID.sourceNoteID == source.notes[1].sourceID)
         #expect(line.start.x < line.end.x && line.start.y.isFinite && line.end.y.isFinite)
         try verify(line)
         #expect(service.prepare(input: .init(projection: hiddenModel.projection,
