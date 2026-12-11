@@ -1,13 +1,29 @@
 version = 1
-current_task_id = "P1-T21"
+current_task_id = "P1-T22"
 
 [[tasks]]
 id = "P1-T21"
 title = "原生十指材料区域与运动参数"
-status = "in_progress"
+status = "completed"
 plan = "plan-p1.md#p1-t21"
-commit = ""
+commit = "4040ea743b33933ce1f54dc9e8172ce53913a86d"
 note = """
+2026-12-12 T21 已经真实专项与独立静态解剖验收：材料身份提交 4040ea743b33933ce1f54dc9e8172ce53913a86d；有限顶平台前置修复 \
+1482f52fbf91eb9f53866ba9e1d19bea01a77e1e。Xcode/visionOS 27.2 原生三套件30定义、90参数实例、0失败/0跳过；完整原 \
+model/part/顶点/原面与所有蒙皮槽贯通，12类坏源映射、错表面/原顶点/缺Source、实际Stage换手/换指序SHA和缺标定均拒绝。\
+十指各0.08rad扰动最大Core/native误差2.9085905e-7m，最小实际位移1.8960881mm；754原始指腹面运动后不重选。全部88键零/半/满深度对照原生Float，\
+最大误差5.12577e-8m，配置触点最小有限边界余量5.08754mm。根代理与独立代理已审掌侧/掌背/双侧真几何及Roamer双手近景，未见跨指/掌背/指甲误选；scene已detached、\
+相机已handoff并确认AX恢复。回执：research/2026-12-12/native-key-plateau/receipt.json 与 \
+native-hand-material-identity/receipt.json；raw/xcresult位于 \
+/Volumes/CRH/HappyPianist-T21-20261212.xm1xf1。工程搜索域不等于自然域，T15、连续碰撞/触键和整曲演奏未在此核销；静态页面仍明确人物动作尚未完成。\
+以下为历史过程。
+
+2026-12-12 接续实测：CRH 已恢复挂载（约603 GiB可用），Xcode 27.2 / visionOS 27.2 已核实。冻结当前源码于 \
+/Volumes/CRH/HappyPianist-T21-20261212.xm1xf1/source，独立 DerivedData 与模块缓存，不覆盖记谱并行改动。原样原生专项26定义/2套件中 \
+SkinSurface 通过，HandRig 在真实 MIDI21 键帽抛 invalidCapTopology(21)，未完成十指接触验收。新增10类原始材料映射负例在旧实现全部失败（缺失、错长度、\
+重复、负索引被接受）；正在以完整 native part/原顶点原面映射修根因，并诊断实际有限键帽分类，随后复验88键与真实可见指腹。原始回执为该目录 baseline/red 日志和 \
+xcresult；不得据此标完成。
+
 2026-12-12 交付计划收敛：唯一当前主线。接续十指材料与已有工作树，恢复隔离构建环境后复验；不先展开新算法。历史证据如下。
 
 2026-12-12 计划复审：先复验十指候选及实际原始材料身份、左右手共用 body part 的指间归属和错误索引负例；当前构建盘未挂载，内置盘仅约 14 GiB 可用。\
@@ -25,10 +41,14 @@ RecitalSkinSurfaceTests；再核对自然关节域和真实动作，不将工程
 [[tasks]]
 id = "P1-T22"
 title = "原生实际触键与研究姿态发布"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
+2026-12-12 接续唯一主线：T21 已由真实专项、源材料身份与GPU静态显示核销。原生绑定入口的三项旧合同反例已Red；唯一sampler中点Red快照已冻结，随后串行联合Green。\
+本次actual native捕获已与OpenUSD源独立对照，正式research合同与profile已产出，但其visionOS动态发布尚待本轮实测；不借fixture冒充正式合同。\
+下一步按中点Red→联合Green→0迭代/rest/小扰动真实往返→首release实际小窗推进，先量入口与单solve成本，保留不通过姿态/原面见证，尚不跑昂贵整首段。
+
 2026-12-12 交付计划收敛：A：完成真实曲首 0–4.170 s 的同版研究绑定与原生双手连续播放；只在可复现失败时启用一个备选。历史证据如下。
 
 2026-12-12 计划复审：最小真实连续段按当前事件为 0–4.170 s（G2、右手 B3/D4/F♯4、左手 D2，含准备、攻击、持音与释放）。先建立同版 rig.json、\
