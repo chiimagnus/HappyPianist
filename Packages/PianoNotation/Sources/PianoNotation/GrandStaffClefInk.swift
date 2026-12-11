@@ -12,12 +12,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
         let source: ScoreClef
         let glyph: GrandStaffGlyphToken
         let ink: GrandStaffClefInk
-        let x: Double
+        private(set) var x: Double
         let staffStep: Int
+        let verticalOffset: Double
         let scale: Double
         let argb: UInt32?
 
-        init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil) {
+        init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil, beforeBarline: Bool = false) {
             guard source.isPrintObjectVisible else { return nil }
             let writtenGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
                 octaveChange: source.octaveChange)
@@ -25,8 +26,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
             self.source = source
             self.glyph = glyph
             ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
-                octaveChange: source.octaveChange)
-            self.x = x
+                octaveChange: source.octaveChange, attributes: source.attributes)
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             // MusicXML ignores line for additional clefs; use the normal glyph anchor.
             let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...5).contains($0) ? $0 : nil } ?? defaultLine
@@ -35,13 +35,24 @@ struct GrandStaffClefInk: Equatable, Sendable {
                 ? GrandStaffEngravingMetrics().glyphScale(size: ScoreNoteSize(rawValue: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
             scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"])
+            let written = GrandStaffWrittenPosition(source.attributes)
+            let automaticX = beforeBarline ? x - max(ink.advance, ink.bounds.maxX) * scale : x
+            self.x = written?.x(automatic: automaticX, origin: beforeBarline ? automaticX : 0) ?? automaticX
+            let baseline = Double(staffStep) / 2
+            verticalOffset = (written?.y(automatic: baseline, origin: 4) ?? baseline) - baseline
             argb = GrandStaffWrittenColor.argb(source.attributes["color"])
         }
 
         var minX: Double { x + Double(ink.bounds.minX) * scale }
         var maxX: Double { x + Double(ink.bounds.maxX) * scale }
         var nextX: Double { max(maxX, x + ink.advance * scale) + 0.2 }
-        var staffSteps: [Int] { ink.staffSteps(anchor: staffStep, scale: scale) }
+        var staffSteps: [Int] { ink.staffSteps(anchor: Double(staffStep) + 2 * verticalOffset, scale: scale) }
+
+        func translatedX(by offset: Double) -> Self {
+            var result = self
+            result.x += offset
+            return result
+        }
     }
 
     private struct Key: Hashable, Sendable {
@@ -62,9 +73,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
         return result
     }()
 
-    static func make(glyph: String, signToken: String?, octaveChange: Int?) -> Self {
+    static func make(glyph: String, signToken: String?, octaveChange: Int?, attributes: [String: String] = [:]) -> Self {
         guard !glyph.isEmpty else { return .init(path: Path(), advance: 0) }
         let key = key(glyph: glyph, signToken: signToken, octaveChange: octaveChange)
+        let textAttributes = attributes.filter { ["font-family", "font-style", "font-weight"].contains($0.key) }
+        if key.number != nil, !textAttributes.isEmpty {
+            return measure(key, textAttributes: textAttributes)
+        }
         return catalog[key] ?? measure(key)
     }
 
@@ -73,12 +88,12 @@ struct GrandStaffClefInk: Equatable, Sendable {
         return Key(glyph: glyph, number: number, above: number != nil && (octaveChange ?? 0) > 0)
     }
 
-    private static func measure(_ key: Key) -> Self {
+    private static func measure(_ key: Key, textAttributes: [String: String] = [:]) -> Self {
         let base = GrandStaffWrittenTextInk.measure(key.glyph, attributes: [:], musicFont: true,
             referenceEmStaffSpaces: 4)
         var path = Path(base.path)
         if let number = key.number {
-            let numeral = GrandStaffWrittenTextInk.measure(number, attributes: ["font-family": "TimesNewRomanPSMT"],
+            let numeral = GrandStaffWrittenTextInk.measure(number, attributes: ["font-family": "TimesNewRomanPSMT"].merging(textAttributes) { _, written in written },
                 referenceEmStaffSpaces: 1.05)
             let baseBounds = path.boundingRect
             let numberBounds = numeral.path.boundingBoxOfPath
@@ -91,7 +106,11 @@ struct GrandStaffClefInk: Equatable, Sendable {
     }
 
     func staffSteps(anchor: Int, scale: Double) -> [Int] {
-        [Int(floor(Double(anchor) + 2 * scale * bounds.minY)),
-         Int(ceil(Double(anchor) + 2 * scale * bounds.maxY))]
+        staffSteps(anchor: Double(anchor), scale: scale)
+    }
+
+    private func staffSteps(anchor: Double, scale: Double) -> [Int] {
+        [floor(anchor + 2 * scale * bounds.minY),
+         ceil(anchor + 2 * scale * bounds.maxY)].compactMap { Int(exactly: $0) }
     }
 }

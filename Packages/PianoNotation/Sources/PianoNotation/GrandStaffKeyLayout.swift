@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 
 /// A key's ordered glyph placements are shared by fixed headers and changes
 /// within the score. A cancellation before a barline uses its own origin.
@@ -6,10 +7,16 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
     struct Glyph: Equatable, Sendable {
         let sourceIndex: Int
         let ink: GrandStaffAccidentalInk
+        let outline: Path
+        let advance: Double
         let staffStep: Int
         let x: Double
         let centeredOnAdvance: Bool
         let measuresExtraInk: Bool
+
+        func originX(scale: Double) -> Double {
+            x - (centeredOnAdvance ? advance * scale / 2 : 0)
+        }
     }
 
     struct Run: Equatable, Sendable {
@@ -24,6 +31,18 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         static let traditionalStride = 0.78
 
         var staffSteps: [Int] { glyphs.map(\.staffStep) }
+
+        func horizontalBounds(scale: Double) -> ClosedRange<Double> {
+            let scale = scale * fontScale
+            var left = x
+            var right = x + width
+            for glyph in glyphs {
+                let origin = x + glyph.originX(scale: scale)
+                left = min(left, origin + glyph.outline.boundingRect.minX * scale)
+                right = max(right, origin + max(glyph.advance, glyph.outline.boundingRect.maxX) * scale)
+            }
+            return left...right
+        }
 
         func placed(at x: Double, verticalOffset: Double = 0) -> Self {
             .init(cancellation: cancellation, x: x, glyphs: glyphs, width: width,
@@ -73,7 +92,10 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                     cursor += max(traditionalStride * fontScale,
                         left + right + metrics.accidentalColumnGap)
                 }
-                glyphs.append(.init(sourceIndex: index, ink: ink, staffStep: step, x: x,
+                let outline = GrandStaffWrittenTextInk.measure(ink.glyph, attributes: [:],
+                    musicFont: true, referenceEmStaffSpaces: 4)
+                glyphs.append(.init(sourceIndex: index, ink: ink, outline: Path(outline.path), advance: outline.advance,
+                    staffStep: step, x: x,
                     centeredOnAdvance: !traditional, measuresExtraInk: !traditional || step != defaultStep))
             }
             return .init(cancellation: cancellation, x: 0, glyphs: glyphs,
@@ -89,8 +111,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             let glyphScale = scale * fontScale
             for glyph in glyphs where glyph.measuresExtraInk || fontScale != 1 || verticalOffset != 0 {
                 let center = Double(glyph.staffStep) + 2 * verticalOffset
-                let lower = center + 2 * glyph.ink.bounds.minY * glyphScale
-                let upper = center + 2 * glyph.ink.bounds.maxY * glyphScale
+                let lower = center + 2 * glyph.outline.boundingRect.minY * glyphScale
+                let upper = center + 2 * glyph.outline.boundingRect.maxY * glyphScale
                 if let step = Int(exactly: lower.rounded(.down)) { steps.append(step) }
                 if let step = Int(exactly: upper.rounded(.up)) { steps.append(step) }
             }
@@ -102,8 +124,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
     let beforeBarline: Run?
     let advance: Double
 
-    var inlineMinX: Double? { inline.map(\.x).min() }
-    var inlineMaxX: Double? { inline.map { $0.x + $0.width }.max() }
+    var inlineMinX: Double? { inline.map { $0.horizontalBounds(scale: 0.82).lowerBound }.min() }
+    var inlineMaxX: Double? { inline.map { $0.horizontalBounds(scale: 0.82).upperBound }.max() }
 
     static func make(
         signature: ScoreKeySignature?, previous: ScoreKeySignature?,
