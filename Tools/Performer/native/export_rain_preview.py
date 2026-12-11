@@ -14,6 +14,9 @@ from pathlib import Path
 from mathutils import Matrix, Vector
 from pxr import Usd, UsdGeom, UsdSkel
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rain_stage_fit import fit_rain
+
 SOURCE_SHA = "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d"
 SOURCE_URL = "https://studio.blender.org/characters/rain/v4/"
 CREDIT = "Rain Rig (CC) Blender Foundation | studio.blender.org"
@@ -24,47 +27,9 @@ assert not out.exists(), out
 out.mkdir(parents=True)
 rig = bpy.data.objects["RIG-rain"]
 scene = bpy.context.scene
-scene.frame_set(1)
-props = rig.pose.bones["Properties_IKFK"]
-props["ik_stretch_arms"] = 0.0
-props["ik_stretch_legs"] = 0.0
-props["ik_pole_follow_feet"] = 0.0
-rig.update_tag()
-bpy.context.view_layer.update()
-
-def move(name, target, rotation=None):
-    bone = rig.pose.bones[name]
-    matrix = bone.matrix.copy()
-    if rotation is not None:
-        matrix = rotation.to_4x4() @ matrix
-    matrix.translation = Vector(target)
-    bone.matrix = matrix
-    bpy.context.view_layer.update()
-
-def point(name):
-    return rig.pose.bones[name].head.copy()
-
-# Original forward is -Y, up +Z, left +X. Convert to the common stage
-# (Y up, performer positioned on +Z) without rescaling body proportions.
-shift = 0.66
-def target(x, y, z):
-    return (-x, z-shift, y)
-
-pelvis = point("MSTR-Pelvis")
-pelvis.z -= .28
-move("MSTR-Pelvis", pelvis)
-chest = point("MSTR-Chest")
-chest.y -= .055
-move("MSTR-Chest", chest)
-for side, sign in (("L", -1), ("R", 1)):
-    move("MSTR-Foot."+side, target(sign*.12, .08, .19 if side=="L" else .15))
-    move("IK-Pole-Shin."+side, target(sign*.12, .40, .02))
-    move("IK-Pole-Forearm."+side, target(sign*.35, .85, .46))
-    move("IK-Hand."+side, target(sign*.23, .79, .28),
-         Matrix.Rotation(sign*math.pi/2, 3, "Z"))
-# Settle the ponytail from its straight authoring position.
-move("FK-Hair_Ponytail2", point("FK-Hair_Ponytail2"), Matrix.Rotation(-math.radians(58), 3, "X"))
-move("FK-Hair_Ponytail3", point("FK-Hair_Ponytail3"), Matrix.Rotation(-math.radians(17), 3, "X"))
+# Fit the authoring rig before rebinding its evaluated seated geometry.
+piano = Path(__file__).resolve().parents[3] / "Resources/Piano/piano.usdz"
+shift, static_fit = fit_rain(rig, piano)
 
 # The original cornea and eye-dot use renderer-specific shaders; retain the
 # actual textured eye surface for this static preview, not opaque overlays.
@@ -254,6 +219,7 @@ report = {
         "converterBlender": list(bpy.app.version)},
     "scope": "Seated static preview; no dynamic contact, collision, expression or performance validation.",
     "stage": {"units": "metres", "upAxis": "Y", "pianistDirection": "+Z", "shiftM": shift},
+    "staticFit": static_fit,
     "meshRecords": records, "sourceControlJointCount":len(rig.data.bones),
     "deformJointCount":len(deforms), "nativeJointCount":len(joints),
     "jointPaths":[str(x) for x in joints],
