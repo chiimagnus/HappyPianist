@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 
 /// A written head can be a font glyph or native geometric ink. All bounds are
 /// measured relative to the written pitch in unscaled staff spaces.
@@ -10,6 +11,7 @@ enum GrandStaffNoteheadInk: Equatable {
     }
 
     case glyph(GrandStaffGlyphToken)
+    case measuredGlyph(token: GrandStaffGlyphToken, path: Path)
     case rectangle(filled: Bool)
     case cluster(filled: Bool, span: ClusterSpan? = nil)
     case namedCluster(ScoreNamedClusterGlyph, span: ClusterSpan? = nil)
@@ -17,7 +19,7 @@ enum GrandStaffNoteheadInk: Equatable {
 
     var glyphToken: GrandStaffGlyphToken? {
         switch self {
-        case let .glyph(token): token
+        case let .glyph(token), let .measuredGlyph(token, _): token
         case let .namedCluster(name, _): name.glyphToken
         default: nil
         }
@@ -45,7 +47,18 @@ enum GrandStaffNoteheadInk: Equatable {
         case let .cluster(filled, _): (filled, true)
         case let .namedCluster(name, _):
             if case let .primitive(rounded, filled) = name.kind { (filled, rounded) } else { nil }
-        case .glyph, .text: nil
+        case .glyph, .measuredGlyph, .text: nil
+        }
+    }
+
+    /// A measured body has its own stem attachment and collision edges.
+    var measuredBodyBounds: GrandStaffGlyphBounds? {
+        switch self {
+        case let .text(ink): ink.bodyBounds
+        case let .measuredGlyph(_, path):
+            .init(minX: path.boundingRect.minX, minY: path.boundingRect.minY,
+                  maxX: path.boundingRect.maxX, maxY: path.boundingRect.maxY)
+        default: nil
         }
     }
 
@@ -64,6 +77,9 @@ enum GrandStaffNoteheadInk: Equatable {
             return ink.bounds
         case let .glyph(token):
             return metrics.bounds(for: token)
+        case let .measuredGlyph(_, path):
+            let bounds = path.boundingRect
+            return .init(minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY)
         case .rectangle:
             return .init(minX: -halfWidth, minY: -0.44, maxX: halfWidth, maxY: 0.44)
         case let .cluster(_, span):

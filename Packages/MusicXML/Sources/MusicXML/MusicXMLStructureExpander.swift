@@ -479,6 +479,7 @@ public struct MusicXMLStructureExpander {
                         beams: note.beams,
                         staff: note.staff,
                         voice: note.voice,
+                        voiceToken: note.voiceToken,
                         attackTicks: note.attackTicks,
                         releaseTicks: note.releaseTicks,
                         dynamicsOverrideVelocity: note.dynamicsOverrideVelocity,
@@ -747,6 +748,7 @@ public struct MusicXMLStructureExpander {
             wordsEvents: outputWordsEvents,
             writtenDirections: outputWrittenDirections,
             writtenBarlines: outputWrittenBarlines,
+            writtenMeasureStyles: original.writtenMeasureStyles.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: []

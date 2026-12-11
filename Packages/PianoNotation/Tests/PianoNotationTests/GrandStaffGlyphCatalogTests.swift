@@ -29,6 +29,8 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "restFiveHundredTwelfth=E4EC", "restOneThousandTwentyFourth=E4ED",
         "accidentalFlat=E260", "accidentalNatural=E261", "accidentalSharp=E262",
         "accidentalDoubleSharp=E263", "accidentalDoubleFlat=E264", "augmentationDot=E1E7", "repeatDot=E044",
+        "repeat1Bar=E500", "repeat2Bars=E501", "repeat4Bars=E502",
+        "repeatBarUpperDot=E503", "repeatBarSlash=E504", "repeatBarLowerDot=E505",
         "articulationAccentAbove=E4A0", "articulationStaccatoAbove=E4A2",
         "articulationTenutoAbove=E4A4", "articulationStaccatissimoAbove=E4A6",
         "articulationMarcatoAbove=E4AC",

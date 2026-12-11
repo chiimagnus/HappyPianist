@@ -73,6 +73,7 @@ extension ScoreNotationProjection {
                     grandStaffRoles: grandStaffRoles
                 ),
                 voice: note.voice ?? 1,
+                voiceToken: note.voiceToken,
                 isGrace: note.isGrace,
                 isCue: note.isCue,
                 graceSlash: note.graceSlash,
@@ -169,6 +170,10 @@ extension ScoreNotationProjection {
                 displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             endingPairing: WrittenBarlineProjection.endingPairing(source: sourceScore,
                 performed: performedScore, displayStaff: { grandStaffRoles[$0]?.displayStaff }),
+            measureStyleSpans: WrittenMeasureStyleProjection.spans(source: sourceScore,
+                performed: performedScore, timeline: sourceAttributeTimeline,
+                displayStaff: { part, staff in Self.displayStaff(sourceStaff: staff, partID: part,
+                    grandStaffRoles: grandStaffRoles) }),
             sourceBarlineContinuations: WrittenBarlineProjection.lineContinuations(from: sourceScore.writtenBarlines,
                 displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             performedBarlineContinuations: WrittenBarlineProjection.lineContinuations(from: performedScore.writtenBarlines,

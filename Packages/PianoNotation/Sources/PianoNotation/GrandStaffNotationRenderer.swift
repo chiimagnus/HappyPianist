@@ -89,6 +89,17 @@ struct GrandStaffNotationRenderer {
             in: translatedContext,
             layout: layout
         )
+        for placement in presentation.notationLayout.measureStyles {
+            let symbol = placement.symbol
+            let x = layout.xPosition(placement.xPosition, clamped: false)
+            let y = layout.yPosition(staffStep: 4, staffNumber: symbol.staffNumber)
+            let unit = layout.lineSpacing
+            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: x, ty: y)
+            let highlight = placement.isHighlighted
+                ? resolvedNotationColor(isHighlighted: true, staffNumber: symbol.staffNumber) : nil
+            translatedContext.fill(symbol.path.applying(transform),
+                with: .color(writtenColor(symbol.argb, highlight: highlight)))
+        }
         drawRests(
             presentation.notationLayout.rests,
             in: translatedContext,
@@ -1758,6 +1769,12 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let scale = engravingMetrics.glyphScale(size: item.noteSize)
+        if case let .measuredGlyph(_, path) = ink {
+            let unit = scale * layout.lineSpacing
+            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+            context.fill(path.applying(transform), with: .color(color.opacity(opacity)))
+            return
+        }
         if case let .glyph(token) = ink {
             drawEnclosedGlyph(token, enclosures: item.noteheadEnclosures, baselineAt: point,
                 scale: scale, color: color, opacity: opacity, in: context, layout: layout)

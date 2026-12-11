@@ -115,6 +115,7 @@ struct GrandStaffNotationLayout: Equatable {
     var noteLines: [GrandStaffNoteLineSegment] = []
     var directionLines: [GrandStaffDirectionLineSegment] = []
     var endings: [GrandStaffEndingSegment] = []
+    var measureStyles: [GrandStaffMeasureStyleLayout.Placement] = []
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {
@@ -546,8 +547,12 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     }
 
     /// Extents for the stable viewport, not additional written pitches.
-    func textInkStaffSteps(metrics: GrandStaffEngravingMetrics) -> [Int] {
-        guard case .text = noteheadInk, let bounds = noteheadBounds(metrics: metrics) else { return [] }
+    func measuredHeadStaffSteps(metrics: GrandStaffEngravingMetrics) -> [Int] {
+        guard let ink = noteheadInk, let bounds = noteheadBounds(metrics: metrics) else { return [] }
+        switch ink {
+        case .text, .measuredGlyph: break
+        default: return []
+        }
         let scale = 2 * metrics.glyphScale(size: noteSize)
         return [floor(Double(staffStep) + bounds.minY * scale),
                 ceil(Double(staffStep) + bounds.maxY * scale)].compactMap { Int(exactly: $0) }

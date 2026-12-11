@@ -116,6 +116,8 @@ struct MusicXMLParserDelegateState {
     var wordsEvents: [MusicXMLWordsEvent] = []
     var writtenDirections: [MusicXMLWrittenDirection] = []
     var writtenBarlines: [MusicXMLWrittenBarline] = []
+    var writtenMeasureStyles: [MusicXMLWrittenMeasureStyle] = []
+    var currentMeasureStyleSourceOrdinal = 0
     var measures: [ScoreMeasureSpan] = []
     var repeatDirectives: [MusicXMLRepeatDirective] = []
     var endingDirectives: [MusicXMLEndingDirective] = []
@@ -255,6 +257,8 @@ struct MusicXMLParserDelegateState {
     var accidentalAttributes: [String: String] = [:]
     var noteStaff: Int?
     var noteVoice: Int?
+    var noteVoiceToken: String?
+    var partStaves: [String: Int] = [:]
     var noteTies: [PendingTie] = []
     var noteSlurs: [PendingSlur] = []
     var noteTuplets: [PendingTuplet] = []

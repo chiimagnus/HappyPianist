@@ -17,6 +17,7 @@ public extension PreparedPractice {
             marks: projected.marks, wedgeEndpoints: projected.wedgeEndpoints,
             directionLinePairing: projected.directionLinePairing,
             writtenBarlines: projected.writtenBarlines, endingPairing: projected.endingPairing,
+            measureStyleSpans: projected.measureStyleSpans,
             sourceBarlineContinuations: continuations, attributeChanges: projected.attributeChanges)
     }
 }

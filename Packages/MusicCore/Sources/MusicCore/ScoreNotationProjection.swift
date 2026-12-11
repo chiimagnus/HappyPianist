@@ -259,6 +259,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let isPrintObjectVisible: Bool
         public let staff: Int
         public let voice: Int
+        public let voiceToken: String?
         public let isGrace: Bool
         public let isCue: Bool
         public let graceSlash: Bool
@@ -298,6 +299,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             isPrintObjectVisible: Bool = true,
             staff: Int = 1,
             voice: Int = 1,
+            voiceToken: String? = nil,
             isGrace: Bool = false,
             isCue: Bool = false,
             graceSlash: Bool = false,
@@ -329,6 +331,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.isPrintObjectVisible = isPrintObjectVisible
             self.staff = staff
             self.voice = voice
+            self.voiceToken = voiceToken
             self.isGrace = isGrace
             self.isCue = isCue
             self.graceSlash = graceSlash
@@ -402,6 +405,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let directionLinePairing: ScoreDirectionLinePairing
     public let writtenBarlines: [ScoreWrittenBarline]
     public let endingPairing: ScoreEndingPairing
+    public let measureStyleSpans: [ScoreMeasureStyleSpan]
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
@@ -429,6 +433,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         directionLinePairing: ScoreDirectionLinePairing = .init(source: [], performed: [], measures: []),
         writtenBarlines: [ScoreWrittenBarline] = [],
         endingPairing: ScoreEndingPairing = .init(),
+        measureStyleSpans: [ScoreMeasureStyleSpan] = [],
         sourceBarlineContinuations: [ScoreBarlineLineContinuation] = [],
         performedBarlineContinuations: [ScoreBarlineLineContinuation]? = nil,
         attributeChanges: [AttributeChange] = [],
@@ -451,6 +456,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.directionLinePairing = directionLinePairing
         self.writtenBarlines = writtenBarlines
         self.endingPairing = endingPairing
+        self.measureStyleSpans = measureStyleSpans
         self.attributeChanges = attributeChanges
         let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
         self.nonArpeggiatePairing = pairing

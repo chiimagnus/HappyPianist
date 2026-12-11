@@ -509,6 +509,7 @@ struct GrandStaffChordLayoutService {
                 return lhs.id < rhs.id
             }
             if ordered.contains(where: { note in
+                if note.noteheadInk?.measuredBodyBounds != nil { return true }
                 if case .text = note.noteheadInk { return true }
                 return note.noteheadInk?.isCluster == true
             }) {
@@ -533,7 +534,7 @@ struct GrandStaffChordLayoutService {
     private func noteheadAttachmentOffset(note: Note, direction: GrandStaffStemDirection, chordScale: Double) -> Double {
         let sign: Double = direction == .up ? 1 : -1
         let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
-        if case let .text(ink) = note.noteheadInk, let bounds = ink.bodyBounds {
+        if let bounds = note.noteheadInk?.measuredBodyBounds {
             let edge = direction == .up ? bounds.maxX : bounds.minX
             return sign * 0.5 * ratio - edge / metrics.noteheadColumnWidth
         }
@@ -558,6 +559,8 @@ struct GrandStaffChordLayoutService {
             let firstDisplacement: Double
             if case let .text(ink) = note.noteheadInk {
                 firstDisplacement = max(1, ink.bounds.width / metrics.noteheadColumnWidth)
+            } else if let bounds = note.noteheadInk?.measuredBodyBounds {
+                firstDisplacement = max(1, bounds.width / metrics.noteheadColumnWidth)
             } else {
                 firstDisplacement = 1
             }
