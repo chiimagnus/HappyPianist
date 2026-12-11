@@ -1,0 +1,121 @@
+import CryptoKit
+import Foundation
+import Practice
+
+/// The selected, immutable inputs. Runtime entities remain owned by their view/runtime.
+struct LoadedRecitalStage: Sendable {
+    let configuration: RecitalStageConfiguration
+    let configurationSHA256: String
+    let performerURL: URL
+    let pianoURL: URL
+    let geometryURL: URL
+    let geometry: RecitalPianoGeometry
+    let assets: RecitalSpatialAssets?
+    let nativeImportContract: RecitalNativeImportContract?
+    let researchMotionURL: URL?
+}
+
+enum RecitalStageResources {
+    static var bundledConfigurationURL: URL? {
+        Bundle.main.resourceURL?.appending(path: "R1Stage.bundle/configuration.json")
+    }
+
+    static var allowsResearch: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    @concurrent
+    static func bundled() async throws -> LoadedRecitalStage {
+        guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        return try resolve(configurationURL: url, allowResearch: allowsResearch)
+    }
+
+    static func configuration(at url: URL, allowResearch: Bool) throws -> (RecitalStageConfiguration, Data) {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 1_048_576 else {
+            throw RecitalArchiveError.fileTooLarge
+        }
+        let bytes = try Data(contentsOf: url)
+        let value = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
+        try value.validate(allowResearch: allowResearch)
+        return (value, bytes)
+    }
+
+    static func resolve(configurationURL: URL, allowResearch: Bool) throws -> LoadedRecitalStage {
+        try Task.checkCancellation()
+        let (configuration, bytes) = try configuration(at: configurationURL, allowResearch: allowResearch)
+        let root = configurationURL.deletingLastPathComponent()
+        let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
+        let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
+        if let rig = configuration.performer.rig { _ = try validated(rig, root: root, limit: 1_048_576) }
+        if let calibration = configuration.performer.calibration { _ = try validated(calibration, root: root, limit: 1_048_576) }
+        let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
+        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf: geometryURL))
+        try geometry.validate()
+        let nativeImportContract: RecitalNativeImportContract?
+        let assets: RecitalSpatialAssets?
+        if let reference = configuration.performer.nativeImportContract {
+            let url = try validated(reference, root: root, limit: 1_048_576)
+            let contract = try RecitalNativeImportContract.verified(data: Data(contentsOf: url), expectedSHA256: reference.sha256)
+            guard let rig = configuration.performer.rig,
+                  contract.sourceJoints.count == configuration.performer.jointCount else {
+                throw RecitalStageConfiguration.Failure.binding
+            }
+            let selectedAssets = RecitalSpatialAssets(version: 2, units: "metres", upAxis: "Y", pianistDirection: "+Z",
+                performer: .init(file: configuration.performer.model.file, sha256: configuration.performer.model.sha256),
+                piano: .init(file: configuration.piano.model.file, sha256: configuration.piano.model.sha256),
+                geometry: .init(file: configuration.piano.geometry.file, sha256: configuration.piano.geometry.sha256),
+                performerSourceSha256: configuration.performer.sourceSHA256, rigSourceSha256: rig.sha256,
+                meshes: contract.sourceMeshes, pianoSourceSha256: configuration.piano.sourceSHA256,
+                joints: contract.sourceJoints)
+            try selectedAssets.validate(keyboardHash: configuration.piano.geometry.sha256)
+            try contract.validate(assets: selectedAssets)
+            nativeImportContract = contract
+            assets = selectedAssets
+        } else {
+            nativeImportContract = nil
+            assets = nil
+        }
+        let researchMotion = try configuration.researchMotion.map { try validated($0, root: root, limit: 64 * 1_048_576) }
+        try Task.checkCancellation()
+        return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
+            performerURL: performer, pianoURL: piano, geometryURL: geometryURL, geometry: geometry,
+            assets: assets, nativeImportContract: nativeImportContract, researchMotionURL: researchMotion)
+    }
+
+    static func validated(_ file: RecitalStageConfiguration.File, root: URL, limit: Int) throws -> URL {
+        let url = try file.resolvedURL(relativeTo: root)
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size > 0 else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        guard size <= limit else { throw RecitalArchiveError.fileTooLarge }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let bytes = try handle.read(upToCount: 1_048_576), !bytes.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: bytes)
+        }
+        guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == file.sha256 else {
+            throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
+        }
+        return url
+    }
+
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+extension RecitalArchiveLoader {
+    func loadStage() throws -> LoadedRecitalStage {
+        guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        return try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
+                                                allowResearch: RecitalStageResources.allowsResearch)
+    }
+}

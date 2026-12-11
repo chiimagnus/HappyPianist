@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Practice
 import RealityKit
 import simd
 
@@ -14,12 +15,11 @@ struct RecitalNativeImportContract: Codable, Sendable {
     }
 
     static func bundledSources() -> [Source] {
-        guard let root = Bundle.main.resourceURL else { return [] }
-        return [
-            .init(performerSHA256: "4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb",
-                  url: root.appendingPathComponent("R1NativeImportContracts.bundle/J8-warm-native-import-contract.json"),
-                  sha256: "ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39")
-        ]
+        guard let url = RecitalStageResources.bundledConfigurationURL,
+              let (configuration, _) = try? RecitalStageResources.configuration(at: url, allowResearch: RecitalStageResources.allowsResearch),
+              let reference = configuration.performer.nativeImportContract,
+              let contractURL = try? reference.resolvedURL(relativeTo: url.deletingLastPathComponent()) else { return [] }
+        return [.init(performerSHA256: configuration.performer.model.sha256, url: contractURL, sha256: reference.sha256)]
     }
 
     struct Part: Codable, Sendable {

@@ -281,6 +281,66 @@ render is needed. Run it in the visionOS Simulator test host described in
 [testing](../../docs/testing.md), separately from suites that simulate global audio
 interruptions. These checks supplement actual App transport and stage inspection.
 
+## Replace a research motion candidate
+
+The checked-in fixed example uses
+[`Resources/Stage/cc0-opening-research.json`](../../Resources/Stage/cc0-opening-research.json)
+and the three assets in `Resources/ResearchDemo/opening/`. Running that example
+requires neither the historical research ZIP nor an old `.build` directory.
+Its Debug selection, frozen identities and playback boundary are documented in
+[the fixed Demo configuration](../../docs/configuration.md#固定研究-demo).
+
+[`prepare_research_demo.py`](prepare_research_demo.py) recovers a bounded excerpt
+from an explicitly selected historical version-1 bone candidate. It preserves the
+source rotations, pelvis samples and exact time knots, uses rest translations/scales
+from the same independent native import contract, and retains the contract's authored
+morph defaults. It does not solve motion, retarget assets, synthesize missing poses
+or claim dynamic morph evidence. Both interval endpoints must already be source knots.
+
+The command below reproduces the reviewed excerpt when the recovered source exists
+at the shown local path. On another checkout, explicitly obtain and select the actual
+candidate with `HP_MOTION_SOURCE`; the repository does not recreate its 6,818 source
+frames. Those historical frames are not an accepted complete performance. The selected
+source must match the configuration's performer, piano and geometry, and the manifest's
+performance and plan identities.
+
+```sh
+HP_MOTION_SOURCE=".build/t20-demo-20261211/frozen/R1ResearchMotion.json"
+mkdir -p .build
+HP_RESEARCH_DIR="$(mktemp -d "$PWD/.build/r1-research-replacement.XXXXXX")"
+cp Resources/Stage/cc0-opening-research.json "$HP_RESEARCH_DIR/configuration.json"
+
+python3 Tools/PerformanceExport/prepare_research_demo.py \
+  --source "$HP_MOTION_SOURCE" \
+  --configuration "$HP_RESEARCH_DIR/configuration.json" \
+  --asset-root . \
+  --manifest Resources/App/R1Recitals.bundle/SeedScores/R1Reference/manifest.json \
+  --start 0 --end 3.4408333333333334 --title '双腕起动候选' \
+  --output "$HP_RESEARCH_DIR/research-motion.json" --write-reference
+```
+
+For that exact source and title, the result has 111 frames, 61 joints and eight morph
+rows, and is byte-identical to the checked-in `research-motion.json`.
+`--write-reference` updates only the copied configuration's `researchMotion` file/hash
+and writes its adjacent `configuration.json.inputs.xcfilelist`. The generated file
+reference is relative to the explicit asset root; keep the output within that root.
+Select this copied configuration through the existing
+[stage build settings](../../docs/configuration.md#选择研发舞台) to compare it in the App.
+The fixed baseline remains separate from the replacement candidate.
+
+The recovered source records no `calibrationSHA256`, so its profile deliberately has
+`calibration: null`. Attaching a later calibration would invent provenance and is
+rejected. A source with a calibration identity must match the selected calibration.
+
+Future producers may emit `research-local-trs/v1` directly and enter the same Debug
+stage-configuration and playback path without this historical-source adapter.
+Such a candidate still needs matching musical/physical identities, a complete joint
+and morph binding, and complete frames for its declared interval. Update its copied
+profile and regenerate the adjacent input list using the documented stage installer.
+Native playback, transport controls and continuous visible skin motion must then be
+reviewed for that candidate; file generation alone does not transfer the fixed
+Demo's acceptance or satisfy the formal complete-motion gate.
+
 ## Replan actual hands or initialize mechanical gates
 
 The existing comparison command checks the selected MusicXML against every frozen

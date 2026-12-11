@@ -14,6 +14,7 @@ final class RecitalSession {
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
     private(set) var durationSeconds = 0.0
+    private(set) var playbackStartSeconds = 0.0
     private(set) var errorMessage: String?
     private(set) var spatialProgramID = UUID()
     private(set) var windowPresentationID: UUID?
@@ -45,6 +46,10 @@ final class RecitalSession {
     }
 
     var canPlay: Bool { program != nil && !isBusy }
+
+    func loadStage() async throws -> LoadedRecitalStage {
+        try await loader.loadStage()
+    }
 
     func presentWindow(_ identity: UUID) {
         guard windowPresentationID != identity else { return }
@@ -131,6 +136,7 @@ final class RecitalSession {
         program = nil
         positionSeconds = 0
         durationSeconds = 0
+        playbackStartSeconds = 0
         isPlaying = false
         observationTask?.cancel()
         observationTask = nil
@@ -138,13 +144,23 @@ final class RecitalSession {
         audio = nil
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
-            let loaded = try await loader.load(entry, reusing: previousPreparation)
+            var loaded = try await loader.load(entry, reusing: previousPreparation)
+            #if DEBUG
+            loaded = try await loader.attachingResearchMotion(to: loaded)
+            #endif
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
             let format: PianoAudioFormat
+            let playbackRange: ClosedRange<Double>
             do {
                 format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
                                                          minimumDuration: loaded.duration)
+                try Task.checkCancellation()
+                if let window = loaded.researchPlaybackRange {
+                    playbackRange = try await nextAudio.setPlaybackRange(window)
+                } else {
+                    playbackRange = 0...format.duration
+                }
                 try Task.checkCancellation()
                 if initiallyMuted {
                     await nextAudio.setVolume(0)
@@ -156,7 +172,8 @@ final class RecitalSession {
             }
             audio = nextAudio
             program = loaded
-            durationSeconds = format.duration
+            playbackStartSeconds = playbackRange.lowerBound
+            durationSeconds = playbackRange.upperBound
             isLoading = false
             try await refresh(nextAudio)
         }
@@ -180,7 +197,7 @@ final class RecitalSession {
         guard let audio, seconds.isFinite, seconds >= 0, program != nil else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            try await audio.seek(to: min(seconds, durationSeconds))
+            try await audio.seek(to: max(playbackStartSeconds, min(seconds, durationSeconds)))
             try Task.checkCancellation()
             try await refresh(audio)
         }
@@ -190,7 +207,7 @@ final class RecitalSession {
         guard let audio else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            try await audio.seek(to: 0)
+            try await audio.seek(to: playbackStartSeconds)
             try Task.checkCancellation()
             try await audio.play()
             try Task.checkCancellation()
@@ -226,6 +243,7 @@ final class RecitalSession {
         isLoading = false
         positionSeconds = 0
         durationSeconds = 0
+        playbackStartSeconds = 0
         enqueue(cleanup: { await oldAudio?.close() }) {}
     }
 

@@ -36,6 +36,7 @@ struct LibraryWindowRootView: View {
             songLibraryViewModel: songLibraryViewModel,
             diagnosticsViewModel: diagnosticsViewModel,
             isPracticeSetupReady: pianoSetupCoordinator.isSetupReady,
+            recitalSession: recitalSession,
             onChoosePiano: {
                 closeRecital()
                 pianoSetupCoordinator.reset()
@@ -74,6 +75,7 @@ struct LibraryContentView: View {
     @Bindable var songLibraryViewModel: SongLibraryViewModel
     @Bindable var diagnosticsViewModel: DiagnosticsViewModel
     let isPracticeSetupReady: Bool
+    let recitalSession: RecitalSession
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
@@ -83,6 +85,7 @@ struct LibraryContentView: View {
             viewModel: songLibraryViewModel,
             diagnosticsViewModel: diagnosticsViewModel,
             isPracticeSetupReady: isPracticeSetupReady,
+            recitalSession: recitalSession,
             onChoosePiano: onChoosePiano,
             onStartPractice: onStartPractice,
             onStartRecital: onStartRecital

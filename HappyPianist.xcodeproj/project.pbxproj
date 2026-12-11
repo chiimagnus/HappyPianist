@@ -16,8 +16,6 @@
 		A10400000000000000000001 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* Practice */; };
 		A10500000000000000000001 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = A10500000000000000000003 /* PianoNotation */; };
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
-		B20600000000000000000008 /* piano.usdz in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000004 /* piano.usdz */; };
-		B2060000000000000000000B /* performer.usdz in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000005 /* performer.usdz */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
 		B20800000000000000000001 /* page-1.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = B20700000000000000000001 /* page-1.png */; };
@@ -74,6 +72,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				R1NativeImportContracts.bundle,
 				R1ResearchRecitals.bundle,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
@@ -181,6 +180,7 @@
 				D85596A72F83FF72005BE7FE /* Resources */,
 				B20800000000000000000003 /* Stage score engraving */,
 				B2060000000000000000000C /* Stage local research music */,
+				B20900000000000000000001 /* Stage configured recital assets */,
 			);
 			buildRules = (
 			);
@@ -322,6 +322,27 @@
 			shellPath = /bin/sh;
 			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/scripts/install-research-recitals.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
 		};
+		B20900000000000000000001 /* Stage configured recital assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputFileListPaths = (
+				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/install-recital-stage.py",
+				"$(R1_STAGE_CONFIGURATION)",
+			);
+			name = "Stage configured recital assets";
+			outputFileListPaths = (
+				"$(SRCROOT)/scripts/recital-stage.outputs.xcfilelist",
+			);
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/scripts/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
@@ -329,8 +350,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B20600000000000000000008 /* piano.usdz in Resources */,
-				B2060000000000000000000B /* performer.usdz in Resources */,
 				A10800000000000000000001 /* Audio in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -560,6 +579,8 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Stage/cc0.json";
+				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -626,6 +647,8 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Stage/cc0.json";
+				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;

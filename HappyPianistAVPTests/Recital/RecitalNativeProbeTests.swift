@@ -157,8 +157,8 @@ struct RecitalNativeProbeTests {
     private let nativeImportContractDigest = "ce1b87a5d03ed4860e8192d732de141cb020586ce425d34cb992e003d4112c39"
 
     private func nativeImportContractData() throws -> Data {
-        let root = try #require(Bundle.main.resourceURL).appendingPathComponent("R1NativeImportContracts.bundle")
-        return try Data(contentsOf: root.appendingPathComponent("J8-warm-native-import-contract.json"))
+        let source = try #require(RecitalNativeImportContract.bundledSources().first)
+        return try Data(contentsOf: source.url)
     }
 
     @MainActor @Test func publicNativeBindingChecksReleaseEightFreshImports() async throws {
@@ -240,7 +240,7 @@ struct RecitalNativeProbeTests {
         await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
         // Restore the original bytes and loader descriptor; the next actual import must remain usable.
         try FileManager.default.removeItem(at: directory.appendingPathComponent("performer.usdz"))
-        try FileManager.default.copyItem(at: resource.appendingPathComponent("performer.usdz"),
+        try FileManager.default.copyItem(at: resource.performerURL,
                                         to: directory.appendingPathComponent("performer.usdz"))
         try originalDescriptor.write(to: descriptorURL)
         try setSpatialManifest(fixture.directory, data: originalDescriptor)
@@ -389,7 +389,7 @@ struct RecitalNativeProbeTests {
         try changed.write(to: descriptorURL)
         try setSpatialManifest(fixture.directory, data: changed)
         await #expect(throws: (any Error).self) { _ = try await fixture.loader.load(fixture.entry) }
-        let resource = try bundledStageAssets().appendingPathComponent("piano.usdz")
+        let resource = try bundledStageAssets().pianoURL
         try FileManager.default.removeItem(at: directory.appendingPathComponent("piano.usdz"))
         try FileManager.default.copyItem(at: resource, to: directory.appendingPathComponent("piano.usdz"))
         try originalDescriptor.write(to: descriptorURL)
@@ -466,8 +466,9 @@ struct RecitalNativeProbeTests {
                 "runtimeFrames": metrics.frames, "logicalOwnersReleased": true]
     }
 
-    private func bundledStageAssets() throws -> URL {
-        try #require(Bundle.main.resourceURL)
+    private func bundledStageAssets() throws -> LoadedRecitalStage {
+        let url = try #require(RecitalStageResources.bundledConfigurationURL)
+        return try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
     }
 
     private func stageDescriptor() throws -> Data {
@@ -490,9 +491,8 @@ struct RecitalNativeProbeTests {
             let source = try bundledStageAssets()
             let destination = fixture.directory.appendingPathComponent("spatial")
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
-            for file in ["performer.usdz", "piano.usdz"] {
-                try FileManager.default.copyItem(at: source.appendingPathComponent(file),
-                                                to: destination.appendingPathComponent(file))
+            for (file, url) in [("performer.usdz", source.performerURL), ("piano.usdz", source.pianoURL)] {
+                try FileManager.default.copyItem(at: url, to: destination.appendingPathComponent(file))
             }
             try FileManager.default.copyItem(at: fixture.directory.appendingPathComponent("piano-geometry.json"),
                                             to: destination.appendingPathComponent("piano-geometry.json"))

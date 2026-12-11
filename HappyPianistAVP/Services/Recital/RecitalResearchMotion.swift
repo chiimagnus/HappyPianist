@@ -1,0 +1,170 @@
+import Foundation
+import Practice
+import simd
+
+/// One local-pose interpolation operation for both reviewed performance and
+/// explicitly bounded research. Callers retain their own acceptance gates.
+enum RecitalPoseSampling {
+    static func interpolate(_ a: RecitalCompleteMotionDocument.Pose,
+                            _ b: RecitalCompleteMotionDocument.Pose,
+                            at time: Double) -> RecitalCompleteMotionDocument.Pose {
+        if time == a.time { return a }
+        if time == b.time { return b }
+        let u = (time - a.time) / (b.time - a.time)
+        let joints = zip(a.joints, b.joints).map { left, right in
+            let q = simd_slerp(simd_quatd(vector: SIMD4(left.rotation)),
+                              simd_quatd(vector: SIMD4(right.rotation)), u).vector
+            return RecitalCompleteMotionDocument.JointTransform(
+                position: zip(left.position, right.position).map { $0 == $1 ? $0 : (1 - u) * $0 + u * $1 },
+                rotation: [q.x, q.y, q.z, q.w], scale: left.scale)
+        }
+        let morphs = zip(a.morphs, b.morphs).map { left, right in
+            zip(left, right).map { (1 - u) * $0 + u * $1 }
+        }
+        return .init(time: time, joints: joints, morphs: morphs)
+    }
+}
+
+extension LoadedRecital {
+    var hasPerformerMotion: Bool {
+        if spatial?.motion != nil { return true }
+        #if DEBUG
+        return researchMotion != nil
+        #else
+        return false
+        #endif
+    }
+
+    var researchMotionUnavailableForScore: Bool {
+        #if DEBUG
+        return stage?.researchMotionURL != nil && researchMotion == nil && spatial?.motion == nil
+        #else
+        return false
+        #endif
+    }
+
+    var researchPlaybackRange: ClosedRange<Double>? {
+        #if DEBUG
+        return researchMotion?.window
+        #else
+        return nil
+        #endif
+    }
+}
+
+#if DEBUG
+/// Research data keeps its real coverage and missing evidence. It cannot be
+/// constructed as RecitalCompleteMotion or supplied to a distribution profile.
+struct RecitalResearchMotion: Sendable {
+    struct Document: Decodable, Sendable {
+        struct Identities: Decodable, Sendable {
+            let score: String
+            let plan: String
+            let performance: String
+            let physicalConfiguration: String
+        }
+        struct Provenance: Decodable, Sendable {
+            let sourceMotionSHA256: String
+            let method: String
+            let morphs: String
+            let limitations: [String]
+        }
+        let version: Int
+        let kind: String
+        let title: String
+        let identities: Identities
+        let provenance: Provenance
+        let maximumFrameInterval: Double
+        let binding: RecitalCompleteMotionDocument.Binding
+        let frames: [RecitalCompleteMotionDocument.Pose]
+    }
+
+    let document: Document
+    let window: ClosedRange<Double>
+    var binding: RecitalCompleteMotionDocument.Binding { document.binding }
+    var title: String { document.title }
+
+    init(document: Document, stage: LoadedRecitalStage, program: LoadedRecital) throws {
+        try self.init(document: document, stage: stage)
+        guard try applies(to: program) else { throw RecitalCompleteMotionError.identity }
+    }
+
+    /// Validate the file and its physical binding before deciding which score may use it.
+    init(document: Document, stage: LoadedRecitalStage) throws {
+        guard stage.configuration.scope == .localResearch,
+              let assets = stage.assets, stage.nativeImportContract != nil,
+              document.version == 1, document.kind == "research-local-trs/v1",
+              !document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              RecitalSpatialAssets.isDigest(document.identities.score),
+              RecitalSpatialAssets.isDigest(document.identities.plan),
+              RecitalSpatialAssets.isDigest(document.identities.performance),
+              document.identities.physicalConfiguration == stage.configuration.physicalIdentity,
+              RecitalSpatialAssets.isDigest(document.provenance.sourceMotionSHA256),
+              !document.provenance.method.isEmpty, !document.provenance.morphs.isEmpty,
+              !document.provenance.limitations.isEmpty,
+              document.provenance.limitations.allSatisfy({ !$0.isEmpty }),
+              (2...30_000).contains(document.frames.count),
+              document.maximumFrameInterval.isFinite,
+              document.maximumFrameInterval > 0,
+              let first = document.frames.first, let last = document.frames.last,
+              first.time >= 0, first.time < last.time else { throw RecitalCompleteMotionError.identity }
+        try document.binding.validateAssets(assets)
+        var previous: Double?
+        for frame in document.frames {
+            try Task.checkCancellation()
+            try document.binding.validate(frame)
+            if let previous {
+                guard frame.time > previous,
+                      frame.time - previous <= document.maximumFrameInterval else {
+                    throw RecitalCompleteMotionError.coverage
+                }
+            }
+            previous = frame.time
+        }
+        self.document = document
+        window = first.time...last.time
+    }
+
+    /// An otherwise valid clip for another score leaves that score's complete music playable.
+    /// A matching score still requires its exact plan, performance and authored time coverage.
+    func applies(to program: LoadedRecital) throws -> Bool {
+        guard document.identities.score == program.manifest.score.sha256 else { return false }
+        guard document.identities.plan == program.manifest.plan.sha256,
+              document.identities.performance == program.manifest.performance.sha256,
+              document.maximumFrameInterval <= program.duration,
+              window.upperBound <= program.duration else { throw RecitalCompleteMotionError.identity }
+        return true
+    }
+
+    /// Outside the authored window there is no pose, including after natural end.
+    func pose(at time: Double) throws -> RecitalCompleteMotionDocument.Pose? {
+        guard time.isFinite, window.contains(time) else { return nil }
+        try Task.checkCancellation()
+        let frames = document.frames
+        var low = 0, high = frames.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if frames[mid].time < time { low = mid + 1 } else { high = mid }
+        }
+        let b = frames[low]
+        if time == b.time { return b }
+        return RecitalPoseSampling.interpolate(frames[low - 1], b, at: time)
+    }
+}
+
+extension RecitalArchiveLoader {
+    func attachingResearchMotion(to program: LoadedRecital) throws -> LoadedRecital {
+        guard let stage = program.stage, let url = stage.researchMotionURL else { return program }
+        guard program.spatial?.motion == nil else { throw RecitalCompleteMotionError.identity }
+        let data = try limitedData(url, limit: 64 * 1_048_576)
+        guard RecitalStageResources.digest(data) == stage.configuration.researchMotion?.sha256 else {
+            throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
+        }
+        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
+        let clip = try RecitalResearchMotion(document: document, stage: stage)
+        var result = program
+        result.researchMotion = try clip.applies(to: program) ? clip : nil
+        return result
+    }
+}
+#endif

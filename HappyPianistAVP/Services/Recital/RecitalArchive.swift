@@ -107,6 +107,10 @@ struct LoadedRecital: Sendable {
     let notationIntervals: [RecitalNotationInterval]
     var spatial: LoadedRecitalSpatial? = nil
     var scorePaper: RecitalScorePaperContent? = nil
+    var stage: LoadedRecitalStage? = nil
+    #if DEBUG
+    var researchMotion: RecitalResearchMotion? = nil
+    #endif
 
     var duration: Double { performance.duration }
 
@@ -165,12 +169,15 @@ actor RecitalArchiveLoader {
     private let rootURL: URL?
     private let preparation: any PracticePreparationServiceProtocol
     let nativeImportContractSources: [RecitalNativeImportContract.Source]
+    let stageConfigurationURL: URL?
 
     init(rootURL: URL?, preparation: any PracticePreparationServiceProtocol,
-         nativeImportContractSources: [RecitalNativeImportContract.Source] = RecitalNativeImportContract.bundledSources()) {
+         nativeImportContractSources: [RecitalNativeImportContract.Source] = RecitalNativeImportContract.bundledSources(),
+         stageConfigurationURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
         self.nativeImportContractSources = nativeImportContractSources
+        self.stageConfigurationURL = stageConfigurationURL
     }
 
     func catalog() throws -> [RecitalCatalog.Entry] {
@@ -298,14 +305,19 @@ actor RecitalArchiveLoader {
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
+        let stage = try stageConfigurationURL.map { _ in try loadStage() }
+        if let stage, stage.configuration.piano.geometry.sha256 != keyboardHash {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performance: performance, performanceHash: manifest.performance.sha256,
-                            keyboardHash: keyboardHash)
+                            keyboardHash: keyboardHash, stage: stage)
         }
         return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
                              preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
-                             contactTimeline: contacts, notationIntervals: intervals, spatial: spatial, scorePaper: scorePaper)
+                             contactTimeline: contacts, notationIntervals: intervals, spatial: spatial, scorePaper: scorePaper,
+                             stage: stage)
     }
 
     static func containedURL(_ path: String, relativeTo directory: URL, root: URL) throws -> URL {

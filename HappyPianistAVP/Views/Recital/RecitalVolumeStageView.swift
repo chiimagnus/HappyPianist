@@ -1,3 +1,4 @@
+import Practice
 import RealityKit
 import SwiftUI
 
@@ -27,23 +28,34 @@ enum RecitalVolumeLayout {
     static let stageRotation = simd_quatf(angle: -.pi * 0.39, axis: [0, 1, 0])
 
     struct Placement: Equatable {
+        /// Effective ratio to source metres, including the configured presentation scale.
         let scale: Float
         let position: SIMD3<Float>
+        private let rootScale: Float
+
+        init(scale: Float, position: SIMD3<Float>, presentationScale: Float = 1) {
+            self.scale = scale
+            self.position = position
+            rootScale = scale / presentationScale
+        }
 
         func transform(worldScale: Float = 1) -> Transform {
-            Transform(scale: SIMD3(repeating: scale / worldScale),
+            Transform(scale: SIMD3(repeating: rootScale / worldScale),
                       rotation: RecitalVolumeLayout.stageRotation, translation: position / worldScale)
         }
     }
 
     /// Measure the stage once in its fixed initial orientation, in source metres.
     @MainActor
-    static func measure(_ root: Entity, in container: Entity) throws -> Bounds {
+    static func measure(_ root: Entity, in container: Entity, presentationScale: Float = 1) throws -> Bounds {
+        guard presentationScale.isFinite, presentationScale > 0, presentationScale <= 1 else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         let original = root.transform
         defer { root.transform = original }
         root.transform = Transform(rotation: stageRotation)
         let measured = root.visualBounds(relativeTo: container)
-        let bounds = Bounds(min: measured.min, max: measured.max)
+        let bounds = Bounds(min: measured.min / presentationScale, max: measured.max / presentationScale)
         let extent = bounds.extents
         guard extent.x.isFinite, extent.y.isFinite, extent.z.isFinite,
               extent.x > 0, extent.y > 0, extent.z > 0 else {
@@ -66,17 +78,19 @@ enum RecitalVolumeLayout {
         window + SIMD3(2 * max(0, horizontal), 0, 2 * max(0, depth))
     }
 
-    static func placement(bounds: Bounds, available: SIMD3<Float>, settings: RecitalVolumeSettings) -> Placement? {
-        guard available.x.isFinite, available.y.isFinite, available.z.isFinite,
+    static func placement(bounds: Bounds, available: SIMD3<Float>, settings: RecitalVolumeSettings,
+                          presentationScale: Float = 1) -> Placement? {
+        guard presentationScale.isFinite, presentationScale > 0, presentationScale <= 1,
+              available.x.isFinite, available.y.isFinite, available.z.isFinite,
               available.x > 0, available.y > 0, available.z > 0 else { return nil }
         let ratios = available / bounds.extents
         let maximum = min(ratios.x, ratios.y, ratios.z)
         // Do not report 1:1 if the system clamps the volume to a smaller physical size.
         let insetRatios = (available - SIMD3<Float>(repeating: 0.06)) / bounds.extents
         let insetMaximum = min(insetRatios.x, insetRatios.y, insetRatios.z)
-        let scale = settings.lifeSize ? min(1, max(0, insetMaximum)) : 0.86 * min(1, maximum)
-        guard scale > 0 else { return nil }
-        return Placement(scale: scale, position: -bounds.center * scale)
+        let scale = settings.lifeSize ? min(1, max(0, insetMaximum)) : 0.86 * min(1, maximum) * presentationScale
+        guard scale > 0, (scale / presentationScale).isFinite else { return nil }
+        return Placement(scale: scale, position: -bounds.center * scale, presentationScale: presentationScale)
     }
 }
 
@@ -92,6 +106,7 @@ struct RecitalVolumeStageView: View {
     @State private var runtime: RecitalSpatialRuntime?
     @State private var presentation: RecitalVolumePresentation?
     @State private var stageBounds: RecitalVolumeLayout.Bounds?
+    @State private var stagePresentationScale: Float = 1
 
     private struct StageIdentity: Equatable {
         let requestID: UUID
@@ -111,7 +126,7 @@ struct RecitalVolumeStageView: View {
                                           program: session.spatialProgramID,
                                           score: session.program?.manifest.score.sha256, request: requestID)
         let identity = StageIdentity(requestID: requestID,
-            programID: session.program?.spatial != nil ? session.spatialProgramID : nil, attempt: attempt)
+            programID: session.program != nil ? session.spatialProgramID : nil, attempt: attempt)
         let desired = RecitalVolumeLayout.requestedSize(bounds: stageBounds, lifeSize: settings.lifeSize)
         // Keep physical metres invariant as the system scales the window.
         let worldMetrics = physicalMetrics.worldScalingCompensation(.unscaled)
@@ -129,7 +144,8 @@ struct RecitalVolumeStageView: View {
             let window = RecitalVolumeLayout.windowSize(requested: SIMD3(Float(meters.width), Float(meters.height), Float(meters.depth)), maximum: maximum)
             let available = RecitalVolumeLayout.drawableSize(window: window, horizontal: horizontalGrant, depth: depthGrant)
             let placement = stageBounds.flatMap {
-                RecitalVolumeLayout.placement(bounds: $0, available: available, settings: settings)
+                RecitalVolumeLayout.placement(bounds: $0, available: available, settings: settings,
+                                              presentationScale: stagePresentationScale)
             }
             RealityView { content in
                 content.add(container)
@@ -160,11 +176,12 @@ struct RecitalVolumeStageView: View {
         .preferredWindowClippingMargins(.depth, worldMetrics.convert(CGFloat(depthRequest), from: .meters))
         .task(id: identity) {
             guard !Task.isCancelled, session.libraryRequest?.id == requestID,
-                  identity.programID == (session.program?.spatial != nil ? session.spatialProgramID : nil) else { return }
+                  identity.programID == (session.program != nil ? session.spatialProgramID : nil) else { return }
             runtime?.stop()
             runtime = nil
             presentation = nil
             stageBounds = nil
+            stagePresentationScale = 1
             renderedScale = nil
             container.children.removeAll()
             session.spatialState = .opening
@@ -172,24 +189,29 @@ struct RecitalVolumeStageView: View {
             var pending: RecitalSpatialRuntime?
             do {
                 let root: Entity
-                if let program = session.program, program.spatial != nil {
+                let presentationScale: Float
+                if let program = session.program {
+                    presentationScale = program.stage?.configuration.presentation.scale ?? 1
                     let next = try RecitalSpatialRuntime(program: program, session: session)
                     pending = next
                     try await next.load()
                     root = next.root
                 } else {
-                    root = try await RecitalStaticStage.load()
+                    let stage = try await session.loadStage()
+                    presentationScale = stage.configuration.presentation.scale
+                    root = try await RecitalStaticStage.load(stage: stage)
                 }
                 try Task.checkCancellation()
                 guard session.libraryRequest?.id == requestID,
-                      identity.programID == (session.program?.spatial != nil ? session.spatialProgramID : nil) else {
+                      identity.programID == (session.program != nil ? session.spatialProgramID : nil) else {
                     pending?.stop()
                     return
                 }
                 let nextPresentation = try RecitalVolumePresentation(root: root)
                 container.addChild(root)
-                let measured = try RecitalVolumeLayout.measure(root, in: container)
+                let measured = try RecitalVolumeLayout.measure(root, in: container, presentationScale: presentationScale)
                 root.isEnabled = false
+                stagePresentationScale = presentationScale
                 stageBounds = measured
                 runtime = pending
                 presentation = nextPresentation
