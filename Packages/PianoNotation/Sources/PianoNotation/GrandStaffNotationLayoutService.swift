@@ -351,7 +351,7 @@ struct GrandStaffNotationLayoutService {
                     ?? GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
                 chordID: nil,
                 noteheadXOffset: 0,
-                accidentalXOffsetStaffSpaces: nil,
+                accidentalLayout: nil,
                 augmentationDots: [],
                 beamID: nil,
                 durationTicks: note.durationTicks,
@@ -542,6 +542,7 @@ struct GrandStaffNotationLayoutService {
             } + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
                 + chordBuild.items.flatMap { item in
                     (item.textInkStaffSteps(metrics: tremoloMetrics)
+                        + (item.accidentalLayout?.writtenInkStaffSteps ?? [])
                         + item.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) })
                         .map { (item.tick, item.staffNumber, $0) }
                 } + rests.flatMap { rest in
@@ -649,8 +650,12 @@ struct GrandStaffNotationLayoutService {
         let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: prepared.chords.compactMap { chord in
             chord.writtenStemHorizontalBounds(metrics: dotMetrics).map { (chord.id, $0) }
         })
-        func isVisible(x: Double, dots: [GrandStaffAugmentationDot], stemBounds: ClosedRange<Double>? = nil) -> Bool {
+        func isVisible(x: Double, dots: [GrandStaffAugmentationDot], stemBounds: ClosedRange<Double>? = nil,
+                       accidental: GrandStaffAccidentalLayout? = nil) -> Bool {
             if x >= -visibleOverscan && x <= 1 + visibleOverscan { return true }
+            if let accidental, accidental.hasWrittenGeometry,
+               x + accidental.bounds.maxX / safeViewportWidth >= -visibleOverscan,
+               x + accidental.bounds.minX / safeViewportWidth <= 1 + visibleOverscan { return true }
             if let bounds = stemBounds,
                x + bounds.upperBound / safeViewportWidth >= -visibleOverscan,
                x + bounds.lowerBound / safeViewportWidth <= 1 + visibleOverscan { return true }
@@ -665,7 +670,7 @@ struct GrandStaffNotationLayoutService {
         }.filter {
             (activeTickRange?.contains($0.tick) ?? true) &&
                 isVisible(x: $0.xPosition, dots: $0.augmentationDots,
-                          stemBounds: $0.chordID.flatMap { stemBoundsByChordID[$0] })
+                          stemBounds: $0.chordID.flatMap { stemBoundsByChordID[$0] }, accidental: $0.accidentalLayout)
         }
         let visibleItemIDs = Set(positionedItems.map(\.id))
         let visibleChordIDs = Set(positionedItems.compactMap(\.chordID))
@@ -1204,7 +1209,8 @@ struct GrandStaffNotationLayoutService {
             alter: alter,
             ink: ink,
             argb: GrandStaffWrittenColor.argb(appearance.accidentalAttributes["color"])
-                ?? GrandStaffWrittenColor.argb(appearance.noteAttributes["color"])
+                ?? GrandStaffWrittenColor.argb(appearance.noteAttributes["color"]),
+            style: .init(attributes: appearance.accidentalAttributes)
         )
     }
 
@@ -1574,9 +1580,8 @@ struct GrandStaffNotationLayoutService {
                     let scale = metrics.glyphScale(size: item.noteSize)
                     let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
                     var edge = item.noteheadXOffset * metrics.noteheadColumnWidth * scale + bounds.minX * scale
-                    if let accidental = item.displayedAccidental?.ink.bounds,
-                       let center = item.accidentalXOffsetStaffSpaces {
-                        edge = min(edge, center + accidental.minX * scale)
+                    if let accidental = item.accidentalLayout {
+                        edge = min(edge, accidental.bounds.minX)
                     }
                     return edge
                 }.min() ?? 0
@@ -1781,7 +1786,7 @@ struct GrandStaffNotationLayoutService {
             noteheadARGB: item.noteheadARGB,
             chordID: item.chordID,
             noteheadXOffset: item.noteheadXOffset,
-            accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,
+            accidentalLayout: item.accidentalLayout,
             augmentationDots: item.augmentationDots,
             beamID: item.beamID,
             durationTicks: item.durationTicks,
@@ -1980,6 +1985,7 @@ struct GrandStaffNotationLayoutService {
                         noteheadInk: item.noteheadInk,
                         noteheadEnclosures: item.noteheadEnclosures,
                         accidentalBounds: item.displayedAccidental?.ink.bounds,
+                        accidentalStyle: item.displayedAccidental?.style ?? .init(),
                         dotCount: item.dotCount,
                         dotAttributes: notationFactsByOccurrenceID[item.occurrenceID]?.dotAttributes ?? [],
                         inheritedDotARGB: notationFactsByOccurrenceID[item.occurrenceID]?.noteARGB,
@@ -2078,7 +2084,7 @@ struct GrandStaffNotationLayoutService {
                     noteheadARGB: bodyVisible ? item.noteheadARGB : nil,
                     chordID: bodyVisible ? candidate.id : nil,
                     noteheadXOffset: chordLayout.noteheadXOffsets[item.occurrenceID] ?? 0,
-                    accidentalXOffsetStaffSpaces: chordLayout.accidentalXOffsetsStaffSpaces[item.occurrenceID],
+                    accidentalLayout: chordLayout.accidentalLayouts[item.occurrenceID],
                     augmentationDots: chordLayout.dotLayouts[item.occurrenceID] ?? [],
                     beamID: nil,
                     durationTicks: item.durationTicks,
@@ -2125,7 +2131,7 @@ struct GrandStaffNotationLayoutService {
                 noteheadARGB: item.noteheadARGB,
                 chordID: item.chordID,
                 noteheadXOffset: item.noteheadXOffset,
-                accidentalXOffsetStaffSpaces: item.accidentalXOffsetStaffSpaces,
+                accidentalLayout: item.accidentalLayout,
                 augmentationDots: item.augmentationDots,
                 beamID: item.chordID.flatMap { beamIDByChordID[$0] },
                 durationTicks: item.durationTicks,

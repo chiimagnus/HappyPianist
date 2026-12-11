@@ -848,7 +848,6 @@ struct GrandStaffNotationRenderer {
 
             drawNoteHead(
                 item: item,
-                chordBaseX: layout.xPosition(item.xPosition),
                 x: x,
                 y: y,
                 in: context,
@@ -1626,7 +1625,6 @@ struct GrandStaffNotationRenderer {
 
     private func drawNoteHead(
         item: GrandStaffNotationItem,
-        chordBaseX: CGFloat,
         x: CGFloat,
         y: CGFloat,
         in context: GraphicsContext,
@@ -1662,13 +1660,16 @@ struct GrandStaffNotationRenderer {
             }
         }
         if let accidental = item.displayedAccidental,
-           let accidentalXOffset = item.accidentalXOffsetStaffSpaces
+           let placement = item.accidentalLayout
         {
             let accidentalOpacity = min(1.0, 0.85 * fadeScale)
             drawAccidentalInk(
                 accidental.ink,
-                baselineAt: CGPoint(x: chordBaseX + accidentalXOffset * layout.lineSpacing, y: y),
-                scale: engravingMetrics.glyphScale(size: item.noteSize),
+                baselineAt: CGPoint(
+                    x: layout.xPosition(item.xPosition, clamped: !placement.hasWrittenGeometry) + placement.xOffsetStaffSpaces * layout.lineSpacing,
+                    y: layout.yPosition(staffStep: 0, staffNumber: item.staffNumber) - placement.staffStep * layout.lineSpacing / 2
+                ),
+                scale: placement.scale,
                 color: writtenColor(accidental.argb, highlight: item.isHighlighted ? noteColor : nil),
                 opacity: accidentalOpacity,
                 in: context,

@@ -94,6 +94,7 @@ struct GrandStaffAccidental: Equatable {
     let alter: Double
     let ink: GrandStaffAccidentalInk
     let argb: UInt32?
+    let style: GrandStaffAccidentalStyle
 }
 
 struct GrandStaffNotationLayout: Equatable {
@@ -534,7 +535,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     var noteheadARGB: UInt32? = nil
     let chordID: String?
     let noteheadXOffset: Double
-    let accidentalXOffsetStaffSpaces: Double?
+    let accidentalLayout: GrandStaffAccidentalLayout?
     let augmentationDots: [GrandStaffAugmentationDot]
     let beamID: String?
     let durationTicks: Int
@@ -568,11 +569,9 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
         let noteheadCenter = noteheadXOffset * metrics.noteheadColumnWidth * scale
         var minX = noteheadCenter + noteheadBounds.minX * scale
         var maxX = noteheadCenter + noteheadBounds.maxX * scale
-        if let bounds = displayedAccidental?.ink.bounds,
-           let center = accidentalXOffsetStaffSpaces
-        {
-            minX = min(minX, center + bounds.minX * scale)
-            maxX = max(maxX, center + bounds.maxX * scale)
+        if let bounds = accidentalLayout?.bounds {
+            minX = min(minX, bounds.minX)
+            maxX = max(maxX, bounds.maxX)
         }
         for dot in augmentationDots {
             guard let bounds = dot.inkBounds(metrics: metrics) else { continue }

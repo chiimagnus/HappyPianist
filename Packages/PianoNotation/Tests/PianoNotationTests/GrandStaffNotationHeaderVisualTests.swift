@@ -136,7 +136,7 @@ private func headerNote(
     GrandStaffNotationItem(occurrenceID: id, staffNumber: staff, voice: staff, hand: staff == 1 ? .right : .left,
         tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
         fingerings: [], noteType: .eighth, noteheadInk: .glyph(.noteheadBlack), chordID: id,
-        noteheadXOffset: 0, accidentalXOffsetStaffSpaces: nil, augmentationDots: [],
+        noteheadXOffset: 0, accidentalLayout: nil, augmentationDots: [],
         beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], arpeggiate: nil, dotCount: 0)
 }
 

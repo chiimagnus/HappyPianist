@@ -1446,6 +1446,105 @@ func notationNoteColorInheritsIntoNativeInkWithIndependentOverrides() throws {
 
 @MainActor
 @Test
+func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
+        let data = try #require(snapshot.pixels)
+        return data.withUnsafeBytes { raw in
+            let pixels = raw.bindMemory(to: UInt8.self)
+            var bounds = CGRect.null
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
+                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
+                        width: 1, height: 1))
+                }
+            }
+            return bounds
+        }
+    }
+    let fixed = #" default-x="-25" default-y="20""#
+    let controls: [(String, String, Bool)] = [
+        ("automatic", "", false),
+        ("relative", #" relative-x="-10" relative-y="10""#, false),
+        ("absolute", fixed, false),
+        ("equivalent", #" default-x="-30" relative-x="5" default-y="10" relative-y="10""#, false),
+        ("full", fixed + #" size="full""#, false),
+        ("cue", fixed + #" size="cue""#, false),
+        ("grace-cue", fixed + #" size="grace-cue""#, false),
+        ("large", fixed + #" size="large""#, false),
+        ("half", fixed + #" size="full" font-size="4.5""#, false),
+        ("double", fixed + #" size="full" font-size="18""#, false),
+        ("css", fixed + #" size="full" font-size="x-large""#, false),
+        ("far", #" default-x="-25" default-y="90""#, false),
+        ("invalid", #" size="invalid" font-size="0" relative-x="nan" default-y="inf""#, false),
+        ("hidden", fixed + #" size="large" font-size="18""#, true),
+        ("hidden-plain", "", true)
+    ]
+    for staff in [1, 2] {
+        for noteSize in ScoreNoteSize.allCases {
+            let models = try controls.map { name, attributes, hidden in
+                let visibility = hidden ? #" print-object="no" print-spacing="no""# : ""
+                return (name, try ruleVisualModel(xml: """
+                    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                    <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                    <note\(visibility)><pitch><step>F</step><alter>1</alter><octave>\(staff == 1 ? 5 : 3)</octave></pitch><duration>4</duration><voice>1</voice><type size="\(noteSize.rawValue)">quarter</type><accidental parentheses="yes" bracket="yes" color="#FF0000"\(attributes)>sharp</accidental><staff>\(staff)</staff></note>
+                    </measure></part></score-partwise>
+                    """, tick: 0), hidden)
+            }
+            for width in [480, 800, 1600] {
+                for theme in [ColorScheme.light, .dark] {
+                    let viewport = CGSize(width: width, height: 320)
+                    var hashes: [String: String] = [:]
+                    var boxes: [String: CGRect] = [:]
+                    var staffRelativeY: [String: CGFloat] = [:]
+                    var scales: [String: Double] = [:]
+                    for (name, model, hidden) in models {
+                        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                            lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                            measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                        let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                            viewport: viewport, fullCanvas: true, inspectColors: true, capturePixels: true, colorScheme: theme)
+                        hashes[name] = snapshot.hash
+                        let box = try redBounds(snapshot)
+                        if hidden {
+                            #expect(box.isNull && snapshot.chromaticInk?.red == 0)
+                            continue
+                        }
+                        let item = try #require(presentation.notationLayout.items.first)
+                        let placement = try #require(item.accidentalLayout)
+                        let layout = presentation.viewportLayout
+                        let bottom = layout.yPosition(staffStep: 0, staffNumber: staff) + layout.canvasYOffset
+                        #expect(!box.isNull, "\(name) / \(staff) / \(noteSize) / \(width) / \(theme)")
+                        #expect(abs(box.width - placement.bounds.width * layout.lineSpacing) <= 3)
+                        #expect(abs(box.height - placement.bounds.height * layout.lineSpacing) <= 3)
+                        #expect(abs(box.minY - (bottom - placement.bounds.maxY * layout.lineSpacing)) <= 3)
+                        #expect(bottom - placement.bounds.maxY * layout.lineSpacing >= 0)
+                        #expect(bottom - placement.bounds.minY * layout.lineSpacing <= layout.requiredHeight)
+                        boxes[name] = box
+                        staffRelativeY[name] = box.minY - bottom
+                        scales[name] = placement.scale
+                    }
+                    let automatic = try #require(boxes["automatic"])
+                    let relative = try #require(boxes["relative"])
+                    #expect(abs(relative.minX - automatic.minX + 14) <= 2)
+                    #expect(abs((staffRelativeY["relative"] ?? 0) - (staffRelativeY["automatic"] ?? 0) + 14) <= 2)
+                    #expect(hashes["absolute"] == hashes["equivalent"])
+                    #expect(hashes["automatic"] == hashes["invalid"])
+                    #expect(hashes["hidden"] == hashes["hidden-plain"])
+                    #expect(scales["automatic"] == metrics.glyphScale(size: noteSize))
+                    for size in ScoreNoteSize.allCases { #expect(scales[size.rawValue] == metrics.glyphScale(size: size)) }
+                    #expect(scales["half"] == 0.5 && scales["double"] == 2 && scales["css"] == 1.44)
+                    #expect((boxes["double"]?.width ?? 0) > (boxes["full"]?.width ?? 0))
+                    #expect((boxes["half"]?.height ?? 0) < (boxes["full"]?.height ?? 0))
+                    print("NOTATION_ACCIDENTAL_STYLE|staff=\(staff)|size=\(noteSize.rawValue)|width=\(width)|theme=\(theme)|automatic=\(automatic)|relative=\(relative)|full=\(boxes["full"] ?? .null)|double=\(boxes["double"] ?? .null)|hashes=\(controls.compactMap { hashes[$0.0] }.joined(separator: ","))")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationDoubleStemsAndRestStemletsUseConnectedNativeInk() throws {
     func chromaticPixels(_ snapshot: VisualSnapshot, red: Bool) throws -> Set<Int> {
         let bytes = try #require(snapshot.pixels)
