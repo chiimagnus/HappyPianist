@@ -975,7 +975,7 @@ private func unsupportedNotationScore() -> MusicXMLScore {
             isChord: false,
             staff: 1,
             voice: 1,
-            arpeggiate: .init(numberToken: "1", directionToken: "sideways")
+            arpeggiates: [.init(attributes: ["number": "1", "direction": "sideways"])]
         ),
     ])
 }

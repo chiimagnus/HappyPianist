@@ -65,6 +65,7 @@ private struct VisualSnapshot {
     let sampledInkPixelCount: Int
     let chromaticInk: ChromaticInk?
     let pixels: Data?
+    let contentTranslation: CGPoint?
 
     var description: String {
         "\(name)|\(width)x\(height)|sha256=\(hash)|sampledInk=\(sampledInkPixelCount)"
@@ -98,8 +99,9 @@ private func visualSnapshot(
     let renderSize = (fullCanvas || imageURL != nil)
         ? CGSize(width: viewport.width, height: presentation.viewportLayout.requiredHeight)
         : viewport
+    var contentTranslation: CGPoint?
     let content = Canvas { context, _ in
-        GrandStaffNotationRenderer().draw(
+        contentTranslation = GrandStaffNotationRenderer().draw(
             presentation: presentation,
             in: context,
             displayScale: 2
@@ -134,7 +136,7 @@ private func visualSnapshot(
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
         snapshot = normalizedSnapshot(name: name, bitmap: bitmap, width: width, height: height,
-            inspectColors: inspectColors, capturePixels: capturePixels)
+            inspectColors: inspectColors, capturePixels: capturePixels, contentTranslation: contentTranslation)
         if let imageURL,
            let image = bitmap.makeImage(),
            let destination = CGImageDestinationCreateWithURL(imageURL as CFURL, "public.png" as CFString, 1, nil)
@@ -153,7 +155,8 @@ private func normalizedSnapshot(
     width: Int,
     height: Int,
     inspectColors: Bool,
-    capturePixels: Bool
+    capturePixels: Bool,
+    contentTranslation: CGPoint?
 ) -> VisualSnapshot? {
     let byteCount = width * height * 4
     guard let data = bitmap.data else { return nil }
@@ -184,7 +187,8 @@ private func normalizedSnapshot(
         hash: hash,
         sampledInkPixelCount: sampledInkPixelCount,
         chromaticInk: ink,
-        pixels: capturePixels ? Data(bytes) : nil
+        pixels: capturePixels ? Data(bytes) : nil,
+        contentTranslation: contentTranslation
     )
 }
 
@@ -1875,6 +1879,125 @@ func notationSatieWedgeSpansChangePixels() throws {
             print("NOTATION_SATIE_WEDGE_RED|\(digest)|pair=\(index / 2)|start=\(start.tick)|stop=\(stop.tick)|source=\(actual.hash)|control=\(withoutWedges.hash)")
             #expect(actual.sampledInkPixelCount > 100 && withoutWedges.sampledInkPixelCount > 100)
             #expect(actual.hash != withoutWedges.hash, "Missing visible wedge at span \(index / 2), \(digest)")
+        }
+    }
+}
+
+@MainActor
+@Test
+func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
+    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
+        let data = try #require(snapshot.pixels)
+        return data.withUnsafeBytes { raw in
+            let pixels = raw.bindMemory(to: UInt8.self)
+            var bounds = CGRect.null
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
+                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
+                        width: 1, height: 1))
+                }
+            }
+            return bounds
+        }
+    }
+    for crossStaff in [false, true] {
+        for shared in [false, true] {
+            let lowerStaff = crossStaff ? 2 : 1
+            let lowerOctave = crossStaff ? 3 : 4
+            let lowerNumber = shared ? 1 : 2
+            let controls: [(String, String, String, String, String, Bool, Bool)] = [
+                ("opaque", "#FF0000", "", "", "up", false, false),
+                ("half", "#80FF0000", "", "", "up", false, false),
+                ("transparent", "#00FF0000", "", "", "up", false, false),
+                ("shifted", "#FF0000", #" relative-x="-10" relative-y="10""#, #" relative-x="-10" relative-y="10""#, "up", false, false),
+                ("endpoints", "#FF0000", #" relative-y="15""#, #" relative-y="-5""#, "up", false, false),
+                ("down", "#FF0000", "", "", "down", false, false),
+                ("unbroken", "#FF0000", #" unbroken="yes""#, #" unbroken="yes""#, "up", false, false),
+                ("hidden", "#FF0000", "", "", "up", true, false),
+                ("absent", "#FF0000", "", "", "up", false, true)
+            ]
+            let models = try controls.map { name, color, topStyle, bottomStyle, direction, hidden, absent in
+                func notation(number: Int, style: String, arrow: String = "") -> String {
+                    if absent { return "" }
+                    let wrapper = hidden ? #" print-object="no""# : ""
+                    return "<notations\(wrapper)><arpeggiate number=\"\(number)\" color=\"\(color)\"\(style)\(arrow)/></notations>"
+                }
+                let xml = """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>\(notation(number: 1, style: bottomStyle))</note>
+                <note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>\(notation(number: 1, style: topStyle))</note>
+                <backup><duration>1</duration></backup>
+                <note><pitch><step>C</step><octave>\(lowerOctave)</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>\(lowerStaff)</staff>\(notation(number: lowerNumber, style: bottomStyle))</note>
+                <note><chord/><pitch><step>G</step><octave>\(lowerOctave)</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>\(lowerStaff)</staff>\(notation(number: lowerNumber, style: topStyle, arrow: " direction=\"\(direction)\""))</note>
+                </measure></part></score-partwise>
+                """
+                return (name, try ruleVisualModel(xml: xml, tick: 0), hidden || absent)
+            }
+            for width in [480, 800, 1600] {
+                for theme in [ColorScheme.light, .dark] {
+                    let viewport = CGSize(width: width, height: 320)
+                    var hashes: [String: String] = [:]
+                    var colors: [String: Int] = [:]
+                    var geometries: [String: [GrandStaffArpeggioInk.Geometry]] = [:]
+                    for (name, model, suppressed) in models {
+                        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                            lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                            measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                        let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                            viewport: viewport, fullCanvas: true, inspectColors: true, capturePixels: true, colorScheme: theme)
+                        hashes[name] = snapshot.hash
+                        colors[name] = snapshot.chromaticInk?.red ?? 0
+                        let marks = presentation.notationLayout.marks.filter { if case .arpeggio = $0.kind { true } else { false } }
+                        #expect(marks.count == (suppressed ? 0 : shared ? 1 : 2))
+                        let box = try redBounds(snapshot)
+                        if suppressed || name == "transparent" {
+                            #expect(box.isNull)
+                            continue
+                        }
+                        let layout = presentation.viewportLayout
+                        let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
+                        let translation = try #require(snapshot.contentTranslation)
+                        #expect(translation.x > 0) // Fixture includes a measured 1/4 staff header.
+                        let bottom = layout.trebleBottomLineY + translation.y
+                        var expected = CGRect.null
+                        var resolved: [GrandStaffArpeggioInk.Geometry] = []
+                        for mark in marks {
+                            let ink = try #require(mark.arpeggioInk)
+                            let geometry = ink.geometry(staffBottomDistance: distance)
+                            resolved.append(geometry)
+                            let b = geometry.bounds
+                            let x = layout.xPosition(mark.xPosition, clamped: false) + translation.x
+                            expected = expected.union(CGRect(x: x + b.minX * layout.lineSpacing,
+                                y: bottom + b.minY * layout.lineSpacing,
+                                width: b.width * layout.lineSpacing, height: b.height * layout.lineSpacing))
+                        }
+                        geometries[name] = resolved
+                        #expect(!box.isNull, "\(name) cross=\(crossStaff) shared=\(shared) \(width) \(theme)")
+                        #expect(abs(box.minX - expected.minX) <= 3)
+                        #expect(abs(box.maxX - expected.maxX) <= 3)
+                        #expect(abs(box.minY - expected.minY) <= 3)
+                        #expect(abs(box.maxY - expected.maxY) <= 3)
+                    }
+                    #expect(hashes["opaque"] == hashes["unbroken"])
+                    #expect(hashes["hidden"] == hashes["absent"])
+                    #expect(hashes["opaque"] != hashes["down"])
+                    #expect(hashes["opaque"] != hashes["shifted"])
+                    #expect(hashes["opaque"] != hashes["endpoints"])
+                    let opaque = try #require(colors["opaque"])
+                    let half = try #require(colors["half"])
+                    #expect(opaque > 0)
+                    #expect(abs(Double(half) / Double(opaque) - 0.5) < 0.04)
+                    for (a, b) in zip(geometries["opaque"] ?? [], geometries["shifted"] ?? []) {
+                        #expect(abs(b.bounds.minY - a.bounds.minY + 1) < 0.000001)
+                        #expect(abs(b.bounds.height - a.bounds.height) < 0.000001)
+                    }
+                    for (a, b) in zip(geometries["opaque"] ?? [], geometries["endpoints"] ?? []) {
+                        #expect(b.bounds.height > a.bounds.height)
+                    }
+                    print("NOTATION_ARPEGGIATE|cross=\(crossStaff)|shared=\(shared)|width=\(width)|theme=\(theme)|opaque=\(opaque)|half=\(half)|hashes=\(controls.compactMap { hashes[$0.0] }.joined(separator: ","))")
+                }
+            }
         }
     }
 }

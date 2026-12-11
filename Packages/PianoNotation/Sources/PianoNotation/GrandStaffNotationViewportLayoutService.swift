@@ -1,6 +1,9 @@
 import CoreGraphics
 
 struct GrandStaffNotationViewportLayoutService {
+    static let minimumStaffBottomDistance = 8.0
+    static let maximumStaffBottomDistance = 10.0
+
     struct StaffStepBounds: Equatable {
         let minTrebleStep: Int
         let maxTrebleStep: Int
@@ -103,8 +106,8 @@ struct GrandStaffNotationViewportLayoutService {
         // In engraved piano music, the gap between treble/bass staves is typically
         // noticeably larger than the intra-staff line spacing, leaving room for
         // middle-C ledger lines and shared dynamics.
-        let baseInterStaffGapUnits: CGFloat = 4.0
-        let maxInterStaffGapUnits: CGFloat = 6.0
+        let baseInterStaffGapUnits: CGFloat = Self.minimumStaffBottomDistance - staffHeightUnits
+        let maxInterStaffGapUnits: CGFloat = Self.maximumStaffBottomDistance - staffHeightUnits
         let interStaffCollisionPadUnits: CGFloat = 1.4
 
         let requiredInterStaffGapUnits = trebleExtraBelowUnits + bassExtraAboveUnits + interStaffCollisionPadUnits
@@ -156,6 +159,12 @@ struct GrandStaffNotationViewportLayoutService {
             }
         }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
+            if let ink = mark.arpeggioInk {
+                let bounds = ink.geometry(staffBottomDistance:
+                    Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)).bounds
+                return (trebleBottomLineY + bounds.minY * resolvedLineSpacing,
+                        trebleBottomLineY + bounds.maxY * resolvedLineSpacing)
+            }
             guard let bounds = mark.pointInkBounds(metrics: engravingMetrics) else { return nil }
             let baseline = mark.pointBaselineFromStaffBottom(metrics: engravingMetrics)
             let staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY

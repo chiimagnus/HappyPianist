@@ -284,7 +284,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let stem: ScoreStem
         public let beams: [BeamFact]
         public let articulations: Set<ScoreArticulation>
-        public let arpeggiate: ScoreArpeggiate?
+        public let arpeggiates: [ScoreArpeggiate]
         public let performanceNotations: [ScorePerformanceNotation]
         public let fingerings: [ScoreFingering]
         public let keySignature: KeySignatureFact?
@@ -323,7 +323,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             stem: ScoreStem = .unspecified,
             beams: [BeamFact] = [],
             articulations: Set<ScoreArticulation> = [],
-            arpeggiate: ScoreArpeggiate? = nil,
+            arpeggiates: [ScoreArpeggiate] = [],
             performanceNotations: [ScorePerformanceNotation] = [],
             fingerings: [ScoreFingering] = [],
             keySignature: KeySignatureFact? = nil,
@@ -354,7 +354,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.stem = stem
             self.beams = beams
             self.articulations = articulations
-            self.arpeggiate = arpeggiate
+            self.arpeggiates = arpeggiates
             self.performanceNotations = performanceNotations
             self.fingerings = fingerings
             self.keySignature = keySignature

@@ -91,7 +91,7 @@ private func sourceFactsSnapshot(_ projection: ScoreNotationProjection) -> Strin
             "slurs=\(slurs.isEmpty ? "-" : slurs)",
             "tuplets=\(tuplets.isEmpty ? "-" : tuplets)",
             "articulations=\(articulations.isEmpty ? "-" : articulations)",
-            "arpeggio=\(note.arpeggiate?.direction?.rawValue ?? "-")",
+            "arpeggio=\(note.arpeggiates.last?.direction?.rawValue ?? "-")",
             "fingers=\(fingers.isEmpty ? "-" : fingers)",
         ].joined(separator: "|")
     }.joined(separator: "\n")

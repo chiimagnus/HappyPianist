@@ -245,7 +245,6 @@ struct GrandStaffNotationLayoutService {
                 noteSize: noteSize,
                 graceSlash: source.graceSlash,
                 articulations: source.writtenArticulations,
-                arpeggiate: source.arpeggiate,
                 dotCount: dotCount,
                 isBodyVisible: source.isPrintObjectVisible,
                 printsLedgerLines: printsLedgerLines
@@ -293,7 +292,6 @@ struct GrandStaffNotationLayoutService {
         let noteSize: ScoreNoteSize
         let graceSlash: Bool
         let articulations: [ScoreArticulationAppearance]
-        let arpeggiate: ScoreArpeggiate?
         let dotCount: Int
         let isBodyVisible: Bool
         let printsLedgerLines: Bool
@@ -358,7 +356,6 @@ struct GrandStaffNotationLayoutService {
                 isGrace: note.isGrace,
                 noteSize: note.noteSize,
                 articulations: note.articulations,
-                arpeggiate: note.arpeggiate,
                 dotCount: note.dotCount
             )
         }
@@ -501,6 +498,7 @@ struct GrandStaffNotationLayoutService {
                                      restArticulations: restArticulations,
                                      ornamentsByOccurrenceID: ornamentsByOccurrenceID,
                                      accidentalsByOccurrenceID: accidentalsByOccurrenceID,
+                                     arpeggioMarks: arpeggioMarks(occurrences: occurrences, items: bodyItems),
                                      nonArpeggiateMarks: nonArpeggiateMarks(input.projection.nonArpeggiatePairing,
                                          occurrences: occurrences, items: bodyItems))
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
@@ -565,7 +563,7 @@ struct GrandStaffNotationLayoutService {
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
             marks: rawMarks,
-            writtenPointMarks: rawMarks.filter(\.hasWrittenPointGeometry),
+            writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.arpeggioInk != nil },
             barlineTicks: barlineTicks,
             spacing: spacing,
             spanners: pairedSpannerSegments(occurrences: occurrences),
@@ -768,7 +766,11 @@ struct GrandStaffNotationLayoutService {
             }
             let positioned = copy(mark: mark, xPosition: xPosition + (mark.writtenXOffset ?? 0) / safeViewportWidth)
             guard activeTickRange?.contains(positioned.tick) ?? true else { return nil }
-            if positioned.hasWrittenPointGeometry, let bounds = positioned.pointInkBounds(metrics: markMetrics) {
+            if let ink = positioned.arpeggioInk {
+                let left = positioned.xPosition + ink.horizontalBounds.lowerBound / safeViewportWidth
+                let right = positioned.xPosition + ink.horizontalBounds.upperBound / safeViewportWidth
+                guard right >= -visibleOverscan, left <= 1 + visibleOverscan else { return nil }
+            } else if positioned.hasWrittenPointGeometry, let bounds = positioned.pointInkBounds(metrics: markMetrics) {
                 let automaticOffset = positioned.writtenXOffset == nil ? (positioned.rightOffsetStaffSpaces ?? 0) : 0
                 let left = positioned.xPosition + (automaticOffset + bounds.minX) / safeViewportWidth
                 let right = positioned.xPosition + (automaticOffset + bounds.maxX) / safeViewportWidth
@@ -1264,6 +1266,7 @@ struct GrandStaffNotationLayoutService {
         restArticulations: [String: [ScoreArticulationAppearance]],
         ornamentsByOccurrenceID: [String: [ScorePerformanceNotation]],
         accidentalsByOccurrenceID: [String: [GrandStaffAccidentalMarkInk]],
+        arpeggioMarks: [GrandStaffNotationMark],
         nonArpeggiateMarks: [GrandStaffNotationMark]
     ) -> [GrandStaffNotationMark] {
         let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
@@ -1428,46 +1431,7 @@ struct GrandStaffNotationLayoutService {
             }
         }
 
-        let arpeggioItems = Dictionary(grouping: items.filter { item in
-            guard let arpeggiate = item.arpeggiate else { return false }
-            return arpeggiate.directionToken == nil || arpeggiate.direction != nil
-        }) { item in
-            "\(item.chordID ?? item.id):\(item.arpeggiate?.normalizedNumberToken ?? "1")"
-        }
-        for (id, chordItems) in arpeggioItems {
-            guard let first = chordItems.first, let arpeggiate = first.arpeggiate else { continue }
-            let lowerStaffNumber = chordItems.map(\.staffNumber).max() ?? first.staffNumber
-            let upperStaffNumber = chordItems.map(\.staffNumber).min() ?? first.staffNumber
-            let lowerStaffStep = chordItems
-                .filter { $0.staffNumber == lowerStaffNumber }
-                .map(\.staffStep)
-                .min()
-            let upperStaffStep = chordItems
-                .filter { $0.staffNumber == upperStaffNumber }
-                .map(\.staffStep)
-                .max()
-            let token: GrandStaffGlyphToken = switch arpeggiate.direction {
-            case .up: .arpeggiatoUp
-            case .down: .arpeggiatoDown
-            case nil: .arpeggiato
-            }
-            marks.append(GrandStaffNotationMark(
-                id: "\(id):arpeggio",
-                tick: first.tick,
-                xPosition: 0,
-                staffNumber: first.staffNumber,
-                voice: first.voice,
-                kind: .arpeggio(token),
-                text: nil,
-                placement: .left,
-                collisionLevel: 0,
-                minimumStaffStep: lowerStaffStep,
-                maximumStaffStep: upperStaffStep,
-                minimumStaffNumber: lowerStaffNumber,
-                maximumStaffNumber: upperStaffNumber
-            ))
-        }
-
+        marks.append(contentsOf: arpeggioMarks)
         marks.append(contentsOf: nonArpeggiateMarks)
         var nextLevelByCollisionKey: [String: Int] = [:]
         return marks.sorted {
@@ -1551,7 +1515,109 @@ struct GrandStaffNotationLayoutService {
                 articulationAppearance: mark.articulationAppearance,
                 rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
                 attachedItemID: mark.attachedItemID,
-                pointReferenceLeft: referenceLeft
+                pointReferenceLeft: referenceLeft, arpeggioInk: mark.arpeggioInk
+            )
+        }
+    }
+
+    private func arpeggioMarks(
+        occurrences: [LayoutOccurrence], items: [GrandStaffNotationItem]
+    ) -> [GrandStaffNotationMark] {
+        struct Key: Hashable {
+            let part: String
+            let measure: Int
+            let sourceTick: Int
+            let tick: Int
+            let occurrenceIndex: Int
+            let number: String
+        }
+        struct Member {
+            let item: GrandStaffNotationItem
+            let fact: ScoreArpeggiate
+        }
+        let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let metrics = GrandStaffEngravingMetrics()
+        var groups: [Key: [Member]] = [:]
+        for occurrence in occurrences {
+            guard let item = itemsByID[occurrence.occurrenceID] else { continue }
+            for fact in occurrence.source.arpeggiates where fact.isPrintObjectVisible
+                && (fact.directionToken == nil || fact.direction != nil) {
+                let key = Key(part: occurrence.source.id.partID, measure: occurrence.source.id.sourceMeasureIndex,
+                    sourceTick: occurrence.source.writtenOnTick, tick: occurrence.tick,
+                    occurrenceIndex: occurrence.performedID.occurrenceIndex, number: fact.normalizedNumberToken)
+                groups[key, default: []].append(Member(item: item, fact: fact))
+            }
+        }
+
+        func sortedMembers(_ members: [Member]) -> [Member] {
+            members.sorted {
+                if $0.item.staffNumber != $1.item.staffNumber { return $0.item.staffNumber < $1.item.staffNumber }
+                if $0.item.staffStep != $1.item.staffStep { return $0.item.staffStep > $1.item.staffStep }
+                if $0.item.id != $1.item.id { return $0.item.id < $1.item.id }
+                return ($0.fact.sourceID?.sourceOrdinal ?? 0) < ($1.fact.sourceID?.sourceOrdinal ?? 0)
+            }
+        }
+        func horizontalOwner(_ members: [Member]) -> (Member, GrandStaffWrittenPosition)? {
+            for member in members {
+                if let position = GrandStaffWrittenPosition(member.fact.attributes), position.hasHorizontal {
+                    return (member, position)
+                }
+            }
+            return nil
+        }
+        let orderedGroups = groups.map { (key: $0.key, members: sortedMembers($0.value)) }.sorted {
+            if $0.key.tick != $1.key.tick { return $0.key.tick < $1.key.tick }
+            // Reserve explicitly positioned signs before automatically positioned ones.
+            let a = horizontalOwner($0.members)?.1.defaultX != nil
+            let b = horizontalOwner($1.members)?.1.defaultX != nil
+            if a != b { return a }
+            if $0.key.part != $1.key.part { return $0.key.part < $1.key.part }
+            if $0.key.measure != $1.key.measure { return $0.key.measure < $1.key.measure }
+            if $0.key.sourceTick != $1.key.sourceTick { return $0.key.sourceTick < $1.key.sourceTick }
+            if $0.key.occurrenceIndex != $1.key.occurrenceIndex { return $0.key.occurrenceIndex < $1.key.occurrenceIndex }
+            return $0.key.number < $1.key.number
+        }
+        var rightEdgesByTick = Dictionary(grouping: items, by: \.tick).mapValues { members in
+            -(members.map { $0.horizontalInkExtents(metrics: metrics).left }.max() ?? 0) - 0.35
+        }
+
+        return orderedGroups.compactMap { key, members in
+            guard let top = members.first, let bottom = members.last else { return nil }
+            let direction = Set(members.compactMap { $0.fact.direction })
+                .sorted { $0.rawValue < $1.rawValue }.first
+            let token: GrandStaffGlyphToken = switch direction {
+            case .up: .arpeggiatoUp
+            case .down: .arpeggiatoDown
+            case nil: .arpeggiato
+            }
+            guard let bounds = metrics.bounds(for: token) else { return nil }
+            let upper = GrandStaffWrittenPosition(top.fact.attributes)?.y(
+                automatic: Double(top.item.staffStep) / 2 + 0.5, origin: 4)
+                ?? Double(top.item.staffStep) / 2 + 0.5
+            let lower = GrandStaffWrittenPosition(bottom.fact.attributes)?.y(
+                automatic: Double(bottom.item.staffStep) / 2 - 0.5, origin: 4)
+                ?? Double(bottom.item.staffStep) / 2 - 0.5
+            let horizontal = horizontalOwner(members)
+            let absoluteX = horizontal.flatMap { member, position -> Double? in
+                guard let x = position.defaultX else { return nil }
+                let head = member.item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
+                let scale = metrics.glyphScale(size: member.item.noteSize)
+                return (member.item.noteheadXOffset * metrics.noteheadColumnWidth + head.minX) * scale + x
+            }
+            let ink = GrandStaffArpeggioInk(
+                upper: .init(staffNumber: top.item.staffNumber, yStaffSpaces: upper),
+                lower: .init(staffNumber: bottom.item.staffNumber, yStaffSpaces: lower),
+                glyphBounds: bounds, automaticRight: rightEdgesByTick[key.tick] ?? -0.35,
+                absoluteX: absoluteX, relativeX: horizontal?.1.relativeX ?? 0,
+                argb: members.lazy.compactMap { GrandStaffWrittenColor.argb($0.fact.attributes["color"]) }.first)
+            rightEdgesByTick[key.tick] = min(rightEdgesByTick[key.tick] ?? 0, ink.horizontalBounds.lowerBound - 0.25)
+            return GrandStaffNotationMark(
+                id: "arpeggio-\(key.part):\(key.measure):\(key.sourceTick):\(key.occurrenceIndex):\(key.tick):\(key.number)",
+                tick: key.tick, xPosition: 0, staffNumber: top.item.staffNumber, voice: top.item.voice,
+                kind: .arpeggio(token), text: nil, placement: .left, collisionLevel: 0,
+                minimumStaffStep: bottom.item.staffStep, maximumStaffStep: top.item.staffStep,
+                minimumStaffNumber: bottom.item.staffNumber, maximumStaffNumber: top.item.staffNumber,
+                arpeggioInk: ink
             )
         }
     }
@@ -1747,8 +1813,9 @@ struct GrandStaffNotationLayoutService {
         if mark.kind == .nonArpeggiate, let offset = mark.leftOffsetStaffSpaces {
             return (left: offset + Double(mark.collisionLevel) * 0.7 + 0.1, right: 0)
         }
-        if case let .arpeggio(token) = mark.kind {
-            return (left: (metrics.bounds(for: token)?.width ?? 0.9) + 0.45, right: 0)
+        if let ink = mark.arpeggioInk {
+            return (left: max(0, -ink.horizontalBounds.lowerBound) + 0.15,
+                    right: max(0, ink.horizontalBounds.upperBound) + 0.15)
         }
         if let token = mark.glyphToken, let bounds = metrics.bounds(for: token) {
             if let offset = mark.rightOffsetStaffSpaces {
@@ -1793,7 +1860,6 @@ struct GrandStaffNotationLayoutService {
             isGrace: item.isGrace,
             noteSize: item.noteSize,
             articulations: item.articulations,
-            arpeggiate: item.arpeggiate,
             dotCount: item.dotCount
         )
     }
@@ -1819,7 +1885,7 @@ struct GrandStaffNotationLayoutService {
             articulationAppearance: mark.articulationAppearance,
             rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
             attachedItemID: mark.attachedItemID,
-            pointReferenceLeft: mark.pointReferenceLeft
+            pointReferenceLeft: mark.pointReferenceLeft, arpeggioInk: mark.arpeggioInk
         )
     }
 
@@ -2091,7 +2157,6 @@ struct GrandStaffNotationLayoutService {
                     isGrace: item.isGrace,
                     noteSize: item.noteSize,
                     articulations: bodyVisible ? item.articulations : [],
-                    arpeggiate: bodyVisible ? item.arpeggiate : nil,
                     dotCount: item.dotCount
                 )
             }
@@ -2138,8 +2203,7 @@ struct GrandStaffNotationLayoutService {
                 isGrace: item.isGrace,
                 noteSize: item.noteSize,
                 articulations: item.articulations,
-                arpeggiate: item.arpeggiate,
-                dotCount: item.dotCount
+                    dotCount: item.dotCount
             )
         }
 

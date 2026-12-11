@@ -30,7 +30,6 @@ func viewportLayoutKeepsExtremeNotesWithinCanvasBounds() {
             isGrace: false,
             noteSize: .full,
             articulations: [],
-            arpeggiate: nil,
             dotCount: 0
         )
     }

@@ -15,31 +15,36 @@ public enum ScoreArpeggiateDirection: String, Codable, Equatable, Hashable, Send
 }
 
 public struct ScoreArpeggiate: Equatable, Hashable, Sendable {
-    public let numberToken: String?
-    public let directionToken: String?
+    public let sourceID: ScoreNotationSourceID?
+    public let attributes: [String: String]
+    public let isPrintObjectVisible: Bool
+
+    public var numberToken: String? { normalizedToken("number") }
+    public var directionToken: String? { normalizedToken("direction") }
 
     public var normalizedNumberToken: String {
-        guard let trimmed = numberToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-              trimmed.isEmpty == false
-        else {
-            return "1"
-        }
-        return trimmed
+        let token = numberToken ?? "1"
+        return Int(token).map(String.init) ?? token
     }
 
     public var direction: ScoreArpeggiateDirection? {
-        guard let token = directionToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
-            return nil
-        }
-        return ScoreArpeggiateDirection(rawValue: token)
+        directionToken.flatMap { ScoreArpeggiateDirection(rawValue: $0.lowercased()) }
     }
 
     public init(
-        numberToken: String?,
-        directionToken: String?
+        sourceID: ScoreNotationSourceID? = nil,
+        attributes: [String: String],
+        isPrintObjectVisible: Bool = true
     ) {
-        self.numberToken = numberToken
-        self.directionToken = directionToken
+        self.sourceID = sourceID
+        self.attributes = attributes
+        self.isPrintObjectVisible = isPrintObjectVisible
+    }
+
+    private func normalizedToken(_ key: String) -> String? {
+        guard let token = attributes[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else { return nil }
+        return token
     }
 }
 

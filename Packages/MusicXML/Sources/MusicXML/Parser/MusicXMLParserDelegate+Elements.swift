@@ -253,7 +253,7 @@ extension MusicXMLParserDelegate {
             state.noteFermatas = []
             state.currentFermataAttributes = nil
             state.noteNotationsVisible = true
-            state.noteArpeggiate = nil
+            state.noteArpeggiates = []
             state.noteNonArpeggiates = []
             state.notePerformanceNotations = []
             state.currentPerformanceNotationIndexByElement = [:]
@@ -296,17 +296,7 @@ extension MusicXMLParserDelegate {
         case "non-arpeggiate":
             recordNonArpeggiate(attributes: attributeDict)
         case "arpeggiate":
-            if state.isInNote {
-                let numberToken = attributeDict["number"].flatMap { token in
-                    let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return trimmed.isEmpty ? nil : trimmed
-                }
-                let directionToken = attributeDict["direction"].flatMap { token in
-                    let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return trimmed.isEmpty ? nil : trimmed
-                }
-                state.noteArpeggiate = ScoreArpeggiate(numberToken: numberToken, directionToken: directionToken)
-            }
+            recordArpeggiate(attributes: attributeDict)
         case "cue" where state.isInNote && state.elementPath.suffix(2) == ["note", "cue"]:
             state.noteIsCue = true
         case "type" where state.isInNote && state.elementPath.suffix(2) == ["note", "type"]:

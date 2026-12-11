@@ -33,6 +33,12 @@ struct MusicXMLParserDelegateState {
         var textToken: String?
     }
 
+    struct PendingArpeggiate {
+        let sourceOrdinal: Int
+        let attributes: [String: String]
+        let isPrintObjectVisible: Bool
+    }
+
     struct PendingNonArpeggiate {
         let sourceOrdinal: Int
         let attributes: [String: String]
@@ -234,7 +240,7 @@ struct MusicXMLParserDelegateState {
     var noteFermatas: [ScoreFermataAppearance] = []
     var currentFermataAttributes: [String: String]?
     var noteNotationsVisible = true
-    var noteArpeggiate: ScoreArpeggiate?
+    var noteArpeggiates: [PendingArpeggiate] = []
     var noteNonArpeggiates: [PendingNonArpeggiate] = []
     var notePerformanceNotations: [PendingPerformanceNotation] = []
     var currentPerformanceNotationIndexByElement: [String: Int] = [:]
