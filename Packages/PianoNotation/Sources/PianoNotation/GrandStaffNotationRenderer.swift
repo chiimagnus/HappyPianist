@@ -415,22 +415,17 @@ struct GrandStaffNotationRenderer {
 
         let trebleKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 1)
         let bassKeyCenterY = layout.yPosition(staffStep: 4, staffNumber: 2)
-        let trebleClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.trebleClefFontSize)
-        let bassClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.bassClefFontSize)
-
         var maximumX = max(
-            drawLeadingText(
-                Text(staffContext.trebleClefSymbol).font(trebleClefFont),
+            drawClef(staffContext.trebleClefSymbol, signToken: staffContext.trebleClefSignToken,
+                octaveChange: staffContext.trebleClefOctaveChange,
                 at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.trebleClefY),
-                in: context
-            ),
-            drawLeadingText(
-                Text(staffContext.bassClefSymbol).font(bassClefFont),
+                scale: 1, opacity: 1, in: context, layout: layout),
+            drawClef(staffContext.bassClefSymbol, signToken: staffContext.bassClefSignToken,
+                octaveChange: staffContext.bassClefOctaveChange,
                 at: CGPoint(x: layout.contextMinX + layout.lineSpacing * 0.6, y: layout.bassClefY),
-                in: context
-            )
+                scale: 1, opacity: 1, in: context, layout: layout)
         )
-        let keyMinX = layout.contextMinX + layout.lineSpacing * 3.1
+        let keyMinX = max(layout.contextMinX + layout.lineSpacing * 3.1, maximumX + layout.lineSpacing * 0.3)
         let timeMinXBase = layout.contextMinX + layout.lineSpacing * 5.8
         var timeMinX = timeMinXBase
 
@@ -498,11 +493,17 @@ struct GrandStaffNotationRenderer {
         return originX + ink.bounds.maxX * lineSpacing
     }
 
-    private func drawLeadingText(_ text: Text, at point: CGPoint, in context: GraphicsContext) -> CGFloat {
-        let resolved = context.resolve(text)
-        let size = resolved.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
-        context.draw(resolved, at: point, anchor: .leading)
-        return point.x + size.width
+    @discardableResult
+    private func drawClef(
+        _ glyph: String, signToken: String?, octaveChange: Int?, at point: CGPoint,
+        scale: Double, opacity: Double, in context: GraphicsContext,
+        layout: GrandStaffNotationViewportLayoutService.Layout
+    ) -> CGFloat {
+        let ink = GrandStaffClefInk.make(glyph: glyph, signToken: signToken, octaveChange: octaveChange)
+        let unit = layout.lineSpacing * scale
+        let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+        context.fill(ink.path.applying(transform), with: .color(Color.primary.opacity(opacity)))
+        return point.x + unit * ink.advance
     }
 
     private func drawAttributeChanges(
@@ -514,20 +515,10 @@ struct GrandStaffNotationRenderer {
             let originX = layout.xPosition(change.xPosition, clamped: false)
             let x = originX - layout.lineSpacing
             if let clef = change.clefGlyphToken {
-                let line = min(5, max(1, change.clefLine ?? defaultClefLine(clef)))
-                drawGlyph(
-                    clef,
-                    baselineAt: CGPoint(
-                        x: x,
-                        y: layout.yPosition(staffStep: (line - 1) * 2, staffNumber: change.staffNumber)
-                    ),
-                    centeredOnAdvance: false,
-                    scale: 0.78,
-                    color: .primary,
-                    opacity: 0.75,
-                    in: context,
-                    layout: layout
-                )
+                let line = min(5, max(1, change.clefLine ?? GrandStaffClefPlacement.defaultLine(signToken: change.clefSignToken)))
+                drawClef(clef.glyph, signToken: change.clefSignToken, octaveChange: change.clefOctaveChange,
+                    at: CGPoint(x: x, y: layout.yPosition(staffStep: (line - 1) * 2, staffNumber: change.staffNumber)),
+                    scale: 0.78, opacity: 0.75, in: context, layout: layout)
             }
 
             func drawRun(_ run: GrandStaffKeyLayout.Run, origin: CGFloat) {
@@ -544,15 +535,6 @@ struct GrandStaffNotationRenderer {
                 centerY: layout.yPosition(staffStep: 4, staffNumber: change.staffNumber),
                 lineSpacing: layout.lineSpacing, in: context
             )
-        }
-    }
-
-    private func defaultClefLine(_ token: GrandStaffGlyphToken) -> Int {
-        switch token {
-        case .gClef: 2
-        case .fClef: 4
-        case .cClef: 3
-        default: 3
         }
     }
 

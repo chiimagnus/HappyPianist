@@ -11,6 +11,8 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
 
     #expect(snapshot == [
         "brace=E000", "gClef=E050", "fClef=E062", "cClef=E05C",
+        "gClef15mb=E051", "gClef8vb=E052", "gClef8va=E053", "gClef15ma=E054",
+        "fClef15mb=E063", "fClef8vb=E064", "fClef8va=E065", "fClef15ma=E066", "cClef8vb=E05D",
         "mensuralWhiteMaxima=E95C", "mensuralWhiteLonga=E95D", "noteheadDoubleWhole=E0A0",
         "noteheadWhole=E0A2", "noteheadHalf=E0A3", "noteheadBlack=E0A4",
         "flagEighthUp=E240", "flagEighthDown=E241",

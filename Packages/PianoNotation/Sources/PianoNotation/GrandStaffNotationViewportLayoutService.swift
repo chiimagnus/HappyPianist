@@ -44,8 +44,6 @@ struct GrandStaffNotationViewportLayoutService {
 
         let trebleClefY: CGFloat
         let bassClefY: CGFloat
-        let trebleClefFontSize: CGFloat
-        let bassClefFontSize: CGFloat
 
         func xPosition(_ normalized: Double, clamped: Bool = true) -> CGFloat {
             let position = clamped ? max(-0.2, min(1.2, normalized)) : normalized
@@ -193,6 +191,18 @@ struct GrandStaffNotationViewportLayoutService {
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
         }
+        let trebleClefStep = clefAnchorStaffStep(signToken: context?.trebleClefSignToken, line: context?.trebleClefLine) ?? 4
+        let bassClefStep = clefAnchorStaffStep(signToken: context?.bassClefSignToken, line: context?.bassClefLine) ?? 4
+        let trebleClefY = trebleBottomLineY - CGFloat(trebleClefStep) * resolvedLineSpacing / 2
+        let bassClefY = bassBottomLineY - CGFloat(bassClefStep) * resolvedLineSpacing / 2
+        let headerClefBounds: [(CGFloat, CGFloat)] = context.map { value in
+            [(value.trebleClefSymbol, value.trebleClefSignToken, value.trebleClefOctaveChange, trebleClefY),
+             (value.bassClefSymbol, value.bassClefSignToken, value.bassClefOctaveChange, bassClefY)].map { glyph, sign, shift, baseline in
+                let ink = GrandStaffClefInk.make(glyph: glyph, signToken: sign, octaveChange: shift)
+                return (baseline - ink.bounds.maxY * resolvedLineSpacing,
+                        baseline - ink.bounds.minY * resolvedLineSpacing)
+            }
+        } ?? []
         let canvasMetrics = canvasMetrics(
             lineSpacing: resolvedLineSpacing,
             noteWidth: noteWidth,
@@ -203,30 +213,13 @@ struct GrandStaffNotationViewportLayoutService {
             beams: beams,
             trebleBottomLineY: trebleBottomLineY,
             bassBottomLineY: bassBottomLineY,
-            contextMinY: min(0, headerMeterBounds.map(\.0).min() ?? 0, headerKeyBounds.map(\.0).min() ?? 0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
-            contextMaxY: max(totalHeightUnits * resolvedLineSpacing, headerMeterBounds.map(\.1).max() ?? 0, headerKeyBounds.map(\.1).max() ?? 0, wedgeBounds.map(\.1).max() ?? 0,
+            contextMinY: min(0, headerClefBounds.map(\.0).min() ?? 0, headerMeterBounds.map(\.0).min() ?? 0, headerKeyBounds.map(\.0).min() ?? 0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
+            contextMaxY: max(totalHeightUnits * resolvedLineSpacing, headerClefBounds.map(\.1).max() ?? 0, headerMeterBounds.map(\.1).max() ?? 0, headerKeyBounds.map(\.1).max() ?? 0, wedgeBounds.map(\.1).max() ?? 0,
                 measuredMarkBounds.map(\.1).max() ?? 0, noteLineBounds.map(\.1).max() ?? 0, directionLineBounds.map(\.1).max() ?? 0),
             staffStepBounds: bounds,
             tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
             engravingMetrics: engravingMetrics
         )
-
-        let trebleClefStep = clefAnchorStaffStep(
-            signToken: context?.trebleClefSignToken,
-            line: context?.trebleClefLine
-        )
-        let bassClefStep = clefAnchorStaffStep(
-            signToken: context?.bassClefSignToken,
-            line: context?.bassClefLine
-        )
-
-        let trebleClefY = (trebleClefStep != nil)
-            ? (trebleBottomLineY - CGFloat(trebleClefStep ?? 4) * resolvedLineSpacing / 2)
-            : (trebleBottomLineY - 4 * resolvedLineSpacing / 2)
-
-        let bassClefY = (bassClefStep != nil)
-            ? (bassBottomLineY - CGFloat(bassClefStep ?? 4) * resolvedLineSpacing / 2)
-            : (bassBottomLineY - 4 * resolvedLineSpacing / 2)
 
         return Layout(
             size: CGSize(width: size.width, height: canvasMetrics.requiredHeight),
@@ -249,9 +242,7 @@ struct GrandStaffNotationViewportLayoutService {
             bassTopLineY: bassTopLineY,
             bassBottomLineY: bassBottomLineY,
             trebleClefY: trebleClefY,
-            bassClefY: bassClefY,
-            trebleClefFontSize: smuflFontSize,
-            bassClefFontSize: smuflFontSize
+            bassClefY: bassClefY
         )
     }
 

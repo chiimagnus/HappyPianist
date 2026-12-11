@@ -440,6 +440,7 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let staffNumber: Int
     let clefSignToken: String?
     let clefLine: Int?
+    let clefOctaveChange: Int?
     let keySignature: ScoreKeySignature?
     let keyLayout: GrandStaffKeyLayout
     let barlineXPosition: Double?
@@ -448,12 +449,7 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     var timeSignatureText: String? { meter?.displayText }
 
     var clefGlyphToken: GrandStaffGlyphToken? {
-        switch clefSignToken?.uppercased() {
-        case "G": .gClef
-        case "F": .fClef
-        case "C": .cClef
-        default: nil
-        }
+        GrandStaffClefPlacement.glyphToken(signToken: clefSignToken, octaveChange: clefOctaveChange)
     }
 }
 
@@ -462,17 +458,19 @@ public struct GrandStaffNotationContext: Equatable {
     let bassClefSymbol: String
     let trebleClefSignToken: String?
     let trebleClefLine: Int?
+    let trebleClefOctaveChange: Int?
     let bassClefSignToken: String?
     let bassClefLine: Int?
+    let bassClefOctaveChange: Int?
     let keySignatures: [Int: ScoreKeySignature]
     let meters: [Int: ScoreMeter]
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
-        Self.clefGlyphToken(signToken: trebleClefSignToken)
+        GrandStaffClefPlacement.glyphToken(signToken: trebleClefSignToken, octaveChange: trebleClefOctaveChange)
     }
 
     var bassClefGlyphToken: GrandStaffGlyphToken? {
-        Self.clefGlyphToken(signToken: bassClefSignToken)
+        GrandStaffClefPlacement.glyphToken(signToken: bassClefSignToken, octaveChange: bassClefOctaveChange)
     }
 
     public init(
@@ -480,17 +478,25 @@ public struct GrandStaffNotationContext: Equatable {
         bassClefSymbol: String = GrandStaffGlyphToken.fClef.glyph,
         trebleClefSignToken: String? = "G",
         trebleClefLine: Int? = 2,
+        trebleClefOctaveChange: Int? = nil,
         bassClefSignToken: String? = "F",
         bassClefLine: Int? = 4,
+        bassClefOctaveChange: Int? = nil,
         keySignatures: [Int: ScoreKeySignature] = [:],
         meters: [Int: ScoreMeter] = [:]
     ) {
-        self.trebleClefSymbol = trebleClefSymbol
-        self.bassClefSymbol = bassClefSymbol
+        self.trebleClefSymbol = GrandStaffClefPlacement.displayOctaveChange(trebleClefOctaveChange) == 0
+            ? trebleClefSymbol
+            : GrandStaffClefPlacement.glyphToken(signToken: trebleClefSignToken, octaveChange: trebleClefOctaveChange)?.glyph ?? trebleClefSymbol
+        self.bassClefSymbol = GrandStaffClefPlacement.displayOctaveChange(bassClefOctaveChange) == 0
+            ? bassClefSymbol
+            : GrandStaffClefPlacement.glyphToken(signToken: bassClefSignToken, octaveChange: bassClefOctaveChange)?.glyph ?? bassClefSymbol
         self.trebleClefSignToken = trebleClefSignToken
         self.trebleClefLine = trebleClefLine
+        self.trebleClefOctaveChange = trebleClefOctaveChange
         self.bassClefSignToken = bassClefSignToken
         self.bassClefLine = bassClefLine
+        self.bassClefOctaveChange = bassClefOctaveChange
         self.keySignatures = keySignatures
         self.meters = meters
     }
@@ -499,7 +505,8 @@ public struct GrandStaffNotationContext: Equatable {
         guard let key = keySignatures[staffNumber], key.isPrintObjectVisible else { return nil }
         let lower = staffNumber >= 2
         let clef = GrandStaffClefPlacement(signToken: lower ? bassClefSignToken : trebleClefSignToken,
-            line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber)
+            line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber,
+            octaveChange: lower ? bassClefOctaveChange : trebleClefOctaveChange)
         let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef)
         guard !run.glyphs.isEmpty else { return nil }
         let position = GrandStaffWrittenPosition(key.attributes)
@@ -516,12 +523,14 @@ public struct GrandStaffNotationContext: Equatable {
         let treble = clef(for: 1)
         let bass = clef(for: 2)
         self.init(
-            trebleClefSymbol: Self.clefGlyphToken(signToken: treble?.signToken)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
-            bassClefSymbol: Self.clefGlyphToken(signToken: bass?.signToken)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
+            trebleClefSymbol: GrandStaffClefPlacement.glyphToken(signToken: treble?.signToken, octaveChange: treble?.octaveChange)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
+            bassClefSymbol: GrandStaffClefPlacement.glyphToken(signToken: bass?.signToken, octaveChange: bass?.octaveChange)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
             trebleClefSignToken: treble?.signToken,
             trebleClefLine: treble?.line,
+            trebleClefOctaveChange: treble?.octaveChange,
             bassClefSignToken: bass?.signToken,
             bassClefLine: bass?.line,
+            bassClefOctaveChange: bass?.octaveChange,
             keySignatures: attributeTimeline.displayStaffScopes.compactMapValues { scope in
                 attributeTimeline.keySignature(atTick: tick, partID: scope.partID, staffNumber: scope.staff)?.signature
             },
@@ -531,14 +540,6 @@ public struct GrandStaffNotationContext: Equatable {
         )
     }
 
-    private static func clefGlyphToken(signToken: String?) -> GrandStaffGlyphToken? {
-        switch signToken?.uppercased() {
-        case "G": .gClef
-        case "F": .fClef
-        case "C": .cClef
-        default: nil
-        }
-    }
 }
 
 struct GrandStaffNotationItem: Equatable, Identifiable {
