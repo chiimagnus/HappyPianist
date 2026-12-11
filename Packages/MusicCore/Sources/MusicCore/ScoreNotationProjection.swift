@@ -29,6 +29,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case invalidNonArpeggiateEndpoint
             case invalidDoubleTremoloEndpoint
             case invalidNoteLineEndpoint
+            case invalidCurveEndpoint
             case unsupportedNoteLineAppearance
             case unsupportedPerformanceNotation
         }
@@ -421,6 +422,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let beamOccurrences: ScoreBeamOccurrences
     public let doubleTremoloPairing: ScoreDoubleTremoloPairing
     public let noteLinePairing: ScoreNoteLinePairing
+    public let curvePairing: ScoreCurvePairing
 
     public static var empty: ScoreNotationProjection {
         ScoreNotationProjection(
@@ -462,6 +464,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.doubleTremoloPairing = tremolos
         let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
         self.noteLinePairing = noteLines
+        let curves = ScoreCurvePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        self.curvePairing = curves
         let unresolvedRhythms = sourceNotes.compactMap { note -> Fallback? in
             guard !note.isMeasureRest, note.writtenRhythm?.resolvedNoteType == nil else { return nil }
             return Fallback(sourceID: note.id, kind: .rhythm,
@@ -475,6 +479,10 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.notation.sourceID,
                      kind: .mark, sourceKindToken: "tremolo",
                      reason: .invalidDoubleTremoloEndpoint, placeholderPolicy: .omit)
+        } + curves.invalidEndpoints.map {
+            Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.sourceID,
+                     kind: .mark, sourceKindToken: $0.kind.rawValue,
+                     reason: .invalidCurveEndpoint, placeholderPolicy: .omit)
         } + noteLines.invalidEndpoints.map {
             Fallback(sourceID: $0.sourceNoteID, sourceNotationID: $0.notation.sourceID,
                      kind: .mark, sourceKindToken: $0.notation.diagnosticKindToken,

@@ -2208,6 +2208,75 @@ func notationTieAndSlurUseWrittenCurveInk() throws {
 }
 
 @MainActor
+@Test
+func notationCurvePairingPreservesContinuedAndLocalInk() throws {
+    let red = ##" color="#FF0000""##
+    for staff in [1, 2] {
+        let octave = staff == 1 ? 5 : 3
+        func model(_ declarations: [String]) throws -> VisualNotationModel {
+            let notes = declarations.enumerated().map { _, declaration in
+                "<note><pitch><step>C</step><octave>\(octave)</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>\(staff)</staff>\(declaration)</note>"
+            }.joined()
+            return try ruleVisualModel(xml: """
+                <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                \(notes)
+                </measure></part></score-partwise>
+                """, tick: 0)
+        }
+        func notation(_ contents: String, hidden: Bool = false) -> String {
+            "<notations" + (hidden ? #" print-object="no""# : "") + ">\(contents)</notations>"
+        }
+        var controls: [(String, VisualNotationModel, Int, Bool)] = [
+            ("blank", try model(["", "", ""]), 0, false),
+            ("let-ring", try model([notation("<tied type=\"let-ring\"\(red)/>"), "", ""]), 1, true),
+            ("single", try model([notation("<tied type=\"start\"\(red)/><tied type=\"stop\"/>"), "", ""]), 1, true),
+            ("local-hidden", try model([notation("<tied type=\"let-ring\"\(red)/>", hidden: true), "", ""]), 0, false)
+        ]
+        for kind in ["tied", "slur"] {
+            let start = "<\(kind) type=\"start\" number=\"1\"\(red)/>"
+            let incoming = "<\(kind) type=\"continue\" number=\"01\" bezier-x=\"-15\" bezier-y=\"12\""
+            let stop = "<\(kind) type=\"stop\" number=\"1\"/>"
+            controls += [
+                ("\(kind)-continued", try model([notation(start), notation(incoming + "/>"), notation(stop)]), 2, true),
+                ("\(kind)-hidden", try model([notation(start), notation(incoming + "/>", hidden: true), notation(stop)]), 0, false),
+                ("\(kind)-unpaired", try model([notation(start), notation(incoming + "/>"), notation("<\(kind) type=\"stop\" number=\"2\"/>")]), 0, false)
+            ]
+            if kind == "slur" {
+                let outgoing = #" bezier-x2="20" bezier-y2="-20""#
+                controls.append(("slur-outgoing", try model([notation(start),
+                    notation(incoming + outgoing + "/>"), notation(stop)]), 2, true))
+            }
+        }
+        for width in [480, 800, 1600] {
+            for theme in [ColorScheme.light, .dark] {
+                let viewport = CGSize(width: width, height: 320)
+                var hashes: [String: String] = [:]
+                for (name, model, count, hasInk) in controls {
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                        lineSpacing: 14, projection: model.projection, overlay: model.overlay,
+                        measureSpans: model.measureSpans, context: model.context, focusedHand: nil, scrollTick: 0)
+                    let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
+                        viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    hashes[name] = snapshot.hash
+                    #expect(presentation.notationLayout.ties.count + presentation.notationLayout.slurs.count == count)
+                    #expect(((snapshot.chromaticInk?.red ?? 0) > 0) == hasInk, "\(name) staff=\(staff) \(width) \(theme)")
+                    #expect(snapshot.chromaticInk?.blue == 0)
+                }
+                #expect(hashes["let-ring"] == hashes["single"])
+                for name in ["local-hidden", "tied-hidden", "slur-hidden", "tied-unpaired", "slur-unpaired"] {
+                    #expect(hashes[name] == hashes["blank"])
+                }
+                #expect(hashes["let-ring"] != hashes["blank"])
+                #expect(hashes["tied-continued"] != hashes["slur-continued"])
+                #expect(hashes["slur-continued"] != hashes["slur-outgoing"])
+                print("NOTATION_CURVE_PAIRING|staff=\(staff)|width=\(width)|theme=\(theme)|hashes=\(controls.compactMap { hashes[$0.0] }.joined(separator: ","))")
+            }
+        }
+    }
+}
+
+@MainActor
 private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationModel {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     let timeline = ScoreAttributeTimeline(

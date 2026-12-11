@@ -31,10 +31,10 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
     let isOver: Bool?
     let line: GrandStaffLineStyle
 
-    init(start: [String: String], end: [String: String]) {
+    init(start: [String: String], end: [String: String], inherited: [[String: String]] = []) {
         self.start = Endpoint(start)
         self.end = Endpoint(end)
-        let declarations = [start, end]
+        let declarations = [start, end] + inherited
         func first<T>(_ key: String, _ transform: (String?) -> T?) -> T? {
             declarations.compactMap { transform($0[key]) }.first
         }

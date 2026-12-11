@@ -99,9 +99,6 @@ struct GrandStaffNotationLayoutService {
         let partID: String
         let voice: Int
         let numberToken: String
-        let pitchStep: String?
-        let pitchOctave: Int?
-        let pitchAlter: Double?
     }
 
     fileprivate struct SpannerEndpoint {
@@ -125,9 +122,17 @@ struct GrandStaffNotationLayoutService {
         let start: SpannerEndpoint?
         let end: SpannerEndpoint?
         var nestingLevel: Int = 0
+        var inheritedCurveAttributes: [[String: String]] = []
 
         var curveAppearance: GrandStaffCurveAppearance {
-            .init(start: start?.curveAttributes ?? [:], end: end?.curveAttributes ?? [:])
+            var outgoing = start?.curveAttributes ?? [:]
+            if start?.typeToken == "continue" {
+                outgoing["bezier-x"] = kind == .slur ? outgoing["bezier-x2"] : nil
+                outgoing["bezier-y"] = kind == .slur ? outgoing["bezier-y2"] : nil
+            }
+            return .init(start: outgoing,
+                end: start?.typeToken == "let-ring" ? [:] : end?.curveAttributes ?? [:],
+                inherited: inheritedCurveAttributes)
         }
 
         var hasVisibleEndpoints: Bool {
@@ -541,7 +546,8 @@ struct GrandStaffNotationLayoutService {
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
                     staffStep: staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
             })
-        let spanners = pairedSpannerSegments(occurrences: occurrences)
+        let spanners = pairedTupletSegments(occurrences: occurrences) +
+            curveSegments(pairing: input.projection.curvePairing, occurrences: occurrences)
         let explicitCurveExtents = writtenCurveStaffExtents(segments: spanners, items: chordBuild.items)
         return Prepared(
             input: input,
@@ -917,8 +923,8 @@ struct GrandStaffNotationLayoutService {
         }
     }
 
-    private func pairedSpannerSegments(occurrences: [LayoutOccurrence]) -> [SpannerSegment] {
-        let endpoints = occurrences.flatMap(spannerEndpoints).sorted { lhs, rhs in
+    private func pairedTupletSegments(occurrences: [LayoutOccurrence]) -> [SpannerSegment] {
+        let endpoints = occurrences.flatMap(tupletEndpoints).sorted { lhs, rhs in
             if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
             if lhs.occurrenceID != rhs.occurrenceID { return lhs.occurrenceID < rhs.occurrenceID }
             if lhs.sourceOrdinal != rhs.sourceOrdinal { return lhs.sourceOrdinal < rhs.sourceOrdinal }
@@ -948,9 +954,7 @@ struct GrandStaffNotationLayoutService {
                 SpannerSegment(kind: $0.key.kind, start: $0, end: nil)
             })
         }
-        return resolvingTupletNesting(segments.filter {
-            $0.kind == .tuplet || $0.hasVisibleEndpoints
-        }).sorted { lhs, rhs in
+        return resolvingTupletNesting(segments).sorted { lhs, rhs in
             let lhsTick = lhs.start?.tick ?? lhs.end?.tick ?? Int.min
             let rhsTick = rhs.start?.tick ?? rhs.end?.tick ?? Int.min
             if lhsTick != rhsTick { return lhsTick < rhsTick }
@@ -1003,42 +1007,9 @@ struct GrandStaffNotationLayoutService {
         return result
     }
 
-    private func spannerEndpoints(for occurrence: LayoutOccurrence) -> [SpannerEndpoint] {
+    private func tupletEndpoints(for occurrence: LayoutOccurrence) -> [SpannerEndpoint] {
         let source = occurrence.source
-        let tieEndpoints = source.ties.enumerated().compactMap { ordinal, tie -> SpannerEndpoint? in
-            guard tie.sourceElement == .notation else { return nil }
-            return spannerEndpoint(
-                kind: .tie,
-                sourceID: tie.sourceID,
-                fallbackOrdinal: ordinal,
-                typeToken: tie.typeToken,
-                numberToken: tie.numberToken,
-                placementToken: tie.placementToken,
-                bracketToken: nil,
-                tupletDisplay: nil,
-                occurrence: occurrence,
-                writtenPitch: source.writtenPitch,
-                curveAttributes: tie.attributes,
-                isVisible: tie.isPrintObjectVisible && source.isPrintObjectVisible
-            )
-        }
-        let slurEndpoints = source.slurs.enumerated().map { ordinal, slur in
-            spannerEndpoint(
-                kind: .slur,
-                sourceID: slur.sourceID,
-                fallbackOrdinal: ordinal,
-                typeToken: slur.typeToken,
-                numberToken: slur.numberToken,
-                placementToken: slur.placementToken,
-                bracketToken: nil,
-                tupletDisplay: nil,
-                occurrence: occurrence,
-                writtenPitch: nil,
-                curveAttributes: slur.attributes,
-                isVisible: slur.isPrintObjectVisible && source.isPrintObjectVisible
-            )
-        }
-        let tupletEndpoints = source.tuplets.enumerated().map { ordinal, tuplet in
+        return source.tuplets.enumerated().map { ordinal, tuplet in
             spannerEndpoint(
                 kind: .tuplet,
                 sourceID: tuplet.sourceID,
@@ -1048,11 +1019,37 @@ struct GrandStaffNotationLayoutService {
                 placementToken: tuplet.placementToken,
                 bracketToken: tuplet.bracketToken,
                 tupletDisplay: GrandStaffTupletDisplay(tuplet: tuplet, rhythm: source.writtenRhythm),
-                occurrence: occurrence,
-                writtenPitch: nil
+                occurrence: occurrence
             )
         }
-        return tieEndpoints + slurEndpoints + tupletEndpoints
+    }
+
+    private func curveSegments(pairing: ScoreCurvePairing,
+                               occurrences: [LayoutOccurrence]) -> [SpannerSegment] {
+        let byID = Dictionary(uniqueKeysWithValues: occurrences.map { ($0.performedID, $0) })
+        return pairing.occurrences.flatMap { curve -> [SpannerSegment] in
+            let kind: SpannerKind = curve.span.kind == .tie ? .tie : .slur
+            let endpoints = zip(curve.span.endpoints, curve.visits).compactMap { endpoint, visit -> SpannerEndpoint? in
+                guard let occurrence = byID[visit.noteID] else { return nil }
+                return spannerEndpoint(kind: kind, sourceID: endpoint.sourceID,
+                    fallbackOrdinal: endpoint.ordinal, typeToken: endpoint.role?.rawValue,
+                    numberToken: endpoint.attributes["number"], placementToken: endpoint.attributes["placement"],
+                    bracketToken: nil, tupletDisplay: nil, occurrence: occurrence,
+                    curveAttributes: endpoint.attributes, isVisible: endpoint.isVisible)
+            }
+            guard endpoints.count == curve.span.endpoints.count, let first = endpoints.first else { return [] }
+            if endpoints.count == 1 {
+                return first.isVisible ? [.init(kind: kind, start: first, end: first)] : []
+            }
+            return (0..<endpoints.count - 1).compactMap { index in
+                let segment = SpannerSegment(kind: kind, start: endpoints[index], end: endpoints[index + 1],
+                    inheritedCurveAttributes: endpoints[..<index].reversed().map(\.curveAttributes))
+                return segment.hasVisibleEndpoints ? segment : nil
+            }
+        }.sorted {
+            let a = $0.start?.tick ?? Int.min, b = $1.start?.tick ?? Int.min
+            return a != b ? a < b : spannerID($0) < spannerID($1)
+        }
     }
 
     private func spannerEndpoint(
@@ -1065,7 +1062,6 @@ struct GrandStaffNotationLayoutService {
         bracketToken: String?,
         tupletDisplay: GrandStaffTupletDisplay?,
         occurrence: LayoutOccurrence,
-        writtenPitch: ScoreWrittenPitch?,
         curveAttributes: [String: String] = [:],
         isVisible: Bool = true
     ) -> SpannerEndpoint {
@@ -1081,10 +1077,7 @@ struct GrandStaffNotationLayoutService {
                 kind: kind,
                 partID: occurrence.performedID.sourceID.partID,
                 voice: occurrence.voice,
-                numberToken: normalizedNumber,
-                pitchStep: writtenPitch?.step,
-                pitchOctave: writtenPitch?.octave,
-                pitchAlter: writtenPitch?.alter
+                numberToken: normalizedNumber
             ),
             numberToken: numberToken,
             placementToken: placementToken,
