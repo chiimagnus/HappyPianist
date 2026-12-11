@@ -118,7 +118,35 @@ private func contactSOCUsesOriginalGatesAndPreservesIndependentBlocks(_ mode: SO
         let goal = SIMD3<Double>(-0.001, 0.019975, 0)
         #expect(simd_distance(points[1], goal) > simd_distance(before[1], goal))
         #expect(try f.surface.signedDistance(to: points[0]).signedDistanceMeters < S.minimumSearchClearanceMeters)
+        let comparison = try #require(corrected.blockAcceptance.first { $0.parameterIndices.contains(0) })
+        #expect(comparison.createsSafetyViolation && !comparison.retained)
+        #expect(comparison.newSafetyViolations.count == 1)
+        let witness = try #require(comparison.newSafetyViolations.first)
+        #expect(witness.id == .clearance(assembledPointIndex: f.targets.count,
+            materialPointIndex: 0, surfaceIndex: 0))
+        let beforeResidual = S.minimumSearchClearanceMeters
+            - (try f.surface.signedDistance(to: before[0]).signedDistanceMeters)
+        let trialResidual = S.minimumSearchClearanceMeters
+            - (try f.surface.signedDistance(to: points[0]).signedDistanceMeters)
+        #expect(witness.previousNormalizedResidual == beforeResidual / S.clearanceDeficitScaleMeters)
+        #expect(witness.comparisonPreviousNormalizedResidual == witness.previousNormalizedResidual)
+        #expect(witness.trialNormalizedResidual == trialResidual / S.clearanceDeficitScaleMeters)
+        let previousMeters = try #require(witness.previousResidualMeters)
+        #expect(abs(previousMeters - beforeResidual) <= max(2 * beforeResidual.ulp, Double.leastNonzeroMagnitude))
+        #expect(abs(witness.trialResidualMeters - trialResidual) <= max(2 * trialResidual.ulp, Double.leastNonzeroMagnitude))
     }
+}
+
+@Test
+private func contactSafetyTraceDistinguishesMissingOriginalRowFromMeasuredZero() {
+    typealias S = PianoHandContactSolver
+    let id = S.SafetyRowID.clearance(assembledPointIndex: 3, materialPointIndex: 0, surfaceIndex: 1)
+    let absent = S.SafetyViolationTrace(id: id, previousNormalizedResidual: nil, trialNormalizedResidual: 0.5)
+    let zero = S.SafetyViolationTrace(id: id, previousNormalizedResidual: 0, trialNormalizedResidual: 0.5)
+    #expect(absent.previousNormalizedResidual == nil && absent.previousResidualMeters == nil)
+    #expect(zero.previousNormalizedResidual == 0 && zero.previousResidualMeters == 0)
+    #expect(absent.comparisonPreviousNormalizedResidual == 0 && zero.comparisonPreviousNormalizedResidual == 0)
+    #expect(absent.trialNormalizedResidual == 0.5 && absent.trialResidualMeters == 0.000025)
 }
 
 @Test
