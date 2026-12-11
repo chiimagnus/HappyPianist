@@ -465,13 +465,13 @@ note = """
 巴赫BWV846、布格缪勒Op.100／2、莫扎特K2及仅Debug的Awesome，Release保留四首公开曲。完整源／计划／键盘／谱面／音频身份已逐曲独立核对，\
 最终新解析代码的Corpus五参数原生复验全过；五曲实际App控制矩阵最终5／5（37项控制核对，不是测试执行数），包含首播、暂停、真实拖动、尾段自然结束、重播、关闭回库与切曲。\
 旧Bach受已确认人工输入干扰的记录排除，Awesome首次AX采集失败也保留且不计通过；其后有效链核销。缺页打包根因已修复为真实源PNG闭包并完成干净复制复验；原失败不改写。\
-详见music-foundation/README.md与foundation-runtime/gui-music-acceptance.json。完整音乐基准不代表五曲人物算法完成；本轮停止。
+详见music-foundation/source-audit.json、music-foundation/native-corpus-audit.json与foundation-runtime/gui-music-acceptance.json。完整音乐基准不代表五曲人物算法完成；本轮停止。
 
 本轮实施过程与更早历史记录（以下待验描述仅指记录当时）：
 2026-12-11 · 研发底座中间回执：完整五曲已提交②59d09bce，包含萨蒂、巴赫BWV846、布格缪勒100／2、莫扎特K2及仅Debug的Awesome；公开Release保留四曲。\
 五首完整音乐事实、原生计划与音源已通过RecitalCorpusTests的1定义／5参数执行，完整源与派生SHA由独立审查复核。实际App逐曲控制目前1／5：萨蒂首播、暂停、真实拖动、尾段自然结束、\
 重播及关闭回库通过；旧巴赫观察受用户已确认的手动输入干扰，不计通过。剩余四曲将在恢复的专用27.2设备复验；设备注册故障与有效证据分别保留。\
-详见foundation-runtime/gui-music-acceptance.json及music-foundation/README.md。当前仍in_progress，\
+详见foundation-runtime/gui-music-acceptance.json及music-foundation/source-audit.json、music-foundation/native-corpus-audit.json。当前仍in_progress，\
 不将完整音频组件测试冒充五曲GUI完成。
 
 此前安排与历史记录：
