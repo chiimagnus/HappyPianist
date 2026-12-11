@@ -44,16 +44,17 @@
 <a id="p2-t6"></a>
 ### P2-T6 共用几何实现连续滚动、换行及分页布局
 
-- **位置**：P0 后独立记谱 package 的 `GrandStaffNotationLayoutService`、`GrandStaffHorizontalSpacingService`、`GrandStaffNotationViewportLayoutService`、`GrandStaffNotationRenderer` 及 `GrandStaffNotationView` 实际迁移位置。
+- **位置**：PianoNotation 的 `GrandStaffNotationLayoutService`、`GrandStaffHorizontalSpacingService`、`GrandStaffNotationViewportLayoutService`、`GrandStaffNotationRenderer`、`GrandStaffNotationView` 和 `GrandStaffScorePaperRenderer.openingPages`。现有谱架已能从书写谱面生成开篇一至两页内存位图（`25eceda6`），但仅为有限开篇展示，不是完整分页引擎。运行证据及未验项见 [R1 原生谱纸回执](../r1-recital-performer/research/2026-12-11/native-score-paper/receipt.json)。
 - 在已验收的共同几何和记谱规则上实现按小节和可读性决定系统换行、系统/页面布局、首尾及续接记号、谱号/调拍号、页边距与曲目信息。连续滚动、自动换行及分页使用同一书写事实、字形度量与避让；不同布局允许合理几何差异，不建立独立导出排版器。分页可供 P4 视觉导出，页面几何不负责写文件；原生交互保持现有音符身份和播放映射；不新增通用出版编辑器。
-- **验证**：同一完整曲谱及选定小节范围在宽窄窗口、横竖页面、不同可读字号、复杂声部、跨行/页发夹、圆滑线、踏板、反复与长休止情况下，无丢失、重复、重叠、错误续接或裁切；确保页码、标题、谱表、小节编号和活动 occurrence 对应。用成熟制谱输出对照、真实画面和几何测试验收，测极长曲分页及取消/重算性能。
+- 完整分页须输出全曲有序的页面几何、书写小节/音符身份与页面的定位关系，按需绘制任意页面或双页展开，而不是仅返回开头两张位图。书写反复不展开成重复印刷页；使用现有 source/occurrence 映射定位实际演奏位置。以同一正式分页实现替代 `openingPages` 的临时换行、试探宽度及开篇限制，随接入删除重复布局逻辑。页面几何不依赖播放状态，像素输出不要求持久化文件。供 [R1 P1-T6 谱架跟随翻页](../r1-recital-performer/plan-p1.md#p1-t6) 与 [P4-T7 谱面导出](plan-p4.md#p4-t7) 复用；实际翻页时机由欣赏会话负责。未来 MIDI 推断谱面使用相同书写事实和分页出口，不新增 MIDI 专用排版器。
+- **验证**：同一完整曲谱及选定小节范围在宽窄窗口、横竖页面、不同可读字号、复杂声部、跨行/页发夹、圆滑线、踏板、反复与长休止情况下，无丢失、重复、重叠、错误续接或裁切；确保页码、标题、谱表、小节编号和活动 occurrence 对应。逐一核对单页、双页、三页以上及最后不足双页的曲目，所有书写小节覆盖、各页边界定位和反复返回原书写页均正确。用成熟制谱输出对照、真实画面和几何测试验收，测极长曲分页及按需渲染、取消/重算性能。
 
 <a id="p2-t5"></a>
 ### P2-T5 验收实际原生五线谱的视觉与实时性能
 
 - **位置**：`GrandStaffNotationView`、`GrandStaffNotationPresentationViewModel.prepareOffMain` / `makePresentation`、`GrandStaffNotationPreparation`、`GrandStaffNotationViewportLayoutService`、`PracticeStepView`、`RecitalWindowView`、`GrandStaffNotationVisualTests.swift` 和 `PianoNotationTests`、`NotationIntegrationTests`。
 - 全谱固定几何在非主 Actor 准备、按可见区域绘制；以 P2-T6 完成的连续滚动、自动换行及分页为本任务的实际输入；播放高亮、范围和固定表头继续消费同一演奏快照，不重新计算全部谱面。检查实际尺寸变化、极窄窗口、纵向范围、高低音区、固定谱号/调号/拍号、颜色对比、无障碍阅读和使用实际播放时钟。优化只基于 P1 基线和新测量，不凭代码复杂度推断性能。
-- **验证**：用 P1 全部真实曲谱对相同尺度、范围与参考排版逐小节检查，收集必要截图、墨迹/碰撞数据及专业识谱意见；更新 golden 仅在新结果已独立审查后进行，不以匹配自身旧快照代替质量。测首谱时间、布局与绘制耗时分布、主线程阻塞、帧时间、峰值/稳态内存、长曲滚动和切曲资源释放，基于同设备基线定义可解释的预算；不得有未说明的回归。保持取消/代次、视图退出和来源变化测试。
+- **验证**：用 P1 全部真实曲谱对相同尺度、范围与参考排版逐小节检查，包含完整分页原生位图的实际墨迹、跨页连续性及专业可读性；收集必要截图、墨迹/碰撞数据及专业识谱意见；更新 golden 仅在新结果已独立审查后进行，不以匹配自身旧快照代替质量。测首谱时间、布局与绘制耗时分布、主线程阻塞、帧时间、峰值/稳态内存、长曲滚动和切曲资源释放，基于同设备基线定义可解释的预算；不得有未说明的回归。保持取消/代次、视图退出和来源变化测试。
 
 ## 阶段验收
 
