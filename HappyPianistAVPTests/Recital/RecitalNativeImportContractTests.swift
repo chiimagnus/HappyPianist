@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Practice
+import RealityKit
 import Testing
 @testable import HappyPianistAVP
 
@@ -45,7 +46,7 @@ struct RecitalNativeImportContractTests {
     /// Evidence-only fixture; empty source bindings intentionally do not describe a usable asset.
     private func contract(_ models: [Contract.Model]) -> Contract {
         let digest = String(repeating: "0", count: 64)
-        return .init(version: 2, performerSHA256: digest, performerSourceSha256: digest,
+        return .init(version: 3, performerSHA256: digest, performerSourceSha256: digest,
             rigSourceSha256: digest, pianoSHA256: digest, pianoSourceSha256: digest,
             geometrySHA256: digest, units: "meters", upAxis: "Y", pianistDirection: "-Z",
             sourceMeshes: [], sourceJoints: [], models: models)
@@ -102,6 +103,46 @@ struct RecitalNativeImportContractTests {
         #expect(stage.configuration.performer.binding == .staticPreview)
         #expect(stage.nativeImportContract == nil)
         #expect(stage.assets == nil)
+    }
+
+    // Frozen source USD rest transforms and independently captured macOS native
+    // buffers for the same exact Rain asset. This is a test fixture, not an
+    // authorization to publish an unreviewed performance.
+    @MainActor @Test func rainMaterialPartsAndSourceRestBindThroughActualNativePublisher() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let url = try #require(Bundle(for: RainBindingFixtureAnchor.self)
+            .url(forResource: "RainNativeBinding", withExtension: "json"))
+        let expected = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: url))
+        #expect(expected.performerSHA256 == stage.configuration.performer.model.sha256)
+        #expect(expected.pianoSHA256 == stage.configuration.piano.model.sha256)
+        #expect(expected.rigSourceSha256 == stage.configuration.performer.calibration?.sha256)
+        let assets = RecitalSpatialAssets(version: 3, units: expected.units, upAxis: expected.upAxis,
+            pianistDirection: expected.pianistDirection,
+            performer: .init(file: stage.configuration.performer.model.file, sha256: expected.performerSHA256),
+            piano: .init(file: stage.configuration.piano.model.file, sha256: expected.pianoSHA256),
+            geometry: .init(file: stage.configuration.piano.geometry.file, sha256: expected.geometrySHA256),
+            performerSourceSha256: expected.performerSourceSha256, rigSourceSha256: expected.rigSourceSha256,
+            meshes: expected.sourceMeshes, pianoSourceSha256: expected.pianoSourceSha256, joints: expected.sourceJoints)
+        let performer = try await Entity(contentsOf: stage.performerURL)
+        let imported = try expected.prepare(performer, assets: assets)
+        #expect(imported.partCount == 21)
+        #expect(Set(expected.sourceMeshes.map { $0.native.modelID }).count == 16)
+        #expect(expected.sourceJoints.count == 393)
+        for model in imported.models {
+            let capture = try RecitalSkinSurface.capture(model: model.entity, handByNativePart: [:])
+            try model.contract.validateGeometry(capture.geometry)
+        }
+        let binding = RecitalCompleteMotionDocument.Binding(joints: expected.sourceJoints.map {
+            .init(name: $0.name, parent: $0.parent,
+                rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
+                    scale: $0.scale.map(Double.init)), allowsTranslation: $0.allowsTranslation)
+        }, morphs: [])
+        let publisher = try RecitalPerformerPose(imported: imported, assets: assets, binding: binding)
+        let rest = binding.joints.map(\.rest)
+        try publisher.apply(.init(time: 0, joints: rest, morphs: []))
+        for model in imported.models {
+            #expect(model.entity.jointTransforms.count == 393)
+        }
     }
 
     @Test func packedNativeBuffersMatchIndependentKnownDigests() throws {
@@ -253,6 +294,25 @@ struct RecitalNativeImportContractTests {
         }
     }
 
+    @Test func materialPartsWithinTheSameNativeModelHaveIndependentIdentity() throws {
+        var second = partObject()
+        second["partID"] = "other-material"
+        let expected = model([try decodePart(partObject()), try decodePart(second)])
+        let first = geometry()
+        let other = Contract.PartGeometry(modelID: first.modelID, partID: "other-material",
+            materialIndex: first.materialIndex, skeletonID: first.skeletonID,
+            positions: first.positions, normals: first.normals,
+            triangleIndices: first.triangleIndices, morphs: first.morphs)
+        _ = try verifyEncodedEvidence(contract([expected]))
+        try expected.validateGeometry([other, first])
+        #expect(throws: Contract.GeometryFailure.mismatch("performer")) {
+            try expected.validateGeometry([first, first])
+        }
+        #expect(throws: Contract.GeometryFailure.mismatch("performer")) {
+            try expected.validateGeometry([first])
+        }
+    }
+
     @Test func actualPartCoverageIsExactAndCannotCollapseDuplicates() throws {
         let expected = model([try decodePart(partObject()), try decodePart(partObject("second"))])
         for actual in [[geometry()], [geometry(), geometry()],
@@ -277,3 +337,5 @@ struct RecitalNativeImportContractTests {
         await #expect(throws: CancellationError.self) { try await verification.value }
     }
 }
+
+private final class RainBindingFixtureAnchor: NSObject {}

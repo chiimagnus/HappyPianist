@@ -65,7 +65,7 @@ enum RecitalStageResources {
                   contract.sourceJoints.count == configuration.performer.jointCount else {
                 throw RecitalStageConfiguration.Failure.binding
             }
-            let selectedAssets = RecitalSpatialAssets(version: 2, units: "metres", upAxis: "Y", pianistDirection: "+Z",
+            let selectedAssets = RecitalSpatialAssets(version: 3, units: "metres", upAxis: "Y", pianistDirection: "+Z",
                 performer: .init(file: configuration.performer.model.file, sha256: configuration.performer.model.sha256),
                 piano: .init(file: configuration.piano.model.file, sha256: configuration.piano.model.sha256),
                 geometry: .init(file: configuration.piano.geometry.file, sha256: configuration.piano.geometry.sha256),

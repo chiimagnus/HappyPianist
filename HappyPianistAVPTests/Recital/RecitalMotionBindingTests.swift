@@ -46,7 +46,7 @@ struct RecitalMotionBindingTests {
     private func assets(_ doc: Document, swapped: Bool = false) throws -> RecitalSpatialAssets {
         let file: [String: Any] = ["file": "unit", "sha256": digest]
         let meshes: [[String: Any]] = (0..<2).map { side in
-            ["name": "part-\(side)", "nativeID": "actual-\(side)",
+            ["name": "part-\(side)", "native": ["modelID": "body", "partID": "actual-\(side)"],
              "source": ["nodeIndex": 0, "meshIndex": 0, "primitiveIndex": side],
              "vertices": 5, "triangles": 1, "hand": (side == 0) != swapped ? "left" : "right",
              "morphChannels": doc.binding.morphs.first(where: { $0.source.primitiveIndex == side })?.names
@@ -57,7 +57,7 @@ struct RecitalMotionBindingTests {
              "translation": $0.rest.position, "rotation": $0.rest.rotation, "scale": $0.rest.scale]
         }
         return try JSONDecoder().decode(RecitalSpatialAssets.self, from: JSONSerialization.data(withJSONObject: [
-            "version": 2, "units": "metres", "upAxis": "Y", "pianistDirection": "+Z",
+            "version": 3, "units": "metres", "upAxis": "Y", "pianistDirection": "+Z",
             "performer": file, "piano": file, "geometry": file, "performerSourceSha256": digest,
             "rigSourceSha256": digest, "pianoSourceSha256": digest, "meshes": meshes, "joints": joints
         ]))

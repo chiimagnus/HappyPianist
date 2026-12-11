@@ -44,10 +44,10 @@ final class RecitalPerformerPose {
         let paths = try binding.jointPaths()
         self.binding = binding
         let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
-        let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
+        let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.native, $0) })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
         let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
-        var seenMeshes = Set<String>(), seenMorphs = Set<RecitalSourcePrimitive>()
+        var seenMeshes = Set<RecitalNativePartID>(), seenMorphs = Set<RecitalSourcePrimitive>()
         var prepared: [Target] = []
         var maximumError = 0.0
         var groupCount = 0
@@ -78,7 +78,7 @@ final class RecitalPerformerPose {
             var usedGroups = Set<String>()
             var mapped: [MorphTarget] = []
             for part in nativeModel.contract.parts {
-                guard let spec = meshSpecs[part.modelID], seenMeshes.insert(part.modelID).inserted else {
+                guard let spec = meshSpecs[part.identity], seenMeshes.insert(part.identity).inserted else {
                     throw RecitalCompleteMotionError.binding
                 }
                 let channels = spec.morphChannels.map(\.nativeName)
