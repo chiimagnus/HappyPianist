@@ -120,7 +120,7 @@ private func glyphTokenSnapshot(_ layout: GrandStaffNotationLayout) -> String {
         "mark@\($0.tick):s\($0.staffNumber):\(markKind($0.kind))|glyph=\($0.glyphToken?.rawValue ?? "-")|text=\($0.text ?? "-")"
     }
     let attributes = layout.attributeChanges.sorted(by: attributeOrder).map {
-        "attribute@\($0.tick):s\($0.staffNumber)|clef=\($0.clefGlyphToken?.rawValue ?? "-")|key=\($0.keySignatureFifths.map(String.init) ?? "-")|time=\($0.timeSignatureText ?? "-")"
+        "attribute@\($0.tick):s\($0.staffNumber)|clef=\($0.clefGlyphToken?.rawValue ?? "-")|key=\($0.keySignature.map { String($0.fifths) } ?? "-")|time=\($0.timeSignatureText ?? "-")"
     }
     return (items + rests + marks + attributes).joined(separator: "\n")
 }
@@ -179,7 +179,7 @@ private func layoutSnapshot(_ layout: GrandStaffNotationLayout) -> String {
     }
     let barlines = layout.barlines.sorted { $0.tick < $1.tick }.map { "barline@\($0.tick)" }
     let attributes = layout.attributeChanges.sorted(by: attributeOrder).map {
-        "attribute@\($0.tick):s\($0.staffNumber):clef=\($0.clefSignToken ?? "-"):key=\($0.keySignatureFifths.map(String.init) ?? "-"):time=\($0.timeSignatureText ?? "-")"
+        "attribute@\($0.tick):s\($0.staffNumber):clef=\($0.clefSignToken ?? "-"):key=\($0.keySignature.map { String($0.fifths) } ?? "-"):time=\($0.timeSignatureText ?? "-")"
     }
     return ([counts] + notes + rests + barlines + attributes).joined(separator: "\n")
 }

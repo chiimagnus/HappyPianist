@@ -59,20 +59,22 @@ public struct ScoreKeySignatureEvent: Equatable, Identifiable, Sendable {
     }
 
     public let tick: Int
-    public let fifths: Int
-    public let modeToken: String?
+    public let signature: ScoreKeySignature
+    public let cancellation: ScoreKeyCancellation?
     public let scope: ScoreEventScope
+    public var fifths: Int { signature.fifths }
+    public var modeToken: String? { signature.modeToken }
 
-    public init(
-        tick: Int,
-        fifths: Int,
-        modeToken: String?,
-        scope: ScoreEventScope
-    ) {
+    public init(tick: Int, signature: ScoreKeySignature, cancellation: ScoreKeyCancellation? = nil,
+                scope: ScoreEventScope) {
         self.tick = tick
-        self.fifths = fifths
-        self.modeToken = modeToken
+        self.signature = signature
+        self.cancellation = cancellation
         self.scope = scope
+    }
+
+    public init(tick: Int, fifths: Int, modeToken: String?, scope: ScoreEventScope) {
+        self.init(tick: tick, signature: .init(fifths: fifths, modeToken: modeToken), scope: scope)
     }
 }
 

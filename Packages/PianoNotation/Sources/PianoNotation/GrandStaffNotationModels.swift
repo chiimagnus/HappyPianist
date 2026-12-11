@@ -440,8 +440,9 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let staffNumber: Int
     let clefSignToken: String?
     let clefLine: Int?
-    let keySignatureFifths: Int?
-    let previousKeySignatureFifths: Int?
+    let keySignature: ScoreKeySignature?
+    let keyLayout: GrandStaffKeyLayout
+    let barlineXPosition: Double?
     let meter: ScoreMeter?
     let meterInk: GrandStaffMeterInk.Placement?
     var timeSignatureText: String? { meter?.displayText }
@@ -463,7 +464,7 @@ public struct GrandStaffNotationContext: Equatable {
     let trebleClefLine: Int?
     let bassClefSignToken: String?
     let bassClefLine: Int?
-    let keySignatureFifthsByStaff: [Int: Int]
+    let keySignatures: [Int: ScoreKeySignature]
     let meters: [Int: ScoreMeter]
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
@@ -481,7 +482,7 @@ public struct GrandStaffNotationContext: Equatable {
         trebleClefLine: Int? = 2,
         bassClefSignToken: String? = "F",
         bassClefLine: Int? = 4,
-        keySignatureFifthsByStaff: [Int: Int] = [:],
+        keySignatures: [Int: ScoreKeySignature] = [:],
         meters: [Int: ScoreMeter] = [:]
     ) {
         self.trebleClefSymbol = trebleClefSymbol
@@ -490,7 +491,7 @@ public struct GrandStaffNotationContext: Equatable {
         self.trebleClefLine = trebleClefLine
         self.bassClefSignToken = bassClefSignToken
         self.bassClefLine = bassClefLine
-        self.keySignatureFifthsByStaff = keySignatureFifthsByStaff
+        self.keySignatures = keySignatures
         self.meters = meters
     }
 
@@ -505,8 +506,8 @@ public struct GrandStaffNotationContext: Equatable {
             trebleClefLine: treble?.line,
             bassClefSignToken: bass?.signToken,
             bassClefLine: bass?.line,
-            keySignatureFifthsByStaff: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
-                attributeTimeline.keySignature(atTick: tick, staffNumber: staff).map { (staff, $0.fifths) }
+            keySignatures: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
+                attributeTimeline.keySignature(atTick: tick, staffNumber: staff).map { (staff, $0.signature) }
             }),
             meters: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
                 attributeTimeline.meter(atTick: tick, staffNumber: staff).map { (staff, $0) }

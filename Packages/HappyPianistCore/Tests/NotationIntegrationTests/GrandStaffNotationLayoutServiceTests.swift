@@ -232,7 +232,7 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
         ScoreTimebase.ticksPerQuarter,
         ScoreTimebase.ticksPerQuarter,
     ])
-    #expect(projection.attributeChanges.first { $0.staff == 1 }?.keySignatureFifths == 2)
+    #expect(projection.attributeChanges.first { $0.staff == 1 }?.keySignature?.fifths == 2)
     #expect(projection.attributeChanges.first { $0.staff == 2 }?.clef?.signToken == "G")
     #expect(layout.attributeChanges.count == 2)
     #expect(layout.attributeChanges.allSatisfy { $0.xPosition != layout.items.last?.xPosition })

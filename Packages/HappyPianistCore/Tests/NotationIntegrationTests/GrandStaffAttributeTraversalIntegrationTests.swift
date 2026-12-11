@@ -45,7 +45,7 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
     omitted.clefEvents.removeAll { $0.tick == tick }
     var expected = omitted
     expected.keySignatureEvents += source.keySignatureEvents.filter { $0.tick == 0 }.map {
-        .init(tick: tick, fifths: $0.fifths, modeToken: $0.modeToken, scope: $0.scope)
+        .init(tick: tick, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope)
     }
     expected.timeSignatureEvents += source.timeSignatureEvents.filter { $0.tick == 0 }.map {
         .init(tick: tick, meter: $0.meter, scope: $0.scope)
@@ -73,14 +73,14 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
     let changes = actualProjection.attributeChanges.filter { $0.tick == tick }
     #expect(changes.count == 2)
     #expect(changes.map(\.staff) == [1, 2])
-    #expect(changes.map(\.keySignatureFifths) == [2, -2])
-    #expect(changes.map(\.previousKeySignatureFifths) == [4, 4])
+    #expect(changes.map { $0.keySignature?.fifths } == [2, -2])
+    #expect(changes.map { $0.previousKeySignature?.fifths } == [4, 4])
     #expect(changes.map { $0.clef?.signToken } == ["G", "F"])
     #expect(changes.map(\.meterText) == ["1/4", "1/4"])
 
     let actualContext = GrandStaffNotationContext(attributeTimeline: timeline(performed), atTick: tick)
     let omittedContext = GrandStaffNotationContext(attributeTimeline: timeline(omitted), atTick: tick)
-    #expect(actualContext.keySignatureFifthsByStaff == [1: 2, 2: -2])
+    #expect(actualContext.keySignatures.mapValues(\.fifths) == [1: 2, 2: -2])
     #expect(actualContext.meters[1]?.displayText == "1/4")
     #expect(actualContext.trebleClefGlyphToken == .gClef)
     #expect(actualContext.bassClefGlyphToken == .fClef)
@@ -160,6 +160,109 @@ func fixedHeaderHonorsStaffSpecificKeysAndSharedRestoration() throws {
             }
             #expect(Set(hashes).count == variants.count)
             print("NOTATION_KEY_SCOPE|\(width)|\(theme)|\(hashes.joined(separator: "|"))")
+        }
+    }
+}
+
+@MainActor
+@Test
+func hiddenTraditionalKeysRetainAccidentalStateWithoutInkOrEmptyAttributeColumns() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let opening = "<attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>"
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    func score(_ key: String, note middle: String? = nil) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1">\(opening)\(note)</measure>
+        <measure number="2"><attributes>\(key)</attributes>\(middle ?? note)</measure>
+        <measure number="3">\(note)</measure>
+        </part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let omitted = try score("")
+    let visible = try score("<key><fifths>1</fifths></key>")
+    let hidden = try score("<key print-object=\"no\"><fifths>1</fifths></key>")
+    let explicit = try score("<key print-object=\"yes\"><fifths>1</fifths></key>")
+    let sharp = note.replacingOccurrences(of: "<step>C</step>", with: "<step>F</step><alter>1</alter>")
+    // MusicXML's pitch sequence places alter before octave.
+    let hiddenSharp = try score("<key print-object=\"no\"><fifths>1</fifths></key>", note: sharp)
+    let visibleSharp = try score("<key><fifths>1</fifths></key>", note: sharp)
+    let sharpProjections = [hiddenSharp, visibleSharp].map { ScoreNotationProjection(
+        plan: makeTestScorePerformancePlan(from: $0), sourceScore: $0) }
+    let layoutService = GrandStaffNotationLayoutService()
+    for (projection, source) in zip(sharpProjections, [hiddenSharp, visibleSharp]) {
+        let prepared = layoutService.prepare(input: .init(projection: projection, measureSpans: source.measures))
+        let layout = layoutService.makeLayout(prepared: prepared, context: nil, viewportWidthStaffSpaces: 40, scrollTick: Double(q))
+        #expect(layout.items.first { $0.tick == q }?.displayedAccidental == nil)
+        #expect(projection.sourceNotes.first { $0.writtenOnTick == q }?.keySignature?.fifths == 1)
+    }
+    let sources = [omitted, visible, hidden, explicit]
+    let plans = sources.map { makeTestScorePerformancePlan(from: $0) }
+    #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
+    let projections = zip(plans, sources).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
+    let contexts = sources.map { source in
+        GrandStaffNotationContext(attributeTimeline: .init(timeSignatureEvents: source.timeSignatureEvents,
+            keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents), atTick: q)
+    }
+    let initial = GrandStaffNotationContext(attributeTimeline: .init(timeSignatureEvents: omitted.timeSignatureEvents,
+        keySignatureEvents: omitted.keySignatureEvents, clefEvents: omitted.clefEvents), atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> String {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: omitted.measures,
+                    context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme).hash
+            }
+            for hashes in [try contexts.map { try render(projections[0], $0) },
+                           try projections.map { try render($0, initial) }] {
+                #expect(hashes[0] == hashes[2])
+                #expect(hashes[1] == hashes[3])
+                #expect(hashes[0] != hashes[1])
+            }
+            print("NOTATION_KEY_VISIBILITY|\(width)|\(theme)")
+        }
+    }
+}
+
+@MainActor
+@Test
+func explicitTraditionalKeyCancellationControlsNativeOrderWithoutChangingNotes() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let note = "<note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    func score(_ cancellation: String) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
+        <measure number="2"><attributes><key>\(cancellation)<fifths>1</fifths></key></attributes>\(note)</measure>
+        <measure number="3">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let variants = try ["<cancel>2</cancel>", "<cancel location=\"left\">2</cancel>",
+        "<cancel location=\"right\">2</cancel>", "<cancel location=\"before-barline\">2</cancel>",
+        "<cancel>0</cancel>", "<cancel>-2</cancel>"].map(score)
+    let plans = variants.map { makeTestScorePerformancePlan(from: $0) }
+    #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
+    let projections = zip(plans, variants).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
+    let context = GrandStaffNotationContext(attributeTimeline: .init(timeSignatureEvents: variants[0].timeSignatureEvents,
+        keySignatureEvents: variants[0].keySignatureEvents, clefEvents: variants[0].clefEvents), atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            let hashes = try projections.map { projection in
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320), lineSpacing: 14,
+                    projection: projection, overlay: .empty, measureSpans: variants[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme).hash
+            }
+            #expect(hashes[0] == hashes[1])
+            #expect(Set([0, 2, 3, 4, 5].map { hashes[$0] }).count == 5)
+            print("NOTATION_KEY_CANCEL|\(width)|\(theme)")
         }
     }
 }

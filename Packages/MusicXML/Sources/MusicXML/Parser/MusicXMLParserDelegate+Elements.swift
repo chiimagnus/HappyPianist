@@ -98,8 +98,12 @@ extension MusicXMLParserDelegate {
                 state.isInKey = true
                 state.keyFifths = nil
                 state.keyModeToken = nil
-                state.keyNumberToken = normalizedMetadataToken(attributeDict["number"])
+                state.keyAttributes = attributeDict
+                state.keyCancellation = nil
+                state.keyCancellationLocationToken = nil
             }
+        case "cancel" where state.isInKey:
+            state.keyCancellationLocationToken = normalizedMetadataToken(attributeDict["location"])
         case "transpose":
             if state.isInAttributes {
                 state.isInTranspose = true
@@ -439,6 +443,10 @@ extension MusicXMLParserDelegate {
                 )
             }
             state.isInTime = false
+        case "cancel" where state.isInKey:
+            if let fifths = Int(text) {
+                state.keyCancellation = .init(fifths: fifths, locationToken: state.keyCancellationLocationToken)
+            }
         case "fifths" where state.isInKey:
             state.keyFifths = Int(text)
         case "mode" where state.isInKey:
@@ -450,11 +458,11 @@ extension MusicXMLParserDelegate {
                 state.keySignatureEvents.append(
                     ScoreKeySignatureEvent(
                         tick: tick,
-                        fifths: fifths,
-                        modeToken: state.keyModeToken,
+                        signature: .init(fifths: fifths, modeToken: state.keyModeToken, attributes: state.keyAttributes),
+                        cancellation: state.keyCancellation,
                         scope: ScoreEventScope(
                             partID: state.currentPartID,
-                            staff: state.keyNumberToken.flatMap(Int.init),
+                            staff: normalizedMetadataToken(state.keyAttributes["number"]).flatMap(Int.init),
                             voice: nil
                         )
                     )

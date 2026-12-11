@@ -88,7 +88,7 @@ func writtenBarlineContinuesWavyLineWithItsOwnInkAcrossRepeatVisits() throws {
                 func render(_ layout: GrandStaffNotationLayoutService.Prepared) throws -> NotationRasterInk {
                     try notationRasterInk(GrandStaffNotationPresentationViewModel().makePresentation(
                         size: CGSize(width: width, height: 320), lineSpacing: 14, prepared: layout,
-                        overlay: .empty, context: .init(keySignatureFifthsByStaff: [1: 0, 2: 0], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]),
+                        overlay: .empty, context: .init(keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]),
                         focusedHand: nil, scrollTick: Double(tick)), colorScheme: theme)
                 }
                 let ink = try render(actual), reference = try render(omitted)

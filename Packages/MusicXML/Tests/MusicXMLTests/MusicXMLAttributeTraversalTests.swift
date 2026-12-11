@@ -192,3 +192,43 @@ func meterWrittenAttributesRemainOriginalAcrossStaffScopeAndRepeatRestoration() 
     #expect(timeline.meter(atTick: visit.startTick, staffNumber: 2) == original.meter)
     #expect(source.timeSignatureEvents[1].meter.attributes == attributes)
 }
+
+@Test
+func keyDeclarationPreservesSourceAttributesAndOnlyReplaysExplicitCancellation() throws {
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let attributes = ["number": "2", "id": "hidden-key", "print-object": "no",
+        "font-family": "Menlo", "font-size": "12", "font-weight": "bold", "font-style": "italic",
+        "color": "#80FF0000", "default-x": "3", "default-y": "-5", "relative-x": "7", "relative-y": "1"]
+    let serialized = attributes.sorted { $0.key < $1.key }.map { "\($0.key)=\"\($0.value)\"" }.joined(separator: " ")
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
+    <measure number="2"><attributes><key \(serialized)><cancel location="right">2</cancel><fifths>-3</fifths><mode>dorian</mode></key></attributes>\(note)</measure>
+    <measure number="3"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+    <measure number="4"><attributes><key><cancel location="before-barline">-3</cancel><fifths>4</fifths></key></attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+    <measure number="5">\(note)</measure>
+    </part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let written = try #require(source.keySignatureEvents.first { $0.scope.staff == 2 })
+    #expect(written.signature.attributes == attributes)
+    #expect(written.signature.modeToken == "dorian")
+    #expect(written.signature.fifths == -3)
+    #expect(!written.signature.isPrintObjectVisible)
+    #expect(written.cancellation == .init(fifths: 2, locationToken: "right"))
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(result.approximationReason == nil)
+    let visits = result.score.measures.filter { $0.sourceMeasureIndex == 3 }
+    #expect(visits.count == 2)
+    let reentry = try #require(visits.last)
+    let restored = try #require(result.score.keySignatureEvents.first { $0.tick == reentry.startTick && $0.scope.staff == 2 })
+    #expect(restored.signature == written.signature)
+    #expect(restored.cancellation == nil)
+    let explicitVisits = result.score.measures.filter { $0.sourceMeasureIndex == 4 }
+    #expect(explicitVisits.count == 2)
+    for visit in explicitVisits {
+        let declaration = try #require(result.score.keySignatureEvents.first { $0.tick == visit.startTick && $0.scope.staff == nil })
+        #expect(declaration.cancellation == .init(fifths: -3, locationToken: "before-barline"))
+    }
+    #expect(source.keySignatureEvents.first { $0.scope.staff == 2 } == written)
+}

@@ -18,16 +18,8 @@ struct GrandStaffMeterInk {
     static let inlineScale = 0.82
 
     /// Inline coordinates are relative to the attribute column and staff center.
-    static func inlineStart(clef: String?, fifths: Int?, previousFifths: Int?) -> Double {
-        var x = -1.0
-        if ["G", "F", "C"].contains(clef?.uppercased() ?? "") { x += 1.7 }
-        if let fifths {
-            if let previousFifths, previousFifths != 0, previousFifths != fifths {
-                x += Double(abs(max(-7, min(7, previousFifths)))) * 0.78 + 0.3
-            }
-            x += Double(abs(max(-7, min(7, fifths)))) * 0.78 + 0.4
-        }
-        return x
+    static func inlineStart(clef: String?, keyAdvance: Double = 0) -> Double {
+        -1.0 + (["G", "F", "C"].contains(clef?.uppercased() ?? "") ? 1.7 : 0) + keyAdvance
     }
 
     /// Written offsets use global tenths and never scale with the glyph.

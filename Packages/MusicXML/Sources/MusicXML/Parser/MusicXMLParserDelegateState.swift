@@ -182,7 +182,9 @@ struct MusicXMLParserDelegateState {
     var isInKey = false
     var keyFifths: Int?
     var keyModeToken: String?
-    var keyNumberToken: String?
+    var keyAttributes: [String: String] = [:]
+    var keyCancellationLocationToken: String?
+    var keyCancellation: ScoreKeyCancellation?
     var isInClef = false
     var clefSignToken: String?
     var clefLine: Int?

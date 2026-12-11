@@ -10,15 +10,15 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
     try PianoNotationFont.register()
     let contexts: [GrandStaffNotationContext?] = [
         nil,
-        .init(keySignatureFifthsByStaff: [1: 2, 2: 2], meters: [1: .init(beats: 3, beatType: 4), 2: .init(beats: 3, beatType: 4)]),
-        .init(keySignatureFifthsByStaff: [1: 7, 2: 7], meters: [1: .init(beats: 12, beatType: 8), 2: .init(beats: 12, beatType: 8)]),
-        .init(keySignatureFifthsByStaff: [1: -7, 2: -7], meters: [1: .init(beats: 16, beatType: 16), 2: .init(beats: 16, beatType: 16)]),
+        .init(keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)], meters: [1: .init(beats: 3, beatType: 4), 2: .init(beats: 3, beatType: 4)]),
+        .init(keySignatures: [1: .init(fifths: 7), 2: .init(fifths: 7)], meters: [1: .init(beats: 12, beatType: 8), 2: .init(beats: 12, beatType: 8)]),
+        .init(keySignatures: [1: .init(fifths: -7), 2: .init(fifths: -7)], meters: [1: .init(beats: 16, beatType: 16), 2: .init(beats: 16, beatType: 16)]),
         .init(trebleClefSymbol: GrandStaffGlyphToken.cClef.glyph,
             bassClefSymbol: GrandStaffGlyphToken.gClef.glyph,
             trebleClefSignToken: "C", trebleClefLine: 3,
             bassClefSignToken: "G", bassClefLine: 2,
-            keySignatureFifthsByStaff: [1: 0, 2: 0], meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil)]),
-        .init(keySignatureFifthsByStaff: [1: -2, 2: -2], meters: [1: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil)])
+            keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil)]),
+        .init(keySignatures: [1: .init(fifths: -2), 2: .init(fifths: -2)], meters: [1: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil)])
     ]
     for (index, context) in contexts.enumerated() {
         for largeType in [false, true] {
@@ -120,10 +120,14 @@ private func headerPresentation(
             text: nil, placement: .below, collisionLevel: 0, minimumStaffStep: nil, maximumStaffStep: nil)] : [],
         wedges: [],
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
-            clefSignToken: "C", clefLine: 3, keySignatureFifths: -7, previousKeySignatureFifths: 7,
-            meter: .init(beats: 12, beatType: 8),
+            clefSignToken: "C", clefLine: 3, keySignature: .init(fifths: -7),
+            keyLayout: GrandStaffKeyLayout.make(signature: .init(fifths: -7), previous: .init(fifths: 7),
+                cancellation: nil, origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil),
+            barlineXPosition: nil, meter: .init(beats: 12, beatType: 8),
             meterInk: GrandStaffMeterInk.make(.init(beats: 12, beatType: 8))?.placed([:],
-                automaticX: GrandStaffMeterInk.inlineStart(clef: "C", fifths: -7, previousFifths: 7),
+                automaticX: GrandStaffMeterInk.inlineStart(clef: "C") + GrandStaffKeyLayout.make(
+                    signature: .init(fifths: -7), previous: .init(fifths: 7), cancellation: nil,
+                    origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil).advance,
                 scale: GrandStaffMeterInk.inlineScale))] : [],
         context: context)
     let viewport = GrandStaffNotationViewportLayoutService().makeLayout(
@@ -185,7 +189,7 @@ func staticWrittenScoreRendersWithoutPlaybackPlanOrHostResources() throws {
             writtenPitch: .init(step: "C", octave: staff == 1 ? 4 : 3), writtenRhythm: .init(noteType: .quarter), staff: staff
         )
     }
-    let context = GrandStaffNotationContext(keySignatureFifthsByStaff: [1: 0, 2: 0], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
+    let context = GrandStaffNotationContext(keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
     let model = GrandStaffNotationPresentationViewModel()
     let score = ScoreNotationProjection(sourceNotes: notes)
     let presentation = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,

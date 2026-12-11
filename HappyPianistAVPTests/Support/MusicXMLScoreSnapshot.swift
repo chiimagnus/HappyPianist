@@ -293,8 +293,8 @@ struct MusicXMLScoreSnapshot {
                     ("tick", String(attribute.tick)),
                     ("staff", String(attribute.staff)),
                     ("clef", snapshotClef(attribute.clef)),
-                    ("key", encoder.encode(attribute.keySignatureFifths)),
-                    ("previousKey", encoder.encode(attribute.previousKeySignatureFifths)),
+                    ("key", encoder.encode(attribute.keySignature?.fifths)),
+                    ("previousKey", encoder.encode(attribute.previousKeySignature?.fifths)),
                     ("meter", attribute.meterText),
                 ])
             })
