@@ -20,6 +20,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var transposeEvents: [MusicXMLTransposeEvent] = []
     public var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     public var wordsEvents: [MusicXMLWordsEvent] = []
+    public var writtenDirections: [MusicXMLWrittenDirection] = []
     public var measures: [ScoreMeasureSpan] = []
     public var repeatDirectives: [MusicXMLRepeatDirective] = []
     public var endingDirectives: [MusicXMLEndingDirective] = []

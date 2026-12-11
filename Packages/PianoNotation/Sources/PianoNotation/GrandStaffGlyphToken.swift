@@ -513,6 +513,44 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case wiggleRandom2
     case wiggleRandom3
     case wiggleRandom4
+    case segno
+    case segnoSerpent1
+    case segnoSerpent2
+    case coda
+    case codaSquare
+    case keyboardPedalP
+    case keyboardPedalS
+    case keyboardPedalSost
+    case dynamicFF
+    case dynamicFFF
+    case dynamicFFFF
+    case dynamicFFFFF
+    case dynamicFFFFFF
+    case dynamicForte
+    case dynamicFortePiano
+    case dynamicForzando
+    case dynamicMF
+    case dynamicMP
+    case dynamicMezzo
+    case dynamicNiente
+    case dynamicPF
+    case dynamicPP
+    case dynamicPPP
+    case dynamicPPPP
+    case dynamicPPPPP
+    case dynamicPPPPPP
+    case dynamicPiano
+    case dynamicRinforzando
+    case dynamicRinforzando1
+    case dynamicRinforzando2
+    case dynamicSforzando
+    case dynamicSforzando1
+    case dynamicSforzandoPianissimo
+    case dynamicSforzandoPiano
+    case dynamicSforzato
+    case dynamicSforzatoFF
+    case dynamicSforzatoPiano
+    case dynamicZ
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -1026,6 +1064,44 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .wiggleRandom2: 0xEAF1
         case .wiggleRandom3: 0xEAF2
         case .wiggleRandom4: 0xEAF3
+        case .segno: 0xE047
+        case .segnoSerpent1: 0xE04A
+        case .segnoSerpent2: 0xE04B
+        case .coda: 0xE048
+        case .codaSquare: 0xE049
+        case .keyboardPedalP: 0xE651
+        case .keyboardPedalS: 0xE65A
+        case .keyboardPedalSost: 0xE659
+        case .dynamicFF: 0xE52F
+        case .dynamicFFF: 0xE530
+        case .dynamicFFFF: 0xE531
+        case .dynamicFFFFF: 0xE532
+        case .dynamicFFFFFF: 0xE533
+        case .dynamicForte: 0xE522
+        case .dynamicFortePiano: 0xE534
+        case .dynamicForzando: 0xE535
+        case .dynamicMF: 0xE52D
+        case .dynamicMP: 0xE52C
+        case .dynamicMezzo: 0xE521
+        case .dynamicNiente: 0xE526
+        case .dynamicPF: 0xE52E
+        case .dynamicPP: 0xE52B
+        case .dynamicPPP: 0xE52A
+        case .dynamicPPPP: 0xE529
+        case .dynamicPPPPP: 0xE528
+        case .dynamicPPPPPP: 0xE527
+        case .dynamicPiano: 0xE520
+        case .dynamicRinforzando: 0xE523
+        case .dynamicRinforzando1: 0xE53C
+        case .dynamicRinforzando2: 0xE53D
+        case .dynamicSforzando: 0xE524
+        case .dynamicSforzando1: 0xE536
+        case .dynamicSforzandoPianissimo: 0xE538
+        case .dynamicSforzandoPiano: 0xE537
+        case .dynamicSforzato: 0xE539
+        case .dynamicSforzatoFF: 0xE53B
+        case .dynamicSforzatoPiano: 0xE53A
+        case .dynamicZ: 0xE525
         }
     }
 

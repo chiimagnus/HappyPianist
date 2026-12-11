@@ -800,9 +800,15 @@ struct GrandStaffNotationLayoutService {
                       mark.hasWrittenPointGeometry || visibleRestIDs.contains(restID) else { return nil }
                 xPosition = restPosition
             } else {
-                let position = isBarlineMark(mark.kind)
-                    ? spacing.barlinePositionsByTick[mark.tick]
-                    : spacing.rhythmicPositionsByTick[mark.tick] ?? spacing.position(at: Double(mark.tick))
+                let position: Double?
+                if let source = mark.directionInk?.source, mark.writtenPosition?.defaultX != nil {
+                    position = spacing.barlinePositionsByTick[source.measureStartTick]
+                        ?? spacing.position(at: Double(source.measureStartTick))
+                } else {
+                    position = isBarlineMark(mark.kind)
+                        ? spacing.barlinePositionsByTick[mark.tick]
+                        : spacing.rhythmicPositionsByTick[mark.tick] ?? spacing.position(at: Double(mark.tick))
+                }
                 guard let position else { return nil }
                 xPosition = normalized(position)
             }
@@ -1320,6 +1326,8 @@ struct GrandStaffNotationLayoutService {
             case .dynamic: .dynamic
             case .tempo: .tempo
             case .text: .text
+            case .rehearsal: .rehearsal
+            case .symbol: .symbol
             case .pedalStart: .pedalStart
             case .pedalStop: .pedalStop
             case .pedalChange: .pedalChange
@@ -1331,6 +1339,8 @@ struct GrandStaffNotationLayoutService {
             case .endingStop: .endingStop
             case .endingDiscontinue: .endingDiscontinue
             }
+            let directionInk = source.writtenDirection.flatMap { GrandStaffDirectionInk.make(source: $0, kind: kind) }
+            guard source.writtenDirection == nil || directionInk != nil else { return nil }
             let voice = source.voice ?? 1
             let matchingItems = items.filter {
                 $0.tick == source.tick &&
@@ -1375,7 +1385,8 @@ struct GrandStaffNotationLayoutService {
                 maximumStaffNumber: anchorsToNote ? staffNumber : nil,
                 fermataAppearance: source.fermataAppearance,
                 attachedRestID: attachedRest?.id,
-                attachedItemID: anchorsToNote ? attachedItem?.id : nil
+                attachedItemID: anchorsToNote ? attachedItem?.id : nil,
+                directionInk: directionInk
             )
         }
 
@@ -1473,9 +1484,14 @@ struct GrandStaffNotationLayoutService {
         marks.append(contentsOf: arpeggioMarks)
         marks.append(contentsOf: nonArpeggiateMarks)
         var nextLevelByCollisionKey: [String: Int] = [:]
+        var directionLane: [String: (right: Double, level: Int)] = [:]
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
             if $0.staffNumber != $1.staffNumber { return $0.staffNumber < $1.staffNumber }
+            if let a = $0.directionInk?.source, let b = $1.directionInk?.source,
+               a.occurrenceID == b.occurrenceID {
+                return a.sourceElementOrdinal < b.sourceElementOrdinal
+            }
             return $0.id < $1.id
         }.map { mark in
             let key = "\(mark.tick):\(mark.staffNumber):\(mark.placement)"
@@ -1492,9 +1508,18 @@ struct GrandStaffNotationLayoutService {
             } else {
                 referenceLeft = 0
             }
-            let horizontalOffset = mark.writtenPosition?.x(automatic: mark.rightOffsetStaffSpaces ?? 0,
-                origin: referenceLeft) ?? 0
-            var level = nextLevelByCollisionKey[key, default: 0]
+            let laneKey = mark.directionInk.flatMap { ink in
+                mark.writtenPosition?.defaultX == nil ? "\(ink.source.occurrenceID.description):\(key)" : nil
+            }
+            let previous = laneKey.flatMap { directionLane[$0] }
+            let automaticOffset = if let previous, let ink = mark.directionInk {
+                previous.right + 0.2 - ink.bounds.minX
+            } else {
+                mark.rightOffsetStaffSpaces
+            }
+            let horizontalOffset = mark.writtenPosition?.x(automatic: automaticOffset ?? 0,
+                origin: referenceLeft) ?? (automaticOffset ?? 0)
+            var level = previous?.level ?? nextLevelByCollisionKey[key, default: 0]
             // Measured ornament and accidental ink clears its actual note/rest boundary and stem tip.
             if let ink = mark.measuredInkBounds {
                 let outward: Double = mark.placement == .below ? -1 : 1
@@ -1525,7 +1550,10 @@ struct GrandStaffNotationLayoutService {
             let occupiedLevels = mark.measuredInkBounds.map {
                 max(1, Int((($0.height + 0.25) / metrics.markCollisionStride).rounded(.up)))
             } ?? 1
-            nextLevelByCollisionKey[key] = level + occupiedLevels
+            nextLevelByCollisionKey[key] = max(nextLevelByCollisionKey[key, default: 0], level + occupiedLevels)
+            if let laneKey, let ink = mark.directionInk {
+                directionLane[laneKey] = (right: horizontalOffset + ink.bounds.maxX, level: level)
+            }
             let anchorRange = mark.articulationAppearance.flatMap { appearance -> ClosedRange<Int>? in
                 guard let item = mark.attachedItemID.flatMap({ itemByID[$0] }) else { return nil }
                 let chord = item.chordID.flatMap { chordByID[$0] }
@@ -1551,10 +1579,10 @@ struct GrandStaffNotationLayoutService {
                 fermataAppearance: mark.fermataAppearance,
                 attachedRestID: mark.attachedRestID,
                 articulationAppearance: mark.articulationAppearance,
-                rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
+                rightOffsetStaffSpaces: automaticOffset,
                 attachedItemID: mark.attachedItemID,
                 pointReferenceLeft: referenceLeft, arpeggioInk: mark.arpeggioInk,
-                nonArpeggiateInk: mark.nonArpeggiateInk
+                nonArpeggiateInk: mark.nonArpeggiateInk, directionInk: mark.directionInk
             )
         }
     }
@@ -1732,7 +1760,7 @@ struct GrandStaffNotationLayoutService {
         default: break
         }
         return switch kind {
-        case .tempo, .text, .ornament, .accidentalMark, .endingStart, .endingStop, .endingDiscontinue: .above
+        case .tempo, .text, .rehearsal, .symbol, .ornament, .accidentalMark, .endingStart, .endingStop, .endingDiscontinue: .above
         case .dynamic, .pedalStart, .pedalStop, .pedalChange, .pedalContinue: .below
         case .repeatForward, .repeatBackward, .arpeggio, .nonArpeggiate: .left
         case .fermata, .articulation, .fingering: voice.isMultiple(of: 2) ? .below : .above
@@ -1839,6 +1867,7 @@ struct GrandStaffNotationLayoutService {
             ))
         }
         for mark in marks where isBarlineMark(mark.kind) == false {
+            if mark.directionInk != nil && mark.writtenPosition?.defaultX != nil { continue }
             let ownerDuration = if mark.ornamentInk?.timing == .delayed && mark.writtenPosition?.defaultX == nil {
                 items.first { $0.id == mark.attachedItemID }?.durationTicks
                     ?? rests.first { $0.id == mark.attachedRestID }?.durationTicks
@@ -1944,7 +1973,7 @@ struct GrandStaffNotationLayoutService {
             rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
             attachedItemID: mark.attachedItemID,
             pointReferenceLeft: mark.pointReferenceLeft, arpeggioInk: mark.arpeggioInk,
-            nonArpeggiateInk: mark.nonArpeggiateInk
+            nonArpeggiateInk: mark.nonArpeggiateInk, directionInk: mark.directionInk
         )
     }
 

@@ -317,6 +317,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case dynamic
         case tempo
         case text
+        case rehearsal
+        case symbol
         case pedalStart
         case pedalStop
         case pedalChange
@@ -356,6 +358,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let pointReferenceLeft: Double
     let arpeggioInk: GrandStaffArpeggioInk?
     let nonArpeggiateInk: GrandStaffNonArpeggiateInk?
+    let directionInk: GrandStaffDirectionInk?
 
     init(
         id: String,
@@ -378,7 +381,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         attachedItemID: String? = nil,
         pointReferenceLeft: Double = 0,
         arpeggioInk: GrandStaffArpeggioInk? = nil,
-        nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil
+        nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil,
+        directionInk: GrandStaffDirectionInk? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -401,6 +405,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.pointReferenceLeft = pointReferenceLeft
         self.arpeggioInk = arpeggioInk
         self.nonArpeggiateInk = nonArpeggiateInk
+        self.directionInk = directionInk
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -410,7 +415,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case .fermata:
             if let fermataAppearance { fermataAppearance.glyphToken(placement: placement) }
             else { placement == .above ? .fermataAbove : .fermataBelow }
-        case .dynamic, .tempo, .text, .pedalContinue,
+        case .dynamic, .tempo, .text, .rehearsal, .symbol, .pedalContinue,
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:
             nil

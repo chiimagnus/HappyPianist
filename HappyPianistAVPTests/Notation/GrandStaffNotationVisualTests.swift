@@ -4430,3 +4430,86 @@ func notationPointFontSizesUseMeasuredInk() throws {
         }
     }
 }
+
+@MainActor
+@Test
+func notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents() throws {
+    func model(_ body: String, staff: Int) throws -> VisualNotationModel {
+        try ruleVisualModel(xml: """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <direction placement="\(staff == 1 ? "above" : "below")">\(body)<staff>\(staff)</staff><sound tempo="90" dynamics="60" damper-pedal="yes"/></direction>
+        <note><pitch><step>C</step><octave>\(staff == 1 ? 4 : 3)</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>1</staff></note>
+        </measure></part></score-partwise>
+        """, tick: 0)
+    }
+    let tokens = "p pp ppp pppp ppppp pppppp f ff fff ffff fffff ffffff mp mf sf sfp sfpp fp rf rfz sfz sffz fz n pf sfzp".split(separator: " ").map(String.init)
+    var dynamicHashes = Set<String>()
+    for token in tokens {
+        let value = try model("<direction-type><dynamics color=\"#FF0000\"><\(token)/></dynamics></direction-type>", staff: 1)
+        let snapshot = try visualSnapshot(model: value, scrollTick: 0, fullCanvas: true, inspectColors: true)
+        #expect((snapshot.chromaticInk?.red ?? 0) > 0, "\(token)")
+        dynamicHashes.insert(snapshot.hash)
+        print("NOTATION_DIRECTION_DYNAMIC|\(token)|\(snapshot.chromaticInk?.red ?? 0)|\(snapshot.hash)")
+    }
+    #expect(dynamicHashes.count == tokens.count)
+    var beatHashes = Set<String>()
+    for beat in ["maxima", "long", "breve", "whole", "half", "quarter", "eighth", "16th", "32nd", "64th", "128th", "256th", "512th", "1024th"] {
+        let value = try model("<direction-type><metronome color=\"#FF0000\"><beat-unit>\(beat)</beat-unit><beat-unit-dot/><per-minute>60-72</per-minute></metronome></direction-type>", staff: 1)
+        let snapshot = try visualSnapshot(model: value, scrollTick: 0, fullCanvas: true, inspectColors: true)
+        #expect((snapshot.chromaticInk?.red ?? 0) > 0, "\(beat)")
+        beatHashes.insert(snapshot.hash)
+        print("NOTATION_DIRECTION_BEAT|\(beat)|\(snapshot.chromaticInk?.red ?? 0)|\(snapshot.hash)")
+    }
+    #expect(beatHashes.count == 14)
+    let controls: [(String, String)] = [
+        ("blank", "<direction-type><words/></direction-type>"),
+        ("hidden", "<direction-type><metronome print-object=\"no\"><beat-unit>quarter</beat-unit><per-minute>90</per-minute></metronome></direction-type>"),
+        ("dynamic", "<direction-type><dynamics color=\"#FF0000\"><sfz/><p/></dynamics></direction-type>"),
+        ("text", "<direction-type><words color=\"#FF0000\">dolce</words></direction-type>"),
+        ("text-large", "<direction-type><words color=\"#FF0000\" font-size=\"18\">dolce</words></direction-type>"),
+        ("text-fixed", "<direction-type><words color=\"#FF0000\" default-x=\"24\" default-y=\"55\">dolce</words></direction-type>"),
+        ("rehearsal", "<direction-type><rehearsal color=\"#FF0000\">A</rehearsal></direction-type>"),
+        ("segno", "<direction-type><segno color=\"#FF0000\"/></direction-type>"),
+        ("coda", "<direction-type><coda color=\"#FF0000\"/></direction-type>"),
+        ("tempo", "<direction-type><metronome color=\"#FF0000\" parentheses=\"yes\"><beat-unit>eighth</beat-unit><beat-unit-dot/><per-minute>60-72</per-minute></metronome></direction-type>"),
+        ("modulation", "<direction-type><metronome color=\"#FF0000\"><beat-unit>quarter</beat-unit><beat-unit>eighth</beat-unit><beat-unit-dot/></metronome></direction-type>"),
+        ("pedal", "<direction-type><pedal type=\"start\" line=\"no\" sign=\"yes\" color=\"#FF0000\"/></direction-type>"),
+        ("sostenuto", "<direction-type><pedal type=\"sostenuto\" line=\"no\" sign=\"yes\" color=\"#FF0000\"/></direction-type>")
+    ]
+    for width in [480, 800, 1600] {
+        for staff in [1, 2] {
+            for theme in [ColorScheme.light, .dark] {
+                let viewport = CGSize(width: CGFloat(width), height: 320)
+                var results: [String: VisualSnapshot] = [:]
+                for (name, body) in controls {
+                    let value = try model(body, staff: staff)
+                    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: viewport,
+                        lineSpacing: 14, projection: value.projection, overlay: value.overlay,
+                        measureSpans: value.measureSpans, context: value.context, focusedHand: nil, scrollTick: 0)
+                    let snapshot = try visualSnapshot(model: value, scrollTick: 0, preparedPresentation: presentation,
+                        viewport: viewport, fullCanvas: true, inspectColors: true, colorScheme: theme)
+                    if name == "blank" || name == "hidden" {
+                        #expect(presentation.notationLayout.marks.isEmpty)
+                        #expect(snapshot.chromaticInk?.red == 0)
+                    } else {
+                        let mark = try #require(presentation.notationLayout.marks.first)
+                        let ink = try #require(mark.directionInk)
+                        #expect(ink.bounds.width > 0 && ink.bounds.height > 0)
+                        #expect(mark.staffNumber == staff)
+                        #expect((snapshot.chromaticInk?.red ?? 0) > 0, "\(name) / \(staff) / \(width) / \(theme)")
+                    }
+                    results[name] = snapshot
+                    print("NOTATION_DIRECTION_POINT|\(name)|\(width)|\(staff)|\(theme)|\(snapshot.chromaticInk?.red ?? 0)|\(snapshot.hash)")
+                }
+                #expect(results["hidden"]?.hash == results["blank"]?.hash)
+                #expect(results["text-fixed"]?.hash != results["text"]?.hash)
+                #expect((results["text-large"]?.chromaticInk?.red ?? 0) > (results["text"]?.chromaticInk?.red ?? 0))
+                #expect(results["segno"]?.hash != results["coda"]?.hash)
+                #expect(results["pedal"]?.hash != results["sostenuto"]?.hash)
+            }
+        }
+    }
+}

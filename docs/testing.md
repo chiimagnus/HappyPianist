@@ -69,6 +69,8 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。当前 MusicXML → MusicCore 是明确记录的过渡边，不代表[长期目标架构](architecture.md#target-package-boundaries)已完成。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
 
+书写点方向专项由 `notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents()` 验证 26 种标准力度、14 种节拍单位及两谱表、三视口、明暗主题的复合控制；MusicXML 核对八种导入组合、源顺序、书写／演奏位置及反复身份，Core 核对点方向与演奏事件隔离、父级 placement 和同方向实际墨迹间距。PianoNotation 独立验证字形边界及内容排列。
+
 ## 专业记谱对照
 
 曲谱基线、规范核销和待修复的语义断言位于 Feature `piano-notation-engine`。在专用 visionOS 27.2 Simulator 上，以 `HappyPianistAVP` scheme 定向运行 Host Tests：

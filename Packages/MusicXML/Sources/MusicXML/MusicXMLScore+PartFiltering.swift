@@ -22,6 +22,7 @@ extension MusicXMLScore {
             transposeEvents: transposeEvents.filter { partIDs.contains($0.scope.partID) },
             octaveShiftEvents: octaveShiftEvents.filter { partIDs.contains($0.scope.partID) },
             wordsEvents: wordsEvents.filter { partIDs.contains($0.scope.partID) },
+            writtenDirections: writtenDirections.filter { partIDs.contains($0.scope.partID) },
             measures: measures.filter { partIDs.contains($0.partID) },
             repeatDirectives: repeatDirectives.filter { partIDs.contains($0.partID) },
             endingDirectives: endingDirectives.filter { partIDs.contains($0.partID) }

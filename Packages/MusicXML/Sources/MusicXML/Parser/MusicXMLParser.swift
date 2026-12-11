@@ -76,6 +76,7 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
             transposeEvents: delegate.transposeEvents,
             octaveShiftEvents: delegate.octaveShiftEvents,
             wordsEvents: delegate.wordsEvents,
+            writtenDirections: delegate.writtenDirections,
             measures: delegate.measures,
             repeatDirectives: delegate.repeatDirectives,
             endingDirectives: delegate.endingDirectives

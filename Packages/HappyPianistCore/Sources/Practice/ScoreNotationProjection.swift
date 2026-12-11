@@ -178,74 +178,8 @@ extension ScoreNotationProjection {
                 grandStaffRoles: grandStaffRoles
             )
         }
-        marks.append(contentsOf: score.dynamicEvents.enumerated().compactMap { index, event in
-            guard event.source == .directionDynamics else { return nil }
-            return Mark(
-                id: event.performedID?.description ?? "dynamic-\(event.tick)-\(index)",
-                tick: event.tick,
-                staff: projectedStaff(event.scope),
-                voice: event.scope.voice,
-                kind: .dynamic,
-                text: event.markToken ?? dynamicText(velocity: event.velocity),
-                placementToken: event.placementToken
-            )
-        })
-        marks.append(contentsOf: score.tempoEvents.enumerated().compactMap { index, event in
-            guard let text = tempoNotationText(event) else { return nil }
-            return Mark(
-                id: event.performedID?.description ?? "tempo-\(event.tick)-\(index)",
-                tick: event.tick,
-                staff: projectedStaff(event.scope),
-                voice: event.scope.voice,
-                kind: .tempo,
-                text: text,
-                placementToken: event.placementToken
-            )
-        })
-        marks.append(contentsOf: score.wordsEvents.enumerated().map { index, event in
-            Mark(
-                id: event.performedID?.description ?? "words-\(event.tick)-\(index)",
-                tick: event.tick,
-                staff: projectedStaff(event.scope),
-                voice: event.scope.voice,
-                kind: .text,
-                text: event.text,
-                placementToken: event.placementToken
-            )
-        })
-        var seenPedalMarkIDs: Set<String> = []
-        for event in score.pedalEvents where event.controller == .damper {
-            let kind: Mark.Kind = switch event.kind {
-            case .start: .pedalStart
-            case .stop: .pedalStop
-            case .change: .pedalChange
-            case .continue: .pedalContinue
-            }
-            let kindToken = switch kind {
-            case .pedalStart: "start"
-            case .pedalStop: "stop"
-            case .pedalChange: "change"
-            case .pedalContinue: "continue"
-            default: "unknown"
-            }
-            let id = event.performedID?.description
-                ?? "pedal-\(event.tick)-\(event.staff ?? 0)-\(kindToken)"
-            // 回放将踏板变化展开为关闭/开启；记谱为每个源方向只保留一个标记。
-            guard seenPedalMarkIDs.insert(id).inserted else { continue }
-            marks.append(Mark(
-                id: id,
-                tick: event.tick,
-                staff: displayStaff(
-                    sourceStaff: event.staff,
-                    partID: event.partID,
-                    grandStaffRoles: grandStaffRoles
-                ),
-                voice: nil,
-                kind: kind,
-                text: nil,
-                placementToken: event.placementToken
-            ))
-        }
+        marks.append(contentsOf: WrittenPointDirectionProjection.marks(
+            from: score.writtenDirections, displayStaff: projectedStaff))
         marks.append(contentsOf: score.fermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
                 ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: event.performedOccurrenceIndex)
@@ -315,7 +249,12 @@ extension ScoreNotationProjection {
             }
         }
         return marks.sorted {
-            $0.tick == $1.tick ? $0.id < $1.id : $0.tick < $1.tick
+            if $0.tick != $1.tick { return $0.tick < $1.tick }
+            if let a = $0.writtenDirection, let b = $1.writtenDirection,
+               a.occurrenceID == b.occurrenceID {
+                return a.sourceElementOrdinal < b.sourceElementOrdinal
+            }
+            return $0.id < $1.id
         }
     }
 
@@ -425,37 +364,6 @@ extension ScoreNotationProjection {
         grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
     ) -> Int? {
         grandStaffRoles[partID]?.displayStaff ?? sourceStaff
-    }
-
-    private static func dynamicText(velocity: UInt8) -> String {
-        switch velocity {
-        case ...34: "ppp"
-        case ...44: "pp"
-        case ...54: "p"
-        case ...67: "mp"
-        case ...82: "mf"
-        case ...97: "f"
-        case ...110: "ff"
-        default: "fff"
-        }
-    }
-
-    private static func tempoNotationText(_ event: MusicXMLTempoEvent) -> String? {
-        guard let beatUnitToken = event.notationBeatUnitToken,
-              let perMinute = event.notationPerMinute
-        else {
-            return nil
-        }
-        let beatUnit = switch beatUnitToken {
-        case "whole": "𝅝"
-        case "half": "𝅗𝅥"
-        case "quarter": "♩"
-        case "eighth": "♪"
-        default: beatUnitToken
-        }
-        let dots = String(repeating: ".", count: event.notationBeatUnitDotCount)
-        let tempo = perMinute.formatted(.number.precision(.fractionLength(0 ... 2)))
-        return "\(beatUnit)\(dots) = \(tempo)"
     }
 
     private struct CanonicalSource {

@@ -114,6 +114,7 @@ struct MusicXMLParserDelegateState {
     var transposeEvents: [MusicXMLTransposeEvent] = []
     var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     var wordsEvents: [MusicXMLWordsEvent] = []
+    var writtenDirections: [MusicXMLWrittenDirection] = []
     var measures: [ScoreMeasureSpan] = []
     var repeatDirectives: [MusicXMLRepeatDirective] = []
     var endingDirectives: [MusicXMLEndingDirective] = []
@@ -183,6 +184,13 @@ struct MusicXMLParserDelegateState {
     var currentDirectionVoiceToken: String?
     var currentDirectionWrittenOffsetTicks = 0
     var pendingWedgeAttributes: [[String: String]] = []
+    var currentWrittenDirectionAttributes: [String: String] = [:]
+    var currentWrittenDirectionOffsetToken: String?
+    var currentWrittenDirectionOffsetAttributes: [String: String] = [:]
+    var currentWrittenDirectionTypeAttributes: [String: String] = [:]
+    var nextWrittenDirectionElementOrdinal = 0
+    var writtenDirectionStack: [MusicXMLWrittenDirection.Element] = []
+    var pendingWrittenDirectionElements: [(ordinal: Int, typeAttributes: [String: String], element: MusicXMLWrittenDirection.Element)] = []
     var currentDirectionPlacementToken: String?
     var isInDirectionTypeDynamics = false
 

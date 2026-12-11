@@ -329,6 +329,7 @@ public struct MusicXMLStructureExpander {
         var outputTransposeEvents: [MusicXMLTransposeEvent] = []
         var outputOctaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
         var outputWordsEvents: [MusicXMLWordsEvent] = []
+        var outputWrittenDirections: [MusicXMLWrittenDirection] = []
         var outputMeasures: [ScoreMeasureSpan] = []
 
         outputNotes.reserveCapacity(original.notes.count)
@@ -344,6 +345,7 @@ public struct MusicXMLStructureExpander {
         outputTransposeEvents.reserveCapacity(original.transposeEvents.count)
         outputOctaveShiftEvents.reserveCapacity(original.octaveShiftEvents.count)
         outputWordsEvents.reserveCapacity(original.wordsEvents.count)
+        outputWrittenDirections.reserveCapacity(original.writtenDirections.count)
         outputMeasures.reserveCapacity(sequence.count * selectedPartIDs.count)
 
         let orderedSelectedPartIDs = orderedPartIDs(
@@ -352,6 +354,12 @@ public struct MusicXMLStructureExpander {
         )
 
         let sourceMeasuresByID = Dictionary(grouping: original.measures, by: \.sourceMeasureID)
+        let writtenDirectionsByMeasure = Dictionary(grouping: original.writtenDirections) { event in
+            ScoreSourceMeasureID(partID: event.sourceID.partID,
+                sourceMeasureIndex: event.sourceID.sourceMeasureIndex,
+                sourceNumberToken: event.sourceID.sourceMeasureNumberToken)
+        }
+
         // A direction belongs to its source measure even when its offset
         // moves the endpoint across a barline or to the final boundary.
         let wedgeInputMeasureStarts = original.wedgeEvents.map { event -> Int in
@@ -653,6 +661,15 @@ public struct MusicXMLStructureExpander {
                     matching: span,
                     in: original.measures
                 ) else { continue }
+                for event in writtenDirectionsByMeasure[sourceSpan.sourceMeasureID] ?? [] {
+                    var shifted = event
+                    shifted.performedOccurrenceIndex = occurrenceIndex
+                    shifted.measureStartTick = currentMeasureStartTick
+                    shifted.tick = directionOffsetResolver.absoluteTick(
+                        directionStartTick: currentMeasureStartTick,
+                        offsetTicks: event.tick - event.measureStartTick)
+                    outputWrittenDirections.append(shifted)
+                }
                 outputMeasures.append(ScoreMeasureSpan(
                     partID: partID,
                     measureNumber: outputMeasureNumber,
@@ -710,6 +727,7 @@ public struct MusicXMLStructureExpander {
             transposeEvents: outputTransposeEvents,
             octaveShiftEvents: outputOctaveShiftEvents,
             wordsEvents: outputWordsEvents,
+            writtenDirections: outputWrittenDirections,
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: []
