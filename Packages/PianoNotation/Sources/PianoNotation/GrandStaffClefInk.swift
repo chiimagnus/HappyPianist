@@ -7,7 +7,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
     let advance: Double
     var bounds: CGRect { path.isEmpty ? .zero : path.boundingRect }
 
-    /// One measured inline run. Its dimensions and the renderer share the same ink and anchor.
+    /// One measured clef. Layout and Canvas share its ink, anchor and appearance.
     struct Placement: Equatable, Sendable {
         let source: ScoreClef
         let glyph: GrandStaffGlyphToken
@@ -15,11 +15,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
         let x: Double
         let staffStep: Int
         let scale: Double
+        let argb: UInt32?
 
-        init?(_ source: ScoreClef, x: Double) {
-            guard source.isPrintObjectVisible,
-                  let glyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
-                    octaveChange: source.octaveChange) else { return nil }
+        init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil) {
+            guard source.isPrintObjectVisible else { return nil }
+            let writtenGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
+                octaveChange: source.octaveChange)
+            guard let glyph = writtenGlyph ?? headerStaff.map({ $0 >= 2 ? .fClef : .gClef }) else { return nil }
             self.source = source
             self.glyph = glyph
             ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
@@ -27,11 +29,13 @@ struct GrandStaffClefInk: Equatable, Sendable {
             self.x = x
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             // MusicXML ignores line for additional clefs; use the normal glyph anchor.
-            let line = source.isAdditional ? defaultLine : min(5, max(1, source.line ?? defaultLine))
+            let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...5).contains($0) ? $0 : nil } ?? defaultLine
             staffStep = (line - 1) * 2
-            scale = source.isAdditional
+            let baseScale = headerStaff != nil ? 1 : source.isAdditional
                 ? GrandStaffEngravingMetrics().glyphScale(size: ScoreNoteSize(rawValue: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
+            scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"])
+            argb = GrandStaffWrittenColor.argb(source.attributes["color"])
         }
 
         var minX: Double { x + Double(ink.bounds.minX) * scale }

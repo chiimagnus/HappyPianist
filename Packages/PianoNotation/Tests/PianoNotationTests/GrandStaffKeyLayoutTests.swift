@@ -102,8 +102,8 @@ func allTraditionalClefsPreserveWrittenAccidentalPitchClasses(sign: String) {
 
 @Test
 func headerKeyUsesActualClefAndSharesDefaultPlacementWithNotes() {
-    let context = GrandStaffNotationContext(trebleClefSignToken: "F", trebleClefLine: 4,
-        bassClefSignToken: "G", bassClefLine: 2,
+    let context = GrandStaffNotationContext(trebleClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: nil),
+        bassClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: nil),
         keySignatures: [1: .init(fifths: 7), 2: .init(fifths: -7)])
     #expect(context.keyRun(staffNumber: 1)?.staffSteps == [6, 3, 7, 4, 1, 5, 2])
     #expect(context.keyRun(staffNumber: 2)?.staffSteps == [4, 7, 3, 6, 2, 5, 1])

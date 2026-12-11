@@ -61,12 +61,8 @@ func viewportLayoutUsesClefLineWhenProvided() {
     let size = CGSize(width: 760, height: 190)
 
     let context = GrandStaffNotationContext(
-        trebleClefSymbol: "𝄞",
-        bassClefSymbol: "𝄢",
-        trebleClefSignToken: "G",
-        trebleClefLine: 2,
-        bassClefSignToken: "F",
-        bassClefLine: 4
+        trebleClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: nil),
+        bassClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: nil)
     )
 
     let layout = GrandStaffNotationViewportLayoutService().makeLayout(
@@ -77,6 +73,6 @@ func viewportLayoutUsesClefLineWhenProvided() {
 
     let trebleLine2Y = layout.yPosition(staffStep: 2, staffNumber: 1)
     let bassLine4Y = layout.yPosition(staffStep: 6, staffNumber: 2)
-    #expect(abs(layout.trebleClefY - trebleLine2Y) < 0.0001)
-    #expect(abs(layout.bassClefY - bassLine4Y) < 0.0001)
+    #expect(layout.headerClefInk[1].map { abs(layout.yPosition(staffStep: $0.staffStep, staffNumber: 1) - trebleLine2Y) < 0.0001 } == true)
+    #expect(layout.headerClefInk[2].map { abs(layout.yPosition(staffStep: $0.staffStep, staffNumber: 2) - bassLine4Y) < 0.0001 } == true)
 }

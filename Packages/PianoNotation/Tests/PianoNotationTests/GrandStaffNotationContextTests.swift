@@ -26,9 +26,9 @@ func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
         let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
         let changed = tick >= 480
         #expect(context.trebleClefGlyphToken == (changed ? .cClef : .gClef))
-        #expect(context.trebleClefLine == (changed ? 3 : 2))
+        #expect(context.trebleClef?.line == (changed ? 3 : 2))
         #expect(context.bassClefGlyphToken == (changed ? .gClef : .fClef))
-        #expect(context.bassClefLine == (changed ? 2 : 4))
+        #expect(context.bassClef?.line == (changed ? 2 : 4))
         #expect(context.keySignatures.compactMapValues(\.fifths) == [1: changed ? -3 : 2, 2: changed ? -3 : 2])
         #expect(context.meters[1]?.displayText == (changed ? "6/8" : "4/4"))
     }
@@ -50,8 +50,8 @@ func notationContextKeepsMissingAttributesDistinctFromWrittenFacts() {
     let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
     #expect(context.trebleClefSymbol == GrandStaffGlyphToken.gClef.glyph)
     #expect(context.bassClefSymbol == GrandStaffGlyphToken.fClef.glyph)
-    #expect(context.trebleClefSignToken == nil)
-    #expect(context.bassClefSignToken == nil)
+    #expect(context.trebleClef?.signToken == nil)
+    #expect(context.bassClef?.signToken == nil)
     #expect(context.keySignatures.isEmpty)
     #expect(context.meters[1]?.displayText == nil)
 }
@@ -115,7 +115,7 @@ func splitPartHeaderNeverBorrowsAttributesFromAnotherPart() {
     let raw = ScoreAttributeTimeline(timeSignatureEvents: meters, keySignatureEvents: keys, clefEvents: clefs)
     let unmapped = GrandStaffNotationContext(attributeTimeline: raw, atTick: 480)
     #expect(unmapped.keySignatures.isEmpty && unmapped.meters.isEmpty)
-    #expect(unmapped.trebleClefSignToken == nil && unmapped.bassClefSignToken == nil)
+    #expect(unmapped.trebleClef?.signToken == nil && unmapped.bassClef?.signToken == nil)
 
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: meters, keySignatureEvents: keys,
         clefEvents: clefs, displayStaffScopes: [1: upper, 2: lower])
@@ -125,8 +125,8 @@ func splitPartHeaderNeverBorrowsAttributesFromAnotherPart() {
         #expect(header.keySignatures[2]?.fifths == (tick >= 480 ? -2 : nil))
         #expect(header.meters[1]?.displayText == "3/4")
         #expect(header.meters[2]?.displayText == (tick >= 480 ? "6/8" : nil))
-        #expect(header.trebleClefSignToken == "C")
-        #expect(header.bassClefSignToken == (tick >= 480 ? "F" : nil))
+        #expect(header.trebleClef?.signToken == "C")
+        #expect(header.bassClef?.signToken == (tick >= 480 ? "F" : nil))
     }
     // The display binding must not alter source queries used outside notation.
     #expect(timeline.keySignature(atTick: 480, partID: "foreign", staffNumber: 1) ==
