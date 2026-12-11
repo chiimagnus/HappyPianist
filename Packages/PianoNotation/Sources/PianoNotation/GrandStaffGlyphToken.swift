@@ -2,6 +2,7 @@ import Foundation
 
 public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sendable {
     case brace
+    case systemDivider
     case gClef
     case fClef
     case cClef
@@ -591,6 +592,7 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     public var smuflCodePoint: UInt32 {
         switch self {
         case .brace: 0xE000
+        case .systemDivider: 0xE007
         case .gClef: 0xE050
         case .fClef: 0xE062
         case .cClef: 0xE05C

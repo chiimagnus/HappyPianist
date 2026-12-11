@@ -187,7 +187,8 @@ struct GrandStaffNotationViewportLayoutService {
         staffState: GrandStaffStaffGeometry.State = .standard,
         staffLayout: ScoreStaffLayout = .init(),
         staffRegions: [GrandStaffStaffGeometry.Region] = [],
-        allStaffStates: [GrandStaffStaffGeometry.State] = []
+        allStaffStates: [GrandStaffStaffGeometry.State] = [],
+        writtenStaffDistance: Double? = nil
     ) -> Layout {
         let header = measuredHeader ?? Header(context: context, staffState: staffState)
         let resolvedLineSpacing = max(8, min(22, lineSpacing))
@@ -228,7 +229,9 @@ struct GrandStaffNotationViewportLayoutService {
         let interStaffCollisionPadUnits: CGFloat = 1.4
 
         let requiredInterStaffGapUnits = trebleExtraBelowUnits + bassExtraAboveUnits + interStaffCollisionPadUnits
-        let interStaffGapUnits = min(maxInterStaffGapUnits, max(baseInterStaffGapUnits, requiredInterStaffGapUnits))
+        let interStaffGapUnits = writtenStaffDistance.map {
+            max(requiredInterStaffGapUnits, min(256, CGFloat($0)))
+        } ?? min(maxInterStaffGapUnits, max(baseInterStaffGapUnits, requiredInterStaffGapUnits))
 
         let totalHeightUnits =
             topPaddingUnits

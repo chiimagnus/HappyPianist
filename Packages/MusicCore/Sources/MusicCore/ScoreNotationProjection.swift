@@ -407,6 +407,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let endingPairing: ScoreEndingPairing
     public let measureStyleSpans: [ScoreMeasureStyleSpan]
     public let staffLayout: ScoreStaffLayout
+    public let printLayout: ScorePrintLayout
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
@@ -436,6 +437,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         endingPairing: ScoreEndingPairing = .init(),
         measureStyleSpans: [ScoreMeasureStyleSpan] = [],
         staffLayout: ScoreStaffLayout = .init(),
+        printLayout: ScorePrintLayout = .init(),
         sourceBarlineContinuations: [ScoreBarlineLineContinuation] = [],
         performedBarlineContinuations: [ScoreBarlineLineContinuation]? = nil,
         attributeChanges: [AttributeChange] = [],
@@ -460,6 +462,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.endingPairing = endingPairing
         self.measureStyleSpans = measureStyleSpans
         self.staffLayout = staffLayout
+        self.printLayout = printLayout
         self.attributeChanges = attributeChanges
         let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
         self.nonArpeggiatePairing = pairing

@@ -14,6 +14,13 @@ struct GrandStaffHorizontalSpacingService {
         let rightExtent: Double
     }
 
+    struct WrittenMeasureSpacing {
+        let startTick: Int
+        let endTick: Int
+        let minimumWidth: Double?
+        let leadingDistance: Double
+    }
+
     struct Layout: Equatable {
         let rhythmicPositionsByTick: [Int: Double]
         let barlinePositionsByTick: [Int: Double]
@@ -30,6 +37,58 @@ struct GrandStaffHorizontalSpacingService {
             self.barlinePositionsByTick = barlinePositionsByTick
             self.attributePositionsByTick = attributePositionsByTick
             self.rhythmicAnchors = rhythmicAnchors
+        }
+
+        /// Apply written widths as minimum ink-safe spans. A middle-system
+        /// measure distance opens whitespace after the preceding boundary.
+        func applyingWrittenMeasures(_ measures: [WrittenMeasureSpacing]) -> Self {
+            guard measures.contains(where: { $0.minimumWidth != nil || $0.leadingDistance > 0 }) else { return self }
+            struct Region {
+                let start: Int
+                let end: Int
+                let origin: Double
+                let offset: Double
+                let gap: Double
+                let scale: Double
+                let trailingOffset: Double
+            }
+            var regions: [Region] = []
+            var offset = 0.0
+            for measure in measures.sorted(by: { $0.startTick < $1.startTick }) {
+                let start = barlinePositionsByTick[measure.startTick] ?? position(at: Double(measure.startTick))
+                let end = barlinePositionsByTick[measure.endTick] ?? position(at: Double(measure.endTick))
+                let width = end - start
+                guard width > 0 else { continue }
+                let desired = max(width, measure.minimumWidth ?? width)
+                let gap = max(0, measure.leadingDistance)
+                let next = offset + gap + desired - width
+                regions.append(.init(start: measure.startTick, end: measure.endTick, origin: start,
+                    offset: offset, gap: gap, scale: desired / width, trailingOffset: next))
+                offset = next
+            }
+            func transformedPosition(_ tick: Int, _ x: Double, boundary: Bool) -> Double {
+                var lo = 0, hi = regions.count
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2
+                    if regions[mid].start <= tick { lo = mid + 1 } else { hi = mid }
+                }
+                guard lo > 0 else { return x }
+                let region = regions[lo - 1]
+                if tick >= region.end { return x + region.trailingOffset }
+                if boundary && tick == region.start { return x + region.offset }
+                return region.origin + region.offset + region.gap + (x - region.origin) * region.scale
+            }
+            let rhythm = Dictionary(uniqueKeysWithValues: rhythmicPositionsByTick.map {
+                ($0.key, transformedPosition($0.key, $0.value, boundary: false))
+            })
+            return .init(rhythmicPositionsByTick: rhythm,
+                barlinePositionsByTick: Dictionary(uniqueKeysWithValues: barlinePositionsByTick.map {
+                    ($0.key, transformedPosition($0.key, $0.value, boundary: true))
+                }),
+                attributePositionsByTick: Dictionary(uniqueKeysWithValues: attributePositionsByTick.map {
+                    ($0.key, transformedPosition($0.key, $0.value, boundary: false))
+                }),
+                rhythmicAnchors: rhythm.map { Anchor(tick: $0.key, position: $0.value) }.sorted { $0.tick < $1.tick })
         }
 
         func position(at tick: Double) -> Double {

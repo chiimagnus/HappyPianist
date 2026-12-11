@@ -23,6 +23,8 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var writtenDirections: [MusicXMLWrittenDirection] = []
     public var writtenBarlines: [MusicXMLWrittenBarline] = []
     public var writtenAttributes: [MusicXMLWrittenAttribute] = []
+    public var writtenDefaults: MusicXMLWrittenElement?
+    public var writtenMeasureAttributes: [ScoreSourceMeasureID: [String: String]] = [:]
     public var measures: [ScoreMeasureSpan] = []
     public var repeatDirectives: [MusicXMLRepeatDirective] = []
     public var endingDirectives: [MusicXMLEndingDirective] = []

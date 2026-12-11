@@ -61,7 +61,8 @@ struct GrandStaffNotationPresentationViewModel {
         overlay: ScoreNotationProjection.Overlay,
         context: GrandStaffNotationContext?,
         focusedHand: ScoreHand?,
-        scrollTick: Double?
+        scrollTick: Double?,
+        writtenStaffDistance: Double? = nil
     ) -> GrandStaffNotationPresentation {
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
         let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState)
@@ -103,7 +104,8 @@ struct GrandStaffNotationPresentationViewModel {
             staffLayout: prepared.input.projection.staffLayout,
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
-                GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange)
+                GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
+            writtenStaffDistance: writtenStaffDistance
         )
 
         return GrandStaffNotationPresentation(

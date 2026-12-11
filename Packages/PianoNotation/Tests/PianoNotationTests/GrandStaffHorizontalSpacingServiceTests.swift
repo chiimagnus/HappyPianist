@@ -64,6 +64,27 @@ struct GrandStaffHorizontalSpacingServiceTests {
         #expect(abs(distanceAtStart - distanceAtEnd) < 0.000_001)
     }
 
+    @Test
+    func writtenMeasureWidthAndDistancePreserveBoundaryAndColumnOrdering() throws {
+        let natural = service.makeLayout(
+            rhythmicColumns: [0, 240, 480, 720, 960].map { column(tick: $0, duration: 240) },
+            barlineTicks: [0, 480, 960], attributeTicks: [480])
+        let layout = natural.applyingWrittenMeasures([
+            .init(startTick: 0, endTick: 480, minimumWidth: 30, leadingDistance: 0),
+            .init(startTick: 480, endTick: 960, minimumWidth: 40, leadingDistance: 6)
+        ])
+        let start = try #require(layout.barlinePositionsByTick[0])
+        let middle = try #require(layout.barlinePositionsByTick[480])
+        let end = try #require(layout.barlinePositionsByTick[960])
+        #expect(abs(middle - start - 30) < 0.000_001)
+        #expect(abs(end - middle - 46) < 0.000_001)
+        let attribute = try #require(layout.attributePositionsByTick[480])
+        let rhythm = try #require(layout.rhythmicPositionsByTick[480])
+        #expect(attribute > middle + 6 && rhythm > attribute)
+        #expect(layout.position(at: 480) == rhythm)
+        #expect(natural.applyingWrittenMeasures([]) == natural)
+    }
+
     private func column(
         tick: Int,
         duration: Int,

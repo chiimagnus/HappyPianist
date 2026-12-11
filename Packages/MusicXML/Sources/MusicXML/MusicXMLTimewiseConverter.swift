@@ -51,8 +51,10 @@ public struct MusicXMLTimewiseConverter {
             output += "<part id=\"\(escapeAttribute(partID))\">"
             for measure in delegate.measures {
                 guard let measureXML = measure.partIDToInnerXML[partID] else { continue }
-                let measureNumberAttribute = " number=\"\(escapeAttribute(measure.numberToken))\""
-                output += "<measure\(measureNumberAttribute)>\(measureXML)</measure>"
+                let attributes = measure.attributes.sorted { $0.key < $1.key }.map {
+                    " \($0.key)=\"\(escapeAttribute($0.value))\""
+                }.joined()
+                output += "<measure\(attributes)>\(measureXML)</measure>"
             }
             output += "</part>"
         }
@@ -86,7 +88,7 @@ private final class MusicXMLRootParsingDelegate: NSObject, XMLParserDelegate {
 }
 
 private struct TimewiseMeasure {
-    let numberToken: String
+    let attributes: [String: String]
     var partIDToInnerXML: [String: String]
 }
 
@@ -155,10 +157,9 @@ private final class MusicXMLTimewiseParsingDelegate: NSObject, XMLParserDelegate
         if matches(elementName, qName: qName, localName: "measure") {
             isInsideMeasure = true
             currentMeasureNumberToken = attributeDict["number"] ?? "\(measures.count + 1)"
-            measures.append(TimewiseMeasure(
-                numberToken: currentMeasureNumberToken ?? "\(measures.count)",
-                partIDToInnerXML: [:]
-            ))
+            var attributes = attributeDict
+            attributes["number"] = currentMeasureNumberToken ?? "\(measures.count)"
+            measures.append(TimewiseMeasure(attributes: attributes, partIDToInnerXML: [:]))
             return
         }
 
