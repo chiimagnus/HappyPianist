@@ -435,17 +435,14 @@ struct GrandStaffNotationRenderer {
         let timeMinXBase = layout.contextMinX + layout.lineSpacing * 5.8
         var timeMinX = timeMinXBase
 
-        if let fifths = staffContext.keySignatureFifths, fifths != 0 {
-            let trebleKey = drawKeySignature(
-                fifths: fifths, staffNumber: 1, xStart: keyMinX, font: keySignatureFont,
+        for staff in [1, 2] {
+            guard let fifths = staffContext.keySignatureFifthsByStaff[staff], fifths != 0 else { continue }
+            let key = drawKeySignature(
+                fifths: fifths, staffNumber: staff, xStart: keyMinX, font: keySignatureFont,
                 in: context, layout: layout
             )
-            let bassKey = drawKeySignature(
-                fifths: fifths, staffNumber: 2, xStart: keyMinX, font: keySignatureFont,
-                in: context, layout: layout
-            )
-            maximumX = max(maximumX, trebleKey.maximumX, bassKey.maximumX)
-            timeMinX = max(timeMinXBase, keyMinX + trebleKey.advance + layout.lineSpacing * 0.8)
+            maximumX = max(maximumX, key.maximumX)
+            timeMinX = max(timeMinX, keyMinX + key.advance + layout.lineSpacing * 0.8)
         }
 
         return max(

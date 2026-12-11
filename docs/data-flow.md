@@ -135,6 +135,7 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 `AutoplayTimelineTimeSchedule` 保留原有事件顺序和累计停顿，也支持查询无播放事件的小节、所有者或尾休止边界。
 延长记号不再由导出与原生加载各写一套停顿映射。乐谱按实际 guide tick 定位，
 调号、拍号和谱号统一经 `GrandStaffNotationContext` 从 MusicCore 的 `ScoreAttributeTimeline` 映射，练习与欣赏复用同一解释。
+固定谱首的传统调号逐谱表解析；同 tick 的分谱表声明优先于共享声明，后续共享声明重新生效，拍号槽依据两个谱表中较宽的调号预留。
 `ScoreNotationProjection` 持有不可变书写事实及可选 occurrence 关联；Practice 的 MusicXML/演奏计划适配器显式建立这些关联，静态看谱可独立构造书写音符而不生成演奏事件。PianoNotation 仅消费可选 `focusedHand`，不持有练习手别配置或状态。
 
 原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。

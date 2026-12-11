@@ -29,24 +29,19 @@ func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
         #expect(context.trebleClefLine == (changed ? 3 : 2))
         #expect(context.bassClefGlyphToken == (changed ? .gClef : .fClef))
         #expect(context.bassClefLine == (changed ? 2 : 4))
-        #expect(context.keySignatureFifths == (changed ? -3 : 2))
-        #expect(context.keySignatureText == String(
-            repeating: (changed ? GrandStaffGlyphToken.accidentalFlat : .accidentalSharp).glyph,
-            count: changed ? 3 : 2))
+        #expect(context.keySignatureFifthsByStaff == [1: changed ? -3 : 2, 2: changed ? -3 : 2])
         #expect(context.meters[1]?.displayText == (changed ? "6/8" : "4/4"))
     }
 }
 
 @Test(arguments: [Int.min, -7, -1, 0, 1, 7, Int.max])
-func notationContextPreservesKeyFactsAndBoundsDisplayedGlyphs(fifths: Int) {
+func notationContextPreservesRawKeyFactsOnBothStaves(fifths: Int) {
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [
         .init(tick: 0, fifths: fifths, modeToken: nil,
               scope: .init(partID: "P1", staff: nil, voice: nil))
     ], clefEvents: [])
     let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
-    #expect(context.keySignatureFifths == fifths)
-    if fifths == 0 { #expect(context.keySignatureText == nil) }
-    else { #expect(context.keySignatureText?.count == abs(min(7, max(-7, fifths)))) }
+    #expect(context.keySignatureFifthsByStaff == [1: fifths, 2: fifths])
 }
 
 @Test
@@ -57,7 +52,7 @@ func notationContextKeepsMissingAttributesDistinctFromWrittenFacts() {
     #expect(context.bassClefSymbol == GrandStaffGlyphToken.fClef.glyph)
     #expect(context.trebleClefSignToken == nil)
     #expect(context.bassClefSignToken == nil)
-    #expect(context.keySignatureFifths == nil)
+    #expect(context.keySignatureFifthsByStaff.isEmpty)
     #expect(context.meters[1]?.displayText == nil)
 }
 
@@ -76,4 +71,23 @@ func fixedHeaderPreservesIndependentStaffMetersAndTheirSharedRestoration() {
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0).meters == [1: common, 2: common])
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 480).meters == [1: common, 2: cut])
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 960).meters == [1: triple, 2: triple])
+}
+
+@Test
+func fixedHeaderPreservesIndependentStaffKeysAndTheirSharedRestoration() {
+    let shared = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+    let upper = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let lower = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [
+        .init(tick: 0, fifths: 2, modeToken: nil, scope: shared),
+        .init(tick: 480, fifths: -5, modeToken: nil, scope: lower),
+        .init(tick: 960, fifths: -1, modeToken: nil, scope: shared),
+        .init(tick: 960, fifths: 0, modeToken: nil, scope: upper),
+        .init(tick: 1440, fifths: 3, modeToken: nil, scope: shared)
+    ], clefEvents: [])
+    for (tick, expected) in [(0, [1: 2, 2: 2]), (479, [1: 2, 2: 2]),
+        (480, [1: 2, 2: -5]), (959, [1: 2, 2: -5]), (960, [1: 0, 2: -1]),
+        (1439, [1: 0, 2: -1]), (1440, [1: 3, 2: 3])] {
+        #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick).keySignatureFifthsByStaff == expected)
+    }
 }

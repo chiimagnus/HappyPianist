@@ -160,8 +160,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
         #expect(try await fixture.loader.catalog() == [fixture.entry])
         #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
-            keySignatureText: String(repeating: GrandStaffGlyphToken.accidentalSharp.glyph, count: 2),
-            keySignatureFifths: 2, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
+            keySignatureFifthsByStaff: [1: 2, 2: 2], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
 
     }
 

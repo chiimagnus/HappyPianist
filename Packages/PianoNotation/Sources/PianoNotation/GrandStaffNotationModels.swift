@@ -463,8 +463,7 @@ public struct GrandStaffNotationContext: Equatable {
     let trebleClefLine: Int?
     let bassClefSignToken: String?
     let bassClefLine: Int?
-    let keySignatureText: String?
-    let keySignatureFifths: Int?
+    let keySignatureFifthsByStaff: [Int: Int]
     let meters: [Int: ScoreMeter]
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
@@ -482,8 +481,7 @@ public struct GrandStaffNotationContext: Equatable {
         trebleClefLine: Int? = 2,
         bassClefSignToken: String? = "F",
         bassClefLine: Int? = 4,
-        keySignatureText: String? = nil,
-        keySignatureFifths: Int? = nil,
+        keySignatureFifthsByStaff: [Int: Int] = [:],
         meters: [Int: ScoreMeter] = [:]
     ) {
         self.trebleClefSymbol = trebleClefSymbol
@@ -492,8 +490,7 @@ public struct GrandStaffNotationContext: Equatable {
         self.trebleClefLine = trebleClefLine
         self.bassClefSignToken = bassClefSignToken
         self.bassClefLine = bassClefLine
-        self.keySignatureText = keySignatureText
-        self.keySignatureFifths = keySignatureFifths
+        self.keySignatureFifthsByStaff = keySignatureFifthsByStaff
         self.meters = meters
     }
 
@@ -501,12 +498,6 @@ public struct GrandStaffNotationContext: Equatable {
     public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int) {
         let treble = attributeTimeline.clef(atTick: tick, staffNumber: 1)
         let bass = attributeTimeline.clef(atTick: tick, staffNumber: 2)
-        let key = attributeTimeline.keySignature(atTick: tick)
-        let fifths = min(7, max(-7, key?.fifths ?? 0))
-        let keyText = fifths == 0 ? nil : String(
-            repeating: (fifths > 0 ? GrandStaffGlyphToken.accidentalSharp : .accidentalFlat).glyph,
-            count: abs(fifths)
-        )
         self.init(
             trebleClefSymbol: Self.clefGlyphToken(signToken: treble?.signToken)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
             bassClefSymbol: Self.clefGlyphToken(signToken: bass?.signToken)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
@@ -514,8 +505,9 @@ public struct GrandStaffNotationContext: Equatable {
             trebleClefLine: treble?.line,
             bassClefSignToken: bass?.signToken,
             bassClefLine: bass?.line,
-            keySignatureText: keyText,
-            keySignatureFifths: key?.fifths,
+            keySignatureFifthsByStaff: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
+                attributeTimeline.keySignature(atTick: tick, staffNumber: staff).map { (staff, $0.fifths) }
+            }),
             meters: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
                 attributeTimeline.meter(atTick: tick, staffNumber: staff).map { (staff, $0) }
             })
