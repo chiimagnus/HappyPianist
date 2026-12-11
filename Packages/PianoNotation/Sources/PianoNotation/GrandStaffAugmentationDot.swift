@@ -18,7 +18,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
         referenceLeft: Double,
         referenceRight: Double,
         noteScale: Double,
-        metrics: GrandStaffEngravingMetrics
+        metrics: GrandStaffEngravingMetrics,
+        inheritedARGB: UInt32? = nil
     ) -> [Self] {
         guard count > 0, let bounds = metrics.bounds(for: .augmentationDot) else { return [] }
         var additionalAdvance = 0.0
@@ -44,7 +45,7 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                 xOffsetStaffSpaces: position?.x(automatic: automaticX, origin: referenceLeft) ?? automaticX,
                 staffStep: 2 * (position?.y(automatic: Double(step) / 2, origin: 4) ?? Double(step) / 2),
                 scale: scale,
-                argb: GrandStaffWrittenColor.argb(source["color"]),
+                argb: GrandStaffWrittenColor.argb(source["color"]) ?? inheritedARGB,
                 hasWrittenGeometry: position != nil || ratio != 1
             )
         }

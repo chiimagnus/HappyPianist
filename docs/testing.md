@@ -30,6 +30,7 @@ App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独
 `notationWrittenStemsUseIndependentColorAndEndpoints()` 检查符干颜色、透明度、相对端点位移、过度缩短、隐藏及连杠的实际绘制；独立 PianoNotation 测试在不同谱距核对绝对／相对端点和符头附着，Core 验证原始属性、反复及演奏不变性。
 `notationWrittenBeamStylesUseIndependentLevelAndHookInk()` 核对跨小节与跨谱表、隐藏组首、两次反复、各级颜色、透明度及钩状符杠的原生墨迹；Core 核对源属性、八级符杠、冲突颜色及裁切身份，不改写演奏计划。
 `notationDoubleStemsAndRestStemletsUseConnectedNativeInk()` 对比双符干与单符干、颜色／透明度／隐藏控制，并用像素接触验证短干连接真实符杠；Core 验证反复、双向连接身份和演奏不变性。
+`notationNoteColorInheritsIntoNativeInkWithIndependentOverrides()` 在三视口、明暗及两谱表比较音符/休止的缺省颜色、显式覆盖、无效值、透明与隐藏附点，检查324次实际绘制；Core 验证共享符干样式优先级、隐藏成员、独立符杠、反复和演奏不变性。
 共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
 当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
 

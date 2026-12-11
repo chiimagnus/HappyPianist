@@ -178,6 +178,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let noteSize: ScoreNoteSize
     var isBodyVisible = true
     var stemlets: [GrandStaffRestStemlet] = []
+    var argb: UInt32? = nil
 
     var dotCount: Int { augmentationDots.count }
 
