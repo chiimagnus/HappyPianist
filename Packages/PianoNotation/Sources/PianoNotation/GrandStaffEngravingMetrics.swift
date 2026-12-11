@@ -157,7 +157,7 @@ struct GrandStaffEngravingMetrics: Equatable {
             noteheadViewportBounds
         case .noteheadHalf, .noteheadBlack:
             GrandStaffGlyphBounds(minX: -0.59, minY: -0.50, maxX: 0.59, maxY: 0.50)
-        case .augmentationDot:
+        case .augmentationDot, .repeatDot:
             GrandStaffGlyphBounds(minX: -0.20, minY: -0.20, maxX: 0.20, maxY: 0.20)
         case .accidentalFlat:
             GrandStaffGlyphBounds(minX: -0.452, minY: -0.70, maxX: 0.452, maxY: 1.756)

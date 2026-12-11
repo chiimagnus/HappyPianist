@@ -9,16 +9,34 @@ struct GrandStaffBarlineAppearance: Equatable, Sendable {
         let offset: Double
     }
 
+    struct Wing: Equatable, Sendable {
+        let offset: Double
+        let width: Double
+        let direction: ScoreWrittenBarline.RepeatDirection
+        let curved: Bool
+        let argb: UInt32?
+
+        static let reach = 1.65
+        static let rise = 1.2
+
+        var side: Double { direction == .forward ? 1 : -1 }
+        var horizontalExtent: Double {
+            max(abs(offset), abs(offset + side * Self.reach)) + width / 2
+        }
+    }
+
     let layers: [Layer]
     let forward: Bool
     let backward: Bool
+    var wings: [Wing] = []
 
     var strokeExtent: Double {
         layers.map { abs($0.offset) + $0.ink.horizontalExtent }.max() ?? 0
     }
 
     var horizontalExtent: Double {
-        strokeExtent + (forward || backward ? 0.65 : 0)
+        max(strokeExtent + (forward || backward ? 0.65 : 0),
+            wings.map(\.horizontalExtent).max() ?? 0)
     }
 
     var isVisible: Bool { !layers.isEmpty || forward || backward }
@@ -88,7 +106,34 @@ enum GrandStaffBarlineLayout {
                         return .init(ink: layer.ink, argb: layer.argb, offset: x + extent)
                     }
                 }
-                return .init(layers: inks, forward: forward, backward: backward)
+                var wings: [GrandStaffBarlineAppearance.Wing] = []
+                for source in local {
+                    let shape = source.repeatWing
+                    guard shape != .none, let direction = source.repeatDirection else { continue }
+                    let argb = GrandStaffWrittenColor.argb(source.colorToken)
+                    let sourceInk = GrandStaffBarlineInk(style: source.style)
+                    let merged = source.style == .lightHeavy || source.style == .heavyLight
+                    guard let layer = inks.first(where: {
+                        $0.argb == argb && ($0.ink == sourceInk || (merged && $0.ink == .joinedRepeats))
+                    }) else { continue }
+                    let side: Double = direction == .forward ? 1 : -1
+                    let full = layer.ink.strokes.filter { $0.range == .full }
+                    guard let primary = full.max(by: {
+                        $0.width == $1.width ? side * $0.offset > side * $1.offset : $0.width < $1.width
+                    }) else { continue }
+                    var strokes = [primary]
+                    if shape == .doubleStraight || shape == .doubleCurved,
+                       let secondary = full.filter({ $0 != primary }).max(by: { side * $0.offset < side * $1.offset }) {
+                        strokes.append(secondary)
+                    }
+                    for stroke in strokes {
+                        let wing = GrandStaffBarlineAppearance.Wing(offset: layer.offset + stroke.offset,
+                            width: stroke.width, direction: direction,
+                            curved: shape == .curved || shape == .doubleCurved, argb: layer.argb)
+                        if !wings.contains(wing) { wings.append(wing) }
+                    }
+                }
+                return .init(layers: inks, forward: forward, backward: backward, wings: wings)
             }
 
             let upper = staffAppearance(1)
