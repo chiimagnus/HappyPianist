@@ -39,6 +39,7 @@ struct RecitalNativeHandRig: Sendable {
         case missingJoint(String)
         case unsupportedTransform
         case invalidPose
+        case missingBinding
         case invalidFingerPad(RecitalSkinSurface.Hand, Int)
     }
 
@@ -96,6 +97,18 @@ struct RecitalNativeHandRig: Sendable {
         }
     }
 
+    struct NativeOutput: Sendable {
+        let surface: RecitalSkinSurface.Pose
+        /// Same ordering as surface.jointNames; these components are the native publisher's input.
+        let joints: [RecitalCompleteMotionDocument.JointTransform]
+    }
+
+    private struct NativeBinding: Sendable {
+        let validation: RecitalCompleteMotionDocument.Binding.PoseValidation
+        let skinToBinding: [Int]
+        let poseToBinding: [Int]
+    }
+
     let semantics: Semantics
     let skin: RecitalSkinSurface
     let rest: RecitalSkinSurface.Pose
@@ -104,16 +117,32 @@ struct RecitalNativeHandRig: Sendable {
     private let nativeToSemantic: [Int]
     private let semanticToNative: [Int]
     private let semanticJoints: [PianoHandKinematics.Joint]
+    private let nativeRestJoints: [RecitalCompleteMotionDocument.JointTransform]
+    private let nativeBinding: NativeBinding?
+
+    var nativeRest: NativeOutput { .init(surface: rest, joints: nativeRestJoints) }
 
     /// The caller supplies a pose from the actual imported rest model, before installing IK.
-    init(semantics: Semantics, skin: RecitalSkinSurface, rest: RecitalSkinSurface.Pose) throws {
+    init(semantics: Semantics, skin: RecitalSkinSurface, rest: RecitalSkinSurface.Pose,
+         binding: RecitalCompleteMotionDocument.Binding? = nil) throws {
         try semantics.validate(modelSHA256: semantics.modelSHA256)
-        guard rest.jointNames.count == skin.joints.count, rest.jointTransforms.count == skin.joints.count,
+        guard let nativeTransforms = rest.nativeTransforms,
+              nativeTransforms.count == rest.jointNames.count,
+              zip(nativeTransforms, rest.jointTransforms).allSatisfy({ $0.matrix == $1 }),
+              rest.jointNames.count == skin.joints.count, rest.jointTransforms.count == skin.joints.count,
               Set(rest.jointNames).count == rest.jointNames.count,
               Set(rest.jointNames) == Set(skin.joints.map(\.name)) else { throw Failure.invalidPose }
         self.semantics = semantics
         self.skin = skin
         self.rest = rest
+        let nativeRest = nativeTransforms.map { transform in
+            let q = transform.rotation.vector
+            return RecitalCompleteMotionDocument.JointTransform(
+                position: [Double(transform.translation.x), Double(transform.translation.y), Double(transform.translation.z)],
+                rotation: [Double(q.x), Double(q.y), Double(q.z), Double(q.w)],
+                scale: [Double(transform.scale.x), Double(transform.scale.y), Double(transform.scale.z)])
+        }
+        nativeRestJoints = nativeRest
         let indexes = Dictionary(uniqueKeysWithValues: skin.joints.enumerated().map { ($0.element.name, $0.offset) })
         nativeIndex = indexes
         let poseIndexes = Dictionary(uniqueKeysWithValues: rest.jointNames.enumerated().map { ($0.element, $0.offset) })
@@ -159,6 +188,29 @@ struct RecitalNativeHandRig: Sendable {
             return .init(parent: parent.map { mapped[$0] }, translation: translation,
                          rotation: rotation, scale: scale)
         }
+        if let binding {
+            let paths = try binding.jointPaths()
+            let validation = try binding.poseValidation()
+            guard Set(paths) == Set(rest.jointNames) else { throw Failure.invalidPose }
+            let byPath = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
+            let byName = Dictionary(uniqueKeysWithValues: binding.joints.enumerated().map { ($0.element.name, $0.offset) })
+            let skinMap = skin.joints.map { byPath[$0.name]! }
+            let poseMap = rest.jointNames.map { byPath[$0]! }
+            for i in skin.joints.indices {
+                let b = skinMap[i], expected = binding.joints[b]
+                let actual = nativeRest[poseIndexes[skin.joints[i].name]!]
+                let sourceParent = validation.parents[b].map { paths[$0] }
+                let nativeParent = skin.joints[i].parent.map { skin.joints[$0].name }
+                let expectedAnatomical = expected.anatomicalParent.flatMap { byName[$0] }.map { paths[$0] }
+                let actualAnatomical = parents[i] == skin.joints[i].parent ? nil : parents[i].map { skin.joints[$0].name }
+                guard sourceParent == nativeParent, expectedAnatomical == actualAnatomical,
+                      actual.isValid, actual.position == expected.rest.position, actual.scale == expected.rest.scale,
+                      actual.rotation == expected.rest.rotation || actual.rotation == expected.rest.rotation.map({ -$0 }) else {
+                    throw Failure.invalidPose
+                }
+            }
+            nativeBinding = .init(validation: validation, skinToBinding: skinMap, poseToBinding: poseMap)
+        } else { nativeBinding = nil }
     }
 
     /// Uses the same shared numerical solver for every calibrated character.
@@ -284,20 +336,64 @@ struct RecitalNativeHandRig: Sendable {
 
     var modelToContact: simd_double4x4 { Self.doubleMatrix(rest.modelToOutput) }
 
-    /// Convert the solver's anatomical world matrices back to the imported local hierarchy.
-    /// The same native skeleton and weights render the candidate. No shear is silently discarded.
-    func nativePose(worlds: [simd_double4x4]) throws -> RecitalSkinSurface.Pose {
+    /// The sole solver-to-native writer. It consumes solver worlds, never an arbitrary authored pose.
+    /// Fixed channels come from the directly captured, independently matched native rest components.
+    func nativeOutput(worlds: [simd_double4x4]) throws -> NativeOutput {
+        guard let binding = nativeBinding else { throw Failure.missingBinding }
         guard worlds.count == semanticToNative.count else { throw Failure.invalidPose }
         let nativeWorlds = nativeToSemantic.map { worlds[$0] }
-        let matrices = try skin.joints.enumerated().map { i, joint -> simd_float4x4 in
+        var locals: [simd_double4x4] = []
+        var rotations = Array(repeating: [0.0, 0, 0, 1], count: worlds.count)
+        for (i, joint) in skin.joints.enumerated() {
             let local = joint.parent.map { simd_inverse(nativeWorlds[$0]) * nativeWorlds[i] } ?? nativeWorlds[i]
-            let (t, r, s) = try Self.trs(local)
-            return Transform(scale: SIMD3<Float>(s), rotation: simd_quatf(vector: SIMD4<Float>(r.vector)),
-                             translation: SIMD3<Float>(t)).matrix
+            let (translation, rotation, scale) = try Self.trs(local)
+            let index = binding.skinToBinding[i], source = binding.validation.joints[index]
+            // The measured old writer drifted by at most four Float ULPs. Eight ULPs bound
+            // arithmetic equivalence here; the external binding still rejects even one ULP.
+            for axis in 0..<3 {
+                let allowance = 8 * Double(Float(source.rest.scale[axis]).ulp)
+                guard abs(scale[axis] - source.rest.scale[axis]) <= allowance else {
+                    throw Failure.unsupportedTransform
+                }
+            }
+            if source.anatomicalParent == nil {
+                let magnitude = max(1, simd_reduce_max(simd_abs(SIMD3(local[3].x, local[3].y, local[3].z))))
+                let roundoff = 128 * Double.ulpOfOne * magnitude
+                guard simd_reduce_max(simd_abs(translation - SIMD3(source.rest.position))) <= roundoff else {
+                    throw Failure.unsupportedTransform
+                }
+            }
+            let q = SIMD4<Float>(rotation.vector)
+            rotations[index] = [Double(q.x), Double(q.y), Double(q.z), Double(q.w)]
+            locals.append(local)
         }
-        return .init(jointNames: rest.jointNames,
-                     jointTransforms: rest.jointNames.map { matrices[nativeIndex[$0]!] },
-                     morphWeights: rest.morphWeights, modelToOutput: rest.modelToOutput)
+        let authored = try binding.validation.jointTransforms(rotations: rotations)
+        for i in skin.joints.indices {
+            let actual = authored[binding.skinToBinding[i]].matrix, wanted = locals[i]
+            for column in 0..<3 {
+                let difference = simd_abs(SIMD3(actual[column].x - wanted[column].x,
+                    actual[column].y - wanted[column].y, actual[column].z - wanted[column].z))
+                let magnitude = max(1, simd_reduce_max(simd_abs(SIMD3(wanted[column].x, wanted[column].y, wanted[column].z))))
+                guard simd_reduce_max(difference) <= 8 * Double(Float.ulpOfOne) * magnitude else {
+                    throw Failure.unsupportedTransform
+                }
+            }
+            let positionError = simd_length(SIMD3(actual[3].x - wanted[3].x,
+                actual[3].y - wanted[3].y, actual[3].z - wanted[3].z))
+            guard positionError <= RecitalCompleteMotionDocument.Binding.PoseValidation.maximumCompensationErrorMeters else {
+                throw Failure.unsupportedTransform
+            }
+        }
+        let joints = binding.poseToBinding.map { authored[$0] }
+        let transforms = joints.map(\.nativeTransform)
+        let surface = RecitalSkinSurface.Pose(jointNames: rest.jointNames, jointTransforms: transforms.map(\.matrix),
+            morphWeights: rest.morphWeights, modelToOutput: rest.modelToOutput, nativeTransforms: transforms)
+        return .init(surface: surface, joints: joints)
+    }
+
+    /// CPU geometry and the actual native publisher use the same writer.
+    func nativePose(worlds: [simd_double4x4]) throws -> RecitalSkinSurface.Pose {
+        try nativeOutput(worlds: worlds).surface
     }
 
     /// Rest-world axes are converted into the named bone's local rotational frame.
@@ -317,14 +413,25 @@ struct RecitalNativeHandRig: Sendable {
 
     @MainActor
     static func capture(model: ModelEntity, relativeTo reference: Entity, semantics: Semantics,
-                        modelSHA256: String) throws -> RecitalNativeHandRig {
+                        modelSHA256: String,
+                        expectedNativeModel: RecitalNativeImportContract.Model? = nil,
+                        expectedBinding: RecitalCompleteMotionDocument.Binding? = nil) throws -> RecitalNativeHandRig {
         try semantics.validate(modelSHA256: modelSHA256)
+        if let expectedNativeModel, expectedNativeModel.entityName != model.name {
+            throw RecitalNativeImportContract.GeometryFailure.mismatch(model.name)
+        }
+        if expectedBinding != nil, expectedNativeModel == nil { throw Failure.missingBinding }
         let roots = Dictionary(uniqueKeysWithValues: RecitalSkinSurface.Hand.allCases.map { side in
             (side, semantics.chain(side).arm[2])
         })
         let native = try RecitalSkinSurface.capture(model: model, handRoots: roots)
+        if let expectedNativeModel {
+            // Validate exactly the raw buffers used below by this solver capture.
+            try expectedNativeModel.validateGeometry(native.geometry)
+            try expectedNativeModel.validateSkin(joints: native.joints, geometry: native.geometry)
+        }
         return try .init(semantics: semantics, skin: RecitalSkinSurface(joints: native.joints, parts: native.parts),
-                         rest: RecitalSkinSurface.Pose(model: model, relativeTo: reference))
+                         rest: RecitalSkinSurface.Pose(model: model, relativeTo: reference), binding: expectedBinding)
     }
 
     private static func doubleMatrix(_ m: simd_float4x4) -> simd_double4x4 {

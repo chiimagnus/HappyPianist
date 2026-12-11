@@ -5,6 +5,8 @@ import simd
 import Testing
 @testable import HappyPianistAVP
 
+private final class NativeCaptureFixtureAnchor: NSObject {}
+
 struct RecitalNativeHandRigTests {
     @Test func sharedPartKeepsOriginalTrianglesAndBoundaryWeightsForBothHands() throws {
         let points: [SIMD3<Float>] = [[-2,0,0],[-1,0,0],[-1,1,0],[0,0,0],[1,0,0],[1,1,0],[2,0,0]]
@@ -24,6 +26,58 @@ struct RecitalNativeHandRigTests {
         #expect(right.source?.vertexIndices == [3,4,5,6])
     }
 
+    @MainActor @Test func solverCaptureValidatesTheActualNativeModelBuffers() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let rigURL = try #require(stage.rigURL)
+        let semantics = try JSONDecoder().decode(RecitalNativeHandRig.Semantics.self, from: Data(contentsOf: rigURL))
+        let fixtureURL = try #require(Bundle(for: NativeCaptureFixtureAnchor.self)
+            .url(forResource: "RainNativeBinding", withExtension: "json"))
+        let fixtureData = try Data(contentsOf: fixtureURL)
+        let contract = try JSONDecoder().decode(RecitalNativeImportContract.self, from: fixtureData)
+        let performer = try await Entity(contentsOf: stage.performerURL)
+        var queue = [performer]
+        var models: [ModelEntity] = []
+        while let entity = queue.popLast() {
+            if let model = entity as? ModelEntity,
+               model.jointNames.count == stage.configuration.performer.jointCount { models.append(model) }
+            queue += entity.children
+        }
+        let model = try #require(models.count == 1 ? models.first : nil)
+        let matches = contract.models.filter { $0.entityName == model.name }
+        let expected = try #require(matches.count == 1 ? matches.first : nil)
+        let binding = sourceBinding(contract)
+        let rig = try RecitalNativeHandRig.capture(model: model, relativeTo: performer,
+            semantics: semantics, modelSHA256: stage.configuration.performer.model.sha256,
+            expectedNativeModel: expected, expectedBinding: binding)
+        try assertCanonicalOutput(rig: rig, model: model, reference: performer, binding: binding)
+        #expect(rig.skin.joints.count == expected.jointPaths.count)
+        #expect(Set(rig.skin.parts.map(\.hand)) == Set(RecitalSkinSurface.Hand.allCases))
+
+        let object = try #require(JSONSerialization.jsonObject(with: fixtureData) as? [String: Any])
+        let objects = try #require(object["models"] as? [[String: Any]])
+        let original = try #require(objects.first { $0["entityName"] as? String == model.name })
+        for mismatch in ["entityName", "geometry", "skeleton", "skin"] {
+            var changed = original
+            if mismatch == "entityName" { changed["entityName"] = model.name + "-other" }
+            if mismatch == "skeleton" { changed["skeletonBufferSHA256"] = String(repeating: "0", count: 64) }
+            if mismatch == "geometry" || mismatch == "skin" {
+                var parts = try #require(changed["parts"] as? [[String: Any]])
+                let index = mismatch == "skin"
+                    ? try #require(parts.firstIndex { $0["skinInfluenceBufferSHA256"] is String }) : 0
+                parts[index][mismatch == "skin" ? "skinInfluenceBufferSHA256" : "positionBufferSHA256"] = String(repeating: "0", count: 64)
+                changed["parts"] = parts
+            }
+            let altered = try JSONDecoder().decode(RecitalNativeImportContract.Model.self,
+                from: JSONSerialization.data(withJSONObject: changed))
+            #expect(throws: RecitalNativeImportContract.GeometryFailure.self) {
+                try RecitalNativeHandRig.capture(model: model, relativeTo: performer,
+                    semantics: semantics, modelSHA256: stage.configuration.performer.model.sha256,
+                    expectedNativeModel: altered)
+            }
+        }
+        print("RAIN_NATIVE_SOLVER_CAPTURE_CONTRACT", "parts", expected.parts.count, "joints", rig.skin.joints.count)
+    }
+
     @MainActor @Test func actualNativeRainAnatomicalChainPreservesRestAndMovesHand() async throws {
         let stage = try await RecitalStageResources.bundled()
         let url = try #require(stage.rigURL)
@@ -40,8 +94,13 @@ struct RecitalNativeHandRigTests {
         }
         #expect(models.count == 1)
         let model = try #require(models.first)
+        let fixtureURL = try #require(Bundle(for: NativeCaptureFixtureAnchor.self)
+            .url(forResource: "RainNativeBinding", withExtension: "json"))
+        let contract = try JSONDecoder().decode(RecitalNativeImportContract.self, from: Data(contentsOf: fixtureURL))
+        let expected = try #require(contract.models.first { $0.entityName == model.name })
         let rig = try RecitalNativeHandRig.capture(model: model, relativeTo: piano,
-            semantics: semantics, modelSHA256: stage.configuration.performer.model.sha256)
+            semantics: semantics, modelSHA256: stage.configuration.performer.model.sha256,
+            expectedNativeModel: expected, expectedBinding: sourceBinding(contract))
         let pads = try rig.fingerPads()
         #expect(pads.count == 10)
         #expect(Set(pads.flatMap(\.sourceFaces)).count == pads.flatMap(\.sourceFaces).count)
@@ -117,8 +176,8 @@ struct RecitalNativeHandRigTests {
         #expect(original.count > 1000)
         #expect(zip(original, replay.flatMap(\.positions)).map { simd_distance($0.0, $0.1) }.max()! < 0.00001)
         let e = try k.evaluate(values: [0.12,0.08], points: flat)
-        let pose = try rig.nativePose(worlds: e.worldMatrices)
-        model.jointTransforms = pose.jointTransforms.map { Transform(matrix: $0) }
+        let output = try rig.nativeOutput(worlds: e.worldMatrices)
+        model.jointTransforms = output.joints.map(\.nativeTransform)
         let actual = try rig.skin.deform(.init(model: model, relativeTo: piano))
         let predicted = e.pointPositions.map { p -> SIMD3<Float> in
             let q = rig.modelToContact * SIMD4(p,1)
@@ -135,6 +194,93 @@ struct RecitalNativeHandRigTests {
         #expect(rightMovement < 0.00001)
         print("RAIN_NATIVE_SEMANTIC", rig.skin.parts.map { ($0.hand.rawValue, $0.positions.count, $0.triangles.count/3) },
               "errorM",error,"leftMovementM",leftMovement,"rightMovementM",rightMovement)
+    }
+
+    private func sourceBinding(_ contract: RecitalNativeImportContract) -> RecitalCompleteMotionDocument.Binding {
+        .init(joints: contract.sourceJoints.map {
+            .init(name: $0.name, parent: $0.parent,
+                rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
+                            scale: $0.scale.map(Double.init)), anatomicalParent: $0.anatomicalParent)
+        }, morphs: [])
+    }
+
+    @MainActor private func assertCanonicalOutput(rig: RecitalNativeHandRig, model: ModelEntity, reference: Entity,
+                                                  binding: RecitalCompleteMotionDocument.Binding) throws {
+        let paths = try binding.jointPaths()
+        let validation = try binding.poseValidation()
+        let indexes = Dictionary(uniqueKeysWithValues: rig.rest.jointNames.enumerated().map { ($0.element, $0.offset) })
+        func bound(_ output: RecitalNativeHandRig.NativeOutput, time: Double) -> RecitalCompleteMotionDocument.Pose {
+            .init(time: time, joints: paths.map { output.joints[indexes[$0]!] }, morphs: [])
+        }
+        let original = model.jointTransforms
+        defer { model.jointTransforms = original }
+        let rest = bound(rig.nativeRest, time: 0)
+        try validation.validate(rest)
+        for (actual, expected) in zip(rest.joints, binding.joints) {
+            #expect(actual.position.map { Float($0).bitPattern } == expected.rest.position.map { Float($0).bitPattern })
+            #expect(actual.scale.map { Float($0).bitPattern } == expected.rest.scale.map { Float($0).bitPattern })
+        }
+        let parameters = try rig.researchParameters(for: .left) + rig.researchParameters(for: .right)
+        let kinematics = try rig.kinematics(parameters: parameters)
+        let zero = Array(repeating: 0.0, count: parameters.count)
+        var perturbation = zero
+        perturbation[0] = 0.01
+        let material = try rig.materialPoints().flatMap { $0 }
+        var poses: [RecitalCompleteMotionDocument.Pose] = []
+        var maximumError = 0.0
+        for (time, values) in [zero, perturbation].enumerated() {
+            let evaluation = try kinematics.evaluate(values: values, points: material)
+            let output = try rig.nativeOutput(worlds: evaluation.worldMatrices)
+            let pose = bound(output, time: Double(time))
+            try validation.validate(pose)
+            poses.append(pose)
+            model.jointTransforms = output.joints.map(\.nativeTransform)
+            let actual = try rig.skin.deform(.init(model: model, relativeTo: reference)).flatMap(\.positions)
+            for (point, native) in zip(evaluation.pointPositions, actual) {
+                let expected = rig.modelToContact * SIMD4(point, 1)
+                maximumError = max(maximumError, simd_distance(SIMD3(expected.x, expected.y, expected.z), SIMD3<Double>(native)))
+            }
+        }
+        let middle = try RecitalPoseSampling.interpolate(poses[0], poses[1], at: 0.5, using: validation)
+        try validation.validate(middle)
+        let sourceByPath = Dictionary(uniqueKeysWithValues: zip(paths, middle.joints))
+        let middleTransforms = rig.rest.jointNames.map { sourceByPath[$0]!.nativeTransform }
+        let expectedMatrices = middleTransforms.map(\.matrix)
+        model.jointTransforms = middleTransforms
+        let nativeMiddle = try RecitalSkinSurface.Pose(model: model, relativeTo: reference)
+        let expectedMiddle = RecitalSkinSurface.Pose(jointNames: rig.rest.jointNames,
+            jointTransforms: expectedMatrices, morphWeights: nativeMiddle.morphWeights,
+            modelToOutput: nativeMiddle.modelToOutput)
+        let a = try rig.skin.deform(nativeMiddle).flatMap(\.positions)
+        let b = try rig.skin.deform(expectedMiddle).flatMap(\.positions)
+        #expect(zip(a, b).allSatisfy { $0 == $1 })
+        #expect(maximumError < 0.000002)
+        let worlds = try kinematics.evaluate(values: zero, points: []).worldMatrices
+        for change in ["shear", "scale", "translation"] {
+            var invalid = worlds
+            switch change {
+            case "shear": invalid[0][1] += invalid[0][0] * 0.001
+            case "scale": invalid[0][0] *= 1.001
+            default: invalid[0][3].x += 0.001
+            }
+            #expect(throws: RecitalNativeHandRig.Failure.unsupportedTransform) {
+                try rig.nativeOutput(worlds: invalid)
+            }
+        }
+        let unbound = try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest)
+        #expect(throws: RecitalNativeHandRig.Failure.missingBinding) { try unbound.nativeOutput(worlds: worlds) }
+        var changedJoints = binding.joints
+        let source = changedJoints[0]
+        var changedScale = source.rest.scale
+        changedScale[0] = Double(Float(changedScale[0]).nextUp)
+        changedJoints[0] = .init(name: source.name, parent: source.parent,
+            rest: .init(position: source.rest.position, rotation: source.rest.rotation, scale: changedScale),
+            anatomicalParent: source.anatomicalParent)
+        let changedBinding = RecitalCompleteMotionDocument.Binding(joints: changedJoints, morphs: binding.morphs)
+        #expect(throws: RecitalNativeHandRig.Failure.invalidPose) {
+            try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest, binding: changedBinding)
+        }
+        print("RAIN_NATIVE_CANONICAL_OUTPUT", "sourceFixedBits", "exact", "maximumCoreNativeErrorM", maximumError)
     }
 
     @MainActor private func assertNativeMaterialIdentity(rig: RecitalNativeHandRig, model: ModelEntity,
@@ -210,8 +356,8 @@ struct RecitalNativeHandRigTests {
             var values = Array(repeating: 0.0, count: parameters.count)
             values[parameter] = 0.08
             let evaluated = try rig.kinematics(parameters: parameters).evaluate(values: values, points: pad.material)
-            let pose = try rig.nativePose(worlds: evaluated.worldMatrices)
-            model.jointTransforms = pose.jointTransforms.map { Transform(matrix: $0) }
+            let output = try rig.nativeOutput(worlds: evaluated.worldMatrices)
+            model.jointTransforms = output.joints.map(\.nativeTransform)
             let native = try rig.skin.deform(.init(model: model, relativeTo: piano))
             for (index, vertex) in pad.vertices.enumerated() {
                 let transformed = rig.modelToContact * SIMD4(evaluated.pointPositions[index], 1)

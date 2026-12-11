@@ -62,8 +62,10 @@ xcrun --sdk macosx swiftc -parse-as-library \
 [本地研究证据](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/receipt.json)及
 [本地执行记录](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/execution.json)。
 `HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json` 原样来自本次产物。
-同版 visionOS Simulator 已验证实际导入、全部蒙皮槽与 inverse bind、静止姿态发布。
-这些检查只验绑定，不证明触键、解剖关节域或完整演奏；命令、回执与限制见[运行与验收](../../docs/testing.md)。
+同版 visionOS Simulator 已验证实际导入、全部蒙皮槽与 inverse bind、静止姿态发布，
+以及保留捕获 TRS 固定通道的零参数、非零扰动和共享采样中点。
+原生原始静止 TRS 与合同源值逐 Float32 位一致；序列化往返没有固定通道或所测原始手部材料顶点的位置差异。
+这些检查只验绑定与写出，不证明触键、解剖关节域或完整演奏；命令、回执与限制见[运行与验收](../../docs/testing.md)。
 模型、rig 或验证 SDK 改变后须重新捕获与复验。
 补偿平移与共享采样语义见[演奏质量](../../docs/piano-performance-quality.md#原生绑定与入场)；
 曲目动作的生成与注册见 [PerformanceExport](../PerformanceExport/README.md#register-a-research-motion-candidate)。

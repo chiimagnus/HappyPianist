@@ -61,14 +61,18 @@ struct RecitalSkinSurface: Sendable {
     struct Pose: Sendable {
         let jointNames: [String]
         let jointTransforms: [simd_float4x4]
+        /// Exact native local components when captured or authored directly; never decomposed from matrices.
+        let nativeTransforms: [Transform]?
         let morphWeights: [String: [String: Float]]
         /// Transforms model-space skin positions into the caller's common measurement space.
         let modelToOutput: simd_float4x4
 
         init(jointNames: [String], jointTransforms: [simd_float4x4],
-             morphWeights: [String: [String: Float]], modelToOutput: simd_float4x4 = matrix_identity_float4x4) {
+             morphWeights: [String: [String: Float]], modelToOutput: simd_float4x4 = matrix_identity_float4x4,
+             nativeTransforms: [Transform]? = nil) {
             self.jointNames = jointNames
             self.jointTransforms = jointTransforms
+            self.nativeTransforms = nativeTransforms
             self.morphWeights = morphWeights
             self.modelToOutput = modelToOutput
         }
@@ -94,8 +98,10 @@ struct RecitalSkinSurface: Sendable {
                     weights[group.id] = Dictionary(uniqueKeysWithValues: zip(group.weightNames, group.weights))
                 }
             }
-            self.init(jointNames: skeletal.jointNames, jointTransforms: skeletal.jointTransforms.map(\.matrix),
-                      morphWeights: weights, modelToOutput: model.transformMatrix(relativeTo: reference))
+            let localTransforms = skeletal.jointTransforms.map { $0 }
+            self.init(jointNames: skeletal.jointNames, jointTransforms: localTransforms.map(\.matrix),
+                      morphWeights: weights, modelToOutput: model.transformMatrix(relativeTo: reference),
+                      nativeTransforms: localTransforms)
         }
     }
 
