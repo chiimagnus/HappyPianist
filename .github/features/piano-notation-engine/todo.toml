@@ -84,7 +84,9 @@ timewise及default-x/y实际专项仍待核销。
 research/p1-reference/observed-unindexed-note-paths.json，未把未索引直接等同于未支持。\
 下一组延音线/圆滑线80份独立合法XSD及Verovio对照已备。
 第45批：延音线/圆滑线30条限定partwise证据（起止样式、端点坐标、可见性，default-x/id以投影证据为限），累计278/7070；不代表全部取值或timewise组合通过。见 \
-research/p1-reference/coverage-baseline.md。\
+research/p1-reference/coverage-baseline.md。
+第46批曲线编号、slur续接出端控制共4个精确partwise路径新增限定证据，累计282/7070；已有type路径补充continue及let-ring实际结果。\
+P1-T4点方向80份独立XSD/Verovio参考已建立。\
 """
 
 [[tasks]]
@@ -241,6 +243,9 @@ PianoNotation83/83、Core549/549、同源MusicCore38及MusicXML45复用共715项
 下一组延音线及圆滑线源样式/隐藏与配对待实现，80独立参考及Red草稿已准备。全阶段仍未验收。
 第45批 c0d4a414：延音线/圆滑线原始书写声明、起止可见性、四类线型、颜色、方向、独立位置及控制点。四包718项通过；隔离Host28通过/1既存golden失败，\
 504次原生绘制及444条前序指纹一致。80独立合法、84原生控制XSD判定符合预期；源续线、let-ring、单端与完整配对继续核销。见 \
+research/p1-notehead-text/verification.md。
+第46批 db9d6ffe：曲线原谱身份、编号、等音、跨谱表、续接与反复出现；60独立及22原生合法XSD；Red1测试10断言失败→Green，MusicCore44、MusicXML45、\
+PianoNotation85、Core553，共727项通过。Host29通过/1既存golden失败，132次原生绘制及468条前序指纹一致。复杂反复、系统断点及专业几何仍待核销。见 \
 research/p1-notehead-text/verification.md。\
 """
 
