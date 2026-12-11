@@ -776,6 +776,7 @@ extension MusicXMLParserDelegate {
             state.isInTranspose = false
         case "direction":
             finalizeWedgeEvents()
+            finalizeWrittenDirections()
             state.pendingWedgeAttributes = []
             state.currentDirectionVoiceToken = nil
             state.currentDirectionWrittenOffsetTicks = 0

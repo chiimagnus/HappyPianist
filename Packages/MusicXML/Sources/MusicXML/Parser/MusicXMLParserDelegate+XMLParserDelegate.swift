@@ -14,11 +14,15 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.currentElement = elementName
         state.elementText = ""
         handleStartElement(elementName, attributes: attributeDict)
+        beginWrittenDirectionElement(elementName, attributes: attributeDict)
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         guard abortIfCancelled(parser) == false else { return }
         state.elementText += string
+        if let index = state.writtenDirectionStack.indices.last {
+            state.writtenDirectionStack[index].text += string
+        }
     }
 
     func parser(_ parser: XMLParser, foundCDATA data: Data) {
@@ -35,6 +39,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
+        endWrittenDirectionElement(elementName)
         handleEndElement(elementName, text: text)
     }
 

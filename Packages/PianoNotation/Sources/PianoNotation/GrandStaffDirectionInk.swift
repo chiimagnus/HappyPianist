@@ -1,0 +1,117 @@
+import Foundation
+import MusicCore
+import SwiftUI
+
+/// Measured source-direction ink. Each SMuFL run uses the package font;
+/// text runs use the same native shaping as written notehead text.
+struct GrandStaffDirectionInk: Equatable {
+    let source: ScoreWrittenDirectionMark
+    let path: Path
+    let bounds: GrandStaffGlyphBounds
+
+    static func make(source: ScoreWrittenDirectionMark, kind: GrandStaffNotationMark.Kind) -> Self? {
+        var attributes = source.attributes
+        let enclosure = attributes.removeValue(forKey: "enclosure")
+        let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.removeValue(forKey: "rotation"))
+        let horizontal = attributes.removeValue(forKey: "halign") ?? attributes["justify"]
+        let vertical = attributes.removeValue(forKey: "valign")
+        let sizeRatio = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        // The native shaper is shared by all written text; the caller owns the
+        // font's reference em in staff spaces.
+        let path = CGMutablePath()
+        var pen: Double = 0
+        let pedal = kind == .pedalStart || kind == .pedalStop || kind == .pedalChange
+        for run in source.runs {
+            let shaped: GrandStaffWrittenTextInk
+            switch run {
+            case let .text(text):
+                var style = attributes
+                if kind == .dynamic {
+                    style["font-style"] = style["font-style"] ?? "italic"
+                    style["font-weight"] = style["font-weight"] ?? "bold"
+                }
+                shaped = GrandStaffWrittenTextInk.measure(text, attributes: style,
+                    referenceEmStaffSpaces: kind == .dynamic ? 1.15 : 0.92)
+            case let .dynamic(token):
+                guard let glyphs = dynamicGlyphs(token) else { return nil }
+                shaped = GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
+                    attributes: attributes, musicFont: true, referenceEmStaffSpaces: 2.7)
+            case let .beat(type, dots):
+                let glyphs = type.tupletUnitGlyph.glyph +
+                    String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: dots)
+                shaped = GrandStaffWrittenTextInk.measure(glyphs, attributes: attributes,
+                    musicFont: true, referenceEmStaffSpaces: 2.0)
+            case let .symbol(name):
+                guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
+                shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
+                    musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88)
+            }
+            path.addPath(shaped.path, transform: CGAffineTransform(translationX: pen, y: 0))
+            pen += shaped.advance
+        }
+        guard !path.isEmpty else { return nil }
+        if let enclosure,
+           let outline = GrandStaffWrittenTextInk.enclosurePath(enclosure,
+                bounds: path.boundingBoxOfPath.insetBy(dx: -0.18 * sizeRatio, dy: -0.18 * sizeRatio)) {
+            path.addPath(outline.copy(strokingWithWidth: 0.065 * sizeRatio,
+                lineCap: .butt, lineJoin: .round, miterLimit: 2))
+        }
+        let box = path.boundingBoxOfPath
+        let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
+        let x: Double = switch horizontal {
+        case "left": box.minX
+        case "center": box.midX
+        case "right": box.maxX
+        default: defaultLeading ? box.minX : box.midX
+        }
+        let y: Double = switch vertical {
+        case "top": box.maxY
+        case "bottom": box.minY
+        case "baseline": 0
+        case "middle": box.midY
+        default: pedal ? 0 : box.midY
+        }
+        var transform = CGAffineTransform(translationX: -x, y: -y)
+        if let rotation, (-180...180).contains(rotation) {
+            transform = transform.concatenating(.init(rotationAngle: -rotation * .pi / 180))
+        }
+        guard let positioned = path.copy(using: &transform) else { return nil }
+        let bounds = positioned.boundingBoxOfPath
+        guard [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite) else { return nil }
+        return .init(source: source, path: Path(positioned),
+            bounds: .init(minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY))
+    }
+
+    static func dynamicGlyphs(_ token: String) -> [GrandStaffGlyphToken]? {
+        let combined: GrandStaffGlyphToken? = switch token {
+        case "p": .dynamicPiano
+        case "pp": .dynamicPP
+        case "ppp": .dynamicPPP
+        case "pppp": .dynamicPPPP
+        case "ppppp": .dynamicPPPPP
+        case "pppppp": .dynamicPPPPPP
+        case "f": .dynamicForte
+        case "ff": .dynamicFF
+        case "fff": .dynamicFFF
+        case "ffff": .dynamicFFFF
+        case "fffff": .dynamicFFFFF
+        case "ffffff": .dynamicFFFFFF
+        case "mp": .dynamicMP
+        case "mf": .dynamicMF
+        case "pf": .dynamicPF
+        case "fp": .dynamicFortePiano
+        case "fz": .dynamicForzando
+        case "sf": .dynamicSforzando1
+        case "sfp": .dynamicSforzandoPiano
+        case "sfpp": .dynamicSforzandoPianissimo
+        case "sfz": .dynamicSforzato
+        case "sfzp": .dynamicSforzatoPiano
+        case "sffz": .dynamicSforzatoFF
+        case "rf": .dynamicRinforzando1
+        case "rfz": .dynamicRinforzando2
+        case "n": .dynamicNiente
+        default: nil
+        }
+        return combined.map { [$0] }
+    }
+}

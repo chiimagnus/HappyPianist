@@ -10,7 +10,8 @@ struct GrandStaffWrittenTextInk: Equatable {
     let alignmentPoint: CGPoint
 
     static func measure(
-        _ text: String, attributes: [String: String], musicFont: Bool = false
+        _ text: String, attributes: [String: String], musicFont: Bool = false,
+        referenceEmStaffSpaces: Double = 0.72
     ) -> Self {
         // Shape in one reference em; explicit point/CSS sizes scale the
         // measured ink rather than selecting a second automatic fit.
@@ -80,7 +81,7 @@ struct GrandStaffWrittenTextInk: Equatable {
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let unit = 0.72 / size * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let unit = referenceEmStaffSpaces / size * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
         var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
         guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit, alignmentPoint: .zero) }
@@ -111,7 +112,7 @@ struct GrandStaffWrittenTextInk: Equatable {
         return .init(path: result, advance: max(advance, result.boundingBoxOfPath.maxX), alignmentPoint: anchor)
     }
 
-    private static func enclosurePath(_ shape: String, bounds: CGRect) -> CGPath? {
+    static func enclosurePath(_ shape: String, bounds: CGRect) -> CGPath? {
         let path = CGMutablePath()
         func centeredRect(width: Double, height: Double) -> CGRect {
             CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)

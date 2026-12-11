@@ -189,6 +189,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case dynamic
             case tempo
             case text
+            case rehearsal
+            case symbol
             case pedalStart
             case pedalStop
             case pedalChange
@@ -210,6 +212,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let placementToken: String?
         public let fermataAppearance: ScoreFermataAppearance?
         public let attachedNoteID: ScoreNoteOccurrenceID?
+        public let writtenDirection: ScoreWrittenDirectionMark?
 
         public init(
             id: String,
@@ -220,7 +223,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             text: String?,
             placementToken: String?,
             fermataAppearance: ScoreFermataAppearance? = nil,
-            attachedNoteID: ScoreNoteOccurrenceID? = nil
+            attachedNoteID: ScoreNoteOccurrenceID? = nil,
+            writtenDirection: ScoreWrittenDirectionMark? = nil
         ) {
             self.id = id
             self.tick = tick
@@ -231,6 +235,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.placementToken = placementToken
             self.fermataAppearance = fermataAppearance
             self.attachedNoteID = attachedNoteID
+            self.writtenDirection = writtenDirection
         }
     }
 

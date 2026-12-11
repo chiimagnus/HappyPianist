@@ -551,6 +551,15 @@ struct GrandStaffNotationRenderer {
     ) {
         drawEndings(marks, in: context, layout: layout)
         for mark in marks {
+            if let ink = mark.directionInk {
+                let point = markPoint(mark, layout: layout)
+                let unit = layout.lineSpacing
+                let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+                drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                    layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                }
+                continue
+            }
             switch mark.kind {
             case .repeatForward, .repeatBackward:
                 drawRepeat(mark, in: context, layout: layout)
