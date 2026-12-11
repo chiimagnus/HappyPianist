@@ -53,27 +53,38 @@ class StageInstallationTests(unittest.TestCase):
         actual = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
         self.assertTrue(actual <= declared, actual - declared)
 
-    def test_actual_korsica_then_release_replaces_every_research_file(self):
-        installer.install(ROOT, self.output, "Debug", ROOT / "Tools/Build/stage-korsica-v3.json")
+    def test_local_rain_research_then_release_replaces_prior_bundle(self):
+        value = copy.deepcopy(self.value)
+        value["id"] = "rain-study"
+        value["scope"] = "localResearch"
+        value["presentation"]["scale"] = 0.5
+        installer.install(ROOT, self.output, "Debug", self.write_profile(value))
         research = self.installed_configuration()
-        self.assertEqual(research["performer"]["binding"], "staticPreview")
-        self.assertIsNone(research["performer"]["nativeImportContract"])
-        self.assertEqual(research["performer"]["jointCount"], 387)
-        research_hash = research["performer"]["model"]["sha256"]
+        self.assertEqual(research["scope"], "localResearch")
+        self.assertEqual(research["id"], "rain-study")
+        self.assertEqual(research["presentation"]["scale"], 0.5)
+        bundle = self.output / "R1Stage.bundle"
+        stale = bundle / "Motion" / "retired-study.json"
+        stale.parent.mkdir(exist_ok=True)
+        stale.write_text("retired research result")
         installer.install(ROOT, self.output, "Release")
-        self.assertEqual(self.installed_configuration()["id"], "rain-v4")
-        self.assertFalse(any(installer.digest(p) == research_hash for p in (self.output / "R1Stage.bundle").rglob("*.usdz")))
-        self.assertEqual(installer.digest(self.output / "R1Stage.bundle/Calibration/calibration.json"),
+        final = self.installed_configuration()
+        self.assertEqual(final["id"], "rain-v4")
+        self.assertEqual(final["scope"], "distribution")
+        self.assertEqual(final["presentation"], self.value["presentation"])
+        self.assertFalse(stale.parent.exists())
+        self.assertEqual(installer.digest(bundle / "Models/Performer/performer.usdz"),
+                         self.value["performer"]["model"]["sha256"])
+        self.assertEqual(installer.digest(bundle / "Calibration/calibration.json"),
                          self.value["performer"]["calibration"]["sha256"])
 
     def test_release_rejects_other_profile_even_if_it_claims_distribution(self):
-        profile = self.write_profile(self.value)
-        with self.assertRaisesRegex(ValueError, "reviewed default"):
-            installer.install(ROOT, self.output, "Release", profile)
-        self.assertFalse(self.output.exists())
-        with self.assertRaisesRegex(ValueError, "reviewed default"):
-            installer.install(ROOT, self.output, "Release", ROOT / "Tools/Build/stage-korsica-v3.json")
-        self.assertFalse(self.output.exists())
+        for scope in ("distribution", "localResearch"):
+            value = copy.deepcopy(self.value)
+            value["scope"] = scope
+            with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, "reviewed default"):
+                installer.install(ROOT, self.output, "Release", self.write_profile(value))
+            self.assertFalse(self.output.exists())
 
     def test_invalid_source_and_transform_do_not_replace_prior_product(self):
         installer.install(ROOT, self.output, "Debug")

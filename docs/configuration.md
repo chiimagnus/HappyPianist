@@ -49,54 +49,21 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ### 选择研发舞台
 
-默认构建选择 `Tools/Build/stage-rain-v4.json`，曲库预览与欣赏共用该配置及已有归档加载者。
-`Tools/Build/stage-korsica-v3.json` 选择已有 Korsica v3 静态候选；须先具备该文件引用的真实 USDZ 与标定，缺失或身份改变会报错，不回退默认人物。
-这两份精确输入保存在原本地研究专题的 `korsica-v3-stage-inputs.zip`，压缩包约 2.64 MB；不含作者 Blend 或构建缓存，也不进入 Git、Release 或公开分发。
-已有 `.build/R1Review/korsica-calibration-v3/` 可直接复用。需要恢复时，在仓库根目录执行：
+当前唯一人物为 Rain，默认 Debug／Release 使用 `Tools/Build/stage-rain-v4.json`，曲库预览、欣赏及离线导出共用该配置与归档加载者。
+Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
+当前原生资产含 393 个骨骼节点，尚无经验证的完整动作合同；人物静态呈现，音乐、键盘和踏板仍可回放。
+
+如需为 Rain 的实际运动研究调整物理标定或可信动态合同，复用现有构建配置与安装工具，不另建人物装配路径。
+`R1_STAGE_ASSET_ROOT` 默认是仓库根目录；每个 `file` 相对此根解析，禁止绝对路径、越级与符号链接逃逸，并核对 SHA-256。
+Xcode 脚本沙箱使用配置旁的 `.inputs.xcfilelist` 声明真实输入；修改引用后刷新清单：
 
 ```sh
-set -e
-shasum -a 256 -c <<'SHA256'
-5cb2829a0bb68c36ce8933e658773f1598c2ecb1dd07222784756eac5f6232d8  .github/features/r1-recital-performer/research/2026-12-11/korsica-calibration/korsica-v3-stage-inputs.zip
-SHA256
-mkdir -p .build/R1Review/korsica-calibration-v3
-unzip -n .github/features/r1-recital-performer/research/2026-12-11/korsica-calibration/korsica-v3-stage-inputs.zip \
-  performer.usdz calibration.json -d .build/R1Review/korsica-calibration-v3
-shasum -a 256 -c <<'SHA256'
-bdbabafa993e1e3a1ebdd4aeab5307b6bf7aaeabb00f520515c23f826a072aba  .build/R1Review/korsica-calibration-v3/performer.usdz
-40907c2faccdb3ccd4990d0a6b4130d5b850e0471a25c1bd3a17aa95c37f1ccd  .build/R1Review/korsica-calibration-v3/calibration.json
-SHA256
+python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
+  --stage-configuration "$PWD/Tools/Build/stage-rain-v4.json" --write-xcode-inputs
 ```
 
-恢复仅补缺失文件，已有异版文件不会被覆盖，末尾 SHA 校验仍会拒绝它们。
-同目录 `korsica-v3-stage-inputs-receipt.json` 记录来源、制作脚本与回读身份；源 Blender SHA-256 为 `753ae790e4e557b8dd55e2a74ab6e9a22ad91aca66663257136fe2ef390df9fc`。
-该候选保留 387 个骨骼节点及既有静态标定；自然关节域和连续演奏尚未建立。没有本地研究归档时，不能从 Git checkout 自动取得受限资产，也不能用重新导出的不同字节冒充此候选。
-
-Rain 是唯一默认发行人物，CC BY 4.0 USDZ 与静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。当前原生资产含 393 个骨骼节点，尚无经验证的完整动作合同；人物静态呈现，音乐、键盘和踏板仍可回放。
-
-同一 Xcode 构建入口通过设置选择配置，无需改 Swift 源码或替换正式模型。以下示例仅用于 Debug 切换至 Korsica：
-
-```sh
-xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
-  -configuration Debug -destination 'platform=visionOS Simulator,id=<27.2 Simulator UDID>' \
-  R1_STAGE_CONFIGURATION="$PWD/Tools/Build/stage-korsica-v3.json" build
-```
-
-`R1_STAGE_ASSET_ROOT` 默认是仓库根目录；若真实资产位于仓库外，将其设为包含所选文件的资产根目录。
-配置中的每个 `file` 都相对这个根目录，禁止绝对路径、越级与符号链接逃逸；每个引用逐文件核对 SHA-256。
-Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；Korsica 与 Rain 均提供对应清单。
-新增配置或更改文件引用时，先用同一安装工具验证并更新清单，再执行上述构建命令：
-
-```sh
-/usr/bin/python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
-  --stage-configuration "$PWD/Tools/Build/stage-korsica-v3.json" --asset-root "$PWD" --write-xcode-inputs
-```
-
-清单仍通过 `R1_STAGE_ASSET_ROOT` 解析资源，换仓库位置无需写入绝对路径；外部资产根须在生成和构建时一致。
-包内输出采用固定的模型、几何、标定、合同及动作目录布局，配置切换会清理上一套选择。
-构建脚本 `Tools/Build/install-recital-stage.py` 只安装当前配置到 App 的 `R1Stage.bundle`，重写为包内相对引用。
-Release 只接受仓库受控默认配置；显式传入研究或其它配置会构建失败，即使其自行标为 `distribution`。
-正式模型与研究模型不交换同名源文件，也不把所有人物顺带打包。
+构建工具仅安装所选配置到 App 的 `R1Stage.bundle`，替换旧的构建产物并重写包内相对引用。
+Release 只接受仓库受控默认配置，显式传入其他配置会失败；Debug 的 Rain 研究配置及动作不自动获得发行资格。
 
 | 配置内容 | 行为与边界 |
 | --- | --- |

@@ -240,14 +240,14 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 
 ### 原生 R1 欣赏
 
-当前按 [Roadmap](roadmap.md) 先完成 T18–T20 的可复用研发底座，
-只核销所需的 T2 静态资产／标定、T3 音乐事实／时钟与 T6 原生播放依赖；不把这些子集记成完整 R1 或整个旧任务完成。
+当前按 [Roadmap](roadmap.md) 固定 Rain 和钢琴，优先验证真实短段、萨蒂整曲及同人物多曲目泛化。
+T18–T20 的历史装配、音乐及回放证据不能代替当前 Rain 的动态动作验收；不要求第二人物或多算法比较才能跑通首个闭环。
 
 共享 `PracticeTests.RecitalStageConfigurationTests` 只验证配置值、物理身份、路径、显示参数及研究／分发边界。
 `HappyPianistAVPTests.RecitalStageConfigurationTests` 验证实际文件解析、损坏后恢复、原生骨架装配、取消及标定身份失配拒绝；
 `RecitalFoundationTests.configuredScaleAndYawKeepActualPreviewAndLifeSizeMeasurementsHonest()` 另外在真实人物和琴实体上核对
 0.5／1 配置比例、yaw、普通预览、1:1 和受限尺寸的实际包围范围。它们均不证明像素中的人物或手指可见。
-按[配置](configuration.md#r1-欣赏资源)选择构建配置；默认 Rain 与本地 Korsica 均须通过 Roamer 从真实曲库进入欣赏 Volume，
+按[配置](configuration.md#r1-欣赏资源)构建 Rain 舞台；通过 Roamer 从真实曲库进入欣赏 Volume，
 观察完整人物和钢琴、实际缩放标签及关闭恢复。Release 单独检查不含本地研究资产。
 
 多曲目通过同一归档／时钟入口验收。`RecitalCorpusTests` 逐曲核对音乐事实、谱面、完整音频及原生播放器控制；
@@ -265,7 +265,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 最终仍需 Roamer 全景和手键近景实际连续画面、必要音画证据及关闭后重开；
 未达到最低可见要求时保留具体失败，不把骨架、静止模型或局部数值成功写成可观看 Demo。
 
-取得同版人物可信动态绑定后，从[乐曲资源](../Resources/Music/README.md#研究动作版本)注册两个同谱实际候选，以对应舞台构建 Debug App；用 Roamer 从曲库进入欣赏，核对两个版本菜单项、切换和暂停／定位、切回仅音乐、关闭与重开。其它曲目不得显示本曲的候选。无本地候选的 Debug 与 Release 均应正常播放音乐。研究时优先直接观察实际 App；无需为版本选择录制视频。原生运动质量的完整判据独立于工程回放。
+取得 Rain 同版可信动态绑定后，从[乐曲资源](../Resources/Music/README.md#研究动作版本)注册真实候选并构建 Debug App；用 Roamer 从曲库进入欣赏，核对实际动作、暂停／定位、切回仅音乐、关闭与重开。存在第二个真实候选时再核对版本菜单和切换，不为验收菜单另外制造算法。其它曲目不得显示本曲的候选。无本地候选的 Debug 与 Release 均应正常播放音乐。研究时优先直接观察实际 App；无需为版本选择录制视频。原生运动质量的完整判据独立于工程回放。
 
 以下完整 R1 质量门保留：
 八度、轮指、跨指、持音时另一指触键、和弦、远距离换位分别覆盖左右手、黑白键、首击／末次释放及支持速度边界；
