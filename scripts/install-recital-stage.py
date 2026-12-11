@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Stage one reviewed recital configuration into an App's owned resource directory."""
 import argparse
-import copy
 import hashlib
 import json
 import math
@@ -33,8 +32,6 @@ def source_file(reference, root, limit):
     expected = reference["sha256"]
     if not isinstance(name, str) or not name or name.startswith("/") or "\\" in name or ":" in name or any(part in ("", ".", "..") for part in name.split("/")):
         raise ValueError("invalid resource path")
-    if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
-        raise ValueError("invalid resource identity")
     path = (root / name).resolve(strict=True)
     if not path.is_relative_to(root) or not path.is_file() or not 0 < path.stat().st_size <= limit:
         raise ValueError("resource escapes its root, is empty, or exceeds its size limit")
@@ -86,7 +83,7 @@ def read_configuration(config_path, allow_research):
 
 def stage_references(value):
     return [(reference, relative, limit) for owner, key, relative, limit in ASSET_LOCATIONS
-            if (reference := (value[owner] if owner else value).get(key))]
+            if (reference := value[owner].get(key))]
 
 
 def valid_id(value):
@@ -106,40 +103,39 @@ def music_folders(music_root):
         yield folder, score
 
 
-def registered_motion_manifests(music_root):
+def registered_motion_files(music_root):
     for folder, score in music_folders(music_root):
-        for manifest in sorted((folder / "motions").glob("*/manifest.json")):
-            identifier = manifest.parent.name
-            if not valid_id(identifier) or not manifest.resolve(strict=True).is_relative_to(folder):
+        for motion in sorted((folder / "motions").glob("*/motion.json")):
+            identifier = motion.parent.name
+            if not valid_id(identifier) or not motion.resolve(strict=True).is_relative_to(folder):
                 raise ValueError("invalid registered candidate directory")
-            yield manifest, score, score["slug"] + "--" + identifier
+            yield motion, score, score["slug"] + "--" + identifier
+
+
+def motion_metadata(path, score_path):
+    """The trajectory itself owns its title and binding; no sidecar manifest."""
+    if not 0 < path.stat().st_size <= 64 << 20:
+        raise ValueError("invalid motion file size")
+    data = path.read_bytes()
+    document = json.loads(data)
+    if document["version"] != 1 or document["kind"] != "research-local-trs/v1" or not document["title"].strip():
+        raise ValueError("invalid research motion format")
+    identities = document["identities"]
+    if identities["score"] != digest(score_path):
+        raise ValueError("motion belongs to another score or edition")
+    return {"title": document["title"], "identities": identities,
+            "motion": {"file": "motion.json", "sha256": hashlib.sha256(data).hexdigest()}}
 
 
 def discover_research_motions(music_root, stage):
-    """Select manifest identities before reading any large motion files."""
     selected = []
-    seen = set()
-    for manifest, score, candidate_id in registered_motion_manifests(music_root):
-        if not 0 < manifest.stat().st_size <= 1 << 20:
-            raise ValueError("invalid research manifest size")
-        value = json.loads(manifest.read_text(encoding="utf-8"))
-        identity = value["identities"]
-        if (value["id"] != manifest.parent.name or candidate_id in seen
-                or not isinstance(value["title"], str) or not value["title"].strip()
-                or identity["score"] != score["sourceSHA256"]
-                or any(len(identity[key]) != 64 or any(c not in "0123456789abcdef" for c in identity[key])
-                       for key in ("score", "plan", "performance"))):
-            raise ValueError("invalid research motion manifest or mismatched music directory")
-        seen.add(candidate_id)
-        if identity["physicalConfiguration"] != physical_identity(stage):
+    physical = physical_identity(stage)
+    for motion, score, candidate_id in registered_motion_files(music_root):
+        candidate = motion_metadata(motion, music_root / score["source"])
+        if candidate["identities"]["physicalConfiguration"] != physical:
             continue
-        if value["motion"]["file"] != "motion.json":
-            raise ValueError("research candidate must contain motion.json")
-        source = source_file(value["motion"], manifest.parent.resolve(strict=True), 64 << 20)
-        if not source.is_relative_to(manifest.parent.parent.parent.resolve(strict=True)):
-            raise ValueError("research motion escapes its music directory")
-        value["id"] = candidate_id
-        selected.append((source, value))
+        candidate["id"] = candidate_id
+        selected.append((motion, candidate))
     if selected and stage["performer"]["binding"] != "verifiedNativeBinding":
         raise ValueError("research motions require a verified native binding")
     return selected
@@ -171,7 +167,7 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
         raise ValueError("Release accepts only the repository's reviewed default stage configuration")
     value = read_configuration(config_path, allow_research=configuration == "Debug")
     performer, piano = value["performer"], value["piano"]
-    staged = copy.deepcopy(value)
+    staged = value
     references = stage_references(staged)
     checked = [(source_file(reference, root, limit), reference, relative) for reference, relative, limit in references]
     motions = discover_research_motions(source_root / "Resources/Music", value) if configuration == "Debug" else []
@@ -197,11 +193,7 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
     for source, target, relative in checked:
         destination = output / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists() and digest(destination) != target["sha256"]:
-            raise ValueError("conflicting staged resource names")
         shutil.copyfile(source, destination)
-        if digest(destination) != target["sha256"]:
-            raise ValueError("source asset changed while staging")
         target["file"] = relative
     (output / "configuration.json").write_text(json.dumps(staged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"id": value["id"], "scope": staged["scope"], "configuration": configuration,

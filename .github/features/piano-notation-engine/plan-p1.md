@@ -21,7 +21,7 @@
 
 - **位置**：`Packages/MusicXML/Sources/MusicXML/`、`Packages/MusicCore/Sources/MusicCore/ScoreNotationProjection.swift`、`Packages/HappyPianistCore/Sources/Practice/ScoreNotationProjection.swift`、`Packages/PianoNotation/Sources/PianoNotation/`；`PianoNotationTests`、`NotationIntegrationTests`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
 - 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立格式读取→共同书写事实→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证；区分已支持、部分支持、遗漏、非目标、非法输入，逐项给出最小可复现夹具与规范依据。避免只核对 glyph 列表。
-- 固定同版真实曲谱：`Resources/Music/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `Resources/App/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户提供的四首曲目仅用于本地研究，按要求由 LFS 管理；其重新分发权尚未核实，Release 不打包。
+- 固定同版真实曲谱：`Resources/Music/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户提供的四首曲目仅用于本地研究，按要求由 LFS 管理；其重新分发权尚未核实，Release 不打包。
 - 选择至少一个独立成熟制谱引擎对照整套样本；尝试第二引擎复核争议片段。记录版本、来源、许可、输入哈希、字体、缩放和显示范围；可用外部 CLI 离线渲染，但不引入正式运行时。先测现有代码的完整度、碰撞、加载/滚动成本；用同一片段对比成熟引擎，只有实测缺口、许可证兼容、visionOS 可用及原生集成成本成立，才决定复用具体实现或继续原生修复。
 - **完成判据**：保存可复现基线、全部适用规则的证据与缺口归属；每个已知缺口都有后续任务和失败夹具。比较不超过为决策所需的范围；外部工具不可用时记录原因、采用可得独立参考，不伪造基线。证据归本 Feature research，测试夹具归现有测试目录。没有必要为此建立通用制谱测试框架。
 

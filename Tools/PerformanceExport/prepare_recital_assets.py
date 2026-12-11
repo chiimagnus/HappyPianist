@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse
 import collections
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -113,44 +114,10 @@ def benchmark(piece, plan):
             "motionProvided": False, "windows": windows}
 
 
-def write_build_file_lists(bundles, registry, destination):
-    """Xcode's script sandbox grants literal paths; derive the complete music closure."""
-    inputs = {Path("scripts/install-research-recitals.py"), Path("Resources/Music/recitals.json")}
-    public = bundles/"R1Recitals.bundle"
-    for entry in json.loads((public/"catalog.json").read_text())["pieces"]:
-        manifest = public/entry["manifest"]
-        inputs.add(Path("Resources/App/R1Recitals.bundle")/entry["manifest"])
-        value = json.loads(manifest.read_text())
-        references = [value[key] for key in ("score", "performance", "plan", "keyboard")]
-        for reference in references:
-            relative = manifest.parent.relative_to(bundles)/reference["file"]
-            inputs.add(Path("Resources/App")/relative)
-    inputs.add(Path("Resources/App/R1Recitals.bundle/catalog.json"))
-    releases = set(inputs)
-    inputs.add(Path("Resources/App/R1ResearchRecitals.bundle/catalog.json"))
-    research = bundles/"R1ResearchRecitals.bundle/ResearchMusic"
-    research_paths = [Path("ResearchMusic")]
-    if research.exists():
-        research_paths += [Path("ResearchMusic")/path.relative_to(research) for path in research.rglob("*")]
-    inputs.update(Path("Resources/App/R1ResearchRecitals.bundle")/path for path in research_paths)
-    outputs = {Path("SeedScores"), Path("R1Recitals.bundle/catalog.json"),
-               Path("R1Recitals.bundle/catalog.json.pending")}
-    for row in registry["scores"]:
-        if row["distribution"] == "debug":
-            inputs.add(Path("Resources/Music")/row["source"])
-            target = Path("SeedScores")/row["source"]
-            outputs.add(target)
-            outputs.update(parent for parent in target.parents if parent != Path("."))
-    for path in research_paths:
-        outputs.add(Path("R1Recitals.bundle")/path)
-        outputs.add(Path("R1Recitals.bundle/ResearchMusic.pending")/path.relative_to("ResearchMusic"))
-    destination.mkdir(parents=True, exist_ok=True)
-    for configuration, paths in (("Debug",inputs),("Release",releases)):
-        (destination/f"recital-music-{configuration}.inputs.xcfilelist").write_text(
-            "\n".join("$(SRCROOT)/"+path.as_posix() for path in sorted(paths))+"\n")
-    (destination/"recital-music.outputs.xcfilelist").write_text(
-        "\n".join("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"+path.as_posix()
-                  for path in sorted(outputs))+"\n")
+# The build and exporter use the same source-to-product mapping.
+spec = importlib.util.spec_from_file_location("recital_installer", REPO / "scripts/install-research-recitals.py")
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
 
 
 def export(args):
@@ -185,11 +152,11 @@ def export(args):
     for row in selected:
         folder = output / row["slug"]
         folder.mkdir()
-        result = {"slug": row["slug"], "source": row["source"], "sourceSHA256": row["sourceSHA256"]}
+        result = {"slug": row["slug"], "source": row["source"]}
         try:
             source = contained(REPO / "Resources/Music", row["source"])
-            if digest(source) != row["sourceSHA256"]:
-                raise ValueError("Source identity changed; review source/provenance before rebuilding")
+            source_hash = digest(source)
+            result["sourceSHA256"] = source_hash
             performance = folder / "performance.json"
             if reference := row.get("referencePerformance"):
                 shutil.copyfile(contained(REPO, reference), performance)
@@ -217,7 +184,7 @@ def export(args):
             piece, plan = json.loads(performance.read_text()), json.loads(plan_path.read_text())
             if piece["source"]["jointPlanning"]["keyboardSHA256"] != keyboard_hash:
                 raise ValueError("Archive planning geometry differs from selected keyboard")
-            if digest(source) != row["sourceSHA256"] or digest(geometry) != keyboard_hash:
+            if digest(source) != source_hash or digest(geometry) != keyboard_hash:
                 raise ValueError("Source or selected geometry changed during export")
             bundle_name = "R1Recitals.bundle" if row["distribution"] == "release" else "R1ResearchRecitals.bundle"
             archive_path = contained(output / bundle_name, row["archive"])
@@ -229,7 +196,8 @@ def export(args):
                      "score": (source,score_name), "keyboard": (geometry,"piano-geometry.json")}
             manifest = {"version":3, "id":piece["id"], "leadInSeconds":piece["leadInSeconds"]}
             for key, (origin, name) in files.items():
-                shutil.copyfile(origin, archive_path.parent/name)
+                if key in ("performance", "plan"):
+                    shutil.copyfile(origin, archive_path.parent/name)
                 manifest[key] = {"file":name, "sha256":digest(origin)}
             save(archive_path,manifest)
             metrics=benchmark(piece,plan)
@@ -254,7 +222,7 @@ def export(args):
         save(output/bundle/"catalog.json",catalogs[distribution])
     success = all(row["status"]=="exported" for row in reports)
     if success and not args.piece:
-        write_build_file_lists(output, registry, output/"BuildFileLists")
+        installer.write_build_file_lists(output, registry, output/"BuildFileLists")
     return success
 
 

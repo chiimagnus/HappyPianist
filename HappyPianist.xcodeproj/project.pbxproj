@@ -55,6 +55,7 @@
 			membershipExceptions = (
 				Info.plist,
 				R1NativeImportContracts.bundle,
+				R1Recitals.bundle,
 				R1ResearchRecitals.bundle,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
@@ -158,7 +159,7 @@
 				D85596A52F83FF72005BE7FE /* Sources */,
 				D85596A62F83FF72005BE7FE /* Frameworks */,
 				D85596A72F83FF72005BE7FE /* Resources */,
-				B2060000000000000000000C /* Stage local research music */,
+				B2060000000000000000000C /* Assemble recital music */,
 				B20900000000000000000001 /* Stage configured recital assets */,
 			);
 			buildRules = (
@@ -283,7 +284,7 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		B2060000000000000000000C /* Stage local research music */ = {
+		B2060000000000000000000C /* Assemble recital music */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -292,7 +293,7 @@
 				"$(SRCROOT)/scripts/recital-music-$(CONFIGURATION).inputs.xcfilelist",
 			);
 			inputPaths = ();
-			name = "Stage local research music";
+			name = "Assemble recital music";
 			outputFileListPaths = (
 				"$(SRCROOT)/scripts/recital-music.outputs.xcfilelist",
 			);

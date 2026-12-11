@@ -99,45 +99,44 @@ class StageInstallationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "escapes"):
             installer.source_file(reference, assets, 1024)
 
-    def test_registry_selects_only_matching_music_and_physical_identity(self):
+    def test_registry_reads_motion_directly_and_matches_music_and_stage(self):
         music = self.root / "Music"
-        score_hash = "a" * 64
-        scores = [{"slug": slug, "source": slug + "/score.musicxml", "sourceSHA256": score_hash if slug == "song-a" else "d" * 64}
-                  for slug in ("song-a", "song-b")]
+        scores = [{"slug": slug, "source": slug + "/score.musicxml"} for slug in ("song-a", "song-b")]
         music.mkdir()
         (music / "recitals.json").write_text(json.dumps({"scores": scores}))
         for score in scores:
+            source = music / score["source"]
+            source.parent.mkdir()
+            source.write_text(score["slug"])
             for identifier in ("alpha", "beta", "other-stage"):
-                folder = music / score["slug"] / "motions" / identifier
+                folder = source.parent / "motions" / identifier
                 folder.mkdir(parents=True)
-                motion = folder / "motion.json"
-                motion.write_text(identifier)
-                value = {"id": identifier, "title": identifier, "identities": {
-                    "score": score["sourceSHA256"], "plan": "b" * 64, "performance": "c" * 64,
+                motion = {"version": 1, "kind": "research-local-trs/v1", "title": identifier, "identities": {
+                    "score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
                     "physicalConfiguration": ("other" if identifier == "other-stage"
-                                              else installer.physical_identity(self.value))},
-                    "motion": {"file": "motion.json", "sha256": installer.digest(motion)}}
-                (folder / "manifest.json").write_text(json.dumps(value))
-        self.assertEqual([value["id"] for _, value in installer.discover_research_motions(music, self.value)],
+                                              else installer.physical_identity(self.value))}}
+                (folder / "motion.json").write_text(json.dumps(motion))
+        candidates = installer.discover_research_motions(music, self.value)
+        self.assertEqual([value["id"] for _, value in candidates],
                          ["song-a--alpha", "song-a--beta", "song-b--alpha", "song-b--beta"])
-        folder = music / "song-a/motions/alpha"
-        (folder / "motion.json").write_text("corrupt")
-        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+        for path, value in candidates:
+            self.assertEqual(value["motion"]["sha256"], installer.digest(path))
+            self.assertFalse((path.parent / "manifest.json").exists())
+        path = music / "song-a/motions/alpha/motion.json"
+        value = json.loads(path.read_text())
+        path.write_text("corrupt")
+        with self.assertRaises(ValueError):
             installer.discover_research_motions(music, self.value)
-        (folder / "motion.json").write_text("alpha")
-        manifest = folder / "manifest.json"
-        value = json.loads(manifest.read_text())
-        value["identities"]["score"] = scores[1]["sourceSHA256"]
-        manifest.write_text(json.dumps(value))
-        with self.assertRaisesRegex(ValueError, "mismatched music directory"):
+        value["identities"]["score"] = installer.digest(music / "song-b/score.musicxml")
+        path.write_text(json.dumps(value))
+        with self.assertRaisesRegex(ValueError, "another score"):
             installer.discover_research_motions(music, self.value)
-        value["identities"]["score"] = score_hash
-        value["motion"]["file"] = "../beta/motion.json"
-        manifest.write_text(json.dumps(value))
-        with self.assertRaisesRegex(ValueError, "must contain motion.json"):
-            installer.discover_research_motions(music, self.value)
+        value["identities"]["score"] = installer.digest(music / "song-a/score.musicxml")
+        value["title"] = "updated candidate"
+        path.write_text(json.dumps(value))
+        self.assertEqual(installer.discover_research_motions(music, self.value)[0][1]["title"], "updated candidate")
 
-    def test_registration_generates_private_xcode_lists(self):
+    def test_registration_generates_private_xcode_lists_without_sidecar(self):
         spec = importlib.util.spec_from_file_location("motion_register", ROOT / "Tools/PerformanceExport/register_research_motion.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -145,23 +144,28 @@ class StageInstallationTests(unittest.TestCase):
         folder = self.root / "Resources/Music/song/motions/test-version"
         folder.mkdir(parents=True)
         (self.root / "scripts").mkdir()
+        source = self.root / "Resources/Music/song/score.musicxml"
+        source.write_text("actual source score")
         (self.root / "Resources/Music/recitals.json").write_text(json.dumps({"scores": [
-            {"slug": "song", "source": "song/score.musicxml", "sourceSHA256": "a" * 64}]}))
+            {"slug": "song", "source": "song/score.musicxml"}]}))
         motion = folder / "motion.json"
         document = {"version": 1, "kind": "research-local-trs/v1", "title": "Test fixture",
-                    "identities": {"score": "a" * 64, "plan": "b" * 64, "performance": "c" * 64,
+                    "identities": {"score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
                                    "physicalConfiguration": installer.physical_identity(self.value)}}
         motion.write_text(json.dumps(document))
-        manifest = module.register(motion)
-        self.assertEqual(json.loads(manifest.read_text())["motion"]["sha256"], installer.digest(motion))
-        self.assertIn("/song/motions/test-version/motion.json", (self.root / "scripts/recital-motions.local.inputs.xcfilelist").read_text())
+        self.assertEqual(module.register(motion), motion.resolve())
+        self.assertFalse((folder / "manifest.json").exists())
+        inputs = (self.root / "scripts/recital-motions.local.inputs.xcfilelist").read_text()
+        self.assertIn("/song/motions/test-version/motion.json", inputs)
+        self.assertIn("/song/score.musicxml", inputs)
+        self.assertNotIn("manifest.json", inputs)
         self.assertIn("/Motion/song--test-version.json", (self.root / "scripts/recital-motions.local.outputs.xcfilelist").read_text())
         self.assertIn("local.inputs.xcfilelist", (self.root / "scripts/recital-motions.local.xcconfig").read_text())
         document["identities"]["score"] = "d" * 64
         motion.write_text(json.dumps(document))
         with self.assertRaisesRegex(ValueError, "another score"):
             module.register(motion)
-        manifest.unlink()
+        motion.unlink()
         module.refresh_filelists()
         self.assertNotIn("test-version", (self.root / "scripts/recital-motions.local.inputs.xcfilelist").read_text())
 

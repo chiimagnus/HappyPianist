@@ -1,35 +1,29 @@
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml
+$(SRCROOT)/Resources/App/R1Recitals.bundle/ATTRIBUTION.md
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/manifest.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/performance.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/piano-geometry.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/R1Reference/plan.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/Prélude en do majeur, BWV 846.musicxml
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/manifest.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/performance.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/piano-geometry.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/bach-prelude-bwv846/plan.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/L’arabesque, op. 100 n° 2.musicxml
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/manifest.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/performance.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/piano-geometry.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/burgmuller-op100-2/plan.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/Menuet en fa majeur, K. 2.musicxml
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/manifest.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/performance.json
-$(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/piano-geometry.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/plan.json
 $(SRCROOT)/Resources/App/R1Recitals.bundle/catalog.json
-$(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic
-$(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano
-$(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/manifest.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/performance.json
-$(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/piano-geometry.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/plan.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/catalog.json
 $(SRCROOT)/Resources/Music/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml
 $(SRCROOT)/Resources/Music/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml
 $(SRCROOT)/Resources/Music/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
 $(SRCROOT)/Resources/Music/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml
+$(SRCROOT)/Resources/Music/bach-prelude-bwv846/bach-prelude-bwv846.musicxml
+$(SRCROOT)/Resources/Music/burgmuller-op100-2/burgmuller-op100-2.musicxml
+$(SRCROOT)/Resources/Music/mozart-menuet-k2/mozart-menuet-k2.musicxml
 $(SRCROOT)/Resources/Music/recitals.json
+$(SRCROOT)/Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml
+$(SRCROOT)/Resources/Piano/piano-geometry.json
 $(SRCROOT)/scripts/install-research-recitals.py
