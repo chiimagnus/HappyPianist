@@ -246,7 +246,11 @@ extension ScoreNotationProjection {
             static let meter = ChangedKinds(rawValue: 1 << 2)
         }
 
-        var changesByKey: [Key: ChangedKinds] = [:]
+        struct Changes {
+            var kinds: ChangedKinds = []
+            var additionalClefs: [ScoreClef] = []
+        }
+        var changesByKey: [Key: Changes] = [:]
         func record(tick: Int, partID: String, staff: Int?, kind: ChangedKinds) {
             guard tick > initialTick else { return }
             let sourceStaves = staff.map { [$0] }
@@ -262,16 +266,20 @@ extension ScoreNotationProjection {
                     partID: partID,
                     sourceStaff: sourceStaff,
                     displayStaff: displayStaff
-                ), default: []].formUnion(kind)
+                ), default: .init()].kinds.formUnion(kind)
             }
         }
         for event in score.clefEvents {
-            record(
-                tick: event.tick,
-                partID: event.scope.partID,
-                staff: event.scope.staff ?? event.numberToken.flatMap(Int.init) ?? 1,
-                kind: .clef
-            )
+            let staff = event.scope.staff ?? event.numberToken.flatMap(Int.init) ?? 1
+            if event.clef.isAdditional {
+                // Additional clefs belong to this written visit, even at the first note.
+                let key = Key(tick: event.tick, partID: event.scope.partID, sourceStaff: staff,
+                    displayStaff: displayStaff(sourceStaff: staff, partID: event.scope.partID,
+                        grandStaffRoles: grandStaffRoles))
+                changesByKey[key, default: .init()].additionalClefs.append(event.clef)
+            } else {
+                record(tick: event.tick, partID: event.scope.partID, staff: staff, kind: .clef)
+            }
         }
         for event in score.keySignatureEvents {
             record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .key)
@@ -280,7 +288,8 @@ extension ScoreNotationProjection {
             record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .meter)
         }
 
-        return changesByKey.map { key, kinds in
+        return changesByKey.map { key, changes in
+            let kinds = changes.kinds
             let clefEvent = kinds.contains(.clef)
                 ? timeline.clef(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff)
                 : nil
@@ -298,6 +307,7 @@ extension ScoreNotationProjection {
                 tick: key.tick,
                 staff: key.displayStaff,
                 clef: clefEvent?.clef,
+                additionalClefs: changes.additionalClefs,
                 precedingClef: precedingClef?.clef,
                 keySignature: keyEvent?.signature,
                 previousKeySignature: previousKeyEvent?.signature,

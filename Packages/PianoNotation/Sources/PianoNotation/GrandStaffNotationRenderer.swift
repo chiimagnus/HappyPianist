@@ -499,7 +499,15 @@ struct GrandStaffNotationRenderer {
         scale: Double, opacity: Double, in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGFloat {
-        let ink = GrandStaffClefInk.make(glyph: glyph, signToken: signToken, octaveChange: octaveChange)
+        drawClef(GrandStaffClefInk.make(glyph: glyph, signToken: signToken, octaveChange: octaveChange),
+            at: point, scale: scale, opacity: opacity, in: context, layout: layout)
+    }
+
+    @discardableResult
+    private func drawClef(
+        _ ink: GrandStaffClefInk, at point: CGPoint, scale: Double, opacity: Double,
+        in context: GraphicsContext, layout: GrandStaffNotationViewportLayoutService.Layout
+    ) -> CGFloat {
         let unit = layout.lineSpacing * scale
         let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
         context.fill(ink.path.applying(transform), with: .color(Color.primary.opacity(opacity)))
@@ -513,12 +521,11 @@ struct GrandStaffNotationRenderer {
     ) {
         for change in changes {
             let originX = layout.xPosition(change.xPosition, clamped: false)
-            let x = originX - layout.lineSpacing
-            if let clef = change.clefGlyphToken {
-                let line = min(5, max(1, change.clefLine ?? GrandStaffClefPlacement.defaultLine(signToken: change.clefSignToken)))
-                drawClef(clef.glyph, signToken: change.clefSignToken, octaveChange: change.clefOctaveChange,
-                    at: CGPoint(x: x, y: layout.yPosition(staffStep: (line - 1) * 2, staffNumber: change.staffNumber)),
-                    scale: 0.78, opacity: 0.75, in: context, layout: layout)
+            for clef in change.clefPlacements {
+                drawClef(clef.ink,
+                    at: CGPoint(x: originX + layout.lineSpacing * clef.x,
+                        y: layout.yPosition(staffStep: clef.staffStep, staffNumber: change.staffNumber)),
+                    scale: clef.scale, opacity: 0.75, in: context, layout: layout)
             }
 
             func drawRun(_ run: GrandStaffKeyLayout.Run, origin: CGFloat) {

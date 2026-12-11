@@ -438,9 +438,7 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let tick: Int
     let xPosition: Double
     let staffNumber: Int
-    let clefSignToken: String?
-    let clefLine: Int?
-    let clefOctaveChange: Int?
+    let clefPlacements: [GrandStaffClefInk.Placement]
     let keySignature: ScoreKeySignature?
     let keyLayout: GrandStaffKeyLayout
     let barlineXPosition: Double?
@@ -448,9 +446,6 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let meterInk: GrandStaffMeterInk.Placement?
     var timeSignatureText: String? { meter?.displayText }
 
-    var clefGlyphToken: GrandStaffGlyphToken? {
-        GrandStaffClefPlacement.glyphToken(signToken: clefSignToken, octaveChange: clefOctaveChange)
-    }
 }
 
 public struct GrandStaffNotationContext: Equatable {

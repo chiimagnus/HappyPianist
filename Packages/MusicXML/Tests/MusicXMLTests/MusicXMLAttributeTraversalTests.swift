@@ -342,3 +342,50 @@ func mixedKeyDeclarationsRetainOrderGlyphOverridesOctavesAndExplicitEmptyReset()
     #expect(!empty.signature.isPrintObjectVisible && empty.signature.octaves.isEmpty)
     #expect(score.keySignatureEvents.last?.signature == .init(fifths: -2))
 }
+
+@Test(arguments: ["score-partwise", "score-timewise"])
+func additionalClefsFollowWrittenVisitsWithoutInheritedRestoration(format: String) throws {
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let initial = """
+        <attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+        <clef additional="yes" id="initial-cue"><sign>C</sign><line>5</line></clef></attributes>
+        """
+    let changed = """
+        <attributes><clef additional="yes" size="cue" id="upper-cue"><sign>G</sign><line>1</line></clef>
+        <clef additional="no"><sign>F</sign><line>4</line></clef>
+        <clef additional="yes" size="large" print-object="no" id="hidden-cue"><sign>C</sign><line>2</line></clef></attributes>
+        """
+    let measures = [initial + note,
+        "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" + note,
+        changed + note + "<barline><repeat direction=\"backward\"/></barline>", note]
+    let partList = "<part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list>"
+    let body = measures.enumerated().map { index, content in
+        format == "score-partwise"
+            ? "<measure number=\"\(index + 1)\">\(content)</measure>"
+            : "<measure number=\"\(index + 1)\"><part id=\"P1\">\(content)</part></measure>"
+    }.joined()
+    let rootBody = format == "score-partwise" ? "<part id=\"P1\">\(body)</part>" : body
+    let xml = "<\(format) version=\"4.0\">\(partList)\(rootBody)</\(format)>"
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(source.clefEvents.filter { $0.clef.isAdditional }.compactMap { $0.clef.attributes["id"] }
+        == ["initial-cue", "upper-cue", "hidden-cue"])
+    let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(result.approximationReason == nil)
+    let performed = result.score
+    #expect(performed.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
+        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    for visit in performed.measures {
+        let current = try #require(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 1))
+        #expect(current.signToken == (visit.sourceMeasureIndex >= 3 ? "F" : "G"))
+        let local = performed.clefEvents.filter { $0.tick == visit.startTick && $0.clef.isAdditional }
+        let ids = local.compactMap { $0.clef.attributes["id"] }
+        let expected = visit.sourceMeasureIndex == 1 ? ["initial-cue"]
+            : visit.sourceMeasureIndex == 3 ? ["upper-cue", "hidden-cue"] : []
+        #expect(ids == expected)
+        for event in local {
+            #expect(source.clefEvents.contains { $0.clef == event.clef && $0.scope == event.scope })
+        }
+    }
+}

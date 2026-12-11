@@ -1,10 +1,44 @@
 import SwiftUI
+import MusicCore
 
 /// Baseline-relative clef ink in staff spaces, shared by layout and Canvas.
 struct GrandStaffClefInk: Equatable, Sendable {
     let path: Path
     let advance: Double
     var bounds: CGRect { path.isEmpty ? .zero : path.boundingRect }
+
+    /// One measured inline run. Its dimensions and the renderer share the same ink and anchor.
+    struct Placement: Equatable, Sendable {
+        let source: ScoreClef
+        let glyph: GrandStaffGlyphToken
+        let ink: GrandStaffClefInk
+        let x: Double
+        let staffStep: Int
+        let scale: Double
+
+        init?(_ source: ScoreClef, x: Double) {
+            guard source.isPrintObjectVisible,
+                  let glyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
+                    octaveChange: source.octaveChange) else { return nil }
+            self.source = source
+            self.glyph = glyph
+            ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
+                octaveChange: source.octaveChange)
+            self.x = x
+            let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
+            // MusicXML ignores line for additional clefs; use the normal glyph anchor.
+            let line = source.isAdditional ? defaultLine : min(5, max(1, source.line ?? defaultLine))
+            staffStep = (line - 1) * 2
+            scale = source.isAdditional
+                ? GrandStaffEngravingMetrics().glyphScale(size: ScoreNoteSize(rawValue: source.attributes["size"] ?? "") ?? .full)
+                : 0.78
+        }
+
+        var minX: Double { x + Double(ink.bounds.minX) * scale }
+        var maxX: Double { x + Double(ink.bounds.maxX) * scale }
+        var nextX: Double { max(maxX, x + ink.advance * scale) + 0.2 }
+        var staffSteps: [Int] { ink.staffSteps(anchor: staffStep, scale: scale) }
+    }
 
     private struct Key: Hashable, Sendable {
         let glyph: String
