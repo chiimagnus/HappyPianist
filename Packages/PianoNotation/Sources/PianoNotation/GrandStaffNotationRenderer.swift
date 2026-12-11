@@ -119,6 +119,7 @@ struct GrandStaffNotationRenderer {
         drawWedges(presentation.notationLayout.wedges, in: translatedContext, layout: layout)
         drawNoteLines(presentation.notationLayout.noteLines, in: translatedContext, layout: layout)
         drawDirectionLines(presentation.notationLayout.directionLines, in: translatedContext, layout: layout)
+        drawEndings(presentation.notationLayout.endings, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
         return CGPoint(x: contentOffsetX, y: alignedToPixel(layout.canvasYOffset))
     }
@@ -622,7 +623,6 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        drawEndings(marks, in: context, layout: layout)
         for mark in marks {
             if let ink = mark.directionInk {
                 let point = markPoint(mark, layout: layout)
@@ -794,38 +794,34 @@ struct GrandStaffNotationRenderer {
     }
 
     private func drawEndings(
-        _ marks: [GrandStaffNotationMark],
+        _ endings: [GrandStaffEndingSegment],
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        let endings = marks.filter {
-            $0.kind == .endingStart || $0.kind == .endingStop || $0.kind == .endingDiscontinue
-        }.sorted { $0.xPosition < $1.xPosition }
-        for (index, mark) in endings.enumerated() where mark.kind == .endingStart {
-            let startX = layout.xPosition(mark.xPosition)
-            let next = endings.dropFirst(index + 1).first {
-                $0.kind == .endingStop || $0.kind == .endingDiscontinue
+        let unit = layout.lineSpacing
+        let width = strokeWidth(0.10, layout: layout)
+        func point(_ p: GrandStaffLinePoint) -> CGPoint {
+            .init(x: layout.contentMinX + p.x * unit,
+                  y: layout.trebleTopLineY + (layout.bassTopLineY - layout.trebleTopLineY) * p.staffBlend + p.y * unit)
+        }
+        for ending in endings {
+            if let body = ending.body {
+                var path = Path()
+                path.move(to: point(body.start))
+                path.addLine(to: point(body.end))
+                context.stroke(path, with: .color(writtenColor(ending.argb)), lineWidth: width)
             }
-            let endX = next.map { layout.xPosition($0.xPosition) } ?? layout.contentMaxX
-            let y = layout.trebleTopLineY - layout.lineSpacing * (4.5 + CGFloat(mark.collisionLevel) * 1.35)
-            var path = Path()
-            path.move(to: CGPoint(x: startX, y: y + layout.lineSpacing * 0.8))
-            path.addLine(to: CGPoint(x: startX, y: y))
-            path.addLine(to: CGPoint(x: endX, y: y))
-            if next?.kind == .endingStop {
-                path.addLine(to: CGPoint(x: endX, y: y + layout.lineSpacing * 0.8))
+            for jog in ending.jogs {
+                let a = point(jog.anchor)
+                var path = Path()
+                path.move(to: a)
+                path.addLine(to: CGPoint(x: a.x, y: a.y + jog.length * unit))
+                context.stroke(path, with: .color(writtenColor(jog.argb)), lineWidth: width)
             }
-            context.stroke(
-                path,
-                with: .color(Color.primary.opacity(0.5)),
-                style: .init(lineWidth: strokeWidth(0.10, layout: layout))
-            )
-            if let text = mark.text {
-                context.draw(
-                    Text(text).font(.caption).bold().foregroundStyle(Color.primary.opacity(0.7)),
-                    at: CGPoint(x: startX + layout.lineSpacing * 0.35, y: y + layout.lineSpacing * 0.15),
-                    anchor: .topLeading
-                )
+            if let label = ending.label {
+                let p = point(label.anchor)
+                let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: p.x, ty: p.y)
+                context.fill(label.path.applying(transform), with: .color(writtenColor(label.argb)))
             }
         }
     }

@@ -167,6 +167,8 @@ extension ScoreNotationProjection {
             directionLinePairing: directionLines,
             writtenBarlines: WrittenBarlineProjection.barlines(from: performedScore.writtenBarlines,
                 displayStaff: { grandStaffRoles[$0]?.displayStaff }),
+            endingPairing: WrittenBarlineProjection.endingPairing(source: sourceScore,
+                performed: performedScore, displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             attributeChanges: attributeChanges,
             fallbacks: fallbacks
         )

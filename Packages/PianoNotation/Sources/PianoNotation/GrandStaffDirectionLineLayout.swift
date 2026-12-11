@@ -5,21 +5,6 @@ import MusicCore
 struct GrandStaffDirectionLineSegment: Equatable, Sendable {
     typealias Point = GrandStaffLinePoint
 
-    struct Body: Equatable, Sendable {
-        let start: Point
-        let end: Point
-        let phase: Double
-
-        func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
-            let a = max(start.x, lower), b = min(end.x, upper)
-            guard a < b else { return nil }
-            let width = end.x - start.x
-            return .init(start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
-                end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
-                phase: phase + a - start.x)
-        }
-    }
-
     struct Decoration: Equatable, Sendable {
         enum Kind: Equatable, Sendable {
             case jog([Double])
@@ -55,7 +40,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
     let startEndpoint: ScoreDirectionLineEndpoint
     let endEndpoint: ScoreDirectionLineEndpoint
     let appearance: GrandStaffLineStyle
-    let body: Body?
+    let body: GrandStaffLineBody?
     let decorations: [Decoration]
 
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
@@ -210,7 +195,7 @@ struct GrandStaffDirectionLineLayout {
                 case .dashes: break
                 }
                 let width = b.x - a.x
-                let body: Segment.Body?
+                let body: GrandStaffLineBody?
                 if width > 0, left < right {
                     body = .init(start: a.interpolated(to: b, fraction: (left-a.x)/width, x: left),
                         end: a.interpolated(to: b, fraction: (right-a.x)/width, x: right), phase: phase)

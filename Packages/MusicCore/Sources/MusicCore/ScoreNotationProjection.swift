@@ -423,6 +423,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let wedgeEndpoints: [WedgeEndpoint]
     public let directionLinePairing: ScoreDirectionLinePairing
     public let writtenBarlines: [ScoreWrittenBarline]
+    public let endingPairing: ScoreEndingPairing
     public let attributeChanges: [AttributeChange]
     public let fallbacks: [Fallback]
     public let nonArpeggiatePairing: ScoreNonArpeggiatePairing
@@ -449,6 +450,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         wedgeEndpoints: [WedgeEndpoint] = [],
         directionLinePairing: ScoreDirectionLinePairing = .init(source: [], performed: [], measures: []),
         writtenBarlines: [ScoreWrittenBarline] = [],
+        endingPairing: ScoreEndingPairing = .init(),
         attributeChanges: [AttributeChange] = [],
         fallbacks: [Fallback] = []
     ) {
@@ -468,6 +470,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.wedgeEndpoints = wedgeEndpoints
         self.directionLinePairing = directionLinePairing
         self.writtenBarlines = writtenBarlines
+        self.endingPairing = endingPairing
         self.attributeChanges = attributeChanges
         let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
         self.nonArpeggiatePairing = pairing
