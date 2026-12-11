@@ -866,6 +866,7 @@ struct GrandStaffNotationRenderer {
                 voice: tie.voice,
                 appearance: tie.appearance,
                 height: 0.65,
+                localTie: tie.startOccurrenceID != nil && tie.startOccurrenceID == tie.endOccurrenceID,
                 itemsByID: itemsByID,
                 in: context,
                 layout: layout
@@ -897,6 +898,7 @@ struct GrandStaffNotationRenderer {
         voice: Int,
         appearance: GrandStaffCurveAppearance,
         height: CGFloat,
+        localTie: Bool = false,
         itemsByID: [String: GrandStaffNotationItem],
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
@@ -924,7 +926,8 @@ struct GrandStaffNotationRenderer {
                   let position = endpoint.position else { return automatic }
             let scale = engravingMetrics.glyphScale(size: item.noteSize)
             let head = item.noteheadBounds(metrics: engravingMetrics) ?? engravingMetrics.noteheadViewportBounds
-            let headLeft = automatic.x + head.minX * scale * layout.lineSpacing
+            let headCenter = layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale
+            let headLeft = headCenter + head.minX * scale * layout.lineSpacing
             let bottom = item.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
             return CGPoint(
                 x: position.x(automatic: automatic.x / layout.lineSpacing,
@@ -932,7 +935,15 @@ struct GrandStaffNotationRenderer {
                 y: bottom - endpoint.staffY(automatic: (bottom - automatic.y) / layout.lineSpacing) * layout.lineSpacing
             )
         }
+        if localTie, let id = startOccurrenceID, let item = itemsByID[id] {
+            let head = item.noteheadBounds(metrics: engravingMetrics) ?? engravingMetrics.noteheadViewportBounds
+            start.x += head.maxX * engravingMetrics.glyphScale(size: item.noteSize) * layout.lineSpacing
+                + layout.lineSpacing * 0.08
+        }
         start = positioned(start, occurrenceID: startOccurrenceID, endpoint: appearance.start)
+        if localTie {
+            end.x = start.x + layout.lineSpacing * 1.5
+        }
         end = positioned(end, occurrenceID: endOccurrenceID, endpoint: appearance.end)
         if startOccurrenceID == nil { start.y = end.y }
         if endOccurrenceID == nil { end.y = start.y }
