@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T6"
+current_task_id = "P1-T21"
 
 [[tasks]]
 id = "P1-T1"
@@ -16,18 +16,33 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t2"
 commit = ""
 note = """
-2026-12-11 · 默认人物切换为 Rain：保留 1.623 m 原始尺度及 393 个原生骨骼，已完成静态标定。旧男性人物专属制作链、资产与动作夹具退出当前项目；自然关节域、有效跨度、动态绑定、接触及连续演出须以 Rain 重新验收。以下研发底座回执仅证明记录时的资产，不代表 Rain 动态验收。
-2026-12-11 · 深层退役：移除男性角色专属触键适配器及其 CMC 通道／骨名依赖；完整动作统一 schema 6，关节平移许可由当前可信资产声明，曲目不能再提供独立人物加载入口。Rain 继续使用唯一正式舞台，现有角色不具备动态合同；保留共享数学求解和必要的历史数值回归证据。 visionOS 27.2 最终构建及 RecitalMotionBindingTests、RecitalNativeImportContractTests、RecitalStageConfigurationTests、RecitalStageHandoffTests 共 22 项全部通过，真实 Rain 393 骨及舞台复用已验证；Simulator Metal 报 31 buffer 上限而部分管线要求 32/33，Roamer 实际曲库 AX 返回“已加载 · Rain”，曲库及欣赏 Volume 均观察到 Rain 和钢琴；仅核销静态画面，不宣告全部 GPU 管线、连续触键或完整动态验收。证据见 research/2026-12-11/rain-retirement/。
+2026-12-11 · 默认人物切换为 Rain：保留 1.623 m 原始尺度及 393 个原生骨骼，已完成静态标定。旧男性人物专属制作链、资产与动作夹具退出当前项目；自然关节域、有效跨度、\
+动态绑定、接触及连续演出须以 Rain 重新验收。以下研发底座回执仅证明记录时的资产，不代表 Rain 动态验收。
+2026-12-11 · 深层退役：移除男性角色专属触键适配器及其 CMC 通道／骨名依赖；完整动作统一 schema 6，关节平移许可由当前可信资产声明，曲目不能再提供独立人物加载入口。Rain \
+继续使用唯一正式舞台，现有角色不具备动态合同；保留共享数学求解和必要的历史数值回归证据。 visionOS 27.2 最终构建及 RecitalMotionBindingTests、\
+RecitalNativeImportContractTests、RecitalStageConfigurationTests、RecitalStageHandoffTests 共 22 项全部通过，\
+真实 Rain 393 骨及舞台复用已验证；Simulator Metal 报 31 buffer 上限而部分管线要求 32/33，Roamer 实际曲库 AX 返回“已加载 · Rain”，\
+曲库及欣赏 Volume 均观察到 Rain 和钢琴；仅核销静态画面，不宣告全部 GPU 管线、连续触键或完整动态验收。证据见 \
+research/2026-12-11/rain-retirement/。
 
 2026-12-11 · 本轮研发底座更新：T18配置接入后，默认CC0／新琴与Korsica v3均在visionOS27.2实际加载、显示；Korsica真实387骨静态导入与配置专项4／4通过，\
 0.5显示比例／0.6 yaw及原生真实大小已核对。必要钢琴基础包含实际88键、延音踏板与69制音器的同钟驱动及释放。本轮已完成v3静态原生复验；自然关节域、有效跨度、动态人物标定、\
 精细接触／碰撞与完整演出仍未完成，T2整体继续in_progress。默认人物与新琴未被研究配置覆盖。\
 当前结论见research/2026-12-11/foundation-runtime/README.md；以下旧“v3原生复验未完成”等语句仅记录底座实施前状态。
 
-2026-12-12 · Rain 无损导出精简（a38b9d98）：USDZ 17.27→10.19 MB，删除 1716 个制作属性及无效权重槽；16 个网格、393 骨、16 张纹理、全部有效权重及静态标定未变。舞台安装 9/9、visionOS 舞台专项 5/5 通过，Metal 31 buffer 警告仍存在。
-2026-12-12 · 原始 Blender 控制器对萨蒂 G2 首次攻击完成三组各 17 个直接求解样本。20° 固定环指姿态的固定材料点最大偏差 0.019 mm、目标键面最小垂直间隙约 -0.0008 mm、邻键最小间隙 13.62 mm。相同控制状态的 USD LBS 对照左手最大误差 3.44 mm、身体最大误差 5.31 mm；部分真实驱动骨需要局部平移与变形缩放，旧固定 TRS 不能忠实表达。不宣告原生触键、自然关节域、全表面碰撞或连续动作通过。证据见 research/2026-12-12/rain-dynamic-binding/。 独立冻结 a38b9d98 加本次改动的源码，visionOS 27.2 四组专项 56/56 通过（172 次参数化执行）；真实 Rain 的 16 源网格／21 材质部件、393 骨、源 USD 静止矩阵、独立原生几何哈希及原生姿态发布复核通过。空间及原生绑定合同升级至 schema 3，组合原生部件身份替代单网格标识。正式配置仍为 staticPreview。
+2026-12-12 · Rain 无损导出精简（a38b9d98）：USDZ 17.27→10.19 MB，删除 1716 个制作属性及无效权重槽；16 个网格、393 骨、16 张纹理、\
+全部有效权重及静态标定未变。舞台安装 9/9、visionOS 舞台专项 5/5 通过，Metal 31 buffer 警告仍存在。
+2026-12-12 · 原始 Blender 控制器对萨蒂 G2 首次攻击完成三组各 17 个直接求解样本。20° 固定环指姿态的固定材料点最大偏差 0.019 mm、目标键面最小垂直间隙约 \
+-0.0008 mm、邻键最小间隙 13.62 mm。相同控制状态的 USD LBS 对照左手最大误差 3.44 mm、身体最大误差 5.31 mm；部分真实驱动骨需要局部平移与变形缩放，旧固定 \
+TRS 不能忠实表达。不宣告原生触键、自然关节域、全表面碰撞或连续动作通过。证据见 research/2026-12-12/rain-dynamic-binding/。 独立冻结 a38b9d98 \
+加本次改动的源码，visionOS 27.2 四组专项 56/56 通过（172 次参数化执行）；真实 Rain 的 16 源网格／21 材质部件、393 骨、源 USD 静止矩阵、\
+独立原生几何哈希及原生姿态发布复核通过。空间及原生绑定合同升级至 schema 3，组合原生部件身份替代单网格标识。正式配置仍为 staticPreview。
 
-2026-12-12 · 用户确认原生模型表面是演奏求解基准，不复刻 Blender 变形；原始 Blend 与 Python 仅留资产制作。新增同版 rig.json 与通用 RecitalNativeHandRig，在求解空间重建人体运动链，再映回原生骨架，不修改 Rain USDZ。原生左右手各保留 2029 顶点／3450 三角面及全部有效权重。冻结源码 visionOS 27.2 四组 46/46 通过，左手位移约 41.836 mm、右手最大位移约 0.000250 mm；共享运动学与原生骨骼读回后的 CPU 蒙皮最大差异约 0.000267 mm。证据见 research/2026-12-12/rain-native-semantic-rig/。这不是 GPU 顶点读回、单音接触验收或完整动作合同；正式仍为 staticPreview，后续在实际原生皮肤与琴键上连接共享接触求解，验证关节域、触键及连续碰撞。
+2026-12-12 · 用户确认原生模型表面是演奏求解基准，不复刻 Blender 变形；原始 Blend 与 Python 仅留资产制作。新增同版 rig.json 与通用 \
+RecitalNativeHandRig，在求解空间重建人体运动链，再映回原生骨架，不修改 Rain USDZ。原生左右手各保留 2029 顶点／3450 三角面及全部有效权重。冻结源码 \
+visionOS 27.2 四组 46/46 通过，左手位移约 41.836 mm、右手最大位移约 0.000250 mm；共享运动学与原生骨骼读回后的 CPU 蒙皮最大差异约 0.000267 \
+mm。证据见 research/2026-12-12/rain-native-semantic-rig/。这不是 GPU 顶点读回、单音接触验收或完整动作合同；正式仍为 staticPreview，\
+后续在实际原生皮肤与琴键上连接共享接触求解，验证关节域、触键及连续碰撞。
 
 本轮实施过程与更早历史记录（以下待验描述仅指记录当时）：
 2026-12-11：新琴88键／158动作节点标定通过；Korsica v3保留387骨骼、72043顶点，等身坐姿、足底和十指静态标定及独立USD蒙皮回读通过。\
@@ -54,8 +69,13 @@ completed-finite-shoe-contact-v1及completed-pedal-refinement-v1/README.md。 �
 仅静态导出，不覆盖全身动态或默认提升。见completed-current-music-and-native-export-v1/README.md。 2026-12-10：CC0 Baby \
 Grand Piano 替代自制琴体；原始 Blend 入 LFS，唯一生成入口与验证详见 Tools/Performer/README.md。88 键及 69 制音器、延音踏板原生静态转换和 \
 Mac RealityKit 导入通过；原动作坐标未改，整曲人物触键及 visionOS/真机仍待复验。 隔离 27.2 冷构建在 App 编译阶段达到 240 秒时限，未运行测试；已释放专用模拟器。\
-
-2026-12-11 · 宿主破音根因审计：CoreAudio 日志记录 HappyPianist 5 条及 backboardd 10 条相关错误，单次 I/O 耗时约 165 ms／预算约 11.35 ms；属于已证实的实时超载，尚无与用户听到破音时间对齐的声学证据。历史串行隔离对照 41→0 告警的候选现已接入欣赏播放器；离线图从接线前保持手动模式至销毁，静止不持有实时输出图，暂停／曲终释放，恢复保留实际呈现样本时钟。Mac 真实采样器诊断 MIDI 的力度、88 键极端复调及整曲重复对照未改变 PCM；旧／新静止图所有权负控与正控通过，宿主播放器 7 定义／16 实例通过，macOS 与 27.2 SDK 类型检查、27.2 SDK 完整 Debug App 构建通过。进程级音频会话统一所有权、实际输入类别、原生通知与真实音路及宿主双路播放对照仍未核销；不能宣告宿主破音或此前空间音频 XPC 超时已消除。证据见 research/2026-12-11/audio-host-overload/receipt.json。T6 保持 in_progress。
+2026-12-11 · 宿主破音根因审计：CoreAudio 日志记录 HappyPianist 5 条及 backboardd 10 条相关错误，单次 I/O 耗时约 165 ms／预算约 \
+11.35 ms；属于已证实的实时超载，尚无与用户听到破音时间对齐的声学证据。历史串行隔离对照 41→0 告警的候选现已接入欣赏播放器；离线图从接线前保持手动模式至销毁，静止不持有实时输出图，\
+暂停／曲终释放，恢复保留实际呈现样本时钟。Mac 真实采样器诊断 MIDI 的力度、88 键极端复调及整曲重复对照未改变 PCM；旧／新静止图所有权负控与正控通过，宿主播放器 7 定义／16 \
+实例通过，macOS 与 27.2 SDK 类型检查、27.2 SDK 完整 Debug App 构建通过。进程级音频会话统一所有权、实际输入类别、原生通知与真实音路及宿主双路播放对照仍未核销；\
+不能宣告宿主破音或此前空间音频 XPC 超时已消除。证据见 research/2026-12-11/audio-host-overload/receipt.json。T6 保持 \
+in_progress。
+\
 """
 
 [[tasks]]
@@ -133,10 +153,12 @@ note = """
 第二次关窗后的长时静音及实体音路仍未验；真机、VoiceOver、专业听感和完整动态演出仍待验。性能、诊断与续做入口见 \
 research/2026-12-07/native-performance/README.md 的 T6 和原生计时段。 当前用原曲库和同一实际会话接入 T7 骨架短段；既有静态路径、音频与 UI \
 证据不替代骨架联动。 2026-12-10：修复同一曲谱重试被旧任务提前结束准备提示。真实会话源码配下游替身的宿主对照旧红新绿；完整 AVP、真实重试界面和音频未复验。见同上 T6 重试回执。\
-欣赏舞台与窗口的过期任务已在首次入场拦截，宿主冷复跑通过，原生未验；见同一 T6 研究节。\
-
-
-2026-12-11 · 舞台复用与 HIG 面板：RecitalSession 持有唯一 RealityKit 舞台，曲库/欣赏窗口交接，切曲/动作版本只绑定节目；谱纸任务按曲谱身份而非动作版本触发。新增原生 RecitalStageHandoffTests 1/1（46.131s，实际打包两曲及两个 VRM 版本），对象身份、旧回调、静止状态、谱纸与最终释放通过。现有 GrandStaffNotationVisualTests.swift 非 void return 编译错误阻断全量，专项仅命令行排除此文件。前下沿单一玻璃 Ornament 的中间版实际 32%/100% 画面无遮挡，琴键提示可切换；最终统一控件尺寸与当前动作名的构建成功、已安装并打开曲库，最终面板画面及完整切曲/版本交互因 Roamer 超时/点击未命中未核销。真机、多视角、VoiceOver 和 GPU 实测仍待。证据见 research/2026-12-11/stage-handoff-hig/receipt.json。T6 保持 in_progress。
+欣赏舞台与窗口的过期任务已在首次入场拦截，宿主冷复跑通过，原生未验；见同一 T6 研究节。2026-12-11 · 舞台复用与 HIG 面板：RecitalSession 持有唯一 \
+RealityKit 舞台，曲库/欣赏窗口交接，切曲/动作版本只绑定节目；谱纸任务按曲谱身份而非动作版本触发。新增原生 RecitalStageHandoffTests 1/1（46.131s，\
+实际打包两曲及两个 VRM 版本），对象身份、旧回调、静止状态、谱纸与最终释放通过。现有 GrandStaffNotationVisualTests.swift 非 void return \
+编译错误阻断全量，专项仅命令行排除此文件。前下沿单一玻璃 Ornament 的中间版实际 32%/100% 画面无遮挡，琴键提示可切换；最终统一控件尺寸与当前动作名的构建成功、已安装并打开曲库，\
+最终面板画面及完整切曲/版本交互因 Roamer 超时/点击未命中未核销。真机、多视角、VoiceOver 和 GPU 实测仍待。证据见 \
+research/2026-12-11/stage-handoff-hig/receipt.json。T6 保持 in_progress。
 
 2026-12-11 · 真实大小空间高度：采用系统 surfaceSnappingInfo.isSnapped 和实际底部／顶部绘制余量，按导入中央 C 键到最低点的真实距离降低自由放置的舞台，\
 使系统窗口条尽量接近琴键；吸附后最低点对齐 Volume 底面且不得穿过表面；提供推荐高度 ±30 cm 范围内的原生微调与恢复。恢复原生底板，未启用详细表面权限、ARKit 会话或自定义窗口条。\
@@ -378,8 +400,10 @@ Packages/RealityKitContent/piano_asset.py；28 项离线回归和实际完整人
 未重新执行原生整曲视觉验收。回执见 research/2026-12-11/piano-tool-retirement/。 2026-12-11：RealityKitContent 收敛为纯 \
 Swift 原生资源包，10 个离线 Python 脚本迁入 Tools（人物转换归 Performer/native，测试归 Performer/tests）；28 项离线回归、\
 实际完整人物与钢琴装配、HDR 字节复现及手模型生成器输出路径验证通过。运行资产和 Swift 代码均未改变。回执见 \
-research/2026-12-11/realitykit-content-cleanup/。\
-2026-12-11：谱架改为同版 MusicXML 书写事实经 PianoNotation 原生绘制、CGImage 内存纹理与 RealityKit 薄纸；删除预制 PDF/PNG、重复 MXL、旧生成工具及打包入口。资源安装 9 项通过，visionOS 27.2 Debug arm64 构建通过，萨蒂真实舞台双页显示已观察；新增 Swift 专项及其它曲目未运行，专业分页、近距离可读性和翻页仍待记谱引擎阶段验收。回执见 research/2026-12-11/native-score-paper/。\
+research/2026-12-11/realitykit-content-cleanup/。2026-12-11：谱架改为同版 MusicXML 书写事实经 PianoNotation 原生绘制、\
+CGImage 内存纹理与 RealityKit 薄纸；删除预制 PDF/PNG、重复 MXL、旧生成工具及打包入口。资源安装 9 项通过，visionOS 27.2 Debug arm64 \
+构建通过，萨蒂真实舞台双页显示已观察；新增 Swift 专项及其它曲目未运行，专业分页、近距离可读性和翻页仍待记谱引擎阶段验收。回执见 \
+research/2026-12-11/native-score-paper/。\
 """
 
 [[tasks]]
@@ -440,7 +464,33 @@ status = "completed"
 plan = "plan-p1.md#p1-t20"
 commit = "8ff19f82c82eb01de076b5282cd114d551d8210e"
 note = """
-2026-12-11 · 研发底座已验收，提交 8ff19f82c82eb01de076b5282cd114d551d8210e。历史短段原生回放通过当时最低可见门，原始回执留在 foundation-runtime；逐指接触、完整动作与艺术质量未通过。
+2026-12-11 · 研发底座已验收，提交 8ff19f82c82eb01de076b5282cd114d551d8210e。历史短段原生回放通过当时最低可见门，原始回执留在 \
+foundation-runtime；逐指接触、完整动作与艺术质量未通过。
 
-同日用户决定退役旧琴及其专用样例，不再以历史配置复建。现行研究动作统一使用当前物理资产，按曲目目录注册独立版本；运行入口见 Resources/Music/README.md。历史完成状态不代替新版本选择与真实接入的复验。Rain 成为默认人物后，旧角色的两个本地动作副本已从曲库注册目录删除；原始回执保留在历史研究归档。当前没有与 Rain 匹配的已验收 Demo，须重新生成和验收。
+同日用户决定退役旧琴及其专用样例，不再以历史配置复建。现行研究动作统一使用当前物理资产，按曲目目录注册独立版本；运行入口见 Resources/Music/README.md。\
+历史完成状态不代替新版本选择与真实接入的复验。Rain 成为默认人物后，旧角色的两个本地动作副本已从曲库注册目录删除；原始回执保留在历史研究归档。当前没有与 Rain 匹配的已验收 Demo，\
+须重新生成和验收。
+\
 """
+
+[[tasks]]
+id = "P1-T21"
+title = "原生十指材料区域与运动参数"
+status = "in_progress"
+plan = "plan-p1.md#p1-t21"
+commit = ""
+note = """
+2026-12-12：已实现 RecitalNativeHandRig 固定原始材料面提取、共享接触输入与工程搜索轴；每指区域依据末端关节蒙皮权重和静止向下几何法线，不能在求解过程中重新挑面。独立 \
+macOS RealityKit 导入探针实测左右各 91/72/67/70/77 个候选面，共 754 面；修改的生产源码使用 27.2 SDK 与旧版已编译模块轻量类型检查通过。新增十指、\
+参数与实际键帽回归，但外置 CRH 盘断开，隔离构建目录不可访问，内置盘仅余 13 GiB；未运行本次完整原生专项。证据 \
+research/2026-12-12/native-finger-pads/receipt.json。恢复独立构建环境后先跑 RecitalNativeHandRigTests 和 \
+RecitalSkinSurfaceTests；再核对自然关节域和真实动作，不将工程搜索范围冒充标定。代码和测试保留工作树，待验后提交。\
+"""
+
+[[tasks]]
+id = "P1-T22"
+title = "原生实际触键与研究姿态发布"
+status = "pending"
+plan = "plan-p1.md#p1-t22"
+commit = ""
+note = ""
