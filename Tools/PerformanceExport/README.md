@@ -101,6 +101,21 @@ The selected bytes drive the complete hand/finger plan and its recorded keyboard
 the tool rechecks those bytes before writing. Omitting this option uses the current
 reference keyboard geometry. The selected geometry and the source score remain unchanged.
 
+To select the same authored stage as the App, use
+`--stage-configuration Resources/Stage/cc0.json --stage-asset-root .` instead.
+The shared `Practice.RecitalStageConfiguration` validates the configuration;
+the exporter checks every model, rig, calibration, native import contract, geometry
+and optional research-motion file against its recorded SHA before preparation and
+again before writing. File paths resolve within the explicit asset root (default:
+current working directory), independently of the configuration file's location.
+The selected stage supplies the keyboard geometry. An additional
+`--keyboard-geometry` is rejected rather than silently overriding it.
+
+The receipt prints the configuration ID and its `physicalIdentity`. Those identities
+describe the selected inputs; they do not validate character reach, skin contact,
+or motion. Presentation scale and facing do not alter the musical plan.
+The performance and plan schemas remain independent of a selected performer.
+
 The default selects candidate 0. `--fingering-candidate 0...7` can select another
 available complete candidate; an unavailable index fails explicitly.
 Alternatively, `--planning-configuration /path/to/configuration.json` supplies the
@@ -181,10 +196,90 @@ The output must be a new private file outside the repository or within its
 `.build` directory. Existing files, input aliases and other repository paths,
 including native resources, are rejected.
 
+The same optional `--stage-configuration` and `--stage-asset-root` flags also work
+on `--recital-plan`. The positional keyboard file must match that configuration's
+geometry hash. This makes source-candidate generation and frozen-plan reconstruction
+check the same selected asset identity without changing the frozen music bytes.
+
 A plan archive is not motion or performance acceptance.
 An unaccepted candidate remains an unaccepted candidate after serialization.
 The command neither rewrites performance metadata nor creates another round
 of wrist evidence or musical interpretation.
+
+## Rebuild the reviewed music corpus
+
+[Resources/Music/recitals.json](../../Resources/Music/recitals.json) owns the exact
+source paths/hashes, approved archive destinations and Debug/Release scope.
+[Music documentation](../../Resources/Music/README.md) records all five complete
+playable source editions, musical counts, measured research windows and retained
+source failures. The generator uses the existing Swift commands above for every
+complete piece. It does not implement MusicXML interpretation, planning or playback.
+
+```sh
+swift build --package-path Tools/PerformanceExport \
+  --scratch-path .build/r1-export --triple arm64-apple-macosx15.0 -c release
+HP_EXPORT_BINARY="$(swift build --package-path Tools/PerformanceExport \
+  --scratch-path .build/r1-export --triple arm64-apple-macosx15.0 \
+  -c release --show-bin-path)/PerformanceExport"
+python3 Tools/PerformanceExport/prepare_recital_assets.py \
+  --binary "$HP_EXPORT_BINARY" --output .build/r1-music-review \
+  --stage-configuration Resources/Stage/cc0.json --stage-asset-root .
+```
+
+Use a new output directory. The default stage is `Resources/Stage/cc0.json`;
+`--piece <registry-slug>` can select one or several reviewed pieces.
+An explicit `--keyboard-geometry` remains available for a geometry-only experiment.
+The generator writes candidate/plan logs and a report, then separates
+`R1Recitals.bundle` (approved public scores) from
+`R1ResearchRecitals.bundle` (local research). It continues independent pieces after
+a failure and exits unsuccessfully if any selected piece failed.
+
+Every archive contains the complete unchanged source, native physical performance,
+full `ScorePerformancePlan`, geometry and SHA-bound manifest. Satie reuses the frozen
+candidate 7 performance and reconstructs its exact plan; it is never silently replaced
+by the CLI's default candidate 0. Other pieces receive only reviewed provenance
+metadata after candidate generation, followed by full native-plan reconstruction.
+Configured engraving pages are copied from the tracked music source alongside the
+archive, retaining their exact hashes. Accept the entire archive directory, including
+those pages; a previously built App is not an asset source.
+
+Each `benchmark.json` records all logical/physical notes, complete duration, pedal and
+expanded measure counts, pitch range, and common event-ID-based windows for chords,
+octaves, held-note overlap, register changes and adjacent onsets. The stage receipt
+is recorded separately from musical identities. A finger-order reversal is only a
+discrete study candidate. A rolled chord's very short interval must not be presented
+as a sustained playing-speed requirement or a difficulty rating.
+
+A successful full-corpus run also derives three exact Xcode path lists in
+`BuildFileLists/`: Debug inputs, Release inputs, and the complete owned output tree
+(including temporary and deletion paths). Xcode's script sandbox grants literal paths;
+a directory entry does not permit arbitrary descendants. The installation test
+regenerates this closure from actual archives and compares the tracked lists.
+
+The generator never installs or replaces product resources. After reviewing a new
+output, copy its accepted archives to their registry destinations and its three
+`recital-music*.xcfilelist` files into `scripts/`; retain the original production
+Satie bytes. Xcode's `install-research-recitals.py` merges only
+the reviewed Debug research archives, installs the original private seed paths and
+removes them again for Release. It does not copy source recordings or auxiliary MIDI.
+Its preflight validates every engraving page and the engraving's score identity as
+well as the four musical references. Page paths are included in both configurations'
+input lists; the normal Xcode bundle copy owns their installed files. Missing source
+pages fail before mutation even when the old built App still contains valid pages.
+
+```sh
+python3 scripts/test_install_research_recitals.py
+python3 Tools/PerformanceExport/test_stage_selection.py "$HP_EXPORT_BINARY"
+```
+
+The native `RecitalCorpusTests` additionally resolve every installed catalog entry
+from exactly one actual library source, rebuild the full plan, check every key/notation
+attack, and render every complete piece through YDP with audible opening and ending.
+Each generated audio file is then reused by the native player to check bounded
+play/pause, source-sample seek, natural completion, replay and close. No second
+render is needed. Run it in the visionOS Simulator test host described in
+[testing](../../docs/testing.md), separately from suites that simulate global audio
+interruptions. These checks supplement actual App transport and stage inspection.
 
 ## Replan actual hands or initialize mechanical gates
 
