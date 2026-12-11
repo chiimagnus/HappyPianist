@@ -76,6 +76,7 @@ enum GrandStaffMeasureStyleLayout {
 
     static func prepare(_ projection: ScoreNotationProjection) -> Prepared {
         guard !projection.measureStyleSpans.isEmpty else { return .init() }
+        let metrics = GrandStaffEngravingMetrics(printLayout: projection.printLayout)
         let sources = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
         let members = projection.performedOccurrences.compactMap { occurrence -> Member? in
             sources[occurrence.sourceNoteID].map { Member(source: $0, occurrence: occurrence) }
@@ -120,13 +121,13 @@ enum GrandStaffMeasureStyleLayout {
             case let .multipleRest(_, useSymbols):
                 // An inconsistent source must not conceal playable pitches.
                 guard affectedMembers.allSatisfy({ $0.source.isRest }) else { return }
-                path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.attributes)
+                path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.attributes, metrics: metrics)
                 for span in group.dropFirst() {
                     result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff >= 2 ? 2 : 1)
                 }
             case let .measureRepeat(count, slashes):
                 guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.attributes) else { return }
-                path = numbered(ink, number: count == 1 ? nil : count, attributes: first.attributes)
+                path = numbered(ink, number: count == 1 ? nil : count, attributes: first.attributes, metrics: metrics)
             default: return
             }
             result.hiddenIDs.formUnion(affectedMembers.map(\.id))
@@ -267,18 +268,19 @@ enum GrandStaffMeasureStyleLayout {
         return centered(path)
     }
 
-    private static func numbered(_ path: Path, number: Int?, attributes: [String: String]) -> Path {
+    private static func numbered(_ path: Path, number: Int?, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
         guard let number else { return path }
         var result = path
+        var textAttributes = metrics.wordAttributes(attributes)
+        textAttributes["font-weight"] = textAttributes["font-weight"] ?? "bold"
         let label = centered(Path(GrandStaffWrittenTextInk.measure(String(number),
-            attributes: ["font-weight": "bold"].merging(attributes) { _, written in written },
-            referenceEmStaffSpaces: 1.8).path))
+            attributes: textAttributes, referenceEmStaffSpaces: 1.8, metrics: metrics).path))
         let y = max(2.5, path.boundingRect.maxY + 0.5) - label.boundingRect.minY
         result.addPath(label, transform: .init(translationX: 0, y: y))
         return result
     }
 
-    private static func multipleRestInk(count: Int, useSymbols: Bool, attributes: [String: String]) -> Path {
+    private static func multipleRestInk(count: Int, useSymbols: Bool, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
         let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
         var path = Path()
         if useSymbols {
@@ -301,7 +303,7 @@ enum GrandStaffMeasureStyleLayout {
             path.addRect(CGRect(x: 0, y: -scale, width: cap, height: 2 * scale))
             path.addRect(CGRect(x: width - cap, y: -scale, width: cap, height: 2 * scale))
         }
-        return numbered(centered(path), number: count, attributes: attributes)
+        return numbered(centered(path), number: count, attributes: attributes, metrics: metrics)
     }
 
     private struct BeatUnit {

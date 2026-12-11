@@ -101,12 +101,19 @@ private func curveToken(_ raw: String?) -> String? {
 public struct ScoreTupletPortion: Equatable, Sendable {
     public var numberToken: String?
     public var typeToken: String?
-    public var dotCount: Int
+    public var numberAttributes: [String: String]
+    public var typeAttributes: [String: String]
+    public var dotAttributes: [[String: String]]
+    public var dotCount: Int { dotAttributes.count }
 
-    public init(numberToken: String? = nil, typeToken: String? = nil, dotCount: Int = 0) {
+    public init(numberToken: String? = nil, typeToken: String? = nil, dotCount: Int = 0,
+                numberAttributes: [String: String] = [:], typeAttributes: [String: String] = [:],
+                dotAttributes: [[String: String]]? = nil) {
         self.numberToken = numberToken
         self.typeToken = typeToken
-        self.dotCount = max(0, dotCount)
+        self.numberAttributes = numberAttributes
+        self.typeAttributes = typeAttributes
+        self.dotAttributes = dotAttributes ?? Array(repeating: [:], count: max(0, dotCount))
     }
 }
 

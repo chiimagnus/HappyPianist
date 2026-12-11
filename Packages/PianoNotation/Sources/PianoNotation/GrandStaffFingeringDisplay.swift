@@ -15,6 +15,26 @@ struct GrandStaffFingeringDisplay: Equatable {
 
     var placementToken: String? { fingerings[0].placementToken }
 
+    func writtenPoint(owner: ScoreNoteOccurrenceID, tick: Int, ordinal: Int,
+                      appearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]) -> ScoreWrittenPointMark {
+        let attributes = fingerings.first?.sourceID.flatMap { appearances[$0]?.attributes } ?? [:]
+        let placement = attributes.filter { ["default-x", "default-y", "relative-x", "relative-y"].contains($0.key) }
+        let runs: [ScoreWrittenPointMark.Run] = fingerings.enumerated().map { index, fingering in
+            var text = fingering.text
+            if index > 0 || (fingerings.count == 1 && fingering.substitution == .enabled) { text = "–" + text }
+            if fingerings[0].alternate == .enabled {
+                if index == 0 { text = "(" + text }
+                if index == fingerings.count - 1 { text += ")" }
+            }
+            let style = fingering.sourceID.flatMap { appearances[$0]?.attributes } ?? [:]
+            return .text(text, attributes: style.filter {
+                ["font-family", "font-size", "font-style", "font-weight", "color"].contains($0.key)
+            })
+        }
+        return .init(owner: .note(owner), sourceElementOrdinal: ordinal,
+            horizontalOriginTick: tick, attributes: placement, runs: runs)
+    }
+
     static func clusters(_ fingerings: [ScoreFingering]) -> [Self] {
         var groups: [[ScoreFingering]] = []
         for fingering in fingerings {

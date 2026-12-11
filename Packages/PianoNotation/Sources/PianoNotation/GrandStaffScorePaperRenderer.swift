@@ -302,8 +302,8 @@ public enum GrandStaffScorePaperRenderer {
             let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
-            drawText(label, attributes: layout.engravingMetrics.wordAttributes(numbering.attributes),
-                anchor: anchor, automaticY: 1, unit: system.unit, in: context)
+            drawText(label, attributes: numbering.attributes,
+                anchor: anchor, automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             let extraStaff: Int? = switch numbering.attributes["system"] {
             case "also-top" where staff != 1: 1
             case "also-bottom" where staff != 2: 2
@@ -312,9 +312,9 @@ public enum GrandStaffScorePaperRenderer {
             if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
                 let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
                 let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
-                drawText(label, attributes: layout.engravingMetrics.wordAttributes(numbering.attributes), anchor: CGPoint(x: anchor.x,
+                drawText(label, attributes: numbering.attributes, anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
-                    automaticY: 1, unit: system.unit, in: context)
+                    automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             }
         }
     }
@@ -339,9 +339,8 @@ public enum GrandStaffScorePaperRenderer {
                     smuflName: run.attributes["smufl"])?.glyph else { return nil }
                 text = glyph
             } else { text = run.text }
-            let attributes = run.isAccidental ? run.attributes : metrics.wordAttributes(run.attributes)
-            return (GrandStaffWrittenTextInk.measure(text, attributes: attributes,
-                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85), run.attributes)
+            return (GrandStaffWrittenTextInk.measure(text, attributes: run.attributes,
+                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85, metrics: metrics), run.attributes)
         }
         guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
         var pen = -0.5 - shaped.reduce(0.0) { $0 + $1.ink.advance }
@@ -402,11 +401,12 @@ public enum GrandStaffScorePaperRenderer {
     }
 
     private static func drawText(_ text: String, attributes: [String: String], anchor: CGPoint,
-                                 automaticY: Double, unit: CGFloat, musicFont: Bool = false, in context: GraphicsContext) {
+                                 automaticY: Double, unit: CGFloat, musicFont: Bool = false,
+                                 metrics: GrandStaffEngravingMetrics = .init(), in context: GraphicsContext) {
         var style = attributes
         style["halign"] = style["halign"] ?? "left"
         style["valign"] = style["valign"] ?? "bottom"
-        let ink = GrandStaffWrittenTextInk.measure(text, attributes: style, musicFont: musicFont, referenceEmStaffSpaces: musicFont ? 4 : 0.72)
+        let ink = GrandStaffWrittenTextInk.measure(text, attributes: style, musicFont: musicFont, referenceEmStaffSpaces: musicFont ? 4 : 0.72, metrics: metrics)
         let position = GrandStaffWrittenPosition(style)
         let x = anchor.x + (position?.x(automatic: 0, origin: 0) ?? 0) * unit
         let y = anchor.y - (position?.y(automatic: automaticY, origin: 0) ?? automaticY) * unit

@@ -87,3 +87,36 @@ import Testing
         }
     }
 }
+
+
+@Test func writtenTextFontFallbackAndPhysicalScaleShareOneMeasurement() {
+    let metrics = GrandStaffEngravingMetrics(defaults: .init(wordFont: [
+        "font-family": "MissingFontForNotationTest, Menlo", "font-size": "18",
+        "font-style": "italic", "font-weight": "bold"
+    ]), millimeters: 7, tenths: 40)
+    let doubled = GrandStaffEngravingMetrics(defaults: metrics.defaults, millimeters: 14, tenths: 40)
+    let text = "Allegro 123"
+    let inherited = GrandStaffWrittenTextInk.measure(text, attributes: [:], metrics: metrics)
+    let local = GrandStaffWrittenTextInk.measure(text, attributes: ["font-family": "Menlo"], metrics: metrics)
+    #expect(inherited.path == local.path)
+    #expect(inherited.advance == local.advance)
+    let upright = GrandStaffWrittenTextInk.measure(text, attributes: [
+        "font-style": "normal", "font-weight": "normal"
+    ], metrics: metrics)
+    #expect(upright.path != inherited.path)
+    let half = GrandStaffWrittenTextInk.measure(text, attributes: [:], metrics: doubled)
+    #expect(abs(inherited.advance / half.advance - 2) < 1e-6)
+    #expect(abs(inherited.path.boundingBoxOfPath.height / half.path.boundingBoxOfPath.height - 2) < 1e-6)
+    for (size, ratio) in [("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85), ("medium", 1.0),
+                          ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73)] {
+        #expect(metrics.wordFontRatio(size, referenceEmStaffSpaces: 0.92) == ratio)
+    }
+    for size in ["", "-3", "0", "nan", "inf", "invalid"] {
+        #expect(metrics.wordFontRatio(size, referenceEmStaffSpaces: 0.92) == 1)
+    }
+    let glyph = GrandStaffGlyphToken.dynamicForte.glyph
+    let plainMusic = GrandStaffWrittenTextInk.measure(glyph, attributes: [:], musicFont: true)
+    let styledMusic = GrandStaffWrittenTextInk.measure(glyph, attributes: [:], musicFont: true, metrics: metrics)
+    #expect(plainMusic.path == styledMusic.path)
+    #expect(plainMusic.advance == styledMusic.advance)
+}

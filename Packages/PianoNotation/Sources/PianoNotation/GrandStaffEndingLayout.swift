@@ -102,7 +102,7 @@ enum GrandStaffEndingLayout {
             var attributes = metrics.wordAttributes(start.attributes)
             attributes["font-weight"] = attributes["font-weight"] ?? "bold"
             let textInk = GrandStaffWrittenTextInk.measure(start.label, attributes: attributes,
-                                                          referenceEmStaffSpaces: 0.92)
+                                                          referenceEmStaffSpaces: 0.92, metrics: metrics)
             let textX = GrandStaffLineStyle.staffSpaces(start.attributes["text-x"], within: -256...256) ?? 0.35
             let textY = GrandStaffLineStyle.staffSpaces(start.attributes["text-y"], within: -64...64) ?? -0.85
 

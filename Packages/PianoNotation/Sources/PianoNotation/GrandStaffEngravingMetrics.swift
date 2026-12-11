@@ -18,9 +18,31 @@ struct GrandStaffGlyphBounds: Equatable, Sendable {
 
 struct GrandStaffEngravingMetrics: Equatable, Sendable {
     let defaults: ScoreEngravingDefaults
+    let physicalStaffSpacePoints: Double?
 
-    init(defaults: ScoreEngravingDefaults = .init()) {
+    init(defaults: ScoreEngravingDefaults = .init(), millimeters: Double? = nil, tenths: Double? = nil) {
         self.defaults = defaults
+        if let millimeters, let tenths, millimeters > 0, tenths > 0 {
+            let points = millimeters * (72 / 25.4) * (10 / tenths)
+            physicalStaffSpacePoints = points.isFinite && points > 0 ? points : nil
+        } else {
+            physicalStaffSpacePoints = nil
+        }
+    }
+
+    init(printLayout: ScorePrintLayout) {
+        self.init(defaults: printLayout.engraving, millimeters: printLayout.millimeters, tenths: printLayout.tenths)
+    }
+
+    /// Numeric written text sizes are points in the source score, not screen pixels.
+    /// With no physical scale, the role's reference em is the automatic medium size.
+    func wordFontRatio(_ token: String?, referenceEmStaffSpaces: Double) -> Double {
+        if let points = physicalStaffSpacePoints, let token, let size = Double(token),
+           size.isFinite, size > 0, referenceEmStaffSpaces > 0 {
+            let ratio = size / points / referenceEmStaffSpaces
+            if ratio.isFinite, ratio > 0 { return ratio }
+        }
+        return GrandStaffWrittenFontSize.ratio(token)
     }
 
     func lineWidth(_ type: String, fallback: Double) -> Double {

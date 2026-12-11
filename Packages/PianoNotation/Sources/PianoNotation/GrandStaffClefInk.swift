@@ -31,7 +31,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
             self.dimensions = dimensions
             self.glyph = glyph
             ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
-                octaveChange: source.octaveChange, attributes: source.attributes)
+                octaveChange: source.octaveChange, attributes: source.attributes, metrics: metrics)
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             // MusicXML ignores line for additional clefs; use the normal glyph anchor.
             let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
@@ -85,12 +85,14 @@ struct GrandStaffClefInk: Equatable, Sendable {
         return result
     }()
 
-    static func make(glyph: String, signToken: String?, octaveChange: Int?, attributes: [String: String] = [:]) -> Self {
+    static func make(glyph: String, signToken: String?, octaveChange: Int?, attributes: [String: String] = [:],
+                     metrics: GrandStaffEngravingMetrics = .init()) -> Self {
         guard !glyph.isEmpty else { return .init(path: Path(), advance: 0) }
         let key = key(glyph: glyph, signToken: signToken, octaveChange: octaveChange)
-        let textAttributes = attributes.filter { ["font-family", "font-style", "font-weight"].contains($0.key) }
+        let textAttributes = metrics.wordAttributes(attributes.filter { ["font-family", "font-style", "font-weight", "font-size"].contains($0.key) })
         if key.number != nil, !textAttributes.isEmpty {
-            return measure(key, textAttributes: textAttributes)
+            return measure(key, textAttributes: textAttributes, metrics: metrics,
+                           outerFontScale: GrandStaffWrittenFontSize.ratio(attributes["font-size"]))
         }
         return catalog[key] ?? measure(key)
     }
@@ -105,19 +107,21 @@ struct GrandStaffClefInk: Equatable, Sendable {
         return Key(glyph: glyph, number: number, above: number != nil && shift > 0)
     }
 
-    private static func measure(_ key: Key, textAttributes: [String: String] = [:]) -> Self {
+    private static func measure(_ key: Key, textAttributes: [String: String] = [:],
+                                metrics: GrandStaffEngravingMetrics = .init(), outerFontScale: Double = 1) -> Self {
         let base = GrandStaffWrittenTextInk.measure(key.glyph, attributes: [:], musicFont: true,
             referenceEmStaffSpaces: 4)
         var path = Path(base.path)
         if let number = key.number {
             let numeral = GrandStaffWrittenTextInk.measure(number, attributes: ["font-family": "TimesNewRomanPSMT"].merging(textAttributes) { _, written in written },
-                referenceEmStaffSpaces: 1.05)
+                referenceEmStaffSpaces: 1.05, metrics: metrics, normalizedBy: outerFontScale)
             let baseBounds = path.boundingRect
-            let numberBounds = numeral.path.boundingBoxOfPath
+            let numeralPath = Path(numeral.path)
+            let numberBounds = numeralPath.boundingRect
             let x = baseBounds.midX - numberBounds.midX
             let y = key.above ? baseBounds.maxY + 0.18 - numberBounds.minY
                 : baseBounds.minY - 0.18 - numberBounds.maxY
-            path.addPath(Path(numeral.path), transform: .init(translationX: x, y: y))
+            path.addPath(numeralPath, transform: .init(translationX: x, y: y))
         }
         return .init(path: path, advance: path.isEmpty ? base.advance : max(base.advance, path.boundingRect.maxX))
     }

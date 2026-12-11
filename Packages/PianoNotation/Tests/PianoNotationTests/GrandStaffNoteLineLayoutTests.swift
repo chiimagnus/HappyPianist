@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 @testable import PianoNotation
 import Testing
 
@@ -32,7 +33,8 @@ import Testing
         startTick: 0, endTick: 960,
         start: .init(x: 10, staffBlend: 0, y: 3), end: .init(x: 30, staffBlend: 1, y: 1),
         appearance: .init(lineType: .dashed, dashLength: 0.8, spaceLength: 0.4, argb: 0xFF123456),
-        wave: nil, label: .init(text: "slide", fontFamily: nil, fontSize: 0.85, italic: true, bold: false),
+        wave: nil, label: .init(text: "slide", path: Path(GrandStaffWrittenTextInk.measure(
+            "slide", attributes: ["font-style": "italic"], referenceEmStaffSpaces: 0.85).path)),
         sourceWidth: 20, phase: 0)
     let left = try #require(segment.clipped(lower: 12, upper: 20, origin: 12))
     let right = try #require(segment.clipped(lower: 20, upper: 28, origin: 20))
@@ -45,6 +47,7 @@ import Testing
     #expect(right.labelFraction == 0)
     #expect(left.startIdentity == right.startIdentity && left.endIdentity == right.endIdentity)
     #expect(left.appearance == segment.appearance && right.appearance == segment.appearance)
+    #expect(left.label == segment.label && right.label == segment.label)
     #expect(segment.clipped(lower: 30, upper: 40, origin: 30) == nil)
     #expect(segment.clipped(lower: 0, upper: 10, origin: 0) == nil)
 }

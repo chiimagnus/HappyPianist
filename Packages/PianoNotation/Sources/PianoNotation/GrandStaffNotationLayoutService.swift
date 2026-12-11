@@ -38,6 +38,17 @@ struct GrandStaffNotationLayoutService {
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         fileprivate let measureStyleSymbols: [GrandStaffMeasureStyleLayout.Symbol]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
+
+        func relatedExtentTicks(overlapping range: Range<Int>) -> Set<Int> {
+            let tremoloTicks = doubleTremolos.filter {
+                $0.occurrence.startTick < range.upperBound && $0.occurrence.stopTick >= range.lowerBound
+            }.flatMap { [$0.occurrence.startTick, $0.occurrence.stopTick] }
+            let tupletTicks = spanners.filter {
+                $0.kind == .tuplet && ($0.start?.tick ?? Int.min) < range.upperBound
+                    && ($0.end?.tick ?? Int.max) >= range.lowerBound
+            }.flatMap { [$0.start?.tick, $0.end?.tick].compactMap { $0 } }
+            return Set(tremoloTicks + tupletTicks)
+        }
     }
 
     fileprivate struct MeasuredAttributeChange: Sendable {
@@ -227,7 +238,7 @@ struct GrandStaffNotationLayoutService {
     }
 
     func prepare(input: Input) -> Prepared {
-        Self(metrics: .init(defaults: input.projection.printLayout.engraving)).prepareScore(input: input)
+        Self(metrics: .init(printLayout: input.projection.printLayout)).prepareScore(input: input)
     }
 
     private func prepareScore(input: Input) -> Prepared {
@@ -573,7 +584,11 @@ struct GrandStaffNotationLayoutService {
             return occurrence.source.isRest && !appearances.isEmpty ? (occurrence.occurrenceID, appearances) : nil
         })
         let bodyItems = chordBuild.items.filter { $0.chordID != nil }
+        let fingeringSources = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
+            occurrence.source.fingerings.isEmpty ? nil : (occurrence.occurrenceID, occurrence)
+        })
         let rawMarks = notationMarks(sourceMarks: sourceMarks, items: bodyItems, chords: chordBuild.chords,
+                                     fingeringSources: fingeringSources,
                                      beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)), rests: rests.filter(\.isBodyVisible),
                                      restArticulations: restArticulations,
                                      ornamentsByOccurrenceID: ornamentsByOccurrenceID,
@@ -663,6 +678,7 @@ struct GrandStaffNotationLayoutService {
         let spanners = pairedTupletSegments(occurrences: occurrences) +
             curveSegments(pairing: input.projection.curvePairing, occurrences: occurrences)
         let explicitCurveExtents = writtenCurveStaffExtents(segments: spanners, items: chordBuild.items)
+        let tupletExtents = tupletStaffExtents(segments: spanners, items: chordBuild.items, staffLayout: staffLayout)
         return Prepared(
             input: input, metrics: metrics,
             staffExtentSteps: occurrences.compactMap { occurrence in
@@ -690,7 +706,7 @@ struct GrandStaffNotationLayoutService {
                         return [(rest.tick, rest.staffNumber, Int(ceil(-geometry.end.y * 2))),
                                 (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
                     }
-                } + explicitCurveExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
+                } + explicitCurveExtents + tupletExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
                     let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
                     let keySteps = runs.flatMap { $0.additionalInkStaffSteps(scale: 0.82) }
                     let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(
@@ -735,6 +751,33 @@ struct GrandStaffNotationLayoutService {
                 return (id, events)
             })
         )
+    }
+
+    private func tupletStaffExtents(segments: [SpannerSegment], items: [GrandStaffNotationItem],
+                                   staffLayout: ScoreStaffLayout) -> [(tick: Int, staffNumber: Int, step: Int)] {
+        let tuplets = segments.filter { $0.kind == .tuplet }
+        guard !tuplets.isEmpty else { return [] }
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        return tuplets.flatMap { segment -> [(Int, Int, Int)] in
+            guard let owner = segment.start ?? segment.end, let display = owner.tupletDisplay, display.isVisible,
+                  !display.isEmpty || (segment.start?.bracketToken ?? segment.end?.bracketToken) != "no" else { return [] }
+            let above = GrandStaffNotationPlacement.vertical(sourceToken: segment.start?.placementToken ?? segment.end?.placementToken,
+                voice: owner.key.voice) == .above
+            let padding = max(0.45, display.outwardLabelExtent)
+                + Double(1 + segment.nestingLevel)
+                + metrics.lineWidth("tuplet bracket", fallback: 0.10) / 2
+            return [segment.start, segment.end].compactMap { $0 }.compactMap { endpoint in
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(
+                    staffNumber: endpoint.staffNumber, atTick: endpoint.tick))
+                let step = byID[endpoint.occurrenceID]?.staffStep
+                    ?? (above ? dimensions.centerStep * 2 : 0)
+                let baseline = dimensions.baseline(step)
+                let extent = baseline + (above ? 1 : -1) * (padding + 0.45 * dimensions.inkScale)
+                let steps = dimensions.staffSteps(lower: min(baseline, extent), upper: max(baseline, extent))
+                guard let outer = above ? steps.max() : steps.min() else { return nil }
+                return (endpoint.tick, endpoint.staffNumber, outer)
+            }
+        }
     }
 
     // Explicit source geometry can extend beyond the note's own staff extent.
@@ -961,8 +1004,13 @@ struct GrandStaffNotationLayoutService {
                 if mark.pointInk?.source.owner.isBarline == true {
                     position = spacing.barlinePositionsByTick[mark.tick]
                 } else if let source = mark.pointInk?.source, mark.writtenPosition?.defaultX != nil {
-                    position = spacing.barlinePositionsByTick[source.horizontalOriginTick]
-                        ?? spacing.position(at: Double(source.horizontalOriginTick))
+                    if case .note = source.owner {
+                        position = spacing.rhythmicPositionsByTick[source.horizontalOriginTick]
+                            ?? spacing.position(at: Double(source.horizontalOriginTick))
+                    } else {
+                        position = spacing.barlinePositionsByTick[source.horizontalOriginTick]
+                            ?? spacing.position(at: Double(source.horizontalOriginTick))
+                    }
                 } else {
                     position = isBarlineMark(mark.kind)
                         ? spacing.barlinePositionsByTick[mark.tick]
@@ -1220,7 +1268,7 @@ struct GrandStaffNotationLayoutService {
                 numberToken: tuplet.numberToken,
                 placementToken: tuplet.placementToken,
                 bracketToken: tuplet.bracketToken,
-                tupletDisplay: GrandStaffTupletDisplay(tuplet: tuplet, rhythm: source.writtenRhythm),
+                tupletDisplay: GrandStaffTupletDisplay(tuplet: tuplet, rhythm: source.writtenRhythm, metrics: metrics),
                 occurrence: occurrence
             )
         }
@@ -1476,6 +1524,7 @@ struct GrandStaffNotationLayoutService {
         sourceMarks: [ScoreNotationProjection.Mark],
         items: [GrandStaffNotationItem],
         chords: [GrandStaffNotationChord],
+        fingeringSources: [String: LayoutOccurrence],
         beamedChordIDs: Set<String>,
         rests: [GrandStaffNotationRest],
         restArticulations: [String: [ScoreArticulationAppearance]],
@@ -1613,6 +1662,11 @@ struct GrandStaffNotationLayoutService {
                 }
             }
             for (index, display) in GrandStaffFingeringDisplay.clusters(item.fingerings).enumerated() {
+                guard let occurrence = fingeringSources[item.occurrenceID] else { continue }
+                let written = display.writtenPoint(owner: occurrence.performedID, tick: item.tick,
+                    ordinal: display.fingerings.first?.sourceID?.sourceOrdinal ?? index,
+                    appearances: occurrence.source.appearance.fingeringAppearances)
+                guard let ink = GrandStaffPointInk.make(source: written, kind: .fingering, metrics: metrics) else { continue }
                 let placement = resolvedMarkPlacement(
                     sourceToken: display.placementToken,
                     kind: .fingering,
@@ -1631,7 +1685,9 @@ struct GrandStaffNotationLayoutService {
                     minimumStaffStep: item.staffStep,
                     maximumStaffStep: item.staffStep,
                     minimumStaffNumber: item.staffNumber,
-                    maximumStaffNumber: item.staffNumber
+                    maximumStaffNumber: item.staffNumber,
+                    attachedItemID: item.id,
+                    pointInk: ink
                 ))
             }
         }
@@ -1989,7 +2045,7 @@ struct GrandStaffNotationLayoutService {
                 previous: change.previousKeySignature, cancellation: change.keyCancellation,
                 clef: clef, precedingClef: precedingClef, origin: origin, barlineExtent: barlineExtents[change.tick], dimensions: dimensions)
             let automaticX = max(origin + key.advance, key.inlineMaxX.map { $0 + 0.4 } ?? origin)
-            let ink = change.meter.flatMap(GrandStaffMeterInk.make)
+            let ink = change.meter.flatMap { GrandStaffMeterInk.make($0, metrics: metrics) }
             let placed = ink.flatMap {
                 $0.placed(change.meter?.attributes ?? [:], automaticX: automaticX,
                     scale: GrandStaffMeterInk.inlineScale, dimensions: dimensions)

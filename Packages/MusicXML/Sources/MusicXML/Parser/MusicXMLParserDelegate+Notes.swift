@@ -120,7 +120,7 @@ extension MusicXMLParserDelegate {
         ))
     }
 
-    func updateTupletPortion(elementName: String, text: String) {
+    func updateTupletPortion(elementName: String, text: String? = nil, attributes: [String: String]? = nil) {
         guard state.isInNote, let index = state.noteTuplets.indices.last,
               state.elementPath.count >= 3 else { return }
         let path = Array(state.elementPath.suffix(3))
@@ -133,9 +133,14 @@ extension MusicXMLParserDelegate {
         }
         var portion = state.noteTuplets[index][keyPath: keyPath] ?? ScoreTupletPortion()
         switch elementName {
-        case "tuplet-number": portion.numberToken = text
-        case "tuplet-type": portion.typeToken = text
-        case "tuplet-dot": portion.dotCount += 1
+        case "tuplet-number":
+            if let text { portion.numberToken = text }
+            if let attributes { portion.numberAttributes = attributes }
+        case "tuplet-type":
+            if let text { portion.typeToken = text }
+            if let attributes { portion.typeAttributes = attributes }
+        case "tuplet-dot":
+            if let attributes { portion.dotAttributes.append(attributes) }
         default: return
         }
         state.noteTuplets[index][keyPath: keyPath] = portion
