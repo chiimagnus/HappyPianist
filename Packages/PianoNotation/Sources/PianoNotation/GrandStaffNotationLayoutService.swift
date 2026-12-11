@@ -266,7 +266,7 @@ struct GrandStaffNotationLayoutService {
                 durationTicks: source.writtenDurationTicks,
                 writtenPitch: writtenPitch,
                 clef: source.clef,
-                keySignatureFifths: source.keySignature?.fifths ?? 0,
+                keySignature: source.keySignature,
                 displayedAccidental: nil,
                 isGrace: source.isGrace,
                 noteSize: noteSize,
@@ -313,7 +313,7 @@ struct GrandStaffNotationLayoutService {
         let durationTicks: Int
         let writtenPitch: ScoreWrittenPitch
         let clef: ScoreNotationProjection.ClefFact?
-        let keySignatureFifths: Int
+        let keySignature: ScoreKeySignature?
         var displayedAccidental: GrandStaffAccidental?
         let isGrace: Bool
         let noteSize: ScoreNoteSize
@@ -607,7 +607,7 @@ struct GrandStaffNotationLayoutService {
                     }
                 } + explicitCurveExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
                     let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
-                    let keySteps = runs.flatMap { $0.displacedInkStaffSteps(scale: 0.82) }
+                    let keySteps = runs.flatMap { $0.additionalInkStaffSteps(scale: 0.82) }
                     let meterSteps = measured.meterInk.map { ink in
                         [floor(4 + 2 * ink.bounds.minY), ceil(4 + 2 * ink.bounds.maxY)].compactMap { Int(exactly: $0) }
                     } ?? []
@@ -1265,6 +1265,7 @@ struct GrandStaffNotationLayoutService {
 
     private func resolvingDisplayedAccidentals(_ notes: [LayoutNote]) -> [LayoutNote] {
         var accidentalState: [AccidentalMeasureKey: [AccidentalPitchKey: Double]] = [:]
+        var activeKeys: [AccidentalMeasureKey: ScoreKeySignature] = [:]
         return notes.sorted { lhs, rhs in
             if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
             if lhs.staffNumber != rhs.staffNumber { return lhs.staffNumber < rhs.staffNumber }
@@ -1280,9 +1281,15 @@ struct GrandStaffNotationLayoutService {
                 occurrenceIndex: performedID.occurrenceIndex,
                 staffNumber: note.staffNumber
             )
+            if activeKeys[measureKey] != note.keySignature {
+                activeKeys[measureKey] = note.keySignature
+                accidentalState.removeValue(forKey: measureKey)
+            }
             let pitchKey = AccidentalPitchKey(step: writtenPitch.step, octave: writtenPitch.octave)
-            let expectedAlter = accidentalState[measureKey]?[pitchKey]
-                ?? keySignatureAlter(step: writtenPitch.step, fifths: note.keySignatureFifths)
+            let keyAlter: Double? = if let signature = note.keySignature {
+                signature.alteration(forStep: writtenPitch.step)
+            } else { 0 }
+            let expectedAlter = accidentalState[measureKey]?[pitchKey] ?? keyAlter
             var resolved = note
             if writtenPitch.accidentalToken != nil || writtenPitch.alter != expectedAlter {
                 resolved.displayedAccidental = accidental(
@@ -1314,14 +1321,6 @@ struct GrandStaffNotationLayoutService {
                 ?? GrandStaffWrittenColor.argb(appearance.noteAttributes["color"]),
             style: .init(attributes: appearance.accidentalAttributes)
         )
-    }
-
-    private func keySignatureAlter(step: String, fifths: Int) -> Double {
-        let clamped = max(-7, min(7, fifths))
-        let orderedSteps = clamped >= 0
-            ? ["F", "C", "G", "D", "A", "E", "B"]
-            : ["B", "E", "A", "D", "G", "C", "F"]
-        return orderedSteps.prefix(abs(clamped)).contains(step.uppercased()) ? (clamped >= 0 ? 1 : -1) : 0
     }
 
     private func ledgerStaffSteps(for staffStep: Int) -> [Int] {

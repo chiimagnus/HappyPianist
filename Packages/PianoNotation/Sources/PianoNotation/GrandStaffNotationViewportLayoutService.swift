@@ -175,7 +175,7 @@ struct GrandStaffNotationViewportLayoutService {
         }
         let headerKeyBounds: [(CGFloat, CGFloat)] = [1, 2].compactMap { staff in
             guard let run = context?.keyRun(staffNumber: staff) else { return nil }
-            let steps = run.displacedInkStaffSteps(scale: 1)
+            let steps = run.additionalInkStaffSteps(scale: 1)
             guard let low = steps.min(), let high = steps.max() else { return nil }
             let bottom = staff >= 2 ? bassBottomLineY : trebleBottomLineY
             return (bottom - CGFloat(high) * resolvedLineSpacing / 2,

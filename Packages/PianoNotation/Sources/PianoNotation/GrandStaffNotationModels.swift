@@ -496,11 +496,12 @@ public struct GrandStaffNotationContext: Equatable {
     }
 
     func keyRun(staffNumber: Int) -> GrandStaffKeyLayout.Run? {
-        guard let key = keySignatures[staffNumber], key.isPrintObjectVisible, key.fifths != 0 else { return nil }
+        guard let key = keySignatures[staffNumber], key.isPrintObjectVisible else { return nil }
         let lower = staffNumber >= 2
         let clef = GrandStaffClefPlacement(signToken: lower ? bassClefSignToken : trebleClefSignToken,
             line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber)
-        return .init(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0, clef: clef, octaves: key.octaves)
+        let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef)
+        return run.glyphs.isEmpty ? nil : run
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.

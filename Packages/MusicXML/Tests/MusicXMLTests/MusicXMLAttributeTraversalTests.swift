@@ -266,3 +266,44 @@ func keyOctavesRetainOrderAndLegalBoundariesWithoutLeakingBetweenDeclarations(fi
     #expect(score.keySignatureEvents[2].signature.octaves.isEmpty)
     #expect(score.keySignatureEvents[2].cancellation == nil)
 }
+
+
+@Test
+func mixedKeyDeclarationsRetainOrderGlyphOverridesOctavesAndExplicitEmptyReset() throws {
+    let tokens = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }.map(\.rawValue) + ["other"]
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>"
+    let variants = tokens.enumerated().map { index, token in
+        let smufl = token == "other" ? " smufl=\"accidentalQuarterToneSharpStein\"" : ""
+        return """
+        <measure number="\(index + 2)"><attributes><key><key-step>B</key-step><key-alter>-1</key-alter>
+        <key-accidental>\(token == "other" ? "flat" : token)</key-accidental><key-step>C</key-step><key-alter>0.5</key-alter>
+        <key-accidental\(smufl)>\(token)</key-accidental><key-step>F</key-step><key-alter>2</key-alter>
+        <key-octave number="2">6</key-octave></key></attributes>\(note)</measure>
+        """
+    }.joined()
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><key><fifths>3</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time></attributes>\(note)</measure>
+    \(variants)
+    <measure number="\(tokens.count + 2)"><attributes><key print-object="no"/></attributes>\(note)</measure>
+    <measure number="\(tokens.count + 3)"><attributes><key><fifths>-2</fifths></key></attributes>\(note)</measure>
+    </part></score-partwise>
+    """
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(score.keySignatureEvents.count == tokens.count + 3)
+    for (token, event) in zip(tokens, score.keySignatureEvents.dropFirst()) {
+        #expect(event.fifths == nil)
+        #expect(event.signature.content == .nonTraditional([
+            .init(step: "B", alter: -1, accidentalToken: token == "other" ? "flat" : token),
+            .init(step: "C", alter: 0.5, accidentalToken: token,
+                smuflName: token == "other" ? "accidentalQuarterToneSharpStein" : nil),
+            .init(step: "F", alter: 2)
+        ]))
+        #expect(event.signature.octaves == [.init(number: 2, octave: 6)])
+        #expect(event.cancellation == nil)
+    }
+    let empty = try #require(score.keySignatureEvents.dropLast().last)
+    #expect(empty.signature.content == .nonTraditional([]))
+    #expect(!empty.signature.isPrintObjectVisible && empty.signature.octaves.isEmpty)
+    #expect(score.keySignatureEvents.last?.signature == .init(fifths: -2))
+}
