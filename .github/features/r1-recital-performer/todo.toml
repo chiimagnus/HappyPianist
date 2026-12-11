@@ -45,13 +45,21 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress，当前无活跃构建或求解命令。下一步只对第2轮保存的真实停止态提取Core尾部step/trial证据，\
-定位noEffectiveStep；未授权盲调第三轮。全0–4.17秒首段、release、连续路径、原生研究回放及交互尚未验收。\
-CRH原件根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i，逐phase的run-identity、terminal、\
-summary及receipt均已落盘；中断恢复先读终态，不重启旧command。
+2026-12-12 当前恢复点：T22仍in_progress，当前无活跃构建或求解。\
+尾部诊断28e99315-4585-4fcd-88c8-95b9c1aae546（t22-stop-diagnostics-v1）已exit0/3pass0skip；\
+两新小测及同200确定性probe31.943s通过，探索仍2轮。与第2轮全部旧report字段仅排timings/wall后逐值0差，binding/recovery逐字相同；\
+没有算法/目标/阈值/预算变化。真实最后接受iteration59，停止iteration60的16个拒绝trial完整记录，normalY=-0.943533，终态clearance \
+deficit/normal violation均0，minimum search margin约20.1476µm；这些是停步线索，不先定根因。\
+下一步根据该真实trial/活动约束做定向复现和根因修复，不盲增迭代。CRH根=/Volumes/CRH/HappyPianist-T22-current-20261212.tl8qf__i，\
+phase前缀terminal/identity/comparison与probe-stop-diagnostics/rain-probe-9657B069-20CB-4293-B7A1-1EB3C66B9F80；\
+report SHA5e44e41620db114a8dd16662792ac5776997b666f16121b6eaef05226390a31a，\
+长期锚点research/2026-12-12/native-rain-generation/round2/stop-diagnostics/receipt.json。\
+诊断两文件冻结Gen33297574…/Tests3036d064…，完整旧端点输入保留source-endpoint-baseline，仅owned增量进入工作副本。全0–4.17秒、\
+release、连续路径及原生研究交互尚未验收。
 
 已保存基础：合同/唯一采样器1ad37c2ee419df2cfce3565528e9613980615044；\
-同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。55定义/145实例联合Green及21定义/26实例writer \
+同次捕获与唯一原生TRS写出56f8c209ccd702d8d00f93a745d387f747a76734。\
+原生生成/检查点/研究入口基线405dc5d603408c2792fb831d135333eaba121200已保存。55定义/145实例联合Green及21定义/26实例writer \
 Green保留真实probe skip范围；完整冻结集成57定义/147实例和默认门2/2实际用ZIP0.9.21。发现自动解析后保留旧结果，官方锁版本开关恢复主树0.9.20/22787ffb，\
 b2fbcf13真实链1/1通过；manifest/resolved/checkout三者已核，main锁文件未改。六组原生绑定往返固定通道/矩阵/材料差异0，\
 Core/Float误差另计约0.195µm。\

@@ -170,6 +170,38 @@ struct RecitalNativeMotionGenerationTests {
         #expect(partial.summary.incompleteTrailingBytes == tail.count && partial.summary.rejection == nil)
     }
 
+    @Test func diagnosticNonfiniteNumbersDoNotRelaxPoseEncoding() throws {
+        typealias Number = Generation.SolverDiagnostics.Number
+        let numbers: [Number] = [Number(1.25), Number(.nan), Number(.infinity), Number(-.infinity)]
+        let data = try JSONEncoder().encode(numbers)
+        #expect(try JSONDecoder().decode([Number].self, from: data) == numbers)
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(text.contains("nan") && text.contains("positiveInfinity") && text.contains("negativeInfinity"))
+        #expect(throws: EncodingError.self) { try JSONEncoder().encode(Number.finite(.infinity)) }
+
+        struct Envelope: Encodable {
+            let diagnostics: [Number]
+            let pose: RecitalCompleteMotionDocument.JointTransform
+        }
+        let invalidPose = RecitalCompleteMotionDocument.JointTransform(position: [.infinity, 0, 0],
+            rotation: [0, 0, 0, 1], scale: [1, 1, 1])
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(Envelope(diagnostics: numbers, pose: invalidPose))
+        }
+    }
+
+    @Test func diagnosticTailNeverRelabelsTheLastAcceptedTrialAsAStoppingTrial() {
+        typealias Diagnostics = Generation.SolverDiagnostics
+        // Failed trials of the accepted round remain distinct from later attempts.
+        let recorded = [58, 59, 59, 60, 60]
+        #expect(Diagnostics.trialIndices(after: 59, in: recorded) == [3, 4])
+        // Budget exhaustion or an unrecorded exit cannot invent a trial for a later round.
+        #expect(Diagnostics.trialIndices(after: 16, in: [15, 16]) == [])
+        #expect(Diagnostics.trialIndices(after: 59, in: [58, 59]) == [])
+        #expect(Diagnostics.trialIndices(after: nil, in: [1, 1]) == [0, 1])
+        #expect(Diagnostics.trialIndices(after: nil, in: []) == [])
+    }
+
     /// Explicitly selected research operation. The first run uses zero iterations
     /// unless the coordinator supplies a bounded exploration budget.
     @MainActor
@@ -354,7 +386,7 @@ struct RecitalNativeMotionGenerationTests {
         return .init(time: time, role: eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic",
             values: [value], iterations: 1, termination: String(describing: termination),
             acceptedStepCount: acceptedStepCount, candidateEligibility: eligibility, wallSeconds: 0, timings: nil,
-            solverContactDistanceMeters: 0, solverPointTargetDistanceMeters: 0,
+            solverDiagnostics: nil, solverContactDistanceMeters: 0, solverPointTargetDistanceMeters: 0,
             pose: .init(jointNames: ["fixture"], joints: [joint]),
             preconversionMeasurement: measurement, encodedPoseMeasurement: measurement)
     }
