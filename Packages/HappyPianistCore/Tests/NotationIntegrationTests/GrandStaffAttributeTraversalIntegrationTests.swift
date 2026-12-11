@@ -821,7 +821,7 @@ func inlineClefColumnReservesMeasuredWidthForFollowingAttributes(sign: String, o
     let xml = """
         <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
         <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note></measure>
-        <measure number="2"><attributes><key><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>\(sign)</sign><line>\(line)</line><clef-octave-change>\(octave)</clef-octave-change></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure>
+        <measure number="2"><attributes><key><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef after-barline="yes"><sign>\(sign)</sign><line>\(line)</line><clef-octave-change>\(octave)</clef-octave-change></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type></note></measure>
         </part></score-partwise>
         """
     let source = try MusicXMLParser().parse(data: Data(xml.utf8))
@@ -1040,7 +1040,7 @@ func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff
         let xml = """
         <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
         <measure number="1"><attributes><divisions>4</divisions><key number="\(staff)"><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="\(staff)"><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note></measure>
-        <measure number="2"><attributes><key number="\(staff)"><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef number="\(staff)" additional="no"><sign>F</sign><line>4</line></clef>\(declarations)</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>\(staff)</staff></note></measure>
+        <measure number="2"><attributes><key number="\(staff)"><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef number="\(staff)" additional="no" after-barline="yes"><sign>F</sign><line>4</line></clef>\(declarations)</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>\(staff)</staff></note></measure>
         </part></score-partwise>
         """
         let source = try MusicXMLParser().parse(data: Data(xml.utf8))
@@ -1054,8 +1054,8 @@ func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff
     }
     func declarations(_ size: ScoreNoteSize, line: Int, hidden: Bool) -> String {
         """
-        <clef number="\(staff)" additional="yes" size="\(size.rawValue)" print-object="\(hidden ? "no" : "yes")" id="cue-g"><sign>G</sign><line>\(line)</line></clef>
-        <clef number="\(staff)" additional="yes" size="cue" print-object="\(hidden ? "no" : "yes")" id="cue-c"><sign>C</sign><line>\(line)</line></clef>
+        <clef number="\(staff)" additional="yes" after-barline="yes" size="\(size.rawValue)" print-object="\(hidden ? "no" : "yes")" id="cue-g"><sign>G</sign><line>\(line)</line></clef>
+        <clef number="\(staff)" additional="yes" after-barline="yes" size="cue" print-object="\(hidden ? "no" : "yes")" id="cue-c"><sign>C</sign><line>\(line)</line></clef>
         """
     }
     let control = try make("")
@@ -1152,6 +1152,157 @@ func writtenClefStyleReachesMeasuredHeaderAndInlineInk(staff: Int, auxiliary: Bo
                 #expect(Set([0, 4, 5].map { samples[$0].hash }).count == 3)
             }
             print("CLEF_STYLE|\(staff)|\(auxiliary)|\(width)|\(theme)")
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [1, 2], ["", "no", "yes"])
+func clefBarlinePlacementFollowsWrittenBoundaryAndKeepsSound(staff: Int, after: String) throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let placement = after.isEmpty ? "" : "after-barline=\"\(after)\""
+    let note = """
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note>
+    """
+    let change = """
+    <attributes><clef number="\(staff)" \(placement)><sign>F</sign><line>3</line></clef></attributes>
+    """
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="\(staff)"><sign>G</sign><line>2</line></clef></attributes>\(note)\(note)</measure>
+    <measure number="2">\(change)\(note)<attributes><clef number="\(staff)" \(placement)><sign>C</sign><line>4</line></clef></attributes>\(note)</measure>
+    </part></score-partwise>
+    """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: placement, with: after.isEmpty ? "" : "after-barline=\"yes\"").utf8))
+    let plan = makeTestScorePerformancePlan(from: source)
+    #expect(plan.noteEvents == makeTestScorePerformancePlan(from: control).noteEvents)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: source)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures))
+    let capacity = 100.0
+    let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: capacity, scrollTick: Double(2*q))
+    let boundary = try #require(layout.attributeChanges.first { $0.tick == 2*q && $0.staffNumber == staff })
+    let barline = try #require(boundary.barlineXPosition)
+    let run = try #require(boundary.clefPlacements.first)
+    let left = boundary.xPosition + run.minX / capacity
+    let right = boundary.xPosition + run.maxX / capacity
+    #expect(after == "yes" ? left > barline : right < barline)
+    let mid = try #require(layout.attributeChanges.first { $0.tick == 3*q && $0.staffNumber == staff })
+    #expect(mid.barlineXPosition == nil)
+    let midRun = try #require(mid.clefPlacements.first)
+    #expect(abs(midRun.x + 1) < 1e-9)
+    #expect(layout.items.first { $0.tick == 2*q && $0.staffNumber == staff }?.staffStep == 8)
+    #expect(layout.items.first { $0.tick == 3*q && $0.staffNumber == staff }?.staffStep == 6)
+}
+
+@MainActor
+@Test(arguments: [1, 2], ["before", "after", "hidden"])
+func writtenAttributeFamilyHasIdenticalPartwiseAndTimewiseInk(staff: Int, variant: String) throws {
+    try PianoNotationFont.register()
+    let otherStaff = 3 - staff
+    let hidden = variant == "hidden"
+    let after = variant == "after"
+    let visibility = hidden ? "no" : "yes"
+    let q = ScoreTimebase.ticksPerQuarter
+    let partList = "<part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list>"
+    let notes = """
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type><staff>2</staff></note>
+        """
+    let initial = """
+        <attributes><divisions>4</divisions><key><fifths>2</fifths><mode>major</mode></key>
+        <time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        """
+    let changed = """
+        <attributes>
+        <key number="\(staff)" id="written-key" print-object="\(visibility)" color="#0000FF" font-family="serif" font-style="italic" font-weight="bold" font-size="12" default-x="8" default-y="-10" relative-x="2" relative-y="5">
+        <cancel location="before-barline">2</cancel><fifths>-3</fifths><mode>minor</mode><key-octave number="1">4</key-octave></key>
+        <time number="\(staff)" id="written-time" print-object="\(visibility)" symbol="normal" separator="horizontal" font-size="12" relative-x="4" relative-y="5" color="#008000">
+        <beats>3+2</beats><beat-type>8</beat-type><interchangeable separator="vertical" symbol="normal"><time-relation>equals</time-relation><beats>5</beats><beat-type>8</beat-type></interchangeable></time>
+        <clef number="\(staff)" id="written-clef" after-barline="\(after ? "yes" : "no")" print-object="\(visibility)" color="#FF0000" font-family="sans-serif" font-style="italic" font-weight="bold" font-size="12" relative-x="-2" default-y="-10" relative-y="5">
+        <sign>C</sign><line>1</line><clef-octave-change>3</clef-octave-change></clef>
+        <clef number="\(staff)" id="auxiliary-clef" additional="yes" size="cue" after-barline="yes" print-object="\(visibility)"><sign>F</sign><line>1</line></clef></attributes>
+        """
+    let measures = [
+        initial + notes,
+        "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" + changed + notes,
+        notes + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>",
+        notes
+    ]
+    func document(timewise: Bool) -> String {
+        let body = measures.enumerated().map { index, content in
+            "<measure number=\"\(index + 1)\">" + (timewise ? "<part id=\"P1\">\(content)</part>" : content) + "</measure>"
+        }.joined()
+        let form = timewise ? "score-timewise" : "score-partwise"
+        return "<\(form) version=\"4.0\">\(partList)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(form)>"
+    }
+    let source = try [false, true].map { try MusicXMLParser().parse(data: Data(document(timewise: $0).utf8)) }
+    #expect(source[0].clefEvents == source[1].clefEvents)
+    #expect(source[0].keySignatureEvents == source[1].keySignatureEvents)
+    #expect(source[0].timeSignatureEvents == source[1].timeSignatureEvents)
+    let expanded = source.map { MusicXMLStructureExpander().expandStructureIfPossible(score: $0) }
+    #expect(expanded.allSatisfy { $0.approximationReason == nil })
+    let performed = expanded.map(\.score)
+    let plans = performed.map { makeTestScorePerformancePlan(from: $0) }
+    #expect(plans[0].noteEvents == plans[1].noteEvents)
+    let projections = zip(source, zip(performed, plans)).map {
+        ScoreNotationProjection(plan: $0.1.1, sourceScore: $0.0, performedScore: $0.1.0)
+    }
+    #expect(projections[0].attributeChanges == projections[1].attributeChanges)
+    #expect(projections[0].sourceNotes == projections[1].sourceNotes)
+    #expect(projections[0].performedOccurrences == projections[1].performedOccurrences)
+    let repeatedSource = try #require(source[0].measures.first { $0.sourceMeasureNumberToken == "2" })
+    let visits = performed[0].measures.filter { $0.sourceMeasureIndex == repeatedSource.sourceMeasureIndex }
+    #expect(visits.count == 2)
+    let service = GrandStaffNotationLayoutService()
+    let model = GrandStaffNotationPresentationViewModel()
+    let prepared = zip(projections, performed).map { service.prepare(input: .init(projection: $0.0, measureSpans: $0.1.measures)) }
+    let timelines = performed.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    for visit in visits {
+        let tick = visit.startTick
+        let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: tick) }
+        #expect(contexts[0] == contexts[1])
+        let written = try #require(contexts[0].keySignatures[staff])
+        #expect(written.modeToken == "minor")
+        #expect(written.attributes["id"] == "written-key")
+        #expect(written.attributes["font-family"] == "serif")
+        #expect(written.attributes["font-style"] == "italic")
+        #expect(written.attributes["font-weight"] == "bold")
+        #expect(contexts[0].keySignatures[otherStaff]?.fifths == 2)
+        #expect(contexts[0].meters[staff]?.components == [.init(beatGroups: [3, 2], beatType: 8)])
+        #expect(contexts[0].meters[staff]?.interchangeable?.relationToken == "equals")
+        #expect(contexts[0].meters[otherStaff]?.totalBeats == 1)
+        let current = staff == 1 ? contexts[0].trebleClef : contexts[0].bassClef
+        #expect(current?.attributes["id"] == "written-clef" && current?.octaveChange == 3 && current?.line == 1)
+        #expect(current?.attributes["font-family"] == "sans-serif")
+        #expect(current?.attributes["font-style"] == "italic" && current?.attributes["font-weight"] == "bold")
+        let size = CGSize(width: 1600, height: 320)
+        for theme in [ColorScheme.light, .dark] {
+            let inline = try prepared.indices.map { index in
+                let initialContext = GrandStaffNotationContext(attributeTimeline: timelines[index], atTick: 0)
+                let presentation = model.makePresentation(size: size, lineSpacing: 14, prepared: prepared[index],
+                    overlay: .empty, context: initialContext, focusedHand: nil, scrollTick: Double(tick))
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            let header = try contexts.map { context in
+                let presentation = model.makePresentation(size: size, lineSpacing: 14,
+                    projection: ScoreNotationProjection(sourceNotes: []), overlay: .empty,
+                    measureSpans: [], context: context, focusedHand: nil, scrollTick: 0)
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            #expect(inline[0].hash == inline[1].hash && header[0].hash == header[1].hash)
+            if hidden {
+                #expect(inline[0].red == 0 && inline[0].blue == 0 && header[0].red == 0 && header[0].blue == 0)
+            } else {
+                #expect(inline[0].red > 0 && inline[0].blue > 0 && header[0].red > 0 && header[0].blue > 0)
+            }
+            print("ATTRIBUTE_FAMILY|\(staff)|\(variant)|\(tick / q)|\(theme)|\(header[0].hash)|\(inline[0].hash)")
         }
     }
 }

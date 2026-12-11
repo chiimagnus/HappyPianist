@@ -34,6 +34,7 @@ struct GrandStaffNotationLayoutService {
     fileprivate struct MeasuredAttributeChange: Sendable {
         let source: ScoreNotationProjection.AttributeChange
         let clefPlacements: [GrandStaffClefInk.Placement]
+        let clefsBeforeBarline: [GrandStaffClefInk.Placement]
         let meterInk: GrandStaffMeterInk.Placement?
         let keyLayout: GrandStaffKeyLayout
         let hasInline: Bool
@@ -544,13 +545,21 @@ struct GrandStaffNotationLayoutService {
             barlineExtents[mark.tick] = max(barlineExtents[mark.tick] ?? 0, max(extents.left, extents.right))
         }
         barlineExtents.merge(Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max)
-        let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents)
+        let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
+            measureStartTicks: Set(measureSpans.map(\.startTick)))
         let attributeGroups = Dictionary(grouping: measuredAttributes.filter(\.hasInline), by: { $0.source.tick })
         var barlineLeftExtents = barlineExtents
+        var barlineRightExtents = barlineExtents
         for change in measuredAttributes {
+            let tick = change.source.tick
             if let run = change.keyLayout.beforeBarline {
-                let tick = change.source.tick
-                barlineLeftExtents[tick] = max(barlineLeftExtents[tick] ?? 0, -run.x + 0.1)
+                let bounds = run.horizontalBounds(scale: 0.82)
+                barlineLeftExtents[tick] = max(barlineLeftExtents[tick] ?? 0, -bounds.lowerBound + 0.1)
+                barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, bounds.upperBound + 0.1)
+            }
+            for clef in change.clefsBeforeBarline {
+                barlineLeftExtents[tick] = max(barlineLeftExtents[tick] ?? 0, -clef.minX + 0.1)
+                barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, clef.maxX + 0.1)
             }
         }
         let spacing = horizontalSpacingService.makeLayout(
@@ -563,7 +572,7 @@ struct GrandStaffNotationLayoutService {
             ) + invisibleSpacingColumns(occurrences: occurrences, items: chordBuild.items, rests: rests),
             barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: Set(attributeGroups.keys),
-            barlineExtentsByTick: barlineExtents,
+            barlineExtentsByTick: barlineRightExtents,
             barlineLeftExtentsByTick: barlineLeftExtents,
             attributeLeftExtentsByTick: attributeGroups.mapValues { $0.map(\.leftExtent).max() ?? 1.1 },
             attributeRightExtentsByTick: attributeGroups.mapValues { $0.map(\.rightExtent).max() ?? 1.1 }
@@ -612,7 +621,7 @@ struct GrandStaffNotationLayoutService {
                     let meterSteps = measured.meterInk.map { ink in
                         [floor(4 + 2 * ink.bounds.minY), ceil(4 + 2 * ink.bounds.maxY)].compactMap { Int(exactly: $0) }
                     } ?? []
-                    let clefSteps = measured.clefPlacements.flatMap(\.staffSteps)
+                    let clefSteps = (measured.clefPlacements + measured.clefsBeforeBarline).flatMap(\.staffSteps)
                     return (keySteps + meterSteps + clefSteps).map { (measured.source.tick, measured.source.staff, $0) }
                 },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
@@ -901,12 +910,18 @@ struct GrandStaffNotationLayoutService {
                 visible(origin: xPosition, left: $0.bounds.minX, right: $0.bounds.maxX)
             } ?? false
             let keyVisible = measured.keyLayout.inline.contains {
-                visible(origin: xPosition, left: $0.x, right: $0.x + $0.width)
+                let bounds = $0.horizontalBounds(scale: 0.82)
+                return visible(origin: xPosition, left: bounds.lowerBound, right: bounds.upperBound)
             }
             let cancellationVisible = measured.keyLayout.beforeBarline.flatMap { run in
-                barlineX.map { visible(origin: $0, left: run.x, right: run.x + run.width) }
+                let bounds = run.horizontalBounds(scale: 0.82)
+                return barlineX.map { visible(origin: $0, left: bounds.lowerBound, right: bounds.upperBound) }
             } ?? false
-            let clefVisible = measured.clefPlacements.contains {
+            let precedingClefs = barlinePosition.map { barline in
+                measured.clefsBeforeBarline.map { $0.translatedX(by: barline - position) }
+            } ?? []
+            let clefs = precedingClefs + measured.clefPlacements
+            let clefVisible = clefs.contains {
                 visible(origin: xPosition, left: $0.minX, right: $0.maxX)
             }
             guard anchorVisible || clefVisible || meterVisible || keyVisible || cancellationVisible else { return nil }
@@ -915,7 +930,7 @@ struct GrandStaffNotationLayoutService {
                 tick: change.tick,
                 xPosition: xPosition,
                 staffNumber: change.staff,
-                clefPlacements: measured.clefPlacements,
+                clefPlacements: clefs,
                 keySignature: change.keySignature,
                 keyLayout: measured.keyLayout,
                 barlineXPosition: barlineX,
@@ -1833,16 +1848,22 @@ struct GrandStaffNotationLayoutService {
 
     private func measureAttributeChanges(
         _ changes: [ScoreNotationProjection.AttributeChange],
-        barlineExtents: [Int: Double]
+        barlineExtents: [Int: Double], measureStartTicks: Set<Int>
     ) -> [MeasuredAttributeChange] {
         changes.compactMap { change in
-            let primary = change.clef.flatMap { GrandStaffClefInk.Placement($0, x: -1) }
+            let boundaryExtent = measureStartTicks.contains(change.tick) ? barlineExtents[change.tick] : nil
+            func isBeforeBarline(_ clef: ScoreClef) -> Bool {
+                boundaryExtent != nil && clef.attributes["after-barline"] != "yes"
+            }
+            let primary = change.clef.flatMap {
+                isBeforeBarline($0) ? nil : GrandStaffClefInk.Placement($0, x: -1)
+            }
             var clefPlacements = [primary].compactMap { $0 }
             var origin = max(GrandStaffMeterInk.inlineStart(clef: primary?.source.signToken), primary?.nextX ?? -1)
-            for auxiliary in change.additionalClefs {
+            for auxiliary in change.additionalClefs where !isBeforeBarline(auxiliary) {
                 guard let placement = GrandStaffClefInk.Placement(auxiliary, x: origin) else { continue }
                 clefPlacements.append(placement)
-                origin = placement.nextX
+                origin = max(origin, placement.nextX)
             }
             let effectiveClef = change.clef ?? change.precedingClef
             let clef = GrandStaffClefPlacement(signToken: effectiveClef?.signToken,
@@ -1852,21 +1873,36 @@ struct GrandStaffNotationLayoutService {
             let key = GrandStaffKeyLayout.make(signature: change.keySignature,
                 previous: change.previousKeySignature, cancellation: change.keyCancellation,
                 clef: clef, precedingClef: precedingClef, origin: origin, barlineExtent: barlineExtents[change.tick])
-            let automaticX = origin + key.advance
+            let automaticX = max(origin + key.advance, key.inlineMaxX.map { $0 + 0.4 } ?? origin)
             let ink = change.meter.flatMap(GrandStaffMeterInk.make)
             let placed = ink.flatMap {
                 $0.placed(change.meter?.attributes ?? [:], automaticX: automaticX,
                     scale: GrandStaffMeterInk.inlineScale)
             }
+            var clefsBeforeBarline: [GrandStaffClefInk.Placement] = []
+            if let extent = boundaryExtent {
+                // Reserve the earlier side of the boundary independently of the
+                // following attribute column, including explicit key cancellation.
+                var right = min(-extent - 0.3, key.beforeBarline.map { $0.horizontalBounds(scale: 0.82).lowerBound - 0.3 } ?? .infinity)
+                let written = [change.clef].compactMap { $0 } + change.additionalClefs
+                for clef in written.reversed() where isBeforeBarline(clef) {
+                    guard let run = GrandStaffClefInk.Placement(clef, x: right, beforeBarline: true) else { continue }
+                    clefsBeforeBarline.append(run)
+                    right = min(right, run.minX) - 0.2
+                }
+                clefsBeforeBarline.reverse()
+            }
             let hasInline = !clefPlacements.isEmpty || !key.inline.isEmpty || placed != nil
-            guard hasInline || key.beforeBarline != nil else { return nil }
+            guard hasInline || !clefsBeforeBarline.isEmpty || key.beforeBarline != nil else { return nil }
             let precedingWidth = max(origin + 1, (key.inlineMaxX ?? origin) + 1)
             let meterExtent = placed.map { max(0, $0.bounds.maxX - automaticX) } ?? 0
-            return .init(source: change, clefPlacements: clefPlacements, meterInk: placed, keyLayout: key, hasInline: hasInline,
+            return .init(source: change, clefPlacements: clefPlacements, clefsBeforeBarline: clefsBeforeBarline,
+                meterInk: placed, keyLayout: key, hasInline: hasInline,
                 leftExtent: max(1.1, -(placed?.bounds.minX ?? 0) + 0.1,
                     -(clefPlacements.map(\.minX).min() ?? 0) + 0.1,
                     -(key.inlineMinX ?? 0) + 0.1),
-                rightExtent: max(1.1, precedingWidth + meterExtent + 0.8))
+                rightExtent: max(1.1, precedingWidth + meterExtent + 0.8,
+                    (clefPlacements.map(\.maxX).max() ?? 0) + 0.1, (placed?.bounds.maxX ?? 0) + 0.1))
         }
     }
 

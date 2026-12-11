@@ -63,9 +63,11 @@ struct GrandStaffNotationPresentationViewModel {
         focusedHand: ScoreHand?,
         scrollTick: Double?
     ) -> GrandStaffNotationPresentation {
+        let header = GrandStaffNotationViewportLayoutService.Header(context: context)
         let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
             size: size,
-            lineSpacing: lineSpacing
+            lineSpacing: lineSpacing,
+            header: header
         )
         let staffStepBounds = resolvedStaffStepBounds(
             prepared: prepared,
@@ -94,7 +96,8 @@ struct GrandStaffNotationPresentationViewModel {
             endings: prepared.endings,
             context: notationLayout.context,
             staffStepBounds: staffStepBounds,
-            tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces
+            tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces,
+            measuredHeader: header
         )
 
         return GrandStaffNotationPresentation(

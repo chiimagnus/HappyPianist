@@ -18,11 +18,56 @@ struct GrandStaffNotationViewportLayoutService {
         )
     }
 
+    /// Measured once before selecting the scrolling window. All consumers use
+    /// the same fixed-header positions, including an unusually wide written key or clef.
+    struct Header: Equatable {
+        let clefs: [Int: GrandStaffClefInk.Placement]
+        let keys: [Int: GrandStaffKeyLayout.Run]
+        let meters: [Int: GrandStaffMeterInk.Placement]
+        let keyOrigin: Double
+        let meterOrigin: Double
+        let leading: Double
+        let width: Double
+
+        init(context: GrandStaffNotationContext?) {
+            var clefs: [Int: GrandStaffClefInk.Placement] = [:]
+            var keys: [Int: GrandStaffKeyLayout.Run] = [:]
+            for staff in [1, 2] {
+                clefs[staff] = context?.headerClef(staffNumber: staff)
+                keys[staff] = context?.keyRun(staffNumber: staff)
+            }
+            self.clefs = clefs
+            self.keys = keys
+            meters = context?.meters.compactMapValues { meter in
+                GrandStaffMeterInk.make(meter)?.placed(meter.attributes, automaticX: 0, scale: 1)
+            } ?? [:]
+            let clefRight = max(0.6, clefs.values.map { max($0.maxX, $0.x + $0.ink.advance * $0.scale) }.max() ?? 0)
+            let keyStart = max(3.1, clefRight + 0.3)
+            keyOrigin = keyStart
+            let keyRight = keys.values.map { $0.horizontalBounds(scale: 1).upperBound }.max().map { keyStart + $0 }
+            let meterStart = max(5.8, clefRight + 0.8, keyRight.map { $0 + 0.8 } ?? 0)
+            meterOrigin = meterStart
+            let meterRight = meters.values.map { $0.bounds.maxX }.max().map { meterStart + $0 }
+            let clefLeft = clefs.values.map(\.minX).min() ?? 0
+            let keyLeft = keys.values.map { $0.horizontalBounds(scale: 1).lowerBound + keyStart }.min() ?? 0
+            let meterLeft = meters.values.map { $0.bounds.minX + meterStart }.min() ?? 0
+            leading = max(0, -min(clefLeft, keyLeft, meterLeft))
+            width = max(7, max(clefRight, keyRight ?? 0, meterRight ?? 0) + 0.8)
+        }
+
+        func contentMinX(lineSpacing: CGFloat) -> CGFloat {
+            // An integral point boundary also stays integral at every raster scale.
+            // A fractional clip lets scrolling antialiasing leak into header pixels.
+            ceil(4 + lineSpacing * (leading + width))
+        }
+    }
+
     struct Layout: Equatable {
         let size: CGSize
         let context: GrandStaffNotationContext?
-        let headerMeterInk: [Int: GrandStaffMeterInk.Placement]
-        let headerClefInk: [Int: GrandStaffClefInk.Placement]
+        let header: Header
+        var headerMeterInk: [Int: GrandStaffMeterInk.Placement] { header.meters }
+        var headerClefInk: [Int: GrandStaffClefInk.Placement] { header.clefs }
         let requiredHeight: CGFloat
         let canvasYOffset: CGFloat
 
@@ -68,8 +113,10 @@ struct GrandStaffNotationViewportLayoutService {
         endings: [GrandStaffEndingSegment] = [],
         context: GrandStaffNotationContext?,
         staffStepBounds: StaffStepBounds? = nil,
-        tremoloHeadroomStaffSpaces: Double = 0
+        tremoloHeadroomStaffSpaces: Double = 0,
+        measuredHeader: Header? = nil
     ) -> Layout {
+        let header = measuredHeader ?? Header(context: context)
         let resolvedLineSpacing = max(8, min(22, lineSpacing))
         let engravingMetrics = GrandStaffEngravingMetrics()
 
@@ -124,13 +171,13 @@ struct GrandStaffNotationViewportLayoutService {
         let noteheadColumnWidth = resolvedLineSpacing * engravingMetrics.noteheadColumnWidth
         let smuflFontSize = resolvedLineSpacing * engravingMetrics.smuflEmSize
 
-        let contextMinX: CGFloat = 4
-        let contextWidth: CGFloat = resolvedLineSpacing * 7.0
-        let contentMinX: CGFloat = contextMinX + contextWidth
+        let contextMinX: CGFloat = 4 + resolvedLineSpacing * header.leading
+        let contentMinX = header.contentMinX(lineSpacing: resolvedLineSpacing)
+        let contextWidth = contentMinX - contextMinX
         let contentMaxX: CGFloat = min(size.width - 18, size.width * 0.96)
         let staffSpaceCapacity = horizontalStaffSpaceCapacity(
             size: size,
-            lineSpacing: resolvedLineSpacing
+            lineSpacing: resolvedLineSpacing, header: header
         )
 
         let topPadding = topPaddingUnits * resolvedLineSpacing
@@ -162,15 +209,12 @@ struct GrandStaffNotationViewportLayoutService {
             return (center + resolvedLineSpacing * extent.range.lowerBound,
                 center + resolvedLineSpacing * extent.range.upperBound)
         }
-        let headerMeterInk = context?.meters.compactMapValues { meter in
-            GrandStaffMeterInk.make(meter)?.placed(meter.attributes, automaticX: 0, scale: 1)
-        } ?? [:]
-        let headerMeterBounds = headerMeterInk.map { staff, ink -> (CGFloat, CGFloat) in
+        let headerMeterBounds = header.meters.map { staff, ink -> (CGFloat, CGFloat) in
             let center = (staff >= 2 ? bassBottomLineY : trebleBottomLineY) - resolvedLineSpacing * 2
             return (center - ink.bounds.maxY * resolvedLineSpacing, center - ink.bounds.minY * resolvedLineSpacing)
         }
         let headerKeyBounds: [(CGFloat, CGFloat)] = [1, 2].compactMap { staff in
-            guard let run = context?.keyRun(staffNumber: staff) else { return nil }
+            guard let run = header.keys[staff] else { return nil }
             let steps = run.additionalInkStaffSteps(scale: 1)
             guard let low = steps.min(), let high = steps.max() else { return nil }
             let bottom = staff >= 2 ? bassBottomLineY : trebleBottomLineY
@@ -189,12 +233,9 @@ struct GrandStaffNotationViewportLayoutService {
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
         }
-        let headerClefInk = [1, 2].reduce(into: [Int: GrandStaffClefInk.Placement]()) { runs, staff in
-            runs[staff] = context?.headerClef(staffNumber: staff)
-        }
-        let headerClefBounds = headerClefInk.map { staff, run -> (CGFloat, CGFloat) in
+        let headerClefBounds = header.clefs.map { staff, run -> (CGFloat, CGFloat) in
             let bottom = staff >= 2 ? bassBottomLineY : trebleBottomLineY
-            let baseline = bottom - CGFloat(run.staffStep) * resolvedLineSpacing / 2
+            let baseline = bottom - (CGFloat(run.staffStep) / 2 + run.verticalOffset) * resolvedLineSpacing
             let unit = resolvedLineSpacing * run.scale
             return (baseline - run.ink.bounds.maxY * unit, baseline - run.ink.bounds.minY * unit)
         }
@@ -219,8 +260,7 @@ struct GrandStaffNotationViewportLayoutService {
         return Layout(
             size: CGSize(width: size.width, height: canvasMetrics.requiredHeight),
             context: context,
-            headerMeterInk: headerMeterInk,
-            headerClefInk: headerClefInk,
+            header: header,
             requiredHeight: canvasMetrics.requiredHeight,
             canvasYOffset: canvasMetrics.contentYOffset,
             lineSpacing: resolvedLineSpacing,
@@ -240,9 +280,9 @@ struct GrandStaffNotationViewportLayoutService {
         )
     }
 
-    func horizontalStaffSpaceCapacity(size: CGSize, lineSpacing: CGFloat) -> Double {
+    func horizontalStaffSpaceCapacity(size: CGSize, lineSpacing: CGFloat, header: Header = .init(context: nil)) -> Double {
         let resolvedLineSpacing = max(8, min(22, lineSpacing))
-        let contentMinX: CGFloat = 4 + resolvedLineSpacing * 7
+        let contentMinX = header.contentMinX(lineSpacing: resolvedLineSpacing)
         let contentMaxX: CGFloat = min(size.width - 18, size.width * 0.96)
         return Double(max(1, contentMaxX - contentMinX) / resolvedLineSpacing)
     }

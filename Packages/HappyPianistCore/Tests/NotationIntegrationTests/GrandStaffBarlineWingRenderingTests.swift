@@ -52,15 +52,17 @@ func writtenRepeatWingsDrawDistinctInkWithoutChangingTraversal() throws {
                     let result = try notationRasterInk(presentation, colorScheme: theme)
                     #expect(result.red > 0)
                     ink[token] = result
-                    print("NOTATION_REPEAT_WING|\(token)|\(width)|\(tick)|\(theme)|\(result.red)|\(result.hash)")
+                    print("NOTATION_REPEAT_WING|\(token)|\(width)|\(tick)|\(theme)|\(result.red)|\(result.redCoverage)|\(result.hash)")
                 }
                 #expect(ink["omitted"]?.hash == ink["none"]?.hash)
                 let plain = try #require(ink["none"]?.red)
                 for wing in styles.dropFirst() {
                     #expect(try #require(ink[wing]?.red) > plain)
                 }
-                #expect(try #require(ink["double-straight"]?.red) > #require(ink["straight"]?.red))
-                #expect(try #require(ink["double-curved"]?.red) > #require(ink["curved"]?.red))
+                // Wider spacing changes a boundary's raster phase. Compare integrated
+                // colored coverage rather than counting only pixels over a threshold.
+                #expect(try #require(ink["double-straight"]?.redCoverage) > #require(ink["straight"]?.redCoverage))
+                #expect(try #require(ink["double-curved"]?.redCoverage) > #require(ink["curved"]?.redCoverage))
                 #expect(Set(styles.compactMap { ink[$0]?.hash }).count == styles.count,
                         "The written wing shapes must remain distinct in actual ink")
             }

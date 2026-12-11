@@ -94,3 +94,73 @@ func headerAndInlineClefInkShareWrittenSizeColorAndMeasuredBounds(sign: String, 
         }
     }
 }
+
+@Test(arguments: ["G", "F", "C"], [true, false])
+func clefPositionPreservesPitchAnchorButMovesMeasuredInk(sign: String, auxiliary: Bool) throws {
+    try PianoNotationFont.register()
+    let line = GrandStaffClefPlacement.defaultLine(signToken: sign)
+    let attributes = auxiliary ? ["additional": "yes", "size": "cue"] : [:]
+    func clef(_ extra: [String: String]) -> ScoreClef {
+        .init(signToken: sign, line: line, octaveChange: 0, numberToken: nil,
+            attributes: attributes.merging(extra) { _, new in new })
+    }
+    for staff in [1, 2] {
+        for header in [false, true] where !header || !auxiliary {
+            let start = header ? 0.6 : -1.0
+            let base = try #require(GrandStaffClefInk.Placement(clef([:]), x: start,
+                headerStaff: header ? staff : nil))
+            let relative = try #require(GrandStaffClefInk.Placement(
+                clef(["relative-x": "37.5", "relative-y": "35", "font-size": "18"]), x: start,
+                headerStaff: header ? staff : nil))
+            #expect(abs(relative.x - start - 3.75) < 1e-9)
+            #expect(relative.staffStep == base.staffStep)
+            #expect(relative.staffSteps == relative.ink.staffSteps(anchor: base.staffStep + 7, scale: relative.scale))
+            let absolute = try #require(GrandStaffClefInk.Placement(
+                clef(["default-x": "25", "relative-x": "-5", "default-y": "-15", "relative-y": "5"]), x: start,
+                headerStaff: header ? staff : nil))
+            #expect(abs(absolute.x - 2) < 1e-9)
+            #expect(absolute.staffStep == base.staffStep)
+            #expect(absolute.staffSteps == absolute.ink.staffSteps(anchor: 6, scale: absolute.scale))
+            let invalid = try #require(GrandStaffClefInk.Placement(
+                clef(["default-x": "NaN", "relative-y": "Infinity"]), x: start,
+                headerStaff: header ? staff : nil))
+            #expect(invalid.x == base.x && invalid.staffSteps == base.staffSteps)
+        }
+    }
+}
+
+@Test(arguments: [1, 2])
+func wideWrittenClefDoesNotUseNominalHeaderWidth(staff: Int) throws {
+    try PianoNotationFont.register()
+    let clef = ScoreClef(signToken: "G", line: 2, octaveChange: 1, numberToken: nil,
+        attributes: ["font-size": "72"])
+    let context = GrandStaffNotationContext(trebleClef: staff == 1 ? clef : nil,
+        bassClef: staff == 2 ? clef : nil,
+        keySignatures: [1: .init(fifths: 7), 2: .init(fifths: -7)],
+        meters: [1: .init(beats: 12, beatType: 8)])
+    for width in [800, 1600] {
+        let viewport = GrandStaffNotationViewportLayoutService().makeLayout(size: CGSize(width: width, height: 320),
+            items: [], context: context)
+        let run = try #require(viewport.headerClefInk[staff])
+        let right = viewport.contextMinX + viewport.lineSpacing * run.maxX
+        #expect(viewport.contentMinX > right)
+        #expect(abs((viewport.contentMaxX - viewport.contentMinX) / viewport.lineSpacing
+            - viewport.horizontalStaffSpaceCapacity) < 1e-9)
+    }
+}
+
+@Test(arguments: ["G", "F", "C"])
+func supplementalClefNumeralsHonorWrittenTextFontWithoutChangingPitch(sign: String) throws {
+    try PianoNotationFont.register()
+    let token = try #require(GrandStaffClefPlacement.glyphToken(signToken: sign, octaveChange: 3))
+    let ordinary = GrandStaffClefInk.make(glyph: token.glyph, signToken: sign, octaveChange: 3)
+    let styled = GrandStaffClefInk.make(glyph: token.glyph, signToken: sign, octaveChange: 3,
+        attributes: ["font-family": "sans-serif", "font-style": "italic", "font-weight": "bold"])
+    #expect(ordinary != styled)
+    #expect(!styled.path.isEmpty)
+    let base = try #require(GrandStaffClefInk.Placement(.init(signToken: sign, line: 3, octaveChange: 3, numberToken: nil), x: -1))
+    let written = try #require(GrandStaffClefInk.Placement(.init(signToken: sign, line: 3, octaveChange: 3, numberToken: nil,
+        attributes: ["font-family": "sans-serif", "font-style": "italic", "font-weight": "bold"]), x: -1))
+    #expect(written.staffStep == base.staffStep && written.glyph == base.glyph)
+    #expect(written.ink == styled)
+}
