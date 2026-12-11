@@ -43,9 +43,7 @@ extension ScoreNotationProjection {
             })
         let marks = Self.marks(
             from: performedScore,
-            structuralSourceScore: sourceScore,
             directionLines: directionLines,
-            performedMeasures: performedScore.measures,
             grandStaffRoles: grandStaffRoles
         )
         let attributeChanges = Self.attributeChanges(
@@ -167,6 +165,8 @@ extension ScoreNotationProjection {
                 )
             },
             directionLinePairing: directionLines,
+            writtenBarlines: WrittenBarlineProjection.barlines(from: performedScore.writtenBarlines,
+                displayStaff: { grandStaffRoles[$0]?.displayStaff }),
             attributeChanges: attributeChanges,
             fallbacks: fallbacks
         )
@@ -174,9 +174,7 @@ extension ScoreNotationProjection {
 
     private static func marks(
         from score: MusicXMLScore,
-        structuralSourceScore: MusicXMLScore,
         directionLines: ScoreDirectionLinePairing,
-        performedMeasures: [ScoreMeasureSpan],
         grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
     ) -> [Mark] {
         var marks: [Mark] = []
@@ -210,53 +208,8 @@ extension ScoreNotationProjection {
                 attachedNoteID: attachedNoteID
             )
         })
-        for (index, directive) in structuralSourceScore.repeatDirectives.enumerated() {
-            guard let sourceMeasure = structuralSourceScore.measures.first(where: {
-                $0.partID == directive.partID && $0.measureNumber == directive.measureNumber
-            }) else { continue }
-            let measures = performedMeasures.filter {
-                $0.partID == directive.partID &&
-                    $0.sourceMeasureIndex == sourceMeasure.sourceMeasureIndex &&
-                    $0.sourceMeasureNumberToken == sourceMeasure.sourceMeasureNumberToken
-            }
-            for measure in measures.isEmpty ? [sourceMeasure] : measures {
-                marks.append(Mark(
-                    id: "repeat-\(directive.partID)-\(directive.measureNumber)-\(measure.occurrenceIndex)-\(index)",
-                    tick: directive.direction == .forward ? measure.startTick : measure.endTick,
-                    staff: nil,
-                    voice: nil,
-                    kind: directive.direction == .forward ? .repeatForward : .repeatBackward,
-                    text: directive.times.map { "×\($0)" },
-                    placementToken: nil
-                ))
-            }
-        }
-        for (index, directive) in structuralSourceScore.endingDirectives.enumerated() {
-            guard let sourceMeasure = structuralSourceScore.measures.first(where: {
-                $0.partID == directive.partID && $0.measureNumber == directive.measureNumber
-            }) else { continue }
-            let kind: Mark.Kind = switch directive.type {
-            case .start: .endingStart
-            case .stop: .endingStop
-            case .discontinue: .endingDiscontinue
-            }
-            let measures = performedMeasures.filter {
-                $0.partID == directive.partID &&
-                    $0.sourceMeasureIndex == sourceMeasure.sourceMeasureIndex &&
-                    $0.sourceMeasureNumberToken == sourceMeasure.sourceMeasureNumberToken
-            }
-            for measure in measures.isEmpty ? [sourceMeasure] : measures {
-                marks.append(Mark(
-                    id: "ending-\(directive.partID)-\(directive.measureNumber)-\(measure.occurrenceIndex)-\(index)",
-                    tick: directive.type == .start ? measure.startTick : measure.endTick,
-                    staff: 1,
-                    voice: nil,
-                    kind: kind,
-                    text: directive.number,
-                    placementToken: "above"
-                ))
-            }
-        }
+        marks.append(contentsOf: WrittenBarlineProjection.marks(from: score.writtenBarlines,
+            displayStaff: { grandStaffRoles[$0]?.displayStaff }))
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
             if let a = $0.writtenDirection, let b = $1.writtenDirection,

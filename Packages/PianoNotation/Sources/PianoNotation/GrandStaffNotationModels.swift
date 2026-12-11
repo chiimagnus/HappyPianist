@@ -267,6 +267,8 @@ struct GrandStaffNotationBarline: Equatable, Identifiable {
     let id: String
     let tick: Int
     let xPosition: Double
+    let staffNumber: Int?
+    let appearance: GrandStaffBarlineAppearance
 }
 
 struct GrandStaffNotationBeam: Equatable, Identifiable {

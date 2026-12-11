@@ -19,7 +19,7 @@ struct GrandStaffNotationLayoutService {
         fileprivate let rests: [GrandStaffNotationRest]
         fileprivate let marks: [GrandStaffNotationMark]
         let writtenPointMarks: [GrandStaffNotationMark]
-        fileprivate let barlineTicks: Set<Int>
+        fileprivate let barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]]
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
         fileprivate let spanners: [SpannerSegment]
         let wedges: [GrandStaffWedgeSegment]
@@ -520,7 +520,12 @@ struct GrandStaffNotationLayoutService {
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
-        let barlineTicks = makeBarlineTicks(measureSpans: measureSpans).union(structuralMarkTicks)
+        let barlinesByTick = GrandStaffBarlineLayout.prepare(
+            implicitTicks: makeBarlineTicks(measureSpans: measureSpans).union(structuralMarkTicks),
+            written: input.projection.writtenBarlines, marks: sourceMarks)
+        let barlineExtents = barlinesByTick.mapValues { boundaries in
+            max(0.12, boundaries.map { $0.appearance.horizontalExtent }.max() ?? 0)
+        }
         let attributeTicks = Set(sourceAttributeChanges.map(\.tick))
         let spacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
@@ -530,9 +535,10 @@ struct GrandStaffNotationLayoutService {
                 ledgerLines: chordBuild.ledgerLines,
                 marks: rawMarks
             ) + invisibleSpacingColumns(occurrences: occurrences, items: chordBuild.items, rests: rests),
-            barlineTicks: barlineTicks,
+            barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: attributeTicks,
-            barlineExtentsByTick: Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }),
+            barlineExtentsByTick: barlineExtents.merging(
+                Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max),
             attributeRightExtentsByTick: attributeRightExtentsByTick(sourceAttributeChanges)
         )
         // Derive an extent from the complete prepared score, not the scrolling window.
@@ -583,7 +589,7 @@ struct GrandStaffNotationLayoutService {
             rests: rests,
             marks: rawMarks,
             writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry || $0.verticalMarkHorizontalBounds != nil },
-            barlineTicks: barlineTicks,
+            barlinesByTick: barlinesByTick,
             spacing: spacing,
             spanners: spanners,
             wedges: GrandStaffWedgeLayout.prepare(
@@ -786,11 +792,19 @@ struct GrandStaffNotationLayoutService {
                 maxXOffsetStaffSpaces: ledgerLine.maxXOffsetStaffSpaces
             )
         }.filter { $0.xPosition >= -visibleOverscan && $0.xPosition <= 1 + visibleOverscan }
-        let positionedBarlines = prepared.barlineTicks.sorted().compactMap { tick -> GrandStaffNotationBarline? in
-            guard let position = spacing.barlinePositionsByTick[tick] else { return nil }
+        let positionedBarlines = prepared.barlinesByTick.keys.sorted().flatMap { tick -> [GrandStaffNotationBarline] in
+            guard let position = spacing.barlinePositionsByTick[tick] else { return [] }
             let xPosition = normalized(position)
-            guard xPosition >= -visibleOverscan, xPosition <= 1 + visibleOverscan else { return nil }
-            return GrandStaffNotationBarline(id: "barline-\(tick)", tick: tick, xPosition: xPosition)
+            return (prepared.barlinesByTick[tick] ?? []).compactMap { boundary in
+                let appearance = boundary.appearance
+                let extent = appearance.horizontalExtent / safeViewportWidth
+                guard appearance.isVisible,
+                      xPosition + extent >= -visibleOverscan,
+                      xPosition - extent <= 1 + visibleOverscan else { return nil }
+                let id = boundary.staffNumber.map { "barline-\(tick)-\($0)" } ?? "barline-\(tick)"
+                return .init(id: id, tick: tick, xPosition: xPosition,
+                             staffNumber: boundary.staffNumber, appearance: appearance)
+            }
         }
         let restPositionsByID = Dictionary(uniqueKeysWithValues: allPositionedRests.map { ($0.id, $0.xPosition) })
         let visibleRestIDs = Set(positionedRests.map(\.id))
