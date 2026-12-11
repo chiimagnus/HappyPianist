@@ -275,9 +275,14 @@ interruptions. These checks supplement actual App transport and stage inspection
 ## Register a research motion candidate
 
 Generate `research-local-trs/v1` against the selected physical stage and exact
-musical archive. Include the complete joint and morph binding, true source time
-knots, and all frames for the declared interval. Keep the source identity and
-known limitations; do not retarget old motion by replacing hashes.
+musical archive. Declare the shared interpolation contract
+`anatomical-parent-offset/slerp-local-rotation/linear-morph`; older labels are rejected.
+Include the complete joint and morph binding, true source time knots, and all
+frames for the declared interval. The research and complete-motion players use `RecitalPoseSampling` for the same samples. Keep the
+source identity and known limitations; do not retarget old motion by replacing hashes.
+The actual Rain import binding and its capture/export procedure are owned by
+[Performer authoring](../Performer/README.md#rain-研究绑定).
+
 
 Place the result inside the corresponding music directory's `motions/<version>/`
 and use [the registration and playback guide](../../Resources/Music/README.md#研究动作版本).

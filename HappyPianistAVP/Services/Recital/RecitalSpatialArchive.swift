@@ -8,7 +8,8 @@ struct RecitalSpatialAssets: Codable, Sendable {
         let translation: [Float]
         let rotation: [Float]
         let scale: [Float]
-        var allowsTranslation: Bool? = nil
+        /// Imported sibling bones may follow a calibrated anatomical parent without changing their offset.
+        var anatomicalParent: String? = nil
     }
     struct Mesh: Codable, Equatable, Sendable {
         struct MorphChannel: Codable, Equatable, Sendable {
@@ -65,7 +66,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
             .init(name: joint.name, parent: joint.parent,
                   rest: .init(position: joint.translation.map(Double.init),
                               rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)),
-                  allowsTranslation: joint.allowsTranslation)
+                  anatomicalParent: joint.anatomicalParent)
         }, morphs: []).jointPaths()
         if let motion {
             guard !motion.file.isEmpty, Self.isDigest(motion.sha256) else {

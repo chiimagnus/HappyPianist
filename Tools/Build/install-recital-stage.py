@@ -9,6 +9,8 @@ from pathlib import Path
 import shutil
 
 
+MOTION_INTERPOLATION = "anatomical-parent-offset/slerp-local-rotation/linear-morph"
+
 ASSET_LOCATIONS = (
     ("performer", "model", "Models/Performer/performer.usdz", 256 << 20),
     ("piano", "model", "Models/Piano/piano.usdz", 256 << 20),
@@ -110,6 +112,8 @@ def motion_metadata(path, scores):
     document = json.loads(data)
     if document["version"] != 1 or document["kind"] != "research-local-trs/v1" or not document["title"].strip():
         raise ValueError("invalid research motion format")
+    if document.get("interpolation") != MOTION_INTERPOLATION:
+        raise ValueError("unsupported research motion interpolation")
     identities = document["identities"]
     if not any(identities["score"] == digest(score) for score in scores):
         raise ValueError("motion belongs to another score or edition")

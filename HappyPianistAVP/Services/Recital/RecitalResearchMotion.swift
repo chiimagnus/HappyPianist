@@ -5,23 +5,34 @@ import simd
 /// One local-pose interpolation operation for both reviewed performance and
 /// explicitly bounded research. Callers retain their own acceptance gates.
 enum RecitalPoseSampling {
+    static let interpolation = "anatomical-parent-offset/slerp-local-rotation/linear-morph"
+
     static func interpolate(_ a: RecitalCompleteMotionDocument.Pose,
                             _ b: RecitalCompleteMotionDocument.Pose,
-                            at time: Double) -> RecitalCompleteMotionDocument.Pose {
+                            at time: Double,
+                            using validation: RecitalCompleteMotionDocument.Binding.PoseValidation) throws -> RecitalCompleteMotionDocument.Pose {
+        try validation.validate(a)
+        try validation.validate(b)
+        guard time.isFinite, a.time < b.time, (a.time...b.time).contains(time) else {
+            throw RecitalCompleteMotionError.coverage
+        }
         if time == a.time { return a }
         if time == b.time { return b }
         let u = (time - a.time) / (b.time - a.time)
-        let joints = zip(a.joints, b.joints).map { left, right in
+        let rotations: [[Double]] = zip(a.joints, b.joints).map { left, right in
             let q = simd_slerp(simd_quatd(vector: SIMD4(left.rotation)),
                               simd_quatd(vector: SIMD4(right.rotation)), u).vector
-            return RecitalCompleteMotionDocument.JointTransform(
-                position: zip(left.position, right.position).map { $0 == $1 ? $0 : (1 - u) * $0 + u * $1 },
-                rotation: [q.x, q.y, q.z, q.w], scale: left.scale)
+            return [q.x, q.y, q.z, q.w]
         }
+        // Interpolating sibling translations would cut across the anatomical arc.
+        // Share the same pinned-channel construction with native motion generation.
+        let joints = try validation.jointTransforms(rotations: rotations)
         let morphs = zip(a.morphs, b.morphs).map { left, right in
             zip(left, right).map { (1 - u) * $0 + u * $1 }
         }
-        return .init(time: time, joints: joints, morphs: morphs)
+        let sample = RecitalCompleteMotionDocument.Pose(time: time, joints: joints, morphs: morphs)
+        try validation.validate(sample)
+        return sample
     }
 }
 
@@ -82,6 +93,7 @@ struct RecitalResearchMotion: Sendable {
         }
         let version: Int
         let kind: String
+        let interpolation: String
         let title: String
         let identities: Identities
         let provenance: Provenance
@@ -92,6 +104,7 @@ struct RecitalResearchMotion: Sendable {
 
     let document: Document
     let window: ClosedRange<Double>
+    private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
     var title: String { document.title }
 
@@ -105,6 +118,7 @@ struct RecitalResearchMotion: Sendable {
         guard stage.configuration.scope == .localResearch,
               let assets = stage.assets, stage.nativeImportContract != nil,
               document.version == 1, document.kind == "research-local-trs/v1",
+              document.interpolation == RecitalPoseSampling.interpolation,
               !document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               RecitalSpatialAssets.isDigest(document.identities.score),
               RecitalSpatialAssets.isDigest(document.identities.plan),
@@ -120,10 +134,11 @@ struct RecitalResearchMotion: Sendable {
               let first = document.frames.first, let last = document.frames.last,
               first.time >= 0, first.time < last.time else { throw RecitalCompleteMotionError.identity }
         try document.binding.validateAssets(assets)
+        let validation = try document.binding.poseValidation()
         var previous: Double?
         for frame in document.frames {
             try Task.checkCancellation()
-            try document.binding.validate(frame)
+            try validation.validate(frame)
             if let previous {
                 guard frame.time > previous,
                       frame.time - previous <= document.maximumFrameInterval else {
@@ -133,6 +148,7 @@ struct RecitalResearchMotion: Sendable {
             previous = frame.time
         }
         self.document = document
+        poseValidation = validation
         window = first.time...last.time
     }
 
@@ -159,7 +175,7 @@ struct RecitalResearchMotion: Sendable {
         }
         let b = frames[low]
         if time == b.time { return b }
-        return RecitalPoseSampling.interpolate(frames[low - 1], b, at: time)
+        return try RecitalPoseSampling.interpolate(frames[low - 1], b, at: time, using: poseValidation)
     }
 }
 
