@@ -394,10 +394,6 @@ extension MusicXMLParserDelegate {
                 state.composers.append(composer)
             }
             state.currentCreatorIsComposer = false
-        case "part-name" where state.currentScorePartMetadata != nil:
-            state.currentScorePartMetadata?.name = normalizedMetadataToken(text)
-        case "part-abbreviation" where state.currentScorePartMetadata != nil:
-            state.currentScorePartMetadata?.abbreviation = normalizedMetadataToken(text)
         case "instrument-name" where state.currentScoreInstrumentMetadata != nil:
             state.currentScoreInstrumentMetadata?.name = normalizedMetadataToken(text)
         case "midi-channel" where state.currentMIDIInstrumentMetadata != nil:

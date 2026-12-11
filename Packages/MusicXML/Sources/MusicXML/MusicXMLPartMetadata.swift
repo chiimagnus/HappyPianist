@@ -3,8 +3,9 @@ import Foundation
 
 public struct MusicXMLPartMetadata: Equatable, Sendable {
     public let partID: String
-    public var name: String?
-    public var abbreviation: String?
+    public internal(set) var writtenNames: [MusicXMLWrittenElement]
+    public var name: String? { normalizedName("part-name") }
+    public var abbreviation: String? { normalizedName("part-abbreviation") }
     public var scoreInstruments: [MusicXMLScoreInstrumentMetadata]
     public var midiInstruments: [MusicXMLMIDIInstrumentMetadata]
 
@@ -16,10 +17,17 @@ public struct MusicXMLPartMetadata: Equatable, Sendable {
         midiInstruments: [MusicXMLMIDIInstrumentMetadata] = []
     ) {
         self.partID = partID
-        self.name = name
-        self.abbreviation = abbreviation
+        self.writtenNames = [("part-name", name), ("part-abbreviation", abbreviation)].compactMap { element, text in
+            text.map { MusicXMLWrittenElement(name: element, attributes: [:], text: $0) }
+        }
         self.scoreInstruments = scoreInstruments
         self.midiInstruments = midiInstruments
+    }
+
+    private func normalizedName(_ element: String) -> String? {
+        guard let text = writtenNames.first(where: { $0.name == element })?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
     }
 }
 
