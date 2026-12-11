@@ -13,10 +13,8 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
         .init(keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)], meters: [1: .init(beats: 3, beatType: 4), 2: .init(beats: 3, beatType: 4)]),
         .init(keySignatures: [1: .init(fifths: 7), 2: .init(fifths: 7)], meters: [1: .init(beats: 12, beatType: 8), 2: .init(beats: 12, beatType: 8)]),
         .init(keySignatures: [1: .init(fifths: -7), 2: .init(fifths: -7)], meters: [1: .init(beats: 16, beatType: 16), 2: .init(beats: 16, beatType: 16)]),
-        .init(trebleClefSymbol: GrandStaffGlyphToken.cClef.glyph,
-            bassClefSymbol: GrandStaffGlyphToken.gClef.glyph,
-            trebleClefSignToken: "C", trebleClefLine: 3,
-            bassClefSignToken: "G", bassClefLine: 2,
+        .init(trebleClef: .init(signToken: "C", line: 3, octaveChange: nil, numberToken: nil),
+            bassClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: nil),
             keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil)]),
         .init(keySignatures: [1: .init(fifths: -2), 2: .init(fifths: -2)], meters: [1: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil)])
     ]

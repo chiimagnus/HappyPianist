@@ -696,10 +696,10 @@ func splitPianoHeaderUsesEachWrittenPartAndRestoresItsOwnAttributes(lowerFirst: 
         }
         #expect(context.meters[1]?.displayText == "3/4")
         #expect(context.meters[2]?.displayText == "6/8")
-        #expect(context.trebleClefSignToken == (changed ? "C" : "G"))
-        #expect(context.trebleClefLine == (changed ? 3 : 2))
-        #expect(context.bassClefSignToken == (changed ? "G" : "F"))
-        #expect(context.bassClefLine == (changed ? 1 : 4))
+        #expect(context.trebleClef?.signToken == (changed ? "C" : "G"))
+        #expect(context.trebleClef?.line == (changed ? 3 : 2))
+        #expect(context.bassClef?.signToken == (changed ? "G" : "F"))
+        #expect(context.bassClef?.line == (changed ? 1 : 4))
         let layout = service.makeLayout(prepared: prepared, context: context, viewportWidthStaffSpaces: 100,
             scrollTick: Double(visit.startTick + q))
         #expect(Set(layout.items.filter { $0.tick == visit.startTick }.map(\.staffNumber)) == Set([1, 2]))
@@ -710,10 +710,8 @@ func splitPianoHeaderUsesEachWrittenPartAndRestoresItsOwnAttributes(lowerFirst: 
         #expect(context == writtenContext)
 
         let expected = GrandStaffNotationContext(
-            trebleClefSymbol: (changed ? GrandStaffGlyphToken.cClef : .gClef).glyph,
-            bassClefSymbol: (changed ? GrandStaffGlyphToken.gClef : .fClef).glyph,
-            trebleClefSignToken: changed ? "C" : "G", trebleClefLine: changed ? 3 : 2,
-            bassClefSignToken: changed ? "G" : "F", bassClefLine: changed ? 1 : 4,
+            trebleClef: .init(signToken: changed ? "C" : "G", line: changed ? 3 : 2, octaveChange: nil, numberToken: nil),
+            bassClef: .init(signToken: changed ? "G" : "F", line: changed ? 1 : 4, octaveChange: nil, numberToken: nil),
             keySignatures: [
                 1: try #require(timeline.keySignature(atTick: visit.startTick, partID: "upper", staffNumber: 1)).signature,
                 2: try #require(timeline.keySignature(atTick: visit.startTick, partID: "lower", staffNumber: 1)).signature
@@ -792,11 +790,10 @@ func transposingClefsKeepWrittenPitchPlacementAndRepeatIdentity(sign: String, oc
         }
         if visit.sourceMeasureIndex == 3 {
             // Change only fixed-header clef ink; the key and all prepared body geometry are identical.
-            let baseGlyph = try #require(GrandStaffClefPlacement.glyphToken(signToken: sign, octaveChange: 0)).glyph
-            let initial = GrandStaffNotationContext(trebleClefSymbol: baseGlyph, trebleClefSignToken: sign,
-                trebleClefLine: line, trebleClefOctaveChange: 0)
-            let shifted = GrandStaffNotationContext(trebleClefSymbol: baseGlyph, trebleClefSignToken: sign,
-                trebleClefLine: line, trebleClefOctaveChange: octave)
+            let initial = GrandStaffNotationContext(trebleClef: .init(signToken: sign, line: line,
+                octaveChange: 0, numberToken: nil))
+            let shifted = GrandStaffNotationContext(trebleClef: .init(signToken: sign, line: line,
+                octaveChange: octave, numberToken: nil))
             let full = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
                 prepared: prepared, overlay: .empty, context: shifted, focusedHand: nil,
                 scrollTick: Double(visit.startTick + q))
@@ -890,10 +887,9 @@ func clefVisibilityPreservesPrimaryWrittenStateAcrossRepeats(kind: String) throw
         let item = try #require(layout.items.first { $0.tick == visit.startTick })
         #expect(item.staffStep == (bassPrimary ? 10 : -2))
         if visit.sourceMeasureIndex == 3 || visit.sourceMeasureIndex == 4 {
-            let visibleGlyph = bassPrimary ? GrandStaffGlyphToken.fClef.glyph : GrandStaffGlyphToken.gClef.glyph
-            let visible = GrandStaffNotationContext(trebleClefSymbol: visibleGlyph,
-                trebleClefSignToken: expectedSign, trebleClefLine: event.line,
-                bassClefSignToken: context.bassClefSignToken, bassClefLine: context.bassClefLine,
+            let visible = GrandStaffNotationContext(trebleClef: .init(signToken: bassPrimary ? "F" : "G",
+                line: event.line ?? 3, octaveChange: event.octaveChange, numberToken: event.numberToken),
+                bassClef: context.bassClef,
                 keySignatures: context.keySignatures, meters: context.meters)
             let model = GrandStaffNotationPresentationViewModel()
             let actual = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
@@ -1105,6 +1101,57 @@ func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff
                 #expect(movedLine == shown)
                 print("CLEF_ADDITIONAL|\(staff)|\(size.rawValue)|\(width)|\(scheme)|\(shown)|\(omitted)")
             }
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [1, 2], [true, false])
+func writtenClefStyleReachesMeasuredHeaderAndInlineInk(staff: Int, auxiliary: Bool) throws {
+    try PianoNotationFont.register()
+    let tick = ScoreTimebase.ticksPerQuarter
+    let variants = ["", "color=\"#FF0000\"", "color=\"#800000FF\"", "color=\"#00FF0000\"",
+        "font-size=\"18\"", "font-size=\"x-small\""]
+    func make(_ attributes: String) throws -> MusicXMLScore {
+        let primary = "<clef number=\"\(staff)\" \(auxiliary ? "" : attributes)><sign>F</sign><line>4</line></clef>"
+        let extra = auxiliary ? "<clef number=\"\(staff)\" additional=\"yes\" size=\"cue\" \(attributes)><sign>G</sign><line>1</line></clef>" : ""
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="\(staff)"><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>\(staff)</staff></note></measure>
+        <measure number="2"><attributes><key number="\(staff)"><fifths>3</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time>\(primary)\(extra)</attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>half</type><staff>\(staff)</staff></note></measure>
+        </part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let scores = try variants.map(make)
+    let plan = makeTestScorePerformancePlan(from: scores[0])
+    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
+    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: tick) }
+    let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1200] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(tick))
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            let inline = try projections.map { try render($0, initial) }
+            let header = try contexts.map { try render(projections[0], $0) }
+            if auxiliary {
+                #expect(Set(header.map(\.hash)).count == 1)
+            }
+            for samples in auxiliary ? [inline] : [inline, header] {
+                #expect(samples[1].red > 0 && samples[1].blue == 0)
+                #expect(samples[2].blue > 0 && samples[2].red == 0)
+                #expect(samples[3].red == 0 && samples[3].blue == 0 && samples[3].hash != samples[0].hash)
+                #expect(Set([0, 4, 5].map { samples[$0].hash }).count == 3)
+            }
+            print("CLEF_STYLE|\(staff)|\(auxiliary)|\(width)|\(theme)")
         }
     }
 }

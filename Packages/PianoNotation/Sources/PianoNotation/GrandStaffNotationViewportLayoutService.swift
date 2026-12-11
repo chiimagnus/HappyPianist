@@ -22,6 +22,7 @@ struct GrandStaffNotationViewportLayoutService {
         let size: CGSize
         let context: GrandStaffNotationContext?
         let headerMeterInk: [Int: GrandStaffMeterInk.Placement]
+        let headerClefInk: [Int: GrandStaffClefInk.Placement]
         let requiredHeight: CGFloat
         let canvasYOffset: CGFloat
 
@@ -41,9 +42,6 @@ struct GrandStaffNotationViewportLayoutService {
         let trebleBottomLineY: CGFloat
         let bassTopLineY: CGFloat
         let bassBottomLineY: CGFloat
-
-        let trebleClefY: CGFloat
-        let bassClefY: CGFloat
 
         func xPosition(_ normalized: Double, clamped: Bool = true) -> CGFloat {
             let position = clamped ? max(-0.2, min(1.2, normalized)) : normalized
@@ -191,18 +189,15 @@ struct GrandStaffNotationViewportLayoutService {
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
         }
-        let trebleClefStep = clefAnchorStaffStep(signToken: context?.trebleClefSignToken, line: context?.trebleClefLine) ?? 4
-        let bassClefStep = clefAnchorStaffStep(signToken: context?.bassClefSignToken, line: context?.bassClefLine) ?? 4
-        let trebleClefY = trebleBottomLineY - CGFloat(trebleClefStep) * resolvedLineSpacing / 2
-        let bassClefY = bassBottomLineY - CGFloat(bassClefStep) * resolvedLineSpacing / 2
-        let headerClefBounds: [(CGFloat, CGFloat)] = context.map { value in
-            [(value.trebleClefSymbol, value.trebleClefSignToken, value.trebleClefOctaveChange, trebleClefY),
-             (value.bassClefSymbol, value.bassClefSignToken, value.bassClefOctaveChange, bassClefY)].map { glyph, sign, shift, baseline in
-                let ink = GrandStaffClefInk.make(glyph: glyph, signToken: sign, octaveChange: shift)
-                return (baseline - ink.bounds.maxY * resolvedLineSpacing,
-                        baseline - ink.bounds.minY * resolvedLineSpacing)
-            }
-        } ?? []
+        let headerClefInk = [1, 2].reduce(into: [Int: GrandStaffClefInk.Placement]()) { runs, staff in
+            runs[staff] = context?.headerClef(staffNumber: staff)
+        }
+        let headerClefBounds = headerClefInk.map { staff, run -> (CGFloat, CGFloat) in
+            let bottom = staff >= 2 ? bassBottomLineY : trebleBottomLineY
+            let baseline = bottom - CGFloat(run.staffStep) * resolvedLineSpacing / 2
+            let unit = resolvedLineSpacing * run.scale
+            return (baseline - run.ink.bounds.maxY * unit, baseline - run.ink.bounds.minY * unit)
+        }
         let canvasMetrics = canvasMetrics(
             lineSpacing: resolvedLineSpacing,
             noteWidth: noteWidth,
@@ -225,6 +220,7 @@ struct GrandStaffNotationViewportLayoutService {
             size: CGSize(width: size.width, height: canvasMetrics.requiredHeight),
             context: context,
             headerMeterInk: headerMeterInk,
+            headerClefInk: headerClefInk,
             requiredHeight: canvasMetrics.requiredHeight,
             canvasYOffset: canvasMetrics.contentYOffset,
             lineSpacing: resolvedLineSpacing,
@@ -240,9 +236,7 @@ struct GrandStaffNotationViewportLayoutService {
             trebleTopLineY: trebleTopLineY,
             trebleBottomLineY: trebleBottomLineY,
             bassTopLineY: bassTopLineY,
-            bassBottomLineY: bassBottomLineY,
-            trebleClefY: trebleClefY,
-            bassClefY: bassClefY
+            bassBottomLineY: bassBottomLineY
         )
     }
 
@@ -313,21 +307,5 @@ struct GrandStaffNotationViewportLayoutService {
         return CanvasMetrics(requiredHeight: requiredHeight, contentYOffset: contentYOffset)
     }
 
-    private func clefAnchorStaffStep(signToken: String?, line: Int?) -> Int? {
-        if let line, (1 ... 5).contains(line) {
-            return (line - 1) * 2
-        }
 
-        guard let token = signToken?.uppercased(), token.isEmpty == false else { return nil }
-        switch token {
-        case "G":
-            return 2
-        case "F":
-            return 6
-        case "C":
-            return 4
-        default:
-            return nil
-        }
-    }
 }
