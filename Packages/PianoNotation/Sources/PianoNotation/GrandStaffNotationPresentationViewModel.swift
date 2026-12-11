@@ -91,6 +91,7 @@ struct GrandStaffNotationPresentationViewModel {
             wedges: prepared.wedges,
             noteLines: prepared.noteLines,
             directionLines: prepared.directionLines,
+            endings: prepared.endings,
             context: notationLayout.context,
             staffStepBounds: staffStepBounds,
             tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces

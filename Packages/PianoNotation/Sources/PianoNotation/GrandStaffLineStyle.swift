@@ -13,6 +13,22 @@ struct GrandStaffLinePoint: Equatable, Sendable {
     }
 }
 
+/// Shared geometry for a continuous line, including phase after clipping.
+struct GrandStaffLineBody: Equatable, Sendable {
+    let start: GrandStaffLinePoint
+    let end: GrandStaffLinePoint
+    let phase: Double
+
+    func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
+        let a = max(start.x, lower), b = min(end.x, upper)
+        guard a < b else { return nil }
+        let width = end.x - start.x
+        return .init(start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
+            end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
+            phase: phase + a - start.x)
+    }
+}
+
 /// Common written line style used by all staff-space line geometry.
 struct GrandStaffLineStyle: Equatable, Sendable {
     let lineType: ScoreWrittenLineType

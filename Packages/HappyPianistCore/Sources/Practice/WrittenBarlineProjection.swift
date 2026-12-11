@@ -22,6 +22,26 @@ enum WrittenBarlineProjection {
         }
     }
 
+    private static func endingEndpoint(event: MusicXMLWrittenBarline, index: Int,
+                                       child: MusicXMLWrittenElement, displayStaff: (String) -> Int?) -> ScoreWrittenEndingEndpoint {
+        .init(measureOccurrenceID: event.measureOccurrenceID, barlineOrdinal: event.sourceOrdinal,
+              elementOrdinal: index, tick: event.tick, displayStaff: displayStaff(event.sourceMeasureID.partID) ?? 1,
+              text: child.text, attributes: child.attributes)
+    }
+
+    static func endingPairing(source: MusicXMLScore, performed: MusicXMLScore,
+                              displayStaff: (String) -> Int?) -> ScoreEndingPairing {
+        func endpoints(_ score: MusicXMLScore) -> [ScoreWrittenEndingEndpoint] {
+            score.writtenBarlines.flatMap { event in
+                event.element.children.enumerated().compactMap { index, child in
+                    guard child.name == "ending" else { return nil }
+                    return endingEndpoint(event: event, index: index, child: child, displayStaff: displayStaff)
+                }
+            }
+        }
+        return .init(source: endpoints(source), performed: endpoints(performed), measures: performed.measures)
+    }
+
     static func marks(from events: [MusicXMLWrittenBarline],
                       displayStaff: (String) -> Int?) -> [Mark] {
         events.flatMap { event -> [Mark] in
@@ -36,18 +56,20 @@ enum WrittenBarlineProjection {
                                 kind: direction == .forward ? .repeatForward : .repeatBackward,
                                 text: nil, placementToken: nil)
                 case "ending":
-                    guard child.attributes["print-object"] != "no" else { return nil }
+                    let endpoint = endingEndpoint(event: event, index: index, child: child, displayStaff: displayStaff)
+                    guard endpoint.isPrinted else { return nil }
                     let kind: Mark.Kind
-                    switch child.attributes["type"] {
-                    case "start": kind = .endingStart
-                    case "stop": kind = .endingStop
-                    case "discontinue": kind = .endingDiscontinue
-                    default: return nil
+                    switch endpoint.role {
+                    case .start: kind = .endingStart
+                    case .stop: kind = .endingStop
+                    case .discontinue: kind = .endingDiscontinue
+                    case nil: return nil
                     }
-                    let label = child.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return Mark(id: "\(id)-\(index)", tick: event.tick, staff: 1,
-                                voice: nil, kind: kind,
-                                text: label.isEmpty ? child.attributes["number"] : label,
+                    // Endpoint marks are collision/spacing anchors, never rendered
+                    // as a second source of ending lines.
+                    return Mark(id: endpoint.markID, tick: endpoint.tick,
+                                staff: endpoint.attributes["system"] == "only-top" ? 1 : endpoint.displayStaff,
+                                voice: nil, kind: kind, text: endpoint.label,
                                 placementToken: "above")
                 default:
                     return nil
