@@ -55,14 +55,17 @@ public struct ScoreTimeSignatureEvent: Equatable, Identifiable, Sendable {
 
 public struct ScoreKeySignatureEvent: Equatable, Identifiable, Sendable {
     public var id: String {
-        "\(tick)-\(fifths)-\(modeToken ?? "")-\(scope.partID)"
+        let key = fifths.map { String($0) } ?? signature.alterations.map {
+            "\($0.step):\($0.alter):\($0.accidentalToken ?? ""):\($0.smuflName ?? "")"
+        }.joined(separator: ",")
+        return "\(tick)-\(key)-\(modeToken ?? "")-\(scope.partID)-\(scope.staff.map { String($0) } ?? "*")"
     }
 
     public let tick: Int
     public let signature: ScoreKeySignature
     public let cancellation: ScoreKeyCancellation?
     public let scope: ScoreEventScope
-    public var fifths: Int { signature.fifths }
+    public var fifths: Int? { signature.fifths }
     public var modeToken: String? { signature.modeToken }
 
     public init(tick: Int, signature: ScoreKeySignature, cancellation: ScoreKeyCancellation? = nil,

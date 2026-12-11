@@ -466,14 +466,13 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> (advance: CGFloat, maximumX: CGFloat) {
         let xStart = originX + run.x * layout.lineSpacing
-        let xStride = layout.lineSpacing * GrandStaffKeyLayout.Run.stride
         var maximumX = xStart
-        for (index, step) in run.staffSteps.enumerated() {
+        for glyph in run.glyphs {
             maximumX = max(maximumX, drawMusicGlyph(
-                run.glyphToken.glyph,
-                baselineAt: CGPoint(x: xStart + CGFloat(index) * xStride,
-                    y: layout.yPosition(staffStep: step, staffNumber: staffNumber)),
-                centeredOnAdvance: false, scale: scale, color: .primary, opacity: 1,
+                glyph.ink.glyph,
+                baselineAt: CGPoint(x: xStart + CGFloat(glyph.x) * layout.lineSpacing,
+                    y: layout.yPosition(staffStep: glyph.staffStep, staffNumber: staffNumber)),
+                centeredOnAdvance: glyph.centeredOnAdvance, scale: scale, color: .primary, opacity: 1,
                 in: context, layout: layout
             ))
         }

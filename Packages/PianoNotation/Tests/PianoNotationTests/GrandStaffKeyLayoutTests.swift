@@ -24,7 +24,7 @@ func traditionalKeyLayoutKeepsExplicitCancellationOrderAndBounds(fifths: Int) {
     #expect(left.inline.count == (fifths == 0 ? 1 : 2))
     #expect(right.inline.count == left.inline.count)
     #expect(before.inline.count == (fifths == 0 ? 0 : 1))
-    #expect(before.beforeBarline?.fifths == cancelled)
+    #expect(before.beforeBarline?.glyphs.map(\.sourceIndex) == Array(0..<abs(cancelled)))
     #expect(before.beforeBarline?.cancellation == true)
     if let run = before.beforeBarline { #expect(abs(run.x + run.width + 0.9) < 1e-8) }
     #expect(midMeasure == left)
@@ -54,8 +54,8 @@ func traditionalKeyCancelsOnlyAccidentalsThatCeaseToApply(old: Int) {
                 "old=\(old), new=\(new), location=\(location)")
             #expect((cancellation != nil) == (expectedCount > 0))
             if let cancellation {
-                #expect(cancellation.indices == common..<abs(old))
-                #expect(cancellation.glyphToken == .accidentalNatural)
+                #expect(cancellation.glyphs.map(\.sourceIndex) == Array(common..<abs(old)))
+                #expect(cancellation.glyphs.allSatisfy { $0.ink.glyphName == GrandStaffGlyphToken.accidentalNatural.rawValue })
                 let upper = old > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1]
                 let lower = old > 0 ? [6, 3, 7, 4, 1, 5, 2] : [2, 5, 1, 4, 0, 3, -1]
                 #expect(cancellation.staffSteps == Array(upper[common..<abs(old)]))
@@ -66,9 +66,10 @@ func traditionalKeyCancelsOnlyAccidentalsThatCeaseToApply(old: Int) {
                 #expect(bassCancellation?.staffSteps == Array(lower[common..<abs(old)]))
             }
             let newKey = layout.inline.first { !$0.cancellation }
-            #expect(newKey?.indices.count ?? 0 == abs(new))
+            #expect(newKey?.glyphs.count ?? 0 == abs(new))
             if let newKey {
-                #expect(newKey.glyphToken == (new > 0 ? .accidentalSharp : .accidentalFlat))
+                let token: GrandStaffGlyphToken = new > 0 ? .accidentalSharp : .accidentalFlat
+                #expect(newKey.glyphs.allSatisfy { $0.ink.glyphName == token.rawValue })
             }
         }
         let implicit = GrandStaffKeyLayout.make(signature: .init(fifths: new),
@@ -88,7 +89,7 @@ func allTraditionalClefsPreserveWrittenAccidentalPitchClasses(sign: String) {
         let bottom = (reference - 2 * (line - 1) + 14) % 7
         for fifths in -7...7 {
             let clef = GrandStaffClefPlacement(signToken: sign, line: line, staffNumber: 1)
-            let run = GrandStaffKeyLayout.Run(fifths: fifths, cancellation: false, x: 0, firstIndex: 0, clef: clef)
+            let run = GrandStaffKeyLayout.Run.make(signature: .init(fifths: fifths), clef: clef)
             let expected = fifths > 0 ? [3, 0, 4, 1, 5, 2, 6] : [6, 2, 5, 1, 4, 0, 3]
             #expect(run.staffSteps.map { (bottom + $0 + 14) % 7 } == Array(expected.prefix(abs(fifths))))
             #expect(run.staffSteps.allSatisfy { (-1...9).contains($0) })
@@ -121,13 +122,13 @@ func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: Stri
             let defaults = clef.traditionalKeySteps(sharps: fifths > 0)
             for number in 1...7 {
                 for octave in 0...9 {
-                    let run = GrandStaffKeyLayout.Run(fifths: fifths, cancellation: false, x: 0, firstIndex: 0,
-                        clef: clef, octaves: [.init(number: number, octave: octave)])
+                    let run = GrandStaffKeyLayout.Run.make(signature: .init(fifths: fifths,
+                        octaves: [.init(number: number, octave: octave)]), clef: clef)
                     var expected = defaults
                     expected[number - 1] = clef.staffStep(step: pitches[number - 1], octave: octave)
                     #expect(run.staffSteps == expected)
-                    #expect(run.width == 7 * GrandStaffKeyLayout.Run.stride)
-                    #expect(run.displacedInkStaffSteps(scale: 1).isEmpty == (expected == defaults))
+                    #expect(run.width == 7 * GrandStaffKeyLayout.Run.traditionalStride)
+                    #expect(run.additionalInkStaffSteps(scale: 1).isEmpty == (expected == defaults))
                 }
             }
         }
@@ -144,17 +145,18 @@ func numberedCancellationOctavesOverrideInheritedOctavesWithoutReindexing(locati
         cancellation: .init(fifths: 3, locationToken: location, octaves: [.init(number: 3, octave: 4, cancelToken: "yes")]),
         clef: treblePlacement, precedingClef: bassPlacement, origin: -1, barlineExtent: 0.6)
     let cancellation = try #require(layout.beforeBarline ?? layout.inline.first(where: \.cancellation))
-    #expect(cancellation.indices == 1..<3)
+    #expect(cancellation.glyphs.map(\.sourceIndex) == [1, 2])
     #expect(cancellation.staffSteps == (location == "before-barline" ? [10, 14] : [-2, 2]))
     #expect(layout.inline.first { !$0.cancellation }?.staffSteps == [1])
     let implicit = GrandStaffKeyLayout.make(signature: .init(fifths: 0), previous: prior,
         cancellation: nil, clef: treblePlacement, origin: -1, barlineExtent: nil)
     #expect(implicit.inline.first?.staffSteps == [8, -2, 16])
-    let invalid = GrandStaffKeyLayout.Run(fifths: 3, cancellation: false, x: 0, firstIndex: 0,
-        clef: treblePlacement, octaves: [.init(number: 0, octave: 4), .init(number: Int.max, octave: 4),
-            .init(number: 1, octave: Int.min), .init(number: 1, octave: 4), .init(number: 1, octave: 5)])
+    let invalid = GrandStaffKeyLayout.Run.make(signature: .init(fifths: 3,
+        octaves: [.init(number: 0, octave: 4), .init(number: Int.max, octave: 4),
+            .init(number: 1, octave: Int.min), .init(number: 1, octave: 4), .init(number: 1, octave: 5)]),
+        clef: treblePlacement)
     #expect(invalid.staffSteps == [8, 5, 9])
-    #expect(invalid.displacedInkStaffSteps(scale: 1).isEmpty)
+    #expect(invalid.additionalInkStaffSteps(scale: 1).isEmpty)
 }
 
 @Test(arguments: [0, 9])
@@ -170,7 +172,7 @@ func extremeExplicitHeaderKeyOctavesReserveTheirVerticalInk(octave: Int) throws 
                     items: [], context: context)
                 for staff in [1, 2] {
                     let run = try #require(context.keyRun(staffNumber: staff))
-                    let steps = run.displacedInkStaffSteps(scale: 1)
+                    let steps = run.additionalInkStaffSteps(scale: 1)
                     #expect(steps.count == 14)
                     for step in steps {
                         let y = layout.yPosition(staffStep: step, staffNumber: staff) + layout.canvasYOffset
@@ -180,4 +182,42 @@ func extremeExplicitHeaderKeyOctavesReserveTheirVerticalInk(octave: Int) throws 
             }
         }
     }
+}
+
+
+@Test
+func nonTraditionalKeysUseTheSharedAccidentalCatalogAndMeasuredMixedGlyphWidths() throws {
+    try PianoNotationFont.register()
+    let kinds = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }
+    let alterations = kinds.map {
+        ScoreKeyAlteration(step: "F", alter: 1, accidentalToken: $0.rawValue)
+    } + [.init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "accSagittal5CommaUp")]
+    let run = GrandStaffKeyLayout.Run.make(signature: .init(alterations: alterations), clef: treblePlacement)
+    #expect(run.glyphs.count == alterations.count)
+    #expect(run.glyphs.map(\.sourceIndex) == Array(alterations.indices))
+    #expect(run.glyphs.map(\.ink.glyphName) == kinds.compactMap { $0.glyphToken?.rawValue } + ["accSagittal5CommaUp"])
+    #expect(run.glyphs.allSatisfy { $0.centeredOnAdvance })
+    for pair in zip(run.glyphs, run.glyphs.dropFirst()) {
+        #expect(pair.0.x + pair.0.ink.bounds.maxX <= pair.1.x + pair.1.ink.bounds.minX)
+    }
+    if let last = run.glyphs.last {
+        #expect(last.x + last.ink.bounds.maxX <= run.width)
+    }
+
+    let mixed = ScoreKeySignature(alterations: [
+        .init(step: "F", alter: 1), .init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "not-a-smufl-glyph"),
+        .init(step: "B", alter: -1), .init(step: "D", alter: 2)
+    ], octaves: [.init(number: 3, octave: 6)])
+    let visible = GrandStaffKeyLayout.Run.make(signature: mixed, clef: treblePlacement)
+    #expect(visible.glyphs.map(\.sourceIndex) == [0, 2, 3])
+    #expect(visible.staffSteps == [8, 18, 6])
+    #expect(visible.additionalInkStaffSteps(scale: 1).count == 6)
+    #expect(mixed.alterations.count == 4)
+
+    let reset = GrandStaffKeyLayout.make(signature: .init(alterations: []), previous: mixed,
+        cancellation: nil, clef: treblePlacement, origin: 0, barlineExtent: nil)
+    let cancelled = try #require(reset.inline.first)
+    #expect(cancelled.cancellation)
+    #expect(cancelled.glyphs.map(\.sourceIndex) == [0, 1, 2, 3])
+    #expect(cancelled.glyphs.allSatisfy { $0.ink.glyphName == GrandStaffGlyphToken.accidentalNatural.rawValue })
 }

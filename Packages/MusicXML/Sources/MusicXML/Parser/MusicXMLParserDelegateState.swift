@@ -179,8 +179,24 @@ struct MusicXMLParserDelegateState {
             else { primaryMeter = newValue }
         }
     }
+    struct PendingKeyAlteration {
+        let step: String
+        var alter: Double?
+        var accidentalToken: String?
+        var smuflName: String?
+
+        var fact: ScoreKeyAlteration? {
+            guard ["A", "B", "C", "D", "E", "F", "G"].contains(step),
+                  let alter, alter.isFinite else { return nil }
+            return .init(step: step, alter: alter, accidentalToken: accidentalToken, smuflName: smuflName)
+        }
+    }
+
     var isInKey = false
+    var sawKeyFifths = false
     var keyFifths: Int?
+    var keyAlteration: PendingKeyAlteration?
+    var keyAlterations: [ScoreKeyAlteration] = []
     var keyModeToken: String?
     var keyAttributes: [String: String] = [:]
     var keyCancellationLocationToken: String?

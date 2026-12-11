@@ -237,6 +237,14 @@ struct MusicXMLScoreSnapshot {
         "ScoreHandAssignment(hand: MusicXML.ScoreHand.\(hand.hand.rawValue), provenance: MusicXML.ScoreHandAssignmentProvenance.\(hand.provenance.rawValue), confidence: \(String(reflecting: hand.confidence)))"
     }
 
+    private func snapshotKey(_ key: ScoreKeySignature?) -> String? {
+        guard let key else { return encoder.encode(nil as Int?) }
+        if let fifths = key.fifths { return encoder.encode(fifths) }
+        return "[" + key.alterations.map {
+            "\($0.step):\($0.alter):\($0.accidentalToken ?? "-"):\($0.smuflName ?? "-")"
+        }.joined(separator: ",") + "]"
+    }
+
     private func snapshotClef(_ clef: ScoreNotationProjection.ClefFact?) -> String {
         guard let clef else { return "nil" }
         return "Optional(Practice.ScoreNotationProjection.ClefFact(signToken: \(String(reflecting: clef.signToken)), line: \(String(reflecting: clef.line)), octaveChange: \(String(reflecting: clef.octaveChange)), numberToken: \(String(reflecting: clef.numberToken))))"
@@ -293,8 +301,8 @@ struct MusicXMLScoreSnapshot {
                     ("tick", String(attribute.tick)),
                     ("staff", String(attribute.staff)),
                     ("clef", snapshotClef(attribute.clef)),
-                    ("key", encoder.encode(attribute.keySignature?.fifths)),
-                    ("previousKey", encoder.encode(attribute.previousKeySignature?.fifths)),
+                    ("key", snapshotKey(attribute.keySignature)),
+                    ("previousKey", snapshotKey(attribute.previousKeySignature)),
                     ("meter", attribute.meterText),
                 ])
             })

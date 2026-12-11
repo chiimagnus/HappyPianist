@@ -96,7 +96,10 @@ extension MusicXMLParserDelegate {
         case "key":
             if state.isInAttributes {
                 state.isInKey = true
+                state.sawKeyFifths = false
                 state.keyFifths = nil
+                state.keyAlteration = nil
+                state.keyAlterations = []
                 state.keyModeToken = nil
                 state.keyAttributes = attributeDict
                 state.keyCancellationFifths = nil
@@ -108,6 +111,8 @@ extension MusicXMLParserDelegate {
             state.keyCancellationLocationToken = normalizedMetadataToken(attributeDict["location"])
         case "key-octave" where state.isInKey:
             state.keyOctaveAttributes = attributeDict
+        case "key-accidental" where state.isInKey:
+            state.keyAlteration?.smuflName = normalizedMetadataToken(attributeDict["smufl"])
         case "transpose":
             if state.isInAttributes {
                 state.isInTranspose = true
@@ -456,18 +461,41 @@ extension MusicXMLParserDelegate {
                     cancelToken: normalizedMetadataToken(state.keyOctaveAttributes["cancel"])))
             }
         case "fifths" where state.isInKey:
+            state.sawKeyFifths = true
             state.keyFifths = Int(text)
+        case "key-step" where state.isInKey:
+            if let previous = state.keyAlteration?.fact {
+                state.keyAlterations.append(previous)
+            }
+            state.keyAlteration = .init(step: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        case "key-alter" where state.isInKey:
+            state.keyAlteration?.alter = Double(text)
+        case "key-accidental" where state.isInKey:
+            state.keyAlteration?.accidentalToken = normalizedMetadataToken(text)
         case "mode" where state.isInKey:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             state.keyModeToken = trimmed.isEmpty ? nil : trimmed
         case "key" where state.isInKey:
+            if let alteration = state.keyAlteration?.fact {
+                state.keyAlterations.append(alteration)
+            }
+            let octaves = state.keyOctaves.filter { $0.cancelToken != "yes" }
+            let signature: ScoreKeySignature?
             if let fifths = state.keyFifths {
+                signature = .init(fifths: fifths, modeToken: state.keyModeToken,
+                    attributes: state.keyAttributes, octaves: octaves)
+            } else if !state.sawKeyFifths && (state.keyAlteration == nil || !state.keyAlterations.isEmpty) {
+                // The schema permits a non-traditional key with zero alterations.
+                signature = .init(alterations: state.keyAlterations, attributes: state.keyAttributes, octaves: octaves)
+            } else {
+                signature = nil
+            }
+            if let signature {
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
                 state.keySignatureEvents.append(
                     ScoreKeySignatureEvent(
                         tick: tick,
-                        signature: .init(fifths: fifths, modeToken: state.keyModeToken,
-                            attributes: state.keyAttributes, octaves: state.keyOctaves.filter { $0.cancelToken != "yes" }),
+                        signature: signature,
                         cancellation: state.keyCancellationFifths.map { fifths in
                             .init(fifths: fifths, locationToken: state.keyCancellationLocationToken,
                                 octaves: state.keyOctaves.filter { $0.cancelToken == "yes" })

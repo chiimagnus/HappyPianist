@@ -1,60 +1,80 @@
 import MusicCore
 
-/// Traditional key signature runs share the same ordering and horizontal
-/// advance between preparation and rendering. A cancellation before a barline
-/// has a different coordinate origin from the new key.
+/// A key's ordered glyph placements are shared by fixed headers and changes
+/// within the score. A cancellation before a barline uses its own origin.
 struct GrandStaffKeyLayout: Equatable, Sendable {
+    struct Glyph: Equatable, Sendable {
+        let sourceIndex: Int
+        let ink: GrandStaffAccidentalInk
+        let staffStep: Int
+        let x: Double
+        let centeredOnAdvance: Bool
+        let measuresExtraInk: Bool
+    }
+
     struct Run: Equatable, Sendable {
-        let fifths: Int
         let cancellation: Bool
         let x: Double
-        let firstIndex: Int
-        let clef: GrandStaffClefPlacement
-        let octaves: [ScoreKeyOctave]
+        let glyphs: [Glyph]
+        let width: Double
 
-        init(fifths: Int, cancellation: Bool, x: Double, firstIndex: Int,
-             clef: GrandStaffClefPlacement, octaves: [ScoreKeyOctave] = []) {
-            self.fifths = fifths
-            self.cancellation = cancellation
-            self.x = x
-            self.firstIndex = firstIndex
-            self.clef = clef
-            self.octaves = octaves
+        static let traditionalStride = 0.78
+
+        var staffSteps: [Int] { glyphs.map(\.staffStep) }
+
+        func placed(at x: Double) -> Self {
+            .init(cancellation: cancellation, x: x, glyphs: glyphs, width: width)
         }
 
-        static let stride = 0.78
-
-        var indices: Range<Int> { firstIndex..<Self.count(fifths) }
-        var width: Double { Double(indices.count) * Self.stride }
-        var glyphToken: GrandStaffGlyphToken {
-            cancellation ? .accidentalNatural : (fifths > 0 ? .accidentalSharp : .accidentalFlat)
-        }
-
-        static func count(_ fifths: Int) -> Int {
-            abs(min(7, max(-7, fifths)))
-        }
-
-        var staffSteps: [Int] {
-            let defaults = clef.traditionalKeySteps(sharps: fifths > 0)
-            let pitches = fifths > 0 ? ["F", "C", "G", "D", "A", "E", "B"] : ["B", "E", "A", "D", "G", "C", "F"]
-            return indices.map { index in
-                guard let octave = octaves.last(where: { $0.number == index + 1 && (0...9).contains($0.octave) })
-                else { return defaults[index] }
-                return clef.staffStep(step: pitches[index], octave: octave.octave)
+        static func make(signature: ScoreKeySignature, cancellation: Bool = false,
+                         selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement) -> Self {
+            let alterations = signature.alterations
+            let traditional = signature.fifths != nil
+            let metrics = GrandStaffEngravingMetrics()
+            var glyphs: [Glyph] = []
+            var cursor = 0.0
+            for index in selectedIndices ?? Array(alterations.indices) {
+                let element = alterations[index]
+                let sharps = element.alter >= 0
+                let steps = ScoreKeySignature.traditionalSteps(sharps: sharps)
+                guard let pitchIndex = steps.firstIndex(of: element.step) else { continue }
+                let defaultStep = clef.traditionalKeySteps(sharps: sharps)[pitchIndex]
+                let octave = signature.octaves.last { $0.number == index + 1 && (0...9).contains($0.octave) }
+                let step = octave.map { clef.staffStep(step: element.step, octave: $0.octave) } ?? defaultStep
+                let written: ScoreWrittenAccidental? = cancellation ? .standard(.natural) :
+                    .init(sourceToken: element.accidentalToken, alter: element.alter, smuflName: element.smuflName)
+                guard let written, let ink = GrandStaffAccidentalInk(written, enclosures: [], metrics: metrics)
+                else { continue }
+                let x: Double
+                if traditional {
+                    x = Double(glyphs.count) * traditionalStride
+                } else {
+                    // Mixed glyphs may have very different ink widths. Reserve
+                    // the same measured centered bounds used by note accidentals.
+                    let left = max(0, -ink.bounds.minX)
+                    let right = max(0, ink.bounds.maxX)
+                    x = cursor + left
+                    cursor += max(traditionalStride, left + right + metrics.accidentalColumnGap)
+                }
+                glyphs.append(.init(sourceIndex: index, ink: ink, staffStep: step, x: x,
+                    centeredOnAdvance: !traditional, measuresExtraInk: !traditional || step != defaultStep))
             }
+            return .init(cancellation: cancellation, x: 0, glyphs: glyphs,
+                width: traditional ? Double(glyphs.count) * traditionalStride : cursor)
         }
 
-        /// Only explicit displacements extend the ordinary canvas geometry.
-        /// A redundant override at the default pitch is visually equivalent.
-        func displacedInkStaffSteps(scale: Double) -> [Int] {
-            guard !octaves.isEmpty, let bounds = GrandStaffEngravingMetrics().bounds(for: glyphToken)
-            else { return [] }
-            let defaults = clef.traditionalKeySteps(sharps: fifths > 0)
-            return zip(indices, staffSteps).flatMap { index, step -> [Int] in
-                guard step != defaults[index] else { return [] }
-                return [Int((Double(step) + 2 * bounds.minY * scale).rounded(.down)),
-                        Int((Double(step) + 2 * bounds.maxY * scale).rounded(.up))]
+        /// Traditional default placements retain their established geometry;
+        /// displaced symbols and mixed key glyphs contribute their actual ink.
+        func additionalInkStaffSteps(scale: Double) -> [Int] {
+            var steps: [Int] = []
+            for glyph in glyphs where glyph.measuresExtraInk {
+                let center = Double(glyph.staffStep)
+                let lower = center + 2 * glyph.ink.bounds.minY * scale
+                let upper = center + 2 * glyph.ink.bounds.maxY * scale
+                steps.append(Int(lower.rounded(.down)))
+                steps.append(Int(upper.rounded(.up)))
             }
+            return steps
         }
     }
 
@@ -76,42 +96,45 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         guard let signature, signature.isPrintObjectVisible else {
             return .init(inline: [], beforeBarline: nil, advance: 0)
         }
-        let fifths = signature.fifths
-        // MusicXML requires cancellation when returning to a key without
-        // accidentals; other transitions use the written cancel declaration.
-        let cancelled = cancellation?.fifths ?? (fifths == 0 ? previous?.fifths ?? 0 : 0)
-        let oldCount = Run.count(cancelled)
-        let newCount = Run.count(fifths)
-        let sameDirection = (cancelled > 0 && fifths > 0) || (cancelled < 0 && fifths < 0)
-        let sharedCount = sameDirection ? min(oldCount, newCount) : 0
-        let cancellationCount = oldCount - sharedCount
-        let inheritedOctaves = previous?.fifths == cancelled ? previous?.octaves ?? [] : []
-        let cancelledOctaves = inheritedOctaves + (cancellation?.octaves ?? [])
+        // Explicit cancel describes an old traditional signature. Otherwise
+        // returning to a key without accidentals implicitly cancels the old key.
+        let cancelledKey: ScoreKeySignature?
+        if let cancellation {
+            let inherited = previous?.fifths == cancellation.fifths ? previous?.octaves ?? [] : []
+            cancelledKey = .init(fifths: cancellation.fifths, octaves: inherited + cancellation.octaves)
+        } else {
+            cancelledKey = signature.alterations.isEmpty ? previous : nil
+        }
         let location = cancellation?.locationToken
+        let isBeforeBarline = location == "before-barline" && barlineExtent != nil
+        let cancelledRun = cancelledKey.map { key in
+            let alterations = key.alterations
+            let indices = alterations.indices.filter {
+                let element = alterations[$0]
+                return element.alter != 0 && signature.alteration(forStep: element.step) != element.alter
+            }
+            return Run.make(signature: key, cancellation: true, selectedIndices: indices,
+                clef: isBeforeBarline ? precedingClef ?? clef : clef)
+        }
         var beforeBarline: Run?
         var inline: [Run] = []
         var x = origin
 
-        func append(_ value: Int, cancellation: Bool, firstIndex: Int = 0) {
-            guard firstIndex < Run.count(value) else { return }
+        func append(_ run: Run?) {
+            guard let run, !run.glyphs.isEmpty else { return }
             if !inline.isEmpty { x += 0.3 }
-            let run = Run(fifths: value, cancellation: cancellation, x: x, firstIndex: firstIndex,
-                clef: clef, octaves: cancellation ? cancelledOctaves : signature.octaves)
-            inline.append(run)
+            inline.append(run.placed(at: x))
             x += run.width
         }
 
-        if location == "before-barline", let barlineExtent, cancellationCount > 0 {
-            beforeBarline = .init(fifths: cancelled, cancellation: true,
-                x: -barlineExtent - Double(cancellationCount) * Run.stride - 0.3,
-                firstIndex: sharedCount, clef: precedingClef ?? clef, octaves: cancelledOctaves)
+        if isBeforeBarline, let extent = barlineExtent,
+           let run = cancelledRun, !run.glyphs.isEmpty {
+            beforeBarline = run.placed(at: -extent - run.width - 0.3)
         } else if location != "right" {
-            append(cancelled, cancellation: true, firstIndex: sharedCount)
+            append(cancelledRun)
         }
-        append(fifths, cancellation: false)
-        if location == "right" {
-            append(cancelled, cancellation: true, firstIndex: sharedCount)
-        }
+        append(Run.make(signature: signature, clef: clef))
+        if location == "right" { append(cancelledRun) }
         if !inline.isEmpty { x += 0.4 }
         return .init(inline: inline, beforeBarline: beforeBarline, advance: x - origin)
     }

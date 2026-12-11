@@ -29,7 +29,7 @@ func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
         #expect(context.trebleClefLine == (changed ? 3 : 2))
         #expect(context.bassClefGlyphToken == (changed ? .gClef : .fClef))
         #expect(context.bassClefLine == (changed ? 2 : 4))
-        #expect(context.keySignatures.mapValues(\.fifths) == [1: changed ? -3 : 2, 2: changed ? -3 : 2])
+        #expect(context.keySignatures.compactMapValues(\.fifths) == [1: changed ? -3 : 2, 2: changed ? -3 : 2])
         #expect(context.meters[1]?.displayText == (changed ? "6/8" : "4/4"))
     }
 }
@@ -41,7 +41,7 @@ func notationContextPreservesRawKeyFactsOnBothStaves(fifths: Int) {
               scope: .init(partID: "P1", staff: nil, voice: nil))
     ], clefEvents: [])
     let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
-    #expect(context.keySignatures.mapValues(\.fifths) == [1: fifths, 2: fifths])
+    #expect(context.keySignatures.compactMapValues(\.fifths) == [1: fifths, 2: fifths])
 }
 
 @Test
@@ -88,6 +88,6 @@ func fixedHeaderPreservesIndependentStaffKeysAndTheirSharedRestoration() {
     for (tick, expected) in [(0, [1: 2, 2: 2]), (479, [1: 2, 2: 2]),
         (480, [1: 2, 2: -5]), (959, [1: 2, 2: -5]), (960, [1: 0, 2: -1]),
         (1439, [1: 0, 2: -1]), (1440, [1: 3, 2: 3])] {
-        #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick).keySignatures.mapValues(\.fifths) == expected)
+        #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick).keySignatures.compactMapValues(\.fifths) == expected)
     }
 }
