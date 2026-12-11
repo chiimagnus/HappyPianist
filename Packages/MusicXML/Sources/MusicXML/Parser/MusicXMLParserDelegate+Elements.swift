@@ -86,8 +86,7 @@ extension MusicXMLParserDelegate {
                 state.interchangeableMeter = nil
                 state.isInInterchangeableMeter = false
                 state.timeRelationToken = nil
-                state.timeNumberToken = normalizedMetadataToken(attributeDict["number"])
-                state.timePrintObjectToken = normalizedMetadataToken(attributeDict["print-object"])
+                state.timeAttributes = attributeDict
                 state.timeSenzaMisuraText = nil
             }
         case "interchangeable" where state.isInTime:
@@ -433,7 +432,7 @@ extension MusicXMLParserDelegate {
                         meter: meter,
                         scope: ScoreEventScope(
                             partID: state.currentPartID,
-                            staff: state.timeNumberToken.flatMap(Int.init),
+                            staff: normalizedMetadataToken(state.timeAttributes["number"]).flatMap(Int.init),
                             voice: nil
                         )
                     )
@@ -798,7 +797,7 @@ extension MusicXMLParserDelegate {
         }
     }
 
-    private func normalizedMetadataToken(_ raw: String?) -> String? {
+    func normalizedMetadataToken(_ raw: String?) -> String? {
         let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return value.isEmpty ? nil : value
     }

@@ -174,3 +174,62 @@ func hiddenUnmeasuredAndInterchangeableMetersPreserveRhythmAndWrittenInk() throw
         }
     }
 }
+
+@MainActor
+@Test
+func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() throws {
+    try PianoNotationFont.register()
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let fraction = "<beats>3</beats><beat-type>4</beat-type>"
+    let alternate = "<interchangeable><time-relation>parentheses</time-relation><beats>6</beats><beat-type>8</beat-type></interchangeable>"
+    func score(_ attributes: String, _ body: String) throws -> MusicXMLScore {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
+        <measure number="2"><attributes><time \(attributes)>\(body)</time></attributes>\(note)</measure>
+        <measure number="3">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let variants = [
+        ("", fraction + alternate),
+        ("color=\"#FF0000\"", fraction + alternate),
+        ("color=\"#800000FF\"", fraction + alternate),
+        ("color=\"#00FF0000\"", fraction + alternate),
+        ("font-size=\"18\"", fraction + alternate),
+        ("font-size=\"x-small\"", fraction + alternate),
+        ("", "<senza-misura>libero</senza-misura>"),
+        ("font-family=\"Menlo\"", "<senza-misura>libero</senza-misura>"),
+        ("font-weight=\"bold\"", "<senza-misura>libero</senza-misura>"),
+        ("font-style=\"italic\"", "<senza-misura>libero</senza-misura>")
+    ]
+    let scores = try variants.map { try score($0.0, $0.1) }
+    let plan = makeTestScorePerformancePlan(from: scores[0])
+    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
+    let tick = ScoreTimebase.ticksPerQuarter
+    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: tick) }
+    let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(tick))
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            for samples in [try contexts.map { try render(projections[0], $0) },
+                            try projections.map { try render($0, initial) }] {
+                #expect(samples[1].red > 0 && samples[1].blue == 0)
+                #expect(samples[2].blue > 0 && samples[2].red == 0)
+                #expect(samples[3].red == 0 && samples[3].blue == 0 && samples[3].hash != samples[0].hash)
+                #expect(Set([0, 4, 5].map { samples[$0].hash }).count == 3)
+                #expect(Set((6...9).map { samples[$0].hash }).count == 4)
+            }
+            print("NOTATION_METER_STYLE|\(width)|\(theme)")
+        }
+    }
+}

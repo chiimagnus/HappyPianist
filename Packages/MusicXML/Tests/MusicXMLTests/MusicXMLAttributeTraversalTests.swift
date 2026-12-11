@@ -157,3 +157,38 @@ func meterAppearancePreservesIndependentAlternateAndRepeatRestoration() throws {
     #expect(timeline.meter(atTick: restored.startTick, staffNumber: 1) == meter)
     #expect(timeline.meter(atTick: restored.startTick, staffNumber: 2) == meter)
 }
+
+@Test
+func meterWrittenAttributesRemainOriginalAcrossStaffScopeAndRepeatRestoration() throws {
+    let attributes = [
+        "number": "2", "id": "meter-style-original", "font-family": "Menlo",
+        "font-size": "12", "font-style": "italic", "font-weight": "bold",
+        "color": "#80FF0000", "default-x": "3.5", "default-y": "-10",
+        "relative-x": "5", "relative-y": "7", "halign": "right", "valign": "top"
+    ]
+    let serialized = attributes.sorted { $0.key < $1.key }.map { "\($0.key)=\"\($0.value)\"" }.joined(separator: " ")
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><time \(serialized)><beats>3</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
+        <measure number="2"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
+        <measure number="3"><attributes><time><beats>2</beats><beat-type>4</beat-type></time></attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+        <measure number="4"><attributes><time number="1" id="free-meter" font-weight="bold"><senza-misura>libero</senza-misura></time></attributes>\(note)</measure>
+        </part></score-partwise>
+        """
+    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(source.timeSignatureEvents.count == 4)
+    let original = try #require(source.timeSignatureEvents.first { $0.scope.staff == 2 })
+    #expect(original.meter.attributes == attributes)
+    #expect(original.meter.totalBeats == 3)
+    #expect(source.timeSignatureEvents.last?.meter.attributes == ["number": "1", "id": "free-meter", "font-weight": "bold"])
+    #expect(source.timeSignatureEvents.last?.meter.senzaMisuraText == "libero")
+    let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+    #expect(expanded.approximationReason == nil)
+    let visit = try #require(expanded.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.score.timeSignatureEvents,
+        keySignatureEvents: [], clefEvents: [])
+    #expect(timeline.meter(atTick: visit.startTick, staffNumber: 1)?.totalBeats == 4)
+    #expect(timeline.meter(atTick: visit.startTick, staffNumber: 2) == original.meter)
+    #expect(source.timeSignatureEvents[1].meter.attributes == attributes)
+}
