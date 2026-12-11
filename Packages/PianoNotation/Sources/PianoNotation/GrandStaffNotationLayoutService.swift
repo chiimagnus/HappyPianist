@@ -61,6 +61,7 @@ struct GrandStaffNotationLayoutService {
         let chordID: String
         let stem: ScoreStem
         let stemAttributes: [String: String]
+        let noteARGB: UInt32?
         let meter: ScoreMeter?
         let graceSlash: Bool
         let singleTremolos: [GrandStaffSingleTremolo]
@@ -317,6 +318,7 @@ struct GrandStaffNotationLayoutService {
                     chordID: note.chordID,
                     stem: note.stem,
                     stemAttributes: note.appearance.stemAttributes,
+                    noteARGB: GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
                     meter: note.meter,
                     graceSlash: note.graceSlash,
                     singleTremolos: tremolosByOccurrenceID[note.occurrenceID] ?? [],
@@ -345,7 +347,8 @@ struct GrandStaffNotationLayoutService {
                 noteType: note.noteType,
                 noteheadInk: note.noteheadInk,
                 noteheadParenthesized: note.appearance.noteheadParenthesized,
-                noteheadARGB: GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"]),
+                noteheadARGB: GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"])
+                    ?? GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
                 chordID: nil,
                 noteheadXOffset: 0,
                 accidentalXOffsetStaffSpaces: nil,
@@ -426,11 +429,12 @@ struct GrandStaffNotationLayoutService {
             let scale = metrics.glyphScale(size: noteSize)
             let bounds = metrics.bounds(for: GrandStaffNotationRest.anchorGlyphToken(noteType: noteType, staffStep: restStaffStep))
                 ?? metrics.noteheadViewportBounds
+            let noteARGB = GrandStaffWrittenColor.argb(source.appearance.noteAttributes["color"])
             let dots = GrandStaffAugmentationDot.layout(
                 count: dotCount, attributes: source.appearance.dotAttributes, staffStep: restStaffStep,
                 automaticStep: restStaffStep.isMultiple(of: 2) ? restStaffStep + 1 : restStaffStep,
                 referenceLeft: bounds.minX * scale, referenceRight: bounds.maxX * scale,
-                noteScale: scale, metrics: metrics
+                noteScale: scale, metrics: metrics, inheritedARGB: noteARGB
             )
             let directions: [GrandStaffStemDirection]
             if source.isPrintObjectVisible && !source.isMeasureRest {
@@ -450,7 +454,7 @@ struct GrandStaffNotationLayoutService {
             let stemAttributes = source.stem == .double
                 ? source.appearance.stemAttributes.filter { $0.key == "color" } : source.appearance.stemAttributes
             let written = directions.isEmpty ? nil : GrandStaffWrittenStem(
-                attributes: stemAttributes, staffNumber: occurrence.staffNumber, noteheadLeft: bounds.minX * scale)
+                attributes: stemAttributes, staffNumber: occurrence.staffNumber, noteheadLeft: bounds.minX * scale, noteARGB: noteARGB)
             let stemlets = directions.map { direction in
                 GrandStaffRestStemlet(direction: direction,
                     beamID: beamDirection == direction ? beam?.id : nil,
@@ -470,7 +474,8 @@ struct GrandStaffNotationLayoutService {
                 staffStep: restStaffStep,
                 noteSize: noteSize,
                 isBodyVisible: source.isPrintObjectVisible,
-                stemlets: stemlets
+                stemlets: stemlets,
+                argb: source.isPrintObjectVisible ? noteARGB : nil
             )
         }
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
@@ -710,7 +715,8 @@ struct GrandStaffNotationLayoutService {
                 staffStep: rest.staffStep,
                 noteSize: rest.noteSize,
                 isBodyVisible: rest.isBodyVisible,
-                stemlets: rest.stemlets
+                stemlets: rest.stemlets,
+                argb: rest.argb
             )
         }
         let positionedRests = allPositionedRests.filter {
@@ -1198,6 +1204,7 @@ struct GrandStaffNotationLayoutService {
             alter: alter,
             ink: ink,
             argb: GrandStaffWrittenColor.argb(appearance.accidentalAttributes["color"])
+                ?? GrandStaffWrittenColor.argb(appearance.noteAttributes["color"])
         )
     }
 
@@ -1975,6 +1982,7 @@ struct GrandStaffNotationLayoutService {
                         accidentalBounds: item.displayedAccidental?.ink.bounds,
                         dotCount: item.dotCount,
                         dotAttributes: notationFactsByOccurrenceID[item.occurrenceID]?.dotAttributes ?? [],
+                        inheritedDotARGB: notationFactsByOccurrenceID[item.occurrenceID]?.noteARGB,
                         noteSize: item.noteSize,
                         ledgerStaffSteps: notationFactsByOccurrenceID[item.occurrenceID]?.printsLedgerLines == false
                             ? [] : ledgerStaffSteps(for: item.staffStep),
@@ -1994,16 +2002,30 @@ struct GrandStaffNotationLayoutService {
             func writtenStem(direction: GrandStaffStemDirection) -> GrandStaffWrittenStem? {
                 guard chordLayout.isStemVisible else { return nil }
                 let sourceDirection: ScoreStem = direction == .up ? .up : .down
-                return candidate.bodyItems.sorted { $0.id < $1.id }.lazy.compactMap { item -> GrandStaffWrittenStem? in
+                let owners = candidate.bodyItems.sorted { $0.id < $1.id }
+                func resolved(_ item: GrandStaffNotationItem, attributes: [String: String],
+                              inherited: UInt32?) -> GrandStaffWrittenStem? {
+                    let scale = metrics.glyphScale(size: item.noteSize)
+                    let center = (chordLayout.noteheadXOffsets[item.id] ?? 0) * metrics.noteheadColumnWidth * scale
+                    let left = center + (item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX * scale
+                    return GrandStaffWrittenStem(attributes: attributes, staffNumber: item.staffNumber,
+                                                 noteheadLeft: left, noteARGB: inherited)
+                }
+                // Explicit shaft geometry/color takes precedence over an inherited
+                // color on a different chord member. Hidden members are excluded.
+                let explicit = owners.lazy.compactMap { item -> GrandStaffWrittenStem? in
                     guard let facts = notationFactsByOccurrenceID[item.id],
                           facts.stem == sourceDirection || facts.stem == .double,
                           !facts.stemAttributes.isEmpty else { return nil }
                     let attributes = facts.stem == .double
                         ? facts.stemAttributes.filter { $0.key == "color" } : facts.stemAttributes
-                    let scale = metrics.glyphScale(size: item.noteSize)
-                    let center = (chordLayout.noteheadXOffsets[item.id] ?? 0) * metrics.noteheadColumnWidth * scale
-                    let left = center + (item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX * scale
-                    return GrandStaffWrittenStem(attributes: attributes, staffNumber: item.staffNumber, noteheadLeft: left)
+                    guard GrandStaffWrittenPosition(attributes) != nil ||
+                        GrandStaffWrittenColor.argb(attributes["color"]) != nil else { return nil }
+                    return resolved(item, attributes: attributes, inherited: facts.noteARGB)
+                }.first
+                return explicit ?? owners.lazy.compactMap { item in
+                    guard let argb = notationFactsByOccurrenceID[item.id]?.noteARGB else { return nil as GrandStaffWrittenStem? }
+                    return resolved(item, attributes: [:], inherited: argb)
                 }.first
             }
             var oppositeStem = chordLayout.oppositeStem

@@ -14,6 +14,7 @@ struct GrandStaffChordLayoutService {
         let accidentalBounds: GrandStaffGlyphBounds?
         let dotCount: Int
         let dotAttributes: [[String: String]]
+        let inheritedDotARGB: UInt32?
         let noteSize: ScoreNoteSize
         let ledgerStaffSteps: [Int]
         let isBodyVisible: Bool
@@ -30,6 +31,7 @@ struct GrandStaffChordLayoutService {
             accidentalBounds: GrandStaffGlyphBounds? = nil,
             dotCount: Int = 0,
             dotAttributes: [[String: String]] = [],
+            inheritedDotARGB: UInt32? = nil,
             noteSize: ScoreNoteSize = .full,
             ledgerStaffSteps: [Int] = [],
             isBodyVisible: Bool = true
@@ -45,6 +47,7 @@ struct GrandStaffChordLayoutService {
             self.accidentalBounds = accidentalBounds
             self.dotCount = dotCount
             self.dotAttributes = dotAttributes
+            self.inheritedDotARGB = inheritedDotARGB
             self.noteSize = noteSize
             self.ledgerStaffSteps = ledgerStaffSteps
             self.isBodyVisible = isBodyVisible
@@ -391,7 +394,7 @@ struct GrandStaffChordLayoutService {
                         count: placement.note.dotCount, attributes: placement.note.dotAttributes,
                         staffStep: placement.note.staffStep, automaticStep: automaticStep,
                         referenceLeft: placement.rect.minX, referenceRight: rightmostNote,
-                        noteScale: scale, metrics: metrics
+                        noteScale: scale, metrics: metrics, inheritedARGB: placement.note.inheritedDotARGB
                     )
                     let bounds = dots.compactMap { $0.inkBounds(metrics: metrics) }
                     guard let minX = bounds.map(\.minX).min(), let minY = bounds.map(\.minY).min(),

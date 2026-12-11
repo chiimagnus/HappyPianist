@@ -1376,6 +1376,76 @@ func notationWrittenStemsUseIndependentColorAndEndpoints() throws {
 
 @MainActor
 @Test
+func notationNoteColorInheritsIntoNativeInkWithIndependentOverrides() throws {
+    for staff in [1, 2] {
+        for rest in [false, true] {
+            for width in [480.0, 800.0, 1600.0] {
+                for theme: ColorScheme in [.light, .dark] {
+                    func render(parent: String? = nil, component: String? = nil,
+                                hidden: Bool = false, printDots: Bool = true,
+                                explicitStem: Bool = true) throws -> VisualSnapshot {
+                        let parentAttr = parent.map { " color=\"\($0)\"" } ?? ""
+                        let componentAttr = component.map { " color=\"\($0)\"" } ?? ""
+                        let visibility = hidden ? " print-object=\"no\" print-spacing=\"no\"" : ""
+                        let pitch = "<pitch><step>F</step><alter>1</alter><octave>\(staff == 1 ? 5 : 3)</octave></pitch>"
+                        let body = rest ? "<rest/>" : pitch
+                        let accidental = rest ? "" : "<accidental\(componentAttr)>sharp</accidental>"
+                        let stem = rest || !explicitStem ? "" : "<stem\(componentAttr)>up</stem>"
+                        let head = rest ? "" : "<notehead\(componentAttr)>normal</notehead>"
+                        let xml = """
+                        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                        <part id="P1"><measure number="1" implicit="yes">
+                        <attributes><divisions>8</divisions><time><beats>3</beats><beat-type>8</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+                        <note\(parentAttr)\(visibility) print-dot="\(printDots ? "yes" : "no")">\(body)<duration>6</duration><voice>1</voice><type>eighth</type><dot\(componentAttr)/>\(accidental)\(stem)\(head)<staff>\(staff)</staff></note>
+                        </measure></part></score-partwise>
+                        """
+                        return try visualSnapshot(model: ruleVisualModel(xml: xml, tick: 0), scrollTick: 0,
+                            viewport: CGSize(width: width, height: 320), fullCanvas: true,
+                            inspectColors: true, colorScheme: theme)
+                    }
+                    let plain = try render()
+                    let red = try render(parent: "#FF0000")
+                    let half = try render(parent: "#80FF0000")
+                    let clear = try render(parent: "#00FF0000")
+                    let blueChild = try render(parent: "#FF0000", component: "#0000FF")
+                    let clearChild = try render(parent: "#FF0000", component: "#00000000")
+                    let blueOnly = try render(parent: "#00FF0000", component: "#0000FF")
+                    let invalidChild = try render(parent: "#FF0000", component: "#invalid")
+                    let invalidParent = try render(parent: "#invalid")
+                    let hidden = try render(parent: "#FF0000", hidden: true)
+                    let hiddenComponent = try render(component: "#FF0000", hidden: true)
+                    let hiddenNoDots = try render(parent: "#FF0000", hidden: true, printDots: false)
+                    let hiddenPlain = try render(hidden: true, printDots: false)
+                    let redInk = try #require(red.chromaticInk?.red)
+                    let halfInk = try #require(half.chromaticInk?.red)
+                    let partialRed = try #require(blueChild.chromaticInk?.red)
+                    let partialBlue = try #require(blueChild.chromaticInk?.blue)
+                    #expect(plain.chromaticInk?.red == 0 && plain.chromaticInk?.blue == 0)
+                    #expect(redInk > halfInk && halfInk > 0)
+                    #expect(clear.chromaticInk?.red == 0)
+                    #expect(clear.hash != plain.hash)
+                    #expect(partialRed > 0 && partialRed < redInk && partialBlue > 0)
+                    #expect((clearChild.chromaticInk?.red ?? 0) > 0 && clearChild.chromaticInk?.blue == 0)
+                    #expect(blueOnly.chromaticInk?.red == 0 && (blueOnly.chromaticInk?.blue ?? 0) > 0)
+                    #expect(invalidChild.hash == red.hash)
+                    #expect(invalidParent.hash == plain.hash)
+                    #expect(hidden.hash == hiddenComponent.hash)
+                    #expect((hidden.chromaticInk?.red ?? 0) > 0)
+                    #expect(hiddenNoDots.hash == hiddenPlain.hash && hiddenNoDots.chromaticInk?.red == 0)
+                    if !rest {
+                        let automatic = try render(parent: "#FF0000", explicitStem: false)
+                        #expect((automatic.chromaticInk?.red ?? 0) > 0)
+                        print("NOTATION_NOTE_COLOR_AUTO|staff=\(staff)|width=\(width)|theme=\(theme)|hash=\(automatic.hash)")
+                    }
+                    print("NOTATION_NOTE_COLOR|staff=\(staff)|rest=\(rest)|width=\(width)|theme=\(theme)|red=\(redInk),\(halfInk)|override=\(partialRed),\(partialBlue)|hashes=\([plain,red,half,clear,blueChild,clearChild,blueOnly,invalidChild,invalidParent,hidden,hiddenComponent,hiddenNoDots,hiddenPlain].map(\.hash).joined(separator: ","))")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test
 func notationDoubleStemsAndRestStemletsUseConnectedNativeInk() throws {
     func chromaticPixels(_ snapshot: VisualSnapshot, red: Bool) throws -> Set<Int> {
         let bytes = try #require(snapshot.pixels)

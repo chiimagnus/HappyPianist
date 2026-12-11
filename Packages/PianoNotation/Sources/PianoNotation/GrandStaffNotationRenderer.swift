@@ -1137,7 +1137,7 @@ struct GrandStaffNotationRenderer {
                     ),
                     centeredOnAdvance: true,
                     scale: scale,
-                    color: color,
+                    color: writtenColor(rest.argb, highlight: rest.isHighlighted ? color : nil),
                     opacity: rest.isHighlighted ? 1 : 0.55,
                     in: context,
                     layout: layout
@@ -1182,7 +1182,7 @@ struct GrandStaffNotationRenderer {
                     context.stroke(path, with: .color(writtenColor(opposite.written?.argb).opacity(0.45 * fade)), style: stemStroke)
                     if let token = chord.noteType.grandStaffFlagGlyphToken(stemDirection: opposite.direction) {
                         drawFlag(token: token, stemEnd: geometry.end, scale: scale,
-                            in: context, fadeScale: fade, layout: layout)
+                            argb: opposite.written?.noteARGB, in: context, fadeScale: fade, layout: layout)
                     }
                 }
             }
@@ -1220,6 +1220,7 @@ struct GrandStaffNotationRenderer {
                     token: flagToken,
                     stemEnd: stem.end,
                     scale: glyphScale,
+                    argb: chord.stem.written?.noteARGB,
                     in: context,
                     fadeScale: fadeScale,
                     layout: layout
@@ -1585,7 +1586,7 @@ struct GrandStaffNotationRenderer {
             + (bounds.minY + bounds.maxY) / 2
         drawGlyph(token, baselineAt: CGPoint(
             x: stemEnd.x, y: stemEnd.y + baselineOffset * scale * layout.lineSpacing
-        ), centeredOnAdvance: true, scale: scale, color: .primary,
+        ), centeredOnAdvance: true, scale: scale, color: writtenColor(chord.stem.written?.noteARGB),
             opacity: 0.45 * fadeScale, in: context, layout: layout)
     }
 
@@ -1593,6 +1594,7 @@ struct GrandStaffNotationRenderer {
         token: GrandStaffGlyphToken,
         stemEnd: CGPoint,
         scale: Double,
+        argb: UInt32?,
         in context: GraphicsContext,
         fadeScale: Double,
         layout: GrandStaffNotationViewportLayoutService.Layout
@@ -1602,7 +1604,7 @@ struct GrandStaffNotationRenderer {
             baselineAt: stemEnd,
             centeredOnAdvance: false,
             scale: scale,
-            color: .primary,
+            color: writtenColor(argb),
             opacity: 0.45 * fadeScale,
             in: context,
             layout: layout
