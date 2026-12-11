@@ -344,16 +344,25 @@ AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐
 
 | 测试进程变量 | 值与范围 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe` 只求无演奏时间的准备姿态和真实首音入口；`generate` 按实际首窗时间格求解；`replay` 从已固定检查点独立复验选定样本的真实前态。按 Feature Plan 记录并执行本轮预算。 |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe` 只求无演奏时间的准备姿态和真实首音入口；`generate` 按实际首窗时间格求解；`replay` 独立复验已固定检查点的真实前态；`source-export` 只导出该检查点已有的相邻候选。按 Feature Plan 记录并执行本轮预算。 |
 | `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 每次 solve 的最大迭代数，现有输入范围为 0–200；0 用于绑定与初态诊断。 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录；每次执行在其中创建唯一 UUID 子目录。 |
-| `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | `replay` 必填：已停止追加的原 `checkpoint.jsonl` 绝对路径。 |
-| `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | `replay` 必填：原检查点完整文件的 SHA-256。 |
+| `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | `replay`／`source-export` 必填：已停止追加的原 `checkpoint.jsonl` 绝对路径。 |
+| `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | `replay`／`source-export` 必填：原检查点完整文件的 SHA-256。 |
 | `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | `replay` 必填：逗号分隔的完整 sample 记录 `index`，从零开始；不是时间格序号或物理行号。 |
 
 `replay` 先校验合法检查点前缀、完整输入身份、预算、参数与原材料映射，再取对应原 Attempt 的 `initialValues` 分别求解。
 每格完成后保存 `replay-native-record-ID.json`，核对实际左右手参数和改变的原生局部 TRS；`replay-source.json` 保留来源哈希、记录身份和原恢复状态。
 它不拼接发布、不自动续算；取消时保留真实完成前缀，不能给 pending 尝试补造结果。测试成功仍须另读实际候选资格、完整表面和原生变化。
+
+`source-export` 复用同一检查点校验和既有研究发布器；迭代参数只用于匹配原预算，不执行新求解，也不创建新检查点或样本。
+它不使用 `SAMPLE_RECORDS`，只连接原时间格中相邻的真实候选；保留诊断断格、孤点、取消、pending 和未算范围。
+核对导出的 `report.json` 与原报告逐字相同，以及 `source-export-manifest.json` 的来源、范围、拒绝和新增计数。
+`motion-N.json` 的来源哈希指向报告字节，不是检查点哈希；首／中／尾加载验证仅核绑定，不能代替几何中点或 GPU 观察。
+准备段标题须明确未触键。将实际文件复制到隔离源码的 `Resources/Music/<曲目>/motions/<版本>/motion.json`，
+再用 `python3 Tools/PerformanceExport/register_research_motion.py <motion路径>` 刷新现有本地构建列表。
+安装前核 bundle 实含候选及逐字身份；`RecitalStageHandoffTests.stageSurvivesSongAndMotionBindingAndWindowHandoff()` 的循环只有实际进入这些候选才有判别力。
+随后沿实际 App 入口用 Roamer 核对画面、播放、暂停、seek、切换和关闭，不把空循环通过或导出成功当作原生播放验收。
 
 确认冻结源码与完整输入身份后，在该副本目录运行。下面的 `HP_RAIN_DEVICE` 必须是实际已核对的 visionOS 27.2 设备 UUID；
 Scheme 中的输出变量须填写本次实际绝对路径，以回执 marker 核实测试进程收到的配置。
@@ -387,9 +396,10 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 每轮保存实际退出码、终态时间、原始日志、xcresult、源码与依赖身份；中断后先核已有运行和终态，再接续。
 `RAIN_NATIVE_GENERATION_REPORT` 证明报告已落盘；`probe` 另外以 `RAIN_NATIVE_BINDING_ROUND_TRIP` 和 `RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC` 核实绑定往返与加载链确实执行。
 `replay` 用每格的 `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE` 对照所选原记录和实际结果；它不运行 `probe` 的两项静止诊断，也不导出研究 clip。
+`source-export` 用 `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS` 核对实际来源和导出数量；这些 marker 不证明 GPU 播放。
 Suite 通过、报告完成或探针被跳过均不能代替相应的质量与真实副作用验收。
 
-输出包含报告、原始顺序追加的 `checkpoint.jsonl`、恢复摘要及绑定往返诊断；失败保留已完成样本与未计算范围。
+求解模式输出报告、原始顺序追加的 `checkpoint.jsonl` 和恢复摘要；`probe` 另有绑定往返诊断。失败保留已完成样本与未计算范围；`source-export` 只读取原检查点。
 当前恢复摘要可回读真实前缀与最后候选参数，不会自动续算；超时后先核对这些原件，不把整窗重跑当作断点恢复。
 `solverDiagnostics` 按真实迭代索引保留最后接受步及其后的试探；未记录后续试探时明确说明，不能把最后接受步改称停止步。有限范围的诊断 DTO 显式标记非有限数值，姿态与动作 JSON 的严格数值编码保持不变。定位停止原因时使用同输入确定性复现，逐字段比较原有结果，并保留真实原面法线和约束余量。
 `blockAcceptance` 只记录 Core 实际到达的原保留门比较，包含块身份、物理改善、Armijo 判据及触发拒绝的原安全行；它不改变短路表达式或追加几何求值。
@@ -411,6 +421,9 @@ Suite 通过、报告完成或探针被跳过均不能代替相应的质量与�
 写出前后测量逐值相同，完整手部表面与 88 个闭合键体审核均 clear；Core／原生最大差约 0.230–0.231 µm。仍有约 1.434／2.503／2.934 mm 的准备目标残差，0 个音乐接触，末尾不合格试探继续拒绝。
 原件见[本地三格原生回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/surface-issue-attribution/native-replay-v2/receipt.json)。这证明归属修复恢复真实独立更新；3 个离散结果不回填旧轨迹，也不代替新版本完整连续路径与播放验收。
 三个旧断格的左前臂局部扭转参数均在工程搜索盒下界 −0.5 rad；该范围未经自然域或视频标定，不能据此称人物自然不可达，本轮归属修复保持它不变。
+原全窗前缀另经 `source-export` 实测导出两段准备诊断：35 帧覆盖 0–0.565689655 秒，7 帧覆盖 0.648879310–0.748706897 秒；2 个原生测试通过，0 失败／跳过。
+42 帧的 16,506 个关节 TRS 均逐值来自原样本；3 个诊断断格和 1 个孤点被拒，原取消与未算范围保留，无新求解、检查点或几何中点审核。
+来源与产物逐字证据见[本地准备段导出回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/preparation-source-export/receipt.json)。该项仅完成导出，GPU 画面与交互尚待接入验证。
 完整 0–4.17 秒首段、松键、连续路径、原生研究播放与交互仍待真实验收。
 
 ### 示范手 Gate

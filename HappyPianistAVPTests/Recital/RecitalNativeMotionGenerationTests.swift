@@ -253,6 +253,26 @@ struct RecitalNativeMotionGenerationTests {
         let selections: [ReplayReference]
     }
 
+    private struct SourceExportManifest: Encodable {
+        let kind = "frozen-preparation-source-export-diagnostic/v1"
+        let title: String
+        let sourceCheckpointPath: String
+        let sourceCheckpointSHA256: String
+        /// Same .prettyPrinted/.sortedKeys bytes used by the existing publication provenance.
+        let recoveredReportSHA256: String
+        let sourceRecovery: Generation.Checkpoint.Summary
+        let sourceGeometricInterpolationSampleCount: Int
+        let newSolverSampleCount = 0
+        let newGeometricInterpolationSampleCount = 0
+        let gpuPoseObservationPerformed = false
+        let limitations = [
+            "Only original complete checkpoint samples are exported; cancelled, pending and uncomputed source ranges remain missing.",
+            "The pending attempt is listed separately from uncomputedTimes in sourceRecovery.",
+            "First/middle/last loader sampling validates binding only; it is not a new material-surface interpolation audit.",
+            "Preparation-pose diagnostic before the first attack; no first-note, playing-quality, T22 or GPU-viewing acceptance."
+        ]
+    }
+
     private struct ReplayHandChange: Encodable {
         struct JointChange: Encodable {
             let joint: String
@@ -283,34 +303,48 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    private static func readFrozenReplay(_ input: ReplayInput) throws
-        -> (header: Generation.Checkpoint.Header, selections: [ReplaySelection], recovery: Generation.Checkpoint.Summary) {
-        guard input.checkpointPath.hasPrefix("/"),
-              RecitalStageConfiguration.isDigest(input.checkpointSHA256),
-              !input.sampleRecordIndices.isEmpty,
-              Set(input.sampleRecordIndices).count == input.sampleRecordIndices.count else {
-            throw Generation.Failure.input("Explicit frozen checkpoint digest and unique sample record indices are required")
+    private struct CheckpointLine: Decodable {
+        let index: Int
+        let record: Generation.Checkpoint.Record
+    }
+
+    private static func readFrozenCheckpoint(path: String, sha256: String) throws
+        -> (header: Generation.Checkpoint.Header, lines: [CheckpointLine], chunks: [Data],
+            recovery: Generation.Checkpoint.Recovery) {
+        guard path.hasPrefix("/"), RecitalStageConfiguration.isDigest(sha256) else {
+            throw Generation.Failure.input("Explicit frozen checkpoint path and digest are required")
         }
-        let url = URL(fileURLWithPath: input.checkpointPath)
+        let url = URL(fileURLWithPath: path)
         let data = try Data(contentsOf: url)
-        guard RecitalStageResources.digest(data) == input.checkpointSHA256 else {
-            throw Generation.Failure.input("Frozen replay checkpoint digest")
+        guard RecitalStageResources.digest(data) == sha256 else {
+            throw Generation.Failure.input("Frozen checkpoint digest")
         }
         let recovered = try Generation.Checkpoint.read(url)
         guard recovered.summary.rejection == nil,
-              RecitalStageResources.digest(try Data(contentsOf: url)) == input.checkpointSHA256 else {
-            throw Generation.Failure.input("Frozen replay checkpoint changed or has an invalid prefix")
+              RecitalStageResources.digest(try Data(contentsOf: url)) == sha256 else {
+            throw Generation.Failure.input("Frozen checkpoint changed or has an invalid prefix")
         }
-        struct Line: Decodable { let index: Int; let record: Generation.Checkpoint.Record }
-        let chunks = data.split(separator: 0x0a, omittingEmptySubsequences: false).dropLast()
+        let chunks = data.split(separator: 0x0a, omittingEmptySubsequences: false).dropLast().map { Data($0) }
         let lines = try chunks.prefix(recovered.summary.completeRecordCount).map {
-            try JSONDecoder().decode(Line.self, from: Data($0))
+            try JSONDecoder().decode(CheckpointLine.self, from: $0)
         }
         guard let first = lines.first, case .header(let header) = first.record,
               lines.count == recovered.summary.completeRecordCount,
               lines.enumerated().allSatisfy({ $0.offset == $0.element.index }) else {
-            throw Generation.Failure.input("Frozen replay complete record prefix")
+            throw Generation.Failure.input("Frozen checkpoint complete record prefix")
         }
+        return (header, lines, chunks, recovered)
+    }
+
+    private static func readFrozenReplay(_ input: ReplayInput) throws
+        -> (header: Generation.Checkpoint.Header, selections: [ReplaySelection], recovery: Generation.Checkpoint.Summary) {
+        guard !input.sampleRecordIndices.isEmpty,
+              Set(input.sampleRecordIndices).count == input.sampleRecordIndices.count else {
+            throw Generation.Failure.input("Unique complete sample record indices are required")
+        }
+        let frozen = try readFrozenCheckpoint(path: input.checkpointPath, sha256: input.checkpointSHA256)
+        let header = frozen.header, lines = frozen.lines, chunks = frozen.chunks
+        let recovered = frozen.recovery
         let selected = Set(input.sampleRecordIndices)
         var previous: (index: Int, sample: Generation.Sample)?
         var pending: (index: Int, attempt: Generation.Checkpoint.Attempt)?
@@ -460,6 +494,34 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    private static func writePublication(_ publication: Generation.Publication, stage: LoadedRecitalStage,
+                                         program: LoadedRecital, directory: URL,
+                                         sourceReportSHA256: String? = nil) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(publication.rejectedFrames).write(
+            to: directory.appendingPathComponent("publication-rejections.json"), options: .withoutOverwriting)
+        for (index, clip) in publication.clips.enumerated() {
+            if let sourceReportSHA256 {
+                guard clip.provenance.sourceMotionSHA256 == sourceReportSHA256 else {
+                    throw Generation.Failure.input("Exported source report digest")
+                }
+            }
+            let data = try encoder.encode(clip)
+            let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
+            let track = try RecitalResearchMotion(document: document, stage: stage, program: program)
+            let validation = try clip.binding.poseValidation()
+            for time in [track.window.lowerBound, (track.window.lowerBound + track.window.upperBound) / 2,
+                         track.window.upperBound] {
+                let pose = try #require(try track.pose(at: time))
+                try validation.validate(pose)
+            }
+            try data.write(to: directory.appendingPathComponent("motion-\(index + 1).json"),
+                           options: .withoutOverwriting)
+        }
+        print("RAIN_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
+    }
+
     /// Explicitly selected research operation. The first run uses zero iterations
     /// unless the coordinator supplies a bounded exploration budget.
     @MainActor
@@ -467,7 +529,7 @@ struct RecitalNativeMotionGenerationTests {
     func actualRainNativeGeneration() async throws {
         let environment = ProcessInfo.processInfo.environment
         let mode = try #require(environment["HAPPYPIANIST_RAIN_MOTION_MODE"])
-        try #require(mode == "probe" || mode == "generate" || mode == "replay")
+        try #require(mode == "probe" || mode == "generate" || mode == "replay" || mode == "source-export")
         let outputRoot = try #require(environment["HAPPYPIANIST_RAIN_MOTION_OUTPUT"])
         let iterationText = environment["HAPPYPIANIST_RAIN_MOTION_ITERATIONS"] ?? "0"
         let iterations = try #require(Int(iterationText))
@@ -475,18 +537,28 @@ struct RecitalNativeMotionGenerationTests {
         budget.maximumIterations = iterations
         try budget.validate()
         let replayInput: ReplayInput?
-        if mode == "replay" {
+        let sourceExportInput: (path: String, sha256: String)?
+        if mode == "replay" || mode == "source-export" {
             let path = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT"])
             let digest = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256"])
-            let records = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS"])
-                .split(separator: ",", omittingEmptySubsequences: false)
-            let indices = try records.map { text -> Int in
-                let index = try #require(Int(text))
-                try #require(index > 0)
-                return index
+            if mode == "replay" {
+                let records = try #require(environment["HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS"])
+                    .split(separator: ",", omittingEmptySubsequences: false)
+                let indices = try records.map { text -> Int in
+                    let index = try #require(Int(text))
+                    try #require(index > 0)
+                    return index
+                }
+                replayInput = .init(checkpointPath: path, checkpointSHA256: digest, sampleRecordIndices: indices)
+                sourceExportInput = nil
+            } else {
+                replayInput = nil
+                sourceExportInput = (path, digest)
             }
-            replayInput = .init(checkpointPath: path, checkpointSHA256: digest, sampleRecordIndices: indices)
-        } else { replayInput = nil }
+        } else {
+            replayInput = nil
+            sourceExportInput = nil
+        }
 
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
@@ -509,6 +581,38 @@ struct RecitalNativeMotionGenerationTests {
         let explorationBudget = budget
         let checkpointURL = directory.appendingPathComponent("checkpoint.jsonl")
         let task = Task.detached(priority: .userInitiated) {
+            if let sourceExportInput {
+                try Task.checkCancellation()
+                let frozen = try Self.readFrozenCheckpoint(path: sourceExportInput.path, sha256: sourceExportInput.sha256)
+                try Self.validateReplay(frozen.header, request: request, engine: engine, budget: explorationBudget)
+                guard let source = frozen.recovery.report, let firstAttack = request.events.first?.start,
+                      source.samples.allSatisfy({ $0.time.map { $0 < firstAttack } ?? true }),
+                      source.samples.allSatisfy({ $0.preconversionMeasurement.contacts.isEmpty
+                          && $0.encodedPoseMeasurement.contacts.isEmpty }) else {
+                    throw Generation.Failure.input("Preparation-only source export must precede the first musical attack")
+                }
+                let reportData = try encoder.encode(source)
+                let reportDigest = RecitalStageResources.digest(reportData)
+                let title = "Rain 准备姿态诊断 · 未触键"
+                let manifest = SourceExportManifest(title: title, sourceCheckpointPath: sourceExportInput.path,
+                    sourceCheckpointSHA256: sourceExportInput.sha256, recoveredReportSHA256: reportDigest,
+                    sourceRecovery: frozen.recovery.summary,
+                    sourceGeometricInterpolationSampleCount: source.interpolationSamples.count)
+                try reportData.write(to: directory.appendingPathComponent("report.json"), options: .withoutOverwriting)
+                try encoder.encode(manifest).write(to: directory.appendingPathComponent("source-export-manifest.json"),
+                                                   options: .withoutOverwriting)
+                print("RAIN_NATIVE_SOURCE_EXPORT_STARTED", sourceExportInput.path, sourceExportInput.sha256,
+                      "samples", source.samples.count, "sourceGeometryAudits", source.interpolationSamples.count)
+                try Task.checkCancellation()
+                let publication = try engine.publication(report: source, stage: stage, title: title)
+                try Self.writePublication(publication, stage: stage, program: program, directory: directory,
+                                          sourceReportSHA256: reportDigest)
+                try Task.checkCancellation()
+                print("RAIN_NATIVE_SOURCE_EXPORT_COMPLETE", directory.path, "reportSHA256", reportDigest,
+                      "sourceEnding", frozen.recovery.summary.ending?.rawValue ?? "incomplete",
+                      "newSolverSamples", 0, "newGeometryAudits", 0, "gpuObserved", false)
+                return source
+            }
             let writer = try Generation.Checkpoint.Writer(url: checkpointURL)
             defer { try? writer.close() }
             do {
@@ -606,12 +710,17 @@ struct RecitalNativeMotionGenerationTests {
             throw error
         }
         let reportURL = directory.appendingPathComponent("report.json")
-        try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
-        let recovered = try Generation.Checkpoint.read(checkpointURL)
-        try encoder.encode(recovered.summary).write(
-            to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
-        #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
-        #expect(recovered.summary.completeSampleCount == report.samples.count)
+        if mode == "source-export" {
+            #expect(!FileManager.default.fileExists(atPath: checkpointURL.path))
+            #expect(try Data(contentsOf: reportURL) == encoder.encode(report))
+        } else {
+            try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
+            let recovered = try Generation.Checkpoint.read(checkpointURL)
+            try encoder.encode(recovered.summary).write(
+                to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
+            #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
+            #expect(recovered.summary.completeSampleCount == report.samples.count)
+        }
         print("RAIN_NATIVE_GENERATION_REPORT", reportURL.path,
               "window", report.requestedWindow, "samples", report.samples.count,
               "failures", report.failures.count, "interpolationSamples", report.interpolationSamples.count)
@@ -650,22 +759,7 @@ struct RecitalNativeMotionGenerationTests {
         }
         if mode == "generate", stage.assets != nil, stage.nativeImportContract != nil {
             let publication = try engine.publication(report: report, stage: stage, title: "Rain 原生连续短段研究")
-            try encoder.encode(publication.rejectedFrames).write(
-                to: directory.appendingPathComponent("publication-rejections.json"), options: .withoutOverwriting)
-            for (index, clip) in publication.clips.enumerated() {
-                let data = try encoder.encode(clip)
-                let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
-                let track = try RecitalResearchMotion(document: document, stage: stage, program: program)
-                let validation = try clip.binding.poseValidation()
-                for time in [track.window.lowerBound, (track.window.lowerBound + track.window.upperBound) / 2,
-                             track.window.upperBound] {
-                    let pose = try #require(try track.pose(at: time))
-                    try validation.validate(pose)
-                }
-                try data.write(to: directory.appendingPathComponent("motion-\(index + 1).json"),
-                               options: .withoutOverwriting)
-            }
-            print("RAIN_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
+            try Self.writePublication(publication, stage: stage, program: program, directory: directory)
         }
         // Assertions protect truthful evidence, not musical/physical quality.
         #expect(report.samples.allSatisfy { $0.values.allSatisfy(\.isFinite) })
