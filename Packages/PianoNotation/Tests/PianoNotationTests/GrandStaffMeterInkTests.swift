@@ -172,7 +172,7 @@ func meterWrittenAnchorsUseGlobalTenthsIndependentlyOfGlyphAndInlineScale() thro
     }
     near(GrandStaffMeterInk.inlineStart(clef: nil), -1)
     let key = GrandStaffKeyLayout.make(signature: .init(fifths: -2), previous: .init(fifths: 3),
-        cancellation: nil, origin: GrandStaffMeterInk.inlineStart(clef: "G"), barlineExtent: nil)
+        cancellation: .init(fifths: 3), origin: GrandStaffMeterInk.inlineStart(clef: "G"), barlineExtent: nil)
     near(GrandStaffMeterInk.inlineStart(clef: "G", keyAdvance: key.advance),
         -1 + 1.7 + 3 * 0.78 + 0.3 + 2 * 0.78 + 0.4)
 }

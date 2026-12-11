@@ -437,8 +437,9 @@ struct GrandStaffNotationRenderer {
 
         for staff in [1, 2] {
             guard let key = staffContext.keySignatures[staff], key.isPrintObjectVisible, key.fifths != 0 else { continue }
+            let run = GrandStaffKeyLayout.Run(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0)
             let drawn = drawKeySignature(
-                fifths: key.fifths, staffNumber: staff, xStart: keyMinX, font: keySignatureFont,
+                run, staffNumber: staff, originX: keyMinX, font: keySignatureFont,
                 in: context, layout: layout
             )
             maximumX = max(maximumX, drawn.maximumX)
@@ -459,42 +460,25 @@ struct GrandStaffNotationRenderer {
     }
 
     private func drawKeySignature(
-        fifths: Int,
+        _ run: GrandStaffKeyLayout.Run,
         staffNumber: Int,
-        xStart: CGFloat,
+        originX: CGFloat,
         font: Font,
-        glyphOverride: GrandStaffGlyphToken? = nil,
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> (advance: CGFloat, maximumX: CGFloat) {
-        let clamped = max(-7, min(7, fifths))
-        guard clamped != 0 else { return (0, xStart) }
-
-        let stepsTrebleSharps: [Int] = [8, 5, 2, 6, 3, 7, 4]
-        let stepsTrebleFlats: [Int] = [4, 7, 3, 6, 2, 5, 8]
-        let stepsBassSharps: [Int] = [6, 3, 7, 4, 8, 5, 9]
-        let stepsBassFlats: [Int] = [2, 5, 1, 4, 0, 3, -1]
-
-        let isSharp = clamped > 0
-        let count = abs(clamped)
-        let glyph = (glyphOverride ?? (isSharp ? .accidentalSharp : .accidentalFlat)).glyph
-        let steps: [Int] = if staffNumber >= 2 {
-            isSharp ? stepsBassSharps : stepsBassFlats
-        } else {
-            isSharp ? stepsTrebleSharps : stepsTrebleFlats
-        }
-
+        let xStart = originX + run.x * layout.lineSpacing
         let xStride = layout.lineSpacing * GrandStaffKeyLayout.Run.stride
         var maximumX = xStart
-        for i in 0 ..< min(count, steps.count) {
-            let y = layout.yPosition(staffStep: steps[i], staffNumber: staffNumber)
+        for (index, step) in run.staffSteps(staffNumber: staffNumber).enumerated() {
             maximumX = max(maximumX, drawLeadingText(
-                Text(glyph).font(font),
-                at: CGPoint(x: xStart + CGFloat(i) * xStride, y: y),
+                Text(run.glyphToken.glyph).font(font),
+                at: CGPoint(x: xStart + CGFloat(index) * xStride,
+                    y: layout.yPosition(staffStep: step, staffNumber: staffNumber)),
                 in: context
             ))
         }
-        return (CGFloat(min(count, steps.count)) * xStride, maximumX)
+        return (run.width * layout.lineSpacing, maximumX)
     }
 
     @discardableResult
@@ -548,9 +532,8 @@ struct GrandStaffNotationRenderer {
 
             let font = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize * 0.82)
             func drawRun(_ run: GrandStaffKeyLayout.Run, origin: CGFloat) {
-                _ = drawKeySignature(fifths: run.fifths, staffNumber: change.staffNumber,
-                    xStart: origin + run.x * layout.lineSpacing, font: font,
-                    glyphOverride: run.cancellation ? .accidentalNatural : nil, in: context, layout: layout)
+                _ = drawKeySignature(run, staffNumber: change.staffNumber,
+                    originX: origin, font: font, in: context, layout: layout)
             }
             if let run = change.keyLayout.beforeBarline, let barlineX = change.barlineXPosition {
                 drawRun(run, origin: layout.xPosition(barlineX, clamped: false))

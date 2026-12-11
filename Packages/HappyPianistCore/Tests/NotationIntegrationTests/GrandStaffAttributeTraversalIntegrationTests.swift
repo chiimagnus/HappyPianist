@@ -245,7 +245,7 @@ func explicitTraditionalKeyCancellationControlsNativeOrderWithoutChangingNotes()
     }
     let variants = try ["<cancel>2</cancel>", "<cancel location=\"left\">2</cancel>",
         "<cancel location=\"right\">2</cancel>", "<cancel location=\"before-barline\">2</cancel>",
-        "<cancel>0</cancel>", "<cancel>-2</cancel>"].map(score)
+        "<cancel>0</cancel>", "<cancel>-2</cancel>", ""].map(score)
     let plans = variants.map { makeTestScorePerformancePlan(from: $0) }
     #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
     let projections = zip(plans, variants).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
@@ -261,6 +261,7 @@ func explicitTraditionalKeyCancellationControlsNativeOrderWithoutChangingNotes()
                 return try notationRasterInk(presentation, colorScheme: theme).hash
             }
             #expect(hashes[0] == hashes[1])
+            #expect(hashes[4] == hashes[6])
             #expect(Set([0, 2, 3, 4, 5].map { hashes[$0] }).count == 5)
             print("NOTATION_KEY_CANCEL|\(width)|\(theme)")
         }
