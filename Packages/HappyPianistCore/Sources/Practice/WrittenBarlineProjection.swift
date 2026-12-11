@@ -23,6 +23,19 @@ enum WrittenBarlineProjection {
         }
     }
 
+    static func lineContinuations(from events: [MusicXMLWrittenBarline],
+                                  displayStaff: (String) -> Int?) -> [ScoreBarlineLineContinuation] {
+        events.flatMap { event in
+            event.element.children.enumerated().compactMap { index, child in
+                guard child.name == "wavy-line" else { return nil }
+                return .init(measureOccurrenceID: event.measureOccurrenceID,
+                    barlineOrdinal: event.sourceOrdinal, elementOrdinal: index,
+                    tick: event.tick, displayStaff: displayStaff(event.sourceMeasureID.partID),
+                    attributes: child.attributes)
+            }
+        }
+    }
+
     private static func endingEndpoint(event: MusicXMLWrittenBarline, index: Int,
                                        child: MusicXMLWrittenElement, displayStaff: (String) -> Int?) -> ScoreWrittenEndingEndpoint {
         .init(measureOccurrenceID: event.measureOccurrenceID, barlineOrdinal: event.sourceOrdinal,

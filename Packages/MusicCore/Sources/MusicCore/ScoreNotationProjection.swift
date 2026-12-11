@@ -451,6 +451,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         directionLinePairing: ScoreDirectionLinePairing = .init(source: [], performed: [], measures: []),
         writtenBarlines: [ScoreWrittenBarline] = [],
         endingPairing: ScoreEndingPairing = .init(),
+        sourceBarlineContinuations: [ScoreBarlineLineContinuation] = [],
+        performedBarlineContinuations: [ScoreBarlineLineContinuation]? = nil,
         attributeChanges: [AttributeChange] = [],
         fallbacks: [Fallback] = []
     ) {
@@ -476,7 +478,9 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.nonArpeggiatePairing = pairing
         let tremolos = ScoreDoubleTremoloPairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
         self.doubleTremoloPairing = tremolos
-        let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences,
+            sourceBarlineContinuations: sourceBarlineContinuations,
+            performedBarlineContinuations: performedBarlineContinuations ?? sourceBarlineContinuations)
         self.noteLinePairing = noteLines
         let curves = ScoreCurvePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
         self.curvePairing = curves

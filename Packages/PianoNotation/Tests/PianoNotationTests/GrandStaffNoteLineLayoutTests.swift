@@ -26,9 +26,10 @@ import Testing
         sourceMeasureNumberToken: "1", staff: 2, voice: 1, sourceOrdinal: 1)
     let startID = ScoreNotationSourceID(sourceNoteID: source, sourceOrdinal: 0)
     let endID = ScoreNotationSourceID(sourceNoteID: end, sourceOrdinal: 0)
-    let segment = GrandStaffNoteLineSegment(kind: .slide, startID: startID, endID: endID,
-        startVisit: .init(sourceID: source, occurrenceIndex: 1),
-        endVisit: .init(sourceID: end, occurrenceIndex: 1), startTick: 0, endTick: 960,
+    let segment = GrandStaffNoteLineSegment(kind: .slide,
+        startIdentity: .note(source: startID, visit: .init(sourceID: source, occurrenceIndex: 1)),
+        endIdentity: .note(source: endID, visit: .init(sourceID: end, occurrenceIndex: 1)),
+        startTick: 0, endTick: 960,
         start: .init(x: 10, staffBlend: 0, y: 3), end: .init(x: 30, staffBlend: 1, y: 1),
         appearance: .init(lineType: .dashed, dashLength: 0.8, spaceLength: 0.4, argb: 0xFF123456),
         wave: nil, label: .init(text: "slide", fontFamily: nil, fontSize: 0.85, italic: true, bold: false),
@@ -42,8 +43,7 @@ import Testing
     #expect(left.end.y == right.start.y)
     #expect(left.labelFraction == nil)
     #expect(right.labelFraction == 0)
-    #expect(left.startID == right.startID && left.endID == right.endID)
-    #expect(left.startVisit == right.startVisit && left.endVisit == right.endVisit)
+    #expect(left.startIdentity == right.startIdentity && left.endIdentity == right.endIdentity)
     #expect(left.appearance == segment.appearance && right.appearance == segment.appearance)
     #expect(segment.clipped(lower: 30, upper: 40, origin: 30) == nil)
     #expect(segment.clipped(lower: 0, upper: 10, origin: 0) == nil)

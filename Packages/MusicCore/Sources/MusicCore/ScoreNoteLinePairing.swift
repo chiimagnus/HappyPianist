@@ -17,6 +17,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
     public struct Span: Equatable, Sendable {
         public let kind: Kind
         public let endpoints: [Endpoint]
+        public internal(set) var barlineContinuations: [ScoreBarlineLineContinuation] = []
 
         public var isVisible: Bool { endpoints.contains(where: \.isVisible) }
     }
@@ -29,6 +30,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
     public struct Occurrence: Equatable, Sendable {
         public let span: Span
         public let visits: [Visit]
+        public let barlineVisits: [ScoreBarlineLineContinuation]
     }
 
     private struct Key: Hashable {
@@ -41,9 +43,13 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
     public let occurrences: [Occurrence]
     public let invalidEndpoints: [Endpoint]
     public let unpairedVisits: [Visit]
+    public let unresolvedBarlineContinuations: [ScoreBarlineLineContinuation]
+    public let unpairedBarlineVisits: [ScoreBarlineLineContinuation]
 
     init(sourceNotes: [ScoreNotationProjection.SourceNote],
-         performedOccurrences: [ScoreNotationProjection.PerformedOccurrence]) {
+         performedOccurrences: [ScoreNotationProjection.PerformedOccurrence],
+         sourceBarlineContinuations: [ScoreBarlineLineContinuation],
+         performedBarlineContinuations: [ScoreBarlineLineContinuation]) {
         var endpoints: [Endpoint] = []
         var groups: [Key: [Int]] = [:]
         for note in sourceNotes {
@@ -122,6 +128,35 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
             if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
             return (lhs.notation.sourceID?.description ?? "") < (rhs.notation.sourceID?.description ?? "")
         }
+        // MusicXML barlines can continue an existing wavy line, but cannot
+        // establish its start/stop pairing. Resolve against original spans
+        // before matching actual traversal occurrences.
+        let byBoundaryID = Dictionary(grouping: sourceBarlineContinuations, by: \.sourceID)
+        var unresolved: [ScoreBarlineLineContinuation] = []
+        for boundary in sourceBarlineContinuations {
+            let candidates = sourceSpans.indices.filter { index in
+                let span = sourceSpans[index]
+                let start = span.endpoints[0], end = span.endpoints[span.endpoints.count - 1]
+                return span.kind == .wavyLine
+                    && start.sourceNoteID.partID == boundary.sourceID.measure.partID
+                    && Int(start.notation.numberToken ?? "1") == boundary.number
+                    && start.tick < boundary.tick && boundary.tick <= end.tick
+            }
+            guard boundary.isValid, byBoundaryID[boundary.sourceID]?.count == 1,
+                  candidates.count == 1, let index = candidates.first else {
+                unresolved.append(boundary)
+                continue
+            }
+            sourceSpans[index].barlineContinuations.append(boundary)
+        }
+        for index in sourceSpans.indices {
+            let boundaries = sourceSpans[index].barlineContinuations
+            let byTick = Dictionary(grouping: boundaries, by: \.tick)
+            unresolved += boundaries.filter { byTick[$0.tick]?.count != 1 }
+            sourceSpans[index].barlineContinuations = boundaries
+                .filter { byTick[$0.tick]?.count == 1 }.sorted { $0.tick < $1.tick }
+        }
+        unresolvedBarlineContinuations = unresolved
         let orderedSpans = sourceSpans.sorted(by: spanOrder)
         spans = orderedSpans
         invalidEndpoints = endpoints.indices.filter { !consumed.contains($0) }.map { endpoints[$0] }
@@ -135,6 +170,8 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
             bySource[occurrence.sourceNoteID, default: [:]][occurrence.writtenOnTick, default: []]
                 .insert(.init(noteID: occurrence.id, tick: occurrence.writtenOnTick))
         }
+        let boundaryVisitsBySource = Dictionary(grouping: performedBarlineContinuations, by: \.sourceID)
+        var matchedBoundaries = Set<ScoreBarlineLineContinuation.OccurrenceID>()
         var result: [Occurrence] = []
         var unpaired = Set<Visit>()
         for span in orderedSpans {
@@ -148,8 +185,20 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
                     visits.append(visit)
                 }
                 guard visits.count == span.endpoints.count else { continue }
+                var boundaryVisits: [ScoreBarlineLineContinuation] = []
+                for boundary in span.barlineContinuations {
+                    let candidates = (boundaryVisitsBySource[boundary.sourceID] ?? []).filter {
+                        $0.tick == tick + boundary.tick - start.tick
+                            && $0.attributes == boundary.attributes
+                            && !matchedBoundaries.contains($0.occurrenceID)
+                    }
+                    guard candidates.count == 1, let visit = candidates.first else { break }
+                    boundaryVisits.append(visit)
+                }
+                guard boundaryVisits.count == span.barlineContinuations.count else { continue }
                 matched.formUnion(visits)
-                result.append(.init(span: span, visits: visits))
+                matchedBoundaries.formUnion(boundaryVisits.map(\.occurrenceID))
+                result.append(.init(span: span, visits: visits, barlineVisits: boundaryVisits))
             }
             for endpoint in span.endpoints {
                 for visits in (bySource[endpoint.sourceNoteID] ?? [:]).values {
@@ -157,6 +206,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
                 }
             }
         }
+        unpairedBarlineVisits = performedBarlineContinuations.filter { !matchedBoundaries.contains($0.occurrenceID) }
         occurrences = result.sorted {
             if $0.visits[0].tick != $1.visits[0].tick { return $0.visits[0].tick < $1.visits[0].tick }
             return spanOrder($0.span, $1.span)
