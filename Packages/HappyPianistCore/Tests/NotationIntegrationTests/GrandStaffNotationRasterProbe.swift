@@ -7,6 +7,7 @@ import Testing
 
 struct NotationRasterInk {
     let red: Int
+    let redBounds: CGRect?
     /// Integrated red-channel contrast, including antialiased edge coverage.
     let redCoverage: Int
     let blue: Int
@@ -44,16 +45,24 @@ func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
         guard let data = bitmap.data else { return }
         let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
         var red = 0
+        var minX = width, minY = height, maxX = -1, maxY = -1
         var redCoverage = 0
         var blue = 0
         for i in stride(from: 0, to: bytes.count, by: 4) {
             let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
             redCoverage += max(0, r - max(g, b))
-            if r > g + 20 && r > b + 20 { red += 1 }
+            if r > g + 20 && r > b + 20 {
+                red += 1
+                let pixel = i / 4
+                let x = pixel % width, y = pixel / width
+                minX = min(minX, x); minY = min(minY, y)
+                maxX = max(maxX, x); maxY = max(maxY, y)
+            }
             if b > r + 20 && b > g + 20 { blue += 1 }
         }
         let hash = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
-        ink = .init(red: red, redCoverage: redCoverage, blue: blue, hash: hash)
+        let redBounds = red > 0 ? CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
+        ink = .init(red: red, redBounds: redBounds, redCoverage: redCoverage, blue: blue, hash: hash)
     }
     return try #require(ink)
 }

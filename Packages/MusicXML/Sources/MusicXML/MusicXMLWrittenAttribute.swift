@@ -1,8 +1,8 @@
 import MusicCore
 
-/// Ordered source declaration of a notational measure abbreviation.
-/// The underlying MusicXML notes still describe every performed event.
-public struct MusicXMLWrittenMeasureStyle: Equatable, Sendable {
+/// Ordered source declaration for written staff layout and measure abbreviations.
+/// Keep the XML tree and its source coordinate, not a derived playback event.
+public struct MusicXMLWrittenAttribute: Equatable, Sendable {
     public let sourceMeasureID: ScoreSourceMeasureID
     public let sourceOrdinal: Int
     public let offsetTicks: Int

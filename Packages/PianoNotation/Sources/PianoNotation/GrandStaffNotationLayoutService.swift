@@ -219,6 +219,7 @@ struct GrandStaffNotationLayoutService {
     func prepare(input: Input) -> Prepared {
         let projection = input.projection
         let measureStyles = GrandStaffMeasureStyleLayout.prepare(projection)
+        let staffLayout = projection.staffLayout
         let sourceNotesByID = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
         let occurrences = projection.performedOccurrences.compactMap { occurrence -> LayoutOccurrence? in
             guard !measureStyles.hiddenIDs.contains(occurrence.id.description),
@@ -244,9 +245,10 @@ struct GrandStaffNotationLayoutService {
             let dotCount = source.appearance.printsDots(isObjectVisible: source.isPrintObjectVisible)
                 ? source.writtenRhythm?.dotCount ?? 0 : 0
             let printsLedgerLines = source.appearance.printsLedgerLines(isObjectVisible: source.isPrintObjectVisible)
+            let definition = staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick)
             guard source.isPrintObjectVisible || dotCount > 0 || (printsLedgerLines && !ledgerStaffSteps(for: staffStep(
-                for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef
-            )).isEmpty) else { return nil }
+                for: writtenPitch, staffNumber: occurrence.staffNumber, clef: source.clef, lineCount: definition.lineCount
+            ), lineCount: definition.lineCount).isEmpty) else { return nil }
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
             let style = measureStyles.rhythmicSlashes[occurrence.occurrenceID]
             let baseInk: GrandStaffNoteheadInk?
@@ -288,9 +290,16 @@ struct GrandStaffNotationLayoutService {
                 measureStyle: style
             )
         }
-        let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes)
-
-        return prepare(input: input, notes: layoutNotes, occurrences: occurrences, measureStyles: measureStyles)
+        // Accidental state belongs to written notes, including those on a staff
+        // omitted from printing. Suppress their visible geometry only afterwards.
+        let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes).filter {
+            staffLayout.definition(staffNumber: $0.staffNumber, atTick: $0.tick).printsStaff
+        }
+        let visibleOccurrences = occurrences.filter {
+            staffLayout.definition(staffNumber: $0.staffNumber, atTick: $0.tick).printsStaff
+        }
+        return prepare(input: input, notes: layoutNotes, occurrences: visibleOccurrences,
+            spacingOccurrences: occurrences, measureStyles: measureStyles)
     }
 
     private struct LayoutOccurrence {
@@ -340,10 +349,20 @@ struct GrandStaffNotationLayoutService {
         input: Input,
         notes: [LayoutNote],
         occurrences: [LayoutOccurrence],
+        spacingOccurrences: [LayoutOccurrence],
         measureStyles: GrandStaffMeasureStyleLayout.Prepared
     ) -> Prepared {
-        let sourceMarks = input.projection.marks
-        let sourceAttributeChanges = input.projection.attributeChanges
+        let staffLayout = input.projection.staffLayout
+        func visible(_ staff: Int, _ tick: Int) -> Bool {
+            staffLayout.definition(staffNumber: staff, atTick: tick).printsStaff
+        }
+        func center(_ staff: Int, _ tick: Int) -> Int {
+            max(0, min(64, staffLayout.definition(staffNumber: staff, atTick: tick).lineCount) - 1)
+        }
+        let sourceMarks = input.projection.marks.filter { mark in
+            mark.staff.map { visible(resolvedStaffNumber($0), mark.tick) } ?? true
+        }
+        let sourceAttributeChanges = input.projection.attributeChanges.filter { visible($0.staff, $0.tick) }
         let measureSpans = input.measureSpans
         let tremolosByOccurrenceID: [String: [GrandStaffSingleTremolo]] = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
             let signs = occurrence.source.performanceNotations.compactMap(GrandStaffSingleTremolo.init(notation:))
@@ -376,10 +395,10 @@ struct GrandStaffNotationLayoutService {
                 hand: note.hand,
                 tick: note.tick,
                 xPosition: 0,
-                staffStep: note.measureStyle != nil ? 4 : staffStep(
+                staffStep: note.measureStyle != nil ? center(note.staffNumber, note.tick) : staffStep(
                     for: note.writtenPitch,
                     staffNumber: note.staffNumber,
-                    clef: note.clef
+                    clef: note.clef, lineCount: staffLayout.definition(staffNumber: note.staffNumber, atTick: note.tick).lineCount
                 ),
                 displayedAccidental: note.displayedAccidental,
                 isHighlighted: false,
@@ -427,7 +446,8 @@ struct GrandStaffNotationLayoutService {
             notationFactsByOccurrenceID: notationFactsByOccurrenceID,
             beamChords: beamChords,
             measureSpans: measureSpans,
-            restBreaks: restBreaks
+            restBreaks: restBreaks,
+            staffLayout: staffLayout
         )
         let doubleTremoloVisits = GrandStaffDoubleTremoloLayout.visibleOccurrences(
             input.projection.doubleTremoloPairing, chords: chordBuild.chords)
@@ -460,9 +480,12 @@ struct GrandStaffNotationLayoutService {
             let restStaffStep: Int
             if let position = source.appearance.restDisplayPosition,
                let step = position.step, let octave = position.octave {
-                restStaffStep = staffStep(step: step, octave: octave, staffNumber: occurrence.staffNumber, clef: source.clef)
+                restStaffStep = staffStep(step: step, octave: octave, staffNumber: occurrence.staffNumber, clef: source.clef,
+                    lineCount: staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick).lineCount)
             } else {
-                restStaffStep = noteType == .whole || noteType == .breve ? 6 : 4
+                let middle = center(occurrence.staffNumber, occurrence.tick)
+                restStaffStep = noteType == .whole || noteType == .breve
+                    ? min(middle * 2, (middle / 2 + 1) * 2) : middle
             }
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
             let metrics = GrandStaffEngravingMetrics()
@@ -474,7 +497,8 @@ struct GrandStaffNotationLayoutService {
                 count: dotCount, attributes: source.appearance.dotAttributes, staffStep: restStaffStep,
                 automaticStep: restStaffStep.isMultiple(of: 2) ? restStaffStep + 1 : restStaffStep,
                 referenceLeft: bounds.minX * scale, referenceRight: bounds.maxX * scale,
-                noteScale: scale, metrics: metrics, inheritedARGB: noteARGB
+                noteScale: scale, metrics: metrics, inheritedARGB: noteARGB,
+                dimensions: .init(staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick))
             )
             let directions: [GrandStaffStemDirection]
             if source.isPrintObjectVisible && !source.isMeasureRest {
@@ -574,7 +598,7 @@ struct GrandStaffNotationLayoutService {
         }
         barlineExtents.merge(Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max)
         let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
-            measureStartTicks: Set(measureSpans.map(\.startTick)))
+            measureStartTicks: Set(measureSpans.map(\.startTick)), staffLayout: staffLayout)
         let attributeGroups = Dictionary(grouping: measuredAttributes.filter(\.hasInline), by: { $0.source.tick })
         var barlineLeftExtents = barlineExtents
         var barlineRightExtents = barlineExtents
@@ -596,8 +620,9 @@ struct GrandStaffNotationLayoutService {
                 chords: chordBuild.chords,
                 rests: rests,
                 ledgerLines: chordBuild.ledgerLines,
-                marks: rawMarks
-            ) + invisibleSpacingColumns(occurrences: occurrences, items: chordBuild.items, rests: rests) + measureStyles.columns,
+                marks: rawMarks, staffLayout: staffLayout
+            ) + invisibleSpacingColumns(occurrences: spacingOccurrences, items: chordBuild.items, rests: rests,
+                staffLayout: staffLayout) + measureStyles.columns,
             barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: Set(attributeGroups.keys),
             barlineExtentsByTick: barlineRightExtents,
@@ -615,8 +640,9 @@ struct GrandStaffNotationLayoutService {
             Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence -> (ScoreNoteOccurrenceID, GrandStaffNoteLineLayout.Anchor)? in
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
-                    staffStep: measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? 4 :
-                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef)))
+                    staffStep: measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? center(occurrence.staffNumber, occurrence.tick) :
+                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef,
+                            lineCount: staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick).lineCount)))
             })
         let spanners = pairedTupletSegments(occurrences: occurrences) +
             curveSegments(pairing: input.projection.curvePairing, occurrences: occurrences)
@@ -626,16 +652,19 @@ struct GrandStaffNotationLayoutService {
             staffExtentSteps: occurrences.compactMap { occurrence in
                 guard let pitch = occurrence.source.writtenPitch else { return nil }
                 return (occurrence.tick, occurrence.staffNumber,
-                    measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? 4 :
-                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef))
+                    measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil ? center(occurrence.staffNumber, occurrence.tick) :
+                        staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef,
+                            lineCount: staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick).lineCount))
             } + measureStyles.staffExtents + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
                 + chordBuild.items.flatMap { item in
-                    (item.measuredHeadStaffSteps(metrics: tremoloMetrics)
-                        + (item.accidentalLayout?.writtenInkStaffSteps ?? [])
-                        + item.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) })
+                    let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: item.staffNumber, atTick: item.tick))
+                    return (item.measuredHeadStaffSteps(metrics: tremoloMetrics)
+                        + (item.accidentalLayout?.writtenInkStaffSteps(dimensions: dimensions) ?? [])
+                        + item.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics, dimensions: dimensions) })
                         .map { (item.tick, item.staffNumber, $0) }
                 } + rests.flatMap { rest in
-                    rest.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics) }
+                    let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: rest.staffNumber, atTick: rest.tick))
+                    return rest.augmentationDots.flatMap { $0.writtenInkStaffSteps(metrics: tremoloMetrics, dimensions: dimensions) }
                         .map { (rest.tick, rest.staffNumber, $0) }
                 } + writtenStemStaffExtents(chords: chordBuild.chords, items: chordBuild.items, metrics: tremoloMetrics)
                 + rests.flatMap { rest in
@@ -648,8 +677,11 @@ struct GrandStaffNotationLayoutService {
                 } + explicitCurveExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
                     let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
                     let keySteps = runs.flatMap { $0.additionalInkStaffSteps(scale: 0.82) }
+                    let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(
+                        staffNumber: measured.source.staff, atTick: measured.source.tick))
                     let meterSteps = measured.meterInk.map { ink in
-                        [floor(4 + 2 * ink.bounds.minY), ceil(4 + 2 * ink.bounds.maxY)].compactMap { Int(exactly: $0) }
+                        dimensions.staffSteps(lower: dimensions.height / 2 + ink.bounds.minY,
+                                              upper: dimensions.height / 2 + ink.bounds.maxY)
                     } ?? []
                     let clefSteps = (measured.clefPlacements + measured.clefsBeforeBarline).flatMap(\.staffSteps)
                     return (keySteps + meterSteps + clefSteps).map { (measured.source.tick, measured.source.staff, $0) }
@@ -669,10 +701,10 @@ struct GrandStaffNotationLayoutService {
             spacing: spacing,
             spanners: spanners,
             wedges: GrandStaffWedgeLayout.prepare(
-                endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing
+                endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing, staffLayout: staffLayout
             ),
             noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
-                anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing),
+                anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing, staffLayout: staffLayout),
             directionLines: GrandStaffDirectionLineLayout.prepare(
                 pairing: input.projection.directionLinePairing, marks: rawMarks, spacing: spacing),
             endings: GrandStaffEndingLayout.prepare(pairing: input.projection.endingPairing,
@@ -751,6 +783,12 @@ struct GrandStaffNotationLayoutService {
             return [(chord.tick, written.staffNumber, Int(sign > 0 ? ceil(tip * 2) : floor(tip * 2))),
                     (chord.tick, end.staffNumber, Int(sign > 0 ? ceil(automatic * 2) : floor(automatic * 2)))]
         }
+    }
+
+    func staffState(prepared: Prepared, overlay: ScoreNotationProjection.Overlay,
+                    scrollTick: Double?) -> GrandStaffStaffGeometry.State {
+        let tick = overlay.activeTickRange?.lowerBound ?? Int((scrollTick ?? prepared.defaultTick).rounded(.down))
+        return .init(prepared.input.projection.staffLayout, at: tick)
     }
 
     func makeLayout(
@@ -1008,7 +1046,11 @@ struct GrandStaffNotationLayoutService {
             endings: GrandStaffEndingLayout.visible(prepared.endings, spacing: spacing,
                 scrollPosition: scrollPosition, viewportWidth: safeViewportWidth, activeTickRange: activeTickRange),
             measureStyles: GrandStaffMeasureStyleLayout.visible(prepared.measureStyleSymbols, spacing: spacing,
-                scrollPosition: scrollPosition, capacity: safeViewportWidth, overlay: overlay)
+                scrollPosition: scrollPosition, capacity: safeViewportWidth, overlay: overlay),
+            staffRegions: GrandStaffStaffGeometry.regions(prepared.input.projection.staffLayout, activeRange: activeTickRange) { tick in
+                normalized(spacing.barlinePositionsByTick[tick] ?? spacing.rhythmicPositionsByTick[tick]
+                           ?? spacing.position(at: Double(tick)))
+            }
         )
     }
 
@@ -1304,19 +1346,19 @@ struct GrandStaffNotationLayoutService {
     func staffStep(
         for writtenPitch: ScoreWrittenPitch,
         staffNumber: Int,
-        clef: ScoreClef?
+        clef: ScoreClef?, lineCount: Int = 5
     ) -> Int {
-        return staffStep(step: writtenPitch.step, octave: writtenPitch.octave, staffNumber: staffNumber, clef: clef)
+        return staffStep(step: writtenPitch.step, octave: writtenPitch.octave, staffNumber: staffNumber, clef: clef, lineCount: lineCount)
     }
 
     private func staffStep(
         step: String,
         octave: Int,
         staffNumber: Int,
-        clef: ScoreClef?
+        clef: ScoreClef?, lineCount: Int
     ) -> Int {
         GrandStaffClefPlacement(signToken: clef?.signToken, line: clef?.line, staffNumber: staffNumber,
-            octaveChange: clef?.octaveChange)
+            octaveChange: clef?.octaveChange, lineCount: lineCount)
             .staffStep(step: step, octave: octave)
     }
 
@@ -1380,8 +1422,10 @@ struct GrandStaffNotationLayoutService {
         )
     }
 
-    private func ledgerStaffSteps(for staffStep: Int) -> [Int] {
-        guard staffStep < 0 || staffStep > 8 else { return [] }
+    private func ledgerStaffSteps(for staffStep: Int, lineCount: Int = 5) -> [Int] {
+        guard lineCount > 0 else { return [] }
+        let topStep = 2 * (min(64, lineCount) - 1)
+        guard staffStep < 0 || staffStep > topStep else { return [] }
 
         var steps: [Int] = []
         if staffStep < 0 {
@@ -1392,7 +1436,7 @@ struct GrandStaffNotationLayoutService {
             }
         } else {
             var cursor = staffStep
-            while cursor > 8 {
+            while cursor > topStep {
                 if cursor % 2 == 0 { steps.append(cursor) }
                 cursor -= 1
             }
@@ -1885,36 +1929,37 @@ struct GrandStaffNotationLayoutService {
 
     private func measureAttributeChanges(
         _ changes: [ScoreNotationProjection.AttributeChange],
-        barlineExtents: [Int: Double], measureStartTicks: Set<Int>
+        barlineExtents: [Int: Double], measureStartTicks: Set<Int>, staffLayout: ScoreStaffLayout
     ) -> [MeasuredAttributeChange] {
         changes.compactMap { change in
+            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: change.staff, atTick: change.tick))
             let boundaryExtent = measureStartTicks.contains(change.tick) ? barlineExtents[change.tick] : nil
             func isBeforeBarline(_ clef: ScoreClef) -> Bool {
                 boundaryExtent != nil && clef.attributes["after-barline"] != "yes"
             }
             let primary = change.clef.flatMap {
-                isBeforeBarline($0) ? nil : GrandStaffClefInk.Placement($0, x: -1)
+                isBeforeBarline($0) ? nil : GrandStaffClefInk.Placement($0, x: -1, dimensions: dimensions)
             }
             var clefPlacements = [primary].compactMap { $0 }
             var origin = max(GrandStaffMeterInk.inlineStart(clef: primary?.source.signToken), primary?.nextX ?? -1)
             for auxiliary in change.additionalClefs where !isBeforeBarline(auxiliary) {
-                guard let placement = GrandStaffClefInk.Placement(auxiliary, x: origin) else { continue }
+                guard let placement = GrandStaffClefInk.Placement(auxiliary, x: origin, dimensions: dimensions) else { continue }
                 clefPlacements.append(placement)
                 origin = max(origin, placement.nextX)
             }
             let effectiveClef = change.clef ?? change.precedingClef
             let clef = GrandStaffClefPlacement(signToken: effectiveClef?.signToken,
-                line: effectiveClef?.line, staffNumber: change.staff, octaveChange: effectiveClef?.octaveChange)
+                line: effectiveClef?.line, staffNumber: change.staff, octaveChange: effectiveClef?.octaveChange, lineCount: dimensions.lineCount)
             let precedingClef = GrandStaffClefPlacement(signToken: change.precedingClef?.signToken,
-                line: change.precedingClef?.line, staffNumber: change.staff, octaveChange: change.precedingClef?.octaveChange)
+                line: change.precedingClef?.line, staffNumber: change.staff, octaveChange: change.precedingClef?.octaveChange, lineCount: dimensions.lineCount)
             let key = GrandStaffKeyLayout.make(signature: change.keySignature,
                 previous: change.previousKeySignature, cancellation: change.keyCancellation,
-                clef: clef, precedingClef: precedingClef, origin: origin, barlineExtent: barlineExtents[change.tick])
+                clef: clef, precedingClef: precedingClef, origin: origin, barlineExtent: barlineExtents[change.tick], dimensions: dimensions)
             let automaticX = max(origin + key.advance, key.inlineMaxX.map { $0 + 0.4 } ?? origin)
             let ink = change.meter.flatMap(GrandStaffMeterInk.make)
             let placed = ink.flatMap {
                 $0.placed(change.meter?.attributes ?? [:], automaticX: automaticX,
-                    scale: GrandStaffMeterInk.inlineScale)
+                    scale: GrandStaffMeterInk.inlineScale, dimensions: dimensions)
             }
             var clefsBeforeBarline: [GrandStaffClefInk.Placement] = []
             if let extent = boundaryExtent {
@@ -1923,7 +1968,7 @@ struct GrandStaffNotationLayoutService {
                 var right = min(-extent - 0.3, key.beforeBarline.map { $0.horizontalBounds(scale: 0.82).lowerBound - 0.3 } ?? .infinity)
                 let written = [change.clef].compactMap { $0 } + change.additionalClefs
                 for clef in written.reversed() where isBeforeBarline(clef) {
-                    guard let run = GrandStaffClefInk.Placement(clef, x: right, beforeBarline: true) else { continue }
+                    guard let run = GrandStaffClefInk.Placement(clef, x: right, beforeBarline: true, dimensions: dimensions) else { continue }
                     clefsBeforeBarline.append(run)
                     right = min(right, run.minX) - 0.2
                 }
@@ -1946,18 +1991,23 @@ struct GrandStaffNotationLayoutService {
     /// A hidden rhythmic object may reserve width without producing any ink
     /// or taking part in a visible chord's stem and collision geometry.
     private func invisibleSpacingColumns(
-        occurrences: [LayoutOccurrence], items: [GrandStaffNotationItem], rests: [GrandStaffNotationRest]
+        occurrences: [LayoutOccurrence], items: [GrandStaffNotationItem], rests: [GrandStaffNotationRest],
+        staffLayout: ScoreStaffLayout
     ) -> [GrandStaffHorizontalSpacingService.RhythmicColumn] {
         let visibleIDs = Set(items.map(\.id)).union(rests.map(\.id))
         let metrics = GrandStaffEngravingMetrics()
         return occurrences.compactMap { occurrence in
             let source = occurrence.source
-            guard !source.isPrintObjectVisible, source.appearance.reservesInvisibleSpacing,
+            let definition = staffLayout.definition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick)
+            let reserve = definition.printsStaff
+                ? !source.isPrintObjectVisible && source.appearance.reservesInvisibleSpacing
+                : definition.occupiesSpace
+            guard reserve,
                   !visibleIDs.contains(occurrence.occurrenceID),
                   let type = source.isMeasureRest ? ScoreNoteType.whole : source.writtenRhythm?.resolvedNoteType
             else { return nil }
             let size = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
-            let scale = metrics.glyphScale(size: size)
+            let scale = metrics.glyphScale(size: size) * GrandStaffStaffGeometry.Staff.scale(definition.notationScale)
             let token = source.isRest ? type.grandStaffRestGlyphToken : type.grandStaffNoteheadGlyphToken
             let bounds = metrics.bounds(for: token) ?? metrics.noteheadViewportBounds
             return .init(tick: occurrence.tick, durationTicks: source.writtenDurationTicks,
@@ -1970,10 +2020,14 @@ struct GrandStaffNotationLayoutService {
         chords: [GrandStaffNotationChord],
         rests: [GrandStaffNotationRest],
         ledgerLines: [GrandStaffNotationLedgerLine],
-        marks: [GrandStaffNotationMark]
+        marks: [GrandStaffNotationMark],
+        staffLayout: ScoreStaffLayout
     ) -> [GrandStaffHorizontalSpacingService.RhythmicColumn] {
         let metrics = GrandStaffEngravingMetrics()
         var columns: [GrandStaffHorizontalSpacingService.RhythmicColumn] = []
+        func scale(_ staff: Int, _ tick: Int) -> Double {
+            Double(GrandStaffStaffGeometry.Staff.scale(staffLayout.definition(staffNumber: staff, atTick: tick).notationScale))
+        }
         let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
         let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: chords.compactMap { chord in
             chord.writtenStemHorizontalBounds(metrics: metrics).map { (chord.id, $0) }
@@ -1985,8 +2039,8 @@ struct GrandStaffNotationLayoutService {
             columns.append(.init(
                 tick: item.tick,
                 durationTicks: item.durationTicks,
-                leftExtent: max(extents.left, -(item.chordID.flatMap { stemBoundsByChordID[$0]?.lowerBound } ?? 0)) + tremoloMargin,
-                rightExtent: max(extents.right, item.chordID.flatMap { stemBoundsByChordID[$0]?.upperBound } ?? 0) + tremoloMargin
+                leftExtent: (max(extents.left, -(item.chordID.flatMap { stemBoundsByChordID[$0]?.lowerBound } ?? 0)) + tremoloMargin) * scale(item.staffNumber, item.tick),
+                rightExtent: (max(extents.right, item.chordID.flatMap { stemBoundsByChordID[$0]?.upperBound } ?? 0) + tremoloMargin) * scale(item.staffNumber, item.tick)
             ))
         }
         for chord in chords {
@@ -2002,23 +2056,23 @@ struct GrandStaffNotationLayoutService {
         }
         for rest in rests {
             let bounds = rest.anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
-            let scale = metrics.glyphScale(size: rest.noteSize)
-            let dottedRight = bounds.maxX * scale + metrics.dotNoteheadGap
+            let glyphScale = metrics.glyphScale(size: rest.noteSize)
+            let dottedRight = bounds.maxX * glyphScale + metrics.dotNoteheadGap
                 + Double(rest.dotCount) * metrics.dotSpacing
             let extents = rest.horizontalInkExtents(metrics: metrics)
             columns.append(.init(
                 tick: rest.tick,
                 durationTicks: rest.durationTicks,
-                leftExtent: extents.left,
-                rightExtent: max(extents.right, dottedRight)
+                leftExtent: extents.left * scale(rest.staffNumber, rest.tick),
+                rightExtent: max(extents.right, dottedRight) * scale(rest.staffNumber, rest.tick)
             ))
         }
         for ledgerLine in ledgerLines {
             columns.append(.init(
                 tick: ledgerLine.tick,
                 durationTicks: items.first { $0.tick == ledgerLine.tick }?.durationTicks ?? ScoreTimebase.ticksPerQuarter,
-                leftExtent: max(0, -ledgerLine.minXOffsetStaffSpaces),
-                rightExtent: max(0, ledgerLine.maxXOffsetStaffSpaces)
+                leftExtent: max(0, -ledgerLine.minXOffsetStaffSpaces) * scale(ledgerLine.staffNumber, ledgerLine.tick),
+                rightExtent: max(0, ledgerLine.maxXOffsetStaffSpaces) * scale(ledgerLine.staffNumber, ledgerLine.tick)
             ))
         }
         for mark in marks where isBarlineMark(mark.kind) == false {
@@ -2242,7 +2296,8 @@ struct GrandStaffNotationLayoutService {
         notationFactsByOccurrenceID: [String: NotationFacts],
         beamChords: [String: BeamChord],
         measureSpans: [ScoreMeasureSpan],
-        restBreaks: [RestBreak]
+        restBreaks: [RestBreak],
+        staffLayout: ScoreStaffLayout
     ) -> (
         items: [GrandStaffNotationItem],
         chords: [GrandStaffNotationChord],
@@ -2301,8 +2356,10 @@ struct GrandStaffNotationLayoutService {
                         inheritedDotARGB: notationFactsByOccurrenceID[item.occurrenceID]?.noteARGB,
                         noteSize: item.noteSize,
                         ledgerStaffSteps: notationFactsByOccurrenceID[item.occurrenceID]?.printsLedgerLines == false
-                            ? [] : ledgerStaffSteps(for: item.staffStep),
-                        isBodyVisible: notationFactsByOccurrenceID[item.occurrenceID]?.isBodyVisible != false
+                            ? [] : ledgerStaffSteps(for: item.staffStep, lineCount: staffLayout.definition(
+                                staffNumber: item.staffNumber, atTick: item.tick).lineCount),
+                        isBodyVisible: notationFactsByOccurrenceID[item.occurrenceID]?.isBodyVisible != false,
+                        dimensions: .init(staffLayout.definition(staffNumber: item.staffNumber, atTick: item.tick))
                     )
                 }
             )

@@ -17,36 +17,43 @@ struct GrandStaffClefInk: Equatable, Sendable {
         let verticalOffset: Double
         let scale: Double
         let argb: UInt32?
+        let dimensions: GrandStaffStaffGeometry.Dimensions
 
-        init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil, beforeBarline: Bool = false) {
+        init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil, beforeBarline: Bool = false,
+              dimensions: GrandStaffStaffGeometry.Dimensions = .standard) {
             guard source.isPrintObjectVisible else { return nil }
             let writtenGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
                 octaveChange: source.octaveChange)
             guard let glyph = writtenGlyph ?? headerStaff.map({ $0 >= 2 ? .fClef : .gClef }) else { return nil }
             self.source = source
+            self.dimensions = dimensions
             self.glyph = glyph
             ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
                 octaveChange: source.octaveChange, attributes: source.attributes)
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             // MusicXML ignores line for additional clefs; use the normal glyph anchor.
-            let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...5).contains($0) ? $0 : nil } ?? defaultLine
+            let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
             staffStep = (line - 1) * 2
             let baseScale = headerStaff != nil ? 1 : source.isAdditional
                 ? GrandStaffEngravingMetrics().glyphScale(size: ScoreNoteSize(rawValue: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
-            scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"])
+            scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"]) * dimensions.inkScale
             let written = GrandStaffWrittenPosition(source.attributes)
             let automaticX = beforeBarline ? x - max(ink.advance, ink.bounds.maxX) * scale : x
             self.x = written?.x(automatic: automaticX, origin: beforeBarline ? automaticX : 0) ?? automaticX
-            let baseline = Double(staffStep) / 2
-            verticalOffset = (written?.y(automatic: baseline, origin: 4) ?? baseline) - baseline
+            let baseline = dimensions.baseline(staffStep)
+            verticalOffset = (written?.y(automatic: baseline, origin: dimensions.height) ?? baseline) - baseline
             argb = GrandStaffWrittenColor.argb(source.attributes["color"])
         }
 
         var minX: Double { x + Double(ink.bounds.minX) * scale }
         var maxX: Double { x + Double(ink.bounds.maxX) * scale }
         var nextX: Double { max(maxX, x + ink.advance * scale) + 0.2 }
-        var staffSteps: [Int] { ink.staffSteps(anchor: Double(staffStep) + 2 * verticalOffset, scale: scale) }
+        var staffSteps: [Int] {
+            let baseline = dimensions.baseline(staffStep) + verticalOffset
+            return dimensions.staffSteps(lower: baseline + scale * ink.bounds.minY,
+                                         upper: baseline + scale * ink.bounds.maxY)
+        }
 
         func translatedX(by offset: Double) -> Self {
             var result = self

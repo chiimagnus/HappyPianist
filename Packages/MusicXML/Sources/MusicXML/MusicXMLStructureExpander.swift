@@ -468,6 +468,7 @@ public struct MusicXMLStructureExpander {
                         isChord: note.isChord,
                         isGrace: note.isGrace,
                         isCue: note.isCue,
+                        staffTypeToken: note.staffTypeToken,
                         graceSlash: note.graceSlash,
                         graceStealTimePrevious: note.graceStealTimePrevious,
                         graceStealTimeFollowing: note.graceStealTimeFollowing,
@@ -748,7 +749,7 @@ public struct MusicXMLStructureExpander {
             wordsEvents: outputWordsEvents,
             writtenDirections: outputWrittenDirections,
             writtenBarlines: outputWrittenBarlines,
-            writtenMeasureStyles: original.writtenMeasureStyles.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
+            writtenAttributes: original.writtenAttributes.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: []

@@ -5,7 +5,7 @@ import MusicXML
 /// interval onto actual measure visits. A repeat or jump cannot leak state.
 enum WrittenMeasureStyleProjection {
     private struct Active {
-        let declaration: MusicXMLWrittenMeasureStyle
+        let declaration: MusicXMLWrittenAttribute
         let kind: ScoreMeasureStyleSpan.Kind
         let excludedVoices: Set<String>
         let measureIndex: Int
@@ -14,8 +14,9 @@ enum WrittenMeasureStyleProjection {
     static func spans(source: MusicXMLScore, performed: MusicXMLScore,
                       timeline: ScoreAttributeTimeline,
                       displayStaff: (String, Int) -> Int) -> [ScoreMeasureStyleSpan] {
-        guard !source.writtenMeasureStyles.isEmpty else { return [] }
-        let declarations = Dictionary(grouping: source.writtenMeasureStyles, by: \.sourceMeasureID)
+        let measureStyles = source.writtenAttributes.filter { $0.element.name == "measure-style" }
+        guard !measureStyles.isEmpty else { return [] }
+        let declarations = Dictionary(grouping: measureStyles, by: \.sourceMeasureID)
         let visits = Dictionary(grouping: performed.measures, by: \.sourceMeasureID)
         let notesByPart = Dictionary(grouping: source.notes, by: \.partID)
         var result: [ScoreMeasureStyleSpan] = []
@@ -24,7 +25,7 @@ enum WrittenMeasureStyleProjection {
             let measures = (measuresByPart[partID] ?? []).sorted {
                 $0.sourceMeasureIndex < $1.sourceMeasureIndex
             }
-            let partDeclarations = source.writtenMeasureStyles.filter { $0.sourceMeasureID.partID == partID }
+            let partDeclarations = measureStyles.filter { $0.sourceMeasureID.partID == partID }
             guard !partDeclarations.isEmpty else { continue }
             let staves = Set((notesByPart[partID] ?? []).map { $0.staff ?? 1 })
                 .union(source.clefEvents.filter { $0.scope.partID == partID }.compactMap { $0.scope.staff })

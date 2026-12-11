@@ -19,6 +19,7 @@ struct GrandStaffChordLayoutService {
         let noteSize: ScoreNoteSize
         let ledgerStaffSteps: [Int]
         let isBodyVisible: Bool
+        let dimensions: GrandStaffStaffGeometry.Dimensions
 
         init(
             id: String,
@@ -36,7 +37,8 @@ struct GrandStaffChordLayoutService {
             inheritedDotARGB: UInt32? = nil,
             noteSize: ScoreNoteSize = .full,
             ledgerStaffSteps: [Int] = [],
-            isBodyVisible: Bool = true
+            isBodyVisible: Bool = true,
+            dimensions: GrandStaffStaffGeometry.Dimensions = .standard
         ) {
             self.id = id
             self.staffNumber = staffNumber
@@ -54,6 +56,7 @@ struct GrandStaffChordLayoutService {
             self.noteSize = noteSize
             self.ledgerStaffSteps = ledgerStaffSteps
             self.isBodyVisible = isBodyVisible
+            self.dimensions = dimensions
         }
     }
 
@@ -341,16 +344,16 @@ struct GrandStaffChordLayoutService {
                 guard let bounds = placement.note.accidentalBounds else { continue }
                 let style = placement.note.accidentalStyle
                 let scale = style.scale(noteSize: placement.note.noteSize, metrics: metrics)
-                let automaticY = Double(placement.note.staffStep) / 2
-                let centerY = style.position?.y(automatic: automaticY, origin: 4) ?? automaticY
+                let dimensions = placement.note.dimensions
+                let centerY = dimensions.localY(style.position, automaticStep: placement.note.staffStep)
                 let fixedX = style.position?.defaultX != nil
-                let hasWrittenGeometry = style.position != nil || scale != metrics.glyphScale(size: placement.note.noteSize)
+                let hasWrittenGeometry = style.position != nil || scale != metrics.glyphScale(size: placement.note.noteSize) || dimensions != .standard
                 // At most two candidate columns intersect any already placed rectangle:
                 // their width is bounded by maximumWidth and their stride exceeds it.
                 for column in 0 ... (fixedX ? 0 : placedMarks.count * 2 + 1) {
                     let right = baseRight - Double(column) * (maximumWidth + metrics.accidentalColumnGap)
                     let automaticX = right - bounds.maxX * scale
-                    let centerX = style.position?.x(automatic: automaticX, origin: placement.rect.minX) ?? automaticX
+                    let centerX = dimensions.localX(style.position, automatic: automaticX, origin: placement.rect.minX)
                     let layout = GrandStaffAccidentalLayout(x: centerX, y: centerY, scale: scale,
                         glyphBounds: bounds, hasWrittenGeometry: hasWrittenGeometry)
                     let rect = Rect(minX: layout.bounds.minX, minY: layout.bounds.minY,
@@ -403,7 +406,8 @@ struct GrandStaffChordLayoutService {
                         count: placement.note.dotCount, attributes: placement.note.dotAttributes,
                         staffStep: placement.note.staffStep, automaticStep: automaticStep,
                         referenceLeft: placement.rect.minX, referenceRight: rightmostNote,
-                        noteScale: scale, metrics: metrics, inheritedARGB: placement.note.inheritedDotARGB
+                        noteScale: scale, metrics: metrics, inheritedARGB: placement.note.inheritedDotARGB,
+                        dimensions: placement.note.dimensions
                     )
                     let bounds = dots.compactMap { $0.inkBounds(metrics: metrics) }
                     guard let minX = bounds.map(\.minX).min(), let minY = bounds.map(\.minY).min(),
@@ -488,9 +492,9 @@ struct GrandStaffChordLayoutService {
             return voice.isMultiple(of: 2) ? .down : .up
         }
 
-        let averageStaffStep = chord.notes.map { Double($0.staffStep) }.reduce(0, +)
+        let averageStaffStep = chord.notes.map { Double($0.staffStep - $0.dimensions.centerStep) }.reduce(0, +)
             / Double(max(1, chord.notes.count))
-        return averageStaffStep >= 4 ? .down : .up
+        return averageStaffStep >= 0 ? .down : .up
     }
 
     private func noteheadOffsets(
@@ -509,6 +513,7 @@ struct GrandStaffChordLayoutService {
                 return lhs.id < rhs.id
             }
             if ordered.contains(where: { note in
+                if note.dimensions.staffScale != note.dimensions.inkScale { return true }
                 if note.noteheadInk?.measuredBodyBounds != nil { return true }
                 if case .text = note.noteheadInk { return true }
                 return note.noteheadInk?.isCluster == true
@@ -620,7 +625,7 @@ struct GrandStaffChordLayoutService {
         let bounds = note.noteheadInk?.bounds(metrics: metrics, staffStep: note.staffStep,
             noteSize: note.noteSize, enclosures: note.noteheadEnclosures) ?? metrics.noteheadViewportBounds
         let scale = metrics.glyphScale(size: note.noteSize)
-        let centerY = Double(note.staffStep) / 2
+        let centerY = note.dimensions.localInk(note.dimensions.baseline(note.staffStep))
         return Rect(
             minX: centerX + bounds.minX * scale,
             minY: centerY + bounds.minY * scale,

@@ -71,7 +71,7 @@ extension MusicXMLParserDelegate {
             state.currentSourceNoteOrdinal = 0
             state.currentDirectionSourceOrdinal = 0
             state.currentBarlineSourceOrdinal = 0
-            state.currentMeasureStyleSourceOrdinal = 0
+            state.currentWrittenAttributeOrdinal = 0
             state.currentDirectionSourceID = nil
             state.currentSoundSourceID = nil
             state.currentMeasureStartTick = state.partTick[state.currentPartID] ?? 0
@@ -421,8 +421,6 @@ extension MusicXMLParserDelegate {
             state.currentMIDIInstrumentMetadata = nil
         case "part-list":
             state.isInPartList = false
-        case "staves" where state.isInAttributes:
-            if let count = Int(text), count > 0 { state.partStaves[state.currentPartID] = count }
         case "divisions" where state.isInAttributes:
             if let value = Int(text), value > 0 {
                 state.partDivisions[state.currentPartID] = value

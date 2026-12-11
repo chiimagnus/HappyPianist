@@ -27,6 +27,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         let fontScale: Double
         let verticalOffset: Double
         let argb: UInt32?
+        let dimensions: GrandStaffStaffGeometry.Dimensions
 
         static let traditionalStride = 0.78
 
@@ -46,7 +47,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
 
         func placed(at x: Double, verticalOffset: Double = 0) -> Self {
             .init(cancellation: cancellation, x: x, glyphs: glyphs, width: width,
-                fontScale: fontScale, verticalOffset: verticalOffset, argb: argb)
+                fontScale: fontScale, verticalOffset: verticalOffset, argb: argb, dimensions: dimensions)
         }
 
         /// A written y position belongs to the group, not each accidental.
@@ -54,15 +55,16 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         /// preserve the relative pitch positions of its remaining glyphs.
         func verticalOffset(for position: GrandStaffWrittenPosition?) -> Double {
             guard let position, let first = glyphs.first else { return 0 }
-            let baseline = Double(first.staffStep) / 2
-            return position.y(automatic: baseline, origin: 4) - baseline
+            let baseline = dimensions.baseline(first.staffStep)
+            return position.y(automatic: baseline, origin: dimensions.height) - baseline
         }
 
         static func make(signature: ScoreKeySignature, cancellation: Bool = false,
                          selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement,
-                         appearance: [String: String]? = nil) -> Self {
+                         appearance: [String: String]? = nil,
+                         dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self {
             let attributes = appearance ?? signature.attributes
-            let fontScale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+            let fontScale = GrandStaffWrittenFontSize.ratio(attributes["font-size"]) * dimensions.inkScale
             let alterations = signature.alterations
             let traditional = signature.fifths != nil
             let metrics = GrandStaffEngravingMetrics()
@@ -101,7 +103,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             return .init(cancellation: cancellation, x: 0, glyphs: glyphs,
                 width: traditional ? Double(glyphs.count) * traditionalStride * fontScale : cursor,
                 fontScale: fontScale, verticalOffset: 0,
-                argb: GrandStaffWrittenColor.argb(attributes["color"]))
+                argb: GrandStaffWrittenColor.argb(attributes["color"]), dimensions: dimensions)
         }
 
         /// Traditional default placements retain their established geometry;
@@ -109,12 +111,10 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         func additionalInkStaffSteps(scale: Double) -> [Int] {
             var steps: [Int] = []
             let glyphScale = scale * fontScale
-            for glyph in glyphs where glyph.measuresExtraInk || fontScale != 1 || verticalOffset != 0 {
-                let center = Double(glyph.staffStep) + 2 * verticalOffset
-                let lower = center + 2 * glyph.outline.boundingRect.minY * glyphScale
-                let upper = center + 2 * glyph.outline.boundingRect.maxY * glyphScale
-                if let step = Int(exactly: lower.rounded(.down)) { steps.append(step) }
-                if let step = Int(exactly: upper.rounded(.up)) { steps.append(step) }
+            for glyph in glyphs where glyph.measuresExtraInk || fontScale != 1 || verticalOffset != 0 || dimensions != .standard {
+                let center = dimensions.baseline(glyph.staffStep) + verticalOffset
+                steps += dimensions.staffSteps(lower: center + glyph.outline.boundingRect.minY * glyphScale,
+                                              upper: center + glyph.outline.boundingRect.maxY * glyphScale)
             }
             return steps
         }
@@ -131,7 +131,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         signature: ScoreKeySignature?, previous: ScoreKeySignature?,
         cancellation: ScoreKeyCancellation?, clef: GrandStaffClefPlacement,
         precedingClef: GrandStaffClefPlacement? = nil, origin: Double,
-        barlineExtent: Double?
+        barlineExtent: Double?,
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) -> Self {
         guard let signature, signature.isPrintObjectVisible else {
             return .init(inline: [], beforeBarline: nil, advance: 0)
@@ -156,7 +157,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             }
             return Run.make(signature: key, cancellation: true, selectedIndices: indices,
                 clef: isBeforeBarline ? precedingClef ?? clef : clef,
-                appearance: signature.attributes)
+                appearance: signature.attributes, dimensions: dimensions)
         }
         var beforeBarline: Run?
         var inline: [Run] = []
@@ -178,7 +179,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         } else if location != "right" {
             append(cancelledRun)
         }
-        append(Run.make(signature: signature, clef: clef))
+        append(Run.make(signature: signature, clef: clef, dimensions: dimensions))
         if location == "right" { append(cancelledRun) }
         let verticalOffset = inline.first?.verticalOffset(for: position) ?? 0
         inline = inline.map { $0.placed(at: $0.x, verticalOffset: verticalOffset) }

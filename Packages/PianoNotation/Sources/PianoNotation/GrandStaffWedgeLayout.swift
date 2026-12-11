@@ -52,7 +52,8 @@ struct GrandStaffWedgeLayout {
     static func prepare(
         endpoints: [ScoreNotationProjection.WedgeEndpoint],
         measures: [ScoreMeasureSpan],
-        spacing: GrandStaffHorizontalSpacingService.Layout
+        spacing: GrandStaffHorizontalSpacingService.Layout,
+        staffLayout: ScoreStaffLayout = .init()
     ) -> [GrandStaffWedgeSegment] {
         let events = endpoints.map(\.source)
         let pairing = ScoreWedgePairing(events: events)
@@ -118,7 +119,8 @@ struct GrandStaffWedgeLayout {
                 let placement = [appearance.placementToken, first.appearance.placementToken]
                     .compactMap { GrandStaffLineStyle.token($0) }.first { $0 == "above" || $0 == "below" }
                 let staffBlend = endpoint.staff >= 2 ? 1.0 : 0.0
-                let defaultY = placement == "above" ? -1.5 : 6.2
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: endpoint.staff, atTick: event.writtenTick))
+                let defaultY = placement == "above" ? -1.5 : dimensions.height + 2.2
                 let verticalRange = -verticalLimit...verticalLimit
                 let y = GrandStaffLineStyle.staffSpaces(appearance.defaultYToken, within: verticalRange).map { -$0 }
                     ?? GrandStaffLineStyle.staffSpaces(first.appearance.defaultYToken, within: verticalRange).map { -$0 }

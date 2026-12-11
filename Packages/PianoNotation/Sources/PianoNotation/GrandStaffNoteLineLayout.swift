@@ -116,7 +116,8 @@ struct GrandStaffNoteLineLayout {
         anchors: [ScoreNoteOccurrenceID: Anchor],
         items: [GrandStaffNotationItem],
         marks: [GrandStaffNotationMark],
-        spacing: GrandStaffHorizontalSpacingService.Layout
+        spacing: GrandStaffHorizontalSpacingService.Layout,
+        staffLayout: ScoreStaffLayout = .init()
     ) -> [GrandStaffNoteLineSegment] {
         guard !pairing.occurrences.isEmpty else { return [] }
         let metrics = GrandStaffEngravingMetrics()
@@ -139,23 +140,25 @@ struct GrandStaffNoteLineLayout {
         ) -> GrandStaffNoteLineSegment.Point? {
             guard let anchor = anchors[visit.noteID] else { return nil }
             let item = itemsByID[visit.noteID.description]
-            let scale = item.map { metrics.glyphScale(size: $0.noteSize) } ?? 1
+            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: anchor.staff, atTick: anchor.tick))
+            let scale = (item.map { metrics.glyphScale(size: $0.noteSize) } ?? 1) * dimensions.inkScale
             let noteBounds = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             let center = item.map { $0.noteheadXOffset * metrics.noteheadColumnWidth * scale } ?? 0
             let noteLeft = center + noteBounds.minX * scale
-            let extents = item?.horizontalInkExtents(metrics: metrics) ?? (left: 0, right: 0)
+            let localExtents = item?.horizontalInkExtents(metrics: metrics) ?? (left: 0, right: 0)
+            let extents = (left: localExtents.left * dimensions.inkScale, right: localExtents.right * dimensions.inkScale)
             let attributes = endpoint.notation.attributes
             let below = (endpoint.notation.placementToken ?? inheritedPlacement) == "below"
-            let noteY = 4 - Double(anchor.staffStep) / 2
+            let noteY = dimensions.height - dimensions.baseline(anchor.staffStep)
             var x = position(at: anchor.tick)
             var y = noteY
             if kind == .wavyLine {
                 // Use the actual owning ornament's ink edge when present;
                 // otherwise clear the outermost staff and notehead.
                 let clearance = waveHalfHeight + metrics.accidentalNoteheadGap
-                let innerEdge = below ? max(4, noteY - noteBounds.minY * scale)
+                let innerEdge = below ? max(dimensions.height, noteY - noteBounds.minY * scale)
                     : min(0, noteY - noteBounds.maxY * scale)
-                y = below ? max(5.5, noteY + 1.5, innerEdge + clearance)
+                y = below ? max(dimensions.height + 1.5, noteY + 1.5, innerEdge + clearance)
                     : min(-1.5, noteY - 1.5, innerEdge - clearance)
                 let attached = (marksByItem[visit.noteID.description] ?? []).filter {
                     $0.placement == (below ? .below : .above)
@@ -164,13 +167,13 @@ struct GrandStaffNoteLineLayout {
                     guard let ink = mark.measuredInkBounds,
                           let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: metrics)
                     else { continue }
-                    let centerY = 4 + baseline - (ink.minY + ink.maxY) / 2
+                    let centerY = dimensions.height + (baseline - (ink.minY + ink.maxY) / 2) * dimensions.inkScale
                     if mark.ornamentInk != nil, ordinal == 0 {
                         let ornamentX = mark.writtenXOffset.map { position(at: mark.tick) + $0 } ?? position(at: anchor.tick)
                         x = max(x, ornamentX + ink.maxX + 0.25)
                         y = below ? max(y, centerY) : min(y, centerY)
                     } else {
-                        let outer = 4 + baseline - (below ? ink.minY : ink.maxY)
+                        let outer = dimensions.height + (baseline - (below ? ink.minY : ink.maxY)) * dimensions.inkScale
                         y = below ? max(y, outer + clearance) : min(y, outer - clearance)
                     }
                 }

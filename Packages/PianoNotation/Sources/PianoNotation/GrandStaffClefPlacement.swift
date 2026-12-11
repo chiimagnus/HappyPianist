@@ -2,7 +2,7 @@
 struct GrandStaffClefPlacement: Equatable, Sendable {
     let bottomLineDiatonicIndex: Int
 
-    init(signToken: String?, line: Int?, staffNumber: Int, octaveChange: Int? = nil) {
+    init(signToken: String?, line: Int?, staffNumber: Int, octaveChange: Int? = nil, lineCount: Int = 5) {
         let reference: (index: Int, defaultLine: Int)
         switch signToken?.uppercased() {
         case "G": reference = (32, 2)
@@ -15,7 +15,7 @@ struct GrandStaffClefPlacement: Equatable, Sendable {
             bottomLineDiatonicIndex = staffNumber >= 2 ? 18 : 30
             return
         }
-        let resolvedLine = line.flatMap { (1 ... 5).contains($0) ? $0 : nil } ?? reference.defaultLine
+        let resolvedLine = line.flatMap { (1 ... max(1, min(64, lineCount))).contains($0) ? $0 : nil } ?? reference.defaultLine
         bottomLineDiatonicIndex = reference.index - (resolvedLine - 1) * 2 + 7 * Self.displayOctaveChange(octaveChange)
     }
 

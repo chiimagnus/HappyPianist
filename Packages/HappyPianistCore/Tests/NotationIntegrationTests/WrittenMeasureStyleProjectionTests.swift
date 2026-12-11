@@ -336,7 +336,7 @@ func measureStyleImplicitAdditivePhaseAndInvalidRestRemainSourceFaithful(slash: 
     ])
     let invalidProjection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid)
     let invalidInk = GrandStaffMeasureStyleLayout.prepare(invalidProjection)
-    #expect(invalid.writtenMeasureStyles.count == 1)
+    #expect(invalid.writtenAttributes.filter { $0.element.name == "measure-style" }.count == 1)
     #expect(invalidProjection.measureStyleSpans.count == 2)
     #expect(invalidInk.symbols.isEmpty && invalidInk.hiddenIDs.isEmpty)
 }

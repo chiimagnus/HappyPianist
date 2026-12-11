@@ -2,6 +2,10 @@ import Foundation
 import MusicCore
 
 extension MusicXMLParserDelegate: XMLParserDelegate {
+    private static let writtenAttributeNames: Set<String> = [
+        "staves", "instruments", "staff-details", "part-symbol", "measure-style"
+    ]
+
     func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
@@ -13,10 +17,10 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.elementPath.append(elementName)
         state.currentElement = elementName
         state.elementText = ""
-        // A measure-style is an ordered source tree, not a direction or a
-        // note. Its nested slash-type/dot/voice tokens must not affect rhythm.
-        if state.writtenElementStack.first?.name == "measure-style"
-            || (elementName == "measure-style" && state.elementPath.dropLast().last == "attributes") {
+        // The raw attribute subtree has its own element scope. Its nested
+        // pitch, voice and slash tokens must not mutate note or direction state.
+        if state.writtenElementStack.first.map({ Self.writtenAttributeNames.contains($0.name) }) == true
+            || (Self.writtenAttributeNames.contains(elementName) && state.elementPath.dropLast().last == "attributes") {
             state.writtenElementStack.append(.init(name: elementName, attributes: attributeDict))
             return
         }
@@ -50,7 +54,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
-        if state.writtenElementStack.first?.name == "measure-style" {
+        if state.writtenElementStack.first.map({ Self.writtenAttributeNames.contains($0.name) }) == true {
             guard var element = state.writtenElementStack.popLast() else { return }
             element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if let index = state.writtenElementStack.indices.last {
@@ -60,11 +64,14 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                     sourceMeasureIndex: state.currentMeasureIndex,
                     sourceNumberToken: state.currentMeasureNumberToken)
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-                state.writtenMeasureStyles.append(.init(sourceMeasureID: measure,
-                    sourceOrdinal: state.currentMeasureStyleSourceOrdinal,
+                if element.name == "staves", let count = Int(element.text), count >= 0 {
+                    state.partStaves[state.currentPartID] = count
+                }
+                state.writtenAttributes.append(.init(sourceMeasureID: measure,
+                    sourceOrdinal: state.currentWrittenAttributeOrdinal,
                     offsetTicks: tick - state.currentMeasureStartTick,
                     declaredStaffCount: state.partStaves[state.currentPartID], element: element))
-                state.currentMeasureStyleSourceOrdinal += 1
+                state.currentWrittenAttributeOrdinal += 1
             }
             return
         }
