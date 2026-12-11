@@ -282,15 +282,15 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 历史 Mac PCM v3 探针与实测数据保存在该功能的本地研究档案 `research/2026-12-06/native-r1/`，不属于产品运行链或额外受支持的 App 宿主。
 
 `RecitalSpatialTests` 核对空间 schema、几何身份、机械窗口、琴键／踏板行为与过时音频时钟请求。
-`RecitalCMCSamplingTests` 用同一组合法端点复现旧版形态线性插值与 CMC 场不一致，
-并覆盖 v5 的左右镜像、通道重排、四元数符号、关键帧逐位保真、非 CMC 插值、坏绑定、域外中间姿态和取消。
+`RecitalMotionBindingTests` 使用独立合成骨架核对 393 骨节点、无形态通道、普通形态插值、明确的局部平移许可、
+关节层级、手侧与源 primitive 身份及旧动作合同拒绝；不代表 Rain 实际动态验收。
 完整动作的文件身份、帧覆盖、四个机械事件边界接触与质量门必须使用同版角色的真实动作及独立绑定重新验收；静态模型不能替代该证据。
 
-候选接触检查由 `RecitalSkinSurface` 复制导入绑定中的完整手部 primitive、原始面索引、权重与 POSITION 形态，
+候选接触检查可复用 `RecitalSkinSurface` 的原始面索引、权重与 POSITION 形态读取能力，
 再由 `RecitalPianoContactSurface` 读取 88 键的真实原始表面和有限键帽。
 `RecitalSkinSurfaceTests` 覆盖形态／蒙皮顺序、重排骨态、完整材质分区、测量坐标、非法输入及跨 actor 计算。
 安装 IK 时，默认 FK 属性不能作为最终骨态；使用完整实际骨态，或先在新实体中验证 FK 回放再采样。
-这些准备与校验适配器尚未接入正式演出循环；CPU 位置、静态表面后验与真实 GPU／连续演出分别验收。
+现有通用几何工具尚未建立 Rain 适用的动态手部区域与骨骼映射；CPU 位置、静态表面后验与真实 GPU／连续演出分别验收。
 
 `RecitalSpaceOwnershipTests` 与现有 Practice 测试覆盖打开失败／取消、关闭过程重入、
 等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。

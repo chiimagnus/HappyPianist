@@ -7,21 +7,6 @@ import simd
 /// Immutable values produced by a reviewed exact native import. The expected digest
 /// must come from the app's independent resource identity, never the recital archive.
 struct RecitalNativeImportContract: Codable, Sendable {
-    /// Application-supplied identity, kept outside the recital archive's trust boundary.
-    struct Source: Sendable {
-        let performerSHA256: String
-        let url: URL
-        let sha256: String
-    }
-
-    static func bundledSources() -> [Source] {
-        guard let url = RecitalStageResources.bundledConfigurationURL,
-              let (configuration, _) = try? RecitalStageResources.configuration(at: url, allowResearch: RecitalStageResources.allowsResearch),
-              let reference = configuration.performer.nativeImportContract,
-              let contractURL = try? reference.resolvedURL(relativeTo: url.deletingLastPathComponent()) else { return [] }
-        return [.init(performerSHA256: configuration.performer.model.sha256, url: contractURL, sha256: reference.sha256)]
-    }
-
     struct Part: Codable, Sendable {
         let modelID: String
         let partID: String
@@ -268,7 +253,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         .init(joints: sourceJoints.map {
             .init(name: $0.name, parent: $0.parent,
                   rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
-                              scale: $0.scale.map(Double.init)))
+                              scale: $0.scale.map(Double.init)), allowsTranslation: $0.allowsTranslation)
         }, morphs: [])
     }
 
@@ -288,7 +273,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
     }
 
     /// Checks metadata through public identity/mapping APIs, without reading MeshResource.contents.
-    /// Only skinBinding verifies actual geometry against complete independently pinned evidence.
+    /// Actual geometry evidence is verified separately from this metadata check.
     @MainActor
     func prepare(_ performer: Entity, assets: RecitalSpatialAssets) throws -> Prepared {
         try validate(assets: assets)

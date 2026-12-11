@@ -167,16 +167,13 @@ enum RecitalArchiveError: LocalizedError, Equatable {
 actor RecitalArchiveLoader {
     private let rootURL: URL?
     private let preparation: any PracticePreparationServiceProtocol
-    let nativeImportContractSources: [RecitalNativeImportContract.Source]
     let stageConfigurationURL: URL?
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any PracticePreparationServiceProtocol,
-         nativeImportContractSources: [RecitalNativeImportContract.Source] = RecitalNativeImportContract.bundledSources(),
          stageConfigurationURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
-        self.nativeImportContractSources = nativeImportContractSources
         self.stageConfigurationURL = stageConfigurationURL
     }
 

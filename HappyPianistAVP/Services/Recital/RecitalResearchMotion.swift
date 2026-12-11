@@ -27,7 +27,7 @@ enum RecitalPoseSampling {
 
 extension LoadedRecital {
     var hasPerformerMotion: Bool {
-        if spatial?.motion != nil { return true }
+        if spatial != nil { return true }
         #if DEBUG
         return researchMotion != nil
         #else
@@ -37,7 +37,7 @@ extension LoadedRecital {
 
     #if DEBUG
     var availableResearchMotions: [RecitalStageConfiguration.ResearchMotion] {
-        guard spatial?.motion == nil, let stage else { return [] }
+        guard spatial == nil, let stage else { return [] }
         return (stage.configuration.researchMotions ?? []).filter {
             $0.matches(score: manifest.score.sha256, plan: manifest.plan.sha256,
                        performance: manifest.performance.sha256)
@@ -48,7 +48,7 @@ extension LoadedRecital {
     var researchMotionUnavailableForScore: Bool {
         #if DEBUG
         return stage?.configuration.researchMotions?.isEmpty == false
-            && availableResearchMotions.isEmpty && spatial?.motion == nil
+            && availableResearchMotions.isEmpty && spatial == nil
         #else
         return false
         #endif
