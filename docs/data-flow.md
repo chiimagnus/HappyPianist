@@ -64,6 +64,8 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 - 独立 MusicXML parser 不归并或选择钢琴；Practice 显式分类 logical instruments、选择一个乐器并按成员 part 筛选原始谱面，再根据选择传入上下谱表角色与手别建议。原始 `MusicXMLScore` 不持有产品分类结果。
   preparation 保留 song identity、score revision、source/performed order、所选 logical instrument 与手别来源，从同版谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
   无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。
+  反复与导航跳转先统一遍历原谱，再一次性建立实际出现身份；命名目标使用实际小节边界，不能把小节内部目标近似为小节起点。
+  非连续访问恢复目标位置已声明的有效调号、拍号、谱号与移调状态，保留原谱声明；同位置显式声明优先，不重复生成无变化的状态。
   没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或另建 legacy 练习模式。
   拆为两个 part 的钢琴复用规范化阶段的上下角色，分别提供右／左手默认值；初始休止不抹除角色。
   显式指法手别进入同一计划并保留原来源，冲突不由自动分配掩盖；不改写源 staff、voice 或音符身份。

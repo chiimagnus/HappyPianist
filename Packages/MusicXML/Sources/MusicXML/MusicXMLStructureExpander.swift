@@ -435,6 +435,7 @@ public struct MusicXMLStructureExpander {
                         && previousMeasureStart < boundaries.upperBound
                 }
             }
+            let discontinuous = previousVisitIndex.map { index != $0 + 1 } ?? (index != 0)
             previousVisitIndex = index
             let duration = max(0, span.endTick - span.startTick)
             let currentMeasureStartTick = outputTick
@@ -604,49 +605,33 @@ public struct MusicXMLStructureExpander {
                     appearance: event.appearance
                 ))
             }
-            for event in original.timeSignatureEvents
-                where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
-            {
-                outputTimeSignatureEvents.append(ScoreTimeSignatureEvent(
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
-                    meter: event.meter,
-                    scope: shiftedScope(event.scope)
-                ))
-            }
-            for event in original.keySignatureEvents
-                where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
-            {
-                outputKeySignatureEvents.append(ScoreKeySignatureEvent(
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
-                    fifths: event.fifths,
-                    modeToken: event.modeToken,
-                    scope: shiftedScope(event.scope)
-                ))
-            }
-            for event in original.clefEvents
-                where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
-            {
-                outputClefEvents.append(ScoreClefEvent(
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
-                    signToken: event.signToken,
-                    line: event.line,
-                    octaveChange: event.octaveChange,
-                    numberToken: event.numberToken,
-                    scope: shiftedScope(event.scope)
-                ))
-            }
-            for event in original.transposeEvents
-                where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
-            {
-                outputTransposeEvents.append(MusicXMLTransposeEvent(
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
-                    diatonic: event.diatonic,
-                    chromatic: event.chromatic,
-                    octaveChange: event.octaveChange,
-                    isDouble: event.isDouble,
-                    scope: shiftedScope(event.scope)
-                ))
-            }
+            let sourceRange = span.startTick..<span.endTick
+            MusicXMLAttributeTraversal.append(source: original.timeSignatureEvents,
+                output: &outputTimeSignatureEvents, partIDs: orderedSelectedPartIDs,
+                sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
+                    ScoreTimeSignatureEvent(tick: $1, meter: $0.meter, scope: $0.scope)
+                }
+            MusicXMLAttributeTraversal.append(source: original.keySignatureEvents,
+                output: &outputKeySignatureEvents, partIDs: orderedSelectedPartIDs,
+                sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
+                    ScoreKeySignatureEvent(tick: $1, fifths: $0.fifths, modeToken: $0.modeToken, scope: $0.scope)
+                }
+            MusicXMLAttributeTraversal.append(source: original.clefEvents,
+                output: &outputClefEvents, partIDs: orderedSelectedPartIDs,
+                sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff ?? $0.numberToken.flatMap(Int.init) ?? 1 }) {
+                    ScoreClefEvent(tick: $1, signToken: $0.signToken, line: $0.line,
+                        octaveChange: $0.octaveChange, numberToken: $0.numberToken, scope: $0.scope)
+                }
+            MusicXMLAttributeTraversal.append(source: original.transposeEvents,
+                output: &outputTransposeEvents, partIDs: orderedSelectedPartIDs,
+                sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
+                    MusicXMLTransposeEvent(tick: $1, diatonic: $0.diatonic, chromatic: $0.chromatic,
+                        octaveChange: $0.octaveChange, isDouble: $0.isDouble, scope: $0.scope)
+                }
             for event in original.octaveShiftEvents
                 where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
             {
