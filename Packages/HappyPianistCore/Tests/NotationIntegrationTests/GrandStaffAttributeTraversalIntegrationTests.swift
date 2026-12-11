@@ -80,7 +80,7 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
 
     let actualContext = GrandStaffNotationContext(attributeTimeline: timeline(performed), atTick: tick)
     let omittedContext = GrandStaffNotationContext(attributeTimeline: timeline(omitted), atTick: tick)
-    #expect(actualContext.keySignatureFifths == 2)
+    #expect(actualContext.keySignatureFifthsByStaff == [1: 2, 2: -2])
     #expect(actualContext.meters[1]?.displayText == "1/4")
     #expect(actualContext.trebleClefGlyphToken == .gClef)
     #expect(actualContext.bassClefGlyphToken == .fClef)
@@ -104,6 +104,62 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
             #expect(observed.hash == explicit.hash)
             #expect(observed.hash != missing.hash)
             print("NOTATION_ATTRIBUTE_TRAVERSAL|\(width)|\(theme)|\(observed.hash)|\(missing.hash)")
+        }
+    }
+}
+
+@MainActor
+@Test
+func fixedHeaderHonorsStaffSpecificKeysAndSharedRestoration() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let notes = """
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>
+        <backup><duration>4</duration></backup>
+        <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type><staff>2</staff></note>
+        """
+    func score(_ change: String) throws -> MusicXMLScore {
+        let xml = """
+            <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+            <measure number="1"><attributes><divisions>4</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(notes)</measure>
+            <measure number="2"><attributes>\(change)</attributes>\(notes)</measure>
+            <measure number="3"><attributes><key><fifths>-1</fifths></key></attributes>\(notes)</measure>
+            </part></score-partwise>
+            """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let variants = try [
+        "<key><fifths>2</fifths></key>",
+        "<key number=\"1\"><fifths>-5</fifths></key>",
+        "<key number=\"2\"><fifths>-5</fifths></key>",
+        "<key><fifths>-5</fifths></key>",
+        "<key number=\"2\"><fifths>0</fifths></key>"
+    ].map(score)
+    let timelines = variants.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let expected = [[2, 2], [-5, 2], [2, -5], [-5, -5], [2, 0]]
+    for (index, timeline) in timelines.enumerated() {
+        #expect([1, 2].map { timeline.keySignature(atTick: q, staffNumber: $0)?.fifths } == expected[index].map(Optional.some))
+    }
+    let before = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q - 1) }
+    let changed = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
+    let restored = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 2 * q) }
+    #expect(before.allSatisfy { $0 == before[0] })
+    #expect(restored.allSatisfy { $0 == restored[0] })
+    #expect(changed.indices.allSatisfy { i in changed.indices.allSatisfy { j in i == j || changed[i] != changed[j] } })
+    let model = GrandStaffNotationPresentationViewModel()
+    let plan = makeTestScorePerformancePlan(from: variants[0])
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: variants[0])
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            let hashes = try changed.map { context in
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: variants[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme).hash
+            }
+            #expect(Set(hashes).count == variants.count)
+            print("NOTATION_KEY_SCOPE|\(width)|\(theme)|\(hashes.joined(separator: "|"))")
         }
     }
 }

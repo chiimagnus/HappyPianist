@@ -226,7 +226,7 @@ private func visualNotationModel() throws -> VisualNotationModel {
             activeEventIDs: [highlightedUpper.id, highlightedLower.id],
             activeTickRange: nil
         ),
-        context: GrandStaffNotationContext(keySignatureFifths: 1, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
+        context: GrandStaffNotationContext(keySignatureFifthsByStaff: [1: 1, 2: 1], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
     )
 }
 
