@@ -308,8 +308,7 @@ actor RecitalArchiveLoader {
             scorePaper = RecitalScorePaperContent(layout: layout,
                 projection: prepared.writtenNotationProjection(),
                 measureSpans: source.measures.filter { $0.partID == prepared.scoreContext.structuralPartID },
-                attributeTimeline: ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
-                    keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents),
+                attributeTimeline: prepared.scoreContext.logicalInstrument.attributeTimeline(for: source),
                 title: entry.title, composer: entry.composer)
         } else {
             scorePaper = nil

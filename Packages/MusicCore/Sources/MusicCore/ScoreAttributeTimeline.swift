@@ -4,15 +4,32 @@ public struct ScoreAttributeTimeline: Equatable, Sendable {
     private let timeSignatureEvents: [ScoreTimeSignatureEvent]
     private let keySignatureEvents: [ScoreKeySignatureEvent]
     private let clefEvents: [ScoreClefEvent]
+    public let displayStaffScopes: [Int: ScoreEventScope]
 
     public init(
         timeSignatureEvents: [ScoreTimeSignatureEvent],
         keySignatureEvents: [ScoreKeySignatureEvent],
-        clefEvents: [ScoreClefEvent]
+        clefEvents: [ScoreClefEvent],
+        displayStaffScopes: [Int: ScoreEventScope]? = nil
     ) {
         self.timeSignatureEvents = timeSignatureEvents.sorted { $0.tick < $1.tick }
         self.keySignatureEvents = keySignatureEvents.sorted { $0.tick < $1.tick }
         self.clefEvents = clefEvents.sorted { $0.tick < $1.tick }
+        if let displayStaffScopes {
+            self.displayStaffScopes = displayStaffScopes
+        } else {
+            let partIDs = Set(timeSignatureEvents.map(\.scope.partID) + keySignatureEvents.map(\.scope.partID)
+                + clefEvents.map(\.scope.partID))
+            // Only a single source part has unambiguous staff numbers without a projection.
+            if partIDs.count == 1, let partID = partIDs.first {
+                self.displayStaffScopes = [
+                    1: .init(partID: partID, staff: 1, voice: nil),
+                    2: .init(partID: partID, staff: 2, voice: nil)
+                ]
+            } else {
+                self.displayStaffScopes = [:]
+            }
+        }
     }
 
     public func timeSignature(

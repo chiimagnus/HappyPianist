@@ -205,11 +205,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 interpretationProfile: options.interpretationProfile
             )
             : nil
-        let attributeTimeline = ScoreAttributeTimeline(
-            timeSignatureEvents: practiceScore.timeSignatureEvents,
-            keySignatureEvents: practiceScore.keySignatureEvents,
-            clefEvents: practiceScore.clefEvents
-        )
+        let attributeTimeline = selectedInstrument.attributeTimeline(for: practiceScore)
         let timingSchedule = ScoreTimingScheduleBuilder().build(
             notes: practiceScore.notes,
             performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,

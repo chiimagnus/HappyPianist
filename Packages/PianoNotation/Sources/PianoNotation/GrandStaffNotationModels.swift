@@ -509,8 +509,12 @@ public struct GrandStaffNotationContext: Equatable {
 
     /// Projects the prepared score's current attributes for both practice and recital.
     public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int) {
-        let treble = attributeTimeline.clef(atTick: tick, staffNumber: 1)
-        let bass = attributeTimeline.clef(atTick: tick, staffNumber: 2)
+        func clef(for staff: Int) -> ScoreClefEvent? {
+            guard let scope = attributeTimeline.displayStaffScopes[staff], let sourceStaff = scope.staff else { return nil }
+            return attributeTimeline.clef(atTick: tick, partID: scope.partID, staffNumber: sourceStaff)
+        }
+        let treble = clef(for: 1)
+        let bass = clef(for: 2)
         self.init(
             trebleClefSymbol: Self.clefGlyphToken(signToken: treble?.signToken)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
             bassClefSymbol: Self.clefGlyphToken(signToken: bass?.signToken)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
@@ -518,12 +522,12 @@ public struct GrandStaffNotationContext: Equatable {
             trebleClefLine: treble?.line,
             bassClefSignToken: bass?.signToken,
             bassClefLine: bass?.line,
-            keySignatures: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
-                attributeTimeline.keySignature(atTick: tick, staffNumber: staff).map { (staff, $0.signature) }
-            }),
-            meters: Dictionary(uniqueKeysWithValues: [1, 2].compactMap { staff in
-                attributeTimeline.meter(atTick: tick, staffNumber: staff).map { (staff, $0) }
-            })
+            keySignatures: attributeTimeline.displayStaffScopes.compactMapValues { scope in
+                attributeTimeline.keySignature(atTick: tick, partID: scope.partID, staffNumber: scope.staff)?.signature
+            },
+            meters: attributeTimeline.displayStaffScopes.compactMapValues { scope in
+                attributeTimeline.meter(atTick: tick, partID: scope.partID, staffNumber: scope.staff)
+            }
         )
     }
 
