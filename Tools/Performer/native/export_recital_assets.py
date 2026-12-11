@@ -146,6 +146,54 @@ def performer(source, output, merge, reader):
 
 
 
+def export_configured_stage(configuration_path, asset_root, requested_output):
+    if requested_output.exists() or requested_output.is_symlink():
+        raise RuntimeError("Output must be a new isolated directory")
+    installer = module("r1_stage_configuration", ROOT / "scripts/install-recital-stage.py")
+    configuration = installer.read_configuration(configuration_path, allow_research=True)
+    performer_config, piano_config = configuration["performer"], configuration["piano"]
+    root = asset_root.resolve(strict=True)
+    if performer_config["binding"] != "verifiedNativeBinding":
+        raise ValueError("A spatial binding export requires an independently verified native import; static previews use the stage installer")
+    selected = {}
+    for owner, keys in ((performer_config, ("model", "rig", "calibration", "nativeImportContract")),
+                        (piano_config, ("model", "geometry"))):
+        for key in keys:
+            if owner.get(key):
+                selected[("performer" if owner is performer_config else "piano", key)] = installer.source_file(
+                    owner[key], root, (256 if key == "model" else 1) << 20)
+    native = source_json(selected[("performer", "nativeImportContract")])
+    if (native["performerSHA256"] != performer_config["model"]["sha256"]
+            or native["performerSourceSha256"] != performer_config["sourceSHA256"]
+            or native["rigSourceSha256"] != performer_config["rig"]["sha256"]
+            or native["pianoSHA256"] != piano_config["model"]["sha256"]
+            or native["pianoSourceSha256"] != piano_config["sourceSHA256"]
+            or native["geometrySHA256"] != piano_config["geometry"]["sha256"]
+            or len(native["sourceJoints"]) != performer_config["jointCount"]):
+        raise ValueError("Selected assets differ from the independent native import contract")
+    output = requested_output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.mkdir()
+    names = {("performer", "model"): "performer.usdz", ("piano", "model"): "piano.usdz",
+             ("piano", "geometry"): "piano-geometry.json", ("performer", "rig"): "performer-rig.json",
+             ("performer", "nativeImportContract"): "native-import-contract.json",
+             ("performer", "calibration"): "calibration.json"}
+    for key, source in selected.items():
+        target = output / names[key]
+        shutil.copyfile(source, target)
+        owner = performer_config if key[0] == "performer" else piano_config
+        if digest(target) != owner[key[1]]["sha256"]:
+            raise RuntimeError("Selected asset changed during frozen export")
+    contract = {"version": native["version"], "units": native["units"], "upAxis": native["upAxis"],
+        "pianistDirection": native["pianistDirection"], "performer": reference(output / "performer.usdz"),
+        "piano": reference(output / "piano.usdz"), "geometry": reference(output / "piano-geometry.json"),
+        "performerSourceSha256": native["performerSourceSha256"], "rigSourceSha256": native["rigSourceSha256"],
+        "pianoSourceSha256": native["pianoSourceSha256"], "joints": native["sourceJoints"],
+        "meshes": native["sourceMeshes"], "stagePhysicalIdentity": installer.physical_identity(configuration)}
+    (output / "spatial-assets.json").write_text(json.dumps(contract, indent=2) + "\n")
+    return contract
+
+
 def export_sources(source, piano_source, requested_output):
     if requested_output.exists() or requested_output.is_symlink():
         raise RuntimeError("Output must be a new isolated directory")
@@ -211,11 +259,20 @@ def export_sources(source, piano_source, requested_output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--performer", type=Path, required=True)
-    parser.add_argument("--piano", type=Path, required=True)
+    parser.add_argument("--performer", type=Path)
+    parser.add_argument("--piano", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--stage-configuration", type=Path)
+    parser.add_argument("--stage-asset-root", type=Path, default=ROOT)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    contract = export_sources(args.performer, args.piano, args.output)
+    if args.stage_configuration:
+        if args.performer or args.piano:
+            parser.error("--stage-configuration freezes reviewed assets; use --performer/--piano separately for new conversion")
+        contract = export_configured_stage(args.stage_configuration, args.stage_asset_root, args.output)
+    else:
+        if not args.performer or not args.piano:
+            parser.error("provide --stage-configuration or both --performer and --piano")
+        contract = export_sources(args.performer, args.piano, args.output)
     print("R1_NATIVE_ASSETS " + json.dumps({"output": str(args.output.resolve()), "performer": contract["performer"],
           "piano": contract["piano"], "joints": len(contract["joints"])}), flush=True)
 
