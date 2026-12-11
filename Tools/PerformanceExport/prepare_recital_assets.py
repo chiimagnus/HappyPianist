@@ -237,7 +237,7 @@ def export(args):
                            planSHA256=digest(plan_path),keyboardSHA256=keyboard_hash)
             if stage_selection:
                 metrics["stageSelection"] = stage_selection
-            save(archive_path.parent/"benchmark.json",metrics)
+            save(folder/"benchmark.json",metrics)
             entry={"id":piece["id"],"title":row["title"],"composer":piece["composer"],"manifest":row["archive"]}
             catalogs[row["distribution"]]["pieces"].append(entry)
             result.update(status="exported",id=piece["id"],durationSeconds=piece["duration"],

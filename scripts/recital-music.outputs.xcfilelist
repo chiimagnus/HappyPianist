@@ -1,7 +1,6 @@
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/benchmark.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/manifest.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/performance.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/piano-geometry.json
@@ -9,7 +8,6 @@ $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/Resea
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/benchmark.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/manifest.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/performance.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic.pending/the-awesome-piano/piano-geometry.json

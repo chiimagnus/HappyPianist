@@ -241,7 +241,7 @@ by the CLI's default candidate 0. Other pieces receive only reviewed provenance
 metadata after candidate generation, followed by full native-plan reconstruction.
 The App generates music-desk textures from the selected written score. The exporter does not generate or copy pre-rendered score images.
 
-Each `benchmark.json` records all logical/physical notes, complete duration, pedal and
+The experiment directory (not the App bundle) contains each `benchmark.json`, which records all logical/physical notes, complete duration, pedal and
 expanded measure counts, pitch range, and common event-ID-based windows for chords,
 octaves, held-note overlap, register changes and adjacent onsets. The stage receipt
 is recorded separately from musical identities. A finger-order reversal is only a

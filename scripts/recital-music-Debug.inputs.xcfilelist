@@ -22,7 +22,6 @@ $(SRCROOT)/Resources/App/R1Recitals.bundle/catalog.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/benchmark.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/manifest.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/performance.json
 $(SRCROOT)/Resources/App/R1ResearchRecitals.bundle/ResearchMusic/the-awesome-piano/piano-geometry.json

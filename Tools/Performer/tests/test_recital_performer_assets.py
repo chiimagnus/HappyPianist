@@ -304,7 +304,6 @@ class ExportEntryTests(unittest.TestCase):
                          'head': {'parent': 'pelvis', 'restWorldMatrix': identity}}}
         (performer / 'performer-rig.json').write_text(json.dumps(rig))
         (piano / 'piano.usdz').write_bytes(b'static input identity fixture')
-        (piano / 'piano-manifest.json').write_text(json.dumps({'sha256': self.entry.digest(piano / 'piano.usdz'), 'fileBytes': (piano / 'piano.usdz').stat().st_size}))
         geometry = {'version': 1, 'units': 'metres', 'upAxis': 'Y', 'pianistDirection': '+Z',
                     'keys': [{'midi': midi, 'node': f'key_{midi}', 'pivot': [0, 0, 0], 'maxAngle': .1} for midi in range(21, 109)],
                     'sustain': {'node': 'pedal_sustain', 'axis': [1, 0, 0], 'pivot': [0, 0, 0], 'maxAngle': .1},
@@ -330,7 +329,7 @@ class ExportEntryTests(unittest.TestCase):
             self.assertEqual(json.loads((output / 'spatial-assets.json').read_text()), contract)
             proof = json.loads((output / 'source-validation.json').read_text())
             self.assertTrue(proof['allOriginalAndFrozenInputsUnchanged'])
-            self.assertEqual(len(proof['sources']), 6)
+            self.assertEqual(len(proof['sources']), len(self.entry.PERFORMER_INPUTS + self.entry.PIANO_INPUTS))
             for name, record in proof['sources'].items():
                 self.assertEqual(record['sha256'], self.entry.digest(Path(record['path'])))
             self.assertNotIn('motion', contract)
@@ -362,15 +361,13 @@ class ExportEntryTests(unittest.TestCase):
 
         cases = [('missing ' + name, lambda s, p, n=name: ((s if n in self.entry.PERFORMER_INPUTS else p) / n).unlink()) for name in self.entry.PERFORMER_INPUTS + self.entry.PIANO_INPUTS]
         cases += [
-            ('manifest digest', lambda s, p: json_change(p / 'piano-manifest.json', lambda v: v.update(sha256='0' * 64))),
-            ('manifest boolean size', lambda s, p: json_change(p / 'piano-manifest.json', lambda v: v.update(fileBytes=True))),
             ('rig parent', lambda s, p: json_change(s / 'performer-rig.json', lambda v: v['bones']['head'].update(parent='PerformerRig'))),
             ('rig matrix', lambda s, p: json_change(s / 'performer-rig.json', lambda v: v['bones']['head']['restWorldMatrix'].__setitem__(12, .01))),
             ('rig missing bone', lambda s, p: json_change(s / 'performer-rig.json', lambda v: v['bones'].pop('head'))),
+            ('duplicate JSON key', lambda s, p: (p / 'piano-geometry.json').write_text('{"version":1,"version":2}')),
+            ('nonfinite JSON', lambda s, p: (p / 'piano-geometry.json').write_text('{"version":NaN}')),
             ('geometry boolean MIDI', lambda s, p: json_change(p / 'piano-geometry.json', lambda v: v['keys'][0].update(midi=True))),
             ('geometry boolean travel', lambda s, p: json_change(p / 'piano-geometry.json', lambda v: v['keys'][0].update(maxAngle=True))),
-            ('duplicate JSON key', lambda s, p: (p / 'piano-manifest.json').write_text('{"sha256":"first","sha256":"second"}')),
-            ('nonfinite JSON', lambda s, p: (p / 'piano-manifest.json').write_text('{"fileBytes":NaN}')),
         ]
         for name, mutation in cases:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:

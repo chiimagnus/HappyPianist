@@ -26,7 +26,7 @@ from pxr import Sdf, Usd, UsdGeom, UsdSkel
 ROOT = Path(__file__).resolve().parents[3]
 TOOLS = ROOT / "Tools/Performer"
 PERFORMER_INPUTS = ("performer.blend", "performer.glb", "performer-rig.json")
-PIANO_INPUTS = ("piano.usdz", "piano-geometry.json", "piano-manifest.json")
+PIANO_INPUTS = ("piano.usdz", "piano-geometry.json")
 
 
 def module(name, path):
@@ -205,10 +205,6 @@ def export_sources(source, piano_source, requested_output):
     if any(not path.is_file() for path in paths.values()):
         raise ValueError("Incomplete performer or piano source bundle")
     before = {name: digest(path) for name, path in paths.items()}
-    manifest = source_json(paths["piano-manifest.json"])
-    if (manifest.get("sha256") != before["piano.usdz"] or type(manifest.get("fileBytes")) is not int
-            or manifest["fileBytes"] != paths["piano.usdz"].stat().st_size):
-        raise ValueError("Piano source manifest differs from actual USDZ")
     validate_geometry(source_json(paths["piano-geometry.json"]))
     reader = module("r1_reader", TOOLS / "verify-performer-mechanics.py")
     rig_proof = validate_rig(source_json(paths["performer-rig.json"]), reader.load_glb(paths["performer.glb"])[0])

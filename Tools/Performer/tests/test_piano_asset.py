@@ -24,9 +24,7 @@ class PianoUSDTests(unittest.TestCase):
         geometry=json.loads(GEOMETRY.read_text()); report=validate_piano(MODEL,geometry)
         self.assertEqual(report['actionNodes'],158)
         self.assertLess(report['maximumActionMatrixError'],1e-6)
-        manifest=json.loads((GEOMETRY.parent/'piano-manifest.json').read_text())
-        self.assertEqual(report['sha256'],manifest['sha256'])
-        self.assertEqual(report['triangles'],manifest['triangles'])
+        self.assertEqual(report['sha256'], digest(MODEL))
         with tempfile.TemporaryDirectory() as temp:
             source=Path(temp)/'source'; output=Path(temp)/'output';source.mkdir();output.mkdir()
             shutil.copyfile(MODEL,source/'piano.usdz');shutil.copyfile(GEOMETRY,source/'piano-geometry.json')
