@@ -46,7 +46,6 @@ struct GrandStaffNotationViewportLayoutService {
         let trebleClefFontSize: CGFloat
         let bassClefFontSize: CGFloat
         let keySignatureFontSize: CGFloat
-        let timeSignatureFontSize: CGFloat
 
         func xPosition(_ normalized: Double, clamped: Bool = true) -> CGFloat {
             let position = clamped ? max(-0.2, min(1.2, normalized)) : normalized
@@ -237,8 +236,7 @@ struct GrandStaffNotationViewportLayoutService {
             bassClefY: bassClefY,
             trebleClefFontSize: smuflFontSize,
             bassClefFontSize: smuflFontSize,
-            keySignatureFontSize: smuflFontSize,
-            timeSignatureFontSize: smuflFontSize
+            keySignatureFontSize: smuflFontSize
         )
     }
 

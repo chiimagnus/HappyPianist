@@ -63,7 +63,7 @@ func writtenBarlineSymbolsRetainTheirOwnBoundaryAndInk() throws {
                 func render(_ layout: GrandStaffNotationLayoutService.Prepared) throws -> NotationRasterInk {
                     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
                         size: CGSize(width: width, height: 320), lineSpacing: 14, prepared: layout,
-                        overlay: .empty, context: .init(keySignatureFifths: 0, timeSignatureText: "4/4"),
+                        overlay: .empty, context: .init(keySignatureFifths: 0, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]),
                         focusedHand: nil, scrollTick: Double(tick))
                     if layout.input.projection == projection {
                         let viewport = presentation.viewportLayout

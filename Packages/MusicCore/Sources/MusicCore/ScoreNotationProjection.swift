@@ -246,7 +246,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let clef: ClefFact?
         public let keySignatureFifths: Int?
         public let previousKeySignatureFifths: Int?
-        public let meterText: String?
+        public let meter: ScoreMeter?
+        public var meterText: String? { meter?.displayText }
 
         public init(
             id: String,
@@ -255,7 +256,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             clef: ClefFact?,
             keySignatureFifths: Int?,
             previousKeySignatureFifths: Int?,
-            meterText: String?
+            meter: ScoreMeter?
         ) {
             self.id = id
             self.tick = tick
@@ -263,7 +264,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.clef = clef
             self.keySignatureFifths = keySignatureFifths
             self.previousKeySignatureFifths = previousKeySignatureFifths
-            self.meterText = meterText
+            self.meter = meter
         }
     }
 

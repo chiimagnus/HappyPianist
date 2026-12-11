@@ -418,7 +418,6 @@ struct GrandStaffNotationRenderer {
         let trebleClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.trebleClefFontSize)
         let bassClefFont = Font.custom(PianoNotationFont.postScriptName, size: layout.bassClefFontSize)
         let keySignatureFont = Font.custom(PianoNotationFont.postScriptName, size: layout.keySignatureFontSize)
-        let timeSignatureFont = Font.custom(PianoNotationFont.postScriptName, size: layout.timeSignatureFontSize)
 
         var maximumX = max(
             drawLeadingText(
@@ -452,12 +451,12 @@ struct GrandStaffNotationRenderer {
         return max(
             maximumX,
             drawTimeSignature(
-                text: staffContext.timeSignatureText, xStart: timeMinX, centerY: trebleKeyCenterY,
-                font: timeSignatureFont, verticalOffset: layout.lineSpacing * 0.78, in: context
+                meter: staffContext.meters[1], xStart: timeMinX, centerY: trebleKeyCenterY,
+                scale: layout.lineSpacing, in: context
             ),
             drawTimeSignature(
-                text: staffContext.timeSignatureText, xStart: timeMinX, centerY: bassKeyCenterY,
-                font: timeSignatureFont, verticalOffset: layout.lineSpacing * 0.78, in: context
+                meter: staffContext.meters[2], xStart: timeMinX, centerY: bassKeyCenterY,
+                scale: layout.lineSpacing, in: context
             )
         )
     }
@@ -503,42 +502,13 @@ struct GrandStaffNotationRenderer {
 
     @discardableResult
     private func drawTimeSignature(
-        text: String?,
-        xStart: CGFloat,
-        centerY: CGFloat,
-        font: Font,
-        verticalOffset: CGFloat,
-        in context: GraphicsContext
+        meter: ScoreMeter?, xStart: CGFloat, centerY: CGFloat,
+        scale: CGFloat, in context: GraphicsContext
     ) -> CGFloat {
-        guard let text, text.isEmpty == false else { return 0 }
-
-        let parts = text.split(separator: "/")
-        guard parts.count == 2, let top = Int(parts[0]), let bottom = Int(parts[1]) else {
-            return drawLeadingText(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), in: context)
-        }
-
-        func digitGlyph(_ digit: Int) -> String? {
-            GrandStaffGlyphToken.timeSignatureDigit(digit)?.glyph
-        }
-
-        func glyphString(for number: Int) -> String? {
-            let digits = String(number).compactMap { Int(String($0)) }
-            guard digits.isEmpty == false else { return nil }
-            let glyphs = digits.compactMap(digitGlyph)
-            guard glyphs.count == digits.count else { return nil }
-            return glyphs.joined()
-        }
-
-        guard let topGlyphs = glyphString(for: top), let bottomGlyphs = glyphString(for: bottom) else {
-            return drawLeadingText(Text(text).font(font), at: CGPoint(x: xStart, y: centerY), in: context)
-        }
-
-        return max(
-            drawLeadingText(Text(topGlyphs).font(font),
-                at: CGPoint(x: xStart, y: centerY - verticalOffset), in: context),
-            drawLeadingText(Text(bottomGlyphs).font(font),
-                at: CGPoint(x: xStart, y: centerY + verticalOffset), in: context)
-        )
+        guard let meter, let ink = GrandStaffMeterInk.make(meter) else { return 0 }
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: xStart, ty: centerY)
+        context.fill(Path(ink.path).applying(transform), with: .foreground)
+        return xStart + ink.width * scale
     }
 
     private func drawLeadingText(_ text: Text, at point: CGPoint, in context: GraphicsContext) -> CGFloat {
@@ -596,16 +566,11 @@ struct GrandStaffNotationRenderer {
                 ).advance + layout.lineSpacing * 0.4
             }
 
-            if let timeSignatureText = change.timeSignatureText {
-                drawTimeSignature(
-                    text: timeSignatureText,
-                    xStart: x,
-                    centerY: layout.yPosition(staffStep: 4, staffNumber: change.staffNumber),
-                    font: .custom(PianoNotationFont.postScriptName, size: layout.timeSignatureFontSize * 0.82),
-                    verticalOffset: layout.lineSpacing * 0.78,
-                    in: context
-                )
-            }
+            drawTimeSignature(
+                meter: change.meter, xStart: x,
+                centerY: layout.yPosition(staffStep: 4, staffNumber: change.staffNumber),
+                scale: layout.lineSpacing * GrandStaffMeterInk.inlineScale, in: context
+            )
         }
     }
 

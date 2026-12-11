@@ -10,15 +10,15 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
     try PianoNotationFont.register()
     let contexts: [GrandStaffNotationContext?] = [
         nil,
-        .init(keySignatureFifths: 2, timeSignatureText: "3/4"),
-        .init(keySignatureFifths: 7, timeSignatureText: "12/8"),
-        .init(keySignatureFifths: -7, timeSignatureText: "16/16"),
+        .init(keySignatureFifths: 2, meters: [1: .init(beats: 3, beatType: 4), 2: .init(beats: 3, beatType: 4)]),
+        .init(keySignatureFifths: 7, meters: [1: .init(beats: 12, beatType: 8), 2: .init(beats: 12, beatType: 8)]),
+        .init(keySignatureFifths: -7, meters: [1: .init(beats: 16, beatType: 16), 2: .init(beats: 16, beatType: 16)]),
         .init(trebleClefSymbol: GrandStaffGlyphToken.cClef.glyph,
             bassClefSymbol: GrandStaffGlyphToken.gClef.glyph,
             trebleClefSignToken: "C", trebleClefLine: 3,
             bassClefSignToken: "G", bassClefLine: 2,
-            keySignatureFifths: 0, timeSignatureText: "3+2/8"),
-        .init(keySignatureFifths: -2, timeSignatureText: "senza misura")
+            keySignatureFifths: 0, meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil)]),
+        .init(keySignatureFifths: -2, meters: [1: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil)])
     ]
     for (index, context) in contexts.enumerated() {
         for largeType in [false, true] {
@@ -121,7 +121,7 @@ private func headerPresentation(
         wedges: [],
         attributeChanges: all ? [.init(id: "change", tick: 0, xPosition: 0, staffNumber: 1,
             clefSignToken: "C", clefLine: 3, keySignatureFifths: -7, previousKeySignatureFifths: 7,
-            timeSignatureText: "12/8")] : [],
+            meter: .init(beats: 12, beatType: 8))] : [],
         context: context)
     let viewport = GrandStaffNotationViewportLayoutService().makeLayout(
         size: CGSize(width: width, height: 238), lineSpacing: CGFloat(lineSpacing), items: items,
@@ -182,7 +182,7 @@ func staticWrittenScoreRendersWithoutPlaybackPlanOrHostResources() throws {
             writtenPitch: .init(step: "C", octave: staff == 1 ? 4 : 3), writtenRhythm: .init(noteType: .quarter), staff: staff
         )
     }
-    let context = GrandStaffNotationContext(keySignatureFifths: 0, timeSignatureText: "4/4")
+    let context = GrandStaffNotationContext(keySignatureFifths: 0, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
     let model = GrandStaffNotationPresentationViewModel()
     let score = ScoreNotationProjection(sourceNotes: notes)
     let presentation = model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,

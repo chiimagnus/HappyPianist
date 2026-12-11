@@ -94,6 +94,10 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case timeSignature7
     case timeSignature8
     case timeSignature9
+    case timeSignatureCommon
+    case timeSignatureCutCommon
+    case timeSignaturePlus
+    case timeSignaturePlusSmall
 
     case noteheadDoubleWholeSquare
     case noteheadXOrnate
@@ -399,15 +403,25 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case metNoteDoubleWhole
     case metNoteWhole
     case metNoteHalfUp
+    case metNoteHalfDown
     case metNoteQuarterUp
+    case metNoteQuarterDown
     case metNoteEighthUp
+    case metNoteEighthDown
     case metNoteSixteenthUp
+    case metNoteSixteenthDown
     case metNoteThirtySecondUp
+    case metNoteThirtySecondDown
     case metNoteSixtyFourthUp
+    case metNoteSixtyFourthDown
     case metNoteOneHundredTwentyEighthUp
+    case metNoteOneHundredTwentyEighthDown
     case metNoteTwoHundredFiftySixthUp
+    case metNoteTwoHundredFiftySixthDown
     case metNoteFiveHundredTwelfthUp
+    case metNoteFiveHundredTwelfthDown
     case metNoteOneThousandTwentyFourthUp
+    case metNoteOneThousandTwentyFourthDown
     case metAugmentationDot
     case tremolo1
     case tremolo2
@@ -719,6 +733,10 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .timeSignature7: 0xE087
         case .timeSignature8: 0xE088
         case .timeSignature9: 0xE089
+        case .timeSignatureCommon: 0xE08A
+        case .timeSignatureCutCommon: 0xE08B
+        case .timeSignaturePlus: 0xE08C
+        case .timeSignaturePlusSmall: 0xE08D
         case .noteheadDoubleWholeSquare: 0xE0A1
         case .noteheadXOrnate: 0xE0AA
         case .noteheadXOrnateEllipse: 0xE0AB
@@ -957,15 +975,25 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .metNoteDoubleWhole: 0xECA0
         case .metNoteWhole: 0xECA2
         case .metNoteHalfUp: 0xECA3
+        case .metNoteHalfDown: 0xECA4
         case .metNoteQuarterUp: 0xECA5
+        case .metNoteQuarterDown: 0xECA6
         case .metNoteEighthUp: 0xECA7
+        case .metNoteEighthDown: 0xECA8
         case .metNoteSixteenthUp: 0xECA9
+        case .metNoteSixteenthDown: 0xECAA
         case .metNoteThirtySecondUp: 0xECAB
+        case .metNoteThirtySecondDown: 0xECAC
         case .metNoteSixtyFourthUp: 0xECAD
+        case .metNoteSixtyFourthDown: 0xECAE
         case .metNoteOneHundredTwentyEighthUp: 0xECAF
+        case .metNoteOneHundredTwentyEighthDown: 0xECB0
         case .metNoteTwoHundredFiftySixthUp: 0xECB1
+        case .metNoteTwoHundredFiftySixthDown: 0xECB2
         case .metNoteFiveHundredTwelfthUp: 0xECB3
+        case .metNoteFiveHundredTwelfthDown: 0xECB4
         case .metNoteOneThousandTwentyFourthUp: 0xECB5
+        case .metNoteOneThousandTwentyFourthDown: 0xECB6
         case .metAugmentationDot: 0xECB7
         case .tremolo1: 0xE220
         case .tremolo2: 0xE221

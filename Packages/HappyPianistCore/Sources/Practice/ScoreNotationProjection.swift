@@ -304,12 +304,12 @@ extension ScoreNotationProjection {
                 },
                 keySignatureFifths: keyEvent?.fifths,
                 previousKeySignatureFifths: previousKeyEvent?.fifths,
-                meterText: kinds.contains(.meter)
+                meter: kinds.contains(.meter)
                     ? timeline.meter(
                         atTick: key.tick,
                         partID: key.partID,
                         staffNumber: key.sourceStaff
-                    )?.displayText
+                    )
                     : nil
             )
         }.sorted {

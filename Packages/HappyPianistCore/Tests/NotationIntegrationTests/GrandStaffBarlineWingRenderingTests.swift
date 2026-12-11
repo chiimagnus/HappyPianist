@@ -47,7 +47,7 @@ func writtenRepeatWingsDrawDistinctInkWithoutChangingTraversal() throws {
                     let layout = try #require(prepared[token])
                     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
                         size: size, lineSpacing: 14, prepared: layout, overlay: .empty,
-                        context: .init(keySignatureFifths: 0, timeSignatureText: "4/4"),
+                        context: .init(keySignatureFifths: 0, meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]),
                         focusedHand: nil, scrollTick: Double(tick))
                     let result = try notationRasterInk(presentation, colorScheme: theme)
                     #expect(result.red > 0)
