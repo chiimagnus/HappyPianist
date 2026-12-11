@@ -23,7 +23,7 @@ func viewportLayoutKeepsExtremeNotesWithinCanvasBounds() {
             noteheadInk: .glyph(.noteheadBlack),
             chordID: nil,
             noteheadXOffset: 0,
-            accidentalXOffsetStaffSpaces: nil,
+            accidentalLayout: nil,
             augmentationDots: [],
             beamID: nil,
             durationTicks: 480,

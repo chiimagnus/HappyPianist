@@ -165,7 +165,7 @@ func visibleChordGeometryIgnoresHiddenBodiesWithExplicitComponents() throws {
         #expect(actual.chords.filter { $0.tick == 0 }.map(\.stem) == control.chords.filter { $0.tick == 0 }.map(\.stem))
         #expect(actual.chords.filter { $0.tick == 0 }.map(\.itemIDs) == control.chords.filter { $0.tick == 0 }.map(\.itemIDs))
         #expect(visible.noteheadXOffset == reference.noteheadXOffset)
-        #expect(visible.accidentalXOffsetStaffSpaces == reference.accidentalXOffsetStaffSpaces)
+        #expect(visible.accidentalLayout == reference.accidentalLayout)
         #expect(visible.noteheadInk == reference.noteheadInk)
     }
 }

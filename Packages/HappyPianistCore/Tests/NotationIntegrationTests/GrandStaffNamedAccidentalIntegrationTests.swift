@@ -37,7 +37,7 @@ func namedAccidentalsReachOrdinaryAndAuxiliaryInk(value: String, name: String) t
     #expect(note.performanceNotations.filter { $0.kind == .accidentalMark }.count == 2)
     #expect(layout.items.count == 2 && controlLayout.items.count == 2)
     #expect(layout.items.map(\.occurrenceID) == controlLayout.items.map(\.occurrenceID))
-    #expect(layout.items.allSatisfy { ($0.accidentalXOffsetStaffSpaces != nil) == supported })
+    #expect(layout.items.allSatisfy { ($0.accidentalLayout != nil) == supported })
     #expect(layout.marks.compactMap(\.ornamentInk).flatMap(\.accidentals).count == (supported ? 2 : 0))
     #expect(layout.marks.filter { if case .accidentalMark = $0.kind { return true }; return false }.count == (supported ? 2 : 0))
     #expect(projection.fallbacks.count == (supported ? 0 : 3))
@@ -49,7 +49,7 @@ func namedAccidentalsReachOrdinaryAndAuxiliaryInk(value: String, name: String) t
             if case let .accidentalMark(ink) = mark.kind { return ink }; return nil
         }
         #expect((attached + standalone).allSatisfy { $0.appearance.accidental == .named(named) && $0.glyphInk.glyphName == name })
-        #expect(layout.items.map(\.accidentalXOffsetStaffSpaces) != controlLayout.items.map(\.accidentalXOffsetStaffSpaces))
+        #expect(layout.items.map(\.accidentalLayout?.xOffsetStaffSpaces) != controlLayout.items.map(\.accidentalLayout?.xOffsetStaffSpaces))
     } else {
         #expect(projection.fallbacks.allSatisfy { $0.sourceKindToken == name && $0.placeholderPolicy == .omit })
     }

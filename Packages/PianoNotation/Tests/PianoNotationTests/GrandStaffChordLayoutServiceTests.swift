@@ -108,12 +108,37 @@ struct GrandStaffChordLayoutServiceTests {
                 note("high", step: 8, stem: .up, accidental: .accidentalNatural),
             ]
         )]).chords.first)
-        let offsets = layout.accidentalXOffsetsStaffSpaces
+        let offsets = layout.accidentalLayouts.mapValues(\.xOffsetStaffSpaces)
 
         #expect(offsets.keys.sorted() == ["high", "low", "middle"])
         #expect((offsets["high"] ?? 0) > (offsets["middle"] ?? 0))
         #expect((offsets["middle"] ?? 0) > (offsets["low"] ?? 0))
         #expect(abs((offsets["high"] ?? 0) - -1.176) < 0.0001)
+    }
+
+    @Test
+    func writtenAccidentalsReserveTheirMeasuredGeometryBeforeAutomaticColumns() throws {
+        let metrics = GrandStaffEngravingMetrics()
+        let bounds = try #require(metrics.bounds(for: .accidentalSharp))
+        let style = GrandStaffAccidentalStyle(attributes: ["size": "large", "font-size": "18", "default-x": "-10", "default-y": "-20"])
+        let fixed = GrandStaffChordLayoutService.Note(id: "fixed", staffNumber: 1, staffStep: 3,
+            voice: 1, sourceStem: .up, accidentalBounds: bounds, accidentalStyle: style, noteSize: .cue)
+        let automatic = GrandStaffChordLayoutService.Note(id: "auto", staffNumber: 1, staffStep: 4,
+            voice: 1, sourceStem: .up, accidentalBounds: bounds)
+        let layout = try #require(service.makeLayout(chords: [chord(id: "styled", notes: [fixed, automatic])]).chords.first)
+        let written = try #require(layout.accidentalLayouts[fixed.id])
+        let placed = try #require(layout.accidentalLayouts[automatic.id])
+        let headBounds = try #require(fixed.noteheadInk?.bounds(metrics: metrics, staffStep: fixed.staffStep,
+            noteSize: fixed.noteSize, enclosures: fixed.noteheadEnclosures))
+        let headLeft = ((layout.noteheadXOffsets[fixed.id] ?? 0) * metrics.noteheadColumnWidth + headBounds.minX)
+            * metrics.glyphScale(size: fixed.noteSize)
+        #expect(abs(written.xOffsetStaffSpaces - headLeft + 1) < 1e-9)
+        #expect(written.staffStep == 4)
+        #expect(written.scale == metrics.glyphScale(size: .large) * 2)
+        #expect(placed.staffStep == 4 && placed.scale == 1)
+        #expect(placed.bounds.maxX <= written.bounds.minX || placed.bounds.minX >= written.bounds.maxX)
+        #expect(written.writtenInkStaffSteps.count == 2)
+        #expect(placed.writtenInkStaffSteps.isEmpty)
     }
 
     @Test
@@ -173,7 +198,7 @@ struct GrandStaffChordLayoutServiceTests {
                         let centerX = try #require(layout.noteheadXOffsets[note.id]) * metrics.noteheadColumnWidth * glyphScale
                         let distance = abs(centerX - stemX)
                         #expect(abs(distance - metrics.noteheadColumnWidth * glyphScale / 2) < 0.000001)
-                        let accidental = try #require(layout.accidentalXOffsetsStaffSpaces[note.id])
+                        let accidental = try #require(layout.accidentalLayouts[note.id]?.xOffsetStaffSpaces)
                         let bounds = try #require(note.accidentalBounds)
                         #expect(accidental + bounds.maxX * glyphScale < centerX)
                         let dots = try #require(layout.dotLayouts[note.id])

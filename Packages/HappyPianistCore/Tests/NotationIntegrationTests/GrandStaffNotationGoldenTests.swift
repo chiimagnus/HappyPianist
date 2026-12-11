@@ -131,7 +131,7 @@ private func geometrySnapshot(_ layout: GrandStaffNotationLayout) -> String {
             "item@\($0.tick):s\($0.staffNumber):v\($0.voice):step=\($0.staffStep)",
             "x=\(fixed($0.xPosition))",
             "headX=\(fixed($0.noteheadXOffset))",
-            "accX=\(fixed($0.accidentalXOffsetStaffSpaces))",
+            "accX=\(fixed($0.accidentalLayout?.xOffsetStaffSpaces))",
             "dotX=\(fixed($0.augmentationDots.first?.xOffsetStaffSpaces))",
             "dotStep=\($0.augmentationDots.first.flatMap { Int(exactly: $0.staffStep) }.map(String.init) ?? "-")",
         ].joined(separator: "|")

@@ -12,6 +12,7 @@ struct GrandStaffChordLayoutService {
         let noteheadInk: GrandStaffNoteheadInk?
         let noteheadEnclosures: [GrandStaffGlyphEnclosure]
         let accidentalBounds: GrandStaffGlyphBounds?
+        let accidentalStyle: GrandStaffAccidentalStyle
         let dotCount: Int
         let dotAttributes: [[String: String]]
         let inheritedDotARGB: UInt32?
@@ -29,6 +30,7 @@ struct GrandStaffChordLayoutService {
             noteheadInk: GrandStaffNoteheadInk? = .glyph(.noteheadBlack),
             noteheadEnclosures: [GrandStaffGlyphEnclosure] = [],
             accidentalBounds: GrandStaffGlyphBounds? = nil,
+            accidentalStyle: GrandStaffAccidentalStyle = .init(),
             dotCount: Int = 0,
             dotAttributes: [[String: String]] = [],
             inheritedDotARGB: UInt32? = nil,
@@ -45,6 +47,7 @@ struct GrandStaffChordLayoutService {
             self.noteheadInk = noteheadInk
             self.noteheadEnclosures = noteheadEnclosures
             self.accidentalBounds = accidentalBounds
+            self.accidentalStyle = accidentalStyle
             self.dotCount = dotCount
             self.dotAttributes = dotAttributes
             self.inheritedDotARGB = inheritedDotARGB
@@ -84,7 +87,7 @@ struct GrandStaffChordLayoutService {
         let direction: GrandStaffStemDirection
         let isStemVisible: Bool
         let noteheadXOffsets: [String: Double]
-        let accidentalXOffsetsStaffSpaces: [String: Double]
+        let accidentalLayouts: [String: GrandStaffAccidentalLayout]
         let dotLayouts: [String: [GrandStaffAugmentationDot]]
         let stemStartItemID: String
         let stemEndItemID: String
@@ -249,7 +252,7 @@ struct GrandStaffChordLayoutService {
         }
 
         let notePlacements = baseLayouts.flatMap(makeNotePlacements)
-        let accidentalOffsets = accidentalOffsets(notePlacements: notePlacements.filter(\.note.isBodyVisible))
+        let accidentalLayouts = layoutAccidentals(notePlacements: notePlacements.filter(\.note.isBodyVisible))
         let dotLayouts = dotLayouts(baseLayouts: baseLayouts, notePlacements: notePlacements)
         let ledgerLines = ledgerLines(notePlacements: notePlacements)
         let layouts = baseLayouts.map { base in
@@ -259,7 +262,7 @@ struct GrandStaffChordLayoutService {
                 direction: base.direction,
                 isStemVisible: base.isStemVisible,
                 noteheadXOffsets: base.noteheadXOffsets,
-                accidentalXOffsetsStaffSpaces: accidentalOffsets[base.chord.id] ?? [:],
+                accidentalLayouts: accidentalLayouts[base.chord.id] ?? [:],
                 dotLayouts: dotLayouts[base.chord.id] ?? [:],
                 stemStartItemID: base.stemStartItemID,
                 stemEndItemID: base.stemEndItemID,
@@ -308,8 +311,8 @@ struct GrandStaffChordLayoutService {
         }
     }
 
-    private func accidentalOffsets(notePlacements: [NotePlacement]) -> [String: [String: Double]] {
-        var result: [String: [String: Double]] = [:]
+    private func layoutAccidentals(notePlacements: [NotePlacement]) -> [String: [String: GrandStaffAccidentalLayout]] {
+        var result: [String: [String: GrandStaffAccidentalLayout]] = [:]
         let groups = Dictionary(grouping: notePlacements) {
             TickStaffKey(tick: $0.tick, staffNumber: $0.note.staffNumber)
         }
@@ -323,32 +326,38 @@ struct GrandStaffChordLayoutService {
                 if $0.note.voice != $1.note.voice { return $0.note.voice < $1.note.voice }
                 return $0.note.id < $1.note.id
             }
-            let maximumWidth = accidentalPlacements
-                .compactMap { placement in
-                    placement.note.accidentalBounds.map { $0.width * metrics.glyphScale(size: placement.note.noteSize) }
+            let maximumWidth = accidentalPlacements.compactMap { placement in
+                placement.note.accidentalBounds.map {
+                    $0.width * placement.note.accidentalStyle.scale(noteSize: placement.note.noteSize, metrics: metrics)
                 }
-                .max() ?? 0
+            }.max() ?? 0
             let baseRight = (groupNotes.map(\.rect.minX).min() ?? 0) - metrics.accidentalNoteheadGap
-            var placedMarks: [PlacedMark] = []
+            var placedMarks: [Rect] = []
 
-            for placement in accidentalPlacements {
+            // Reserve explicit horizontal origins before solving automatic columns.
+            let fixed = accidentalPlacements.filter { $0.note.accidentalStyle.position?.defaultX != nil }
+            let automatic = accidentalPlacements.filter { $0.note.accidentalStyle.position?.defaultX == nil }
+            for placement in fixed + automatic {
                 guard let bounds = placement.note.accidentalBounds else { continue }
-                let scale = metrics.glyphScale(size: placement.note.noteSize)
-                let centerY = Double(placement.note.staffStep) / 2
-                for column in 0 ... placedMarks.count + 1 {
+                let style = placement.note.accidentalStyle
+                let scale = style.scale(noteSize: placement.note.noteSize, metrics: metrics)
+                let automaticY = Double(placement.note.staffStep) / 2
+                let centerY = style.position?.y(automatic: automaticY, origin: 4) ?? automaticY
+                let fixedX = style.position?.defaultX != nil
+                let hasWrittenGeometry = style.position != nil || scale != metrics.glyphScale(size: placement.note.noteSize)
+                // At most two candidate columns intersect any already placed rectangle:
+                // their width is bounded by maximumWidth and their stride exceeds it.
+                for column in 0 ... (fixedX ? 0 : placedMarks.count * 2 + 1) {
                     let right = baseRight - Double(column) * (maximumWidth + metrics.accidentalColumnGap)
-                    let centerX = right - bounds.maxX * scale
-                    let rect = Rect(
-                        minX: centerX + bounds.minX * scale,
-                        minY: centerY + bounds.minY * scale,
-                        maxX: centerX + bounds.maxX * scale,
-                        maxY: centerY + bounds.maxY * scale
-                    )
-                    if placedMarks.contains(where: { $0.rect.intersects(rect) }) == false {
-                        result[placement.chordID, default: [:]][placement.note.id] = centerX
-                        placedMarks.append(PlacedMark(
-                            rect: rect
-                        ))
+                    let automaticX = right - bounds.maxX * scale
+                    let centerX = style.position?.x(automatic: automaticX, origin: placement.rect.minX) ?? automaticX
+                    let layout = GrandStaffAccidentalLayout(x: centerX, y: centerY, scale: scale,
+                        glyphBounds: bounds, hasWrittenGeometry: hasWrittenGeometry)
+                    let rect = Rect(minX: layout.bounds.minX, minY: layout.bounds.minY,
+                        maxX: layout.bounds.maxX, maxY: layout.bounds.maxY)
+                    if fixedX || !placedMarks.contains(where: { $0.intersects(rect) }) {
+                        result[placement.chordID, default: [:]][placement.note.id] = layout
+                        placedMarks.append(rect)
                         break
                     }
                 }
