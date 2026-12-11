@@ -71,7 +71,7 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 | --- | --- |
 | AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
 | 曲库 | `SongLibraryViewModel` 编排选择、导入和历史；文件事务、索引和进度由共享包维护。 |
-| R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。`RecitalWindowView` 呈现唯一欣赏 Volume 的乐谱与控制，`RecitalVolumeStageView` 拥有当次 RealityKit 资源。 |
+| R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。`RecitalWindowView` 呈现欣赏 Volume；`RecitalSession` 持有唯一原生舞台，曲库和 Volume 的 RealityView 按所有权交接它。 |
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
 | 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；独立 MIDIIO 提供 CoreMIDI 事件及输出；Practice 拥有输出度量与产品诊断映射。 |
@@ -97,18 +97,18 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 关闭完成前不允许新的所有者接管，旧窗口或旧回调不能关闭新空间。
 
 曲库保留平面 Window，中央由 `LibraryStagePreview` 的 RealityView 呈现静态三维人物和钢琴。
-`LiveAppGraph` 为已有 `RecitalArchiveLoader` 注入一个舞台配置入口；曲库和欣赏均取得经过校验的 `LoadedRecitalStage`，复用 `RecitalStaticStage` 装配。
-预览随窗口布局等比适配，独立于所选曲目，只解析资产，不准备音频或启动动作运行时；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突与错误、练习记录重置确认、诊断概况／导出／清除及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产，关闭曲库时随视图释放。
+`LiveAppGraph` 为已有 `RecitalArchiveLoader` 注入一个舞台配置入口。加载者只解析一次不可变的包内配置及资产，`RecitalSession` 通过 `RecitalSpatialRuntime` 只加载一次当前实际钢琴、人物和照明。曲库与欣赏各有系统窗口和 RealityView，但交接同一组实体，不因曲目或动作版本变化重建舞台。
+预览随窗口布局等比适配，独立于所选曲目，只呈现静止舞台，不准备音频或启动逐帧动作；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突与错误、练习记录重置确认、诊断概况／导出／清除及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产；切往欣赏时转交，离开曲库且不进入欣赏时释放。
 曲目由原生曲谱选择 Popover 或上一首／下一首按钮选择，显式导入 MusicXML；删除非内置曲目须确认。右侧练习记录 Ornament 默认隐藏，由曲库内的练习记录按钮控制，不改变记录的存储与恢复。
 底部在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume，不要求练习校准或启动 R2 会话。
 通过同一个曲库解析器取得实际谱面，以 SHA-256 匹配演出归档；无匹配归档则仅呈现明确标注的静态人物和钢琴。
 共同基准曲优先从 `R1Recitals.bundle/SeedScores` 进入曲库，曲库读取谱面，欣赏从同版原生演奏计划和统一音源生成音频。
 无同版动作时人物保持静态，琴键、制音器和踏板仍由同一采样时钟驱动；完整音乐、乐谱与人物动作分别验收。
-Volume 保持默认底部 Ornament，使用原生 SwiftUI 控件提供播放／暂停、重播、进度、乐谱、真实大小、琴键提示与实际比例。曲目只在曲库选择；欣赏固定正常速度，使用系统音量，不提供静音、音量、日夜切换或独立素材说明面板。不另开平面控制窗。展示设置只更新已有实体；提示读取同版物理击键区间，恢复原材质，不改动作、琴键几何或音频时钟。
+Volume 在前下沿使用单一原生玻璃 Ornament（`bottomFront`），避免琴体遮挡；以可识别的系统按钮、60 pt 以上命中区和原生 Slider 提供播放／暂停、重播、进度、乐谱、真实大小、琴键提示与实际比例。曲目只在曲库选择；欣赏固定正常速度，使用系统音量，不提供静音、音量、日夜切换或独立素材说明面板。不另开平面控制窗。展示设置只更新已有实体；提示读取同版物理击键区间，恢复原材质，不改动作、琴键几何或音频时钟。
 隐藏原生 Volume 底板，保留系统窗口操作与 Ornament；不提供额外贴地或表面吸附。
 曲库与 Volume 分别打开和关闭，不在两种窗口样式之间使用 pushWindow 继承姿态；Volume 使用重力对齐，关闭后重新打开曲库。
 关闭欣赏回到曲库后再选择新曲，先释放旧音频，再装入新归档；取消代次阻止过时结果写回。返回或窗口消失时取消观察、排空资源交接并关闭音频图，
-进入后台则暂停。每次窗口呈现另有身份，旧窗口的延迟退出不会清理重开的会话。
+进入后台则暂停。每次窗口呈现另有身份，旧窗口的延迟退出不会清理重开的会话。交接时取消旧帧请求、恢复琴键与人物静止状态和材质、移除旧谱纸；新曲目只绑定其演奏事实，谱纸只随书写谱面改变而生成。动作版本切换保留同一谱纸和音频时钟。
 
 欣赏 Volume 从已选择舞台装配人物和钢琴，不要求音乐归档各自复制模型。
 归档加载者核对受控配置引用的独立人物导入合同；`RecitalSpatialRuntime` 再检查合同内已知部件、完整骨架与形态映射、静止矩阵和琴键机构，

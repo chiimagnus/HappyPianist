@@ -32,9 +32,10 @@ struct RecitalWindowView: View {
                 Color.clear
             }
         }
-        .ornament(visibility: session.libraryRequest == nil ? .hidden : .visible, attachmentAnchor: .scene(.bottom), contentAlignment: .top) {
+        .ornament(visibility: session.libraryRequest == nil ? .hidden : .visible, attachmentAnchor: .scene(.bottomFront), contentAlignment: .topBack) {
             controls
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .glassBackgroundEffect()
         }
         .task(id: identity) {
@@ -72,166 +73,184 @@ struct RecitalWindowView: View {
         dismissRecital?()
     }
 
+    private var playbackReady: Bool { session.canPlay && session.spatialState == .open }
+
     private var controls: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: "pianokeys")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(session.libraryRequest?.title ?? "欣赏")
+                        .font(.title3)
+                        .lineLimit(2)
                         .accessibilityIdentifier("recital.title")
-                        .font(.headline)
-                        .lineLimit(1)
-                    if let program = session.program {
-                        Text(program.entry.composer).font(.caption).foregroundStyle(.secondary)
+                    if let program = session.program, !program.entry.composer.isEmpty {
+                        Text(program.entry.composer)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                Spacer()
-                Button("关闭", systemImage: "xmark") {
+                .frame(maxWidth: .infinity, alignment: .leading)
+                #if DEBUG
+                if let program = session.program, !program.availableResearchMotions.isEmpty {
+                    motionMenu(program)
+                }
+                #endif
+                RecitalStageControls(settings: $volumeSettings, renderedScale: renderedScale,
+                                     hasProgram: session.program != nil)
+                    .disabled(session.spatialState != .open)
+                Button {
                     Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
                         presentationID = nil
                         openWindow(id: WindowID.library)
                     }, dismissRecital: {
                         dismissWindow(id: WindowID.recital)
                     })
+                } label: {
+                    Label("关闭", systemImage: "xmark").labelStyle(.iconOnly)
+                        .frame(minWidth: 60, minHeight: 60)
                 }
-                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .controlSize(.extraLarge)
                 .accessibilityIdentifier("recital.close")
             }
             if let error = session.errorMessage ?? session.spatialError {
                 HStack {
-                    Text(error).font(.caption).foregroundStyle(.secondary)
+                    Text(error)
+                        .font(.subheadline)
                         .accessibilityIdentifier("recital.error")
                     Spacer()
                     Button("重试") { attempt += 1 }
                         .accessibilityIdentifier("recital.retry")
+                        .controlSize(.extraLarge)
                 }
             } else if session.isLoading || session.spatialState == .opening {
                 ProgressView("正在准备欣赏…")
+                    .frame(minHeight: 60)
                     .accessibilityIdentifier("recital.loading")
-            } else if let researchLabel {
-                Text(researchLabel)
-                    .accessibilityIdentifier("recital.researchDemo")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if session.program?.researchMotionUnavailableForScore == true {
-                Text("本研究动作不适用于当前曲目 · 音乐、琴键与乐谱同步")
-                    .accessibilityIdentifier("recital.researchMotionUnavailable")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if session.program?.hasPerformerMotion != true {
-                Text(session.program == nil ? "静态预览 · 人物动作尚未完成" : "音乐、琴键与乐谱 · 人物动作尚未提供")
-                    .accessibilityIdentifier("recital.staticPreview")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if session.program == nil {
-                    Text("当前曲谱尚无同版完整演出")
-                        .accessibilityIdentifier("recital.noArchive")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            #if DEBUG
-            if let program = session.program, !program.availableResearchMotions.isEmpty {
-                Menu {
+            } else if let program = session.program {
+                HStack(spacing: 6) {
                     Button {
-                        session.selectResearchMotion(nil)
-                    } label: {
-                        if program.researchMotionID == nil {
-                            Label("仅音乐与琴键", systemImage: "checkmark")
-                        } else {
-                            Text("仅音乐与琴键")
-                        }
-                    }
-                    ForEach(program.availableResearchMotions) { candidate in
-                        Button {
-                            session.selectResearchMotion(candidate.id)
-                        } label: {
-                            if program.researchMotionID == candidate.id {
-                                Label(candidate.title, systemImage: "checkmark")
-                            } else {
-                                Text(candidate.title)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(program.researchMotion?.title ?? "仅音乐与琴键", systemImage: "person.crop.rectangle")
-                }
-                .accessibilityIdentifier("recital.motionVersion")
-                .accessibilityLabel("演奏动作版本")
-                .accessibilityValue(program.researchMotion?.title ?? "仅音乐与琴键")
-                .disabled(!session.canPlay || session.spatialState != .open)
-            }
-            #endif
-            HStack {
-                if session.program != nil {
-                    RecitalPlaybackStatusView(session: session)
-                }
-                Spacer(minLength: 0)
-                scaleLabel
-            }
-            if let program = session.program {
-                HStack(spacing: 8) {
-                    Button("重播", systemImage: "arrow.counterclockwise") { session.replay() }
-                        .labelStyle(.iconOnly)
-                        .accessibilityIdentifier("recital.replay")
-                        .disabled(!session.canPlay || session.spatialState != .open)
-                    Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
                         session.togglePlayback()
+                    } label: {
+                        Label(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill")
+                            .labelStyle(.iconOnly)
+                            .font(.title2)
+                            .frame(minWidth: 60, minHeight: 60)
                     }
                     .keyboardShortcut(.space, modifiers: [])
                     .buttonStyle(.borderedProminent)
-                    .labelStyle(.iconOnly)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.extraLarge)
                     .accessibilityIdentifier("recital.playPause")
-                    .disabled(!session.canPlay || session.spatialState != .open)
+                    .disabled(!playbackReady)
+                    Button {
+                        session.replay()
+                    } label: {
+                        Label("重播", systemImage: "arrow.counterclockwise").labelStyle(.iconOnly)
+                            .frame(minWidth: 60, minHeight: 60)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.extraLarge)
+                    .accessibilityIdentifier("recital.replay")
+                    .disabled(!playbackReady)
                     RecitalPlaybackProgress(session: session)
-                        .disabled(!session.canPlay || session.spatialState != .open)
-                    Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
-                        .labelStyle(.iconOnly)
-                        .accessibilityIdentifier("recital.score")
-                        .popover(isPresented: $showsScore) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    Text(program.entry.title).font(.headline)
-                                    Spacer()
-                                    Button("关闭乐谱", systemImage: "xmark") { showsScore = false }
-                                        .labelStyle(.iconOnly)
-                                        .accessibilityIdentifier("recital.scoreClose")
-                                }
-                                RecitalScorePlaybackView(session: session, program: program)
+                        .disabled(!playbackReady)
+                    Button {
+                        showsScore.toggle()
+                    } label: {
+                        Label("乐谱", systemImage: "music.note.list").labelStyle(.iconOnly)
+                            .frame(minWidth: 60, minHeight: 60)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.extraLarge)
+                    .accessibilityIdentifier("recital.score")
+                    .popover(isPresented: $showsScore) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text(program.entry.title).font(.headline)
+                                Spacer()
+                                Button("关闭乐谱", systemImage: "xmark") { showsScore = false }
+                                    .labelStyle(.iconOnly)
+                                    .controlSize(.extraLarge)
+                                    .accessibilityIdentifier("recital.scoreClose")
                             }
-                            .frame(width: 640, height: 360)
-                            .padding()
+                            RecitalScorePlaybackView(session: session, program: program)
                         }
+                        .frame(width: 640, height: 360)
+                        .padding()
+                    }
                 }
+                HStack(spacing: 8) {
+                    RecitalPlaybackStatusView(session: session)
+                    Spacer(minLength: 0)
+                    programStatus
+                }
+            } else {
+                Text("当前曲谱尚无同版完整演出")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("recital.noArchive")
+                Text("静态预览 · 人物动作尚未完成")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("recital.staticPreview")
             }
-            RecitalStageControls(settings: $volumeSettings, renderedScale: renderedScale,
-                                 hasProgram: session.program != nil)
-                .disabled(session.spatialState != .open)
         }
-        .frame(width: 520)
+        .frame(width: 560)
         .accessibilityElement(children: .contain)
     }
 
-    private var researchLabel: String? {
-        #if DEBUG
-        guard let clip = session.program?.researchMotion else { return nil }
-        return String(format: "研究样例 · %.3f–%.3f 秒 · %@", clip.window.lowerBound, clip.window.upperBound, clip.title)
-        #else
-        return nil
-        #endif
+    #if DEBUG
+    private func motionMenu(_ program: LoadedRecital) -> some View {
+        Menu {
+            Picker("演奏动作版本", selection: Binding(
+                get: { program.researchMotionID },
+                set: { session.selectResearchMotion($0) }
+            )) {
+                Text("仅音乐与琴键").tag(nil as String?)
+                ForEach(program.availableResearchMotions) { candidate in
+                    Text(candidate.title).tag(Optional(candidate.id))
+                }
+            }
+        } label: {
+            Label("演奏动作版本", systemImage: "person.crop.rectangle")
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 60, minHeight: 60)
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.extraLarge)
+        .accessibilityIdentifier("recital.motionVersion")
+        .accessibilityLabel("演奏动作版本")
+        .accessibilityValue(program.researchMotion?.title ?? "仅音乐与琴键")
+        .disabled(!playbackReady)
     }
+    #endif
 
     @ViewBuilder
-    private var scaleLabel: some View {
-        if let renderedScale {
-            Text("实际比例 \(renderedScale, format: .percent.precision(.fractionLength(0)))")
-                .font(.caption.monospacedDigit())
+    private var programStatus: some View {
+        if session.program?.hasPerformerMotion == true {
+            #if DEBUG
+            if let clip = session.program?.researchMotion {
+                Text("研究 · \(clip.title)")
+                    .lineLimit(1)
+                    .accessibilityIdentifier("recital.researchDemo")
+                    .accessibilityLabel("研究样例")
+                    .accessibilityValue(clip.title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            #endif
+        } else if session.program?.researchMotionUnavailableForScore == true {
+            Text("仅音乐与琴键")
+                .accessibilityIdentifier("recital.researchMotionUnavailable")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .accessibilityIdentifier("recital.scale")
-                .accessibilityLabel("当前人物和钢琴的实际比例")
-                .accessibilityValue(renderedScale.formatted(.percent.precision(.fractionLength(0))))
+        } else {
+            Text("人物动作尚未完成")
+                .accessibilityIdentifier("recital.staticPreview")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -243,7 +262,7 @@ private struct RecitalPlaybackStatusView: View {
 
     var body: some View {
         Text(playbackStatus)
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("recital.playbackStatus")
     }
@@ -266,23 +285,34 @@ private struct RecitalStageControls: View {
     let hasProgram: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 6) {
-                Toggle("真实大小", systemImage: "ruler", isOn: $settings.lifeSize)
-                    .toggleStyle(.button)
-                    .accessibilityIdentifier("recital.lifeSize")
-                Toggle("琴键提示", systemImage: "pianokeys", isOn: $settings.illuminateKeys)
-                    .toggleStyle(.button)
-                    .labelStyle(.iconOnly)
-                    .accessibilityIdentifier("recital.keyHints")
-                    .accessibilityValue(settings.illuminateKeys ? "开启" : "关闭")
-                    .disabled(!hasProgram)
-            }
-            if settings.lifeSize, let renderedScale, renderedScale < 0.999 {
-                Text("受系统空间限制，已显示最大完整尺寸。")
-                    .font(.caption)
+        HStack(spacing: 2) {
+            if let renderedScale {
+                Text(renderedScale, format: .percent.precision(.fractionLength(0)))
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("recital.scale")
+                    .accessibilityLabel("当前人物和钢琴的实际比例")
+                    .accessibilityValue(renderedScale.formatted(.percent.precision(.fractionLength(0))))
+                    .help(settings.lifeSize && renderedScale < 0.999 ? "受系统空间限制，已显示最大完整尺寸。" : "实际比例")
             }
+            Toggle(isOn: $settings.lifeSize) {
+                Label("真实大小", systemImage: "ruler").labelStyle(.iconOnly)
+                    .frame(minWidth: 60, minHeight: 60)
+            }
+            .toggleStyle(.button)
+            .buttonBorderShape(.circle)
+            .controlSize(.extraLarge)
+            .accessibilityIdentifier("recital.lifeSize")
+            Toggle(isOn: $settings.illuminateKeys) {
+                Label("琴键提示", systemImage: "pianokeys").labelStyle(.iconOnly)
+                    .frame(minWidth: 60, minHeight: 60)
+            }
+            .toggleStyle(.button)
+            .buttonBorderShape(.circle)
+            .controlSize(.extraLarge)
+            .accessibilityIdentifier("recital.keyHints")
+            .accessibilityValue(settings.illuminateKeys ? "开启" : "关闭")
+            .disabled(!hasProgram)
         }
     }
 }
@@ -317,7 +347,7 @@ private struct RecitalPlaybackProgress: View {
     @State private var isSeeking = false
 
     var body: some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(timeText(isSeeking ? seekPosition : session.positionSeconds))
                 .monospacedDigit()
                 .accessibilityIdentifier("recital.position")
@@ -332,6 +362,7 @@ private struct RecitalPlaybackProgress: View {
                 isSeeking = editing
                 if !editing { session.seek(to: seekPosition) }
             })
+            .frame(minHeight: 60)
             .disabled(session.isBusy)
             .accessibilityLabel("播放位置")
             .accessibilityIdentifier("recital.progress")
@@ -339,6 +370,7 @@ private struct RecitalPlaybackProgress: View {
                 .monospacedDigit()
                 .accessibilityIdentifier("recital.duration")
         }
+        .font(.subheadline)
     }
 
     private func timeText(_ seconds: Double) -> String {

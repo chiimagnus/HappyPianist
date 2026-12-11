@@ -11,6 +11,8 @@ struct LibraryStagePreview: View {
     @State private var performerTitle: String?
     @State private var stagePresentationScale: Float = 1
     @State private var attempt = 0
+    @State private var owner = UUID()
+    @State private var container = Entity()
 
     var body: some View {
         GeometryReader { geometry in
@@ -35,43 +37,51 @@ struct LibraryStagePreview: View {
     private var stage: some View {
         GeometryReader3D { geometry in
             RealityView { content in
-                bounds = nil
-                loadError = nil
-                performerTitle = nil
-                do {
-                    let selected = try await session.loadStage()
-                    try Task.checkCancellation()
-                    let root = try await RecitalStaticStage.load(stage: selected)
-                    try Task.checkCancellation()
-                    let container = Entity()
-                    container.addChild(root)
-                    let scale = selected.configuration.presentation.scale
-                    let measured = try RecitalVolumeLayout.measure(root, in: container, presentationScale: scale)
-                    // Let the update closure apply the current visibility after async loading.
-                    container.isEnabled = false
-                    content.add(container)
-                    Self.place(root, bounds: measured, presentationScale: scale,
-                               in: content.convert(geometry.frame(in: .local), from: .local, to: container))
-                    stagePresentationScale = scale
-                    bounds = measured
-                    performerTitle = selected.configuration.performer.title
-                } catch is CancellationError {
-                    // SwiftUI owns the cancelled RealityView.
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    loadError = error.localizedDescription
-                }
+                content.add(container)
             } update: { content in
-                guard let container = content.entities.first else { return }
+                guard session.ownsStage(owner) else { return }
                 // A protruding 3D entity can occlude a native modal even when its window is dimmed.
                 container.isEnabled = isVisible
                 guard let bounds, let root = container.children.first else { return }
                 Self.place(root, bounds: bounds, presentationScale: stagePresentationScale,
                            in: content.convert(geometry.frame(in: .local), from: .local, to: container))
+                if !root.isEnabled { root.isEnabled = true }
             } placeholder: {
                 ProgressView("正在加载舞台…")
             }
-            .id(attempt)
+            .overlay {
+                if bounds == nil, loadError == nil { ProgressView("正在加载舞台…") }
+            }
+            .task(id: attempt) {
+                guard session.libraryRequest == nil else { return }
+                bounds = nil
+                loadError = nil
+                do {
+                    let stage = try await session.acquireStage(owner: owner)
+                    try Task.checkCancellation()
+                    guard session.libraryRequest == nil, session.ownsStage(owner) else { return }
+                    if stage.root.parent !== container {
+                        stage.root.isEnabled = false
+                        stage.root.removeFromParent()
+                        container.addChild(stage.root)
+                    }
+                    stagePresentationScale = stage.presentationScale
+                    bounds = try RecitalVolumeLayout.measure(stage.root, in: container,
+                        presentationScale: stage.presentationScale)
+                    performerTitle = stage.performerTitle
+                    container.isEnabled = isVisible
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled, session.ownsStage(owner) else { return }
+                    loadError = error.localizedDescription
+                }
+            }
+            .onDisappear {
+                session.releaseStage(owner: owner, transferring: session.libraryRequest != nil)
+                container.children.removeAll()
+                bounds = nil
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("钢琴与演奏者预览")
             .accessibilityValue(bounds != nil ? "已加载 · \(performerTitle ?? "演奏者")" : loadError != nil ? "加载失败" : "正在加载")

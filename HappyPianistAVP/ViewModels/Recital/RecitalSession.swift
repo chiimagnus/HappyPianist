@@ -38,6 +38,9 @@ final class RecitalSession {
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var stageLoad: Task<RecitalSpatialRuntime, Error>?
+    @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
+    @ObservationIgnored private var stageOwner: UUID?
 
     init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, initiallyMuted: Bool = false) {
         self.loader = loader
@@ -47,8 +50,54 @@ final class RecitalSession {
 
     var canPlay: Bool { program != nil && !isBusy }
 
-    func loadStage() async throws -> LoadedRecitalStage {
-        try await loader.loadStage()
+    /// The library and recital are mutually exclusive presentations of one stage.
+    /// The loading task is owned by the session, not a disappearing SwiftUI view.
+    func acquireStage(owner: UUID) async throws -> RecitalSpatialRuntime {
+        if stageOwner != owner {
+            stageOwner = owner
+            sharedStage?.detachPresentation()
+        }
+        if let sharedStage { return sharedStage }
+        let task: Task<RecitalSpatialRuntime, Error>
+        if let stageLoad {
+            task = stageLoad
+        } else {
+            task = Task { [weak self] in
+                guard let self else { throw CancellationError() }
+                let stage = try await loader.loadStage()
+                try Task.checkCancellation()
+                let runtime = RecitalSpatialRuntime(stage: stage, session: self)
+                try await runtime.load()
+                return runtime
+            }
+            stageLoad = task
+        }
+        do {
+            let runtime = try await task.value
+            try Task.checkCancellation()
+            guard stageOwner == owner else { throw CancellationError() }
+            sharedStage = runtime
+            stageLoad = nil
+            return runtime
+        } catch {
+            if stageOwner == owner, !Task.isCancelled { stageLoad = nil }
+            throw error
+        }
+    }
+
+    func ownsStage(_ owner: UUID) -> Bool { stageOwner == owner }
+
+    func releaseStage(owner: UUID, transferring: Bool) {
+        guard stageOwner == owner else { return }
+        stageOwner = nil
+        sharedStage?.detachPresentation()
+        // Keep exactly one stage only when navigating between these two views.
+        if !transferring {
+            stageLoad?.cancel()
+            stageLoad = nil
+            sharedStage?.stop()
+            sharedStage = nil
+        }
     }
 
     func presentWindow(_ identity: UUID) {
@@ -130,6 +179,7 @@ final class RecitalSession {
     func select(_ entry: RecitalCatalog.Entry) {
         let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
         spatialProgramID = UUID()
+        sharedStage?.clearProgram()
         spatialError = nil
         selectedID = entry.id
         isLoading = true
@@ -172,9 +222,11 @@ final class RecitalSession {
                 throw error
             }
             audio = nextAudio
+            if windowPresentationID != nil { spatialState = .opening }
             program = loaded
             playbackStartSeconds = playbackRange.lowerBound
             durationSeconds = playbackRange.upperBound
+            positionSeconds = playbackRange.lowerBound
             isLoading = false
             try await refresh(nextAudio)
         }
@@ -198,13 +250,15 @@ final class RecitalSession {
             if range.contains(previousPosition), previousPosition < range.upperBound {
                 try await audio.seek(to: previousPosition)
             }
+            let snapshot = await audio.snapshot()
             try Task.checkCancellation()
             playbackStartSeconds = range.lowerBound
             durationSeconds = range.upperBound
+            apply(snapshot)
             program = loaded
             spatialProgramID = UUID()
+            if windowPresentationID != nil { spatialState = .opening }
             spatialError = nil
-            try await refresh(audio)
         }
     }
     #endif
@@ -263,6 +317,7 @@ final class RecitalSession {
 
     private func resetPlayback() {
         spatialProgramID = UUID()
+        sharedStage?.clearProgram()
         observationTask?.cancel()
         observationTask = nil
         let oldAudio = audio

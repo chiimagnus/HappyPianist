@@ -169,6 +169,7 @@ actor RecitalArchiveLoader {
     private let preparation: any PracticePreparationServiceProtocol
     let nativeImportContractSources: [RecitalNativeImportContract.Source]
     let stageConfigurationURL: URL?
+    var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any PracticePreparationServiceProtocol,
          nativeImportContractSources: [RecitalNativeImportContract.Source] = RecitalNativeImportContract.bundledSources(),
