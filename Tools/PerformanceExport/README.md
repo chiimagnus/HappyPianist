@@ -239,9 +239,7 @@ full `ScorePerformancePlan`, geometry and SHA-bound manifest. Satie reuses the f
 candidate 7 performance and reconstructs its exact plan; it is never silently replaced
 by the CLI's default candidate 0. Other pieces receive only reviewed provenance
 metadata after candidate generation, followed by full native-plan reconstruction.
-Configured engraving pages are copied from the tracked music source alongside the
-archive, retaining their exact hashes. Accept the entire archive directory, including
-those pages; a previously built App is not an asset source.
+The App generates music-desk textures from the selected written score. The exporter does not generate or copy pre-rendered score images.
 
 Each `benchmark.json` records all logical/physical notes, complete duration, pedal and
 expanded measure counts, pitch range, and common event-ID-based windows for chords,
@@ -262,10 +260,7 @@ output, copy its accepted archives to their registry destinations and its three
 Satie bytes. Xcode's `install-research-recitals.py` merges only
 the reviewed Debug research archives, installs the original private seed paths and
 removes them again for Release. It does not copy source recordings or auxiliary MIDI.
-Its preflight validates every engraving page and the engraving's score identity as
-well as the four musical references. Page paths are included in both configurations'
-input lists; the normal Xcode bundle copy owns their installed files. Missing source
-pages fail before mutation even when the old built App still contains valid pages.
+Its preflight validates the four musical references; both build configurations use the exact current musical input closure.
 
 ```sh
 python3 scripts/test_install_research_recitals.py

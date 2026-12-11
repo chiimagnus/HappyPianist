@@ -18,8 +18,6 @@
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
-		B20800000000000000000001 /* page-1.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = B20700000000000000000001 /* page-1.png */; };
-		B20800000000000000000002 /* page-2.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = B20700000000000000000002 /* page-2.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,21 +37,6 @@
 		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXCopyFilesBuildPhase section */
-		B20800000000000000000003 /* Stage score engraving */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "R1Recitals.bundle/SeedScores/R1Reference";
-			dstSubfolderSpec = 7;
-			files = (
-				B20800000000000000000001 /* page-1.png in CopyFiles */,
-				B20800000000000000000002 /* page-2.png in CopyFiles */,
-			);
-			name = "Stage score engraving";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
 		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = scripts/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
@@ -64,8 +47,6 @@
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
-		B20700000000000000000001 /* page-1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/Music/satie-gymnopedie-1/page-1.png; sourceTree = SOURCE_ROOT; };
-		B20700000000000000000002 /* page-2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/Music/satie-gymnopedie-1/page-2.png; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -162,8 +143,6 @@
 				B20500000000000000000004 /* piano.usdz */,
 				B20500000000000000000005 /* performer.usdz */,
 				A10800000000000000000002 /* Audio */,
-				B20700000000000000000001 /* page-1.png */,
-				B20700000000000000000002 /* page-2.png */,
 				B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */,
 				D85596AB2F83FF72005BE7FE /* Packages */,
 			);
@@ -179,7 +158,6 @@
 				D85596A52F83FF72005BE7FE /* Sources */,
 				D85596A62F83FF72005BE7FE /* Frameworks */,
 				D85596A72F83FF72005BE7FE /* Resources */,
-				B20800000000000000000003 /* Stage score engraving */,
 				B2060000000000000000000C /* Stage local research music */,
 				B20900000000000000000001 /* Stage configured recital assets */,
 			);

@@ -19,7 +19,6 @@ struct RecitalCatalog: Codable, Sendable {
 
 struct RecitalManifest: Codable, Sendable {
     struct File: Codable, Sendable { let file: String; let sha256: String }
-    struct Engraving: Codable, Sendable { let scoreSHA256: String; let pages: [File] }
     let version: Int
     let id: String
     let leadInSeconds: Double
@@ -28,7 +27,6 @@ struct RecitalManifest: Codable, Sendable {
     let plan: File
     let keyboard: File
     var spatial: File? = nil
-    var engraving: Engraving? = nil
 }
 
 struct RecitalPerformance: Decodable, Sendable {
@@ -231,18 +229,6 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
         }
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
-        let scorePaper = try manifest.engraving.map { engraving in
-            guard engraving.scoreSHA256 == manifest.score.sha256 else {
-                throw RecitalArchiveError.inconsistentPerformance
-            }
-            struct Geometry: Decodable { let musicDesk: RecitalScorePaperContent.Layout }
-            let layout = try JSONDecoder().decode(Geometry.self, from: keyboardBytes).musicDesk
-            try layout.validate(pageCount: engraving.pages.count)
-            let pages = try engraving.pages.map {
-                try validated($0, relativeTo: directory, root: rootURL, limit: 16 * 1_048_576)
-            }
-            return RecitalScorePaperContent(layout: layout, pages: pages)
-        }
         let decoder = JSONDecoder()
         let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
         let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
@@ -309,6 +295,23 @@ actor RecitalArchiveLoader {
         let stage = try stageConfigurationURL.map { _ in try loadStage() }
         if let stage, stage.configuration.piano.geometry.sha256 != keyboardHash {
             throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        // The paper belongs to the selected written score, independently of the
+        // motion candidate. Stage-less archive consumers do not need a texture.
+        let scorePaper: RecitalScorePaperContent?
+        if stage != nil {
+            struct Geometry: Decodable { let musicDesk: RecitalScorePaperContent.Layout }
+            let layout = try JSONDecoder().decode(Geometry.self, from: keyboardBytes).musicDesk
+            try layout.validate(pageCount: layout.paperCentersLocal.count)
+            let source = prepared.scoreContext.sourceScore
+            scorePaper = RecitalScorePaperContent(layout: layout,
+                projection: prepared.writtenNotationProjection(),
+                measureSpans: source.measures.filter { $0.partID == prepared.scoreContext.structuralPartID },
+                attributeTimeline: ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
+                    keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents),
+                title: entry.title, composer: entry.composer)
+        } else {
+            scorePaper = nil
         }
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
