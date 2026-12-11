@@ -14,7 +14,7 @@
 外部技术研究与复现统一维护在 [techniques](techniques/README.md)，原始证据与历史恢复入口见[归档](research/README.md)，当前任务状态只在 `todo.toml` 维护。
 
 整曲骨点初版与高精度原面研究积累了大量局部证据，但尚无正式可用完整演出。
-当前 Bundle 的 `R1Recitals.bundle/catalog.json` 仅登记萨蒂，已有其他四首源曲谱和辅助资料；默认归档没有 motion 引用。
+本轮开始时，Bundle 的 `R1Recitals.bundle/catalog.json` 仅登记萨蒂，已有其他四首源曲谱和辅助资料；默认归档没有 motion 引用。
 先经 T18 配置接入现有两套人物与新琴，通过 T19 建立多曲目音乐资产，再经 T20 回放冻结的示例动作并交付可重复的研究入口。
 基础工程不要求先完成 Korsica 自然关节域、任意曲目动作生成或精细原面算法；仅补足实际使用的静态与 Demo 标定。
 既有动作、音乐链、求解器和原面检查保留为对照；单键全压、逐位等价、衣物和全肤检查不是短段研究的前置条件，简化骨架仅用于算法测试与诊断。研究与正式演出验收分开。
@@ -48,7 +48,7 @@ Blender 及现有导出器负责仍需制作的资产；最新正式实现的迁
 <a id="p1-t18"></a>
 ## P1-T18 · 配置驱动的人物、钢琴与原生装配
 
-当前静态预览的 `RecitalStaticStage.load` 固定读取 Bundle 中的 `performer.usdz`／`piano.usdz`，`RecitalNativeImportContract.bundledSources` 写死参考人物及合同哈希；
+本轮开始时，静态预览的 `RecitalStaticStage.load` 固定读取 Bundle 中的 `performer.usdz`／`piano.usdz`，`RecitalNativeImportContract.bundledSources` 写死参考人物及合同哈希；
 正式回放则从 `RecitalArchiveLoader.loadSpatial` 的独立可信合同与 `RecitalSpatialAssets` 加载。`RecitalFrameComponent`／`RecitalFrameSystem` 已使用 RealityKit ECS，不另造框架。
 目标是在现有装配点选择配置，模型与真实标定变动无需改演奏引擎源码或手工替换同名资源。
 
