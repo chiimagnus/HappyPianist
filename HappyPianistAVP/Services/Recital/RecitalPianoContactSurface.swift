@@ -186,7 +186,8 @@ struct RecitalPianoContactSurface: Sendable {
         return [result.x, result.y, result.z]
     }
 
-    /// Same connected-component/upper-rim classification as the source PianoCollision.
+    /// The current piano's finite playing plateau, using its original triangles and heights.
+    /// Rolled edges can fold in vertical projection; they remain in the closed collision body.
     private static func capIndices(_ triangles: [Triangle], midi: Int) throws -> [Int] {
         guard !triangles.isEmpty else { throw Failure.unreadableMesh(midi) }
         struct Edge: Hashable { let a: Int; let b: Int }
@@ -216,32 +217,15 @@ struct RecitalPianoContactSurface: Sendable {
             }
         }
         let top = vertices.keys.map(\.y).max()!
-        let topComponents = Set(triangles.indices.compactMap { index -> Int? in
+        // ponytail: 顶平台只用原始有限面；1µm沿用原生Float顶部量化门，不改变顶点高度。
+        // 倒角不作为支撑域，仍完整参与ClosedSurface碰撞。倒角触点需另做投影包络，不能据此判物理不可达。
+        let caps = triangles.indices.filter { index in
             let t = triangles[index]
             return simd_cross(t.b - t.a, t.c - t.a).y > 0
-                && [t.a, t.b, t.c].allSatisfy({ abs($0.y - top) < 0.000001 }) ? root(index) : nil
-        })
-        guard topComponents.count == 1, let component = topComponents.first else {
-            throw Failure.invalidCapTopology(midi)
+                && [t.a, t.b, t.c].allSatisfy({ abs($0.y - top) < 0.000001 })
         }
-        let body = triangles.indices.filter { root($0) == component }
-        let levels = Set(body.flatMap { [triangles[$0].a.y, triangles[$0].b.y, triangles[$0].c.y] }).sorted()
-        guard levels.count >= 2 else { throw Failure.invalidCapTopology(midi) }
-        var gap = 0.0, split = 0.0
-        for (a, b) in zip(levels, levels.dropFirst()) where b - a > gap {
-            gap = b - a
-            split = (a + b) / 2
-        }
-        // ponytail: 当前资产的挤出键帽有唯一长侧壁分离上下倒角；拓扑变化必须重新声明可弹面。
-        guard gap > (levels.last! - levels.first!) * 0.5 else { throw Failure.invalidCapTopology(midi) }
-        let caps = body.filter { index in
-            let t = triangles[index]
-            return min(t.a.y, t.b.y, t.c.y) > split
-        }
-        guard !caps.isEmpty, caps.allSatisfy({ index in
-            let t = triangles[index]
-            return simd_cross(t.b - t.a, t.c - t.a).y > 0
-        }) else { throw Failure.invalidCapTopology(midi) }
+        let topComponents = Set(caps.map { root($0) })
+        guard !caps.isEmpty, topComponents.count == 1 else { throw Failure.invalidCapTopology(midi) }
         return caps
     }
 }
