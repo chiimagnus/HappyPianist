@@ -1,4 +1,5 @@
 import AVFAudio
+import Dispatch
 import Foundation
 
 struct RecitalAudioSnapshot: Sendable {
@@ -23,9 +24,26 @@ enum RecitalAudioError: LocalizedError {
     }
 }
 
-/// Owns one file and one native graph. The player's source-sample timeline is
-/// the only performance clock at the rendered audio's speed.
+/// Synchronous AVAudio file, graph and RPC work must not occupy the cooperative
+/// executor or inherit the priority of a UI/frame request.
+private final class RecitalAudioExecutor: SerialExecutor {
+    private let queue = DispatchQueue(label: "HappyPianist.RecitalAudio", qos: .default)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let work = UnownedJob(job)
+        queue.async(execute: DispatchWorkItem(qos: .default, flags: .detached) { [self] in
+            work.runSynchronously(on: asUnownedSerialExecutor())
+        })
+    }
+}
+
+/// Owns one file and the output graph only while playing. The source-sample
+/// timeline is the only performance clock at the rendered audio's speed.
 actor RecitalAudioPlayer {
+    nonisolated private let execution = RecitalAudioExecutor()
+    nonisolated var unownedExecutor: UnownedSerialExecutor {
+        execution.asUnownedSerialExecutor()
+    }
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var file: AVAudioFile?
@@ -42,6 +60,8 @@ actor RecitalAudioPlayer {
     private var generation = 0
     private var issue: String?
     private var lifecycleTasks: [Task<Void, Never>] = []
+
+    var hasOutputGraph: Bool { engine != nil }
 
     isolated deinit {
         lifecycleTasks.forEach { $0.cancel() }
@@ -89,7 +109,6 @@ actor RecitalAudioPlayer {
         file = opened
         format = expected
         playbackFrames = 0...expected.frameCount
-        try makeGraph()
         schedule(from: 0)
         observeLifecycle()
     }
@@ -101,8 +120,8 @@ actor RecitalAudioPlayer {
         let duration = Double(format.frameCount) / format.sampleRate
         guard let range else {
             playbackFrames = 0...format.frameCount
+            releaseOutputGraph()
             schedule(from: 0)
-            engine?.pause()
             return 0...duration
         }
         guard range.lowerBound.isFinite, range.upperBound.isFinite,
@@ -112,44 +131,57 @@ actor RecitalAudioPlayer {
         let end = min(format.frameCount, Int64((range.upperBound * format.sampleRate).rounded(.down)))
         guard start < end else { throw RecitalAudioError.invalidPosition }
         playbackFrames = start...end
+        releaseOutputGraph()
         schedule(from: start)
-        engine?.pause()
         return Double(start) / format.sampleRate...Double(end) / format.sampleRate
     }
 
     func play() throws {
-        guard format != nil else { throw RecitalAudioError.notLoaded }
-        if engine == nil {
-            guard let fileURL else { throw RecitalAudioError.notLoaded }
-            file = try AVAudioFile(forReading: fileURL)
-            try makeGraph()
-            schedule(from: pausedFrame)
+        guard let format, let fileURL else { throw RecitalAudioError.notLoaded }
+        guard !isPlaying else { return }
+        let frame: Int64
+        if isFinished || pausedFrame >= playbackFrames.upperBound {
+            frame = playbackFrames.lowerBound
+        } else if pausedPresentationSeconds == Double(pausedFrame) / format.sampleRate {
+            frame = pausedFrame
+        } else {
+            // A stopped graph has no buffered tail. Resume from the last heard
+            // source sample, not the render cursor ahead of the loudspeaker.
+            frame = max(playbackFrames.lowerBound,
+                        Int64((pausedPresentationSeconds * format.sampleRate).rounded(.down)))
         }
-        guard let engine, let player else { throw RecitalAudioError.notLoaded }
-        if pausedFrame >= playbackFrames.upperBound || isFinished { schedule(from: playbackFrames.lowerBound) }
-        #if os(visionOS)
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try session.setActive(true)
-        #endif
-        if !engine.isRunning { try engine.start() }
-        player.play()
-        isPlaying = true
-        isFinished = false
-        issue = nil
+        do {
+            if engine == nil {
+                #if os(visionOS)
+                let session = AVAudioSession.sharedInstance()
+                if session.category != .playback || session.mode != .default
+                    || session.categoryOptions != [.mixWithOthers] {
+                    try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                }
+                try session.setActive(true)
+                #endif
+                file = try AVAudioFile(forReading: fileURL)
+                try makeGraph()
+                schedule(from: frame)
+            }
+            guard let engine, let player else { throw RecitalAudioError.notLoaded }
+            if !engine.isRunning { try engine.start() }
+            player.play()
+            isPlaying = true
+            isFinished = false
+            issue = nil
+        } catch {
+            releaseOutputGraph()
+            throw error
+        }
     }
 
     func pause() {
-        guard let player else { return }
-        guard isPlaying else { return }
-        // playerTime(forNodeTime:) may become nil as soon as pause() returns.
-        // Capture both render and presentation positions while the node is running.
+        guard isPlaying, let player else { return }
         pausedFrame = renderedFrame()
         pausedPresentationSeconds = presentationSeconds(for: pausedFrame,
             outputLatency: max(0, player.outputPresentationLatency))
-        player.pause()
-        engine?.pause()
-        isPlaying = false
+        releaseOutputGraph()
     }
 
     func seek(to seconds: Double) throws {
@@ -161,14 +193,13 @@ actor RecitalAudioPlayer {
         let frame = seconds >= duration ? playbackFrames.upperBound
             : max(playbackFrames.lowerBound,
                   min(playbackFrames.upperBound - 1, Int64((seconds * format.sampleRate).rounded(.down))))
-        if engine == nil {
-            guard let fileURL else { throw RecitalAudioError.notLoaded }
-            file = try AVAudioFile(forReading: fileURL)
-            try makeGraph()
+        if wasPlaying, frame < playbackFrames.upperBound {
+            schedule(from: frame)
+            try play()
+        } else {
+            releaseOutputGraph()
+            schedule(from: frame)
         }
-        schedule(from: frame)
-        if wasPlaying, frame < playbackFrames.upperBound { try play() }
-        else { engine?.pause() }
     }
 
     func setVolume(_ value: Float) {
@@ -191,13 +222,9 @@ actor RecitalAudioPlayer {
     }
 
     func close() {
-        generation &+= 1
         lifecycleTasks.forEach { $0.cancel() }
         lifecycleTasks.removeAll()
-        player?.stop()
-        engine?.stop()
-        player = nil
-        engine = nil
+        releaseOutputGraph()
         file = nil
         fileURL = nil
         if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
@@ -210,6 +237,15 @@ actor RecitalAudioPlayer {
         isPlaying = false
         isFinished = false
         issue = nil
+    }
+
+    private func releaseOutputGraph() {
+        generation &+= 1
+        player?.stop()
+        engine?.stop()
+        player = nil
+        engine = nil
+        isPlaying = false
     }
 
     private func makeGraph() throws {
@@ -260,28 +296,14 @@ actor RecitalAudioPlayer {
         guard generation == self.generation, let format else { return }
         pausedFrame = playbackFrames.upperBound
         pausedPresentationSeconds = Double(playbackFrames.upperBound) / format.sampleRate
-        isPlaying = false
+        releaseOutputGraph()
         isFinished = true
-        engine?.pause()
     }
 
-    private func suspendForAudioChange(rebuild: Bool, message: String) {
+    private func suspendForAudioChange(message: String) {
         guard fileURL != nil else { return }
         pause()
         issue = message
-        if rebuild {
-            if let format {
-                // A new graph discards buffered output; restart from the last
-                // presentation position rather than skipping the buffered tail.
-                pausedFrame = min(playbackFrames.upperBound, max(playbackFrames.lowerBound,
-                    Int64((pausedPresentationSeconds * format.sampleRate).rounded(.down))))
-            }
-            generation &+= 1
-            player?.stop()
-            engine?.stop()
-            player = nil
-            engine = nil
-        }
     }
 
     private func observeLifecycle() {
@@ -292,7 +314,7 @@ actor RecitalAudioPlayer {
                     guard !Task.isCancelled else { return }
                     let began = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                     if began == AVAudioSession.InterruptionType.began.rawValue {
-                        await self?.suspendForAudioChange(rebuild: false, message: "声音已中断，请在准备好后继续播放。")
+                        await self?.suspendForAudioChange(message: "声音已中断，请在准备好后继续播放。")
                     }
                 }
             },
@@ -303,13 +325,13 @@ actor RecitalAudioPlayer {
                     guard let rawReason, let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason),
                           reason == .oldDeviceUnavailable || reason == .newDeviceAvailable
                             || reason == .noSuitableRouteForCategory || reason == .routeConfigurationChange else { continue }
-                    await self?.suspendForAudioChange(rebuild: true, message: "声音输出设备已改变，请继续播放。")
+                    await self?.suspendForAudioChange(message: "声音输出设备已改变，请继续播放。")
                 }
             },
             Task { [weak self] in
                 for await _ in NotificationCenter.default.notifications(named: AVAudioSession.mediaServicesWereResetNotification) {
                     guard !Task.isCancelled else { return }
-                    await self?.suspendForAudioChange(rebuild: true, message: "声音服务已重新启动，请继续播放。")
+                    await self?.suspendForAudioChange(message: "声音服务已重新启动，请继续播放。")
                 }
             },
         ]

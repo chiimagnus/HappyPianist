@@ -37,13 +37,11 @@ enum PianoOfflineRenderer {
         else { throw PianoOfflineRenderError.invalidInput }
         try Task.checkCancellation()
 
-        let graph = PianoSamplerGraph.live()
+        let graph = try PianoSamplerGraph.offline(format: format, maximumFrameCount: blockSize)
         defer {
             graph.sequencer.stop()
             graph.engine.stop()
-            graph.engine.disableManualRenderingMode()
         }
-        try graph.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: blockSize)
         try PianoSamplerGraph.loadSoundBank(graph.sampler, soundFontURL)
         try graph.sequencer.load(from: midiData, options: [])
         PianoSamplerGraph.prepareSequence(graph.sequencer, sampler: graph.sampler)

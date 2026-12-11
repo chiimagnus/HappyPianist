@@ -65,6 +65,39 @@ struct RecitalAudioPlayerTests {
         #expect(closed.seconds == 0)
     }
 
+    @Test func idleSelectionAndSeekNeverOwnAnOutputGraph() async throws {
+        let url = try makeRecitalTestAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = RecitalAudioPlayer()
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        #expect(!(await player.hasOutputGraph))
+        try await player.seek(to: 5.125)
+        #expect(!(await player.hasOutputGraph))
+        #expect(await player.snapshot().seconds == 5.125)
+        await player.setVolume(0)
+        try await player.play()
+        #expect(await player.hasOutputGraph)
+        let before = try await snapshot(player) { $0.playing && $0.seconds > 5.15 }
+        await player.pause()
+        let paused = await player.snapshot()
+        #expect(!(await player.hasOutputGraph))
+        #expect(!paused.playing && paused.seconds >= before.seconds)
+        try await player.play()
+        let resumed = try await snapshot(player) { $0.playing && $0.seconds > paused.seconds }
+        #expect(resumed.seconds >= 5.125)
+        _ = try await player.setPlaybackRange(11.5...12)
+        #expect(!(await player.hasOutputGraph))
+        try await player.play()
+        _ = try await snapshot(player) { $0.finished }
+        #expect(!(await player.hasOutputGraph))
+        try await player.play()
+        #expect(await player.hasOutputGraph)
+        try await player.seek(to: 12)
+        #expect(!(await player.hasOutputGraph))
+        await player.close()
+        #expect(!(await player.hasOutputGraph))
+    }
+
     @Test func tailCanPauseSeekAndFinishNaturallyBeforeReplay() async throws {
         let url = try makeRecitalTestAudio()
         defer { try? FileManager.default.removeItem(at: url) }

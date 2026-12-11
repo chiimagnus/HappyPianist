@@ -188,7 +188,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
 克隆后执行 `git lfs install` 与 `git lfs pull` 获取实际 SF2；Xcode 直接打包 Audio 文件夹，不下载或解压额外音源。
 署名与许可随 App 分发，源文件 SHA-256 为 `8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21`。
-实时及离线共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量）；普通演奏不再整体衰减，用户音量仍由原有设置控制。欣赏按需生成临时 48 kHz 立体声 CAF，播放、暂停、跳转和结束使用实际样本位置，不随曲谱预存整曲音频。
+实时及离线共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量）；普通演奏不再整体衰减，用户音量仍由原有设置控制。欣赏按需生成临时 48 kHz 立体声 CAF，离线图不切入实时硬件模式；仅实际播放时创建输出图，播放、暂停、跳转和结束使用实际样本位置，不随曲谱预存整曲音频。
 YDP 不具有完整 Salamander 的独立琴弦共鸣、松键与踏板噪声采样；标准延音踏板及动态表现仍须实际验证。
 
 ## 可选 AI 服务

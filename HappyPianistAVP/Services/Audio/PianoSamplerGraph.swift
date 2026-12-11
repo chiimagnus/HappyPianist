@@ -33,7 +33,17 @@ struct PianoSamplerGraph {
     }
 
     static func live() -> Self {
+        make(engine: AVAudioEngine())
+    }
+
+    static func offline(format: AVAudioFormat, maximumFrameCount: AVAudioFrameCount) throws -> Self {
         let engine = AVAudioEngine()
+        // Enter manual rendering before creating the mixer or connecting nodes.
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: maximumFrameCount)
+        return make(engine: engine)
+    }
+
+    private static func make(engine: AVAudioEngine) -> Self {
         let sampler = AVAudioUnitSampler()
         let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
             componentType: kAudioUnitType_Effect,

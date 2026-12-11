@@ -46,6 +46,8 @@ completed-finite-shoe-contact-v1及completed-pedal-refinement-v1/README.md。 �
 仅静态导出，不覆盖全身动态或默认提升。见completed-current-music-and-native-export-v1/README.md。 2026-12-10：CC0 Baby \
 Grand Piano 替代自制琴体；原始 Blend 入 LFS，唯一生成入口与验证详见 Tools/Performer/README.md。88 键及 69 制音器、延音踏板原生静态转换和 \
 Mac RealityKit 导入通过；原动作坐标未改，整曲人物触键及 visionOS/真机仍待复验。 隔离 27.2 冷构建在 App 编译阶段达到 240 秒时限，未运行测试；已释放专用模拟器。\
+
+2026-12-11 · 宿主破音根因审计：CoreAudio 日志记录 HappyPianist 5 条及 backboardd 10 条相关错误，单次 I/O 耗时约 165 ms／预算约 11.35 ms；属于已证实的实时超载，尚无与用户听到破音时间对齐的声学证据。历史串行隔离对照 41→0 告警的候选现已接入欣赏播放器；离线图从接线前保持手动模式至销毁，静止不持有实时输出图，暂停／曲终释放，恢复保留实际呈现样本时钟。Mac 真实采样器诊断 MIDI 的力度、88 键极端复调及整曲重复对照未改变 PCM；旧／新静止图所有权负控与正控通过，宿主播放器 7 定义／16 实例通过，macOS 与 27.2 SDK 类型检查、27.2 SDK 完整 Debug App 构建通过。进程级音频会话统一所有权、实际输入类别、原生通知与真实音路及宿主双路播放对照仍未核销；不能宣告宿主破音或此前空间音频 XPC 超时已消除。证据见 research/2026-12-11/audio-host-overload/receipt.json。T6 保持 in_progress。
 """
 
 [[tasks]]
