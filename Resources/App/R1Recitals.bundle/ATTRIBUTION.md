@@ -11,7 +11,7 @@ The score edition and its original attribution are preserved in every bundled Mu
 
 The three newly imported editions retain the exact XML extracted from each original MXL.
 Their complete provenance and compressed/extracted hashes are recorded in
-`Resources/Music/<piece>/provenance.json`. No notes, markings or source credits were edited.
+`Resources/Music/README.md` and the source MusicXML rights fields. No notes, markings or source credits were edited.
 The Satie performance edition retains its documented pedal and tempo editing;
 the original score has no such pedal markings.
 The App renders the selected written MusicXML, including the documented performance-edition markings, for the piano music desk.

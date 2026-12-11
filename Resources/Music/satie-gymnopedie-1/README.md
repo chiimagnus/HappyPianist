@@ -11,10 +11,10 @@
 其来源是 [Mutopia / Evin Robertson](https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/)，
 据 Dover 版本排版；作曲本身属于公版。
 
-- `satie-gymnopedie-1.original.musicxml`：从原文件原样解包的 MusicXML。
+- `satie-gymnopedie-1.original.musicxml`：原始谱面，用于对照及重建演奏版。
 - `satie-gymnopedie-1.performance.musicxml`：可复现的 HappyPianist 演奏解释。
 
-原始 MXL 的 XML 字节与保留的原谱完全一致，故不重复保存压缩文件。App 从当前演奏版 MusicXML 生成谱架纹理，来源与历史 PDF 的 SHA 保存在 provenance.json。
+原始 MXL 与原谱 XML 逐字节一致，不重复保存。App 从本目录的演奏版 MusicXML 生成谱架纹理。历史来源回执可从 Git 追溯。
 演奏解释的新增踏板、速度、力度目标和滚奏不冒充原谱标记。
 这些编辑同样以 CC0 1.0 提供。
 

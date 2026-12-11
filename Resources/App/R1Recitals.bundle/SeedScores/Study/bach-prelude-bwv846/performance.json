@@ -57042,7 +57042,7 @@
         "maximumTransitions": 5000000
       }
     },
-    "license": "CC0-1.0; see bach-prelude-bwv846/provenance.json",
+    "license": "CC0-1.0",
     "motionEvidenceInvalidation": {
       "reason": "Hand/fingering replanned; retained releases require fresh wrist and full clip validation.",
       "requiresFreshWristAndClip": true

@@ -4,7 +4,7 @@
   "leadInSeconds": 1,
   "performance": {
     "file": "performance.json",
-    "sha256": "182d1f8a6626ddc12a0f6064bf2f04422a1c5c709f7fba0699c762b54ead4daa"
+    "sha256": "63463ce814665a863392d4f09d4936cb6ef83062a59da7fa5789caeed8a1696d"
   },
   "plan": {
     "file": "plan.json",
