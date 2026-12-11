@@ -495,6 +495,14 @@ public struct GrandStaffNotationContext: Equatable {
         self.meters = meters
     }
 
+    func keyRun(staffNumber: Int) -> GrandStaffKeyLayout.Run? {
+        guard let key = keySignatures[staffNumber], key.isPrintObjectVisible, key.fifths != 0 else { return nil }
+        let lower = staffNumber >= 2
+        let clef = GrandStaffClefPlacement(signToken: lower ? bassClefSignToken : trebleClefSignToken,
+            line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber)
+        return .init(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0, clef: clef)
+    }
+
     /// Projects the prepared score's current attributes for both practice and recital.
     public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int) {
         let treble = attributeTimeline.clef(atTick: tick, staffNumber: 1)
