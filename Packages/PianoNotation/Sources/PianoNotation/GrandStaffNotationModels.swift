@@ -500,7 +500,7 @@ public struct GrandStaffNotationContext: Equatable {
         let lower = staffNumber >= 2
         let clef = GrandStaffClefPlacement(signToken: lower ? bassClefSignToken : trebleClefSignToken,
             line: lower ? bassClefLine : trebleClefLine, staffNumber: staffNumber)
-        return .init(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0, clef: clef)
+        return .init(fifths: key.fifths, cancellation: false, x: 0, firstIndex: 0, clef: clef, octaves: key.octaves)
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.

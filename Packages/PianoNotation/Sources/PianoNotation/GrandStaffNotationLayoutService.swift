@@ -606,10 +606,12 @@ struct GrandStaffNotationLayoutService {
                                 (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
                     }
                 } + explicitCurveExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
-                    guard let bounds = measured.meterInk?.bounds else { return [] }
-                    return [floor(4 + 2 * bounds.minY), ceil(4 + 2 * bounds.maxY)].compactMap {
-                        Int(exactly: $0).map { (measured.source.tick, measured.source.staff, $0) }
-                    }
+                    let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
+                    let keySteps = runs.flatMap { $0.displacedInkStaffSteps(scale: 0.82) }
+                    let meterSteps = measured.meterInk.map { ink in
+                        [floor(4 + 2 * ink.bounds.minY), ceil(4 + 2 * ink.bounds.maxY)].compactMap { Int(exactly: $0) }
+                    } ?? []
+                    return (keySteps + meterSteps).map { (measured.source.tick, measured.source.staff, $0) }
                 },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double(occurrences.first?.tick ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),

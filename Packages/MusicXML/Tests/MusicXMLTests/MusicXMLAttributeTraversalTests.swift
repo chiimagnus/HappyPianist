@@ -203,9 +203,9 @@ func keyDeclarationPreservesSourceAttributesAndOnlyReplaysExplicitCancellation()
     let xml = """
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
     <measure number="1"><attributes><divisions>4</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
-    <measure number="2"><attributes><key \(serialized)><cancel location="right">2</cancel><fifths>-3</fifths><mode>dorian</mode></key></attributes>\(note)</measure>
+    <measure number="2"><attributes><key \(serialized)><cancel location="right">2</cancel><fifths>-3</fifths><mode>dorian</mode><key-octave number="1" cancel="no">3</key-octave><key-octave number="2" cancel="yes">4</key-octave></key></attributes>\(note)</measure>
     <measure number="3"><barline location="left"><repeat direction="forward"/></barline>\(note)</measure>
-    <measure number="4"><attributes><key><cancel location="before-barline">-3</cancel><fifths>4</fifths></key></attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
+    <measure number="4"><attributes><key><cancel location="before-barline">-3</cancel><fifths>4</fifths><key-octave number="1">5</key-octave><key-octave number="3" cancel="yes">2</key-octave></key></attributes>\(note)<barline><repeat direction="backward"/></barline></measure>
     <measure number="5">\(note)</measure>
     </part></score-partwise>
     """
@@ -215,7 +215,9 @@ func keyDeclarationPreservesSourceAttributesAndOnlyReplaysExplicitCancellation()
     #expect(written.signature.modeToken == "dorian")
     #expect(written.signature.fifths == -3)
     #expect(!written.signature.isPrintObjectVisible)
-    #expect(written.cancellation == .init(fifths: 2, locationToken: "right"))
+    #expect(written.signature.octaves == [.init(number: 1, octave: 3, cancelToken: "no")])
+    #expect(written.cancellation == .init(fifths: 2, locationToken: "right",
+        octaves: [.init(number: 2, octave: 4, cancelToken: "yes")]))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     let visits = result.score.measures.filter { $0.sourceMeasureIndex == 3 }
@@ -228,7 +230,39 @@ func keyDeclarationPreservesSourceAttributesAndOnlyReplaysExplicitCancellation()
     #expect(explicitVisits.count == 2)
     for visit in explicitVisits {
         let declaration = try #require(result.score.keySignatureEvents.first { $0.tick == visit.startTick && $0.scope.staff == nil })
-        #expect(declaration.cancellation == .init(fifths: -3, locationToken: "before-barline"))
+        #expect(declaration.signature.octaves == [.init(number: 1, octave: 5)])
+        #expect(declaration.cancellation == .init(fifths: -3, locationToken: "before-barline",
+            octaves: [.init(number: 3, octave: 2, cancelToken: "yes")]))
     }
     #expect(source.keySignatureEvents.first { $0.scope.staff == 2 } == written)
+}
+
+@Test(arguments: [-7, 7])
+func keyOctavesRetainOrderAndLegalBoundariesWithoutLeakingBetweenDeclarations(fifths: Int) throws {
+    let octaves = (0...9).map {
+        "<key-octave number=\"\($0 % 7 + 1)\">\($0)</key-octave>"
+    }.joined()
+    let invalid = """
+        <key-octave number="0">4</key-octave><key-octave>5</key-octave>
+        <key-octave number="1">-1</key-octave><key-octave number="2">10</key-octave>
+        <key-octave number="bad">4</key-octave><key-octave number="3">invalid</key-octave>
+        """
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>"
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+    <measure number="1"><attributes><divisions>4</divisions><key><fifths>\(fifths)</fifths>\(octaves)\(invalid)</key><time><beats>1</beats><beat-type>4</beat-type></time></attributes>\(note)</measure>
+    <measure number="2"><attributes><key><cancel>\(fifths)</cancel><fifths>0</fifths><key-octave number="7" cancel="yes">0</key-octave></key></attributes>\(note)</measure>
+    <measure number="3"><attributes><key><fifths>2</fifths></key></attributes>\(note)</measure>
+    </part></score-partwise>
+    """
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    #expect(score.keySignatureEvents.count == 3)
+    #expect(score.keySignatureEvents[0].signature.octaves == (0...9).map {
+        ScoreKeyOctave(number: $0 % 7 + 1, octave: $0)
+    })
+    #expect(score.keySignatureEvents[0].cancellation == nil)
+    #expect(score.keySignatureEvents[1].signature.octaves.isEmpty)
+    #expect(score.keySignatureEvents[1].cancellation?.octaves == [.init(number: 7, octave: 0, cancelToken: "yes")])
+    #expect(score.keySignatureEvents[2].signature.octaves.isEmpty)
+    #expect(score.keySignatureEvents[2].cancellation == nil)
 }
