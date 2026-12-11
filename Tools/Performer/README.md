@@ -26,17 +26,19 @@
 
 ## Rain 动画电影风格候选
 
-[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。该角色使用官方 Rain v4 源文件，保留原美术设计，坐姿与马尾经过静态适配。下载官方页面实际提供的 `rain-v3.4.blend`，按署名文件的 SHA-256 核对源身份。转换命令：
+[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。官方原始 `rain-v3.4.blend` 与生成的 `performer.usdz` 均由 Git LFS 管理。先执行 `git lfs pull`，再按以下命令转换：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 4 --disable-autoexec \
-  /path/to/rain-v3.4.blend --python-exit-code 1 \
+  Resources/Performer/Rain/rain-v3.4.blend --python-exit-code 1 \
   --python Tools/Performer/native/export_rain_preview.py -- NEW_DIRECTORY
 ```
 
-实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。现有 USDZ 由 Git LFS 保存，重新转换的不同字节必须重新核验，不能冒用已有标定身份。
+实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
 
-通过 `Tools/Build/stage-rain-v4.json` 选用，不替换默认 CC0 参考角色。坐姿仅供静态预览；下一阶段须独立建立个体关节域、指腹/踏板/座椅接触、动态形变与原生绑定合同后，才能接入演奏轨迹。现有动作不可跨角色复用。
+Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 以正式钢琴的实际琴凳、琴键及延音踏板三角面标定坐姿。当前 0.74 m 白键与 0.48 m 琴凳已能满足静态摆位，不改琴体；双手距键面最小约 4 mm，右鞋距踏板约 1 mm。实测数据、物理资产身份与适用边界见同目录角色 `calibration.json` 的 `staticFit`。
+
+通过 `Tools/Build/stage-rain-v4.json` 选用，不替换默认 CC0 参考角色。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
 
 ## 重新生成
 

@@ -7,13 +7,13 @@
     "title": "Rain · 静态研究",
     "model": {
       "file": "Resources/Performer/Rain/performer.usdz",
-      "sha256": "5da5d483b0bdb1499db2e8efc0c0531c144846ca941ad2d45a2b0177728fb000"
+      "sha256": "561c9fc36605a59b30f30498c0d11002b8e49d3e75e5a3a52f2866123ab33b1c"
     },
     "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
     "rig": null,
     "calibration": {
       "file": "Resources/Performer/Rain/calibration.json",
-      "sha256": "c178ab22e16fb6821c4f9c7d8bd754e68dc651bc5245f7bf7de9e49d8610f1ef"
+      "sha256": "c28b1797eef1976e8d094e055cef56da4d8fa6ba53f33afb870e35a038739152"
     },
     "nativeImportContract": null,
     "binding": "staticPreview",
