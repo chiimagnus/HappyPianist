@@ -65,7 +65,7 @@ struct GrandStaffNotationPresentationViewModel {
         writtenStaffDistance: Double? = nil
     ) -> GrandStaffNotationPresentation {
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
-        let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState)
+        let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState, metrics: prepared.metrics)
         let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
             size: size,
             lineSpacing: lineSpacing,
@@ -105,7 +105,7 @@ struct GrandStaffNotationPresentationViewModel {
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
                 GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
-            writtenStaffDistance: writtenStaffDistance
+            writtenStaffDistance: writtenStaffDistance, engravingMetrics: prepared.metrics
         )
 
         return GrandStaffNotationPresentation(

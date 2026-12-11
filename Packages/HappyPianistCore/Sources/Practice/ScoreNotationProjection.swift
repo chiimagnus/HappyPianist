@@ -419,7 +419,7 @@ extension ScoreNotationProjection {
                     reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
             }
 
-            if let token = note.appearance.noteTypeSizeToken, ScoreNoteSize(rawValue: token) == nil {
+            if let token = note.appearance.noteTypeSizeToken, ScoreNoteSize(writtenToken: token) == nil {
                 result.append(Fallback(sourceID: source.sourceID, kind: .noteSize, sourceKindToken: token,
                     reason: .unsupportedNoteSize, placeholderPolicy: .reserveRhythmicSpace))
             }

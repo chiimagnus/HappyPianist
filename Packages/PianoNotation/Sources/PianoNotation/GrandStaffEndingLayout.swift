@@ -32,10 +32,12 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
     let argb: UInt32?
     let jogs: [Jog]
     let label: Label?
+    var lineWidth: Double = 0.10
 
     var verticalExtents: [(point: GrandStaffLinePoint, range: ClosedRange<Double>)] {
-        let line = body.map { [$0.start, $0.end].map { ($0, -0.1...0.1) } } ?? []
-        let caps = jogs.map { ($0.anchor, -0.1...($0.length + 0.1)) }
+        let margin = max(0.1, lineWidth / 2)
+        let line = body.map { [$0.start, $0.end].map { ($0, -margin...margin) } } ?? []
+        let caps = jogs.map { ($0.anchor, -margin...($0.length + margin)) }
         let text = label.map {
             [($0.anchor, (-Double($0.path.boundingRect.maxY))...(-Double($0.path.boundingRect.minY)))]
         } ?? []
@@ -45,7 +47,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
         let visibleBody = body?.clipped(lower: lower, upper: upper, origin: origin)
         let visibleJogs = jogs.filter {
-            $0.anchor.x + 0.1 >= lower && $0.anchor.x - 0.1 <= upper
+            $0.anchor.x + max(0.1, lineWidth / 2) >= lower && $0.anchor.x - max(0.1, lineWidth / 2) <= upper
         }.map { $0.translated(origin: origin) }
         let visibleLabel = label.flatMap { label -> Label? in
             let bounds = label.path.boundingRect
@@ -54,7 +56,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
             return label.translated(origin: origin)
         }
         guard visibleBody != nil || !visibleJogs.isEmpty || visibleLabel != nil else { return nil }
-        return .init(span: span, body: visibleBody, argb: argb, jogs: visibleJogs, label: visibleLabel)
+        return .init(span: span, body: visibleBody, argb: argb, jogs: visibleJogs, label: visibleLabel, lineWidth: lineWidth)
     }
 }
 
@@ -62,7 +64,8 @@ enum GrandStaffEndingLayout {
     private typealias Endpoint = ScoreWrittenEndingEndpoint
 
     static func prepare(pairing: ScoreEndingPairing, marks: [GrandStaffNotationMark],
-                        spacing: GrandStaffHorizontalSpacingService.Layout) -> [GrandStaffEndingSegment] {
+                        spacing: GrandStaffHorizontalSpacingService.Layout,
+                        metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffEndingSegment] {
         let marksByID = Dictionary(grouping: marks, by: \.id)
         func position(_ tick: Int) -> Double {
             spacing.barlinePositionsByTick[tick] ?? spacing.position(at: Double(tick))
@@ -96,7 +99,7 @@ enum GrandStaffEndingLayout {
             let y1 = -(startPosition?.y(automatic: automaticY, origin: 0) ?? automaticY)
             let y2 = -(endPosition?.y(automatic: -y1, origin: 0) ?? -y1)
 
-            var attributes = start.attributes
+            var attributes = metrics.wordAttributes(start.attributes)
             attributes["font-weight"] = attributes["font-weight"] ?? "bold"
             let textInk = GrandStaffWrittenTextInk.measure(start.label, attributes: attributes,
                                                           referenceEmStaffSpaces: 0.92)
@@ -118,7 +121,7 @@ enum GrandStaffEndingLayout {
                 let label: GrandStaffEndingSegment.Label? = textInk.path.isEmpty ? nil : .init(
                     anchor: .init(x: a.x + textX, staffBlend: blend, y: a.y - textY),
                     path: Path(textInk.path), argb: color)
-                return .init(span: span, body: body, argb: color, jogs: jogs, label: label)
+                return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth("ending", fallback: 0.10))
             }
         }
     }

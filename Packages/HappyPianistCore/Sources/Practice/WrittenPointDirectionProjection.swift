@@ -25,6 +25,17 @@ enum WrittenPointDirectionProjection {
                       directionLines: ScoreDirectionLinePairing,
                       displayStaff: (ScoreEventScope) -> Int?) -> [Mark] {
         var pedalLines: Set<EndpointKey> = []
+        var octaveContinuations: [EndpointKey: OctaveContinuation] = [:]
+        for span in directionLines.performedSpans {
+            guard let start = span.endpoints.first, start.family == .octaveShift,
+                  let direction = start.attributes["type"].flatMap(ScoreWrittenPointMark.OctaveDirection.init(rawValue:)),
+                  let size = Int(start.attributes["size"] ?? "8"), [8, 15, 22].contains(size) else { continue }
+            let continuation = OctaveContinuation(direction: direction, size: size,
+                placement: start.placementToken ?? (direction == .up ? "below" : "above"))
+            for endpoint in span.endpoints where endpoint.role == .continuation {
+                octaveContinuations[.init(source: endpoint.sourceKey, tick: endpoint.tick)] = continuation
+            }
+        }
         for span in directionLines.performedSpans where span.endpoints.first?.family == .pedal {
             var drawsLine = false
             for endpoint in span.endpoints {
@@ -47,7 +58,7 @@ enum WrittenPointDirectionProjection {
                     elementOrdinal: event.sourceElementOrdinal), tick: event.tick)
                 let pedalLine = element.attributes["line"].map { $0 == "yes" } ?? pedalLines.contains(key)
                 guard event.isPrintObjectVisible,
-                      let content = content(element, pedalLine: pedalLine) else { continue }
+                      let content = content(element, pedalLine: pedalLine, octaveContinuation: octaveContinuations[key]) else { continue }
                 var style = attributes
                 if element.name == "rehearsal" && style["enclosure"] == nil {
                     style["enclosure"] = "square"
@@ -55,7 +66,7 @@ enum WrittenPointDirectionProjection {
                 if element.name == "octave-shift" && style["halign"] == nil {
                     style["halign"] = "left"
                 }
-                let placement = event.placementToken ?? (element.name == "octave-shift"
+                let placement = event.placementToken ?? octaveContinuations[key]?.placement ?? (element.name == "octave-shift"
                     ? (element.attributes["type"] == "up" ? "below" : "above") : nil)
                 result.append(.init(id: event.id, tick: event.tick,
                     staff: displayStaff(event.scope), voice: event.scope.voice,
@@ -83,7 +94,13 @@ enum WrittenPointDirectionProjection {
         let runs: [Run]
     }
 
-    private static func content(_ element: Element, pedalLine: Bool) -> Content? {
+    private struct OctaveContinuation {
+        let direction: ScoreWrittenPointMark.OctaveDirection
+        let size: Int
+        let placement: String
+    }
+
+    private static func content(_ element: Element, pedalLine: Bool, octaveContinuation: OctaveContinuation?) -> Content? {
         let text = element.attributes["xml:space"] == "preserve" ? element.text :
             element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
@@ -115,17 +132,28 @@ enum WrittenPointDirectionProjection {
             guard !text.isEmpty else { return nil }
             return .init(kind: .symbol, text: text, runs: [.symbol(text)])
         case "octave-shift":
-            let name: String? = switch (element.attributes["type"], Int(element.attributes["size"] ?? "8")) {
-            case ("down", 8): "ottavaAlta"
-            case ("up", 8): "ottavaBassaVb"
-            case ("down", 15): "quindicesimaAlta"
-            case ("up", 15): "quindicesimaBassaMb"
-            case ("down", 22): "ventiduesimaAlta"
-            case ("up", 22): "ventiduesimaBassaMb"
+            let continues = element.attributes["type"] == "continue"
+            // A continuation inherits the paired start's size and direction;
+            // it is not a new transposition and cannot alter performed pitch.
+            let direction = continues ? octaveContinuation?.direction :
+                element.attributes["type"].flatMap(ScoreWrittenPointMark.OctaveDirection.init(rawValue:))
+            let size = continues ? octaveContinuation?.size : Int(element.attributes["size"] ?? "8")
+            guard let direction, let size else { return nil }
+            let name: String? = switch (direction, size, continues) {
+            case (_, 8, true): "ottava"
+            case (_, 15, true): "quindicesima"
+            case (_, 22, true): "ventiduesima"
+            case (.down, 8, false): "ottavaAlta"
+            case (.up, 8, false): "ottavaBassaVb"
+            case (.down, 15, false): "quindicesimaAlta"
+            case (.up, 15, false): "quindicesimaBassaMb"
+            case (.down, 22, false): "ventiduesimaAlta"
+            case (.up, 22, false): "ventiduesimaBassaMb"
             default: nil
             }
             guard let name else { return nil }
-            return .init(kind: .symbol, text: name, runs: [.symbol(name)])
+            return .init(kind: .symbol, text: name,
+                runs: [.octaveShift(size: size, direction: direction, continuation: continues)])
         case "pedal":
             let sign = element.attributes["sign"].map { $0 == "yes" } ?? !pedalLine
             // The change notch belongs to the written line, not to a second

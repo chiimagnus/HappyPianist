@@ -10,7 +10,8 @@ struct GrandStaffPointInk: Equatable {
     let bounds: GrandStaffGlyphBounds
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
-                     fermataAppearance: ScoreFermataAppearance? = nil) -> Self? {
+                     fermataAppearance: ScoreFermataAppearance? = nil,
+                     metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
         var attributes = source.attributes
         let enclosure = attributes.removeValue(forKey: "enclosure")
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.removeValue(forKey: "rotation"))
@@ -27,7 +28,7 @@ struct GrandStaffPointInk: Equatable {
             var reflected = false
             switch run {
             case let .text(text):
-                var style = attributes
+                var style = metrics.wordAttributes(attributes)
                 if kind == .dynamic {
                     style["font-style"] = style["font-style"] ?? "italic"
                     style["font-weight"] = style["font-weight"] ?? "bold"
@@ -47,12 +48,16 @@ struct GrandStaffPointInk: Equatable {
                 guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88)
+            case let .octaveShift(size, direction, continuation):
+                guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
+                shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
+                    musicFont: true, referenceEmStaffSpaces: 2.88)
             case .fermata:
                 guard let appearance = fermataAppearance,
                       let orientation = appearance.orientation,
                       let glyph = appearance.glyphToken(placement: orientation == .upright ? .above : .below) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: 4 * GrandStaffEngravingMetrics().ordinaryMarkScale)
+                    musicFont: true, referenceEmStaffSpaces: 4 * metrics.ordinaryMarkScale)
                 reflected = glyph == .curlewSign && orientation == .inverted
             }
             path.addPath(shaped.path, transform: CGAffineTransform(a: 1, b: 0, c: 0,
@@ -63,7 +68,7 @@ struct GrandStaffPointInk: Equatable {
         if let enclosure,
            let outline = GrandStaffWrittenTextInk.enclosurePath(enclosure,
                 bounds: path.boundingBoxOfPath.insetBy(dx: -0.18 * sizeRatio, dy: -0.18 * sizeRatio)) {
-            path.addPath(outline.copy(strokingWithWidth: 0.065 * sizeRatio,
+            path.addPath(outline.copy(strokingWithWidth: metrics.lineWidth("enclosure", fallback: 0.065 * sizeRatio),
                 lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
         let box = path.boundingBoxOfPath

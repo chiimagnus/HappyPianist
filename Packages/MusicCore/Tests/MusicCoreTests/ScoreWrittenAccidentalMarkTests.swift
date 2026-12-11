@@ -8,7 +8,7 @@ import Testing
     let id = ScoreNotationSourceID(sourceNoteID: source, sourceOrdinal: 1)
     for kind in ScoreAccidentalKind.allCases where kind != .unsupported {
         for attachment in [ScoreAccidentalMarkAttachment.note, .ornament(owner)] {
-            for size in [nil] + ScoreNoteSize.allCases.map(Optional.some) {
+            for size in [nil] + ScoreNoteSize.writtenSizes.map(Optional.some) {
                 for placement in [nil, "above", "below"] as [String?] {
                     for (parens, brackets) in [(false, false), (true, false), (false, true), (true, true)] {
                         var attributes = ["parentheses": parens ? "yes" : "no", "bracket": brackets ? "yes" : "no"]

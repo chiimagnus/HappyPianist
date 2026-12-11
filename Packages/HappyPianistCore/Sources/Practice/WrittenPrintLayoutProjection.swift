@@ -7,6 +7,7 @@ enum WrittenPrintLayoutProjection {
     static func make(source: MusicXMLScore, displayStaff: (String, Int) -> Int) -> ScorePrintLayout {
         let prints = source.writtenAttributes.filter { $0.element.name == "print" }
         let defaults = source.writtenDefaults
+        let engraving = engravingDefaults(defaults)
         let page = pageLayout(defaults?.children.first { $0.name == "page-layout" })
         let system = systemLayout(defaults?.children ?? [], displayStaff: { $0 })
         let scaling = defaults?.children.first { $0.name == "scaling" }
@@ -15,7 +16,7 @@ enum WrittenPrintLayoutProjection {
         guard !prints.isEmpty || !source.writtenMeasureAttributes.isEmpty
                 || page != .init() || system != .init()
                 || source.partMetadata.contains(where: { !$0.writtenNames.isEmpty }) else {
-            return .init(millimeters: millimeters, tenths: tenths)
+            return .init(millimeters: millimeters, tenths: tenths, engraving: engraving)
         }
 
         let byMeasure = Dictionary(grouping: prints, by: \.sourceMeasureID)
@@ -100,8 +101,30 @@ enum WrittenPrintLayoutProjection {
                 result[span.sourceMeasureID]?.partLabels = labels
             }
         }
-        return .init(millimeters: millimeters, tenths: tenths, page: page,
+        return .init(millimeters: millimeters, tenths: tenths, engraving: engraving, page: page,
                      system: system, measures: result)
+    }
+
+    private static func engravingDefaults(_ defaults: MusicXMLWrittenElement?) -> ScoreEngravingDefaults {
+        var widths: [String: Double] = [:], sizes: [String: Double] = [:], distances: [String: Double] = [:]
+        var glyphs: [String: String] = [:]
+        for element in defaults.flatMap({ child("appearance", in: $0) })?.children ?? [] {
+            guard let kind = element.attributes["type"], !kind.isEmpty else { continue }
+            switch element.name {
+            case "line-width":
+                if let value = positive(spaces(element.text)) { widths[kind] = value }
+            case "note-size":
+                if let value = positive(number(element.text)) { sizes[kind] = value / 100 }
+            case "distance":
+                if let value = nonnegative(spaces(element.text)) { distances[kind] = value }
+            case "glyph":
+                if !element.text.isEmpty { glyphs[kind] = element.text }
+            default: break
+            }
+        }
+        return .init(lineWidths: widths, noteSizes: sizes, distances: distances, glyphs: glyphs,
+                     wordFont: defaults.flatMap { child("word-font", in: $0) }?.attributes ?? [:],
+                     musicFont: defaults.flatMap { child("music-font", in: $0) }?.attributes ?? [:])
     }
 
     private static func child(_ name: String, in element: MusicXMLWrittenElement) -> MusicXMLWrittenElement? {

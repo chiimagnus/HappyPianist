@@ -72,12 +72,12 @@ extension ScoreArticulationAppearance {
         minimumStaffStep: Int,
         maximumStaffStep: Int,
         rightInkExtent: Double,
-        attachedRestID: String? = nil
+        attachedRestID: String? = nil,
+        metrics: GrandStaffEngravingMetrics = .init()
     ) -> GrandStaffNotationMark? {
         guard isPrintObjectVisible, let shape = writtenArticulation else { return nil }
         let placement = resolvedPlacement(voice: voice)
         let token = shape.glyphToken(placement: placement)
-        let metrics = GrandStaffEngravingMetrics()
         let bounds = metrics.bounds(for: token)
         let scale = metrics.ordinaryMarkScale * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
         let offset = shape.isPause

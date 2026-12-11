@@ -51,7 +51,8 @@ enum GrandStaffBarlineLayout {
     static func prepare(
         implicitTicks: Set<Int>,
         written: [ScoreWrittenBarline],
-        marks: [ScoreNotationProjection.Mark]
+        marks: [ScoreNotationProjection.Mark],
+        metrics: GrandStaffEngravingMetrics = .init()
     ) -> [Int: [Boundary]] {
         let writtenByTick = Dictionary(grouping: written, by: \.tick)
         let repeats = Dictionary(grouping: marks.filter {
@@ -76,7 +77,7 @@ enum GrandStaffBarlineLayout {
                 var inks: [GrandStaffBarlineAppearance.Layer] = []
                 for source in explicit {
                     let layer = GrandStaffBarlineAppearance.Layer(
-                        ink: .init(style: source.style),
+                        ink: .init(style: source.style, metrics: metrics),
                         argb: GrandStaffWrittenColor.argb(source.colorToken), offset: 0)
                     if !layer.ink.strokes.isEmpty && !inks.contains(layer) {
                         inks.append(layer)
@@ -84,15 +85,15 @@ enum GrandStaffBarlineLayout {
                 }
                 if explicit.isEmpty {
                     let style: ScoreWrittenBarline.Style = forward ? .heavyLight : backward ? .lightHeavy : .regular
-                    inks = [.init(ink: .init(style: style), argb: nil, offset: 0)]
+                    inks = [.init(ink: .init(style: style, metrics: metrics), argb: nil, offset: 0)]
                 }
                 // Opposing standard repeats share their thick center stroke.
                 if forward && backward,
                    (explicit.isEmpty || (inks.count == 2
                     && inks[0].argb == inks[1].argb
-                    && inks.contains(where: { $0.ink == .init(style: .lightHeavy) })
-                    && inks.contains(where: { $0.ink == .init(style: .heavyLight) }))) {
-                    inks = [.init(ink: .joinedRepeats, argb: inks.first?.argb, offset: 0)]
+                    && inks.contains(where: { $0.ink == .init(style: .lightHeavy, metrics: metrics) })
+                    && inks.contains(where: { $0.ink == .init(style: .heavyLight, metrics: metrics) }))) {
+                    inks = [.init(ink: .joinedRepeats(metrics: metrics), argb: inks.first?.argb, offset: 0)]
                 } else if inks.count > 1 {
                     // Preserve distinct explicit boundary appearances without
                     // drawing coincident strokes over one another.
@@ -111,10 +112,10 @@ enum GrandStaffBarlineLayout {
                     let shape = source.repeatWing
                     guard shape != .none, let direction = source.repeatDirection else { continue }
                     let argb = GrandStaffWrittenColor.argb(source.colorToken)
-                    let sourceInk = GrandStaffBarlineInk(style: source.style)
+                    let sourceInk = GrandStaffBarlineInk(style: source.style, metrics: metrics)
                     let merged = source.style == .lightHeavy || source.style == .heavyLight
                     guard let layer = inks.first(where: {
-                        $0.argb == argb && ($0.ink == sourceInk || (merged && $0.ink == .joinedRepeats))
+                        $0.argb == argb && ($0.ink == sourceInk || (merged && $0.ink == .joinedRepeats(metrics: metrics)))
                     }) else { continue }
                     let side: Double = direction == .forward ? 1 : -1
                     let full = layer.ink.strokes.filter { $0.range == .full }

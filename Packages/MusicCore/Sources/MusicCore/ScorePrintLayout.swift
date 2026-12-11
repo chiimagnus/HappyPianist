@@ -154,6 +154,7 @@ public struct ScorePrintLayout: Equatable, Sendable {
         public init() {}
     }
 
+    public let engraving: ScoreEngravingDefaults
     public let millimeters: Double?
     public let tenths: Double?
     public let page: Page
@@ -161,8 +162,10 @@ public struct ScorePrintLayout: Equatable, Sendable {
     public let measures: [ScoreSourceMeasureID: Measure]
 
     public init(millimeters: Double? = nil, tenths: Double? = nil,
+                engraving: ScoreEngravingDefaults = .init(),
                 page: Page = .init(), system: System = .init(),
                 measures: [ScoreSourceMeasureID: Measure] = [:]) {
+        self.engraving = engraving
         self.millimeters = millimeters
         self.tenths = tenths
         self.page = page

@@ -128,7 +128,7 @@ public enum GrandStaffScorePaperRenderer {
                 let left = min(frame.content.width * 0.35, (style.leftMargin ?? 0) * frame.unit)
                 let right = min(frame.content.width * 0.35, (style.rightMargin ?? 0) * frame.unit)
                 let names = start.partLabels.compactMap { label in
-                    nameInk(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers)
+                    nameInk(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers, metrics: prepared.metrics)
                 }
                 let nameWidth = (names.map(\.leftExtent).max() ?? 0) * frame.unit
                 let x = max(0, frame.content.minX + left, frame.content.minX + min(frame.content.width * 0.25, nameWidth + (nameWidth > 0 ? frame.unit : 0)))
@@ -302,7 +302,7 @@ public enum GrandStaffScorePaperRenderer {
             let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
-            drawText(label, attributes: numbering.attributes,
+            drawText(label, attributes: layout.engravingMetrics.wordAttributes(numbering.attributes),
                 anchor: anchor, automaticY: 1, unit: system.unit, in: context)
             let extraStaff: Int? = switch numbering.attributes["system"] {
             case "also-top" where staff != 1: 1
@@ -312,7 +312,7 @@ public enum GrandStaffScorePaperRenderer {
             if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
                 let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
                 let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
-                drawText(label, attributes: numbering.attributes, anchor: CGPoint(x: anchor.x,
+                drawText(label, attributes: layout.engravingMetrics.wordAttributes(numbering.attributes), anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
                     automaticY: 1, unit: system.unit, in: context)
             }
@@ -330,7 +330,7 @@ public enum GrandStaffScorePaperRenderer {
         let leftExtent: Double
     }
 
-    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int]) -> PartNameInk? {
+    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int], metrics: GrandStaffEngravingMetrics) -> PartNameInk? {
         guard let name, name.isVisible else { return nil }
         let shaped: [(ink: GrandStaffWrittenTextInk, attributes: [String: String])] = name.runs.compactMap { run in
             let text: String
@@ -339,7 +339,8 @@ public enum GrandStaffScorePaperRenderer {
                     smuflName: run.attributes["smufl"])?.glyph else { return nil }
                 text = glyph
             } else { text = run.text }
-            return (GrandStaffWrittenTextInk.measure(text, attributes: run.attributes,
+            let attributes = run.isAccidental ? run.attributes : metrics.wordAttributes(run.attributes)
+            return (GrandStaffWrittenTextInk.measure(text, attributes: attributes,
                 musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85), run.attributes)
         }
         guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }

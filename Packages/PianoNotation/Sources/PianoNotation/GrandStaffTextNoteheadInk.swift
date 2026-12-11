@@ -60,7 +60,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         base: GrandStaffNoteheadInk?, members: [Member],
         metrics: GrandStaffEngravingMetrics, staffStep: Int, noteSize: ScoreNoteSize
     ) -> Self? {
-        let labels = members.compactMap(measureLabel)
+        let labels = members.compactMap { measureLabel($0, metrics: metrics) }
         guard !labels.isEmpty else { return nil }
         let baseBounds = base?.baseBounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize)
             ?? metrics.noteheadViewportBounds
@@ -120,7 +120,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         .init(geometry: geometry, yOffset: yOffset + dy, clusterSpan: clusterSpan)
     }
 
-    private static func measureLabel(_ member: Member) -> Label? {
+    private static func measureLabel(_ member: Member, metrics: GrandStaffEngravingMetrics) -> Label? {
         var measured: [(path: Path, anchor: CGPoint, attributes: [String: String])] = []
         var cursor = 0.0
         var extent = CGRect.null
@@ -138,12 +138,13 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 text = glyph
                 music = true
             }
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: run.attributes, musicFont: music)
+            let attributes = music ? run.attributes : metrics.wordAttributes(run.attributes)
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: attributes, musicFont: music)
             var transform = CGAffineTransform(translationX: cursor, y: 0)
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 let bounds = path.boundingBoxOfPath
                 extent = extent.union(bounds)
-                let ratio = GrandStaffWrittenFontSize.ratio(run.attributes["font-size"])
+                let ratio = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
                 referenceMinY = min(referenceMinY, bounds.minY / ratio)
                 referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)
                 measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))

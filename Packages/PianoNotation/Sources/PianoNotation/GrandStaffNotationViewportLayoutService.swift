@@ -30,14 +30,15 @@ struct GrandStaffNotationViewportLayoutService {
         let leading: Double
         let width: Double
 
-        init(context: GrandStaffNotationContext?, staffState: GrandStaffStaffGeometry.State = .standard) {
+        init(context: GrandStaffNotationContext?, staffState: GrandStaffStaffGeometry.State = .standard,
+             metrics: GrandStaffEngravingMetrics = .init()) {
             var clefs: [Int: GrandStaffClefInk.Placement] = [:]
             var keys: [Int: GrandStaffKeyLayout.Run] = [:]
             var meters: [Int: GrandStaffMeterInk.Placement] = [:]
             for staff in [1, 2] where staffState.definition(staff).printsStaff {
                 let dimensions = GrandStaffStaffGeometry.Dimensions(staffState.definition(staff))
                 guard dimensions.inkScale > 0 else { continue }
-                clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions)
+                clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions)
                 if let meter = context?.meters[staff] {
                     meters[staff] = GrandStaffMeterInk.make(meter)?.placed(meter.attributes,
@@ -101,6 +102,7 @@ struct GrandStaffNotationViewportLayoutService {
 
         var staffGeometry: GrandStaffStaffGeometry? = nil
         var scopedFrame: GrandStaffStaffGeometry.Frame? = nil
+        var engravingMetrics: GrandStaffEngravingMetrics = .init()
         var globalUnit: CGFloat { staffGeometry?.unit ?? lineSpacing }
 
         func frame(at x: Double) -> GrandStaffStaffGeometry.Frame? {
@@ -188,11 +190,11 @@ struct GrandStaffNotationViewportLayoutService {
         staffLayout: ScoreStaffLayout = .init(),
         staffRegions: [GrandStaffStaffGeometry.Region] = [],
         allStaffStates: [GrandStaffStaffGeometry.State] = [],
-        writtenStaffDistance: Double? = nil
+        writtenStaffDistance: Double? = nil,
+        engravingMetrics: GrandStaffEngravingMetrics = .init()
     ) -> Layout {
-        let header = measuredHeader ?? Header(context: context, staffState: staffState)
+        let header = measuredHeader ?? Header(context: context, staffState: staffState, metrics: engravingMetrics)
         let resolvedLineSpacing = max(8, min(22, lineSpacing))
-        let engravingMetrics = GrandStaffEngravingMetrics()
 
         let bounds = staffStepBounds ?? {
             let trebleSteps = items.filter { $0.staffNumber <= 1 }.flatMap {
@@ -279,7 +281,7 @@ struct GrandStaffNotationViewportLayoutService {
         let wedgeBounds = wedgePoints.map { point -> (CGFloat, CGFloat) in
             let center = lineTop(point.x, point.staffBlend)
                 + resolvedLineSpacing * point.y
-            let halfSpread = resolvedLineSpacing * max(0.4, point.spread / 2)
+            let halfSpread = resolvedLineSpacing * max(0.4, point.spread / 2 + max(0, engravingMetrics.hairpinThickness - 0.16) / 2)
             return (center - halfSpread, center + halfSpread)
         }
         let noteLineBounds = noteLines.flatMap { line in
@@ -375,7 +377,7 @@ struct GrandStaffNotationViewportLayoutService {
             trebleBottomLineY: trebleBottomLineY,
             bassTopLineY: bassTopLineY,
             bassBottomLineY: bassBottomLineY,
-            staffGeometry: geometry
+            staffGeometry: geometry, engravingMetrics: engravingMetrics
         )
     }
 

@@ -4,11 +4,11 @@ import MusicCore
 /// body and all of its labels use the same ink, translated to each pitch.
 enum GrandStaffClusterLayout {
     static func resolving(
-        _ items: [GrandStaffNotationItem], textRunsByOccurrenceID: [String: [ScoreNoteheadTextRun]]
+        _ items: [GrandStaffNotationItem], textRunsByOccurrenceID: [String: [ScoreNoteheadTextRun]],
+        metrics: GrandStaffEngravingMetrics = .init()
     ) -> [GrandStaffNotationItem] {
         var result = sharingBodies(items)
         guard result.contains(where: { textRunsByOccurrenceID[$0.id] != nil }) else { return result }
-        let metrics = GrandStaffEngravingMetrics()
         let groups = Dictionary(grouping: result.indices) { index in
             result[index].noteheadInk?.clusterSpan?.ownerID ?? result[index].id
         }

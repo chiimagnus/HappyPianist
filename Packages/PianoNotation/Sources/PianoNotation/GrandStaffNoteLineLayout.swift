@@ -117,10 +117,9 @@ struct GrandStaffNoteLineLayout {
         items: [GrandStaffNotationItem],
         marks: [GrandStaffNotationMark],
         spacing: GrandStaffHorizontalSpacingService.Layout,
-        staffLayout: ScoreStaffLayout = .init()
+        staffLayout: ScoreStaffLayout = .init(), metrics: GrandStaffEngravingMetrics = .init()
     ) -> [GrandStaffNoteLineSegment] {
         guard !pairing.occurrences.isEmpty else { return [] }
-        let metrics = GrandStaffEngravingMetrics()
         let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         let marksByItem = Dictionary(grouping: marks.filter { $0.measuredInkBounds != nil }) {
             $0.attachedItemID
@@ -210,7 +209,7 @@ struct GrandStaffNoteLineLayout {
 
         func label(_ endpoint: WrittenEndpoint) -> GrandStaffNoteLineSegment.Label? {
             guard let text = endpoint.text, !text.isEmpty else { return nil }
-            let attributes = endpoint.attributes
+            let attributes = metrics.wordAttributes(endpoint.attributes)
             let fontSize: Double
             switch attributes["font-size"] {
             case "xx-small": fontSize = 0.55

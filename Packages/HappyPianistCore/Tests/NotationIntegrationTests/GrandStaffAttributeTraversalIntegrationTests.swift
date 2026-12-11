@@ -1061,7 +1061,7 @@ func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff
     let control = try make("")
     let service = GrandStaffNotationLayoutService()
     let model = GrandStaffNotationPresentationViewModel()
-    for size in ScoreNoteSize.allCases {
+    for size in ScoreNoteSize.writtenSizes {
         let actual = try make(declarations(size, line: 1, hidden: false))
         let differentLine = try make(declarations(size, line: 5, hidden: false))
         let hidden = try make(declarations(size, line: 1, hidden: true))

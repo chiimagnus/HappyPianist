@@ -10,11 +10,16 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         }
     }
 
+    public enum OctaveDirection: String, Equatable, Sendable {
+        case up, down
+    }
+
     public enum Run: Equatable, Sendable {
         case text(String)
         case dynamic(String)
         case beat(ScoreNoteType, dots: Int)
         case symbol(String)
+        case octaveShift(size: Int, direction: OctaveDirection, continuation: Bool)
         case fermata
     }
 

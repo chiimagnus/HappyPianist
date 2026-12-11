@@ -147,7 +147,7 @@ func displacedPointInkRemainsVisibleWhenItsOwnerLeavesTheViewport() throws {
 @Test
 func absolutePointPositionsFollowDisplacedChordMembersAndWrittenSizes() throws {
     let metrics = GrandStaffEngravingMetrics()
-    for size in ScoreNoteSize.allCases {
+    for size in ScoreNoteSize.writtenSizes {
         let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>

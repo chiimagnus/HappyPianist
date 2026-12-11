@@ -1485,7 +1485,7 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
         ("hidden-plain", "", true)
     ]
     for staff in [1, 2] {
-        for noteSize in ScoreNoteSize.allCases {
+        for noteSize in ScoreNoteSize.writtenSizes {
             let models = try controls.map { name, attributes, hidden in
                 let visibility = hidden ? #" print-object="no" print-spacing="no""# : ""
                 return (name, try ruleVisualModel(xml: """
@@ -1536,7 +1536,7 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
                     #expect(hashes["automatic"] == hashes["invalid"])
                     #expect(hashes["hidden"] == hashes["hidden-plain"])
                     #expect(scales["automatic"] == metrics.glyphScale(size: noteSize))
-                    for size in ScoreNoteSize.allCases { #expect(scales[size.rawValue] == metrics.glyphScale(size: size)) }
+                    for size in ScoreNoteSize.writtenSizes { #expect(scales[size.rawValue] == metrics.glyphScale(size: size)) }
                     #expect(scales["half"] == 0.5 && scales["double"] == 2 && scales["css"] == 1.44)
                     #expect((boxes["double"]?.width ?? 0) > (boxes["full"]?.width ?? 0))
                     #expect((boxes["half"]?.height ?? 0) < (boxes["full"]?.height ?? 0))
@@ -3007,7 +3007,7 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
             let base = try ruleVisualModel(xml: xml(notations: attached ? "<notations><ornaments><turn placement=\"above\"/></ornaments></notations>" : "",
                 rest: rest, octave: 6), tick: 0)
             var hashes: Set<String> = []
-            for size in ScoreNoteSize.allCases {
+            for size in ScoreNoteSize.writtenSizes {
                 for (parens, brackets) in [(false, false), (true, false), (false, true), (true, true)] {
                     let element = "<accidental-mark placement=\"above\" size=\"\(size.rawValue)\" parentheses=\"\(parens ? "yes" : "no")\" bracket=\"\(brackets ? "yes" : "no")\">sharp</accidental-mark>"
                     let body = attached ? "<ornaments><turn placement=\"above\"/>\(element)</ornaments>" : element
@@ -3824,7 +3824,7 @@ func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
         ("above", "default-x=\"10\" default-y=\"40\" halign=\"right\" valign=\"top\"")
     ]
     let metrics = GrandStaffEngravingMetrics()
-    for size in ScoreNoteSize.allCases {
+    for size in ScoreNoteSize.writtenSizes {
         let models = try cases.map { name, attributes in
             (name, try ruleVisualModel(xml: """
                 <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
@@ -4158,7 +4158,7 @@ func notationTextFontSizesSurviveNativeHeadFitting() throws {
         ("small", "font-size=\"small\"", 0.85), ("medium", "font-size=\"medium\"", 1),
         ("large", "font-size=\"large\"", 1.2), ("x-large", "font-size=\"x-large\"", 1.44),
         ("xx-large", "font-size=\"xx-large\"", 1.73)]
-    for size in ScoreNoteSize.allCases {
+    for size in ScoreNoteSize.writtenSizes {
         let models = try cases.map { name, attributes, ratio in
             (name, ratio, try ruleVisualModel(xml: """
                 <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
