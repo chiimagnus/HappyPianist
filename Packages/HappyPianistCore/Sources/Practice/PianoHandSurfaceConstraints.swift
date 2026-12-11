@@ -406,8 +406,36 @@ public struct PianoHandSurfaceConstraints: Sendable {
         }
 
         func affectedVertices(_ trace: Trace) -> [Int] {
-            if !trace.issues.isEmpty { return Array(geometry.pointIndices.indices) }
             var ids = Set(trace.keyWitnesses.flatMap { $0.support.vertices })
+            for issue in trace.issues {
+                // review() already maps part-local key faces into global triangle indices.
+                // Localizing an issue only selects blocks to retry; the complete native
+                // review must still be clear before any endpoint can be accepted.
+                guard let first = issue.triangle, geometry.triangles.indices.contains(first),
+                      issue.vertex == nil else { return Array(geometry.pointIndices.indices) }
+                if let part = issue.part {
+                    guard geometry.parts.indices.contains(part),
+                          geometry.parts[part].triangles.contains(first) else {
+                        return Array(geometry.pointIndices.indices)
+                    }
+                }
+                if let surface = issue.surfaceIndex {
+                    guard issue.part != nil, geometry.keys.contains(where: { $0.surfaceIndex == surface }) else {
+                        return Array(geometry.pointIndices.indices)
+                    }
+                }
+                var faces = [first]
+                if let second = issue.secondTriangle {
+                    guard geometry.triangles.indices.contains(second) else {
+                        return Array(geometry.pointIndices.indices)
+                    }
+                    faces.append(second)
+                }
+                for face in faces {
+                    let t = geometry.triangles[face]
+                    ids.formUnion([t.x, t.y, t.z])
+                }
+            }
             ids.formUnion(trace.materialStepViolations.map(\.vertex))
             for event in trace.pairs where event.kind == "crossing" || event.kind == "coplanarOverlap" {
                 for face in [event.pair.first, event.pair.second] {

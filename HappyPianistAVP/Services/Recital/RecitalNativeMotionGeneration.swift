@@ -1238,7 +1238,7 @@ enum RecitalNativeMotionGeneration {
             return sample
         }
 
-        private func solve(request: Request, time: Double?, initial: [Double], budget: Budget) throws -> Sample {
+        func solve(request: Request, time: Double?, initial: [Double], budget: Budget) throws -> Sample {
             let started = ContinuousClock.now
             let seconds = time ?? request.window.lowerBound
             let depths = request.pianoMotion.keyDepths(at: seconds)
