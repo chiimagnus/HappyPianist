@@ -493,17 +493,7 @@ struct RecitalPerformerTrack: Sendable {
         let b = frames[right].pose
         if time == b.time { return b }
         let a = frames[right - 1].pose
-        let u = (time - a.time) / (b.time - a.time)
-        let joints = zip(a.joints, b.joints).map { left, right in
-            let q = simd_slerp(simd_quatd(vector: SIMD4(left.rotation)), simd_quatd(vector: SIMD4(right.rotation)), u).vector
-            return RecitalCompleteMotionDocument.JointTransform(
-                position: zip(left.position, right.position).map { $0 == $1 ? $0 : (1 - u) * $0 + u * $1 },
-                rotation: [q.x, q.y, q.z, q.w], scale: left.scale)
-        }
-        let morphs = zip(a.morphs, b.morphs).map { left, right in
-            zip(left, right).map { (1 - u) * $0 + u * $1 }
-        }
-        return try cmc.applying(to: .init(time: time, joints: joints, morphs: morphs))
+        return try cmc.applying(to: RecitalPoseSampling.interpolate(a, b, at: time))
     }
 }
 

@@ -1,25 +1,60 @@
 import Foundation
+import Practice
 import RealityKit
+import simd
 
 /// Shared authored assets for the library preview and an unanimated recital stage.
 @MainActor
 enum RecitalStaticStage {
     static func load() async throws -> Entity {
-        guard let bundle = Bundle.main.resourceURL else {
-            throw RecitalArchiveError.inconsistentSpatialAssets
+        try await load(stage: RecitalStageResources.bundled())
+    }
+
+    static func load(stage: LoadedRecitalStage) async throws -> Entity {
+        let piano = try await Entity(contentsOf: stage.pianoURL)
+        try Task.checkCancellation()
+        let performer = try await Entity(contentsOf: stage.performerURL)
+        try Task.checkCancellation()
+        try validatePerformer(performer, stage: stage)
+        let root = Entity()
+        root.name = "RecitalStaticStage"
+        try await install(piano: piano, performer: performer, stage: stage, on: root)
+        return root
+    }
+
+    static func validatePerformer(_ performer: Entity, stage: LoadedRecitalStage) throws {
+        if let contract = stage.nativeImportContract, let assets = stage.assets {
+            _ = try contract.prepare(performer, assets: assets)
+        } else {
+            var jointNames = Set<String>()
+            var modelCount = 0
+            func inspect(_ entity: Entity) {
+                if entity.components[ModelComponent.self] != nil { modelCount += 1 }
+                if let pose = entity.components[SkeletalPosesComponent.self]?.poses.default {
+                    jointNames.formUnion(pose.jointNames)
+                }
+                for child in entity.children { inspect(child) }
+            }
+            inspect(performer)
+            guard modelCount > 0, jointNames.count == stage.configuration.performer.jointCount else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
         }
-        let piano = try await Entity(contentsOf: bundle.appending(path: "piano.usdz"))
-        try Task.checkCancellation()
-        let performer = try await Entity(contentsOf: bundle.appending(path: "performer.usdz"))
-        try Task.checkCancellation()
+        performer.stopAllAnimations(recursive: true)
+    }
+
+    static func install(piano: Entity, performer: Entity, stage: LoadedRecitalStage, on root: Entity) async throws {
         let lighting = try await RecitalStageLighting()
         try Task.checkCancellation()
         performer.stopAllAnimations(recursive: true)
-        let root = Entity()
-        root.name = "RecitalStaticStage"
-        root.addChild(piano)
-        root.addChild(performer)
+        let content = Entity()
+        content.name = "RecitalStageContent"
+        let presentation = stage.configuration.presentation
+        content.transform = Transform(scale: SIMD3(repeating: presentation.scale),
+            rotation: simd_quatf(angle: presentation.yawRadians, axis: [0, 1, 0]), translation: .zero)
+        content.addChild(piano)
+        content.addChild(performer)
+        root.addChild(content)
         lighting.install(on: root)
-        return root
     }
 }

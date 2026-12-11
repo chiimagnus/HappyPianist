@@ -32,6 +32,7 @@ actor RecitalAudioPlayer {
     private var fileURL: URL?
     private var ownedRenderURL: URL?
     private var format: PianoAudioFormat?
+    private var playbackFrames: ClosedRange<Int64> = 0...0
     private var segmentStart: Int64 = 0
     private var pausedFrame: Int64 = 0
     private var pausedPresentationSeconds = 0.0
@@ -87,13 +88,31 @@ actor RecitalAudioPlayer {
         fileURL = url
         file = opened
         format = expected
+        playbackFrames = 0...expected.frameCount
         try makeGraph()
         schedule(from: 0)
         observeLifecycle()
     }
 
-    func play() throws {
+    /// Schedule only the authored source-sample interval. The audio callback ends
+    /// the clip; UI polling never decides how much of the score is audible.
+    func setPlaybackRange(_ range: ClosedRange<Double>) throws -> ClosedRange<Double> {
         guard let format else { throw RecitalAudioError.notLoaded }
+        let duration = Double(format.frameCount) / format.sampleRate
+        guard range.lowerBound.isFinite, range.upperBound.isFinite,
+              range.lowerBound >= 0, range.lowerBound < range.upperBound,
+              range.upperBound <= duration else { throw RecitalAudioError.invalidPosition }
+        let start = Int64((range.lowerBound * format.sampleRate).rounded(.up))
+        let end = min(format.frameCount, Int64((range.upperBound * format.sampleRate).rounded(.down)))
+        guard start < end else { throw RecitalAudioError.invalidPosition }
+        playbackFrames = start...end
+        schedule(from: start)
+        engine?.pause()
+        return Double(start) / format.sampleRate...Double(end) / format.sampleRate
+    }
+
+    func play() throws {
+        guard format != nil else { throw RecitalAudioError.notLoaded }
         if engine == nil {
             guard let fileURL else { throw RecitalAudioError.notLoaded }
             file = try AVAudioFile(forReading: fileURL)
@@ -101,7 +120,7 @@ actor RecitalAudioPlayer {
             schedule(from: pausedFrame)
         }
         guard let engine, let player else { throw RecitalAudioError.notLoaded }
-        if pausedFrame >= format.frameCount || isFinished { schedule(from: 0) }
+        if pausedFrame >= playbackFrames.upperBound || isFinished { schedule(from: playbackFrames.lowerBound) }
         #if os(visionOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -131,17 +150,18 @@ actor RecitalAudioPlayer {
         guard let format else { throw RecitalAudioError.notLoaded }
         guard seconds.isFinite, seconds >= 0 else { throw RecitalAudioError.invalidPosition }
         let wasPlaying = isPlaying
-        let duration = Double(format.frameCount) / format.sampleRate
+        let duration = Double(playbackFrames.upperBound) / format.sampleRate
         // The seconds-to-frames round trip can round to either side of the last sample.
-        let frame = seconds >= duration ? format.frameCount
-            : min(format.frameCount - 1, Int64((seconds * format.sampleRate).rounded(.down)))
+        let frame = seconds >= duration ? playbackFrames.upperBound
+            : max(playbackFrames.lowerBound,
+                  min(playbackFrames.upperBound - 1, Int64((seconds * format.sampleRate).rounded(.down))))
         if engine == nil {
             guard let fileURL else { throw RecitalAudioError.notLoaded }
             file = try AVAudioFile(forReading: fileURL)
             try makeGraph()
         }
         schedule(from: frame)
-        if wasPlaying, frame < format.frameCount { try play() }
+        if wasPlaying, frame < playbackFrames.upperBound { try play() }
         else { engine?.pause() }
     }
 
@@ -159,7 +179,7 @@ actor RecitalAudioPlayer {
         let heardSeconds = isPlaying
             ? presentationSeconds(for: rendered, outputLatency: latency)
             : pausedPresentationSeconds
-        return RecitalAudioSnapshot(seconds: isFinished ? Double(format?.frameCount ?? 0) / sampleRate : heardSeconds,
+        return RecitalAudioSnapshot(seconds: isFinished ? Double(playbackFrames.upperBound) / sampleRate : heardSeconds,
                                     renderedSeconds: renderedSeconds,
                                     playing: isPlaying, finished: isFinished, issue: issue)
     }
@@ -177,6 +197,7 @@ actor RecitalAudioPlayer {
         if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
         ownedRenderURL = nil
         format = nil
+        playbackFrames = 0...0
         segmentStart = 0
         pausedFrame = 0
         pausedPresentationSeconds = 0
@@ -206,10 +227,10 @@ actor RecitalAudioPlayer {
         pausedFrame = frame
         pausedPresentationSeconds = Double(frame) / (format?.sampleRate ?? 1)
         isPlaying = false
-        isFinished = frame == format?.frameCount
-        guard let player, let file, let format, frame < format.frameCount else { return }
+        isFinished = frame == playbackFrames.upperBound
+        guard let player, let file, format != nil, frame < playbackFrames.upperBound else { return }
         player.scheduleSegment(file, startingFrame: frame,
-                               frameCount: AVAudioFrameCount(format.frameCount - frame), at: nil,
+                               frameCount: AVAudioFrameCount(playbackFrames.upperBound - frame), at: nil,
                                completionCallbackType: .dataPlayedBack) { [weak self] _ in
             // AVAudioPlayerNode forbids stop() inside its render completion callback.
             Task { await self?.didFinish(generation: currentGeneration) }
@@ -225,14 +246,14 @@ actor RecitalAudioPlayer {
     private func renderedFrame() -> Int64 {
         guard let player, let nodeTime = player.lastRenderTime,
               let playerTime = player.playerTime(forNodeTime: nodeTime),
-              playerTime.isSampleTimeValid, let format else { return pausedFrame }
-        return min(format.frameCount, max(segmentStart, segmentStart + playerTime.sampleTime))
+              playerTime.isSampleTimeValid, format != nil else { return pausedFrame }
+        return min(playbackFrames.upperBound, max(segmentStart, segmentStart + playerTime.sampleTime))
     }
 
     private func didFinish(generation: Int) {
         guard generation == self.generation, let format else { return }
-        pausedFrame = format.frameCount
-        pausedPresentationSeconds = Double(format.frameCount) / format.sampleRate
+        pausedFrame = playbackFrames.upperBound
+        pausedPresentationSeconds = Double(playbackFrames.upperBound) / format.sampleRate
         isPlaying = false
         isFinished = true
         engine?.pause()
@@ -246,7 +267,8 @@ actor RecitalAudioPlayer {
             if let format {
                 // A new graph discards buffered output; restart from the last
                 // presentation position rather than skipping the buffered tail.
-                pausedFrame = Int64((pausedPresentationSeconds * format.sampleRate).rounded(.down))
+                pausedFrame = min(playbackFrames.upperBound, max(playbackFrames.lowerBound,
+                    Int64((pausedPresentationSeconds * format.sampleRate).rounded(.down))))
             }
             generation &+= 1
             player?.stop()

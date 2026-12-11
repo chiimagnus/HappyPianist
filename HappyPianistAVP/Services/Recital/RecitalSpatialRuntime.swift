@@ -96,6 +96,7 @@ final class RecitalSpatialRuntime {
     private let programID: UUID
     private weak var session: RecitalSession?
     private let motion: RecitalPianoMotion
+    private let geometry: RecitalPianoGeometry
     private var keys: [(Entity, RecitalPianoGeometry.Key)] = []
     private var dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)] = []
     private var pedal: Entity?
@@ -110,11 +111,20 @@ final class RecitalSpatialRuntime {
         programID = session.spatialProgramID
         self.session = session
         motion = try RecitalPianoMotion(performance: program.performance)
+        guard let geometry = program.stage?.geometry ?? program.spatial?.geometry else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        self.geometry = geometry
         root.name = "R1Recital"
     }
 
     func load() async throws {
-        guard let spatial = program.spatial else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        let stage = program.stage
+        let spatial = program.spatial
+        guard let pianoURL = stage?.pianoURL ?? spatial?.pianoURL,
+              let performerURL = stage?.performerURL ?? spatial?.performerURL else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         let currentGeneration = generation
         let clock = ContinuousClock(), started = clock.now
         var complete = false
@@ -125,14 +135,10 @@ final class RecitalSpatialRuntime {
                   session?.spatialProgramID == programID else { throw CancellationError() }
         }
         try current()
-        let piano = try await Entity(contentsOf: spatial.pianoURL)
+        let piano = try await Entity(contentsOf: pianoURL)
         try current()
-        let performer = try await Entity(contentsOf: spatial.performerURL)
+        let performer = try await Entity(contentsOf: performerURL)
         try current()
-        let lighting = try await RecitalStageLighting()
-        try current()
-
-        let geometry = spatial.geometry
         keys = try geometry.keys.map { spec in
             let entity = try Self.required(spec.node, in: piano)
             try Self.checkMatrix(entity.transformMatrix(relativeTo: piano),
@@ -149,26 +155,40 @@ final class RecitalSpatialRuntime {
             try Self.checkMatrix(entity.transformMatrix(relativeTo: piano), expected: expected.matrix)
             return (entity, spec)
         }
-        guard let contract = spatial.nativeImportContract else {
-            throw RecitalArchiveError.inconsistentSpatialAssets
+        if let contract = spatial?.nativeImportContract ?? stage?.nativeImportContract,
+           let assets = spatial?.assets ?? stage?.assets {
+            // Resolve the native binding once. The frame system only publishes poses.
+            let prepared = try contract.prepare(performer, assets: assets)
+            models = prepared.models.map(\.entity)
+            metrics.modelCount = prepared.partCount
+            if let clip = spatial?.motion {
+                performerPose = try RecitalPerformerPose(imported: prepared, assets: assets, track: clip.track)
+            }
+            #if DEBUG
+            if let clip = program.researchMotion {
+                guard spatial?.motion == nil else { throw RecitalCompleteMotionError.identity }
+                performerPose = try RecitalPerformerPose(imported: prepared, assets: assets, binding: clip.binding)
+            }
+            #endif
+        } else {
+            guard let stage, !program.hasPerformerMotion else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            try RecitalStaticStage.validatePerformer(performer, stage: stage)
         }
-        // One native metadata binding per load: part IDs, skeleton/rest and morph mapping are checked.
-        // This playback path does not read or verify the actual geometry buffers.
-        let prepared = try contract.prepare(performer, assets: spatial.assets)
-        models = prepared.models.map(\.entity)
-        metrics.modelCount = prepared.partCount
         performer.stopAllAnimations(recursive: true)
-        if let clip = spatial.motion {
-            performerPose = try RecitalPerformerPose(imported: prepared, assets: spatial.assets, track: clip.track)
-        }
         self.performer = performer
-        root.addChild(piano)
-        root.addChild(performer)
-
-        lighting.install(on: root)
-
+        if let stage {
+            try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
+        } else {
+            let lighting = try await RecitalStageLighting()
+            root.addChild(piano)
+            root.addChild(performer)
+            lighting.install(on: root)
+        }
+        try current()
         root.components.set(RecitalFrameComponent(runtime: self))
-        try apply(at: session?.positionSeconds ?? 0)
+        try apply(at: max(program.researchPlaybackRange?.lowerBound ?? 0, session?.positionSeconds ?? 0))
         metrics.loadSeconds = Self.seconds(started.duration(to: clock.now))
         complete = true
     }
@@ -225,18 +245,26 @@ final class RecitalSpatialRuntime {
     }
 
     private func apply(at seconds: Double) throws {
-        guard seconds.isFinite, let spatial = program.spatial else { return }
-        if let track = spatial.motion?.track, let pose = try track.pose(at: seconds) {
+        guard seconds.isFinite else { return }
+        if let track = program.spatial?.motion?.track, let pose = try track.pose(at: seconds) {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
+        #if DEBUG
+        if let clip = program.researchMotion {
+            guard let performerPose, let pose = try clip.pose(at: seconds) else {
+                throw RecitalCompleteMotionError.coverage
+            }
+            try performerPose.apply(pose)
+        }
+        #endif
         let depths = motion.keyDepths(at: seconds)
         let sustain = motion.pedalDepth(at: seconds)
         for (entity, key) in keys {
             entity.orientation = simd_quatf(angle: key.maxAngle * depths[key.midi - 21], axis: [1, 0, 0])
         }
-        pedal?.orientation = simd_quatf(angle: spatial.geometry.sustain.maxAngle * sustain, axis: [1, 0, 0])
-        let mechanism = spatial.geometry.dampers
+        pedal?.orientation = simd_quatf(angle: geometry.sustain.maxAngle * sustain, axis: [1, 0, 0])
+        let mechanism = geometry.dampers
         let pedalLift = min(1, max(0, (sustain - mechanism.pedalLiftStart) / (mechanism.pedalLiftEnd - mechanism.pedalLiftStart)))
         for (entity, damper) in dampers {
             let keyLift = min(1, max(0, (depths[damper.midi - 21] - mechanism.keyLiftStart) / (1 - mechanism.keyLiftStart)))

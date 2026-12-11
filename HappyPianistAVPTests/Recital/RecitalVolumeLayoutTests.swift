@@ -5,9 +5,9 @@ import Testing
 
 struct RecitalVolumeLayoutTests {
     @MainActor @Test func realStageAssetsFitBothSizesWithoutDistortingRelativePose() async throws {
-        let bundle = try #require(Bundle.main.resourceURL)
-        let piano = try await Entity(contentsOf: bundle.appending(path: "piano.usdz"))
-        let performer = try await Entity(contentsOf: bundle.appending(path: "performer.usdz"))
+        let stage = try await RecitalStageResources.bundled()
+        let piano = try await Entity(contentsOf: stage.pianoURL)
+        let performer = try await Entity(contentsOf: stage.performerURL)
         let container = Entity()
         let root = Entity()
         container.addChild(root)

@@ -44,7 +44,8 @@ struct LiveAppGraph {
         let recitalSession = RecitalSession(
             loader: RecitalArchiveLoader(
                 rootURL: recitalRoot,
-                preparation: practicePreparationService
+                preparation: practicePreparationService,
+                stageConfigurationURL: RecitalStageResources.bundledConfigurationURL
             ),
             diagnostics: diagnosticsReporter
         )

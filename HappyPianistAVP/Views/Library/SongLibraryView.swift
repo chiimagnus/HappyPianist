@@ -7,6 +7,7 @@ struct SongLibraryView: View {
     @Bindable var viewModel: SongLibraryViewModel
     @Bindable var diagnosticsViewModel: DiagnosticsViewModel
     let isPracticeSetupReady: Bool
+    let recitalSession: RecitalSession
     let onChoosePiano: @MainActor () -> Void
     let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
@@ -118,7 +119,7 @@ struct SongLibraryView: View {
                     .accessibilityIdentifier("library.previousSong")
                 }
 
-                LibraryStagePreview(isVisible: !hasModalPresentation)
+                LibraryStagePreview(isVisible: !hasModalPresentation, session: recitalSession)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedIndex {
@@ -417,6 +418,7 @@ private struct LibraryImportStatusView: View {
         viewModel: graph.songLibraryViewModel,
         diagnosticsViewModel: graph.diagnosticsViewModel,
         isPracticeSetupReady: true,
+        recitalSession: graph.recitalSession,
         onChoosePiano: {},
         onStartPractice: { _ in },
         onStartRecital: {}

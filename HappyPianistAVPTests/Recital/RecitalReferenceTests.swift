@@ -71,8 +71,8 @@ struct RecitalReferenceTests {
     }
 
     @MainActor @Test func actualPianoSupportsEveryHintAndRestoresMaterials() async throws {
-        let bundle = try #require(Bundle.main.resourceURL)
-        let piano = try await Entity(contentsOf: bundle.appending(path: "piano.usdz"))
+        let stage = try await RecitalStageResources.bundled()
+        let piano = try await Entity(contentsOf: stage.pianoURL)
         let root = Entity()
         root.addChild(piano)
         func models(in entity: Entity) -> [Entity] {

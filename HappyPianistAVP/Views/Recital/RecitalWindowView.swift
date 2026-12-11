@@ -110,8 +110,18 @@ struct RecitalWindowView: View {
             } else if session.isLoading || session.spatialState == .opening {
                 ProgressView("正在准备欣赏…")
                     .accessibilityIdentifier("recital.loading")
-            } else if session.program?.spatial?.assets.motion == nil {
-                Text(session.program == nil ? "静态预览 · 人物动作尚未完成" : "音频与乐谱预览 · 人物动作尚未完成")
+            } else if let researchLabel {
+                Text(researchLabel)
+                    .accessibilityIdentifier("recital.researchDemo")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if session.program?.researchMotionUnavailableForScore == true {
+                Text("本研究动作不适用于当前曲目 · 音乐、琴键与乐谱同步")
+                    .accessibilityIdentifier("recital.researchMotionUnavailable")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if session.program?.hasPerformerMotion != true {
+                Text(session.program == nil ? "静态预览 · 人物动作尚未完成" : "音乐、琴键与乐谱 · 人物动作尚未提供")
                     .accessibilityIdentifier("recital.staticPreview")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -172,6 +182,15 @@ struct RecitalWindowView: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var researchLabel: String? {
+        #if DEBUG
+        guard let clip = session.program?.researchMotion else { return nil }
+        return String(format: "研究样例 · %.3f–%.3f 秒 · %@", clip.window.lowerBound, clip.window.upperBound, clip.title)
+        #else
+        return nil
+        #endif
+    }
+
     @ViewBuilder
     private var scaleLabel: some View {
         if let renderedScale {
@@ -201,7 +220,7 @@ private struct RecitalPlaybackStatusView: View {
         if session.isBusy { return "正在更新播放…" }
         if session.isPlaying {
             if session.positionSeconds < (session.program?.manifest.leadInSeconds ?? 0) { return "演出准备" }
-            return session.program?.spatial?.motion == nil ? "正在播放音频" : "正在演奏"
+            return session.program?.hasPerformerMotion == true ? "正在演奏" : "正在播放音乐"
         }
         if session.durationSeconds > 0, session.positionSeconds >= session.durationSeconds { return "演奏结束" }
         return session.positionSeconds > 0 ? "已暂停" : "准备聆听"
@@ -275,7 +294,7 @@ private struct RecitalPlaybackProgress: View {
                 if isSeeking { seekPosition = value }
                 else { session.seek(to: value) }
             }),
-                   in: 0...max(0.001, session.durationSeconds),
+                   in: session.playbackStartSeconds...max(session.playbackStartSeconds + 0.001, session.durationSeconds),
                    onEditingChanged: { editing in
                 if editing { seekPosition = session.positionSeconds }
                 isSeeking = editing
