@@ -247,7 +247,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 `HappyPianistAVPTests.RecitalStageConfigurationTests` 验证实际文件解析、损坏后恢复、原生骨架装配、取消及标定身份失配拒绝；
 `RecitalFoundationTests.configuredScaleAndYawKeepActualPreviewAndLifeSizeMeasurementsHonest()` 另外在真实人物和琴实体上核对
 0.5／1 配置比例、yaw、普通预览、1:1 和受限尺寸的实际包围范围。它们均不证明像素中的人物或手指可见。
-按[配置](configuration.md#r1-欣赏资源)选择构建配置；默认 CC0 与本地 Korsica 均须通过 Roamer 从真实曲库进入欣赏 Volume，
+按[配置](configuration.md#r1-欣赏资源)选择构建配置；默认 Rain 与本地 Korsica 均须通过 Roamer 从真实曲库进入欣赏 Volume，
 观察完整人物和钢琴、实际缩放标签及关闭恢复。Release 单独检查不含本地研究资产。
 
 多曲目通过同一归档／时钟入口验收。`RecitalCorpusTests` 逐曲核对音乐事实、谱面、完整音频及原生播放器控制；
@@ -260,12 +260,12 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 研究版本先按清单过滤曲谱、计划、演奏与物理身份，再校验所选文件和全部帧。其它曲目、异版计划与不同舞台的动作不出现于菜单；损坏或清单与真实动作不符的版本拒绝加载。切换版本须验证暂停、同时间定位、片段范围、复用音频与原生实体重建；切回「仅音乐与琴键」恢复完整播放区间。
 `RecitalAudioPlayerTests` 验证非零起点、48／44.1 kHz 样本边界、自然结束、重播、旧回调与音路重建；
 播放器只调度片段范围内的真实源样本，不能仅缩短界面时长而继续播放范围外声音。
-`RecitalFoundationTests.researchMotionBindsMusicAndAssetsAndHasNoPoseOutsideItsWindow()` 验证身份、帧覆盖与范围外无姿态。
+`RecitalFoundationTests.staticStageDoesNotPublishUnverifiedResearchMotion()` 验证默认静态舞台不提供未验收动作。
 研究动作复用正式姿态发布与采样，不能作为 `RecitalCompleteMotion` 或解除其完整动作质量门。
 最终仍需 Roamer 全景和手键近景实际连续画面、必要音画证据及关闭后重开；
 未达到最低可见要求时保留具体失败，不把骨架、静止模型或局部数值成功写成可观看 Demo。
 
-从[乐曲资源](../Resources/Music/README.md#研究动作版本)注册两个同谱实际候选，以当前 CC0 舞台构建 Debug App；用 Roamer 从曲库进入欣赏，核对两个版本菜单项、切换和暂停／定位、切回仅音乐、关闭与重开。其它曲目不得显示本曲的候选。无本地候选的 Debug 与 Release 均应正常播放音乐。研究时优先直接观察实际 App；无需为版本选择录制视频。原生运动质量的完整判据独立于工程回放。
+取得同版人物可信动态绑定后，从[乐曲资源](../Resources/Music/README.md#研究动作版本)注册两个同谱实际候选，以对应舞台构建 Debug App；用 Roamer 从曲库进入欣赏，核对两个版本菜单项、切换和暂停／定位、切回仅音乐、关闭与重开。其它曲目不得显示本曲的候选。无本地候选的 Debug 与 Release 均应正常播放音乐。研究时优先直接观察实际 App；无需为版本选择录制视频。原生运动质量的完整判据独立于工程回放。
 
 以下完整 R1 质量门保留：
 八度、轮指、跨指、持音时另一指触键、和弦、远距离换位分别覆盖左右手、黑白键、首击／末次释放及支持速度边界；
@@ -284,11 +284,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 `RecitalSpatialTests` 核对空间 schema、几何身份、机械窗口、琴键／踏板行为与过时音频时钟请求。
 `RecitalCMCSamplingTests` 用同一组合法端点复现旧版形态线性插值与 CMC 场不一致，
 并覆盖 v5 的左右镜像、通道重排、四元数符号、关键帧逐位保真、非 CMC 插值、坏绑定、域外中间姿态和取消。
-`RecitalCompleteMotionTests` 保留固定 SHA 的原 v4 JSON 与 13／19 帧期望，明确拒绝把历史合同当作 v5。
-形状、事件、文件身份、全曲覆盖和质量负控使用显式派生的中性 v5 单元夹具，先确认合法基准能进入所测门；
-这些姿态不构成已通过触键或演出质量的正例。
-事件选择回归另以真实音符的四个机械时刻构造仅用于单元测试的接触序列，检查精确帧、±5 ns 邻帧、缺帧、
-重复／乱序及缺失接触；原始质量失败标记保留，这些重复姿态不构成真实演出或正式全曲正例。
+完整动作的文件身份、帧覆盖、四个机械事件边界接触与质量门必须使用同版角色的真实动作及独立绑定重新验收；静态模型不能替代该证据。
 
 候选接触检查由 `RecitalSkinSurface` 复制导入绑定中的完整手部 primitive、原始面索引、权重与 POSITION 形态，
 再由 `RecitalPianoContactSurface` 读取 88 键的真实原始表面和有限键帽。
@@ -300,48 +296,14 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。
 必须另外验证真实空间已打开时切曲：旧模型消失、加载完成后新模型出现并跟随新音频位置，不能只测旧 runtime 停止。
 
-`RecitalNativeProbeTests` 仅在显式设置 `R1_NATIVE_ASSET_PROBE=1` 时执行。
-舞台探针直接使用内置人物和钢琴及独立导入合同；检测实际样本时钟、完整模型绑定、加载取消、重进和释放。
-原生 USD 关节／形态寻址及材质渲染的其他探针仍需各自的冻结资源；跳过不算通过。
-`RecitalNativePoseDiagnosticTests` 独立承载原完整姿态绑定诊断，使用 `-only-testing:HappyPianistAVPTests/RecitalNativePoseDiagnosticTests` 选择整个 Suite，
-向 `xcodebuild` 进程传入 `TEST_RUNNER_R1_NATIVE_ASSET_PROBE=1`，并在被测 App 的 `R1CompletePoseDiagnostic.bundle` 放入原 `performer.usdz` 与 `spatial-assets.json`。
-来源为本 Feature 研究的 `2026-12-06/native-room-lifecycle-v1/completed-batch-16/source-inputs/` 中
-`04-performer.usdz`（SHA-256 `4b9a6ada82165c6db6ba7554d20f4b221ffd0ba409b0cd690485e0c3bfcb60cb`）与
-`05-spatial-assets.json`（`3701fa061f37360e0967425201ec1d9aa5ea038cf2c6e6ff3cb785a200012e33`）。
-同时从旧提交 `b370b6fb` 提取原独立合同至诊断 bundle 的 `native-import-contract.json`：
-
-```sh
-git show b370b6fb:Resources/Performer/native-import-contract.json > "$DIAGNOSTIC_BUNDLE/native-import-contract.json"
-```
-
-`DIAGNOSTIC_BUNDLE` 指向上述诊断资源目录。原合同 SHA-256 为 `a9d38cc9abc25ddb774f2a9232d92ec918fa2a3dd9e5dcb817ba5221b3d5cb72`。
-当前 App 合同已绑定新 CC0 钢琴；历史诊断继续使用其冻结合同，不能更换人物或钢琴身份。
-准备与安装后分别核对实际 bundle 身份；原七份 `RecitalCompleteMotion.bundle` 测试资源保持原 SHA。
-此入口只加载诊断实际消费的人物、空间绑定元数据和独立合同；13／19 帧、61 骨、8 组、118 权重、矩阵、坏形态原子性与弱引用释放门全部保留。
-资源从已归档原件恢复，不重复提交生成的人物资产。
-资源验证须保留源与 USD 哈希、全部 POSITION／NORMAL 形态、组合权重、蒙皮与非均匀比例的实际结果。
-关节或形态属性读回只证明状态，不能代替 GPU 输出；`visualBounds` 也不能证明形态后的可见几何。
-历史 USD 控制器探针须实测 `startsPaused`、速率零与往返 seek；当前正式人物路径直接写完整帧，不能用该探针代替验证。
-当前路径还须在实际 Scene 中验证暂停／跳转、代次取消和退出后的实体／形态资源释放。
-实际导入可能合并重复顶点，应核对展开后的三角面角点和世界矩阵，不能要求导入器保留源顶点数量。
-两音合成夹具只用于时钟与生命周期；完整曲目、人物动作、渲染质量和真机预算仍须独立验收。
-不得删形态或网格、隐藏 Metal 编译错误、抬高部署版本，或放松几何阈值使探针通过。
-当前 J8 PBR 的部分 Metal 管线仍报 31-buffer 限制；整体人物可见不能证明每个 primitive 或 pass 正确。
-同一 J8 MeshResource 重复取得 contents 已实测产生持续内存增长。
-当前人物加载通过独立固定的完整导入合同和实际公开绑定检查避免这次读取，不能删除资源身份校验。
-新增探针覆盖独立合同缺失／损坏／错误 SHA／重复、归档自行改写资源 SHA、
-真实绑定改变后的拒绝与恢复，以及原生关节／形态权重的完整写入和多次加载释放。
-内存探针记录物理占用及弱引用，不自动证明设备预算；仍须连续 Scene、音频和真机复验。
-完整曲目等待超时时保留实际状态与分阶段耗时，区分谱面准备、归档和音频加载，不用增加等待替代修复。
-GPU 管线、完整人物演出及长期资源预算仍须在当前系统基线上分别验收。
+默认 Rain 的真实模型装配、尺度、静态回放与资源释放由舞台配置和 `RecitalFoundationTests` 核对。独立合同的纯值校验、接触求解和通用形态采样回归保留。
+原生关节与形态读回不能代替 GPU 输出及真实连续演出；Rain 的动态绑定、皮肤与接触以及实际 Scene 的连续动作均须重新验收。
 从实际曲库选定曲目进入唯一欣赏 Volume，检查人物与钢琴完整可见、无建筑布景、无额外控制窗。
 移动头部或 Volume，核对实际渲染和 Ornament 操作；检查原生底板与窗口拖动条可操作；验证缩略／真实大小、窗口尺寸受限、绘制余量未获准或变化时的完整显示与实际比例。真实大小时验证键面参考高度、底部余量变化、上下微调与恢复、吸附／脱离后的底面贴合；舞台整体变换不得改变人物与琴键相对姿态或播放时钟。真机拖动 Volume 靠近地面与桌面，核对系统吸附状态、实际接触及站姿／坐姿操作；未获得现实表面时不把 Volume 局部底面误报为现实地面。通过 Roamer 改变头部位姿，从全身、双手、脚部观察同一固定舞台；不因观察位置改变而重新加载模型或重置音频。
 选曲匹配实际谱面字节，无同版归档时仅显示静态预览；切曲及关闭后不得保留旧人物、乐谱或音频。
 
 钢琴原生资产回归使用 Blender 执行 `Tools/Performer/tests/test_piano_asset.py`，
-加 `--python-exit-code 1`；检查真实包、局部动作坐标、坐垫支持面与逐字节装配。
-人物 GLB 的原有材质辅助验证见 `Tools/Performer/tests/test_recital_glb_support.py`，
-`Tools/Performer/tests/test_recital_performer_assets.py` 检查完整人物与原生钢琴输入的冻结、缺失、中途变化和空间描述发布契约。
+加 `--python-exit-code 1`；检查真实包、局部动作坐标、坐垫支持面。`Tools/Build/test-install-recital-stage.py` 检查真实默认人物和钢琴的逐字节装配、输入身份与发行隔离。
 真实资产须独立核对材质、原生画面及连续动作，离线生成成功不代替演出验收。
 
 必须从实际曲库入口进入 Recital Volume，验证所选曲目的按钮可见、候选身份、选曲、播放、暂停、进度拖动、重播及关闭。

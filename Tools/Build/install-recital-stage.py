@@ -151,7 +151,7 @@ def write_input_file_list(configuration_path, asset_root=None):
 def install(source_root, resources_root, configuration, selection=None, asset_root=None):
     source_root = source_root.resolve(strict=True)
     root = (asset_root or source_root).resolve(strict=True)
-    default = source_root / "Tools/Build/stage-cc0.json"
+    default = source_root / "Tools/Build/stage-rain-v4.json"
     config_path = Path(selection).resolve(strict=True) if selection else default
     if configuration != "Debug" and config_path != default.resolve(strict=True):
         raise ValueError("Release accepts only the repository's reviewed default stage configuration")
@@ -203,7 +203,7 @@ def main():
     selection = args.stage_configuration or (Path(os.environ["R1_STAGE_CONFIGURATION"]) if os.environ.get("R1_STAGE_CONFIGURATION") else None)
     asset_root = args.asset_root or (Path(os.environ["R1_STAGE_ASSET_ROOT"]) if os.environ.get("R1_STAGE_ASSET_ROOT") else None)
     if args.write_xcode_inputs:
-        print(write_input_file_list(selection or args.source_root / "Tools/Build/stage-cc0.json", asset_root or args.source_root))
+        print(write_input_file_list(selection or args.source_root / "Tools/Build/stage-rain-v4.json", asset_root or args.source_root))
     else:
         if not args.resources_root:
             parser.error("--resources-root is required when installing App resources")

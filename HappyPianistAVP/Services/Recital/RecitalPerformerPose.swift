@@ -129,6 +129,7 @@ final class RecitalPerformerPose {
     }
 
     private let binding: RecitalCompleteMotionDocument.Binding
+    private let handByNativeID: [String: RecitalSkinSurface.Hand]
     private var targets: [Target]
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
@@ -147,6 +148,9 @@ final class RecitalPerformerPose {
         self.binding = binding
         let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.nativeID, $0) })
+        handByNativeID = Dictionary(uniqueKeysWithValues: assets.meshes.compactMap { mesh in
+            mesh.hand.map { (mesh.nativeID, $0) }
+        })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
         let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
         var seenMeshes = Set<String>(), seenMorphs = Set<RecitalSourcePrimitive>()
@@ -226,7 +230,7 @@ final class RecitalPerformerPose {
         }
         try target.contract.requireGeometryIdentity()
         try Task.checkCancellation()
-        let capture = try RecitalSkinSurface.capture(model: model)
+        let capture = try RecitalSkinSurface.capture(model: model, handByNativeID: handByNativeID)
         let contract = target.contract
         let verification = Task.detached(priority: .userInitiated) {
             try contract.validateGeometry(capture.geometry)

@@ -227,7 +227,7 @@ def main():
     if args.keyboard_geometry and args.stage_asset_root:
         parser.error("--stage-asset-root requires a stage configuration")
     if not args.keyboard_geometry and not args.stage_configuration:
-        args.stage_configuration = REPO/"Tools/Build/stage-cc0.json"
+        args.stage_configuration = REPO/"Tools/Build/stage-rain-v4.json"
     raise SystemExit(0 if export(args) else 1)
 
 

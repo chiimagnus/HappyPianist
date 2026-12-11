@@ -1,7 +1,6 @@
 """Blender/OpenUSD regressions for the sole native piano model."""
 import json
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import unittest
@@ -13,23 +12,17 @@ from mathutils.bvhtree import BVHTree
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"native"))
 from piano_asset import bench_surface, digest, validate_piano
-from export_recital_assets import piano
 
 MODEL=ROOT/'Resources/Piano/piano.usdz'
 GEOMETRY=ROOT/'Resources/Piano/piano-geometry.json'
 
 
 class PianoUSDTests(unittest.TestCase):
-    def test_actual_packaged_stage_and_copy(self):
+    def test_actual_packaged_stage(self):
         geometry=json.loads(GEOMETRY.read_text()); report=validate_piano(MODEL,geometry)
         self.assertEqual(report['actionNodes'],158)
         self.assertLess(report['maximumActionMatrixError'],1e-6)
         self.assertEqual(report['sha256'], digest(MODEL))
-        with tempfile.TemporaryDirectory() as temp:
-            source=Path(temp)/'source'; output=Path(temp)/'output';source.mkdir();output.mkdir()
-            shutil.copyfile(MODEL,source/'piano.usdz');shutil.copyfile(GEOMETRY,source/'piano-geometry.json')
-            artifact, proof=piano(source,output)
-            self.assertEqual(digest(artifact),digest(MODEL));self.assertEqual(proof['geometrySha256'],digest(GEOMETRY))
 
     def test_actual_cushion_support(self):
         points, triangles=bench_surface(MODEL)

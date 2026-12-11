@@ -9,16 +9,25 @@ struct LibraryStagePreview: View {
     @State private var bounds: RecitalVolumeLayout.Bounds?
     @State private var loadError: String?
     @State private var performerTitle: String?
+    @State private var performerLicense: String?
     @State private var stagePresentationScale: Float = 1
     @State private var attempt = 0
     @State private var owner = UUID()
     @State private var container = Entity()
 
     var body: some View {
-        GeometryReader { geometry in
-            stage
-                .frame(depth: min(geometry.size.width, geometry.size.height) * 0.6)
-                .frame(depth: 0, alignment: .back)
+        VStack(spacing: 4) {
+            GeometryReader { geometry in
+                stage
+                    .frame(depth: min(geometry.size.width, geometry.size.height) * 0.6)
+                    .frame(depth: 0, alignment: .back)
+            }
+            if bounds != nil, let performerLicense {
+                Text(verbatim: performerLicense)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .overlay {
             if let loadError {
@@ -69,6 +78,7 @@ struct LibraryStagePreview: View {
                     bounds = try RecitalVolumeLayout.measure(stage.root, in: container,
                         presentationScale: stage.presentationScale)
                     performerTitle = stage.performerTitle
+                    performerLicense = stage.performerLicense
                     container.isEnabled = isVisible
                 } catch is CancellationError {
                     return

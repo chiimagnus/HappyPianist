@@ -95,21 +95,13 @@ struct RecitalNativeImportContractTests {
             triangleIndices: indices, morphs: morphs)
     }
 
-    @Test func bundledImportContractsMatchTheShippedStage() throws {
-        let sources = Contract.bundledSources()
-        #expect(sources.count == 1)
-        let source = try #require(sources.first)
-        let contracts = try FileManager.default.contentsOfDirectory(at: source.url.deletingLastPathComponent(),
-            includingPropertiesForKeys: nil)
-        #expect(contracts.filter { $0.pathExtension == "json" }.map(\.lastPathComponent) == [source.url.lastPathComponent])
-
-        let contract = try Contract.verified(data: Data(contentsOf: source.url), expectedSHA256: source.sha256)
+    @Test func bundledRainHasNoUnverifiedDynamicContract() throws {
         let url = try #require(RecitalStageResources.bundledConfigurationURL)
         let stage = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
-        let performer = try Data(contentsOf: stage.performerURL, options: .mappedIfSafe)
-        let digest = SHA256.hash(data: performer).map { String(format: "%02x", $0) }.joined()
-        #expect(contract.performerSHA256 == source.performerSHA256)
-        #expect(digest == source.performerSHA256)
+        #expect(stage.configuration.performer.binding == .staticPreview)
+        #expect(stage.nativeImportContract == nil)
+        #expect(stage.assets == nil)
+        #expect(Contract.bundledSources().isEmpty)
     }
 
     @Test func packedNativeBuffersMatchIndependentKnownDigests() throws {

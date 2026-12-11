@@ -70,17 +70,17 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 satie-gymnopedie-1/
   satie-gymnopedie-1.performance.musicxml
   motions/
-    vrm-piano-v1/
+    candidate-a/
       motion.json
-    vrm-piano-v1-no-lateral/
+    candidate-b/
       motion.json
 ```
 
-使用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
+Rain 当前仅静态预览；建立同版可信动态绑定后，使用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
 
 ```sh
 python3 Tools/PerformanceExport/register_research_motion.py \
-  Resources/Music/satie-gymnopedie-1/motions/vrm-piano-v1/motion.json
+  Resources/Music/satie-gymnopedie-1/motions/candidate-a/motion.json
 ```
 
 版本名使用小写字母、数字与连字符，同一曲目内唯一。动作文件自身保存显示名称和音乐／物理版本。注册工具核对所属曲谱并刷新 Xcode 资源清单，不再生成独立 manifest。删除候选目录后，无参数运行同一命令刷新清单。不需要修改 Swift 或舞台配置。
@@ -91,7 +91,7 @@ python3 Tools/PerformanceExport/register_research_motion.py \
 
 ## 重建、打包与验证
 
-[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令；默认舞台选择为 `Tools/Build/stage-cc0.json`。构建使用本目录的 MusicXML 和 `Resources/Piano` 的唯一几何文件，不保存重复源谱或独立 SHA 清单。
+[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令；默认舞台选择为 `Tools/Build/stage-rain-v4.json`。构建使用本目录的 MusicXML 和 `Resources/Piano` 的唯一几何文件，不保存重复源谱或独立 SHA 清单。
 
 新增、删除或移动曲目后，从仓库根目录刷新 Xcode 资源清单：
 

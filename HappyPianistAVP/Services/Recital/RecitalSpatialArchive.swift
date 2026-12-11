@@ -20,6 +20,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
         let vertices: Int
         let triangles: Int
         let morphChannels: [MorphChannel]
+        var hand: RecitalSkinSurface.Hand? = nil
     }
     let version: Int
     let units: String

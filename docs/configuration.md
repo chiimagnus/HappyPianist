@@ -31,7 +31,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 ## 资源与权限
 
 - `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，来源说明和元数据使用普通 Git。
-  `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定与独立导入合同，不打包作者 Blend、GLB。
+  `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   四首本地研究曲目的授权尚未核实；仅 Debug 复制四份 MusicXML 到构建产物的 `SeedScores/`，保持已保存曲目身份；Release 不包含它们。
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 本地 SoundFont、CoreML 模型和 `xiaocheng.usdz` 等部分资源未分发。
@@ -49,7 +49,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ### 选择研发舞台
 
-默认构建选择 `Tools/Build/stage-cc0.json`，曲库预览与欣赏共用该配置及已有归档加载者。
+默认构建选择 `Tools/Build/stage-rain-v4.json`，曲库预览与欣赏共用该配置及已有归档加载者。
 `Tools/Build/stage-korsica-v3.json` 选择已有 Korsica v3 静态候选；须先具备该文件引用的真实 USDZ 与标定，缺失或身份改变会报错，不回退默认人物。
 这两份精确输入保存在原本地研究专题的 `korsica-v3-stage-inputs.zip`，压缩包约 2.64 MB；不含作者 Blend 或构建缓存，也不进入 Git、Release 或公开分发。
 已有 `.build/R1Review/korsica-calibration-v3/` 可直接复用。需要恢复时，在仓库根目录执行：
@@ -72,9 +72,9 @@ SHA256
 同目录 `korsica-v3-stage-inputs-receipt.json` 记录来源、制作脚本与回读身份；源 Blender SHA-256 为 `753ae790e4e557b8dd55e2a74ab6e9a22ad91aca66663257136fe2ef390df9fc`。
 该候选保留 387 个骨骼节点及既有静态标定；自然关节域和连续演奏尚未建立。没有本地研究归档时，不能从 Git checkout 自动取得受限资产，也不能用重新导出的不同字节冒充此候选。
 
-`Tools/Build/stage-rain-v4.json` 选择动画电影风格的 Rain 静态候选；其可再分发的 CC BY 4.0 USDZ 与静态标定由仓库直接管理，详见[人物资产制作](../Tools/Performer/README.md#rain-动画电影风格候选)。该候选拥有独立身份，不继承任何旧人物的动作合同，尚未进入 Release。
+Rain 是唯一默认发行人物，CC BY 4.0 USDZ 与静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。当前原生资产含 393 个骨骼节点，尚无经验证的完整动作合同；人物静态呈现，音乐、键盘和踏板仍可回放。
 
-同一 Xcode 构建入口通过设置选择配置，无需改 Swift 源码或替换正式模型。将下列配置文件名换成 `stage-rain-v4.json` 即可选择 Rain：
+同一 Xcode 构建入口通过设置选择配置，无需改 Swift 源码或替换正式模型。以下示例仅用于 Debug 切换至 Korsica：
 
 ```sh
 xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
@@ -84,7 +84,7 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistAVP \
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；若真实资产位于仓库外，将其设为包含所选文件的资产根目录。
 配置中的每个 `file` 都相对这个根目录，禁止绝对路径、越级与符号链接逃逸；每个引用逐文件核对 SHA-256。
-Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；CC0、Korsica 与 Rain 均提供对应清单。
+Xcode 脚本沙箱保持开启，使用配置旁的 `.inputs.xcfilelist` 声明实际输入；Korsica 与 Rain 均提供对应清单。
 新增配置或更改文件引用时，先用同一安装工具验证并更新清单，再执行上述构建命令：
 
 ```sh
@@ -100,7 +100,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 
 | 配置内容 | 行为与边界 |
 | --- | --- |
-| `performer` | 引用原生模型、源身份、rig、个体标定、独立原生导入合同、实际骨数与许可。只有静态标定或未建立关节域的模型只能静态显示；Korsica 与 Rain 均不继承 CC0 的动态合同。 |
+| `performer` | 引用原生模型、源身份、rig、个体标定、独立原生导入合同、实际骨数与许可。只有静态标定或未建立关节域的模型只能静态显示；静态资产不提供完整动作绑定。 |
 | `piano` | 引用原生模型与同版键盘／键程／踏板／琴凳几何；音乐规划、琴键与踏板回放核对同一几何身份。 |
 | `presentation.scale` | `(0, 1]` 的普通预览目标比例，默认 `1`，同时缩放人物与钢琴；窗口适配可进一步缩小。真实大小模式按源资产米制 1:1，外层补偿内部展示比例；系统限制空间时显示最终实际比例，不把半尺寸报为 100%。 |
 | `presentation.yawRadians` | `[-π, π]` 的整体舞台朝向，默认 `0`；内部舞台节点保存该变换，窗口居中与尺寸适配不会覆盖它。 |
@@ -109,16 +109,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 身体尺度、坐姿与触键几何已烘焙在对应资产和标定中，不能用展示比例修改人物而保留旧接触轨迹。
 替换任一物理输入后，`physicalIdentity` 改变；研究动作和配置化完整动作须重新产生对应身份。
 正式空间描述携带 `stagePhysicalIdentity`，只有含动作时要求它与当前物理输入一致；无动作的完整音乐仍可使用静态人物和真实琴键／踏板回放。
-原生资产导出器的 `--stage-configuration` 入口冻结已审核的原生资产，并把同一配置身份写入空间描述；与制作新模型的 `--performer/--piano` 转换互斥。
-它逐字节复制配置选择的 USDZ，核对独立合同、rig 和几何；不匹配时拒绝，不能只修改动作哈希。
-
-```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --threads 2 --disable-autoexec \
-  --python-exit-code 1 --python Tools/Performer/native/export_recital_assets.py -- \
-  --stage-configuration Tools/Build/stage-cc0.json --stage-asset-root . --output NEW_DIRECTORY
-```
-
-只有具备独立原生绑定合同的配置能导出该空间描述。Korsica 静态配置直接使用构建安装器，不伪造完整骨架／形态合同。
+完整空间动作必须重新建立同版角色的独立可信绑定；不得仅修改动作哈希。静态配置直接由构建安装器装配。
 音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 ### 研究动作版本
@@ -131,8 +122,7 @@ Release 只接受仓库受控默认配置；显式传入研究或其它配置会
 曲库仅读取 MusicXML，欣赏使用同版原生演奏计划与统一 YDP Grand Piano 音源实时生成声音，归档不再分发 WAV；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
 同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
-默认舞台选择 `Resources/Performer/performer.usdz` 和 `Resources/Piano/piano.usdz`，身份与配置引用的 `J8-warm-native-import-contract.json` 一致；不包含房间。音乐音源独立复用下述 YDP 资源。
-人物沿用 CC0 基础人体衍生模型；钢琴改用 CC0 Baby Grand Piano，经离线校准与原生转换，复用既有键盘几何。
+默认舞台选择 `Resources/Performer/Rain/performer.usdz` 和 `Resources/Piano/piano.usdz`，不包含房间。Rain 保留原始尺度和静态坐姿，曲库显示角色署名及许可；钢琴为 CC0 Baby Grand Piano。音乐音源独立复用下述 YDP 资源。
 钢琴 USDZ 不包含曲谱。欣赏从同版 MusicXML 的书写顺序生成原生五线谱开篇，使用 `musicDesk` 标定在谱架创建独立薄纸实体及内存纹理，不写回仓库，也不分发预制 PDF / PNG。通用曲库预览不显示谱纸。当前按谱架容量最多呈现两页，完整专业分页与翻页不在本轮范围。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 新琴体不继承旧人物／钢琴动态验收证据。
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
@@ -154,7 +144,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
 
 空间坐标为米、Y 向上、+Z 朝演奏者；键盘几何 SHA 必须等于该 performance 的手别分配输入身份。
-空间描述为 schema 2，记录骨骼父子关系，以及每个 GLB primitive 的 node／mesh／primitive 索引、顶点／三角形数和源／原生形态通道名。
+空间描述为 schema 2，记录骨骼父子关系，以及每个源 primitive 的 node／mesh／primitive 索引、顶点／三角形数、源／原生形态通道名及适用的左右手语义。
 空间描述与几何各限 1 MiB，人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
 原生空间归档不引用建筑、房间或捕获环境光；人物与钢琴使用同一舞台的必要照明。
 正式动作使用文档版本 5、`complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
@@ -169,7 +159,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 只准备一次映射供完整姿态消费者复用。
 完整拓扑依赖独立固定的导入证据；此路径不逐次读取人物的 `MeshResource.contents`。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
-当前人物的导入布局仅在 visionOS Simulator 27.2 实测；同一系统基线的 Vision Pro 真机仍待验证。
+Rain 已在 macOS RealityKit 读回原生骨架；完整动作合同及真机演出仍待独立验证。
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
@@ -177,8 +167,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 原生包的几何与全部动作局部矩阵由 `Tools/Performer/native/piano_asset.py` 只读校验；
 人物坐姿读取同一 USDZ 的实际坐垫三角面。维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 
-完整人物与钢琴使用 `Tools/Performer/native/export_recital_assets.py -- --performer SOURCE --piano SOURCE --output NEW_DIRECTORY`。
-人物暂时保留精确 GLB 蒙皮输入；钢琴目录为正式资产的 USDZ、几何和清单。工具冻结复核输入，逐字节复制已验证钢琴包，最后才发布空间描述。
+Rain 原生转换由 `Tools/Performer/native/export_rain_preview.py` 执行，坐姿标定复用实际琴体几何。完整动作仍需另行验收。
 
 ## R1 离线工具
 

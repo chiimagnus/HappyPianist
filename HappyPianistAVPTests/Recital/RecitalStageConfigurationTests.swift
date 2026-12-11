@@ -83,33 +83,17 @@ struct RecitalStageConfigurationTests {
         root.children.removeAll()
     }
 
-    @Test func calibrationChangesCannotReuseCompleteMotionOnOtherwiseIdenticalModels() async throws {
+    @Test func defaultStageUsesOriginalScaleRainWithoutMotionBinding() async throws {
         let stage = try await RecitalStageResources.bundled()
-        guard var assets = stage.assets else {
-            #expect(stage.configuration.performer.binding == .staticPreview)
-            #expect(stage.nativeImportContract == nil)
-            return
+        #expect(stage.configuration.performer.binding == .staticPreview)
+        #expect(stage.assets == nil)
+        #expect(stage.nativeImportContract == nil)
+        #expect(stage.researchMotionURLs.isEmpty)
+        if stage.configuration.scope == .distribution {
+            #expect(stage.configuration.id == "rain-v4")
+            #expect(stage.configuration.performer.jointCount == 393)
+            #expect(stage.configuration.presentation.scale == 1)
         }
-        assets.motion = .init(file: "motion.json", sha256: String(repeating: "a", count: 64))
-        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) { try assets.validate(configuration: stage.configuration) }
-        assets.stagePhysicalIdentity = stage.configuration.physicalIdentity
-        try assets.validate(configuration: stage.configuration)
-        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(stage.configuration)) as? [String: Any])
-        var performer = try #require(json["performer"] as? [String: Any])
-        var calibration = performer["calibration"] as? [String: Any]
-            ?? ["file": "calibration-fixture.json"]
-        calibration["sha256"] = String(repeating: "0", count: 64)
-        performer["calibration"] = calibration
-        json["performer"] = performer
-        let changed = try JSONDecoder().decode(RecitalStageConfiguration.self, from: JSONSerialization.data(withJSONObject: json))
-        try changed.validate(allowResearch: true)
-        #expect(changed.physicalIdentity != stage.configuration.physicalIdentity)
-        #expect(changed.performer.model == stage.configuration.performer.model)
-        #expect(changed.performer.rig == stage.configuration.performer.rig)
-        #expect(changed.piano == stage.configuration.piano)
-        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) { try assets.validate(configuration: changed) }
-        assets.motion = nil
-        try assets.validate(configuration: changed)
     }
 
     @Test func cancellationCannotPublishASelectedStage() async throws {

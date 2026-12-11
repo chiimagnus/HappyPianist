@@ -102,7 +102,7 @@ the tool rechecks those bytes before writing. Omitting this option uses the curr
 reference keyboard geometry. The selected geometry and the source score remain unchanged.
 
 To select the same authored stage as the App, use
-`--stage-configuration Tools/Build/stage-cc0.json --stage-asset-root .` instead.
+`--stage-configuration Tools/Build/stage-rain-v4.json --stage-asset-root .` instead.
 The shared `Practice.RecitalStageConfiguration` validates the configuration;
 the exporter checks every model, rig, calibration, native import contract, geometry
 and optional research-motion file against its recorded SHA before preparation and
@@ -222,10 +222,10 @@ HP_EXPORT_BINARY="$(swift build --package-path Tools/PerformanceExport \
   -c release --show-bin-path)/PerformanceExport"
 python3 Tools/PerformanceExport/prepare_recital_assets.py \
   --binary "$HP_EXPORT_BINARY" --output .build/r1-music-review \
-  --stage-configuration Tools/Build/stage-cc0.json --stage-asset-root .
+  --stage-configuration Tools/Build/stage-rain-v4.json --stage-asset-root .
 ```
 
-Use a new output directory. The default stage is `Tools/Build/stage-cc0.json`;
+Use a new output directory. The default stage is `Tools/Build/stage-rain-v4.json`;
 `--piece <music-directory-name>` can select one or several reviewed pieces.
 An explicit `--keyboard-geometry` remains available for a geometry-only experiment.
 The generator writes candidate/plan logs and a report, with each song's accepted

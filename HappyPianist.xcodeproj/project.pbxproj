@@ -41,7 +41,7 @@
 		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = Tools/Build/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
-		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/performer.usdz; sourceTree = SOURCE_ROOT; };
+		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/Rain/performer.usdz; sourceTree = SOURCE_ROOT; };
 		D85596AC2F83FF72005BE7FE /* RealityKitContent */ = {isa = PBXFileReference; lastKnownFileType = text; path = RealityKitContent; sourceTree = "<group>"; };
 		D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistAVP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -562,7 +562,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-cc0.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-v4.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
@@ -630,7 +630,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-cc0.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-v4.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;

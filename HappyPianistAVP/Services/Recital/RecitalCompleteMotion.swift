@@ -311,14 +311,14 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         let meshes = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.source, $0) })
         for (row, driver) in try cmcRowDrivers() {
             guard let mesh = meshes[binding.morphs[row].source],
-                  mesh.nativeID.hasPrefix(driver == 0 ? "Performer_Hand_l_P" : "Performer_Hand_r_P") else {
+                  mesh.hand == (driver == 0 ? .left : .right) else {
                 throw RecitalCompleteMotionError.binding
             }
         }
         for (handIndex, hand) in hands.enumerated() {
             for (digitIndex, digit) in hand.digits.enumerated() {
                 guard let mesh = meshes[digit.surface.source], digit.surface.index < mesh.vertices,
-                      mesh.nativeID.hasPrefix(handIndex == 0 ? "Performer_Hand_l_P" : "Performer_Hand_r_P") else {
+                      mesh.hand == (handIndex == 0 ? .left : .right) else {
                     throw RecitalCompleteMotionError.binding
                 }
                 if let morph = binding.morphs.first(where: { $0.source == digit.surface.source }), morph.mesh != digit.surface.mesh {

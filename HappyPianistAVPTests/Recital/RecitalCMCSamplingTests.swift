@@ -89,20 +89,18 @@ struct RecitalCMCSamplingTests {
         try JSONDecoder().decode(Document.self, from: JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
     }
 
-    private func assets(_ document: Document, swapHandIDs: Bool = false) throws -> RecitalSpatialAssets {
+    private func assets(_ document: Document, swapHandSides: Bool = false) throws -> RecitalSpatialAssets {
         let digest = String(repeating: "1", count: 64)
         let meshes: [[String: Any]] = document.binding.morphs.enumerated().map { index, row in
-            let nativeID: String
-            if row.source.nodeIndex == 3 { nativeID = "Performer_Face" }
-            else {
-                let left = (row.source.nodeIndex == 1) != swapHandIDs
-                nativeID = "Performer_Hand_\(left ? "l" : "r")_P\(row.source.primitiveIndex)"
-            }
-            return ["name": row.mesh, "nativeID": nativeID,
+            var mesh: [String: Any] = ["name": row.mesh, "nativeID": "mesh_\(index)",
                 "source": ["nodeIndex": row.source.nodeIndex, "meshIndex": row.source.meshIndex,
                            "primitiveIndex": row.source.primitiveIndex],
                 "vertices": 3, "triangles": 1,
                 "morphChannels": row.names.map { ["name": $0, "nativeName": "native_\($0)"] }]
+            if row.source.nodeIndex != 3 {
+                mesh["hand"] = ((row.source.nodeIndex == 1) != swapHandSides) ? "left" : "right"
+            }
+            return mesh
         }
         let joints: [[String: Any]] = document.binding.joints.map {
             ["name": $0.name, "parent": $0.parent.map { $0 as Any } ?? NSNull(),
@@ -242,11 +240,11 @@ struct RecitalCMCSamplingTests {
         #expect(throws: (any Error).self) { try RecitalPerformerTrack(document: self.document(value)) }
     }
 
-    @Test func sourceHandLabelsMustMatchTheActualNativePrimitiveIdentity() throws {
+    @Test func declaredHandSidesMustMatchTheActualSourcePrimitiveIdentity() throws {
         let document = try document(fixture(reverseRows: true))
         _ = try RecitalPerformerTrack(document: document)
         try document.validateBinding(assets(document))
-        #expect(throws: RecitalCompleteMotionError.binding) { try document.validateBinding(assets(document, swapHandIDs: true)) }
+        #expect(throws: RecitalCompleteMotionError.binding) { try document.validateBinding(assets(document, swapHandSides: true)) }
     }
 
     @Test func cancelledSamplingThrowsAndAFreshSampleStillWorks() async throws {
