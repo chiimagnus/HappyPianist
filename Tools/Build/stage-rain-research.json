@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "rain-native-research",
+  "scope": "localResearch",
+  "performer": {
+    "id": "rain-v4",
+    "title": "Rain",
+    "model": {
+      "file": "Resources/Performer/Rain/performer.usdz",
+      "sha256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4"
+    },
+    "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
+    "rig": {
+      "file": "Resources/Performer/Rain/rig.json",
+      "sha256": "e90a68d213aa381da5d8985b035b5c5dc744db6a55e0354f32e37bd9bd88d6c2"
+    },
+    "calibration": {
+      "file": "Resources/Performer/Rain/calibration.json",
+      "sha256": "b6ad664bdb30c7b0c686f3d6aed27894c5b0fdd80fe1565e79adcd00a79ba4be"
+    },
+    "nativeImportContract": {
+      "file": "Resources/Performer/Rain/native-import-contract.json",
+      "sha256": "1ef28acab05a2a9a813c559bbfdaafd9cac991a6a680d1eee91e14aa3f6ef448"
+    },
+    "binding": "verifiedNativeBinding",
+    "jointCount": 393,
+    "license": "Rain Rig (CC) Blender Foundation | https://studio.blender.org/characters/rain/v4/ | CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ | Adapted seated pose, native rig and materials."
+  },
+  "piano": {
+    "id": "cc0-baby-grand",
+    "model": {
+      "file": "Resources/Piano/piano.usdz",
+      "sha256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044"
+    },
+    "sourceSHA256": "d63fcef58559be999033d89af94ada30725ea0df1075f15b90b63bf065bc0044",
+    "geometry": {
+      "file": "Resources/Piano/piano-geometry.json",
+      "sha256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de"
+    },
+    "license": "CC0; provenance: Resources/Piano/README.md"
+  },
+  "presentation": {
+    "scale": 1,
+    "yawRadians": 0
+  }
+}

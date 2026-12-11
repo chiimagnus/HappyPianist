@@ -22,7 +22,6 @@ struct RecitalMotionBindingTests {
         }
         let morphs: [[String: Any]] = withMorph ? [["mesh": "part-0", "source": source(0), "names": ["expression"]]] : []
         var moving = Array(repeating: rest, count: jointCount)
-        moving[0]["position"] = [0.02, 0, 0]
         moving[jointCount - 1]["rotation"] = [0, 0, sin(0.2), cos(0.2)]
         let frames: [[String: Any]] = [
             ["time": 0.0, "joints": Array(repeating: rest, count: jointCount),
@@ -33,7 +32,7 @@ struct RecitalMotionBindingTests {
         let hashes = Dictionary(uniqueKeysWithValues: ["performer", "rig", "piano", "performance", "geometry",
             "performanceDocument", "geometryDocument"].map { ($0, digest) })
         return ["version": 6, "motionContract": ["kind": "complete-local-trs/v1",
-                "interpolation": "linear-position-and-morph/slerp-local-rotation"],
+                "interpolation": RecitalPoseSampling.interpolation],
             "hashes": hashes, "sourceHashes": ["unit": digest], "binding": ["joints": joints, "morphs": morphs],
             "hands": hands, "frames": frames, "review": ["violations": ["synthetic; not an actual performance"],
                 "remainingRequirements": ["real contact"], "checkedIntervals": 1, "actualFrameSamples": 2]]
@@ -72,7 +71,7 @@ struct RecitalMotionBindingTests {
         #expect(throws: RecitalCompleteMotionError.binding) { try doc.validateBinding(assets(doc, swapped: true)) }
         let mid = try #require(try track.pose(at: 0.5))
         #expect(mid.joints.count == 393)
-        #expect(mid.joints[0].position == [0.01, 0, 0])
+        #expect(mid.joints[0].position == [0, 0, 0])
         #expect(abs(mid.joints[392].rotation[2] - sin(0.1)) < 1e-12)
         #expect(mid.morphs == (withMorph ? [[0.5]] : []))
         #expect(try track.pose(at: 0)?.joints[392].rotation == doc.frames[0].pose.joints[392].rotation)
@@ -84,17 +83,157 @@ struct RecitalMotionBindingTests {
         var old = try fixture(jointCount: 3)
         old["version"] = 5
         #expect(throws: RecitalCompleteMotionError.shape) { try RecitalPerformerTrack(document: document(old)) }
+        var legacyInterpolation = try fixture(jointCount: 3)
+        legacyInterpolation["motionContract"] = ["kind": "complete-local-trs/v1",
+            "interpolation": "linear-position-and-morph/slerp-local-rotation"]
+        #expect(throws: RecitalCompleteMotionError.shape) {
+            try RecitalPerformerTrack(document: document(legacyInterpolation))
+        }
         let joints: [Document.Binding.Joint] = [
             .init(name: "root", parent: nil, rest: rest),
-            .init(name: "arbitrary-name", parent: "root", rest: rest, allowsTranslation: true),
+            .init(name: "arbitrary-name", parent: "root", rest: rest),
             .init(name: "pelvis", parent: "root", rest: rest)
         ]
         let binding = Document.Binding(joints: joints, morphs: [])
         let displaced = Document.JointTransform(position: [0.01, 0, 0], rotation: rest.rotation, scale: rest.scale)
-        try binding.validate(.init(time: 0, joints: [rest, displaced, rest], morphs: []))
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0, joints: [rest, displaced, rest], morphs: []))
+        }
         #expect(throws: RecitalCompleteMotionError.binding) {
             try binding.validate(.init(time: 0, joints: [rest, rest, displaced], morphs: []))
         }
+    }
+
+    private func anatomicalBinding(parent: String = "upper") throws -> Document.Binding {
+        let identity: [String: Any] = ["position": [0.0, 0, 0], "rotation": [0.0, 0, 0, 1], "scale": [1.0, 1, 1]]
+        var upper = identity, lower = identity
+        upper["position"] = [0.1, 0, 0]
+        lower["position"] = [0.1, 0.3, 0]
+        return try JSONDecoder().decode(Document.Binding.self, from: JSONSerialization.data(withJSONObject: [
+            "joints": [
+                ["name": "root", "rest": identity],
+                ["name": "upper", "parent": "root", "rest": upper],
+                ["name": "lower", "parent": "root", "anatomicalParent": parent, "rest": lower]
+            ], "morphs": []
+        ]))
+    }
+
+    @Test func anatomicalTranslationOnlyCompensatesForImportedParentage() throws {
+        let binding = try anatomicalBinding()
+        let angle = 0.5
+        let rotation = [0.0, 0, sin(angle / 2), cos(angle / 2)]
+        let upper = Document.JointTransform(position: [0.1, 0, 0], rotation: rotation, scale: rest.scale)
+        let lower = Document.JointTransform(position: [0.1 - 0.3 * sin(angle), 0.3 * cos(angle), 0],
+                                            rotation: rotation, scale: rest.scale)
+        try binding.validate(.init(time: 0, joints: [rest, upper, lower], morphs: []))
+        let stretched = Document.JointTransform(position: [lower.position[0], lower.position[1] + 0.001, 0],
+                                                rotation: rotation, scale: rest.scale)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0, joints: [rest, upper, stretched], morphs: []))
+        }
+        let nonUnit = Document.JointTransform(position: lower.position,
+            rotation: rotation.map { $0 * 1.0002 }, scale: rest.scale)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0, joints: [rest, upper, nonUnit], morphs: []))
+        }
+        let resized = Document.JointTransform(position: lower.position, rotation: rotation, scale: [1, 1.001, 1])
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0, joints: [rest, upper, resized], morphs: []))
+        }
+    }
+
+    @Test func interpolatedCompensationPreservesTheAnatomicalArc() throws {
+        let binding = try anatomicalBinding()
+        let a = Document.Pose(time: 0, joints: binding.joints.map(\.rest), morphs: [])
+        let angle = 0.5
+        let rotation = [0.0, 0, sin(angle / 2), cos(angle / 2)]
+        let upper = Document.JointTransform(position: [0.1, 0, 0], rotation: rotation, scale: rest.scale)
+        let lower = Document.JointTransform(position: [0.1 - 0.3 * sin(angle), 0.3 * cos(angle), 0],
+                                            rotation: rotation, scale: rest.scale)
+        let b = Document.Pose(time: 1, joints: [rest, upper, lower], morphs: [])
+        try binding.validate(a)
+        try binding.validate(b)
+        for time in [0.000001, 0.25, 0.5, 0.75, 0.999999] {
+            let sample = try RecitalPoseSampling.interpolate(a, b, at: time, using: binding.poseValidation())
+            try binding.validate(sample)
+            let expected = SIMD3(0.1 - 0.3 * sin(angle * time), 0.3 * cos(angle * time), 0.0)
+            #expect(simd_distance(SIMD3(sample.joints[2].position), expected) < 0.0000001)
+            #expect(sample.joints[0].position == a.joints[0].position)
+            #expect(sample.joints[1].position == a.joints[1].position)
+            #expect(sample.joints.map(\.scale) == a.joints.map(\.scale))
+        }
+        let invalid = Document.Pose(time: b.time, joints: [rest, upper,
+            .init(position: [lower.position[0] + 0.001, lower.position[1], 0], rotation: rotation, scale: rest.scale)], morphs: [])
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try RecitalPoseSampling.interpolate(a, invalid, at: 0.5, using: binding.poseValidation())
+        }
+    }
+
+    @Test func rootTranslationCannotInventUnmeasuredBodySupport() throws {
+        let binding = try anatomicalBinding()
+        let moved = Document.JointTransform(position: [0.001, 0, 0], rotation: rest.rotation, scale: rest.scale)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0, joints: [moved, binding.joints[1].rest, binding.joints[2].rest], morphs: []))
+        }
+    }
+
+    @Test(arguments: ["missing", "lower", "root"])
+    func anatomicalParentMustBeARealDifferentParent(_ parent: String) throws {
+        let binding = try anatomicalBinding(parent: parent)
+        #expect(throws: RecitalCompleteMotionError.binding) { try binding.jointPaths() }
+    }
+
+
+    @Test func fixedChannelsRejectEvenOneULPOfUnlicensedMotion() throws {
+        let binding = try anatomicalBinding()
+        var scale = binding.joints[2].rest.scale
+        scale[0] = Double(Float(scale[0]).nextUp)
+        let scaled = Document.JointTransform(position: binding.joints[2].rest.position,
+            rotation: rest.rotation, scale: scale)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0,
+                joints: [rest, binding.joints[1].rest, scaled], morphs: []))
+        }
+        var position = binding.joints[1].rest.position
+        position[0] = position[0].nextUp
+        let translated = Document.JointTransform(position: position, rotation: rest.rotation, scale: rest.scale)
+        #expect(throws: RecitalCompleteMotionError.binding) {
+            try binding.validate(.init(time: 0,
+                joints: [rest, translated, binding.joints[2].rest], morphs: []))
+        }
+    }
+
+    @Test(arguments: ["otherParent", "restOffset", "restScale"])
+    func compensationCannotRedefineTheTrustedAnatomy(change: String) throws {
+        let declared = try anatomicalBinding().joints + [
+            Document.Binding.Joint(name: "other", parent: "root", rest: rest)
+        ]
+        let file = RecitalManifest.File(file: "unit", sha256: digest)
+        let source = RecitalSpatialAssets(version: 3, units: "metres", upAxis: "Y", pianistDirection: "+Z",
+            performer: file, piano: file, geometry: file, performerSourceSha256: digest, rigSourceSha256: digest,
+            meshes: [.init(name: "body", native: .init(modelID: "body", partID: "part"),
+                source: .init(nodeIndex: 0, meshIndex: 0, primitiveIndex: 0),
+                vertices: 3, triangles: 1, morphChannels: [])],
+            pianoSourceSha256: digest,
+            joints: declared.map { .init(name: $0.name, parent: $0.parent,
+                translation: $0.rest.position.map(Float.init), rotation: $0.rest.rotation.map(Float.init),
+                scale: $0.rest.scale.map(Float.init), anatomicalParent: $0.anatomicalParent) })
+        let binding = try Document.Binding.make(assets: source)
+        var joints = binding.joints
+        let original = joints[2]
+        var position = original.rest.position, scale = original.rest.scale
+        var parent = original.anatomicalParent
+        switch change {
+        case "otherParent": parent = "other"
+        case "restOffset": position[0] += 0.0000001
+        case "restScale": scale[0] = scale[0].nextUp
+        default: break
+        }
+        joints[2] = .init(name: original.name, parent: original.parent,
+            rest: .init(position: position, rotation: original.rest.rotation, scale: scale), anatomicalParent: parent)
+        let changed = Document.Binding(joints: joints, morphs: [])
+        _ = try changed.jointPaths()
+        #expect(throws: RecitalCompleteMotionError.binding) { try changed.validateAssets(source) }
     }
 
     @Test func unorderedHierarchyAndCyclesAreHandledWithoutRecursion() throws {

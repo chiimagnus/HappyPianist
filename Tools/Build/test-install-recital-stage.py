@@ -125,7 +125,8 @@ class StageInstallationTests(unittest.TestCase):
             for identifier in ("alpha", "beta", "other-stage"):
                 folder = source.parent / "motions" / identifier
                 folder.mkdir(parents=True)
-                motion = {"version": 1, "kind": "research-local-trs/v1", "title": identifier, "identities": {
+                motion = {"version": 1, "kind": "research-local-trs/v1", "interpolation": installer.MOTION_INTERPOLATION,
+                          "title": identifier, "identities": {
                     "score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
                     "physicalConfiguration": ("other" if identifier == "other-stage"
                                               else installer.physical_identity(self.value))}}
@@ -155,6 +156,12 @@ class StageInstallationTests(unittest.TestCase):
         value["title"] = "updated candidate"
         path.write_text(json.dumps(value))
         self.assertEqual(installer.discover_research_motions(music, fixture)[0][1]["title"], "updated candidate")
+        for interpolation in (None, "linear-position-and-morph/slerp-local-rotation", "unknown"):
+            with self.subTest(interpolation=interpolation):
+                value["interpolation"] = interpolation
+                path.write_text(json.dumps(value))
+                with self.assertRaisesRegex(ValueError, "interpolation"):
+                    installer.discover_research_motions(music, fixture)
 
     def test_registration_generates_private_xcode_lists_without_sidecar(self):
         spec = importlib.util.spec_from_file_location("motion_register", ROOT / "Tools/PerformanceExport/register_research_motion.py")
@@ -167,7 +174,8 @@ class StageInstallationTests(unittest.TestCase):
         source = self.root / "Resources/Music/song/score.musicxml"
         source.write_text("actual source score")
         motion = folder / "motion.json"
-        document = {"version": 1, "kind": "research-local-trs/v1", "title": "Test fixture",
+        document = {"version": 1, "kind": "research-local-trs/v1", "interpolation": installer.MOTION_INTERPOLATION,
+                    "title": "Test fixture",
                     "identities": {"score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
                                    "physicalConfiguration": installer.physical_identity(self.value)}}
         motion.write_text(json.dumps(document))

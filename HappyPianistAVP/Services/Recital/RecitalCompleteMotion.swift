@@ -36,7 +36,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         let performanceDocument, geometryDocument: String
         var values: [String] { [performer, rig, piano, performance, geometry, performanceDocument, geometryDocument] }
     }
-    struct JointTransform: Decodable, Sendable {
+    struct JointTransform: Codable, Sendable {
         let position: [Double]
         let rotation: [Double]
         let scale: [Double]
@@ -44,7 +44,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         var isValid: Bool {
             Self.vector(position, count: 3) && Self.vector(rotation, count: 4)
                 && Self.vector(scale, count: 3) && scale.allSatisfy { Float($0) > 0 }
-                && abs(rotation.reduce(0) { $0 + $1 * $1 } - 1) < 0.001
+                && abs(rotation.reduce(0) { $0 + $1 * $1 } - 1) < 0.00001
         }
 
         var matrix: simd_double4x4 {
@@ -58,14 +58,15 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             value.count == count && value.allSatisfy { $0.isFinite && Float($0).isFinite }
         }
     }
-    struct Binding: Decodable, Sendable {
-        struct Joint: Decodable, Sendable {
+    struct Binding: Codable, Sendable {
+        struct Joint: Codable, Sendable {
             let name: String
             let parent: String?
             let rest: JointTransform
-            var allowsTranslation: Bool? = nil
+            /// Only parentage compensation is permitted; this is not a free translation channel.
+            var anatomicalParent: String? = nil
         }
-        struct Morph: Decodable, Sendable {
+        struct Morph: Codable, Sendable {
             let mesh: String
             let source: RecitalSourcePrimitive
             let names: [String]
@@ -101,7 +102,37 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
                     parentPath = path
                 }
             }
+            // Validate the anatomical hierarchy as well as the imported hierarchy.
+            // A different parent is pinned by the independent asset contract.
+            for joint in joints {
+                if let parent = joint.anatomicalParent {
+                    guard joint.parent != nil, parent != joint.parent, parent != joint.name,
+                          indexes[parent] != nil else { throw RecitalCompleteMotionError.binding }
+                }
+            }
+            for index in joints.indices {
+                var cursor: Int? = index
+                var visiting = Set<Int>()
+                while let current = cursor {
+                    guard visiting.insert(current).inserted else { throw RecitalCompleteMotionError.binding }
+                    let joint = joints[current]
+                    cursor = (joint.anatomicalParent ?? joint.parent).flatMap { indexes[$0] }
+                }
+            }
             return paths.compactMap { $0 }
+        }
+
+        /// Build the same pinned binding for research export and native publication.
+        static func make(assets: RecitalSpatialAssets) throws -> Self {
+            let value = Self(joints: assets.joints.map {
+                .init(name: $0.name, parent: $0.parent,
+                      rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
+                                  scale: $0.scale.map(Double.init)), anatomicalParent: $0.anatomicalParent)
+            }, morphs: assets.meshes.filter { !$0.morphChannels.isEmpty }.map {
+                .init(mesh: $0.name, source: $0.source, names: $0.morphChannels.map(\.name))
+            })
+            try value.validateAssets(assets)
+            return value
         }
 
         /// Checks the authored binding independently of a native entity's current pose.
@@ -118,19 +149,15 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             guard Set(declaredJoints.keys) == Set(joints.map(\.name)) else {
                 throw RecitalCompleteMotionError.binding
             }
-            var nativeRest: [JointTransform] = []
             for joint in joints {
                 guard let source = declaredJoints[joint.name], source.parent == joint.parent,
-                      (source.allowsTranslation ?? false) == (joint.allowsTranslation ?? false) else {
+                      source.anatomicalParent == joint.anatomicalParent,
+                      joint.rest.position == source.translation.map(Double.init),
+                      joint.rest.scale == source.scale.map(Double.init) else {
                     throw RecitalCompleteMotionError.binding
                 }
-                nativeRest.append(.init(position: source.translation.map(Double.init),
-                                        rotation: source.rotation.map(Double.init), scale: source.scale.map(Double.init)))
-            }
-            let sourceWorlds = worldMatrices(joints.map(\.rest))
-            let nativeWorlds = worldMatrices(nativeRest)
-            for (source, native) in zip(sourceWorlds, nativeWorlds) {
-                guard RecitalCompleteMotionDocument.maximumDifference(source, native) <= 0.0001 else {
+                let rotation = source.rotation.map(Double.init)
+                guard joint.rest.rotation == rotation || joint.rest.rotation == rotation.map({ -$0 }) else {
                     throw RecitalCompleteMotionError.binding
                 }
             }
@@ -141,20 +168,111 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             }
         }
 
-        func validate(_ pose: Pose) throws {
-            guard pose.time.isFinite, pose.time >= 0, pose.joints.count == joints.count,
-                  pose.morphs.count == morphs.count else { throw RecitalCompleteMotionError.shape }
-            for (index, value) in pose.joints.enumerated() {
-                let joint = joints[index]
-                guard value.isValid, value.scale == joint.rest.scale,
-                      joint.parent == nil || joint.allowsTranslation == true || value.position == joint.rest.position
-                else { throw RecitalCompleteMotionError.binding }
+        struct PoseValidation: Sendable {
+            struct Compensation: Sendable {
+                let joint: Int
+                let parent: Int
+                let offset: SIMD4<Double>
             }
-            for (index, values) in pose.morphs.enumerated() {
-                guard JointTransform.vector(values, count: morphs[index].names.count) else {
-                    throw RecitalCompleteMotionError.shape
+            let joints: [Joint]
+            let morphCounts: [Int]
+            let parents: [Int?]
+            let order: [Int]
+            let compensation: [Compensation]
+            let compensationIndexes: [Int: Int]
+
+            /// Numerical allowance for native Float parentage conversion, not a reach or contact tolerance.
+            static let maximumCompensationErrorMeters = 0.000002
+
+            /// Construct from rotations only. Fixed channels come from the captured binding;
+            /// serialized poses must still pass validate and are never repaired here.
+            func jointTransforms(rotations: [[Double]]) throws -> [JointTransform] {
+                guard rotations.count == joints.count else { throw RecitalCompleteMotionError.shape }
+                var result = zip(joints, rotations).map { joint, rotation in
+                    JointTransform(position: joint.rest.position, rotation: rotation, scale: joint.rest.scale)
+                }
+                guard result.allSatisfy(\.isValid) else { throw RecitalCompleteMotionError.binding }
+                var worlds = Array(repeating: matrix_identity_double4x4, count: joints.count)
+                for index in order {
+                    let parent = parents[index].map { worlds[$0] } ?? matrix_identity_double4x4
+                    if let row = compensationIndexes[index] {
+                        let constraint = compensation[row]
+                        let target = worlds[constraint.parent] * constraint.offset
+                        let local = simd_inverse(parent) * target
+                        guard local.x.isFinite, local.y.isFinite, local.z.isFinite, abs(local.w - 1) <= 1e-8 else {
+                            throw RecitalCompleteMotionError.binding
+                        }
+                        result[index] = .init(position: [local.x, local.y, local.z],
+                                              rotation: result[index].rotation, scale: result[index].scale)
+                    }
+                    worlds[index] = parent * result[index].matrix
+                }
+                guard result.allSatisfy(\.isValid) else { throw RecitalCompleteMotionError.binding }
+                return result
+            }
+
+            func validate(_ pose: Pose) throws {
+                guard pose.time.isFinite, pose.time >= 0, pose.joints.count == joints.count,
+                      pose.morphs.count == morphCounts.count else { throw RecitalCompleteMotionError.shape }
+                for (index, value) in pose.joints.enumerated() {
+                    let joint = joints[index]
+                    guard value.isValid, value.scale == joint.rest.scale,
+                          joint.anatomicalParent != nil || value.position == joint.rest.position
+                    else { throw RecitalCompleteMotionError.binding }
+                }
+                for (index, values) in pose.morphs.enumerated() {
+                    guard JointTransform.vector(values, count: morphCounts[index]) else {
+                        throw RecitalCompleteMotionError.shape
+                    }
+                }
+                guard !compensation.isEmpty else { return }
+                var worlds = Array(repeating: matrix_identity_double4x4, count: joints.count)
+                for index in order {
+                    worlds[index] = (parents[index].map { worlds[$0] } ?? matrix_identity_double4x4)
+                        * pose.joints[index].matrix
+                }
+                for constraint in compensation {
+                    let expected = worlds[constraint.parent] * constraint.offset
+                    let actual = worlds[constraint.joint].columns.3
+                    guard simd_length(SIMD3(actual.x - expected.x, actual.y - expected.y, actual.z - expected.z))
+                            <= Self.maximumCompensationErrorMeters else { throw RecitalCompleteMotionError.binding }
                 }
             }
+        }
+
+        /// Prepare immutable parent indexes and offsets once for a clip or native publisher.
+        func poseValidation() throws -> PoseValidation {
+            _ = try jointPaths()
+            let indexes = Dictionary(uniqueKeysWithValues: joints.enumerated().map { ($0.element.name, $0.offset) })
+            let parents = joints.map { $0.parent.flatMap { indexes[$0] } }
+            let anatomicalParents = joints.map { $0.anatomicalParent.flatMap { indexes[$0] } }
+            var order: [Int] = []
+            var ready = Set<Int>()
+            while order.count < joints.count {
+                let before = order.count
+                for index in joints.indices where !ready.contains(index) {
+                    guard parents[index].map({ ready.contains($0) }) ?? true,
+                          anatomicalParents[index].map({ ready.contains($0) }) ?? true else { continue }
+                    ready.insert(index)
+                    order.append(index)
+                }
+                guard order.count > before else { throw RecitalCompleteMotionError.binding }
+            }
+            let restWorlds = worldMatrices(joints.map(\.rest))
+            let compensation = try joints.enumerated().compactMap { index, joint -> PoseValidation.Compensation? in
+                guard let name = joint.anatomicalParent, let parent = indexes[name] else { return nil }
+                let offset = simd_inverse(restWorlds[parent]) * restWorlds[index].columns.3
+                guard offset.x.isFinite, offset.y.isFinite, offset.z.isFinite,
+                      abs(offset.w - 1) <= 1e-8 else { throw RecitalCompleteMotionError.binding }
+                return .init(joint: index, parent: parent, offset: offset)
+            }
+            return .init(joints: joints, morphCounts: morphs.map { $0.names.count }, parents: parents,
+                         order: order, compensation: compensation,
+                         compensationIndexes: Dictionary(uniqueKeysWithValues: compensation.enumerated().map { ($0.element.joint, $0.offset) }))
+        }
+
+        func validate(_ pose: Pose) throws {
+            try poseValidation().validate(pose)
         }
 
         /// Kept at authored precision for source/native hierarchy checks, never used to repair a pose.
@@ -179,7 +297,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             return worlds.compactMap { $0 }
         }
     }
-    struct Pose: Decodable, Sendable {
+    struct Pose: Codable, Sendable {
         let time: Double
         let joints: [JointTransform]
         let morphs: [[Double]]
@@ -244,7 +362,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
 
     func validateShape() throws -> [String] {
         guard version == 6, motionContract.kind == "complete-local-trs/v1",
-              motionContract.interpolation == "linear-position-and-morph/slerp-local-rotation",
+              motionContract.interpolation == RecitalPoseSampling.interpolation,
               hashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               !sourceHashes.isEmpty, sourceHashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               frames.count >= 2, binding.morphs.count <= 128,
@@ -265,8 +383,9 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
                   }) else { throw RecitalCompleteMotionError.shape }
         }
         var previous = -Double.infinity
+        let poseValidation = try binding.poseValidation()
         for frame in frames {
-            try binding.validate(frame.pose)
+            try poseValidation.validate(frame.pose)
             guard frame.pose.time > previous, frame.contacts.count == 2,
                   frame.contacts.allSatisfy({ $0.count == 5 }) else { throw RecitalCompleteMotionError.shape }
             previous = frame.pose.time
@@ -382,10 +501,12 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
 struct RecitalPerformerTrack: Sendable {
     let document: RecitalCompleteMotionDocument
     let jointPaths: [String]
+    private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
 
     init(document: RecitalCompleteMotionDocument) throws {
         jointPaths = try document.validateShape()
+        poseValidation = try document.binding.poseValidation()
         self.document = document
     }
 
@@ -399,7 +520,7 @@ struct RecitalPerformerTrack: Sendable {
         let b = frames[right].pose
         if time == b.time { return b }
         let a = frames[right - 1].pose
-        return RecitalPoseSampling.interpolate(a, b, at: time)
+        return try RecitalPoseSampling.interpolate(a, b, at: time, using: poseValidation)
     }
 }
 

@@ -26,7 +26,7 @@ final class RecitalPerformerPose {
         let morphs: [MorphTarget]
     }
 
-    private let binding: RecitalCompleteMotionDocument.Binding
+    private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     private var targets: [Target]
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
@@ -42,7 +42,7 @@ final class RecitalPerformerPose {
          binding: RecitalCompleteMotionDocument.Binding) throws {
         try binding.validateAssets(assets)
         let paths = try binding.jointPaths()
-        self.binding = binding
+        poseValidation = try binding.poseValidation()
         let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.native, $0) })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
@@ -117,7 +117,7 @@ final class RecitalPerformerPose {
 
     /// Validate the complete transaction before mutating any native joint or weight.
     func apply(_ pose: RecitalCompleteMotionDocument.Pose) throws {
-        try binding.validate(pose)
+        try poseValidation.validate(pose)
         let transforms = pose.joints.map(\.nativeTransform)
         for target in targets {
             var component = target.component

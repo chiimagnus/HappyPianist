@@ -24,4 +24,46 @@ Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），�
 `Resources/Performer/Rain/rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
 CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读回 GPU 最终顶点，也不自动证明自然关节域、连续碰撞或完整演奏。
 
-Rain 实际原生部件的回归基准位于 `HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json`：源 USD 的骨骼静止变换、16 个源网格与材质子集，以及独立 macOS RealityKit 捕获的 21 部件拓扑与几何哈希；visionOS 27.2 通过同版资产实测复核。原生部件以 modelID 与 partID 的组合标识，不假定一网格一材质。该夹具仅测试原生绑定，不是正式动态合同；模型身份改变时按同版资产重新捕获。
+### Rain 研究绑定
+
+`Tools/Build/stage-rain-research.json` 选择同版 Rain 与钢琴，引用
+`Resources/Performer/Rain/native-import-contract.json`，仅用于 Debug 研究。
+默认配置仍为 `staticPreview`；可信导入绑定不等于完整动作或演出验收。
+
+绑定来自两次独立读取：`capture_rain_binding.swift` 用 RealityKit 捕获实际原生数据，
+`export_rain_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。
+捕获保留原 modelID／partID、所有位置与法线、原三角索引、每个蒙皮槽（包括零权重）
+和完整 inverse bind 的 Float 位模式；导出器独立重算哈希。
+源／原生顶点位置须精确相等，有向三角形按实际材质子集对应；
+UV／法线缝的相同源材料顶点可组成等价类，原生索引不合并。
+权重对比包括缺项的零值，原生全部槽仍精确固定。
+
+以下命令使用新目录，不覆盖先前证据；Blender 随附 Python 提供 OpenUSD，
+这里只读取 USD，不运行 Blender 控制器或修改模型：
+
+```sh
+HP_BINDING_CAPTURE="$(mktemp -d /Volumes/CRH/HappyPianist-RainBinding.XXXXXX)"
+HP_BINDING_REVIEW="$(mktemp -d "$PWD/.build/rain-binding.XXXXXX")"
+xcrun --sdk macosx swiftc -parse-as-library \
+  -module-cache-path "$HP_BINDING_CAPTURE/ModuleCache" \
+  Tools/Performer/native/capture_rain_binding.swift \
+  -o "$HP_BINDING_CAPTURE/capture-rain-binding"
+"$HP_BINDING_CAPTURE/capture-rain-binding" \
+  Resources/Performer/Rain/performer.usdz "$HP_BINDING_CAPTURE/native-capture.json"
+/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13 \
+  Tools/Performer/native/export_rain_binding.py --source-root "$PWD" \
+  --native-capture "$HP_BINDING_CAPTURE/native-capture.json" \
+  --output-contract "$HP_BINDING_REVIEW/native-import-contract.json" \
+  --output-profile "$HP_BINDING_REVIEW/stage-rain-research.json" \
+  --receipt "$HP_BINDING_REVIEW/receipt.json"
+```
+
+本次独立比较和环境／工具身份保存在
+[本地研究证据](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/receipt.json)及
+[本地执行记录](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/execution.json)。
+`HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json` 原样来自本次产物。
+同版 visionOS Simulator 已验证实际导入、全部蒙皮槽与 inverse bind、静止姿态发布。
+这些检查只验绑定，不证明触键、解剖关节域或完整演奏；命令、回执与限制见[运行与验收](../../docs/testing.md)。
+模型、rig 或验证 SDK 改变后须重新捕获与复验。
+补偿平移与共享采样语义见[演奏质量](../../docs/piano-performance-quality.md#原生绑定与入场)；
+曲目动作的生成与注册见 [PerformanceExport](../PerformanceExport/README.md#register-a-research-motion-candidate)。

@@ -33,6 +33,8 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let normalBufferSHA256: String?
         let triangleIndexBufferSHA256: String?
         let blendShapePositionBufferSHA256: [String: String]?
+        var skinInfluencesPerVertex: Int? = nil
+        var skinInfluenceBufferSHA256: String? = nil
 
         fileprivate var hasGeometryEvidence: Bool {
             positionBufferSHA256 != nil || normalBufferSHA256 != nil
@@ -80,6 +82,58 @@ struct RecitalNativeImportContract: Codable, Sendable {
                     throw GeometryFailure.mismatch(id + "/POSITION/" + name)
                 }
             }
+        }
+
+        fileprivate func validateSkin(_ actual: PartGeometry, jointCount: Int) throws {
+            let id = modelID + "/" + partID
+            guard let width = skinInfluencesPerVertex, width > 0,
+                  let expected = skinInfluenceBufferSHA256, RecitalSpatialAssets.isDigest(expected),
+                  let skin = actual.skin, skin.influencesPerVertex == width else {
+                throw GeometryFailure.missingEvidence(id + "/skin")
+            }
+            guard try Self.skinSHA256(skin, vertices: vertices, jointCount: jointCount) == expected else {
+                throw GeometryFailure.mismatch(id + "/skin")
+            }
+        }
+
+        /// Ordered signed Int64 little-endian joint index followed by Float32 weight bits.
+        /// Zero-weight slots are hashed too; no index/weight sorting or renormalization.
+        static func skinSHA256(_ skin: Skin, vertices: Int, jointCount: Int) throws -> String {
+            guard vertices > 0, skin.influencesPerVertex > 0, jointCount > 0,
+                  skin.influences.count.isMultiple(of: vertices),
+                  skin.influences.count / vertices == skin.influencesPerVertex else {
+                throw GeometryFailure.invalidEvidence("skin")
+            }
+            for vertex in 0..<vertices {
+                if vertex % 1_024 == 0 { try Task.checkCancellation() }
+                var total: Float = 0
+                for index in vertex * skin.influencesPerVertex..<(vertex + 1) * skin.influencesPerVertex {
+                    let influence = skin.influences[index]
+                    guard influence.weight.isFinite, influence.weight >= 0,
+                          influence.weight == 0 || (0..<jointCount).contains(influence.joint) else {
+                        throw GeometryFailure.invalidEvidence("skin influence")
+                    }
+                    total += influence.weight
+                }
+                guard total.isFinite, abs(total - 1) <= 0.00001 else {
+                    throw GeometryFailure.invalidEvidence("skin weights")
+                }
+            }
+            var digest = SHA256()
+            var words: [UInt32] = []
+            words.reserveCapacity(3 * 1_024)
+            for start in stride(from: 0, to: skin.influences.count, by: 1_024) {
+                try Task.checkCancellation()
+                words.removeAll(keepingCapacity: true)
+                for influence in skin.influences[start..<min(start + 1_024, skin.influences.count)] {
+                    let joint = UInt64(bitPattern: Int64(influence.joint))
+                    words.append(UInt32(truncatingIfNeeded: joint).littleEndian)
+                    words.append(UInt32(truncatingIfNeeded: joint >> 32).littleEndian)
+                    words.append(influence.weight.bitPattern.littleEndian)
+                }
+                words.withUnsafeBytes { digest.update(bufferPointer: $0) }
+            }
+            return digest.finalize().map { String(format: "%02x", $0) }.joined()
         }
 
         private static func vectorsSHA256(_ values: [SIMD3<Float>]) throws -> String {
@@ -158,12 +212,60 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let parts: [Part]
         let groups: [Group]
         let jointPaths: [String]
+        var skeletonBufferSHA256: String? = nil
+        var modelToAsset: [Float]? = nil
 
         func requireGeometryIdentity() throws {
             guard !parts.isEmpty, Set(parts.map(\.identity)).count == parts.count else {
                 throw GeometryFailure.invalidEvidence(entityName)
             }
             for part in parts { try part.requireGeometryIdentity() }
+        }
+
+        /// Hashes named native joint order, parent indices and every inverse-bind coefficient.
+        static func skeletonSHA256(_ joints: [RecitalSkinSurface.Joint]) throws -> String {
+            guard !joints.isEmpty, Set(joints.map(\.name)).count == joints.count else {
+                throw GeometryFailure.invalidEvidence("skeleton")
+            }
+            var bytes = Data()
+            for (index, joint) in joints.enumerated() {
+                try Task.checkCancellation()
+                guard !joint.name.isEmpty, RecitalSkinSurface.affine(joint.inverseBind),
+                      joint.parent.map({ $0 >= 0 && $0 < index }) ?? true else {
+                    throw GeometryFailure.invalidEvidence("skeleton joint")
+                }
+                let name = Array(joint.name.utf8)
+                guard name.count <= Int(UInt32.max) else { throw GeometryFailure.invalidEvidence("joint name") }
+                var length = UInt32(name.count).littleEndian
+                withUnsafeBytes(of: &length) { bytes.append(contentsOf: $0) }
+                bytes.append(contentsOf: name)
+                var parent = Int64(joint.parent ?? -1).littleEndian
+                withUnsafeBytes(of: &parent) { bytes.append(contentsOf: $0) }
+                for column in 0..<4 {
+                    for row in 0..<4 {
+                        var word = joint.inverseBind[column][row].bitPattern.littleEndian
+                        withUnsafeBytes(of: &word) { bytes.append(contentsOf: $0) }
+                    }
+                }
+            }
+            return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        }
+
+        func validateSkin(joints: [RecitalSkinSurface.Joint], geometry: [PartGeometry]) throws {
+            guard let expected = skeletonBufferSHA256, RecitalSpatialAssets.isDigest(expected) else {
+                throw GeometryFailure.missingEvidence(entityName + "/skeleton")
+            }
+            guard try Self.skeletonSHA256(joints) == expected,
+                  geometry.count == parts.count, Set(geometry.map(\.identity)).count == geometry.count else {
+                throw GeometryFailure.mismatch(entityName + "/skeleton")
+            }
+            let actual = Dictionary(uniqueKeysWithValues: geometry.map { ($0.identity, $0) })
+            for part in parts {
+                guard let value = actual[part.identity] else {
+                    throw GeometryFailure.mismatch(part.modelID + "/" + part.partID)
+                }
+                try part.validateSkin(value, jointCount: joints.count)
+            }
         }
 
         func validateGeometry(_ actual: [PartGeometry]) throws {
@@ -272,7 +374,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         .init(joints: sourceJoints.map {
             .init(name: $0.name, parent: $0.parent,
                   rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
-                              scale: $0.scale.map(Double.init)), allowsTranslation: $0.allowsTranslation)
+                              scale: $0.scale.map(Double.init)), anatomicalParent: $0.anatomicalParent)
         }, morphs: [])
     }
 
@@ -291,8 +393,8 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let maximumRestWorldCoefficientError: Double
     }
 
-    /// Checks metadata through public identity/mapping APIs, without reading MeshResource.contents.
-    /// Actual geometry evidence is verified separately from this metadata check.
+    /// Verify the reviewed geometry, skin and inverse binds from one native Contents snapshot.
+    /// Metadata-only historical fixtures cannot authorize a native publisher.
     @MainActor
     func prepare(_ performer: Entity, assets: RecitalSpatialAssets) throws -> Prepared {
         try validate(assets: assets)
@@ -321,6 +423,19 @@ struct RecitalNativeImportContract: Codable, Sendable {
                   Set(model.jointNames) == Set(expected.jointPaths) else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
+            guard let expectedTransform = expected.modelToAsset, expectedTransform.count == 16,
+                  expectedTransform.allSatisfy(\.isFinite) else {
+                throw GeometryFailure.missingEvidence(model.name + "/modelToAsset")
+            }
+            let modelToAsset = model.transformMatrix(relativeTo: performer)
+            guard (0..<4).allSatisfy({ column in
+                (0..<4).allSatisfy { row in
+                    abs(modelToAsset[column][row] - expectedTransform[column * 4 + row]) <= 0.000001
+                }
+            }) else { throw GeometryFailure.mismatch(model.name + "/modelToAsset") }
+            let capture = try RecitalSkinSurface.capture(model: model)
+            try expected.validateGeometry(capture.geometry)
+            try expected.validateSkin(joints: capture.joints, geometry: capture.geometry)
             var partIndices = Set<Int>()
             for part in expected.parts {
                 guard let index = component.mesh.meshPartIndex(modelID: part.modelID, partID: part.partID),
