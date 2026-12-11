@@ -233,3 +233,109 @@ func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() th
         }
     }
 }
+
+@MainActor
+@Test
+func writtenMeterCoordinatesAndAlignmentReachBothNativeRenderingPaths() throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let attributes = [
+        "",
+        "relative-x=\"20\" relative-y=\"10\"",
+        "default-x=\"20\" relative-x=\"10\" default-y=\"-20\" relative-y=\"10\"",
+        "default-x=\"30\" default-y=\"-10\"",
+        "default-y=\"-10\"",
+        "halign=\"center\" valign=\"top\"",
+        "halign=\"right\" valign=\"bottom\"",
+        "valign=\"baseline\""
+    ]
+    func score(_ style: String) throws -> MusicXMLScore {
+        let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">
+        <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>\(note)</measure>
+        <measure number="2"><attributes><time color="#FF0000" \(style)><senza-misura>libero</senza-misura></time></attributes>\(note)</measure>
+        <measure number="3">\(note)</measure></part></score-partwise>
+        """
+        return try MusicXMLParser().parse(data: Data(xml.utf8))
+    }
+    let scores = try attributes.map(score)
+    let plans = scores.map { makeTestScorePerformancePlan(from: $0) }
+    #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
+    let projections = zip(plans, scores).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
+    #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
+    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
+        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
+    let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    let model = GrandStaffNotationPresentationViewModel()
+    for width in [480, 800, 1600] {
+        for theme in [ColorScheme.light, .dark] {
+            func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
+                let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    context: context, focusedHand: nil, scrollTick: Double(q))
+                return try notationRasterInk(presentation, colorScheme: theme)
+            }
+            for variants in [try contexts.map { try render(projections[0], $0) },
+                             try projections.map { try render($0, initial) }] {
+                #expect(variants.allSatisfy { $0.red > 0 })
+                #expect(variants[2].hash == variants[3].hash)
+                #expect(Set([0, 1, 2, 4, 5, 6, 7].map { variants[$0].hash }).count == 7)
+            }
+            print("NOTATION_METER_POSITION|\(width)|\(theme)")
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [1, 2], [-180, 180])
+func displacedMeterInkRemainsVisibleAtViewportEdgesAndReservesItsWrittenExtent(staff: Int, offset: Int) throws {
+    try PianoNotationFont.register()
+    let q = ScoreTimebase.ticksPerQuarter
+    let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type><staff>1</staff></note>"
+    let measures = (1...16).map { index in
+        let attributes: String
+        if index == 1 {
+            attributes = "<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>"
+        } else if index == 8 {
+            attributes = "<attributes><time number=\"\(staff)\" color=\"#FF0000\" relative-x=\"\(offset)\" default-y=\"40\" font-size=\"18\"><beats>3</beats><beat-type>4</beat-type></time></attributes>"
+        } else { attributes = "" }
+        return "<measure number=\"\(index)\">\(attributes)\(note)</measure>"
+    }.joined()
+    let xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(measures)</part></score-partwise>"
+    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let plan = makeTestScorePerformancePlan(from: score)
+    let projection = ScoreNotationProjection(plan: plan, sourceScore: score)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures))
+    let tick = 7 * q
+    let size = CGSize(width: 480, height: 320)
+    let capacity = GrandStaffNotationViewportLayoutService().horizontalStaffSpaceCapacity(size: size, lineSpacing: 14)
+    let context = GrandStaffNotationContext(attributeTimeline: ScoreAttributeTimeline(
+        timeSignatureEvents: score.timeSignatureEvents, keySignatureEvents: score.keySignatureEvents,
+        clefEvents: score.clefEvents), atTick: 0)
+    let found = stride(from: 0, through: 15 * q, by: q / 16).first { scroll in
+        let layout = service.makeLayout(prepared: prepared, context: context,
+            viewportWidthStaffSpaces: capacity, scrollTick: Double(scroll))
+        guard let change = layout.attributeChanges.first(where: { $0.tick == tick && $0.staffNumber == staff }),
+              let ink = change.meterInk else { return false }
+        let left = change.xPosition + ink.bounds.minX / capacity
+        let right = change.xPosition + ink.bounds.maxX / capacity
+        let anchorOutside = change.xPosition < -0.18 || change.xPosition > 1.18
+        return anchorOutside && left > 0.12 && right < 0.95
+    }
+    let scroll = try #require(found)
+    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+        size: size, lineSpacing: 14, prepared: prepared, overlay: .empty, context: context,
+        focusedHand: nil, scrollTick: Double(scroll))
+    let change = try #require(presentation.notationLayout.attributeChanges.first { $0.tick == tick && $0.staffNumber == staff })
+    let ink = try #require(change.meterInk)
+    let viewport = presentation.viewportLayout
+    let center = viewport.yPosition(staffStep: 4, staffNumber: staff) + viewport.canvasYOffset
+    #expect(center - ink.bounds.maxY * viewport.lineSpacing >= 0)
+    #expect(center - ink.bounds.minY * viewport.lineSpacing <= viewport.requiredHeight)
+    let pixels = try notationRasterInk(presentation)
+    #expect(pixels.red > 0)
+    print("NOTATION_METER_EDGE|\(staff)|\(offset)|\(scroll)|\(pixels.red)")
+}

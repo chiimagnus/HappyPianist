@@ -1,13 +1,61 @@
 import CoreGraphics
 import MusicCore
+import SwiftUI
 
 /// One measured engraving for both the fixed header and inline meter changes.
 /// Coordinates are in staff spaces, with y increasing upwards.
 struct GrandStaffMeterInk {
     let path: CGPath
     let width: Double
+    private let baselineY: Double
+
+    struct Placement: Equatable, Sendable {
+        let path: Path
+        let bounds: GrandStaffGlyphBounds
+        let argb: UInt32?
+    }
 
     static let inlineScale = 0.82
+
+    /// Inline coordinates are relative to the attribute column and staff center.
+    static func inlineStart(clef: String?, fifths: Int?, previousFifths: Int?) -> Double {
+        var x = -1.0
+        if ["G", "F", "C"].contains(clef?.uppercased() ?? "") { x += 1.7 }
+        if let fifths {
+            if let previousFifths, previousFifths != 0, previousFifths != fifths {
+                x += Double(abs(max(-7, min(7, previousFifths)))) * 0.78 + 0.3
+            }
+            x += Double(abs(max(-7, min(7, fifths)))) * 0.78 + 0.4
+        }
+        return x
+    }
+
+    /// Written offsets use global tenths and never scale with the glyph.
+    func placed(_ attributes: [String: String], automaticX: Double, scale: Double) -> Placement? {
+        let box = path.boundingBoxOfPath
+        let anchorX: Double = switch attributes["halign"] {
+        case "center": box.midX
+        case "right": box.maxX
+        default: box.minX
+        }
+        let anchorY: Double = switch attributes["valign"] {
+        case "top": box.maxY
+        case "middle": box.midY
+        case "bottom": box.minY
+        case "baseline": baselineY
+        default: 0
+        }
+        let written = GrandStaffWrittenPosition(attributes)
+        let x = written?.x(automatic: automaticX, origin: 0) ?? automaticX
+        let y = written?.y(automatic: 0, origin: 2) ?? 0
+        var transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+            tx: x - anchorX * scale, ty: y - anchorY * scale)
+        guard let placed = path.copy(using: &transform) else { return nil }
+        let bounds = placed.boundingBoxOfPath
+        guard [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite) else { return nil }
+        return .init(path: Path(placed), bounds: .init(minX: bounds.minX, minY: bounds.minY,
+            maxX: bounds.maxX, maxY: bounds.maxY), argb: GrandStaffWrittenColor.argb(attributes["color"]))
+    }
 
     static func make(_ meter: ScoreMeter) -> Self? {
         guard meter.isPrintObjectVisible else { return nil }
@@ -132,9 +180,11 @@ struct GrandStaffMeterInk {
         }
 
         let path = CGMutablePath()
+        var baselineY = 0.0
         if meter.isSenzaMisura {
             guard let text = meter.senzaMisuraText, !text.isEmpty else { return nil }
             let ink = GrandStaffWrittenTextInk.measure(text, attributes: textAttributes, referenceEmStaffSpaces: 2).path
+            baselineY = -ink.boundingBoxOfPath.midY
             place(ink, in: path, x: 0, y: 0)
         } else {
             guard let primary = signature(components: meter.components, symbol: meter.symbolToken,
@@ -169,6 +219,6 @@ struct GrandStaffMeterInk {
         guard !path.isEmpty else { return nil }
         var transform = CGAffineTransform(scaleX: scale, y: scale)
         guard let scaled = path.copy(using: &transform) else { return nil }
-        return .init(path: scaled, width: scaled.boundingBoxOfPath.width)
+        return .init(path: scaled, width: scaled.boundingBoxOfPath.width, baselineY: baselineY * scale)
     }
 }

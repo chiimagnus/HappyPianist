@@ -76,6 +76,7 @@ struct GrandStaffHorizontalSpacingService {
         barlineTicks: Set<Int> = [],
         attributeTicks: Set<Int> = [],
         barlineExtentsByTick: [Int: Double] = [:],
+        attributeLeftExtentsByTick: [Int: Double] = [:],
         attributeRightExtentsByTick: [Int: Double] = [:]
     ) -> Layout {
         let mergedRhythmicColumns = Dictionary(grouping: rhythmicColumns, by: \.tick).values.map { columns in
@@ -110,7 +111,7 @@ struct GrandStaffHorizontalSpacingService {
                         tick: $0,
                         kind: .attribute,
                         durationTicks: 0,
-                        leftExtent: attributeExtent,
+                        leftExtent: attributeLeftExtentsByTick[$0] ?? attributeExtent,
                         rightExtent: attributeRightExtentsByTick[$0] ?? attributeExtent
                     )
                 }
