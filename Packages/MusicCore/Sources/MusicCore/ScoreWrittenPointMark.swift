@@ -2,6 +2,7 @@
 public struct ScoreWrittenPointMark: Equatable, Sendable {
     public enum Owner: Equatable, Hashable, Sendable {
         case direction(ScoreDirectionOccurrenceID)
+        case note(ScoreNoteOccurrenceID)
         case barline(measure: ScoreMeasureOccurrenceID, ordinal: Int)
 
         public var isBarline: Bool {
@@ -15,7 +16,7 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
     }
 
     public enum Run: Equatable, Sendable {
-        case text(String)
+        case text(String, attributes: [String: String] = [:])
         case dynamic(String)
         case beat(ScoreNoteType, dots: Int)
         case symbol(String)

@@ -117,7 +117,7 @@ enum WrittenPointDirectionProjection {
             guard !runs.isEmpty else { return nil }
             let label = runs.compactMap { run -> String? in
                 switch run {
-                case let .dynamic(token), let .text(token): token
+                case let .dynamic(token), let .text(token, _): token
                 default: nil
                 }
             }.joined()

@@ -137,13 +137,8 @@ struct GrandStaffNotationPresentationViewModel {
         var minBassStep = 0
         var maxBassStep = 8
 
-        // An active range may cut a double tremolo between its endpoints.
-        // Its complete anchor pitches still determine the resolved stroke line.
-        let relatedTicks: Set<Int> = if let range = activeTickRange {
-            Set(prepared.doubleTremolos.filter {
-                $0.occurrence.startTick < range.upperBound && $0.occurrence.stopTick >= range.lowerBound
-            }.flatMap { [$0.occurrence.startTick, $0.occurrence.stopTick] })
-        } else { [] }
+        // A clipped span may still depend on both of its source anchors.
+        let relatedTicks = activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
         for entry in prepared.staffExtentSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
             let step = entry.step
             if entry.staffNumber >= 2 {

@@ -8,6 +8,11 @@ struct GrandStaffPointInk: Equatable {
     let source: ScoreWrittenPointMark
     let path: Path
     let bounds: GrandStaffGlyphBounds
+    struct ColoredRun: Equatable {
+        let path: Path
+        let argb: UInt32?
+    }
+    let coloredRuns: [ColoredRun]
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
@@ -17,24 +22,30 @@ struct GrandStaffPointInk: Equatable {
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.removeValue(forKey: "rotation"))
         let horizontal = attributes.removeValue(forKey: "halign") ?? attributes["justify"]
         let vertical = attributes.removeValue(forKey: "valign")
-        let sizeRatio = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        var sizeRatio = 0.0
         // The native shaper is shared by all written text; the caller owns the
         // font's reference em in staff spaces.
         let path = CGMutablePath()
+        var components: [(CGPath, UInt32?)] = []
+        let defaultARGB = GrandStaffWrittenColor.argb(source.attributes["color"])
         var pen: Double = 0
         let pedal = kind == .pedalStart || kind == .pedalStop || kind == .pedalChange
         for run in source.runs {
             let shaped: GrandStaffWrittenTextInk
             var reflected = false
+            var argb = defaultARGB
             switch run {
-            case let .text(text):
-                var style = metrics.wordAttributes(attributes)
+            case let .text(text, local):
+                var style = metrics.wordAttributes(attributes.merging(local) { _, explicit in explicit })
+                argb = GrandStaffWrittenColor.argb(local["color"]) ?? defaultARGB
                 if kind == .dynamic {
                     style["font-style"] = style["font-style"] ?? "italic"
                     style["font-weight"] = style["font-weight"] ?? "bold"
                 }
+                let em = kind == .dynamic ? 1.15 : 0.92
+                sizeRatio = max(sizeRatio, metrics.wordFontRatio(style["font-size"], referenceEmStaffSpaces: em))
                 shaped = GrandStaffWrittenTextInk.measure(text, attributes: style,
-                    referenceEmStaffSpaces: kind == .dynamic ? 1.15 : 0.92)
+                    referenceEmStaffSpaces: em, metrics: metrics)
             case let .dynamic(token):
                 guard let glyphs = dynamicGlyphs(token) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
@@ -60,16 +71,26 @@ struct GrandStaffPointInk: Equatable {
                     musicFont: true, referenceEmStaffSpaces: 4 * metrics.ordinaryMarkScale)
                 reflected = glyph == .curlewSign && orientation == .inverted
             }
-            path.addPath(shaped.path, transform: CGAffineTransform(a: 1, b: 0, c: 0,
-                d: reflected ? -1 : 1, tx: pen, ty: 0))
+            switch run {
+            case .text: break
+            default: sizeRatio = max(sizeRatio, GrandStaffWrittenFontSize.ratio(attributes["font-size"]))
+            }
+            var placement = CGAffineTransform(a: 1, b: 0, c: 0,
+                d: reflected ? -1 : 1, tx: pen, ty: 0)
+            if !shaped.path.isEmpty, let ink = shaped.path.copy(using: &placement) {
+                path.addPath(ink)
+                components.append((ink, argb))
+            }
             pen += shaped.advance
         }
         guard !path.isEmpty else { return nil }
         if let enclosure,
            let outline = GrandStaffWrittenTextInk.enclosurePath(enclosure,
                 bounds: path.boundingBoxOfPath.insetBy(dx: -0.18 * sizeRatio, dy: -0.18 * sizeRatio)) {
-            path.addPath(outline.copy(strokingWithWidth: metrics.lineWidth("enclosure", fallback: 0.065 * sizeRatio),
-                lineCap: .butt, lineJoin: .round, miterLimit: 2))
+            let ink = outline.copy(strokingWithWidth: metrics.lineWidth("enclosure", fallback: 0.065 * sizeRatio),
+                lineCap: .butt, lineJoin: .round, miterLimit: 2)
+            path.addPath(ink)
+            components.append((ink, defaultARGB))
         }
         let box = path.boundingBoxOfPath
         let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
@@ -93,8 +114,13 @@ struct GrandStaffPointInk: Equatable {
         guard let positioned = path.copy(using: &transform) else { return nil }
         let bounds = positioned.boundingBoxOfPath
         guard [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite) else { return nil }
+        let coloredRuns: [ColoredRun] = components.contains { $0.1 != defaultARGB }
+            ? components.compactMap { ink, color in
+                ink.copy(using: &transform).map { ColoredRun(path: Path($0), argb: color) }
+            } : []
         return .init(source: source, path: Path(positioned),
-            bounds: .init(minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY))
+            bounds: .init(minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY),
+            coloredRuns: coloredRuns)
     }
 
     static func dynamicGlyphs(_ token: String) -> [GrandStaffGlyphToken]? {

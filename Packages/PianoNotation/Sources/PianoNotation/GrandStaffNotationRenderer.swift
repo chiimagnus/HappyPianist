@@ -287,14 +287,12 @@ struct GrandStaffNotationRenderer {
                     dash: dash, dashPhase: phase))
             }
             if let label = line.label, let fraction = line.labelFraction {
-                let size = label.fontSize * spacing
-                let font = label.fontFamily.map { Font.custom($0, fixedSize: size) } ?? .system(size: size)
-                var text = Text(label.text).font(font)
-                if label.italic { text = text.italic() }
-                if label.bold { text = text.bold() }
-                let gap = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.15) * spacing
-                local.draw(text.foregroundStyle(color), at: CGPoint(x: length * fraction,
-                    y: -gap - size * 0.65), anchor: .center)
+                let gap = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.15) + 0.2
+                let bounds = label.bounds
+                let transform = CGAffineTransform(a: spacing, b: 0, c: 0, d: -spacing,
+                    tx: length * fraction - bounds.midX * spacing,
+                    ty: (bounds.minY - gap) * spacing)
+                local.fill(label.path.applying(transform), with: .color(color))
             }
         }
     }
@@ -624,8 +622,16 @@ struct GrandStaffNotationRenderer {
                 let point = markPoint(mark, layout: layout)
                 let unit = layout.lineSpacing
                 let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
-                drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
-                    layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                if ink.coloredRuns.isEmpty {
+                    drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                        layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                    }
+                } else {
+                    for run in ink.coloredRuns {
+                        drawWrittenMarkInk(run.argb, in: context) { layer, color, opacity in
+                            layer.fill(run.path.applying(transform), with: .color(color.opacity(opacity)))
+                        }
+                    }
                 }
                 continue
             }
@@ -1156,10 +1162,10 @@ struct GrandStaffNotationRenderer {
             let outwardY = (isAbove ? min(start.y, end.y) : max(start.y, end.y))
                 + (isAbove ? -1 : 1) * layout.lineSpacing * Double(1 + tuplet.nestingLevel)
             let centerX = (start.x + end.x) / 2
-            let label = tupletLabel(tuplet.display, layout: layout).map { context.resolve($0) }
-            let labelSize = label?.measure(in: layout.size) ?? .zero
-            let desiredGap = tuplet.display.isSingleNumber ? layout.lineSpacing * 0.8
-                : (label == nil ? 0 : labelSize.width / 2 + layout.lineSpacing * 0.25)
+            let label = tuplet.display.label
+            let labelSize = label.map { CGSize(width: $0.bounds.width * layout.lineSpacing,
+                height: $0.bounds.height * layout.lineSpacing) } ?? .zero
+            let desiredGap = label == nil ? 0 : labelSize.width / 2 + layout.lineSpacing * 0.25
             let hasBracket = tuplet.bracketToken?.lowercased() != "no"
             // If the label cannot leave a legible arm at both ends, keep the full
             // bracket and place the label outside it instead of collapsing it.
@@ -1205,36 +1211,16 @@ struct GrandStaffNotationRenderer {
             }
 
             if let label {
-                context.draw(label, at: CGPoint(x: centerX, y: labelY), anchor: .center)
+                let unit = layout.lineSpacing
+                let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                    tx: centerX - label.bounds.midX * unit, ty: labelY + label.bounds.midY * unit)
+                for run in label.runs {
+                    drawWrittenMarkInk(run.argb, in: context) { layer, color, opacity in
+                        layer.fill(run.path.applying(transform), with: .color(color.opacity(opacity)))
+                    }
+                }
             }
         }
-    }
-
-    private func tupletLabel(_ display: GrandStaffTupletDisplay,
-                             layout: GrandStaffNotationViewportLayoutService.Layout) -> Text? {
-        func text(_ portion: GrandStaffTupletDisplay.Portion) -> Text? {
-            let number = portion.number.map { Text($0, format: .number).font(.system(size: layout.lineSpacing * 1.1)).bold() }
-            let unit = portion.noteType.map { type in
-                Text(type.tupletUnitGlyph.glyph + String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: portion.dotCount))
-                    .font(.custom(PianoNotationFont.postScriptName, fixedSize: layout.smuflFontSize * 0.55))
-            }
-            switch (number, unit) {
-            case let (number?, unit?): return Text("\(number) \(unit)")
-            case let (number?, nil): return number
-            case let (nil, unit?): return unit
-            default: return nil
-            }
-        }
-        let label: Text?
-        switch (text(display.actual), text(display.normal)) {
-        case let (actual?, normal?):
-            let colon = Text(":").font(.system(size: layout.lineSpacing * 1.1)).bold()
-            label = Text("\(actual)\(colon)\(normal)")
-        case let (actual?, nil): label = actual
-        case let (nil, normal?): label = normal
-        default: label = nil
-        }
-        return label?.foregroundStyle(Color.primary.opacity(0.7))
     }
 
     private func resolvedIsAbove(placementToken: String?, voice: Int) -> Bool {

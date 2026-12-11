@@ -51,12 +51,17 @@ struct GrandStaffMeterInk {
             maxX: bounds.maxX, maxY: bounds.maxY), argb: GrandStaffWrittenColor.argb(attributes["color"]))
     }
 
-    static func make(_ meter: ScoreMeter) -> Self? {
+    static func make(_ meter: ScoreMeter, metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
         guard meter.isPrintObjectVisible else { return nil }
         let attributes = meter.attributes
         let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
-        // Shape text at the default size, then scale the complete signature once.
-        let textAttributes = attributes.filter { ["font-family", "font-weight", "font-style"].contains($0.key) }
+        let textAttributes = attributes.filter { ["font-family", "font-weight", "font-style", "font-size"].contains($0.key) }
+        // The outer scale applies to the complete music signature. Word ink
+        // is measured in the resolved text size and normalized before that scale.
+        func word(_ text: String, em: Double) -> CGPath {
+            GrandStaffWrittenTextInk.measure(text, attributes: textAttributes,
+                referenceEmStaffSpaces: em, metrics: metrics, normalizedBy: scale).path
+        }
         func music(_ glyphs: [GrandStaffGlyphToken]) -> CGPath {
             GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
                 attributes: [:], musicFont: true, referenceEmStaffSpaces: 4).path
@@ -177,7 +182,7 @@ struct GrandStaffMeterInk {
         var baselineY = 0.0
         if meter.isSenzaMisura {
             guard let text = meter.senzaMisuraText, !text.isEmpty else { return nil }
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: textAttributes, referenceEmStaffSpaces: 2).path
+            let ink = word(text, em: 2)
             baselineY = -ink.boundingBoxOfPath.midY
             place(ink, in: path, x: 0, y: 0)
         } else {
@@ -199,8 +204,7 @@ struct GrandStaffMeterInk {
                 }
                 func appendDelimiter(_ text: String) {
                     guard !text.isEmpty else { return }
-                    let ink = GrandStaffWrittenTextInk.measure(text, attributes: textAttributes,
-                        referenceEmStaffSpaces: 3).path
+                    let ink = word(text, em: 3)
                     place(ink, in: path, x: x, y: 0)
                     x += ink.boundingBoxOfPath.width + 0.15
                 }

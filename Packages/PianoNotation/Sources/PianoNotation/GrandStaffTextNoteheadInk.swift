@@ -139,12 +139,13 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 music = true
             }
             let attributes = music ? run.attributes : metrics.wordAttributes(run.attributes)
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: attributes, musicFont: music)
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: attributes, musicFont: music, metrics: metrics)
             var transform = CGAffineTransform(translationX: cursor, y: 0)
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 let bounds = path.boundingBoxOfPath
                 extent = extent.union(bounds)
-                let ratio = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+                let ratio = music ? GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+                    : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: 0.72)
                 referenceMinY = min(referenceMinY, bounds.minY / ratio)
                 referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)
                 measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))

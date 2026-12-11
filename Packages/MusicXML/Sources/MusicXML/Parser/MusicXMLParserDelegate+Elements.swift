@@ -279,6 +279,8 @@ extension MusicXMLParserDelegate {
             recordSlur(attributes: attributeDict)
         case "tuplet":
             recordTuplet(attributes: attributeDict)
+        case "tuplet-number", "tuplet-type", "tuplet-dot":
+            updateTupletPortion(elementName: elementName, attributes: attributeDict)
         case "trill-mark", "mordent", "inverted-mordent", "turn", "inverted-turn",
              "tremolo", "glissando", "slide", "breath-mark", "caesura", "other-notation":
             recordPerformanceNotation(elementName: elementName, attributes: attributeDict)

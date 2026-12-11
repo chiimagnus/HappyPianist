@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import SwiftUI
 
 /// The source span is prepared once; scrolling clips that geometry, not its identity.
 struct GrandStaffNoteLineSegment: Equatable, Sendable {
@@ -21,10 +22,8 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
 
     struct Label: Equatable, Sendable {
         let text: String
-        let fontFamily: String?
-        let fontSize: Double
-        let italic: Bool
-        let bold: Bool
+        let path: Path
+        var bounds: CGRect { path.boundingRect }
     }
 
     enum EndpointIdentity: Equatable, Sendable {
@@ -209,26 +208,10 @@ struct GrandStaffNoteLineLayout {
 
         func label(_ endpoint: WrittenEndpoint) -> GrandStaffNoteLineSegment.Label? {
             guard let text = endpoint.text, !text.isEmpty else { return nil }
-            let attributes = metrics.wordAttributes(endpoint.attributes)
-            let fontSize: Double
-            switch attributes["font-size"] {
-            case "xx-small": fontSize = 0.55
-            case "x-small": fontSize = 0.65
-            case "small": fontSize = 0.75
-            case "medium", nil: fontSize = 0.85
-            case "large": fontSize = 1.0
-            case "x-large": fontSize = 1.2
-            case "xx-large": fontSize = 1.45
-            case let token?:
-                // A numeric MusicXML size is in points. Scale with the score's
-                // ordinary 14 pt staff space rather than with device pixels.
-                fontSize = Double(token).flatMap { (1...96).contains($0) ? $0 / 14 : nil } ?? 0.85
-            }
-            let family = attributes["font-family"]?.split(separator: ",").first.map {
-                $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            return .init(text: text, fontFamily: family, fontSize: fontSize,
-                italic: attributes["font-style"] == "italic", bold: attributes["font-weight"] == "bold")
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: endpoint.attributes,
+                referenceEmStaffSpaces: 0.85, metrics: metrics)
+            guard !ink.path.isEmpty else { return nil }
+            return .init(text: text, path: Path(ink.path))
         }
 
         return pairing.occurrences.flatMap { occurrence -> [GrandStaffNoteLineSegment] in

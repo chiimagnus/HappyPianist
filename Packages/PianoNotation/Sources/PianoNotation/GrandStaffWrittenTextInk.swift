@@ -10,9 +10,11 @@ struct GrandStaffWrittenTextInk: Equatable {
     let alignmentPoint: CGPoint
 
     static func measure(
-        _ text: String, attributes: [String: String], musicFont: Bool = false,
-        referenceEmStaffSpaces: Double = 0.72
+        _ text: String, attributes local: [String: String], musicFont: Bool = false,
+        referenceEmStaffSpaces: Double = 0.72, metrics: GrandStaffEngravingMetrics = .init(),
+        normalizedBy outerScale: Double = 1
     ) -> Self {
+        let attributes = musicFont ? local : metrics.wordAttributes(local)
         // Shape in one reference em; explicit point/CSS sizes scale the
         // measured ink rather than selecting a second automatic fit.
         let size = 32.0
@@ -81,7 +83,11 @@ struct GrandStaffWrittenTextInk: Equatable {
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let unit = referenceEmStaffSpaces / size * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let ratio = musicFont ? GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+            : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: referenceEmStaffSpaces)
+        // Composite marks apply their own outer scale. Normalize the scalar
+        // before creating paths instead of undoing a rounded path transform.
+        let unit = referenceEmStaffSpaces / size * (ratio / outerScale)
         var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
         guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit, alignmentPoint: .zero) }

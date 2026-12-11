@@ -1,5 +1,5 @@
-/// Relative font sizing shared by text and music glyphs. Numeric point sizes
-/// use the existing 9pt reference until score-wide physical scaling is available.
+/// Relative glyph sizing and the fallback for scores without a physical scale.
+/// Numeric written word sizes use the score's staff-space scale instead.
 enum GrandStaffWrittenFontSize {
     static func ratio(_ token: String?) -> Double {
         guard let token else { return 1 }
