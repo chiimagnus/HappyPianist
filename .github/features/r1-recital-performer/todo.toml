@@ -350,6 +350,25 @@ status = "pending"
 plan = "plan-p1.md#p1-t18"
 commit = ""
 note = """
-当前P0首个实施任务。配置、装配及两套真实资产选择尚未实现；复用已有CC0人物和Korsica v3静态研究资产、当前新钢琴及RealityKit ECS。先以Apple Docs \
-Skill查证27.2原生能力，按计划实施并验证后再继续T2／T4／T7。\
+当前底座首个任务。复用已有 CC0 人物、Korsica v3 静态研究资产、新钢琴及 RealityKit 原生 ECS。按 Apple Docs Skill 核对 27.2 API；\
+统一配置装配与静态选择通过后接 T19／T20，不等待完整人体运动求解。\
+"""
+
+[[tasks]]
+id = "P1-T19"
+title = "多曲目演奏资产与共同研究基准"
+status = "pending"
+plan = "plan-p1.md#p1-t19"
+commit = ""
+note = "当前底座任务。已有五首曲谱资源，但 App catalog 仅萨蒂且无 motion 引用。首批至少五首实际可播放完整音乐归档，优先复用已有合法输入；形成跨曲目技法窗口和可重复的统一研究输入，不以逐曲动作生成或艺术质量为前置。"
+
+[[tasks]]
+id = "P1-T20"
+title = "固定动作 Demo 与统一研究回放入口"
+status = "pending"
+plan = "plan-p1.md#p1-t20"
+commit = ""
+note = """
+当前底座任务。历史冻结 6818 帧／61 骨骼候选与当前 CC0 人物哈希一致，但旧琴哈希 4569e052 与当前 d63fcef5 不同。优先复核原资产与轨迹，按 T18 通用入口恢复真实同版 \
+Demo；不可用则独立制作短样例。完成后停止并交还用户决定后续算法研究；不冒称 R1 完成。\
 """
