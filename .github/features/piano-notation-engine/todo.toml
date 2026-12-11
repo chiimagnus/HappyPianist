@@ -75,7 +75,8 @@ commit = ""
 note = """
 P0 audit Go；规范 XSD 7070 条上下文索引与初步归属；Verovio 14 份/45 页（13 合法），LilyPond 3/4；原生 13 份/44 图/13945 音符，三宽度 \
 7155 次布局采样；2 合法夹具/22 控制变体及既有 Red。发夹族已具备独立 Red/Green，允许 T2 实施，其余适用规则、组合及完整碰撞尚未核销。证据 \
-research/p1-reference/coverage-baseline.md 与 research/p1-wedge/verification.md。\
+research/p1-reference/coverage-baseline.md 与 research/p1-wedge/verification.md。
+第41批补齐既有证据索引：7070上下文不变；189个精确partwise路径具有限定子集证据，未核销其余取值/组合/timewise等。\
 """
 
 [[tasks]]
@@ -215,7 +216,10 @@ research/p1-notehead-text/verification.md。
 下一组双符干与休止短干，124合法对照已准备，未实施。
 第四十批 e02afd8a：双符干与休止短干共享书写事实及真实符杠，Red2项32断言→Green2/2，PianoNotation82/82、Core541/541，\
 MusicCore38与MusicXML45同源码复用；隔离Host16通过1历史golden失败0跳过（实际哈希不变），168次绘制、12/12短干接触符杠、193前序指纹一致，\
-56合法原生及124独立对照。复杂组合、其余源样式及专业审查未核销。见 research/p1-notehead-text/verification.md。\
+56合法原生及124独立对照。复杂组合、其余源样式及专业审查未核销。见 research/p1-notehead-text/verification.md。
+第41批 18b0529a 音符级颜色继承：96独立XSD/Verovio对照，Red1项98断言→Green1/1，PianoNotation82/82、Core543/543、同源复用83项；\
+324次原生绘制、217条前序指纹一致。隔离Host17通过/1历史golden失败（实际哈希不变），全量集成/真机未替代。证据 \
+research/p1-notehead-text/verification.md。\
 """
 
 [[tasks]]
