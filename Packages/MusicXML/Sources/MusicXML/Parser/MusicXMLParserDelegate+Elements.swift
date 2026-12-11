@@ -128,6 +128,7 @@ extension MusicXMLParserDelegate {
                 state.clefLine = nil
                 state.clefOctaveChange = nil
                 state.clefNumberToken = attributeDict["number"]
+                state.clefAttributes = attributeDict
             }
         case "direction":
             state.isInDirection = true
@@ -551,7 +552,8 @@ extension MusicXMLParserDelegate {
                         line: state.clefLine,
                         octaveChange: state.clefOctaveChange,
                         numberToken: numberToken?.isEmpty == true ? nil : numberToken,
-                        scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil)
+                        scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil),
+                        attributes: state.clefAttributes
                     )
                 )
             }

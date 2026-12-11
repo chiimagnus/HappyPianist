@@ -269,7 +269,7 @@ extension ScoreNotationProjection {
             record(
                 tick: event.tick,
                 partID: event.scope.partID,
-                staff: event.scope.staff ?? event.numberToken.flatMap(Int.init),
+                staff: event.scope.staff ?? event.numberToken.flatMap(Int.init) ?? 1,
                 kind: .clef
             )
         }
@@ -297,18 +297,8 @@ extension ScoreNotationProjection {
                 id: "attribute-\(key.partID)-\(key.tick)-staff-\(key.displayStaff)",
                 tick: key.tick,
                 staff: key.displayStaff,
-                clef: clefEvent.map {
-                    ClefFact(
-                        signToken: $0.signToken,
-                        line: $0.line,
-                        octaveChange: $0.octaveChange,
-                        numberToken: $0.numberToken
-                    )
-                },
-                precedingClef: precedingClef.map {
-                    ClefFact(signToken: $0.signToken, line: $0.line,
-                        octaveChange: $0.octaveChange, numberToken: $0.numberToken)
-                },
+                clef: clefEvent?.clef,
+                precedingClef: precedingClef?.clef,
                 keySignature: keyEvent?.signature,
                 previousKeySignature: previousKeyEvent?.signature,
                 keyCancellation: keyEvent?.cancellation,
@@ -607,15 +597,8 @@ extension ScoreNotationProjection {
     private static func clefFact(
         for note: MusicXMLNoteEvent,
         in timeline: ScoreAttributeTimeline
-    ) -> ClefFact? {
-        timeline.clef(atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1).map {
-            ClefFact(
-                signToken: $0.signToken,
-                line: $0.line,
-                octaveChange: $0.octaveChange,
-                numberToken: $0.numberToken
-            )
-        }
+    ) -> ScoreClef? {
+        timeline.clef(atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1)?.clef
     }
 
     private static func transposeFact(for note: MusicXMLNoteEvent, in score: MusicXMLScore) -> TransposeFact? {

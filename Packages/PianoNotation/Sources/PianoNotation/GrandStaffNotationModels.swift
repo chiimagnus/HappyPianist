@@ -466,11 +466,11 @@ public struct GrandStaffNotationContext: Equatable {
     let meters: [Int: ScoreMeter]
 
     var trebleClefGlyphToken: GrandStaffGlyphToken? {
-        GrandStaffClefPlacement.glyphToken(signToken: trebleClefSignToken, octaveChange: trebleClefOctaveChange)
+        trebleClefSymbol.isEmpty ? nil : GrandStaffClefPlacement.glyphToken(signToken: trebleClefSignToken, octaveChange: trebleClefOctaveChange)
     }
 
     var bassClefGlyphToken: GrandStaffGlyphToken? {
-        GrandStaffClefPlacement.glyphToken(signToken: bassClefSignToken, octaveChange: bassClefOctaveChange)
+        bassClefSymbol.isEmpty ? nil : GrandStaffClefPlacement.glyphToken(signToken: bassClefSignToken, octaveChange: bassClefOctaveChange)
     }
 
     public init(
@@ -485,10 +485,10 @@ public struct GrandStaffNotationContext: Equatable {
         keySignatures: [Int: ScoreKeySignature] = [:],
         meters: [Int: ScoreMeter] = [:]
     ) {
-        self.trebleClefSymbol = GrandStaffClefPlacement.displayOctaveChange(trebleClefOctaveChange) == 0
+        self.trebleClefSymbol = trebleClefSymbol.isEmpty || GrandStaffClefPlacement.displayOctaveChange(trebleClefOctaveChange) == 0
             ? trebleClefSymbol
             : GrandStaffClefPlacement.glyphToken(signToken: trebleClefSignToken, octaveChange: trebleClefOctaveChange)?.glyph ?? trebleClefSymbol
-        self.bassClefSymbol = GrandStaffClefPlacement.displayOctaveChange(bassClefOctaveChange) == 0
+        self.bassClefSymbol = bassClefSymbol.isEmpty || GrandStaffClefPlacement.displayOctaveChange(bassClefOctaveChange) == 0
             ? bassClefSymbol
             : GrandStaffClefPlacement.glyphToken(signToken: bassClefSignToken, octaveChange: bassClefOctaveChange)?.glyph ?? bassClefSymbol
         self.trebleClefSignToken = trebleClefSignToken
@@ -523,8 +523,8 @@ public struct GrandStaffNotationContext: Equatable {
         let treble = clef(for: 1)
         let bass = clef(for: 2)
         self.init(
-            trebleClefSymbol: GrandStaffClefPlacement.glyphToken(signToken: treble?.signToken, octaveChange: treble?.octaveChange)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
-            bassClefSymbol: GrandStaffClefPlacement.glyphToken(signToken: bass?.signToken, octaveChange: bass?.octaveChange)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
+            trebleClefSymbol: treble?.clef.isPrintObjectVisible == false ? "" : GrandStaffClefPlacement.glyphToken(signToken: treble?.signToken, octaveChange: treble?.octaveChange)?.glyph ?? GrandStaffGlyphToken.gClef.glyph,
+            bassClefSymbol: bass?.clef.isPrintObjectVisible == false ? "" : GrandStaffClefPlacement.glyphToken(signToken: bass?.signToken, octaveChange: bass?.octaveChange)?.glyph ?? GrandStaffGlyphToken.fClef.glyph,
             trebleClefSignToken: treble?.signToken,
             trebleClefLine: treble?.line,
             trebleClefOctaveChange: treble?.octaveChange,

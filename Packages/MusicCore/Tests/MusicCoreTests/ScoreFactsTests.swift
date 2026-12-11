@@ -84,6 +84,23 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
     #expect(timeline.meter(atTick: 0, partID: "P2", staffNumber: 1) == nil)
 }
 
+@Test func hiddenClefStateIsIndependentOfInkAndStaffScope() {
+    let scope = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
+    let clef = ScoreClef(signToken: "F", line: 4, octaveChange: 3, numberToken: "2",
+        attributes: ["print-object": "no", "id": "hidden", "relative-y": "7"])
+    let event = ScoreClefEvent(tick: 3840, clef: clef, scope: scope)
+    let upper = ScoreClefEvent(tick: 0, signToken: "G", line: 2, octaveChange: nil,
+        numberToken: nil, scope: .init(partID: "P1", staff: nil, voice: nil))
+    let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [],
+        clefEvents: [event, upper])
+    #expect(timeline.clef(atTick: 3840, partID: "P1", staffNumber: 2)?.clef == clef)
+    #expect(timeline.clef(atTick: 3840, partID: "P1", staffNumber: 1)?.clef == upper.clef)
+    #expect(!clef.isPrintObjectVisible && clef.line == 4 && clef.octaveChange == 3)
+    #expect(upper.clef.isPrintObjectVisible)
+    #expect(!ScoreClef(signToken: "none", line: nil, octaveChange: nil,
+        numberToken: nil).isPrintObjectVisible)
+}
+
 @Test func omittedRhythmTypeUsesExactRationalDuration() {
     for (index, type) in ScoreNoteType.allCases.enumerated() {
         for dots in 0...3 {
