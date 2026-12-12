@@ -300,6 +300,16 @@ class Graph:
 
             follow(start, [start])
 
+        # App hosts compile the same native sources and never borrow each other's files.
+        shared = swift_sources(self.root / "Shared")
+        require(shared, "Shared contains no Swift sources")
+        for app in ("HappyPianistAVP", "HappyPianistMac"):
+            sources = self.targets[f"app-project/{app}"].sources
+            for missing in sorted(shared - sources):
+                raise Violation(f"{app}: missing shared source {missing.relative_to(self.root)}")
+            for path in sorted(sources - shared):
+                require(self.root / app in path.parents, f"{app}: unexpected source {path.relative_to(self.root)}")
+
         modules = {target.module for target in self.targets.values()}
         roamer_sources = set().union(*(target.sources for target in self.targets.values()
                                       if target.package == "roamer-project" and target.roamer_enabled))

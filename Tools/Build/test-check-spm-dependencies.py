@@ -159,6 +159,13 @@ class Fixture:
         else:
             add_target("HappyPianistAVP", "com.apple.product-type.application", "HappyPianistAVP",
                        [("HappyPianistCore", "Practice"), ("PianoNotation", "PianoNotation")])
+            add_target("HappyPianistMac", "com.apple.product-type.application", "HappyPianistMac",
+                       [("HappyPianistCore", "Practice")])
+            objects["shared"] = {"isa": "PBXFileSystemSynchronizedRootGroup", "path": "Shared"}
+            objects["main"]["children"].append("shared")
+            for host in ("HappyPianistAVP", "HappyPianistMac"):
+                objects[host]["fileSystemSynchronizedGroups"].append("shared")
+            self.write(self.root / "Shared/Recital/Test.swift", "import Practice\n")
             add_target("HappyPianistAVPTests", "com.apple.product-type.bundle.unit-test",
                        "HappyPianistAVPTests", [("HappyPianistCore", "HappyPianistTestFixtures")], "HappyPianistAVP")
             add_target("HappyPianistAVPUITests", "com.apple.product-type.bundle.ui-testing",
@@ -205,6 +212,23 @@ import Practice
 """#
 ''')
         self.accept()
+
+    def test_shared_source_required_by_both_apps(self):
+        self.f.change_project(lambda o: o["HappyPianistMac"]["fileSystemSynchronizedGroups"].remove("shared"))
+        self.reject("HappyPianistMac: missing shared source")
+
+    def test_mac_cannot_borrow_avp_swift_files(self):
+        def borrow(objects):
+            objects["HappyPianistAVP-group"]["exceptions"] = ["include"]
+            objects["include"] = {"isa": "PBXFileSystemSynchronizedBuildFileExceptionSet",
+                                  "target": "HappyPianistMac", "membershipExceptions": ["Test.swift"]}
+        self.f.write(self.f.root / "HappyPianistAVP/Test.swift", "import Practice\n")
+        self.f.change_project(borrow)
+        self.reject("HappyPianistMac: unexpected source HappyPianistAVP/Test.swift")
+
+    def test_shared_import_checked_against_each_host(self):
+        self.f.write(self.f.root / "Shared/Recital/Test.swift", "import PianoNotation\n")
+        self.reject("HappyPianistMac Shared/Recital/Test.swift:1: undeclared import PianoNotation")
 
     def test_compliant_new_target(self):
         self.f.package("MusicCore", [], [target("MusicCore", ['"ScoreFacts"']), target("ScoreFacts")])

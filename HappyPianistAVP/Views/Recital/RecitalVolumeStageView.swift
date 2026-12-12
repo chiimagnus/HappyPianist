@@ -228,7 +228,7 @@ struct RecitalVolumeStageView: View {
                 let activeKeys = settings.illuminateKeys
                     ? session.program?.activeKeys(at: session.positionSeconds) ?? []
                     : []
-                runtime?.presentation?.apply(activeKeys: activeKeys)
+                runtime?.keyHighlights?.apply(activeKeys: activeKeys)
             }
             .onChange(of: placement, initial: true) { _, placement in
                 renderedPlacement = placement

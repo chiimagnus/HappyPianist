@@ -118,7 +118,7 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
 
 每首曲目的计划和演奏数据保存在 Resources/Music 对应目录；Xcode 直接从这些目录和共享钢琴几何装配运行资源，生成包内 catalog 与 manifest。曲目发现及资源清单刷新见[乐曲资源](../Resources/Music/README.md)。包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
-manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段由 `Services/Recital/RecitalArchive.swift` 定义。
+manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段见 [RecitalArchive.swift](../Shared/Recital/RecitalArchive.swift)。
 
 | 资源 | 契约 |
 | --- | --- |

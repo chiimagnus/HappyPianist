@@ -118,7 +118,7 @@ final class RecitalSpatialRuntime {
     var presentationScale: Float { stage.configuration.presentation.scale }
     var performerTitle: String? { stage.configuration.performer.title }
     var performerLicense: String? { stage.configuration.performer.license }
-    private(set) var presentation: RecitalVolumePresentation?
+    private(set) var keyHighlights: RecitalKeyHighlights?
 
     init(stage: LoadedRecitalStage, session: RecitalSession) {
         self.stage = stage
@@ -184,7 +184,7 @@ final class RecitalSpatialRuntime {
         self.piano = piano
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
-        presentation = try RecitalVolumePresentation(root: root)
+        keyHighlights = try RecitalKeyHighlights(root: root)
         if let initialProgram, let initialID {
             try bind(initialProgram, id: initialID, at: session?.positionSeconds ?? 0)
         }
@@ -254,7 +254,7 @@ final class RecitalSpatialRuntime {
         noteBeams?.root.removeFromParent()
         noteBeams = nil
         applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
-        presentation?.apply(activeKeys: [])
+        keyHighlights?.apply(activeKeys: [])
     }
 
     func detachPresentation() {
@@ -309,7 +309,7 @@ final class RecitalSpatialRuntime {
         models.removeAll()
         imported = nil
         restTransforms.removeAll()
-        presentation = nil
+        keyHighlights = nil
         pedal = nil
         performer = nil
     }

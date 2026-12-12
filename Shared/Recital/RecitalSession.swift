@@ -1,6 +1,5 @@
 import Diagnostics
 import Foundation
-import Library
 import Observation
 import Practice
 
@@ -141,7 +140,7 @@ final class RecitalSession {
         isLoading = true
     }
 
-    func loadLibrarySong(_ request: LibraryRequest, resolver: any SongLibraryEntryResolving) async {
+    func loadSong(_ request: LibraryRequest, resolveScore: () async -> URL?) async {
         guard !Task.isCancelled, libraryRequest == request, windowPresentationID == request.id else { return }
         resetPlayback()
         let loadGeneration = generation
@@ -158,21 +157,20 @@ final class RecitalSession {
         await operationTask?.value
         guard !Task.isCancelled, ownsLoad() else { return }
 
-        let result = await resolver.resolve(songID: request.songID)
+        let scoreURL = await resolveScore()
         guard !Task.isCancelled, ownsLoad() else { return }
-        switch result {
-        case .success(let resolved):
-            do {
-                let entries = try await loader.catalog(matching: resolved.scoreURL)
-                guard !Task.isCancelled, ownsLoad() else { return }
-                if let first = entries.first { select(first) }
-            } catch {
-                guard !Task.isCancelled, ownsLoad() else { return }
-                errorMessage = error.localizedDescription
-                record(error, stage: "recital.catalog")
-            }
-        case .failure:
+        guard let scoreURL else {
             errorMessage = "无法读取所选曲谱，请返回曲库重试。"
+            return
+        }
+        do {
+            let entries = try await loader.catalog(matching: scoreURL)
+            guard !Task.isCancelled, ownsLoad() else { return }
+            if let first = entries.first { select(first) }
+        } catch {
+            guard !Task.isCancelled, ownsLoad() else { return }
+            errorMessage = error.localizedDescription
+            record(error, stage: "recital.catalog")
         }
     }
 

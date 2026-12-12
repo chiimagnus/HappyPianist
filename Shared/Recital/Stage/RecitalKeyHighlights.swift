@@ -8,7 +8,7 @@ import UIKit
 /// Display-only controls for the existing piano.
 /// Materials are captured once; changing hints never changes motion, geometry or the music clock.
 @MainActor
-final class RecitalVolumePresentation {
+final class RecitalKeyHighlights {
     private struct KeyMaterial {
         let entity: Entity
         let original: [any Material]

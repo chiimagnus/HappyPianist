@@ -19,7 +19,6 @@
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
 		FC4D00000000000000000008 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000007 /* Diagnostics */; };
-		FC4D0000000000000000000A /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000009 /* Library */; };
 		FC4D0000000000000000000C /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000B /* MusicCore */; };
 		FC4D0000000000000000000E /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000D /* MusicXML */; };
 		FC4D00000000000000000010 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000F /* PianoNotation */; };
@@ -65,32 +64,6 @@
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
-		FC4D00000000000000000005 /* Exceptions for "HappyPianistAVP" folder in "HappyPianistMac" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				"Services/Audio/PianoOfflineRenderer.swift",
-				"Services/Audio/PianoSamplerGraph.swift",
-				"Services/Infrastructure/RealityKit/Entity+SkinnedModel.swift",
-				"Services/Recital/RecitalArchive.swift",
-				"Services/Recital/RecitalAudioPlayer.swift",
-				"Services/Recital/RecitalCompleteMotion.swift",
-				"Services/Recital/RecitalNativeImportContract.swift",
-				"Services/Recital/RecitalNoteBeams.swift",
-				"Services/Recital/RecitalPerformerPose.swift",
-				"Services/Recital/RecitalResearchMotion.swift",
-				"Services/Recital/RecitalScorePaper.swift",
-				"Services/Recital/RecitalSkinSurface.swift",
-				"Services/Recital/RecitalSpatialArchive.swift",
-				"Services/Recital/RecitalSpatialRuntime.swift",
-				"Services/Recital/RecitalStageLighting.swift",
-				"Services/Recital/RecitalStageResources.swift",
-				"Services/Recital/RecitalStaticStage.swift",
-				"ViewModels/Recital/RecitalSession.swift",
-				"Views/Recital/RecitalPlaybackViews.swift",
-				"Views/Recital/RecitalVolumePresentation.swift",
-			);
-			target = FC4D00000000000000000001 /* HappyPianistMac */;
-		};
 		FC4D00000000000000000006 /* Exceptions for "App Resources" folder in "HappyPianistMac" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -101,11 +74,13 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		FC4D00000000000000000005 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		D85596AA2F83FF72005BE7FE /* HappyPianistAVP */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				FC4D00000000000000000005 /* Exceptions for "HappyPianistAVP" folder in "HappyPianistMac" target */,
-			);
 			path = HappyPianistAVP;
 			sourceTree = "<group>";
 		};
@@ -172,7 +147,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				FC4D00000000000000000008 /* Diagnostics in Frameworks */,
-				FC4D0000000000000000000A /* Library in Frameworks */,
 				FC4D0000000000000000000C /* MusicCore in Frameworks */,
 				FC4D0000000000000000000E /* MusicXML in Frameworks */,
 				FC4D00000000000000000010 /* PianoNotation in Frameworks */,
@@ -200,6 +174,7 @@
 				F70100000000000000000002 /* HappyPianistAVPUITests.xctest */,
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000003 /* HappyPianistMac */,
+				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
@@ -230,6 +205,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
+				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 			);
 			name = HappyPianistAVP;
@@ -308,11 +284,11 @@
 			dependencies = ();
 			fileSystemSynchronizedGroups = (
 				FC4D00000000000000000003 /* HappyPianistMac */,
+				FC4D00000000000000000005 /* Shared */,
 			);
 			name = HappyPianistMac;
 			packageProductDependencies = (
 				FC4D00000000000000000007 /* Diagnostics */,
-				FC4D00000000000000000009 /* Library */,
 				FC4D0000000000000000000B /* MusicCore */,
 				FC4D0000000000000000000D /* MusicXML */,
 				FC4D0000000000000000000F /* PianoNotation */,
@@ -1007,11 +983,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
 			productName = Diagnostics;
-		};
-		FC4D00000000000000000009 /* Library */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
-			productName = Library;
 		};
 		FC4D0000000000000000000B /* MusicCore */ = {
 			isa = XCSwiftPackageProductDependency;
