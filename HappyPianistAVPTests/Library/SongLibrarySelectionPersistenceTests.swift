@@ -103,7 +103,7 @@ func selectionPersistenceFailureKeepsMemorySelectionForRetry() async throws {
 
 @Test
 @MainActor
-func practiceLaunchIntentUsesMemorySelectionBeforeDiskPersistenceCompletes() async throws {
+func recitalLaunchIntentUsesMemorySelectionBeforeDiskPersistenceCompletes() async throws {
     let entries = makeSelectionEntries()
     let (mutationEntries, mutationEntryContinuation) = AsyncStream<Void>.makeStream()
     var mutationEntryIterator = mutationEntries.makeAsyncIterator()

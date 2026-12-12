@@ -1,7 +1,6 @@
 import Foundation
 import Library
 import Observation
-import Practice
 
 @MainActor
 @Observable
@@ -11,7 +10,6 @@ final class SongLibraryViewModel {
     private let fileStore: SongFileStoreProtocol
     private let bootstrapLoader: any SongLibraryBootstrapLoading
     private var bundledEntries: [SongLibraryEntry]
-    private let selectionPersistenceSleeper: any SleeperProtocol
     private let selectionPersistenceDelay: Duration
     @ObservationIgnored private var selectionPersistenceDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var selectionPersistenceWorker: Task<Void, Never>?
@@ -38,21 +36,18 @@ final class SongLibraryViewModel {
         fileStore: SongFileStoreProtocol,
         bootstrapLoader: any SongLibraryBootstrapLoading,
         initialSnapshot: SongLibraryBootstrapSnapshot? = nil,
-        selectionPersistenceSleeper: any SleeperProtocol = TaskSleeper(),
         selectionPersistenceDelay: Duration = .milliseconds(200)
     ) {
         self.indexStore = indexStore
         self.importTransactionService = importTransactionService
         self.fileStore = fileStore
         self.bootstrapLoader = bootstrapLoader
-        self.selectionPersistenceSleeper = selectionPersistenceSleeper
         self.selectionPersistenceDelay = selectionPersistenceDelay
         index = initialSnapshot?.index ?? .empty
         bundledEntries = initialSnapshot?.bundledEntries ?? []
         if initialSnapshot != nil {
             installBootstrapSelection()
         }
-
     }
 
     var entries: [SongLibraryEntry] {
@@ -68,7 +63,6 @@ final class SongLibraryViewModel {
         bundledEntries = snapshot.bundledEntries
         installBootstrapSelection()
     }
-
 
     func flushPendingSelectionPersistence() async {
         selectionPersistenceDebounceTask?.cancel()
@@ -133,7 +127,7 @@ final class SongLibraryViewModel {
         selectionPersistenceDebounceTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await selectionPersistenceSleeper.sleep(for: selectionPersistenceDelay)
+                try await Task.sleep(for: selectionPersistenceDelay)
                 try Task.checkCancellation()
             } catch {
                 return

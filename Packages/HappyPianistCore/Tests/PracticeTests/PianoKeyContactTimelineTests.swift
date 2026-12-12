@@ -222,11 +222,7 @@ func physicalRangeResumeNeverLetsOldSamePitchTailCutTheCurrentStroke(start: Int)
 @Test
 func physicalActiveRangeClampsTheCurrentStrokeAndPreservesControllerReset() throws {
     let plan = try physicalPlanFixture()
-    let source = ScoreSourceMeasureID(partID: "P1", sourceMeasureIndex: 0)
-    let occurrence = ScoreMeasureOccurrenceID(sourceMeasureID: source, occurrenceIndex: 0)
-    let passage = try #require(PracticePassage(start: occurrence, end: occurrence))
-    let range = PracticeActiveRange(passage: passage,
-        occurrenceRange: 0..<1, stepRange: 0..<1, tickRange: 500..<900, measureSpans: [])
+    let range = PerformanceRange(stepRange: 0..<1, tickRange: 500..<900)
     let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
         tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: .both, activeRange: range)
     #expect(timeline.transportMetrics == .empty)
