@@ -18,6 +18,8 @@ $(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital
 $(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/manifest.json
 $(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/performance.json
 $(SRCROOT)/Resources/Music/bach-prelude-bwv846/recital/plan.json
+$(SRCROOT)/Resources/Music/burgmuller-op100-1
+$(SRCROOT)/Resources/Music/burgmuller-op100-1/burgmuller-op100-1.musicxml
 $(SRCROOT)/Resources/Music/burgmuller-op100-2
 $(SRCROOT)/Resources/Music/burgmuller-op100-2/burgmuller-op100-2.musicxml
 $(SRCROOT)/Resources/Music/burgmuller-op100-2/recital
