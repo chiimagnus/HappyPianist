@@ -453,7 +453,11 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 这些失败试探继续被拒绝，返回的最后接受姿态仍完整 clear；原运行没有保存该试探的约束行清单。
 后续仅从同一固定检查点重建记录 80，通过 393 个关节姿态、参考完整表面 clear 及整份失败 Native Trace 的逐值守卫后，复算现有约束准备。1 个原生测试通过，0 个新 solve、QP、检查点、样本或发布。
 4 对原面在 Native 顶点上可证明分离，在对应 Core 顶点上无法证明分离，因而当前准备过程没有建立这些行；空值与零残差区分。两表示的最大对应顶点差约 0.1885 µm，Native 最近特征距离约 4.177 nm。
-对保存 Double 值的独立精确有理投影及三角面平面截线复核支持 Core 四对交叉、Native 四对不交叉；这是本次固定输入重建的离线数学核查，不是原运行行记录或 GPU 证据，投影区间量也不是穿透深度。适配补丁、身份与原件见[本地行复算回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/row-audit-record80-v1/receipt.json)。运动根修尚未实现或验收。
+对保存 Double 值的独立精确有理投影及三角面平面截线复核支持 Core 四对交叉、Native 四对不交叉；这是本次固定输入重建的离线数学核查，不是原运行行记录或 GPU 证据，投影区间量也不是穿透深度。适配补丁、身份与原件见[本地行复算回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/row-audit-record80-v1/receipt.json)。
+随后构造以 Native 参考间隙锚定 Core 相对位移的修复候选，保持完整原面后验门不变。旧实现专项实际执行 12 个实例，7 个通过、5 个按预期因缺行失败，未跳过；见[旧版反例回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/pair-reference-anchor/red/receipt.json)。
+原专用设备在反例完成后被移除，替代设备已用相同 visionOS 27.2 runtime 建立并启动成功；用户要求暂停后关闭该设备，新版专项尚未启动。
+两份未经验证的候选源码已按哈希归档，主工作树恢复已提交实现；恢复材料和实际停止状态见[暂停回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/pair-reference-anchor/pause-receipt.json)。
+恢复时先通过新版专项，再以原 Attempt 79 重放 Record 80；不能将旧版反例或静态审查视作根修有效的证据。
 完整 0–4.17 秒首段、首音、松键、连续路径和正式演出交互仍待真实验收。
 
 ### 示范手 Gate
