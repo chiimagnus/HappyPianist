@@ -10,12 +10,32 @@ commit = ""
 note = """
 暂停现场身份已冻结，见 research/p1-freeze/verification.md、receipt.json 和 recovery-map.json。候选13/13、\
 Red归档1679/1679、记谱82批13候选及83批4归档SHA吻合；旧外盘目录缺失，1151/1157输入可精确恢复，剩余6项为无当前消费者的退役资产，缺口如实保留。
-双端 Debug/Release 构建、独立包与离线五曲已有真实回执；资源清单 ad56e946 与 FullModel 夹具 bf2969e6 已独立修复提交。当前 Core 完整600定义仍为 \
-Red：剩余4处失配已证为有效RGB差异、非padding，隔离小样继续查首次栅格与几何，不以定向通过抵销完整Red。
-Host 标准 Golden 待同二进制复核；琶音144条旧 x>0 前提已由源码和Git历史定位：renderer 固定 x=0 来自0352eb91d，旧断言来自8ee6a45b6，\
-尚未修复及再验证。Host/独立Corpus、原生UI/Roamer、可行实际音频条件、最终覆盖核销与独立阶段审计仍待闭合。
-最新回执见 research/p1-baseline/baseline.md、research/p1-offline/verification.md、\
-research/p1-fullmodel-fixture/README.md 和 audit-p1.md；P1-T1 保持进行中，阶段 No-Go，不核销P1、不进入P2。\
+FullModel bf2969e6、琶音1c8f4f7、调号1a83f5c三处测试夹具修正均经独立盲审与真实Green，生产源码不变。Core完整600定义的原Red保留；\
+最小words反例在已计算几何一致时出现首轮有效RGB差异（每分量最大1），三独立进程可复验，非padding。公平迁移对比须保留首次/后续调用顺序，不预热丢弃或放宽断言。
+完整Host为459定义：449通过、4失败、6跳过；独立Corpus为1定义/5实例真实PCM通过，二者合计694实例不是一次全绿。旧标准Golden已用同一原二进制真实复验1定义，Red稳定；\
+legacyKnownDeviation的40次missing按真实旧归属冻结，P5重绑定仍适用的消费者，不恢复退役业务。见 research/p1-baseline/baseline.md、\
+research/p1-raster-diagnosis/README.md 和 research/p1-source-fixture/README.md。
+Mac五曲、视角、谱面及生命周期已有真实通过。UI reference与missingArchive各1项通过；原11项批次10通过/1旧预览前提Red保留，\
+修正后的preview与LibraryOffers共2项通过；不是22个UI方法全过。UI夹具修正经独立盲审和真实运行后提交aaa164a3，生产源码不变。
+专用Simulator集合实际输出已核对：5秒、48kHz、双声道、240000帧；采集流为Float32，保存WAV为PCM16，独立RIFF/Int16复算两通道统计匹配，两侧整数满幅样本均为0。\
+集合包含系统服务，非App单轨；两次资源瞬时观察不证明无泄漏、FPS或长期预算。原件见 research/p1-baseline/native-output-verification.json、\
+native-output-format-clarification.json，独立核对见 audit-p1.md。
+当前无Vision Pro或第二物理音频输出；真实用户导入/删除UI基线必须在P2-T4或宿主Library入口迁移前补齐，现有Core/Host事务证据不替代此链路。\
+已审公平栅格协议和删除前置门保持。
+Roamer notation与viewpoints各真实1项通过；前者仅核跟谱/关闭，后者四个命名视点的语义取景未全部成立，fullStage亦有底缘裁切。\
+原spatial在拖动前candidate0的Red、无有效xcresult和未到达Scene/SDK步骤保持；执行数仅引用完整日志，不把transport错误归为产品交互失败。
+原生Slider唯一adjust(.6)实际1test/1failure、make2，有效xcresult；isHittable=true但系统Min/Max端点均为(0,0)，失败在事件合成，\
+未到实际seek、after或后续播放链。XCTest内部三次合成不是测试代码retry；保留Red，不写seek Green，不据此判真实用户手势失败。原件见 \
+research/p1-baseline/ui-native-slider-probe-once.json、native-slider-terminal-state.json 和 \
+research/p1-phase-audit/native-slider-independent.json。
+必要语义取景、空间操作和原版真实非零seek→暂停/继续/关闭恢复，须在首次实际修改相关呈现、空间控件、定位入口或时钟绑定之前补齐，最迟对应P3-T1/T3迁移前；\
+四类画面不以单项XCTest通过核销。真实曲谱导入/删除的P2-T4前置门、保留曲及所有原Red保持。
+本轮证据冻结已完成，临时UI探针已移除，正式源逐字恢复aaa164a3/d003e135与22方法；恢复证明见 \
+research/p1-ui-fixture/spatial.slider-probe.restoration.json。终态、进程范围日志与22方法覆盖表已保存：原方法实际执行17个，\
+最新16Pass/1spatialFail，5NotRun逐项保留；临时probe独立1Fail，不计入原22方法。117条回执由唯一 \
+research/p1-baseline/receipt-index.json 定位，含116条完整回执及1次明确启动timeout侧车；覆盖见 ui-method-coverage.json，\
+终态见 native-slider-terminal-state.json。离线音乐证据见 research/p1-offline/verification.md。
+当前仅待最后独立Gate与文档/状态提交身份交接；P1-T1保持in_progress，阶段No-Go，不提前核销P1、不进入P2。\
 """
 
 [[tasks]]

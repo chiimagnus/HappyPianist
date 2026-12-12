@@ -25,6 +25,10 @@
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
 各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、Practice 与记谱之间的真实交接。
 
+Swift Testing 的精确叶选择器使用实际完整函数签名，保留括号；当前无参入口例如 `'-only-testing:HappyPianistAVPTests/grandStaffNotationStandardImageRendererMatchesVisualGolden()'`。
+每次定向运行同时核对原始日志与 xcresult 的实际叶节点、非零执行数、失败／跳过及退出状态；`exit 0` 加 `0 tests` 不算通过，也不能只读开头 XCTest 的零条输出而漏掉后续 Swift Testing。
+分开记录定义数、参数实例数和各次运行；同二进制复验另核实际可执行文件与 xctestrun 身份，不用 HEAD 或 `test-without-building` 推断。
+
 `MusicXMLMeasureStyleTests` 保留小节缩写源属性和作用域；`WrittenMeasureStyleProjectionTests` 核对实际访问、源谱身份、原事件不变、声部排除、符干及符杠、原生绘制和纸面分页。多小节休止、整小节反复、拍反复及有／无符干斜线作为同一语义族验收，独立字体目录核对反复字形。
 
 缺省 note type 的回归分别核对 MusicCore 精确时值推断、MusicXML 缺省事实、Practice 导入与反复后的布局；`notationOmittedTypesMatchExplicitRhythmInk()` 在三种视口和两种主题比较实际墨迹与显式时值对照。取整后与标准时值偶合的原始比例不得误判，无法确定的类型须有明确诊断。`notationPrintoutControlsMatchIndependentInkControls()` 验证可见音符与休止的附点、音符加线分别受源打印属性控制，休止的加线字形不受 print-leger 影响；源书写时值与演奏事件保持不变。`notationHiddenPrintoutComponentsDrawOnlyIndependentInk()` 使用实际像素差集验证隐藏主体显式显示的附点和音符加线，不产生符头、符干、休止符或变音符墨迹；反复和混合和弦另由 NotationIntegrationTests 验证。`notationAugmentationDotsUseIndependentWrittenInk()` 核对两附点各自的书写位置、颜色、透明度、字号及隐藏控制；`notationInvisibleSpacingChangesOnlyRhythmicPlacement()` 对比隐藏音符／休止的缺省、显式占位与不占位，检查实际绘制及间距。Core 检查反复后的有序附点源属性及演奏不变性，PianoNotation 独立检查书写位置、字号与实际测量边界。
@@ -122,7 +126,20 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 `notationPointFontSizesUseMeasuredInk()` 核对九类点状记号的十种数值／CSS 字号、自动与显式定位、三种视口及明暗主题；Core 核对全部双谱表／上下／音符休止组合的缩放、反复身份、绝对锚点及演奏不变性。符头文字沿用同一字号比例解析。
 
-常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<测试名>` 选择入口。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
+常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<完整测试签名>` 选择入口，并按[运行入口](#运行入口)核对实际执行数。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
+
+### 纸面栅格的迁移对照
+
+精确像素对照须固定 OS、Xcode／Swift、架构、依赖锁、字体、输入和实际调用顺序；保留环境与源文件身份。
+本节的“冷／热”只指同一测试进程的首次／后续调用，不表示清空系统字体或 GPU 缓存。
+
+1. 每个受控运行使用新测试进程，显式关闭并行；SwiftPM 使用 `--no-parallel`，不从帮助中的默认值推断 Swift Testing 已串行。
+2. 对已有三轮冻结基线的 words／partwise 最小反例，每轮先按 plain、inherited、explicit 绘制 viewport，再按同序绘制 paper；连续三轮全部记录，保留首轮结果。
+3. 按角色、XML SHA、进程首次／后续、轮次、样式和页码对齐迁移前后结果，精确比较完整原始 buffer、规范 RGBA 哈希及已计算几何；解释新增差异时保留原 buffer 并逐字定位。相同 issue 数或差异像素数不证明内容等价。
+4. 原断言与原 Red 单独保留，同时核对首轮反例、后续结果和正常功能；默认并发与明确串行回执分别记录。不得用预热后丢弃、固定等待、重试只取绿值、容差、遮罩或规范化掩盖有效 RGB 差异。
+
+glissando、tuplet、noteheadText 当前仅冻结实际 RGB 差异，未各自完成相同的三轮与几何专项；完整 suite 仍按其冻结调用顺序比较，新增专项由具体差异或迁移风险驱动。
+环境或框架改变时，在同一新环境同时重跑迁移前后版本，不单边重置 golden。隔离诊断目标不能代替未插桩的正式测试或完整 Core 验收。
 
 ## 独立原生 UI 测试
 
@@ -137,13 +154,23 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 
 必须选择测试专用设备，避免改变日常使用的曲库选择、窗口恢复状态。
 测试沿真实曲库入口执行，使用稳定 Accessibility Identifier 和系统点击，不设固定屏幕坐标、不注入虚假的演出状态。
-内置共同基准为 Gymnopédie n° 1，无需手动复制音频（见[资源配置](configuration.md#r1-欣赏资源)）。另准备至少一首标题不同、相邻可见且没有匹配演出归档的合法本地曲谱，用于无归档与切曲交接测试；私有曲谱不提交到 Git。删除确认用例还需在测试专用设备导入至少一首合法 MusicXML（可使用现有 `HappyPianistTestFixtures` 中的曲谱），仅验证取消，不删除实际数据。
+内置共同基准为 Gymnopédie n° 1，无需手动复制音频（见[资源配置](configuration.md#r1-欣赏资源)）。
+无归档夹具须以实际源 SHA 与打包 catalog 确认没有匹配归档，再直接按稳定身份选择；不能以“不是 Satie”或相邻曲目推断，不为找夹具遍历全库或触及保留曲 La candeur。私有曲谱不提交到 Git。
 曲谱身份、归档数据、88 键实际材质与连续动作、布局组合仍在 Host／package tests 验证；
 欣赏 XCUITest 覆盖已退役诊断菜单不可见、删除确认及取消后舞台恢复、三维预览入口、退役入口不可见、上一首／下一首选曲及边界、删除的黑胶与音频入口及冗余控件不可见、连续进出、快速关闭再进入、重启、尺寸、播放／暂停／继续、进度推进、乐谱、琴键提示、自然结束／重播，以及关闭后返回曲库换曲。
 舞台生命周期专项 `RecitalStageHandoffTests` 使用实际打包钢琴、人物、两首音乐归档和已有本地研究动作（若存在），核对实体对象身份、谱纸保留、琴键和人物静止状态恢复、旧窗口回调隔离以及最终释放；与 Roamer 实际窗口切换及默认／真实尺寸下 Ornament 可操作性检查分开验收。
-主面板直接提供原生 SwiftUI 控件，尺寸切换后确认实际比例。进度测试核对实际时钟和进度值；visionOS 当前 Slider 的 XCUIAutomation adjust 接口返回无效端点，直接拖动须另用 Roamer 在实际 Simulator 验证。
+主面板直接提供原生 SwiftUI 控件，尺寸切换后确认实际比例。进度测试核对实际时钟和非零定位结果。
+visionOS 27.2 的[本轮单次 Slider 诊断](../.github/features/architecture-refactoring/research/p1-phase-audit/native-slider-independent.json)在 `isHittable=true` 时，唯一 `adjust(.6)` 因系统最小／最大端点均为 `(0,0)` 而合成失败；有效 xcresult 为 1 test／1 failure，未到实际 seek、after 或后续播放恢复。该 Red 不证明真实用户手势失败；原版真实 seek 及暂停／继续／关闭恢复按 [P1 前置门](../.github/features/architecture-refactoring/plan-p1.md#p1-t1)补验。
 测试区分音频与乐谱预览和完整人物演出，音频通过不证明手指动作已经通过。
 实际三维渲染、真实世界米制尺寸、完整演奏和真机仍须独立验收。
+
+### 用户曲库导入与删除
+
+删除确认必须使用通过产品原有导入 UI 创建的真实测试条目，内置 Petzold 等曲目不能替代。
+现有 `testDeleteConfirmationHidesStageAndCancels` 只检查确认弹窗、取消后的预览恢复与选曲保持，不执行删除；它仍沿 next 遍历全库，在改为直接选择已核对的导入项前不运行该入口。
+补验在专用设备的真实文件提供方准备一个可丢弃的合法固定 MusicXML，通过原有文件选择器导入并直接选择该条目，核对删除确认时舞台隐藏、取消后恢复、实际删除及重启后的谱文件／index 一致性；不操作真实用户资料，不预置假 index 条目。
+Core `LibraryTests` 的导入、事务、删除与恢复，以及 Host `RecitalArchiveIntegrationTests` 的归档、请求和窗口 owner 仅提供相应底层证据，不能替代这条 UI 链。
+`RecitalNativeImportContractTests` 验证人物／几何资产导入，不是曲谱文件选择器。架构迁移的补验期限由 [P1 计划](../.github/features/architecture-refactoring/plan-p1.md#p1-t1)约束。
 
 ## 最大可行覆盖
 
@@ -215,18 +242,21 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 通用 API、版本选择、会话生命周期及恢复规则见 Roamer 仓库的
 `docs/features/automation.md`，不在本项目重复维护。
 
-| 模式 | 实际验证内容 |
+| 模式 | 预定检查范围 |
 | --- | --- |
-| `viewpoints`（默认） | Gymnopédie n° 1 的 100% 舞台、全身／双手／俯视／踏板截图、相机恢复及原生播放控制。 |
+| `viewpoints`（默认） | Gymnopédie n° 1 的 100% 舞台，按 fullStage／hands／overhead／pedals 四个参考位姿采图；逐图另验目标部位，相机恢复与原生播放控制分别核对。 |
 | `recording` | 四个视角各录制 12 秒，实际音源对齐后共同覆盖曲目 16–24 秒。 |
 | `spatial` | 从实际画面定位并拖动进度条，独立核对 XCTest 时钟与 AX，采集舞台／钢琴 Scene，恢复相机后通过 AX Press 播放，再由 XCTest 暂停和退出。 |
-| `notation` | 真实曲库打开参考欣赏谱面、播放跟随及关闭；验证曲库只提供当前欣赏入口。 |
+| `notation` | 真实曲库打开参考欣赏谱面、播放跟随及关闭；LibraryOffers 的曲库入口限制按普通 UI 的实际执行单独计数。 |
 
 ### 取景与证据
 
 [RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 的 `Viewpoint`
 是参考位姿的唯一维护位置。不同设备、窗口位置、重新打开 Volume、尺寸或朝向变化后必须重新校准。
 先启动播放，再设置位姿；录制期间不操作相机，切换视角时重新截图，整次操作结束后交还相机。
+四个视点名称只标识采集位姿；逐图核对琴、人物及控件的整体范围、双手与键面、俯视下双手、脚与踏板，具体裁切和遮挡分别记录。XCTest 单项通过不能替代四类语义取景验收，谱面跟随／关闭通过也不证明整页处于视野。
+空间用例逐项记录实际到达的像素定位、进度拖动、Scene 捕获、SDK 输入和相机交还；定位零候选时，保留原图、ROI 与失败，不猜点或放宽阈值掩盖缺口。未到达的后续步骤不计通过。
+结果包缺 Info.plist 或无法读取时，保留原工具错误，以完整日志的 completed-case／totals 标明执行事实，不补造 xcresult 叶节点，也不把独立 transport 错误归为未执行的产品交互失败。必要补验的迁移前置门见 [P1 计划](../.github/features/architecture-refactoring/plan-p1.md#p1-t1)。
 
 每次运行的 `.build/TestResults/roamer.*/` 保存版本、日志和退出状态；
 `run/test.xcresult` 是 XCTest 报告，`run/attachments/` 是导出的原始附件，
@@ -321,7 +351,7 @@ Rain 的固定原材料指腹与语义骨骼映射已通过同版原生小扰动
 原生关节与形态读回不能代替 GPU 输出及真实连续演出；Rain 的实际皮肤接触与 Scene 连续动作仍须验收。更换人物、rig、标定、琴几何或合同版本时，重验受影响的源绑定与写出，不沿用旧版通过结论。
 从实际曲库选定曲目进入唯一欣赏 Volume，检查人物与钢琴完整可见、无建筑布景、无额外控制窗。
 移动头部或 Volume，核对实际渲染和 Ornament 操作；检查原生底板与窗口拖动条可操作；验证缩略／真实大小、窗口尺寸受限、绘制余量未获准或变化时的完整显示与实际比例。真实大小时验证键面参考高度、底部余量变化、上下微调与恢复、吸附／脱离后的底面贴合；舞台整体变换不得改变人物与琴键相对姿态或播放时钟。真机拖动 Volume 靠近地面与桌面，核对系统吸附状态、实际接触及站姿／坐姿操作；未获得现实表面时不把 Volume 局部底面误报为现实地面。通过 Roamer 改变头部位姿，从全身、双手、脚部观察同一固定舞台；不因观察位置改变而重新加载模型或重置音频。
-选曲匹配实际谱面字节，无同版归档时仅显示静态预览；切曲及关闭后不得保留旧人物、乐谱或音频。
+选曲匹配实际谱面字节，无同版归档时仅显示静态预览；切曲后不得残留旧曲目的动作、乐谱或音频绑定，真正关闭后的实体释放按舞台生命周期判据验收。
 
 钢琴原生资产回归使用 Blender 执行 `Tools/Performer/tests/test_piano_asset.py`，
 加 `--python-exit-code 1`；检查真实包、局部动作坐标、坐垫支持面。`Tools/Build/test-install-recital-stage.py` 检查真实默认人物和钢琴的逐字节装配、输入身份与发行隔离。
