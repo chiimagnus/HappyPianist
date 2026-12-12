@@ -13,7 +13,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 ### 整体分层
 
 ```text
-产品与平台呈现    HappyPianistAVP · RealityKitContent
+产品与平台呈现    HappyPianistAVP · HappyPianistMac · Shared
                         │ 装配与呈现
 产品业务          HappyPianistCore
                  曲库 · 格式适配 · 演奏准备 · 练习 · 诊断
@@ -40,7 +40,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 | PianoPerformance（候选） | 与具体角色资产解耦的钢琴手别、指法、接触及连续动作规划能力 | 按 R1 实际算法契约确定最少依赖，不依赖产品会话或渲染宿主 |
 | HappyPianistCore | 曲库事务、格式适配、演奏解释与准备、练习、诊断及业务状态 | 按实际 target 职责使用基础包和专业引擎，不反向依赖宿主 |
 | HappyPianistAVP | App 装配、原生空间与界面呈现、平台资源生命周期 | 按需消费业务、记谱与原生资产；不重新实现领域规则 |
-| RealityKitContent | 原生空间资产及其资源契约 | 不承担音乐语义、会话或产品业务 |
+| RealityKitContent | 独立手部素材的原生导入验证 | 仅测试目标依赖，不参与练习或欣赏运行时 |
 
 MusicXML、MIDIFile、MusicCore、MIDIIO 四个基础包互不依赖；独立不等于拒绝合理的系统 API 或第三方工具库。
 格式模型忠实表达具体文件，通用模型表达音乐本身；转换及产品策略在上层显式完成，优先复用现有适配入口，不预建 Adapter SPM。
@@ -142,7 +142,7 @@ Volume 在前下沿使用单一原生玻璃 Ornament（`bottomFront`），避免
 音频会话属于进程，而非某个播放器：欣赏、练习合成、AI 及麦克风尚未统一会话所有权，不能由单一播放器擅自停用全局 `AVAudioSession`。统一所有权与按实际输入需求选择类别仍待专项实施及验收（见 P1-T6）。
 `Tools/Build/` 负责构建装配和工程检查，`Tools/Testing/` 负责测试启动与录制验收；钢琴直接维护[正式资产](../Resources/Piano/README.md)，人物制作归入 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
 `Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
-`Packages/RealityKitContent/` 只提供原生运行资源；离线转换及测试归 `Tools/Performer/native/` 和 `Tools/Performer/tests/`，独立手部和光照生成入口归 `Tools/`。
+人物离线转换及测试归 `Tools/Performer/native/` 和 `Tools/Performer/tests/`，手部与光照素材生成入口归 `Tools/`。
 原生候选直接接入现有欣赏会话，正式演出仍遵守同版完整验收。
 未来产品形态与阶段见 [Roadmap](roadmap.md)。
 

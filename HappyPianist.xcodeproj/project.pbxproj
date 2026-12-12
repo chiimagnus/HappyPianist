@@ -116,7 +116,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */,
 				A10100000000000000000001 /* Diagnostics in Frameworks */,
 				A10700000000000000000001 /* MusicCore in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
@@ -131,6 +130,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */,
 				A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -210,7 +210,6 @@
 			);
 			name = HappyPianistAVP;
 			packageProductDependencies = (
-				D85596AD2F83FF72005BE7FE /* RealityKitContent */,
 				A10100000000000000000003 /* Diagnostics */,
 				A10700000000000000000003 /* MusicCore */,
 				A10200000000000000000004 /* MusicXML */,
@@ -241,6 +240,7 @@
 			);
 			name = HappyPianistAVPTests;
 			packageProductDependencies = (
+				D85596AD2F83FF72005BE7FE /* RealityKitContent */,
 				A10200000000000000000006 /* HappyPianistTestFixtures */,
 			);
 			productName = HappyPianistAVPTests;

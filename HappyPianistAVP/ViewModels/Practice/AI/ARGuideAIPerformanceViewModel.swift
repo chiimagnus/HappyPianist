@@ -182,8 +182,7 @@ final class ARGuideAIPerformanceViewModel {
                 endpointName: "DEBUG"
             )
 
-            // A compact cross-keyboard gesture used to validate lateral motion and continuous duet reactions in simulator.
-            // The continuous control loop should react while notes are still active; this debug pattern is no longer phrase-end driven.
+            // A cross-keyboard gesture for testing continuous duet reactions without hand tracking.
             let notes: [(note: Int, velocity: Int, at: TimeInterval)] = [
                 (33, 92, 0.00),
                 (45, 90, 0.06),

@@ -395,17 +395,14 @@ func autoplayPauseResumeAndRateShareTheCurrentTransport() async throws {
     fixture.sequencer.currentSecondsValue = 0.2
     try await fixture.service.setAutoplayPlaybackRate(1.5)
     await fixture.service.pauseAutoplay()
-    let pausedTiming = try #require(fixture.service.pianoDemonstrationTransportTiming())
-    #expect(pausedTiming.isPaused)
     #expect(fixture.service.piano.output.notes == [60])
-    #expect(pausedTiming.playbackRate == 1.5)
+    #expect(fixture.sequencer.playbackRates.last == 1.5)
     #expect(fixture.sequencer.pauseCallCount == 1)
     fixture.sequencer.currentSecondsValue = 0.6
 
     try await fixture.service.resumeAutoplay()
     #expect(fixture.sequencer.resumeCallCount == 1)
     #expect(fixture.service.piano.output.notes == [60, 62])
-    #expect(fixture.service.pianoDemonstrationTransportTiming()?.isPaused == false)
 
     fixture.service.seekAutoplay(toStepIndex: 1)
     await waitForPlaybackCondition("seek retains the selected playback rate") {

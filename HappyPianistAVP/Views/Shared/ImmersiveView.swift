@@ -8,10 +8,7 @@ struct ImmersiveView: View {
     @State private var calibrationOverlayController = CalibrationOverlayController()
     @State private var keyboardAxesDebugOverlayController = KeyboardAxesDebugOverlayController()
     @State private var neonHandOverlayController = NeonHandOverlayController()
-    @State private var pianoDemonstrationHandsOverlayController: PianoDemonstrationHandsOverlayController?
     @AppStorage("debugKeyboardAxesOverlayEnabled") private var debugKeyboardAxesOverlayEnabled = false
-    @AppStorage(PianoDemonstrationHandsSettings.userDefaultsKey)
-    private var pianoDemonstrationHandsEnabled = PianoDemonstrationHandsSettings.defaultValue
     @Environment(\.scenePhase) private var scenePhase
     @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
 
@@ -50,7 +47,6 @@ struct ImmersiveView: View {
                   claim.id == viewModel.appState.immersiveSpaceID else { return }
             spaceClaim = claim
             viewModel.appState.immersiveSpaceState = .open
-            updateDemonstrationHandsOverlayController()
             viewModel.onImmersiveAppear()
         }
         .onDisappear {
@@ -65,7 +61,6 @@ struct ImmersiveView: View {
             guard ownsSpace else { return }
             switch newPhase {
             case .active:
-                updateDemonstrationHandsOverlayController()
                 viewModel.resumeImmersiveRuntimeIfNeeded()
             case .inactive, .background:
                 resetOverlayControllers()
@@ -75,18 +70,12 @@ struct ImmersiveView: View {
                 viewModel.suspendImmersiveRuntime()
             }
         }
-        .onChange(of: pianoDemonstrationHandsEnabled) {
-            guard ownsSpace else { return }
-            updateDemonstrationHandsOverlayController()
-        }
     }
 
     private func updateOverlays(content: RealityViewContent) {
         guard ownsSpace else { return }
         let session = viewModel.practiceSessionViewModel
         let keyboardGeometry = session.keyboardGeometry
-        let shouldShowPianoDemonstrationHands = pianoDemonstrationHandsEnabled
-            && viewModel.immersiveMode == .practice
 
         calibrationOverlayController.update(
             showsReticle: shouldShowCalibrationReticle,
@@ -106,18 +95,7 @@ struct ImmersiveView: View {
             trackingService: viewModel.appState.arTrackingService,
             content: content
         )
-        let pianoDemonstrationHandsTiming = session.pianoDemonstrationHandsTiming()
-        let suppressedMIDINotes = pianoDemonstrationHandsOverlayController?.update(
-            isEnabled: shouldShowPianoDemonstrationHands,
-            motionClipSet: session.pianoDemonstrationMotionClipSet(
-                for: pianoDemonstrationHandsTiming
-            ),
-            timing: pianoDemonstrationHandsTiming,
-            keyboardGeometry: keyboardGeometry,
-            content: content
-        ) ?? []
         overlayController.updateHighlights(
-            suppressedMIDINotes: suppressedMIDINotes,
             highlightGuide: session.currentPianoHighlightGuide,
             keyboardGeometry: keyboardGeometry,
             content: content
@@ -130,25 +108,6 @@ struct ImmersiveView: View {
         calibrationOverlayController.reset()
         keyboardAxesDebugOverlayController.reset()
         neonHandOverlayController.reset()
-        pianoDemonstrationHandsOverlayController?.reset()
-        pianoDemonstrationHandsOverlayController = nil
-    }
-
-    private func updateDemonstrationHandsOverlayController() {
-        guard pianoDemonstrationHandsEnabled else {
-            pianoDemonstrationHandsOverlayController?.reset()
-            pianoDemonstrationHandsOverlayController = nil
-            return
-        }
-
-        if pianoDemonstrationHandsOverlayController?.requiresReplacement == true {
-            pianoDemonstrationHandsOverlayController = nil
-        }
-        if pianoDemonstrationHandsOverlayController == nil {
-            pianoDemonstrationHandsOverlayController = PianoDemonstrationHandsOverlayController(
-                diagnosticsReporter: viewModel.diagnosticsReporter
-            )
-        }
     }
 }
 

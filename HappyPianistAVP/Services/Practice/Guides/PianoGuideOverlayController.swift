@@ -30,7 +30,6 @@ final class PianoGuideOverlayController {
     }
 
     func updateHighlights(
-        suppressedMIDINotes: Set<Int>,
         highlightGuide: PianoHighlightGuide?,
         keyboardGeometry: PianoKeyboardGeometry?,
         content: RealityViewContent?
@@ -53,7 +52,7 @@ final class PianoGuideOverlayController {
         let descriptors = PianoGuideBeamDescriptor.makeDescriptors(
             highlightGuide: highlightGuide,
             keyboardGeometry: keyboardGeometry
-        ).filter { suppressedMIDINotes.contains($0.midiNote) == false }
+        )
         guard descriptors.isEmpty == false else {
             clearBeams()
             return

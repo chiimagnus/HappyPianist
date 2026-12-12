@@ -59,7 +59,7 @@ func virtualPianoNoteOnTriggersLiveStart() async throws {
     viewModel.startGuidingIfReady()
 
     let geometry = try practiceTestKeyboard()
-    viewModel.applyVirtualKeyboardGeometry(geometry)
+    viewModel.applyKeyboardGeometry(geometry, calibration: nil)
 
     let c4Key = try #require(geometry.key(for: 60))
     let aboveSurface = FingerTipsSnapshot(
@@ -335,7 +335,7 @@ func virtualPianoDoesNotTriggerLiveNotesDuringAutoplay() throws {
     )
 
     let geometry = try practiceTestKeyboard()
-    viewModel.applyVirtualKeyboardGeometry(geometry)
+    viewModel.applyKeyboardGeometry(geometry, calibration: nil)
     viewModel.setAutoplayEnabled(true)
 
     let c4Key = try #require(geometry.key(for: 60))
@@ -369,7 +369,7 @@ func disconnectingTheVolumeClearsVirtualKeyboardAndStopsLiveNotes() async throws
     )
 
     let geometry = try practiceTestKeyboard()
-    session.applyVirtualKeyboardGeometry(geometry)
+    session.applyKeyboardGeometry(geometry, calibration: nil)
 
     let c4Key = try #require(geometry.key(for: 60))
     let aboveKeyWorldPoint = transformPoint(

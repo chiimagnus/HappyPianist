@@ -480,7 +480,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         }
         if session.keyboardGeometry?.cacheID != geometry.cacheID {
             if session.keyboardGeometry != nil { endVirtualContacts() }
-            session.applyVirtualKeyboardGeometry(geometry)
+            session.applyKeyboardGeometry(geometry, calibration: nil)
         } else if session.keyboardGeometry?.frame != geometry.frame {
             endVirtualContacts()
             session.keyboardGeometry = geometry

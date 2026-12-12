@@ -8,7 +8,7 @@ import Testing
 
 @MainActor
 struct PianoGuideOverlayControllerTests {
-    @Test func suppressedHighlightsStillAlignTheRestorationParent() throws {
+    @Test func missingGuideStillAlignsTheKeyboard() throws {
         let keyboardRoot = Entity()
         let controller = PianoGuideOverlayController(keyboardRootEntity: keyboardRoot)
         let frame = try #require(KeyboardFrame(
@@ -18,7 +18,6 @@ struct PianoGuideOverlayControllerTests {
         ))
 
         controller.updateHighlights(
-            suppressedMIDINotes: [60],
             highlightGuide: nil,
             keyboardGeometry: PianoKeyboardGeometry(frame: frame, keys: []),
             content: nil
@@ -27,7 +26,7 @@ struct PianoGuideOverlayControllerTests {
         #expect(abs(keyboardRoot.position.y - 0.5) < 0.0001)
     }
 
-    @Test func onlyCoveredTeacherHandNotesSuppressGuideBeams() throws {
+    @Test func allGuidedChordNotesRemainVisible() throws {
         let keyboardRoot = Entity()
         let controller = PianoGuideOverlayController(keyboardRootEntity: keyboardRoot)
         let geometry = try makeGeometry(notes: [60, 64, 67])
@@ -47,7 +46,7 @@ struct PianoGuideOverlayControllerTests {
                     velocity: 96,
                     onTick: 0,
                     offTick: 1,
-                    fingerings: [],
+                    fingerings: midiNote == 64 ? [ScoreFingering(text: "3", provenance: .score)] : [],
                     handAssignment: ScoreHandAssignment(hand: .right, provenance: .score)
                 )
             },
@@ -55,21 +54,16 @@ struct PianoGuideOverlayControllerTests {
         )
 
         controller.updateHighlights(
-            suppressedMIDINotes: [60, 64],
             highlightGuide: guide,
             keyboardGeometry: geometry,
             content: nil
         )
-        #expect(keyboardRoot.children.count == 1)
-        #expect(abs(keyboardRoot.children[0].position.x - 0.048) < 0.0001)
-
-        controller.updateHighlights(
-            suppressedMIDINotes: [],
-            highlightGuide: guide,
-            keyboardGeometry: geometry,
-            content: nil
-        )
-        #expect(keyboardRoot.children.count == 3)
+        #expect(guide.fingeringByMIDINote == [64: "3"])
+        let positions = keyboardRoot.children.map { $0.position.x }.sorted()
+        #expect(positions.count == 3)
+        for (index, position) in positions.enumerated() {
+            #expect(abs(position - Float(index) * 0.024) < 0.0001)
+        }
     }
 
     private func makeGeometry(notes: [Int]) throws -> PianoKeyboardGeometry {

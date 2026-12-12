@@ -485,15 +485,10 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 恢复时先通过新版专项，再以原 Attempt 79 重放 Record 80；不能将旧版反例或静态审查视作根修有效的证据。
 完整 0–4.17 秒首段、首音、松键、连续路径和正式演出交互仍待真实验收。
 
-### 示范手 Gate
+### 手部素材和练习提示
 
-`HandMotionCorpus/manifest.json` 覆盖音阶、琶音、密集和弦、重复音、大跳、跨手和 pause/range。
-`PianoHandMotionQualityTests` 使用生产 88 键几何与同一 clip builder，
-核对 fixture/occurrence coverage、P95 接触残差 ≤ 5mm、P95 时序误差 ≤ 50ms、
-最大时序误差 ≤ 100ms、单位四元数及无 collision 降级。
-专项测试另覆盖首击准备、held contact、过渡及 renderer 生命周期。
-这些是现有自动化阈值，不代表完整虚拟演奏者、真实网格接触、舒适度或音画同步已达标；
-资产失败时仍需验证对应键面引导可见。
+- `bothPackagedHandRigsMatchTheAuthoredSkeletonContract` 直接导入左右手 USD，核对 21 个关节的顺序、绑定姿态和朝向。这只证明建模素材契约，不证明演奏中指腹正确触键。
+- 旧版已打开演示手时升级：不显示独立双手或旧设置；和弦各键的提示不能消失。自动播放、跳转和停止时，核对琴键跟随当前乐句，不残留上一次的按键。
 
 ## 证据分层
 

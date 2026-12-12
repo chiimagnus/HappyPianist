@@ -54,9 +54,7 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 部分本地 SoundFont 与 CoreML 模型不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
-- `Packages/RealityKitContent` 承载 Reality Composer Pro 场景及已入库的 USD 资产。
-  示范双手的生成源和 runtime 契约见[数据流](data-flow.md)；
-  修改 rig 时保持生成源、左右手资产与接触/关节契约一致。
+- `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部素材和练习提示)使用。修改绑定时同步更新生成源、两份资产与测试参考姿态。
 - `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；App 不再声明 `UIAppFonts` 或保留重复字体。
 - MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
 - 麦克风、Bluetooth MIDI、手部追踪和网络 AI 的 Local Network / Bonjour 按模式申请。
