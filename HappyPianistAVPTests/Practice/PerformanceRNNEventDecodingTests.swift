@@ -58,7 +58,7 @@ func localCoreMLDuetBackendQualityCorpusUsesNativeCreativeResponse() async throw
     }
 
     let codec = PerformanceRNNEventCodec()
-    let warmupCalls = codec.encode(notes: corpus.promptNotes).count + 1
+    let warmupCalls = codec.encode(notes: corpus.promptNotes).count
     let backend = LocalCoreMLDuetImprovBackend(
         modelLoader: FixedPerformanceRNNModelLoader(
             stepModel: ScriptedStepModel(
