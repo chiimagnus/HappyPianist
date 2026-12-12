@@ -46,17 +46,36 @@ enum RecitalStageResources {
         return (value, bytes)
     }
 
+    struct Piano: Sendable {
+        let modelURL: URL
+        let geometryURL: URL
+        let geometry: RecitalPianoGeometry
+    }
+
+    /// Practice needs the same instrument but no performer, motion or recording.
+    @concurrent
+    static func bundledPiano() async throws -> Piano {
+        guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        let (configuration, _) = try configuration(at: url, allowResearch: allowsResearch)
+        return try resolvePiano(configuration: configuration, root: url.deletingLastPathComponent())
+    }
+
+    private static func resolvePiano(configuration: RecitalStageConfiguration, root: URL) throws -> Piano {
+        let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
+        let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
+        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf: geometryURL))
+        try geometry.validate()
+        return Piano(modelURL: piano, geometryURL: geometryURL, geometry: geometry)
+    }
+
     static func resolve(configurationURL: URL, allowResearch: Bool) throws -> LoadedRecitalStage {
         try Task.checkCancellation()
         let (configuration, bytes) = try configuration(at: configurationURL, allowResearch: allowResearch)
         let root = configurationURL.deletingLastPathComponent()
         let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
-        let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
+        let piano = try resolvePiano(configuration: configuration, root: root)
         let rigURL = try configuration.performer.rig.map { try validated($0, root: root, limit: 1_048_576) }
         if let calibration = configuration.performer.calibration { _ = try validated(calibration, root: root, limit: 1_048_576) }
-        let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
-        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf: geometryURL))
-        try geometry.validate()
         let nativeImportContract: RecitalNativeImportContract?
         let assets: RecitalSpatialAssets?
         if let reference = configuration.performer.nativeImportContract {
@@ -86,7 +105,7 @@ enum RecitalStageResources {
         })
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
-            performerURL: performer, pianoURL: piano, geometryURL: geometryURL, geometry: geometry,
+            performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL, geometry: piano.geometry,
             assets: assets, nativeImportContract: nativeImportContract, researchMotionURLs: researchMotionURLs, rigURL: rigURL)
     }
 

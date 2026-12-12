@@ -101,15 +101,11 @@ final class RecitalSpatialRuntime {
     private var programID: UUID?
     private weak var session: RecitalSession?
     private var motion: RecitalPianoMotion?
-    private weak var piano: Entity?
+    private var piano: GrandPiano?
     private var noteBeams: RecitalNoteBeams?
     #if DEBUG
     private var touchMarkers: RecitalTouchMarkers?
     #endif
-    private let geometry: RecitalPianoGeometry
-    private var keys: [(Entity, RecitalPianoGeometry.Key)] = []
-    private var dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)] = []
-    private var pedal: Entity?
     private var performer: Entity?
     private var imported: RecitalNativeImportContract.Prepared?
     private var restTransforms: [[Transform]] = []
@@ -126,7 +122,6 @@ final class RecitalSpatialRuntime {
     init(stage: LoadedRecitalStage, session: RecitalSession) {
         self.stage = stage
         self.session = session
-        geometry = stage.geometry
         root.name = "R1Recital"
     }
 
@@ -156,22 +151,7 @@ final class RecitalSpatialRuntime {
         try current()
         let performer = try await Entity(contentsOf: stage.performerURL)
         try current()
-        keys = try geometry.keys.map { spec in
-            let entity = try Self.required(spec.node, in: piano)
-            try Self.checkMatrix(entity.transformMatrix(relativeTo: piano),
-                                 expected: Transform(translation: SIMD3(spec.pivot)).matrix)
-            return (entity, spec)
-        }
-        pedal = try Self.required(geometry.sustain.node, in: piano)
-        try Self.checkMatrix(pedal!.transformMatrix(relativeTo: piano),
-                             expected: Transform(translation: SIMD3(geometry.sustain.pivot)).matrix)
-        dampers = try geometry.dampers.action.map { spec in
-            let entity = try Self.required(spec.node, in: piano)
-            let expected = Transform(scale: .one, rotation: simd_quatf(angle: spec.rotationY, axis: [0, 1, 0]),
-                                     translation: SIMD3(spec.restPosition))
-            try Self.checkMatrix(entity.transformMatrix(relativeTo: piano), expected: expected.matrix)
-            return (entity, spec)
-        }
+        self.piano = try GrandPiano(entity: piano, geometry: stage.geometry)
         if let contract = stage.nativeImportContract,
            let assets = stage.assets {
             let prepared = try contract.prepare(performer, assets: assets)
@@ -184,7 +164,6 @@ final class RecitalSpatialRuntime {
         }
         performer.stopAllAnimations(recursive: true)
         self.performer = performer
-        self.piano = piano
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
         keyHighlights = try RecitalKeyHighlights(root: root)
@@ -260,7 +239,7 @@ final class RecitalSpatialRuntime {
         touchMarkers?.root.removeFromParent()
         touchMarkers = nil
         #endif
-        applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
+        piano?.applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
         keyHighlights?.apply(activeKeys: [])
     }
 
@@ -311,13 +290,11 @@ final class RecitalSpatialRuntime {
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()
         root.removeFromParent()
-        keys.removeAll()
-        dampers.removeAll()
+        piano = nil
         models.removeAll()
         imported = nil
         restTransforms.removeAll()
         keyHighlights = nil
-        pedal = nil
         performer = nil
     }
 
@@ -335,7 +312,7 @@ final class RecitalSpatialRuntime {
             try performerPose.apply(pose)
         }
         #endif
-        applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
+        piano?.applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
         updateNoteBeams(at: seconds)
         #if DEBUG
         updateTouches(at: seconds)
@@ -352,10 +329,10 @@ final class RecitalSpatialRuntime {
         }
         if touchMarkers == nil {
             let markers = RecitalTouchMarkers()
-            piano.addChild(markers.root)
+            piano.entity.addChild(markers.root)
             touchMarkers = markers
         }
-        touchMarkers?.apply(track.frame(at: seconds), program: program, keys: keys)
+        touchMarkers?.apply(track.frame(at: seconds), program: program, keys: piano.keys)
     }
     #endif
 
@@ -366,37 +343,11 @@ final class RecitalSpatialRuntime {
             return
         }
         if noteBeams == nil {
-            let beams = RecitalNoteBeams(keys: keys)
-            piano.addChild(beams.root)
+            let beams = RecitalNoteBeams(keys: piano.keys)
+            piano.entity.addChild(beams.root)
             noteBeams = beams
         }
         noteBeams?.apply(motion.strokes, at: seconds, until: program.researchPlaybackRange?.upperBound ?? program.duration)
-    }
-
-    private func applyMechanics(depths: [Float], sustain: Float) {
-        for (entity, key) in keys {
-            entity.orientation = simd_quatf(angle: key.maxAngle * depths[key.midi - 21], axis: [1, 0, 0])
-        }
-        pedal?.orientation = simd_quatf(angle: geometry.sustain.maxAngle * sustain, axis: [1, 0, 0])
-        let mechanism = geometry.dampers
-        let pedalLift = min(1, max(0, (sustain - mechanism.pedalLiftStart) / (mechanism.pedalLiftEnd - mechanism.pedalLiftStart)))
-        for (entity, damper) in dampers {
-            let keyLift = min(1, max(0, (depths[damper.midi - 21] - mechanism.keyLiftStart) / (1 - mechanism.keyLiftStart)))
-            entity.position.y = damper.restPosition[1] + mechanism.lift * max(keyLift, pedalLift)
-        }
-    }
-
-    private static func required(_ name: String, in root: Entity) throws -> Entity {
-        guard let entity = root.findEntity(named: name) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        return entity
-    }
-
-    private static func checkMatrix(_ actual: simd_float4x4, expected: simd_float4x4) throws {
-        for column in 0..<4 {
-            guard simd_reduce_max(simd_abs(actual[column] - expected[column])) < 0.0001 else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-        }
     }
 
     private static func seconds(_ duration: Duration) -> Double {
