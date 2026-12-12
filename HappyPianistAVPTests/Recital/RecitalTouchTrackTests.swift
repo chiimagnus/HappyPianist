@@ -1,5 +1,4 @@
 #if DEBUG
-import Diagnostics
 import Foundation
 import Practice
 import RealityKit
@@ -47,12 +46,12 @@ struct RecitalTouchTrackTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
-        let diagnostics = InMemoryDiagnosticsReporter()
+
         let loader = RecitalArchiveLoader(rootURL: bundle,
-            preparation: PracticePreparationService(diagnosticsReporter: diagnostics),
+            preparation: PracticePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         func newSession() -> RecitalSession {
-            RecitalSession(loader: loader, diagnostics: diagnostics, initiallyMuted: true, defaults: defaults)
+            RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)
         }
         let session = newSession()
         #expect(!session.touchesEnabled)

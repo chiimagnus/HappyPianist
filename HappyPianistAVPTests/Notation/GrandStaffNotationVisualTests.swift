@@ -1,7 +1,6 @@
 import CoreGraphics
 import MusicCore
 import CryptoKit
-import Diagnostics
 import Foundation
 import ImageIO
 import MusicXML
@@ -244,7 +243,7 @@ private let frozenScoreDigests = [
 func notationRealScoreBaseline() async throws {
     let expected = frozenScoreDigests
     let scores = try baselineScoreURLs(expected: Set(expected))
-    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -337,7 +336,7 @@ func notationProfessionalReferenceProbe() async throws {
     let output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
-    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
     let viewModel = GrandStaffNotationPresentationViewModel()
     for url in samples {
@@ -2395,7 +2394,7 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appending(path: "dal-segno.musicxml")
     try Data(xml.utf8).write(to: url)
-    let prepared = try await PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()).prepare(
+    let prepared = try await PracticePreparationService().prepare(
         songID: UUID(), from: url,
         file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url, importedAt: .now),
         options: .referencePlayback
@@ -2486,7 +2485,7 @@ func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()
         </measure></part></score-partwise>
         """
     }
-    let service = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    let service = PracticePreparationService()
     let sourceID = UUID()
     let bad = directory.appending(path: "malformed.musicxml")
     let good = directory.appending(path: "control.musicxml")

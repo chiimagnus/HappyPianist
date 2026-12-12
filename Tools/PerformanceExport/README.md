@@ -126,7 +126,7 @@ Its exact configuration and candidate index are part of the plan identity.
 Each candidate is a whole-score decision: changing one requires fresh complete
 motion evidence, rather than splicing a few new fingers into an old trajectory.
 
-The R1 profile is opt-in. Ordinary practice and `.referencePlayback` retain
+The R1 profile is opt-in. Generic `.referencePlayback` retains
 `generic-score-v1`; the CLI also accepts that profile explicitly.
 The R1 profile shortens only eligible same-key zero-gap repeats in the
 native plan after tie processing, including shared unison attack groups.

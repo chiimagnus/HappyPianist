@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		A10800000000000000000001 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 		A10700000000000000000001 /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10700000000000000000003 /* MusicCore */; };
-		A10100000000000000000001 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = A10100000000000000000003 /* Diagnostics */; };
 		A10200000000000000000001 /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000004 /* MusicXML */; };
 		A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000006 /* HappyPianistTestFixtures */; };
 		A10400000000000000000001 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* Practice */; };
@@ -17,7 +16,6 @@
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
-		FC4D00000000000000000008 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000007 /* Diagnostics */; };
 		FC4D0000000000000000000C /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000B /* MusicCore */; };
 		FC4D0000000000000000000E /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000D /* MusicXML */; };
 		FC4D00000000000000000010 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000F /* PianoNotation */; };
@@ -115,7 +113,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10100000000000000000001 /* Diagnostics in Frameworks */,
 				A10700000000000000000001 /* MusicCore in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
 				A10400000000000000000001 /* Practice in Frameworks */,
@@ -144,7 +141,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				FC4D00000000000000000008 /* Diagnostics in Frameworks */,
 				FC4D0000000000000000000C /* MusicCore in Frameworks */,
 				FC4D0000000000000000000E /* MusicXML in Frameworks */,
 				FC4D00000000000000000010 /* PianoNotation in Frameworks */,
@@ -208,7 +204,6 @@
 			);
 			name = HappyPianistAVP;
 			packageProductDependencies = (
-				A10100000000000000000003 /* Diagnostics */,
 				A10700000000000000000003 /* MusicCore */,
 				A10200000000000000000004 /* MusicXML */,
 				A10400000000000000000003 /* Practice */,
@@ -285,7 +280,6 @@
 			);
 			name = HappyPianistMac;
 			packageProductDependencies = (
-				FC4D00000000000000000007 /* Diagnostics */,
 				FC4D0000000000000000000B /* MusicCore */,
 				FC4D0000000000000000000D /* MusicXML */,
 				FC4D0000000000000000000F /* PianoNotation */,
@@ -932,11 +926,6 @@
 			package = A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */;
 			productName = MusicCore;
 		};
-		A10100000000000000000003 /* Diagnostics */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
-			productName = Diagnostics;
-		};
 		A10200000000000000000004 /* MusicXML */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */;
@@ -965,11 +954,6 @@
 		D85596AD2F83FF72005BE7FE /* RealityKitContent */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = RealityKitContent;
-		};
-		FC4D00000000000000000007 /* Diagnostics */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
-			productName = Diagnostics;
 		};
 		FC4D0000000000000000000B /* MusicCore */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,18 +1,15 @@
-import Diagnostics
 import Library
 import MusicXML
 import SwiftUI
 
 struct SongLibraryView: View {
     @Bindable var viewModel: SongLibraryViewModel
-    @Bindable var diagnosticsViewModel: DiagnosticsViewModel
     let recitalSession: RecitalSession
     let onStartRecital: @MainActor () -> Void
 
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
     @State private var isSongPickerPresented = false
-    @State private var diagnosticsPresentation: DiagnosticsPresentation?
 
     var body: some View {
         let entries = viewModel.entries
@@ -90,7 +87,6 @@ struct SongLibraryView: View {
                     .disabled(viewModel.importState.isActive)
                     .accessibilityIdentifier("library.import")
 
-                DiagnosticsMenu(viewModel: diagnosticsViewModel, presentation: $diagnosticsPresentation)
             }
             .padding()
 
@@ -134,7 +130,7 @@ struct SongLibraryView: View {
         )
         .toolbar {
             ToolbarItemGroup(placement: .bottomOrnament) {
-                if let selectedEntry, let selectedPresentation {
+                if let selectedPresentation {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(selectedPresentation.title)
                             .font(.headline)
@@ -260,9 +256,7 @@ struct SongLibraryView: View {
         viewModel.isMusicXMLImporterPresented ||
         pendingDeletion != nil ||
         pendingImport != nil ||
-        viewModel.errorMessage != nil ||
-        diagnosticsPresentation != nil ||
-        diagnosticsViewModel.errorMessage != nil
+        viewModel.errorMessage != nil
     }
 
     private var pendingImport: SongLibraryPendingImport? {
@@ -354,7 +348,6 @@ private struct LibraryImportStatusView: View {
     let graph = LiveAppGraph.make()
     SongLibraryView(
         viewModel: graph.songLibraryViewModel,
-        diagnosticsViewModel: graph.diagnosticsViewModel,
         recitalSession: graph.recitalSession,
         onStartRecital: {}
     )

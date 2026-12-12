@@ -1,4 +1,3 @@
-import Diagnostics
 import Foundation
 import Observation
 import Practice
@@ -44,7 +43,6 @@ final class RecitalSession {
     enum SpatialState { case closed, opening, open, closing }
 
     @ObservationIgnored private let loader: RecitalArchiveLoader
-    @ObservationIgnored private let diagnostics: any DiagnosticsReporting
     @ObservationIgnored private let initiallyMuted: Bool
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
@@ -54,7 +52,7 @@ final class RecitalSession {
     @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
     @ObservationIgnored private var stageOwner: UUID?
 
-    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, initiallyMuted: Bool = false,
+    init(loader: RecitalArchiveLoader, initiallyMuted: Bool = false,
          defaults: UserDefaults = .standard) {
         self.defaults = defaults
         noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
@@ -62,7 +60,6 @@ final class RecitalSession {
         touchesEnabled = defaults.bool(forKey: Self.touchesKey)
         #endif
         self.loader = loader
-        self.diagnostics = diagnostics
         self.initiallyMuted = initiallyMuted
     }
 
@@ -183,7 +180,6 @@ final class RecitalSession {
         } catch {
             guard !Task.isCancelled, ownsLoad() else { return }
             errorMessage = error.localizedDescription
-            record(error, stage: "recital.catalog")
         }
     }
 
@@ -367,9 +363,6 @@ final class RecitalSession {
 
     func recordSpatialMetrics(_ metrics: RecitalSpatialRuntime.Metrics) {
         lastSpatialMetrics = metrics
-        diagnostics.recordSystem(severity: .info, category: .immersiveSpace, stage: "recital.spatial.stop",
-            summary: "欣赏空间已释放",
-            reason: "frames=\(metrics.frames), models=\(metrics.modelCount), snapshotMax=\(metrics.maximumSnapshotSeconds), applyMax=\(metrics.maximumApplySeconds), frameGapMax=\(metrics.maximumFrameGap)")
     }
 
     private func enqueue(cleanup: (@Sendable () async -> Void)? = nil,
@@ -400,7 +393,6 @@ final class RecitalSession {
                 isPlaying = false
                 isLoading = false
                 errorMessage = error.localizedDescription
-                record(error, stage: "recital.playback")
             }
             guard currentGeneration == generation else { return }
             isBusy = false
@@ -440,8 +432,4 @@ final class RecitalSession {
         if let issue = snapshot.issue { errorMessage = issue }
     }
 
-    private func record(_ error: Error, stage: String) {
-        diagnostics.recordSystem(severity: .error, category: .audio, stage: stage,
-                                 summary: "原生欣赏暂时无法播放", reason: String(reflecting: type(of: error)))
-    }
 }

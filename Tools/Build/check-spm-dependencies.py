@@ -19,7 +19,7 @@ PACKAGE_EDGES = {
     "midiio": set(),
     "pianonotation": {"musiccore"},
     "happypianistcore": {
-        "musiccore", "musicxml", "midifile", "midiio", "pianonotation", "zipfoundation"
+        "musiccore", "musicxml", "midifile", "pianonotation"
     },
     "realitykitcontent": set(),
     "performanceexport": {"happypianistcore", "musiccore", "musicxml"},

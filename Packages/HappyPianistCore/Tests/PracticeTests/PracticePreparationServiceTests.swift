@@ -1,6 +1,5 @@
 import CryptoKit
 import MusicCore
-import Diagnostics
 import HappyPianistTestFixtures
 import Foundation
 @testable import MusicXML
@@ -25,7 +24,7 @@ func preparationKeepsSongIdentityAndChangesRevisionWithScoreBytes() async throws
     try Data(preparationFixture.utf8).write(to: url)
     let songID = UUID()
     let file = ImportedMusicXMLFile(fileName: "Fixture", storedURL: url, importedAt: .now)
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
 
     let first = try await service.prepare(songID: songID, from: url, file: file, options: .practice)
     let second = try await service.prepare(songID: songID, from: url, file: file, options: .practice)
@@ -45,9 +44,7 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
     let url = try writePreparationFixture(named: "fourteen-rhythms", contents: fourteenRhythmFixture)
     defer { try? FileManager.default.removeItem(at: url) }
 
-    let prepared = try await PracticePreparationService(
-        diagnosticsReporter: PreparationDiagnosticsReporter()
-    ).prepare(
+    let prepared = try await PracticePreparationService().prepare(
         songID: UUID(),
         from: url,
         file: ImportedMusicXMLFile(fileName: "Fourteen Rhythms", storedURL: url, importedAt: .now),
@@ -63,7 +60,7 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
 func preparationAcceptsExactlyRecoverableOmittedType() async throws {
     let url = try writePreparationFixture(named: "omitted-type", contents: preparationFixture.replacing("<type>quarter</type>", with: ""))
     defer { try? FileManager.default.removeItem(at: url) }
-    let prepared = try await PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter()).prepare(
+    let prepared = try await PracticePreparationService().prepare(
         songID: UUID(), from: url,
         file: ImportedMusicXMLFile(fileName: "Omitted Type", storedURL: url, importedAt: .now), options: .practice)
     #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.noteType == nil)
@@ -79,9 +76,7 @@ func preparationMapsInvalidWrittenRhythmToTypedFailure() async throws {
     defer { try? FileManager.default.removeItem(at: url) }
 
     await #expect(throws: PracticePreparationError.invalidWrittenRhythm(.missingType)) {
-        _ = try await PracticePreparationService(
-            diagnosticsReporter: PreparationDiagnosticsReporter()
-        ).prepare(
+        _ = try await PracticePreparationService().prepare(
             songID: UUID(),
             from: url,
             file: ImportedMusicXMLFile(fileName: "Missing Rhythm", storedURL: url, importedAt: .now),
@@ -96,7 +91,7 @@ func cancelledPreparationDoesNotProducePreparedPractice() async throws {
     defer { try? FileManager.default.removeItem(at: url) }
 
     let task = Task {
-        try await PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter()).prepare(
+        try await PracticePreparationService().prepare(
             songID: UUID(),
             from: url,
             file: ImportedMusicXMLFile(fileName: "Cancelled", storedURL: url, importedAt: .now),
@@ -116,7 +111,6 @@ func preparationRejectsEmptyStepProjection() async throws {
     defer { try? FileManager.default.removeItem(at: url) }
 
     let service = PracticePreparationService(
-        diagnosticsReporter: PreparationDiagnosticsReporter(),
         stepBuilder: EmptyStepBuilder()
     )
 
@@ -136,7 +130,6 @@ func preparationRejectsMissingMeasureStructure() async throws {
     defer { try? FileManager.default.removeItem(at: url) }
 
     let service = PracticePreparationService(
-        diagnosticsReporter: PreparationDiagnosticsReporter(),
         parser: MissingMeasureParser()
     )
 
@@ -161,7 +154,7 @@ func preparationBindsSplitPartAttributesToTheSameWrittenAndPerformedStaffRoles(o
             with: "<divisions>1</divisions><key><fifths>-2</fifths></key><time><beats>2</beats><beat-type>8</beat-type></time><clef><sign>F</sign>")
     let url = try writePreparationFixture(named: "split-part-attributes", contents: xml)
     defer { try? FileManager.default.removeItem(at: url) }
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
     let prepared = try await service.prepare(songID: UUID(), from: url,
         file: ImportedMusicXMLFile(fileName: "Split Piano", storedURL: url, importedAt: .now),
         options: .init(scoreOrder: order))
@@ -204,7 +197,7 @@ func r1JointPreparationSelectsPerformanceFactsWithoutRewritingTheScore() async t
     let hash = SHA256.hash(data: geometry).map { String(format: "%02x", $0) }.joined()
     let layout = try PianoFingeringKeyboardLayout.fromPianoGeometry(geometry)
     let request = PianoPerformancePlanningRequest(keyboardLayout: layout, keyboardSHA256: hash)
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = UUID(), file = ImportedMusicXMLFile(fileName: "Joint", storedURL: url, importedAt: .now)
     let raw = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
     let options = PracticePreparationOptions(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
@@ -369,7 +362,7 @@ func r1PreparationRejectsUnsupportedPhysicalOwnershipWithoutAPlayableFallback(de
     let fixture = physicalOwnershipFixture(defect: defect)
     let url = try writePreparationFixture(named: "r1-physical-rejected", contents: fixture)
     defer { try? FileManager.default.removeItem(at: url) }
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 rejected fixture", storedURL: url, importedAt: .now)
     let generic = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
     #expect(!generic.performancePlan.noteEvents.isEmpty)
@@ -1295,7 +1288,7 @@ private func prepareR1PlanReview(
 ) async throws -> (baseline: PreparedPractice, plan: ScorePerformancePlan) {
     let url = try writePreparationFixture(named: "r1-physical-plan-review", contents: fixture)
     defer { try? FileManager.default.removeItem(at: url) }
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 plan review fixture", storedURL: url, importedAt: .now)
     let baseline = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
     let plan = buildR1ReviewPlan(from: baseline)
@@ -1401,7 +1394,7 @@ private func r1Note(attributes: String = "", notations: String = "", tie: String
 private func prepareR1Pair(_ fixture: String) async throws -> (PreparedPractice, PreparedPractice, PreparedPractice) {
     let url = try writePreparationFixture(named: "r1-rearticulation", contents: fixture)
     defer { try? FileManager.default.removeItem(at: url) }
-    let service = PracticePreparationService(diagnosticsReporter: PreparationDiagnosticsReporter())
+    let service = PracticePreparationService()
     let songID = UUID(), file = ImportedMusicXMLFile(fileName: "R1 synthetic fixture", storedURL: url, importedAt: .now)
     let baseline = try await service.prepare(songID: songID, from: url, file: file, options: .referencePlayback)
     let recital = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
@@ -1451,11 +1444,5 @@ private struct MissingMeasureParser: MusicXMLParserProtocol {
 
     func parse(fileURL: URL) throws -> MusicXMLScore {
         try parse(data: Data(contentsOf: fileURL))
-    }
-}
-
-private actor PreparationDiagnosticsReporter: DiagnosticsReporting {
-    func record(_ event: DiagnosticEvent) -> DiagnosticRecordResult {
-        DiagnosticRecordResult(persistedForExport: false)
     }
 }

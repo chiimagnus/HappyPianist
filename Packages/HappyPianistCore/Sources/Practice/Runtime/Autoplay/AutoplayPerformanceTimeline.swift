@@ -1,5 +1,4 @@
 import Foundation
-import Diagnostics
 import MusicXML
 
 public struct AutoplayPerformanceTimeline: Equatable, Sendable {
@@ -355,37 +354,5 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
     private static func containsAnnotationTick(_ tick: Int, activeRange: ActiveRangeSnapshot?) -> Bool {
         guard let activeRange else { return true }
         return tick >= activeRange.tickRange.lowerBound && tick <= activeRange.tickRange.upperBound
-    }
-}
-
-public extension AutoplayPerformanceTimeline {
-    func recordTransportDiagnostics(
-        using reporter: (any DiagnosticsReporting)?,
-        stage: String
-    ) {
-        if !physicalKeyPlanIssues.isEmpty {
-            reporter?.recordSystem(severity: .warning, category: .pianoPerformance, stage: stage,
-                summary: "物理击键计划无效，已停止生成回放",
-                reason: physicalKeyPlanIssues.map(\.reason).joined(separator: "; "))
-            return
-        }
-        let heldCount = rangeStartApproximations.count { approximation in
-            if case .reattackedHeldNote = approximation { true } else { false }
-        }
-        let sustainedCount = rangeStartApproximations.count { approximation in
-            if case .reattackedSustainedNote = approximation { true } else { false }
-        }
-        guard transportMetrics != .empty || heldCount > 0 || sustainedCount > 0 else { return }
-
-        reporter?.recordSystem(
-            severity: transportMetrics.orphanOffCount > 0 ? .warning : .info,
-            category: .pianoPerformance,
-            stage: stage,
-            summary: "演奏 transport 已完成事件归约",
-            reason: "retriggered=\(transportMetrics.retriggeredEventCount); "
-                + "staleOffPrevented=\(transportMetrics.preventedStaleOffCount); "
-                + "orphanOff=\(transportMetrics.orphanOffCount); "
-                + "heldReconstructed=\(heldCount); sustainedReconstructed=\(sustainedCount)"
-        )
     }
 }

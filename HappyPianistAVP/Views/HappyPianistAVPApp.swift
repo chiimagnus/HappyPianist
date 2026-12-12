@@ -15,7 +15,6 @@ struct HappyPianistAVPApp: App {
         Window("Library", id: WindowID.library) {
             LibraryWindowRootView(
                 songLibraryViewModel: graph.songLibraryViewModel,
-                diagnosticsViewModel: graph.diagnosticsViewModel,
                 recitalSession: graph.recitalSession
             )
         }

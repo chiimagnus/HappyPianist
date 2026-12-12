@@ -1,5 +1,4 @@
 import CryptoKit
-import Diagnostics
 import Foundation
 import Practice
 @testable import Library
@@ -958,8 +957,7 @@ struct ImportTransactionFixture {
     init(
         indexStore suppliedIndexStore: (any SongLibraryImportIndexStoreProtocol)? = nil,
         security: ImportSecurityScopeSpy = ImportSecurityScopeSpy(startResult: false),
-        now: Date = Date(timeIntervalSince1970: 1_700_000_000),
-        diagnostics: any DiagnosticsReporting = ImportTransactionDiagnosticsReporter()
+        now: Date = Date(timeIntervalSince1970: 1_700_000_000)
     ) throws {
         documentsURL = FileManager.default.temporaryDirectory.appending(
             path: "SongLibraryImportTransactionTests-docs-\(UUID().uuidString)",
@@ -989,7 +987,7 @@ struct ImportTransactionFixture {
             ),
             fileManager: ImportTransactionDocumentsFileManager(documentsURL: documentsURL),
             now: { now },
-            diagnostics: diagnostics,
+
             securityScopedResourceAccessor: security
         )
     }
@@ -1089,11 +1087,6 @@ final class ImportSecurityScopeSpy: SecurityScopedResourceAccessing, @unchecked 
     }
 }
 
-actor ImportTransactionDiagnosticsReporter: DiagnosticsReporting {
-    func record(_: DiagnosticEvent) -> DiagnosticRecordResult {
-        DiagnosticRecordResult(persistedForExport: false)
-    }
-}
 
 private actor FailingImportIndexStore: SongLibraryImportIndexStoreProtocol {
     func load() -> SongLibraryIndex {

@@ -1,4 +1,3 @@
-import Diagnostics
 import Foundation
 import Practice
 import RealityKit
@@ -12,9 +11,9 @@ struct RecitalStageHandoffTests {
     @Test func stageSurvivesSongAndMotionBindingAndWindowHandoff() async throws {
         let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: bundle,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            preparation: PracticePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
-        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true)
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         let library = UUID(), volume = UUID(), returnedLibrary = UUID()
         let libraryContainer = Entity(), volumeContainer = Entity(), returnContainer = Entity()
 

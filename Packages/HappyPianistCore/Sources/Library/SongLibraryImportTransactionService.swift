@@ -1,5 +1,4 @@
 import CryptoKit
-import Diagnostics
 import Foundation
 import MusicXML
 
@@ -39,7 +38,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
     private let fileManager: FileManager
     private let now: @Sendable () -> Date
     private let makeUUID: @Sendable () -> UUID
-    private let diagnostics: any DiagnosticsReporting
     private let securityScopedResourceAccessor: any SecurityScopedResourceAccessing
 
     public init(
@@ -48,7 +46,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         fileManager: FileManager = .default,
         now: @escaping @Sendable () -> Date = { .now },
         makeUUID: @escaping @Sendable () -> UUID = { UUID() },
-        diagnostics: any DiagnosticsReporting,
         securityScopedResourceAccessor: any SecurityScopedResourceAccessing = LiveSecurityScopedResourceAccessor()
     ) {
         self.indexStore = indexStore
@@ -56,7 +53,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         self.fileManager = fileManager
         self.now = now
         self.makeUUID = makeUUID
-        self.diagnostics = diagnostics
         self.securityScopedResourceAccessor = securityScopedResourceAccessor
     }
 
@@ -219,17 +215,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
     private func blockAmbiguous(
         journal: SongLibraryImportJournal
     ) async -> SongLibraryImportProcessResult {
-        _ = await diagnostics.record(
-            DiagnosticEvent(
-                severity: .error,
-                code: .libraryImportConflictAmbiguous,
-                category: .library,
-                stage: "classifyImport",
-                summary: "多个曲库条目指向同一导入目标",
-                reason: "为避免猜测曲目身份，已阻止该项导入",
-                persistence: .systemOnly
-            )
-        )
         let message = await cancel(operationID: journal.operationID)
             ? "多个曲库条目指向同一目标，已取消该项导入。"
             : "歧义事务无法安全清理。"
@@ -249,17 +234,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
             try removeOperationDirectory(for: journal, facts: facts)
             return true
         } catch {
-            _ = await diagnostics.record(
-                DiagnosticEvent(
-                    severity: .warning,
-                    code: .libraryImportCleanupFailed,
-                    category: .library,
-                    stage: "cancelImport",
-                    summary: "无法清理已取消的曲谱导入",
-                    reason: "事务文件已保留供下次启动恢复",
-                    persistence: .systemOnly
-                )
-            )
             return false
         }
     }
@@ -275,33 +249,12 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 securityScopedResourceAccessor.stopAccessing(sourceURL)
             }
         }
-        await recordStageDiagnostic(
-            operationID: operationID,
-            safeFileName: safeFileName,
-            phase: .preparing,
-            stage: "stageImport.access",
-            result: "accessAcquired=\(hasScopedAccess)"
-        )
 
         do {
             try validateImportSource(at: sourceURL)
         } catch SongLibraryStageError.unsupportedSource {
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "unsupportedSource"
-            )
             return .itemFailure(itemFailure(fileName: safeFileName, message: "所选项目不是可读取的普通文件。"))
         } catch {
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "sourceValidationFailed"
-            )
             return .itemFailure(itemFailure(fileName: safeFileName, message: "无法读取或暂存该曲谱。"))
         }
 
@@ -321,13 +274,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 withIntermediateDirectories: false
             )
         } catch {
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "transactionSetupFailed"
-            )
             await discardFailedStage(operationID: operationID)
             return .blocked(
                 SongLibraryBlockedImport(
@@ -381,43 +327,14 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         }
         switch stageResult {
         case .success:
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .staged,
-                stage: "stageImport.result",
-                result: "staged"
-            )
             return .staged(SongLibraryStagedImport(id: operationID, fileName: safeFileName))
-        case let .failure(error as CancellationError):
-            _ = error
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "cancelled"
-            )
+        case .failure(is CancellationError):
             await discardFailedStage(operationID: operationID)
             return .itemFailure(itemFailure(fileName: safeFileName, message: "导入已取消。"))
         case .failure(SongLibraryStageError.unsupportedSource):
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "unsupportedSource"
-            )
             await discardFailedStage(operationID: operationID)
             return .itemFailure(itemFailure(fileName: safeFileName, message: "所选项目不是可读取的普通文件。"))
         case .failure(SongLibraryStageError.journalWriteFailed):
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "journalWriteFailed"
-            )
             await discardFailedStage(operationID: operationID)
             return .blocked(
                 SongLibraryBlockedImport(
@@ -426,13 +343,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 )
             )
         case .failure:
-            await recordStageDiagnostic(
-                operationID: operationID,
-                safeFileName: safeFileName,
-                phase: .preparing,
-                stage: "stageImport.result",
-                result: "readOrStageFailed"
-            )
             await discardFailedStage(operationID: operationID)
             return .itemFailure(itemFailure(fileName: safeFileName, message: "无法读取或暂存该曲谱。"))
         }
@@ -449,30 +359,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
             throw SongLibraryStageError.unsupportedSource
         }
         try validateMusicXMLImportCandidate(at: sourceURL)
-    }
-
-    private func recordStageDiagnostic(
-        operationID: UUID,
-        safeFileName: String,
-        phase: SongLibraryImportJournalPhase,
-        stage: String,
-        result: String
-    ) async {
-        _ = await diagnostics.record(
-            DiagnosticEvent(
-                severity: .info,
-                code: .libraryImportStage,
-                category: .library,
-                stage: stage,
-                summary: "曲谱导入暂存状态",
-                reason: result,
-                operationID: operationID,
-                safeFileName: safeFileName,
-                transactionKind: SongLibraryImportOperationKind.unclassified.rawValue,
-                transactionPhase: phase.rawValue,
-                persistence: .systemOnly
-            )
-        )
     }
 
     private func commitNewImport(
@@ -859,7 +745,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
             return blockedImport(journal, message: "提交后的曲谱事实发生变化，请重新启动后恢复。")
         }
         guard journalWasWritten else {
-            await recordCommittedCleanupWarning(songID: entry.id)
             return .committed(index: index, entry: entry)
         }
 
@@ -869,24 +754,9 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 facts: facts
             )
         } catch {
-            await recordCommittedCleanupWarning(songID: entry.id)
+            // The committed journal remains available for startup recovery.
         }
         return .committed(index: index, entry: entry)
-    }
-
-    private func recordCommittedCleanupWarning(songID: UUID) async {
-        _ = await diagnostics.record(
-            DiagnosticEvent(
-                severity: .warning,
-                code: .libraryImportCleanupFailed,
-                category: .library,
-                stage: "finishImport",
-                summary: "曲谱已提交但事务清理未完成",
-                reason: "事务文件已保留供下次启动恢复",
-                songID: songID,
-                persistence: .systemOnly
-            )
-        )
     }
 
     private func reconcileIndexMutationFailure(
@@ -1042,17 +912,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 throw SongLibraryTransactionServiceError.unsafePath
             }
         } catch {
-            _ = await diagnostics.record(
-                DiagnosticEvent(
-                    severity: .warning,
-                    code: .libraryImportCleanupFailed,
-                    category: .library,
-                    stage: "stageImport",
-                    summary: "无法清理未完成的曲谱暂存",
-                    reason: "事务目录已保留供下次启动恢复",
-                    persistence: .systemOnly
-                )
-            )
+            // Leave the transaction directory for startup recovery.
         }
     }
 
@@ -1095,7 +955,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                       operationDirectory.lastPathComponent == operationID.uuidString.lowercased(),
                       try isPlainDirectory(operationDirectory)
                 else {
-                    return await blocked(operationID: nil, reason: "发现未知事务目录")
+                    return blocked(operationID: nil, reason: "发现未知事务目录")
                 }
 
                 let result: SongLibraryTransactionRecoveryResult
@@ -1105,7 +965,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                         operationID: operationID
                     )
                 } catch {
-                    return await blocked(operationID: operationID, reason: "事务内容无法安全读取")
+                    return blocked(operationID: operationID, reason: "事务内容无法安全读取")
                 }
                 if case .blocked = result {
                     return result
@@ -1113,7 +973,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
             }
             return .recovered
         } catch {
-            return await blocked(operationID: nil, reason: "事务恢复失败")
+            return blocked(operationID: nil, reason: "事务恢复失败")
         }
     }
 
@@ -1143,7 +1003,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         let journalURL = try paths.transactionJournalFileURL(operationID: operationID)
         guard fileManager.fileExists(atPath: journalURL.path(percentEncoded: false)) else {
             guard try isSafeJournalLessScratch(operationDirectory) else {
-                return await blocked(operationID: operationID, reason: "无法确认未记录事务的所有权")
+                return blocked(operationID: operationID, reason: "无法确认未记录事务的所有权")
             }
             try fileManager.removeItem(at: operationDirectory)
             return .recovered
@@ -1151,10 +1011,10 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
 
         let journal = try decodeJournal(at: journalURL)
         guard journal.operationID == operationID else {
-            return await blocked(operationID: operationID, reason: "事务标识不一致")
+            return blocked(operationID: operationID, reason: "事务标识不一致")
         }
         guard try isSafeRecordedOperationDirectory(operationDirectory, journal: journal) else {
-            return await blocked(operationID: operationID, reason: "事务目录包含未知内容")
+            return blocked(operationID: operationID, reason: "事务目录包含未知内容")
         }
         return try await recover(journal: journal)
     }
@@ -1163,23 +1023,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         for _ in 0 ..< 8 {
             let facts = try await recoveryFacts(for: journal)
             let action = SongLibraryTransactionRecoveryPlanner.action(journal: journal, facts: facts)
-            _ = await diagnostics.record(
-                DiagnosticEvent(
-                    severity: action == .block ? .warning : .info,
-                    code: .libraryImportRecoveryAction,
-                    category: .library,
-                    stage: "importRecovery.action",
-                    summary: "曲谱导入事务恢复决策",
-                    reason: "stage=\(facts.stage.exists);backup=\(facts.backup.exists);target=\(facts.target.exists);index=\(facts.indexState);action=\(action)",
-                    songID: journal.newEntry?.songID,
-                    operationID: journal.operationID,
-                    safeFileName: journal.safeFileName,
-                    transactionKind: journal.kind.rawValue,
-                    transactionPhase: journal.phase.rawValue,
-                    scoreFileVersionID: journal.newEntry?.scoreFileVersionID,
-                    persistence: .systemOnly
-                )
-            )
             switch action {
             case .cleanup:
                 try removeOperationDirectory(for: journal, facts: facts)
@@ -1188,17 +1031,17 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 try moveStageToTarget(journal: journal, facts: facts)
             case .commitIndex:
                 guard try await commitIndex(journal: journal) else {
-                    return await blocked(operationID: journal.operationID, reason: "索引事实已变化")
+                    return blocked(operationID: journal.operationID, reason: "索引事实已变化")
                 }
             case .restoreBackup:
                 try restoreBackup(journal: journal, facts: facts)
             case .removeUncommittedTarget:
                 try removeUncommittedTarget(journal: journal, facts: facts)
             case .block:
-                return await blocked(operationID: journal.operationID, reason: "事务文件或索引事实不一致")
+                return blocked(operationID: journal.operationID, reason: "事务文件或索引事实不一致")
             }
         }
-        return await blocked(operationID: journal.operationID, reason: "事务恢复未能收敛")
+        return blocked(operationID: journal.operationID, reason: "事务恢复未能收敛")
     }
 
     private func recoveryFacts(for journal: SongLibraryImportJournal) async throws -> SongLibraryTransactionRecoveryFacts {
@@ -1483,24 +1326,11 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         return values.isRegularFile == true && values.isSymbolicLink != true
     }
 
-    private func blocked(operationID: UUID?, reason: String) async -> SongLibraryTransactionRecoveryResult {
-        _ = await diagnostics.record(
-            DiagnosticEvent(
-                severity: .error,
-                code: .libraryImportRecoveryBlocked,
-                category: .library,
-                stage: "importRecovery",
-                summary: "曲谱导入事务恢复被阻止",
-                reason: reason,
-                songID: nil,
-                operationID: operationID,
-                persistence: .systemOnly
-            )
-        )
+    private func blocked(operationID: UUID?, reason: String) -> SongLibraryTransactionRecoveryResult {
         return .blocked(
             SongLibraryBlockedImport(
                 operationID: operationID,
-                message: "曲谱导入恢复需要处理，请修复文件后重试。"
+                message: "曲谱导入恢复需要处理：\(reason)。请修复文件后重试。"
             )
         )
     }

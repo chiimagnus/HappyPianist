@@ -1,6 +1,5 @@
 import CryptoKit
 import MusicCore
-import Diagnostics
 import Foundation
 import Library
 import MusicXML
@@ -36,7 +35,7 @@ struct RecitalArchiveIntegrationTests {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(
-            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+            loader: fixture.loader, initiallyMuted: true
         )
         session.select(fixture.entry)
         let clock = ContinuousClock()
@@ -85,7 +84,7 @@ struct RecitalArchiveIntegrationTests {
     @MainActor @Test func replacingLibraryRequestClearsPreviousProgramAndIgnoresStaleClose() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        let session = RecitalSession(loader: fixture.loader)
         session.requestLibrarySong(songID: UUID(), title: "First")
         let first = try #require(session.libraryRequest)
         session.select(fixture.entry)
@@ -113,7 +112,7 @@ struct RecitalArchiveIntegrationTests {
     @MainActor @Test func volumeReturnCommandsRequireCurrentWindowOwnership() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let session = RecitalSession(loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter())
+        let session = RecitalSession(loader: fixture.loader)
         var commands: [String] = []
         let openLibrary = { commands.append("library") }
         let dismissRecital = { commands.append("recital") }
@@ -499,7 +498,7 @@ struct RecitalArchiveIntegrationTests {
         try #require(changed != source)
         let changedBytes = Data(changed.utf8)
         try changedBytes.write(to: scoreURL)
-        let regenerated = try await PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()).prepare(
+        let regenerated = try await PracticePreparationService().prepare(
             songID: first.prepared.identity.songID, from: scoreURL, file: first.prepared.file,
             options: first.preparationOptions)
         let planObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(regenerated.performancePlan)) as! [String: Any]
@@ -568,7 +567,7 @@ struct RecitalArchiveIntegrationTests {
         let unarchived = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Unarchived" })
 
         let session = RecitalSession(
-            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+            loader: fixture.loader, initiallyMuted: true
         )
         let performanceURL = fixture.directory.appendingPathComponent("performance.json")
         let performanceBytes = try Data(contentsOf: performanceURL)
@@ -604,14 +603,14 @@ struct RecitalArchiveIntegrationTests {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(
-            loader: fixture.loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+            loader: fixture.loader, initiallyMuted: true
         )
         let entry = SongLibraryEntry(id: UUID(), displayName: "Recital", musicXMLFileName: "score.musicxml",
             scoreFileVersionID: UUID(), importedAt: .now)
         let old = RecitalGatedLibraryResolver(result: .success(ResolvedSongLibraryEntry(entry: entry,
-            scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName), diagnosticFileReference: nil)))
+            scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName))))
         let retry = RecitalGatedLibraryResolver(result: .failure(SongLibraryEntryResolutionError(
-            preparationError: .scoreFileNotFound, diagnosticFileReference: nil)))
+            preparationError: .scoreFileNotFound)))
         session.requestLibrarySong(songID: entry.id, title: entry.displayName)
         let request = try #require(session.libraryRequest)
 
@@ -657,7 +656,7 @@ struct RecitalArchiveIntegrationTests {
         let preparation = RecitalPreparationCounter()
         let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
         let session = RecitalSession(
-            loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true
+            loader: loader, initiallyMuted: true
         )
         session.select(fixture.entry)
         try await waitForRecitalState { session.canPlay }
@@ -741,7 +740,7 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         try keyboardBytes.write(to: directory.appendingPathComponent("piano-geometry.json"))
         let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes))
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
-        let preparation = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+        let preparation = PracticePreparationService()
         let prepared = try await preparation.prepare(songID: UUID(), from: scoreURL,
             file: ImportedMusicXMLFile(fileName: "Fixture", storedURL: scoreURL, importedAt: .now),
             options: .init(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
@@ -833,7 +832,7 @@ private actor RecitalGatedLibraryResolver: SongLibraryEntryResolving {
 }
 
 private actor RecitalPreparationCounter: PracticePreparationServiceProtocol {
-    private let base = PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter())
+    private let base = PracticePreparationService()
     private(set) var calls = 0
 
     func prepare(songID: UUID, from scoreURL: URL, file: ImportedMusicXMLFile,

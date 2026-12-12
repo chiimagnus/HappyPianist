@@ -1,6 +1,5 @@
 import AVFAudio
 import MusicCore
-import Diagnostics
 import Foundation
 import Library
 import Practice
@@ -20,7 +19,7 @@ struct RecitalReferenceTests {
         #expect(first.displayName == "Gymnopédie n° 1")
         let score = try #require(library.musicXMLURL(fileName: first.musicXMLFileName))
         #expect(first.audioFileName == nil)
-        let loader = RecitalArchiveLoader(rootURL: root, preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
+        let loader = RecitalArchiveLoader(rootURL: root, preparation: PracticePreparationService())
         let matches = try await loader.catalog(matching: score)
         #expect(matches.count == 1)
         let entry = try #require(matches.first)

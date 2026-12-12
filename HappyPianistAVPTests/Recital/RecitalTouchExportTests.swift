@@ -1,5 +1,4 @@
 #if DEBUG
-import Diagnostics
 import Foundation
 import Practice
 import RealityKit
@@ -17,7 +16,7 @@ struct RecitalTouchExportTests {
         let id = try #require(env["HP_TOUCH_MOTION"])
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            preparation: PracticePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
         for entry in catalog {

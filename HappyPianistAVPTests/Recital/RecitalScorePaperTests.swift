@@ -1,4 +1,3 @@
-import Diagnostics
 import Foundation
 import CoreGraphics
 import MusicCore
@@ -14,7 +13,7 @@ struct RecitalScorePaperTests {
     @Test func selectedScoreProvidesIndependentNativePaper() async throws {
         let archive = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: archive,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            preparation: PracticePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let entries = try await loader.catalog()
         let entry = try #require(entries.first)

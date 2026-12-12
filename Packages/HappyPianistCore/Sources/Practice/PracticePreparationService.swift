@@ -1,6 +1,5 @@
 import CryptoKit
 import MusicCore
-import Diagnostics
 import Foundation
 import MusicXML
 
@@ -63,15 +62,12 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
     private let parser: MusicXMLParserProtocol
     private let stepBuilder: PracticeStepBuilderProtocol
     private let structureExpander: MusicXMLStructureExpander
-    private let diagnosticsReporter: any DiagnosticsReporting
 
     public init(
-        diagnosticsReporter: any DiagnosticsReporting,
         parser: MusicXMLParserProtocol? = nil,
         stepBuilder: PracticeStepBuilderProtocol? = nil,
         structureExpander: MusicXMLStructureExpander = MusicXMLStructureExpander()
     ) {
-        self.diagnosticsReporter = diagnosticsReporter
         self.parser = parser ?? MusicXMLParser()
         self.stepBuilder = stepBuilder ?? PracticeStepBuilder()
         self.structureExpander = structureExpander
@@ -220,8 +216,6 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             wedgeEnabled: expressivityOptions.wedgeEnabled
         )
         let identity = PracticeSongIdentity(songID: songID, scoreRevision: revision)
-        let planBuildClock = ContinuousClock()
-        let planBuildStarted = planBuildClock.now
         var performancePlan = ScorePerformancePlanBuilder().build(
             sourceIdentity: ScorePerformanceSourceIdentity(
                 songID: songID,
@@ -241,7 +235,6 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             fermataTimeline: fermataTimeline,
             interpretationProfile: options.interpretationProfile
         )
-        let planBuildDuration = planBuildStarted.duration(to: planBuildClock.now)
         let physicalIssues = performancePlan.physicalKeyValidationIssues
         guard physicalIssues.isEmpty else {
             throw PracticePreparationError.unexpected(stage: "physicalKeyPlan",
@@ -265,34 +258,6 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
 
         let measureSpans = practiceScore.measures.filter { $0.partID == structuralPartID }
 
-        try Task.checkCancellation()
-        let mismatchCounts = Self.projectionMismatchCounts(
-            plan: performancePlan,
-            steps: buildResult.steps,
-            highlightGuides: highlightGuides,
-            notationProjection: notationProjection
-        )
-        _ = await diagnosticsReporter.record(
-            PianoPerformancePlanBuildDiagnosticSample(
-                songID: songID,
-                scoreRevision: revision,
-                durationBucket: PianoPerformanceDurationBucket(duration: planBuildDuration),
-                noteEventCount: performancePlan.noteEvents.count,
-                tempoEventCount: performancePlan.tempoEvents.count,
-                controllerEventCount: performancePlan.controllerEvents.count,
-                annotationCount: performancePlan.annotations.count,
-                unsupportedNoteCount: buildResult.unsupportedNoteCount,
-                approximationCount: performancePlan.approximations.count,
-                stepMismatchCount: mismatchCounts.steps,
-                highlightMismatchCount: mismatchCounts.highlights,
-                notationMismatchCount: mismatchCounts.notation
-            ).diagnosticEvent
-        )
-        for sample in PianoPerformanceNotationFallbackDiagnosticSample.aggregated(
-            from: notationProjection.fallbacks
-        ) {
-            _ = await diagnosticsReporter.record(sample.diagnosticEvent)
-        }
         try Task.checkCancellation()
         guard buildResult.steps.isEmpty == false else {
             throw PracticePreparationError.noPlayableNotes
@@ -319,72 +284,6 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 handAssignments: handRouting.assignmentsBySourceNoteID
             )
         )
-    }
-
-    private struct StepProjectionIdentity: Hashable {
-        let tick: Int
-        let midiNote: Int
-        let staff: Int?
-        let voice: Int?
-    }
-
-    private struct ProjectionMismatchCounts {
-        let steps: Int
-        let highlights: Int
-        let notation: Int
-    }
-
-    private static func projectionMismatchCounts(
-        plan: ScorePerformancePlan,
-        steps: [PracticeStep],
-        highlightGuides: [PianoHighlightGuide],
-        notationProjection: ScoreNotationProjection
-    ) -> ProjectionMismatchCounts {
-        let playableEvents = plan.noteEvents.filter { (21 ... 108).contains($0.midiNote) }
-        let expectedSteps = Set(playableEvents.map {
-            StepProjectionIdentity(
-                tick: $0.performedOnTick,
-                midiNote: $0.midiNote,
-                staff: $0.staff,
-                voice: $0.voice
-            )
-        })
-        let projectedSteps = Set(steps.flatMap { step in
-            step.notes.map {
-                StepProjectionIdentity(
-                    tick: step.tick,
-                    midiNote: $0.midiNote,
-                    staff: $0.staff,
-                    voice: $0.voice
-                )
-            }
-        })
-        let expectedHighlightIDs = playableEvents.map(\.id.description)
-        let projectedHighlightIDs = highlightGuides.flatMap(\.triggeredNotes).map(\.occurrenceID)
-        let expectedNotationIDs = Set(plan.noteEvents.map(\.id))
-        let projectedNotationIDs = Set(
-            notationProjection.performedOccurrences.flatMap(\.performanceEventIDs)
-        )
-
-        return ProjectionMismatchCounts(
-            steps: expectedSteps.symmetricDifference(projectedSteps).count,
-            highlights: cardinalityMismatchCount(
-                expected: expectedHighlightIDs,
-                projected: projectedHighlightIDs
-            ),
-            notation: expectedNotationIDs.symmetricDifference(projectedNotationIDs).count
-        )
-    }
-
-    private static func cardinalityMismatchCount<Value: Hashable>(
-        expected: [Value],
-        projected: [Value]
-    ) -> Int {
-        let expectedCounts = Dictionary(expected.map { ($0, 1) }, uniquingKeysWith: +)
-        let projectedCounts = Dictionary(projected.map { ($0, 1) }, uniquingKeysWith: +)
-        return Set(expectedCounts.keys).union(projectedCounts.keys).reduce(into: 0) { count, key in
-            count += abs(expectedCounts[key, default: 0] - projectedCounts[key, default: 0])
-        }
     }
 
     private static func fileAccessError(from error: Error) -> PracticePreparationError {

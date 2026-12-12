@@ -9,7 +9,6 @@ let package = Package(
         .macOS(.v15),
     ],
     products: [
-        .library(name: "Diagnostics", targets: ["Diagnostics"]),
         .library(name: "Practice", targets: ["Practice"]),
         .library(name: "Library", targets: ["Library"]),
         .library(name: "HappyPianistTestFixtures", targets: ["HappyPianistTestFixtures"]),
@@ -19,22 +18,8 @@ let package = Package(
         .package(path: "../MusicXML"),
         .package(path: "../MIDIFile"),
         .package(path: "../PianoNotation"),
-        .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
-        .target(
-            name: "Diagnostics",
-            dependencies: [
-                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
-            ]
-        ),
-        .testTarget(
-            name: "DiagnosticsTests",
-            dependencies: [
-                "Diagnostics",
-                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
-            ]
-        ),
         .target(
             name: "CPianoContactQP",
             exclude: ["Vendor"],
@@ -52,7 +37,6 @@ let package = Package(
                 .product(name: "MIDIFile", package: "MIDIFile"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 "CPianoContactQP",
-                "Diagnostics",
                 .product(name: "MusicXML", package: "MusicXML"),
             ]
         ),
@@ -60,7 +44,6 @@ let package = Package(
             name: "Library",
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
-                "Diagnostics",
                 .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
             ]
@@ -76,7 +59,6 @@ let package = Package(
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Practice",
-                "Diagnostics",
                 .product(name: "MusicXML", package: "MusicXML"),
                 "HappyPianistTestFixtures",
             ]
@@ -96,7 +78,6 @@ let package = Package(
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 "Library",
-                "Diagnostics",
                 .product(name: "MusicXML", package: "MusicXML"),
                 "Practice",
                 "HappyPianistTestFixtures",

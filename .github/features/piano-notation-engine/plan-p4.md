@@ -16,16 +16,16 @@
 ### P4-T1 扩展曲库导入事务与来源身份
 
 - **位置**：`HappyPianistAVP/Views/Library/LibraryWindowView.swift`、`SongLibraryView.swift`、`ViewModels/Library/SongLibraryViewModel.swift` 的 `didTapImportMusicXML` / `importMusicXML`；共享 Library 的 `SongLibraryImportTransactionService`、`SongLibraryImportTransactionModels.swift`、`SongLibraryModels.swift`、`SongLibraryIndexStore`、`SongFileStore`、`SongLibraryEntryResolver`、`SongLibraryBootstrapLoader`；`Info.plist` 仅在系统类型确有缺口时调整。
-- 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本、进度或内置资源。
+- 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本或内置资源。
 - **验证**：扩展现有 `SongLibraryImportQueueTests`、`SongLibraryImportTransactionTests`、`SongLibraryTransactionRecoveryIntegrationTests`、`SongLibraryIndexStoreTests`、`SongLibraryEntryResolverTests`。混合批量、同名不同格式/内容、重复文件、取消、权限拒绝、目录/符号链接/超限/损坏、并发选曲、替换/删除、孤儿、丢失文件、每个 journal 阶段中断和恢复、旧索引迁移全部核对最终磁盘与索引；失败不安装半成品、不覆盖用户数据。
 
 <a id="p4-t2"></a>
 ### P4-T2 接通推断乐谱的审查、修订与现有播放
 
-- **位置**：`SongLibraryView`、`SongLibraryViewModel`、`PracticeLaunchViewModel`、`SongPracticeLibrarySnapshotBuilder`、`PracticePreparationService`、`PracticeStepView`、`GrandStaffNotationView` 和现有 `PlaybackSequenceBuilder` / `PracticeSequencerPlaybackService`。复用当前曲目选择和乐谱呈现；先查证实际入口和状态所有权，再决定最小的原生审查呈现。
-- 对 MIDI 推断成功的曲目提供清晰谱面和已支持的播放路径，明确区分原文件、推断谱面和用户确认。只对真实不确定且影响结果的项提供必要修订（例如来源轨道/通道、拍号/弱起、量化粒度、调性及谱表/手别选择）；复用同一引擎即时重算。不得要求用户先在外部 DAW 转换，也不为简单文件强制逐项确认或引入通用编辑器。现有 reference playback 的声音与谱面使用 P3 的实际演奏计划，不在 UI 中另造播放时钟；不恢复已删的独立音频导入、DAW 或冗余控件。
+- **位置**：`SongLibraryView`、`SongLibraryViewModel`、架构重构后的 ScorePreparation、`RecitalScorePlaybackView`、`GrandStaffNotationView` 与共享欣赏音频播放入口。复用当前曲目选择和乐谱呈现；先查证实际入口和状态所有权，再决定最小的原生审查呈现。
+- 对 MIDI 推断成功的曲目提供清晰谱面和已支持的播放路径，明确区分原文件、推断谱面和用户确认。只对真实不确定且影响结果的项提供必要修订（例如来源轨道/通道、拍号/弱起、量化粒度、调性及谱表/手别选择）；复用同一引擎即时重算。不得要求用户先在外部 DAW 转换，也不为简单文件强制逐项确认或引入通用编辑器。欣赏的声音与谱面使用 P3 的实际演奏计划，不在 UI 中另造播放时钟；不恢复已删的独立音频导入、DAW 或冗余控件。
 - 只有完整的书写小节与可靠演奏事实成立时才接入相应欣赏能力；不确定的记谱与手别指法标为待确认，修订结果绑定新谱面版本。
-- **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、不同手别、速度/范围、暂停/seek、权限/设备条件和进度版本。通过 App Host tests 和必要 XCUITest/Roamer 实际操作；不能仅测试 adapter 或 view model。
+- **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、谱面修订版本、暂停/seek、权限及设备条件。通过 App Host tests 和必要 XCUITest/Roamer 实际操作；不能仅测试 adapter 或 view model。
 
 <a id="p4-t3"></a>
 ### P4-T3 保证原生欣赏归档与三维演出不失真
@@ -40,16 +40,16 @@
 
 - **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
 - MusicXML/MXL writer 负责格式序列化、文件结构及合法性；只接收明确书写谱面和可用源事实，不调用渲染、实际演奏设备或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
-- 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；复用已有文件导出机制，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或诊断。
+- 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；使用系统文件导出与现有曲库边界，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或日志。
 - **验证**：独立 MusicXML 调用者可从共同书写事实生成 XML/MXL，实际重新解析并与独立软件对照；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。必要原生 UI 通过 Roamer 验收；不依赖 PianoNotation、MIDIIO 或 Practice 完成文件编码。
 
 <a id="p4-t6"></a>
 ### P4-T6 完成标准 MIDI 演奏文件导出
 
-- **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`PracticeSequencerSequenceBuilder` 的实际迁移位置、`MIDIFileDocument`、`TakeLibraryView` 与曲库导出消费者。
-- MIDIFile 负责唯一 SMF 编码；产品从明确演奏版本提供目标时间基、实际 tempo、meter/key、轨道/通道、note-on/off、velocity、controller 和所需元数据，保留可追踪的来源与事件精度。不让 writer 推断记谱或决定播放策略；复用现有编码和 Take 出口，保留原件分享。现有固定 60 BPM 的回放序列不是保留音乐节拍与轨道语义的交换文件，不得混用。无法表示或不可逆信息明确记录，不静默量化/变更原演奏。
+- **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`PracticeSequencerSequenceBuilder` 的实际迁移位置及曲库导出消费者。
+- MIDIFile 负责唯一 SMF 编码；产品从明确演奏版本提供目标时间基、实际 tempo、meter/key、轨道/通道、note-on/off、velocity、controller 和所需元数据，保留可追踪的来源与事件精度。不让 writer 推断记谱或决定播放策略；复用独立 MIDIFile 编码与曲库文件导出边界，保留原件分享。现有固定 60 BPM 的回放序列不是保留音乐节拍与轨道语义的交换文件，不得混用。无法表示或不可逆信息明确记录，不静默量化/变更原演奏。
 - 复用 P4-T5 的用户文件导出与取消/错误边界；明确所选演奏范围、反复展开、起始状态及末尾释放，不改变当前播放、源文件或归档。不另建播放器或曲库。
-- **验证**：独立解析实际 SMF 并逐事件比对真实音高、时间、轨道/通道、速度、力度、controller、元数据及事件顺序；必要时以另一音乐软件打开/播放验证。覆盖 PPQN/SMPTE 的已支持边界、tempo 变化、同 tick、重叠/重复音、踏板、不同格式来源、选区、非法/极端输入和 Take 回归，核对文件结果及失败恢复。
+- **验证**：独立解析实际 SMF 并逐事件比对真实音高、时间、轨道/通道、速度、力度、controller、元数据及事件顺序；必要时以另一音乐软件打开/播放验证。覆盖 PPQN/SMPTE 的已支持边界、tempo 变化、同 tick、重叠/重复音、踏板、不同格式来源、选区、非法/极端输入与原件分享，核对文件结果及失败恢复。
 
 <a id="p4-t7"></a>
 ### P4-T7 完成 PDF、SVG 与 PNG 专业谱面导出

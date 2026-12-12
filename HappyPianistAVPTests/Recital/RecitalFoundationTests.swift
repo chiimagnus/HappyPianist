@@ -1,4 +1,3 @@
-import Diagnostics
 import Foundation
 import Practice
 import RealityKit
@@ -62,10 +61,10 @@ struct RecitalFoundationTests {
     @Test func configuredMusicMovesActualKeysAtTheSampleClockAndReleasesItsStage() async throws {
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()),
+            preparation: PracticePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let entry = try #require(try await loader.catalog().first)
-        let session = RecitalSession(loader: loader, diagnostics: InMemoryDiagnosticsReporter(), initiallyMuted: true)
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         session.select(entry)
         try await waitForRecitalState({ session.canPlay || session.errorMessage != nil }, timeout: .seconds(60))
         try #require(session.errorMessage == nil, "The configured music session must load successfully")
