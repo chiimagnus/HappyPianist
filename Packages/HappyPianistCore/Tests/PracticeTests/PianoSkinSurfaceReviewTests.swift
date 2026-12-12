@@ -16,6 +16,7 @@ import Testing
     static let fixtures: [Fixture] = [
         .init(first: first, second: [[0, 0, 1], [8, 0, 1], [0, 8, 1]], shared: [], expected: "separated"),
         .init(first: first, second: [[2, 2, -4], [2, 2, 4], [6, 2, 0]], shared: [], expected: "crossing"),
+        .init(first: first, second: [[1, 1, -2], [6, 1, 7], [1, 6, 11]], shared: [], expected: "crossing"),
         .init(first: first, second: [[1, 1, 0], [3, 1, 0], [1, 3, 0]], shared: [], expected: "coplanarOverlap"),
         .init(first: first, second: [[0, 0, 0], [8, 0, 0], [0, -8, 0]], shared: [[0, 0, 0], [8, 0, 0]], expected: "sharedEdge"),
         .init(first: first, second: [[0, 0, 0], [8, 0, 0], [4, 4, 0]], shared: [[0, 0, 0], [8, 0, 0]], expected: "coplanarOverlap"),
@@ -86,6 +87,24 @@ import Testing
         #expect(report.status == .clear)
         #expect(report.intersections.isEmpty)
         #expect(report.issues.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func pairCapacityFailureKeepsBothOriginalFaceIdentities(_ swapped: Bool) throws {
+        let tiny = Float.leastNonzeroMagnitude
+        let small: [Point] = [[tiny, 0, 0], [2 * tiny, 0, 0], [tiny, tiny, 0]]
+        let report = try Self.pair(swapped ? small : Self.first, swapped ? Self.first : small)
+        // Each face is nondegenerate on its own lattice; their combined exponent span exceeds Int128.
+        #expect(report.status == .unresolved)
+        #expect(report.metrics.originalTriangles == 2)
+        #expect(report.metrics.aabbCandidatePairs == 1)
+        #expect(report.metrics.unresolvedPairs == 1)
+        #expect(report.intersections.isEmpty)
+        #expect(report.issues.count == 1)
+        let issue = try #require(report.issues.first)
+        #expect(issue.reason == .exactArithmeticCapacity)
+        #expect(issue.firstTriangleIndex == 0 && issue.secondTriangleIndex == 1)
+        #expect(issue.vertexIndex == nil)
     }
 
     @Test func treeFindsEveryPairOnceAndKeepsSourceIdentities() throws {

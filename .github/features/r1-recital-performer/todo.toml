@@ -45,12 +45,42 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；唯一活跃97bd794f-3612-44aa-9ead-1af9af4140b8，
-phase=t22-skin-storage-baseline-v1，原Skin9401+新Tests40a，专项预期8定义/26实例，尚未取得终态。
-同CRH根的phase-{run-identity,invocation}.json及phase.terminal.json为恢复入口；identity
-SHA9b5a18a46738fbe15eea3fdca3a474d576e1a65702b5006ebe3f2e348a5d0107，1157输入仅该Tests变化。
-按已审顺序先原实现+新测试，再仅换Skin c75a跑同专项，随后原Attempt91/record92无Profiler独立replay；
-保持同200上限/优化/锁版/设备和严格几何门，不混运动根修，数值参数探索仍2轮。
+2026-12-12 当前恢复点：T22仍in_progress；唯一活跃053bfd07-af35-44eb-b389-2fcda9fe31dc，
+phase=t22-pair-reference-anchor-red-v1：原Core c07+新Red Tests3ec9，预期9定义/12实例，其中5行为失败；尚无终态，编译失败不算Red。
+identity SHA1fa308c3265026f0e0f89280698d9bc3fae9815e70be2cee34ecbae0c790ef02，\
+1157输入仅PairSupportTests较前一性能回放变化。
+phase-{run-identity,invocation,command}.json及phase.terminal.json为恢复入口；同27.2设备/优化/锁版/300s专项门/3600s外层。
+Green e2a312/840ad仅在主树与CRH pair-reference-anchor-candidate中冻结，未进source；Red确认为行为失败后再Green。
+两版新测试体相同，只为旧/新relative枚举解构作3→5参数机械调整；不改solver、参数域、预算、Native完整几何终门。
+专项通过后仍须原Attempt79同seed真实Record80回归；旧trial Core支持坐标未保存，不能由Native crossing或空行推称新行已阻止失败方向；\
+不另跑旧row-audit，不先fresh full或提交pair源码。
+
+前一1fb9f3c5（t22-skin-storage-record92-v1）actual rc0，1pass/0fail/0skip，2026-12-12T03:00:07.056701Z结束；\
+1157启动/结束SHA一致。
+原Attempt91/Record92无Profiler同seed、200上限。原92与profile92各4787非计时标量、类型/Double位模式含正负零/空结构全0差；
+整份profile report除sample timings/wallSeconds后0差，Native/source/recovery整体0差，journal含计时逐值等report，\
+54seed逐值等原Attempt91。
+wall349.132692667s/Core346.7331615s；原未采样399.386707792/397.459209208，\
+本次分别少50.254015125s（12.5828%）/50.726047708s（12.7626%）。
+运行中见外部另一设备PianoNotation测试与hand-thesia Python导出重负载；solve/end CPU完整快照已保存，只报告单次观测，不宣称独占、稳定倍率或将差值全归因优化。
+归档skin-surface-storage/record92-replay/receipt.json \
+SHA57cb1aed077e2fb59e6b173319a8ef92cc103546d9134fc88ac7487f5896d48a（61文件2,940,117bytes），未复制构建缓存。
+source-after SHA9c3c3b73118dbbfa1f419de7feabc23a095f560ca701f539d01f9a68cb5c2add；comparison \
+SHA2958186f3ded410c7942c4575a496bca45ab507ac0ebc54617d2952424b2cec4。
+性能两文件Skin c75a/Tests40a经专项、实际回放、root与独立审查可采用；仍200accepted/iterationLimit，准备残差5.150409549mm，\
+pre==encoded/fullclear/0contact，未证明首音、连续全窗、发布或产品演出。
+主树另推进至b344e7e1（外部并行研究提交），这些提交与并行hand-thesia新资产均未吸入冻结source；运动Gen a2c3/Core c07/Tests44b3不变，\
+数值参数探索仍2轮。
+
+前一80776ffe（t22-skin-storage-candidate-v1）已从既有terminal/xcresult恢复：actual rc0，8定义/26实例/0fail/0skip；
+2026-12-12T00:49:38.375605Z结束。恢复时1157实hash均等launch；该后验不声称中断期间持续监视。
+新Skin c75a+同Tests40a相对原版只有Skin单文件变化；candidate/receipt.json \
+SHAec0b46cb056e7b1bea7d0a5b1d583e878bf7c72c212f61ad888005581b713df0，92原件1,143,946bytes，未重跑。
+原Skin9401+新Tests40a的97bd794f（t22-skin-storage-baseline-v1）actual rc0/8定义26实例/0skip，1157输入0变化；
+skin-surface-storage/baseline/receipt.json \
+SHAde97d8d193bc4f1b5160bb7238fb3ab42dbc9935ec611de732beb703f813be1d。
+两次专项只支持数值几何回归通过；实际回放成本已由前述1fb9另验，运动质量仍未核销。
+
 前一24b58c23（t22-row-audit-record80-v1）实际rc0/1pass0skip，1157输入运行中0变化；
 归档row-audit-record80-v1/receipt.json \
 SHAbee90fbe55508033036e905d8e51ec4f7575e88f6804eae4813e17ece0ed9e4d。
@@ -285,8 +315,9 @@ Mac RealityKit 导入通过；原动作坐标未改，整曲人物触键及 visi
 11.35 ms；属于已证实的实时超载，尚无与用户听到破音时间对齐的声学证据。历史串行隔离对照 41→0 告警的候选现已接入欣赏播放器；离线图从接线前保持手动模式至销毁，静止不持有实时输出图，\
 暂停／曲终释放，恢复保留实际呈现样本时钟。Mac 真实采样器诊断 MIDI 的力度、88 键极端复调及整曲重复对照未改变 PCM；旧／新静止图所有权负控与正控通过，宿主播放器 7 定义／16 \
 实例通过，macOS 与 27.2 SDK 类型检查、27.2 SDK 完整 Debug App 构建通过。进程级音频会话统一所有权、实际输入类别、原生通知与真实音路及宿主双路播放对照仍未核销；\
-不能宣告宿主破音或此前空间音频 XPC 超时已消除。后续同日隔离 27.2 模拟器的历史 VRM 候选：单路与宿主并播各 12 秒数字音频无削波，暂停 5 秒静音，恢复与原声对齐，实际曲终 199.6167 秒；宿主日志仍见 HAL 超载及结束传输错误，未取得物理扬声器听感或真机证据。必要音频、结果及失败日志已归档，临时模拟器与构建已退役。证据见 research/2026-12-11/audio-host-overload/receipt.json。T6 保持 \
-in_progress。
+不能宣告宿主破音或此前空间音频 XPC 超时已消除。后续同日隔离 27.2 模拟器的历史 VRM 候选：单路与宿主并播各 12 秒数字音频无削波，暂停 5 秒静音，恢复与原声对齐，实际曲终 \
+199.6167 秒；宿主日志仍见 HAL 超载及结束传输错误，未取得物理扬声器听感或真机证据。必要音频、结果及失败日志已归档，临时模拟器与构建已退役。证据见 \
+research/2026-12-11/audio-host-overload/receipt.json。T6 保持 in_progress。
 \
 """
 
@@ -492,14 +523,16 @@ note = """
 巴赫BWV846、布格缪勒Op.100／2、莫扎特K2及仅Debug的Awesome，Release保留四首公开曲。完整源／计划／键盘／谱面／音频身份已逐曲独立核对，\
 最终新解析代码的Corpus五参数原生复验全过；五曲实际App控制矩阵最终5／5（37项控制核对，不是测试执行数），包含首播、暂停、真实拖动、尾段自然结束、重播、关闭回库与切曲。\
 旧Bach受已确认人工输入干扰的记录排除，Awesome首次AX采集失败也保留且不计通过；其后有效链核销。缺页打包根因已修复为真实源PNG闭包并完成干净复制复验；原失败不改写。\
-详见music-foundation/source-audit.json、music-foundation/native-corpus-audit.json与foundation-runtime/gui-music-acceptance.json。完整音乐基准不代表五曲人物算法完成；本轮停止。
+详见music-foundation/source-audit.json、\
+music-foundation/native-corpus-audit.json与foundation-runtime/gui-music-acceptance.json。\
+完整音乐基准不代表五曲人物算法完成；本轮停止。
 
 本轮实施过程与更早历史记录（以下待验描述仅指记录当时）：
 2026-12-11 · 研发底座中间回执：完整五曲已提交②59d09bce，包含萨蒂、巴赫BWV846、布格缪勒100／2、莫扎特K2及仅Debug的Awesome；公开Release保留四曲。\
 五首完整音乐事实、原生计划与音源已通过RecitalCorpusTests的1定义／5参数执行，完整源与派生SHA由独立审查复核。实际App逐曲控制目前1／5：萨蒂首播、暂停、真实拖动、尾段自然结束、\
 重播及关闭回库通过；旧巴赫观察受用户已确认的手动输入干扰，不计通过。剩余四曲将在恢复的专用27.2设备复验；设备注册故障与有效证据分别保留。\
-详见foundation-runtime/gui-music-acceptance.json及music-foundation/source-audit.json、music-foundation/native-corpus-audit.json。当前仍in_progress，\
-不将完整音频组件测试冒充五曲GUI完成。
+详见foundation-runtime/gui-music-acceptance.json及music-foundation/source-audit.json、\
+music-foundation/native-corpus-audit.json。当前仍in_progress，不将完整音频组件测试冒充五曲GUI完成。
 
 此前安排与历史记录：
 本轮开始时已有五首曲谱资源，但 App catalog 仅萨蒂且无 motion 引用。首批至少五首实际可播放完整音乐归档，优先复用已有合法输入；形成跨曲目技法窗口和可重复的统一研究输入，\

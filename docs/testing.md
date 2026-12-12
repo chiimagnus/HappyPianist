@@ -445,6 +445,10 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 58,121 条采样均来自所核 PID；Core 调用祖先内的权重共 54.341 秒，手部原面审核占 30.513 秒、键体审核占 15.223 秒，Native 回调内的运动学仅 0.379 秒。
 这些是一次采样区间的统计权重，不是实际 CPU 或 wall 时长；保留未知输入表警告、优化栈的未解析／去重占位和采样开销。回放 wall 为 409.855 秒，不能把与原始未采样时长的差值全部归因于 Profiler。
 本轮据此优先处理精确几何热点，已静审但未编译、未测试的 worlds-only 候选保全后撤回；这属于优先级取舍，不称候选性能测试失败。原 trace、符号化依据、互斥分类规则、逐值对照及候选差异见[本地性能诊断回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/performance-record92-baseline-v1/receipt.json)。
+精确几何热点随后仅将 3／6 元素的临时数组改为固定容量临时存储，保持原 Int128／分数判定、次序和原面身份。原实现与替换实现使用同一新增测试，分别通过 8 个定义／26 个参数实例，0 失败／跳过；覆盖特征排列及尺度、可表示的正间隙、真实共享点／材质缝、容量及身份、非法姿态和原生指节折叠反例，原件见[原实现基线](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/skin-surface-storage/baseline/receipt.json)与[替换实现回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/skin-surface-storage/candidate/receipt.json)。
+同一原 Attempt 91 随后在无 Profiler、同优化／锁版／设备／200 上限下实际重放。1 个原生测试通过，1157 个启动／结束输入哈希一致；原记录 92 与前次重放各 4,787 个非计时标量、类型及 Double 位模式（含正负零）、空容器和结构均无差，整份回放报告去除样本两项计时后也无差，检查点样本含计时逐值等于报告，Native 观察、来源与恢复记录一致。
+本次样本 wall 为 349.133 秒、Core 为 346.733 秒，原未采样记录分别为 399.387／397.459 秒；观察到 wall 少 50.254 秒（12.583%）、Core 少 50.726 秒（12.763%）。同时存在另一设备的记谱测试及独立 Python 导出负载，已保存运行中和结束后 CPU 快照；这些是单次实测，不是独占条件、稳定倍率或严格因果收益承诺，构建时间不计入样本计时。
+该存储替换已采用；运动求解、200 次接受更新及约 5.150 mm 残差不变，完整表面仍 clear、写出前后测量一致、音乐接触仍为 0。它不构成首音、连续全窗、GPU 画面或演出质量通过；原件、全部逐值比较及范围见[本地存储替换实际回放回执](../.github/features/r1-recital-performer/research/2026-12-12/native-rain-generation/skin-surface-storage/record92-replay/receipt.json)。
 记录 80 的最后第 16 个试探槽实际报出 4 对左手无名指／小指材料面自交；全局面 313／373／2025／2038 对应原面 1590／1650／7581／7594，映射按[原生源捕获](../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/receipt.json)核对。
 这些失败试探继续被拒绝，返回的最后接受姿态仍完整 clear；原运行没有保存该试探的约束行清单。
 后续仅从同一固定检查点重建记录 80，通过 393 个关节姿态、参考完整表面 clear 及整份失败 Native Trace 的逐值守卫后，复算现有约束准备。1 个原生测试通过，0 个新 solve、QP、检查点、样本或发布。

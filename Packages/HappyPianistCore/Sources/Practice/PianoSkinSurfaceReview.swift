@@ -118,8 +118,10 @@ public struct PianoSkinSurfaceReview: Sendable {
         for (index, indices) in triangles.enumerated() {
             let points = [vertices[indices.x], vertices[indices.y], vertices[indices.z]]
             do {
-                let exact = try Self.lattice(points)
-                guard try !Self.normal(exact).isZero else {
+                let degenerate = try Self.withLattice(count: 3, point: { points[$0] }) {
+                    try Self.normal($0).isZero
+                }
+                guard !degenerate else {
                     issues.append(.init(firstTriangleIndex: index, secondTriangleIndex: nil,
                                         vertexIndex: nil, reason: .degenerateTriangle))
                     return finish()
@@ -283,110 +285,147 @@ private extension PianoSkinSurfaceReview {
     static func dot(_ a: Vector, _ b: Vector) throws -> Int128 {
         try add(add(multiply(a.x, b.x), multiply(a.y, b.y)), multiply(a.z, b.z))
     }
-    static func normal(_ triangle: [Vector]) throws -> Vector {
+    static func normal(_ triangle: UnsafeBufferPointer<Vector>) throws -> Vector {
         try cross(difference(triangle[1], triangle[0]), difference(triangle[2], triangle[0]))
     }
 
     /// Independent positive powers of two per axis preserve all incidence and orientation signs.
     /// Translate and remove exact common powers before predicates, keeping native mesh values small.
     /// ponytail: 极端指数跨度或整数乘积超出 Int128 时明确未决，不以浮点回退放行。
-    static func lattice(_ points: [SIMD3<Float>]) throws -> [Vector] {
-        var result = Array(repeating: Vector(x: 0, y: 0, z: 0), count: points.count)
-        var values = Array(repeating: Int128(0), count: points.count)
-        for axis in 0..<3 {
-            var exponent = Int.max
-            for point in points {
-                let bits = point[axis].bitPattern
-                if bits & 0x7fffffff == 0 { continue }
-                let exponentBits = Int((bits >> 23) & 255)
-                exponent = min(exponent, exponentBits == 0 ? -149 : exponentBits - 150)
-            }
-            if exponent == Int.max { exponent = 0 }
-            for (index, point) in points.enumerated() {
-                let bits = point[axis].bitPattern
-                let exponentBits = Int((bits >> 23) & 255)
-                let fraction = bits & 0x7fffff
-                let mantissa = Int128(exponentBits == 0 ? fraction : fraction | 0x800000)
-                if mantissa == 0 { values[index] = 0; continue }
-                let power = exponentBits == 0 ? -149 : exponentBits - 150
-                let shift = power - exponent
-                guard shift >= 0, shift < 127, mantissa <= Int128.max >> shift else {
-                    throw ArithmeticError.capacity
+    /// Both callers use three or six points; no temporary pointer escapes this closure.
+    static func withLattice<Result>(count: Int, point: (Int) -> SIMD3<Float>,
+                                    _ body: (UnsafeBufferPointer<Vector>) throws -> Result) throws -> Result {
+        try withUnsafeTemporaryAllocation(of: Vector.self, capacity: count) { result in
+            result.initialize(repeating: Vector(x: 0, y: 0, z: 0))
+            defer { result.deinitialize() }
+            return try withUnsafeTemporaryAllocation(of: Int128.self, capacity: count) { values in
+                values.initialize(repeating: 0)
+                defer { values.deinitialize() }
+                for axis in 0..<3 {
+                    var exponent = Int.max
+                    for index in 0..<count {
+                        let bits = point(index)[axis].bitPattern
+                        if bits & 0x7fffffff == 0 { continue }
+                        let exponentBits = Int((bits >> 23) & 255)
+                        exponent = min(exponent, exponentBits == 0 ? -149 : exponentBits - 150)
+                    }
+                    if exponent == Int.max { exponent = 0 }
+                    for index in 0..<count {
+                        let bits = point(index)[axis].bitPattern
+                        let exponentBits = Int((bits >> 23) & 255)
+                        let fraction = bits & 0x7fffff
+                        let mantissa = Int128(exponentBits == 0 ? fraction : fraction | 0x800000)
+                        if mantissa == 0 { values[index] = 0; continue }
+                        let power = exponentBits == 0 ? -149 : exponentBits - 150
+                        let shift = power - exponent
+                        guard shift >= 0, shift < 127, mantissa <= Int128.max >> shift else {
+                            throw ArithmeticError.capacity
+                        }
+                        let magnitude = mantissa << shift
+                        values[index] = bits >> 31 == 0 ? magnitude : -magnitude
+                    }
+                    let origin = values[0]
+                    var shift = Int.max
+                    for index in values.indices {
+                        values[index] = try subtract(values[index], origin)
+                        if values[index] != 0 { shift = min(shift, values[index].magnitude.trailingZeroBitCount) }
+                    }
+                    if shift == Int.max { shift = 0 }
+                    for index in values.indices {
+                        let value = values[index] >> shift
+                        switch axis {
+                        case 0: result[index].x = value
+                        case 1: result[index].y = value
+                        default: result[index].z = value
+                        }
+                    }
                 }
-                let magnitude = mantissa << shift
-                values[index] = bits >> 31 == 0 ? magnitude : -magnitude
-            }
-            let origin = values[0]
-            var shift = Int.max
-            for index in values.indices {
-                values[index] = try subtract(values[index], origin)
-                if values[index] != 0 { shift = min(shift, values[index].magnitude.trailingZeroBitCount) }
-            }
-            if shift == Int.max { shift = 0 }
-            for index in values.indices {
-                let value = values[index] >> shift
-                switch axis {
-                case 0: result[index].x = value
-                case 1: result[index].y = value
-                default: result[index].z = value
-                }
+                return try body(UnsafeBufferPointer(result))
             }
         }
-        return result
     }
 
     enum PairResult { case separated, sharedVertex, sharedEdge, contact(Kind) }
-    static func straddles(_ values: [Int128]) -> Bool {
+    static func straddles(_ values: UnsafeBufferPointer<Int128>) -> Bool {
         values.contains { $0 < 0 } && values.contains { $0 > 0 }
     }
-    static func sameStrictSide(_ values: [Int128]) -> Bool {
+    static func sameStrictSide(_ values: UnsafeBufferPointer<Int128>) -> Bool {
         values.allSatisfy { $0 < 0 } || values.allSatisfy { $0 > 0 }
     }
     static func classify(_ first: Face, _ second: Face) throws -> PairResult {
-        let exact = try lattice(first.points + second.points)
-        let a = Array(exact[..<3]), b = Array(exact[3...])
-        let na = try normal(a), nb = try normal(b)
-        let da = try a.map { try dot(nb, difference($0, b[0])) }
-        let db = try b.map { try dot(na, difference($0, a[0])) }
-        if sameStrictSide(da) || sameStrictSide(db) { return .separated }
-        let shared = first.materialIDs.indices.filter { second.materialIDs.contains(first.materialIDs[$0]) }
-        if da.allSatisfy({ $0 == 0 }) {
-            return try coplanar(a, b, normal: na, shared: shared)
-        }
-        if shared.count == 2 { return .sharedEdge }
-        if shared.count == 1 {
-            let sharedID = first.materialIDs[shared[0]]
-            for (ids, distances) in [(first.materialIDs, da), (second.materialIDs, db)] {
-                let zeroIndices = distances.indices.filter { distances[$0] == 0 }
-                if zeroIndices.count == 1, ids[zeroIndices[0]] == sharedID, !straddles(distances) {
-                    return .sharedVertex
+        try withLattice(count: 6, point: { index in
+            index < 3 ? first.points[index] : second.points[index - 3]
+        }) { exact -> PairResult in
+            let a = UnsafeBufferPointer(rebasing: exact[..<3])
+            let b = UnsafeBufferPointer(rebasing: exact[3...])
+            let na = try normal(a), nb = try normal(b)
+            return try withUnsafeTemporaryAllocation(of: Int128.self, capacity: 6) { signedDistances -> PairResult in
+                signedDistances.initialize(repeating: 0)
+                defer { signedDistances.deinitialize() }
+                for index in 0..<3 { signedDistances[index] = try dot(nb, difference(a[index], b[0])) }
+                for index in 0..<3 { signedDistances[index + 3] = try dot(na, difference(b[index], a[0])) }
+                let distances = UnsafeBufferPointer(signedDistances)
+                let da = UnsafeBufferPointer(rebasing: distances[..<3])
+                let db = UnsafeBufferPointer(rebasing: distances[3...])
+                if sameStrictSide(da) || sameStrictSide(db) { return .separated }
+                var shared = (count: 0, first: 0)
+                for index in first.materialIDs.indices where second.materialIDs.contains(first.materialIDs[index]) {
+                    if shared.count == 0 { shared.first = index }
+                    shared.count += 1
+                }
+                if da.allSatisfy({ $0 == 0 }) {
+                    return try coplanar(a, b, normal: na, shared: shared)
+                }
+                if shared.count == 2 { return .sharedEdge }
+                if shared.count == 1 {
+                    let sharedID = first.materialIDs[shared.first]
+                    for side in 0..<2 {
+                        let ids = side == 0 ? first.materialIDs : second.materialIDs
+                        let distances = side == 0 ? da : db
+                        var zeroCount = 0, zeroIndex = 0
+                        for index in distances.indices where distances[index] == 0 {
+                            zeroCount += 1; zeroIndex = index
+                        }
+                        if zeroCount == 1, ids[zeroIndex] == sharedID, !straddles(distances) {
+                            return .sharedVertex
+                        }
+                    }
+                }
+                let direction = try cross(na, nb)
+                guard let axis = (0..<3).first(where: { direction[$0] != 0 }) else {
+                    // Parallel distinct planes were already separated by their exact signed distances.
+                    throw ArithmeticError.capacity
+                }
+                return try withUnsafeTemporaryAllocation(of: Fraction.self, capacity: 6) { slices -> PairResult in
+                    slices.initialize(repeating: Fraction(0))
+                    defer { slices.deinitialize() }
+                    let firstSlice = UnsafeMutableBufferPointer(rebasing: slices[..<3])
+                    let secondSlice = UnsafeMutableBufferPointer(rebasing: slices[3...])
+                    let firstCount = try slice(a, distances: da, axis: axis, into: firstSlice)
+                    let secondCount = try slice(b, distances: db, axis: axis, into: secondSlice)
+                    // Construct both complete slices before comparing any fractions, preserving capacity failures.
+                    let sa = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(firstSlice)[..<firstCount])
+                    let sb = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(secondSlice)[..<secondCount])
+                    guard let amin = sa.min(), let amax = sa.max(), let bmin = sb.min(), let bmax = sb.max() else {
+                        return .separated
+                    }
+                    let lower = max(amin, bmin), upper = min(amax, bmax)
+                    if lower > upper { return .separated }
+                    if shared.count == 1, lower == upper, lower == Fraction(a[shared.first][axis]) {
+                        return .sharedVertex
+                    }
+                    return .contact(lower < upper && straddles(da) && straddles(db) ? .crossing : .boundaryContact)
                 }
             }
         }
-        let direction = try cross(na, nb)
-        guard let axis = (0..<3).first(where: { direction[$0] != 0 }) else {
-            // Parallel distinct planes were already separated by their exact signed distances.
-            throw ArithmeticError.capacity
-        }
-        let sa = try slice(a, distances: da, axis: axis)
-        let sb = try slice(b, distances: db, axis: axis)
-        guard let amin = sa.min(), let amax = sa.max(), let bmin = sb.min(), let bmax = sb.max() else {
-            return .separated
-        }
-        let lower = max(amin, bmin), upper = min(amax, bmax)
-        if lower > upper { return .separated }
-        if shared.count == 1, lower == upper, lower == Fraction(a[shared[0]][axis]) {
-            return .sharedVertex
-        }
-        return .contact(lower < upper && straddles(da) && straddles(db) ? .crossing : .boundaryContact)
     }
     static func orientation(_ a: Vector, _ b: Vector, _ p: Vector, axes: (Int, Int)) throws -> Int128 {
         let (i, j) = axes
         return try subtract(multiply(subtract(b[i], a[i]), subtract(p[j], a[j])),
                             multiply(subtract(b[j], a[j]), subtract(p[i], a[i])))
     }
-    static func coplanar(_ a: [Vector], _ b: [Vector], normal: Vector,
-                         shared: [Int]) throws -> PairResult {
+    static func coplanar(_ a: UnsafeBufferPointer<Vector>, _ b: UnsafeBufferPointer<Vector>, normal: Vector,
+                         shared: (count: Int, first: Int)) throws -> PairResult {
         guard let axis = (0..<3).first(where: { normal[$0] != 0 }) else { throw ArithmeticError.capacity }
         let axes = ((axis + 1) % 3, (axis + 2) % 3)
         var touchesBoundary = false
@@ -405,9 +444,9 @@ private extension PianoSkinSurfaceReview {
         if !touchesBoundary { return .contact(.coplanarOverlap) }
         if shared.count == 2 { return .sharedEdge }
         if shared.count == 1 {
-            let common = a[shared[0]]
+            let common = a[shared.first]
             func samePoint(_ p: Vector, _ q: Vector) -> Bool { p.x == q.x && p.y == q.y && p.z == q.z }
-            func contains(_ p: Vector, _ triangle: [Vector]) throws -> Bool {
+            func contains(_ p: Vector, _ triangle: UnsafeBufferPointer<Vector>) throws -> Bool {
                 let sign = try orientation(triangle[0], triangle[1], triangle[2], axes: axes) > 0
                 for i in 0..<3 {
                     let value = try orientation(triangle[i], triangle[(i + 1) % 3], p, axes: axes)
@@ -460,8 +499,13 @@ private extension PianoSkinSurfaceReview {
             }
         }
     }
-    static func slice(_ triangle: [Vector], distances: [Int128], axis: Int) throws -> [Fraction] {
-        var points = triangle.indices.filter { distances[$0] == 0 }.map { Fraction(triangle[$0][axis]) }
+    static func slice(_ triangle: UnsafeBufferPointer<Vector>, distances: UnsafeBufferPointer<Int128>, axis: Int,
+                      into points: UnsafeMutableBufferPointer<Fraction>) throws -> Int {
+        // Three zero-distance vertices, or at most two plane intersections, fit the caller's three slots.
+        var count = 0
+        for index in triangle.indices where distances[index] == 0 {
+            points[count] = Fraction(triangle[index][axis]); count += 1
+        }
         for i in 0..<3 {
             let j = (i + 1) % 3, first = distances[i], second = distances[j]
             guard first < 0 && second > 0 || first > 0 && second < 0 else { continue }
@@ -471,8 +515,8 @@ private extension PianoSkinSurfaceReview {
             let denominator = fraction.denominator / divisor
             let numerator = try add(multiply(triangle[i][axis], denominator),
                                     multiply(delta / divisor, fraction.numerator))
-            points.append(Fraction(numerator, denominator))
+            points[count] = Fraction(numerator, denominator); count += 1
         }
-        return points
+        return count
     }
 }
