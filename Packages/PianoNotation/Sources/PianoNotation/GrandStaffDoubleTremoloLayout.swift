@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 
 /// A measured tremolo's detached strokes are prepared in score coordinates,
 /// then clipped as a span even when either chord is outside the viewport.
@@ -31,6 +32,8 @@ struct GrandStaffDoubleTremoloSegment: Equatable, Sendable {
     let visibleXRange: ClosedRange<Double>?
     let scale: Double
     let hands: Set<ScoreHand>
+    var leadingEnclosure: Path = Path()
+    var trailingEnclosure: Path = Path()
 
     var strokes: Int { occurrence.span.strokes }
     var startChordID: String { "chord-\(occurrence.startChordID.description)" }
@@ -44,7 +47,9 @@ struct GrandStaffDoubleTremoloSegment: Equatable, Sendable {
         // or stem extensions. Only the visible stroke interval is clipped.
         return .init(occurrence: occurrence, start: start.translated(origin: origin),
             end: end.translated(origin: origin), visibleXRange: a < b ? (a - origin)...(b - origin) : nil,
-            scale: scale, hands: hands)
+            scale: scale, hands: hands,
+            leadingEnclosure: a <= start.x ? leadingEnclosure : Path(),
+            trailingEnclosure: b >= end.x ? trailingEnclosure : Path())
     }
 
     func geometry(staffDistance: Double) -> Geometry {
@@ -113,7 +118,7 @@ struct GrandStaffDoubleTremoloLayout {
             let scale = chord.glyphScale(metrics: metrics)
             let x = (spacing.rhythmicPositionsByTick[chord.tick] ?? spacing.position(at: Double(chord.tick)))
                 + (hasStem ? chord.stem.xOffset : 0) * metrics.noteheadColumnWidth * scale
-            let height = stackHeight(strokes: strokes, metrics: metrics) * scale
+            let height = stackHeight(strokes: strokes, metrics: metrics) * scale * chord.doubleTremoloEditorial.scale
             let clearance = 0.85 * scale + height / 2
             return .init(x: x, staffBlend: item.staffNumber >= 2 ? 1 : 0,
                 y: 4 - Double(item.staffStep) / 2 + (isAbove ? -clearance : clearance), isAbove: isAbove)
@@ -127,7 +132,14 @@ struct GrandStaffDoubleTremoloLayout {
                     strokes: visit.span.strokes),
                   let end = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.placementToken,
                     strokes: visit.span.strokes), end.x > start.x else { return nil }
-            let scale = min(first.glyphScale(metrics: metrics), last.glyphScale(metrics: metrics))
+            let style = GrandStaffEditorialStyle((visit.span.startEndpoints + visit.span.stopEndpoints).map { $0.notation.editorial },
+                metrics: metrics)
+            let endStyle = GrandStaffEditorialStyle((visit.span.stopEndpoints + visit.span.startEndpoints).map { $0.notation.editorial },
+                metrics: metrics)
+            let scale = min(first.glyphScale(metrics: metrics), last.glyphScale(metrics: metrics)) * style.scale
+            let height = stackHeight(strokes: visit.span.strokes, metrics: metrics) * scale
+            let leading = style.endpointEnclosure(height: height, side: .left, metrics: metrics)
+            let trailing = endStyle.endpointEnclosure(height: height, side: .right, metrics: metrics)
             // Detach the strokes from both entire chord ink boxes, not just the
             // stems. Interpolating y during this horizontal trim would move the
             // stroke stack toward the higher/lower notehead and cause collisions.
@@ -136,14 +148,16 @@ struct GrandStaffDoubleTremoloLayout {
             let rightExtent = a.map { $0.horizontalInkExtents(metrics: metrics).right }.max() ?? 0
             let leftExtent = b.map { $0.horizontalInkExtents(metrics: metrics).left }.max() ?? 0
             let clearance = (metrics.beamThickness / 2 + 0.12) * scale
-            let left = max(start.x + clearance, firstCenter + rightExtent + clearance)
-            let right = min(end.x - clearance, lastCenter - leftExtent - clearance)
+            let leftPadding = leading.isEmpty ? 0 : max(0, -leading.boundingRect.minX)
+            let rightPadding = trailing.isEmpty ? 0 : max(0, trailing.boundingRect.maxX)
+            let left = max(start.x + clearance, firstCenter + rightExtent + clearance) + leftPadding
+            let right = min(end.x - clearance, lastCenter - leftExtent - clearance) - rightPadding
             guard left < right else { return nil }
             return .init(occurrence: visit,
                 start: .init(x: left, staffBlend: start.staffBlend, y: start.y, isAbove: start.isAbove),
                 end: .init(x: right, staffBlend: end.staffBlend, y: end.y, isAbove: end.isAbove),
                 visibleXRange: left...right, scale: scale,
-                hands: Set((a + b).map(\.hand)))
+                hands: Set((a + b).map(\.hand)), leadingEnclosure: leading, trailingEnclosure: trailing)
         }
     }
 

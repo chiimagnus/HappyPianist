@@ -287,7 +287,9 @@ struct GrandStaffNotationViewportLayoutService {
             return (center - halfSpread, center + halfSpread)
         }
         let noteLineBounds = noteLines.flatMap { line in
-            let padding = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.2)
+            let enclosurePadding = [line.leadingEnclosure, line.trailingEnclosure]
+                .filter { !$0.isEmpty }.map { Double($0.boundingRect.height) / 2 }.max() ?? 0
+            let padding = max(enclosurePadding, line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.2 * line.editorialScale)
                 + (line.label.map { hypot($0.bounds.width / 2, $0.bounds.height + 0.2) } ?? 0)
             return [line.start, line.end].map { endpoint -> (CGFloat, CGFloat) in
                 let center = lineTop(endpoint.x, endpoint.staffBlend)

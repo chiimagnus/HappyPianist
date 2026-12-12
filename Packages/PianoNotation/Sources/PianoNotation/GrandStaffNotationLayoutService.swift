@@ -155,6 +155,7 @@ struct GrandStaffNotationLayoutService {
         let tupletDisplay: GrandStaffTupletDisplay?
         let typeToken: String?
         let curveAttributes: [String: String]
+        let editorial: ScoreEditorial?
         let isVisible: Bool
     }
 
@@ -164,16 +165,26 @@ struct GrandStaffNotationLayoutService {
         let end: SpannerEndpoint?
         var nestingLevel: Int = 0
         var inheritedCurveAttributes: [[String: String]] = []
+        var preparedCurveAppearance: GrandStaffCurveAppearance? = nil
+        var preparedTupletDisplay: GrandStaffTupletDisplay? = nil
 
-        var curveAppearance: GrandStaffCurveAppearance {
+        func curveAppearance(metrics: GrandStaffEngravingMetrics, inherited: [ScoreEditorial?]) -> GrandStaffCurveAppearance {
             var outgoing = start?.curveAttributes ?? [:]
             if start?.typeToken == "continue" {
                 outgoing["bezier-x"] = kind == .slur ? outgoing["bezier-x2"] : nil
                 outgoing["bezier-y"] = kind == .slur ? outgoing["bezier-y2"] : nil
             }
+            let style = GrandStaffEditorialStyle([start?.editorial, end?.editorial] + inherited, metrics: metrics)
+            let endStyle = GrandStaffEditorialStyle([end?.editorial, start?.editorial] + inherited, metrics: metrics)
+            let height = (kind == .tie ? 0.65 : 1.4) * style.scale
+            let leading = start?.typeToken != "continue"
+                ? style.endpointEnclosure(height: height, side: .left, metrics: metrics) : .init()
+            let trailing = end?.typeToken != "continue"
+                ? endStyle.endpointEnclosure(height: height, side: .right, metrics: metrics) : .init()
             return .init(start: outgoing,
                 end: start?.typeToken == "let-ring" ? [:] : end?.curveAttributes ?? [:],
-                inherited: inheritedCurveAttributes)
+                inherited: inheritedCurveAttributes, editorial: style,
+                leadingEnclosure: leading, trailingEnclosure: trailing)
         }
 
         var hasVisibleEndpoints: Bool {
@@ -397,7 +408,7 @@ struct GrandStaffNotationLayoutService {
         let sourceAttributeChanges = input.projection.attributeChanges.filter { visible($0.staff, $0.tick) }
         let measureSpans = input.measureSpans
         let tremolosByOccurrenceID: [String: [GrandStaffSingleTremolo]] = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
-            let signs = occurrence.source.performanceNotations.compactMap(GrandStaffSingleTremolo.init(notation:))
+            let signs = occurrence.source.performanceNotations.compactMap { GrandStaffSingleTremolo(notation: $0, metrics: metrics) }
             return signs.isEmpty ? nil : (occurrence.occurrenceID, signs)
         })
         let notationFactsByOccurrenceID = Dictionary(uniqueKeysWithValues: notes.map { note in
@@ -489,12 +500,19 @@ struct GrandStaffNotationLayoutService {
             input.projection.doubleTremoloPairing, chords: chordBuild.chords)
         if !doubleTremoloVisits.isEmpty {
             var strokesByChordID: [String: Int] = [:]
+            var stylesByChordID: [String: GrandStaffEditorialStyle] = [:]
             for visit in doubleTremoloVisits {
-                strokesByChordID["chord-\(visit.startChordID.description)"] = visit.span.strokes
-                strokesByChordID["chord-\(visit.stopChordID.description)"] = visit.span.strokes
+                let style = GrandStaffEditorialStyle((visit.span.startEndpoints + visit.span.stopEndpoints).map { $0.notation.editorial },
+                    metrics: metrics)
+                for id in [visit.startChordID, visit.stopChordID] {
+                    let key = "chord-\(id.description)"
+                    strokesByChordID[key] = visit.span.strokes
+                    stylesByChordID[key] = style
+                }
             }
             for index in chordBuild.chords.indices {
                 chordBuild.chords[index].doubleTremoloStrokes = strokesByChordID[chordBuild.chords[index].id] ?? 0
+                chordBuild.chords[index].doubleTremoloEditorial = stylesByChordID[chordBuild.chords[index].id] ?? .init()
             }
         }
         let beamByID = Dictionary(uniqueKeysWithValues: chordBuild.beams.map { ($0.id, $0) })
@@ -805,13 +823,13 @@ struct GrandStaffNotationLayoutService {
         guard !tuplets.isEmpty else { return [] }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         return tuplets.flatMap { segment -> [(Int, Int, Int)] in
-            guard let owner = segment.start ?? segment.end, let display = owner.tupletDisplay, display.isVisible,
+            guard let owner = segment.start ?? segment.end, let display = segment.preparedTupletDisplay, display.isVisible,
                   !display.isEmpty || (segment.start?.bracketToken ?? segment.end?.bracketToken) != "no" else { return [] }
             let above = GrandStaffNotationPlacement.vertical(sourceToken: segment.start?.placementToken ?? segment.end?.placementToken,
                 voice: owner.key.voice) == .above
-            let padding = max(0.45, display.outwardLabelExtent)
-                + Double(1 + segment.nestingLevel)
-                + metrics.lineWidth("tuplet bracket", fallback: 0.10) / 2
+            let padding = max(0.45 * display.editorial.scale, display.outwardLabelExtent)
+                + Double(1 + segment.nestingLevel) * display.editorial.scale
+                + metrics.lineWidth("tuplet bracket", fallback: 0.10) / 2 * display.editorial.scale
             return [segment.start, segment.end].compactMap { $0 }.compactMap { endpoint in
                 let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(
                     staffNumber: endpoint.staffNumber, atTick: endpoint.tick))
@@ -834,14 +852,17 @@ struct GrandStaffNotationLayoutService {
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         return segments.flatMap { segment -> [(Int, Int, Int)] in
             guard segment.kind != .tuplet, let owner = segment.start ?? segment.end else { return [] }
-            let appearance = segment.curveAppearance
+            guard let appearance = segment.preparedCurveAppearance else { return [] }
             let family = segment.kind == .tie ? "tie" : "slur"
             let hasWidth = metrics.defaults.lineWidths[family + " middle"] != nil || metrics.defaults.lineWidths[family + " tip"] != nil
-            guard hasWidth || appearance.start.hasWrittenVerticalGeometry || appearance.end.hasWrittenVerticalGeometry else { return [] }
-            let padding = max(0.2, metrics.lineWidth(family + " middle", fallback: 0.1) / 2,
-                              metrics.lineWidth(family + " tip", fallback: 0.1) / 2)
+            let enclosurePadding = [appearance.leadingEnclosure, appearance.trailingEnclosure]
+                .filter { !$0.isEmpty }.map { Double($0.boundingRect.height) / 2 }.max() ?? 0
+            guard hasWidth || appearance.editorialScale != 1 || enclosurePadding > 0
+                || appearance.start.hasWrittenVerticalGeometry || appearance.end.hasWrittenVerticalGeometry else { return [] }
+            let padding = max(0.2, enclosurePadding, metrics.lineWidth(family + " middle", fallback: 0.1) / 2 * appearance.editorialScale,
+                              metrics.lineWidth(family + " tip", fallback: 0.1) / 2 * appearance.editorialScale)
             let side = appearance.anchorIsAbove(voice: owner.key.voice) ? 0.45 : -0.45
-            let bulge = (segment.kind == .tie ? 0.65 : 1.4)
+            let bulge = (segment.kind == .tie ? 0.65 : 1.4) * appearance.editorialScale
                 * (appearance.curveIsAbove(voice: owner.key.voice) ? 1 : -1)
             return [(segment.start, appearance.start), (segment.end, appearance.end)].flatMap {
                 declaration, endpoint -> [(Int, Int, Int)] in
@@ -977,6 +998,7 @@ struct GrandStaffNotationLayoutService {
                 hasGraceSlash: chord.hasGraceSlash,
                 singleTremolos: chord.singleTremolos,
                 doubleTremoloStrokes: chord.doubleTremoloStrokes,
+                doubleTremoloEditorial: chord.doubleTremoloEditorial,
                 oppositeStem: chord.oppositeStem
             )
         }
@@ -1268,7 +1290,16 @@ struct GrandStaffNotationLayoutService {
                 SpannerSegment(kind: $0.key.kind, start: $0, end: nil)
             })
         }
-        return resolvingTupletNesting(segments).sorted { lhs, rhs in
+        let styled = segments.map { value in
+            var segment = value
+            let declarations = [segment.start?.editorial, segment.end?.editorial]
+            let style = GrandStaffEditorialStyle(declarations, metrics: metrics)
+            let endStyle = GrandStaffEditorialStyle(Array(declarations.reversed()), metrics: metrics)
+            segment.preparedTupletDisplay = (segment.start ?? segment.end)?.tupletDisplay?
+                .styled(style, end: endStyle, metrics: metrics)
+            return segment
+        }
+        return resolvingTupletNesting(styled).sorted { lhs, rhs in
             let lhsTick = lhs.start?.tick ?? lhs.end?.tick ?? Int.min
             let rhsTick = rhs.start?.tick ?? rhs.end?.tick ?? Int.min
             if lhsTick != rhsTick { return lhsTick < rhsTick }
@@ -1349,16 +1380,22 @@ struct GrandStaffNotationLayoutService {
                     fallbackOrdinal: endpoint.ordinal, typeToken: endpoint.role?.rawValue,
                     numberToken: endpoint.attributes["number"], placementToken: endpoint.attributes["placement"],
                     bracketToken: nil, tupletDisplay: nil, occurrence: occurrence,
-                    curveAttributes: endpoint.attributes, isVisible: endpoint.isVisible)
+                    curveAttributes: endpoint.attributes, editorial: endpoint.editorial, isVisible: endpoint.isVisible)
             }
             guard endpoints.count == curve.span.endpoints.count, let first = endpoints.first else { return [] }
             if endpoints.count == 1 {
-                return first.isVisible ? [.init(kind: kind, start: first, end: first)] : []
+                guard first.isVisible else { return [] }
+                var segment = SpannerSegment(kind: kind, start: first, end: first)
+                segment.preparedCurveAppearance = segment.curveAppearance(metrics: metrics, inherited: [])
+                return [segment]
             }
             return (0..<endpoints.count - 1).compactMap { index in
-                let segment = SpannerSegment(kind: kind, start: endpoints[index], end: endpoints[index + 1],
+                var segment = SpannerSegment(kind: kind, start: endpoints[index], end: endpoints[index + 1],
                     inheritedCurveAttributes: endpoints[..<index].reversed().map(\.curveAttributes))
-                return segment.hasVisibleEndpoints ? segment : nil
+                guard segment.hasVisibleEndpoints else { return nil }
+                segment.preparedCurveAppearance = segment.curveAppearance(metrics: metrics,
+                    inherited: endpoints[..<index].reversed().map(\.editorial))
+                return segment
             }
         }.sorted {
             let a = $0.start?.tick ?? Int.min, b = $1.start?.tick ?? Int.min
@@ -1377,6 +1414,7 @@ struct GrandStaffNotationLayoutService {
         tupletDisplay: GrandStaffTupletDisplay?,
         occurrence: LayoutOccurrence,
         curveAttributes: [String: String] = [:],
+        editorial: ScoreEditorial? = nil,
         isVisible: Bool = true
     ) -> SpannerEndpoint {
         let normalizedNumber = normalizedSpannerNumber(numberToken)
@@ -1400,18 +1438,20 @@ struct GrandStaffNotationLayoutService {
             tupletDisplay: tupletDisplay,
             typeToken: typeToken,
             curveAttributes: curveAttributes,
+            editorial: editorial ?? sourceID.flatMap { occurrence.source.appearance.notationEditorial[$0.sourceOrdinal] },
             isVisible: isVisible
         )
     }
 
     private func makeTie(_ clipped: ClippedSpannerSegment) -> GrandStaffNotationTie? {
-        guard clipped.segment.kind == .tie, let endpoint = clipped.segment.start ?? clipped.segment.end else { return nil }
+        guard clipped.segment.kind == .tie, let endpoint = clipped.segment.start ?? clipped.segment.end,
+              let appearance = clipped.segment.preparedCurveAppearance else { return nil }
         return GrandStaffNotationTie(
             id: spannerID(clipped.segment),
             staffNumber: endpoint.staffNumber,
             voice: endpoint.key.voice,
             numberToken: clipped.segment.start?.numberToken ?? clipped.segment.end?.numberToken,
-            appearance: clipped.segment.curveAppearance,
+            appearance: appearance,
             startOccurrenceID: clipped.continuesFromPrevious ? nil : clipped.segment.start?.occurrenceID,
             endOccurrenceID: clipped.continuesToNext ? nil : clipped.segment.end?.occurrenceID,
             startXPosition: clipped.startXPosition,
@@ -1422,13 +1462,14 @@ struct GrandStaffNotationLayoutService {
     }
 
     private func makeSlur(_ clipped: ClippedSpannerSegment) -> GrandStaffNotationSlur? {
-        guard clipped.segment.kind == .slur, let endpoint = clipped.segment.start ?? clipped.segment.end else { return nil }
+        guard clipped.segment.kind == .slur, let endpoint = clipped.segment.start ?? clipped.segment.end,
+              let appearance = clipped.segment.preparedCurveAppearance else { return nil }
         return GrandStaffNotationSlur(
             id: spannerID(clipped.segment),
             staffNumber: endpoint.staffNumber,
             voice: endpoint.key.voice,
             numberToken: clipped.segment.start?.numberToken ?? clipped.segment.end?.numberToken,
-            appearance: clipped.segment.curveAppearance,
+            appearance: appearance,
             startOccurrenceID: clipped.continuesFromPrevious ? nil : clipped.segment.start?.occurrenceID,
             endOccurrenceID: clipped.continuesToNext ? nil : clipped.segment.end?.occurrenceID,
             startXPosition: clipped.startXPosition,
@@ -1440,7 +1481,7 @@ struct GrandStaffNotationLayoutService {
 
     private func makeTuplet(_ clipped: ClippedSpannerSegment) -> GrandStaffNotationTuplet? {
         guard clipped.segment.kind == .tuplet, let endpoint = clipped.segment.start ?? clipped.segment.end,
-              let display = endpoint.tupletDisplay, display.isVisible else { return nil }
+              let display = clipped.segment.preparedTupletDisplay, display.isVisible else { return nil }
         return GrandStaffNotationTuplet(
             id: spannerID(clipped.segment),
             staffNumber: endpoint.staffNumber,
@@ -1896,6 +1937,7 @@ struct GrandStaffNotationLayoutService {
         struct Member {
             let item: GrandStaffNotationItem
             let fact: ScoreArpeggiate
+            let editorial: ScoreEditorial?
         }
         let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var groups: [Key: [Member]] = [:]
@@ -1907,7 +1949,8 @@ struct GrandStaffNotationLayoutService {
                     sourceTick: occurrence.source.writtenOnTick, tick: occurrence.tick,
                     occurrenceIndex: occurrence.performedID.occurrenceIndex, number: fact.normalizedNumberToken,
                     reference: occurrence.source.appearance.isReferenceNotation(fact.sourceID?.sourceOrdinal))
-                groups[key, default: []].append(Member(item: item, fact: fact))
+                groups[key, default: []].append(Member(item: item, fact: fact,
+                    editorial: fact.sourceID.flatMap { occurrence.source.appearance.notationEditorial[$0.sourceOrdinal] }))
             }
         }
 
@@ -1972,7 +2015,8 @@ struct GrandStaffNotationLayoutService {
                 lower: .init(staffNumber: bottom.item.staffNumber, yStaffSpaces: lower),
                 glyphBounds: bounds, automaticRight: rightEdgesByTick[key.tick] ?? -0.35,
                 absoluteX: absoluteX, relativeX: horizontal?.1.relativeX ?? 0,
-                argb: members.lazy.compactMap { GrandStaffWrittenColor.argb($0.fact.attributes["color"]) }.first)
+                argb: members.lazy.compactMap { GrandStaffWrittenColor.argb($0.fact.attributes["color"]) }.first,
+                editorial: .init(members.map(\.editorial), metrics: metrics))
             rightEdgesByTick[key.tick] = min(rightEdgesByTick[key.tick] ?? 0, ink.horizontalBounds.lowerBound - 0.25)
             return GrandStaffNotationMark(
                 id: "arpeggio-\(key.part):\(key.measure):\(key.sourceTick):\(key.occurrenceIndex):\(key.tick):\(key.number)" + (key.reference ? ":reference" : ""),
@@ -2031,7 +2075,9 @@ struct GrandStaffNotationLayoutService {
                         yStaffSpaces: bottomPosition?.y(automatic: automaticLower, origin: 4) ?? automaticLower,
                         x: b.x, isAbsoluteX: b.isAbsolute),
                     argb: GrandStaffWrittenColor.argb(span.top.attributes["color"])
-                        ?? GrandStaffWrittenColor.argb(span.bottom.attributes["color"]))
+                        ?? GrandStaffWrittenColor.argb(span.bottom.attributes["color"]),
+                    editorial: .init([occurrence.source.appearance.notationEditorial[span.top.sourceID.sourceOrdinal],
+                        candidates[0].source.appearance.notationEditorial[span.bottom.sourceID.sourceOrdinal]], metrics: metrics))
                 return GrandStaffNotationMark(
                     id: "\(top.id):non-arpeggiate:\(span.top.sourceID.sourceOrdinal):\(bottom.id)",
                     tick: top.tick, xPosition: 0, staffNumber: top.staffNumber, voice: top.voice,
@@ -2187,13 +2233,27 @@ struct GrandStaffNotationLayoutService {
             Double(GrandStaffStaffGeometry.Staff.scale(staffLayout.definition(staffNumber: staff, atTick: tick).notationScale))
         }
         let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
+        let styledTremoloExtents = Dictionary(uniqueKeysWithValues: chords.compactMap { chord -> (String, Double)? in
+            let scale = chord.glyphScale(metrics: metrics)
+            let single = chord.singleTremolos.contains(where: { $0.editorial != GrandStaffEditorialStyle() })
+                ? GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: metrics).horizontalExtent * scale : 0
+            let style = chord.doubleTremoloEditorial
+            let height = GrandStaffDoubleTremoloLayout.stackHeight(strokes: chord.doubleTremoloStrokes, metrics: metrics)
+                * scale * style.scale
+            let leading = style.endpointEnclosure(height: height, side: .left, metrics: metrics)
+            let trailing = style.endpointEnclosure(height: height, side: .right, metrics: metrics)
+            let double = max(leading.isEmpty ? 0 : -Double(leading.boundingRect.minX),
+                             trailing.isEmpty ? 0 : Double(trailing.boundingRect.maxX))
+            let margin = max(single, double > 0 ? 0.75 * scale + double : 0)
+            return margin > 0 ? (chord.id, margin) : nil
+        })
         let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: chords.compactMap { chord in
             chord.writtenStemHorizontalBounds(metrics: metrics).map { (chord.id, $0) }
         })
         for item in items {
             let extents = item.horizontalInkExtents(metrics: metrics)
-            let tremoloMargin = doubleTremoloChordIDs.contains(item.chordID ?? "")
-                ? 0.75 * item.glyphScale(metrics: metrics) : 0
+            let tremoloMargin = max(styledTremoloExtents[item.chordID ?? ""] ?? 0,
+                doubleTremoloChordIDs.contains(item.chordID ?? "") ? 0.75 * item.glyphScale(metrics: metrics) : 0)
             columns.append(.init(
                 tick: item.tick,
                 durationTicks: item.durationTicks,

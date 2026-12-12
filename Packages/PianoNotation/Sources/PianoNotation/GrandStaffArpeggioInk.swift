@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// A vertical written arpeggio sign; both endpoints use the owning staff's
 /// coordinates. The same measured ink drives spacing, clipping and rendering.
@@ -12,7 +13,9 @@ struct GrandStaffArpeggioInk: Equatable {
         let x: Double
         let baselineY: Double
         let scale: Double
+        let widthScale: Double
         let bounds: GrandStaffGlyphBounds
+        let enclosure: Path
     }
 
     let upper: Endpoint
@@ -22,6 +25,7 @@ struct GrandStaffArpeggioInk: Equatable {
     let absoluteX: Double?
     let relativeX: Double
     let argb: UInt32?
+    var editorial: GrandStaffEditorialStyle = .init()
 
     func geometry(staffBottomDistance: Double) -> Geometry {
         func y(_ endpoint: Endpoint) -> Double {
@@ -32,11 +36,24 @@ struct GrandStaffArpeggioInk: Equatable {
         let height = max(2.2, requestedBottom - requestedTop)
         let bottom = (requestedTop + requestedBottom + height) / 2
         let scale = height / glyphBounds.height
-        let x = (absoluteX ?? (automaticRight - glyphBounds.maxX * scale)) + relativeX
+        // The arpeggiation must continue to cover all owning pitches.
+        // Change the transverse ink size, not its written pitch extent.
+        let widthScale = editorial.scale
+        let left = glyphBounds.minX * scale * widthScale
+        let right = glyphBounds.maxX * scale * widthScale
+        let body = CGRect(x: left, y: -bottom, width: right - left, height: height)
+        let surround = editorial.enclosures.isEmpty ? Path()
+            : editorial.enclosure(bounds: body, metrics: .init())
+        let extent = surround.isEmpty ? body : body.union(surround.boundingRect)
+        let x = (absoluteX ?? (automaticRight - (surround.isEmpty ? right : extent.maxX))) + relativeX
         let baseline = bottom + glyphBounds.minY * scale
-        return Geometry(x: x, baselineY: baseline, scale: scale,
-            bounds: .init(minX: x + glyphBounds.minX * scale, minY: bottom - height,
-                          maxX: x + glyphBounds.maxX * scale, maxY: bottom))
+        return Geometry(x: x, baselineY: baseline, scale: scale, widthScale: widthScale,
+            bounds: .init(minX: x + (surround.isEmpty ? left : extent.minX),
+                          minY: surround.isEmpty ? bottom - height : -extent.maxY,
+                          maxX: x + (surround.isEmpty ? right : extent.maxX),
+                          maxY: surround.isEmpty ? bottom : -extent.minY),
+            enclosure: surround.isEmpty ? Path()
+                : surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: x, ty: 0)))
     }
 
     // The viewport chooses a bounded inter-staff gap; reserve the union of
