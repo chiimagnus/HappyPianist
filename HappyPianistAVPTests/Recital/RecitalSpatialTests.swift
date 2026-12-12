@@ -1,4 +1,5 @@
 import MusicCore
+import ScorePerformance
 import Foundation
 import MusicXML
 import Practice

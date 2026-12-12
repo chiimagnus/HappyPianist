@@ -1,39 +1,7 @@
 import CryptoKit
 import MusicCore
 import Foundation
-import MusicXML
-
-public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
-    public static let currentAlgorithmID = "r1-bimanual-fingering-v2"
-    public let algorithmID: String
-    public let keyboardSHA256: String
-    public let leadInSeconds: Double
-    public let mechanicalTiming: PianoMechanicalContactTimeline.Timing
-    public let motionLimits: PianoFingeringPlanner.MotionLimits
-    public let search: PianoFingeringPlanner.JointSearchOptions
-    public let candidateIndex: Int
-
-    public init(keyboardSHA256: String, leadInSeconds: Double = 1,
-                mechanicalTiming: PianoMechanicalContactTimeline.Timing = .r1,
-                motionLimits: PianoFingeringPlanner.MotionLimits = .init(),
-                search: PianoFingeringPlanner.JointSearchOptions = .init(), candidateIndex: Int = 0) {
-        algorithmID = Self.currentAlgorithmID
-        self.keyboardSHA256 = keyboardSHA256
-        self.leadInSeconds = leadInSeconds
-        self.mechanicalTiming = mechanicalTiming
-        self.motionLimits = motionLimits
-        self.search = search
-        self.candidateIndex = candidateIndex
-    }
-
-    public var isValid: Bool {
-        algorithmID == Self.currentAlgorithmID
-            && keyboardSHA256.count == 64 && keyboardSHA256.allSatisfy { $0.isHexDigit && !$0.isUppercase }
-            && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
-            && mechanicalTiming == .r1 && motionLimits == .init()
-            && search.isValid && (0..<search.maximumCandidates).contains(candidateIndex)
-    }
-}
+import ScorePerformance
 
 /// Geometry comes from the caller's one verified piano resource, never from a staff-pitch model.
 public struct PianoPerformancePlanningRequest: Equatable, Sendable {
@@ -46,7 +14,7 @@ public struct PianoPerformancePlanningRequest: Equatable, Sendable {
     }
 
     public init(keyboardLayout: PianoFingeringKeyboardLayout, keyboardSHA256: String,
-                leadInSeconds: Double = 1, search: PianoFingeringPlanner.JointSearchOptions = .init(),
+                leadInSeconds: Double = 1, search: PianoFingeringSearchOptions = .init(),
                 candidateIndex: Int = 0) {
         self.keyboardLayout = keyboardLayout
         configuration = .init(keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
@@ -54,20 +22,6 @@ public struct PianoPerformancePlanningRequest: Equatable, Sendable {
     }
 
     public var isValid: Bool { configuration.isValid && keyboardLayout.isCanonicalPiano }
-}
-
-public struct PianoPerformancePlanningRecord: Codable, Equatable, Sendable {
-    public let configuration: PianoPerformancePlanningConfiguration
-    public let examinedTransitions: Int
-    public let prunedStates: Int
-    public let availableCandidates: Int
-}
-
-/// A chosen performance decision. Source MusicXML fingerings remain separately on the stroke.
-public struct ScorePhysicalKeyPerformance: Codable, Equatable, Sendable {
-    public let finger: Int
-    public let fingeringSource: PianoFingeringPlanner.Source
-    public let mechanicalGate: PianoMechanicalContactTimeline.Gate
 }
 
 public struct PianoPerformancePlanningDiagnostic: Codable, Sendable {
@@ -81,7 +35,7 @@ public struct PianoPerformancePlanningDiagnostic: Codable, Sendable {
     public let constraintWitness: PianoFingeringPlanner.JointConstraintWitness?
     public let logicalNotes: [ScorePerformanceNoteEvent]
     public let physicalStrokes: [ScorePhysicalKeyStroke]
-    public let mechanicalGates: [PianoMechanicalContactTimeline.Gate]
+    public let mechanicalGates: [PianoMechanicalGate]
 }
 
 public enum PianoPerformancePlanningFailure: Error, LocalizedError, Sendable {

@@ -1,25 +1,8 @@
 import Foundation
+import ScorePerformance
 
 /// One projection of native note-on/off seconds into the full key occupation interval.
 public struct PianoMechanicalContactTimeline: Equatable, Sendable {
-    public struct Timing: Codable, Equatable, Sendable {
-        public let attackSeconds: Double
-        public let releaseSeconds: Double
-        public init(attackSeconds: Double = 0.035, releaseSeconds: Double = 0.045) {
-            self.attackSeconds = attackSeconds
-            self.releaseSeconds = releaseSeconds
-        }
-        public static let r1 = Timing()
-    }
-
-    public struct Gate: Codable, Equatable, Sendable {
-        public let occurrenceID: String
-        public let noteOn: Double
-        public let noteOff: Double
-        public var attackStart: Double
-        public var releaseEnd: Double
-    }
-
     public enum InvalidInput: Error, Equatable {
         case invalidTiming
         case duplicateOccurrence
@@ -27,11 +10,11 @@ public struct PianoMechanicalContactTimeline: Equatable, Sendable {
         case missingRearm(String)
     }
 
-    public let gates: [Gate]
+    public let gates: [PianoMechanicalGate]
     public let contacts: PianoKeyContactTimeline
 
     public init(nativeContacts: PianoKeyContactTimeline, leadInSeconds: Double,
-                timing: Timing = .r1) throws {
+                timing: PianoMechanicalTiming = .r1) throws {
         guard leadInSeconds.isFinite, leadInSeconds >= 0,
               timing.attackSeconds.isFinite, timing.attackSeconds > 0,
               timing.releaseSeconds.isFinite, timing.releaseSeconds > 0,
@@ -41,7 +24,7 @@ public struct PianoMechanicalContactTimeline: Equatable, Sendable {
         guard Set(nativeContacts.contacts.map(\.occurrenceID)).count == nativeContacts.contacts.count else {
             throw InvalidInput.duplicateOccurrence
         }
-        var values: [Gate] = []
+        var values: [PianoMechanicalGate] = []
         for contact in nativeContacts.contacts {
             try Task.checkCancellation()
             guard !contact.carriedIn, let on = contact.onsetSeconds, let off = contact.releaseSeconds,

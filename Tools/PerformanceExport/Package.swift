@@ -9,9 +9,11 @@ let package = Package(
         .package(path: "../../Packages/HappyPianistCore"),
         .package(path: "../../Packages/MusicCore"),
         .package(path: "../../Packages/MusicXML"),
+        .package(path: "../../Packages/PianoPerformance"),
     ],
     targets: [.executableTarget(name: "PerformanceExport", dependencies: [
         .product(name: "MusicCore", package: "MusicCore"),
+        .product(name: "ScorePerformance", package: "PianoPerformance"),
         .product(name: "Practice", package: "HappyPianistCore"),
         .product(name: "MusicXML", package: "MusicXML"),
     ])]

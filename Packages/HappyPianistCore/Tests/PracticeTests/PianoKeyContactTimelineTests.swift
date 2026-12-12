@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 @testable import Practice
 import Testing
@@ -160,22 +161,6 @@ func explicitPhysicalStrokesDriveTransportAndContactsWithoutChangingLogicalOwner
         return nil
     }
     #expect(controls == [0, 720, 730, 1120, 1130, 1300])
-}
-
-@Test
-func physicalPlanRoundTripRetainsOwnerIntervalsAndIndependentLogicalReleases() throws {
-    let plan = try physicalPlanFixture()
-    let encoded = try JSONEncoder().encode(plan)
-    let root = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-    let physical = try #require(root["physicalKeyPlan"] as? [String: Any])
-    let strokes = try #require(physical["strokes"] as? [[String: Any]])
-    #expect(strokes.count == 3)
-    #expect(strokes[1]["physicalReleaseTick"] as? Int == 760)
-    let owners = try #require(strokes[1]["owners"] as? [[String: Any]])
-    #expect(owners.map { $0["endTick"] as? Int } == [760, 700])
-    let notes = try #require(root["noteEvents"] as? [[String: Any]])
-    #expect(notes[1]["performedOffTick"] as? Int == 700)
-    #expect(try JSONDecoder().decode(ScorePerformancePlan.self, from: encoded) == plan)
 }
 
 @Test(arguments: [0, 360, 380, 399, 400, 500, 700, 750, 760, 780, 799, 800, 1000, 1100, 1199, 1200])
@@ -390,7 +375,7 @@ private func performancePlan(notes: [ScorePerformanceNoteEvent]) -> ScorePerform
             scoreRevision: "test",
             logicalInstrumentID: "piano"
         ),
-        order: MusicXMLOrderSelection(requested: .written, applied: .written),
+        order: ScorePerformanceOrderSelection(requested: .written, applied: .written),
         resolution: ScorePerformanceTickResolution(ticksPerQuarter: 480),
         noteEvents: notes,
         tempoEvents: [],

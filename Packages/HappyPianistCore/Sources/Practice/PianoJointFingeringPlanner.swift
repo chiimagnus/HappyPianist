@@ -1,40 +1,8 @@
 import Foundation
 import MusicCore
-import MusicXML
+import ScorePerformance
 
 public extension PianoFingeringPlanner {
-    /// These bounds limit search; the engineering contact-span gate remains unchanged.
-    struct JointSearchOptions: Codable, Equatable, Sendable {
-        public let maximumStates: Int
-        public let maximumStatesPerHandConfiguration: Int
-        public let maximumCandidates: Int
-        public let maximumTransitions: Int
-        public let changedHeuristicHandCost: Double
-        public let explorationOccurrenceIDs: [String]
-
-        public init(maximumStates: Int = 128, maximumStatesPerHandConfiguration: Int = 16,
-                    maximumCandidates: Int = 8, maximumTransitions: Int = 5_000_000,
-                    changedHeuristicHandCost: Double = 0.5, explorationOccurrenceIDs: [String] = []) {
-            self.maximumStates = maximumStates
-            self.maximumStatesPerHandConfiguration = maximumStatesPerHandConfiguration
-            self.maximumCandidates = maximumCandidates
-            self.maximumTransitions = maximumTransitions
-            self.changedHeuristicHandCost = changedHeuristicHandCost
-            self.explorationOccurrenceIDs = explorationOccurrenceIDs.sorted()
-        }
-
-        var isValid: Bool {
-            (1...1_024).contains(maximumStates)
-                && (1...maximumStates).contains(maximumStatesPerHandConfiguration)
-                && (1...maximumStates).contains(maximumCandidates)
-                && (1...50_000_000).contains(maximumTransitions)
-                && changedHeuristicHandCost.isFinite && changedHeuristicHandCost >= 0
-                && explorationOccurrenceIDs.count <= 32
-                && Set(explorationOccurrenceIDs).count == explorationOccurrenceIDs.count
-                && explorationOccurrenceIDs.allSatisfy { !$0.isEmpty }
-        }
-    }
-
     enum JointSearchStatus: String, Codable, Equatable, Sendable {
         case complete
         case invalidInput
@@ -93,7 +61,7 @@ public extension PianoFingeringPlanner {
     func jointPlans(contacts timeline: PianoKeyContactTimeline,
                     keyboardLayout: PianoFingeringKeyboardLayout,
                     hardOwnerHands: [String: [ScoreHand]] = [:],
-                    options: JointSearchOptions = .init()) throws -> JointSearchResult {
+                    options: PianoFingeringSearchOptions = .init()) throws -> JointSearchResult {
         try Task.checkCancellation()
         guard options.isValid else {
             return .init(status: .invalidInput, candidates: [], issues: [],

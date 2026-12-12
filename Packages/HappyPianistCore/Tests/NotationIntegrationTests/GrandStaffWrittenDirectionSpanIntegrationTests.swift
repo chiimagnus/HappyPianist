@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 @testable import Practice
 @testable import PianoNotation

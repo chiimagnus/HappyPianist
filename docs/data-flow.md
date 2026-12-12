@@ -42,7 +42,7 @@ MusicXML 在 SDK 内完成格式编号、缺省、作用域、源关联与结构
 
 ```text
 MusicXML / MXL → Library 导入事务 → PracticePreparationService
-→ ScorePerformancePlan + measure spans
+→ ScorePerformance 的唯一归档计划 + measure spans
 → steps / notation / guide / playback / key contacts
 → fingering plan → hand motion clips → RealityKit
 ```

@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 @testable import Practice
 import Testing
@@ -342,7 +343,7 @@ func plannerCanMoveBetweenPedalAssistedRolledTenthAttacks() throws {
 
 @Test
 func plannerMotionLimitsRejectNonFiniteValuesConservatively() {
-    let limits = PianoFingeringPlanner.MotionLimits(
+    let limits = PianoFingeringMotionLimits(
         maximumHandSpanMeters: .nan
     )
 

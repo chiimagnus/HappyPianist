@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import CryptoKit
 import MusicXML
 import Practice
@@ -388,11 +389,16 @@ enum PerformancePreparation {
         let resolutions = try resolveFingers(&candidate.notes, nativeContacts: nativeContacts, layout: layout)
         let (boundaries, issues) = audit(candidate.notes, layout: layout)
         let plannerRoot = exportRepositoryRoot.appendingPathComponent("Packages/HappyPianistCore/Sources/Practice")
-        let plannerSources = try Dictionary(uniqueKeysWithValues: [
+        var plannerSources = try Dictionary(uniqueKeysWithValues: [
             "PianoFingeringPlanner.swift", "PianoJointFingeringPlanner.swift", "PianoFingeringKeyboardLayout.swift",
             "PianoFingeringKeyboardLayout+Geometry.swift", "PianoMechanicalContactTimeline.swift",
             "PianoPerformancePlanPreparation.swift", "PianoKeyContactTimeline.swift", "ScorePhysicalKeyPlan.swift",
         ].map { name in (name, hash(try Data(contentsOf: plannerRoot.appendingPathComponent(name)))) })
+        let valuesRoot = exportRepositoryRoot.appendingPathComponent("Packages/PianoPerformance/Sources/ScorePerformance")
+        for name in ["PianoFingeringValues.swift", "PianoMechanicalValues.swift",
+                     "PianoPerformancePlanningValues.swift", "ScorePhysicalKeyPlan.swift"] {
+            plannerSources["ScorePerformance/" + name] = hash(try Data(contentsOf: valuesRoot.appendingPathComponent(name)))
+        }
         let sourceEncoder = JSONEncoder()
         sourceEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let plannerHash = hash(try sourceEncoder.encode(plannerSources))

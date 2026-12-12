@@ -1,14 +1,9 @@
 import Foundation
 import MusicCore
-import MusicXML
+import ScorePerformance
 
 /// A bounded, deterministic dynamic-programming planner for one transport contact line.
 public struct PianoFingeringPlanner: Sendable {
-    public enum Source: String, Codable, Equatable, Sendable {
-        case score
-        case planned
-    }
-
     public enum UnplannedReason: String, Equatable, Sendable {
         case missingTiming
         case missingKey
@@ -23,7 +18,7 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     public enum Resolution: Equatable, Sendable {
-        case planned(hand: ScoreHand, finger: Int, source: Source)
+        case planned(hand: ScoreHand, finger: Int, source: PianoFingeringSource)
         case unplanned(UnplannedReason)
     }
 
@@ -53,23 +48,14 @@ public struct PianoFingeringPlanner: Sendable {
         }
     }
 
-    public struct MotionLimits: Codable, Equatable, Sendable {
-        public let maximumHandSpanMeters: Double
-
-        /// An engineering contact-span model, not a universal anatomical reach limit.
-        public init(maximumHandSpanMeters: Double = 0.20) {
-            self.maximumHandSpanMeters = maximumHandSpanMeters.isFinite ? max(0, maximumHandSpanMeters) : 0
-        }
-    }
-
     // ponytail: 工作量按窗口约束；每手最多 5 个活动接触、120 个候选。48 组分窗锁定前窗仍持键的末态，未覆盖更远的全局最优。
     private static let maximumGroupsPerPhrase = 48
     private static let phraseBreakSeconds: TimeInterval = 0.8
     private static let neutralFingerSpacingMeters = 0.02
     private static let fingerPreferenceCost = 0.04
-    let motionLimits: MotionLimits
+    let motionLimits: PianoFingeringMotionLimits
 
-    public init(motionLimits: MotionLimits = MotionLimits()) {
+    public init(motionLimits: PianoFingeringMotionLimits = PianoFingeringMotionLimits()) {
         self.motionLimits = motionLimits
     }
 
@@ -172,7 +158,7 @@ public struct PianoFingeringPlanner: Sendable {
             for shape in shapes {
                 for assignment in shape.assignments where assignment.contact.onsetSeconds == shape.onsetSeconds {
                     let source = assignment.contact.contact.performance?.fingeringSource
-                        ?? (assignment.contact.manualFinger == nil ? Source.planned : .score)
+                        ?? (assignment.contact.manualFinger == nil ? PianoFingeringSource.planned : .score)
                     resolutionByOccurrenceID[assignment.contact.contact.occurrenceID] = .planned(
                         hand: hand,
                         finger: assignment.finger,

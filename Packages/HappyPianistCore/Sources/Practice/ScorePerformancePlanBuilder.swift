@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 
 public struct ScorePerformancePlanBuilder {
@@ -147,7 +148,7 @@ public struct ScorePerformancePlanBuilder {
             profile: interpretationProfile, approximations: &approximations)
 
         let controllers = pedalTimeline?.controllerChanges().map(controllerEvent) ?? []
-        let physicalKeyPlan = interpretationProfile.id == MusicXMLInterpretationProfile.r1PhysicalOwnershipID
+        let physicalKeyPlan = interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID
             ? makePhysicalKeyPlan(events: events, notes: notes, timingByNoteIndex: timingByNoteIndex,
                 handAssignments: handAssignments, tempoMap: tempoMap ?? MusicXMLTempoMap(tempoEvents: []),
                 controllers: controllers, pauseTicks: Set(annotations.filter { $0.kind == .pause }.map(\.tick)),
@@ -161,7 +162,7 @@ public struct ScorePerformancePlanBuilder {
                 interpretationProfile.id,
             ].joined(separator: "|")),
             sourceScoreIdentity: sourceIdentity,
-            order: order,
+            order: ScorePerformanceOrderSelection(musicXMLOrder: order),
             resolution: ScorePerformanceTickResolution(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
             noteEvents: events,
             tempoEvents: tempoMap?.performanceEvents().map(tempoEvent) ?? [],
@@ -170,6 +171,20 @@ public struct ScorePerformancePlanBuilder {
             approximations: approximations,
             physicalKeyPlan: physicalKeyPlan
         )
+    }
+}
+
+extension ScorePerformanceOrderSelection {
+    init(musicXMLOrder order: MusicXMLOrderSelection) {
+        let requested: ScorePerformanceOrder = switch order.requested {
+        case .written: .written
+        case .performed: .performed
+        }
+        let applied: ScorePerformanceOrder = switch order.applied {
+        case .written: .written
+        case .performed: .performed
+        }
+        self.init(requested: requested, applied: applied, approximationReason: order.approximationReason)
     }
 }
 

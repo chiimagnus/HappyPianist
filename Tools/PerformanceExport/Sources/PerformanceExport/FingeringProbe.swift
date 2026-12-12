@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import CryptoKit
 import MusicXML
 import Practice
@@ -117,8 +118,20 @@ enum FingeringProbe {
         let plannerSource = packageRoot.appendingPathComponent(
             "../../Packages/HappyPianistCore/Sources/Practice/PianoFingeringPlanner.swift").standardizedFileURL
         let plannerBytes = try Data(contentsOf: plannerSource)
+        let plannerValuesSource = packageRoot.appendingPathComponent(
+            "../../Packages/PianoPerformance/Sources/ScorePerformance/PianoFingeringValues.swift").standardizedFileURL
+        let plannerValuesBytes = try Data(contentsOf: plannerValuesSource)
+        let sourceEncoder = JSONEncoder()
+        sourceEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let plannerSources = try sourceEncoder.encode([
+            "PianoFingeringPlanner.swift": hash(plannerBytes),
+            "ScorePerformance/PianoFingeringValues.swift": hash(plannerValuesBytes),
+        ])
         var releasePreview: ReleasePreview?
-        let previewSnapshots: [URL: Data] = [input: bytes, exportKeyboardGeometryURL: keyboardData, plannerSource: plannerBytes]
+        let previewSnapshots: [URL: Data] = [
+            input: bytes, exportKeyboardGeometryURL: keyboardData,
+            plannerSource: plannerBytes, plannerValuesSource: plannerValuesBytes,
+        ]
         if previewRelease {
             do {
                 var candidate = try JSONDecoder().decode(ExportPiece.self, from: bytes)
@@ -156,7 +169,7 @@ enum FingeringProbe {
         }
         let report = Report(
             interpretation: "Read-only native planner and optional release-helper diagnostics. Source MusicXML is not verified here; output is not publishable performance or wrist/motion evidence.",
-            inputSHA256: hash(bytes), plannerSHA256: hash(plannerBytes),
+            inputSHA256: hash(bytes), plannerSHA256: hash(plannerSources),
             keyboardSHA256: hash(keyboardData),
             results: plan.results.map(exportResult), scales: scales, releaseInitialization: releasePreview)
         let encoder = JSONEncoder()

@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import HappyPianistTestFixtures
 import MusicXML
 @testable import Practice

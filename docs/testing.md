@@ -29,7 +29,7 @@
 | SwiftPM / Xcode 依赖边界 | `make check:dependencies`（隔离正反例：`python3 Tools/Build/test-check-spm-dependencies.py`） |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
-| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 的独立 scheme |
+| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 与 [`ScorePerformance`](../Packages/PianoPerformance/README.md) 的独立 scheme |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`Tools/Testing/test-roamer.sh`） |
@@ -108,7 +108,9 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 检查不构建、不启动模拟器、不下载依赖。因包含 Roamer 测试工程，需按现有配置将 Roamer 置于同级目录。ZIPFoundation 是已审核的外部依赖边界，实际版本解析与 SDK/Swift 语言检查仍由构建工具负责。
 
 模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。MusicXML 及其独立测试的依赖闭包仅含本 SDK、ZIPFoundation 和必要系统库，门禁不再允许 MusicXML → MusicCore 过渡边。
-独立 SDK 测试和普通公开消费者须同时保全既有类型化格式语义，按[独立能力验收](#independent-capability-acceptance)核对；依赖图通过不能代替实际能力验证。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
+独立 SDK 测试和普通公开消费者须同时保全既有类型化格式语义，按[独立能力验收](#independent-capability-acceptance)核对；依赖图通过不能代替实际能力验证。
+ScorePerformance 的生产与纯值测试 target 闭包只允许自身和 MusicCore，生产源码只使用 Foundation、Swift 与 MusicCore；同包的求解器 target 也不能进入事实闭包。现有隔离夹具分别拒绝格式依赖、引擎/QP 闭包、格式/平台 import 和重新导出。
+独立值测试保留原物理 roundtrip 断言；带真实调度/接触的坏计划不回退测试继续验证现有消费者，不能用纯值检查替代。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
 
 书写点方向专项由 `notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents()` 验证 26 种标准力度、14 种节拍单位及两谱表、三视口、明暗主题的复合控制；MusicXML 核对八种导入组合、源顺序、书写／演奏位置及反复身份，Core 核对点方向与演奏事件隔离、父级 placement 和同方向实际墨迹间距。PianoNotation 独立验证字形边界及内容排列。
 

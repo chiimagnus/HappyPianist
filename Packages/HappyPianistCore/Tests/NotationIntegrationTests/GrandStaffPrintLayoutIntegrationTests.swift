@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 @testable import PianoNotation
 @testable import Practice

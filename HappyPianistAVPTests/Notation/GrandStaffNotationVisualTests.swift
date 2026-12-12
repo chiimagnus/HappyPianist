@@ -1,5 +1,6 @@
 import CoreGraphics
 import MusicCore
+import ScorePerformance
 import CryptoKit
 import Foundation
 import ImageIO

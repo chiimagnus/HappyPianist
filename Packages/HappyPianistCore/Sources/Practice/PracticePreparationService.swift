@@ -1,5 +1,6 @@
 import CryptoKit
 import MusicCore
+import ScorePerformance
 import Foundation
 import MusicXML
 
@@ -265,7 +266,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         let buildResult = stepBuilder.buildSteps(from: performancePlan)
         let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
         if let planning = options.pianoPerformancePlanning {
-            guard options.interpretationProfile.id == MusicXMLInterpretationProfile.r1PhysicalOwnershipID else {
+            guard options.interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID else {
                 throw PianoPerformancePlanningFailure.invalidInput
             }
             performancePlan = try PianoPerformancePlanPreparation.prepare(performancePlan,

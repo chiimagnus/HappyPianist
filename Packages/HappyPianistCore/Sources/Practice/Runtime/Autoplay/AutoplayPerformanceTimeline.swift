@@ -1,4 +1,5 @@
 import Foundation
+import ScorePerformance
 import MusicXML
 
 public struct AutoplayPerformanceTimeline: Equatable, Sendable {

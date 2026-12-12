@@ -1,5 +1,6 @@
 import CryptoKit
 import MusicCore
+import ScorePerformance
 import Foundation
 import MusicXML
 import PianoNotation
@@ -49,7 +50,7 @@ struct RecitalPerformance: Decodable, Sendable {
         let performanceHandAssignment: ScoreHandAssignment
         let handAssignmentReason: String
         let finger: Int
-        let fingeringSource: PianoFingeringPlanner.Source
+        let fingeringSource: PianoFingeringSource
         let tick: Int
         let offTick: Int
         let owners: [Owner]

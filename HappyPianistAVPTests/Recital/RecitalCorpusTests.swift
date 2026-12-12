@@ -2,6 +2,7 @@ import AVFAudio
 import Foundation
 import Library
 import MusicCore
+import ScorePerformance
 import Practice
 import Testing
 @testable import HappyPianistAVP

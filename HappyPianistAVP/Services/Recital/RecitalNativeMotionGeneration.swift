@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import ScorePerformance
 import Practice
 import RealityKit
 import simd
