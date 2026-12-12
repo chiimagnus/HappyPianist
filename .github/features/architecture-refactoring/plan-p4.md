@@ -4,14 +4,14 @@
 
 ## 方案与依据
 
-`Shared/Audio/PianoSamplerGraph.swift` 和 `PianoOfflineRenderer.swift` 已共享采样与离线渲染；旧业务退役后，`RecitalAudioPlayer` 是当前 AVP 唯一音频会话写入者。无需为不存在的消费者另建协调器。
+`Shared/Audio/PianoSamplerGraph.swift` 和 `PianoOfflineRenderer.swift` 已共享采样与离线渲染；旧业务退役后，`RecitalAudioPlayer` 是当前 AVP 唯一音频会话写入者。无需为不存在的消费者另建协调器。唯一所有权按实际进程、会话与资源划分，不代表 Mac、Simulator 与真机共享一个音频对象；AVP 的平台会话策略与 Mac 的平台输出适配应保持各自契约，复用真正通用的采样、事件与播放能力。
 AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只有少量文件。Xcode 使用 `PBXFileSystemSynchronizedRootGroup` 编译宿主及 Shared；必须核对真实 build membership、路径消费者与资源。
 
 <a id="p4-t1"></a>
 ### P4-T1 · 统一欣赏所需的音频资源所有权
 
-承接原 R1 T6 的音频治理。以 `Shared/Audio/`、`RecitalAudioPlayer` 及两端装配核对 AVAudioSession/engine 创建、激活、路由、中断及关闭的真实所有权。不新增旧业务接口。
-复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出释放输出图，恢复从最后呈现样本继续。保留真实持音、踏板、音源、错误反馈与必要研发测量；不靠重试、固定延时或无条件重启掩盖问题。
+承接原 R1 T6 的音频治理。现有 `RecitalAudioPlayer` 已是独占文件、输出图及样本时钟的 actor，`RecitalAudioExecutor` 隔离同步 AVAudio 文件、graph 和 RPC 工作；以 `Shared/Audio/` 及两端装配核对 AVAudioSession/engine 创建、激活、路由、中断及关闭的真实所有权。先验证已有正确实现，不重复搭建音频引擎、actor、协调器、时钟、消息总线或防御框架；仅对可定位根因与真正无用途的旧分支做最小修正。
+复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出按已确认的资源释放要求释放输出图，恢复从最后呈现样本继续。播放器负责真实呈现样本与硬件生命周期，会话负责用户播放意图、定位和代次；纯 ScorePerformance 调度、谱面、ECS、舞台均不另建播放时钟。释放/重建不能丢失实际演奏区间应恢复的持音、踏板或控制器状态，也不能重复发声或由旧异步回执复活已关闭的输出。按平台契约及同输入测量区分 App 资源泄漏、系统音路竞争与外部 Simulator 故障，不为无法归因的系统现象引入全局协调层。保留真实持音、踏板、音源、错误反馈与必要研发测量；不靠重试、固定延时或无条件重启掩盖问题。
 
 验收：稳定可复现问题 Red→Green；播放、快速切换/重开、取消、中断、路由变化、前后台、复位、失败恢复及长时播放。主机与 Simulator 双路播放、HAL/RPC、起声/尾音、持音、实际同步及获授权真机分别取证；无法复现或归因的系统破音如实记录。R1 保留完整演出的专业听评及音画验收。
 
@@ -29,7 +29,7 @@ AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只�
 Mac 的 `HappyPianistMacApp.swift` 归 App，`MacRecitalView.swift` 与 `RecitalCamera.swift` 归 Recital；若实际只有少量文件，允许根目录平铺，不为了对称创建空结构。
 
 先以 CodeGraph 确认 `Models`、`ViewModels` 根目录及其余实际文件的真实消费者。按功能小批原样移动同 target 源码；不要求移除名称含 Model、Service 或 ViewModel 的具体类型。功能内优先平铺，只有实际复杂职责才划分子目录，不能再复制 Models/Services/ViewModels/Views 四层树。保留确有用途的现有测试组织；仅同步失效路径和研究测试的实际目标归属。
-同步 `HappyPianist.xcodeproj/project.pbxproj`、同步组及例外、实际 sources/build inputs、脚本、CodeGraph、文档与所有当前路径消费者；Resources/App 的资源装配与 Info.plist 不因新增 App 源码目录而重复打包。不为路径整理改 public API、生成第二份代码或保留旧路径链接。每批核对移动清单、源文件内容及实际编译闭包；纯迁移以文件字节或明确必要的引用修改证明行为不变，研究/算法迁移沿 P3 的验收独立核销。清空后删除四个横向根目录及其失效配置。
+同步 `HappyPianist.xcodeproj/project.pbxproj`、同步组及例外、实际 sources/build inputs、脚本、CodeGraph、文档与所有当前路径消费者；Resources/App 的资源装配与 Info.plist 不因新增 App 源码目录而重复打包。不为路径整理改 public API、生成第二份代码或保留旧路径链接。每批核对源文件内容、实际编译闭包与路径消费者；纯迁移以文件字节或明确必要的引用修改证明行为不变，研究/算法迁移沿 P3 的验收独立核销。同步删除已失效的原文件、配置、路径别名和无用途的目录，不等 P5；不额外维护一份长期移动清单。
 
 验收：两宿主实际构建及编译源集合无遗漏、重复或跨宿主引用，原生曲库→欣赏、静态与研究回放、窗口交接和资源释放实际通过。同时验证旧入口、权限、源码与编译依赖均未恢复。根目录无四类横向分组，功能目录内不再机械复刻；符号、资源、设置、存储与现有欣赏交互保持。以最终目录与源码同步架构页，不将文件夹冒充独立编译模块。
 

@@ -9,7 +9,7 @@
 本节是[长期架构](architecture.md#target-architecture)的数据契约；后续各节描述当前实现。
 
 ```text
-MusicXML/MXL → MusicXML → 原始文档 → 上层语义适配 → 书写事实
+MusicXML/MXL → MusicXML → 类型化格式事实（含原始文档与源身份） → 上层模型映射 → 书写事实
 SMF → MIDIFile → 原始演奏事件 → MusicTranscription → 书写事实
 
 书写事实（MusicCore） → PianoNotation → 静态乐谱
@@ -26,9 +26,9 @@ SMF → MIDIFile → 原始演奏事件 → MusicTranscription → 书写事实
 
 | 事实层 | 所有权与不可破坏的边界 |
 | --- | --- |
-| 原始格式事实 | MusicXML/MIDIFile 忠实解析各自规范；原始文件和事件、书写属性、精度及身份保留，派生结果不能覆盖原始来源 |
+| 原始格式事实 | MusicXML/MIDIFile 忠实解析各自规范并提供已有类型化格式事实；原始文件和事件、书写属性、精度及身份保留，派生结果不能覆盖原始来源 |
 | 书写音乐事实 | MusicCore 表达通用音乐语义，由上层转换或记谱推断构造；推断必须注明来源、算法和不确定性，不能冒充原谱 |
-| 实际演奏事实 | ScorePreparation 根据来源建立唯一 ScorePerformance 计划；MusicXML 需要解释书写语义及演奏指示，MIDI 保留原始 note-on/off、力度、控制器和时序，不以视觉量化重新解释原始演奏；现存 steps/guide 是消费者投影，不是共同音乐时序的前提 |
+| 实际演奏事实 | ScorePreparation 根据来源建立唯一 ScorePerformance 计划；MusicXML 的类型化书写及演奏指示映射到中立事实，按真实职责应用共享音乐规则与产品演奏策略；MIDI 保留原始 note-on/off、力度、控制器和时序，不以视觉量化重新解释原始演奏；现存 steps/guide 是消费者投影，不是共同音乐时序的前提 |
 | 物理执行与呈现 | 指法、键盘接触、动作与谱面几何各按自身职责派生；记谱不决定播放，物理冲突不静默删除音符或改写演奏；实际音频、琴键、乐谱跟随与人物以同版事件映射和当次播放时钟同步 |
 
 书写音符、原始事件、演奏 occurrence、物理击键和绘制几何不是同一种事实。

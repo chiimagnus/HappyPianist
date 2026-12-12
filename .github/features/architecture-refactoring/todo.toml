@@ -1,5 +1,5 @@
 version = 1
-current_task_id = ""
+current_task_id = "P2-T1"
 
 [[tasks]]
 id = "P1-T1"
@@ -55,7 +55,7 @@ F-03/F-04 对应文本已修正并由主代理审阅：P2-T4 先迁 RecitalAsset
 [[tasks]]
 id = "P2-T1"
 title = "彻底解除 MusicXML 与 MusicCore 的格式耦合"
-status = "pending"
+status = "in_progress"
 plan = "plan-p2.md#p2-t1"
 commit = ""
 note = ""
