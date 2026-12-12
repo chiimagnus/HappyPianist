@@ -95,7 +95,7 @@ struct RecitalReferenceTests {
         let originalTypes = keys.map { key in models(in: key).flatMap {
             $0.components[ModelComponent.self]?.materials.map { String(reflecting: type(of: $0)) } ?? []
         }}
-        let presentation = try RecitalVolumePresentation(root: root)
+        let presentation = try RecitalKeyHighlights(root: root)
         #expect(piano.findEntity(named: "reference_score_paper") == nil)
         #expect(piano.findEntity(named: RecitalScorePaper.entityName) == nil)
         for active in [Set(21...108), Set([21, 60, 108]), Set<Int>()] {
