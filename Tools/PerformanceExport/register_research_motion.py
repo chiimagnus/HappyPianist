@@ -18,7 +18,7 @@ def register(path: Path) -> Path:
             installer.motion_metadata(path, scores)
             refresh_filelists()
             return path
-    raise ValueError("use Resources/Music/<music-directory>/motions/<version>/motion.json")
+    raise ValueError("use Resources/Music/<music-directory>/recital/<version>-motion.json or motions/<version>/motion.json")
 
 
 def refresh_filelists() -> None:

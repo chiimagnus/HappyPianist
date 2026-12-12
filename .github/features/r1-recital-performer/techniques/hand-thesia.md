@@ -40,12 +40,35 @@ HappyPianist 适配器不再经过 MIDI 量化，直接投影冻结的演奏计�
 18,128 个样本中 17,646 个满足判据；445 音所有样本满足，9 音仅部分满足，1 音完全未命中。
 失败集中于左手持键宽和弦，例如第 26 小节 C3 由小指演奏（64.699–66.261 秒，0/45）。
 这只是原算法指尖几何采样，不代表真实 Rain 蒙皮、原生琴键回程或连续接触通过；原生 attackStart/releaseEnd 机械边界尚未进入该求解器。
-不注册为正式或原生研究播放轨迹，仍需实际 Rain 绑定及接触验证。
+这些是重定向之前的算法输出，不能直接注册为 Rain 动作。
 
-曲目动作真源：`Resources/Music/satie-gymnopedie-1/motions/hand-thesia-fixed/landmarks.json`（仓库根目录相对路径）。这是尚未重定向的完整双手轨迹，不是可注册的 Rain `motion.json`。
-本机研究证据：`research/2026-12-12/hand-thesia-fixed-satie/`，保留固定输入与逐音一致性、指尖命中报告；原始轨迹按报告 SHA-256 引用曲目目录中的唯一文件，不重复存储。
+原始轨迹、固定输入与逐音一致性报告留在 `research/2026-12-12/hand-thesia-fixed-satie/`。
 轨迹 SHA-256：`7f874a817d856e11ccf90e5bffcf004ec9a0863caed034602ddcf44904c73cf4`。
 原项目 59 项测试、HappyPianist 适配器 7 项测试通过。
+
+## Rain 本地动作预览
+
+用户要求直接在 App 观察效果。复用原有研究动作播放器，将固定轨迹按实际 Rain 骨骼和原生琴键重定向。
+`recital/hand-thesia-motion.json` 是唯一新增的 App 动作资源；不安装实验报告或原始骨点。
+原始 5,989 个时间格完整保留，36 个活动骨骼的局部旋转以紧凑 JSON 存储，固定 TRS 和解剖父级补偿由现有绑定恢复。
+离线输出 10,370,143 bytes，末帧 199.6 s（原始采样上界，不补造最后 0.0167 s）。
+骨点拟合误差中位数 0.679 mm、最大 24.0 mm（计算关节／指尖目标而非真实蒙皮）。
+未验证真实接触、自然关节域、碰撞、身体与脚踏动作；仅本地 Debug 研究。
+
+```bash
+E=.github/features/r1-recital-performer/research/2026-12-12/hand-thesia-fixed-satie
+D=Resources/Music/satie-gymnopedie-1/recital
+uv run --isolated --no-project --python 3.12 --with numpy==2.5.5 \
+  python -B Tools/PerformanceExport/retarget_hand_thesia.py \
+  --landmarks "$E/landmarks.json" --comparison "$E/comparison.json" \
+  --recital "$D" --output "$D/hand-thesia-motion.json"
+python3 -B Tools/PerformanceExport/register_research_motion.py "$D/hand-thesia-motion.json"
+```
+
+输出必须不存在。Debug 使用 stage-rain-research 配置构建，并在欣赏界面的「演奏动作版本」菜单选择 Hand-thesia。
+原曲计划、performance 和音源不改变。
+
+2026-12-12 实际 Xcode 27.2 Debug 构建成功，安装到 visionOS 27.2 的独立模拟器。原生界面选中 Hand-thesia，Roamer 触发播放后 AX 显示「正在演奏」、进度 13.5039 s、时长 3:19；同版截图记录了实际姿态变化。证据在本轮研究目录的 simulator-preview/。安装测试通过不代表整曲接触或专业演奏验收。
 
 ## 复现入口
 

@@ -93,15 +93,22 @@ def valid_id(value):
 
 
 def registered_motion_files(music_root):
-    for motion in sorted(music_root.glob("*/motions/*/motion.json")):
-        folder = motion.parent.parent.parent
-        identifier = motion.parent.name
+    candidates = []
+    for motion in music_root.glob("*/motions/*/motion.json"):
+        candidates.append((motion, motion.parent.parent.parent, motion.parent.name))
+    for motion in music_root.glob("*/recital/*-motion.json"):
+        candidates.append((motion, motion.parent.parent, motion.name.removesuffix("-motion.json")))
+    seen = set()
+    for motion, folder, identifier in sorted(candidates):
         if not valid_id(identifier) or not motion.resolve(strict=True).is_relative_to(folder.resolve()):
-            raise ValueError("invalid motion directory")
+            raise ValueError("invalid motion location")
         scores = sorted(folder.glob("*.musicxml"))
-        # Candidate identity is independent of any separately registered song slug.
         slug = folder.name if valid_id(folder.name) else hashlib.sha256(folder.name.encode()).hexdigest()[:16]
-        yield motion, scores, slug + "--" + identifier
+        candidate_id = slug + "--" + identifier
+        if candidate_id in seen:
+            raise ValueError("duplicate motion version")
+        seen.add(candidate_id)
+        yield motion, scores, candidate_id
 
 
 def motion_metadata(path, scores):
