@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T4"
+current_task_id = "P1-T3"
 
 [[tasks]]
 id = "P0-T1"
@@ -185,7 +185,16 @@ Host6/6含专业曲库，18份源哈希一致、48组完整重放哈希一致，
 第71批 e159391d：固定谱首与谱中直接使用ScoreClef及同一实测Placement，统一字号、RGB/ARGB、透明度和墨迹边界。Red 1测试/4参数组144处失败→Green；\
 24组原生绘制条件完整重放通过，24份XSD有效；PianoNotation117/117、Core654/654、visionOS27.2 Host6/6均零失败零跳过，11份源码哈希一致，\
 依赖门禁通过。MusicCore54/54、MusicXML66/66沿用第70批不受影响证据。更新color限定证据并新增font-size partwise限定路径；累计474 partwise、\
-24 timewise，7070上下文不变。谱号位置、after-barline、非标准主谱线、超域八度等仍待所属完整语义族核销。证据ClefStyle-*。\
+24 timewise，7070上下文不变。谱号位置、after-barline、非标准主谱线、超域八度等仍待所属完整语义族核销。证据ClefStyle-*。
+第80批 ea8ebf98：原始 Red 2 参数组 100 断言失败，Green4 4 测试/12 参数组通过；30 XSD/15 Verovio。实际索引 7,070 条，已验证子集 \
+partwise 726/timewise 315，本批新增 21 路径（回填 36、有限证据 6），未关闭 T1。MusicTypography-final-evidence.json 与 \
+coverage-update.json。
+第81批 9eee706d：Editorial 源声明、参考性有效状态隔离及原生书写样式。58/58 XSD、29/29 独立参考；专项3测试6参数组，MusicCore57、MusicXML71、\
+PianoNotation127、Core688、隔离Host6均通过，依赖门禁exit0；618份冻结源码一致。见 \
+research/p1-reference/EditorialFamily-final-evidence.json。
+第82批 41e95ff5：补18条现有路径、8条新增限定证据；7070上下文路径总数不变，累计 partwise 811、timewise 408，均为限定证据而非完整支持。512/512 XSD、\
+256/256 参考渲染，原生证据与未覆盖条件见 research/p1-reference/EditorialSpans-final-evidence.json 及 P1-T3。\
+第83批160/160 XSD、80/80参考渲染仅属准备证据，未增加规则核销。按用户要求暂停，续做位置见 P1-T3。\
 """
 
 [[tasks]]
@@ -345,7 +354,23 @@ PianoNotation83/83、Core549/549、同源MusicCore38及MusicXML45复用共715项
 research/p1-notehead-text/verification.md。
 第46批 db9d6ffe：曲线原谱身份、编号、等音、跨谱表、续接与反复出现；60独立及22原生合法XSD；Red1测试10断言失败→Green，MusicCore44、MusicXML45、\
 PianoNotation85、Core553，共727项通过。Host29通过/1既存golden失败，132次原生绘制及468条前序指纹一致。复杂反复、系统断点及专业几何仍待核销。见 \
-research/p1-notehead-text/verification.md。\
+research/p1-notehead-text/verification.md。
+第80批 ea8ebf98：全谱音乐字号、音符主体与独立符头、附点/临时记号、cue/grace/large、奏法字号贯通；非法字号归一化后完整回归 685 Core/127 \
+PianoNotation/6 隔离 Host 全通过。其他字体面、极端字号、剩余语义组合未核销。MusicTypography-final-evidence.json。
+第81批 9eee706d：Editorial 源声明、参考性有效状态隔离及原生书写样式。58/58 XSD、29/29 独立参考；专项3测试6参数组，MusicCore57、MusicXML71、\
+PianoNotation127、Core688、隔离Host6均通过，依赖门禁exit0；618份冻结源码一致。见 \
+research/p1-reference/EditorialFamily-final-evidence.json。
+第82批 41e95ff5：编辑性曲线、连音组、滑音、震音及琶音的尺寸、围合、真实端点与共享墨迹度量。Red 22组528处墨迹失败；最终专项58/58组、512/512 XSD、256/256参考、\
+619份冻结源及13候选一致。四包946/946（57+71+127+691；下层124份源哈希一致复用），依赖门禁exit0。隔离Host构建通过，初次5/6（唯一谱页装配测试SIGTERM，\
+根因未确认），同构建同设备定向复验1/1通过（33.619s），不视为一次全绿。模拟器图形及音频过载告警保留；复杂续接、cue/grace冲突、极端跨谱表间距、出版参考布局、专业视觉及真机尚未核销。\
+完整证据 research/p1-reference/EditorialSpans-final-evidence.json。
+2026-12-12 用户要求暂停：第83批 scoop/plop/doit/falloff 尚未修改生产源码。仅完成160/160 XSD、80/80参考渲染及 Red；Red1 \
+嵌套#require编译失败已修正，Red2 正常执行后 exit65，2测试、8参数执行、700条预期断言失败，源声明被保留但投影报告 unsupportedArticulation \
+并省略原生滚动及纸面记号；演奏事件等价断言无失败。测试命令已结束，无本Feature运行中构建／测试。失败测试已从正式测试目录移至 \
+research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift，原始日志、退出码、源哈希、生成器及参考回执均已归档；入口 \
+research/p1-reference/PitchGestures-progress-evidence.json。仅在用户明确恢复后复核当前版本，恢复该测试至 \
+Packages/HappyPianistCore/Tests/NotationIntegrationTests/，确认Red仍适用，再实现完整语义族及全部规定回归；不得重做第82批或覆盖并行改动。\
+P1-T1/T3/T4仍未完成，P1未过阶段门禁。\
 """
 
 [[tasks]]
@@ -586,7 +611,228 @@ AttributeFamily-Core-recheck。Host 构建旧回执成功，须在 Core 复验�
 锁定依赖visionOS27.2 Host6/6，MusicCore54、MusicXML66沿用不变证据，依赖门禁exit0，12份XSD有效、24组双文档原生谱首/谱中哈希及72组翼符墨迹记录；\
 12份修改文件哈希。累计487 partwise、69 timewise限定路径，timewise本批首次综合原生墨迹对照，非全部独立属性外观核销。极端非标准谱线/超域八度、替代音乐字体、\
 measure-style/directive与P1全阶段门禁仍待验收。下一组先实现小节书写缩写族（四种measure-style），已有21个XSD/Verovio控制。\
-证据AttributeFamily-*、MeasureStyle-reference.json。\
+证据AttributeFamily-*、MeasureStyle-reference.json。
+第72批提交0352eb91。第73批小节书写缩写族（multiple-rest、measure-repeat、beat-repeat、slash）已新增源声明模型及跨文档/作用域/重复访问测试，\
+生产解析尚未接线。唯一MusicXML Red命令287fd69b-e4bd-41a7-8572-8d7cad4420db，\
+MeasureStyle-MusicXML-red.{log,exit,xcresult}。先核验真实失败后接入源解析、投影与原生绘制；不新增演奏音符。
+73批续验：MusicXML完整Red66/67（新源声明测试真实失败）→67/67，后续补充原始voiceToken及声明谱表数待全量复验；Core Red投影区间测试1/1（双文档）通过，\
+原生书写缩写对照1测试/10参数组100断言真实失败。已接入共享书写区间、实测墨迹、节奏斜线符干/符杠及纸面分页，保留演奏事件。唯一当前Core \
+Green命令10b3ab7b-b8a9-4480-b7c2-8b468d95e144，回执MeasureStyle-Core-green.{exit,log,xcresult}。未验收未提交；\
+先核对该命令，补充分组、作用域、复合拍、异常输入与完整四包/Host门禁。
+73批首次原生Green编译成功，区间投影1/1通过、原生对照1测试36断言仍失败（非空原音符/休止及斜线未替换）；根因源小节访问编号与音符访问编号独立。\
+改用源分谱/小节/谱表及实际演奏tick半开区间关联，不修改既有身份。补充两小节组跨重复访问及高亮、5小节休止/纸面不可拆组、复合拍与非数字excluded-voice、带符杠和弦斜线全事件关联；\
+隐式拍型由小节相位决定。当前唯一扩展定向复验db94287c-507e-4b5a-8967-2fc11dae214f，\
+回执MeasureStyle-Core-family.{exit,log,xcresult}，尚未通过。
+73批定向复验6/6、29组、40组原生绘制；17份扩展XSD及21份参考夹具；依赖门禁exit0。Core完整回归命令0e8e5caf-86ff-4693-8888-1820b63aa506，\
+独立MusicCore/MusicXML/PianoNotation顺序build-for-testing命令80b62820-1d9a-41a9-bb60-95d85b21abbe。\
+回执在.build/piano-notation-engine/p1-notehead-text/MeasureStyle-{Core-full,MusicCore-build,MusicXML-build,PianoNotation-build}.{log,exit}。\
+新增十四种书写时值两分支28组、隐式加法拍及无效休止2组、dots反向对照纳入完整Core回归。02:30核实两命令运行中，MusicCore构建exit0；勿重复启动。待独立包运行及Host门禁，\
+未提交。
+02:31三独立包build-for-testing均exit0；补充59份XSD均通过，累计76份，文档同步。Host \
+build-for-testing命令7d84da3a-f0ec-4cf1-992f-cf0eb18632d5，回执MeasureStyle-Host-build.{log,exit}。\
+Core测试仍运行，待其退出再顺序独立测试，勿抢用隔离模拟器。
+02:33新增独立三包顺序test-without-building命令4db80370-b8c5-4750-bb48-f72c3bc82229：严格等待Core完整退出0才启动，\
+逐包保存MeasureStyle-{MusicCore,MusicXML,PianoNotation}-full.{exit,log,xcresult}及research/p1-reference同名summary，\
+失败也保留独立结果。该命令已经启动，不再重复启动。Core Practice子套件459/459已通过，仍等待其他suite及总回执。
+02:42验收回执确认Core664/664、MusicCore54/54、MusicXML67/67，全部0失败0跳过；Host build exit0。\
+独立PianoNotation仍由4db80370-b8c5-4750-bb48-f72c3bc82229执行。\
+先前尝试启动等待式Host测试遇runner_ready_timeout且未发现对应进程或日志，尚未确认Host测试启动，独立完成后以实际进程和回执核查再启动。\
+29份源码/测试/文档哈希已保存MeasureStyle-source-hashes.json。\
+下一族仅准备26份StaffDefinition-reference-xsd.json（partwise/timewise均合法），尚未实施。
+02:59复核第73批四独立包905/905（MusicCore54/MusicXML67/PianoNotation120/Core664），0失败0跳过；29份源码哈希一致；\
+旧独立命令会话已过期但实际exit0及xcresult汇总均完整。唯一Host专项命令7ad252c0-b13c-41e9-bdc8-57182c468a78，\
+MeasureStyle-Host-full.{exit,log,xcresult}及research同名summary，先检查回执，不重复启动。
+第73批最终：117db4d2，四独立包905/905、Host6/6，共911零失败零跳过；依赖通过，29份源码哈希一致，40组原生绘制、76份扩展XSD；44条限定路径补证（511 \
+partwise/89 timewise，全部7070保留）。剩余音乐字体替代、复杂组合及未验timewise原生条件不冒充核销。未提交并行R1或本地Feature资料。接续谱表定义及连接符语义族，\
+26份独立XSD控制已经准备。
+第74批进行中：StaffDefinition-Core-red 在36组实际 Canvas 上复现82个断言失败，exit65；统一原始谱表属性树、MusicCore 谱表时间状态及 \
+Practice 重访映射已接入。StaffDefinition-MusicXML-source exit0，2项/4参数运行全部通过（含第73批缩写回归）。26个XSD参考已验证。\
+已接入共享谱表几何与绘制；首次构建漏接Frame.unit，已修正，继续原生回归。
+第74批中间验收：StaffDefinition-Core-family-2.exit=0，36组原生参数画面全通过（82个Red断言消失）；已进一步接入同一源谱staff timeline、\
+alternate不发声、逐tick有效状态、hidden-spacing及尺寸几何；扩展原生及反复测试已启动 ef93519c-f76c-48dc-af2d-66638fdc3365，\
+日志StaffDefinition-Core-expanded.log/.exit，需核查实际回执；暂不提交。
+扩展专项回执StaffDefinition-Core-expanded.exit=65：10组反复测试全通过；\
+42组明暗原生对照中仅3线谱表的两次浮点精确比较误差7e-15（实际28.000000000000007、期望28）；已改1e-6pt容差，其余断言无失败。54份扩展输入XSD合法、依赖门禁通过。\
+当前完整Core回归命令2ba3b2db-3584-428e-95d1-11f02685dcd1，StaffDefinition-Core-full.log/.exit；先核查真实回执，不重复启动。\
+谱表尺寸与此前方向线、曲线、缩写等的组合仍需专门核对。
+独立MusicCore/MusicXML按当前候选开始build-for-testing，串行命令d1688b0c-f192-46ec-b189-6532d86c5263；\
+StaffDefinition-MusicCore-build.log/.exit、StaffDefinition-MusicXML-build.log/.exit。\
+先检查构建与Core完整回归真实回执，Core释放同一隔离模拟器后再运行独立xctestrun。docs/data-flow.md已同步模型重命名及谱表状态数据流；组合语义未核销。
+第74批当前候选Core完整回归exit0：459+149+37+21=666项通过；42组原生及10组反复专项在该完整运行通过。MusicCore/MusicXML独立构建exit0，\
+独立测试串行命令2b76bb1d-3a4b-452e-8729-836f426893dd（StaffDefinition-MusicCore-full、\
+StaffDefinition-MusicXML-full）。\
+Core运行之后新增了scaledStaffPreservesGlobalAttributeCoordinates及原生红色墨迹包围盒探针，尚未执行；旧Core回执不覆盖此新测试。\
+下一步先核查独立测试回执，再执行缩放坐标组合Red，按同一谱表族修正后完成所有影响包及Host。
+坐标组合Red新增测试已编译中，命令d1a40d5f-0735-4927-b104-c85742e6a440，\
+StaffDefinition-Coordinates-red-build.log/.exit；编译独立完成后，待MusicXML测试释放设备再执行此xctestrun。\
+MCP新命令多次runner_ready_timeout，已通过read_file/wait_command核实任务未被重复启动。MusicCore-full.exit=0，MusicXML仍待回执。
+第74批续做04:20确认：StaffDefinition-Coordinates-green2 exit0，\
+谱号/调号/拍号×partwise/timewise×50/100/150%共18组实际墨迹位移均28pt/14pt（扣除画布整体平移）；随后附点/临时记号、\
+线段坐标等组合实现纳入StaffDefinition-Core-final完整回归667/667，MusicCore54、MusicXML68通过。PianoNotation-build exit0，\
+已启动唯一独立测试62a642cd-d023-4003-a6f6-942373d5d9e4（StaffDefinition-PianoNotation-full）。Host-build \
+exit65：并行R1未提交RecitalNativeMotionGeneration.swift:91 type-check超时；不修改并行代码，需补Host。
+04:23核对PianoNotation-full exit0 121/121，四包共910零失败零跳过；当前依赖门禁exit0，\
+40个候选状态SHA-256记录StaffDefinition-final-source-hashes.json。因并行R1工作区编译故障，\
+以117db4d2已验收App源+相同40个记谱改动建立隔离源码（StaffDefinition-host-source-manifest.json、原生资源配置哈希一致），\
+独立Host构建命令8b63e551-fde7-4e47-a398-dca21218867e（StaffDefinition-Host-isolated-build）。最新R1整机仍待修复，\
+不用隔离Host冒充整仓通过。\
+下一语义族print/defaults/system已准备独立新测试GrandStaffPrintLayoutIntegrationTests.swift（不属于第74批），\
+Red命令76b32a58-69d6-47c1-8014-c736f7c41361；待其释放模拟器后再执行隔离Host。
+第74批原子提交643e4ee3；最终四包910/910，隔离Host6/6（117db4d2基线+相同40文件），依赖通过；真实R1整仓构建仍失败，不覆盖并行代码。累计535/113限定路径，\
+未冒充全部组合。第75批同一print/defaults/系统布局族：34组原生纸面Red74断言失败，exit65（34投影/34画面/6分页），36份XSD合法。源模型与投影文件已创建，\
+解析/布局/纸面已接入，未验收。Green-1/2 编译缺陷已修复；Green-3 实际 34 组仅剩首系统较小距离2例画面相同（书写距离小于标题/墨迹安全留白）；保留该输入并断言安全约束，\
+新增240 tenths的实际位移断言。扩展PrintLayout-Core-family共54组，含页码token、分页尺寸/局部覆盖、隐名/缩写、每系统编号/none、\
+no-break与实际墨迹几何；命令43444f9b-ef99-4c55-9840-c5ca30fc908a正在执行。Verovio 6.4.1对36原始夹具独立渲染，\
+partwise明确断页/断系统一致；timewise导入无measure，不能充当其画面证据。扩展54组Native已通过（exit0）；56份最终布局夹具XSD合法，原始36份Red保留。\
+新增MusicXML源树/反复/筛选、滚动不改变几何及独立横向间距断言。完整Core commandId 362acb70-832c-4cfa-bed2-f7cdce16c17a；独立三包build \
+ff7b95e1-d09d-457f-becf-e21c442b3a60均exit0；同一模拟器串行独立测试bb0f31b4-52f9-4011-b280-2307cab7958a等待Core；\
+隔离Host build 50c05eb5-3b07-4aee-b5f3-e4dd8ef01bc8，基于第74批已验证隔离源+当前候选，\
+PrintLayout-host-source-manifest.json记录所有Git可追踪package文件及候选哈希。Core 669/669、MusicCore 54/54、MusicXML \
+69/69通过；PianoNotation首轮121/122，唯一失败为glyphCatalog精确枚举快照未包含新systemDivider=E007；仅补该标准字形条目，其他断言及生产源码未动，\
+候选哈希增加该测试文件。隔离Host构建通过、命令f81b2374-3c13-42f9-967c-99575ea00e95正在执行。\
+字形目录复验命令756087ab-ea91-44a4-ae10-fa805efef2cb（build-for-testing后串行等待Host退出再执行单项测试），验收前检查实际回执及24份候选哈希。\
+最终58份XSD通过、依赖门禁通过。覆盖账本已据54组native和源/布局断言更新136条部分证据（603 partwise、181 timewise，7070条总上下文不变）；\
+默认字体/appearance、分谱名称继承与关系、独立样式坐标、复杂布局组合仍待核销。全部完成后再原子提交；P1-T4未完成。
+第75批原子提交44b12c62：实际回执Host隔离6/6、PianoNotation全量121/122（唯一标准systemDivider目录枚举新增后定向1/1通过）、MusicCore54、\
+MusicXML69、Core669，最终914项独立包用例均有通过证据，另Host6项；24份候选文件哈希与实际验收一致，58份XSD、54组原生对照、依赖门禁通过。\
+未将隔离Host当作并行R1整仓验证。继续同一书写布局语义族未核销的defaults/appearance、分谱名称继承及样式；P1-T4仍in_progress。
+第76批PartLabels：score-part四类声明原始树、名称/缩写独立继承、首系统/后续系统、拆分谱表与分谱源顺序、显隐与局部位置贯通；正确Red选择器16组34失败，\
+Green五测试78组（54旧布局+2滚动+22新增）通过，26份XSD及13份partwise独立参考，Verovio对部分显隐覆盖与局部缩写行为不同；不宣称完全一致。MusicCore54、\
+MusicXML69、PianoNotation全量exit0，Core全量正在执行：58814ad3-1f01-4414-9874-a095bbab6c59。隔离Host构建exit0，\
+串行等待Core释放设备后专项运行命令0a390905-4bac-48e7-a419-bc2964542f3b；PartLabels-*-full.log/.exit，\
+候选8文件及602份package输入哈希记录于research/p1-reference。覆盖账本更新48条证据、38条首次部分覆盖，累计622/200；依赖门禁通过。候选未提交，\
+先核对真实Core/Host回执、提取summary、核对哈希和docs差异，再原子提交；下一族defaults/appearance仍未完成。
+第76批原子提交dd681267：四独立包917/917（MusicCore54、MusicXML69、PianoNotation122、Core672），隔离Host6/6，全部零失败零跳过；\
+78组原生专项、26份XSD、13份独立partwise参考、依赖门禁通过，8个候选源码/测试SHA-256一致，隔离Host602个package输入与本批一致。R1并行当前整仓未据此验收。\
+账本622 partwise/200 timewise限定证据，7070上下文不变；分谱样式各独立组合与defaults/appearance仍待核销，P1-T4继续。
+第77批defaults/appearance：新增GrandStaffEngravingDefaultsIntegrationTests.swift（未提交），\
+统一夹具27类×partwise/timewise，比较同一真实Canvas和纸面像素、演奏事件不变。54份合法XSD及两份控制，EngravingDefaults-red-xsd.json。\
+正确参数化Red命令d70660aa-896d-4e8f-99ee-ddb53b5b4521（EngravingDefaults-Core-red.log/.exit/.xcresult），\
+先核对真实回执，不重复构建。当前生产代码仍dd681267；已定位GrandStaffEngravingMetrics的多处硬编码实例、\
+Chord/Layout/Viewport/Renderer和字体/字形路径，下一步按一次解析→不可变每谱度量→测量/布局/绘制共享的根因实施，不能仅改绘制或把局部样式冒充全谱默认。
+第77批Red实际退出65，54组参数化测试全部复现108条画面断言失败（滚动/纸面各54），演奏事件不变及非空画面控制均通过；\
+EngravingDefaults-Core-red-summary.json及54份XSD证据已保存。未更改生产代码、未提交失败测试。后续直接从共享度量实现起步，\
+不重复Red：ScorePrintLayout/书写投影持有全谱中立默认值，PianoNotation按每谱不可变度量统一测量、布局与绘制（Prepared、Chord、\
+Viewport/Header、Renderer及共用曲线/线段/字形/字体）；区分grace与cue默认尺寸，同时保留合法显式note type size；使用原生效果及组合断言，完整回归后再提交。\
+P1-T4仍in_progress。第77批续接：已确认上轮Red退出65，原54组、108画面失败证据有效。\
+当前未提交候选将ScoreEngravingDefaults贯通书写投影及Prepared/Chord/Layout/Viewport/Renderer共享度量，覆盖线宽、间距、cue/grace、\
+字形与文字；首轮Green命令1a6ee914-2344-45f4-919e-be360761fb8e实际编译失败(exit65)，\
+修正switch表达式后Green2命令a5e93824-d91f-4feb-b255-743aa4b42d7e正在执行（EngravingDefaults-Core-green2.log/.exit/.xcresult），\
+勿重复启动。内置Bravura cmap核对605个目录条目均存在；Verovio 6.4.1独立加载28/28 partwise，EngravingDefaults-reference.json。\
+尚需核对真实Green2，补齐剩余适用组合、几何/字体继承断言、全包/隔离Host/依赖门禁和哈希；未提交、未核销P1-T4。
+
+第77批续：Green3定向54/54（实际exit0；Green2余下2例因测试未给实际谱首上下文，修正测试上下文后通过），新增组合、非法声明回退及曲线中/端部墨迹测试；Verovio 28/28 \
+partwise读取，605字形cmap存在。当前Core全量491d236c-9254-4ab8-8a53-bc5507551408；\
+独立三包构建5c2111a7-a130-4f9b-984c-80f54b880603；隔离Host构建13b7badb-d60c-46cb-82c1-7565762280cf。\
+先核对EngravingDefaults-*.exit/.log/.xcresult，串行使用隔离27.2模拟器执行剩余测试，不重复启动。
+
+第77批续：旧候选四包全量922/922（55+69+125+673），隔离Host 6/6，真实退出均0；旧37候选SHA一致，R1三文件未纳入。审核同版Bravura \
+1.392官方metadata发现F53D实际是fClef5Below，显式symbol被误用默认值、continue缺标、移八度F/C默认字形缺数字；新增字形语义族Red \
+12组octave+2组clef（各11例），72条失败，exit65；48份夹具XSD合法。现已修正上述共享根因、移除错误命名、增加8个官方可选字形及全替代字形墨迹断言。冻结隔离候选39个，\
+Green命令5474edd6-cc4d-4ece-8ecd-edf1085134cf。先核对真实退出与候选manifest；仍未提交、不核销P1-T4。
+第77批字形扩展Green实际exit0，54旧+12八度+2谱号（各11例）共68组；24/24 partwise Verovio读取但未应用替代默认字形、显式symbol不支持，\
+不作为像素正确性断言。最终冻结候选39份、全部606输入；最终独立包构建命令bb8c8d7f-6507-4bfc-adb4-81e92b45e0a7、\
+Host构建9c9ed768-0f28-450b-99e2-56282b35acef、串行完整包及Host专项fc6688d4-ecfe-4091-b077-07ab8bb4ab01已启动。\
+核对EngravingDefaults-GlyphFamily-*.exit/.xcresult，不重复启动；候选未提交。
+第77批原子提交80ce3cb7（39候选+data-flow文档）：最终四独立包925/925（MusicCore55、MusicXML69、PianoNotation126、Core675），\
+隔离Host6/6，全部实际exit0、零失败零跳过。两轮Red合计180失败断言，最终68组参数化专项通过（54默认值+12移八度+2谱号组各11例）；54初始+48扩展XSD及2初始控制有效，\
+28+24 partwise Verovio读取，替代字形未被参考引擎消费，不能当成正确性真值。39个候选SHA与606个冻结输入一致，依赖门禁10包31目标通过。账本新增28限定路径，636 \
+partwise/214 timewise，7070总数不变。保持P1-T4 in_progress；任意music-font、全部书写文字角色继承/组合、物理字号及歌词专用默认值仍待核销；\
+隔离宿主并非R1整仓。下一步按现有字体/书写布局语义族集中补齐未覆盖项，不重新运行已通过的Red或重复旧实现。
+第78批（文字排版继承族）：11类角色×两种MusicXML结构及物理字号/包围框对照；74份XSD合法，冻结80ce3cb7基线Red实际退出65，24组参数中28处失败，演奏事件对照全部通过。\
+五类角色缺全谱文字字体继承，包围框与字号缩放不统一。已开始统一物理度量、CoreText测量与各文字消费者，尚未Green、未提交。\
+Red日志/结果：.build/piano-notation-engine/p1-notehead-text/TypographyInheritance-Core-red.*。
+第78批当前回执：Green2 24/24组实际exit0；扩展Green3 44/44组（19类角色×2，物理字号2，混合run4），原生滚动/纸面及演奏独立性通过，130/130 XSD；\
+65/65 partwise Verovio载入（notehead-text不支持且word-font未完整消费，不充当正确性真值）。
+冻结25个候选、607个隔离文件，候选暂未提交。MusicCore/MusicXML及PianoNotation修复旧测试调用后的build实际exit0。\
+Core全量命令0a74c3c7-4db0-4529-890b-a94ab87b17d0；Host构建59413bdc-60e4-4408-a3f0-7c87534b6431；\
+其余独立包和Host串行验收e1e874f2-e972-41b9-99f5-ef921ce108e4（等待前一真实exit；同一隔离设备）。\
+先核对TypographyInheritance-*-full.exit/.xcresult及候选SHA，勿重复启动。
+第78批完整回归：Core678、MusicCore55、MusicXML69实际exit0。PianoNotation126通过/1失败（谱号字号原测试6组42条严格路径相等断言），\
+根因为文字路径先缩放再逆变换引入浮点几何误差；已将外层缩放归一化合并为一次标量变换，谱号与拍号共享修复，不降低断言。冻结新607输入manifest \
+TypographyInheritance-normalized-host-source-manifest.json，25候选；\
+Core重新构建4508801e-0e49-4af9-b43e-680d04fd231c实际exit0，\
+PianoNotation重新构建a63122ca-ba54-4ddf-831e-1ec45c7cd063；\
+串行重新验收a5e8abe2-fb52-4f9a-95ee-ce70e33d5eab等待旧Host结束后运行PianoNotation、Core完整测试与重建Host专项；\
+核对TypographyInheritance-normalized-*.exit，勿重复启动。MusicCore/MusicXML未改变。另已准备下一歌词语义族独立测试，24/24 XSD、\
+12/12 partwise参考读取，尚未执行Red，不纳入78批。
+归一化修复后的PianoNotation全量127/127、实际exit0；旧隔离Host6/6；normalized Core和Host正在串行重验。依赖10包31目标通过，候选25/冻结607 \
+SHA一致。下一歌词族补齐字句专用继承/word-font隔离对照，32/32本地XSD及16/16 partwise Verovio读取；\
+Red命令674c0e4c-aa99-41e3-b5d3-16dc6268a094已排队，严格等待78批normalized \
+Host实际exit0且25候选/607隔离SHA仍一致才复制独立测试并执行，不并发占用测试设备。检查LyricFamily-Core-red.exit/.xcresult；未验证不核销。
+第78批原子提交0d67bd5f（25候选+data-flow）。24组初始Red28断言失败，回归谱号6组42断言失败后保持原断言修正标量归一化；44组最终原生专项通过，130/130 XSD，\
+65/65 partwise参考读取（notehead-text不支持且word-font未完整消费，仅参考），四包929/929（MusicCore55、MusicXML69、\
+PianoNotation127、Core678）、隔离Host6/6，实际exit均0，零失败零跳过；依赖10包31目标通过、候选25及隔离607 SHA一致。账本110路径补充限定证据，\
+新增90条，679 partwise/261 timewise，7070总路径不变。最终证据TypographyInheritance-verified.json及normalized回执。\
+P1-T4不核销；歌词专用默认值、任意music-font及音乐字形物理字号、其余上下文组合仍待验收。下一歌词族独立Red \
+674c0e4c-aa99-41e3-b5d3-16dc6268a094按已记录前置条件执行；不纳入78批。
+第79批（歌词语义族）已核对第78批提交和独立Red：14组、48条实际失败，exit65；32/32本地MusicXML4 XSD，16/16 partwise Verovio参考读取。\
+歌词作为独立书写事实、真实结构repeat pass、分节专用字体与语言、按测量墨迹建立稳定歌词行及显式延长线/连字符、滚动纸面复用几何已开始贯通；冻结21候选（含2新增源码及独立专项测试），\
+首次Green fd8c3bb0-11fc-498d-8a48-5dec3a32bf17 正在执行，检查LyricFamily-Core-green.exit/.xcresult。当前未验收、未提交，\
+继续集中完成歌词族（包括旧式无type延长线、跨界、独立角色与源事实的精确断言）。
+第79批扩展：初始Green 14/14；追加边界Red 24组、18条失败断言（其中4条为跨界同端点不同线型匹配过宽，已修正测试条件）；修复实测连字符空间、旧式无type延长线、节号/名称别名、\
+确定性排序、实际符干与休止边界。扩展Green2真实退出0、50/50组，56/56 XSD，28/28 Verovio，依赖10包31目标通过。冻结610文件、\
+21候选见LyricFamily-final-host-source-manifest.json；独立包/隔离宿主构建9c9822b3-4f6f-4b25-adf7-5ecc3e72160c，\
+完整回归串行881480ab-ef2d-41d2-bd9a-d02eb187d1a4（旧脚本因zsh只读status未启动测试，已更正）。核对实际回执，不重复启动。\
+当前新增测试本地未同步冻结目录：位置/多声部谱表/孤端组合，待回归后补测，未提交。
+第79批最终扩展：当前完整回归MusicCore55、MusicXML69均exit0；PianoNotation126通过/1失败（目录精确快照未列出新增6个SMuFL标准字形），\
+已补齐E550–E555快照且不放宽断言。扩大为16个原生夹具、partwise/timewise及缺席对照，72/72 XSD、36/36 Verovio实际渲染；\
+参考不支持lyricsTextRepeat。原生增加六个字形的实测轮廓、位置、跨声部谱表、孤端及elision内部可选syllabic边界，已修正内部音节错误外连的根因。\
+旧Core/Host串行回归881480ab-ef2d-41d2-bd9a-d02eb187d1a4仍执行，\
+最终候选复验791f7df1-b073-4770-8846-2dbe17f773d1按旧Host真实exit回执及冻结610源哈希校验后启动，复用未改的下层独立结果，\
+集中重建PianoNotation、Core、Host并串行复验。检查LyricFamily-extended-*.exit与extended-host-source-manifest；勿重复启动、\
+未核销及未提交。
+旧候选剩余Core/Host回归与前置等待命令已明确终止（两条wait_command真实cancelled），不计入最终验收；\
+最终验证045b06a5-3d55-49a2-942d-e69fa1f66179已实际启动。610文件SHA核对、\
+22候选冻结LyricFamily-extended-host-source-manifest.json；PianoNotation及Host构建实际exit0，最终原生专项66/66组、\
+3测试exit0（32滚动/纸面墨迹+2字体继承+32精确书写/几何），全量回归仍运行。\
+下一步读取LyricFamily-extended-{PianoNotation,Core,Host}-full.exit及真实summary，回写限定证据，原子提交；勿重启或将未结束命令视作通过。
+第79批最终候选验收真实通过：四独立包932/932（MusicCore55、MusicXML69、PianoNotation127、Core681），隔离Host6/6，全部exit0、\
+零失败零跳过；原生专项66/66组，72/72 XSD、36/36 Verovio，10包31目标依赖门禁。22候选及610冻结文件SHA一致；旧候选取消回执明确不计验收。\
+账本84条限定更新及26条仅源/组合证据（不独立核销），新增80条限定路径，累计719 partwise/301 timewise，总7070不变。11份本地实际谱均无lyric，\
+3份有lyric-font；原创夹具验证可见语义，真实曲库指纹通过。LyricFamily-verified.json与extended回执已记录，准备仅提交22候选+data-flow。\
+P1-T1/T3/T4仍in_progress；任意music-font、音乐符号物理字号、通用editorial及未核销组合仍待。
+第79批原子提交9ac64056（23文件，含data-flow），LyricFamily-verified.json记录实际完整SHA。仅提交本族候选；原有R1并行改动及本地Todo未混入。\
+全部专项/全量回执已核对。
+第80批音乐字体/物理字号族：完成实际调用链及规范核对，新增GrandStaffMusicTypographyIntegrationTests.swift，\
+10种条件×partwise/timewise共20份XSD合法夹具。首次8条为测试探针误要求普通字形缓存边界，已修正、排除；冻结611文件哈希一致，\
+MusicTypography-red2实测exit65：2组字号用例100处失败断言，6组回退对照通过（仅证明当前规范字形未退化，不证明选择器已实现）；演奏与文字独立性断言无失败。\
+命令44c9216d-887c-4df4-8bdc-91f3e24306bd已结束。证据MusicTypography-red-evidence.json；只新增未提交测试，\
+生产源码保持9ac64056。下一步集中实现每谱音乐字体度量与物理字号（全谱默认/局部覆盖/音符类型尺寸独立），贯通符头、休止、临时记号、附点、谱调拍号、方向及奏法字形实际几何与绘制，\
+明确仅经兼容度量核实的音乐字体可使用、其他回退；补剩余角色/组合后统一Green及全量验收。不要重跑已完成Red，不把回退对照当字体选择完成。P1-T4及P1阶段未核销。
+第80批继续：MusicTypography-green命令df5c1d03-4320-4991-bb5d-cb91ff42b34c，exit0，2个测试8组全部通过，\
+11类字形大小与滚动/纸面实际墨迹断言通过，演奏事件不变。扩展音符主体/局部符头/附点/临时记号独立覆盖、cue/grace/large比例、缩写、反复点与波浪线；\
+候选冻结见MusicTypography-green2-host-source-manifest.json，30/30夹具XSD通过。\
+第二轮命令89e410c9-d270-4414-9061-97fc549fa951正在执行，须查真实.exit及xcresult；未完成回归，不提交。\
+MusicCore与MusicXML冻结文件哈希未变，可核对复用第79批实际回执。音乐字体仅使用已验证的Bravura正规字形，未授权其他字体。
+第80批扩展：Green2测试类型编译失败exit65，未执行断言；Green3命令1f4a7a66-ff2b-4223-aa97-55c2838efcc9真实exit65，原8组保持通过，\
+新4组仅4处断言失败（临时记号显式几何标识及原生路径坐标6.26e-8精度）。已修正标识并采用1e-6路径相对精度，与已有原生几何测试一致；未放宽像素或演奏断言。15/15 \
+partwise参考可渲染，记录参考警告。旧候选独立包/Host构建通过但生产源码再改，需重建。冻结MusicTypography-green4-host-source-manifest.json；\
+下一步统一原生测试和全回归，不核销P1-T4。
+Green4实际命令3a67c7bc-3cdb-4900-83d5-2acd7b0e2f5b，\
+PianoNotation构建d8927b84-028d-4484-b6f0-d796e5adf325已写exit0，\
+隔离Host构建2e631b07-368b-4a6a-abfa-47f5db9e10eb尚执行。\
+续接先核对MusicTypography-green4*.exit/.log/.xcresult及最终manifest，不重复启动。
+Green4 exit0：4测试12参数组全部通过；两项重建均exit0。依赖门禁b6a0351e-15da-4cdd-80a1-f3fa72e2c716 exit0（10 packages/31 \
+targets，已有MusicXML→MusicCore过渡依赖仍记载）；原生全量顺序回归85d72ac6-1b37-4592-9b71-b3521f330920已启动，\
+先查MusicTypography-PianoNotation-full/Core-full/Host-full.exit与summary；勿重复运行。
+全回归第一轮PianoNotation127/127通过；Core684通过1失败（685，\
+exit65）：ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats 8处非法输入等价断言失败。\
+根因GrandStaffAccidentalStyle保留原始非法字号token导致布局值不等价，现改为依当前谱度量一次解析的可选比例，源XML仍留在MusicCore；保留旧断言。\
+最终冻结MusicTypography-final-host-source-manifest.json，需重新构建及顺序全测，不得沿用失败Core回执。原Host先完成已启动的测试，不抢占。
+第80批最终修复回归：Core/PianoNotation 重建回执均0（3ee575a1-888d-4fbc-8937-c7d8c907a28e、\
+e5edeb5d-7996-4ebd-a8b5-d8dc4368d057）；Green4 Host 专项已退出0。最终 Host 重建 \
+263079c4-4d3a-47a5-a6a1-b02f659dbd26，串行最终 Core/PianoNotation/Host 全量/专项回归 \
+4d3bac6f-f4f5-42b5-a464-a684eaffb58a。先查 MusicTypography-final-*.exit 与对应 xcresult，不能重复启动同一模拟器。候选 \
+MusicTypography-final-host-source-manifest.json，非法字号等价断言原样保留。未提交。
+第80批已提交 ea8ebf98，28 文件。最终 Core/PianoNotation/隔离 Host 构建与测试退出均0：685/127/6；未改动 MusicCore/MusicXML 119 \
+文件哈希与第79批一致，复用55/69实际回执，四包936项，隔离Host6项。依赖门禁10包31目标。原谱几何/视觉与演奏不变证据见 \
+MusicTypography-final-evidence.json；7,070索引已回写。当前实际接手点：通用 editorial/level/footnote 族，11 \
+真实曲谱审查无该元素（EditorialFamily-real-corpus.json）；先规范、合法夹具与实测 Red，reference=yes 必须只展示，不影响演奏；\
+覆盖父级上下文并区分布局与元数据。不提前核销 P1。
+第81–82批编辑性书写与跨度样式已分别提交 9eee706d、41e95ff5，完整实测及限制见 P1-T3 和 \
+research/p1-reference/EditorialFamily-final-evidence.json、EditorialSpans-final-evidence.json。\
+未接入的参考布局与出版脚注仍待核销；按用户要求暂停，不继续方向／布局相关实现。\
 """
 
 [[tasks]]
