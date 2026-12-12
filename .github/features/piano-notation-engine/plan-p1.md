@@ -4,7 +4,7 @@
 
 ## 方案
 
-以下源码位置以 dc904b05 为基线锚点；执行时使用 P0 已迁移并核对的实际位置，不在旧目录重新实现。遵循 [P0 的单一职责与依赖边界](plan-p0.md#responsibility-boundaries)：MusicXML 负责忠实读取格式事实，MusicCore 持有共同书写语义，产品负责实际演奏解释，PianoNotation 只消费中立谱面并形成几何和绘制；不得为补全符号而将 parser、Practice 或播放状态引入记谱 package。
+以下源码位置以 dc904b05 为基线锚点；执行时使用 P0 已迁移并核对的实际位置，不在旧目录重新实现。遵循 [P0 的单一职责与依赖边界](plan-p0.md#responsibility-boundaries)：MusicXML 负责类型化格式文档、格式语义、源关联与结构结果，MusicCore 持有中立书写事实及通用规则；上层只将已解析结果映射为中立模型并应用产品演奏策略，PianoNotation 消费这些中立结果形成几何和绘制；不得为补全符号而将 parser、Practice 或播放状态引入记谱 package。
 
 基线 dc904b05：`MusicXMLParser` → `MusicXMLScore` → `PracticePreparationService` → `ScorePerformancePlan` / `ScoreNotationProjection` → `GrandStaffNotationLayoutService` → `GrandStaffNotationRenderer`。正式引擎在 `Packages/HappyPianistCore/Sources/Notation/`，已有 Bravura、SMuFL 映射、十四种标准时值、独立书写/演奏身份、跨谱表和视觉 golden 测试。
 
@@ -50,7 +50,7 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 ### P1-T1 建立适用记谱规则与外部对照基线
 
 - **位置**：`Packages/MusicXML/Sources/MusicXML/`、`Packages/MusicCore/Sources/MusicCore/ScoreNotationProjection.swift`、`Packages/HappyPianistCore/Sources/Practice/ScoreNotationProjection.swift`、`Packages/PianoNotation/Sources/PianoNotation/`；`PianoNotationTests`、`NotationIntegrationTests`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
-- 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立格式读取→共同书写事实→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证。沿用现有 7,070 个上下文路径索引，按上文语义族分组并为每条适用路径关联规范依据、参数化夹具和具体断言；区分已支持、部分支持、遗漏、非目标、非法输入。避免只核对 glyph 列表或把分组视作验证完成。
+- 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立 SDK 类型化格式语义→中立模型映射→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证。沿用现有 7,070 个上下文路径索引，按上文语义族分组并为每条适用路径关联规范依据、参数化夹具和具体断言；区分已支持、部分支持、遗漏、非目标、非法输入。避免只核对 glyph 列表或把分组视作验证完成。
 - 固定同版真实曲谱：`Resources/Music/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户提供的四首曲目仅用于本地研究，按要求由 LFS 管理；其重新分发权尚未核实，Release 不打包。
 - 选择至少一个独立成熟制谱引擎对照整套样本；尝试第二引擎复核争议片段。记录版本、来源、许可、输入哈希、字体、缩放和显示范围；可用外部 CLI 离线渲染，但不引入正式运行时。先测现有代码的完整度、碰撞、加载/滚动成本；用同一片段对比成熟引擎，只有实测缺口、许可证兼容、visionOS 可用及原生集成成本成立，才决定复用具体实现或继续原生修复。
 - **完成判据**：保存可复现基线、全部适用规则的证据与缺口归属；每个已知缺口都有所属后续任务和失败夹具（共享根因的缺口可共用覆盖矩阵及参数化失败用例）。比较不超过为决策所需的范围；外部工具不可用时记录原因、采用可得独立参考，不伪造基线。证据归本 Feature research，测试夹具归现有测试目录。没有必要为此建立通用制谱测试框架。
@@ -59,21 +59,21 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 ### P1-T2 完整呈现渐强渐弱发夹及其跨界延续
 
 - **位置**：`MusicXMLModels.swift` 的 `MusicXMLWedgeEvent`、`MusicXMLParserDelegate+Directions.swift` 的 `recordWedgeEvent` / `applyDirectionOffset`、`MusicXMLStructureExpander`、`MusicXMLScore+PartFiltering`、`MusicXMLVelocityResolver`、`ScoreNotationProjection.marks`、Notation 的 model/layout/renderer。
-- 将 wedge 的书写身份、范围、开始/结束/continue、placement、spread、niente、line-type、显式位置等适用源属性贯通。按实际 scope、number 与 occurrence 配对，保留相互重叠、跨小节/谱表/视口与反复后的真实关联。复用现有方向事件和区间机制，不另建一套力度解释；显示独立于力度曲线及 MIDI。
+- 将 wedge 的书写身份、范围、开始/结束/continue、placement、spread、niente、line-type、显式位置等适用源属性贯通。SDK 按格式 scope/number 与文档结构建立源端点关联，再映射为中立 span 与 occurrence；保留相互重叠、跨小节/谱表/视口与反复后的真实关联，Core 和记谱不重解析 XML 编号。复用现有方向事件和区间机制，不另建一套力度解释；显示独立于力度曲线及 MIDI。
 - **验证**：先让萨蒂 24 个原始 wedge 元素逐一可追踪的测试失败，再核对正确区间数量、方向、跨度、端点、放置、截取和实际墨迹（元素数不等于发夹数）。补全同编号不同 scope、嵌套、offset、continue、缺失端点、非法值、反复及宽窄视口；原有 `MusicXMLParserWedgeTests`、力度解释、结构展开及演奏计划保持正确，不因显示添加或改动播放事件。
 
 <a id="p1-t3"></a>
 ### P1-T3 完整保留钢琴音符与奏法记号
 
 - **位置**：`ScorePerformanceNotation.swift`（MusicCore）、`MusicXMLPerformanceNotation.swift`、`MusicXMLParserDelegate+Notes.swift`、`MusicXMLParserDelegate+Elements.swift`、`ScoreNotationProjection.SourceNote` / `fallbacks`、`GrandStaffGlyphToken`、`GrandStaffNotationModels.swift`、布局与 renderer；既有 articulation/grace/tuplet/attribute tests。
-- 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、指法及替换指法、延长记号样式等。保留源书写事实、适用样式、位置与真实演奏解释分离。具体是否已有支持以基线为准，避免重复重写。
+- 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、指法及替换指法、延长记号样式等。类型化格式声明、附着与源关联由 SDK 提供，中立显示语义和样式按[现行边界](../../../docs/architecture.md#target-package-boundaries)映射，真实演奏解释分离；不把原 attributes 字典改名后继续在 Core/记谱中解析。具体是否已有支持以基线为准，避免重复重写。
 - **验证**：十四种时值、复附点、嵌套连音组、符头/休止/升降号/装饰音组合和跨小节/谱表绑定；source→projection→glyph→像素对应。已有省略策略中的合法钢琴项变为正向断言；非法或明确非目标项给出可追踪原因，不用普通音符掩盖含义。微分音等无法用标准 88 键准确演奏的记谱仍保持源显示，不误称可精确播放。
 
 <a id="p1-t4"></a>
 ### P1-T4 补齐方向事件、踏板、结构与书写布局语义
 
 - **位置**：`MusicXMLParserDelegate+Directions.swift` / `+Elements.swift`、`ScoreAttributeTimeline`、`MusicXMLPedalTimeline`、`MusicXMLStructureExpander`、`ScoreNotationProjection.marks` / `attributeChanges`、`GrandStaffNotationLayoutService` / renderer。
-- 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。适用的源 placement、print-object、relative/default-x/y、style 等应保留并按合理规则处理；明确源固定排版与滚动视图排版的冲突取舍。
+- 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。SDK 解释并保留源 placement、print-object、relative/default-x/y、style、属性恢复与反复结构；中立映射提供明确的可见性、坐标单位、样式和已关联跨度，记谱处理布局及源固定排版与滚动视图的冲突，不读取 XML 字典补语义。
 - **验证**：同 tick 多方向、不同 scope、改变/恢复调拍号、谱表角色、跨段落指示、反复出现与跳转后原谱身份；确认显示与播放独立，尤其隐藏的演奏编辑标记、sound-only 指令不进入可见谱面。完整谱面源记号与用户可见画面逐项对照，不用运行时力度曲线推断不存在的原谱符号。
 
 <a id="p1-t5"></a>
@@ -81,7 +81,7 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 
 - **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`Tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。P0 已验证依赖方向，但目前缺少可重复执行的专用检查；不为此重拆现有包。
 - 在 `Tools/Build/` 提供一处轻量检查（优先 Python 标准库与 `swift package dump-package` 的结构化输出），以真实 manifest 及 target/product 引用构建依赖图，检查包级和 target 级有向无环、直接及传递依赖是否符合 P0 职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入 Practice、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
-- **目标边界衔接**：当前门禁核对已落地 P0 架构；MusicXML → MusicCore 只作为已知过渡依赖，不视为长期合规。按 [长期模块边界](../../../docs/architecture.md#target-package-boundaries) 和 [P0 补充审查](audit-p0-package-independence.md) 记录该例外；[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)实施时同步收紧同一检查规则和正反例，不建立平行门禁。本任务不实施格式模型迁移。
+- **目标边界衔接**：当前门禁核对已落地 P0 架构；MusicXML → MusicCore 只作为已知过渡依赖，不视为长期合规。按 [长期模块边界](../../../docs/architecture.md#target-package-boundaries) 和 [P0 补充审查](audit-p0-package-independence.md) 记录该例外；[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)实施时同步收紧同一检查规则和正反例，不建立平行门禁。本任务不实施格式模型迁移；图门禁之外须按[独立能力验收](../../../docs/testing.md#independent-capability-acceptance)证明 SDK 能力保全，已有依赖图检查结果不替代此要求。
 - **接入**：提供独立的 `make check:dependencies` 入口，并在现有 `make test:simulator` / `make test:device` 的构建测试前复用同一检查；独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。
 - **验证**：真实当前图通过；在隔离临时夹具中分别引入自环、双向及多级循环、无环但越层的边、传递反向耦合、未声明 import/重新导出、测试依赖进入生产及错误 product/path，均须准确失败；合法共享依赖、同一依赖身份被多入口使用、仅测试依赖、条件 import 与新增合规 target 不误报。覆盖 manifest 解析错误、缺失文件、重复身份及路径差异，确认单独命令与实际测试入口的退出状态一致。不得修改正在开发的真实 manifests 构造失败夹具。以后阶段修改依赖或新增包时运行同一检查，并在阶段审计核销。
 

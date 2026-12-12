@@ -28,4 +28,6 @@
 
 ## 阶段验收
 
+继续核销[独立能力保全](../../../docs/architecture.md#independent-capability-contract)及其[验收要求](../../../docs/testing.md#independent-capability-acceptance)；本阶段职责分离不以转移或削减既有能力取得无依赖。
+
 核对 P1–P4 的实际验收及所有剩余条件，独立审查全部目标、反例与最终用户效果。只有基线等价、明确架构缺口收敛、无无效双轨、真实消费者已迁移和两条研发暂停证据可接续，且所有必要验证均通过，才关闭本 Feature。计划、Todo 与审计使用既有机制，不创建第二份进度台账。

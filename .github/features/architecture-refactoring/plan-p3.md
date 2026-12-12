@@ -36,4 +36,6 @@ R1 T22 的 paused-candidate 与原始 Red/冻结源码不修改；同步新路�
 
 ## 阶段验收
 
+继续核销[独立能力保全](../../../docs/architecture.md#independent-capability-contract)及其[验收要求](../../../docs/testing.md#independent-capability-acceptance)；本阶段职责分离不以转移或削减既有能力取得无依赖。
+
 按 P1 冻结配置和当前真实可用输入验证两个 App、共享钢琴、研究与正式编译边界、安装与归档身份、合法 Debug/Release 内容、实际原生画面与资源生命周期。跑现有 installers 正反例和 dependency checker，验证 Mac 不依赖 AVP、研究测试不泄漏到正式宿主。所有适用异常、错配、取消、重复进出、视角/显示设置与设备差异记录；只有实际测试证明的范围核销，R1 未通过的专业动作质量保留原状态。阶段审计 Go 后进入 P4。

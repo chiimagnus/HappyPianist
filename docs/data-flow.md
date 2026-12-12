@@ -9,7 +9,7 @@
 本节是[长期架构](architecture.md#target-architecture)的数据契约；后续各节描述当前实现。
 
 ```text
-MusicXML/MXL → MusicXML → 类型化格式事实（含原始文档与源身份） → 上层模型映射 → 书写事实
+MusicXML/MXL → MusicXML（类型化文档、格式语义与结构结果、源信息） → 上层模型映射 → 书写事实
 SMF → MIDIFile → 原始演奏事件 → MusicTranscription → 书写事实
 
 书写事实（MusicCore） → PianoNotation → 静态乐谱
@@ -35,7 +35,8 @@ SMF → MIDIFile → 原始演奏事件 → MusicTranscription → 书写事实
 例如一次 MIDI 演奏事件可能映射多个跨小节书写音符，同一原谱音符也可能因反复出现多次。
 用稳定身份与显式映射连接这些事实；独立持有有不同含义的模型并不等于重复维护同一事实。
 静态记谱只依赖书写模型与显示约束，可选演奏 overlay 仅用于关联实际播放，不要求构造演奏计划。
-导出反向通过各格式的写入边界，分别保留书写或演奏语义，明确无法逆推的信息；不让渲染引擎承担文件转换。
+MusicXML 在 SDK 内完成格式编号、缺省、作用域、源关联与结构访问；映射层把已解释的结果交给 MusicCore，不从原始元素重建语义。格式专有规则与中立规则的唯一所有权见[模块边界](architecture.md#target-package-boundaries)。
+导出时，上层先将中立模型映射为目标格式自有的类型化文档或事件，再调用该格式写入边界；分别保留书写或演奏语义，明确无法逆推的信息，不让渲染引擎承担文件转换。未实现的 writer 仍属后续任务。
 
 ## 曲谱与参考演奏
 
