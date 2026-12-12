@@ -45,17 +45,32 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；唯一活跃测试命令b4a7be6a-599c-442f-bfc3-bf465fde81e1，\
-phase=t22-profile-record92-baseline-v1，只选actual入口replay新full记录92/原Attempt91、每solve200。
-同CRH根/1157冻结输入，仅Scheme切replay环境；identity \
-SHA551115b3124596fcc38cfef30b21d3018096099c0b55e285516944d6021c9a85，仍Gen a2c3/Core c07/Tests44b3，\
-主树worlds-only候选未同步。原1800s owner/XCTest1920s/外层3600s与锁版/优化不变，数值参数探索仍2轮。
-运行指针=t22-profile-record92-baseline-v1-{run-identity,invocation}.json，\
-终态=t22-profile-record92-baseline-v1.terminal.json；OUTPUT=profile-record92-baseline。已在实际record92 \
-solve内对所核Host App PID70872完成唯一60s Time Profiler，xctrace实际rc0；\
-原件在t22-profile-record92-baseline-v1-instruments，\
-导出SHA8707d3dce7e52b4a028ea2464bc951dc7b63b7c1a411485500943eacc2b3c81c。58121条采样均来自该PID且有符号栈，\
-保留一项unknown-input-source表警告；重放仍在运行，待终态与全非计时字段对照。原未采样92成本399.386707792s/Core397.459209208s，采样后耗时另记。
+2026-12-12 当前恢复点：T22仍in_progress；唯一活跃97bd794f-3612-44aa-9ead-1af9af4140b8，
+phase=t22-skin-storage-baseline-v1，原Skin9401+新Tests40a，专项预期8定义/26实例，尚未取得终态。
+同CRH根的phase-{run-identity,invocation}.json及phase.terminal.json为恢复入口；identity
+SHA9b5a18a46738fbe15eea3fdca3a474d576e1a65702b5006ebe3f2e348a5d0107，1157输入仅该Tests变化。
+按已审顺序先原实现+新测试，再仅换Skin c75a跑同专项，随后原Attempt91/record92无Profiler独立replay；
+保持同200上限/优化/锁版/设备和严格几何门，不混运动根修，数值参数探索仍2轮。
+前一24b58c23（t22-row-audit-record80-v1）实际rc0/1pass0skip，1157输入运行中0变化；
+归档row-audit-record80-v1/receipt.json \
+SHAbee90fbe55508033036e905d8e51ec4f7575e88f6804eae4813e17ece0ed9e4d。
+原3文件+Scheme已恢复并逐SHA核对；全部1157回到原profile基线后才加入本次Tests。
+固定record80重建通过393骨姿态、参考clear及完整失败Native trace逐值守卫；4对已学原面均Native分离可证、Core不可证，
+因此实际未建行（null并非零）。pair-row-audit.json \
+SHAe553e2ec52aba080c142ebb64e05d3b2ce66e26420fd4cd04770f964b914e136；
+0新solve/QP/journal/sample/clip。离线精确有理复核同一保存Double值支持Core交叉/Native不交叉，非原运行行清单或GPU证据；根修仍待实现/验证。
+
+前一b4a7be6a-599c-442f-bfc3-bf465fde81e1（t22-profile-record92-baseline-v1）已实际rc0/1pass0skip；\
+新full原92/Attempt91独立replay，1157输入0变化，仍Gen a2c3/Core c07/Tests44b3。
+仅排timings/wall后4787叶值0差，200接受/iterationLimit，准备残差5.150409549mm，pre==encoded且fullclear、0contact。\
+采样回放wall409.85544975s/Core407.994192125s；原未采样92为399.386707792s/Core397.459209208s，不把差值全部归因Profiler。
+唯一target PID70872的60s Time Profiler实际rc0；\
+58121行原表SHA8707d3dce7e52b4a028ea2464bc951dc7b63b7c1a411485500943eacc2b3c81c，\
+保留一项unknown-input-source表警告。Core采样权重54.341s中skin30.513s、88keys15.223s，Native FK仅0.379s；权重不是wall或CPU \
+duration。worlds-only4文件未编译未测试，本轮按已测优先级不采用，完整diff/hash已保全并恢复原版，CRH源不变。
+长期回执=research/2026-12-12/native-rain-generation/performance-record92-baseline-v1/receipt.json，\
+SHA98e377bb8ee861b23bfb732894d473a82a50272992e54d420d9446d7f252edc6；原件含trace/二进制/表/xcresult/对照，\
+未复制缓存；row-audit实际结果及当前几何热点专项见本条恢复点，原预算与门不变。
 前一58948ba2（t22-full-opening-200-c07-v1）已按owner1800s自然取消，actual1808.006s/xcode65；1157输入0变化。\
 归档full-opening-200-c07-v1/receipt.json \
 SHAe7970f044e2acdeefd0f3ebd899e43bd934e6cb3460c0be5d322cf1cb8fa92c8。
@@ -64,7 +79,7 @@ SHAe7970f044e2acdeefd0f3ebd899e43bd934e6cb3460c0be5d322cf1cb8fa92c8。
 clear。
 末完整.7320689655172414，pending.7487068965517241，另211未算[.7653448275862069,4.17]，共212格无完整结果；\
 尚无contact/中点/发布。原3断格74/78/80得57/64/68accepted；记录80末slot16的4对LH ring/pinky原面自交继续严格拒绝，\
-原面归属见docs/testing的同一回执说明，不据此认定约束行缺失。准备残差末5.150409549mm，专业演奏未过。
+原面归属见docs/testing；原运行未保存行清单，后续固定输入复算单列于前述row-audit。准备残差末5.150409549mm，专业演奏未过。
 
 准备段实际App已验：9acc build rc0，f176 StageHandoff rc0/1pass0skip；实际bundle2候选非空且同源。Roamer原速近手/全景显示、\
 clip1自然结束/重播/真实暂停/seek、切clip2/自然结束、仅音乐rest和关闭回库均取得实际状态；handoff恢复native camera。
