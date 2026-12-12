@@ -110,7 +110,7 @@ func audioFailureResetsBeforePublishingAndRetryRecovers() async throws {
 
     try await service.warmUp()
     #expect(await service.currentPlaybackState() == .ready)
-    let events = await waitForAudioLifecycleDiagnostics(diagnostics, count: 2)
+    let events = await diagnostics.events(at: PianoPerformanceDiagnosticStage.playback.rawValue, count: 2)
     #expect(events.contains { event in
         event.reason.contains("outcome=failed")
             && event.reason.contains("operation=audioSessionConfiguration")
@@ -241,12 +241,12 @@ func stopAttemptsEveryResetCommandAndPublishesResetFailure() async throws {
             detail: "MusicDeviceMIDIEvent failed: -1"
         )
     ))
-    let events = await waitForAudioLifecycleDiagnostics(diagnostics, count: 1)
+    let events = await diagnostics.events(at: PianoPerformanceDiagnosticStage.playback.rawValue, count: 1)
     #expect(events.contains { event in
         event.reason.contains("operation=transportReset")
             && event.reason.contains("reset=failed")
     })
-    let metricEvents = await waitForPracticeOutputMetrics(diagnostics)
+    let metricEvents = await diagnostics.events(at: "playback.outputMetrics")
     #expect(metricEvents.contains { event in
         event.reason.contains("capability=localSampler")
             && event.reason.contains("resetFailed=1")
@@ -372,7 +372,7 @@ func localSamplerReportsSequenceControllerApproximations() async throws {
         ]
     ))
 
-    let events = await waitForAudioControllerDiagnostics(diagnostics)
+    let events = await diagnostics.events(at: "audio.controllerCapability")
     #expect(events.contains { event in
         event.stage == "audio.controllerCapability"
             && event.reason == "approximationCount=2"
@@ -398,7 +398,7 @@ func localSamplerQuantizesLiveControllerAndReportsApproximation() async throws {
     #expect(output.audioEntriesSnapshot().contains(
         .midi(status: 0xB0, data1: 64, data2: 127)
     ))
-    let events = await waitForAudioControllerDiagnostics(diagnostics)
+    let events = await diagnostics.events(at: "audio.controllerCapability")
     #expect(events.contains { event in
         event.stage == "audio.controllerCapability"
             && event.reason == "approximationCount=1"
@@ -471,56 +471,4 @@ private func waitForAudioEntry(
         }
     }
     return output.audioEntriesSnapshot().contains(expected)
-}
-
-private func waitForAudioControllerDiagnostics(
-    _ reporter: InMemoryDiagnosticsReporter
-) async -> [DiagnosticEvent] {
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(1)
-    while clock.now < deadline {
-        let events = await reporter.events.filter { $0.stage == "audio.controllerCapability" }
-        if events.isEmpty == false { return events }
-        do {
-            try await Task.sleep(for: .milliseconds(1))
-        } catch {
-            return events
-        }
-    }
-    return await reporter.events.filter { $0.stage == "audio.controllerCapability" }
-}
-
-private func waitForAudioLifecycleDiagnostics(
-    _ reporter: InMemoryDiagnosticsReporter,
-    count: Int
-) async -> [DiagnosticEvent] {
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(1)
-    while clock.now < deadline {
-        let events = await reporter.events.filter { $0.stage == PianoPerformanceDiagnosticStage.playback.rawValue }
-        if events.count >= count { return events }
-        do {
-            try await Task.sleep(for: .milliseconds(1))
-        } catch {
-            return events
-        }
-    }
-    return await reporter.events.filter { $0.stage == PianoPerformanceDiagnosticStage.playback.rawValue }
-}
-
-private func waitForPracticeOutputMetrics(
-    _ reporter: InMemoryDiagnosticsReporter
-) async -> [DiagnosticEvent] {
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(1)
-    while clock.now < deadline {
-        let events = await reporter.events.filter { $0.stage == "playback.outputMetrics" }
-        if events.isEmpty == false { return events }
-        do {
-            try await Task.sleep(for: .milliseconds(1))
-        } catch {
-            return events
-        }
-    }
-    return await reporter.events.filter { $0.stage == "playback.outputMetrics" }
 }
