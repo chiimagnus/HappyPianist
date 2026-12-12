@@ -524,15 +524,12 @@ func invalidStoredBackendSelectionStopsWithoutFallback() async {
     service.updatePracticeSession(session)
     service.setEnabled(true)
 
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        let events = await diagnosticsReporter.events
-        if events.contains(where: { $0.reason == "provider=none;failure=invalid_selection" }) { break }
+    let events = await diagnosticsReporter.waitForEvents { events in
+        events.contains { $0.reason == "provider=none;failure=invalid_selection" }
     }
 
     #expect(orchestrator.startCallCount == 0)
     #expect(states.last?.lastImprovStatusText?.contains("后端选择无效") == true)
-    let events = await diagnosticsReporter.events
     #expect(events.contains(where: { $0.reason == "provider=none;failure=invalid_selection" }))
 }
 
@@ -577,17 +574,14 @@ func selectedUnavailableBackendStopsWithoutLocalSubstitution() async {
     recordDuetTestPhrase(service)
 
     let expectedReason = "provider=network_bonjour_http_aria;failure=unavailable"
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        let events = await diagnosticsReporter.events
-        if events.contains(where: { $0.reason == expectedReason }) { break }
+    let events = await diagnosticsReporter.waitForEvents { events in
+        events.contains { $0.reason == expectedReason }
     }
 
     let fallbackSeeds = await localFallback.requestedSeeds
     #expect(fallbackSeeds.isEmpty)
     #expect(playbackService.playCallCount == 0)
     #expect(states.last?.lastImprovStatusText?.contains("后端不可用") == true)
-    let events = await diagnosticsReporter.events
     #expect(events.contains(where: { $0.reason == expectedReason }))
 }
 
@@ -622,8 +616,8 @@ func selectedBackendTimeoutAndInvalidResponseStopWithClassifiedDiagnostics() asy
             selectedBackendKind: { selectedKind },
             aiPlaybackServiceFactory: { aiPlaybackFactory },
             companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
-        selectedCompanionDecisionBackendKind: { .ruleBased },
-        onStateChanged: { states.append($0) }
+            selectedCompanionDecisionBackendKind: { .ruleBased },
+            onStateChanged: { states.append($0) }
         )
         defer { service.setEnabled(false) }
 
@@ -633,17 +627,14 @@ func selectedBackendTimeoutAndInvalidResponseStopWithClassifiedDiagnostics() asy
         recordDuetTestPhrase(service)
 
         let expectedReason = "provider=network_bonjour_http_aria;failure=\(category)"
-        for _ in 0 ..< 500 {
-            await Task.yield()
-            let events = await diagnosticsReporter.events
-            if events.contains(where: { $0.reason == expectedReason }) { break }
+        let events = await diagnosticsReporter.waitForEvents { events in
+            events.contains { $0.reason == expectedReason }
         }
 
         let callCount = await backend.callCount
         #expect(callCount > 0)
         #expect(playbackService.playCallCount == 0)
         #expect(states.last?.lastImprovStatusText?.contains(statusText) == true)
-        let events = await diagnosticsReporter.events
         #expect(events.contains(where: { $0.reason == expectedReason }))
     }
 }
@@ -750,8 +741,8 @@ func mismatchedCreativeResponseMetadataStopsWithInvalidResponseDiagnostics() asy
             selectedBackendKind: { selectedKind },
             aiPlaybackServiceFactory: { aiPlaybackFactory },
             companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
-        selectedCompanionDecisionBackendKind: { .ruleBased },
-        onStateChanged: { states.append($0) }
+            selectedCompanionDecisionBackendKind: { .ruleBased },
+            onStateChanged: { states.append($0) }
         )
         defer { service.setEnabled(false) }
 
@@ -761,15 +752,12 @@ func mismatchedCreativeResponseMetadataStopsWithInvalidResponseDiagnostics() asy
         recordDuetTestPhrase(service)
 
         let expectedReason = "provider=network_bonjour_http_aria;failure=invalid_response"
-        for _ in 0 ..< 500 {
-            await Task.yield()
-            let events = await diagnosticsReporter.events
-            if events.contains(where: { $0.reason == expectedReason }) { break }
+        let events = await diagnosticsReporter.waitForEvents { events in
+            events.contains { $0.reason == expectedReason }
         }
 
         #expect(playbackService.playCallCount == 0)
         #expect(states.last?.lastImprovStatusText?.contains("响应无效") == true)
-        let events = await diagnosticsReporter.events
         #expect(events.contains(where: { $0.reason == expectedReason }))
     }
 }
@@ -813,15 +801,12 @@ func responseLatencyQualityGateStopsSelectedBackend() async {
     recordDuetTestPhrase(service)
 
     let expectedReason = "provider=network_bonjour_http_aria;failure=quality_gate;quality=responseLatency;latency=underOneSecond"
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        let events = await diagnosticsReporter.events
-        if events.contains(where: { $0.reason == expectedReason }) { break }
+    let events = await diagnosticsReporter.waitForEvents { events in
+        events.contains { $0.reason == expectedReason }
     }
 
     #expect(playbackService.playCallCount == 0)
     #expect(states.contains { $0.lastImprovStatusText?.contains("质量门拒绝") == true })
-    let events = await diagnosticsReporter.events
     #expect(events.contains(where: { $0.reason == expectedReason }))
 }
 
@@ -871,15 +856,12 @@ func observedResponseLatencyQualityGateStopsBackendWithoutReportedLatency() asyn
     )
 
     let expectedReason = "provider=network_bonjour_http_aria;failure=quality_gate;quality=responseLatency;latency=underOneSecond"
-    for _ in 0 ..< 100 {
-        let events = await diagnosticsReporter.events
-        if events.contains(where: { $0.reason == expectedReason }) { break }
-        try? await Task.sleep(for: .milliseconds(10))
+    let events = await diagnosticsReporter.waitForEvents { events in
+        events.contains { $0.reason == expectedReason }
     }
 
     #expect(playbackService.playCallCount == 0)
     #expect(states.contains { $0.lastImprovStatusText?.contains("质量门拒绝") == true })
-    let events = await diagnosticsReporter.events
     #expect(events.contains(where: { $0.reason == expectedReason }))
 }
 
@@ -1190,15 +1172,12 @@ func allRejectedCandidatesPreferSilenceWithRejectStatus() async {
         )
     )
 
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        let events = await diagnosticsReporter.events
-        if events.contains(where: { $0.reason.hasPrefix("provider=local_rule;failure=quality_gate;quality=") }) { break }
+    let events = await diagnosticsReporter.waitForEvents { events in
+        events.contains { $0.reason.hasPrefix("provider=local_rule;failure=quality_gate;quality=") }
     }
 
     #expect(playbackService.playCallCount == 0)
     #expect(states.last?.lastImprovStatusText?.contains("质量门拒绝") == true)
-    let events = await diagnosticsReporter.events
     #expect(events.contains(where: { $0.reason.hasPrefix("provider=local_rule;failure=quality_gate;quality=") }))
 }
 

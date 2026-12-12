@@ -61,9 +61,7 @@ struct CoreMIDIPracticePlaybackServiceStopTests {
             return controller
         }
         #expect(controllers == [64, 66, 67, 123, 120])
-        let events = await waitForDiagnostics(diagnostics) { events in
-            events.contains { $0.stage == "coreMIDI.transportReset" }
-        }
+        let events = await diagnostics.events(at: "coreMIDI.transportReset")
         #expect(events.contains { event in
             event.stage == "coreMIDI.transportReset"
                 && event.reason == "failureCount=2"
@@ -339,9 +337,7 @@ struct CoreMIDIPracticePlaybackServiceStopTests {
         #expect(await waitUntil { output.timestampedBatchesSnapshot().count == 2 })
         await task.value
         #expect(output.timestampedBatchesSnapshot()[1].messages.first?.hostTime == 20250)
-        let events = await waitForDiagnostics(diagnostics) { events in
-            events.contains { $0.stage == "playback.outputMetrics" }
-        }
+        let events = await diagnostics.events(at: "playback.outputMetrics")
         #expect(events.contains { event in
             event.stage == "playback.outputMetrics"
                 && event.reason.contains("scheduled=2")
@@ -404,9 +400,7 @@ struct CoreMIDIPracticePlaybackServiceStopTests {
         await task.value
 
         #expect(output.timestampedBatchesSnapshot().count == 1)
-        let events = await waitForDiagnostics(diagnostics) { events in
-            events.contains { $0.stage == "playback.outputMetrics" }
-        }
+        let events = await diagnostics.events(at: "playback.outputMetrics")
         #expect(events.contains { event in
             event.stage == "playback.outputMetrics"
                 && event.reason.contains("scheduled=2")
@@ -634,24 +628,6 @@ private func createAndReleaseLivePlayback(
         ),
     ])
     playback = nil
-}
-
-private func waitForDiagnostics(
-    _ reporter: InMemoryDiagnosticsReporter,
-    until condition: @escaping @Sendable ([DiagnosticEvent]) -> Bool
-) async -> [DiagnosticEvent] {
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(1)
-    while clock.now < deadline {
-        let events = await reporter.events
-        if condition(events) { return events }
-        do {
-            try await Task.sleep(for: .milliseconds(1))
-        } catch {
-            return events
-        }
-    }
-    return await reporter.events
 }
 
 private actor FakeMIDILookAheadClock: MIDILookAheadClock {
