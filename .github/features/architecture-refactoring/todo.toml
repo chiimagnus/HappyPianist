@@ -1,12 +1,12 @@
 version = 1
-current_task_id = "P1-T1"
+current_task_id = ""
 
 [[tasks]]
 id = "P1-T1"
 title = "冻结现有功能行为与两条暂停研发现场"
-status = "in_progress"
+status = "completed"
 plan = "plan-p1.md#p1-t1"
-commit = ""
+commit = "29df13b776f03f968d4316bf715a5b2126246a2f"
 note = """
 暂停现场身份已冻结，见 research/p1-freeze/verification.md、receipt.json 和 recovery-map.json。候选13/13、\
 Red归档1679/1679、记谱82批13候选及83批4归档SHA吻合；旧外盘目录缺失，1151/1157输入可精确恢复，剩余6项为无当前消费者的退役资产，缺口如实保留。
@@ -35,7 +35,7 @@ research/p1-ui-fixture/spatial.slider-probe.restoration.json。终态、进程�
 最新16Pass/1spatialFail，5NotRun逐项保留；临时probe独立1Fail，不计入原22方法。117条回执由唯一 \
 research/p1-baseline/receipt-index.json 定位，含116条完整回执及1次明确启动timeout侧车；覆盖见 ui-method-coverage.json，\
 终态见 native-slider-terminal-state.json。离线音乐证据见 research/p1-offline/verification.md。
-当前仅待最后独立Gate与文档/状态提交身份交接；P1-T1保持in_progress，阶段No-Go，不提前核销P1、不进入P2。\
+P1-T1冻结任务已完成，绑定本次真实文档证据提交；阶段结论以audit-p1.md为准，原Red、未覆盖范围及迁移前硬门继续保留。任务完成不等于阶段Go，后续阶段须经独立审计Gate。\
 """
 
 [[tasks]]
@@ -49,7 +49,7 @@ note = """
 research/p1-boundaries/README.md、compile-graph.json 与 audit-p1.md。
 F-03/F-04 对应文本已修正并由主代理审阅：P2-T4 先迁 RecitalAssets 合同，P3-T1 接续原生装配；切曲及窗口交接复用舞台，真正关闭最终释放。当前耦合与未来目标分述，\
 文档链接、空白检查及 Todo 验证通过。
-P1-T1 尚未完成，audit-p1.md 仍为阶段 No-Go 草稿；本任务完成不代表阶段 Go。\
+本任务于 P1-T1 尚在执行时完成独立验收；阶段结论以 audit-p1.md 为准，职责盘点完成不等于阶段 Go。\
 """
 
 [[tasks]]
