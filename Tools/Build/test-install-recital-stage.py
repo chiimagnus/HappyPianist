@@ -195,6 +195,31 @@ class StageInstallationTests(unittest.TestCase):
         module.refresh_filelists()
         self.assertNotIn("test-version", (self.root / "Tools/Build/recital-motions.local.inputs.xcfilelist").read_text())
 
+    def test_flat_recital_motion_registration(self):
+        music = self.root / "Resources/Music"
+        song = music / "song"
+        folder = song / "recital"
+        folder.mkdir(parents=True)
+        score = song / "score.musicxml"
+        score.write_text("score")
+        motion = folder / "hand-thesia-motion.json"
+        document = {"version": 1, "kind": "research-local-trs/v1",
+                    "interpolation": installer.MOTION_INTERPOLATION,
+                    "title": "Hand-thesia", "identities": {
+                        "score": installer.digest(score), "plan": "b"*64,
+                        "performance": "c"*64,
+                        "physicalConfiguration": installer.physical_identity(self.value)}}
+        motion.write_text(json.dumps(document))
+        fixture = copy.deepcopy(self.value)
+        fixture["performer"]["binding"] = "verifiedNativeBinding"
+        rows = installer.discover_research_motions(music, fixture)
+        self.assertEqual([(p, m["id"]) for p, m in rows], [(motion, "song--hand-thesia")])
+        duplicate = song / "motions/hand-thesia/motion.json"
+        duplicate.parent.mkdir(parents=True)
+        duplicate.write_text(json.dumps(document))
+        with self.assertRaisesRegex(ValueError, "duplicate motion version"):
+            installer.discover_research_motions(music, fixture)
+
     def test_release_does_not_install_registered_motion_catalog(self):
         installer.install(ROOT, self.output, "Debug")
         installer.install(ROOT, self.output, "Release")

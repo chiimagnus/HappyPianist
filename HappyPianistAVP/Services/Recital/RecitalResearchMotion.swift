@@ -99,12 +99,22 @@ struct RecitalResearchMotion: Sendable {
         let provenance: Provenance
         let maximumFrameInterval: Double
         let binding: RecitalCompleteMotionDocument.Binding
-        let frames: [RecitalCompleteMotionDocument.Pose]
+        struct RotationFrame: Decodable, Sendable {
+            let time: Double
+            let rotations: [[Double]]
+        }
+        let frames: [RecitalCompleteMotionDocument.Pose]?
+        // A full-length research track may store only changing rotations.
+        // The same captured binding reconstructs fixed and compensated channels.
+        let animatedJoints: [String]?
+        let rotationFrames: [RotationFrame]?
     }
 
     let document: Document
     let window: ClosedRange<Double>
     private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
+    private let times: [Double]
+    private let animatedIndexes: [Int]
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
     var title: String { document.title }
 
@@ -128,28 +138,51 @@ struct RecitalResearchMotion: Sendable {
               !document.provenance.method.isEmpty, !document.provenance.morphs.isEmpty,
               !document.provenance.limitations.isEmpty,
               document.provenance.limitations.allSatisfy({ !$0.isEmpty }),
-              (2...30_000).contains(document.frames.count),
               document.maximumFrameInterval.isFinite,
-              document.maximumFrameInterval > 0,
-              let first = document.frames.first, let last = document.frames.last,
-              first.time >= 0, first.time < last.time else { throw RecitalCompleteMotionError.identity }
+              document.maximumFrameInterval > 0 else { throw RecitalCompleteMotionError.identity }
         try document.binding.validateAssets(assets)
         let validation = try document.binding.poseValidation()
-        var previous: Double?
-        for frame in document.frames {
-            try Task.checkCancellation()
-            try validation.validate(frame)
-            if let previous {
-                guard frame.time > previous,
-                      frame.time - previous <= document.maximumFrameInterval else {
-                    throw RecitalCompleteMotionError.coverage
-                }
+        let times: [Double]
+        let animatedIndexes: [Int]
+        if let frames = document.frames {
+            guard document.rotationFrames == nil, document.animatedJoints == nil else {
+                throw RecitalCompleteMotionError.shape
             }
-            previous = frame.time
+            times = frames.map(\.time)
+            animatedIndexes = []
+            for frame in frames {
+                try Task.checkCancellation()
+                try validation.validate(frame)
+            }
+        } else if let frames = document.rotationFrames, let names = document.animatedJoints {
+            let indexes = Dictionary(uniqueKeysWithValues: document.binding.joints.enumerated().map { ($0.element.name, $0.offset) })
+            guard document.binding.morphs.isEmpty, !names.isEmpty, Set(names).count == names.count,
+                  names.allSatisfy({ indexes[$0] != nil }) else { throw RecitalCompleteMotionError.binding }
+            animatedIndexes = names.compactMap { indexes[$0] }
+            times = frames.map(\.time)
+            for frame in frames {
+                try Task.checkCancellation()
+                guard frame.rotations.count == animatedIndexes.count,
+                      frame.rotations.allSatisfy({
+                          RecitalCompleteMotionDocument.JointTransform.vector($0, count: 4)
+                              && abs($0.reduce(0) { $0 + $1 * $1 } - 1) < 0.00001
+                      }) else { throw RecitalCompleteMotionError.binding }
+            }
+        } else {
+            throw RecitalCompleteMotionError.shape
+        }
+        guard (2...30_000).contains(times.count), let first = times.first, let last = times.last,
+              first >= 0, first < last, times.allSatisfy(\.isFinite) else { throw RecitalCompleteMotionError.coverage }
+        for (previous, current) in zip(times, times.dropFirst()) {
+            guard current > previous, current - previous <= document.maximumFrameInterval else {
+                throw RecitalCompleteMotionError.coverage
+            }
         }
         self.document = document
         poseValidation = validation
-        window = first.time...last.time
+        self.times = times
+        self.animatedIndexes = animatedIndexes
+        window = first...last
     }
 
     /// An otherwise valid clip for another score leaves that score's complete music playable.
@@ -167,15 +200,33 @@ struct RecitalResearchMotion: Sendable {
     func pose(at time: Double) throws -> RecitalCompleteMotionDocument.Pose? {
         guard time.isFinite, window.contains(time) else { return nil }
         try Task.checkCancellation()
-        let frames = document.frames
-        var low = 0, high = frames.count - 1
+        var low = 0, high = times.count - 1
         while low < high {
             let mid = (low + high) / 2
-            if frames[mid].time < time { low = mid + 1 } else { high = mid }
+            if times[mid] < time { low = mid + 1 } else { high = mid }
         }
+        if let frames = document.frames {
+            let b = frames[low]
+            if time == b.time { return b }
+            return try RecitalPoseSampling.interpolate(frames[low - 1], b, at: time, using: poseValidation)
+        }
+        guard let frames = document.rotationFrames else { throw RecitalCompleteMotionError.shape }
         let b = frames[low]
-        if time == b.time { return b }
-        return try RecitalPoseSampling.interpolate(frames[low - 1], b, at: time, using: poseValidation)
+        var rotations = document.binding.joints.map(\.rest.rotation)
+        if time == b.time {
+            for (index, value) in zip(animatedIndexes, b.rotations) { rotations[index] = value }
+        } else {
+            let a = frames[low - 1]
+            let u = (time - a.time) / (b.time - a.time)
+            for (index, pair) in zip(animatedIndexes, zip(a.rotations, b.rotations)) {
+                let q = simd_slerp(simd_quatd(vector: SIMD4(pair.0)), simd_quatd(vector: SIMD4(pair.1)), u).vector
+                rotations[index] = [q.x, q.y, q.z, q.w]
+            }
+        }
+        let pose = RecitalCompleteMotionDocument.Pose(
+            time: time, joints: try poseValidation.jointTransforms(rotations: rotations), morphs: [])
+        try poseValidation.validate(pose)
+        return pose
     }
 }
 
