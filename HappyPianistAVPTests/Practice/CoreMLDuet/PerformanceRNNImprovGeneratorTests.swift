@@ -66,8 +66,7 @@ func performanceRNNImprovGenerator_generatesNonEmptyReplyWithScriptedModel() asy
         ImprovDialogueNote(note: 60, velocity: 80, time: 0.0, duration: 0.5),
     ]
     let promptEventIDs = codec.encode(notes: promptNotes)
-    // warmup: promptEventIDs + 1 (forced VELOCITY event after warmup)
-    let warmupCalls = promptEventIDs.count + 1
+    let warmupCalls = promptEventIDs.count
 
     // Reply script:
     // NOTE_ON 64, TIME_SHIFT 50, NOTE_OFF 64, TIME_SHIFT 100, TIME_SHIFT 50
@@ -82,9 +81,8 @@ func performanceRNNImprovGenerator_generatesNonEmptyReplyWithScriptedModel() asy
 
     // Warmup should be prompt events, followed by a forced VELOCITY event.
     let received = await stepModel.allReceivedEventIDs()
-    #expect(received.count >= warmupCalls)
     let expectedVelocityEventID = 355 + PerformanceRNNEventCodec.velocityToBin(80)
-    #expect(received[promptEventIDs.count] == expectedVelocityEventID)
+    #expect(received == promptEventIDs + [expectedVelocityEventID, 64, 305, 192, 355])
 }
 
 @Test
@@ -96,7 +94,7 @@ func performanceRNNImprovGenerator_throwsGenerationLimitExceededWhenNoTimeShiftP
         ImprovDialogueNote(note: 60, velocity: 80, time: 0.0, duration: 0.5),
     ]
     let promptEventIDs = codec.encode(notes: promptNotes)
-    let warmupCalls = promptEventIDs.count + 1
+    let warmupCalls = promptEventIDs.count
 
     // Only emits NOTE_ON/NOTE_OFF, never TIME_SHIFT -> generator should hit safety limit.
     let repeatingEvents = Array(repeating: 60, count: 10000)

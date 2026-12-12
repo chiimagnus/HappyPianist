@@ -81,17 +81,9 @@ struct PerformanceRNNImprovGenerator {
         }()
         let velocityBin = PerformanceRNNEventCodec.velocityToBin(defaultVelocity)
         let velocityEventID = 355 + velocityBin
-        if eventStream.last != velocityEventID {
-            try Task.checkCancellation()
-            let stepResult = try await stepModel.step(eventID: velocityEventID, temperature: temperature, state: state)
-            state = stepResult.state
-            eventStream.append(velocityEventID)
-        }
-
-        guard let initialLastEventID = eventStream.last else {
-            throw PerformanceRNNImprovGeneratorError.emptyPrompt
-        }
-        var lastEventID = initialLastEventID
+        // The first generation step consumes this event and predicts the first reply event.
+        eventStream.append(velocityEventID)
+        var lastEventID = velocityEventID
         let maxGeneratedEvents = max(2048, params.maxTokens * 32)
         var generatedCount = 0
 
