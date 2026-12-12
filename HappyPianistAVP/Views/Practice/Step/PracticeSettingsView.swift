@@ -19,7 +19,6 @@ struct PracticeSettingsView: View {
 
     @Bindable var roundConfigurationController: PracticeRoundConfigurationController
     @Binding var duetEnabled: Bool
-    @Binding var pianoDemonstrationHandsEnabled: Bool
     let backendStatusText: String?
     let companionDecisionBackendStatusText: String?
     let lastImprovStatusText: String?
@@ -151,11 +150,6 @@ struct PracticeSettingsView: View {
                         .disabled(roundConfigurationController.hasPendingChanges == false)
                     }
                     .disabled(isAIPerformanceActive)
-
-                    Toggle("演示手替代引导键高亮", isOn: $pianoDemonstrationHandsEnabled)
-                    Text("只替换沉浸空间的键面引导；窗口中的琴键高亮保持不变。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
 
                     DisclosureGroup(isExpanded: $isAdvancedFeaturesExpanded) {
                         VStack(alignment: .leading, spacing: 16) {
@@ -338,7 +332,6 @@ struct PracticeSettingsView: View {
     PracticeSettingsView(
         roundConfigurationController: controller,
         duetEnabled: .constant(false),
-        pianoDemonstrationHandsEnabled: .constant(false),
         backendStatusText: nil,
         companionDecisionBackendStatusText: nil,
         lastImprovStatusText: nil,

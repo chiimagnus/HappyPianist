@@ -15,7 +15,6 @@ final class PracticePlaybackControlService {
     private weak var effectHandler: (any PracticeSessionEffectHandlerProtocol)?
     private let audioRecognitionSuppressDuration: TimeInterval
     private let leadInSeconds: TimeInterval
-    private let performanceClock: PerformanceClock
     private let diagnosticsReporter: (any DiagnosticsReporting)?
     private let transportReducer = PerformanceTransportReducer()
 
@@ -25,14 +24,10 @@ final class PracticePlaybackControlService {
     private var transportState = PerformanceTransportReducer.TransportState.idle
     private var requiresResetBeforeLoad = true
     private var playbackPositionSeconds: TimeInterval = 0
-    private var playbackPositionCapturedAt: PerformanceMonotonicInstant?
     private var autoplayTimeSchedule: AutoplayTimelineTimeSchedule?
-    private var autoplayContactTimeline: PianoKeyContactTimeline?
-    private var autoplayGuideSnapshot: [PianoHighlightGuide]?
     private var isAutoplayPaused = false
     private var autoplayPlaybackRate = 1.0
     private var hasShutdown = false
-    var onPianoDemonstrationContactTimelineChange: ((Int?, PianoKeyContactTimeline?) -> Void)?
 
     private var autoplayTaskGeneration: Int {
         transportState.generation
@@ -48,7 +43,6 @@ final class PracticePlaybackControlService {
         effectHandler: any PracticeSessionEffectHandlerProtocol,
         audioRecognitionSuppressDuration: TimeInterval,
         leadInSeconds: TimeInterval,
-        performanceClock: PerformanceClock = .live(),
         diagnosticsReporter: (any DiagnosticsReporting)? = nil
     ) {
         self.sleeper = sleeper
@@ -60,7 +54,6 @@ final class PracticePlaybackControlService {
         self.effectHandler = effectHandler
         self.audioRecognitionSuppressDuration = audioRecognitionSuppressDuration
         self.leadInSeconds = leadInSeconds
-        self.performanceClock = performanceClock
         self.diagnosticsReporter = diagnosticsReporter
     }
 
@@ -73,28 +66,6 @@ final class PracticePlaybackControlService {
 
     func stopTransientWork() {
         stopAutoplayTask()
-    }
-
-    func pianoDemonstrationTransportTiming() -> PianoDemonstrationTransportTiming? {
-        guard stateStore.autoplayState == .playing,
-              autoplayTask != nil,
-              let capturedAt = playbackPositionCapturedAt,
-              let timeSchedule = autoplayTimeSchedule,
-              let contactTimeline = autoplayContactTimeline,
-              let guides = autoplayGuideSnapshot
-        else {
-            return nil
-        }
-        return PianoDemonstrationTransportTiming(
-            generation: autoplayTaskGeneration,
-            playbackPositionSeconds: playbackPositionSeconds,
-            capturedAt: capturedAt,
-            isPaused: isAutoplayPaused,
-            playbackRate: autoplayPlaybackRate,
-            timeSchedule: timeSchedule,
-            contactTimeline: contactTimeline,
-            guides: guides
-        )
     }
 
     func resetAndFlushOutput() async {
@@ -279,10 +250,7 @@ final class PracticePlaybackControlService {
             )
             await runAutoplayTask(
                 generation: generation,
-                plan: performancePlan,
                 timeline: timelineSnapshot,
-                guides: guideProjectionSnapshot,
-                steps: stepProjectionSnapshot,
                 tempoMap: tempoMapSnapshot,
                 timingBaseTick: timingBaseTick,
                 resetBeforeLoad: resetBeforeLoad
@@ -310,12 +278,8 @@ final class PracticePlaybackControlService {
         autoplayTask = nil
         playbackPositionSeconds = 0
         piano = .init()
-        playbackPositionCapturedAt = nil
         autoplayTimeSchedule = nil
-        autoplayContactTimeline = nil
-        autoplayGuideSnapshot = nil
         isAutoplayPaused = false
-        onPianoDemonstrationContactTimelineChange?(nil, nil)
 
         stateStore.autoplayTimingBaseTick = nil
         stateStore.notationGuideScrollSchedule.removeAll()
@@ -478,10 +442,7 @@ final class PracticePlaybackControlService {
 
     private func runAutoplayTask(
         generation: Int,
-        plan: ScorePerformancePlan,
         timeline: AutoplayPerformanceTimeline,
-        guides: [PianoHighlightGuide],
-        steps: [PracticeStep],
         tempoMap: MusicXMLTempoMap,
         timingBaseTick: Int,
         resetBeforeLoad: Bool
@@ -534,13 +495,6 @@ final class PracticePlaybackControlService {
             startTick: timingBaseTick,
             leadInSeconds: leadInSeconds
         )
-        let contactTimeline = PianoKeyContactTimeline(
-            plan: plan,
-            timeline: timeline,
-            schedule: timeSchedule,
-            guideProjection: guides,
-            stepProjection: steps
-        )
 
         do {
             try await sequencerPlaybackService.load(sequence: sequence)
@@ -552,9 +506,6 @@ final class PracticePlaybackControlService {
             requiresResetBeforeLoad = true
             piano = PracticePianoSequence(sequence.events)
             autoplayTimeSchedule = timeSchedule
-            autoplayContactTimeline = contactTimeline
-            autoplayGuideSnapshot = guides
-            onPianoDemonstrationContactTimelineChange?(generation, contactTimeline)
             recordPlaybackPosition(0)
         } catch {
             guard isCurrent(generation) else { return }
@@ -612,11 +563,7 @@ final class PracticePlaybackControlService {
             executeResetIfNeeded(transition)
             autoplayTask = nil
             piano = .init()
-            playbackPositionCapturedAt = nil
             autoplayTimeSchedule = nil
-            autoplayContactTimeline = nil
-            autoplayGuideSnapshot = nil
-            onPianoDemonstrationContactTimelineChange?(nil, nil)
         }
     }
 
@@ -624,7 +571,6 @@ final class PracticePlaybackControlService {
         guard seconds.isFinite else { return }
         playbackPositionSeconds = max(0, seconds)
         piano.advance(to: playbackPositionSeconds)
-        playbackPositionCapturedAt = performanceClock.now()
     }
 
     private func advanceAutoplayStep(to stepIndex: Int) {

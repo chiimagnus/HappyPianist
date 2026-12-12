@@ -25,8 +25,6 @@ struct PracticeStepView: View {
     @State private var isSettingsPresented = false
     @State private var practiceViewHeight: CGFloat = 640
     @State private var isAutoplayEnabled = false
-    @AppStorage(PianoDemonstrationHandsSettings.userDefaultsKey)
-    private var pianoDemonstrationHandsEnabled = PianoDemonstrationHandsSettings.defaultValue
 
     var body: some View {
         let session = viewModel.practiceSessionViewModel
@@ -75,7 +73,6 @@ struct PracticeStepView: View {
             PracticeSettingsView(
                 roundConfigurationController: session.roundConfigurationController,
                 duetEnabled: duetEnabled,
-                pianoDemonstrationHandsEnabled: $pianoDemonstrationHandsEnabled,
                 backendStatusText: viewModel.backendStatusText,
                 companionDecisionBackendStatusText: viewModel.companionDecisionBackendStatusText,
                 lastImprovStatusText: viewModel.lastImprovStatusText,

@@ -18,7 +18,7 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 3. Read grand staff notation, keyboard highlights, and spatial guidance in the practice window.
    Use Settings to adjust hands, advancement, tempo, and looping for the next round,
    or apply the changes and restart the round.
-   Enable autoplay to hear a reference performance, and demonstration hands to observe planned movements.
+   Turn on autoplay to hear a reference performance and follow the key highlights and any fingerings marked in the score.
    After a round, continue, practice the suggested passage, or return to the library. Use the practice history button to show or hide the selected piece’s history.
 
 Advanced features in practice settings provide performance recording, playback, and MIDI export.
