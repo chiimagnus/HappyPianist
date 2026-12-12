@@ -1957,7 +1957,14 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
                         let layout = presentation.viewportLayout
                         let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
                         let translation = try #require(snapshot.contentTranslation)
-                        #expect(translation.x > 0) // Fixture includes a measured 1/4 staff header.
+                        // 测量后的 1/4 谱首已计入正文坐标。
+                        let headerMeter = try #require(layout.headerMeterInk[1])
+                        #expect(layout.context?.meters[1]?.displayText == "1/4")
+                        #expect(!headerMeter.path.isEmpty)
+                        let headerRight = layout.contextMinX
+                            + (layout.header.meterOrigin + headerMeter.bounds.maxX) * layout.lineSpacing
+                        #expect(layout.contentMinX > headerRight && layout.contentMinX < layout.contentMaxX)
+                        #expect(layout.xPosition(0, clamped: false) == layout.contentMinX)
                         let bottom = layout.trebleBottomLineY + translation.y
                         var expected = CGRect.null
                         var resolved: [GrandStaffArpeggioInk.Geometry] = []
