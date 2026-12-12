@@ -46,8 +46,8 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 → fingering plan → hand motion clips → RealityKit
 ```
 
-- 正式练习目前只接受 `.musicxml`、`.xml`、`.mxl`。
-  MIDI 设备事件、录音与 MIDI 导出已存在，但不等价于任意 MIDI 文件导入为正式练习曲谱。
+- 当前曲库只接受 `.musicxml`、`.xml`、`.mxl`。
+  独立 MIDIFile 与 MIDIIO 包保留通用能力；当前曲库不提供 MIDI 直接导入。
 - PDF／扫描文件不直接生成正式演奏计划；原始 PDF 谱页保留为离线参考。
   OMR（光学乐谱识别）目前采用外部本地工具试验，输出须校正声部、节奏、连音线与反复，
   再以新的来源身份进入同一 MusicXML/MXL 准备链及完整演出验收。
@@ -56,19 +56,19 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
   解压大小和压缩比，读取压缩谱面时重复归档校验。`parse(data:)` 接受已取得的字节，不能替代文件入口校验。
   非 grace note 必须有显式 duration；MusicXML 允许省略 note type。解析保留缺省事实、附点、连音比例及原始整数 duration/divisions，
   MusicCore 仅在精确有理数对应标准时值时推断显示类型；显式 type 始终优先，演奏 tick 不受记谱推断影响。整小节休止按谱面语义处理。
-  无法准确确定的缺省类型（如无时长的倚音）保留源事实，静态记谱省略对应墨迹并报告 `unresolvedNoteType`，练习准备返回明确时值错误。
+  无法准确确定的缺省类型（如无时长的倚音）保留源事实，静态记谱省略对应墨迹并报告 `unresolvedNoteType`，演奏准备返回明确时值错误。
 - 共享解析器按 XML 编码规则识别真实根元素，支持 UTF-8/UTF-16 的 partwise、timewise 及 MXL；
   长文件头、中文和 CDATA 不通过截取字节猜测。作品名、乐章名与显式 composer 署名保留在运行期谱面模型，
   经分谱筛选和反复展开传递。MXL 容器按展开元素名读取入口，等价的默认命名空间和前缀写法结果一致。
   R1 候选优先显示乐章名、其次作品名，缺失时才用文件名；
-  不从声部署名推断整曲作曲者，也不改写曲库或练习进度的持久化元数据。
+  不从声部署名推断整曲作曲者，也不改写曲库的持久化元数据。
 - 独立 MusicXML parser 不归并或选择钢琴；Practice 显式分类 logical instruments、选择一个乐器并按成员 part 筛选原始谱面，再根据选择传入上下谱表角色与手别建议。原始 `MusicXMLScore` 不持有产品分类结果。
   preparation 保留 song identity、score revision、source/performed order、所选 logical instrument 与手别来源，从同版谱面生成 tempo、pedal、velocity、奏法和 timing，构造唯一 `ScorePerformancePlan`。
   无法完整展开演奏顺序时记录 applied order 和 approximation，不伪装为已完整展开；歧义乐器选择须明确失败。
   反复与导航跳转先统一遍历原谱，再一次性建立实际出现身份；命名目标使用实际小节边界，不能把小节内部目标近似为小节起点。
   非连续访问恢复目标位置已声明的有效调号、拍号、谱号与移调状态，保留原谱声明；同位置显式声明优先，不重复生成无变化的状态。
   拍号投影直接传递结构化 `ScoreMeter`，保留加法分组、复合分数、符号与谱表作用域；固定谱首和谱中变拍共用 SMuFL 实际墨迹，横向预留采用测量宽度，显示形式不改写节拍或演奏事件。 隐藏拍号仍更新节奏状态，但不生成墨迹或空白属性列；无拍号仅显示原谱明确给出的文字。分隔符与交替拍号独立保留并共用测量绘制，交替分组不计入主拍号的节奏。 拍号保留完整源属性（含 id）；RGB/ARGB 颜色、字号及文字字体样式由同一实际墨迹消费，字号整体缩放而不影响节拍。音乐符号仍使用规范 Bravura 字形；位置与对齐消费同一实测墨迹：default/relative-x/y 采用全局 tenths，不受字号或谱中缩放影响；谱中以属性列为横向参考，固定谱首以拍号槽重新定基，纵向默认坐标以谱表顶线为参考；文字 baseline 采用实际字形基线，数字／音乐符号采用谱表中心约定。实测边界参与间距、谱表高度和视口裁切，越过属性列可见范围但仍在视口内的墨迹继续绘制。
-  没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或另建 legacy 练习模式。
+  没有可演奏 steps 或 measure spans 就返回 typed failure，不能伪造小节或生成无实际演奏依据的轨道。
   拆为两个 part 的钢琴复用规范化阶段的上下角色，分别提供右／左手默认值；初始休止不抹除角色。
   显式指法手别进入同一计划并保留原来源，冲突不由自动分配掩盖；不改写源 staff、voice 或音符身份。
 - 符头形状、填充及括号、临时记号和提示／编辑属性随书写音符事实保留，经分谱筛选、反复展开及记谱投影传递；
@@ -102,7 +102,7 @@ MusicXML / MXL → Library 导入事务 → PracticePreparationService
 - 当前 `PianoFingeringPlanner` 已有有界确定性规划，保留可用的谱面指法并按琴键几何与时序计算。
   它对冲突、不可达或证据不足的指法给出未规划结果，不是已验证的专家级指法系统。
 
-练习与欣赏共用的五线谱先按完整记谱投影和小节结构，在主 Actor 之外准备固定的间距、和弦、连线与记号。
+欣赏五线谱先按完整记谱投影和小节结构，在主 Actor 之外准备固定的间距、和弦、连线与记号。
 当前视图只持有一份对应来源的准备结果；来源变化或退出时清理旧结果。
 已取消的任务，以及来源或代次不符的迟到结果不能写回。
 播放高亮、当前范围、调号／拍号、手模式、窗口尺寸和 guide tick 继续动态投影，不随每次时钟快照重复准备全谱。
@@ -137,7 +137,7 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 
 `AutoplayTimelineTimeSchedule` 保留原有事件顺序和累计停顿，也支持查询无播放事件的小节、所有者或尾休止边界。
 延长记号不再由导出与原生加载各写一套停顿映射。乐谱按实际 guide tick 定位，
-调号、拍号和谱号统一经 `GrandStaffNotationContext` 从 MusicCore 的 `ScoreAttributeTimeline` 映射。Practice 以所选逻辑乐器的谱表角色绑定显示谱表与原始 part/staff；练习、欣赏与静态谱页复用该映射，原始属性作用域及演奏查询不变。
+调号、拍号和谱号统一经 `GrandStaffNotationContext` 从 MusicCore 的 `ScoreAttributeTimeline` 映射。Practice 以所选逻辑乐器的谱表角色绑定显示谱表与原始 part/staff；欣赏与静态谱页复用该映射，原始属性作用域及演奏查询不变。
 固定谱首的调号逐谱表解析；同 tick 的分谱表声明优先于共享声明，后续共享声明重新生效，拍号槽依据两个谱表中较宽的调号预留。
 `ScoreKeySignature` 保留书写调号状态及源属性，`ScoreKeyCancellation` 单独保存一次性取消声明；跳转恢复继承状态时不重放历史取消声明。
 `print-object="no"` 只抑制调号及取消记号的绘制和对应间距，不改变调号的临时记号状态。显式取消保留原调号及位置声明；小节线前的取消独立锚定该小节线，无小节线时按左侧处理。显式取消只还原旧调号中不再生效的升降号，保留对应谱表位置；未声明取消时仅返回无升降记号的空调号自动还原。
@@ -152,7 +152,7 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 原谱 `defaults` 树、各小节原始属性及有序 `print` 声明由 MusicXML 保留；timewise 转换、分谱筛选和反复展开不重写其源身份。Practice 将书写布局投影为 `ScorePrintLayout`，分页／系统默认值与局部覆盖、谱间距、横向小节宽度／间距、编号及分谱名称独立于演奏计划。MusicXML 原样保留 `score-part` 的名称、缩写及各自 display 声明，乐器分类读取同一事实的归一化文本；Practice 按源谱小节及谱表角色继承局部 `print` 名称覆盖。纸面首系统显示名称，后续系统显示缩写（缺失时不重复名称），显隐、混排升降号及书写位置使用实际字体墨迹；分拆的上下谱表保留各自名称，不依赖代表小节的 part ID。纸面预览读取这些提示，优先尊重原谱换页、换行、页码和空白页，按请求纹理尺寸适配源页面比例；小节宽度作为实际墨迹安全的最小跨度，系统内小节间距在小节线之后增加留白。局部覆盖不替换后续系统的默认值；谱间距不能压缩至墨迹冲突。多小节缩写仍保持完整，不因分页丢失书写对象。滚动谱面保持原有动态宽度，不按印刷页换行；精确物理尺寸输出、封面/credit 和完整出版级分页仍由后续交付验收。
 
 全谱 appearance 默认值由 Practice 一次投影为 MusicCore 的 `ScoreEngravingDefaults`，随 `ScorePrintLayout` 传递。PianoNotation 从同一份默认值建立每谱度量，准备、和弦与符杠布局、视口、滚动绘制及纸面共用；线宽、beam 间距、cue/grace/grace-cue/large 比例不参与演奏解释。文字默认字体与局部显式属性合并，CoreText 测量及实际绘制共用文字路径；有有效全谱 scaling 时，数字文字字号按源 point 与 staff-space 换算，无物理尺度时采用相对字号。指法替换及备选组保留各文字 run 样式；连音组显示数字、时值符号和附点分别消费源样式，不改变 time-modification。滚动和纸面共用已测文字墨迹、包围框及连音组纵向范围。休止符、谱号和移八度记号按书写角色选用兼容的 Bravura 替代字形；明确命名的 symbol 不受角色默认值重写。移八度 continue 继承配对原谱起点的方向与大小，独立声明续接字形，相邻线段避让实际标签墨迹；F/C 替代谱号保留原书写八度数字。音乐字体与文字/歌词默认值分离。音乐字号按四个 staff-space 的 SMuFL 参考 em 换算；全谱 scaling 有效时，数字字号由源 point 换算为相对参考 em 的比例，否则使用既有相对字号；局部字号覆盖全谱字号，cue/grace/grace-cue/large 比例再独立应用。音符主体与符头分别解析局部字号，附点、临时记号可覆盖主体继承值；和弦、符干连接、实际墨迹范围及滚动/纸面绘制共用解析结果。谱号、调号、拍号、装饰音、方向音乐字形、缩写谱、反复点和波浪线消费相同全谱度量。MusicXML 音乐字体族、字重和字形原始声明保留；当前只使用拥有匹配字形边界与连接锚点的内置 Bravura 正规字形，声明不兼容时明确解析为回退，不将任意系统字体伪装为可用音乐字体。其他真实音乐字体度量、极端字号与未核销上下文组合仍待验收。
-`ScoreNotationProjection` 持有不可变书写事实及可选 occurrence 关联；Practice 的 MusicXML/演奏计划适配器显式建立这些关联，静态看谱可独立构造书写音符而不生成演奏事件。PianoNotation 仅消费可选 `focusedHand`，不持有练习手别配置或状态。
+`ScoreNotationProjection` 持有不可变书写事实及可选 occurrence 关联；Practice 的 MusicXML/演奏计划适配器显式建立这些关联，静态看谱可独立构造书写音符而不生成演奏事件。PianoNotation 仅消费可选 `focusedHand`，不持有产品会话状态。
 
 原生音频以流式 `AVAudioFile` 播放冻结的完整演奏，`AVAudioPlayerNode` 的源样本位置是唯一运行时钟。
 欣赏固定原速。谱面读取源样本位置扣除输出时延后的演奏位置；暂停、跳转和重播共用它。
@@ -164,35 +164,6 @@ MIDI／音频、接触及范围恢复消费这张物理表；
 
 ## 空间表现
 
-- 虚拟练习和欣赏使用同一个 Volume 入口、三角琴资产和机械装配。练习不加载欣赏的人物、曲目或播放时钟。
-  mixed 沉浸空间提供手部追踪；根据琴实体到该空间的实际变换，将双手指尖映射到同一份 88 键几何。
-  定位钢琴后，手部追踪就绪才开始跟弹；未授权仍可主动选择自动播放。实琴则在练习空间恢复校准后开始。
-  移动钢琴、失去定位或退出时释放按键；重获追踪后须有新的落指才发声。真实琴仍用 A0、C8 校准，不显示虚拟琴。
-- 琴键动作取自已执行的用户按键命令，或自动演奏、手动回放时音序器已走到的 MIDI 事件。
-  松键只抬键，踏板另行控制制音器。静音的手部接触不压键，播放输出也不进入用户评分。
-  停止或跳转后，旧任务的加载结果、读数和错误都不能启动、推进或中断新一轮播放。
-- 空间琴键提示跟随当前乐谱引导，自动播放时窗口还显示谱面指法。旧版手部开关不影响提示。
-  只有完整人物轨道与当前曲谱、演奏计划、钢琴和播放范围一致并通过验收，才可用于示范；目前不在练习中显示人物。
-  荧光手套只呈现用户双手，不参与判定。
-- ARKit 骨骼快照属于真实输入边界。缺失、拒绝或不完整时不得造证据；
-  Simulator 合成姿态只可用于渲染，不能替代真机触键验收。
-- AI 与练习各自持有按键；只有虚拟琴显示合并后的结果。见[AI 陪伴](ai-companion-requirements.md)。
-
-## 用户演奏与指导
-
-```text
-platform adapter → typed PerformanceObservation → matcher / alignment
-→ capability-aware assessment → MusicalIssue → one CoachingAction → source-measure facts
-```
-
-- MIDI、定向麦克风、手部接触保留各自 capability、时钟、置信度和 unknown；系统／AI 播放、
-  旧 generation 与后台事件不能成为用户 observation。
-- `PracticeStep` 是即时判定单位，source measure 是学习事实的持久化单位；
-  alignment、逐音 evidence、target profile、MusicalIssue、coaching decision 与复测关联仅存在于运行期。
-- 未观察、低置信度、insufficient 和 degraded capability 不能改写成错误。
-  一次指导选择一个具体范围、目标和完成条件，再用新一轮观察复测；评价边界见[质量](piano-performance-quality.md)。
-- 结束会话按所有权失效输入、停止输入与输出、关闭录音、flush 业务事实并 finalize；
-  保存未成功时不得把返回当成功。保存、恢复与隐私规则见[存储](storage.md)。
-
-AI 创意响应不参与谱面真值或用户评分；其真实播放、让位、代次及失败处理由
-[AI 陪伴契约](ai-companion-requirements.md)统一维护。
+钢琴和人物按舞台真实几何及米制标定装配。琴键、踏板、制音器、乐谱与人物轨道消费同一演奏计划及实际音频样本时钟。
+光柱与触点诊断只呈现计划或真实研究数据，不反向改写演奏事实。停止、切曲、跳转、退出时取消旧任务并释放本次资源；过时代次不能重新接管新会话。
+只有完整人物轨道与当前曲谱、计划、钢琴及播放范围同版并通过验收，才作为正式演出；缺少轨道时保持静态人物。

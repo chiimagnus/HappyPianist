@@ -1,7 +1,5 @@
 import Foundation
-import Diagnostics
 import Library
-import Practice
 @testable import HappyPianistAVP
 
 @MainActor
@@ -12,12 +10,6 @@ enum SongLibraryViewModelTestHarness {
         importTransactionService: (any SongLibraryImportTransactionServicing)? = nil,
         fileStore: (any SongFileStoreProtocol)? = nil,
         bundledEntries: [SongLibraryEntry] = [],
-        practiceProgressRepository: (any PracticeProgressRepositoryProtocol)? = nil,
-        practiceProgressRecovery: (any PracticeProgressRecoveryProtocol)? = nil,
-        diagnosticsReporter: (any DiagnosticsReporting)? = nil,
-        snapshotBuilder: (any SongPracticeLibrarySnapshotBuilding)? = nil,
-        snapshotSleeper: (any SleeperProtocol)? = nil,
-        snapshotSettleDelay: Duration = .zero,
         bootstrapLoader: (any SongLibraryBootstrapLoading)? = nil,
         deferInitialLoad: Bool = false
     ) -> SongLibraryViewModel {
@@ -31,16 +23,10 @@ enum SongLibraryViewModelTestHarness {
             indexStore: resolvedIndexStore,
             importTransactionService: importTransactionService ?? NoopSongLibraryImportTransactionService(),
             fileStore: resolvedFileStore,
-            practiceProgressRepository: practiceProgressRepository ?? InMemoryPracticeProgressRepository(),
-            practiceProgressRecovery: practiceProgressRecovery,
-            diagnosticsReporter: diagnosticsReporter ?? NoopLibraryDiagnosticsReporter(),
-            snapshotBuilder: snapshotBuilder ?? SongPracticeLibrarySnapshotBuilder(),
             bootstrapLoader: resolvedBootstrapLoader,
             initialSnapshot: deferInitialLoad
                 ? nil
                 : SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries),
-            snapshotSleeper: snapshotSleeper ?? TaskSleeper(),
-            snapshotSettleDelay: snapshotSettleDelay,
             selectionPersistenceDelay: .zero
         )
     }
@@ -58,11 +44,6 @@ private actor FixedSongLibraryBootstrapLoader: SongLibraryBootstrapLoading {
     }
 }
 
-private actor NoopLibraryDiagnosticsReporter: DiagnosticsReporting {
-    func record(_: DiagnosticEvent) -> DiagnosticRecordResult {
-        DiagnosticRecordResult(persistedForExport: false)
-    }
-}
 
 private actor InMemorySongLibraryIndexStore: SongLibraryIndexStoreProtocol {
     private var index: SongLibraryIndex
@@ -139,57 +120,5 @@ private actor NoopSongLibraryImportTransactionService: SongLibraryImportTransact
 
     func cancel(operationID _: UUID) -> Bool {
         true
-    }
-}
-
-private actor InMemoryPracticeProgressRepository:
-    PracticeProgressRepositoryProtocol,
-    PracticeSessionRepositoryProtocol
-{
-    private var document = PracticeProgressDocument()
-
-    func load() -> PracticeProgressLoadResult {
-        .loaded(document)
-    }
-
-    func progress(for identity: PracticeSongIdentity) -> SongPracticeProgress? {
-        PracticeProgressRecordOrder.preferred(
-            in: document.songs.filter { $0.identity == identity }
-        )
-    }
-
-    func history(for songID: UUID) -> PracticeSongHistoryLoadResult {
-        .loaded(PracticeSongHistory(
-            songID: songID,
-            progresses: document.songs.filter { $0.identity.songID == songID },
-            scoreMetadata: document.scoreMetadata.filter { $0.songID == songID },
-            sessions: document.sessions.filter { $0.songID == songID }
-        ))
-    }
-
-    func upsert(_ progress: SongPracticeProgress) {
-        document.songs.removeAll(where: { $0.identity == progress.identity })
-        document.songs.append(progress)
-    }
-
-    func upsert(_ metadata: SongScorePracticeMetadata) {
-        document.scoreMetadata.removeAll {
-            $0.songID == metadata.songID
-                && $0.scoreFileVersionID == metadata.scoreFileVersionID
-                && $0.scoreRevision == metadata.scoreRevision
-        }
-        document.scoreMetadata.append(metadata)
-    }
-
-    func upsert(_ session: PracticeSessionRecord) {
-        document.sessions.removeAll(where: { $0.id == session.id })
-        document.sessions.append(session)
-    }
-
-    func abandonLiveSession(id _: UUID) {}
-    func remove(songID: UUID) {
-        document.songs.removeAll(where: { $0.identity.songID == songID })
-        document.scoreMetadata.removeAll(where: { $0.songID == songID })
-        document.sessions.removeAll(where: { $0.songID == songID })
     }
 }

@@ -8,7 +8,7 @@
 `SongLibraryEntry.musicXMLFileName`、事务 payload/journal、`SongFileStore` 与 `SongLibraryEntryResolver.resolve` 使用同一谱面身份；`PracticePreparationService.prepare` 接收 `ImportedMusicXMLFile`。
 因此只增加 fileImporter 的类型会留下不一致的文件、曲谱版本和恢复语义。
 
-采用 P3 已验证的来源模型和准备出口，扩展现有事务与曲库；文件编解码、记谱推断和视觉导出由 P0/P2/P3 对应模块提供，产品只组合实际能力与用户事务，不另建 MIDI 曲库、播放器、练习存储或制谱 UI。原始 MIDI 保存在当前曲库的授权 sandbox 副本；必要的用户确认及记谱修订按来源身份与版本保存，可再现而不改写原文件。原生欣赏 `RecitalArchiveLoader` 继续校验源、演奏计划、音频与空间归档；任意曲谱导入不等于正式整曲演出。
+采用 P3 已验证的来源模型和准备出口，扩展现有事务与曲库；文件编解码、记谱推断和视觉导出由 P0/P2/P3 对应模块提供，产品只组合实际能力与用户事务，不另建 MIDI 曲库、播放器或制谱 UI。原始 MIDI 保存在当前曲库的授权 sandbox 副本；必要的用户确认及记谱修订按来源身份与版本保存，可再现而不改写原文件。原生欣赏 `RecitalArchiveLoader` 继续校验源、演奏计划、音频与空间归档；任意曲谱导入不等于正式整曲演出。
 
 ## 任务
 
@@ -20,11 +20,11 @@
 - **验证**：扩展现有 `SongLibraryImportQueueTests`、`SongLibraryImportTransactionTests`、`SongLibraryTransactionRecoveryIntegrationTests`、`SongLibraryIndexStoreTests`、`SongLibraryEntryResolverTests`。混合批量、同名不同格式/内容、重复文件、取消、权限拒绝、目录/符号链接/超限/损坏、并发选曲、替换/删除、孤儿、丢失文件、每个 journal 阶段中断和恢复、旧索引迁移全部核对最终磁盘与索引；失败不安装半成品、不覆盖用户数据。
 
 <a id="p4-t2"></a>
-### P4-T2 接通推断乐谱的审查、修订与现有播放/练习
+### P4-T2 接通推断乐谱的审查、修订与现有播放
 
 - **位置**：`SongLibraryView`、`SongLibraryViewModel`、`PracticeLaunchViewModel`、`SongPracticeLibrarySnapshotBuilder`、`PracticePreparationService`、`PracticeStepView`、`GrandStaffNotationView` 和现有 `PlaybackSequenceBuilder` / `PracticeSequencerPlaybackService`。复用当前曲目选择和乐谱呈现；先查证实际入口和状态所有权，再决定最小的原生审查呈现。
 - 对 MIDI 推断成功的曲目提供清晰谱面和已支持的播放路径，明确区分原文件、推断谱面和用户确认。只对真实不确定且影响结果的项提供必要修订（例如来源轨道/通道、拍号/弱起、量化粒度、调性及谱表/手别选择）；复用同一引擎即时重算。不得要求用户先在外部 DAW 转换，也不为简单文件强制逐项确认或引入通用编辑器。现有 reference playback 的声音与谱面使用 P3 的实际演奏计划，不在 UI 中另造播放时钟；不恢复已删的独立音频导入、DAW 或冗余控件。
-- 只有完整的小节/steps 与可靠的练习目标成立时才接入练习和分手指导；将不确定的记谱与手别指法标成待确认，不写入评分真值。修订后的练习事实绑定新谱面版本，禁止把旧小节进度悄悄套到新结构。
+- 只有完整的书写小节与可靠演奏事实成立时才接入相应欣赏能力；不确定的记谱与手别指法标为待确认，修订结果绑定新谱面版本。
 - **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、不同手别、速度/范围、暂停/seek、权限/设备条件和进度版本。通过 App Host tests 和必要 XCUITest/Roamer 实际操作；不能仅测试 adapter 或 view model。
 
 <a id="p4-t3"></a>
@@ -39,8 +39,8 @@
 ### P4-T5 完成 MusicXML/MXL 写入及曲谱交换导出
 
 - **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
-- MusicXML/MXL writer 负责格式序列化、文件结构及合法性；只接收明确书写谱面和可用源事实，不调用渲染、实际演奏设备、练习状态或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
-- 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；复用已有文件导出机制，明确选区与反复书写范围，不修改原文件、曲库、播放或练习进度。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或诊断。
+- MusicXML/MXL writer 负责格式序列化、文件结构及合法性；只接收明确书写谱面和可用源事实，不调用渲染、实际演奏设备或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
+- 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；复用已有文件导出机制，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或诊断。
 - **验证**：独立 MusicXML 调用者可从共同书写事实生成 XML/MXL，实际重新解析并与独立软件对照；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。必要原生 UI 通过 Roamer 验收；不依赖 PianoNotation、MIDIIO 或 Practice 完成文件编码。
 
 <a id="p4-t6"></a>

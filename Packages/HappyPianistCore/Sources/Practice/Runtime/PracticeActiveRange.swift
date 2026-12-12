@@ -35,3 +35,18 @@ public struct PracticeActiveRange: Equatable, Sendable {
         return lower < upper ? lower ..< upper : nil
     }
 }
+
+public struct PracticePassage: Codable, Equatable, Sendable {
+    public let start: ScoreMeasureOccurrenceID
+    public let end: ScoreMeasureOccurrenceID
+
+    public init?(start: ScoreMeasureOccurrenceID, end: ScoreMeasureOccurrenceID) {
+        guard start.sourceMeasureID.partID == end.sourceMeasureID.partID,
+              start.occurrenceIndex <= end.occurrenceIndex
+        else {
+            return nil
+        }
+        self.start = start
+        self.end = end
+    }
+}

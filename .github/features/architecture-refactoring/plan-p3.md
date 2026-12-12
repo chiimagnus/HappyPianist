@@ -1,6 +1,6 @@
 # P3 · 原生舞台、动作生成和欣赏运行时各归其主
 
-阶段结果：两个 App 使用同一原生演出链，钢琴组件不依赖欣赏业务；保留现有虚拟练习对同一三角琴的消费，不重新设计练习。研究和动作生成不属于正式播放器或某个 App 宿主，演奏算法与结果保持不变。
+阶段结果：两个 App 使用同一原生演出链，钢琴组件不依赖欣赏业务。研究和动作生成不属于正式播放器或某个 App 宿主，演奏算法与结果保持不变。
 
 ## 方案与依据
 
@@ -8,14 +8,13 @@
 按可独立验收的实际职责收敛目录：Shared 下区分 PianoStage（钢琴实体、机构、坐标及原生通用呈现）、Recital（欣赏归档、会话、控制和演出呈现）、Audio（现有采样与渲染，P4 收敛所有权）。从实际引用决定是否需将共享原生层改为独立 target；已有两个 App 同目录直接编译且有门禁，单纯改为 SPM 无可验证收益则保留。若保留共享直接编译，以实际符号调用关系、源码归属及负例检查保证 PianoStage 不反向依赖 Recital/练习会话、Audio 不依赖舞台，不能冒充已建立独立编译 target；若存在真实跨层耦合且编译边界可以消除，则在相应任务内建立最少所需的共享 target 并迁移真实消费者。研究工具必须拥有可验证的独立编译归属，不可仅改目录名。
 
 <a id="p3-t1"></a>
-### P3-T1 · 让钢琴与人物、欣赏与练习独立装配
+### P3-T1 · 让钢琴与人物、欣赏独立装配
 
-`Shared/Recital/Stage/GrandPiano.swift` 及 88 键、踏板、制音器机构是实际被欣赏、虚拟练习共同使用的原生钢琴组件；`RecitalStageResources`、`RecitalStaticStage`、`RecitalNativeImportContract`、`RecitalSkinSurface` 按各自真实输入区分钢琴组件、人物资产绑定及演出舞台组合。
-将共享钢琴及必要布局从 Recital 专有目录/接口拆到 Shared/PianoStage；保持琴键真实 geometry、米制坐标、键深与现有材质、静态模型以及真实三角琴比例。光柱、触点诊断、乐谱纹理属于相应呈现，不污染键盘几何与练习输入。人物绑定保持模型、标定、部件及原顶点身份，不在钢琴组件中依赖 Rain、曲谱或动作文件。
+`Shared/Recital/Stage/GrandPiano.swift` 及 88 键、踏板、制音器机构是实际被双端欣赏使用的原生钢琴组件；`RecitalStageResources`、`RecitalStaticStage`、`RecitalNativeImportContract`、`RecitalSkinSurface` 按各自真实输入区分钢琴组件、人物资产绑定及演出舞台组合。
+将共享钢琴及必要布局从 Recital 专有目录/接口拆到 Shared/PianoStage；保持琴键真实 geometry、米制坐标、键深与现有材质、静态模型以及真实三角琴比例。光柱、触点诊断、乐谱纹理属于相应呈现，不污染键盘几何。人物绑定保持模型、标定、部件及原顶点身份，不在钢琴组件中依赖 Rain、曲谱或动作文件。
 `RecitalStageConfiguration` 目前在 Practice，亦由 `Tools/PerformanceExport/StageSelection.swift` 使用。将这类共用不可变资产合同迁至 HappyPianistCore 中独立的资产配置 target（建议 RecitalAssets，仅承载实际合同，不引入渲染或练习）；离线导出与 Shared 的实际调用方直接消费。人物、钢琴和音乐资源目录不按 App 复制；核对 `Tools/Build/install-recital-stage.py` 与 music installer 的输入输出。
-保留 `VirtualPianoInputController`、真实键盘标定和 ARKit 追踪在 AVP 平台；真实钢琴和虚拟钢琴仍共用必要坐标契约，不以结构整理改交互。
 
-验收：当前 Rain 与琴的模型、资产/许可、标定和实际舞台身份不变；88 键/黑白键、踏板、制音器、琴键复位、共享光柱/触点、曲库→欣赏交接及虚拟练习均使用同一原生组件，无第二架琴或重复实体所有者。原生静态、实验动作、模型错配/缺失、Release 排除研究资产等专项及两端构建通过；独立资产配置由实际离线工具消费，不引用 UI 或 Practice。
+验收：当前 Rain 与琴的模型、资产/许可、标定和实际舞台身份不变；88 键/黑白键、踏板、制音器、琴键复位、共享光柱/触点、曲库→欣赏交接均使用同一原生组件，无第二架琴或重复实体所有者。原生静态、实验动作、模型错配/缺失、Release 排除研究资产等专项及两端构建通过；独立资产配置由实际离线工具消费，不引用 UI 或 Practice。
 
 <a id="p3-t2"></a>
 ### P3-T2 · 让人物生成与研究验证脱离正式播放
@@ -37,4 +36,4 @@ R1 T22 的 paused-candidate 与原始 Red/冻结源码不修改；同步新路�
 
 ## 阶段验收
 
-按 P1 冻结配置和当前真实可用输入验证两个 App、练习共用琴、研究与正式编译边界、安装与归档身份、合法 Debug/Release 内容、实际原生画面与资源生命周期。跑现有 installers 正反例和 dependency checker，验证 Mac 不依赖 AVP、研究测试不泄漏到正式宿主。所有适用异常、错配、取消、重复进出、视角/显示设置与设备差异记录；只有实际测试证明的范围核销，R1 未通过的专业动作质量保留原状态。阶段审计 Go 后进入 P4。
+按 P1 冻结配置和当前真实可用输入验证两个 App、共享钢琴、研究与正式编译边界、安装与归档身份、合法 Debug/Release 内容、实际原生画面与资源生命周期。跑现有 installers 正反例和 dependency checker，验证 Mac 不依赖 AVP、研究测试不泄漏到正式宿主。所有适用异常、错配、取消、重复进出、视角/显示设置与设备差异记录；只有实际测试证明的范围核销，R1 未通过的专业动作质量保留原状态。阶段审计 Go 后进入 P4。

@@ -941,7 +941,7 @@ note = ""
 
 [[tasks]]
 id = "P4-T2"
-title = "接通推断乐谱的审查、修订与现有播放/练习"
+title = "接通推断乐谱的审查、修订与现有播放"
 status = "pending"
 plan = "plan-p4.md#p4-t2"
 commit = ""

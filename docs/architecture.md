@@ -1,7 +1,6 @@
 # 架构
 
-HappyPianist 的正式运行时是原生 visionOS App；共享 Swift 包承载曲谱、演奏、练习和曲库逻辑。
-可选 Python 服务用于音乐生成和陪伴决策，不是正式产品入口。
+HappyPianist 的正式运行时是原生 visionOS App；Mac 为开发欣赏入口，共享 Swift 包承载曲谱、演奏及曲库逻辑。
 
 <a id="target-architecture"></a>
 ## 长期目标架构
@@ -18,7 +17,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 共享原生运行时    Shared：PianoStage · Recital · Audio
                         │ 按需消费
 产品业务          HappyPianistCore：ScorePreparation · Library
-                 Diagnostics · RecitalAssets · Practice（保留既有业务）
+                 Diagnostics · RecitalAssets
                         │ 按需组合
 专业能力          PianoNotation · ScorePerformance · PianoPerformance
                  MusicTranscription（后续）
@@ -28,7 +27,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 
 上图表示逻辑职责层级，不是完整编译依赖图；产品可直接消费所需基础包，无须经过不相关的引擎。
 `ScorePerformance` 与 `PianoPerformance` 计划作为独立 PianoPerformance package 的两个单向 target，数值求解依赖只属于引擎 target。Shared 的既有双端编译机制继续复用；业务 target 与目录按真实消费者核实后迁移，不机械拆包。
-当前优先落地 R1 欣赏及共用专业能力；Practice、录制与 AI 陪伴业务不在本轮重新设计，保留原有行为并迁移必要的共用依赖及宿主目录。Companion 独立业务 target 属于后续可能的整理方向，不在本轮预建。
+当前仅落地 R1 欣赏及共用专业能力；旧产品功能已按[路线图](roadmap.md)归档退役，不预建后置业务 target。
 `MusicTranscription` 属于后续记谱功能，不在本轮预建。实施步骤由[独立架构重构](../.github/features/architecture-refactoring/idea.md)管理；下方现状章节在实际迁移验收后更新。
 
 <a id="target-package-boundaries"></a>
@@ -44,11 +43,11 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 | MusicTranscription（规划） | 从演奏事件推断可审查的乐谱，保留来源与不确定性 | 必要的 MIDIFile、MusicCore；不依赖绘制、文件写出或产品会话 |
 | ScorePerformance（规划 target） | 中立演奏计划、物理击键事实、已选规划结果、时间与事件调度 | MusicCore 等必要中立值；不依赖具体格式、求解器、练习会话或平台宿主 |
 | PianoPerformance（规划 target） | 与具体角色资产解耦的钢琴手别、指法、接触及连续动作规划能力 | ScorePerformance、必要 MusicCore 与数值依赖；不依赖产品会话、文件格式或渲染宿主 |
-| HappyPianistCore | ScorePreparation 组合格式适配、选谱、书写与演奏准备；Library、Diagnostics 负责各自业务；RecitalAssets 承载共享的资产配置合同；Practice 保留既有练习业务 | 按实际 target 职责使用基础包和专业能力，不反向依赖宿主；AI 陪伴业务的独立 target 不属于本轮 |
+| HappyPianistCore | ScorePreparation 组合格式适配、选谱、书写与演奏准备；Library、Diagnostics 负责各自业务；RecitalAssets 承载共享的资产配置合同 | 按实际 target 职责使用基础包和专业能力，不反向依赖宿主 |
 | Shared | 双端复用钢琴组件、原生舞台与演奏回放、采样及音频资源协调 | 消费准备结果、专业能力与平台原生 API；不依赖任一 App 宿主，不承担研究生成 |
-| HappyPianistAVP | App 装配、空间交互、ARKit、设备与平台资源生命周期 | 按需消费业务、记谱与共享原生运行时；不重新实现领域规则 |
+| HappyPianistAVP | App 装配、空间交互与平台资源生命周期 | 按需消费业务、记谱与共享原生运行时；不重新实现领域规则 |
 | HappyPianistMac | Mac 窗口、相机与研发入口 | 按需消费共享原生运行时，不依赖 AVP 宿主 |
-| RealityKitContent | 独立手部素材的原生导入验证 | 仅测试目标依赖，不参与练习或欣赏运行时 |
+| RealityKitContent | 独立手部素材的原生导入验证 | 仅测试目标依赖，不参与正式欣赏运行时 |
 
 MusicXML、MIDIFile、MusicCore、MIDIIO 四个基础包互不依赖；独立不等于拒绝合理的系统 API 或第三方工具库。
 格式模型忠实表达具体文件，通用模型表达音乐本身；转换及产品策略在上层显式完成，优先复用现有适配入口，不预建 Adapter SPM。
@@ -69,17 +68,12 @@ HappyPianistAVP/
 ├── App/             # Scene、装配与跨功能状态
 ├── Library/         # 曲库窗口及曲目操作
 ├── Recital/         # AVP 欣赏 Volume 与窗口交接
-├── Practice/        # 保留既有练习与陪伴业务，按真实子职责归位
-├── PianoSetup/      # 钢琴选择、连接、校准
-├── Tracking/        # 原生追踪与真实设备输入
-├── Recording/       # 既有录制与回放
-├── Diagnostics/     # 诊断的宿主入口
-└── Infrastructure/  # 确有共享用途的宿主基础能力
+└── Diagnostics/     # 诊断的宿主入口
 ```
 
 `HappyPianistMac` 使用同一原则：少量 App 装配和 Recital 平台代码可平铺或按实际功能归位，不为与 AVP 对称创建目录。两端共享能力仍归 Shared/独立 package；独立动作研究归实际研究 target。禁止将本来应共享的算法复制进功能目录，禁止将功能内重新划为四类横向树；真正的模块独立性由 target、公开接口和依赖门禁证明，不由文件夹层级证明。
 
-本轮迁移、源文件身份及行为等价验收由[架构计划 P4-T3](../.github/features/architecture-refactoring/plan-p4.md#p4-t3)负责；练习与 AI 仅原样归位及必要依赖迁移，不重写业务。
+本轮迁移、源文件身份及行为等价验收由[架构计划 P4-T3](../.github/features/architecture-refactoring/plan-p4.md#p4-t3)负责。
 
 <a id="architecture-quality"></a>
 ### 架构质量判据
@@ -102,14 +96,12 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 
 | 范围 | 职责与入口 |
 | --- | --- |
-| AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
-| 曲库 | `SongLibraryViewModel` 编排选择、导入和历史；文件事务、索引和进度由共享包维护。 |
+| AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖。 |
+| 曲库 | `SongLibraryViewModel` 编排选择与导入；文件事务及索引由共享包维护。 |
 | [R1 欣赏](../Shared/Recital/) | 每个宿主只持有一个 `RecitalSession` 与一座 `RecitalSpatialRuntime` 舞台。`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。 |
 | [Mac 欣赏](configuration.md#mac-recital) | `HappyPianistMacApp` 只装配内置演出。`MacRecitalView` 用 RealityView 呈现，视角只移动相机。 |
-| 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
-| 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
-| 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；独立 MIDIIO 提供 CoreMIDI 事件及输出；Practice 拥有输出度量与产品诊断映射。 |
-| 空间呈现 | `GrandPiano` 装配琴键、制音器和踏板；`ImmersiveView` 呈现练习引导和手部。这些呈现层不拥有曲谱、练习进度或评分。 |
+| 演奏准备 | `PracticePreparationService` 是欣赏和离线工具实际使用的现存入口；旧命名待 P2 迁移，职责为曲谱解释、指法与演奏计划。 |
+| 空间呈现 | `GrandPiano` 装配琴键、制音器和踏板；欣赏运行时按实际时钟呈现模型及动作。 |
 
 两个 App target 直接编译 [Shared](../Shared/) 下的同一份源码，不从彼此的目录挑文件，也不另发 Swift 包。
 `Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端共用同一播放时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
@@ -118,30 +110,20 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
 `Packages/MusicXML` 已拆为格式包，当前仍直接依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。MusicXML → MusicCore 是待整改的过渡依赖，不符合上述长期目标；现行 manifest 和公共 API 尚未完成分离。
-`Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有播放和 Take 导出由 Practice 提供确定时基及已排序的通道事件。
-`Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。现有 MIDI 1/2 输入与 MIDI 1 输出保留原行为。
+`Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
+`Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释及练习逻辑、输出度量及 MIDI 通信诊断映射；Diagnostics 仍拥有记录与持久化。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释与物理规划；Diagnostics 仍拥有记录与持久化。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 
 ## 现有用户流程
 
-正式 App 启动 Library 窗口，从曲库选曲或导入 MusicXML，选择钢琴模式并完成必要准备，
-进入 Practice 窗口。校准和练习使用同一个 mixed ImmersiveSpace。
-选择虚拟钢琴时，练习窗口取得空间后再打开三角琴 Volume；欣赏与练习互斥，不同时展示两台琴。
-关闭三角琴会结束本次虚拟琴追踪，可在练习窗口重新打开。坐标与输入见[空间表现](data-flow.md#空间表现)。
-空间实体的显示由当前会话与 tracking 状态驱动；退出须关闭本次输入输出和空间资源，
-并按[存储契约](storage.md)结束并保存会话。
-`AppState` 为练习／校准沉浸空间发放带代次的唯一所有权凭据；欣赏 Volume 不占用该空间。
-入口在打开前保存自己的凭据，失败、取消、窗口消失及异步关闭只释放该凭据；
-关闭完成前不允许新的所有者接管，旧窗口或旧回调不能关闭新空间。
-
 曲库保留平面 Window，中央由 `LibraryStagePreview` 的 RealityView 呈现静态三维人物和钢琴。
 `LiveAppGraph` 为已有 `RecitalArchiveLoader` 注入一个舞台配置入口。加载者只解析一次不可变的包内配置及资产，`RecitalSession` 通过 `RecitalSpatialRuntime` 只加载一次当前实际钢琴、人物和照明。曲库与欣赏各有系统窗口和 RealityView，但交接同一组实体，不因曲目或动作版本变化重建舞台。
-预览随窗口布局等比适配，独立于所选曲目，只呈现静止舞台，不准备音频或启动逐帧动作；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突与错误、练习记录重置确认、诊断概况／导出／清除及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产；切往欣赏时转交，离开曲库且不进入欣赏时释放。
-曲目由原生曲谱选择 Popover 或上一首／下一首按钮选择，显式导入 MusicXML；删除非内置曲目须确认。右侧练习记录 Ornament 默认隐藏，由曲库内的练习记录按钮控制，不改变记录的存储与恢复。
-底部在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume，不要求练习校准或启动 R2 会话。
+预览随窗口布局等比适配，独立于所选曲目，只呈现静止舞台，不准备音频或启动逐帧动作；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突与错误、诊断概况／导出／清除及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产；切往欣赏时转交，离开曲库且不进入欣赏时释放。
+曲目由原生曲谱选择 Popover 或上一首／下一首按钮选择，显式导入 MusicXML；删除非内置曲目须确认。
+底部在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume。
 通过同一个曲库解析器取得实际谱面，以 SHA-256 匹配演出归档；无匹配归档则仅呈现明确标注的静态人物和钢琴。
 共同基准曲优先从 `R1Recitals.bundle/SeedScores` 进入曲库，曲库读取谱面，欣赏从同版原生演奏计划和统一音源生成音频。
 无同版动作时人物保持静态，琴键、制音器和踏板仍由同一采样时钟驱动；完整音乐、乐谱与人物动作分别验收。
@@ -168,11 +150,10 @@ Volume 在前下沿使用单一原生玻璃 Ornament（`bottomFront`），避免
 已有实际 Float 层级与 GPU 几何对照，完整双手演出、材质／法线表现、长期资源预算和真机体验仍未验收。
 萨蒂是共同音乐基准，完整人物演出尚未通过最终验收；隔离静态人物、短研究样例或 SDK 动画探针不能作为正式演出。
 
-即兴伴奏与练习共享虚拟三角琴，不创建第二架琴或额外角色。实琴练习只输出伴奏，不另放虚拟琴。
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
-练习与欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；离线图在接线前进入手动渲染模式，销毁前不切回实时硬件模式。欣赏播放器拥有临时 CAF 与实际样本时钟，仅在播放时创建输出图，暂停、曲终及关闭时释放输出图；恢复从实际呈现的源样本位置继续，避免跳过未播放的缓冲尾部。同步音频文件及图操作由独立串行执行器承载，不阻塞 Swift 协作执行器。
-音频会话属于进程，而非某个播放器：欣赏、练习合成、AI 及麦克风尚未统一会话所有权，不能由单一播放器擅自停用全局 `AVAudioSession`。统一所有权与按实际输入需求选择类别仍待[架构计划 P4-T1](../.github/features/architecture-refactoring/plan-p4.md#p4-t1)实施及验收；R1 保留完整演出的实际音路与质量验收。
+双端欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；离线图在接线前进入手动渲染模式，销毁前不切回实时硬件模式。欣赏播放器拥有临时 CAF 与实际样本时钟，仅在播放时创建输出图，暂停、曲终及关闭时释放输出图；恢复从实际呈现的源样本位置继续，避免跳过未播放的缓冲尾部。同步音频文件及图操作由独立串行执行器承载，不阻塞 Swift 协作执行器。
+当前 AVP 音频会话写入只在 `RecitalAudioPlayer`；其生命周期、路由及中断恢复仍由[架构计划 P4-T1](../.github/features/architecture-refactoring/plan-p4.md#p4-t1)核验，不为已退役业务增设协调层。R1 保留完整演出的实际音路与质量验收。
 `Tools/Build/` 负责构建装配和工程检查，`Tools/Testing/` 负责测试启动与录制验收；钢琴直接维护[正式资产](../Resources/Piano/README.md)，人物制作归入 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
 `Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
 人物离线转换及测试归 `Tools/Performer/native/` 和 `Tools/Performer/tests/`，手部与光照素材生成入口归 `Tools/`。
@@ -221,10 +202,8 @@ Blender 及现有转换器继续负责资产制作，不为纯 Swift 重建成�
 
 ## 跨模块契约
 
-- 曲谱解释、演奏时钟、输入观察与渲染之间的数据方向见[数据流](data-flow.md)。
+- 曲谱解释、演奏时钟与渲染之间的数据方向见[数据流](data-flow.md)。
 - 持久化、导入事务、恢复及隐私见[存储](storage.md)。
-- 音乐生成和陪伴决策的后端契约及播放状态见[AI 陪伴](ai-companion-requirements.md)；
-  新增研发优先级见 Roadmap。
 - SDK、原生资源、工具链和权限见[配置](configuration.md)，验证见[测试](testing.md)。
 
 具体文件、调用者和实现以 CodeGraph、源码及有效构建配置为准。

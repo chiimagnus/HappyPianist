@@ -28,12 +28,6 @@ Packages/HappyPianistCore/Package.resolved
 
 # ===== Python =====
 
-python_backend/**/.venv*/
-python_backend/**/out/
-python_backend/.outputs/
-python_backend/.datasets/
-python_backend/.models/
-
 __pycache__/
 .pytest_cache/
 *.egg-info/
@@ -43,7 +37,6 @@ __pycache__/
 *.mlpackage
 *.mlmodel
 *.mlmodelc
-Resources/App/Models/
 
 # Local offline recital motion candidates and generated Xcode file lists
 Resources/Music/*/motions/

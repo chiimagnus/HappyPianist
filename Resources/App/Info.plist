@@ -2,23 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSHandsTrackingUsageDescription</key>
-	<string>HappyPianist uses hand tracking to detect piano-key contact, guide practice steps, and display your live fluorescent hand visualization.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>用于在 Step3 练习中识别你弹奏的真实钢琴音符，并判断是否匹配当前高亮音符。</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>用于在 App 内连接钢琴的蓝牙 MIDI，并接收你弹奏的音符用于练习引导。</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>用于发现并连接局域网内的 AI 服务，生成即兴伴奏。</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_lpduet._tcp</string>
-	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -66,16 +49,6 @@
 		<string>UIWindowSceneSessionRoleApplication</string>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
-		<key>UISceneConfigurations</key>
-		<dict>
-			<key>UISceneSessionRoleImmersiveSpaceApplication</key>
-			<array>
-				<dict>
-					<key>UISceneInitialImmersionStyle</key>
-					<string>UIImmersionStyleMixed</string>
-				</dict>
-			</array>
-		</dict>
 	</dict>
 </dict>
 </plist>

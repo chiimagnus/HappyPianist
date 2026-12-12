@@ -770,7 +770,7 @@ func recoveryRollsForwardOrphanAdoptionAndBlocksTamperedTarget() async throws {
 
 @MainActor
 @Test
-func importQueueCancelsConflictThenCommitsNextAndGatesPracticeAndDelete() async {
+func importQueueCancelsConflictThenCommitsNextAndGatesDelete() async {
     let existing = makeImportEntry(fileName: "existing.musicxml")
     let pendingID = UUID()
     let committedID = UUID()
@@ -805,10 +805,7 @@ func importQueueCancelsConflictThenCommitsNextAndGatesPracticeAndDelete() async 
         Issue.record("Expected pending conflict")
         return
     }
-    var started = false
-    viewModel.startPractice(entryID: existing.id) { _ in started = true }
     await viewModel.deleteEntry(entryID: existing.id)
-    #expect(started == false)
     #expect(viewModel.index.entries == [existing])
 
     await viewModel.cancelPendingImport(operationID: pendingID)

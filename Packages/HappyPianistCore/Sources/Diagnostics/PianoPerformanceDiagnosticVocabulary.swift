@@ -4,10 +4,6 @@ public enum PianoPerformanceDiagnosticStage: String, Codable, CaseIterable, Send
     case preparation
     case plan
     case playback
-    case input
-    case alignment
-    case assessment
-    case coaching
 }
 
 public enum PianoPerformanceDiagnosticOutcome: String, Codable, CaseIterable, Sendable {
@@ -22,12 +18,6 @@ public enum PianoPerformanceDiagnosticCapability: String, Codable, CaseIterable,
     case scoreParsing
     case performancePlan
     case localSampler
-    case externalMIDI
-    case midiInput
-    case audioPitchInput
-    case handTrackingInput
-    case scoreAlignment
-    case performanceAssessment
 }
 
 public enum PianoPerformanceDurationBucket: String, Codable, CaseIterable, Sendable {

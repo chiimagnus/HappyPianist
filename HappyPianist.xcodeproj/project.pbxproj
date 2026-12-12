@@ -12,7 +12,6 @@
 		A10100000000000000000001 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = A10100000000000000000003 /* Diagnostics */; };
 		A10200000000000000000001 /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000004 /* MusicXML */; };
 		A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000006 /* HappyPianistTestFixtures */; };
-		A10300000000000000000001 /* MIDIIO in Frameworks */ = {isa = PBXBuildFile; productRef = A10300000000000000000003 /* MIDIIO */; };
 		A10400000000000000000001 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* Practice */; };
 		A10500000000000000000001 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = A10500000000000000000003 /* PianoNotation */; };
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
@@ -119,7 +118,6 @@
 				A10100000000000000000001 /* Diagnostics in Frameworks */,
 				A10700000000000000000001 /* MusicCore in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
-				A10300000000000000000001 /* MIDIIO in Frameworks */,
 				A10400000000000000000001 /* Practice in Frameworks */,
 				A10500000000000000000001 /* PianoNotation in Frameworks */,
 				A10600000000000000000001 /* Library in Frameworks */,
@@ -213,7 +211,6 @@
 				A10100000000000000000003 /* Diagnostics */,
 				A10700000000000000000003 /* MusicCore */,
 				A10200000000000000000004 /* MusicXML */,
-				A10300000000000000000003 /* MIDIIO */,
 				A10400000000000000000003 /* Practice */,
 				A10500000000000000000003 /* PianoNotation */,
 				A10600000000000000000003 /* Library */,
@@ -333,7 +330,6 @@
 			packageReferences = (
 				A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */,
 				A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */,
-				A10900000000000000000005 /* XCLocalSwiftPackageReference "Packages/MIDIIO" */,
 				A11000000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoNotation" */,
 				A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */,
 			);
@@ -916,10 +912,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/PianoNotation;
 		};
-		A10900000000000000000005 /* XCLocalSwiftPackageReference "Packages/MIDIIO" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/MIDIIO;
-		};
 		A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/MusicXML;
@@ -954,11 +946,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
 			productName = HappyPianistTestFixtures;
-		};
-		A10300000000000000000003 /* MIDIIO */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A10900000000000000000005 /* XCLocalSwiftPackageReference "Packages/MIDIIO" */;
-			productName = MIDIIO;
 		};
 		A10400000000000000000003 /* Practice */ = {
 			isa = XCSwiftPackageProductDependency;
