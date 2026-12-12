@@ -157,6 +157,7 @@ public enum GrandStaffScorePaperRenderer {
                     let range = lower..<upper
                     let expectedItems = Set(reference.items.filter { range.contains($0.tick) }.map(\.id))
                     let expectedRests = Set(reference.rests.filter { range.contains($0.tick) }.map(\.id))
+                    let expectedLyrics = Set(reference.lyrics.labels.filter { range.contains($0.tick) }.map(\.id))
                     let expectedStyles = reference.measureStyles.map(\.symbol).filter {
                         $0.startTick < range.upperBound && $0.endTick > range.lowerBound
                     }
@@ -178,6 +179,13 @@ public enum GrandStaffScorePaperRenderer {
                         let fits = Set(layout.items.map(\.id)) == expectedItems
                             && Set(layout.rests.map(\.id)) == expectedRests
                             && layout.measureStyles.map(\.symbol) == expectedStyles
+                            && Set(layout.lyrics.labels.map(\.id)) == expectedLyrics
+                            && layout.lyrics.labels.allSatisfy { label in
+                                let viewport = presentation.viewportLayout
+                                let x = viewport.contentMinX + label.point.x * viewport.globalUnit
+                                return x + label.bounds.minX * viewport.globalUnit >= viewport.contentMinX
+                                    && x + label.bounds.maxX * viewport.globalUnit <= viewport.contentMaxX
+                            }
                             && anchors.allSatisfy { (0.09...0.91).contains($0) }
                             && layout.measureStyles.allSatisfy { placement in
                                 let viewport = presentation.viewportLayout
@@ -427,7 +435,7 @@ public enum GrandStaffScorePaperRenderer {
             attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
             context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
             directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
-            staffRegions: layout.staffRegions)
+            staffRegions: layout.staffRegions, lyrics: layout.lyrics)
         return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
             focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
             beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)

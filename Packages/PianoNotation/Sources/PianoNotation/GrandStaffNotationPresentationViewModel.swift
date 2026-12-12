@@ -71,9 +71,11 @@ struct GrandStaffNotationPresentationViewModel {
             lineSpacing: lineSpacing,
             header: header
         )
+        let relatedTicks = overlay.activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
         let staffStepBounds = resolvedStaffStepBounds(
             prepared: prepared,
-            activeTickRange: overlay.activeTickRange
+            activeTickRange: overlay.activeTickRange,
+            relatedTicks: relatedTicks
         )
 
         let notationLayout = layoutService.makeLayout(
@@ -84,6 +86,11 @@ struct GrandStaffNotationPresentationViewModel {
             scrollTick: scrollTick
         )
 
+        let lyricInterstaffRoom = prepared.lyricExtentSteps.contains { entry in
+            guard (overlay.activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) else { return false }
+            let top = prepared.input.projection.staffLayout.definition(staffNumber: entry.staffNumber, atTick: entry.tick).lineCount
+            return entry.staffNumber == 1 ? entry.step < 0 : entry.step > (top - 1) * 2
+        }
         let viewportLayout = viewportLayoutService.makeLayout(
             size: size,
             lineSpacing: lineSpacing,
@@ -105,7 +112,8 @@ struct GrandStaffNotationPresentationViewModel {
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
                 GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
-            writtenStaffDistance: writtenStaffDistance, engravingMetrics: prepared.metrics
+            writtenStaffDistance: writtenStaffDistance, lyricInterstaffRoom: lyricInterstaffRoom,
+            engravingMetrics: prepared.metrics
         )
 
         return GrandStaffNotationPresentation(
@@ -130,7 +138,8 @@ struct GrandStaffNotationPresentationViewModel {
 
     private func resolvedStaffStepBounds(
         prepared: GrandStaffNotationLayoutService.Prepared,
-        activeTickRange: Range<Int>?
+        activeTickRange: Range<Int>?,
+        relatedTicks: Set<Int>
     ) -> GrandStaffNotationViewportLayoutService.StaffStepBounds {
         var minTrebleStep = 0
         var maxTrebleStep = 8
@@ -138,7 +147,6 @@ struct GrandStaffNotationPresentationViewModel {
         var maxBassStep = 8
 
         // A clipped span may still depend on both of its source anchors.
-        let relatedTicks = activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
         for entry in prepared.staffExtentSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
             let step = entry.step
             if entry.staffNumber >= 2 {

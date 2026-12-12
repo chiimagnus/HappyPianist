@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import MusicCore
 
 /// Native shaped text in staff-space coordinates. The same paths are measured
 /// during layout and drawn by Canvas; font substitution is CoreText's job.
@@ -12,9 +13,10 @@ struct GrandStaffWrittenTextInk: Equatable {
     static func measure(
         _ text: String, attributes local: [String: String], musicFont: Bool = false,
         referenceEmStaffSpaces: Double = 0.72, metrics: GrandStaffEngravingMetrics = .init(),
-        normalizedBy outerScale: Double = 1
+        normalizedBy outerScale: Double = 1, lyricVerse: ScoreWrittenLyric.Verse? = nil
     ) -> Self {
-        let attributes = musicFont ? local : metrics.wordAttributes(local)
+        let attributes = musicFont ? local : lyricVerse.map { metrics.lyricAttributes($0, local: local) }
+            ?? metrics.wordAttributes(local)
         // Shape in one reference em; explicit point/CSS sizes scale the
         // measured ink rather than selecting a second automatic fit.
         let size = 32.0

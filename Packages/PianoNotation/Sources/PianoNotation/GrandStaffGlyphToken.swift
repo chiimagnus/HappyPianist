@@ -615,6 +615,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
     case ventiquattresimaAlta
     case ventiquattresimaBassa
     case ventiquattresimaBassaMb
+    case lyricsElisionNarrow
+    case lyricsElision
+    case lyricsElisionWide
+    case lyricsHyphenBaseline
+    case lyricsHyphenBaselineNonBreaking
+    case lyricsTextRepeat
 
     public var smuflCodePoint: UInt32 {
         switch self {
@@ -1230,6 +1236,12 @@ public enum GrandStaffGlyphToken: String, CaseIterable, Equatable, Hashable, Sen
         case .ventiquattresimaAlta: 0xF4C6
         case .ventiquattresimaBassa: 0xF4C7
         case .ventiquattresimaBassaMb: 0xF4C9
+        case .lyricsElisionNarrow: 0xE550
+        case .lyricsElision: 0xE551
+        case .lyricsElisionWide: 0xE552
+        case .lyricsHyphenBaseline: 0xE553
+        case .lyricsHyphenBaselineNonBreaking: 0xE554
+        case .lyricsTextRepeat: 0xE555
         }
     }
 

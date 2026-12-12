@@ -153,6 +153,7 @@ public struct ScoreMeasureSpan: Equatable, Identifiable, Sendable {
     public let sourceMeasureIndex: Int
     public let sourceMeasureNumberToken: String?
     public let occurrenceIndex: Int
+    public let repeatPass: Int?
     public let startTick: Int
     public let endTick: Int
 
@@ -178,13 +179,15 @@ public struct ScoreMeasureSpan: Equatable, Identifiable, Sendable {
         sourceMeasureNumberToken: String?,
         occurrenceIndex: Int,
         startTick: Int,
-        endTick: Int
+        endTick: Int,
+        repeatPass: Int? = nil
     ) {
         self.partID = partID
         self.measureNumber = measureNumber
         self.sourceMeasureIndex = sourceMeasureIndex
         self.sourceMeasureNumberToken = sourceMeasureNumberToken
         self.occurrenceIndex = occurrenceIndex
+        self.repeatPass = repeatPass
         self.startTick = startTick
         self.endTick = endTick
     }

@@ -53,6 +53,21 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     func wordAttributes(_ local: [String: String]) -> [String: String] {
         defaults.wordFont.merging(local) { _, explicit in explicit }
     }
+    func lyricAttributes(_ verse: ScoreWrittenLyric.Verse, local: [String: String]) -> [String: String] {
+        let matching = defaults.lyricStyles.enumerated().filter { _, style in
+            (style.verse.number == nil || style.verse.number == verse.number)
+                && (style.verse.name == nil || style.verse.name == verse.name)
+        }.sorted { a, b in
+            func specificity(_ style: ScoreEngravingDefaults.LyricStyle) -> Int {
+                (style.verse.number == nil ? 0 : 1) + (style.verse.name == nil ? 0 : 1)
+            }
+            let x = specificity(a.element), y = specificity(b.element)
+            return x == y ? a.offset < b.offset : x < y
+        }
+        return matching.reduce(into: [:]) { $0.merge($1.element.attributes) { _, newer in newer } }
+            .merging(local) { _, explicit in explicit }
+    }
+
     // All values are expressed in staff spaces; the viewport applies the display scale once.
     let smuflEmSize = 4.0
     var staffLineThickness: Double { lineWidth("staff", fallback: 0.13) }

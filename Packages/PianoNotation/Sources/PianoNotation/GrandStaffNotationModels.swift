@@ -117,6 +117,7 @@ struct GrandStaffNotationLayout: Equatable {
     var endings: [GrandStaffEndingSegment] = []
     var measureStyles: [GrandStaffMeasureStyleLayout.Placement] = []
     var staffRegions: [GrandStaffStaffGeometry.Region] = []
+    var lyrics: GrandStaffLyricLayout = .empty
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {
