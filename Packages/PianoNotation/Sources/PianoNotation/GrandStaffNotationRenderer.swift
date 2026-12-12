@@ -312,7 +312,7 @@ struct GrandStaffNotationRenderer {
                     }
                 }
             } else {
-                let lineWidth = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
+                let lineWidth = strokeWidth(engravingMetrics.hairpinThickness * line.editorialScale, layout: layout)
                 let type = line.appearance.lineType
                 let dash: [CGFloat] = switch type {
                 case .dashed: [max(lineWidth, line.appearance.dashLength * spacing),
@@ -326,6 +326,10 @@ struct GrandStaffNotationRenderer {
                 local.stroke(path, with: .color(color.opacity(0.82)), style: StrokeStyle(
                     lineWidth: lineWidth, lineCap: type == .dotted ? .round : .butt,
                     dash: dash, dashPhase: phase))
+            }
+            for (anchor, enclosure) in [(a, line.leadingEnclosure), (b, line.trailingEnclosure)] where !enclosure.isEmpty {
+                context.fill(enclosure.applying(.init(a: spacing, b: 0, c: 0, d: -spacing, tx: anchor.x, ty: anchor.y)),
+                             with: .color(color.opacity(0.82)))
             }
             if let label = line.label, let fraction = line.labelFraction {
                 let gap = (line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.15) + 0.2
@@ -702,21 +706,37 @@ struct GrandStaffNotationRenderer {
                     CGPoint(x: x + dx * layout.lineSpacing, y: y + dy * layout.lineSpacing)
                 }
                 var bracket = Path()
-                bracket.move(to: point(geometry.upperX + GrandStaffNonArpeggiateInk.hook, geometry.upperY))
+                bracket.move(to: point(geometry.upperX + geometry.hook, geometry.upperY))
                 bracket.addLine(to: point(geometry.upperX, geometry.upperY))
                 bracket.addLine(to: point(geometry.lowerX, geometry.lowerY))
-                bracket.addLine(to: point(geometry.lowerX + GrandStaffNonArpeggiateInk.hook, geometry.lowerY))
+                bracket.addLine(to: point(geometry.lowerX + geometry.hook, geometry.lowerY))
                 context.stroke(bracket, with: .color(writtenColor(ink.argb).opacity(0.65)),
-                    style: .init(lineWidth: strokeWidth(GrandStaffNonArpeggiateInk.lineWidth, layout: layout)))
+                    style: .init(lineWidth: strokeWidth(geometry.lineWidth, layout: layout)))
+                if !geometry.enclosure.isEmpty {
+                    let unit = layout.lineSpacing
+                    context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: y)),
+                                 with: .color(writtenColor(ink.argb).opacity(0.65)))
+                }
             case let .arpeggio(token):
                 guard let ink = mark.arpeggioInk else { continue }
                 let geometry = ink.geometry(staffBottomDistance:
                     Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing))
-                drawGlyph(token, baselineAt: CGPoint(
-                    x: layout.xPosition(mark.xPosition, clamped: false) + geometry.x * layout.lineSpacing,
-                    y: layout.trebleBottomLineY + geometry.baselineY * layout.lineSpacing),
+                let unit = layout.lineSpacing
+                let x = layout.xPosition(mark.xPosition, clamped: false)
+                let y = layout.trebleBottomLineY
+                let baseline = CGPoint(x: x + geometry.x * unit, y: y + geometry.baselineY * unit)
+                var target = context
+                if geometry.widthScale != 1 {
+                    target.concatenate(.init(a: geometry.widthScale, b: 0, c: 0, d: 1,
+                        tx: baseline.x * (1 - geometry.widthScale), ty: 0))
+                }
+                drawGlyph(token, baselineAt: baseline,
                     centeredOnAdvance: false, scale: geometry.scale,
-                    color: writtenColor(ink.argb), opacity: 0.65, in: context, layout: layout)
+                    color: writtenColor(ink.argb), opacity: 0.65, in: target, layout: layout)
+                if !geometry.enclosure.isEmpty {
+                    context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: y)),
+                                 with: .color(writtenColor(ink.argb).opacity(0.65)))
+                }
             case .pedalChange:
                 let point = markPoint(mark, layout: layout)
                 drawGlyph(
@@ -1150,7 +1170,13 @@ struct GrandStaffNotationRenderer {
         let curve = GrandStaffCurveGeometry(start: start, end: end,
             startControl: startOccurrenceID == nil ? nil : appearance.start,
             endControl: endOccurrenceID == nil ? nil : appearance.end,
-            isAbove: appearance.curveIsAbove(voice: voice), height: height, spacing: layout.lineSpacing)
+            isAbove: appearance.curveIsAbove(voice: voice), height: height * appearance.editorialScale, spacing: layout.lineSpacing)
+        for (point, enclosure, continuation) in [(start, appearance.leadingEnclosure, leadingContinuation),
+            (end, appearance.trailingEnclosure, trailingContinuation)] where !continuation && !enclosure.isEmpty {
+            let unit = layout.lineSpacing
+            context.fill(enclosure.applying(.init(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)),
+                         with: .color(writtenColor(appearance.line.argb).opacity(0.42)))
+        }
         var path = Path()
         path.move(to: start)
         if appearance.line.lineType == .wavy {
@@ -1161,8 +1187,8 @@ struct GrandStaffNotationRenderer {
             path.addQuadCurve(to: end, control: curve.quadraticControl)
         }
         let middleKey = widthFamily + " middle", tipKey = widthFamily + " tip"
-        let middle = engravingMetrics.lineWidth(middleKey, fallback: 0.10)
-        let tip = engravingMetrics.lineWidth(tipKey, fallback: 0.10)
+        let middle = engravingMetrics.lineWidth(middleKey, fallback: 0.10) * appearance.editorialScale
+        let tip = engravingMetrics.lineWidth(tipKey, fallback: 0.10) * appearance.editorialScale
         if engravingMetrics.defaults.lineWidths[middleKey] != nil || engravingMetrics.defaults.lineWidths[tipKey] != nil {
             if appearance.line.lineType == .solid || appearance.line.lineType == .wavy {
                 let points = appearance.line.lineType == .wavy ? curve.wavePoints(spacing: layout.lineSpacing)
@@ -1237,7 +1263,7 @@ struct GrandStaffNotationRenderer {
             )
             guard end.x > start.x else { continue }
             let outwardY = (isAbove ? min(start.y, end.y) : max(start.y, end.y))
-                + (isAbove ? -1 : 1) * layout.lineSpacing * Double(1 + tuplet.nestingLevel)
+                + (isAbove ? -1 : 1) * layout.lineSpacing * Double(1 + tuplet.nestingLevel) * tuplet.display.editorial.scale
             let centerX = (start.x + end.x) / 2
             let label = tuplet.display.label
             let labelSize = label.map { CGSize(width: $0.bounds.width * layout.lineSpacing,
@@ -1255,7 +1281,7 @@ struct GrandStaffNotationRenderer {
 
             if hasBracket {
                 var bracket = Path()
-                let hook = (isAbove ? 0.45 : -0.45) * layout.lineSpacing
+                let hook = (isAbove ? 0.45 : -0.45) * layout.lineSpacing * tuplet.display.editorial.scale
                 let left = CGPoint(x: start.x, y: outwardY)
                 let right = CGPoint(x: end.x, y: outwardY)
                 let leftGap = CGPoint(x: centerX - numberGap, y: outwardY)
@@ -1283,8 +1309,15 @@ struct GrandStaffNotationRenderer {
                 context.stroke(
                     bracket,
                     with: .color(Color.primary.opacity(0.42)),
-                    style: .init(lineWidth: strokeWidth(engravingMetrics.lineWidth("tuplet bracket", fallback: 0.10), layout: layout))
+                    style: .init(lineWidth: strokeWidth(engravingMetrics.lineWidth("tuplet bracket", fallback: 0.10)
+                        * tuplet.display.editorial.scale, layout: layout))
                 )
+                for (point, enclosure, continuation) in [(left, tuplet.display.leadingEnclosure, tuplet.continuesFromPrevious),
+                    (right, tuplet.display.trailingEnclosure, tuplet.continuesToNext)] where !continuation && !enclosure.isEmpty {
+                    let unit = layout.lineSpacing
+                    context.fill(enclosure.applying(.init(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)),
+                        with: .color(Color.primary.opacity(0.42)))
+                }
             }
 
             if let label {
@@ -1743,6 +1776,13 @@ struct GrandStaffNotationRenderer {
                 path.addLine(to: point(at: range.upperBound, offset: offset))
                 context.stroke(path, with: .color(Color.primary.opacity(0.42 * fade)), style: style)
             }
+            for (x, enclosure) in [(tremolo.start.x, tremolo.leadingEnclosure),
+                (tremolo.end.x, tremolo.trailingEnclosure)] where !enclosure.isEmpty {
+                let anchor = point(at: x, offset: 0)
+                let unit = layout.lineSpacing
+                context.fill(enclosure.applying(.init(a: unit, b: 0, c: 0, d: -unit, tx: anchor.x, ty: anchor.y)),
+                             with: .color(Color.primary.opacity(0.42 * fade)))
+            }
         }
     }
 
@@ -1804,10 +1844,14 @@ struct GrandStaffNotationRenderer {
         let space = layout.lineSpacing * scale
         for glyph in ink.glyphs {
             drawGlyph(glyph.token, baselineAt: CGPoint(
-                x: center.x - (glyph.bounds.minX + glyph.bounds.maxX) / 2 * space,
-                y: center.y + (glyph.centerY + (glyph.bounds.minY + glyph.bounds.maxY) / 2) * space
-            ), centeredOnAdvance: true, scale: scale, color: .primary,
+                x: center.x - (glyph.bounds.minX + glyph.bounds.maxX) / 2 * space * glyph.scale,
+                y: center.y + (glyph.centerY + (glyph.bounds.minY + glyph.bounds.maxY) / 2 * glyph.scale) * space
+            ), centeredOnAdvance: true, scale: scale * glyph.scale, color: .primary,
                 opacity: 0.45 * fadeScale, in: context, layout: layout)
+        }
+        if !ink.enclosure.isEmpty {
+            context.fill(ink.enclosure.applying(.init(a: space, b: 0, c: 0, d: -space, tx: center.x, ty: center.y)),
+                         with: .color(Color.primary.opacity(0.45 * fadeScale)))
         }
     }
 

@@ -47,8 +47,13 @@ extension GrandStaffEngravingMetrics {
     func editorialEnclosurePath(bounds: CGRect, editorial: ScoreEditorial?,
                                 side: EditorialEnclosureSide? = nil) -> Path {
         guard !bounds.isNull, !bounds.isEmpty else { return Path() }
-        let enclosures = GrandStaffGlyphEnclosure.editorial(editorial)
-        guard !enclosures.isEmpty else { return Path() }
+        return editorialEnclosurePath(bounds: bounds,
+            enclosures: GrandStaffGlyphEnclosure.editorial(editorial), side: side)
+    }
+
+    func editorialEnclosurePath(bounds: CGRect, enclosures: [GrandStaffGlyphEnclosure],
+                                side: EditorialEnclosureSide? = nil) -> Path {
+        guard !bounds.isNull, !bounds.isEmpty, !enclosures.isEmpty else { return Path() }
         let glyph = enclosing(.init(minX: bounds.minX, minY: bounds.minY,
             maxX: bounds.maxX, maxY: bounds.maxY), with: enclosures)
         var path = Path()
@@ -103,5 +108,36 @@ extension GrandStaffEngravingMetrics {
             )
         }
         return GrandStaffEnclosedGlyph(bounds: extent, components: components)
+    }
+}
+
+
+/// A span preserves its longitudinal extent. Editorial size changes the
+/// mark's own ink, while its original musical endpoints remain fixed.
+struct GrandStaffEditorialStyle: Equatable, Sendable {
+    var scale: Double = 1
+    var enclosures: [GrandStaffGlyphEnclosure] = []
+
+    init() {}
+
+    init(_ declarations: [ScoreEditorial?], metrics: GrandStaffEngravingMetrics) {
+        let attributes = declarations.compactMap { $0?.displayAttributes }
+            .reversed().reduce(into: [String: String]()) { $0.merge($1) { _, current in current } }
+        let size = attributes["size"].flatMap(ScoreNoteSize.init(writtenToken:))
+        scale = size.map(metrics.noteSizeRatio) ?? 1
+        enclosures = (attributes["parentheses"] == "yes" ? [.accidentalParentheses] : [])
+            + (attributes["bracket"] == "yes" ? [.accidentalBrackets] : [])
+    }
+
+    func enclosure(bounds: CGRect, side: GrandStaffEngravingMetrics.EditorialEnclosureSide? = nil,
+                   metrics: GrandStaffEngravingMetrics) -> Path {
+        metrics.editorialEnclosurePath(bounds: bounds, enclosures: enclosures, side: side)
+    }
+
+    func endpointEnclosure(height: Double, side: GrandStaffEngravingMetrics.EditorialEnclosureSide,
+                           metrics: GrandStaffEngravingMetrics) -> Path {
+        let height = max(0.5, height)
+        return enclosure(bounds: CGRect(x: -0.15, y: -height / 2, width: 0.3, height: height),
+                         side: side, metrics: metrics)
     }
 }

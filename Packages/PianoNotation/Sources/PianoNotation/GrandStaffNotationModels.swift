@@ -137,6 +137,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     var hasGraceSlash = false
     var singleTremolos: [GrandStaffSingleTremolo] = []
     var doubleTremoloStrokes: Int = 0
+    var doubleTremoloEditorial = GrandStaffEditorialStyle()
     var oppositeStem: GrandStaffNotationStem? = nil
 
     func stem(on placement: GrandStaffNotationPlacement) -> GrandStaffNotationStem? {

@@ -24,7 +24,10 @@ struct GrandStaffTupletDisplay: Equatable {
     let normal: Portion
     let lineShapeToken: String?
     let isVisible: Bool
-    let label: Label?
+    private(set) var label: Label?
+    private(set) var editorial = GrandStaffEditorialStyle()
+    private(set) var leadingEnclosure = Path()
+    private(set) var trailingEnclosure = Path()
 
     init(tuplet: ScoreTuplet, rhythm: ScoreWrittenRhythm?, metrics: GrandStaffEngravingMetrics = .init()) {
         let numberMode = ScoreTupletDisplayMode(rawValue: tuplet.showNumberToken ?? "actual") ?? .none
@@ -91,10 +94,36 @@ struct GrandStaffTupletDisplay: Equatable {
         return .init(runs: runs, bounds: bounds)
     }
 
+    func styled(_ style: GrandStaffEditorialStyle, end: GrandStaffEditorialStyle,
+                metrics: GrandStaffEngravingMetrics) -> Self {
+        guard style != .init() || end != .init() else { return self }
+        var result = self
+        result.editorial = style
+        if let label {
+            let transform = CGAffineTransform(scaleX: style.scale, y: style.scale)
+            var runs = style.scale == 1 ? label.runs
+                : label.runs.map { Label.Run(path: $0.path.applying(transform), argb: $0.argb) }
+            var bounds = runs.reduce(into: CGRect.null) { $0 = $0.union($1.path.boundingRect) }
+            let enclosure = style.enclosure(bounds: bounds, metrics: metrics)
+            if !enclosure.isEmpty {
+                runs.append(.init(path: enclosure, argb: runs.first?.argb))
+                bounds = bounds.union(enclosure.boundingRect)
+            }
+            result.label = .init(runs: runs, bounds: bounds)
+        } else {
+            result.leadingEnclosure = style.endpointEnclosure(height: style.scale, side: .left, metrics: metrics)
+            result.trailingEnclosure = end.endpointEnclosure(height: style.scale, side: .right, metrics: metrics)
+        }
+        return result
+    }
+
     var isEmpty: Bool { actual.isEmpty && normal.isEmpty }
     /// An outside label occupies its whole height above/below the bracket.
     /// The stable canvas reserves this envelope before a viewport is chosen.
-    var outwardLabelExtent: Double { label.map { $0.bounds.height + 0.25 } ?? 0 }
+    var outwardLabelExtent: Double {
+        max(label.map { Double($0.bounds.height) + 0.25 } ?? 0,
+            [leadingEnclosure, trailingEnclosure].filter { !$0.isEmpty }.map { Double($0.boundingRect.height) / 2 }.max() ?? 0)
+    }
 }
 
 extension ScoreNoteType {

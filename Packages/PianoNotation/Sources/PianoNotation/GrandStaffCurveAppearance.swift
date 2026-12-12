@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import SwiftUI
 import MusicCore
 
 /// Resolve the written endpoint appearance once from the declarations.
@@ -31,8 +32,16 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
     let placementToken: String?
     let isOver: Bool?
     let line: GrandStaffLineStyle
+    let editorialScale: Double
+    let leadingEnclosure: Path
+    let trailingEnclosure: Path
 
-    init(start: [String: String], end: [String: String], inherited: [[String: String]] = []) {
+    init(start: [String: String], end: [String: String], inherited: [[String: String]] = [],
+         editorial: GrandStaffEditorialStyle = .init(), leadingEnclosure: Path = Path(),
+         trailingEnclosure: Path = Path()) {
+        self.editorialScale = editorial.scale
+        self.leadingEnclosure = leadingEnclosure
+        self.trailingEnclosure = trailingEnclosure
         self.start = Endpoint(start)
         self.end = Endpoint(end)
         let declarations = [start, end] + inherited

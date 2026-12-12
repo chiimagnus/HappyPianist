@@ -42,6 +42,9 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
     let appearance: GrandStaffLineStyle
     let wave: Wave?
     let label: Label?
+    var editorialScale: Double = 1
+    var leadingEnclosure: Path = Path()
+    var trailingEnclosure: Path = Path()
     /// Source horizontal length and clipped distance, in staff spaces.
     let sourceWidth: Double
     let phase: Double
@@ -60,7 +63,11 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
             startTick: startTick, endTick: endTick,
             start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
             end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
-            appearance: appearance, wave: wave, label: label, sourceWidth: sourceWidth, phase: phase + a - start.x)
+            appearance: appearance, wave: wave, label: label,
+            editorialScale: editorialScale,
+            leadingEnclosure: a == start.x ? leadingEnclosure : Path(),
+            trailingEnclosure: b == end.x ? trailingEnclosure : Path(),
+            sourceWidth: sourceWidth, phase: phase + a - start.x)
     }
 }
 
@@ -86,6 +93,13 @@ struct GrandStaffNoteLineLayout {
             switch self {
             case .note(let endpoint, _): endpoint.notation.attributes
             case .barline(let boundary): boundary.attributes
+            }
+        }
+
+        var editorial: ScoreEditorial? {
+            switch self {
+            case .note(let endpoint, _): endpoint.notation.editorial
+            case .barline(let boundary): boundary.editorial
             }
         }
 
@@ -207,12 +221,12 @@ struct GrandStaffNoteLineLayout {
             }
         }
 
-        func label(_ endpoint: WrittenEndpoint) -> GrandStaffNoteLineSegment.Label? {
+        func label(_ endpoint: WrittenEndpoint, style: GrandStaffEditorialStyle) -> GrandStaffNoteLineSegment.Label? {
             guard let text = endpoint.text, !text.isEmpty else { return nil }
             let ink = GrandStaffWrittenTextInk.measure(text, attributes: endpoint.attributes,
                 referenceEmStaffSpaces: 0.85, metrics: metrics)
             guard !ink.path.isEmpty else { return nil }
-            return .init(text: text, path: Path(ink.path))
+            return .init(text: text, path: Path(ink.path).applying(.init(scaleX: style.scale, y: style.scale)))
         }
 
         return pairing.occurrences.flatMap { occurrence -> [GrandStaffNoteLineSegment] in
@@ -232,6 +246,10 @@ struct GrandStaffNoteLineLayout {
             // Keep its source fallback, but do not fabricate its line.
             guard span.endpoints.allSatisfy({ $0.notation.hasSupportedNoteLineAppearance }) else { return [] }
             var inheritedAttributes: [String: String] = [:]
+            let editorials = (0..<(endpoints.count - 1)).map { i in
+                GrandStaffEditorialStyle([endpoints[i].editorial, endpoints[i + 1].editorial]
+                    + endpoints[..<i].reversed().map(\.editorial), metrics: metrics)
+            }
             let styles = (0..<(endpoints.count - 1)).compactMap { i -> (GrandStaffLineStyle, GrandStaffNoteLineSegment.Wave?)? in
                 let start = endpoints[i], end = endpoints[i + 1]
                 inheritedAttributes.merge(start.attributes) { _, new in new }
@@ -253,7 +271,7 @@ struct GrandStaffNoteLineLayout {
                         leading: startName.flatMap { $0.isCap ? lineGlyph($0) : nil },
                         trailing: i == endpoints.count - 2
                             ? endName.flatMap { $0.isCap || capTile($0) != tileName ? lineGlyph($0) : nil } : nil,
-                        fontScale: metrics.musicFontRatio(styleToken("font-size")))
+                        fontScale: metrics.musicFontRatio(styleToken("font-size")) * editorials[i].scale)
                 } else { wave = nil }
                 return (appearance, wave)
             }
@@ -321,10 +339,17 @@ struct GrandStaffNoteLineLayout {
                 let a = resolvedPoints[i], b = resolvedPoints[i + 1]
                 guard a.x < b.x, let startIdentity = start.identity, let endIdentity = end.identity else { return nil }
                 let (appearance, wave) = styles[i]
+                let style = editorials[i]
+                let endStyle = GrandStaffEditorialStyle([end.editorial, start.editorial], metrics: metrics)
+                let height = max(style.scale, 2 * (wave?.halfHeight(metrics: metrics) ?? 0))
                 return .init(kind: span.kind, startIdentity: startIdentity, endIdentity: endIdentity,
                     startTick: start.tick, endTick: end.tick,
                     start: a, end: b, appearance: appearance, wave: wave,
-                    label: label(start) ?? (i == endpoints.count - 2 ? label(end) : nil),
+                    label: label(start, style: style) ?? (i == endpoints.count - 2 ? label(end, style: endStyle) : nil),
+                    editorialScale: style.scale,
+                    leadingEnclosure: i == 0 ? style.endpointEnclosure(height: height, side: .left, metrics: metrics) : Path(),
+                    trailingEnclosure: i == endpoints.count - 2
+                        ? endStyle.endpointEnclosure(height: height, side: .right, metrics: metrics) : Path(),
                     sourceWidth: b.x - a.x, phase: 0)
             }
         }
