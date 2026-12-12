@@ -3,6 +3,37 @@ import MusicCore
 import Foundation
 import MusicXML
 
+public struct PerformanceOutputApproximation: Equatable, Sendable {
+    public let controllerNumber: UInt8
+    public let sourceValue: UInt8
+    public let renderedValue: UInt8
+
+    public init(controllerNumber: UInt8, sourceValue: UInt8, renderedValue: UInt8) {
+        self.controllerNumber = controllerNumber
+        self.sourceValue = sourceValue
+        self.renderedValue = renderedValue
+    }
+}
+
+public struct PracticeSequencerSequence: Sendable {
+    public let midiData: Data
+    public let durationSeconds: TimeInterval
+    public let events: [PracticeSequencerMIDIEvent]
+    public let outputApproximations: [PerformanceOutputApproximation]
+
+    public init(
+        midiData: Data,
+        durationSeconds: TimeInterval,
+        events: [PracticeSequencerMIDIEvent],
+        outputApproximations: [PerformanceOutputApproximation] = []
+    ) {
+        self.midiData = midiData
+        self.durationSeconds = durationSeconds
+        self.events = events
+        self.outputApproximations = outputApproximations
+    }
+}
+
 public struct PracticeSequencerMIDIEvent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case noteOn(midi: Int, velocity: UInt8)
@@ -45,14 +76,9 @@ public enum PracticeSequencerSequenceBuilderError: LocalizedError, Equatable, Se
 
 public struct PracticeSequencerSequenceBuilder {
     private let midiChannel: UInt8
-    private let outputCapabilities: PerformanceOutputCapabilities
 
-    public init(
-        midiChannel: UInt8 = 0,
-        outputCapabilities: PerformanceOutputCapabilities = .localSampler
-    ) {
+    public init(midiChannel: UInt8 = 0) {
         self.midiChannel = midiChannel
-        self.outputCapabilities = outputCapabilities
     }
 
     public func buildPerformanceEventSchedule(
@@ -200,8 +226,20 @@ public struct PracticeSequencerSequenceBuilder {
             return (channelEvent(0x80, try noteNumber(midi)), nil)
         case let .controlChange(controller, value):
             guard controller < 128, value < 128 else { throw PracticeSequencerSequenceBuilderError.invalidMIDIValue }
-            let resolution = outputCapabilities.resolve(controllerNumber: controller, value: value)
-            return (channelEvent(0xB0, controller, resolution.value), resolution.approximation)
+            let renderedValue: UInt8
+            switch controller {
+            case MusicXMLPedalController.damper.rawValue,
+                 MusicXMLPedalController.sostenuto.rawValue,
+                 MusicXMLPedalController.soft.rawValue:
+                // The recital's local sampler uses binary pedal states.
+                renderedValue = value >= 64 ? 127 : 0
+            default:
+                renderedValue = value
+            }
+            let approximation = renderedValue == value ? nil : PerformanceOutputApproximation(
+                controllerNumber: controller, sourceValue: value, renderedValue: renderedValue
+            )
+            return (channelEvent(0xB0, controller, renderedValue), approximation)
         case let .pitchBend(value):
             guard value <= 0x3FFF else { throw PracticeSequencerSequenceBuilderError.invalidMIDIValue }
             return (channelEvent(0xE0, UInt8(value & 0x7F), UInt8(value >> 7)), nil)

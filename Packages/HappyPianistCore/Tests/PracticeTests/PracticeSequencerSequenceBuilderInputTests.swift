@@ -46,3 +46,25 @@ import Testing
     #expect(sequence.durationSeconds == 0.25)
     #expect(!sequence.midiData.isEmpty)
 }
+
+@Test(arguments: [UInt8(64), 66, 67, 1, 7, 11, 123])
+func sequenceBuilderQuantizesOnlyLocalSamplerPedals(controller: UInt8) throws {
+    let source = (0...127).map { value in
+        PracticeSequencerMIDIEvent(timeSeconds: Double(value) / 4,
+            kind: .controlChange(controller: controller, value: UInt8(value)))
+    }
+    let binary = [64, 66, 67].contains(Int(controller))
+    let rendered = (0...127).map { value in
+        PracticeSequencerMIDIEvent(timeSeconds: Double(value) / 4,
+            kind: .controlChange(controller: controller, value: UInt8(binary ? (value >= 64 ? 127 : 0) : value)))
+    }
+    let builder = PracticeSequencerSequenceBuilder()
+    let result = try builder.buildSequence(from: source)
+    let expected = try builder.buildSequence(from: rendered)
+    #expect(result.events == source)
+    #expect(result.midiData == expected.midiData)
+    #expect(result.outputApproximations == (binary ? (1...126).map { value in
+        PerformanceOutputApproximation(controllerNumber: controller, sourceValue: UInt8(value),
+            renderedValue: value >= 64 ? 127 : 0)
+    } : []))
+}
