@@ -206,7 +206,7 @@ func disablingServiceDropsLateBackendResponses() async {
         makeExternalMIDIPlaybackService: { _ in aiPlaybackService }
     )
 
-    var didEnqueueAnySchedule = false
+    var startedPlayback = false
     let service = AIPerformanceService(
         nowUptimeSeconds: { nowUptime },
         sleepFor: { duration in await controlClock.sleep(for: duration) },
@@ -217,7 +217,7 @@ func disablingServiceDropsLateBackendResponses() async {
         companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
         selectedCompanionDecisionBackendKind: { .ruleBased },
         onStateChanged: { state in
-            didEnqueueAnySchedule = didEnqueueAnySchedule || state.latestSchedule.isEmpty == false
+            startedPlayback = startedPlayback || state.isAIPlaybackActive
         }
     )
 
@@ -251,7 +251,7 @@ func disablingServiceDropsLateBackendResponses() async {
         await Task.yield()
     }
 
-    #expect(didEnqueueAnySchedule == false)
+    #expect(startedPlayback == false)
 
     service.setEnabled(false)
 }
@@ -269,7 +269,7 @@ func newInputDropsStaleContinuousResponse() async {
         makeLocalSamplerPlaybackService: { playbackService },
         makeExternalMIDIPlaybackService: { _ in playbackService }
     )
-    var enqueuedSchedule = false
+    var startedPlayback = false
     let service = AIPerformanceService(
         diagnosticsReporter: diagnosticsReporter,
         nowUptimeSeconds: { nowUptime },
@@ -280,7 +280,7 @@ func newInputDropsStaleContinuousResponse() async {
         aiPlaybackServiceFactory: { factory },
         companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
         selectedCompanionDecisionBackendKind: { .ruleBased },
-        onStateChanged: { enqueuedSchedule = enqueuedSchedule || $0.latestSchedule.isEmpty == false }
+        onStateChanged: { startedPlayback = startedPlayback || $0.isAIPlaybackActive }
     )
     let session = FakePracticeSession(settingsProvider: FakeSettingsProvider())
     service.updatePracticeSession(session)
@@ -317,7 +317,7 @@ func newInputDropsStaleContinuousResponse() async {
     for _ in 0 ..< 200 {
         await Task.yield()
     }
-    #expect(enqueuedSchedule == false)
+    #expect(startedPlayback == false)
     let staleResponseReason = "provider=network_bonjour_http_aria;outcome=stale_phrase"
     for _ in 0 ..< 200 {
         await Task.yield()
@@ -331,10 +331,8 @@ func newInputDropsStaleContinuousResponse() async {
         PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 74, velocity: 90)),
         PracticeSequencerMIDIEvent(timeSeconds: 0.2, kind: .noteOff(midi: 74)),
     ])
-    for _ in 0 ..< 200 {
-        await Task.yield()
-    }
-    #expect(enqueuedSchedule)
+    await TestAsyncWait.until("fresh response starts playback") { await MainActor.run { startedPlayback } }
+    #expect(startedPlayback)
     service.setEnabled(false)
 }
 
@@ -459,7 +457,7 @@ func replacingPracticeSessionInvalidatesOldResponse() async {
         makeLocalSamplerPlaybackService: { playbackService },
         makeExternalMIDIPlaybackService: { _ in playbackService }
     )
-    var enqueuedSchedule = false
+    var startedPlayback = false
     let service = AIPerformanceService(
         nowUptimeSeconds: { nowUptime },
         sleepFor: { duration in await controlClock.sleep(for: duration) },
@@ -469,7 +467,7 @@ func replacingPracticeSessionInvalidatesOldResponse() async {
         aiPlaybackServiceFactory: { factory },
         companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
         selectedCompanionDecisionBackendKind: { .ruleBased },
-        onStateChanged: { enqueuedSchedule = enqueuedSchedule || $0.latestSchedule.isEmpty == false }
+        onStateChanged: { startedPlayback = startedPlayback || $0.isAIPlaybackActive }
     )
     let firstSession = FakePracticeSession(settingsProvider: FakeSettingsProvider())
     let replacementSession = FakePracticeSession(settingsProvider: FakeSettingsProvider())
@@ -496,7 +494,7 @@ func replacingPracticeSessionInvalidatesOldResponse() async {
         await Task.yield()
     }
 
-    #expect(enqueuedSchedule == false)
+    #expect(startedPlayback == false)
     service.setEnabled(false)
 }
 
@@ -512,7 +510,7 @@ func silentContextDropsLateContinuousResponse() async {
         makeLocalSamplerPlaybackService: { playbackService },
         makeExternalMIDIPlaybackService: { _ in playbackService }
     )
-    var enqueuedSchedule = false
+    var startedPlayback = false
     let service = AIPerformanceService(
         nowUptimeSeconds: { nowUptime },
         sleepFor: { duration in await controlClock.sleep(for: duration) },
@@ -522,7 +520,7 @@ func silentContextDropsLateContinuousResponse() async {
         aiPlaybackServiceFactory: { factory },
         companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
         selectedCompanionDecisionBackendKind: { .ruleBased },
-        onStateChanged: { enqueuedSchedule = enqueuedSchedule || $0.latestSchedule.isEmpty == false }
+        onStateChanged: { startedPlayback = startedPlayback || $0.isAIPlaybackActive }
     )
     let session = FakePracticeSession(settingsProvider: FakeSettingsProvider())
     service.updatePracticeSession(session)
@@ -548,7 +546,7 @@ func silentContextDropsLateContinuousResponse() async {
     for _ in 0 ..< 200 {
         await Task.yield()
     }
-    #expect(enqueuedSchedule == false)
+    #expect(startedPlayback == false)
     service.setEnabled(false)
 }
 

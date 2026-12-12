@@ -52,7 +52,7 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   四首本地研究曲目的授权尚未核实；仅 Debug 复制四份 MusicXML 到构建产物的 `SeedScores/`，保持已保存曲目身份；Release 不包含它们。
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
-- 本地 SoundFont、CoreML 模型和 `xiaocheng.usdz` 等部分资源未分发。
+- 部分本地 SoundFont 与 CoreML 模型不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
 - `Packages/RealityKitContent` 承载 Reality Composer Pro 场景及已入库的 USD 资产。
   示范双手的生成源和 runtime 契约见[数据流](data-flow.md)；

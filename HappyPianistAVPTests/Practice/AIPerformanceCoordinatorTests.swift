@@ -241,7 +241,9 @@ private final class FakeSequencerPlaybackService: TestPracticeSequencerPlaybackS
         stopCallCount += 1
     }
 
-    func load(sequence _: PracticeSequencerSequence) throws {
+    private(set) var loadedSequence: PracticeSequencerSequence?
+    func load(sequence: PracticeSequencerSequence) throws {
+        loadedSequence = sequence
         loadCallCount += 1
     }
 
@@ -1102,8 +1104,7 @@ func localRuleCandidateSelectionPrefersHigherQualityWindow() async {
         }
     }
 
-    let latestSchedule = states.last?.latestSchedule ?? []
-    let firstNoteOn = latestSchedule.first { if case .noteOn = $0.kind { true } else { false } }
+    let firstNoteOn = playbackService.loadedSequence?.events.first { if case .noteOn = $0.kind { true } else { false } }
     #expect(playbackService.playCallCount > 0)
     #expect(firstNoteOn != nil)
     if let firstNoteOn, case let .noteOn(midi, _) = firstNoteOn.kind {

@@ -16,7 +16,7 @@ private final class FakeImmediatePlaybackService: TestPracticeSequencerPlaybackS
     private(set) var loadCallCount = 0
     private(set) var playCallCount = 0
 
-    private var loadedSequence: PracticeSequencerSequence?
+    private(set) var loadedSequence: PracticeSequencerSequence?
     private var isPlaying = false
     private let failsWarmUp: Bool
 
@@ -161,7 +161,6 @@ func duetAIPlaybackQueueSubmitWindowShiftsLeadInForQueuedWindows() async {
     }
 
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 100 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             let end = schedule.map(\.timeSeconds).max() ?? 0
@@ -181,16 +180,16 @@ func duetAIPlaybackQueueSubmitWindowShiftsLeadInForQueuedWindows() async {
         PracticeSequencerMIDIEvent(timeSeconds: 0.1, kind: .noteOff(midi: 64)),
     ]
 
-    let result1 = await queue.submitWindow(schedule: schedule1, routing: routing, submittedAtUptimeSeconds: 100)
-    #expect(abs(result1.baseDelaySeconds - 0.05) < 1e-9)
-    #expect(result1.replacedPendingWindow == false)
-    #expect(abs(result1.shiftedSchedule[0].timeSeconds - 0.05) < 1e-9)
-
-    let result2 = await queue.submitWindow(schedule: schedule2, routing: routing, submittedAtUptimeSeconds: 100)
-    #expect(abs(result2.baseDelaySeconds - 0.05) < 1e-9)
-    #expect(abs(result2.shiftedSchedule[0].timeSeconds - 0.05) < 1e-9)
-    #expect(abs(result2.windowEndUptimeSeconds - 100.15) < 1e-9)
-
+    for (index, schedule) in [schedule1, schedule2].enumerated() {
+        let accepted = await queue.submitWindow(schedule: schedule, routing: routing)
+        #expect(accepted)
+        await TestAsyncWait.until("sequence reaches the sampler") {
+            await MainActor.run { fakeService.playCallCount == index + 1 }
+        }
+        let played = await MainActor.run { fakeService.loadedSequence }
+        #expect(played?.events.first?.timeSeconds == 0.05)
+        #expect(abs((played?.durationSeconds ?? 0) - 0.15) < 1e-9)
+    }
     await queue.stopAll()
 }
 
@@ -206,7 +205,6 @@ func duetAIPlaybackQueueBuildFailureDiagnosticIsClassified() async {
     }
     let queue = DuetAIPlaybackQueue(
         diagnosticsReporter: diagnosticsReporter,
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { _ in throw DuetAIPlaybackQueueTestError.simulated },
         playbackServiceFactory: { factory },
@@ -216,7 +214,6 @@ func duetAIPlaybackQueueBuildFailureDiagnosticIsClassified() async {
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 72, velocity: 80))],
         routing: routing,
-        submittedAtUptimeSeconds: 50,
         provider: .localRule
     )
 
@@ -242,7 +239,6 @@ func duetAIPlaybackQueuePlaybackStartFailureDiagnosticIsClassified() async {
     }
     let queue = DuetAIPlaybackQueue(
         diagnosticsReporter: diagnosticsReporter,
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             let end = schedule.map(\.timeSeconds).max() ?? 0
@@ -255,7 +251,6 @@ func duetAIPlaybackQueuePlaybackStartFailureDiagnosticIsClassified() async {
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 72, velocity: 80))],
         routing: routing,
-        submittedAtUptimeSeconds: 50,
         provider: .localCoreMLDuet
     )
 
@@ -281,7 +276,6 @@ func duetAIPlaybackQueueClearUnstartedWindowsDropsQueuedReplacement() async {
 
     let gate = SequenceBuildGate()
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { schedule in try await gate.build(schedule) },
         playbackServiceFactory: { factory },
@@ -298,10 +292,10 @@ func duetAIPlaybackQueueClearUnstartedWindowsDropsQueuedReplacement() async {
         PracticeSequencerMIDIEvent(timeSeconds: 0.1, kind: .noteOff(midi: 76)),
     ]
 
-    _ = await queue.submitWindow(schedule: currentSchedule, routing: routing, submittedAtUptimeSeconds: 50)
+    _ = await queue.submitWindow(schedule: currentSchedule, routing: routing)
     await gate.waitForStart()
-    let replacement = await queue.submitWindow(schedule: replacementSchedule, routing: routing, submittedAtUptimeSeconds: 50)
-    #expect(abs(replacement.baseDelaySeconds - 0.05) < 1e-9)
+    let replacement = await queue.submitWindow(schedule: replacementSchedule, routing: routing)
+    #expect(replacement)
     await queue.clearUnstartedWindows()
     await gate.resume()
     for _ in 0 ..< 200 {
@@ -325,7 +319,6 @@ func duetAIPlaybackQueueStopAllPreventsLateBuildFromStartingPlayback() async {
     }
     let gate = SequenceBuildGate()
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { schedule in try await gate.build(schedule) },
         playbackServiceFactory: { factory },
@@ -334,8 +327,7 @@ func duetAIPlaybackQueueStopAllPreventsLateBuildFromStartingPlayback() async {
     let routing = PracticeSoundRoutingSettings(outputRoute: .localSampler, midiDestinationUniqueID: nil, sendLocalControlOff: false)
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 72, velocity: 80))],
-        routing: routing,
-        submittedAtUptimeSeconds: 50
+        routing: routing
     )
     await gate.waitForStart()
 
@@ -362,7 +354,6 @@ func duetAIPlaybackQueueStopAllPreventsPostWarmUpCommands() async {
         )
     }
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             let end = schedule.map(\.timeSeconds).max() ?? 0
@@ -374,8 +365,7 @@ func duetAIPlaybackQueueStopAllPreventsPostWarmUpCommands() async {
     let routing = PracticeSoundRoutingSettings(outputRoute: .localSampler, midiDestinationUniqueID: nil, sendLocalControlOff: false)
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 72, velocity: 80))],
-        routing: routing,
-        submittedAtUptimeSeconds: 50
+        routing: routing
     )
     await warmUpGate.waitForStart()
 
@@ -402,7 +392,6 @@ func duetAIPlaybackQueueIgnoresSupersededTeardown() async {
         )
     }
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 50 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             let end = schedule.map(\.timeSeconds).max() ?? 0
@@ -416,7 +405,6 @@ func duetAIPlaybackQueueIgnoresSupersededTeardown() async {
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 72, velocity: 80))],
         routing: routing,
-        submittedAtUptimeSeconds: 50,
         requestGeneration: 2
     )
     await warmUpGate.waitForStart()
@@ -555,7 +543,6 @@ func duetAIPlaybackQueueReportsPreparingPlayingIdleAtRealPlaybackBoundaries() as
         )
     }
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 10 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             let end = schedule.map(\.timeSeconds).max() ?? 0
@@ -576,7 +563,6 @@ func duetAIPlaybackQueueReportsPreparingPlayingIdleAtRealPlaybackBoundaries() as
             PracticeSequencerMIDIEvent(timeSeconds: 0.1, kind: .noteOff(midi: 60)),
         ],
         routing: routing,
-        submittedAtUptimeSeconds: 10,
         requestGeneration: 1
     )
 
@@ -601,7 +587,6 @@ func duetAIPlaybackQueueInvalidatingNewInputDoesNotStopAlreadyPlayingWindow() as
         )
     }
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 20 },
         sleepFor: { _ in await Task.yield() },
         buildSequence: { schedule in
             PracticeSequencerSequence(midiData: Data(), durationSeconds: 10, events: schedule)
@@ -618,7 +603,6 @@ func duetAIPlaybackQueueInvalidatingNewInputDoesNotStopAlreadyPlayingWindow() as
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 60, velocity: 90))],
         routing: routing,
-        submittedAtUptimeSeconds: 20,
         requestGeneration: 1
     )
     for _ in 0 ..< 200 {
@@ -653,7 +637,6 @@ func duetAIPlaybackQueueRechecksStaleGenerationAfterServicePlayReturns() async {
         )
     }
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 30 },
         sleepFor: { _ in },
         buildSequence: { schedule in
             PracticeSequencerSequence(midiData: Data(), durationSeconds: 5, events: schedule)
@@ -670,7 +653,6 @@ func duetAIPlaybackQueueRechecksStaleGenerationAfterServicePlayReturns() async {
     _ = await queue.submitWindow(
         schedule: [PracticeSequencerMIDIEvent(timeSeconds: 0, kind: .noteOn(midi: 64, velocity: 90))],
         routing: routing,
-        submittedAtUptimeSeconds: 30,
         requestGeneration: 1
     )
     await gate.waitForStart()
@@ -703,7 +685,6 @@ func duetAIPlaybackQueueSameGenerationInvalidationDoesNotCancelCurrentPreparatio
     }
     let gate = SequenceBuildGate()
     let queue = DuetAIPlaybackQueue(
-        nowUptimeSeconds: { 40 },
         sleepFor: { _ in },
         buildSequence: { schedule in try await gate.build(schedule) },
         playbackServiceFactory: { factory },
@@ -721,7 +702,6 @@ func duetAIPlaybackQueueSameGenerationInvalidationDoesNotCancelCurrentPreparatio
             PracticeSequencerMIDIEvent(timeSeconds: 0.1, kind: .noteOff(midi: 60)),
         ],
         routing: routing,
-        submittedAtUptimeSeconds: 40,
         requestGeneration: 1
     )
     await gate.waitForStart()

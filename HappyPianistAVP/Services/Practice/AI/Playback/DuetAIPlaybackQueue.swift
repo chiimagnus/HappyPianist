@@ -9,14 +9,6 @@ actor DuetAIPlaybackQueue {
         case playing
     }
 
-    struct SubmitResult: Equatable {
-        let shiftedSchedule: [PracticeSequencerMIDIEvent]
-        let baseDelaySeconds: TimeInterval
-        let replacedPendingWindow: Bool
-        let windowEndUptimeSeconds: TimeInterval
-        let wasAccepted: Bool
-    }
-
     private struct WindowItem {
         let schedule: [PracticeSequencerMIDIEvent]
         let routing: PracticeSoundRoutingSettings
@@ -25,7 +17,6 @@ actor DuetAIPlaybackQueue {
     }
 
     private let diagnosticsReporter: (any DiagnosticsReporting)?
-    private let nowUptimeSeconds: @Sendable () -> TimeInterval
     private let sleepFor: @Sendable (Duration) async -> Void
     private let buildSequence: @Sendable ([PracticeSequencerMIDIEvent]) async throws -> PracticeSequencerSequence
     private let playbackServiceFactory: @MainActor () -> DuetAIPlaybackServiceFactory
@@ -46,7 +37,6 @@ actor DuetAIPlaybackQueue {
 
     init(
         diagnosticsReporter: (any DiagnosticsReporting)? = nil,
-        nowUptimeSeconds: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleepFor: @escaping @Sendable (Duration) async -> Void = { duration in try? await Task.sleep(for: duration) },
         buildSequence: @escaping @Sendable ([PracticeSequencerMIDIEvent]) async throws -> PracticeSequencerSequence = { schedule in
             try await Task.detached(priority: .userInitiated) {
@@ -59,7 +49,6 @@ actor DuetAIPlaybackQueue {
         onPlaybackPhaseChanged: @escaping @Sendable @MainActor (PlaybackPhase) -> Void
     ) {
         self.diagnosticsReporter = diagnosticsReporter
-        self.nowUptimeSeconds = nowUptimeSeconds
         self.sleepFor = sleepFor
         self.buildSequence = buildSequence
         self.playbackServiceFactory = playbackServiceFactory
@@ -133,41 +122,19 @@ actor DuetAIPlaybackQueue {
     func submitWindow(
         schedule: [PracticeSequencerMIDIEvent],
         routing: PracticeSoundRoutingSettings,
-        submittedAtUptimeSeconds: TimeInterval? = nil,
         provider: ImprovBackendKind? = nil,
         requestGeneration: Int = .max
-    ) async -> SubmitResult {
-        let now = submittedAtUptimeSeconds ?? nowUptimeSeconds()
-        guard requestGeneration >= minimumRequestGeneration else {
-            return SubmitResult(
-                shiftedSchedule: [],
-                baseDelaySeconds: 0,
-                replacedPendingWindow: false,
-                windowEndUptimeSeconds: now,
-                wasAccepted: false
-            )
-        }
-        let replacedPendingWindow = pendingWindow != nil
-        let (shiftedSchedule, baseDelaySeconds, endUptimeSeconds) = computeShiftedSchedule(
-            schedule: schedule,
-            nowUptimeSeconds: now
-        )
-
+    ) -> Bool {
+        guard requestGeneration >= minimumRequestGeneration else { return false }
         pendingWindow = WindowItem(
-            schedule: shiftedSchedule,
+            schedule: addingLeadIn(to: schedule),
             routing: routing,
             provider: provider,
             requestGeneration: requestGeneration
         )
         ensurePlaybackLoop()
 
-        return SubmitResult(
-            shiftedSchedule: shiftedSchedule,
-            baseDelaySeconds: baseDelaySeconds,
-            replacedPendingWindow: replacedPendingWindow,
-            windowEndUptimeSeconds: endUptimeSeconds,
-            wasAccepted: true
-        )
+        return true
     }
 
     private func ensurePlaybackLoop() {
@@ -377,29 +344,11 @@ actor DuetAIPlaybackQueue {
         }
     }
 
-    private func computeShiftedSchedule(
-        schedule: [PracticeSequencerMIDIEvent],
-        nowUptimeSeconds: TimeInterval
-    ) -> (shifted: [PracticeSequencerMIDIEvent], baseDelaySeconds: TimeInterval, endUptimeSeconds: TimeInterval) {
-        guard schedule.isEmpty == false else {
-            return ([], 0, nowUptimeSeconds)
+    private func addingLeadIn(to schedule: [PracticeSequencerMIDIEvent]) -> [PracticeSequencerMIDIEvent] {
+        guard let first = schedule.map(\.timeSeconds).min(), first < 0.05 else { return schedule }
+        let delta = 0.05 - first
+        return schedule.map { event in
+            .init(timeSeconds: max(0, event.timeSeconds + delta), kind: event.kind)
         }
-
-        let firstEventSeconds = schedule.map(\.timeSeconds).min() ?? 0
-        let lastEventSeconds = schedule.map(\.timeSeconds).max() ?? 0
-        let leadInSeconds: TimeInterval = 0.05
-        let delta = max(0, leadInSeconds - firstEventSeconds)
-
-        let shifted = schedule.map { event in
-            PracticeSequencerMIDIEvent(
-                timeSeconds: max(0, event.timeSeconds + delta),
-                kind: event.kind
-            )
-        }
-        return (
-            shifted,
-            delta,
-            nowUptimeSeconds + lastEventSeconds + delta
-        )
     }
 }

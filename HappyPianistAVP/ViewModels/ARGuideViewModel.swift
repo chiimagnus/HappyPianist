@@ -47,7 +47,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     @ObservationIgnored private var configuredPianoModeID: String?
     @ObservationIgnored private var currentTrackingRequirements: ARTrackingRequirements = []
     @ObservationIgnored private var isImmersiveRuntimeSuspended = false
-    @ObservationIgnored private var shouldResumeVirtualPerformer = false
+    @ObservationIgnored private var shouldResumeDuet = false
 
     init(
         appState: AppState,
@@ -180,8 +180,8 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         latestPreparedPractice = prepared
         latestPracticeRestorePolicy = restorePolicy
         preparedPracticeApplicationID = nil
-        if isVirtualPerformerEnabled {
-            setPracticeVirtualPerformerEnabled(true)
+        if isDuetEnabled {
+            setPracticeDuetEnabled(true)
         }
         return switch practiceSessionViewModel.lastProgressRestoreOutcome {
         case .repairedInvalidSavedState:
@@ -331,8 +331,8 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         }
 
         if !isVirtualPianoMode { appState.applySessionIfPossible() }
-        if isVirtualPerformerEnabled {
-            setPracticeVirtualPerformerEnabled(true)
+        if isDuetEnabled {
+            setPracticeDuetEnabled(true)
         }
 
         recordingViewModel.refreshMIDISubscriptionIfNeeded(
@@ -499,16 +499,12 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         }
     }
 
-    var isVirtualPerformerEnabled: Bool {
-        aiPerformanceViewModel.isVirtualPerformerEnabled
+    var isDuetEnabled: Bool {
+        aiPerformanceViewModel.isDuetEnabled
     }
 
     var isAIPerformanceActive: Bool {
         aiPerformanceViewModel.isAIPerformanceActive
-    }
-
-    var latestAIPerformanceSchedule: [PracticeSequencerMIDIEvent] {
-        aiPerformanceViewModel.latestAIPerformanceSchedule
     }
 
     var lastImprovStatusText: String? {
@@ -523,8 +519,8 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         aiPerformanceViewModel.companionDecisionBackendStatusText
     }
 
-    func setPracticeVirtualPerformerEnabled(_ isEnabled: Bool) {
-        aiPerformanceViewModel.setVirtualPerformerEnabled(
+    func setPracticeDuetEnabled(_ isEnabled: Bool) {
+        aiPerformanceViewModel.setDuetEnabled(
             isEnabled,
             practiceSessionViewModel: practiceSessionViewModel
         )
@@ -671,7 +667,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         recordingViewModel.stop()
         setPracticeAutoplayEnabled(false)
         disconnectPracticePiano()
-        setPracticeVirtualPerformerEnabled(false)
+        setPracticeDuetEnabled(false)
         resetPracticeLocalizationState()
     }
 
@@ -748,14 +744,14 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         case .practice:
             startTrackingIfNeeded()
         }
-        if isVirtualPerformerEnabled {
-            setPracticeVirtualPerformerEnabled(true)
+        if isDuetEnabled {
+            setPracticeDuetEnabled(true)
         }
     }
 
     func onImmersiveDisappear() {
         isImmersiveRuntimeSuspended = false
-        shouldResumeVirtualPerformer = false
+        shouldResumeDuet = false
         calibrationGuideViewModel.shutdown()
         practiceLocalizationViewModel.shutdown()
         if isVirtualPianoMode { disconnectPracticePiano() }
@@ -768,7 +764,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     func suspendImmersiveRuntime() {
         guard isImmersiveRuntimeSuspended == false else { return }
         isImmersiveRuntimeSuspended = true
-        shouldResumeVirtualPerformer = isVirtualPerformerEnabled
+        shouldResumeDuet = isDuetEnabled
         calibrationGuideViewModel.shutdown()
         practiceLocalizationViewModel.shutdown()
         if isVirtualPianoMode { disconnectPracticePiano() }
@@ -785,10 +781,10 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         if appState.immersiveMode == .calibration {
             calibrationGuideViewModel.onImmersiveAppear()
         }
-        if shouldResumeVirtualPerformer {
-            setPracticeVirtualPerformerEnabled(true)
+        if shouldResumeDuet {
+            setPracticeDuetEnabled(true)
         }
-        shouldResumeVirtualPerformer = false
+        shouldResumeDuet = false
     }
 
     func startTrackingIfNeeded() {

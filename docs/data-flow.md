@@ -183,8 +183,7 @@ MIDI／音频、接触及范围恢复消费这张物理表；
   缺资产或动作不可靠时保留对应键面引导。
 - ARKit 骨骼快照属于真实输入边界。缺失、拒绝或不完整时不得造证据；
   Simulator 合成姿态只可用于渲染，不能替代真机触键验收。
-- AI 虚拟演奏者目前由 AI schedule 驱动，不与示范双手共享完整人体 rig；
-  详见[架构](architecture.md)和[AI 陪伴](ai-companion-requirements.md)。
+- AI 与练习各自持有按键；只有虚拟琴显示合并后的结果。见[AI 陪伴](ai-companion-requirements.md)。
 
 ## 用户演奏与指导
 
