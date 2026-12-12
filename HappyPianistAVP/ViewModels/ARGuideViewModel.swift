@@ -507,30 +507,12 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         aiPerformanceViewModel.isAIPerformanceActive
     }
 
-    var lastImprovStatusText: String? {
-        aiPerformanceViewModel.lastImprovStatusText
-    }
-
-    var backendStatusText: String? {
-        aiPerformanceViewModel.backendStatusText
-    }
-
-    var companionDecisionBackendStatusText: String? {
-        aiPerformanceViewModel.companionDecisionBackendStatusText
-    }
-
     func setPracticeDuetEnabled(_ isEnabled: Bool) {
         aiPerformanceViewModel.setDuetEnabled(
             isEnabled,
             practiceSessionViewModel: practiceSessionViewModel
         )
     }
-
-    #if DEBUG
-        func debugInjectAIImprovPhrase() {
-            aiPerformanceViewModel.debugInjectImprovTestPhraseIfPossible()
-        }
-    #endif
 
     var practiceLocalizationState: PracticeLocalizationState {
         practiceViewModel.practiceLocalizationState

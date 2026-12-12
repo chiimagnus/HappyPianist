@@ -5,6 +5,20 @@ import Diagnostics
 @testable import HappyPianistAVP
 import Testing
 
+@MainActor
+@Test
+func duetSettingsDescribeTheSelectedBackendWithoutStartingAProbe() {
+    let model = ARGuideAIPerformanceViewModel()
+    #expect(model.backendStatusText(for: .localCoreMLDuet).contains("CoreML"))
+    #expect(model.backendStatusText(for: .localRule).contains("本地规则"))
+    #expect(model.backendStatusText(for: .networkBonjourHTTPAria).contains("Aria"))
+    #expect(model.backendStatusText(for: nil).contains("无效"))
+    #expect(model.companionDecisionBackendStatusText(for: .ruleBased).contains("确定性规则"))
+    #expect(model.companionDecisionBackendStatusText(for: .networkBonjourQwen).contains("Qwen"))
+    #expect(model.companionDecisionBackendStatusText(for: nil).contains("无效"))
+    #expect(model.localCoreMLDuetAvailability == .idle)
+}
+
 actor AIPerformanceControlClock {
     private let ticks: AsyncStream<Void>
     private let tickContinuation: AsyncStream<Void>.Continuation

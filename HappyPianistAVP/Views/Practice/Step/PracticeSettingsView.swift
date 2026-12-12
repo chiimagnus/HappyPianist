@@ -19,11 +19,8 @@ struct PracticeSettingsView: View {
 
     @Bindable var roundConfigurationController: PracticeRoundConfigurationController
     @Binding var duetEnabled: Bool
-    let backendStatusText: String?
-    let companionDecisionBackendStatusText: String?
-    let lastImprovStatusText: String?
+    let aiPerformance: ARGuideAIPerformanceViewModel
     let recordingSourceText: String?
-    let isAIPerformanceActive: Bool
     let isBluetoothMIDIMode: Bool
     let isRecording: Bool
     let recordingElapsedText: String
@@ -32,7 +29,6 @@ struct PracticeSettingsView: View {
     let onStopRecording: () -> Void
     let onOpenTakeLibrary: () -> Void
     let onApplyPendingConfiguration: () -> Void
-    let onDebugInjectAIImprovPhrase: () -> Void
     let measureMap: PracticeMeasureMapViewModel?
 
     @AppStorage("debugKeyboardAxesOverlayEnabled") private var debugKeyboardAxesOverlayEnabled = false
@@ -149,7 +145,7 @@ struct PracticeSettingsView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(roundConfigurationController.hasPendingChanges == false)
                     }
-                    .disabled(isAIPerformanceActive)
+                    .disabled(aiPerformance.isAIPerformanceActive)
 
                     DisclosureGroup(isExpanded: $isAdvancedFeaturesExpanded) {
                         VStack(alignment: .leading, spacing: 16) {
@@ -192,10 +188,10 @@ struct PracticeSettingsView: View {
                                     onOpenTakeLibrary()
                                 }
                             }
-                            .disabled(isAIPerformanceActive)
+                            .disabled(aiPerformance.isAIPerformanceActive)
 
                             Toggle("显示键盘坐标轴（X/Y/Z）", isOn: $debugKeyboardAxesOverlayEnabled)
-                                .disabled(isAIPerformanceActive)
+                                .disabled(aiPerformance.isAIPerformanceActive)
                         }
                         .padding(.top, 12)
                     } label: {
@@ -223,19 +219,22 @@ struct PracticeSettingsView: View {
                             }
                             .pickerStyle(.menu)
 
-                            if let effectiveBackendStatusText {
-                                Text(effectiveBackendStatusText)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
+                            let backend = ImprovBackendKind(rawValue: improvBackendKindRawValue)
+                            let decision = CompanionDecisionBackendKind(rawValue: companionDecisionBackendKindRawValue)
+                            Text(aiPerformance.backendStatusText(for: backend))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .task(id: backend) {
+                                    if backend == .localCoreMLDuet {
+                                        await aiPerformance.probeLocalCoreMLDuetIfNeeded()
+                                    }
+                                }
 
-                            if let effectiveCompanionDecisionBackendStatusText {
-                                Text(effectiveCompanionDecisionBackendStatusText)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(aiPerformance.companionDecisionBackendStatusText(for: decision))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
 
-                            if let lastImprovStatusText {
+                            if let lastImprovStatusText = aiPerformance.lastImprovStatusText {
                                 Text(lastImprovStatusText)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
@@ -243,7 +242,7 @@ struct PracticeSettingsView: View {
 
                             #if DEBUG
                                 Button("调试：注入测试短句（跨键盘）", systemImage: "hammer") {
-                                    onDebugInjectAIImprovPhrase()
+                                    aiPerformance.debugInjectImprovTestPhraseIfPossible()
                                 }
 
                                 Text("用于 simulator：不依赖 Hand Tracking，直接触发 AI 生成/回放。")
@@ -252,7 +251,7 @@ struct PracticeSettingsView: View {
                             #endif
                         }
                     }
-                    .disabled(isAIPerformanceActive)
+                    .disabled(aiPerformance.isAIPerformanceActive)
                 }
             }
             .padding(16)
@@ -278,28 +277,6 @@ struct PracticeSettingsView: View {
             roundConfigurationController.pendingSendLocalControlOff,
             destinationUniqueID: destinationUniqueID
         )
-    }
-
-    private var effectiveBackendStatusText: String? {
-        guard let selectedKind = ImprovBackendKind(rawValue: improvBackendKindRawValue) else {
-            return backendStatusText ?? "即兴后端设置已变更，请重新选择。"
-        }
-
-        switch selectedKind {
-        case .networkBonjourHTTPAria:
-            return backendStatusText ?? "后端：网络本地连接（Aria）"
-        case .localCoreMLDuet:
-            return backendStatusText ?? "后端：本地 CoreML（A.I. Duet / Performance RNN）"
-        case .localRule:
-            return backendStatusText ?? "后端：本地规则生成（无需电脑端服务）"
-        }
-    }
-
-    private var effectiveCompanionDecisionBackendStatusText: String? {
-        guard CompanionDecisionBackendKind(rawValue: companionDecisionBackendKindRawValue) != nil else {
-            return companionDecisionBackendStatusText ?? "陪伴决策后端设置无效，请重新选择。"
-        }
-        return companionDecisionBackendStatusText
     }
 
     private func companionDecisionBackendTitle(_ kind: CompanionDecisionBackendKind) -> String {
@@ -332,11 +309,8 @@ struct PracticeSettingsView: View {
     PracticeSettingsView(
         roundConfigurationController: controller,
         duetEnabled: .constant(false),
-        backendStatusText: nil,
-        companionDecisionBackendStatusText: nil,
-        lastImprovStatusText: nil,
+        aiPerformance: ARGuideAIPerformanceViewModel(),
         recordingSourceText: "录制来源：Bluetooth MIDI（弹奏琴键即可录制）",
-        isAIPerformanceActive: false,
         isBluetoothMIDIMode: true,
         isRecording: false,
         recordingElapsedText: "00:00",
@@ -345,7 +319,6 @@ struct PracticeSettingsView: View {
         onStopRecording: {},
         onOpenTakeLibrary: {},
         onApplyPendingConfiguration: {},
-        onDebugInjectAIImprovPhrase: {},
         measureMap: nil
     )
 }

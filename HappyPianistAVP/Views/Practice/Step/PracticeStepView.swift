@@ -73,11 +73,8 @@ struct PracticeStepView: View {
             PracticeSettingsView(
                 roundConfigurationController: session.roundConfigurationController,
                 duetEnabled: duetEnabled,
-                backendStatusText: viewModel.backendStatusText,
-                companionDecisionBackendStatusText: viewModel.companionDecisionBackendStatusText,
-                lastImprovStatusText: viewModel.lastImprovStatusText,
+                aiPerformance: viewModel.aiPerformanceViewModel,
                 recordingSourceText: viewModel.recordingSourceText,
-                isAIPerformanceActive: viewModel.isAIPerformanceActive,
                 isBluetoothMIDIMode: viewModel.isBluetoothMIDIMode,
                 isRecording: viewModel.isRecording,
                 recordingElapsedText: viewModel.recordingElapsedText,
@@ -96,11 +93,6 @@ struct PracticeStepView: View {
                     if requiresSessionRebuild {
                         Task { await viewModel.replacePracticeSessionViewModel() }
                     }
-                },
-                onDebugInjectAIImprovPhrase: {
-                    #if DEBUG
-                        viewModel.debugInjectAIImprovPhrase()
-                    #endif
                 },
                 measureMap: PracticeMeasureMapViewModel(
                     measureSpans: session.measureSpans,

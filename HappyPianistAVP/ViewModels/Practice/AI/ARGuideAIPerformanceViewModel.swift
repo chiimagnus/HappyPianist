@@ -15,7 +15,7 @@ final class ARGuideAIPerformanceViewModel {
     private let aiPlaybackServiceFactory: @MainActor () -> DuetAIPlaybackServiceFactory
     private let localCoreMLModelLoader = PerformanceRNNCoreMLModelLoader()
 
-    var localCoreMLDuetAvailability: LocalCoreMLDuetAvailability = .idle
+    private(set) var localCoreMLDuetAvailability: LocalCoreMLDuetAvailability = .idle
 
     var isDuetEnabled = false
     var duetPianoOutput: PracticePianoOutput {
@@ -109,8 +109,8 @@ final class ARGuideAIPerformanceViewModel {
         }
     }
 
-    var backendStatusText: String? {
-        guard let selectedKind = backendSelection.selectedKind() else {
+    func backendStatusText(for selectedKind: ImprovBackendKind?) -> String {
+        guard let selectedKind else {
             return "后端：已保存的选择无效，请在设置中重新选择。"
         }
 
@@ -122,15 +122,14 @@ final class ARGuideAIPerformanceViewModel {
                 notFoundHint: "请先在电脑端启动 Aria Python 服务。"
             )
         case .localCoreMLDuet:
-            startLocalCoreMLDuetProbeIfNeeded()
             return localCoreMLDuetAvailability.statusText()
         case .localRule:
             return "后端：本地规则生成（无需电脑端服务）"
         }
     }
 
-    var companionDecisionBackendStatusText: String? {
-        guard let selectedKind = companionDecisionBackendSelection.selectedKind() else {
+    func companionDecisionBackendStatusText(for selectedKind: CompanionDecisionBackendKind?) -> String {
+        guard let selectedKind else {
             return "陪伴决策：已保存的选择无效，请在设置中重新选择。"
         }
 
@@ -256,62 +255,29 @@ final class ARGuideAIPerformanceViewModel {
         )
     }
 
-    @ObservationIgnored
-    private var localCoreMLDuetProbeTask: Task<Void, Never>?
+    func probeLocalCoreMLDuetIfNeeded() async {
+        guard localCoreMLDuetAvailability != .available else { return }
+        localCoreMLDuetAvailability = .idle
 
-    private func startLocalCoreMLDuetProbeIfNeeded() {
-        guard localCoreMLDuetProbeTask == nil else { return }
-
-        let expectedNames = [
-            "AIDuetPerformanceRNN.mlmodelc",
-            "AIDuetPerformanceRNN.mlpackage",
-        ]
-
-        let hasCompiledInBundle = Bundle.main.url(forResource: "AIDuetPerformanceRNN", withExtension: "mlmodelc") != nil
-        let hasPackageInBundle = Bundle.main.url(forResource: "AIDuetPerformanceRNN", withExtension: "mlpackage") != nil
-        guard hasCompiledInBundle || hasPackageInBundle else {
-            localCoreMLDuetAvailability = .missing(expectedNames: expectedNames)
+        let result: LocalCoreMLDuetAvailability
+        do {
+            _ = try await localCoreMLModelLoader.loadStepModel()
+            result = .available
+        } catch is CancellationError {
             return
+        } catch let error as PerformanceRNNCoreMLModelLoaderError {
+            switch error {
+            case let .modelMissing(expectedNames):
+                result = .missing(expectedNames: expectedNames)
+            case let .compileFailed(_, message), let .loadFailed(_, message):
+                result = .failed(message: message)
+            }
+        } catch {
+            result = .failed(message: "Unknown error.")
         }
 
-        localCoreMLDuetAvailability = .probing
-        let loader = localCoreMLModelLoader
-
-        localCoreMLDuetProbeTask = Task.detached(priority: .utility) { [weak self] in
-            let resolvedAvailability: LocalCoreMLDuetAvailability?
-            do {
-                _ = try await loader.loadStepModel()
-                resolvedAvailability = .available
-            } catch is CancellationError {
-                resolvedAvailability = nil
-            } catch let error as PerformanceRNNCoreMLModelLoaderError {
-                switch error {
-                case let .modelMissing(expectedNames):
-                    resolvedAvailability = .missing(expectedNames: expectedNames)
-                case let .compileFailed(_, message), let .loadFailed(_, message):
-                    resolvedAvailability = .failed(message: message)
-                }
-            } catch {
-                resolvedAvailability = .failed(message: "Unknown error.")
-            }
-
-            guard Task.isCancelled == false else {
-                await MainActor.run {
-                    self?.localCoreMLDuetProbeTask = nil
-                }
-                return
-            }
-
-            if let resolvedAvailability {
-                await MainActor.run {
-                    self?.localCoreMLDuetAvailability = resolvedAvailability
-                }
-            }
-
-            await MainActor.run {
-                self?.localCoreMLDuetProbeTask = nil
-            }
-        }
+        guard !Task.isCancelled else { return }
+        localCoreMLDuetAvailability = result
     }
 
     private func backendDiscoveryStatusText(
@@ -344,14 +310,13 @@ final class ARGuideAIPerformanceViewModel {
 
 enum LocalCoreMLDuetAvailability: Equatable {
     case idle
-    case probing
     case available
     case missing(expectedNames: [String])
     case failed(message: String)
 
     func statusText() -> String {
         switch self {
-        case .idle, .probing:
+        case .idle:
             "后端：本地 CoreML（检测中…首次加载可能需要编译模型）"
         case .available:
             "后端：本地 CoreML（可用）"
