@@ -123,6 +123,10 @@ final class PracticePlaybackControlService {
         }
     }
 
+    private func isCurrent(_ generation: Int) -> Bool {
+        !Task.isCancelled && autoplayTaskGeneration == generation
+    }
+
     func pauseAutoplay() async {
         guard stateStore.autoplayState == .playing,
               autoplayTask != nil,
@@ -130,8 +134,12 @@ final class PracticePlaybackControlService {
         else {
             return
         }
-        recordPlaybackPosition(await sequencerPlaybackService.currentSeconds())
+        let generation = autoplayTaskGeneration
+        let position = await sequencerPlaybackService.currentSeconds()
+        guard isCurrent(generation) else { return }
         await sequencerPlaybackService.pause()
+        guard isCurrent(generation) else { return }
+        recordPlaybackPosition(position)
         isAutoplayPaused = true
     }
 
@@ -142,16 +150,24 @@ final class PracticePlaybackControlService {
         else {
             return
         }
+        let generation = autoplayTaskGeneration
         try await sequencerPlaybackService.resume()
-        recordPlaybackPosition(await sequencerPlaybackService.currentSeconds())
+        guard isCurrent(generation) else { return }
+        let position = await sequencerPlaybackService.currentSeconds()
+        guard isCurrent(generation) else { return }
+        recordPlaybackPosition(position)
         isAutoplayPaused = false
     }
 
     func setAutoplayPlaybackRate(_ rate: Double) async throws {
+        let generation = autoplayTaskGeneration
         try await sequencerPlaybackService.setPlaybackRate(rate)
+        guard isCurrent(generation) else { return }
         autoplayPlaybackRate = rate
         if stateStore.autoplayState == .playing, autoplayTask != nil {
-            recordPlaybackPosition(await sequencerPlaybackService.currentSeconds())
+            let position = await sequencerPlaybackService.currentSeconds()
+            guard isCurrent(generation) else { return }
+            recordPlaybackPosition(position)
         }
     }
 
@@ -255,27 +271,22 @@ final class PracticePlaybackControlService {
                 activeRange: activeRangeSnapshot,
                 transportStartTick: timingBaseTick
             )
-            guard Task.isCancelled == false, autoplayTaskGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
             stateStore.autoplayTimeline = timelineSnapshot
             timelineSnapshot.recordTransportDiagnostics(
                 using: diagnosticsReporter,
                 stage: "autoplay.timeline"
             )
-            do {
-                try await runAutoplayTask(
-                    generation: generation,
-                    plan: performancePlan,
-                    timeline: timelineSnapshot,
-                    guides: guideProjectionSnapshot,
-                    steps: stepProjectionSnapshot,
-                    tempoMap: tempoMapSnapshot,
-                    timingBaseTick: timingBaseTick,
-                    resetBeforeLoad: resetBeforeLoad
-                )
-            } catch {
-                stateStore.recordPlaybackError(error)
-                stopAutoplayWithError(stateStore.playbackErrorMessage ?? "无法自动播放：播放任务异常。")
-            }
+            await runAutoplayTask(
+                generation: generation,
+                plan: performancePlan,
+                timeline: timelineSnapshot,
+                guides: guideProjectionSnapshot,
+                steps: stepProjectionSnapshot,
+                tempoMap: tempoMapSnapshot,
+                timingBaseTick: timingBaseTick,
+                resetBeforeLoad: resetBeforeLoad
+            )
         }
     }
 
@@ -474,25 +485,28 @@ final class PracticePlaybackControlService {
         tempoMap: MusicXMLTempoMap,
         timingBaseTick: Int,
         resetBeforeLoad: Bool
-    ) async throws {
+    ) async {
         let initialSustainPedalDown = sustainPedalIsDown(atTick: timingBaseTick)
         stateStore.isSustainPedalDown = initialSustainPedalDown
 
         do {
             await pendingResetTask?.value
+            guard isCurrent(generation) else { return }
             try await sequencerPlaybackService.warmUp()
         } catch {
+            guard isCurrent(generation) else { return }
             stateStore.recordPlaybackError(error)
             stopAutoplayWithError(stateStore.playbackErrorMessage ?? "无法自动播放：音频服务初始化失败。")
             return
         }
 
-        guard Task.isCancelled == false, autoplayTaskGeneration == generation else { return }
+        guard isCurrent(generation) else { return }
 
         if resetBeforeLoad {
             await sequencerPlaybackService.stop(
                 resetCommands: PerformanceTransportReducer.fullResetCommands
             )
+            guard isCurrent(generation) else { return }
             requiresResetBeforeLoad = false
         }
 
@@ -506,12 +520,13 @@ final class PracticePlaybackControlService {
                 leadInSeconds: leadInSeconds
             )
         } catch {
+            guard isCurrent(generation) else { return }
             stateStore.recordPlaybackError(error)
             stopAutoplayWithError(stateStore.playbackErrorMessage ?? "无法自动播放：构建 MIDI 序列失败。")
             return
         }
 
-        guard Task.isCancelled == false, autoplayTaskGeneration == generation else { return }
+        guard isCurrent(generation) else { return }
 
         let timeSchedule = AutoplayTimelineTimeSchedule(
             timeline: timeline,
@@ -529,9 +544,11 @@ final class PracticePlaybackControlService {
 
         do {
             try await sequencerPlaybackService.load(sequence: sequence)
+            guard isCurrent(generation) else { return }
             try await sequencerPlaybackService.setPlaybackRate(autoplayPlaybackRate)
+            guard isCurrent(generation) else { return }
             try await sequencerPlaybackService.play(fromSeconds: 0)
-            guard !Task.isCancelled, autoplayTaskGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
             requiresResetBeforeLoad = true
             piano = PracticePianoSequence(sequence.events)
             autoplayTimeSchedule = timeSchedule
@@ -540,12 +557,11 @@ final class PracticePlaybackControlService {
             onPianoDemonstrationContactTimelineChange?(generation, contactTimeline)
             recordPlaybackPosition(0)
         } catch {
+            guard isCurrent(generation) else { return }
             stateStore.recordPlaybackError(error)
             stopAutoplayWithError(stateStore.playbackErrorMessage ?? "无法自动播放：播放服务启动失败。")
             return
         }
-
-        guard Task.isCancelled == false, autoplayTaskGeneration == generation else { return }
 
         var cursor = AutoplayTimelineTimeCursor(schedule: timeSchedule)
 
@@ -557,7 +573,7 @@ final class PracticePlaybackControlService {
 
         let sequenceEndSeconds = max(0, sequence.durationSeconds)
 
-        while Task.isCancelled == false, autoplayTaskGeneration == generation {
+        while isCurrent(generation) {
             guard stateStore.autoplayState == .playing else { break }
             guard case .guiding = stateStore.state else { break }
 
@@ -567,7 +583,7 @@ final class PracticePlaybackControlService {
             }
 
             let nowSeconds = await sequencerPlaybackService.currentSeconds()
-            guard !Task.isCancelled, autoplayTaskGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
             recordPlaybackPosition(nowSeconds)
 
             if let isDown = pedalCursor.advance(toSeconds: nowSeconds) {
@@ -590,7 +606,7 @@ final class PracticePlaybackControlService {
             try? await sleeper.sleep(for: .milliseconds(33))
         }
 
-        if Task.isCancelled == false, autoplayTaskGeneration == generation {
+        if isCurrent(generation) {
             let transition = transportReducer.transition(from: transportState, at: .end)
             transportState = transition.state
             executeResetIfNeeded(transition)

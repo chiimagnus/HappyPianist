@@ -40,7 +40,7 @@ final class PracticeManualReplayService {
     }
 
     func startManualReplay(with plan: ManualReplayPlan) {
-        guard stateStore.isActiveRangeInvalid == false else { return }
+        guard !hasShutdown, stateStore.isActiveRangeInvalid == false else { return }
         guard let performancePlan = stateStore.performancePlan else { return }
         let shouldResumeRecognitionWhenReplayEnds = stateStore.isManualReplayPlaying
             ? stateStore.shouldResumeAudioRecognitionAfterManualReplay
@@ -84,6 +84,7 @@ final class PracticeManualReplayService {
         manualReplayTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await pendingStopTask?.value
+            guard isCurrent(generation) else { return }
             var completedReplay = false
             defer {
                 if stateStore.manualReplayGeneration == generation {
@@ -112,7 +113,7 @@ final class PracticeManualReplayService {
                 activeRange: activeRangeSnapshot,
                 transportStartTick: startTick
             )
-            guard Task.isCancelled == false, stateStore.manualReplayGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
             timelineSnapshot.recordTransportDiagnostics(
                 using: diagnosticsReporter,
                 stage: "manualReplay.timeline"
@@ -121,11 +122,12 @@ final class PracticeManualReplayService {
             do {
                 try await sequencerPlaybackService.warmUp()
             } catch {
+                guard isCurrent(generation) else { return }
                 stateStore.recordPlaybackError(error)
                 return
             }
 
-            guard Task.isCancelled == false, stateStore.manualReplayGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
 
             let sequence: PracticeSequencerSequence
             do {
@@ -137,22 +139,26 @@ final class PracticeManualReplayService {
                     leadInSeconds: leadInSeconds
                 )
             } catch {
+                guard isCurrent(generation) else { return }
                 stateStore.recordPlaybackError(error)
                 return
             }
 
-            guard Task.isCancelled == false, stateStore.manualReplayGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
 
             do {
                 await sequencerPlaybackService.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+                guard isCurrent(generation) else { return }
                 try await sequencerPlaybackService.load(sequence: sequence)
+                guard isCurrent(generation) else { return }
                 try await sequencerPlaybackService.play(fromSeconds: 0)
             } catch {
+                guard isCurrent(generation) else { return }
                 stateStore.recordPlaybackError(error)
                 return
             }
 
-            guard !Task.isCancelled, stateStore.manualReplayGeneration == generation else { return }
+            guard isCurrent(generation) else { return }
             piano = PracticePianoSequence(sequence.events)
             var cursor = ManualReplayTimeCursor(
                 steps: stepsSnapshot,
@@ -162,11 +168,11 @@ final class PracticeManualReplayService {
             )
             let sequenceEndSeconds = max(0, sequence.durationSeconds)
 
-            while Task.isCancelled == false, stateStore.manualReplayGeneration == generation {
+            while isCurrent(generation) {
                 guard stateStore.isManualReplayPlaying else { break }
 
                 let nowSeconds = await sequencerPlaybackService.currentSeconds()
-                guard !Task.isCancelled, stateStore.manualReplayGeneration == generation else { return }
+                guard isCurrent(generation) else { return }
                 piano.advance(to: nowSeconds)
 
                 if let stepIndex = cursor.advance(toSeconds: nowSeconds) {
@@ -181,12 +187,16 @@ final class PracticeManualReplayService {
                 try? await sleeper.sleep(for: .milliseconds(33))
             }
 
-            if Task.isCancelled == false, stateStore.manualReplayGeneration == generation {
+            if isCurrent(generation) {
                 await sequencerPlaybackService.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
             }
 
             completedReplay = true
         }
+    }
+
+    private func isCurrent(_ generation: Int) -> Bool {
+        !Task.isCancelled && stateStore.manualReplayGeneration == generation
     }
 
     func stopManualReplayTask(restoreAudioRecognition: Bool = true) {
