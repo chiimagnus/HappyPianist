@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import SwiftUI
 
 /// A direction line retains its original endpoints even when its ink is clipped.
 struct GrandStaffDirectionLineSegment: Equatable, Sendable {
@@ -10,6 +11,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
             case jog([Double])
             case arrow(direction: Double, length: Double)
             case notch(halfWidth: Double, height: Double)
+            case editorial(Path)
         }
         let anchor: Point
         let kind: Kind
@@ -20,6 +22,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
             case .jog: 0
             case let .arrow(_, length): length
             case let .notch(halfWidth, _): halfWidth
+            case let .editorial(path): max(abs(path.boundingRect.minX), abs(path.boundingRect.maxX))
             }
         }
 
@@ -28,6 +31,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
             case let .jog(offsets): min(0, offsets.min() ?? 0)...max(0, offsets.max() ?? 0)
             case let .arrow(_, length): (-length * 0.4)...(length * 0.4)
             case let .notch(_, height): min(0, height)...max(0, height)
+            case let .editorial(path): (-path.boundingRect.maxY)...(-path.boundingRect.minY)
             }
         }
 
@@ -137,7 +141,8 @@ struct GrandStaffDirectionLineLayout {
             }
 
             func bracketCap(_ endpoint: Endpoint, point: Point, start: Bool, color: UInt32?) -> Decoration? {
-                let length = GrandStaffLineStyle.staffSpaces(endpoint.attributes["end-length"], within: 0...64) ?? 0.8
+                let length = (GrandStaffLineStyle.staffSpaces(endpoint.attributes["end-length"], within: 0...64) ?? 0.8)
+                    * metrics.editorialScale(endpoint.editorial)
                 let kind: Decoration.Kind
                 switch endpoint.attributes["line-end"] {
                 case "up": kind = .jog([-length])
@@ -174,7 +179,8 @@ struct GrandStaffDirectionLineLayout {
                 var left = a.x, right = b.x
                 let color = style.argb
                 let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
-                let hook: [Double] = [below ? -0.8 : 0.8]
+                let editorialScale = metrics.editorialScale(start.editorial ?? first.editorial)
+                let hook: [Double] = [(below ? -0.8 : 0.8) * editorialScale]
                 if isFirst || family == .octaveShift, let bounds = endpointMark(start)?.pointInk?.bounds {
                     left += max(0, bounds.maxX) + 0.25
                 }
@@ -203,6 +209,18 @@ struct GrandStaffDirectionLineLayout {
                     if isLast, let d = bracketCap(end, point: b, start: false, color: endColor) { decorations.append(d) }
                 case .dashes: break
                 }
+                // A visible point label already carries its own enclosure.
+                // For a bare span, put the corresponding side at its actual
+                // endpoint; the decoration survives clipping only there.
+                let enclosureBounds = CGRect(x: -0.15, y: -0.5, width: 0.3, height: 1)
+                if isFirst, endpointMark(start) == nil && linkedWord == nil {
+                    let path = metrics.editorialEnclosurePath(bounds: enclosureBounds, editorial: start.editorial, side: .left)
+                    if !path.isEmpty { decorations.append(.init(anchor: a, kind: .editorial(path), argb: color)) }
+                }
+                if isLast, endpointMark(end) == nil {
+                    let path = metrics.editorialEnclosurePath(bounds: enclosureBounds, editorial: end.editorial ?? first.editorial, side: .right)
+                    if !path.isEmpty { decorations.append(.init(anchor: b, kind: .editorial(path), argb: endColor)) }
+                }
                 let width = b.x - a.x
                 let body: GrandStaffLineBody?
                 if width > 0, left < right {
@@ -212,7 +230,7 @@ struct GrandStaffDirectionLineLayout {
                 } else { body = nil }
                 if body != nil || !decorations.isEmpty {
                     segments.append(.init(startEndpoint: start, endEndpoint: end, appearance: style,
-                        body: body, decorations: decorations, lineWidth: metrics.lineWidth(family == .octaveShift ? "octave shift" : family.rawValue, fallback: 0.16)))
+                        body: body, decorations: decorations, lineWidth: metrics.lineWidth(family == .octaveShift ? "octave shift" : family.rawValue, fallback: 0.16) * editorialScale))
                 }
             }
         }

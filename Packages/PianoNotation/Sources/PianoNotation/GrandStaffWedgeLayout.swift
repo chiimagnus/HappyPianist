@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import SwiftUI
 
 /// Coordinates are expressed in staff spaces. Y is relative to the interpolated
 /// top staff line, and spread is the full opening, not a half-width.
@@ -31,6 +32,9 @@ struct GrandStaffWedgeSegment: Equatable, Sendable {
     let appearance: GrandStaffLineStyle
     /// Distance already clipped from the beginning of the segment, in staff spaces.
     let phase: Double
+    var editorialScale: Double = 1
+    var leadingEnclosure: Path = .init()
+    var trailingEnclosure: Path = .init()
 
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
         let a = max(start.x, lower)
@@ -43,7 +47,10 @@ struct GrandStaffWedgeSegment: Equatable, Sendable {
             end: start.interpolated(to: end, fraction: (b - start.x) / length, x: b - origin),
             startNiente: startNiente && a == start.x,
             endNiente: endNiente && b == end.x,
-            appearance: appearance, phase: phase + a - start.x
+            appearance: appearance, phase: phase + a - start.x,
+            editorialScale: editorialScale,
+            leadingEnclosure: a == start.x ? leadingEnclosure : Path(),
+            trailingEnclosure: b == end.x ? trailingEnclosure : Path()
         )
     }
 }
@@ -53,7 +60,7 @@ struct GrandStaffWedgeLayout {
         endpoints: [ScoreNotationProjection.WedgeEndpoint],
         measures: [ScoreMeasureSpan],
         spacing: GrandStaffHorizontalSpacingService.Layout,
-        staffLayout: ScoreStaffLayout = .init()
+        staffLayout: ScoreStaffLayout = .init(), metrics: GrandStaffEngravingMetrics = .init()
     ) -> [GrandStaffWedgeSegment] {
         let events = endpoints.map(\.source)
         let pairing = ScoreWedgePairing(events: events)
@@ -128,7 +135,8 @@ struct GrandStaffWedgeLayout {
                 let adjustedY = y - (GrandStaffLineStyle.staffSpaces(appearance.relativeYToken, within: verticalRange) ?? 0)
                 return .init(
                     x: x, staffBlend: staffBlend,
-                    y: verticalRange.contains(adjustedY) ? adjustedY : y, spread: spread
+                    y: verticalRange.contains(adjustedY) ? adjustedY : y,
+                    spread: spread * metrics.editorialScale(event.editorial ?? first.editorial)
                 )
             }
             return (0..<(points.count - 1)).compactMap { ordinal in
@@ -147,13 +155,21 @@ struct GrandStaffWedgeLayout {
                     spaceLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.spaceLengthToken) }.first ?? 0.45,
                     argb: styles.lazy.compactMap { GrandStaffWrittenColor.argb($0.colorToken) }.first
                 )
+                let scale = metrics.editorialScale(start.editorial ?? first.editorial)
+                let height = max(1, points.map(\.spread).max() ?? 0)
+                let enclosureBounds = CGRect(x: -0.15, y: -height / 2, width: 0.3, height: height)
+                let leading = ordinal == 0 ? metrics.editorialEnclosurePath(
+                    bounds: enclosureBounds, editorial: first.editorial, side: .left) : Path()
+                let trailing = ordinal == points.count - 2 ? metrics.editorialEnclosurePath(
+                    bounds: enclosureBounds, editorial: last.editorial ?? first.editorial, side: .right) : Path()
                 return GrandStaffWedgeSegment(
                     startID: start.endpointID, endID: end.endpointID,
                     startTick: start.writtenTick, endTick: end.writtenTick,
                     start: a, end: b,
                     startNiente: ordinal == 0 && crescendo && GrandStaffLineStyle.token(first.appearance.nienteToken) == "yes",
                     endNiente: ordinal == points.count - 2 && !crescendo && GrandStaffLineStyle.token(last.appearance.nienteToken) == "yes",
-                    appearance: style, phase: 0
+                    appearance: style, phase: 0, editorialScale: scale,
+                    leadingEnclosure: leading, trailingEnclosure: trailing
                 )
             }
         }

@@ -388,7 +388,8 @@ public struct MusicXMLStructureExpander {
 
         // A direction belongs to its source measure even when its offset
         // moves the endpoint across a barline or to the final boundary.
-        let wedgeInputMeasureStarts = original.wedgeEvents.map { event -> Int in
+        let writtenWedges = original.writtenWedgeEvents
+        let wedgeInputMeasureStarts = writtenWedges.map { event -> Int in
             guard let id = event.sourceID,
                   let candidates = sourceMeasuresByID[ScoreSourceMeasureID(
                     partID: id.partID,
@@ -405,9 +406,9 @@ public struct MusicXMLStructureExpander {
         // repeat may revisit continuations without revisiting either boundary.
         // A jump across a boundary must start a different association.
         let directionOffsetResolver = MusicXMLDirectionOffsetResolver()
-        var wedgeSourceGroups = Array(original.wedgeEvents.indices)
+        var wedgeSourceGroups = Array(writtenWedges.indices)
         var wedgeBoundaryMeasures: [Int: ClosedRange<Int>] = [:]
-        for wedge in ScoreWedgePairing(events: original.wedgeEvents).spans {
+        for wedge in ScoreWedgePairing(events: writtenWedges).spans {
             let first = wedgeInputMeasureStarts[wedge.startIndex]
             let last = wedgeInputMeasureStarts[wedge.stopIndex]
             wedgeBoundaryMeasures[wedge.startIndex] = min(first, last)...max(first, last)
@@ -560,7 +561,7 @@ public struct MusicXMLStructureExpander {
                     placementToken: event.placementToken
                 ))
             }
-            for (index, event) in original.wedgeEvents.enumerated()
+            for (index, event) in writtenWedges.enumerated()
                 where selectedPartIDs.contains(event.scope.partID)
                     && wedgeInputMeasureStarts[index] >= span.startTick
                     && wedgeInputMeasureStarts[index] < span.endTick
@@ -589,10 +590,10 @@ public struct MusicXMLStructureExpander {
                     numberToken: event.numberToken,
                     scope: shiftedScope(event.scope),
                     voiceToken: event.voiceToken,
-                    appearance: event.appearance
+                    appearance: event.appearance, editorial: event.editorial
                 ))
             }
-            for event in original.fermataEvents
+            for event in original.writtenFermataEvents
                 where selectedPartIDs.contains(event.scope.partID) && event.tick >= span.startTick && event.tick < span.endTick
             {
                 outputFermataEvents.append(MusicXMLFermataEvent(
@@ -604,7 +605,7 @@ public struct MusicXMLStructureExpander {
                     placementToken: event.placementToken,
                     sourceNoteID: event.sourceNoteID,
                     sourceElementOrdinal: event.sourceElementOrdinal,
-                    appearance: event.appearance
+                    appearance: event.appearance, editorial: event.editorial
                 ))
             }
             let sourceRange = span.startTick..<span.endTick
@@ -740,8 +741,8 @@ public struct MusicXMLStructureExpander {
             soundDirectives: outputSoundDirectives,
             pedalEvents: outputPedalEvents,
             dynamicEvents: outputDynamicEvents,
-            wedgeEvents: outputWedgeEvents,
-            fermataEvents: outputFermataEvents,
+            wedgeEvents: outputWedgeEvents.filter { $0.editorial?.isReference != true },
+            fermataEvents: outputFermataEvents.filter { $0.editorial?.isReference != true },
             timeSignatureEvents: outputTimeSignatureEvents,
             keySignatureEvents: outputKeySignatureEvents,
             clefEvents: outputClefEvents,
@@ -755,7 +756,11 @@ public struct MusicXMLStructureExpander {
             writtenMeasureAttributes: original.writtenMeasureAttributes.filter { selectedPartIDs.contains($0.key.partID) },
             measures: outputMeasures,
             repeatDirectives: [],
-            endingDirectives: []
+            endingDirectives: [],
+            editorialRecords: original.editorialRecords.filter { $0.sourceMeasureID.map { selectedPartIDs.contains($0.partID) } ?? true },
+            referenceAttributes: original.referenceAttributes.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
+            referenceWedgeEvents: outputWedgeEvents.filter { $0.editorial?.isReference == true },
+            referenceFermataEvents: outputFermataEvents.filter { $0.editorial?.isReference == true }
         )
     }
 

@@ -91,6 +91,7 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
     /// The lexical voice is retained even when it is not a numeric voice.
     public let voiceToken: String?
     public let appearance: ScoreWedgeAppearance
+    public let editorial: ScoreEditorial?
 
     public init(
         sourceID: ScoreDirectionSourceID? = nil,
@@ -103,7 +104,8 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
         numberToken: String?,
         scope: ScoreEventScope,
         voiceToken: String? = nil,
-        appearance: ScoreWedgeAppearance = .init()
+        appearance: ScoreWedgeAppearance = .init(),
+        editorial: ScoreEditorial? = nil
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
@@ -116,6 +118,7 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
         self.scope = scope
         self.voiceToken = voiceToken
         self.appearance = appearance
+        self.editorial = editorial
     }
 
     public var normalizedNumberToken: String {
@@ -129,7 +132,8 @@ public struct ScoreWedgeEvent: Equatable, Sendable {
             partID: scope.partID,
             staff: scope.staff,
             voice: scope.voice.map(String.init) ?? voiceToken,
-            numberToken: normalizedNumberToken
+            numberToken: normalizedNumberToken,
+            isEditorialReference: editorial?.isReference == true
         )
     }
 }
@@ -139,4 +143,5 @@ public struct ScoreWedgePairKey: Equatable, Hashable, Sendable {
     public let staff: Int?
     public let voice: String?
     public let numberToken: String
+    public let isEditorialReference: Bool
 }

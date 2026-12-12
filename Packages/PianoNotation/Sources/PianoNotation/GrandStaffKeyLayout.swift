@@ -28,12 +28,26 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         let verticalOffset: Double
         let argb: UInt32?
         let dimensions: GrandStaffStaffGeometry.Dimensions
+        let editorial: ScoreEditorial?
+        let metrics: GrandStaffEngravingMetrics
 
         static let traditionalStride = 0.78
 
         var staffSteps: [Int] { glyphs.map(\.staffStep) }
 
+        func enclosurePath(scale: Double) -> Path {
+            guard !GrandStaffGlyphEnclosure.editorial(editorial).isEmpty else { return Path() }
+            let unit = scale * fontScale
+            var body = Path()
+            for glyph in glyphs {
+                body.addPath(glyph.outline, transform: .init(a: unit, b: 0, c: 0, d: unit,
+                    tx: glyph.originX(scale: unit), ty: dimensions.baseline(glyph.staffStep)))
+            }
+            return metrics.editorialEnclosurePath(bounds: body.boundingRect, editorial: editorial)
+        }
+
         func horizontalBounds(scale: Double) -> ClosedRange<Double> {
+            let enclosure = enclosurePath(scale: scale)
             let scale = scale * fontScale
             var left = x
             var right = x + width
@@ -42,12 +56,16 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                 left = min(left, origin + glyph.outline.boundingRect.minX * scale)
                 right = max(right, origin + max(glyph.advance, glyph.outline.boundingRect.maxX) * scale)
             }
+            if !enclosure.isEmpty {
+                left = min(left, x + enclosure.boundingRect.minX)
+                right = max(right, x + enclosure.boundingRect.maxX)
+            }
             return left...right
         }
 
         func placed(at x: Double, verticalOffset: Double = 0) -> Self {
             .init(cancellation: cancellation, x: x, glyphs: glyphs, width: width,
-                fontScale: fontScale, verticalOffset: verticalOffset, argb: argb, dimensions: dimensions)
+                fontScale: fontScale, verticalOffset: verticalOffset, argb: argb, dimensions: dimensions, editorial: editorial, metrics: metrics)
         }
 
         /// A written y position belongs to the group, not each accidental.
@@ -62,10 +80,12 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         static func make(signature: ScoreKeySignature, cancellation: Bool = false,
                          selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement,
                          appearance: [String: String]? = nil,
+                         editorial: ScoreEditorial? = nil,
                          dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
                          metrics: GrandStaffEngravingMetrics = .init()) -> Self {
             let attributes = appearance ?? signature.attributes
-            let fontScale = metrics.musicFontRatio(attributes["font-size"]) * dimensions.inkScale
+            let editorial = editorial ?? signature.editorial
+            let fontScale = metrics.musicFontRatio(attributes["font-size"]) * dimensions.inkScale * metrics.editorialScale(editorial)
             let alterations = signature.alterations
             let traditional = signature.fifths != nil
             var glyphs: [Glyph] = []
@@ -103,7 +123,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             return .init(cancellation: cancellation, x: 0, glyphs: glyphs,
                 width: traditional ? Double(glyphs.count) * traditionalStride * fontScale : cursor,
                 fontScale: fontScale, verticalOffset: 0,
-                argb: GrandStaffWrittenColor.argb(attributes["color"]), dimensions: dimensions)
+                argb: GrandStaffWrittenColor.argb(attributes["color"]), dimensions: dimensions, editorial: editorial, metrics: metrics)
         }
 
         /// Traditional default placements retain their established geometry;
@@ -115,6 +135,11 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                 let center = dimensions.baseline(glyph.staffStep) + verticalOffset
                 steps += dimensions.staffSteps(lower: center + glyph.outline.boundingRect.minY * glyphScale,
                                               upper: center + glyph.outline.boundingRect.maxY * glyphScale)
+            }
+            let enclosure = enclosurePath(scale: scale)
+            if !enclosure.isEmpty {
+                steps += dimensions.staffSteps(lower: enclosure.boundingRect.minY + verticalOffset,
+                    upper: enclosure.boundingRect.maxY + verticalOffset)
             }
             return steps
         }
@@ -158,7 +183,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             }
             return Run.make(signature: key, cancellation: true, selectedIndices: indices,
                 clef: isBeforeBarline ? precedingClef ?? clef : clef,
-                appearance: signature.attributes, dimensions: dimensions, metrics: metrics)
+                appearance: signature.attributes, editorial: signature.editorial, dimensions: dimensions, metrics: metrics)
         }
         var beforeBarline: Run?
         var inline: [Run] = []
@@ -167,8 +192,15 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         func append(_ run: Run?) {
             guard let run, !run.glyphs.isEmpty else { return }
             if !inline.isEmpty { x += 0.3 }
-            inline.append(run.placed(at: x))
-            x += run.width
+            if GrandStaffGlyphEnclosure.editorial(run.editorial).isEmpty {
+                inline.append(run.placed(at: x))
+                x += run.width
+            } else {
+                let bounds = run.horizontalBounds(scale: 0.82)
+                let origin = x - min(0, bounds.lowerBound)
+                inline.append(run.placed(at: origin))
+                x = origin + bounds.upperBound
+            }
         }
 
         if isBeforeBarline, let extent = barlineExtent,

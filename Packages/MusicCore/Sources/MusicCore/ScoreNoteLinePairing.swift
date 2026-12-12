@@ -12,6 +12,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
         public let notation: ScorePerformanceNotation
         public let tick: Int
         public let isVisible: Bool
+        public let isEditorialReference: Bool
     }
 
     public struct Span: Equatable, Sendable {
@@ -37,6 +38,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
         let partID: String
         let kind: Kind
         let number: Int
+        let reference: Bool
     }
 
     public let spans: [Span]
@@ -55,7 +57,8 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
         for note in sourceNotes {
             for notation in note.performanceNotations where notation.noteLineKind != nil {
                 let endpoint = Endpoint(sourceNoteID: note.id, notation: notation,
-                    tick: note.writtenOnTick, isVisible: note.isPrintObjectVisible && notation.isPrintObjectVisible)
+                    tick: note.writtenOnTick, isVisible: note.isPrintObjectVisible && notation.isPrintObjectVisible,
+                    isEditorialReference: note.appearance.isReferenceNotation(notation.sourceID?.sourceOrdinal))
                 let index = endpoints.count
                 endpoints.append(endpoint)
                 guard let kind = notation.noteLineKind,
@@ -65,7 +68,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
                       let type = notation.typeToken,
                       type == "start" || type == "stop" || (kind == .wavyLine && type == "continue")
                 else { continue }
-                groups[.init(partID: note.id.partID, kind: kind, number: number), default: []].append(index)
+                groups[.init(partID: note.id.partID, kind: kind, number: number, reference: endpoint.isEditorialReference), default: []].append(index)
             }
         }
         func documentOrder(_ a: Int, _ b: Int) -> Bool {
@@ -140,6 +143,7 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
                 return span.kind == .wavyLine
                     && start.sourceNoteID.partID == boundary.sourceID.measure.partID
                     && Int(start.notation.numberToken ?? "1") == boundary.number
+                    && start.isEditorialReference == (boundary.editorial?.isReference == true)
                     && start.tick < boundary.tick && boundary.tick <= end.tick
             }
             guard boundary.isValid, byBoundaryID[boundary.sourceID]?.count == 1,

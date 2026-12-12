@@ -70,8 +70,8 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
             soundDirectives: delegate.soundDirectives,
             pedalEvents: delegate.pedalEvents,
             dynamicEvents: delegate.dynamicEvents,
-            wedgeEvents: delegate.wedgeEvents,
-            fermataEvents: delegate.fermataEvents,
+            wedgeEvents: delegate.wedgeEvents.filter { $0.editorial?.isReference != true },
+            fermataEvents: delegate.fermataEvents.filter { $0.editorial?.isReference != true },
             timeSignatureEvents: delegate.timeSignatureEvents,
             keySignatureEvents: delegate.keySignatureEvents,
             clefEvents: delegate.clefEvents,
@@ -85,7 +85,11 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
             writtenMeasureAttributes: delegate.writtenMeasureAttributes,
             measures: delegate.measures,
             repeatDirectives: delegate.repeatDirectives,
-            endingDirectives: delegate.endingDirectives
+            endingDirectives: delegate.endingDirectives,
+            editorialRecords: delegate.state.editorial.records,
+            referenceAttributes: delegate.state.referenceAttributes,
+            referenceWedgeEvents: delegate.wedgeEvents.filter { $0.editorial?.isReference == true },
+            referenceFermataEvents: delegate.fermataEvents.filter { $0.editorial?.isReference == true }
         )
     }
 }

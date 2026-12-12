@@ -4,7 +4,8 @@ import Testing
 private func lineNote(
     _ ordinal: Int, tick: Int, type: String?, kind: ScoreNoteLinePairing.Kind = .glissando,
     number: String? = "1", staff: Int = 1, voice: Int = 1, part: String = "P1",
-    measure: Int = 0, visible: Bool = true, rest: Bool = false, attributes: [String: String] = [:]
+    measure: Int = 0, visible: Bool = true, rest: Bool = false, attributes: [String: String] = [:],
+    editorial: ScoreEditorial? = nil
 ) -> ScoreNotationProjection.SourceNote {
     let id = ScoreSourceNoteID(partID: part, sourceMeasureIndex: measure,
         sourceMeasureNumberToken: String(measure + 1), staff: staff, voice: voice, sourceOrdinal: ordinal)
@@ -16,7 +17,7 @@ private func lineNote(
     } ?? []
     return .init(id: id, chordID: id, writtenOnTick: tick, writtenDurationTicks: 960,
         writtenPitch: rest ? nil : .init(step: "C", octave: 4), writtenRhythm: .init(noteType: .quarter),
-        isRest: rest, staff: staff, voice: voice, isGrace: false, isCue: false,
+        appearance: .init(editorial: editorial), isRest: rest, staff: staff, voice: voice, isGrace: false, isCue: false,
         performanceNotations: marks)
 }
 
@@ -193,5 +194,21 @@ private func lineNote(
         #expect(projection.noteLinePairing.spans.count == 1)
         #expect(projection.fallbacks.map(\.reason) == [.unsupportedNoteLineAppearance])
         #expect(projection.fallbacks.first?.sourceNotationID == start.performanceNotations.first?.sourceID)
+    }
+}
+
+@Test func editorialNoteLinesPairOnlyWithTheirOwnReferenceState() {
+    let reference = ScoreEditorial(level: .init(text: "Original", attributes: ["reference": "yes"]))
+    for kind in [ScoreNoteLinePairing.Kind.glissando, .slide, .wavyLine] {
+        let a = lineNote(0, tick: 0, type: "start", kind: kind)
+        let b = lineNote(1, tick: 480, type: "start", kind: kind, editorial: reference)
+        let c = lineNote(2, tick: 960, type: "stop", kind: kind)
+        let d = lineNote(3, tick: 1440, type: "stop", kind: kind, editorial: reference)
+        let pairing = ScoreNotationProjection(sourceNotes: [a, b, c, d]).noteLinePairing
+        #expect(pairing.spans.count == 2)
+        #expect(pairing.spans.allSatisfy { Set($0.endpoints.map(\.isEditorialReference)).count == 1 })
+        #expect(pairing.spans.map { $0.endpoints.map(\.sourceNoteID) }.contains([a.id, c.id]))
+        #expect(pairing.spans.map { $0.endpoints.map(\.sourceNoteID) }.contains([b.id, d.id]))
+        #expect(ScoreNotationProjection(sourceNotes: [a, d]).noteLinePairing.spans.isEmpty)
     }
 }

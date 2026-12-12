@@ -40,6 +40,7 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
     public let attributes: [String: String]
     public let isPrintObjectVisible: Bool
     public let accidentalMarkAttachment: ScoreAccidentalMarkAttachment?
+    public let editorial: ScoreEditorial?
 
     public var diagnosticKindToken: String {
         kind == .other ? rawElementToken : kind.rawValue
@@ -55,7 +56,8 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         textToken: String?,
         attributes: [String: String],
         isPrintObjectVisible: Bool = true,
-        accidentalMarkAttachment: ScoreAccidentalMarkAttachment? = nil
+        accidentalMarkAttachment: ScoreAccidentalMarkAttachment? = nil,
+        editorial: ScoreEditorial? = nil
     ) {
         self.sourceID = sourceID
         self.kind = kind
@@ -67,5 +69,6 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         self.attributes = attributes
         self.isPrintObjectVisible = isPrintObjectVisible
         self.accidentalMarkAttachment = accidentalMarkAttachment
+        self.editorial = editorial
     }
 }

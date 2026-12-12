@@ -30,13 +30,16 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
     public let horizontalOriginTick: Int
     public let attributes: [String: String]
     public let runs: [Run]
+    public let editorial: ScoreEditorial?
 
     public init(owner: Owner, sourceElementOrdinal: Int,
-                horizontalOriginTick: Int, attributes: [String: String], runs: [Run]) {
+                horizontalOriginTick: Int, attributes: [String: String], runs: [Run],
+                editorial: ScoreEditorial? = nil) {
         self.owner = owner
         self.sourceElementOrdinal = sourceElementOrdinal
         self.horizontalOriginTick = horizontalOriginTick
         self.attributes = attributes
         self.runs = runs
+        self.editorial = editorial
     }
 }

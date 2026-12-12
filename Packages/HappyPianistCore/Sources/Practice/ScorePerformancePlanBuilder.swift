@@ -200,12 +200,12 @@ private extension ScorePerformancePlanBuilder {
                 return assignment.hand != hand
             }
             return !incompatible && ScorePhysicalKeyPlan.fingeringsAreCompatible(
-                indices.flatMap { notes[$0].fingerings }, with: hand)
+                indices.flatMap { notes[$0].soundingFingerings }, with: hand)
         }
         func ordinarySource(_ index: Int, permitsRelease: Bool) -> Bool {
             let note = notes[index]
-            guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.performanceNotations.isEmpty,
-                  note.arpeggiates.isEmpty, note.attackTicks == nil || note.attackTicks == 0,
+            guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.soundingPerformanceNotations.isEmpty,
+                  note.soundingArpeggiates.isEmpty, note.attackTicks == nil || note.attackTicks == 0,
                   let timing = timingByNoteIndex[index],
                   timing.releasePolicy == .writtenDuration || timing.releasePolicy == .slurLegato
                     || (permitsRelease && timing.releasePolicy == .performanceOffsets)
@@ -237,7 +237,7 @@ private extension ScorePerformancePlanBuilder {
             }
             // The logical event retains only its first tie segment's fingering facts.
             // An extra continuation constraint must not be silently dropped or invented in the physical table.
-            if Set(sources.flatMap { notes[$0].fingerings }) != Set(events[index].fingerings) {
+            if Set(sources.flatMap { notes[$0].soundingFingerings }) != Set(events[index].fingerings) {
                 reject("physical-key-continuation-fingering-unrepresented", index)
             }
             if sources.contains(where: {
@@ -419,7 +419,7 @@ private extension ScorePerformancePlanBuilder {
             guard let identity else { continue }
             let note = notes[index]
             guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.releaseTicks == nil,
-                  note.performanceNotations.isEmpty,
+                  note.soundingPerformanceNotations.isEmpty,
                   let releasePolicy = timingByNoteIndex[index]?.releasePolicy,
                   releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { continue }
             eligible[identity] = tieCategory(for: note)
@@ -530,7 +530,7 @@ private extension ScorePerformancePlanBuilder {
             staff: note.staff ?? 1,
             voice: note.voice ?? 1,
             handAssignment: handAssignments[sourceNoteID] ?? .unknown,
-            fingerings: note.fingerings,
+            fingerings: note.soundingFingerings,
             timingProvenance: timing.provenance.map(provenance)
         )
     }
@@ -598,7 +598,7 @@ private extension ScorePerformancePlanBuilder {
                 staff: primaryNote.staff ?? 1,
                 voice: primaryNote.voice ?? 1,
                 handAssignment: handAssignments[primarySourceID] ?? .unknown,
-                fingerings: primaryNote.fingerings,
+                fingerings: primaryNote.soundingFingerings,
                 timingProvenance: [ScorePerformanceProvenance(
                     kind: .performanceNotation,
                     sourceIdentity: generated.sourceNotationID?.description,
@@ -698,7 +698,7 @@ private extension ScorePerformancePlanBuilder {
             else {
                 return []
             }
-            return note.performanceNotations.compactMap { notation in
+            return note.soundingPerformanceNotations.compactMap { notation in
                 guard notation.kind == .breathMark else { return nil }
                 return ScorePerformanceAnnotation(
                     sourceDirectionID: nil,

@@ -88,6 +88,7 @@ public struct ScoreClef: Equatable, Sendable {
     public let octaveChange: Int?
     public let numberToken: String?
     public let attributes: [String: String]
+    public let editorial: ScoreEditorial?
 
     public var isAdditional: Bool { attributes["additional"] == "yes" }
 
@@ -100,8 +101,10 @@ public struct ScoreClef: Equatable, Sendable {
         line: Int?,
         octaveChange: Int?,
         numberToken: String?,
-        attributes: [String: String] = [:]
+        attributes: [String: String] = [:],
+        editorial: ScoreEditorial? = nil
     ) {
+        self.editorial = editorial
         self.signToken = signToken
         self.line = line
         self.octaveChange = octaveChange
@@ -136,10 +139,11 @@ public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
         octaveChange: Int?,
         numberToken: String?,
         scope: ScoreEventScope,
-        attributes: [String: String] = [:]
+        attributes: [String: String] = [:],
+        editorial: ScoreEditorial? = nil
     ) {
         self.init(tick: tick, clef: .init(signToken: signToken, line: line, octaveChange: octaveChange,
-            numberToken: numberToken, attributes: attributes), scope: scope)
+            numberToken: numberToken, attributes: attributes, editorial: editorial), scope: scope)
     }
 }
 

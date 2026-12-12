@@ -22,6 +22,14 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.elementPath.append(elementName)
         state.currentElement = elementName
         state.elementText = ""
+        let measure = state.elementPath.contains("measure")
+            ? ScoreSourceMeasureID(partID: state.currentPartID,
+                sourceMeasureIndex: state.currentMeasureIndex,
+                sourceNumberToken: state.currentMeasureNumberToken) : nil
+        state.editorial.begin(path: state.elementPath, attributes: attributeDict, measure: measure,
+            offset: measure.map { _ in
+                (state.partTick[state.currentPartID] ?? state.currentMeasureStartTick) - state.currentMeasureStartTick
+            })
         // The raw attribute subtree has its own element scope. Its nested
         // pitch, voice and slash tokens must not mutate note or direction state.
         let parent = state.elementPath.dropLast().last
@@ -60,7 +68,9 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
         guard abortIfCancelled(parser) == false else { return }
         let text = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.editorial.readLeaf(path: state.elementPath, text: state.elementText)
         defer {
+            state.editorial.end(path: state.elementPath)
             state.elementPath.removeLast()
             state.currentElement = ""
             state.elementText = ""
@@ -78,7 +88,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                 state.noteLyrics.append(.init(attributes: element.attributes,
                     components: element.children.map {
                         .init(element: $0.name, text: $0.text, attributes: $0.attributes)
-                    }, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes)))
+                    }, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes),
+                    editorial: state.editorial.editorial(for: "lyric")))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
             } else if Self.writtenPartNames.contains(element.name) {
@@ -88,7 +99,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                     sourceMeasureIndex: state.currentMeasureIndex,
                     sourceNumberToken: state.currentMeasureNumberToken)
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-                if element.name == "staves", let count = Int(element.text), count >= 0 {
+                if element.name == "staves", let count = Int(element.text), count >= 0,
+                   state.editorial.editorial(for: "attributes")?.isReference != true {
                     state.partStaves[state.currentPartID] = count
                 }
                 state.writtenAttributes.append(.init(sourceMeasureID: measure,
@@ -109,7 +121,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
 
     func parserDidEndDocument(_ parser: XMLParser) {
         guard abortIfCancelled(parser) == false else { return }
-        state.tempoEvents = finalizeTempoEvents()
         finalizeWrittenPedalControllers()
+        excludeEditorialReferenceDirections()
+        state.tempoEvents = finalizeTempoEvents()
     }
 }

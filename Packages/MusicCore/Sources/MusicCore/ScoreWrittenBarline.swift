@@ -32,6 +32,7 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
     public let colorToken: String?
     public let repeatDirection: RepeatDirection?
     public let repeatWingToken: String?
+    public let editorial: ScoreEditorial?
 
     public init(
         measureOccurrenceID: ScoreMeasureOccurrenceID,
@@ -42,7 +43,8 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         styleToken: String?,
         colorToken: String?,
         repeatDirection: RepeatDirection?,
-        repeatWingToken: String? = nil
+        repeatWingToken: String? = nil,
+        editorial: ScoreEditorial? = nil
     ) {
         self.measureOccurrenceID = measureOccurrenceID
         self.sourceOrdinal = sourceOrdinal
@@ -53,6 +55,7 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         self.colorToken = colorToken
         self.repeatDirection = repeatDirection
         self.repeatWingToken = repeatWingToken
+        self.editorial = editorial
     }
 
     public var repeatWing: RepeatWing {

@@ -16,6 +16,7 @@ public struct MusicXMLWrittenDirection: Equatable, Sendable {
     public let directionAttributes: [String: String]
     public let directionTypeAttributes: [String: String]
     public let element: MusicXMLWrittenElement
+    public var editorial: ScoreEditorial? = nil
 
     public var performedID: ScoreDirectionOccurrenceID {
         .init(sourceID: sourceID, occurrenceIndex: performedOccurrenceIndex)

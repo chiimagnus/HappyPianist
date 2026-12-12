@@ -5,7 +5,7 @@ private func curveNote(
     _ ordinal: Int, tick: Int, kind: ScoreCurvePairing.Kind, roles: [String],
     number: String? = "1", staff: Int = 1, voice: Int = 1, part: String = "P1",
     pitch: ScoreWrittenPitch? = .init(step: "C", octave: 4), visible: Bool = true,
-    sourceElement: ScoreTieSourceElement = .notation
+    sourceElement: ScoreTieSourceElement = .notation, editorial: ScoreEditorial? = nil
 ) -> ScoreNotationProjection.SourceNote {
     let id = ScoreSourceNoteID(partID: part, sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1", staff: staff, voice: voice, sourceOrdinal: ordinal)
@@ -24,7 +24,7 @@ private func curveNote(
     } : []
     return .init(id: id, chordID: id, writtenOnTick: tick, writtenDurationTicks: 960,
         writtenPitch: pitch, writtenRhythm: .init(noteType: .quarter),
-        isRest: pitch == nil, staff: staff, voice: voice, ties: ties, slurs: slurs)
+        appearance: .init(editorial: editorial), isRest: pitch == nil, staff: staff, voice: voice, ties: ties, slurs: slurs)
 }
 
 @Test func sourceCurvesUseNumberAndMusicalOrderAcrossStaffAndDocumentOrder() throws {
@@ -159,4 +159,20 @@ private func curveNote(
     #expect(pairing.invalidEndpoints.isEmpty)
     let first = try #require(pairing.spans.first { $0.endpoints.first?.sourceNoteID == a.id })
     #expect(first.endpoints.map(\.sourceNoteID) == [a.id, e.id, b.id])
+}
+
+@Test func editorialCurvesPairOnlyWithTheirOwnReferenceState() {
+    let reference = ScoreEditorial(level: .init(text: "Original", attributes: ["reference": "yes"]))
+    for kind in [ScoreCurvePairing.Kind.tie, .slur] {
+        let a = curveNote(0, tick: 0, kind: kind, roles: ["start"])
+        let b = curveNote(1, tick: 480, kind: kind, roles: ["start"], editorial: reference)
+        let c = curveNote(2, tick: 960, kind: kind, roles: ["stop"])
+        let d = curveNote(3, tick: 1440, kind: kind, roles: ["stop"], editorial: reference)
+        let pairing = ScoreNotationProjection(sourceNotes: [a, b, c, d]).curvePairing
+        #expect(pairing.spans.count == 2)
+        #expect(pairing.spans.allSatisfy { Set($0.endpoints.map(\.isEditorialReference)).count == 1 })
+        #expect(pairing.spans.map { $0.endpoints.map(\.sourceNoteID) }.contains([a.id, c.id]))
+        #expect(pairing.spans.map { $0.endpoints.map(\.sourceNoteID) }.contains([b.id, d.id]))
+        #expect(ScoreNotationProjection(sourceNotes: [a, d]).curvePairing.spans.isEmpty)
+    }
 }

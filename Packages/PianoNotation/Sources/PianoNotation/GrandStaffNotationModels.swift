@@ -189,6 +189,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let staffStep: Int
     let noteSize: ScoreNoteSize
     var musicSizeRatio: Double? = nil
+    var enclosures: [GrandStaffGlyphEnclosure] = []
 
     func glyphScale(metrics: GrandStaffEngravingMetrics) -> Double {
         metrics.glyphScale(size: noteSize, musicSizeRatio: musicSizeRatio)
@@ -222,15 +223,15 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
 
     func measuredBodyStaffSteps(metrics: GrandStaffEngravingMetrics,
                                 dimensions: GrandStaffStaffGeometry.Dimensions) -> [Int] {
-        guard metrics.musicSizeRatio != 1 || musicSizeRatio != nil,
-              let token = glyphToken, let bounds = metrics.bounds(for: token) else { return [] }
+        guard metrics.musicSizeRatio != 1 || musicSizeRatio != nil || !enclosures.isEmpty,
+              let token = glyphToken, let bounds = metrics.bounds(for: token, enclosures: enclosures) else { return [] }
         let scale = glyphScale(metrics: metrics) * dimensions.inkScale
         let baseline = dimensions.baseline(staffStep)
         return dimensions.staffSteps(lower: baseline + bounds.minY * scale, upper: baseline + bounds.maxY * scale)
     }
 
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
-        let bounds = anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
+        let bounds = anchorGlyphToken.flatMap { metrics.bounds(for: $0, enclosures: enclosures) } ?? metrics.noteheadViewportBounds
         let scale = glyphScale(metrics: metrics)
         let dots = augmentationDots.compactMap { $0.inkBounds(metrics: metrics) }
         let shafts = stemlets.map { $0.horizontalBounds(metrics: metrics) }
@@ -553,6 +554,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let noteType: ScoreNoteType
     var noteheadInk: GrandStaffNoteheadInk?
     var noteheadParenthesized: Bool = false
+    var noteheadBracketed: Bool = false
     var noteheadARGB: UInt32? = nil
     let chordID: String?
     let noteheadXOffset: Double
@@ -590,7 +592,8 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     }
 
     var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
-        noteheadParenthesized ? [.noteheadParentheses] : []
+        (noteheadParenthesized ? [.noteheadParentheses] : [])
+            + (noteheadBracketed ? [.accidentalBrackets] : [])
     }
 
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {

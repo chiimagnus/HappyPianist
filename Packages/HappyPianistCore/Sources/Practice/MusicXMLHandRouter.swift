@@ -29,7 +29,7 @@ public struct MusicXMLHandRouter {
         var assignments: [ScoreSourceNoteID: ScoreHandAssignment] = [:]
         assignments.reserveCapacity(pitchedNotes.count)
         for note in pitchedNotes {
-            let explicit = note.fingerings.filter { $0.hand == .left || $0.hand == .right }
+            let explicit = note.soundingFingerings.filter { $0.hand == .left || $0.hand == .right }
             guard let sourceID = note.sourceID, let first = explicit.first,
                   Set(explicit.map(\.hand)).count == 1
             else { continue }
@@ -93,7 +93,7 @@ public struct MusicXMLHandRouter {
     }
 
     private func hasExplicitFingeringHand(_ note: MusicXMLNoteEvent) -> Bool {
-        note.fingerings.contains { $0.hand == .left || $0.hand == .right }
+        note.soundingFingerings.contains { $0.hand == .left || $0.hand == .right }
     }
 
     private func splitPianoHands(in instruments: [MusicXMLLogicalInstrument]) -> [String: ScoreHand] {

@@ -13,6 +13,7 @@ public struct MusicXMLWrittenBarline: Equatable, Identifiable, Sendable {
     public let sourceOrdinal: Int
     public var tick: Int
     public let element: MusicXMLWrittenElement
+    public var editorial: ScoreEditorial? = nil
 
     public var sourceMeasureID: ScoreSourceMeasureID {
         measureOccurrenceID.sourceMeasureID

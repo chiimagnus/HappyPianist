@@ -42,6 +42,7 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
     public let senzaMisuraText: String?
     public let interchangeable: Interchangeable?
     public let attributes: [String: String]
+    public let editorial: ScoreEditorial?
 
     public var isPrintObjectVisible: Bool { printObjectToken != "no" }
 
@@ -72,7 +73,8 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
         printObjectToken: String? = nil,
         senzaMisuraText: String? = nil,
         interchangeable: Interchangeable? = nil,
-        attributes: [String: String] = [:]
+        attributes: [String: String] = [:],
+        editorial: ScoreEditorial? = nil
     ) {
         self.components = components
         self.symbolToken = symbolToken
@@ -83,5 +85,6 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
         self.senzaMisuraText = senzaMisuraText
         self.interchangeable = interchangeable
         self.attributes = attributes
+        self.editorial = editorial
     }
 }

@@ -26,11 +26,14 @@ public struct ScoreWrittenLyric: Equatable, Sendable {
     public let attributes: [String: String]
     public let components: [Component]
     public let timeOnlyPasses: [Int]?
+    public let editorial: ScoreEditorial?
 
-    public init(attributes: [String: String], components: [Component], timeOnlyPasses: [Int]? = nil) {
+    public init(attributes: [String: String], components: [Component], timeOnlyPasses: [Int]? = nil,
+                editorial: ScoreEditorial? = nil) {
         self.attributes = attributes
         self.components = components
         self.timeOnlyPasses = timeOnlyPasses
+        self.editorial = editorial
     }
 
     public func verse(ordinal: Int) -> Verse {

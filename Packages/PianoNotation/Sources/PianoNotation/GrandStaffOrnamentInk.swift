@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 
 /// Actual font ink, including editorial enclosures, at the declared symbol size.
 /// Coordinates use staff spaces and a baseline with positive y upward.
@@ -67,6 +68,7 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
     let scale: Double
     let glyphs: [GlyphComponent]
     let accidentals: [AccidentalComponent]
+    let enclosure: Path
     let bounds: GrandStaffGlyphBounds
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -76,8 +78,9 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
 
     init?(_ ornament: ScoreWrittenOrnament, accidentals: [GrandStaffAccidentalMarkInk],
           metrics: GrandStaffEngravingMetrics, argb: UInt32? = nil,
-          writtenPosition: GrandStaffWrittenPosition? = nil, fontSizeRatio: Double? = nil) {
-        let fontSizeRatio = fontSizeRatio ?? metrics.musicSizeRatio
+          writtenPosition: GrandStaffWrittenPosition? = nil, fontSizeRatio: Double? = nil,
+          editorial: ScoreEditorial? = nil) {
+        let fontSizeRatio = (fontSizeRatio ?? metrics.musicSizeRatio) * metrics.editorialScale(editorial)
         let scale = metrics.ordinaryMarkScale * fontSizeRatio
         let glyphs: [GlyphComponent]
         switch ornament.shape {
@@ -146,6 +149,13 @@ struct GrandStaffOrnamentInk: Equatable, Sendable {
         self.fontSizeRatio = fontSizeRatio
         self.scale = scale
         self.glyphs = glyphs
+        let enclosure = metrics.editorialEnclosurePath(
+            bounds: CGRect(x: extent.minX, y: extent.minY, width: extent.width, height: extent.height), editorial: editorial)
+        self.enclosure = enclosure
+        if !enclosure.isEmpty {
+            let box = enclosure.boundingRect
+            extent = Self.union(extent, .init(minX: box.minX, minY: box.minY, maxX: box.maxX, maxY: box.maxY))
+        }
         self.bounds = extent
         self.accidentals = components
     }
@@ -183,12 +193,14 @@ extension GrandStaffNotationMark {
         switch kind {
         case let .ornament(ink): ink.fontSizeRatio
         case let .accidentalMark(ink): ink.fontSizeRatio
-        default: metrics.musicFontRatio((fermataAppearance?.attributes ?? articulationAppearance?.attributes)?["font-size"])
+        default: metrics.musicFontRatio((fermataAppearance?.attributes ?? articulationAppearance?.attributes)?["font-size"]) * metrics.editorialScale(articulationAppearance?.editorial)
         }
     }
 
     func hasWrittenPointGeometry(metrics: GrandStaffEngravingMetrics) -> Bool {
         pointInk != nil || writtenPosition != nil || pointFontSizeRatio(metrics: metrics) != 1
+            || !GrandStaffGlyphEnclosure.editorial(articulationAppearance?.editorial).isEmpty
+            || ornamentInk?.enclosure.isEmpty == false
             || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil || $0.ink.fontSizeRatio != 1 } == true
     }
 
@@ -242,7 +254,7 @@ extension GrandStaffNotationMark {
                 baseline = -2
             }
         }
-        if articulationAppearance != nil, let token = glyphToken, let bounds = metrics.bounds(for: token) {
+        if articulationAppearance != nil, let token = glyphToken, let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(articulationAppearance?.editorial)) {
             let edge = placement == .below ? bounds.maxY : bounds.minY
             if abs(edge) > 0.02 || pointFontSizeRatio(metrics: metrics) != 1 { baseline += edge * ordinaryPointScale(metrics: metrics) }
         }
@@ -253,7 +265,7 @@ extension GrandStaffNotationMark {
     /// Keep the existing default margins for ordinary, unpositioned marks.
     func pointInkBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
         if let measuredInkBounds { return measuredInkBounds }
-        guard hasWrittenPointGeometry(metrics: metrics), let token = glyphToken, let bounds = metrics.bounds(for: token) else { return nil }
+        guard hasWrittenPointGeometry(metrics: metrics), let token = glyphToken, let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(articulationAppearance?.editorial)) else { return nil }
         let scale = ordinaryPointScale(metrics: metrics)
         let inverted = token == .curlewSign && placement == .below
         return .init(minX: bounds.minX * scale, minY: (inverted ? -bounds.maxY : bounds.minY) * scale,

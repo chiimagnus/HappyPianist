@@ -24,6 +24,7 @@ struct MusicXMLParserDelegateState {
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
         let accidentalAttachment: PendingAccidentalAttachment?
+        let editorial: ScoreEditorial?
     }
 
     struct PendingArticulation {
@@ -31,6 +32,7 @@ struct MusicXMLParserDelegateState {
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
         var textToken: String?
+        let editorial: ScoreEditorial?
     }
 
     struct PendingArpeggiate {
@@ -90,6 +92,12 @@ struct MusicXMLParserDelegateState {
     var movementTitle: String?
     var composers: [String] = []
     var elementPath: [String] = []
+    var editorial = MusicXMLEditorialTracker()
+    var referenceAttributes: [MusicXMLReferenceAttributes] = []
+    var attributeGroupOrdinal = 0
+    var attributeGroupStart = (meters: 0, keys: 0, clefs: 0, transposes: 0, layout: 0)
+    var referenceDirectionIDs: Set<ScoreDirectionSourceID> = []
+    var noteNotationEditorial: [Int: ScoreEditorial] = [:]
     var currentCreatorIsComposer = false
     var partMetadataByID: [String: MusicXMLPartMetadata] = [:]
     var partMetadataOrder: [String] = []
@@ -290,7 +298,7 @@ struct MusicXMLParserDelegateState {
     var isInNoteArticulations = false
     var noteArticulations: Set<ScoreArticulation> = []
     var noteArticulationAppearances: [PendingArticulation] = []
-    var noteFermatas: [ScoreFermataAppearance] = []
+    var noteFermatas: [(appearance: ScoreFermataAppearance, editorial: ScoreEditorial?)] = []
     var currentFermataAttributes: [String: String]?
     var noteNotationsVisible = true
     var noteArpeggiates: [PendingArpeggiate] = []

@@ -31,7 +31,7 @@ enum WrittenDirectionLineProjection {
                     tick: written.tick, measureStartTick: written.measureStartTick,
                     scope: written.scope, voiceToken: written.voiceToken,
                     displayStaff: displayStaff(written.scope) ?? 1,
-                    placementToken: written.placementToken, attributes: written.element.attributes)
+                    placementToken: written.placementToken, attributes: written.element.attributes, editorial: written.editorial)
             }
         }
         return ScoreDirectionLinePairing(source: endpoints(in: source),

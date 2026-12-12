@@ -30,11 +30,12 @@ public struct ScoreDirectionLineEndpoint: Equatable, Sendable {
     public let displayStaff: Int
     public let placementToken: String?
     public let attributes: [String: String]
+    public let editorial: ScoreEditorial?
 
     public init(occurrenceID: ScoreDirectionOccurrenceID, elementOrdinal: Int,
                 family: Family, tick: Int, measureStartTick: Int, scope: ScoreEventScope,
                 voiceToken: String? = nil, displayStaff: Int, placementToken: String?,
-                attributes: [String: String]) {
+                attributes: [String: String], editorial: ScoreEditorial? = nil) {
         self.occurrenceID = occurrenceID
         self.elementOrdinal = elementOrdinal
         self.family = family
@@ -45,6 +46,7 @@ public struct ScoreDirectionLineEndpoint: Equatable, Sendable {
         self.displayStaff = displayStaff
         self.placementToken = placementToken
         self.attributes = attributes
+        self.editorial = editorial
     }
 
     public var sourceKey: SourceKey {
@@ -84,6 +86,7 @@ public struct ScoreDirectionLinePairing: Equatable, Sendable {
         let part: String
         let family: ScoreDirectionLineEndpoint.Family
         let number: Int
+        let reference: Bool
     }
 
     private struct ScopeKey: Hashable {
@@ -125,7 +128,7 @@ public struct ScoreDirectionLinePairing: Equatable, Sendable {
         }
         let groups = Dictionary(grouping: valid) {
             NumberKey(part: source[$0].scope.partID, family: source[$0].family,
-                      number: source[$0].number ?? 1)
+                      number: source[$0].number ?? 1, reference: source[$0].editorial?.isReference == true)
         }
         var pairs: [[Int]] = []
         for group in groups.values {

@@ -75,7 +75,7 @@ enum WrittenPointDirectionProjection {
                     writtenPoint: .init(owner: .direction(event.performedID),
                         sourceElementOrdinal: event.sourceElementOrdinal,
                         horizontalOriginTick: event.measureStartTick, attributes: style,
-                        runs: content.runs)))
+                        runs: content.runs, editorial: event.editorial)))
             }
         }
         return result.sorted {

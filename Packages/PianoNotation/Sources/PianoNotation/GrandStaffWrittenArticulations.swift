@@ -48,10 +48,10 @@ extension ScoreArticulationAppearance {
         let noteRange = item.staffStep...item.staffStep
         guard let shape = writtenArticulation, !shape.isPause,
               let end = stemEndItem,
-              let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)))
+              let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)), enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"])
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"]) * metrics.editorialScale(editorial)
         guard let clearance = metrics.stemTipClearance(
             inkMinX: ink.minX * scale + horizontalOffset,
             inkMaxX: ink.maxX * scale + horizontalOffset,
@@ -78,8 +78,8 @@ extension ScoreArticulationAppearance {
         guard isPrintObjectVisible, let shape = writtenArticulation else { return nil }
         let placement = resolvedPlacement(voice: voice)
         let token = shape.glyphToken(placement: placement)
-        let bounds = metrics.bounds(for: token)
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"])
+        let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"]) * metrics.editorialScale(editorial)
         let offset = shape.isPause
             ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * scale / 2
             : nil
