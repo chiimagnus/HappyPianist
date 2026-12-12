@@ -8,6 +8,7 @@
 
 - [vrm-piano](vrm-piano.md)
 - [midi-to-PianoMotion](midi-to-pianomotion.md)
+- [Hand-thesia / 3D Piano Animator](hand-thesia.md)（用户指定的离线诊断对照，未采用）
 
 ## [T13 · 运动学、接触与控制](../plan-p1.md#p1-t13)
 
