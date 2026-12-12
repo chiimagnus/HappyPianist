@@ -15,9 +15,8 @@ import subprocess
 import sys
 
 UPSTREAM = "a5b60bcafe174098a24666e7b4c4ba6917fce2ad"
+LOCAL_REVISION = "baa658caa1f0197c07d4afde3b66f581c556902d"
 ROOT = Path(__file__).resolve().parents[2]
-PPQ = 5000
-TOLERANCE = .0002  # MIDI tick plus upstream four-decimal seconds
 HAND = {"left": "L", "right": "R"}
 
 
@@ -38,13 +37,12 @@ def validate_source(data, keyboard_sha):
     ids, starts, last_off = set(), set(), {}
     for n in sorted(data["notes"], key=lambda n: (n["time"], n["midi"])):
         on, off, pitch = n["time"], n["release"], n["midi"]
-        key = (round(on * 2 * PPQ), pitch)
+        key = (on, pitch)
         if (not n["id"] or n["id"] in ids or key in starts
                 or not 21 <= pitch <= 108 or not 0 < n["velocity"] <= 1
                 or n["hand"] not in HAND or n["finger"] not in range(1, 6)
                 or not 0 <= on < off <= duration
-                or on < last_off.get(pitch, 0)
-                or round(on * 2 * PPQ) >= round(off * 2 * PPQ)):
+                or on < last_off.get(pitch, 0)):
             raise ValueError(f"Invalid or ambiguous physical note {n['id']}")
         ids.add(n["id"])
         starts.add(key)
@@ -54,42 +52,29 @@ def validate_source(data, keyboard_sha):
             raise ValueError("Invalid native CC64 event.")
 
 
-def write_midi(data, path):
-    import mido
-
-    # Constant tempo encodes already interpreted native seconds; it is not a
-    # second score interpretation.
-    midi = mido.MidiFile(type=0, ticks_per_beat=PPQ)
-    track = midi.add_track("Piano")
-    track.append(mido.MetaMessage("set_tempo", tempo=500000))
-    events = []
-    for n in data["notes"]:
-        on, off = (round(n[k] * 2 * PPQ) for k in ("time", "release"))
-        pitch, velocity = n["midi"], max(1, round(n["velocity"] * 127))
-        events.append((off, 0, [mido.Message("note_off", note=pitch, velocity=0)]))
-        events.append((on, 2, [
-            mido.MetaMessage("text", text=HAND[n["hand"]] + str(n["finger"])),
-            mido.Message("note_on", note=pitch, velocity=velocity)]))
-    for p in data["pedals"]:
-        events.append((round(p["time"] * 2 * PPQ), 1, [
-            mido.Message("control_change", control=64, value=round(p["value"] * 127))]))
-    previous = 0
-    for tick, _, messages in sorted(events, key=lambda x: x[:2]):
-        for msg in messages:
-            track.append(msg.copy(time=tick - previous))
-            previous = tick
-    midi.save(path)
+def fixed_input(data):
+    """Project the frozen native events directly, without a MIDI round trip."""
+    return {
+        "title": data.get("title", "Native performance"),
+        "duration": data["duration"],
+        "notes": [
+            {"pitch": n["midi"], "start": n["time"], "end": n["release"],
+             "velocity": max(1, round(n["velocity"] * 127)),
+             "hand": HAND[n["hand"]], "finger": n["finger"]}
+            for n in data["notes"]
+        ],
+        "pedals": [[p["time"], 64, round(p["value"] * 127)] for p in data["pedals"]],
+    }
 
 
 def compare(data, result):
     """Report all differences; never silently change canonical musical facts."""
-    by_pitch = defaultdict(list)
+    by_attack = defaultdict(list)
     for i, n in enumerate(result["notes"]):
-        by_pitch[n["pitch"]].append((i, n))
+        by_attack[(n["pitch"], n["start"])].append((i, n))
     matches, missing, ambiguous, used = [], [], [], set()
     for source in data["notes"]:
-        possible = [(i, n) for i, n in by_pitch[source["midi"]]
-                    if abs(n["start"] - source["time"]) <= TOLERANCE]
+        possible = by_attack[(source["midi"], source["time"])]
         if not possible:
             missing.append(source["id"])
             continue
@@ -115,15 +100,13 @@ def compare(data, result):
         "changedHands": sum(not m["handMatches"] for m in matches),
         "changedFingers": sum(not m["fingerMatches"] for m in matches),
         "changedVelocities": sum(not m["velocityMatches"] for m in matches),
-        "changedInputReleases": sum(abs(m["inputReleaseDeltaSeconds"]) > TOLERANCE for m in matches),
-        "changedAttacks": sum(abs(m["attackDeltaSeconds"]) > TOLERANCE for m in matches),
-        "changedReleases": sum(abs(m["releaseDeltaSeconds"]) > TOLERANCE for m in matches),
+        "changedInputReleases": sum(m["inputReleaseDeltaSeconds"] != 0 for m in matches),
+        "changedAttacks": sum(m["attackDeltaSeconds"] != 0 for m in matches),
+        "changedReleases": sum(m["releaseDeltaSeconds"] != 0 for m in matches),
     }
-    expected = [(p["time"], 64, round(p["value"] * 127)) for p in data["pedals"]]
+    expected = fixed_input(data)["pedals"]
     actual = result["pedals"]
-    pedals_match = len(expected) == len(actual) and all(
-        abs(a[0] - b[0]) <= TOLERANCE and tuple(a[1:]) == tuple(b[1:])
-        for a, b in zip(expected, actual))
+    pedals_match = expected == actual
     return {
         "counts": counts, "pedalEvents": {"source": len(expected),
             "candidate": len(actual), "matches": pedals_match},
@@ -139,7 +122,8 @@ def compare(data, result):
 
 def validate_motion(data, result, fps):
     count = result["frames"]
-    if result["fps"] != fps or result["t0"] != 0 or count != round(data["duration"] * fps) + 1:
+    if (result["performanceMode"] != "fixed" or result["fps"] != fps
+            or result["t0"] != 0 or count != round(data["duration"] * fps) + 1):
         raise ValueError("Candidate does not cover the requested native timeline.")
     if set(result["hands"]) != {HAND[n["hand"]] for n in data["notes"]}:
         raise ValueError("Candidate hand coverage differs from the native plan.")
@@ -155,6 +139,47 @@ def validate_motion(data, result, fps):
     for note in result["notes"]:
         if not all(math.isfinite(note[k]) for k in ("start", "end", "press", "release")):
             raise ValueError("Invalid candidate note times.")
+
+
+def measure_landmark_contacts(data, result):
+    """Sampled point-level check in the upstream keyboard; not skin contact."""
+    keyboard = result["keyboard"]
+    keys = {k["pitch"]: k for k in keyboard["keys"]}
+    black_keys = [k for k in keys.values() if k["black"]]
+    length = keyboard["white_length"]
+    depth = .4 * keyboard["travel"]
+    fps = result["fps"]
+    records = []
+    for n in data["notes"]:
+        key = keys[n["midi"]]
+        track = result["hands"][HAND[n["hand"]]]["frames"]
+        tip = 3 * (3 if n["finger"] == 1 else 5 * n["finger"] - 2)
+        # Skip the attack ramp, but retain at least the latter half of short
+        # notes when that interval contains a sample. Do not invent a sample.
+        start = n["time"] + min(.06, (n["release"] - n["time"]) / 2)
+        indices = range(max(0, math.ceil(start * fps)),
+                        min(len(track), math.ceil(n["release"] * fps)))
+        hits = 0
+        top = keyboard["black_rise"] if key["black"] else 0.
+        for i in indices:
+            x, y, z = track[i][tip:tip + 3]
+            on_key = key["x0"] <= x <= key["x1"] and length - key["length"] <= y <= length
+            if on_key and not key["black"]:
+                on_key = not any(b["x0"] <= x <= b["x1"] and y >= length - b["length"]
+                                 for b in black_keys)
+            hits += on_key and z <= top - depth
+        records.append({"id": n["id"], "samples": len(indices), "hits": hits})
+    return {
+        "kind": "sampled-upstream-fingertip-key-region-and-40-percent-travel",
+        "sampledNotes": sum(r["samples"] > 0 for r in records),
+        "unobservedNotes": sum(r["samples"] == 0 for r in records),
+        "notesWithAnyHit": sum(r["hits"] > 0 for r in records),
+        "notesWithNoHit": sum(r["samples"] > 0 and r["hits"] == 0 for r in records),
+        "notesWithAllHits": sum(r["samples"] > 0 and r["samples"] == r["hits"] for r in records),
+        "samples": sum(r["samples"] for r in records),
+        "hits": sum(r["hits"] for r in records),
+        "notes": records,
+    }
 
 
 def main():
@@ -173,42 +198,46 @@ def main():
         raise ValueError("Choose a new output directory outside the upstream checkout.")
     def git(*command):
         return subprocess.check_output(["git", "-C", str(checkout), *command], text=True).strip()
-    if git("rev-parse", "HEAD") != UPSTREAM or git("status", "--porcelain", "--untracked-files=no"):
-        raise ValueError("Use the pinned, unmodified upstream checkout.")
+    if git("rev-parse", "HEAD") != LOCAL_REVISION or git("status", "--porcelain", "--untracked-files=no"):
+        raise ValueError("Use the pinned local fixed-performance checkout without tracked changes.")
     if (checkout / "pianists").exists():
         raise ValueError("Use an upstream checkout without local pianist overrides.")
     source_hash, keyboard_hash = sha(source), sha(keyboard)
     data = json.loads(source.read_text())
     validate_source(data, keyboard_hash)
     out.mkdir(parents=True)
-    midi, trajectory = out / "input.mid", out / "landmarks.json"
-    write_midi(data, midi)
+    fixed, trajectory = out / "input.json", out / "landmarks.json"
+    fixed.write_text(json.dumps(fixed_input(data), allow_nan=False, separators=(",", ":")))
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
                PYTHONDONTWRITEBYTECODE="1")
-    subprocess.run([sys.executable, "-B", str(checkout / "export3d.py"), str(midi),
-                    str(trajectory), "--fps", str(args.fps), "--start", "0",
+    subprocess.run([sys.executable, "-B", str(checkout / "export3d.py"), str(fixed),
+                    str(trajectory), "--fixed-performance", "--fps", str(args.fps), "--start", "0",
                     "--end", str(data["duration"])], cwd=out, env=env, check=True)
     result = json.loads(trajectory.read_text())
     validate_motion(data, result, args.fps)
     if sha(source) != source_hash or sha(keyboard) != keyboard_hash:
         raise ValueError("Native inputs changed during the experiment.")
     report = {
-        "schema": "hand-thesia-research/v1", "nativeMotionArchive": False,
-        "upstreamCommit": UPSTREAM,
+        "schema": "hand-thesia-fixed-research/v1", "nativeMotionArchive": False,
+        "upstreamCommit": UPSTREAM, "localSolverCommit": LOCAL_REVISION,
         "performanceSHA256": source_hash, "nativeKeyboardSHA256": keyboard_hash,
-        "inputMIDISHA256": sha(midi), "landmarksSHA256": sha(trajectory),
+        "inputJSONSHA256": sha(fixed), "landmarksSHA256": sha(trajectory),
         "coordinateFrame": "upstream-keyboard: metres; X right from lowest-key left edge; Y away from player; Z up from white key tops",
         "landmarksPerHand": 27, "fps": args.fps, "frames": result["frames"],
         "nativePerformerRetargeted": False, "nativeContactVerified": False,
         "upstreamKeyboard": {k: result["keyboard"][k] for k in ("width", "white_length", "travel", "black_rise", "white_key")},
         "nativeKeyboardWidth": json.loads(keyboard.read_text())["keyboardWidth"],
         **compare(data, result),
+        "landmarkContact": measure_landmark_contacts(data, result),
     }
     with (out / "comparison.json").open("x", encoding="utf-8") as file:
         json.dump(report, file, ensure_ascii=False, allow_nan=False, indent=2)
         file.write("\n")
     print(json.dumps({k: report[k] for k in ("counts", "pedalEvents", "frames", "musicalFactsMatch")}, indent=2))
+    print(json.dumps({k: v for k, v in report["landmarkContact"].items() if k != "notes"}, indent=2))
     print(f"Research only: {out}")
+    if not report["musicalFactsMatch"]:
+        raise SystemExit("Fixed solver changed native musical facts; candidate rejected.")
 
 
 if __name__ == "__main__":
