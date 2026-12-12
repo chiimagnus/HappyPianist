@@ -160,8 +160,10 @@ struct RecitalArchiveIntegrationTests {
         #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
         #expect(try await fixture.loader.catalog() == [fixture.entry])
         #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
-            keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)], meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
-
+            trebleClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: "1", attributes: ["number": "1"]),
+            bassClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: "2", attributes: ["number": "2"]),
+            keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)],
+            meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
     }
 
     @Test(arguments: [false, true])
