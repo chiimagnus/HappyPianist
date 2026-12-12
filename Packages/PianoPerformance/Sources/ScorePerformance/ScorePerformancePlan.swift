@@ -1,6 +1,27 @@
 import Foundation
 import MusicCore
-import MusicXML
+
+/// The requested and applied ordering of a prepared performance.
+public enum ScorePerformanceOrder: String, Codable, Equatable, Sendable {
+    case written
+    case performed
+}
+
+public struct ScorePerformanceOrderSelection: Codable, Equatable, Sendable {
+    public let requested: ScorePerformanceOrder
+    public let applied: ScorePerformanceOrder
+    public let approximationReason: String?
+
+    public init(
+        requested: ScorePerformanceOrder,
+        applied: ScorePerformanceOrder,
+        approximationReason: String? = nil
+    ) {
+        self.requested = requested
+        self.applied = applied
+        self.approximationReason = approximationReason
+    }
+}
 
 public struct ScorePerformancePlanID: Codable, Equatable, Hashable, Sendable {
     public let rawValue: String
@@ -33,7 +54,7 @@ public struct ScorePerformanceTickResolution: Codable, Equatable, Hashable, Send
 public struct ScorePerformancePlan: Codable, Equatable, Sendable {
     public let id: ScorePerformancePlanID
     public let sourceScoreIdentity: ScorePerformanceSourceIdentity
-    public let order: MusicXMLOrderSelection
+    public let order: ScorePerformanceOrderSelection
     public let resolution: ScorePerformanceTickResolution
     public let noteEvents: [ScorePerformanceNoteEvent]
     public let tempoEvents: [ScorePerformanceTempoEvent]
@@ -45,7 +66,7 @@ public struct ScorePerformancePlan: Codable, Equatable, Sendable {
     public init(
         id: ScorePerformancePlanID,
         sourceScoreIdentity: ScorePerformanceSourceIdentity,
-        order: MusicXMLOrderSelection,
+        order: ScorePerformanceOrderSelection,
         resolution: ScorePerformanceTickResolution,
         noteEvents: [ScorePerformanceNoteEvent],
         tempoEvents: [ScorePerformanceTempoEvent],

@@ -17,13 +17,15 @@ PACKAGE_EDGES = {
     "midifile": set(),
     "midiio": set(),
     "pianonotation": {"musiccore"},
+    "pianoperformance": {"musiccore"},
     "happypianistcore": {
-        "musiccore", "musicxml", "midifile", "pianonotation", "zipfoundation"
+        "musiccore", "musicxml", "midifile", "pianonotation", "pianoperformance", "zipfoundation"
     },
     "realitykitcontent": set(),
-    "performanceexport": {"happypianistcore", "musiccore", "musicxml"},
+    "performanceexport": {"happypianistcore", "musiccore", "musicxml", "pianoperformance"},
 }
-INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation"}
+INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation", "pianoperformance"}
+SCORE_FACT_TARGETS = {"ScorePerformance", "ScorePerformanceTests"}
 UI_MODULES = {"SwiftUI", "UIKit", "AppKit", "RealityKit", "RealityKitContent", "ARKit", "AVKit"}
 PLATFORM_MODULES = UI_MODULES | {"CoreMIDI", "AudioToolbox", "AVFoundation"}
 
@@ -283,7 +285,8 @@ class Graph:
                     if self.targets[edge].package == "zipfoundation":
                         require(target.test_only and target.module == "PracticeTests",
                                 f"archive dependency is test-only: {start} -> {edge}")
-            if target.test_only or target.package == "roamer":
+            score_facts = target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS
+            if (target.test_only and not score_facts) or target.package == "roamer":
                 continue
             seen = set()
 
@@ -295,6 +298,9 @@ class Graph:
                     other = self.targets[edge]
                     path = " -> ".join(trail + [edge])
                     require(not other.test_only, f"production reaches test-only target: {path}")
+                    if score_facts:
+                        require(edge == "pianoperformance/ScorePerformance" or other.package == "musiccore",
+                                f"score performance boundary: {path}")
                     if target.package in INDEPENDENT:
                         require(other.package == target.package or other.package in PACKAGE_EDGES[target.package],
                                 f"transitive boundary: {path}")
@@ -327,6 +333,11 @@ class Graph:
             for path in sorted(target.sources):
                 for line, name, exported, guarded in imports(path):
                     where = f"{key} {path.relative_to(self.root)}:{line}"
+                    if target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS:
+                        allowed = {"Swift", "Foundation", "MusicCore"}
+                        if target.test_only:
+                            allowed |= {"ScorePerformance", "Testing"}
+                        require(name in allowed, f"{where}: score performance import boundary {name}")
                     if name in PLATFORM_MODULES and target.package in INDEPENDENT and not target.test_only:
                         allowed = {
                             "pianonotation": {"SwiftUI"},

@@ -1,5 +1,6 @@
 import CryptoKit
 import MusicCore
+import ScorePerformance
 import Foundation
 import Library
 import MusicXML

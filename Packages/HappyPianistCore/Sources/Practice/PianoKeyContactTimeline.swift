@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 
 /// The transport-derived contact facts available to hand-motion planning.

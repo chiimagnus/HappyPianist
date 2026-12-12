@@ -34,6 +34,10 @@ class Fixture:
         self.package("MusicXML", [], [target("MusicXML", [product("ZIPFoundation")])],
                      zip_dependency=True)
         self.package("PianoNotation", ["../MusicCore"], [target("PianoNotation", [product("MusicCore")])])
+        self.package("PianoPerformance", ["../MusicCore"], [
+            target("ScorePerformance", [product("MusicCore")]),
+            target("ScorePerformanceTests", ['"ScorePerformance"', product("MusicCore")], True),
+        ])
         self.package(
             "HappyPianistCore", ["../MusicCore", "../MusicXML", "../MIDIFile", "../PianoNotation"],
             [
@@ -283,6 +287,42 @@ import Practice
     def test_reexport(self):
         self.f.write(self.f.packages / "MusicXML/Sources/MusicXML/Test.swift", "@_exported\nimport ZIPFoundation\n")
         self.reject("re-exported dependency ZIPFoundation")
+
+    def test_score_performance_rejects_format_package_dependency(self):
+        self.f.add_package_edge("PianoPerformance", "../MusicXML")
+        self.reject("package boundary: pianoperformance -> musicxml")
+
+    def test_score_performance_rejects_engine_and_qp_target_closures(self):
+        for entry in ("ScorePerformance", "ScorePerformanceTests"):
+            with self.subTest(entry=entry):
+                self.f.package("PianoPerformance", ["../MusicCore"], [
+                    target("ScorePerformance", [product("MusicCore")] + (['"PianoPerformance"'] if entry == "ScorePerformance" else [])),
+                    target("PianoPerformance", ['"CPianoContactQP"']),
+                    target("CPianoContactQP"),
+                    target("ScorePerformanceTests", ['"ScorePerformance"'] + (['"CPianoContactQP"'] if entry == "ScorePerformanceTests" else []), True),
+                ])
+                self.reject("score performance boundary: pianoperformance/" + entry)
+
+    def test_score_performance_rejects_format_and_platform_imports(self):
+        variants = [
+            "import MusicXML\n",
+            "public import MusicXML\n",
+            "import MusicXML\npublic typealias Source = MusicXMLScore\n",
+            "#if canImport(MusicXML)\nimport MusicXML\n#endif\n",
+            "import MIDIFile\n",
+            "import Practice\n",
+            "import RealityKit\n",
+            "import CryptoKit\n",
+        ]
+        for source in variants:
+            with self.subTest(source=source):
+                self.f.write(self.f.packages / "PianoPerformance/Sources/ScorePerformance/Test.swift", source)
+                self.reject("score performance import boundary")
+
+    def test_score_performance_rejects_reexport(self):
+        self.f.write(self.f.packages / "PianoPerformance/Sources/ScorePerformance/Test.swift",
+                     "@_exported import MusicCore\n")
+        self.reject("re-exported dependency MusicCore")
 
     def test_musicxml_core_dependency_is_forbidden(self):
         self.f.add_package_edge("MusicXML", "../MusicCore")

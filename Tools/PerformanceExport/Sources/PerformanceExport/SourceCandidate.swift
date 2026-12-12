@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 import Practice
 

@@ -1,5 +1,6 @@
 import MusicXML
 import MusicCore
+import ScorePerformance
 
 extension ScoreNotationProjection {
     public init(

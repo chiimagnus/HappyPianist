@@ -1,4 +1,5 @@
 import Foundation
+import ScorePerformance
 
 public struct PianoHighlightGuideBuilderService {
     private let playableRange = 21 ... 108

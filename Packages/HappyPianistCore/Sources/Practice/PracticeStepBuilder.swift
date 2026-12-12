@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 
 public protocol PracticeStepBuilderProtocol: Sendable {

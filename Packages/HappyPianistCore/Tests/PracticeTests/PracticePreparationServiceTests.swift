@@ -1,5 +1,6 @@
 import CryptoKit
 import MusicCore
+import ScorePerformance
 import HappyPianistTestFixtures
 import Foundation
 @testable import MusicXML
@@ -477,7 +478,7 @@ func r1SharedUnisonKeepsLogicalVoicesAndOnePhysicalStrike(tempo: Int, variant: S
         #expect(stroke.velocity == logical.first { $0.id == stroke.id }?.velocity)
         #expect(stroke.physicalReleaseTick == logical.map(\.performedOffTick).max())
         #expect(Set(stroke.owners.map(\.endTick)) == Set(logical.map(\.performedOffTick)))
-        #expect(stroke.provenance.contains { $0.detail == "shared-unison-attack:\(MusicXMLInterpretationProfile.r1PhysicalOwnershipID);velocity=maximum-source" })
+        #expect(stroke.provenance.contains { $0.detail == "shared-unison-attack:\(ScorePhysicalKeyPlan.r1PhysicalOwnershipID);velocity=maximum-source" })
         if variant.hasPrefix("explicit") {
             #expect(stroke.handAssignment.hand == (variant == "explicit-left" ? .left : .right))
             #expect(stroke.fingerings.map(\.text) == ["2"])
@@ -981,7 +982,7 @@ func r1CompletedTieTailKeepsOneAttackAndAllWrittenContributors(tempoBPM: Int, ch
     #expect(events.count == 6)
     #expect(recital.performancePlan == replay.performancePlan)
     #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
-    #expect(recital.performancePlan.id.rawValue.hasSuffix(MusicXMLInterpretationProfile.r1PhysicalOwnershipID))
+    #expect(recital.performancePlan.id.rawValue.hasSuffix(ScorePhysicalKeyPlan.r1PhysicalOwnershipID))
     #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 2 * (chainLength + 2))
     let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
     for (index, pair) in zip(original, events).enumerated() {

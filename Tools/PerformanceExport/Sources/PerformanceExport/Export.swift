@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import Darwin
 import CryptoKit
 import MusicXML

@@ -1,5 +1,6 @@
 import CryptoKit
 import MusicCore
+import ScorePerformance
 import Foundation
 @testable import MusicXML
 @testable import Practice

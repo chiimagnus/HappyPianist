@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -210,7 +211,7 @@ func makeTestScorePerformancePlan(
             scoreRevision: identity.scoreRevision,
             logicalInstrumentID: scoreContext.logicalInstrument.id
         ),
-        order: scoreContext.orderSelection,
+        order: ScorePerformanceOrderSelection(musicXMLOrder: scoreContext.orderSelection),
         resolution: ScorePerformanceTickResolution(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
         noteEvents: noteEvents,
         tempoEvents: tempoEvents,

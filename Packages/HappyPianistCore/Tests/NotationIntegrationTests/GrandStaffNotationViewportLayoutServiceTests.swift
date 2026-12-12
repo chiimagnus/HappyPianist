@@ -1,5 +1,6 @@
 import CoreGraphics
 import MusicCore
+import ScorePerformance
 @testable import MusicXML
 @testable import PianoNotation
 @testable import Practice

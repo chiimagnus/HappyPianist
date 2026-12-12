@@ -1,13 +1,12 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 
 public enum MusicXMLGlissandoPitchPolicy: String, Codable, Equatable, Sendable {
     case chromatic
 }
 
 public struct MusicXMLInterpretationProfile: Equatable, Sendable {
-    public static let r1PhysicalOwnershipID = "r1-piano-physical-ownership-v6"
-
     public static let generic = MusicXMLInterpretationProfile(
         id: "generic-score-v1",
         staccatissimoDurationMultiplier: 0.25,
@@ -28,7 +27,7 @@ public struct MusicXMLInterpretationProfile: Equatable, Sendable {
 
     /// R1 reference performance only. These are candidate timing preferences, not physiological limits.
     public static let r1PianoReference = MusicXMLInterpretationProfile(
-        id: r1PhysicalOwnershipID,
+        id: ScorePhysicalKeyPlan.r1PhysicalOwnershipID,
         staccatissimoDurationMultiplier: generic.staccatissimoDurationMultiplier,
         staccatoDurationMultiplier: generic.staccatoDurationMultiplier,
         tenutoDurationMultiplier: generic.tenutoDurationMultiplier,

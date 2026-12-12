@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+import ScorePerformance
 import MusicXML
 @testable import Practice
 import Testing
@@ -132,7 +133,7 @@ private func performancePlan(
             scoreRevision: "test",
             logicalInstrumentID: "piano"
         ),
-        order: MusicXMLOrderSelection(requested: .written, applied: .written),
+        order: ScorePerformanceOrderSelection(requested: .written, applied: .written),
         resolution: ScorePerformanceTickResolution(ticksPerQuarter: 480),
         noteEvents: notes,
         tempoEvents: [],

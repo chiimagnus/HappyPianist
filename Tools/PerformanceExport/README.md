@@ -1,6 +1,6 @@
 # Native performance export
 
-This offline developer tool uses the existing MusicXML and Practice modules.
+This offline developer tool uses MusicXML, ScorePerformance and the current Practice preparation and planning entry points.
 It exports shared musical facts for native R1 candidates and archives.
 It does not add a macOS application target.
 Run the commands below from the repository root.
@@ -14,8 +14,10 @@ A complete native music plan, an actual native motion candidate, and same-versio
 R1 preparation builds the physical ownership table, projects the native transport
 and mechanical contact intervals, then selects both hands and fingers before
 `PracticePreparationService` returns the complete `ScorePerformancePlan`.
-Audio, keys and motion consume that selection through the existing autoplay and
-contact timelines; exporters do not make a second hand or finger decision.
+ScorePerformance owns the archived plan, physical ownership values, selected planning
+values and their existing versioned consistency checks. Audio, keys and motion
+consume that selection through the existing autoplay and contact timelines;
+exporters do not make a second hand or finger decision.
 
 MusicXML source/occurrence identities, written timing, staff/voice, ties, tempo,
 velocity, controller events and interpretation provenance remain traceable.
@@ -356,6 +358,13 @@ Replanning clears old transfer and wrist metadata and records
 The read-only `--fingering-probe frozen.json report.json` remains available for
 native planner comparisons. It does not verify source MusicXML and cannot produce
 a publishable performance or actual motion evidence.
+
+New planner source fingerprints include the actual extracted ScorePerformance value
+files alongside the remaining Practice implementation. The fingering probe captures
+both the planner and its shared fingering values in the same input snapshot.
+Moving a source owner changes the newly computed source fingerprint; historical
+reports and candidates retain their original identities. Plan/configuration wire
+identities are unchanged by this module migration.
 
 ## Native motion boundary
 
