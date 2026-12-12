@@ -63,6 +63,8 @@ P1 已实现的源属性、演奏行为、书写墨迹与身份保留，不能�
 独立 SDK 的能力核销使用普通 `import MusicXML` 的真实外部消费者；同源不同 typed 值、三种结构模式、原样 fallback 和来源精度均保留独立断言。
 SDK 公开能力与产品映射、完整 prepare 和原生表现分别验收，不能以某一层的通过替代另一层。职责及原断言证据仍使用上文入口，最终交叉结论见[独立终审](research/p2-boundary-correction/blind-final-review-01.md)。
 
+Export 的 tie `time-only` 矩阵按[已批准的 guard 合同](research/p2-boundary-correction/guard-baseline/RESULTS.md)同步：保留原 144 组输入及源字节断言，仅注释控制和 SDK 未识别的前缀 partwise 元素成功（48 组）；非前缀及 timewise 已识别声明仍拒绝（96 组）。该同步修正 T1 遗漏的测试预期，不扩大 SDK 识别范围或增加 XML 解释层；旧 32 分支失败保留，历史归因来自冻结同类 raw 观察及旧／当前源码的明确分支，并未重跑旧版整个 144 组合。当前工作树的实际复验另记回执，不冒称 T1 提交时已通过。
+
 纸面严格相等的既有失败不改为通过：正式 202 定义仍为 201 pass／1 fail／2 issues。
 冻结 P1 对相同 medium 输入本已产生两类完整原图；当前异常 baseline 精确命中其中一类，同参数的六个 sample 全部逐字一致，支持本次迁移的有界非回归判断。
 原正式失败未保存的两份原图不能由后续实验回填，renderer 内部非确定性的具体根因仍未知；保留原断言、golden、退出状态及[记谱证据](research/p2-boundary-correction/notation-integration/checkpoint.md)，不加预热、容差或重试。后续若改字体、几何或映射，按实际影响补验，P5 最终整合验收仍须执行。

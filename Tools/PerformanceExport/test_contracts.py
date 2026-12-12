@@ -1155,7 +1155,7 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(value['notes'][0]['soundOff'], value['notes'][0]['release'])
                 self.assertEqual(value['notes'][1]['soundOff'], value['notes'][1]['release'])
 
-    def test_mechanical_sources_reject_unrepresented_tie_time_only_in_xml_and_mxl(self):
+    def test_mechanical_sources_reject_recognized_tie_time_only_in_xml_and_mxl(self):
         cases = [('comment', None, None, False)]
         cases += [(f'{tag}-{value or "empty"}-{prefix}', tag, value, prefix)
                   for tag in ('tie', 'tied') for value in ('1', '') for prefix in (False, True)]
@@ -1196,9 +1196,13 @@ class ExportContracts(unittest.TestCase):
                         output = folder / 'candidate.json'
                         result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile', profile])
                         self.assertEqual(source.read_bytes(), before)
-                        if tag is None:
+                        # The SDK retains qualified names in partwise input; its
+                        # timewise conversion dispatches these elements by local name.
+                        if tag is None or (prefix and not timewise):
                             self.assertEqual(result.returncode, 0, result.stderr)
-                            self.assertEqual(len(json.loads(output.read_text())['notes']), 1)
+                            notes = json.loads(output.read_text())['notes']
+                            self.assertEqual(len(notes), 1)
+                            self.assertEqual(notes[0]['midi'], 60)
                         else:
                             self.assertNotEqual(result.returncode, 0)
                             self.assertIn('cannot represent MusicXML tie time-only', result.stderr)
