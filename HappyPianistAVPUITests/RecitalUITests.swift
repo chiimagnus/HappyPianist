@@ -81,14 +81,23 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func selectReference(_ app: XCUIApplication) {
+    private func selectSong(_ app: XCUIApplication, title: String) {
         let selected = element(app, "library.selectedTitle")
         XCTAssertTrue(selected.waitForExistence(timeout: 30))
-        for _ in 0..<8 {
-            if selected.label == referenceTitle { return }
-            _ = stepSong(app, towardStart: true)
-        }
-        XCTAssertEqual(selected.label, referenceTitle, "Could not reach the first bundled reference score")
+        if selected.label == title { return }
+        tap(element(app, "library.chooseSong"))
+        let song = app.buttons[title]
+        XCTAssertTrue(song.waitForExistence(timeout: 30), "Missing score in the library picker: \(title)")
+        XCTAssertEqual(song.label, title)
+        XCTAssertTrue(song.wait(for: \.isEnabled, toEqual: true, timeout: 30))
+        // XCTest attempts to scroll an offscreen list entry into view when tapping it.
+        song.tap()
+        assertLabel(selected, title)
+    }
+
+    @MainActor
+    private func selectReference(_ app: XCUIApplication) {
+        selectSong(app, title: referenceTitle)
     }
 
     @MainActor
@@ -106,12 +115,10 @@ final class RecitalUITests: XCTestCase {
 
     @MainActor
     private func openUnarchived(_ app: XCUIApplication) throws -> String {
-        let selected = element(app, "library.selectedTitle")
-        XCTAssertTrue(selected.waitForExistence(timeout: 30))
-        if selected.label == referenceTitle {
-            _ = stepSong(app, towardStart: false)
-        }
+        let unarchivedTitle = "petzold-menuet-bwv-anh114"
+        selectSong(app, title: unarchivedTitle)
         let title = openRecital(app)
+        XCTAssertEqual(title, unarchivedTitle)
         XCTAssertNotEqual(title, referenceTitle)
         XCTAssertTrue(element(app, "recital.noArchive").waitForExistence(timeout: 60))
         return title
@@ -557,20 +564,24 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testLibrarySelectionDoesNotPlayOrImportAudio() {
+    func testLibrarySelectionDoesNotPlayOrImportAudio() throws {
         let app = launch()
         selectReference(app)
         let selected = element(app, "library.selectedTitle")
         let preview = element(app, "library.stagePreview")
         XCTAssertTrue(preview.waitForExistence(timeout: 60))
-        let previewReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已加载"), object: preview)
+        let loadedPrefix = "已加载 · "
+        let previewReady = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value BEGINSWITH %@ AND value != %@", loadedPrefix, loadedPrefix),
+            object: preview)
         XCTAssertEqual(XCTWaiter.wait(for: [previewReady], timeout: 60), .completed)
+        let loadedPreviewValue = try XCTUnwrap(preview.value as? String)
         XCTAssertTrue(element(app, "library.import").exists)
         XCTAssertTrue(element(app, "library.chooseSong").exists)
         XCTAssertFalse(element(app, "library.previousSong").isEnabled)
         let next = stepSong(app, towardStart: false)
         XCTAssertNotEqual(next, referenceTitle)
-        XCTAssertEqual(preview.value as? String, "已加载")
+        XCTAssertEqual(preview.value as? String, loadedPreviewValue)
         XCTAssertEqual(stepSong(app, towardStart: true), referenceTitle)
         assertLabel(selected, referenceTitle)
         XCTAssertFalse(element(app, "library.previousSong").isEnabled)
