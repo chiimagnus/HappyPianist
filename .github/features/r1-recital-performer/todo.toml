@@ -45,15 +45,27 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；source-export已提交22cc07f87effdaf704d67994075fe3f2805bec42。\
-唯一活跃命令58948ba2-da47-41aa-8778-09b9edccb8ec，phase=t22-full-opening-200-c07-v1，\
-只选actualRainNativeGeneration；fresh generate从0起257格至4.17s，不拼旧prefix/replay。
-同CRH缓存/1157冻结输入，identity SHA4d4d6a713b13e9e31b2dded829d058c5fe8ea2d36f4bff5dca82dde0be678e00；\
-预算每solve200、整任务owner1800s/XCTest1920s/外层3600s，数值参数探索仍2轮，全窗尝试第2次。未改54轴/搜索盒/停止门/目标/资产音乐；当前主树并行记谱未编入。
-运行指针在CRH根t22-full-opening-200-c07-v1-{run-identity,invocation}.json，\
-真实终态将写t22-full-opening-200-c07-v1.terminal.json；\
-原件OUTPUT=generate-opening-200-c07/rain-generate-258A9D6F-B0A3-45E9-B3DC-E9CA5D93EC65。\
-下一步只读完整checkpoint的entry/0/首音及后续边界，不重复启动或延预算。
+2026-12-12 当前恢复点：T22仍in_progress；唯一活跃测试命令b4a7be6a-599c-442f-bfc3-bf465fde81e1，\
+phase=t22-profile-record92-baseline-v1，只选actual入口replay新full记录92/原Attempt91、每solve200。
+同CRH根/1157冻结输入，仅Scheme切replay环境；identity \
+SHA551115b3124596fcc38cfef30b21d3018096099c0b55e285516944d6021c9a85，仍Gen a2c3/Core c07/Tests44b3，\
+主树worlds-only候选未同步。原1800s owner/XCTest1920s/外层3600s与锁版/优化不变，数值参数探索仍2轮。
+运行指针=t22-profile-record92-baseline-v1-{run-identity,invocation}.json，\
+终态=t22-profile-record92-baseline-v1.terminal.json；OUTPUT=profile-record92-baseline。已在实际record92 \
+solve内对所核Host App PID70872完成唯一60s Time Profiler，xctrace实际rc0；\
+原件在t22-profile-record92-baseline-v1-instruments，\
+导出SHA8707d3dce7e52b4a028ea2464bc951dc7b63b7c1a411485500943eacc2b3c81c。58121条采样均来自该PID且有符号栈，\
+保留一项unknown-input-source表警告；重放仍在运行，待终态与全非计时字段对照。原未采样92成本399.386707792s/Core397.459209208s，采样后耗时另记。
+前一58948ba2（t22-full-opening-200-c07-v1）已按owner1800s自然取消，actual1808.006s/xcode65；1157输入0变化。\
+归档full-opening-200-c07-v1/receipt.json \
+SHAe7970f044e2acdeefd0f3ebd899e43bd934e6cb3460c0be5d322cf1cb8fa92c8。
+固定checkpoint6091204bytes/SHA2f4dc6b93c675801a893814ec8fed80eacc60c68da85fccf5e9227a0428438d6；\
+95records/46samples含entry+45连续timed（25converged+20acceptedUpdate），0断格/坏尾，全部pre==encoded且终态surface \
+clear。
+末完整.7320689655172414，pending.7487068965517241，另211未算[.7653448275862069,4.17]，共212格无完整结果；\
+尚无contact/中点/发布。原3断格74/78/80得57/64/68accepted；记录80末slot16的4对LH ring/pinky原面自交继续严格拒绝，\
+原面归属见docs/testing的同一回执说明，不据此认定约束行缺失。准备残差末5.150409549mm，专业演奏未过。
+
 准备段实际App已验：9acc build rc0，f176 StageHandoff rc0/1pass0skip；实际bundle2候选非空且同源。Roamer原速近手/全景显示、\
 clip1自然结束/重播/真实暂停/seek、切clip2/自然结束、仅音乐rest和关闭回库均取得实际状态；handoff恢复native camera。
 本地原件与范围见research/2026-12-12/native-rain-generation/preparation-native-app/receipt.json（SHA990ff33e93355c4a2c3b4b02bbabec60d897f8c6b867c54354a2ca55bc209644）。\
