@@ -40,9 +40,11 @@ private final class FakeSequencerPlaybackService: TestPracticeSequencerPlaybackS
         resetCommandCalls.append(resetCommands)
     }
 
+    var onLoad: (() throws -> Void)?
     func load(sequence: PracticeSequencerSequence) throws {
         loadCallCount += 1
         loadedSequences.append(sequence)
+        try onLoad?()
     }
 
     func play(fromSeconds _: TimeInterval) throws {
@@ -214,6 +216,27 @@ func autoplayStartsAndAdvancesStep() async {
     #expect(fixture.stateStore.currentStepIndex == 1)
     #expect(fixture.effectHandler.effects.contains(.refreshAudioRecognition))
     fixture.service.shutdown()
+}
+
+@Test @MainActor
+func cancelledAutoplayLoadCannotStartOrFailTheReplacement() async {
+    for fails in [false, true] {
+        let fixture = makePlaybackCoordinatorFixture(scoreRevision: "cancel-load", currentSeconds: 0.2)
+        fixture.sequencer.onLoad = {
+            fixture.sequencer.onLoad = nil
+            fixture.service.seekAutoplay(toStepIndex: 1)
+            if fails { throw CancellationError() }
+        }
+        fixture.service.startAutoplayTaskIfNeeded()
+        await waitForPlaybackCondition("replacement playback starts") {
+            fixture.sequencer.loadCallCount == 2 && fixture.sequencer.playCallCount > 0
+        }
+        #expect(fixture.sequencer.playCallCount == 1)
+        #expect(fixture.sequencer.playbackRates == [1])
+        #expect(fixture.stateStore.autoplayErrorMessage == nil)
+        #expect(fixture.stateStore.playbackErrorMessage == nil)
+        fixture.service.shutdown()
+    }
 }
 
 @Test

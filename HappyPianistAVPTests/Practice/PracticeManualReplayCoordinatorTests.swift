@@ -30,9 +30,11 @@ private final class FakeSequencerPlaybackService: TestPracticeSequencerPlaybackS
         stopCallCount += 1
     }
 
+    var onLoad: (() throws -> Void)?
     func load(sequence: PracticeSequencerSequence) throws {
         loadCallCount += 1
         loadedSequence = sequence
+        try onLoad?()
     }
 
     func play(fromSeconds _: TimeInterval) throws {
@@ -184,6 +186,34 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         .noteOff(midi: 65),
     ])
     #expect(events.map(\.timeSeconds) == [0.05, 0.05, 0.05, 0.1125, 0.175, 0.175, 0.55, 0.55])
+}
+
+@Test @MainActor
+func manualReplayCancelledWhileLoadingCannotPlayOrPublishAnError() async {
+    for fails in [false, true] {
+        let sequencer = FakeSequencerPlaybackService()
+        let state = PracticeSessionHostState()
+        state.steps = [PracticeStep(tick: 0, notes: [.init(midiNote: 60, staff: 1, handAssignment: .unknown)])]
+        state.performancePlan = makeTestScorePerformancePlan(notes: [
+            TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 480),
+        ])
+        let service = PracticeManualReplayService(
+            sleeper: YieldingSleeper(), sequencerPlaybackService: sequencer,
+            playbackSequenceBuilder: PlaybackSequenceBuilder(), stateStore: state,
+            effectHandler: CapturingPracticeSessionEffectHandler()
+        )
+        sequencer.onLoad = { [weak service] in
+            service?.stopManualReplayTask()
+            if fails { throw CancellationError() }
+        }
+        service.startManualReplay(with: ManualReplayPlan(stepRange: 0 ..< 1))
+        await TestAsyncWait.until("manual replay is cancelled inside load") { await MainActor.run { sequencer.loadCallCount == 1 } }
+        #expect(!state.isManualReplayPlaying)
+        #expect(sequencer.playCallCount == 0)
+        #expect(state.playbackErrorMessage == nil)
+        #expect(service.piano.output == .init())
+        service.shutdown()
+    }
 }
 
 @Test
