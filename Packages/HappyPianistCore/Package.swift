@@ -6,6 +6,7 @@ let package = Package(
     name: "HappyPianistCore",
     platforms: [
         .visionOS(.v26),
+        .macOS(.v15),
     ],
     products: [
         .library(name: "Diagnostics", targets: ["Diagnostics"]),

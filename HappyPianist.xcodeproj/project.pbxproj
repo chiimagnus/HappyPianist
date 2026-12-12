@@ -18,6 +18,13 @@
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
 		B2060000000000000000000A /* satie-gymnopedie-1.original.musicxml in Resources */ = {isa = PBXBuildFile; fileRef = B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */; };
+		FC4D00000000000000000008 /* Diagnostics in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000007 /* Diagnostics */; };
+		FC4D0000000000000000000A /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000009 /* Library */; };
+		FC4D0000000000000000000C /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000B /* MusicCore */; };
+		FC4D0000000000000000000E /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000D /* MusicXML */; };
+		FC4D00000000000000000010 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000F /* PianoNotation */; };
+		FC4D00000000000000000012 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* Practice */; };
+		FC4D00000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +54,7 @@
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20600000000000000000009 /* satie-gymnopedie-1.original.musicxml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = satie-gymnopedie-1.original.musicxml; path = Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.original.musicxml; sourceTree = SOURCE_ROOT; };
+		FC4D00000000000000000002 /* HappyPianistMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -57,17 +65,53 @@
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
+		FC4D00000000000000000005 /* Exceptions for "HappyPianistAVP" folder in "HappyPianistMac" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Services/Audio/PianoOfflineRenderer.swift",
+				"Services/Audio/PianoSamplerGraph.swift",
+				"Services/Infrastructure/RealityKit/Entity+SkinnedModel.swift",
+				"Services/Recital/RecitalArchive.swift",
+				"Services/Recital/RecitalAudioPlayer.swift",
+				"Services/Recital/RecitalCompleteMotion.swift",
+				"Services/Recital/RecitalNativeImportContract.swift",
+				"Services/Recital/RecitalPerformerPose.swift",
+				"Services/Recital/RecitalResearchMotion.swift",
+				"Services/Recital/RecitalScorePaper.swift",
+				"Services/Recital/RecitalSkinSurface.swift",
+				"Services/Recital/RecitalSpatialArchive.swift",
+				"Services/Recital/RecitalSpatialRuntime.swift",
+				"Services/Recital/RecitalStageLighting.swift",
+				"Services/Recital/RecitalStageResources.swift",
+				"Services/Recital/RecitalStaticStage.swift",
+				"ViewModels/Recital/RecitalSession.swift",
+				"Views/Recital/RecitalPlaybackViews.swift",
+				"Views/Recital/RecitalVolumePresentation.swift",
+			);
+			target = FC4D00000000000000000001 /* HappyPianistMac */;
+		};
+		FC4D00000000000000000006 /* Exceptions for "App Resources" folder in "HappyPianistMac" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"RecitalSoftboxes.skybox",
+			);
+			target = FC4D00000000000000000001 /* HappyPianistMac */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		D85596AA2F83FF72005BE7FE /* HappyPianistAVP */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FC4D00000000000000000005 /* Exceptions for "HappyPianistAVP" folder in "HappyPianistMac" target */,
+			);
 			path = HappyPianistAVP;
 			sourceTree = "<group>";
 		};
 		A10900000000000000000001 /* App Resources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				FC4D00000000000000000006 /* Exceptions for "App Resources" folder in "HappyPianistMac" target */,
 				D85596C62F83FF74005BE7FE /* Exceptions for "App" folder in "HappyPianistAVP" target */,
 			);
 			name = "App Resources";
@@ -82,6 +126,11 @@
 		F70100000000000000000003 /* HappyPianistAVPUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HappyPianistAVPUITests;
+			sourceTree = "<group>";
+		};
+		FC4D00000000000000000003 /* HappyPianistMac */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HappyPianistMac;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -117,6 +166,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FC4D00000000000000000015 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC4D00000000000000000008 /* Diagnostics in Frameworks */,
+				FC4D0000000000000000000A /* Library in Frameworks */,
+				FC4D0000000000000000000C /* MusicCore in Frameworks */,
+				FC4D0000000000000000000E /* MusicXML in Frameworks */,
+				FC4D00000000000000000010 /* PianoNotation in Frameworks */,
+				FC4D00000000000000000012 /* Practice in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -132,9 +194,11 @@
 			isa = PBXGroup;
 			children = (
 				D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */,
+				FC4D00000000000000000002 /* HappyPianistMac.app */,
 				D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */,
 				F70100000000000000000002 /* HappyPianistAVPUITests.xctest */,
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
+				FC4D00000000000000000003 /* HappyPianistMac */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
@@ -229,6 +293,34 @@
 			productReference = F70100000000000000000002 /* HappyPianistAVPUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		FC4D00000000000000000001 /* HappyPianistMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FC4D00000000000000000004 /* Build configuration list for PBXNativeTarget "HappyPianistMac" */;
+			buildPhases = (
+				FC4D00000000000000000014 /* Sources */,
+				FC4D00000000000000000015 /* Frameworks */,
+				FC4D00000000000000000016 /* Resources */,
+				FC4D00000000000000000017 /* Assemble recital music */,
+				FC4D00000000000000000018 /* Stage configured recital assets */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				FC4D00000000000000000003 /* HappyPianistMac */,
+			);
+			name = HappyPianistMac;
+			packageProductDependencies = (
+				FC4D00000000000000000007 /* Diagnostics */,
+				FC4D00000000000000000009 /* Library */,
+				FC4D0000000000000000000B /* MusicCore */,
+				FC4D0000000000000000000D /* MusicXML */,
+				FC4D0000000000000000000F /* PianoNotation */,
+				FC4D00000000000000000011 /* Practice */,
+			);
+			productName = HappyPianistMac;
+			productReference = FC4D00000000000000000002 /* HappyPianistMac.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -274,6 +366,7 @@
 			projectRoot = "";
 			targets = (
 				D85596A82F83FF72005BE7FE /* HappyPianistAVP */,
+				FC4D00000000000000000001 /* HappyPianistMac */,
 				D85596BB2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000001 /* HappyPianistAVPUITests */,
 			);
@@ -323,6 +416,48 @@
 			shellPath = /bin/sh;
 			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
 		};
+		FC4D00000000000000000017 /* Assemble recital music */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputFileListPaths = (
+				"$(SRCROOT)/Tools/Build/recital-music-$(CONFIGURATION).inputs.xcfilelist",
+			);
+			inputPaths = ();
+			name = "Assemble recital music";
+			outputFileListPaths = (
+				"$(SRCROOT)/Tools/Build/recital-music.outputs.xcfilelist",
+			);
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
+		};
+		FC4D00000000000000000018 /* Stage configured recital assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputFileListPaths = (
+				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
+				"$(R1_RESEARCH_MOTION_INPUTS)",
+			);
+			inputPaths = (
+				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
+				"$(SRCROOT)/Resources/Music",
+				"$(R1_STAGE_CONFIGURATION)",
+			);
+			name = "Stage configured recital assets";
+			outputFileListPaths = (
+				"$(SRCROOT)/Tools/Build/recital-stage.outputs.xcfilelist",
+				"$(R1_RESEARCH_MOTION_OUTPUTS)",
+			);
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
@@ -349,6 +484,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FC4D00000000000000000016 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC4D00000000000000000013 /* Audio in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -367,6 +510,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F70100000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FC4D00000000000000000014 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -688,6 +838,52 @@
 			};
 			name = Release;
 		};
+		FC4D00000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B21000000000000000000001 /* MotionRegistry.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Happy Pianist";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-research.json";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		FC4D0000000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Happy Pianist";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
+				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -726,6 +922,15 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		FC4D00000000000000000004 /* Build configuration list for PBXNativeTarget "HappyPianistMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FC4D00000000000000000019 /* Debug */,
+				FC4D0000000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 
@@ -796,6 +1001,36 @@
 		D85596AD2F83FF72005BE7FE /* RealityKitContent */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = RealityKitContent;
+		};
+		FC4D00000000000000000007 /* Diagnostics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = Diagnostics;
+		};
+		FC4D00000000000000000009 /* Library */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = Library;
+		};
+		FC4D0000000000000000000B /* MusicCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10700000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicCore" */;
+			productName = MusicCore;
+		};
+		FC4D0000000000000000000D /* MusicXML */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10800000000000000000005 /* XCLocalSwiftPackageReference "Packages/MusicXML" */;
+			productName = MusicXML;
+		};
+		FC4D0000000000000000000F /* PianoNotation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A11000000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoNotation" */;
+			productName = PianoNotation;
+		};
+		FC4D00000000000000000011 /* Practice */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = Practice;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

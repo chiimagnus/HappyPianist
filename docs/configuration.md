@@ -2,10 +2,13 @@
 
 ## 原生 App
 
-当前工程为 `HappyPianist.xcodeproj`，App scheme 为 `HappyPianistAVP`。
-当前唯一原生开发与验收基线为 Xcode 27.2、visionOS 27.2；App 与测试 target 使用 Swift 6，
+`HappyPianist.xcodeproj` 提供 Vision Pro 应用和 [Mac 欣赏入口](#mac-recital)。
+
+### Vision Pro
+
+`HappyPianistAVP` 的验收基线为 Xcode 27.2、visionOS 27.2；App 与测试 target 使用 Swift 6，
 共享包以 SwiftPM 6.2 为工具链基线。
-现有 Xcode 与 SwiftPM 的最低部署目标仍是 visionOS 26.0，这只是构建配置，不代表已验证或承诺旧系统兼容。
+Vision Pro App 与共享包的最低部署目标仍是 visionOS 26.0，这只是构建配置，不代表已验证或承诺旧系统兼容。
 不为兼容验收下载、安装、创建或启动旧版本 runtime／Simulator，也不将旧系统列为待补测试。
 变更验收基线或最低部署目标须由用户明确决定。
 App target 当前默认 actor 隔离为 nonisolated，需按实际类型及调用边界判断隔离，
@@ -28,6 +31,21 @@ Makefile 默认按可用设备顺序选择，不能保证选中目标 runtime；
 Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/TestResults`。
 并行任务不要争用同一构建产物和结果目录。
 
+<a id="mac-recital"></a>
+### Mac 欣赏（仅开发）
+
+在 macOS 27.2 及以上直接看内置曲目的演出，不启动模拟器。仓库根目录执行：
+
+```sh
+xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath "$PWD/.build/mac-recital-lab" build
+open ".build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app"
+```
+
+默认选中萨蒂。空格播放或暂停，拖动进度条定位；切换全景、双手、俯视，捏合缩放，双击恢复倍率。
+Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同版候选时可切换实验动作；
+没有候选时只回放音乐和琴键，人物保持静态。Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
+
 ## 资源与权限
 
 - `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，来源说明和元数据使用普通 Git。
@@ -49,7 +67,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 
 ### 选择研发舞台
 
-当前唯一人物为 Rain，默认 Debug／Release 使用 `Tools/Build/stage-rain-v4.json`，曲库预览、欣赏及离线导出共用该配置与归档加载者。
+当前唯一人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，曲库预览、欣赏及离线导出共用该配置与归档加载者。
 Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
 当前原生资产含 393 个骨骼节点，尚无经验证的完整动作合同；人物静态呈现，音乐、键盘和踏板仍可回放。
 
@@ -71,7 +89,7 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 | `piano` | 引用原生模型与同版键盘／键程／踏板／琴凳几何；音乐规划、琴键与踏板回放核对同一几何身份。 |
 | `presentation.scale` | `(0, 1]` 的普通预览目标比例，默认 `1`，同时缩放人物与钢琴；窗口适配可进一步缩小。真实大小模式按源资产米制 1:1，外层补偿内部展示比例；系统限制空间时显示最终实际比例，不把半尺寸报为 100%。 |
 | `presentation.yawRadians` | `[-π, π]` 的整体舞台朝向，默认 `0`；内部舞台节点保存该变换，窗口居中与尺寸适配不会覆盖它。 |
-| 研究动作版本 | 源舞台配置不声明动作。Debug 从各曲目自己的 `motions/` 目录读取实际 `motion.json`，为匹配当前物理配置的候选生成包内 `researchMotions` 清单；Release 完全排除。 |
+| 研究动作版本 | 源舞台配置不声明动作。Debug 按[研究动作版本](#研究动作版本)装配匹配当前物理配置的候选；Release 完全排除。 |
 
 身体尺度、坐姿与触键几何已烘焙在对应资产和标定中，不能用展示比例修改人物而保留旧接触轨迹。
 替换任一物理输入后，`physicalIdentity` 改变；研究动作和配置化完整动作须重新产生对应身份。

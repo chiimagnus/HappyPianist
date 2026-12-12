@@ -71,7 +71,8 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 | --- | --- |
 | AVP host | `HappyPianistAVPApp` 定义 Scene，`LiveAppGraph` 装配真实依赖；`AppState` 持有全局空间与校准状态。 |
 | 曲库 | `SongLibraryViewModel` 编排选择、导入和历史；文件事务、索引和进度由共享包维护。 |
-| R1 欣赏 | `LiveAppGraph` 唯一持有 `RecitalSession`；`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。`RecitalWindowView` 呈现欣赏 Volume；`RecitalSession` 持有唯一原生舞台，曲库和 Volume 的 RealityView 按所有权交接它。 |
+| R1 欣赏 | 每个宿主只持有一个 `RecitalSession` 与一座 `RecitalSpatialRuntime` 舞台。`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。AVP 由 `LiveAppGraph` 装配，曲库与 `RecitalWindowView` 的 Volume 交接舞台。 |
+| [Mac 欣赏](configuration.md#mac-recital) | `HappyPianistMacApp` 只装配内置演出。`MacRecitalView` 用 RealityView 呈现，视角只移动相机。两端编译同一份演奏、播放进度和乐谱源码，构建时共用音乐与舞台装配脚本。 |
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
 | 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；独立 MIDIIO 提供 CoreMIDI 事件及输出；Practice 拥有输出度量与产品诊断映射。 |

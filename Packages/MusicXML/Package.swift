@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "MusicXML",
-    platforms: [.visionOS(.v26)],
+    platforms: [.visionOS(.v26), .macOS(.v15)],
     products: [.library(name: "MusicXML", targets: ["MusicXML"])],
     dependencies: [
         .package(path: "../MusicCore"),

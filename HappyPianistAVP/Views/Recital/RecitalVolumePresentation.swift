@@ -1,5 +1,9 @@
 import RealityKit
-import class UIKit.UIColor
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Display-only controls for the existing piano.
 /// Materials are captured once; changing hints never changes motion, geometry or the music clock.
@@ -15,7 +19,7 @@ final class RecitalVolumePresentation {
     private(set) var activeKeys: Set<Int> = []
 
     init(root: Entity) throws {
-        let hint = UnlitMaterial(color: UIColor(red: 1, green: 0.72, blue: 0.22, alpha: 1))
+        let hint = UnlitMaterial(color: .init(red: 1, green: 0.72, blue: 0.22, alpha: 1))
         var keys: [Int: [KeyMaterial]] = [:]
         func collect(_ entity: Entity, into models: inout [KeyMaterial]) {
             if let model = entity.components[ModelComponent.self], !model.materials.isEmpty {

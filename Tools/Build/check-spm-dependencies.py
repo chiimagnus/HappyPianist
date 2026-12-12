@@ -390,14 +390,22 @@ class Project:
             require(key not in graph.targets, f"duplicate target {key}")
             self.target_ids[tid] = key
             sources = set()
-            for ref in obj.get("fileSystemSynchronizedGroups", []):
+            owned = set(obj.get("fileSystemSynchronizedGroups", []))
+            for ref, directory in self.files.items():
                 group = self.objects[ref]
-                excludes = []
+                if group["isa"] != "PBXFileSystemSynchronizedRootGroup":
+                    continue
+                # Xcode toggles membership: exclude from an owned folder,
+                # include from a different target's folder.
+                exceptions = []
                 for exception in group.get("exceptions", []):
                     membership = self.objects[exception]
                     if membership.get("target") == tid:
-                        excludes.extend(membership.get("membershipExceptions", []))
-                sources.update(swift_sources(self.files[ref], excludes=excludes))
+                        exceptions.extend(membership.get("membershipExceptions", []))
+                if ref in owned:
+                    sources.update(swift_sources(directory, excludes=exceptions))
+                elif exceptions:
+                    sources.update(swift_sources(directory, includes=exceptions))
             linked = set()
             for phase in obj["buildPhases"]:
                 phase_obj = self.objects[phase]
