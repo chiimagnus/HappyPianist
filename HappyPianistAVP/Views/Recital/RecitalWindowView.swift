@@ -202,7 +202,7 @@ struct RecitalWindowView: View {
                     .accessibilityIdentifier("recital.staticPreview")
             }
         }
-        .frame(width: 560)
+        .frame(width: 624)
         .accessibilityElement(children: .contain)
     }
 
