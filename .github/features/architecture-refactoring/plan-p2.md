@@ -40,10 +40,12 @@ P1 已实现的源属性、演奏行为、书写墨迹与身份保留，不能�
 ### P2-T4 · 收敛曲谱准备并退役旧 Practice 模块
 
 真实路径是 `PracticePreparationService.prepare` 读源、解析、钢琴逻辑乐器选择/结构展开、路由、速度/力度/踏板/装饰解释、`ScorePerformancePlanBuilder` 与书写/guide/step 投影。欣赏 `RecitalArchiveLoader` 的 `LoadedRecital.prepared: PreparedPractice`、`prepareExportSource` 与 Library 均消费不同子集。
-以该入口拆出唯一 ScorePreparation 业务适配：迁移 `ImportedMusicXMLFile` 的合适所有者、`MusicXMLLogicalInstrument`、分类/选谱、HandRouter、MusicXML*解释器、`ScoreTimingScheduleBuilder`、`ScorePerformancePlanBuilder`、`ScoreNotationProjection`、`Written*Projection` 等现有逻辑。仅在各自职责需要时解析与准备书写、演奏；不提前构造 guide/step 或因无练习步骤拒绝合法的静态乐谱。以 `ScorePreparation` 的真实入口替代 `PracticePreparationService` 和 `PreparedPractice`。仅保留 R1 需要的演奏事实、小节、来源身份与必要的领域错误；待现有 R1 消费者完成迁移，删除不再使用的 step/guide 及整个旧 Practice target、测试 target 名称和项目链接，不保留兼容转发。
+以该入口拆出唯一 ScorePreparation 业务适配：迁移 `ImportedMusicXMLFile` 的合适所有者、`MusicXMLLogicalInstrument`、分类/选谱、HandRouter、MusicXML*解释器、`ScoreTimingScheduleBuilder`、`ScorePerformancePlanBuilder`、`ScoreNotationProjection`、`Written*Projection` 等现有逻辑。仅在各自职责需要时解析与准备书写、演奏；不提前构造 guide/step 或因无练习步骤拒绝合法的静态乐谱。以 `ScorePreparation` 的真实入口替代 `PracticePreparationService` 和 `PreparedPractice`。仅保留 R1 需要的演奏事实、小节、来源身份与必要的领域错误。
+删除 Practice 前，先将其中仅依赖 Foundation 的 `RecitalStageConfiguration` 及现有配置校验测试迁至 HappyPianistCore 的独立 `RecitalAssets` target；同步迁移 Shared、`Tools/PerformanceExport/StageSelection.swift`、Host 配置测试等实际消费者的 import、manifest 和 Xcode product 依赖。该 target 只承载现有不可变资产合同与校验，保持编码字段、文件身份、路径边界和 Debug/Release 研究资产规则，不引入渲染、准备或求解依赖。P3-T1 在此基础上接续原生钢琴、人物和舞台装配，不再承担阻塞旧模块退役的配置抽离。
+待全部现有消费者完成迁移，删除不再使用的 step/guide 及整个旧 Practice target、测试 target 名称和项目链接，不留下空 target、兼容转发或 @_exported。
 P2-T2/T3 已先分离共同事实与求解能力；本任务迁移格式适配和准备入口，使产品组合依赖方向成立。每个交付单元均可编译，不用临时循环或长期 re-export。Library 只为业务确需的曲谱检查/导入调用准备，不为曲库索引引入动作求解。Shared/Recital 和离线工具改为按需取得共同结果，而不是以空或假练习会话绕开要求。
 
-验收：真实曲库导入/静态看谱/欣赏匹配与离线工具按各自输入接入；相同书写、演奏及来源事实与冻结 baseline 等价，保留原有失败语义、取消、事务及必要领域错误与测量。独立静态记谱不初始化播放器、设备或数值求解；真实准备不生成第二套演奏事实。
+验收：真实曲库导入/静态看谱/欣赏匹配与离线工具按各自输入接入；相同书写、演奏及来源事实与冻结 baseline 等价，保留原有失败语义、取消、事务及必要领域错误与测量。独立静态记谱不初始化播放器、设备或数值求解；真实准备不生成第二套演奏事实。RecitalAssets 仅依赖 Foundation，独立构建及迁入的配置测试通过；Shared、离线导出与 Host 的现有配置消费者直接接入，原资产编码和校验结果不变。删除 Practice 后双端与实际工具仍可编译，manifest、源码 import 和测试成员中无空壳或转发依赖。
 
 ## 阶段验收
 

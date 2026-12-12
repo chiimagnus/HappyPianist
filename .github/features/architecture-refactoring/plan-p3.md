@@ -12,7 +12,7 @@
 
 `Shared/Recital/Stage/GrandPiano.swift` 及 88 键、踏板、制音器机构是实际被双端欣赏使用的原生钢琴组件；`RecitalStageResources`、`RecitalStaticStage`、`RecitalNativeImportContract`、`RecitalSkinSurface` 按各自真实输入区分钢琴组件、人物资产绑定及演出舞台组合。
 将共享钢琴及必要布局从 Recital 专有目录/接口拆到 Shared/PianoStage；保持琴键真实 geometry、米制坐标、键深与现有材质、静态模型以及真实三角琴比例。光柱、触点诊断、乐谱纹理属于相应呈现，不污染键盘几何。人物绑定保持模型、标定、部件及原顶点身份，不在钢琴组件中依赖 Rain、曲谱或动作文件。
-`RecitalStageConfiguration` 目前在 Practice，亦由 `Tools/PerformanceExport/StageSelection.swift` 使用。将这类共用不可变资产合同迁至 HappyPianistCore 中独立的资产配置 target（建议 RecitalAssets，仅承载实际合同，不引入渲染或练习）；离线导出与 Shared 的实际调用方直接消费。人物、钢琴和音乐资源目录不按 App 复制；核对 `Tools/Build/install-recital-stage.py` 与 music installer 的输入输出。
+本任务以 P2-T4 在删除 Practice 前完成纯 Foundation 的 `RecitalStageConfiguration`、配置测试与实际消费者迁至 HappyPianistCore 的 `RecitalAssets` target 为前提；接续该合同处理原生钢琴、人物绑定和舞台装配，并复验 Shared、离线导出的直接消费与资产身份；不重建配置副本，不恢复 Practice 空 target 或转发层。人物、钢琴和音乐资源目录不按 App 复制；核对 `Tools/Build/install-recital-stage.py` 与 music installer 的输入输出。
 
 验收：当前 Rain 与琴的模型、资产/许可、标定和实际舞台身份不变；88 键/黑白键、踏板、制音器、琴键复位、共享光柱/触点、曲库→欣赏交接均使用同一原生组件，无第二架琴或重复实体所有者。原生静态、实验动作、模型错配/缺失、Release 排除研究资产等专项及两端构建通过；独立资产配置由实际离线工具消费，不引用 UI 或 Practice。
 
