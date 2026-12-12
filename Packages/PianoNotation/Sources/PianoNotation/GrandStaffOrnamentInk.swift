@@ -15,7 +15,7 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
         if appearance.parenthesized { enclosures.append(.accidentalParentheses) }
         if appearance.bracketed { enclosures.append(.accidentalBrackets) }
         guard let ink = GrandStaffAccidentalInk(appearance.accidental, enclosures: enclosures, metrics: metrics) else { return nil }
-        let fontSizeRatio = metrics.musicFontRatio(appearance.attributes["font-size"])
+        let fontSizeRatio = metrics.musicFontRatio(appearance.style.fontSize)
         let scale = (appearance.size.map(metrics.noteSizeRatio)
             ?? (appearance.attachment == .note ? metrics.ordinaryMarkScale : 0.55)) * fontSizeRatio
         self.appearance = appearance
@@ -28,11 +28,11 @@ struct GrandStaffAccidentalMarkInk: Equatable, Sendable {
     }
 
     let fontSizeRatio: Double
-    var argb: UInt32? { GrandStaffWrittenColor.argb(appearance.colorToken) }
-    var writtenPosition: GrandStaffWrittenPosition? { .init(appearance.attributes) }
+    var argb: UInt32? { appearance.style.color }
+    var writtenPosition: GrandStaffWrittenPosition? { .init(appearance.style) }
 
     var placement: GrandStaffNotationPlacement {
-        appearance.placementToken == "below" ? .below : .above
+        appearance.style.placement == .below ? .below : .above
     }
 
     func standaloneMark(occurrenceID: String, index: Int, tick: Int, staff: Int,
@@ -171,7 +171,7 @@ extension GrandStaffNotationMark {
         switch kind {
         case let .ornament(ink): ink.argb
         case let .accidentalMark(ink): ink.argb
-        default: GrandStaffWrittenColor.argb(pointInk?.source.attributes["color"] ?? fermataAppearance?.attributes["color"] ?? articulationAppearance?.attributes["color"])
+        default: pointInk?.source.style.color ?? fermataAppearance?.style.color ?? articulationAppearance?.style.color
         }
     }
 
@@ -180,7 +180,7 @@ extension GrandStaffNotationMark {
         case let .ornament(ink): ink.writtenPosition
         case let .accidentalMark(ink): ink.writtenPosition
         default:
-            (pointInk?.source.attributes ?? fermataAppearance?.attributes ?? articulationAppearance?.attributes).flatMap(GrandStaffWrittenPosition.init)
+            (pointInk?.source.style ?? fermataAppearance?.style ?? articulationAppearance?.style).flatMap(GrandStaffWrittenPosition.init)
         }
     }
 
@@ -193,7 +193,7 @@ extension GrandStaffNotationMark {
         switch kind {
         case let .ornament(ink): ink.fontSizeRatio
         case let .accidentalMark(ink): ink.fontSizeRatio
-        default: metrics.musicFontRatio((fermataAppearance?.attributes ?? articulationAppearance?.attributes)?["font-size"]) * metrics.editorialScale(articulationAppearance?.editorial)
+        default: metrics.musicFontRatio((fermataAppearance?.style ?? articulationAppearance?.style)?.fontSize) * metrics.editorialScale(articulationAppearance?.editorial)
         }
     }
 

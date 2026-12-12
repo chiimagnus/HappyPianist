@@ -63,6 +63,30 @@ func makeTestScorePerformancePlan(
     )
 }
 
+// These helpers only copy immutable Core values. The individual fixture declares
+// its independent performed MIDI values; they do not change or reinterpret the SDK source.
+func notationTestEvent(_ event: ScorePerformanceNoteEvent, midiNote: Int) -> ScorePerformanceNoteEvent {
+    ScorePerformanceNoteEvent(
+        id: event.id, sourceNoteID: event.sourceNoteID, performedNoteID: event.performedNoteID,
+        contributingSourceNoteIDs: event.contributingSourceNoteIDs,
+        contributingPerformedNoteIDs: event.contributingPerformedNoteIDs, purpose: event.purpose,
+        writtenOnTick: event.writtenOnTick, writtenOffTick: event.writtenOffTick,
+        performedOnTick: event.performedOnTick, performedOffTick: event.performedOffTick,
+        writtenPitch: event.writtenPitch, midiNote: midiNote,
+        velocityResolution: event.velocityResolution, staff: event.staff, voice: event.voice,
+        handAssignment: event.handAssignment, fingerings: event.fingerings,
+        timingProvenance: event.timingProvenance
+    )
+}
+
+func notationTestPlan(_ plan: ScorePerformancePlan, events: [ScorePerformanceNoteEvent]) -> ScorePerformancePlan {
+    ScorePerformancePlan(
+        id: plan.id, sourceScoreIdentity: plan.sourceScoreIdentity, order: plan.order, resolution: plan.resolution,
+        noteEvents: events, tempoEvents: plan.tempoEvents, controllerEvents: plan.controllerEvents,
+        annotations: plan.annotations, approximations: plan.approximations, physicalKeyPlan: plan.physicalKeyPlan
+    )
+}
+
 func testFixtureURL(_ name: String) -> URL {
     HappyPianistTestFixtures.url(named: name)
 }

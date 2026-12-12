@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 
 extension MusicXMLParserDelegate {
     func endWrittenBarlineElement(_ name: String) {
@@ -10,7 +9,7 @@ extension MusicXMLParserDelegate {
             return
         }
 
-        let sourceMeasureID = ScoreSourceMeasureID(
+        let sourceMeasureID = MusicXMLMeasureID(
             partID: state.currentPartID, sourceMeasureIndex: state.currentMeasureIndex,
             sourceNumberToken: state.currentMeasureNumberToken)
         let tick: Int
@@ -28,7 +27,8 @@ extension MusicXMLParserDelegate {
         state.writtenBarlines.append(.init(
             measureOccurrenceID: .init(sourceMeasureID: sourceMeasureID,
                                        occurrenceIndex: max(0, state.currentMeasureIndex - 1)),
-            sourceOrdinal: state.currentBarlineSourceOrdinal, tick: tick, element: element, editorial: editorial))
+            sourceOrdinal: state.currentBarlineSourceOrdinal, tick: tick, element: element, editorial: editorial,
+            sourceReference: state.writtenElementRootSourceReference))
         state.currentBarlineSourceOrdinal += 1
 
         // Playback directives are derived from the same written children,

@@ -19,12 +19,33 @@ public struct ScoreFingeringSourceID: Codable, Equatable, Hashable, CustomString
 
 /// Written presentation is not part of the persisted performance contract.
 public struct ScoreFingeringAppearance: Equatable, Sendable {
-    public let attributes: [String: String]
+    /// Declared placement identity is retained in style for grouping.
+    public let style: ScoreWrittenStyle
     public let isPrintObjectVisible: Bool
+    /// Effective vertical placement, independent of the declared grouping label.
+    public let resolvedPlacement: ScorePlacement?
 
-    public init(attributes: [String: String], isPrintObjectVisible: Bool) {
-        self.attributes = attributes
+    public init(style: ScoreWrittenStyle = .init(),
+                isPrintObjectVisible: Bool = true, resolvedPlacement: ScorePlacement? = nil) {
+        self.style = style
         self.isPrintObjectVisible = isPrintObjectVisible
+        self.resolvedPlacement = switch resolvedPlacement ?? style.placement {
+        case .above: .above
+        case .below: .below
+        case .unsupported, nil: nil
+        }
+    }
+}
+
+/// A written fingering and its presentation stay together even without a source ID.
+/// Only `fingering` belongs to the persisted performance contract.
+public struct ScoreWrittenFingering: Equatable, Sendable {
+    public let fingering: ScoreFingering
+    public let appearance: ScoreFingeringAppearance
+
+    public init(fingering: ScoreFingering, appearance: ScoreFingeringAppearance = .init()) {
+        self.fingering = fingering
+        self.appearance = appearance
     }
 }
 
@@ -34,15 +55,6 @@ public enum ScoreFingeringOption: Codable, Equatable, Hashable, Sendable {
     case disabled
     case unsupported(sourceToken: String)
 
-    public init(sourceToken: String?) {
-        let token = sourceToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        self = switch token {
-        case "": .unspecified
-        case "yes": .enabled
-        case "no": .disabled
-        default: .unsupported(sourceToken: token)
-        }
-    }
 }
 
 public enum ScoreFingeringHand: Codable, Equatable, Hashable, Sendable {
@@ -51,15 +63,6 @@ public enum ScoreFingeringHand: Codable, Equatable, Hashable, Sendable {
     case right
     case unsupported(sourceToken: String)
 
-    public init(sourceToken: String?) {
-        let token = sourceToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        self = switch token {
-        case "": .unspecified
-        case "left", "l", "lh": .left
-        case "right", "r", "rh": .right
-        default: .unsupported(sourceToken: token)
-        }
-    }
 }
 
 public enum ScoreFingeringProvenance: String, Codable, Equatable, Hashable, Sendable {

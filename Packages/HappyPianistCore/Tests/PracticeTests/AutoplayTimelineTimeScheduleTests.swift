@@ -5,7 +5,7 @@ import MusicCore
 import Testing
 
 private let scheduleQuarter = ScoreTimebase.ticksPerQuarter
-private let scheduleScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+private let scheduleScope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
 
 private func scheduleTempo() -> MusicXMLTempoMap {
     MusicXMLTempoMap(tempoEvents: [

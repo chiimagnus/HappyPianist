@@ -66,8 +66,6 @@ enum SourceCandidate {
               try isPrivateOutput(output) else {
             throw PerformancePreparation.failure("Use a new private candidate path outside the repository or within its .build directory; no source or production file may be replaced")
         }
-        try validateMusicXMLImportCandidate(at: input)
-        let sourceBytes = try Data(contentsOf: input)
         let keyboardBytes = try Data(contentsOf: keyboardURL)
         let layout = try exportKeyboardLayout(from: keyboardBytes)
         let configurationURL = pairs.first(where: { $0.0 == "--planning-configuration" }).map {
@@ -217,12 +215,13 @@ enum SourceCandidate {
             logicalNotes: canonical ? plan.noteEvents.map(ExportLogicalNote.init) : nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let checked = try await PerformancePreparation.prepare(sourceURL: input, sourceBytes: sourceBytes,
-            inputBytes: encoder.encode(piece), keyboardBytes: keyboardBytes, policy: PerformancePreparation.nativePolicy)
+        let checked = try await PerformancePreparation.prepare(sourceURL: input,
+            inputBytes: encoder.encode(piece), keyboardBytes: keyboardBytes,
+            policy: PerformancePreparation.nativePolicy, preparedSource: prepared)
         guard checked.valid else {
             throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(checked.report.issues.map(\.reason).joined(separator: ", "))")
         }
-        guard try Data(contentsOf: input) == sourceBytes,
+        guard try Data(contentsOf: input) == checked.sourceBytes,
               try Data(contentsOf: keyboardURL) == keyboardBytes,
               try configurationURL.map({ try Data(contentsOf: $0) }) == configurationBytes else {
             throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
@@ -253,22 +252,23 @@ enum SourceCandidate {
               try isPrivateOutput(output) else {
             throw PerformancePreparation.failure("Use a new private plan path outside the repository or within its .build directory; no input or product source may be replaced")
         }
-        try validateMusicXMLImportCandidate(at: inputs[0])
-        let snapshots = try inputs.map { try Data(contentsOf: $0) }
-        if let stage, PerformancePreparation.hash(snapshots[2]) != stage.configuration.piano.geometry.sha256 {
+        let performanceBytes = try Data(contentsOf: inputs[1])
+        let keyboardBytes = try Data(contentsOf: inputs[2])
+        if let stage, PerformancePreparation.hash(keyboardBytes) != stage.configuration.piano.geometry.sha256 {
             throw PerformancePreparation.failure("Recital keyboard differs from the selected stage configuration")
         }
-        let original = try JSONDecoder().decode(ExportPiece.self, from: snapshots[1])
+        let original = try JSONDecoder().decode(ExportPiece.self, from: performanceBytes)
         guard original.performanceSchemaVersion == 2,
               original.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id else {
             throw PerformancePreparation.failure("A native recital archive requires the canonical R1 source and physical ownership plan")
         }
         if let keyboardIdentity = original.source.handAllocation?.keyboardSHA256,
-           keyboardIdentity != PerformancePreparation.hash(snapshots[2]) {
+           keyboardIdentity != PerformancePreparation.hash(keyboardBytes) {
             throw PerformancePreparation.failure("Frozen keyboard identity differs from the supplied geometry; use the exact keyboard recorded by handAllocation.keyboardSHA256; no archive plan written")
         }
-        let checked = try await PerformancePreparation.prepare(sourceURL: inputs[0], sourceBytes: snapshots[0],
-            inputBytes: snapshots[1], keyboardBytes: snapshots[2], policy: PerformancePreparation.nativePolicy)
+        let checked = try await PerformancePreparation.prepare(sourceURL: inputs[0],
+            inputBytes: performanceBytes, keyboardBytes: keyboardBytes, policy: PerformancePreparation.nativePolicy)
+        let snapshots = [checked.sourceBytes, performanceBytes, keyboardBytes]
         guard checked.valid else {
             let reasons = checked.report.issues.map(\.reason)
                 + checked.report.resolutions.compactMap(\.unplannedReason)
@@ -305,42 +305,10 @@ enum SourceCandidate {
         print("Source SHA256: \(PerformancePreparation.hash(snapshots[0])); performance SHA256: \(PerformancePreparation.hash(snapshots[1])); keyboard SHA256: \(PerformancePreparation.hash(snapshots[2])); plan SHA256: \(PerformancePreparation.hash(bytes))")
     }
 
-    static func validateSourceTimingSupport(at input: URL) throws {
-        try validateMusicXMLImportCandidate(at: input)
-        let data: Data
-        if input.pathExtension.lowercased() == "mxl" {
-            data = try MXLReader().readScoreXMLData(from: input)
-        } else {
-            data = try Data(contentsOf: input)
-        }
-        let delegate = UnsupportedTieGuard()
-        let parser = XMLParser(data: data)
-        parser.delegate = delegate
-        parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = false
-        let parsed = parser.parse()
+    static func validateSourceTimingSupport(in score: MusicXMLScore) throws {
         try Task.checkCancellation()
-        guard !delegate.hasTimeOnly else {
+        guard !score.notes.contains(where: { note in note.ties.contains(where: \.hasTimeOnly) }) else {
             throw PerformancePreparation.failure("R1 mechanical candidate cannot represent MusicXML tie time-only; resolve this unsupported source condition before export")
-        }
-        guard parsed else {
-            throw PerformancePreparation.failure("Cannot verify original MusicXML tie attributes; no mechanical candidate written")
-        }
-    }
-
-    private final class UnsupportedTieGuard: NSObject, XMLParserDelegate {
-        var hasTimeOnly = false
-        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                    qualifiedName qName: String?, attributes attributeDict: [String: String]) {
-            let cancelled = withUnsafeCurrentTask { $0?.isCancelled == true }
-            if cancelled {
-                parser.abortParsing()
-                return
-            }
-            if ["tie", "tied"].contains(elementName), attributeDict["time-only"] != nil {
-                hasTimeOnly = true
-                parser.abortParsing()
-            }
         }
     }
 

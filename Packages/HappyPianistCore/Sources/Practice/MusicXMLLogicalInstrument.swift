@@ -67,9 +67,7 @@ public struct MusicXMLLogicalInstrument: Codable, Equatable, Hashable, Identifia
                 ($0.role.displayStaff, ScoreEventScope(partID: $0.partID, staff: 1, voice: nil))
             }, uniquingKeysWith: { first, _ in first })
         }
-        return ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-            keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents,
-            displayStaffScopes: scopes)
+        return MusicXMLCoreMapping.attributeTimeline(score, displayStaffScopes: scopes)
     }
 }
 

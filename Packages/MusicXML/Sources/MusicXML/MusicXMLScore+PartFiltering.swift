@@ -4,6 +4,9 @@ import Foundation
 extension MusicXMLScore {
     public func filtering(toPartIDs partIDs: Set<String>) -> MusicXMLScore {
         MusicXMLScore(
+            ticksPerQuarter: ticksPerQuarter,
+            timeDeclarations: timeDeclarations.filter { partIDs.contains($0.partID) },
+            source: source,
             scoreVersion: scoreVersion,
             workTitle: workTitle,
             movementTitle: movementTitle,
@@ -25,8 +28,11 @@ extension MusicXMLScore {
             writtenDirections: writtenDirections.filter { partIDs.contains($0.scope.partID) },
             writtenBarlines: writtenBarlines.filter { partIDs.contains($0.sourceMeasureID.partID) },
             writtenAttributes: writtenAttributes.filter { partIDs.contains($0.sourceMeasureID.partID) },
-            writtenDefaults: writtenDefaults,
-            writtenMeasureAttributes: writtenMeasureAttributes.filter { partIDs.contains($0.key.partID) },
+            layoutDefaults: layoutDefaults,
+            measureLayouts: measureLayouts.filter { partIDs.contains($0.key.partID) },
+            partNames: partNames.filter { partIDs.contains($0.partID) },
+            sourceDefaults: sourceDefaults,
+            sourceMeasureAttributes: sourceMeasureAttributes.filter { partIDs.contains($0.key.partID) },
             measures: measures.filter { partIDs.contains($0.partID) },
             repeatDirectives: repeatDirectives.filter { partIDs.contains($0.partID) },
             endingDirectives: endingDirectives.filter { partIDs.contains($0.partID) },

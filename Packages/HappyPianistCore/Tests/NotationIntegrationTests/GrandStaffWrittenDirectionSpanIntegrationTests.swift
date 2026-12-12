@@ -31,11 +31,11 @@ func writtenDirectionSpansUseRawSourceAndActualMeasureVisits() throws {
     <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let q = ScoreTimebase.ticksPerQuarter
     for (score, count) in [(source, 1), (expanded, 2)] {
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score),
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score),
             sourceScore: source, performedScore: score)
         let pairing = projection.directionLinePairing
         #expect(pairing.sourceSpans.count == 3)
@@ -50,7 +50,11 @@ func writtenDirectionSpansUseRawSourceAndActualMeasureVisits() throws {
             #expect(octave.endpoints.map(\.tick) == [0, q, 2*q].map { $0 + occurrence*3*q })
             let pedal = try #require(local.first { $0.endpoints.first?.family == .pedal })
             #expect(pedal.endpoints.map(\.displayStaff) == [2, 2, 2])
-            #expect(pedal.endpoints.map { $0.attributes["type"] } == ["sostenuto", "change", "stop"])
+            let nativePedal = score.writtenDirections.filter {
+                $0.content.line?.family == .pedal && $0.tick >= occurrence * 3*q && $0.tick < (occurrence+1)*3*q
+            }
+            #expect(nativePedal.map { $0.content.line?.style.style.sourceAttributes.sourceValue(for: "type") } == ["sostenuto", "change", "stop"])
+            #expect(pedal.endpoints.map(\.pedalAction) == [.sostenuto, .change, .stop])
             #expect(pedal.endpoints.map(\.tick) == [0, q, 2*q].map { $0 + occurrence*3*q })
         }
     }
@@ -70,10 +74,10 @@ func writtenDirectionLinesAffectNativeLayoutIndependentlyOfPlayback() throws {
     let control = xml.replacingOccurrences(of: "<direction placement=\"above\"><direction-type><dashes type=\"start\" number=\"2\" color=\"#FF0000\"/></direction-type><staff>1</staff></direction>", with: "")
         .replacingOccurrences(of: "<direction placement=\"above\"><direction-type><dashes type=\"stop\" number=\"02\"/></direction-type><staff>1</staff></direction>", with: "")
     func layout(_ input: String) throws -> GrandStaffNotationLayout {
-        let score = try MusicXMLParser().parse(data: Data(input.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(input.utf8))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
         return GrandStaffNotationLayoutService().makeLayout(projection: projection,
-            measureSpans: score.measures, viewportWidthStaffSpaces: 200, scrollTick: 0)
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 200, scrollTick: 0)
     }
     let marked = try layout(xml)
     let plain = try layout(control)

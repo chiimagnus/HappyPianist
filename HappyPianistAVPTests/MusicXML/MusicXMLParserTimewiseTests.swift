@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+@testable import Practice
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -33,9 +34,9 @@ struct MusicXMLParserTimewiseTests {
         </score-timewise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 
-        #expect(score.notes.map(\.midiNote) == [60, 62])
+        #expect(score.notes.map(\.pianoMIDINote) == [60, 62])
         #expect(score.notes.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter])
     }
 
@@ -60,9 +61,9 @@ struct MusicXMLParserTimewiseTests {
         </mxl:score-timewise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 
-        #expect(score.notes.map(\.midiNote) == [60])
+        #expect(score.notes.map(\.pianoMIDINote) == [60])
         #expect(score.notes.map(\.tick) == [0])
     }
 }
@@ -82,8 +83,8 @@ func timewiseConversionPreservesMetadataWrittenPitchAndSourceIdentity() throws {
     </score-partwise>
     """
 
-    let timewiseScore = try MusicXMLParser().parse(data: Data(timewise.utf8))
-    let partwiseScore = try MusicXMLParser().parse(data: Data(partwise.utf8))
+    let timewiseScore = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(timewise.utf8))
+    let partwiseScore = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(partwise.utf8))
 
     #expect(timewiseScore.partMetadata == partwiseScore.partMetadata)
     #expect(timewiseScore.notes.map(\.writtenPitch) == partwiseScore.notes.map(\.writtenPitch))

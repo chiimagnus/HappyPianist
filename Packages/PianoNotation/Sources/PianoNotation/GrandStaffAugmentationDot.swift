@@ -12,7 +12,7 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
 
     static func layout(
         count: Int,
-        attributes: [[String: String]],
+        attributes: [ScoreWrittenStyle],
         staffStep: Int,
         automaticStep: Int,
         referenceLeft: Double,
@@ -26,8 +26,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
         guard count > 0, let bounds = metrics.bounds(for: .augmentationDot) else { return [] }
         var additionalAdvance = 0.0
         return (0 ..< count).map { index in
-            let source = index < attributes.count ? attributes[index] : [:]
-            let ratio = metrics.musicFontRatio(source["font-size"], inherited: inheritedMusicSize)
+            let source = index < attributes.count ? attributes[index] : .init()
+            let ratio = metrics.musicFontRatio(source.fontSize, inherited: inheritedMusicSize)
                 / (inheritedMusicSize ?? metrics.musicSizeRatio)
             let scale = noteScale * ratio
             let position = GrandStaffWrittenPosition(source)
@@ -38,9 +38,9 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
             additionalAdvance += max(0, bounds.width * (scale - noteScale))
             var step = automaticStep
             if staffStep.isMultiple(of: 2) {
-                switch source["placement"] {
-                case "above": step = staffStep + 1
-                case "below": step = staffStep - 1
+                switch source.placement {
+                case .above: step = staffStep + 1
+                case .below: step = staffStep - 1
                 default: break
                 }
             }
@@ -48,7 +48,7 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                 xOffsetStaffSpaces: dimensions.localX(position, automatic: automaticX, origin: referenceLeft),
                 staffStep: 2 * dimensions.localY(position, automaticStep: step),
                 scale: scale,
-                argb: GrandStaffWrittenColor.argb(source["color"]) ?? inheritedARGB,
+                argb: source.color ?? inheritedARGB,
                 hasWrittenGeometry: position != nil || ratio != 1 || metrics.musicSizeRatio != 1
                     || inheritedMusicSize != nil || dimensions != .standard
             )

@@ -20,7 +20,7 @@ func writtenBarlineSymbolsRetainTheirOwnBoundaryAndInk() throws {
         let measures = (1...12).map { n in
             "<measure number=\"\(n)\">\(n == 1 ? attributes : "")\(n == 3 ? "<barline location=\"left\">\(left)<repeat direction=\"forward\"/></barline>" : "")\(note)\(note)\(n == 6 ? "<barline location=\"middle\"><bar-style>dotted</bar-style>\(middle)</barline>" : "")\(note)\(note)\(n == 10 ? "<barline location=\"right\">\(right)<repeat direction=\"backward\"/></barline>" : "")</measure>"
         }.joined()
-        return try MusicXMLParser().parse(data: Data(("<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">" + measures + "</part></score-partwise>").utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(("<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">" + measures + "</part></score-partwise>").utf8))
     }
     let written = try score(true)
     let plain = try score(false)
@@ -29,9 +29,9 @@ func writtenBarlineSymbolsRetainTheirOwnBoundaryAndInk() throws {
     #expect(written.notes == plain.notes)
     #expect(written.repeatDirectives == plain.repeatDirectives)
     #expect(expanded.notes == baseline.notes && expanded.measures == baseline.measures)
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
         sourceScore: written, performedScore: expanded)
-    let reference = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: baseline),
+    let reference = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: baseline),
         sourceScore: plain, performedScore: baseline)
     let visible = projection.marks.filter { $0.kind == .symbol || $0.kind == .fermata }
     #expect(visible.count == 8)
@@ -43,20 +43,32 @@ func writtenBarlineSymbolsRetainTheirOwnBoundaryAndInk() throws {
             continue
         }
         let owner = try #require(expanded.writtenBarlines.first {
-            $0.measureOccurrenceID == measure && $0.sourceOrdinal == ordinal
+            MusicXMLCoreMapping.measureOccurrence($0.measureOccurrenceID) == measure && $0.sourceOrdinal == ordinal
         })
         #expect(owner.tick == mark.tick)
         #expect(source.horizontalOriginTick == owner.tick)
-        let child = owner.element.children[source.sourceElementOrdinal]
-        #expect(source.attributes == child.attributes)
+        let raw = try #require(owner.sourceElement)
+        let child = raw.children[source.sourceElementOrdinal]
+        let native = try #require(owner.content.elements.first { $0.sourceOrdinal == source.sourceElementOrdinal })
+        let style: MusicXMLStyle
+        switch native.content {
+        case let .symbol(_, value): style = value
+        case let .fermata(value): style = value.style
+        default:
+            Issue.record("Expected typed barline symbol or fermata")
+            continue
+        }
+        #expect(style.sourceAttributes == MusicXMLOpaqueAttributes(child.attributes))
+        #expect(source.style == MusicXMLCoreMapping.style(style))
+        #expect(MusicXMLCoreMapping.barlineMarks(owner, displayStaff: mark.staff).contains(mark))
         #expect(mark.attachedNoteID == nil)
     }
     #expect(visible.filter { $0.text == "segnoSerpent1" }.map(\.tick) == [8*q, 40*q])
     #expect(visible.filter { $0.text == "codaSquare" }.map(\.tick) == [22*q, 54*q])
     #expect(visible.filter { $0.kind == .fermata }.map(\.tick) == [40*q, 40*q, 72*q, 72*q])
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
-    let control = service.prepare(input: .init(projection: reference, measureSpans: baseline.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
+    let control = service.prepare(input: .init(projection: reference, measureSpans: baseline.measures.map(MusicXMLCoreMapping.measure)))
     for width in [480, 800, 1600] {
         for tick in [8*q, 22*q, 40*q, 54*q, 72*q] {
             for theme in [ColorScheme.light, .dark] {

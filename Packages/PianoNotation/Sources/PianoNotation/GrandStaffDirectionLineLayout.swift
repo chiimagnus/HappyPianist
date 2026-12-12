@@ -75,31 +75,20 @@ struct GrandStaffDirectionLineLayout {
     static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
                         metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffDirectionLineSegment] {
-        let marksBySource = Dictionary(grouping: marks.compactMap { mark -> (ScoreDirectionSourceID, GrandStaffNotationMark)? in
-            guard let source = mark.pointInk?.source,
-                  case let .direction(occurrence) = source.owner else { return nil }
-            return (occurrence.sourceID, mark)
-        }, by: { $0.0 })
-
         func position(_ tick: Int) -> Double {
             spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
                 ?? spacing.position(at: Double(tick))
         }
-        func markPoint(_ mark: GrandStaffNotationMark) -> Point {
-            let origin = if let source = mark.pointInk?.source, mark.writtenPosition?.defaultX != nil {
-                spacing.barlinePositionsByTick[source.horizontalOriginTick] ?? position(source.horizontalOriginTick)
-            } else { position(mark.tick) }
-            return .init(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
-                staffBlend: mark.staffNumber >= 2 ? 1 : 0,
-                y: 4 + mark.ordinaryBaselineFromStaffBottom(metrics: metrics))
-        }
-        func sameDirection(_ endpoint: Endpoint) -> [GrandStaffNotationMark] {
-            (marksBySource[endpoint.occurrenceID.sourceID] ?? []).map(\.1).filter {
+        let marksBySource = Dictionary(grouping: marks.compactMap {
+            markAnchor($0, spacing: spacing, metrics: metrics)
+        }, by: \.sourceID)
+        func sameDirection(_ endpoint: Endpoint) -> [MarkAnchor] {
+            (marksBySource[endpoint.occurrenceID.sourceID] ?? []).filter {
                 $0.tick == endpoint.tick && $0.staffNumber == endpoint.displayStaff
             }
         }
-        func endpointMark(_ endpoint: Endpoint) -> GrandStaffNotationMark? {
-            sameDirection(endpoint).first { $0.pointInk?.source.sourceElementOrdinal == endpoint.elementOrdinal }
+        func endpointMark(_ endpoint: Endpoint) -> MarkAnchor? {
+            sameDirection(endpoint).first { $0.sourceElementOrdinal == endpoint.elementOrdinal }
         }
 
         var segments: [Segment] = []
@@ -107,19 +96,20 @@ struct GrandStaffDirectionLineLayout {
             let endpoints = span.endpoints
             guard let first = endpoints.first, endpoints.count > 1 else { continue }
             let family = first.family
-            guard family != .pedal || first.attributes["line"] == "yes" else { continue }
-            let placement = first.placementToken ?? (family == .pedal || first.attributes["type"] == "up" ? "below" : "above")
-            let below = placement == "below"
+            guard family != .pedal || first.printsLine == true else { continue }
+            let placement = first.appearance.style.placement
+                ?? (first.appearance.style.declaredFields.contains(.placement) ? nil
+                    : (family == .pedal || first.octaveDirection == .up ? .below : .above))
+            let below = placement == .below
             let linkedWord = (family == .bracket || family == .dashes) ? sameDirection(first).last {
-                ($0.kind == .text || $0.kind == .rehearsal)
-                    && ($0.pointInk?.source.sourceElementOrdinal ?? Int.max) < first.elementOrdinal
+                $0.isWord && $0.sourceElementOrdinal < first.elementOrdinal
             } : nil
             let firstMark = endpointMark(first) ?? linkedWord
-            let initialY = firstMark.map { markPoint($0).y } ?? (below ? 6.2 : -4.2)
-            let inheritedY = GrandStaffWrittenPosition(first.attributes)?.defaultY.map { -$0 } ?? initialY
+            let initialY = firstMark.map { $0.point.y } ?? (below ? 6.2 : -4.2)
+            let inheritedY = GrandStaffWrittenPosition(first.appearance.style)?.defaultY.map { -$0 } ?? initialY
             func anchor(_ endpoint: Endpoint) -> Point {
-                if let mark = endpointMark(endpoint) { return markPoint(mark) }
-                let explicit = GrandStaffWrittenPosition(endpoint.attributes)
+                if let mark = endpointMark(endpoint) { return mark.point }
+                let explicit = GrandStaffWrittenPosition(endpoint.appearance.style)
                 let x = explicit?.x(automatic: position(endpoint.tick),
                     origin: spacing.barlinePositionsByTick[endpoint.measureStartTick] ?? position(endpoint.measureStartTick))
                     ?? position(endpoint.tick)
@@ -127,9 +117,10 @@ struct GrandStaffDirectionLineLayout {
                 return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
             }
             var points = endpoints.map(anchor)
-            if let linkedWord, let bounds = linkedWord.pointInk?.bounds,
-               GrandStaffWrittenPosition(first.attributes)?.defaultX == nil {
-                let p = markPoint(linkedWord)
+            if let linkedWord,
+               GrandStaffWrittenPosition(first.appearance.style)?.defaultX == nil {
+                let p = linkedWord.point
+                let bounds = linkedWord.bounds
                 points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
                     staffBlend: points[0].staffBlend, y: points[0].y)
             }
@@ -141,19 +132,20 @@ struct GrandStaffDirectionLineLayout {
             }
 
             func bracketCap(_ endpoint: Endpoint, point: Point, start: Bool, color: UInt32?) -> Decoration? {
-                let length = (GrandStaffLineStyle.staffSpaces(endpoint.attributes["end-length"], within: 0...64) ?? 0.8)
+                let length = (GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...64) ?? 0.8)
                     * metrics.editorialScale(endpoint.editorial)
                 let kind: Decoration.Kind
-                switch endpoint.attributes["line-end"] {
-                case "up": kind = .jog([-length])
-                case "down": kind = .jog([length])
-                case "both": kind = .jog([-length, length])
-                case "arrow": kind = .arrow(direction: start ? -1 : 1, length: length)
+                switch endpoint.lineEnd {
+                case .up: kind = .jog([-length])
+                case .down: kind = .jog([length])
+                case .both: kind = .jog([-length, length])
+                case .arrow: kind = .arrow(direction: start ? -1 : 1, length: length)
                 default: return nil
                 }
-                return .init(anchor: point, kind: kind, argb: GrandStaffWrittenColor.argb(endpoint.attributes["color"]) ?? color)
+                return .init(anchor: point, kind: kind, argb: endpoint.appearance.style.color ?? color)
             }
-            var activeStyle = first.attributes
+            var activeStyle = first.appearance
+            var printsLine = first.printsLine
             var phase = 0.0
             var priorStyle: GrandStaffLineStyle?
             func notchWidth(_ i: Int) -> Double {
@@ -164,42 +156,43 @@ struct GrandStaffDirectionLineLayout {
             for i in 0..<(points.count - 1) {
                 let a = points[i], b = points[i+1]
                 let start = endpoints[i], end = endpoints[i+1]
-                activeStyle.merge(start.attributes) { _, new in new }
-                if family == .pedal && activeStyle["line"] == "no" { continue }
+                activeStyle = activeStyle.merging(start.appearance)
+                printsLine = start.printsLine ?? printsLine
+                if family == .pedal && printsLine == false { continue }
                 let isFirst = i == 0, isLast = i == points.count - 2
                 let defaultLineType: ScoreWrittenLineType = family == .octaveShift || family == .dashes ? .dashed : .solid
                 let style = GrandStaffLineStyle(
-                    lineType: activeStyle["line-type"].flatMap(ScoreWrittenLineType.init(rawValue:)) ?? defaultLineType,
-                    dashLength: GrandStaffLineStyle.dashLength(activeStyle["dash-length"]) ?? 0.65,
-                    spaceLength: GrandStaffLineStyle.dashLength(activeStyle["space-length"]) ?? 0.45,
-                    argb: GrandStaffWrittenColor.argb(activeStyle["color"]))
+                    lineType: activeStyle.lineType ?? defaultLineType,
+                    dashLength: GrandStaffLineStyle.dashLength(activeStyle.dashLength) ?? 0.65,
+                    spaceLength: GrandStaffLineStyle.dashLength(activeStyle.spaceLength) ?? 0.45,
+                    argb: activeStyle.style.color)
                 if priorStyle != style { phase = 0 }
                 priorStyle = style
                 var decorations: [Decoration] = []
                 var left = a.x, right = b.x
                 let color = style.argb
-                let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
+                let endColor = end.appearance.style.color ?? color
                 let editorialScale = metrics.editorialScale(start.editorial ?? first.editorial)
                 let hook: [Double] = [(below ? -0.8 : 0.8) * editorialScale]
-                if isFirst || family == .octaveShift, let bounds = endpointMark(start)?.pointInk?.bounds {
+                if isFirst || family == .octaveShift, let bounds = endpointMark(start)?.bounds {
                     left += max(0, bounds.maxX) + 0.25
                 }
                 if family == .octaveShift || (isLast && family == .pedal),
-                   let bounds = endpointMark(end)?.pointInk?.bounds {
+                   let bounds = endpointMark(end)?.bounds {
                     right += min(0, bounds.minX) - 0.25
                 }
                 switch family {
                 case .pedal:
-                    if isFirst, start.attributes["type"] != "resume", endpointMark(start) == nil {
+                    if isFirst, start.pedalAction != .resume, endpointMark(start) == nil {
                         decorations.append(.init(anchor: a, kind: .jog(hook), argb: color))
                     }
-                    if start.attributes["type"] == "change", notchWidth(i) > 0 {
+                    if start.pedalAction == .change, notchWidth(i) > 0 {
                         let w = notchWidth(i)
                         decorations.append(.init(anchor: a, kind: .notch(halfWidth: w, height: hook[0]), argb: color))
                         left += w
                     }
-                    if end.attributes["type"] == "change" { right -= notchWidth(i+1) }
-                    if isLast, end.attributes["type"] == "stop", endpointMark(end) == nil {
+                    if end.pedalAction == .change { right -= notchWidth(i+1) }
+                    if isLast, end.pedalAction == .stop, endpointMark(end) == nil {
                         decorations.append(.init(anchor: b, kind: .jog(hook), argb: endColor))
                     }
                 case .octaveShift:
@@ -222,6 +215,12 @@ struct GrandStaffDirectionLineLayout {
                     if !path.isEmpty { decorations.append(.init(anchor: b, kind: .editorial(path), argb: endColor)) }
                 }
                 let width = b.x - a.x
+                let widthRole: ScoreEngravingDefaults.LineRole = switch family {
+                case .octaveShift: .octaveShift
+                case .pedal: .pedal
+                case .bracket: .bracket
+                case .dashes: .dashes
+                }
                 let body: GrandStaffLineBody?
                 if width > 0, left < right {
                     body = .init(start: a.interpolated(to: b, fraction: (left-a.x)/width, x: left),
@@ -230,11 +229,42 @@ struct GrandStaffDirectionLineLayout {
                 } else { body = nil }
                 if body != nil || !decorations.isEmpty {
                     segments.append(.init(startEndpoint: start, endEndpoint: end, appearance: style,
-                        body: body, decorations: decorations, lineWidth: metrics.lineWidth(family == .octaveShift ? "octave shift" : family.rawValue, fallback: 0.16) * editorialScale))
+                        body: body, decorations: decorations, lineWidth: metrics.lineWidth(widthRole, fallback: 0.16) * editorialScale))
                 }
             }
         }
         return segments
+    }
+
+    /// The line renderer only needs measured point-mark anchors, not the
+    /// note ornaments and other presentation values carried by the full mark.
+    private struct MarkAnchor {
+        let sourceID: ScoreDirectionSourceID
+        let sourceElementOrdinal: Int
+        let tick: Int
+        let staffNumber: Int
+        let isWord: Bool
+        let point: Point
+        let bounds: GrandStaffGlyphBounds
+    }
+
+    private static func markAnchor(_ mark: GrandStaffNotationMark,
+                                   spacing: GrandStaffHorizontalSpacingService.Layout,
+                                   metrics: GrandStaffEngravingMetrics) -> MarkAnchor? {
+        guard let ink = mark.pointInk, case let .direction(occurrence) = ink.source.owner else { return nil }
+        func position(_ tick: Int) -> Double {
+            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
+                ?? spacing.position(at: Double(tick))
+        }
+        let origin = if mark.writtenPosition?.defaultX != nil {
+            spacing.barlinePositionsByTick[ink.source.horizontalOriginTick] ?? position(ink.source.horizontalOriginTick)
+        } else { position(mark.tick) }
+        let point = Point(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
+            staffBlend: mark.staffNumber >= 2 ? 1 : 0,
+            y: 4 + mark.ordinaryBaselineFromStaffBottom(metrics: metrics))
+        return .init(sourceID: occurrence.sourceID, sourceElementOrdinal: ink.source.sourceElementOrdinal,
+            tick: mark.tick, staffNumber: mark.staffNumber, isWord: mark.kind == .text || mark.kind == .rehearsal,
+            point: point, bounds: ink.bounds)
     }
 
     static func visible(_ segments: [GrandStaffDirectionLineSegment],

@@ -79,13 +79,13 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
 
         static func make(signature: ScoreKeySignature, cancellation: Bool = false,
                          selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement,
-                         appearance: [String: String]? = nil,
+                         appearance: ScoreWrittenStyle? = nil,
                          editorial: ScoreEditorial? = nil,
                          dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
                          metrics: GrandStaffEngravingMetrics = .init()) -> Self {
-            let attributes = appearance ?? signature.attributes
+            let attributes = appearance ?? signature.style
             let editorial = editorial ?? signature.editorial
-            let fontScale = metrics.musicFontRatio(attributes["font-size"]) * dimensions.inkScale * metrics.editorialScale(editorial)
+            let fontScale = metrics.musicFontRatio(attributes.fontSize) * dimensions.inkScale * metrics.editorialScale(editorial)
             let alterations = signature.alterations
             let traditional = signature.fifths != nil
             var glyphs: [Glyph] = []
@@ -98,8 +98,16 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                 let defaultStep = clef.traditionalKeySteps(sharps: sharps)[pitchIndex]
                 let octave = signature.octaves.last { $0.number == index + 1 && (0...9).contains($0.octave) }
                 let step = octave.map { clef.staffStep(step: element.step, octave: $0.octave) } ?? defaultStep
-                let written: ScoreWrittenAccidental? = cancellation ? .standard(.natural) :
-                    .init(sourceToken: element.accidentalToken, alter: element.alter, smuflName: element.smuflName)
+                let written: ScoreWrittenAccidental?
+                if cancellation {
+                    written = .standard(.natural)
+                } else {
+                    switch element.accidental {
+                    case .absent: written = .init(kind: .init(alter: element.alter))
+                    case let .symbol(symbol): written = symbol
+                    case .unsupported: written = nil
+                    }
+                }
                 guard let written, let ink = GrandStaffAccidentalInk(written, enclosures: [], metrics: metrics)
                 else { continue }
                 let x: Double
@@ -114,7 +122,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                     cursor += max(traditionalStride * fontScale,
                         left + right + metrics.accidentalColumnGap)
                 }
-                let outline = GrandStaffWrittenTextInk.measure(ink.glyph, attributes: [:],
+                let outline = GrandStaffWrittenTextInk.measure(ink.glyph, attributes: .init(),
                     musicFont: true, referenceEmStaffSpaces: 4)
                 glyphs.append(.init(sourceIndex: index, ink: ink, outline: Path(outline.path), advance: outline.advance,
                     staffStep: step, x: x,
@@ -123,7 +131,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             return .init(cancellation: cancellation, x: 0, glyphs: glyphs,
                 width: traditional ? Double(glyphs.count) * traditionalStride * fontScale : cursor,
                 fontScale: fontScale, verticalOffset: 0,
-                argb: GrandStaffWrittenColor.argb(attributes["color"]), dimensions: dimensions, editorial: editorial, metrics: metrics)
+                argb: attributes.color, dimensions: dimensions, editorial: editorial, metrics: metrics)
         }
 
         /// Traditional default placements retain their established geometry;
@@ -172,9 +180,9 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         } else {
             cancelledKey = signature.alterations.isEmpty ? previous : nil
         }
-        let position = GrandStaffWrittenPosition(signature.attributes)
-        let location = cancellation?.locationToken
-        let isBeforeBarline = location == "before-barline" && barlineExtent != nil
+        let position = GrandStaffWrittenPosition(signature.style)
+        let location = cancellation?.location
+        let isBeforeBarline = location == .beforeBarline && barlineExtent != nil
         let cancelledRun = cancelledKey.map { key in
             let alterations = key.alterations
             let indices = alterations.indices.filter {
@@ -183,7 +191,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             }
             return Run.make(signature: key, cancellation: true, selectedIndices: indices,
                 clef: isBeforeBarline ? precedingClef ?? clef : clef,
-                appearance: signature.attributes, editorial: signature.editorial, dimensions: dimensions, metrics: metrics)
+                appearance: signature.style, editorial: signature.editorial, dimensions: dimensions, metrics: metrics)
         }
         var beforeBarline: Run?
         var inline: [Run] = []
@@ -209,11 +217,11 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             beforeBarline = run.placed(
                 at: position?.x(automatic: anchor, origin: anchor) ?? anchor,
                 verticalOffset: run.verticalOffset(for: position))
-        } else if location != "right" {
+        } else if location != .after {
             append(cancelledRun)
         }
         append(Run.make(signature: signature, clef: clef, dimensions: dimensions, metrics: metrics))
-        if location == "right" { append(cancelledRun) }
+        if location == .after { append(cancelledRun) }
         let verticalOffset = inline.first?.verticalOffset(for: position) ?? 0
         inline = inline.map { $0.placed(at: $0.x, verticalOffset: verticalOffset) }
         let advance = inline.isEmpty ? 0 : max(0, x + 0.4 - origin)

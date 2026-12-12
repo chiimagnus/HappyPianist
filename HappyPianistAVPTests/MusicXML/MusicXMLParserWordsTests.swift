@@ -25,7 +25,7 @@ struct MusicXMLParserWordsTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.wordsEvents.count == 1)
         let event = try #require(score.wordsEvents.first)
         #expect(event.tick == 0)
@@ -43,5 +43,5 @@ func directionOffsetMovesWords() throws {
       <direction><direction-type><words>dolce</words></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wordsEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).wordsEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

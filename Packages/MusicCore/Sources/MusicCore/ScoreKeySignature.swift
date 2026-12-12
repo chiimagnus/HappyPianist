@@ -1,15 +1,11 @@
 /// One written key-signature element's numbered octave override.
-/// The source's optional cancel token distinguishes a declaration on the
-/// new key from one on the one-time cancellation.
 public struct ScoreKeyOctave: Equatable, Sendable {
     public let number: Int
     public let octave: Int
-    public let cancelToken: String?
 
-    public init(number: Int, octave: Int, cancelToken: String? = nil) {
+    public init(number: Int, octave: Int) {
         self.number = number
         self.octave = octave
-        self.cancelToken = cancelToken
     }
 }
 
@@ -18,14 +14,18 @@ public struct ScoreKeyOctave: Equatable, Sendable {
 public struct ScoreKeyAlteration: Equatable, Sendable {
     public let step: String
     public let alter: Double
+    /// Opaque provenance used only in the existing key-event identity.
     public let accidentalToken: String?
     public let smuflName: String?
+    public let accidental: ScoreExplicitAccidental
 
-    public init(step: String, alter: Double, accidentalToken: String? = nil, smuflName: String? = nil) {
+    public init(step: String, alter: Double, accidentalToken: String? = nil, smuflName: String? = nil,
+                accidental: ScoreExplicitAccidental = .absent) {
         self.step = step
         self.alter = alter
         self.accidentalToken = accidentalToken
         self.smuflName = smuflName
+        self.accidental = accidental
     }
 }
 
@@ -38,23 +38,26 @@ public struct ScoreKeySignature: Equatable, Sendable {
     }
 
     public let content: Content
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
+    public let isPrintObjectVisible: Bool
     public let octaves: [ScoreKeyOctave]
     public let editorial: ScoreEditorial?
 
-    public init(fifths: Int, modeToken: String? = nil, attributes: [String: String] = [:],
+    public init(fifths: Int, modeToken: String? = nil, style: ScoreWrittenStyle = .init(), isPrintObjectVisible: Bool = true,
                 octaves: [ScoreKeyOctave] = [], editorial: ScoreEditorial? = nil) {
         self.editorial = editorial
         content = .traditional(fifths: fifths, modeToken: modeToken)
-        self.attributes = attributes
+        self.style = style
+        self.isPrintObjectVisible = isPrintObjectVisible
         self.octaves = octaves
     }
 
-    public init(alterations: [ScoreKeyAlteration], attributes: [String: String] = [:],
+    public init(alterations: [ScoreKeyAlteration], style: ScoreWrittenStyle = .init(), isPrintObjectVisible: Bool = true,
                 octaves: [ScoreKeyOctave] = [], editorial: ScoreEditorial? = nil) {
         self.editorial = editorial
         content = .nonTraditional(alterations)
-        self.attributes = attributes
+        self.style = style
+        self.isPrintObjectVisible = isPrintObjectVisible
         self.octaves = octaves
     }
 
@@ -100,17 +103,17 @@ public struct ScoreKeySignature: Equatable, Sendable {
         }
     }
 
-    public var isPrintObjectVisible: Bool { attributes["print-object"] != "no" }
 }
 
 public struct ScoreKeyCancellation: Equatable, Sendable {
+    public enum Location: String, Equatable, Sendable { case beforeBarline, before, after }
     public let fifths: Int
-    public let locationToken: String?
+    public let location: Location?
     public let octaves: [ScoreKeyOctave]
 
-    public init(fifths: Int, locationToken: String? = nil, octaves: [ScoreKeyOctave] = []) {
+    public init(fifths: Int, location: Location? = nil, octaves: [ScoreKeyOctave] = []) {
         self.fifths = fifths
-        self.locationToken = locationToken
+        self.location = location
         self.octaves = octaves
     }
 }

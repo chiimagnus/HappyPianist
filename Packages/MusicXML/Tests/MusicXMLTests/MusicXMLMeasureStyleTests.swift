@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 @testable import MusicXML
 import Testing
 
@@ -38,21 +37,21 @@ func measureStyleDeclarationsRemainSourceFactsAcrossFormatsAndRepeats(timewise: 
     }.joined()
     let root = timewise ? "score-timewise" : "score-partwise"
     let xml = "<\(root) version=\"4.0\">\(header)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let styles = score.writtenAttributes.filter { $0.element.name == "measure-style" }
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    let styles = score.writtenAttributes.filter { $0.sourceElement?.name == "measure-style" }
     #expect(styles.count == 7)
     #expect(styles.map(\.sourceMeasureID.sourceMeasureIndex) == [1, 3, 3, 4, 4, 4, 4])
     #expect(styles.map(\.sourceOrdinal) == [1, 0, 1, 0, 1, 2, 3])
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     #expect(styles.map(\.offsetTicks) == [0, 0, 2*q, 0, 0, 0, 2*q])
     let rest = try #require(styles.first)
-    #expect(rest.element.attributes == ["number": "1", "id": "rests", "color": "#FF0000", "font-size": "14"])
-    #expect(rest.element.children.first?.name == "multiple-rest")
-    #expect(rest.element.children.first?.text == "2")
-    #expect(rest.element.children.first?.attributes == ["use-symbols": "yes"])
-    let beat = try #require(styles.first { $0.element.children.first?.name == "beat-repeat" })
-    #expect(beat.element.children.first?.children.map(\.name) == ["slash-type", "slash-dot", "except-voice"])
-    #expect(beat.element.children.first?.children.map(\.text) == ["eighth", "", "2"])
+    #expect(rest.sourceElement?.attributes == ["number": "1", "id": "rests", "color": "#FF0000", "font-size": "14"])
+    #expect(rest.sourceElement?.children.first?.name == "multiple-rest")
+    #expect(rest.sourceElement?.children.first?.text == "2")
+    #expect(rest.sourceElement?.children.first?.attributes == ["use-symbols": "yes"])
+    let beat = try #require(styles.first { $0.sourceElement?.children.first?.name == "beat-repeat" })
+    #expect(beat.sourceElement?.children.first?.children.map(\.name) == ["slash-type", "slash-dot", "except-voice"])
+    #expect(beat.sourceElement?.children.first?.children.map(\.text) == ["eighth", "", "2"])
     let performed = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(performed.approximationReason == nil)
     #expect(performed.score.writtenAttributes == score.writtenAttributes)

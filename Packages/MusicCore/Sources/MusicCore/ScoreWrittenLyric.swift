@@ -1,52 +1,58 @@
-/// Ordered lyric underlay attached to one written note. It has no sounding
-/// interpretation in the piano performance plan.
+/// Ordered lyric underlay attached to one written note.
 public struct ScoreWrittenLyric: Equatable, Sendable {
     public struct Verse: Equatable, Hashable, Sendable {
         public let number: String?
         public let name: String?
-
         public init(number: String?, name: String?) {
             self.number = number
             self.name = name
         }
     }
 
-    public struct Component: Equatable, Sendable {
-        public let element: String
-        public let text: String
-        public let attributes: [String: String]
+    public enum Syllabic: Equatable, Sendable { case single, begin, middle, end }
+    public enum Extension: Equatable, Sendable { case start, continuation, stop, automatic }
 
-        public init(element: String, text: String, attributes: [String: String] = [:]) {
-            self.element = element
+    public struct Component: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case text, elision, syllabic(Syllabic?), extend(Extension?), endLine, endParagraph, unsupported
+        }
+        public let kind: Kind
+        public let text: String
+        public let style: ScoreWrittenStyle
+
+        public init(kind: Kind, text: String = "", style: ScoreWrittenStyle = .init()) {
+            self.kind = kind
             self.text = text
-            self.attributes = attributes
+            self.style = style
         }
     }
 
-    public let attributes: [String: String]
+    public let initialSyllabic: Syllabic?
+    public let finalSyllabic: Syllabic?
+    public let declaredVerse: Verse
+    public let verse: Verse
+    public let style: ScoreWrittenStyle
     public let components: [Component]
+    public let isPrintObjectVisible: Bool?
     public let timeOnlyPasses: [Int]?
     public let editorial: ScoreEditorial?
 
-    public init(attributes: [String: String], components: [Component], timeOnlyPasses: [Int]? = nil,
+    public init(verse: Verse, declaredVerse: Verse, initialSyllabic: Syllabic? = nil, finalSyllabic: Syllabic? = nil, style: ScoreWrittenStyle = .init(), components: [Component],
+                isPrintObjectVisible: Bool? = nil, timeOnlyPasses: [Int]? = nil,
                 editorial: ScoreEditorial? = nil) {
-        self.attributes = attributes
+        self.initialSyllabic = initialSyllabic
+        self.finalSyllabic = finalSyllabic
+        self.declaredVerse = declaredVerse
+        self.verse = verse
+        self.style = style
         self.components = components
+        self.isPrintObjectVisible = isPrintObjectVisible
         self.timeOnlyPasses = timeOnlyPasses
         self.editorial = editorial
     }
 
-    public func verse(ordinal: Int) -> Verse {
-        let name = attributes["name"]
-        return .init(number: attributes["number"] ?? (name == nil ? String(ordinal + 1) : nil), name: name)
-    }
-
     public func isPrinted(note: ScoreNoteAppearance, isNotePrinted: Bool) -> Bool {
-        switch attributes["print-object"] {
-        case "yes": true
-        case "no": false
-        default: note.printsLyrics(isObjectVisible: isNotePrinted)
-        }
+        isPrintObjectVisible ?? note.printsLyrics(isObjectVisible: isNotePrinted)
     }
 
     public func applies(toRepeatPass pass: Int?) -> Bool {

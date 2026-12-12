@@ -123,26 +123,24 @@ private enum WrittenTypographyRole: String, CaseIterable, Sendable {
 
 @MainActor
 private func typographyPresentation(_ xml: String) throws -> (ScorePerformancePlan, GrandStaffNotationPresentation, NotationRasterInk) {
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score)
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1800, height: 900), lineSpacing: 16,
-        projection: projection, overlay: .empty, measureSpans: score.measures,
+        projection: projection, overlay: .empty, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
         context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
     return (plan, presentation, try notationRasterInk(presentation))
 }
 
 @MainActor
 private func typographyPaper(_ xml: String) async throws -> [Data] {
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-        measureSpans: score.measures, attributeTimeline: timeline, title: "Typography",
+        measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Typography",
         composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)
     return try pages.map { try #require($0.dataProvider?.data) as Data }
 }

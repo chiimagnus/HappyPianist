@@ -4,53 +4,55 @@ import MusicCore
 /// dash, an alternate is parenthesized, and an unspecified partner is never
 /// replaced by an invented finger number.
 struct GrandStaffFingeringDisplay: Equatable {
-    let fingerings: [ScoreFingering]
+    let fingerings: [ScoreWrittenFingering]
+    let placement: ScorePlacement?
 
     var text: String {
-        let joined = fingerings.map(\.text).joined(separator: "–")
-        let value = fingerings.count == 1 && fingerings[0].substitution == .enabled
+        let joined = fingerings.map(\.fingering.text).joined(separator: "–")
+        let value = fingerings.count == 1 && fingerings[0].fingering.substitution == .enabled
             ? "–" + joined : joined
-        return fingerings[0].alternate == .enabled ? "(" + value + ")" : value
+        return fingerings[0].fingering.alternate == .enabled ? "(" + value + ")" : value
     }
 
-    var placementToken: String? { fingerings[0].placementToken }
-
     func writtenPoint(owner: ScoreNoteOccurrenceID, tick: Int, ordinal: Int,
-                      appearances: [ScoreFingeringSourceID: ScoreFingeringAppearance],
                       editorialByOrdinal: [Int: ScoreEditorial] = [:]) -> ScoreWrittenPointMark {
-        let attributes = fingerings.first?.sourceID.flatMap { appearances[$0]?.attributes } ?? [:]
-        let placement = attributes.filter { ["default-x", "default-y", "relative-x", "relative-y"].contains($0.key) }
-        let runs: [ScoreWrittenPointMark.Run] = fingerings.enumerated().map { index, fingering in
+        let attributes = fingerings.first?.appearance.style ?? .init()
+        let placement = ScoreWrittenStyle(position: attributes.position,
+            declaredFields: attributes.declaredFields.intersection([.defaultX, .defaultY, .relativeX, .relativeY]))
+        let runs: [ScoreWrittenPointMark.Run] = fingerings.enumerated().map { index, written in
+            let fingering = written.fingering
             var text = fingering.text
             if index > 0 || (fingerings.count == 1 && fingering.substitution == .enabled) { text = "–" + text }
-            if fingerings[0].alternate == .enabled {
+            if fingerings[0].fingering.alternate == .enabled {
                 if index == 0 { text = "(" + text }
                 if index == fingerings.count - 1 { text += ")" }
             }
-            let style = fingering.sourceID.flatMap { appearances[$0]?.attributes } ?? [:]
-            return .text(text, attributes: style.filter {
-                ["font-family", "font-size", "font-style", "font-weight", "color"].contains($0.key)
-            })
+            let style = written.appearance.style
+            return .text(text, style: .init(color: style.color, fontFamilies: style.fontFamilies,
+                fontSize: style.fontSize, fontStyle: style.fontStyle, fontWeight: style.fontWeight,
+                declaredFields: style.declaredFields.intersection([.color, .fontFamilies, .fontSize, .fontStyle, .fontWeight])))
         }
         return .init(owner: .note(owner), sourceElementOrdinal: ordinal,
-            horizontalOriginTick: tick, attributes: placement, runs: runs,
-            editorial: fingerings.first?.sourceID.flatMap { editorialByOrdinal[$0.sourceOrdinal] })
+            horizontalOriginTick: tick, style: placement, runs: runs,
+            editorial: fingerings.first?.fingering.sourceID.flatMap { editorialByOrdinal[$0.sourceOrdinal] })
     }
 
-    static func clusters(_ fingerings: [ScoreFingering], editorialByOrdinal: [Int: ScoreEditorial] = [:]) -> [Self] {
-        var groups: [[ScoreFingering]] = []
-        for fingering in fingerings {
+    static func clusters(_ fingerings: [ScoreWrittenFingering],
+                         editorialByOrdinal: [Int: ScoreEditorial] = [:]) -> [Self] {
+        var groups: [[ScoreWrittenFingering]] = []
+        for written in fingerings {
+            let fingering = written.fingering
             guard !fingering.text.isEmpty else { continue }
             if let previous = groups.last?.last,
-               previous.placementToken == fingering.placementToken,
-               previous.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }) == fingering.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }),
-               (previous.alternate == .enabled) == (fingering.alternate == .enabled),
-               (fingering.substitution == .enabled || (previous.substitution == .enabled && groups.last?.count == 1)) {
-                groups[groups.count - 1].append(fingering)
+               previous.appearance.style.placement == written.appearance.style.placement,
+               previous.fingering.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }) == fingering.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }),
+               (previous.fingering.alternate == .enabled) == (fingering.alternate == .enabled),
+               (fingering.substitution == .enabled || (previous.fingering.substitution == .enabled && groups.last?.count == 1)) {
+                groups[groups.count - 1].append(written)
             } else {
-                groups.append([fingering])
+                groups.append([written])
             }
         }
-        return groups.map { Self(fingerings: $0) }
+        return groups.map { Self(fingerings: $0, placement: $0.first?.appearance.resolvedPlacement) }
     }
 }

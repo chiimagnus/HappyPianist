@@ -41,7 +41,7 @@ func normalizerGroupsExplicitSplitPianoWithoutRewritingSourceParts() throws {
       </measure></part>
     </score-partwise>
     """
-    let raw = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let raw = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: raw)
     let piano = try #require(instruments.only)
     let filtered = raw.filtering(toPartIDs: Set(piano.memberPartIDs))
@@ -75,7 +75,7 @@ func normalizerDoesNotMergeDistinctNamedPianosFromComplementaryClefs() throws {
     </score-partwise>
     """
 
-    let parsed = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
 
     #expect(instruments.count == 2)
@@ -98,7 +98,7 @@ func normalizerDoesNotMergeIndependentTrebleAndBassInstruments() throws {
       </measure></part>
     </score-partwise>
     """
-    let parsed = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
     #expect(instruments.count == 2)
     #expect(instruments.allSatisfy { $0.memberPartIDs.count == 1 })
@@ -114,7 +114,7 @@ private extension Collection {
 @Test
 func goldenFixtureDoesNotClassifyIndependentInstrumentsAsOnePiano() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "two-instrument-not-piano")
-    let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
 
     #expect(instruments.count == 2)
@@ -125,9 +125,9 @@ func goldenFixtureDoesNotClassifyIndependentInstrumentsAsOnePiano() throws {
 }
 
 @Test
-func splitPianoGoldenFixturePreservesAllPartsAndPerformedOccurrences() throws {
+func splitPianoGoldenFixturePreservesAllPartsAndPerformedOccurrences() async throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "split-part-grand-staff-piano")
-    let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
     let piano = try #require(instruments.only)
     let source = parsed.filtering(toPartIDs: Set(piano.memberPartIDs))
@@ -147,7 +147,12 @@ func splitPianoGoldenFixturePreservesAllPartsAndPerformedOccurrences() throws {
         includedPartIDs: Set(piano.memberPartIDs)
     ).score
 
-    #expect(performed.notes.compactMap(\.midiNote) == [48, 72, 43, 74, 48, 72, 43, 74])
+    let prepared = try await PracticePreparationService().prepare(
+        songID: UUID(), parsedScore: parsed,
+        file: ImportedMusicXMLFile(fileName: fixture.metadata.id, storedURL: fixture.url, importedAt: .now),
+        options: .referencePlayback
+    )
+    #expect(prepared.scoreContext.preparedScore.notes.compactMap(\.pianoMIDINote) == [48, 72, 43, 74, 48, 72, 43, 74])
     #expect(Set(performed.notes.map(\.partID)) == ["LH", "RH"])
     #expect(Set(performed.notes.compactMap(\.performedID)).count == performed.notes.count)
     #expect(Set(performed.notes.compactMap(\.sourceID)).count == 4)

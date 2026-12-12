@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -36,16 +35,16 @@ func restDisplayPositionSurvivesImportAndRepeatWithoutSoundingPitch(variant: Int
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
-    let expected: [ScoreRestDisplayPosition?] = [
+    let expected: [MusicXMLRestDisplayPosition?] = [
         .init(stepToken: "A", octaveToken: "5"), .init(stepToken: "C", octaveToken: "0"),
         nil, .init(stepToken: "B", octaveToken: "9")
     ]
     #expect(score.notes.map(\.appearance.restDisplayPosition) == expected)
-    #expect(score.notes.allSatisfy { $0.isRest && $0.writtenPitch == nil && $0.midiNote == nil })
+    #expect(score.notes.allSatisfy { $0.isRest && $0.writtenPitch == nil })
     #expect(score.notes.map(\.isPrintObjectVisible) == [true, true, true, false])
     #expect(score.notes.map(\.staff) == [1, 2, 1, 1])
     let filtered = score.filtering(toPartIDs: ["P1"])
@@ -54,7 +53,7 @@ func restDisplayPositionSurvivesImportAndRepeatWithoutSoundingPitch(variant: Int
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
     #expect(expanded.notes.map(\.appearance.restDisplayPosition) == expected + expected)
     #expect(expanded.notes.map(\.sourceID) == score.notes.map(\.sourceID) + score.notes.map(\.sourceID))
-    #expect(expanded.notes.allSatisfy { $0.writtenPitch == nil && $0.midiNote == nil })
+    #expect(expanded.notes.allSatisfy { $0.writtenPitch == nil })
 }
 
 @Test
@@ -76,7 +75,7 @@ func malformedRestDisplayPositionRetainsOriginalTokensWithoutChangingRestSemanti
     <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let positions = score.notes.dropLast().compactMap(\.appearance.restDisplayPosition)
     #expect(positions == [
         .init(stepToken: "Q", octaveToken: "5"), .init(stepToken: "A", octaveToken: "10"),
@@ -85,7 +84,7 @@ func malformedRestDisplayPositionRetainsOriginalTokensWithoutChangingRestSemanti
         .init(stepToken: "", octaveToken: "")
     ])
     #expect(positions.allSatisfy { !$0.isValid })
-    #expect(score.notes.dropLast().allSatisfy { $0.isRest && $0.writtenPitch == nil && $0.midiNote == nil })
+    #expect(score.notes.dropLast().allSatisfy { $0.isRest && $0.writtenPitch == nil })
     #expect(score.notes.last?.appearance.restDisplayPosition == nil)
-    #expect(score.notes.last?.midiNote == 60)
+    #expect(score.notes.last?.writtenPitch == .init(step: "C", octave: 4, alter: 0))
 }

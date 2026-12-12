@@ -22,7 +22,7 @@ func writtenRepeatWingsDrawDistinctInkWithoutChangingTraversal() throws {
             "<measure number=\"\(n)\">\(n == 3 ? forward : "")\(n == 1 ? attributes : "")\(notes)\(n == 10 ? backward : "")</measure>"
         }.joined()
         let xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(measures)</part></score-partwise>"
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
 
     let baseline = try score(winged: nil)
@@ -35,8 +35,8 @@ func writtenRepeatWingsDrawDistinctInkWithoutChangingTraversal() throws {
         #expect(written.notes == baseline.notes)
         #expect(written.repeatDirectives == baseline.repeatDirectives)
         #expect(performed.notes == expanded.notes && performed.measures == expanded.measures)
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: written), sourceScore: written)
-        prepared[token] = service.prepare(input: .init(projection: projection, measureSpans: written.measures))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: written), sourceScore: written)
+        prepared[token] = service.prepare(input: .init(projection: projection, measureSpans: written.measures.map(MusicXMLCoreMapping.measure)))
     }
     for width in [480, 800, 1600] {
         let size = CGSize(width: width, height: 320)

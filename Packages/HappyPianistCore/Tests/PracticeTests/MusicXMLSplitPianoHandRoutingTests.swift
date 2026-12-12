@@ -7,7 +7,7 @@ import Testing
 @Suite struct MusicXMLSplitPianoHandRoutingTests {
     @Test(arguments: [true, false])
     func splitPianoUsesItsExistingPartRolesAcrossOverlappingRegisters(namedHands: Bool) throws {
-        let raw = try MusicXMLParser().parse(data: scoreData(namedHands: namedHands))
+        let raw = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData(namedHands: namedHands))
         let score = raw
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let instrument = try #require(instruments.first)
@@ -22,11 +22,11 @@ import Testing
         #expect(score.notes.map(\.sourceID) == raw.notes.map(\.sourceID))
         #expect(score.notes.map(\.staff) == raw.notes.map(\.staff))
         #expect(score.notes.map(\.voice) == raw.notes.map(\.voice))
-        #expect(score.notes.map(\.midiNote) == raw.notes.map(\.midiNote))
+        #expect(score.notes.map(\.pianoMIDINote) == raw.notes.map(\.pianoMIDINote))
     }
 
     @Test func splitPianoHandRoutingDoesNotChangeWithLaterChromaticMaterial() throws {
-        let full = try MusicXMLParser().parse(data: scoreData())
+        let full = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData())
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: full)
         var prefix = full
         prefix.notes = Array(full.notes.filter { $0.measureNumber == 1 })
@@ -38,7 +38,7 @@ import Testing
     }
 
     @Test func restingUpperPartKeepsItsLogicalRoleBeforeTheFirstPitchedEntry() throws {
-        let raw = try MusicXMLParser().parse(data: scoreData(namedHands: false, upperRests: true))
+        let raw = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData(namedHands: false, upperRests: true))
         let score = raw
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let piano = try #require(instruments.first)
@@ -53,7 +53,7 @@ import Testing
     }
 
     @Test func explicitFingeringHandIsNotOverruledByPartRole() throws {
-        let raw = try MusicXMLParser().parse(data: scoreData(manualHand: true))
+        let raw = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData(manualHand: true))
         let score = raw
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
@@ -66,7 +66,7 @@ import Testing
 
     @Test(arguments: [1, 2])
     func explicitHandIsPreservedOnEitherWrittenStaff(staff: Int) throws {
-        let score = try MusicXMLParser().parse(
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(
             data: scoreData(manualHand: true, staff: staff)
         )
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
@@ -80,7 +80,7 @@ import Testing
         let xml = String(decoding: scoreData(manualHand: true), as: UTF8.self)
             .replacingOccurrences(of: "<fingering hand=\"left\">1</fingering>",
                                   with: "<fingering hand=\"left\">1</fingering><fingering hand=\"right\">2</fingering>")
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
         #expect(note.fingerings.count == 2)
@@ -88,7 +88,7 @@ import Testing
     }
 
     @Test func existingMultiStaffSourceStillKeepsItsWrittenStaffFacts() throws {
-        let score = try MusicXMLParser().parse(data: scoreData(staff: 2))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData(staff: 2))
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let ids = score.notes.map(\.sourceID)
         #expect(MusicXMLHandRouter().assignments(for: score, instruments: instruments).assignmentsBySourceNoteID.isEmpty)

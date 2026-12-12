@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 
 /// Resolves playback navigation against written measure boundaries, before
 /// materializing any visits. No navigation is inferred from a glyph alone.
@@ -42,7 +41,7 @@ struct MusicXMLNavigationPlan {
 
     var hasInstructions: Bool { !before.isEmpty || !after.isEmpty }
 
-    init(score: MusicXMLScore, measures: [ScoreMeasureSpan], partID: String,
+    init(score: MusicXMLScore, measures: [MusicXMLMeasure], partID: String,
          includeJumps: Bool, includeRepeats: Bool) {
         let byNumber = Dictionary(measures.enumerated().map { ($0.element.measureNumber, $0.offset) },
                                   uniquingKeysWith: { first, _ in first })
@@ -56,12 +55,10 @@ struct MusicXMLNavigationPlan {
         if includeJumps {
             for bar in score.writtenBarlines where bar.sourceMeasureID.partID == partID
                 && bar.editorial?.isReference != true {
-                if let name = bar.element.attributes["segno"],
-                   bar.element.children.contains(where: { $0.name == "segno" }) {
+                if let name = bar.content.segno {
                     segnos[name, default: []].insert(bar.tick)
                 }
-                if let name = bar.element.attributes["coda"],
-                   bar.element.children.contains(where: { $0.name == "coda" }) {
+                if let name = bar.content.coda {
                     codas[name, default: []].insert(bar.tick)
                 }
             }

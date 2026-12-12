@@ -21,7 +21,7 @@ public struct MusicXMLPedalTimeline: Equatable {
                 return (
                     offset,
                     ControllerChange(
-                        sourceDirectionID: event.sourceID,
+                        sourceDirectionID: event.sourceID.map(MusicXMLCoreMapping.directionID),
                         performedOccurrenceIndex: event.performedOccurrenceIndex,
                         tick: event.tick,
                         controllerNumber: event.controller.rawValue,

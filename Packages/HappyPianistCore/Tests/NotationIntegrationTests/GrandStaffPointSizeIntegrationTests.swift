@@ -38,12 +38,12 @@ func writtenPointFontSizesScaleInkButNotAbsoluteAnchorsOrPlayback() throws {
                     <barline location="left"><repeat direction="forward"/></barline>\(notes)
                     <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note><barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
                     """
-                    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+                    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
                     let plan = makeTestScorePerformancePlan(from: expanded)
-                    let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
                     #expect(projection.fallbacks.isEmpty)
-                    return (plan, service.makeLayout(projection: projection, measureSpans: expanded.measures,
+                    return (plan, service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 2_000, scrollTick: 0))
                 }
                 func marks(_ layout: GrandStaffNotationLayout) -> [GrandStaffNotationMark] {

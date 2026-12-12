@@ -23,20 +23,20 @@ struct GrandStaffMeterInk {
     }
 
     /// Written offsets use global tenths and never scale with the glyph.
-    func placed(_ attributes: [String: String], automaticX: Double, scale: Double,
+    func placed(_ attributes: ScoreWrittenStyle, automaticX: Double, scale: Double,
                 dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Placement? {
         let scale = scale * dimensions.inkScale
         let box = path.boundingBoxOfPath
-        let anchorX: Double = switch attributes["halign"] {
-        case "center": box.midX
-        case "right": box.maxX
+        let anchorX: Double = switch attributes.horizontalAlignment {
+        case .center: box.midX
+        case .right: box.maxX
         default: box.minX
         }
-        let anchorY: Double = switch attributes["valign"] {
-        case "top": box.maxY
-        case "middle": box.midY
-        case "bottom": box.minY
-        case "baseline": baselineY
+        let anchorY: Double = switch attributes.verticalAlignment {
+        case .top: box.maxY
+        case .middle: box.midY
+        case .bottom: box.minY
+        case .baseline: baselineY
         default: 0
         }
         let written = GrandStaffWrittenPosition(attributes)
@@ -48,14 +48,16 @@ struct GrandStaffMeterInk {
         let bounds = placed.boundingBoxOfPath
         guard [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite) else { return nil }
         return .init(path: Path(placed), bounds: .init(minX: bounds.minX, minY: bounds.minY,
-            maxX: bounds.maxX, maxY: bounds.maxY), argb: GrandStaffWrittenColor.argb(attributes["color"]))
+            maxX: bounds.maxX, maxY: bounds.maxY), argb: attributes.color)
     }
 
     static func make(_ meter: ScoreMeter, metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
         guard meter.isPrintObjectVisible else { return nil }
-        let attributes = meter.attributes
-        let scale = metrics.musicFontRatio(attributes["font-size"])
-        let textAttributes = attributes.filter { ["font-family", "font-weight", "font-style", "font-size"].contains($0.key) }
+        let attributes = meter.style
+        let scale = metrics.musicFontRatio(attributes.fontSize)
+        let textAttributes = ScoreWrittenStyle(fontFamilies: attributes.fontFamilies, fontSize: attributes.fontSize,
+            fontStyle: attributes.fontStyle, fontWeight: attributes.fontWeight,
+            declaredFields: attributes.declaredFields.intersection([.fontFamilies, .fontSize, .fontStyle, .fontWeight]))
         // The outer scale applies to the complete music signature. Word ink
         // is measured in the resolved text size and normalized before that scale.
         func word(_ text: String, em: Double) -> CGPath {
@@ -64,7 +66,7 @@ struct GrandStaffMeterInk {
         }
         func music(_ glyphs: [GrandStaffGlyphToken]) -> CGPath {
             GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
-                attributes: [:], musicFont: true, referenceEmStaffSpaces: 4).path
+                attributes: .init(), musicFont: true, referenceEmStaffSpaces: 4).path
         }
         func digits(_ value: Int) -> [GrandStaffGlyphToken] {
             guard value > 0 else { return [] }
@@ -102,16 +104,16 @@ struct GrandStaffMeterInk {
             place(ink, in: path, x: x + (width - ink.boundingBoxOfPath.width) / 2, y: y)
         }
         func signature(
-            components: [ScoreMeter.Component], symbol: String?, separator: String?
+            components: [ScoreMeter.Component], symbol: ScoreMeter.Symbol?, separator: ScoreMeter.Separator?
         ) -> CGPath? {
             let path = CGMutablePath()
             if components.count == 1,
                let component = components.first,
                component.beatGroups.count == 1,
                let beats = component.beatGroups.first,
-               (symbol == "common" && beats == 4 && component.beatType == 4) ||
-               (symbol == "cut" && beats == 2 && component.beatType == 2) {
-                place(music([symbol == "common" ? .timeSignatureCommon : .timeSignatureCutCommon]),
+               (symbol == .common && beats == 4 && component.beatType == 4) ||
+               (symbol == .cut && beats == 2 && component.beatType == 2) {
+                place(music([symbol == .common ? .timeSignatureCommon : .timeSignatureCutCommon]),
                     in: path, x: 0, y: 0)
                 return path
             }
@@ -124,9 +126,9 @@ struct GrandStaffMeterInk {
                     place(plus, in: path, x: x + 0.25, y: 0)
                     x += plus.boundingBoxOfPath.width + 0.5
                 }
-                let dotted = symbol == "dotted-note" && component.beatType.isMultiple(of: 2)
+                let dotted = symbol == .dottedNote && component.beatType.isMultiple(of: 2)
                     && component.beatGroups.allSatisfy { $0.isMultiple(of: 3) }
-                let note = symbol == "note" || dotted
+                let note = symbol == .note || dotted
                 let noteDenominator = note ? downstemNote(
                     dotted ? component.beatType / 2 : component.beatType, dotted: dotted) : nil
                 let groups = dotted && noteDenominator != nil ? component.beatGroups.map { $0 / 3 } : component.beatGroups
@@ -135,7 +137,7 @@ struct GrandStaffMeterInk {
                 })
                 guard !numerator.isEmpty else { return nil }
                 let numeratorBounds = numerator.boundingBoxOfPath
-                if symbol == "single-number" {
+                if symbol == .singleNumber {
                     place(numerator, in: path, x: x, y: 0)
                     x += numeratorBounds.width
                     continue
@@ -145,11 +147,11 @@ struct GrandStaffMeterInk {
                 let denominatorBounds = denominator.boundingBoxOfPath
                 let columnWidth = max(numeratorBounds.width, denominatorBounds.width)
                 switch separator {
-                case "adjacent", "vertical", "diagonal":
-                    let diagonal = separator == "diagonal"
+                case .adjacent, .vertical, .diagonal:
+                    let diagonal = separator == .diagonal
                     place(numerator, in: path, x: x, y: diagonal ? 0.65 : 0)
                     x += numeratorBounds.width + 0.25
-                    if separator == "vertical" {
+                    if separator == .vertical {
                         let height = max(numeratorBounds.height, denominatorBounds.height)
                         path.addRect(CGRect(x: x, y: -height / 2, width: 0.12, height: height))
                         x += 0.37
@@ -162,7 +164,7 @@ struct GrandStaffMeterInk {
                     }
                     place(denominator, in: path, x: x, y: diagonal ? -0.65 : 0)
                     x += denominatorBounds.width
-                case "horizontal":
+                case .horizontal:
                     centered(numerator, in: path, x: x + 0.1, width: columnWidth,
                         y: numeratorBounds.height / 2 + 0.18)
                     centered(denominator, in: path, x: x + 0.1, width: columnWidth,
@@ -186,20 +188,20 @@ struct GrandStaffMeterInk {
             baselineY = -ink.boundingBoxOfPath.midY
             place(ink, in: path, x: 0, y: 0)
         } else {
-            guard let primary = signature(components: meter.components, symbol: meter.symbolToken,
-                separator: meter.separatorToken) else { return nil }
+            guard let primary = signature(components: meter.components, symbol: meter.symbol,
+                separator: meter.separator) else { return nil }
             path.addPath(primary)
             if let alternate = meter.interchangeable,
-               let secondary = signature(components: alternate.components, symbol: alternate.symbolToken,
-                    separator: alternate.separatorToken) {
+               let secondary = signature(components: alternate.components, symbol: alternate.symbol,
+                    separator: alternate.separator) {
                 var x = path.boundingBoxOfPath.maxX + 0.35
-                let relation = alternate.relationToken ?? "parentheses"
+                let relation = alternate.relation ?? .parentheses
                 let delimiters: (String, String) = switch relation {
-                case "bracket": ("[", "]")
-                case "equals": ("=", "")
-                case "slash": ("/", "")
-                case "space": ("", "")
-                case "hyphen": ("-", "")
+                case .bracket: ("[", "]")
+                case .equals: ("=", "")
+                case .slash: ("/", "")
+                case .space: ("", "")
+                case .hyphen: ("-", "")
                 default: ("(", ")")
                 }
                 func appendDelimiter(_ text: String) {

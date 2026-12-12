@@ -20,8 +20,8 @@ struct GrandStaffBarlineInk: Equatable, Sendable {
     }
 
     static func joinedRepeats(metrics: GrandStaffEngravingMetrics = .init()) -> Self {
-        let thin = metrics.lineWidth("light barline", fallback: 0.16)
-        let thick = metrics.lineWidth("heavy barline", fallback: 0.50)
+        let thin = metrics.lineWidth(.lightBarline, fallback: 0.16)
+        let thick = metrics.lineWidth(.heavyBarline, fallback: 0.50)
         let offset = (thin + thick) / 2 + 0.40
         return .init(strokes: [
             .init(offset: -offset, width: thin, type: .solid, range: .full),
@@ -31,8 +31,8 @@ struct GrandStaffBarlineInk: Equatable, Sendable {
     }
 
     init(style: ScoreWrittenBarline.Style, metrics: GrandStaffEngravingMetrics = .init()) {
-        let thin = metrics.lineWidth("light barline", fallback: 0.16)
-        let thick = metrics.lineWidth("heavy barline", fallback: 0.50)
+        let thin = metrics.lineWidth(.lightBarline, fallback: 0.16)
+        let thick = metrics.lineWidth(.heavyBarline, fallback: 0.50)
         let gap = 0.40
 
         func single(_ width: Double, _ type: ScoreWrittenLineType = .solid,

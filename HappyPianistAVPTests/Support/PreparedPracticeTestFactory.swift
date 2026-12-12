@@ -4,55 +4,6 @@ import MusicCore
 @testable import Practice
 @testable import HappyPianistAVP
 
-func makeTestPreparedPractice(
-    identity: PracticeSongIdentity = PracticeSongIdentity(songID: UUID(), scoreRevision: "test"),
-    performanceNotes: [TestScorePerformanceNote] = [
-        TestScorePerformanceNote(midiNote: 60, onTick: 0),
-    ],
-    file: ImportedMusicXMLFile = ImportedMusicXMLFile(
-        fileName: "Test",
-        storedURL: URL(fileURLWithPath: "/dev/null"),
-        importedAt: .now
-    ),
-    attributeTimeline: ScoreAttributeTimeline? = nil,
-    highlightGuides: [PianoHighlightGuide] = [],
-    measureSpans: [ScoreMeasureSpan] = [
-        ScoreMeasureSpan(
-            partID: "P1",
-            measureNumber: 1,
-            sourceMeasureIndex: 0,
-            sourceMeasureNumberToken: "1",
-            occurrenceIndex: 0,
-            startTick: 0,
-            endTick: ScoreTimebase.ticksPerQuarter
-        ),
-    ]
-) -> PreparedPractice {
-    let sourceScore = makeTestMusicXMLScore(notes: performanceNotes)
-    let scoreContext = makeTestPreparedPracticeScoreContext(sourceScore: sourceScore)
-    let performancePlan = makeTestScorePerformancePlan(
-        identity: identity,
-        notes: performanceNotes,
-        scoreContext: scoreContext
-    )
-    let stepProjection = PracticeStepBuilder().buildSteps(from: performancePlan)
-    return PreparedPractice(
-        identity: identity,
-        performancePlan: performancePlan,
-        notationProjection: ScoreNotationProjection(
-            plan: performancePlan,
-            sourceScore: scoreContext.sourceScore
-        ),
-        steps: stepProjection.steps,
-        file: file,
-        attributeTimeline: attributeTimeline,
-        highlightGuides: highlightGuides,
-        measureSpans: measureSpans,
-        unsupportedNoteCount: stepProjection.unsupportedNoteCount,
-        scoreContext: scoreContext
-    )
-}
-
 func makeTestScorePerformanceTempoEvents(
     from tempoMap: MusicXMLTempoMap
 ) -> [ScorePerformanceTempoEvent] {
@@ -267,30 +218,4 @@ func makeTestScorePerformancePlan(
         annotations: annotations,
         approximations: []
     )
-}
-
-func makeTestMusicXMLScore(notes: [TestScorePerformanceNote]) -> MusicXMLScore {
-    MusicXMLScore(notes: notes.enumerated().map { ordinal, note in
-        MusicXMLNoteEvent(
-            sourceID: ScoreSourceNoteID(
-                partID: "P1",
-                sourceMeasureIndex: 0,
-                sourceMeasureNumberToken: "1",
-                staff: note.staff,
-                voice: note.voice,
-                sourceOrdinal: ordinal
-            ),
-            partID: "P1",
-            measureNumber: 1,
-            tick: note.onTick,
-            durationTicks: note.offTick - note.onTick,
-            writtenPitch: nil,
-            midiNote: note.midiNote,
-            isRest: false,
-            isChord: false,
-            staff: note.staff,
-            voice: note.voice,
-            fingerings: note.fingerings
-        )
-    })
 }

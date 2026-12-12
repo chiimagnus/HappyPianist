@@ -88,7 +88,7 @@ struct GrandStaffNotationPresentationViewModel {
 
         let lyricInterstaffRoom = prepared.lyricExtentSteps.contains { entry in
             guard (overlay.activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) else { return false }
-            let top = prepared.input.projection.staffLayout.definition(staffNumber: entry.staffNumber, atTick: entry.tick).lineCount
+            let top = prepared.input.projection.staffLayout.pianoDefinition(staffNumber: entry.staffNumber, atTick: entry.tick).lineCount
             return entry.staffNumber == 1 ? entry.step < 0 : entry.step > (top - 1) * 2
         }
         let viewportLayout = viewportLayoutService.makeLayout(

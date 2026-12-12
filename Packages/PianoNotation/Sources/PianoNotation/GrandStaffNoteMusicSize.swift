@@ -12,8 +12,8 @@ struct GrandStaffNoteMusicSize: Equatable, Sendable {
     }
 
     init(_ appearance: ScoreNoteAppearance, metrics: GrandStaffEngravingMetrics) {
-        note = metrics.explicitMusicSizeRatio(appearance.noteAttributes["font-size"])
-        head = metrics.explicitMusicSizeRatio(appearance.noteheadAttributes["font-size"])
+        note = metrics.explicitMusicSizeRatio(appearance.noteStyle.fontSize)
+        head = metrics.explicitMusicSizeRatio(appearance.noteheadStyle.fontSize)
     }
 
     var headOverride: Double? { head ?? note }

@@ -40,6 +40,14 @@ public struct MusicXMLTempoMap: Sendable {
         public let endQuarterBPM: Double?
     }
 
+    private struct TempoPoint {
+        let sourceID: ScoreDirectionSourceID?
+        let performedOccurrenceIndex: Int
+        let tick: Int
+        let quarterBPM: Double
+        let scope: ScoreEventScope
+    }
+
     private struct Segment: Sendable {
         let startTick: Int
         let endTick: Int
@@ -75,15 +83,9 @@ public struct MusicXMLTempoMap: Sendable {
         let partID = performanceEvents.compactMap(\.sourceDirectionID?.partID).first ?? "P1"
         let scope = ScoreEventScope(partID: partID, staff: nil, voice: nil)
 
-        var tempoEvents = fixedEvents.map { event in
-            var tempoEvent = MusicXMLTempoEvent(
-                tick: event.tick,
-                quarterBPM: event.quarterBPM,
-                scope: scope
-            )
-            tempoEvent.sourceID = event.sourceDirectionID
-            tempoEvent.performedOccurrenceIndex = event.performedOccurrenceIndex
-            return tempoEvent
+        var tempoPoints = fixedEvents.map { event in
+            TempoPoint(sourceID: event.sourceDirectionID, performedOccurrenceIndex: event.performedOccurrenceIndex,
+                       tick: event.tick, quarterBPM: event.quarterBPM, scope: scope)
         }
         var tempoRamps: [TempoRamp] = []
         for event in performanceEvents {
@@ -98,29 +100,19 @@ public struct MusicXMLTempoMap: Sendable {
                 performedOccurrenceIndex: event.performedOccurrenceIndex
             ))
             if explicitTicks.contains(event.tick) == false {
-                var startEvent = MusicXMLTempoEvent(
-                    tick: event.tick,
-                    quarterBPM: event.quarterBPM,
-                    scope: scope
-                )
-                startEvent.sourceID = event.sourceDirectionID
-                startEvent.performedOccurrenceIndex = event.performedOccurrenceIndex
-                tempoEvents.append(startEvent)
+                tempoPoints.append(TempoPoint(sourceID: event.sourceDirectionID,
+                    performedOccurrenceIndex: event.performedOccurrenceIndex,
+                    tick: event.tick, quarterBPM: event.quarterBPM, scope: scope))
             }
             if explicitTicks.contains(endTick) == false {
-                var endEvent = MusicXMLTempoEvent(
-                    tick: endTick,
-                    quarterBPM: endQuarterBPM,
-                    scope: scope
-                )
-                endEvent.sourceID = event.sourceDirectionID
-                endEvent.performedOccurrenceIndex = event.performedOccurrenceIndex
-                tempoEvents.append(endEvent)
+                tempoPoints.append(TempoPoint(sourceID: event.sourceDirectionID,
+                    performedOccurrenceIndex: event.performedOccurrenceIndex,
+                    tick: endTick, quarterBPM: endQuarterBPM, scope: scope))
             }
         }
 
         self.init(
-            tempoEvents: tempoEvents,
+            tempoPoints: tempoPoints,
             tempoRamps: tempoRamps,
             defaultQuarterBPM: defaultQuarterBPM,
             partID: partID
@@ -133,10 +125,19 @@ public struct MusicXMLTempoMap: Sendable {
         defaultQuarterBPM: Double = 120,
         partID: String?
     ) {
-        let effectivePartID = partID ?? tempoEvents.first?.scope.partID ?? "P1"
+        self.init(tempoPoints: tempoEvents.map {
+            TempoPoint(sourceID: $0.sourceID.map(MusicXMLCoreMapping.directionID),
+                       performedOccurrenceIndex: $0.performedOccurrenceIndex,
+                       tick: $0.tick, quarterBPM: $0.quarterBPM, scope: MusicXMLCoreMapping.scope($0.scope))
+        }, tempoRamps: tempoRamps, defaultQuarterBPM: defaultQuarterBPM, partID: partID)
+    }
+
+    private init(tempoPoints: [TempoPoint], tempoRamps: [TempoRamp],
+                 defaultQuarterBPM: Double, partID: String?) {
+        let effectivePartID = partID ?? tempoPoints.first?.scope.partID ?? "P1"
         let validatedDefault = (defaultQuarterBPM.isFinite && defaultQuarterBPM > 0) ? defaultQuarterBPM : 120
 
-        let validatedEvents = tempoEvents
+        let validatedEvents = tempoPoints
             .filter {
                 $0.scope.partID == effectivePartID
                     && $0.tick >= 0
@@ -144,7 +145,7 @@ public struct MusicXMLTempoMap: Sendable {
                     && $0.quarterBPM > 0
             }
 
-        var bestByTick: [Int: MusicXMLTempoEvent] = [:]
+        var bestByTick: [Int: TempoPoint] = [:]
         for event in validatedEvents {
             if let existing = bestByTick[event.tick] {
                 if Self.prefersTempoEvent(event, over: existing) {
@@ -418,7 +419,7 @@ public struct MusicXMLTempoMap: Sendable {
         return ramp.startQuarterBPM + (ramp.endQuarterBPM - ramp.startQuarterBPM) * fraction
     }
 
-    private static func prefersTempoEvent(_ candidate: MusicXMLTempoEvent, over existing: MusicXMLTempoEvent) -> Bool {
+    private static func prefersTempoEvent(_ candidate: TempoPoint, over existing: TempoPoint) -> Bool {
         switch (candidate.scope.staff, existing.scope.staff) {
         case (nil, .some):
             return true

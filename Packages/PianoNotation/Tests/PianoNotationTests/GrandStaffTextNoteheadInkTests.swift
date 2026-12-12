@@ -10,8 +10,9 @@ struct GrandStaffTextNoteheadInkTests {
     @Test
     func orderedTextAndAccidentalPathsFitTheMeasuredHead() throws {
         let runs: [ScoreNoteheadTextRun] = [
-            .init(kind: .displayText, text: "C", attributes: ["font-weight": "bold"]),
-            .init(kind: .accidentalText, text: "sharp", attributes: ["color": "#FF0000"]),
+            .init(kind: .displayText, text: "C", style: .init(fontWeight: .bold)),
+            .init(kind: .accidentalText, text: "sharp", style: .init(color: 0xFFFF0000),
+                writtenAccidental: .standard(.sharp)),
             .init(kind: .displayText, text: "4")
         ]
         for token: GrandStaffGlyphToken in [.noteheadBlack, .noteheadHalf, .noteheadDiamondBlack] {
@@ -36,63 +37,62 @@ struct GrandStaffTextNoteheadInkTests {
 
     @Test
     func nativeShapingRespectsTypographyAndExplicitWhitespace() {
-        let plain = GrandStaffWrittenTextInk.measure("C4", attributes: [:])
-        let tracked = GrandStaffWrittenTextInk.measure("C4", attributes: ["letter-spacing": "0.5"])
-        let bold = GrandStaffWrittenTextInk.measure("C4", attributes: ["font-weight": "bold"])
-        let larger = GrandStaffWrittenTextInk.measure("C4", attributes: ["font-size": "18"])
+        let plain = GrandStaffWrittenTextInk.measure("C4", attributes: .init())
+        let tracked = GrandStaffWrittenTextInk.measure("C4", attributes: .init(letterSpacing: 0.5))
+        let bold = GrandStaffWrittenTextInk.measure("C4", attributes: .init(fontWeight: .bold))
+        let larger = GrandStaffWrittenTextInk.measure("C4", attributes: .init(fontSize: .points(18)))
         #expect(!plain.path.isEmpty)
         #expect(tracked.advance > plain.advance)
         #expect(bold.path != plain.path)
         #expect(larger.path.boundingBoxOfPath.height > plain.path.boundingBoxOfPath.height)
-        let collapsed = GrandStaffWrittenTextInk.measure("C  4", attributes: [:])
-        let preserved = GrandStaffWrittenTextInk.measure("C  4", attributes: ["xml:space": "preserve"])
+        let collapsed = GrandStaffWrittenTextInk.measure("C  4", attributes: .init())
+        let preserved = GrandStaffWrittenTextInk.measure("C  4", attributes: .init(preservesWhitespace: true))
         #expect(preserved.advance > collapsed.advance)
-        let malformed = GrandStaffWrittenTextInk.measure("C4", attributes: ["rotation": "nan", "letter-spacing": "inf"])
+        let malformed = GrandStaffWrittenTextInk.measure("C4", attributes: .init(declaredFields: [.rotation, .letterSpacing]))
         #expect(malformed == plain)
     }
 
     @Test
     func explicitLineBreaksAndJustificationUseMeasuredLines() {
-        let single = GrandStaffWrittenTextInk.measure("WW I", attributes: [:])
-        let left = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "left"])
-        let center = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "center"])
-        let right = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["justify": "right"])
+        let single = GrandStaffWrittenTextInk.measure("WW I", attributes: .init())
+        let left = GrandStaffWrittenTextInk.measure("WW\nI", attributes: .init(justification: .left))
+        let center = GrandStaffWrittenTextInk.measure("WW\nI", attributes: .init(justification: .center))
+        let right = GrandStaffWrittenTextInk.measure("WW\nI", attributes: .init(justification: .right))
         #expect(left.path.boundingBoxOfPath.height > single.path.boundingBoxOfPath.height * 1.5)
         #expect(left.advance == center.advance && center.advance == right.advance)
         #expect(left.path != center.path && center.path != right.path && left.path != right.path)
-        let tight = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["line-height": "80"])
-        let loose = GrandStaffWrittenTextInk.measure("WW\nI", attributes: ["line-height": "180"])
+        let tight = GrandStaffWrittenTextInk.measure("WW\nI", attributes: .init(lineHeight: 80))
+        let loose = GrandStaffWrittenTextInk.measure("WW\nI", attributes: .init(lineHeight: 180))
         #expect(loose.path.boundingBoxOfPath.height > tight.path.boundingBoxOfPath.height)
     }
 
     @Test
     func rotationUsesTheWrittenAlignmentPoint() {
-        func ink(_ horizontal: String, _ vertical: String) -> GrandStaffWrittenTextInk {
-            GrandStaffWrittenTextInk.measure("C4", attributes: ["rotation": "90", "halign": horizontal, "valign": vertical])
+        func ink(_ horizontal: ScoreHorizontalAlignment, _ vertical: ScoreVerticalAlignment) -> GrandStaffWrittenTextInk {
+            GrandStaffWrittenTextInk.measure("C4", attributes: .init(horizontalAlignment: horizontal, verticalAlignment: vertical, rotation: 90))
         }
-        let left = ink("left", "baseline").path.boundingBoxOfPath
-        let center = ink("center", "baseline").path.boundingBoxOfPath
-        let right = ink("right", "baseline").path.boundingBoxOfPath
+        let left = ink(.left, .baseline).path.boundingBoxOfPath
+        let center = ink(.center, .baseline).path.boundingBoxOfPath
+        let right = ink(.right, .baseline).path.boundingBoxOfPath
         #expect(left.midY < center.midY && center.midY < right.midY)
-        let top = ink("left", "top").path.boundingBoxOfPath
-        let bottom = ink("left", "bottom").path.boundingBoxOfPath
+        let top = ink(.left, .top).path.boundingBoxOfPath
+        let bottom = ink(.left, .bottom).path.boundingBoxOfPath
         #expect(top.midX < bottom.midX)
-        let unrotated = GrandStaffWrittenTextInk.measure("C4", attributes: [:]).path.boundingBoxOfPath
+        let unrotated = GrandStaffWrittenTextInk.measure("C4", attributes: .init()).path.boundingBoxOfPath
         #expect(abs(left.width - unrotated.height) < 0.001)
         #expect(abs(left.height - unrotated.width) < 0.001)
     }
 
     @Test
     func explicitFontSizesSurviveHeadFittingRatherThanBeingNormalizedAway() throws {
-        let sizes: [(String, Double)] = [("4.5", 0.5), ("9", 1), ("18", 2),
-            ("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85), ("medium", 1),
-            ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73)]
+        let sizes: [(ScoreFontSize, Double)] = [(.points(4.5), 0.5), (.points(9), 1), (.points(18), 2),
+            (.relative(.xxSmall), 0.6), (.relative(.xSmall), 0.75), (.relative(.small), 0.85), (.relative(.medium), 1),
+            (.relative(.large), 1.2), (.relative(.xLarge), 1.44), (.relative(.xxLarge), 1.73)]
         for noteSize in ScoreNoteSize.allCases {
-            func ink(_ fontSize: String?) throws -> GrandStaffTextNoteheadInk {
-                var attributes = ["font-family": "Bravura"]
-                attributes["font-size"] = fontSize
+            func ink(_ fontSize: ScoreFontSize?) throws -> GrandStaffTextNoteheadInk {
+                let attributes = ScoreWrittenStyle(fontFamilies: ["Bravura"], fontSize: fontSize)
                 return try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack),
-                    source: [.init(kind: .displayText, text: GrandStaffGlyphToken.accidentalSharp.glyph, attributes: attributes)],
+                    source: [.init(kind: .displayText, text: GrandStaffGlyphToken.accidentalSharp.glyph, style: attributes)],
                     metrics: metrics, staffStep: 0, noteSize: noteSize))
             }
             let automatic = try ink(nil)
@@ -104,7 +104,7 @@ struct GrandStaffTextNoteheadInkTests {
                 #expect(abs(actual.width / normal.width - ratio) < 0.005, "\(token) / \(noteSize)")
                 #expect(written.bounds.minY <= actual.minY && written.bounds.maxY >= actual.maxY)
             }
-            for token in ["0", "-3", "nan", "inf", "not-a-size"] {
+            for token: ScoreFontSize? in [.points(0), .points(-3), .points(.nan), .points(.infinity), nil] {
                 #expect(try ink(token) == automatic, "\(token)")
             }
         }
@@ -112,10 +112,10 @@ struct GrandStaffTextNoteheadInkTests {
 
     @Test
     func everyWrittenTextEnclosureProducesMeasuredOutline() {
-        let plain = GrandStaffWrittenTextInk.measure("C4", attributes: [:])
-        let shapes = ["rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle", "diamond",
-            "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"]
-        let paths = shapes.map { GrandStaffWrittenTextInk.measure("C4", attributes: ["enclosure": $0]).path }
+        let plain = GrandStaffWrittenTextInk.measure("C4", attributes: .init())
+        let shapes: [ScoreTextEnclosure] = [.rectangle, .square, .oval, .circle, .bracket, .invertedBracket, .triangle, .diamond,
+            .pentagon, .hexagon, .heptagon, .octagon, .nonagon, .decagon]
+        let paths = shapes.map { GrandStaffWrittenTextInk.measure("C4", attributes: .init(enclosure: $0)).path }
         let original = plain.path.boundingBoxOfPath
         for (shape, path) in zip(shapes, paths) {
             #expect(path != plain.path, "\(shape)")
@@ -128,27 +128,28 @@ struct GrandStaffTextNoteheadInkTests {
                 #expect(paths[i] != paths[j], "\(shapes[i]) / \(shapes[j])")
             }
         }
-        #expect(GrandStaffWrittenTextInk.measure("C4", attributes: ["enclosure": "none"]) == plain)
+        #expect(GrandStaffWrittenTextInk.measure("C4", attributes: .init(enclosure: ScoreTextEnclosure.none)) == plain)
     }
 
     @Test
     func explicitNamedAccidentalsUseTheirOwnInkRatherThanStandardSubstitutes() throws {
-        func ink(_ text: String, name: String? = nil) -> GrandStaffTextNoteheadInk? {
+        func ink(_ accidental: ScoreAccidentalKind, name: String? = nil) -> GrandStaffTextNoteheadInk? {
             GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
-                .init(kind: .accidentalText, text: text, attributes: name.map { ["smufl": $0] } ?? [:])
+                .init(kind: .accidentalText, text: accidental.rawValue,
+                    writtenAccidental: .init(kind: accidental, smuflName: name))
             ], metrics: metrics, staffStep: 0, noteSize: .full)
         }
-        let standard = try #require(ink("sharp"))
-        #expect(ink("other", name: "accidentalSharp") == standard)
+        let standard = try #require(ink(.sharp))
+        #expect(ink(.unsupported, name: "accidentalSharp") == standard)
         let names = ["accSagittal5CommaUp", "accidentalSharpOneArrowUp", "medRenFlatHardB", "kievanAccidentalFlat"]
         for name in names {
-            let named = try #require(ink("other", name: name), "\(name)")
+            let named = try #require(ink(.unsupported, name: name), "\(name)")
             #expect(named.runs.count == 1 && named.runs.first?.path.isEmpty == false)
             #expect(named != standard)
-            #expect(ink("sharp", name: name) == named)
+            #expect(ink(.sharp, name: name) == named)
         }
         for name in ["accidentalNotARealGlyph", "accSagittalUnused1", "noteheadBlack"] {
-            #expect(ink("sharp", name: name) == nil, "\(name)")
+            #expect(ink(.sharp, name: name) == nil, "\(name)")
         }
     }
 
@@ -159,10 +160,10 @@ struct GrandStaffTextNoteheadInkTests {
         for glyph in ScoreNamedAccidentalGlyph.allCases {
             let scalar = try #require(UnicodeScalar(glyph.codePoint))
             let expected = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
-                .init(kind: .displayText, text: String(scalar), attributes: ["font-family": "Bravura"])
+                .init(kind: .displayText, text: String(scalar), style: .init(fontFamilies: ["Bravura"]))
             ], metrics: metrics, staffStep: 0, noteSize: .full), "\(glyph.name)")
             let actual = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
-                .init(kind: .accidentalText, text: "other", attributes: ["smufl": glyph.name])
+                .init(kind: .accidentalText, text: "other", writtenAccidental: .named(glyph))
             ], metrics: metrics, staffStep: 0, noteSize: .full), "\(glyph.name)")
             #expect(!actual.runs[0].path.isEmpty, "\(glyph.name)")
             #expect(actual == expected, "\(glyph.name)")
@@ -175,13 +176,13 @@ struct GrandStaffTextNoteheadInkTests {
     @Test
     func writtenOffsetsSurviveAutomaticHeadFittingAtEveryNoteSize() throws {
         for size: ScoreNoteSize in [.full, .cue, .graceCue, .large] {
-            func make(_ attributes: [String: String]) throws -> GrandStaffTextNoteheadInk {
+            func make(_ attributes: ScoreWrittenStyle) throws -> GrandStaffTextNoteheadInk {
                 try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack), source: [
-                    .init(kind: .displayText, text: "C4", attributes: attributes)
+                    .init(kind: .displayText, text: "C4", style: attributes)
                 ], metrics: metrics, staffStep: 4, noteSize: size))
             }
-            let automatic = try make([:])
-            let moved = try make(["relative-x": "12.5", "relative-y": "-7.5"])
+            let automatic = try make(.init())
+            let moved = try make(.init(position: .init(relativeX: 12.5, relativeY: -7.5)))
             let a = automatic.runs[0].path.cgPath.boundingBoxOfPath
             let b = moved.runs[0].path.cgPath.boundingBoxOfPath
             let scale = metrics.glyphScale(size: size)
@@ -190,7 +191,7 @@ struct GrandStaffTextNoteheadInkTests {
             #expect(abs(a.width - b.width) < 0.0001 && abs(a.height - b.height) < 0.0001)
             #expect(moved.body == automatic.body)
             #expect(moved.bounds.maxX >= b.maxX && moved.bounds.minY <= b.minY)
-            #expect(try make(["relative-x": "nan", "relative-y": "inf"]) == automatic)
+            #expect(try make(.init(declaredFields: [.relativeX, .relativeY])) == automatic)
         }
     }
 
@@ -199,16 +200,15 @@ struct GrandStaffTextNoteheadInkTests {
         for size: ScoreNoteSize in [.full, .cue, .graceCue, .large] {
             let scale = metrics.glyphScale(size: size)
             for step in [-2, 4, 10] {
-                for horizontal in ["left", "center", "right"] {
-                    for vertical in ["top", "middle", "bottom"] {
+                for horizontal: ScoreHorizontalAlignment in [.left, .center, .right] {
+                    for vertical: ScoreVerticalAlignment in [.top, .middle, .bottom] {
                         let ink = try #require(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadHalf), source: [
-                            .init(kind: .displayText, text: "C4", attributes: ["default-x": "7.5", "default-y": "-17.5",
-                                "relative-x": "2.5", "relative-y": "-2.5", "halign": horizontal, "valign": vertical])
+                            .init(kind: .displayText, text: "C4", style: .init(position: .init(defaultX: 7.5, defaultY: -17.5, relativeX: 2.5, relativeY: -2.5), horizontalAlignment: horizontal, verticalAlignment: vertical))
                         ], metrics: metrics, staffStep: step, noteSize: size))
                         let body = ink.body.cgPath.boundingBoxOfPath
                         let bounds = ink.runs[0].path.cgPath.boundingBoxOfPath
-                        let x = horizontal == "left" ? bounds.minX : horizontal == "right" ? bounds.maxX : bounds.midX
-                        let y = vertical == "top" ? bounds.maxY : vertical == "bottom" ? bounds.minY : bounds.midY
+                        let x = horizontal == .left ? bounds.minX : horizontal == .right ? bounds.maxX : bounds.midX
+                        let y = vertical == .top ? bounds.maxY : vertical == .bottom ? bounds.minY : bounds.midY
                         #expect(abs((x - body.minX) * scale - 1) < 0.0001)
                         #expect(abs(y * scale - (Double(8 - step) / 2 - 2)) < 0.0001)
                         #expect(ink.bounds.minX <= bounds.minX && ink.bounds.maxX >= bounds.maxX)

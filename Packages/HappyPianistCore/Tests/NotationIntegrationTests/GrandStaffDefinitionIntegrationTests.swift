@@ -72,7 +72,7 @@ private func staffDefinitionSource(_ variant: StaffDefinitionCase?, timewise: Bo
     }.joined()
     let root = timewise ? "score-timewise" : "score-partwise"
     let xml = "<\(root) version=\"4.0\">\(header)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
-    return try MusicXMLParser().parse(data: Data(xml.utf8))
+    return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 }
 
 @MainActor
@@ -92,8 +92,8 @@ private func writtenStaffDefinitionsReachNativeInkWithoutChangingNoteEvents(
     } else {
         #expect(plan.noteEvents == ordinaryPlan.noteEvents)
     }
-    let styled = ScoreNotationProjection(plan: plan, sourceScore: score)
-    let ordinary = ScoreNotationProjection(plan: ordinaryPlan, sourceScore: control)
+    let styled = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let ordinary = try ScoreNotationProjection(plan: ordinaryPlan, sourceScore: control)
     #expect(styled.performedOccurrences.map(\.id) == ordinary.performedOccurrences.map(\.id))
     if variant != .alternateStaff {
         #expect(styled.performedOccurrences == ordinary.performedOccurrences)
@@ -103,15 +103,20 @@ private func writtenStaffDefinitionsReachNativeInkWithoutChangingNoteEvents(
     let tick = 2 * ScoreTimebase.ticksPerQuarter
     func presentation(_ score: MusicXMLScore, _ projection: ScoreNotationProjection) -> GrandStaffNotationPresentation {
         model.makePresentation(size: CGSize(width: 1100, height: 360), lineSpacing: 14,
-            projection: projection, overlay: .empty, measureSpans: score.measures,
-            context: .init(attributeTimeline: .init(timeSignatureEvents: score.timeSignatureEvents,
-                keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents), atTick: tick),
+            projection: projection, overlay: .empty, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            context: .init(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score), atTick: tick),
             focusedHand: nil, scrollTick: Double(tick))
     }
     let value = presentation(score, styled)
     let controlValue = presentation(control, ordinary)
     let geometry = try #require(value.viewportLayout.staffGeometry)
     let frame = geometry.header
+    let nativeTimeline = try MusicXMLStaffLayoutTimeline(measures: score.measures,
+        attributes: score.writtenAttributes, notes: score.notes, defaultStaffNumbers: [1, 2])
+    let firstMeasure = try #require(score.measures.first)
+    let nativeDefinition = nativeTimeline.definition(measure: firstMeasure.sourceMeasureID,
+        offset: tick - firstMeasure.startTick, staff: 1)
+    #expect(frame.upper.definition == MusicXMLCoreMapping.staffDefinition(nativeDefinition))
     let defaultFrame = try #require(controlValue.viewportLayout.staffGeometry).header
     #expect(frame.lower.definition == defaultFrame.lower.definition)
     #expect(frame.lower.spacing == 14)
@@ -128,8 +133,8 @@ private func writtenStaffDefinitionsReachNativeInkWithoutChangingNoteEvents(
         if expected == 1 { #expect(ledgers.contains { $0.staffStep == 2 }) }
         if expected == 0 { #expect(ledgers.isEmpty) }
     case .solid, .dashed, .dotted, .wavy:
-        #expect(frame.upper.definition.lineAttributes[2]?["line-type"] == variant.rawValue)
-        #expect(frame.upper.definition.lineAttributes[4]?["print-object"] == "no")
+        #expect(nativeDefinition.lineStyles[2]?.appearance.style.sourceAttributes.sourceValue(for: "line-type") == variant.rawValue)
+        #expect(nativeDefinition.lineStyles[4]?.appearance.style.sourceAttributes.sourceValue(for: "print-object") == "no")
     case .cutaway, .collapsed:
         #expect(!frame.upper.definition.printsStaff)
         #expect(frame.upper.definition.occupiesSpace == (variant == .cutaway))
@@ -142,7 +147,7 @@ private func writtenStaffDefinitionsReachNativeInkWithoutChangingNoteEvents(
     case .cueStaff, .ossiaStaff, .editorialStaff:
         #expect(abs(frame.upper.spacing - 9.8) < 0.001 && frame.upper.inkScale == 0.7)
     case .alternateStaff:
-        #expect(frame.upper.definition.typeToken == "alternate")
+        #expect(frame.upper.definition.kind == .alternate)
         #expect(value.notationLayout.items.contains { $0.staffNumber == 1 })
     }
     let restored = geometry.frame(atTick: 8 * ScoreTimebase.ticksPerQuarter)
@@ -169,7 +174,7 @@ private func staffDefinitionsRestoreAcrossActualRepeatVisits(variant: StaffDefin
     #expect(result.approximationReason == nil)
     let expanded = result.score
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projected = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projected = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     let q = ScoreTimebase.ticksPerQuarter
     let first = projected.staffLayout.definition(staffNumber: 1, atTick: 0)
     let second = projected.staffLayout.definition(staffNumber: 1, atTick: 4 * q)
@@ -202,13 +207,12 @@ func scaledStaffPreservesGlobalAttributeCoordinates(kind: String, timewise: Bool
         let root = timewise ? "score-timewise" : "score-partwise"
         let body = timewise ? "<measure number=\"1\"><part id=\"P1\">\(contents)</part></measure>" : "<part id=\"P1\"><measure number=\"1\">\(contents)</measure></part>"
         let xml = "<\(root) version=\"4.0\">\(header)\(body)</\(root)>"
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: CGSize(width: 1100, height: 400), lineSpacing: 14, projection: projection,
-            overlay: .empty, measureSpans: score.measures,
-            context: .init(attributeTimeline: .init(timeSignatureEvents: score.timeSignatureEvents,
-                keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents), atTick: 0),
+            overlay: .empty, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            context: .init(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score), atTick: 0),
             focusedHand: nil, scrollTick: 0)
         let raster = try notationRasterInk(presentation)
         let box = try #require(raster.redBounds)

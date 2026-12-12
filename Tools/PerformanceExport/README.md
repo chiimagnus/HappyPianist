@@ -52,17 +52,24 @@ also reject an explicit release offset on a note that starts or continues a tie,
 including an explicit zero. This is an unresolved performance interpretation,
 not a claim that the XML is invalid. Release offsets on the final tie note remain
 supported; the native generic interpretation and historical diagnostic paths are unchanged.
-The current parser does not retain tie `time-only` conditions. Candidate and
-mechanical reconstruction inputs explicitly reject that attribute on `tie` or
-`tied`, including an empty value. This presence check uses the original XML,
-including the existing safe MXL reader, and does not invent repeat-specific tie semantics.
-Native preparation uses the XML parser to identify the actual root element and
-its declared encoding. UTF-8 and UTF-16 work for partwise, timewise and MXL inputs;
+The independent MusicXML SDK retains typed tie `time-only` declarations, including
+an explicitly empty or whitespace value. After one bounded source read and complete
+typed parse, candidate and mechanical reconstruction paths check every SDK-recognized
+note in the whole source before part selection or repeat expansion. Those paths
+reject a present `time-only` declaration on `tie` or `tied`; they do not invent
+repeat-specific tie playback. Unknown same-named content that the SDK does not
+recognize as a tie declaration does not become a product eligibility rule.
+The exporter reuses the prepared score and its original input bytes for identity;
+MXL identity covers the original container. The final source, geometry and configuration
+change checks still run before writing.
+Native preparation uses the SDK to identify the actual root element and its declared
+encoding. UTF-8 and UTF-16 work for the supported partwise, timewise and MXL inputs;
 long headers and multibyte titles do not depend on a fixed byte prefix.
 MXL container rootfile lookup treats the existing default namespace and its
 equivalent prefix spelling alike; archive path and extraction checks still apply.
-Comments containing tie-like text remain comments, while actual unsupported
-attributes are rejected before any candidate is written.
+Typed parsing and existing preparation errors precede the product tie check.
+Comments containing tie-like text remain comments; no second XML parser or early-stop
+guard bypasses full validation.
 `soundOff` includes the native CC64 interpretation and can be later than release.
 At an equal tick the native transport sends note-off before CC64, so sustain is
 determined by the pedal state immediately before release; a same-tick pedal-up

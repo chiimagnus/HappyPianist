@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -37,21 +36,21 @@ func ornamentAccidentalsRetainExactOwnerAcrossImportAndRepeat(variant: Int) thro
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     try #require(score.notes.count == 2)
     let signs = score.notes[0].performanceNotations
-    let trill = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.trill) }?.sourceID)
-    let turn = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.turn) }?.sourceID)
-    let mordent = try #require(signs.first { $0.writtenOrnament?.shape == .glyph(.mordent) }?.sourceID)
+    let trill = try #require(signs.first { $0.ornament == .trill }?.sourceID)
+    let turn = try #require(signs.first { $0.ornament == .turn(isInverted: false, isSlashed: false, isDelayed: false) }?.sourceID)
+    let mordent = try #require(signs.first { $0.ornament == .mordent(isInverted: false, isLong: false, approach: nil, departure: nil) }?.sourceID)
     let marks = signs.compactMap(\.writtenAccidentalMark)
     #expect(marks.map(\.attachment) == [.note, .ornament(trill), .ornament(turn), .ornament(turn), .note, .ornament(mordent)])
-    #expect(marks.map(\.accidental) == [.standard(.flat), .standard(.sharp), .standard(.natural), .standard(.quarterSharp), .standard(.doubleSharp), .standard(.flat)])
+    #expect(marks.map(\.accidental.kind) == [.flat, .sharp, .natural, .quarterSharp, .doubleSharp, .flat])
     #expect(marks.map(\.isPrintObjectVisible) == [true, true, true, true, true, false])
     #expect(marks[2].parenthesized && marks[2].bracketed && marks[2].size == .large)
-    #expect(signs.first { $0.sourceID == marks[1].sourceID }?.attributes["color"] == "#123456")
+    #expect(signs.first { $0.sourceID == marks[1].sourceID }?.sourceAttributes.sourceValue(for: "color") == "#123456")
     #expect(trill.sourceOrdinal == 0 && turn.sourceOrdinal == 2 && mordent.sourceOrdinal == 5)
     let ids = signs.compactMap(\.sourceID) + score.notes[0].appearance.articulationAppearances.compactMap(\.sourceID)
     #expect(Set(ids).count == signs.count + 1)
@@ -71,9 +70,8 @@ func ornamentAccidentalsRetainExactOwnerAcrossImportAndRepeat(variant: Int) thro
         <notations><ornaments><turn/><accidental-mark>sharp</accidental-mark></ornaments><ornaments><accidental-mark>flat</accidental-mark></ornaments></notations></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let marks = score.notes[0].performanceNotations.compactMap(\.writtenAccidentalMark)
     try #require(marks.count == 2)
     #expect(marks[1].attachment == .ornament(nil))
-    #expect(!marks[1].hasSupportedAttachment(ornamentIDs: Set(score.notes[0].performanceNotations.compactMap(\.sourceID))))
 }

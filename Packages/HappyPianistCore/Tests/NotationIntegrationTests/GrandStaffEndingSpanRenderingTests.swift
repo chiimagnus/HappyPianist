@@ -26,7 +26,7 @@ func writtenEndingSpanRemainsVisibleAcrossViewports() throws {
             "<measure number=\"\(n)\">\(n == 2 ? start : "")\(n == 1 ? attributes : "")\(notes)\(n == 19 ? end : "")</measure>"
         }.joined()
         let xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(measures)</part></score-partwise>"
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     for endType in ["stop", "discontinue"] {
         let visible = try score(startVisible: true, endVisible: true, endType: endType)
@@ -35,10 +35,10 @@ func writtenEndingSpanRemainsVisibleAcrossViewports() throws {
                 let written = try score(startVisible: startVisible, endVisible: endVisible, endType: endType)
                 #expect(visible.notes == written.notes)
                 #expect(visible.measures == written.measures)
-                let projection = ScoreNotationProjection(
+                let projection = try ScoreNotationProjection(
                     plan: makeTestScorePerformancePlan(from: written), sourceScore: written)
                 let service = GrandStaffNotationLayoutService()
-                let prepared = service.prepare(input: .init(projection: projection, measureSpans: written.measures))
+                let prepared = service.prepare(input: .init(projection: projection, measureSpans: written.measures.map(MusicXMLCoreMapping.measure)))
                 for width in [480, 800, 1600] {
                     let size = CGSize(width: width, height: 320)
                     for tick in [4*q, 40*q, 76*q] {

@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -39,9 +38,9 @@ func noteLinesRetainSourceTextStylesAndIdentityAcrossImportAndRepeat(variant: In
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     try #require(score.notes.count == 2)
     let first = score.notes[0].performanceNotations
@@ -49,15 +48,15 @@ func noteLinesRetainSourceTextStylesAndIdentityAcrossImportAndRepeat(variant: In
     #expect(first.map(\.rawElementToken) == ["slide", "trill-mark", "wavy-line", "glissando"])
     #expect(second.map(\.rawElementToken) == ["slide", "wavy-line", "glissando"])
     #expect(first[0].textToken == "滑奏")
-    #expect(first[0].attributes["line-type"] == "dashed")
-    #expect(first[0].attributes["font-family"] == "Times New Roman, serif")
-    #expect(first[0].attributes["default-x"] == "12.5")
-    #expect(first[0].attributes["relative-y"] == "-3.25")
+    #expect(first[0].sourceAttributes.sourceValue(for: "line-type") == "dashed")
+    #expect(first[0].sourceAttributes.sourceValue(for: "font-family") == "Times New Roman, serif")
+    #expect(first[0].sourceAttributes.sourceValue(for: "default-x") == "12.5")
+    #expect(first[0].sourceAttributes.sourceValue(for: "relative-y") == "-3.25")
     #expect(first[1].sourceID?.sourceOrdinal == 0)
     #expect(first[2].sourceID?.sourceOrdinal == 1)
     #expect(first[3].sourceID?.sourceOrdinal == 2)
     #expect(first[0].sourceID?.sourceOrdinal == 3)
-    #expect(first[2].attributes["smufl"] == "wiggleTrillSlower")
+    #expect(first[2].sourceAttributes.sourceValue(for: "smufl") == "wiggleTrillSlower")
     #expect(first[2].isPrintObjectVisible == false)
     #expect(second[1].isPrintObjectVisible == true)
     #expect(first[3].kind == .glissando && second[2].kind == .glissando)

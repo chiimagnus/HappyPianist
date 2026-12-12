@@ -75,7 +75,7 @@ public struct MusicXMLWordsSemanticsInterpreter {
         for (index, marker) in markers.enumerated() {
             guard let tempoKind = marker.kind.tempoKind else { continue }
             let combinedTempoEvents = Self.dedupTempoEvents(validatedTempoEvents + derivedTempoEvents)
-            let scope = ScoreEventScope(partID: marker.scope.partID, staff: nil, voice: nil)
+            let scope = MusicXMLScope(partID: marker.scope.partID, staff: nil, voice: nil)
 
             switch marker.kind {
             case .ritardando, .rallentando, .menoMosso:
@@ -248,11 +248,11 @@ private extension MusicXMLWordsSemanticsInterpreter {
             }
         }
 
-        let sourceID: ScoreDirectionSourceID?
+        let sourceID: MusicXMLDirectionID?
         let performedOccurrenceIndex: Int
         let tick: Int
         let text: String
-        let scope: ScoreEventScope
+        let scope: MusicXMLScope
         let kind: Kind
 
         func annotation(
@@ -260,11 +260,11 @@ private extension MusicXMLWordsSemanticsInterpreter {
             resolution: MusicXMLTempoWordResolution
         ) -> MusicXMLTempoWordAnnotation {
             MusicXMLTempoWordAnnotation(
-                sourceID: sourceID,
+                sourceID: sourceID.map(MusicXMLCoreMapping.directionID),
                 performedOccurrenceIndex: performedOccurrenceIndex,
                 tick: tick,
                 text: text,
-                scope: scope,
+                scope: MusicXMLCoreMapping.scope(scope),
                 kind: kind,
                 resolution: resolution
             )
@@ -417,8 +417,8 @@ private extension MusicXMLWordsSemanticsInterpreter {
         startTick: Int,
         direction: RampDirection,
         explicitTempoEvents: [MusicXMLTempoEvent],
-        scope: ScoreEventScope,
-        sourceID: ScoreDirectionSourceID?,
+        scope: MusicXMLScope,
+        sourceID: MusicXMLDirectionID?,
         performedOccurrenceIndex: Int
     ) -> MusicXMLTempoMap.TempoRamp? {
         guard let startBPM = lastExplicitTempoBPM(
@@ -449,8 +449,8 @@ private extension MusicXMLWordsSemanticsInterpreter {
             endTick: endEvent.tick,
             startQuarterBPM: startBPM,
             endQuarterBPM: endEvent.quarterBPM,
-            scope: scope,
-            sourceDirectionID: sourceID,
+            scope: MusicXMLCoreMapping.scope(scope),
+            sourceDirectionID: sourceID.map(MusicXMLCoreMapping.directionID),
             performedOccurrenceIndex: performedOccurrenceIndex
         )
     }

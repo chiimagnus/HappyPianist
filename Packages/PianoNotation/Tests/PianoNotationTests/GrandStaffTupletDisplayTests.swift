@@ -4,20 +4,20 @@ import Testing
 
 @Test
 func tupletNumberAndUnitVisibilityAreIndependent() {
-    let modes = ["actual", "both", "none"]
+    let modes: [ScoreTupletDisplayMode] = [.actual, .both, .none]
     let rhythm = ScoreWrittenRhythm(noteType: .eighth, dotCount: 1,
-        timeModification: .init(actualNotes: 3, normalNotes: 2, normalTypeToken: "quarter", normalDotCount: 2))
+        timeModification: .init(actualNotes: 3, normalNotes: 2, normalType: .quarter, normalDotCount: 2))
     for number in modes {
         for type in modes {
-            let source = ScoreTuplet(sourceID: nil, typeToken: "start", numberToken: "1",
-                bracketToken: "yes", placementToken: nil, showNumberToken: number, showTypeToken: type)
+            let source = ScoreTuplet(sourceID: nil, groupID: "1", role: .start, numberToken: "1",
+                bracket: true, showNumber: number, showType: type)
             let result = GrandStaffTupletDisplay(tuplet: source, rhythm: rhythm)
-            #expect(result.actual.number == (number == "none" ? nil : 3))
-            #expect(result.normal.number == (number == "both" ? 2 : nil))
-            #expect(result.actual.noteType == (type == "none" ? nil : .eighth))
-            #expect(result.actual.dotCount == (type == "none" ? 0 : 1))
-            #expect(result.normal.noteType == (type == "both" ? .quarter : nil))
-            #expect(result.normal.dotCount == (type == "both" ? 2 : 0))
+            #expect(result.actual.number == (number == .none ? nil : 3))
+            #expect(result.normal.number == (number == .both ? 2 : nil))
+            #expect(result.actual.noteType == (type == .none ? nil : .eighth))
+            #expect(result.actual.dotCount == (type == .none ? 0 : 1))
+            #expect(result.normal.noteType == (type == .both ? .quarter : nil))
+            #expect(result.normal.dotCount == (type == .both ? 2 : 0))
         }
     }
 }
@@ -31,14 +31,14 @@ func tupletNestingUsesCompleteIntervalsAndExplicitEndpointOrder() throws {
     let notes = (0...9).map { index in
         let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
             staff: 1, voice: 1, sourceOrdinal: index)
-        let entries = (starts[index] ?? []).map { ("start", $0) } + (stops[index] ?? []).map { ("stop", $0) }
+        let entries = (starts[index] ?? []).map { (ScoreTuplet.Role.start, $0) }
+            + (stops[index] ?? []).map { (ScoreTuplet.Role.stop, $0) }
         let tuplets = entries.enumerated().map { ordinal, entry in
             ScoreTuplet(sourceID: .init(sourceNoteID: id, sourceOrdinal: ordinal),
-                typeToken: entry.0, numberToken: entry.1,
-                bracketToken: entry.1 == "6" ? "no" : "yes",
-                placementToken: entry.1 == "11" ? "below" : "above",
-                showNumberToken: entry.1 == "6" ? "none" : "actual",
-                showTypeToken: "none", actual: .init(numberToken: "3"))
+                groupID: entry.1, role: entry.0, numberToken: entry.1,
+                bracket: entry.1 != "6", placement: entry.1 == "11" ? .below : .above,
+                showNumber: entry.1 == "6" ? .none : .actual,
+                showType: .none, actual: .init(number: 3))
         }
         return ScoreNotationProjection.SourceNote(id: id, chordID: id, writtenOnTick: index * 240,
             writtenDurationTicks: 240, writtenPitch: .init(step: "C", octave: 4),
@@ -68,4 +68,48 @@ func tupletGraphicalUnitsCoverEveryWrittenNoteType() {
     #expect(Set(ScoreNoteType.allCases.map(\.tupletUnitGlyph)).count == 14)
     #expect(ScoreNoteType.quarter.tupletUnitGlyph == .metNoteQuarterUp)
     #expect(ScoreNoteType.eighth.tupletUnitGlyph == .metNoteEighthUp)
+}
+
+@Test func tupletPairingUsesOnlyCurrentPrintedOccurrencesAndReusesGroups() throws {
+    let notes = (0...4).map { index in
+        let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0,
+            sourceMeasureNumberToken: "1", staff: 1, voice: 1, sourceOrdinal: index)
+        let role: ScoreTuplet.Role = index == 0 || index == 3 ? .start : .stop
+        return ScoreNotationProjection.SourceNote(id: id, chordID: id, writtenOnTick: index * 240,
+            writtenDurationTicks: 240, writtenPitch: .init(step: "C", octave: 4),
+            writtenRhythm: .init(noteType: .sixteenth),
+            tuplets: [.init(sourceID: .init(sourceNoteID: id, sourceOrdinal: 0),
+                groupID: "same-group", role: role, numberToken: "diagnostic-only",
+                bracket: true, actual: .init(number: 3))])
+    }
+    let staff = ScoreStaffLayout(staffSpans: [
+        .init(staffNumber: 1, startTick: 240, endTick: 480, definition: .init(isVisible: false)),
+        .init(staffNumber: 1, startTick: 480, endTick: 1200, definition: .init())
+    ])
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(
+        projection: .init(sourceNotes: notes, staffLayout: staff), measureSpans: []))
+    let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 2000, scrollTick: 0)
+    #expect(layout.tuplets.count == 2)
+    let ids = notes.map { ScoreNoteOccurrenceID(sourceID: $0.id, occurrenceIndex: 0).description }
+    let first = try #require(layout.tuplets.first)
+    let last = try #require(layout.tuplets.last)
+    #expect(first.startOccurrenceID == ids[0] && first.endOccurrenceID == ids[2])
+    #expect(last.startOccurrenceID == ids[3] && last.endOccurrenceID == ids[4])
+    #expect(layout.tuplets.allSatisfy { !$0.continuesFromPrevious && !$0.continuesToNext })
+}
+
+@Test func tupletTextDefaultsRespectExplicitFontWeightReset() throws {
+    func label(_ style: ScoreWrittenStyle) throws -> GrandStaffTupletDisplay.Label {
+        let source = ScoreTuplet(sourceID: nil, groupID: "group", role: .start,
+            actual: .init(number: 3, numberStyle: style))
+        return try #require(GrandStaffTupletDisplay(tuplet: source, rhythm: nil).label)
+    }
+    let absent = try label(.init())
+    let bold = try label(.init(fontWeight: .bold))
+    let normal = try label(.init(fontWeight: .normal))
+    let reset = try label(.init(declaredFields: [.fontWeight]))
+    #expect(absent == bold)
+    #expect(reset == normal)
+    #expect(reset != bold)
 }

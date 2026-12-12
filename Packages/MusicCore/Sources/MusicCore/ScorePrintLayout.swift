@@ -48,11 +48,11 @@ public struct ScorePrintLayout: Equatable, Sendable {
 
     public struct Divider: Equatable, Sendable {
         public let isVisible: Bool
-        public let attributes: [String: String]
+        public let style: ScoreWrittenStyle
 
-        public init(isVisible: Bool, attributes: [String: String] = [:]) {
+        public init(isVisible: Bool, style: ScoreWrittenStyle = .init()) {
             self.isVisible = isVisible
-            self.attributes = attributes
+            self.style = style
         }
     }
 
@@ -90,13 +90,21 @@ public struct ScorePrintLayout: Equatable, Sendable {
     public struct Numbering: Equatable, Sendable {
         public enum Frequency: String, Sendable { case none, measure, system }
         public let frequency: Frequency
+        public let systemDisplay: ScoreSystemDisplay?
+        public let multipleRestAlways: Bool
+        public let multipleRestRange: Bool
         public let staffNumber: Int
-        public let attributes: [String: String]
+        public let style: ScoreWrittenStyle
 
-        public init(frequency: Frequency, staffNumber: Int, attributes: [String: String] = [:]) {
+        public init(frequency: Frequency, staffNumber: Int, style: ScoreWrittenStyle = .init(),
+                    systemDisplay: ScoreSystemDisplay? = nil, multipleRestAlways: Bool = false,
+                    multipleRestRange: Bool = false) {
             self.frequency = frequency
+            self.systemDisplay = systemDisplay
+            self.multipleRestAlways = multipleRestAlways
+            self.multipleRestRange = multipleRestRange
             self.staffNumber = staffNumber
-            self.attributes = attributes
+            self.style = style
         }
     }
 
@@ -104,12 +112,14 @@ public struct ScorePrintLayout: Equatable, Sendable {
         public struct Run: Equatable, Sendable {
             public let text: String
             public let isAccidental: Bool
-            public let attributes: [String: String]
+            public let accidental: ScoreWrittenAccidental?
+            public let style: ScoreWrittenStyle
 
-            public init(text: String, isAccidental: Bool, attributes: [String: String] = [:]) {
+            public init(text: String, isAccidental: Bool, accidental: ScoreWrittenAccidental? = nil, style: ScoreWrittenStyle = .init()) {
                 self.text = text
                 self.isAccidental = isAccidental
-                self.attributes = attributes
+                self.accidental = accidental
+                self.style = style
             }
         }
 

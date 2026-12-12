@@ -29,11 +29,6 @@ public enum ScoreNoteheadShape: String, CaseIterable, Sendable {
     case shapeSo = "so"
     case shapeLa = "la"
     case shapeTi = "ti"
-
-    public init?(sourceToken: String?) {
-        guard let sourceToken else { self = .normal; return }
-        self.init(rawValue: sourceToken.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
 }
 
 public enum ScoreAccidentalKind: String, CaseIterable, Sendable {
@@ -76,12 +71,7 @@ public enum ScoreAccidentalKind: String, CaseIterable, Sendable {
     case sori, koron
     case unsupported
 
-    public init(sourceToken: String?, alter: Double) {
-        if let sourceToken {
-            let token = sourceToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            self = token == "double-flat" ? .doubleFlat : Self(rawValue: token) ?? .unsupported
-            return
-        }
+    public init(alter: Double) {
         self = switch alter {
         case -3: .tripleFlat
         case -2: .doubleFlat
@@ -101,61 +91,58 @@ public enum ScoreAccidentalKind: String, CaseIterable, Sendable {
 
 /// A rest has a written staff position but no sounding pitch.
 public struct ScoreRestDisplayPosition: Equatable, Sendable {
-    public let stepToken: String?
-    public let octaveToken: String?
+    public let step: String?
+    public let octave: Int?
 
-    public init(stepToken: String?, octaveToken: String?) {
-        self.stepToken = stepToken
-        self.octaveToken = octaveToken
-    }
-
-    public var step: String? {
-        guard let stepToken, ["C", "D", "E", "F", "G", "A", "B"].contains(stepToken) else { return nil }
-        return stepToken
-    }
-
-    public var octave: Int? {
-        guard let octaveToken, let value = Int(octaveToken), (0...9).contains(value) else { return nil }
-        return value
+    public init(step: String?, octave: Int?) {
+        self.step = step
+        self.octave = octave
     }
 
     public var isValid: Bool { step != nil && octave != nil }
 }
 
-public enum ScoreNoteSize: String, Equatable, Sendable, CaseIterable {
+public enum ScoreNoteSize: String, Equatable, Hashable, Sendable, CaseIterable {
     case full
     case cue
     case graceCue = "grace-cue"
     case large
-    /// Contextual grace size, not a legal MusicXML type/@size token.
     case grace
 
-    public static var writtenSizes: [Self] { [.full, .cue, .graceCue, .large] }
-
-    public init?(writtenToken: String) {
-        guard let size = Self(rawValue: writtenToken), size != .grace else { return nil }
-        self = size
-    }
 }
 
-/// Raw appearance values are retained even when a renderer cannot interpret them.
-/// These facts do not enter the performance plan's Codable pitch contract.
+/// An explicit unsupported symbol must not silently become an inferred one.
+public enum ScoreExplicitAccidental: Equatable, Sendable {
+    case absent
+    case symbol(ScoreWrittenAccidental)
+    case unsupported
+}
+
+/// Runtime notation appearance is separate from the persisted pitch contract.
 public struct ScoreNoteAppearance: Equatable, Sendable {
-    public let noteAttributes: [String: String]
-    /// One dictionary per written augmentation dot, in source order.
-    public let dotAttributes: [[String: String]]
-    public let stemAttributes: [String: String]
-    public let noteheadAttributes: [String: String]
+    public let noteStyle: ScoreWrittenStyle
+    public let dotStyles: [ScoreWrittenStyle]
+    public let stemStyle: ScoreWrittenStyle
+    public let noteheadStyle: ScoreWrittenStyle
+    public let notehead: ScoreWrittenNotehead?
     public let noteheadTextRuns: [ScoreNoteheadTextRun]
     public let lyrics: [ScoreWrittenLyric]
-    public let accidentalAttributes: [String: String]
+    public let accidentalStyle: ScoreWrittenStyle
+    public let accidental: ScoreExplicitAccidental
     public let restDisplayPosition: ScoreRestDisplayPosition?
-    public let noteTypeSizeToken: String?
+    public let noteTypeSize: ScoreNoteSize?
     public let nonArpeggiates: [ScoreNonArpeggiate]
     public let articulationAppearances: [ScoreArticulationAppearance]
-    public let fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]
     public let editorial: ScoreEditorial?
     public let notationEditorial: [Int: ScoreEditorial]
+    public let printDots: Bool?
+    public let printLyrics: Bool?
+    public let printLedgerLines: Bool?
+    public let reservesInvisibleSpacing: Bool
+    public let filled: Bool?
+    public let explicitNoteheadParentheses: Bool?
+    public let accidentalParenthesized: Bool
+    public let accidentalBracketed: Bool
 
     public func isReferenceNotation(_ ordinal: Int?) -> Bool {
         editorial?.isReference == true
@@ -163,67 +150,58 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     }
 
     public init(
-        noteheadAttributes: [String: String] = [:],
+        notehead: ScoreWrittenNotehead? = .shape(.normal),
+        noteheadStyle: ScoreWrittenStyle = .init(),
         noteheadTextRuns: [ScoreNoteheadTextRun] = [],
-        accidentalAttributes: [String: String] = [:],
+        accidental: ScoreExplicitAccidental = .absent,
+        accidentalStyle: ScoreWrittenStyle = .init(),
         restDisplayPosition: ScoreRestDisplayPosition? = nil,
-        noteTypeSizeToken: String? = nil,
+        noteTypeSize: ScoreNoteSize? = nil,
         nonArpeggiates: [ScoreNonArpeggiate] = [],
-        fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance] = [:],
         articulationAppearances: [ScoreArticulationAppearance] = [],
-        noteAttributes: [String: String] = [:],
-        dotAttributes: [[String: String]] = [],
-        stemAttributes: [String: String] = [:],
+        noteStyle: ScoreWrittenStyle = .init(),
+        dotStyles: [ScoreWrittenStyle] = [],
+        stemStyle: ScoreWrittenStyle = .init(),
         lyrics: [ScoreWrittenLyric] = [],
         editorial: ScoreEditorial? = nil,
-        notationEditorial: [Int: ScoreEditorial] = [:]
+        notationEditorial: [Int: ScoreEditorial] = [:],
+        printDots: Bool? = nil, printLyrics: Bool? = nil, printLedgerLines: Bool? = nil,
+        reservesInvisibleSpacing: Bool = true, filled: Bool? = nil,
+        noteheadParenthesized: Bool? = nil,
+        accidentalParenthesized: Bool = false, accidentalBracketed: Bool = false
     ) {
-        self.noteAttributes = noteAttributes
-        self.dotAttributes = dotAttributes
-        self.stemAttributes = stemAttributes
-        self.noteheadAttributes = noteheadAttributes
+        self.noteStyle = noteStyle
+        self.dotStyles = dotStyles
+        self.stemStyle = stemStyle
+        self.noteheadStyle = noteheadStyle
+        self.notehead = notehead
         self.noteheadTextRuns = noteheadTextRuns
         self.lyrics = lyrics
-        self.accidentalAttributes = accidentalAttributes
+        self.accidentalStyle = accidentalStyle
+        self.accidental = accidental
         self.restDisplayPosition = restDisplayPosition
-        self.noteTypeSizeToken = noteTypeSizeToken
+        self.noteTypeSize = noteTypeSize
         self.nonArpeggiates = nonArpeggiates
-        self.fingeringAppearances = fingeringAppearances
         self.articulationAppearances = articulationAppearances
         self.editorial = editorial
         self.notationEditorial = notationEditorial
+        self.printDots = printDots
+        self.printLyrics = printLyrics
+        self.printLedgerLines = printLedgerLines
+        self.reservesInvisibleSpacing = reservesInvisibleSpacing
+        self.filled = filled
+        self.explicitNoteheadParentheses = noteheadParenthesized
+        self.accidentalParenthesized = accidentalParenthesized
+        self.accidentalBracketed = accidentalBracketed
     }
 
-    /// Component visibility inherits the body's visibility only when undeclared.
-    public func printsDots(isObjectVisible: Bool) -> Bool {
-        printsComponent("print-dot", isObjectVisible: isObjectVisible)
-    }
+    public func printsDots(isObjectVisible: Bool) -> Bool { printDots ?? isObjectVisible }
+    public func printsLyrics(isObjectVisible: Bool) -> Bool { printLyrics ?? isObjectVisible }
+    public func printsLedgerLines(isObjectVisible: Bool) -> Bool { printLedgerLines ?? isObjectVisible }
 
-    public func printsLyrics(isObjectVisible: Bool) -> Bool {
-        printsComponent("print-lyric", isObjectVisible: isObjectVisible)
-    }
-
-    public func printsLedgerLines(isObjectVisible: Bool) -> Bool {
-        printsComponent("print-leger", isObjectVisible: isObjectVisible)
-    }
-
-    /// Used by layout only when the note body and its dots are not printed.
-    public var reservesInvisibleSpacing: Bool { noteAttributes["print-spacing"] != "no" }
-
-    private func printsComponent(_ attribute: String, isObjectVisible: Bool) -> Bool {
-        switch noteAttributes[attribute] {
-        case "yes": true
-        case "no": false
-        default: isObjectVisible
-        }
-    }
-
-    /// An explicit size overrides the contextual default, independently of sound.
+    /// Explicit size overrides context, independently of sound.
     public func effectiveSize(isGrace: Bool, isCue: Bool) -> ScoreNoteSize {
-        if let token = noteTypeSizeToken, let size = ScoreNoteSize(writtenToken: token) {
-            return size == .cue && isGrace ? .grace : size
-        }
-        if let token = editorial?.displayAttributes["size"], let size = ScoreNoteSize(writtenToken: token) {
+        if let size = noteTypeSize ?? editorial?.display.size {
             return size == .cue && isGrace ? .grace : size
         }
         if isGrace && isCue { return .graceCue }
@@ -231,19 +209,8 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         return isCue ? .cue : .full
     }
 
-    public var filled: Bool? {
-        switch noteheadAttributes["filled"] {
-        case "yes": true
-        case "no": false
-        default: nil
-        }
-    }
-
     public var noteheadParenthesized: Bool {
-        (noteheadAttributes["parentheses"] ?? editorial?.displayAttributes["parentheses"]) == "yes"
+        explicitNoteheadParentheses ?? editorial?.display.parenthesized ?? false
     }
-    public var noteheadBracketed: Bool { editorial?.displayAttributes["bracket"] == "yes" }
-    public var accidentalParenthesized: Bool { accidentalAttributes["parentheses"] == "yes" }
-    public var accidentalBracketed: Bool { accidentalAttributes["bracket"] == "yes" }
-    public var noteheadSMuFLName: String? { noteheadAttributes["smufl"] }
+    public var noteheadBracketed: Bool { editorial?.display.bracketed == true }
 }

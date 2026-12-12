@@ -3,7 +3,7 @@ import MusicCore
 import Foundation
 import Library
 import MusicXML
-import PianoNotation
+@testable import PianoNotation
 import Practice
 import Testing
 @testable import HappyPianistAVP
@@ -159,10 +159,63 @@ struct RecitalArchiveIntegrationTests {
         #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
         #expect(try await fixture.loader.catalog() == [fixture.entry])
         #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
-            trebleClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: "1", attributes: ["number": "1"]),
-            bassClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: "2", attributes: ["number": "2"]),
+            trebleClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: "1"),
+            bassClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: "2"),
             keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)],
             meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
+    }
+
+    @Test func archivedPlanRepreparesTypedAppearanceAndMeasuredNotation() async throws {
+        let fixture = try await makeRecitalArchiveFixture(writtenAppearance: true)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let planBytes = try Data(contentsOf: fixture.directory.appendingPathComponent("plan.json"))
+        let decoded = try JSONDecoder().decode(ScorePerformancePlan.self, from: planBytes)
+        let loaded = try await fixture.loader.load(fixture.entry)
+        #expect(decoded == fixture.prepared.performancePlan)
+        #expect(loaded.prepared.performancePlan == decoded)
+        #expect(loaded.prepared.notationProjection == fixture.prepared.notationProjection)
+
+        let regenerated = try await PracticePreparationService().prepare(
+            songID: decoded.sourceScoreIdentity.songID,
+            from: loaded.prepared.file.storedURL, file: loaded.prepared.file,
+            options: loaded.preparationOptions)
+        #expect(regenerated.performancePlan == decoded)
+        #expect(regenerated.notationProjection == loaded.prepared.notationProjection)
+        let first = try #require(regenerated.notationProjection.sourceNotes.first)
+        #expect(first.appearance.noteheadStyle.color == 0xff123456)
+        #expect(first.writtenPitch?.step == "C")
+        #expect(first.writtenPitch?.octave == 4)
+        #expect(first.writtenPitch?.alter == 0)
+        #expect(first.appearance.accidental == .symbol(.standard(.natural)))
+        #expect(first.appearance.accidentalStyle.color == 0xff2468ac)
+        #expect(first.fingerings.map(\.fingering.text) == ["2"])
+        #expect(first.fingerings.map(\.appearance.style.color) == [0xff654321])
+        #expect(first.fingerings.map(\.appearance.resolvedPlacement) == [.below])
+
+        let service = GrandStaffNotationLayoutService()
+        let originalLayout = service.makeLayout(
+            projection: try fixture.prepared.writtenNotationProjection(),
+            measureSpans: fixture.prepared.writtenMeasureSpans,
+            viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        let restoredLayout = service.makeLayout(
+            projection: try regenerated.writtenNotationProjection(),
+            measureSpans: regenerated.writtenMeasureSpans,
+            viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        #expect(restoredLayout == originalLayout)
+        #expect(restoredLayout.items.contains { $0.noteheadARGB == 0xff123456 })
+        #expect(restoredLayout.marks.contains { $0.kind == .fingering && $0.text == "2" && $0.placement == .below })
+        let accidentalItem = try #require(restoredLayout.items.first { $0.noteheadARGB == 0xff123456 })
+        let accidental = try #require(accidentalItem.displayedAccidental)
+        #expect(accidental.written == .standard(.natural))
+        #expect(accidental.alter == 0)
+        #expect(accidental.argb == 0xff2468ac)
+        #expect(accidental.ink.glyphName == GrandStaffGlyphToken.accidentalNatural.rawValue)
+        #expect(accidental.ink.glyph == GrandStaffGlyphToken.accidentalNatural.glyph)
+        #expect(accidental.ink.bounds.width > 0 && accidental.ink.bounds.height > 0)
+        let accidentalPlacement = try #require(accidentalItem.accidentalLayout)
+        #expect(accidentalPlacement.scale.isFinite && accidentalPlacement.scale > 0)
+        #expect(accidentalPlacement.bounds.width.isFinite && accidentalPlacement.bounds.width > 0)
+        #expect(accidentalPlacement.bounds.height.isFinite && accidentalPlacement.bounds.height > 0)
     }
 
     @Test(arguments: [false, true])
@@ -714,7 +767,7 @@ struct RecitalArchiveFixture {
 }
 
 func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false,
-                               id: String = "fixture") async throws -> RecitalArchiveFixture {
+                               writtenAppearance: Bool = false, id: String = "fixture") async throws -> RecitalArchiveFixture {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recital-archive-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
@@ -734,7 +787,12 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
           </measure></part>
         </score-partwise>
         """
-        try Data(score.utf8).write(to: scoreURL)
+        let writtenScore = writtenAppearance
+            ? score.replacingOccurrences(of: "<type>quarter</type><staff>1</staff>",
+                with: "<type>quarter</type><accidental color=\"#2468AC\">natural</accidental><notehead color=\"#123456\">diamond</notehead><staff>1</staff><notations><technical><fingering placement=\"below\" color=\"#654321\">2</fingering></technical></notations>",
+                range: score.range(of: "<type>quarter</type><staff>1</staff>"))
+            : score
+        try Data(writtenScore.utf8).write(to: scoreURL)
         let encoder = JSONEncoder()
         let keyboardBytes = try Data(contentsOf: testFixtureURL("R1PianoGeometry.json"))
         try keyboardBytes.write(to: directory.appendingPathComponent("piano-geometry.json"))

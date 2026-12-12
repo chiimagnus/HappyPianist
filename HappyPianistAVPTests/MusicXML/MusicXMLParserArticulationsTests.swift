@@ -33,7 +33,7 @@ struct MusicXMLParserArticulationsTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         let note = try #require(score.notes.first)
         #expect(note.articulations.contains(.staccato))
@@ -64,7 +64,7 @@ struct MusicXMLParserArticulationsTests {
         </score-partwise>
         """
 
-        let rest = try #require(MusicXMLParser().parse(data: Data(xml.utf8)).notes.first)
+        let rest = try #require(MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).notes.first)
         #expect(rest.isRest)
         #expect(rest.isPrintObjectVisible == false)
         #expect(rest.staff == 2)
@@ -113,7 +113,7 @@ func parserPreservesPerformanceNotationSourceContractsAndUnsupportedKinds() thro
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let note = try #require(score.notes.first)
     let notations = note.performanceNotations
 

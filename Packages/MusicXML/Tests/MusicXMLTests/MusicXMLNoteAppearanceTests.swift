@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -35,20 +34,22 @@ func writtenNoteAppearanceSurvivesImportFilteringAndRepeats(variant: Int) throws
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: folder, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: folder, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     let first = try #require(score.notes.first)
     #expect(first.noteheadToken == "diamond")
     #expect(first.writtenPitch?.accidentalToken == "quarter-sharp")
     #expect(first.writtenPitch?.alter == 0.5)
-    #expect(first.midiNote == nil)
-    #expect(first.appearance == .init(
-        noteheadAttributes: ["filled": "no", "parentheses": "yes", "smufl": "noteheadDiamondWhiteWide",
-                             "color": "#112233", "font-family": "Bravura", "font-size": "12"],
-        accidentalAttributes: ["cautionary": "yes", "editorial": "yes", "parentheses": "yes", "bracket": "yes"]))
-    #expect(first.appearance.noteheadSMuFLName == "noteheadDiamondWhiteWide")
+    #expect(first.writtenPitch == .init(step: "C", octave: 4, alter: 0.5, alterToken: "0.5", accidentalToken: "quarter-sharp"))
+    #expect(first.appearance.notehead.sourceAttributes == .init(["filled": "no", "parentheses": "yes", "smufl": "noteheadDiamondWhiteWide",
+                             "color": "#112233", "font-family": "Bravura", "font-size": "12"]))
+    #expect(first.appearance.accidental.style.sourceAttributes == .init(["cautionary": "yes", "editorial": "yes", "parentheses": "yes", "bracket": "yes"]))
+    #expect(first.appearance.noteheadShape == .diamond && first.appearance.accidental.kind == .quarterSharp)
+    #expect(first.appearance.accidental.cautionary == true && first.appearance.accidental.editorial == true)
+    #expect(first.appearance.accidental.parentheses && first.appearance.accidental.bracket)
+    #expect(first.appearance.notehead.smuflName == "noteheadDiamondWhiteWide")
     #expect(first.appearance.filled == false && first.appearance.noteheadParenthesized)
     #expect(score.notes.last?.appearance == .init())
     let filtered = score.filtering(toPartIDs: ["P1"])
@@ -56,5 +57,5 @@ func writtenNoteAppearanceSurvivesImportFilteringAndRepeats(variant: Int) throws
     let repeated = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
     #expect(repeated.notes.count == 4)
     #expect(repeated.notes.map(\.appearance) == score.notes.map(\.appearance) + score.notes.map(\.appearance))
-    #expect(repeated.notes.filter { $0.noteheadToken == "diamond" }.allSatisfy { $0.midiNote == nil })
+    #expect(repeated.notes.filter { $0.noteheadToken == "diamond" }.allSatisfy { $0.writtenPitch?.alter == 0.5 })
 }

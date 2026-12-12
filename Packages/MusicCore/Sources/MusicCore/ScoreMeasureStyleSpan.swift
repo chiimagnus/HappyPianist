@@ -18,13 +18,13 @@ public struct ScoreMeasureStyleSpan: Equatable, Sendable {
     public let groupOffset: Int
     public let kind: Kind
     public let excludedVoices: Set<String>
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
     public let meter: ScoreMeter?
 
     public init(declarationMeasureID: ScoreSourceMeasureID, declarationOrdinal: Int,
                 measure: ScoreMeasureSpan, staff: Int, startTick: Int, endTick: Int,
                 groupOffset: Int, kind: Kind, excludedVoices: Set<String>,
-                attributes: [String: String], meter: ScoreMeter?) {
+                style: ScoreWrittenStyle, meter: ScoreMeter?) {
         self.declarationMeasureID = declarationMeasureID
         self.declarationOrdinal = declarationOrdinal
         self.measure = measure
@@ -34,7 +34,7 @@ public struct ScoreMeasureStyleSpan: Equatable, Sendable {
         self.groupOffset = groupOffset
         self.kind = kind
         self.excludedVoices = excludedVoices
-        self.attributes = attributes
+        self.style = style
         self.meter = meter
     }
 }

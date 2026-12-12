@@ -90,7 +90,7 @@ private enum CorpusPerformanceSnapshotError: Error, LocalizedError {
 }
 
 private func makeCorpusPerformance(_ fixture: PianoPerformanceCorpusFixture) throws -> CorpusPerformance {
-    let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
     let includedPartIDs = Set(parsed.notes.map(\.partID))
     let primaryPartID = instruments.first?.memberPartIDs.first

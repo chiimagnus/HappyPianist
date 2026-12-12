@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 @testable import MusicXML
 import Testing
 
@@ -30,16 +29,16 @@ func staffDefinitionDeclarationsRetainOrderedSourceScopeAndVisitIdentity(timewis
     }.joined()
     let root = timewise ? "score-timewise" : "score-partwise"
     let xml = "<\(root) version=\"4.0\">\(header)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let declarations = score.writtenAttributes
-    #expect(declarations.map(\.element.name) == ["staves", "part-symbol", "instruments", "staff-details", "staff-details", "staff-details", "part-symbol", "staff-details"])
+    #expect(declarations.map { $0.sourceElement?.name } == ["staves", "part-symbol", "instruments", "staff-details", "staff-details", "staff-details", "part-symbol", "staff-details"])
     #expect(declarations.map(\.sourceOrdinal) == [0, 1, 2, 3, 4, 0, 0, 1])
     #expect(declarations.map(\.sourceMeasureID.sourceMeasureIndex) == [1, 1, 1, 1, 1, 2, 3, 3])
-    #expect(declarations.map(\.offsetTicks) == [0, 0, 0, 0, 0, ScoreTimebase.ticksPerQuarter, 0, 0])
+    #expect(declarations.map(\.offsetTicks) == [0, 0, 0, 0, 0, 3840, 0, 0])
     #expect(declarations.allSatisfy { $0.declaredStaffCount == 2 })
-    #expect(declarations[1].element.text == "square")
-    #expect(declarations[1].element.attributes["color"] == "#80FF0000")
-    let details = declarations[3].element
+    #expect(declarations[1].sourceElement?.text == "square")
+    #expect(declarations[1].sourceElement?.attributes["color"] == "#80FF0000")
+    let details = try #require(declarations[3].sourceElement)
     #expect(details.attributes == ["number": "1", "print-object": "yes", "print-spacing": "no"])
     #expect(details.children.map(\.name) == ["staff-type", "staff-lines", "line-detail", "line-detail", "staff-size"])
     #expect(details.children.map(\.text) == ["cue", "3", "", "", "75"])

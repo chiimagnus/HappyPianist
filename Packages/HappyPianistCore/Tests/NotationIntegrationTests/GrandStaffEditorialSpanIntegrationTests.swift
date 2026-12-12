@@ -95,18 +95,17 @@ private struct EditorialSpanSnapshot {
          endStyle: EditorialSpanStyle? = nil, hidden: Bool = false, crossStaff: Bool = false) async throws {
         let xml = editorialSpanFixture(family, style: style, timewise: timewise, reference: reference,
             endStyle: endStyle, hidden: hidden, crossStaff: crossStaff)
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         plan = makeTestScorePerformancePlan(from: score)
-        let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-            keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents)
-        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures))
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+        let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 2000, height: 950), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
         raster = try notationRasterInk(presentation)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-            measureSpans: score.measures, attributeTimeline: timeline, title: "Editorial spans",
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Editorial spans",
             composer: "", size: .init(width: 1000, height: 1300), maximumPages: 1)
         let image = try #require(pages.first)
         paper = try #require(image.dataProvider?.data) as Data
@@ -246,11 +245,11 @@ private func editorialSpanHiddenAndCrossStaffInk(family: EditorialSpanFamily, ti
       [false, true])
 private func editorialSpanClippingRetainsOnlyTrueEndpoints(family: EditorialSpanFamily, timewise: Bool) throws {
     let xml = editorialSpanFixture(family, style: .both, timewise: timewise, reference: true)
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
     let notes = projection.performedOccurrences.sorted { $0.writtenOnTick < $1.writtenOnTick }
     let first = try #require(notes.first).writtenOnTick
     let next = try #require(notes.first { $0.writtenOnTick > first }).writtenOnTick

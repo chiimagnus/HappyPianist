@@ -58,12 +58,12 @@ struct GrandStaffWedgeSegment: Equatable, Sendable {
 struct GrandStaffWedgeLayout {
     static func prepare(
         endpoints: [ScoreNotationProjection.WedgeEndpoint],
+        pairing: ScoreWedgePairing,
         measures: [ScoreMeasureSpan],
         spacing: GrandStaffHorizontalSpacingService.Layout,
         staffLayout: ScoreStaffLayout = .init(), metrics: GrandStaffEngravingMetrics = .init()
     ) -> [GrandStaffWedgeSegment] {
         let events = endpoints.map(\.source)
-        let pairing = ScoreWedgePairing(events: events)
         let measuresBySource = Dictionary(grouping: measures, by: \.sourceMeasureID)
         let horizontalLimit = 256 + max(
             spacing.rhythmicPositionsByTick.values.max() ?? 0,
@@ -73,7 +73,7 @@ struct GrandStaffWedgeLayout {
         func xPosition(_ event: ScoreWedgeEvent) -> Double {
             let appearance = event.appearance
             var x = position(at: event.writtenTick, spacing: spacing)
-            if let defaultX = GrandStaffLineStyle.staffSpaces(appearance.defaultXToken, within: -horizontalLimit...horizontalLimit),
+            if let defaultX = GrandStaffLineStyle.staffSpaces(appearance.line.style.position.defaultX, within: -horizontalLimit...horizontalLimit),
                let source = event.sourceID {
                 let id = ScoreSourceMeasureID(
                     partID: source.partID, sourceMeasureIndex: source.sourceMeasureIndex,
@@ -87,7 +87,7 @@ struct GrandStaffWedgeLayout {
                     x += defaultX
                 }
             }
-            return x + (GrandStaffLineStyle.staffSpaces(appearance.relativeXToken, within: -horizontalLimit...horizontalLimit) ?? 0)
+            return x + (GrandStaffLineStyle.staffSpaces(appearance.line.style.position.relativeX, within: -horizontalLimit...horizontalLimit) ?? 0)
         }
 
         return pairing.spans.flatMap { span -> [GrandStaffWedgeSegment] in
@@ -96,7 +96,7 @@ struct GrandStaffWedgeLayout {
             let last = events[span.stopIndex]
             let crescendo = first.kind == .crescendoStart
             let openSpread = GrandStaffLineStyle.staffSpaces(
-                (crescendo ? last : first).appearance.spreadToken, within: 0...verticalLimit
+                (crescendo ? last : first).appearance.spread, within: 0...verticalLimit
             ) ?? 1.5
             let rhythmicPositions = indices.map { position(at: events[$0].writtenTick, spacing: spacing) }
             let explicitPositions = indices.map { xPosition(events[$0]) }
@@ -120,19 +120,18 @@ struct GrandStaffWedgeLayout {
                 } else if ordinal == indices.count - 1 {
                     spread = crescendo ? openSpread : 0
                 } else {
-                    spread = GrandStaffLineStyle.staffSpaces(appearance.spreadToken, within: 0...verticalLimit)
+                    spread = GrandStaffLineStyle.staffSpaces(appearance.spread, within: 0...verticalLimit)
                         ?? openSpread * (crescendo ? fraction : 1 - fraction)
                 }
-                let placement = [appearance.placementToken, first.appearance.placementToken]
-                    .compactMap { GrandStaffLineStyle.token($0) }.first { $0 == "above" || $0 == "below" }
+                let placement = appearance.line.style.placement ?? first.appearance.line.style.placement
                 let staffBlend = endpoint.staff >= 2 ? 1.0 : 0.0
-                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: endpoint.staff, atTick: event.writtenTick))
-                let defaultY = placement == "above" ? -1.5 : dimensions.height + 2.2
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: endpoint.staff, atTick: event.writtenTick))
+                let defaultY = placement == .above ? -1.5 : dimensions.height + 2.2
                 let verticalRange = -verticalLimit...verticalLimit
-                let y = GrandStaffLineStyle.staffSpaces(appearance.defaultYToken, within: verticalRange).map { -$0 }
-                    ?? GrandStaffLineStyle.staffSpaces(first.appearance.defaultYToken, within: verticalRange).map { -$0 }
+                let y = GrandStaffLineStyle.staffSpaces(appearance.line.style.position.defaultY, within: verticalRange).map { -$0 }
+                    ?? GrandStaffLineStyle.staffSpaces(first.appearance.line.style.position.defaultY, within: verticalRange).map { -$0 }
                     ?? defaultY
-                let adjustedY = y - (GrandStaffLineStyle.staffSpaces(appearance.relativeYToken, within: verticalRange) ?? 0)
+                let adjustedY = y - (GrandStaffLineStyle.staffSpaces(appearance.line.style.position.relativeY, within: verticalRange) ?? 0)
                 return .init(
                     x: x, staffBlend: staffBlend,
                     y: verticalRange.contains(adjustedY) ? adjustedY : y,
@@ -150,10 +149,10 @@ struct GrandStaffWedgeLayout {
                 // retain the opening event's style.
                 let styles = [appearance, first.appearance, end.appearance]
                 let style = GrandStaffLineStyle(
-                    lineType: styles.lazy.compactMap { GrandStaffLineStyle.token($0.lineTypeToken).flatMap(ScoreWrittenLineType.init(rawValue:)) }.first ?? .solid,
-                    dashLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.dashLengthToken) }.first ?? 0.65,
-                    spaceLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.spaceLengthToken) }.first ?? 0.45,
-                    argb: styles.lazy.compactMap { GrandStaffWrittenColor.argb($0.colorToken) }.first
+                    lineType: styles.lazy.compactMap { $0.line.lineType }.first ?? .solid,
+                    dashLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.line.dashLength) }.first ?? 0.65,
+                    spaceLength: styles.lazy.compactMap { GrandStaffLineStyle.dashLength($0.line.spaceLength) }.first ?? 0.45,
+                    argb: styles.lazy.compactMap { $0.line.style.color }.first
                 )
                 let scale = metrics.editorialScale(start.editorial ?? first.editorial)
                 let height = max(1, points.map(\.spread).max() ?? 0)
@@ -166,8 +165,8 @@ struct GrandStaffWedgeLayout {
                     startID: start.endpointID, endID: end.endpointID,
                     startTick: start.writtenTick, endTick: end.writtenTick,
                     start: a, end: b,
-                    startNiente: ordinal == 0 && crescendo && GrandStaffLineStyle.token(first.appearance.nienteToken) == "yes",
-                    endNiente: ordinal == points.count - 2 && !crescendo && GrandStaffLineStyle.token(last.appearance.nienteToken) == "yes",
+                    startNiente: ordinal == 0 && crescendo && first.appearance.niente == true,
+                    endNiente: ordinal == points.count - 2 && !crescendo && last.appearance.niente == true,
                     appearance: style, phase: 0, editorialScale: scale,
                     leadingEnclosure: leading, trailingEnclosure: trailing
                 )

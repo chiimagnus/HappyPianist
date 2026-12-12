@@ -69,7 +69,7 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
     let lower = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
     let additive = ScoreMeter(
         components: [.init(beatGroups: [3, 2, 3], beatType: 8)],
-        symbolToken: nil, isSenzaMisura: false, approximation: nil
+        symbol: nil, isSenzaMisura: false, approximation: nil
     )
     let timeline = ScoreAttributeTimeline(
         timeSignatureEvents: [
@@ -87,10 +87,10 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
 @Test func hiddenClefStateIsIndependentOfInkAndStaffScope() {
     let scope = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
     let clef = ScoreClef(signToken: "F", line: 4, octaveChange: 3, numberToken: "2",
-        attributes: ["print-object": "no", "id": "hidden", "relative-y": "7"])
+        style: .init(position: .init(relativeY: 7)), isPrintObjectVisible: false)
     let event = ScoreClefEvent(tick: 3840, clef: clef, scope: scope)
     let upper = ScoreClefEvent(tick: 0, signToken: "G", line: 2, octaveChange: nil,
-        numberToken: nil, scope: .init(partID: "P1", staff: nil, voice: nil))
+        numberToken: nil, scope: .init(partID: "P1", staff: 1, voice: nil))
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [],
         clefEvents: [event, upper])
     #expect(timeline.clef(atTick: 3840, partID: "P1", staffNumber: 2)?.clef == clef)
@@ -98,7 +98,7 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
     #expect(!clef.isPrintObjectVisible && clef.line == 4 && clef.octaveChange == 3)
     #expect(upper.clef.isPrintObjectVisible)
     #expect(!ScoreClef(signToken: "none", line: nil, octaveChange: nil,
-        numberToken: nil).isPrintObjectVisible)
+        numberToken: nil, isPrintObjectVisible: false).isPrintObjectVisible)
 }
 
 @Test func omittedRhythmTypeUsesExactRationalDuration() {
@@ -128,11 +128,11 @@ private func sourceID(_ ordinal: Int = 0) -> ScoreSourceNoteID {
 func additionalClefDoesNotReplaceEffectiveStaffState(auxiliaryFirst: Bool) {
     let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
     let primary = ScoreClefEvent(tick: 0, signToken: "C", line: 3, octaveChange: nil,
-        numberToken: "1", scope: scope, attributes: ["additional": "no"])
+        numberToken: "1", scope: scope, isAdditional: false)
     let auxiliary = ScoreClefEvent(tick: 0, signToken: "G", line: 5, octaveChange: 1,
-        numberToken: "1", scope: scope, attributes: ["additional": "yes", "size": "cue"])
+        numberToken: "1", scope: scope, style: .init(symbolSize: .cue), isAdditional: true)
     let later = ScoreClefEvent(tick: 3840, signToken: "F", line: 1, octaveChange: nil,
-        numberToken: "1", scope: scope, attributes: ["additional": "yes", "print-object": "no"])
+        numberToken: "1", scope: scope, isAdditional: true, isPrintObjectVisible: false)
     let events = (auxiliaryFirst ? [auxiliary, primary] : [primary, auxiliary]) + [later]
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [], clefEvents: events)
     #expect(!primary.clef.isAdditional && auxiliary.clef.isAdditional && later.clef.isAdditional)

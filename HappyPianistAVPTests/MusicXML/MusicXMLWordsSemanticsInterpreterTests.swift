@@ -10,8 +10,8 @@ func wordsSemanticsDerivesPedalEventsFromPedAndAsterisk() {
     let interpreter = MusicXMLWordsSemanticsInterpreter()
     let result = interpreter.interpret(
         wordsEvents: [
-            MusicXMLWordsEvent(tick: 0, text: "Ped.", scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)),
-            MusicXMLWordsEvent(tick: 480, text: "*", scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)),
+            MusicXMLWordsEvent(tick: 0, text: "Ped.", scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)),
+            MusicXMLWordsEvent(tick: 480, text: "*", scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)),
         ],
         tempoEvents: []
     )
@@ -31,7 +31,7 @@ func wordsSemanticsDoesNotDerivePedalEventsFromPedSimile() {
             MusicXMLWordsEvent(
                 tick: 0,
                 text: "Ped. simile",
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)
             ),
         ],
         tempoEvents: []
@@ -45,18 +45,18 @@ func wordsSemanticsDerivesTempoRampForRitWhenTargetIsSlower() {
     let interpreter = MusicXMLWordsSemanticsInterpreter()
     let result = interpreter.interpret(
         wordsEvents: [
-            MusicXMLWordsEvent(tick: 0, text: "rit.", scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)),
+            MusicXMLWordsEvent(tick: 0, text: "rit.", scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)),
         ],
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
                 tick: 480,
                 quarterBPM: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
@@ -76,18 +76,18 @@ func wordsSemanticsDoesNotDeriveTempoRampForRitWhenTargetIsFaster() {
     let interpreter = MusicXMLWordsSemanticsInterpreter()
     let result = interpreter.interpret(
         wordsEvents: [
-            MusicXMLWordsEvent(tick: 0, text: "rit.", scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)),
+            MusicXMLWordsEvent(tick: 0, text: "rit.", scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)),
         ],
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
                 tick: 480,
                 quarterBPM: 120,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
@@ -97,7 +97,7 @@ func wordsSemanticsDoesNotDeriveTempoRampForRitWhenTargetIsFaster() {
 
 @Test
 func wordsSemanticsRecognizesControlledTempoVocabulary() {
-    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: 1, voice: nil)
     let result = MusicXMLWordsSemanticsInterpreter().interpret(
         wordsEvents: [
             MusicXMLWordsEvent(tick: 0, text: "rallentando", scope: scope),
@@ -127,7 +127,7 @@ func wordsSemanticsRecognizesControlledTempoVocabulary() {
 
 @Test
 func wordsSemanticsRetainsApproximationWhenRampHasNoExplicitTarget() {
-    let scope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
     let result = MusicXMLWordsSemanticsInterpreter().interpret(
         wordsEvents: [MusicXMLWordsEvent(tick: 0, text: "ritardando", scope: scope)],
         tempoEvents: [MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: scope)]
@@ -139,7 +139,7 @@ func wordsSemanticsRetainsApproximationWhenRampHasNoExplicitTarget() {
             sourceID: nil,
             tick: 0,
             text: "ritardando",
-            scope: scope,
+            scope: MusicXMLCoreMapping.scope(scope),
             kind: .ritardando,
             resolution: .approximation(reason: "tempo-word-missing-slower-explicit-target")
         ),
@@ -148,7 +148,7 @@ func wordsSemanticsRetainsApproximationWhenRampHasNoExplicitTarget() {
 
 @Test
 func wordsSemanticsATempoRestoresPreTransitionAnchor() {
-    let scope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
     let result = MusicXMLWordsSemanticsInterpreter().interpret(
         wordsEvents: [
             MusicXMLWordsEvent(tick: 240, text: "rit.", scope: scope),

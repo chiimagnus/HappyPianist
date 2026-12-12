@@ -121,13 +121,13 @@ enum GrandStaffMeasureStyleLayout {
             case let .multipleRest(_, useSymbols):
                 // An inconsistent source must not conceal playable pitches.
                 guard affectedMembers.allSatisfy({ $0.source.isRest }) else { return }
-                path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.attributes, metrics: metrics)
+                path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.style, metrics: metrics)
                 for span in group.dropFirst() {
                     result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff >= 2 ? 2 : 1)
                 }
             case let .measureRepeat(count, slashes):
-                guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.attributes, metrics: metrics) else { return }
-                path = numbered(ink, number: count == 1 ? nil : count, attributes: first.attributes, metrics: metrics)
+                guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.style, metrics: metrics) else { return }
+                path = numbered(ink, number: count == 1 ? nil : count, attributes: first.style, metrics: metrics)
             default: return
             }
             result.hiddenIDs.formUnion(affectedMembers.map(\.id))
@@ -135,7 +135,7 @@ enum GrandStaffMeasureStyleLayout {
             result.symbols.append(.init(style: first, startTick: start, endTick: end,
                 anchorTick: start + (end - start) / 2, isMeasureCentered: true,
                 path: path, eventIDs: eventIDs(affectedMembers),
-                argb: GrandStaffWrittenColor.argb(first.attributes["color"])))
+                argb: first.style.color))
         }
         for spans in centeredGroups.values {
             var group: [ScoreMeasureStyleSpan] = []
@@ -173,22 +173,22 @@ enum GrandStaffMeasureStyleLayout {
                     result.hiddenIDs.formUnion(ordered.dropFirst().map(\.id))
                 }
             case let .beatRepeat(slashes, useDots, rhythm):
-                guard let ink = repeatInk(slashes: slashes, dots: useDots, attributes: span.attributes, metrics: metrics),
+                guard let ink = repeatInk(slashes: slashes, dots: useDots, attributes: span.style, metrics: metrics),
                       let beats = beatPattern(span.meter, explicit: rhythm) else { continue }
                 result.hiddenIDs.formUnion(eligible.map(\.id))
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
                     result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: ink,
                         eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
-                        argb: GrandStaffWrittenColor.argb(span.attributes["color"])))
+                        argb: span.style.color))
                 }
             case let .slash(false, useDots, rhythm):
                 guard let beats = beatPattern(span.meter, explicit: rhythm) else { continue }
                 result.hiddenIDs.formUnion(eligible.map(\.id))
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
-                    var path = slashInk(type: beat.unit.type, attributes: span.attributes, metrics: metrics).path
+                    var path = slashInk(type: beat.unit.type, attributes: span.style, metrics: metrics).path
                     if useDots && beat.unit.dots > 0 {
-                        let dot = glyph(GrandStaffGlyphToken.augmentationDot.glyph, attributes: span.attributes, metrics: metrics)
+                        let dot = glyph(GrandStaffGlyphToken.augmentationDot.glyph, attributes: span.style, metrics: metrics)
                         var x = path.boundingRect.maxX + 0.35 - dot.boundingRect.minX
                         for _ in 0..<beat.unit.dots {
                             path.addPath(dot, transform: .init(translationX: x, y: 0.5))
@@ -198,7 +198,7 @@ enum GrandStaffMeasureStyleLayout {
                     result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: path,
                         eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
-                        argb: GrandStaffWrittenColor.argb(span.attributes["color"])))
+                        argb: span.style.color))
                 }
             }
         }
@@ -233,12 +233,12 @@ enum GrandStaffMeasureStyleLayout {
         }
     }
 
-    static func slashInk(type: ScoreNoteType, attributes: [String: String], metrics: GrandStaffEngravingMetrics = .init()) -> (token: GrandStaffGlyphToken, path: Path) {
-        let token = type.noteheadInk(sourceToken: "slash", filled: nil)?.glyphToken ?? .noteheadSlashVerticalEnds
+    static func slashInk(type: ScoreNoteType, attributes: ScoreWrittenStyle, metrics: GrandStaffEngravingMetrics = .init()) -> (token: GrandStaffGlyphToken, path: Path) {
+        let token = type.noteheadInk(written: .init(shape: .slash), filled: nil)?.glyphToken ?? .noteheadSlashVerticalEnds
         return (token, centered(glyph(token.glyph, attributes: attributes, metrics: metrics)))
     }
 
-    private static func glyph(_ text: String, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
+    private static func glyph(_ text: String, attributes: ScoreWrittenStyle, metrics: GrandStaffEngravingMetrics) -> Path {
         Path(GrandStaffWrittenTextInk.measure(text, attributes: attributes,
             musicFont: true, referenceEmStaffSpaces: 4, metrics: metrics).path)
     }
@@ -248,13 +248,13 @@ enum GrandStaffMeasureStyleLayout {
     }
 
     /// SMuFL bar-repeat components (E500–E505) also support custom slash counts.
-    private static func repeatInk(slashes: Int, dots: Bool, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path? {
+    private static func repeatInk(slashes: Int, dots: Bool, attributes: ScoreWrittenStyle, metrics: GrandStaffEngravingMetrics) -> Path? {
         guard slashes > 0, slashes <= 1024 else { return nil }
         if dots, let canonical = [1: GrandStaffGlyphToken.repeat1Bar.glyph, 2: GrandStaffGlyphToken.repeat2Bars.glyph, 4: GrandStaffGlyphToken.repeat4Bars.glyph][slashes] {
             return centered(glyph(canonical, attributes: attributes, metrics: metrics))
         }
         let slash = glyph(GrandStaffGlyphToken.repeatBarSlash.glyph, attributes: attributes, metrics: metrics)
-        let scale = metrics.musicFontRatio(attributes["font-size"])
+        let scale = metrics.musicFontRatio(attributes.fontSize)
         var path = Path()
         for index in 0..<slashes {
             path.addPath(slash, transform: .init(translationX: Double(index) * 0.92 * scale, y: 0))
@@ -268,11 +268,11 @@ enum GrandStaffMeasureStyleLayout {
         return centered(path)
     }
 
-    private static func numbered(_ path: Path, number: Int?, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
+    private static func numbered(_ path: Path, number: Int?, attributes: ScoreWrittenStyle, metrics: GrandStaffEngravingMetrics) -> Path {
         guard let number else { return path }
         var result = path
         var textAttributes = metrics.wordAttributes(attributes)
-        textAttributes["font-weight"] = textAttributes["font-weight"] ?? "bold"
+        if !textAttributes.declaredFields.contains(.fontWeight) { textAttributes.fontWeight = .bold }
         let label = centered(Path(GrandStaffWrittenTextInk.measure(String(number),
             attributes: textAttributes, referenceEmStaffSpaces: 1.8, metrics: metrics).path))
         let y = max(2.5, path.boundingRect.maxY + 0.5) - label.boundingRect.minY
@@ -280,8 +280,8 @@ enum GrandStaffMeasureStyleLayout {
         return result
     }
 
-    private static func multipleRestInk(count: Int, useSymbols: Bool, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
-        let scale = metrics.musicFontRatio(attributes["font-size"])
+    private static func multipleRestInk(count: Int, useSymbols: Bool, attributes: ScoreWrittenStyle, metrics: GrandStaffEngravingMetrics) -> Path {
+        let scale = metrics.musicFontRatio(attributes.fontSize)
         var path = Path()
         if useSymbols {
             var x = 0.0

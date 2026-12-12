@@ -7,32 +7,30 @@ func writtenPositionResolvesEachAxisIndependentlyInGlobalTenths() throws {
     let origins = [-3.25, 0, 4.0, 6.125]
     for origin in origins {
         for automatic in [-12.5, 0, 8.0] {
-            let relative = try #require(GrandStaffWrittenPosition(["relative-x": "-12.5", "relative-y": "+7.5"]))
+            let relative = try #require(GrandStaffWrittenPosition(.init(position: .init(relativeX: -12.5, relativeY: 7.5))))
             #expect(relative.x(automatic: automatic, origin: origin) == automatic - 1.25)
             #expect(relative.y(automatic: automatic, origin: origin) == automatic + 0.75)
-            let absolute = try #require(GrandStaffWrittenPosition(["default-x": "0", "default-y": "0"]))
+            let absolute = try #require(GrandStaffWrittenPosition(.init(position: .init(defaultX: 0, defaultY: 0))))
             #expect(absolute.x(automatic: automatic, origin: origin) == origin)
             #expect(absolute.y(automatic: automatic, origin: origin) == origin)
-            let combined = try #require(GrandStaffWrittenPosition([
-                "default-x": "30", "relative-x": "-10", "default-y": "-80", "relative-y": "15"
-            ]))
+            let combined = try #require(GrandStaffWrittenPosition(.init(position: .init(defaultX: 30, defaultY: -80, relativeX: -10, relativeY: 15))))
             #expect(combined.x(automatic: automatic, origin: origin) == origin + 2)
             #expect(combined.y(automatic: automatic, origin: origin) == origin - 6.5)
         }
     }
-    for value in ["", "nan", "inf", "1e2", "1,2", "1.2.3", "99999999999999999999999"] {
-        #expect(GrandStaffWrittenPosition(["default-x": value, "default-y": value]) == nil)
-        let partial = try #require(GrandStaffWrittenPosition(["default-x": value, "relative-y": "10"]))
+    for value: Double? in [nil, .nan, .infinity, -.infinity, 1e20] {
+        #expect(GrandStaffWrittenPosition(.init(position: .init(defaultX: value, defaultY: value))) == nil)
+        let partial = try #require(GrandStaffWrittenPosition(.init(position: .init(defaultX: value, relativeY: 10))))
         #expect(!partial.hasHorizontal && partial.x(automatic: 2, origin: 5) == 2)
         #expect(partial.y(automatic: 3, origin: 4) == 4)
     }
-    for value in ["-2560", "2560"] {
-        #expect(GrandStaffWrittenPosition(["default-x": value]) != nil)
+    for value in [-2560.0, 2560.0] {
+        #expect(GrandStaffWrittenPosition(.init(position: .init(defaultX: value))) != nil)
     }
-    for value in ["-640", "640"] {
-        #expect(GrandStaffWrittenPosition(["default-y": value]) != nil)
+    for value in [-640.0, 640.0] {
+        #expect(GrandStaffWrittenPosition(.init(position: .init(defaultY: value))) != nil)
     }
-    #expect(GrandStaffWrittenPosition(["default-x": "2560.1", "relative-y": "640.1"]) == nil)
+    #expect(GrandStaffWrittenPosition(.init(position: .init(defaultX: 2560.1, relativeY: 640.1))) == nil)
 }
 
 @Test
@@ -42,22 +40,19 @@ func auxiliaryAccidentalPositionsMeasureFromOrnamentRatherThanStaff() throws {
         staff: 1, voice: 1, sourceOrdinal: 0)
     let owner = ScoreNotationSourceID(sourceNoteID: note, sourceOrdinal: 0)
     for shape in ScoreOrnamentGlyph.allCases {
-        for side in ["above", "below"] {
-            for size in ScoreNoteSize.writtenSizes {
-                func group(_ position: [String: String]) throws -> GrandStaffOrnamentInk {
-                    var attrs = position
-                    attrs["size"] = size.rawValue
-                    attrs["parentheses"] = "yes"
-                    let notation = ScorePerformanceNotation(sourceID: .init(sourceNoteID: note, sourceOrdinal: 1),
-                        kind: .accidentalMark, rawElementToken: "accidental-mark", typeToken: nil, numberToken: nil,
-                        placementToken: side, textToken: "sharp", attributes: attrs, accidentalMarkAttachment: .ornament(owner))
-                    let accidental = try #require(notation.writtenAccidentalMark)
+        for side in [ScorePlacement.above, .below] {
+            for size in [ScoreNoteSize.full, .cue, .graceCue, .large] {
+                func group(_ position: ScoreWrittenPosition) throws -> GrandStaffOrnamentInk {
+                    let accidental = ScoreWrittenAccidentalMark(
+                        sourceID: .init(sourceNoteID: note, sourceOrdinal: 1), attachment: .ornament(owner),
+                        accidental: .standard(.sharp), size: size, parenthesized: true,
+                        style: .init(position: position, placement: side))
                     let ink = try #require(GrandStaffAccidentalMarkInk(accidental, metrics: metrics))
                     return try #require(GrandStaffOrnamentInk(.init(shape: .glyph(shape)), accidentals: [ink], metrics: metrics))
                 }
-                let automatic = try group([:])
-                let relative = try group(["relative-x": "-15", "relative-y": "20"])
-                let absolute = try group(["default-x": "30", "relative-x": "-10", "default-y": "25", "relative-y": "-5"])
+                let automatic = try group(.init())
+                let relative = try group(.init(relativeX: -15, relativeY: 20))
+                let absolute = try group(.init(defaultX: 30, defaultY: 25, relativeX: -10, relativeY: -5))
                 let a = automatic.accidentals[0], r = relative.accidentals[0], b = absolute.accidentals[0]
                 #expect(abs(r.x - a.x + 1.5) < 1e-9)
                 #expect(abs(r.y - a.y - 2) < 1e-9)

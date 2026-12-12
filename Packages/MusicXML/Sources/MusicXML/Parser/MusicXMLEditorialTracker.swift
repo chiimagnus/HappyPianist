@@ -1,4 +1,3 @@
-import MusicCore
 
 /// Single streaming owner tracker for every editorial group in the schema.
 /// It retains source coordinates without building a second XML tree. Range
@@ -14,10 +13,10 @@ struct MusicXMLEditorialTracker {
         let path: [String]
         let indices: [Int]
         let attributes: [String: String]
-        let measure: ScoreSourceMeasureID?
+        let measure: MusicXMLMeasureID?
         let offset: Int?
         let rangeKey: RangeKey
-        var editorial: ScoreEditorial
+        var editorial: MusicXMLEditorial
         var soundDeclarations: [[String: String]] = []
     }
 
@@ -28,12 +27,12 @@ struct MusicXMLEditorialTracker {
     private var indices: [Int] = []
     private var nextChildIndices: [Int] = []
     private var owners: [Owner] = []
-    private var ranges: [RangeKey: [ScoreEditorial.Annotation]] = [:]
+    private var ranges: [RangeKey: [MusicXMLEditorial.Annotation]] = [:]
     private var leafAttributes: [String: String] = [:]
     private(set) var records: [MusicXMLEditorialRecord] = []
 
     mutating func begin(path: [String], attributes: [String: String],
-                        measure: ScoreSourceMeasureID?, offset: Int?) {
+                        measure: MusicXMLMeasureID?, offset: Int?) {
         if let parent = nextChildIndices.indices.last {
             indices.append(nextChildIndices[parent])
             nextChildIndices[parent] += 1
@@ -56,7 +55,7 @@ struct MusicXMLEditorialTracker {
             editorial: .init(inheritedLevels: ranges[key] ?? [])))
     }
 
-    func editorial(for owner: String) -> ScoreEditorial? {
+    func editorial(for owner: String) -> MusicXMLEditorial? {
         guard let frame = owners.last(where: { $0.path.last == owner }),
               !frame.editorial.isEmpty else { return nil }
         return frame.editorial
@@ -65,7 +64,7 @@ struct MusicXMLEditorialTracker {
     mutating func readLeaf(path: [String], text: String) {
         guard let name = path.last, name == "level" || name == "footnote",
               let index = owners.indices.last, owners[index].path == Array(path.dropLast()) else { return }
-        let annotation = ScoreEditorial.Annotation(text: text, attributes: leafAttributes)
+        let annotation = MusicXMLEditorial.Annotation(text: text, attributes: leafAttributes)
         leafAttributes = [:]
         if name == "footnote" {
             owners[index].editorial.footnote = annotation
@@ -73,10 +72,10 @@ struct MusicXMLEditorialTracker {
         }
         owners[index].editorial.level = annotation
         let key = owners[index].rangeKey
-        switch annotation.attributes["type"] {
-        case "start":
+        switch annotation.range {
+        case .start:
             ranges[key, default: []].append(annotation)
-        case "stop":
+        case .stop:
             if let matched = ranges[key]?.lastIndex(where: { $0.text == annotation.text }) {
                 ranges[key]?.remove(at: matched)
             }

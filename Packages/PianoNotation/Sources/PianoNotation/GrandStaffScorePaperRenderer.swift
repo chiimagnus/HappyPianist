@@ -284,9 +284,9 @@ public enum GrandStaffScorePaperRenderer {
         for (index, measure) in system.measures.enumerated() {
             let value = printLayout.measure(measure.sourceMeasureID)
             guard !value.isImplicit, let numbering = value.numbering, numbering.frequency != .none else { continue }
-            let staff = switch numbering.attributes["system"] {
-            case "only-top": 1
-            case "only-bottom": 2
+            let staff = switch numbering.systemDisplay {
+            case .onlyTop: 1
+            case .onlyBottom: 2
             default: numbering.staffNumber
             }
             let multipleRest = notation.measureStyles.map(\.symbol).first {
@@ -296,9 +296,9 @@ public enum GrandStaffScorePaperRenderer {
             }
             if let multipleRest, multipleRest.startTick != measure.startTick { continue }
             guard numbering.frequency == .measure || index == 0
-                || (multipleRest != nil && numbering.attributes["multiple-rest-always"] == "yes") else { continue }
+                || (multipleRest != nil && numbering.multipleRestAlways) else { continue }
             var label = value.label ?? String(measure.measureNumber)
-            if let multipleRest, numbering.attributes["multiple-rest-range"] == "yes",
+            if let multipleRest, numbering.multipleRestRange,
                let end = system.measures.last(where: { $0.endTick <= multipleRest.endTick && $0.startTick >= multipleRest.startTick }),
                end.sourceMeasureID != measure.sourceMeasureID {
                 label += "–" + (printLayout.measure(end.sourceMeasureID).label ?? String(end.measureNumber))
@@ -310,17 +310,17 @@ public enum GrandStaffScorePaperRenderer {
             let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
-            drawText(label, attributes: numbering.attributes,
+            drawText(label, attributes: numbering.style,
                 anchor: anchor, automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
-            let extraStaff: Int? = switch numbering.attributes["system"] {
-            case "also-top" where staff != 1: 1
-            case "also-bottom" where staff != 2: 2
+            let extraStaff: Int? = switch numbering.systemDisplay {
+            case .alsoTop where staff != 1: 1
+            case .alsoBottom where staff != 2: 2
             default: nil
             }
             if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
                 let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
                 let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
-                drawText(label, attributes: numbering.attributes, anchor: CGPoint(x: anchor.x,
+                drawText(label, attributes: numbering.style, anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
                     automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             }
@@ -330,7 +330,7 @@ public enum GrandStaffScorePaperRenderer {
     private struct PartNameInk {
         struct Run {
             let ink: GrandStaffWrittenTextInk
-            let attributes: [String: String]
+            let style: ScoreWrittenStyle
             let x: Double
         }
         let staffNumbers: [Int]
@@ -340,15 +340,14 @@ public enum GrandStaffScorePaperRenderer {
 
     private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int], metrics: GrandStaffEngravingMetrics) -> PartNameInk? {
         guard let name, name.isVisible else { return nil }
-        let shaped: [(ink: GrandStaffWrittenTextInk, attributes: [String: String])] = name.runs.compactMap { run in
+        let shaped: [(ink: GrandStaffWrittenTextInk, style: ScoreWrittenStyle)] = name.runs.compactMap { run in
             let text: String
             if run.isAccidental {
-                guard let glyph = ScoreWrittenAccidental(sourceToken: run.text, alter: 0,
-                    smuflName: run.attributes["smufl"])?.glyph else { return nil }
+                guard let glyph = run.accidental?.glyph else { return nil }
                 text = glyph
             } else { text = run.text }
-            return (GrandStaffWrittenTextInk.measure(text, attributes: run.attributes,
-                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85, metrics: metrics), run.attributes)
+            return (GrandStaffWrittenTextInk.measure(text, attributes: run.style,
+                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85, metrics: metrics), run.style)
         }
         guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
         var pen = -0.5 - shaped.reduce(0.0) { $0 + $1.ink.advance }
@@ -356,8 +355,8 @@ public enum GrandStaffScorePaperRenderer {
             let automatic = pen + run.ink.alignmentPoint.x
             pen += run.ink.advance
             guard !run.ink.path.isEmpty else { return nil }
-            let anchor = GrandStaffWrittenPosition(run.attributes)?.x(automatic: automatic, origin: 0) ?? automatic
-            return .init(ink: run.ink, attributes: run.attributes, x: anchor - run.ink.alignmentPoint.x)
+            let anchor = GrandStaffWrittenPosition(run.style)?.x(automatic: automatic, origin: 0) ?? automatic
+            return .init(ink: run.ink, style: run.style, x: anchor - run.ink.alignmentPoint.x)
         }
         let left = runs.map { -($0.x + $0.ink.path.boundingBoxOfPath.minX) }.max() ?? 0
         return .init(staffNumbers: staffNumbers, runs: runs, leftExtent: max(0, left))
@@ -379,11 +378,11 @@ public enum GrandStaffScorePaperRenderer {
             let originY = system.origin.y + top * system.scale
             let automaticY = -(bottom - top) * system.scale / (2 * unit)
             for run in name.runs {
-                let y = GrandStaffWrittenPosition(run.attributes)?.y(automatic: automaticY, origin: 0) ?? automaticY
+                let y = GrandStaffWrittenPosition(run.style)?.y(automatic: automaticY, origin: 0) ?? automaticY
                 let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
                     tx: system.origin.x + run.x * unit,
                     ty: originY - y * unit + run.ink.alignmentPoint.y * unit)
-                context.fill(Path(run.ink.path).applying(transform), with: .color(color(run.attributes)))
+                context.fill(Path(run.ink.path).applying(transform), with: .color(color(run.style)))
             }
         }
     }
@@ -393,9 +392,9 @@ public enum GrandStaffScorePaperRenderer {
         for (divider, x) in [(system.style.leftDivider, system.origin.x),
                              (system.style.rightDivider, system.origin.x + system.presentation.viewportLayout.size.width * system.scale)] {
             guard let divider, divider.isVisible else { continue }
-            var attributes = divider.attributes
-            attributes["halign"] = attributes["halign"] ?? "center"
-            attributes["valign"] = attributes["valign"] ?? "middle"
+            var attributes = divider.style
+            attributes.horizontalAlignment = attributes.horizontalAlignment ?? .center
+            attributes.verticalAlignment = attributes.verticalAlignment ?? .middle
             drawText(GrandStaffGlyphToken.systemDivider.glyph, attributes: attributes,
                      anchor: CGPoint(x: x, y: y), automaticY: 0,
                      unit: frame.unit, musicFont: true,
@@ -403,18 +402,20 @@ public enum GrandStaffScorePaperRenderer {
         }
     }
 
-    private static func color(_ attributes: [String: String]) -> Color {
-        guard let argb = GrandStaffWrittenColor.argb(attributes["color"]) else { return .black }
+    private static func color(_ attributes: ScoreWrittenStyle) -> Color {
+        guard let argb = attributes.color else { return .black }
         return Color(red: Double((argb >> 16) & 255) / 255, green: Double((argb >> 8) & 255) / 255,
                      blue: Double(argb & 255) / 255, opacity: Double(argb >> 24) / 255)
     }
 
-    private static func drawText(_ text: String, attributes: [String: String], anchor: CGPoint,
+    private static func drawText(_ text: String, attributes: ScoreWrittenStyle, anchor: CGPoint,
                                  automaticY: Double, unit: CGFloat, musicFont: Bool = false,
                                  metrics: GrandStaffEngravingMetrics = .init(), in context: GraphicsContext) {
         var style = attributes
-        style["halign"] = style["halign"] ?? "left"
-        style["valign"] = style["valign"] ?? "bottom"
+        style.horizontalAlignment = style.horizontalAlignment
+            ?? (style.declaredFields.contains(.horizontalAlignment) ? nil : .left)
+        style.verticalAlignment = style.verticalAlignment
+            ?? (style.declaredFields.contains(.verticalAlignment) ? nil : .bottom)
         let ink = GrandStaffWrittenTextInk.measure(text, attributes: style, musicFont: musicFont, referenceEmStaffSpaces: musicFont ? 4 : 0.72, metrics: metrics)
         let position = GrandStaffWrittenPosition(style)
         let x = anchor.x + (position?.x(automatic: 0, origin: 0) ?? 0) * unit

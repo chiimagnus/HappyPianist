@@ -68,19 +68,18 @@ private struct EditorialSnapshot {
     let paper: [Data]
 
     init(_ style: EditorialDisplay, timewise: Bool, visible: Bool = true) async throws {
-        score = try MusicXMLParser().parse(data: Data(editorialFixture(style, timewise: timewise, visible: visible).utf8))
+        score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(editorialFixture(style, timewise: timewise, visible: visible).utf8))
         performed = MusicXMLStructureExpander().expandStructureIfPossible(score: score).score
         plan = makeTestScorePerformancePlan(from: performed, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
-        projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
-            keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
-        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: performed.measures))
+        projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
+        let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 3600, height: 1200), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
         raster = try notationRasterInk(presentation)
         paper = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-            measureSpans: performed.measures, attributeTimeline: timeline, title: "Editorial",
+            measureSpans: performed.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Editorial",
             composer: "", size: .init(width: 1200, height: 1500), maximumPages: 2).map {
             try #require($0.dataProvider?.data) as Data
         }
@@ -116,7 +115,7 @@ private func editorialReferenceInkAndPerformanceRemainIndependent(timewise: Bool
         effectiveChanges.contains { $0.tick == reference.tick && $0.xPosition < reference.xPosition }
     })
     #expect(ordinary.score.editorialRecords.flatMap(\.soundDeclarations).contains { $0["tempo"] == "180" })
-    let referenceBarlineTicks = Set(ordinary.performed.writtenBarlines.filter { $0.editorial?.isReference == true && $0.element.children.contains { $0.name == "repeat" } }.map(\.tick))
+    let referenceBarlineTicks = Set(ordinary.performed.writtenBarlines.filter { $0.editorial?.isReference == true && $0.sourceElement?.children.contains { $0.name == "repeat" } == true }.map(\.tick))
     #expect(referenceBarlineTicks.count == 2)
     #expect(ordinary.presentation.notationLayout.barlines.filter { referenceBarlineTicks.contains($0.tick) }.allSatisfy { $0.appearance.backward })
     #expect(ordinary.presentation.viewportLayout.header.clefs[1]?.source.signToken == "G")
@@ -196,7 +195,7 @@ private func editorialCurveFixture(timewise: Bool, reference: Bool?) -> String {
 @Test(arguments: [false, true])
 private func editorialReferenceCurvesDoNotAlterPerformance(timewise: Bool) throws {
     func parse(_ reference: Bool?) throws -> MusicXMLScore {
-        try MusicXMLParser().parse(data: Data(editorialCurveFixture(timewise: timewise, reference: reference).utf8))
+        try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(editorialCurveFixture(timewise: timewise, reference: reference).utf8))
     }
     let plain = try parse(nil)
     let reference = try parse(true)
@@ -213,7 +212,7 @@ private func editorialReferenceCurvesDoNotAlterPerformance(timewise: Bool) throw
     #expect(referencePlan.noteEvents == plainPlan.noteEvents)
     #expect(referencePlan.noteEvents.count == 4)
     #expect(activePlan.noteEvents.count == 3)
-    let projection = ScoreNotationProjection(plan: referencePlan, sourceScore: reference, performedScore: reference)
+    let projection = try ScoreNotationProjection(plan: referencePlan, sourceScore: reference, performedScore: reference)
     #expect(projection.curvePairing.spans.count == 2)
     #expect(projection.curvePairing.spans.allSatisfy { $0.endpoints.allSatisfy(\.isEditorialReference) })
 }
@@ -258,16 +257,16 @@ private func editorialPairingFixture(timewise: Bool) -> String {
 
 @Test(arguments: [false, true])
 private func editorialSpansDoNotPairAcrossReferenceState(timewise: Bool) throws {
-    let score = try MusicXMLParser().parse(data: Data(editorialPairingFixture(timewise: timewise).utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(editorialPairingFixture(timewise: timewise).utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
     #expect(projection.nonArpeggiatePairing.spans.count == 1)
     #expect(projection.nonArpeggiatePairing.invalidEndpoints.count == 2)
     #expect(projection.doubleTremoloPairing.spans.count == 1)
     #expect(projection.doubleTremoloPairing.invalidEndpoints.count == 2)
     #expect(projection.doubleTremoloPairing.spans.first?.startEndpoints.allSatisfy(\.isEditorialReference) == true)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-        measureSpans: score.measures, viewportWidthStaffSpaces: 240, scrollTick: 0)
+        measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 240, scrollTick: 0)
     let arpeggios = layout.marks.filter { $0.arpeggioInk != nil }
     #expect(arpeggios.count == 2)
     #expect(Set(arpeggios.map(\.id)).count == 2)

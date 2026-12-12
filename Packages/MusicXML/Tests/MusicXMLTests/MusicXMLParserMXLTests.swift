@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 @testable import MusicXML
 import Testing
 import ZIPFoundation
@@ -52,11 +51,11 @@ struct MusicXMLParserMXLTests {
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: baseURL, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: baseURL, compressionMethod: .deflate)
 
-        let score = try MusicXMLParser().parse(fileURL: mxlURL)
+        let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: mxlURL)
 
         #expect(score.notes.count == 1)
-        #expect(score.notes.first?.midiNote == 60)
-        #expect(score.notes.first?.durationTicks == ScoreTimebase.ticksPerQuarter)
+        #expect(score.notes.first?.writtenPitch == .init(step: "C", octave: 4, alter: 0))
+        #expect(score.notes.first?.durationTicks == 3840)
     }
 }
 
@@ -85,8 +84,8 @@ func repeatedMXLParsingKeepsSourceIdentityWrittenPitchAndExplicitTimingStable() 
     try archive.addEntry(with: "META-INF/container.xml", relativeTo: baseURL, compressionMethod: .deflate)
     try archive.addEntry(with: "score.xml", relativeTo: baseURL, compressionMethod: .deflate)
 
-    let first = try MusicXMLParser().parse(fileURL: mxlURL)
-    let second = try MusicXMLParser().parse(fileURL: mxlURL)
+    let first = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: mxlURL)
+    let second = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: mxlURL)
     #expect(first.notes.map(\.sourceID) == second.notes.map(\.sourceID))
     #expect(first.notes.map(\.writtenPitch) == second.notes.map(\.writtenPitch))
     #expect(first.notes.map(\.attackTicks) == [0, nil, nil])

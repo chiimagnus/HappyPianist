@@ -64,8 +64,25 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         let verse: ScoreWrittenLyric.Verse
     }
 
-    fileprivate struct LegacyEnd {
-        let note: Note
+    /// Engraving after measurement needs the note location and duration only.
+    /// Keeping the full source note here also copies all of its written styles
+    /// into every temporary anchor on the layout stack.
+    fileprivate struct AnchorNote {
+        let id: ScoreNoteOccurrenceID
+        let tick: Int
+        let staff: Int
+        let durationTicks: Int
+
+        init(_ note: Note) {
+            id = note.id
+            tick = note.tick
+            staff = note.staff
+            durationTicks = note.source.writtenDurationTicks
+        }
+    }
+
+    fileprivate struct AutomaticEnd {
+        let note: AnchorNote
         let right: Double
         let dimensions: GrandStaffStaffGeometry.Dimensions
     }
@@ -76,7 +93,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
     }
 
     struct Anchor {
-        fileprivate let note: Note
+        fileprivate let note: AnchorNote
         fileprivate let ordinal: Int
         fileprivate let source: ScoreWrittenLyric
         fileprivate let verse: ScoreWrittenLyric.Verse
@@ -91,12 +108,16 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         fileprivate let noteRight: Double
         fileprivate let dimensions: GrandStaffStaffGeometry.Dimensions
         fileprivate var baseline: Double = 0
-        fileprivate var legacyEnd: LegacyEnd?
+        fileprivate var automaticEnd: AutomaticEnd?
 
-        fileprivate var startSyllable: String? { GrandStaffLyricLayout.initialSyllabic(source) }
-        fileprivate var endSyllable: String? { GrandStaffLyricLayout.finalSyllabic(source) }
+        fileprivate var startSyllable: ScoreWrittenLyric.Syllabic? { source.initialSyllabic }
+        fileprivate var endSyllable: ScoreWrittenLyric.Syllabic? { source.finalSyllabic }
         fileprivate var extensionFact: ScoreWrittenLyric.Component? {
-            source.components.first { $0.element == "extend" }
+            source.components.first { if case .extend = $0.kind { true } else { false } }
+        }
+        fileprivate var extensionMode: ScoreWrittenLyric.Extension? {
+            guard case let .extend(mode) = extensionFact?.kind else { return nil }
+            return mode
         }
         fileprivate var hasText: Bool { !runs.isEmpty }
         fileprivate var y: Double { dimensions.height - baseline }
@@ -106,19 +127,6 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
     let labels: [Label]
     let connectors: [Connector]
     static let empty = Self(labels: [], connectors: [])
-
-    // Each elision starts a new syllable with its own optional syllabic.
-    // An internal declaration cannot describe an unspecified outer boundary.
-    private static func initialSyllabic(_ lyric: ScoreWrittenLyric) -> String? {
-        guard let first = lyric.components.first, first.element == "syllabic" else { return nil }
-        return first.text
-    }
-
-    private static func finalSyllabic(_ lyric: ScoreWrittenLyric) -> String? {
-        let index = lyric.components.lastIndex { $0.element == "elision" }.map { $0 + 1 } ?? 0
-        guard lyric.components.indices.contains(index), lyric.components[index].element == "syllabic" else { return nil }
-        return lyric.components[index].text
-    }
 
     static func measure(notes: [Note], items: [GrandStaffNotationItem], chords: [GrandStaffNotationChord],
                         beamedChordIDs: Set<String>, rests: [GrandStaffNotationRest], marks: [GrandStaffNotationMark],
@@ -138,7 +146,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             }
         }
         func dimensions(_ staff: Int, _ tick: Int) -> GrandStaffStaffGeometry.Dimensions {
-            .init(staffLayout.definition(staffNumber: staff, atTick: tick))
+            .init(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
         }
         func measureID(_ note: Note) -> ScoreMeasureOccurrenceID {
             let id = note.id.sourceID
@@ -161,7 +169,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         var namesByNumber: [Scope: [String: Set<String>]] = [:]
         for note in notes {
             for lyric in note.source.appearance.lyrics {
-                guard let number = lyric.attributes["number"], let name = lyric.attributes["name"] else { continue }
+                guard let number = lyric.declaredVerse.number, let name = lyric.declaredVerse.name else { continue }
                 numbersByName[Scope(note), default: [:]][name, default: []].insert(number)
                 namesByNumber[Scope(note), default: [:]][number, default: []].insert(name)
             }
@@ -185,32 +193,32 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             guard dim.inkScale > 0 else { continue }
             let head = headGeometry(note, dim)
             for (ordinal, lyric) in note.source.appearance.lyrics.enumerated() {
-                let verse = resolvedVerse(lyric.verse(ordinal: ordinal), scope: scope)
+                let verse = resolvedVerse(lyric.verse, scope: scope)
                 let identity = ScoreWrittenLyric.Verse(number: verse.number, name: verse.number == nil ? verse.name : nil)
-                let lane = Lane(scope: scope, above: lyric.attributes["placement"] == "above", verse: identity)
+                let lane = Lane(scope: scope, above: lyric.style.placement == .above, verse: identity)
                 let printed = lyric.isPrinted(note: note.source.appearance, isNotePrinted: note.source.isPrintObjectVisible)
                     && lyric.applies(toRepeatPass: paper ? nil : (measureByID[id]?.repeatPass ?? 1))
                 let ink = printed ? textRuns(lyric, verse: verse, scale: dim.inkScale, metrics: metrics) : ([], CGRect.zero)
-                let written = GrandStaffWrittenPosition(lyric.attributes)
+                let written = GrandStaffWrittenPosition(lyric.style)
                 let x = written?.x(automatic: head.center, origin: head.left) ?? head.center
-                let syllable = finalSyllabic(lyric)
-                let hyphen: Path? = if printed && ["begin", "middle"].contains(syllable ?? "") {
+                let syllable = lyric.finalSyllabic
+                let hyphen: Path? = if printed && (syllable == .begin || syllable == .middle) {
                     hyphenInk(lyric, verse: verse, scale: dim.inkScale, metrics: metrics)
                 } else { nil }
-                anchors.append(.init(note: note, ordinal: ordinal, source: lyric, verse: verse, lane: lane,
+                anchors.append(.init(note: .init(note), ordinal: ordinal, source: lyric, verse: verse, lane: lane,
                     epoch: epochs[id] ?? 0, visible: printed, runs: ink.0, bounds: ink.1, hyphen: hyphen,
                     xOffset: x, noteLeft: head.left, noteRight: head.right, dimensions: dim))
             }
         }
 
-        // Pre-3.0 untyped extensions use the subsequent written notes of the
-        // same voice/verse, ending before the next lyric, a rest or a repeat jump.
-        let legacy = anchors.indices.filter {
+        // Automatic extensions use the subsequent drawable notes of the same
+        // voice/verse, ending before the next anchor, a rest or a traversal jump.
+        let automatic = anchors.indices.filter {
             anchors[$0].visible && anchors[$0].hasText
-                && anchors[$0].extensionFact != nil && anchors[$0].extensionFact?.attributes["type"] == nil
+                && anchors[$0].extensionMode == .automatic
         }
-        if !legacy.isEmpty {
-            let scopes = Set(legacy.map { anchors[$0].lane.scope })
+        if !automatic.isEmpty {
+            let scopes = Set(automatic.map { anchors[$0].lane.scope })
             let notesByScope = Dictionary(grouping: notes.filter { scopes.contains(Scope($0)) }, by: Scope.init)
                 .mapValues { $0.sorted { ($0.tick, $0.id.sourceID.sourceOrdinal) < ($1.tick, $1.id.sourceID.sourceOrdinal) } }
             let indexByID = Dictionary(uniqueKeysWithValues: notesByScope.values.flatMap {
@@ -220,21 +228,21 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 let ordered = group.sorted { (anchors[$0].note.tick, anchors[$0].ordinal) < (anchors[$1].note.tick, anchors[$1].ordinal) }
                 for (offset, index) in ordered.enumerated() {
                     let a = anchors[index]
-                    guard a.visible, a.hasText, a.extensionFact != nil, a.extensionFact?.attributes["type"] == nil,
+                    guard a.visible, a.hasText, a.extensionMode == .automatic,
                           let notes = notesByScope[a.lane.scope], let noteIndex = indexByID[a.note.id] else { continue }
                     let next = ordered.dropFirst(offset + 1).first.map { anchors[$0] }
                     // Explicit continuation/stop declarations own their endpoints.
                     if let next, next.visible, next.epoch == a.epoch, !next.hasText, next.extensionFact != nil { continue }
-                    var end: LegacyEnd?
+                    var end: AutomaticEnd?
                     for note in notes.dropFirst(noteIndex + 1) {
                         guard (epochs[measureID(note)] ?? 0) == a.epoch, note.tick < (next?.note.tick ?? Int.max),
                               !note.source.isRest else { break }
                         guard note.tick > a.note.tick, note.source.isPrintObjectVisible else { continue }
                         let dim = dimensions(note.staff, note.tick)
                         guard dim.inkScale > 0 else { break }
-                        end = .init(note: note, right: headGeometry(note, dim).right, dimensions: dim)
+                        end = .init(note: .init(note), right: headGeometry(note, dim).right, dimensions: dim)
                     }
-                    anchors[index].legacyEnd = end
+                    anchors[index].automaticEnd = end
                 }
             }
         }
@@ -310,7 +318,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             for index in indices {
                 let height = anchors[index].dimensions.height
                 let automatic = lane.above ? height + margin + descent : -margin - ascent
-                anchors[index].baseline = GrandStaffWrittenPosition(anchors[index].source.attributes)?
+                anchors[index].baseline = GrandStaffWrittenPosition(anchors[index].source.style)?
                     .y(automatic: automatic, origin: height) ?? automatic
             }
             occupied[side] = margin + ascent + descent
@@ -325,23 +333,23 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         var pen = 0.0
         var runs: [Run] = []
         var bounds = CGRect.null
-        for component in lyric.components where component.element == "text" || component.element == "elision" {
+        for component in lyric.components where component.kind == .text || component.kind == .elision {
             let ink: GrandStaffWrittenTextInk
-            if component.element == "elision", component.text.isEmpty {
-                let name = component.attributes["smufl"] ?? "lyricsElision"
+            if component.kind == .elision, component.text.isEmpty {
+                let name = component.style.smuflName ?? "lyricsElision"
                 guard name.hasPrefix("lyrics"), let token = GrandStaffGlyphToken(rawValue: name) else { continue }
-                let style = metrics.lyricAttributes(verse, local: component.attributes)
-                let size = metrics.wordFontRatio(style["font-size"], referenceEmStaffSpaces: em)
-                ink = GrandStaffWrittenTextInk.measure(token.glyph, attributes: [:], musicFont: true,
+                let style = metrics.lyricAttributes(verse, local: component.style)
+                let size = metrics.wordFontRatio(style.fontSize, referenceEmStaffSpaces: em)
+                ink = GrandStaffWrittenTextInk.measure(token.glyph, attributes: .init(), musicFont: true,
                     referenceEmStaffSpaces: em * size)
             } else {
-                ink = GrandStaffWrittenTextInk.measure(component.text, attributes: component.attributes,
+                ink = GrandStaffWrittenTextInk.measure(component.text, attributes: component.style,
                     referenceEmStaffSpaces: em, metrics: metrics, lyricVerse: verse)
             }
             let path = Path(ink.path).applying(.init(a: scale, b: 0, c: 0, d: scale, tx: pen, ty: 0))
             if !path.isEmpty {
                 bounds = bounds.union(path.boundingRect)
-                let color = GrandStaffWrittenColor.argb(component.attributes["color"] ?? lyric.attributes["color"])
+                let color = component.style.declaredFields.contains(.color) ? component.style.color : lyric.style.color
                 runs.append(.init(path: path, argb: color))
             }
             pen += ink.advance * scale
@@ -350,11 +358,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         let enclosure = metrics.editorialEnclosurePath(bounds: bounds, editorial: lyric.editorial)
         if !enclosure.isEmpty {
             bounds = bounds.union(enclosure.boundingRect)
-            runs.append(.init(path: enclosure, argb: GrandStaffWrittenColor.argb(lyric.attributes["color"])))
+            runs.append(.init(path: enclosure, argb: lyric.style.color))
         }
-        let offset: Double = switch lyric.attributes["justify"] {
-        case "left": -bounds.minX
-        case "right": -bounds.maxX
+        let offset: Double = switch lyric.style.justification {
+        case .left: -bounds.minX
+        case .right: -bounds.maxX
         default: -bounds.midX
         }
         let shifted = runs.map { Run(path: $0.path.applying(.init(translationX: offset, y: 0)), argb: $0.argb) }
@@ -363,7 +371,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
 
     private static func hyphenInk(_ lyric: ScoreWrittenLyric, verse: ScoreWrittenLyric.Verse,
                                   scale: Double, metrics: GrandStaffEngravingMetrics) -> Path? {
-        let style = lyric.components.last { $0.element == "text" }?.attributes ?? [:]
+        let style = lyric.components.last { $0.kind == .text }?.style ?? .init()
         let ink = GrandStaffWrittenTextInk.measure("-", attributes: style, referenceEmStaffSpaces: 0.92,
             metrics: metrics, lyricVerse: verse)
         let path = Path(ink.path).applying(.init(scaleX: scale, y: scale))
@@ -376,7 +384,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             // Reserve the measured hyphen, not a fixed amount that can drop
             // syllable connectors when the written font or size changes.
             let gap = anchor.hyphen.map { $0.boundingRect.width + 0.24 } ?? 0
-            return .init(tick: anchor.note.tick, durationTicks: anchor.note.source.writtenDurationTicks,
+            return .init(tick: anchor.note.tick, durationTicks: anchor.note.durationTicks,
                 leftExtent: max(0, -anchor.xOffset - anchor.bounds.minX),
                 rightExtent: max(0, anchor.xOffset + anchor.bounds.maxX + gap))
         }
@@ -396,7 +404,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 staff: $0.note.staff, point: point($0, x: position($0)), runs: $0.runs, bounds: $0.bounds)
         }
         var connectors: [Connector] = []
-        func append(_ start: Anchor, _ end: Note, startPoint: GrandStaffLinePoint,
+        func append(_ start: Anchor, _ end: AnchorNote, startPoint: GrandStaffLinePoint,
                     endPoint: GrandStaffLinePoint, kind: Connector.Kind, color: UInt32?) {
             guard startPoint.x < endPoint.x, start.note.tick <= end.tick else { return }
             connectors.append(.init(startOwner: start.note.id, endOwner: end.id,
@@ -406,18 +414,18 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         func hyphens(_ a: Anchor, _ b: Anchor) {
             let left = position(a) + a.bounds.maxX + 0.12, right = position(b) + b.bounds.minX - 0.12
             guard let path = a.hyphen else { return }
-            let style = a.source.components.last { $0.element == "text" }?.attributes ?? [:]
+            let style = a.source.components.last { $0.kind == .text }?.style ?? .init()
             let bounds = path.boundingRect
             guard right - left >= bounds.width else { return }
-            let distance = metrics.defaults.distances["hyphen"].flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1.2
+            let distance = metrics.defaults.distances[.hyphen].flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1.2
             let interval = max(bounds.width + 0.25, distance)
             let first = ((right - left) - floor(((right - left) - bounds.width) / interval) * interval) / 2
             append(a, b.note, startPoint: point(a, x: left), endPoint: point(b, x: right),
                 kind: .hyphens(path: path, interval: interval, first: first),
-                color: GrandStaffWrittenColor.argb(style["color"] ?? a.source.attributes["color"]))
+                color: style.declaredFields.contains(.color) ? style.color : a.source.style.color)
         }
         func extensionPoint(_ anchor: Anchor) -> GrandStaffLinePoint {
-            let written = anchor.extensionFact.flatMap { GrandStaffWrittenPosition($0.attributes) }
+            let written = anchor.extensionFact.flatMap { GrandStaffWrittenPosition($0.style) }
             let automaticX = anchor.hasText ? anchor.xOffset + anchor.bounds.maxX + 0.15 : anchor.noteRight
             let rhythmic = position(anchor) - anchor.xOffset
             let x = rhythmic + (written?.x(automatic: automaticX, origin: anchor.noteLeft) ?? automaticX)
@@ -425,10 +433,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             let y = anchor.dimensions.height - (written?.y(automatic: baseline, origin: anchor.dimensions.height) ?? baseline)
             return point(anchor, x: x, y: y)
         }
-        func extensionLine(_ a: Anchor, end: Note, point: GrandStaffLinePoint) {
-            let color = GrandStaffWrittenColor.argb(a.extensionFact?.attributes["color"] ?? a.source.attributes["color"])
+        func extensionLine(_ a: Anchor, end: AnchorNote, point: GrandStaffLinePoint) {
+            let style = a.extensionFact?.style
+            let color = style?.declaredFields.contains(.color) == true ? style?.color : a.source.style.color
             append(a, end, startPoint: extensionPoint(a), endPoint: point,
-                kind: .extend(width: metrics.lineWidth("extend", fallback: 0.10)), color: color)
+                kind: .extend(width: metrics.lineWidth(.lyricExtension, fallback: 0.10)), color: color)
         }
         func extensionLine(_ a: Anchor, _ b: Anchor) {
             extensionLine(a, end: b.note, point: extensionPoint(b))
@@ -447,21 +456,21 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 epoch = anchor.epoch
                 guard anchor.visible else { continue }
                 if anchor.hasText {
-                    if let a = previousText, ["begin", "middle"].contains(a.endSyllable ?? ""),
-                       ["middle", "end"].contains(anchor.startSyllable ?? "") { hyphens(a, anchor) }
+                    if let a = previousText, (a.endSyllable == .begin || a.endSyllable == .middle),
+                       (anchor.startSyllable == .middle || anchor.startSyllable == .end) { hyphens(a, anchor) }
                     previousText = anchor
                 }
-                switch anchor.extensionFact?.attributes["type"] {
-                case "start": open = anchor
-                case "continue":
+                switch anchor.extensionMode {
+                case .start: open = anchor
+                case .continuation:
                     if let a = open { extensionLine(a, anchor); open = anchor }
-                case "stop":
+                case .stop:
                     if let a = open { extensionLine(a, anchor) }
                     open = nil
                 default:
                     if anchor.extensionFact != nil {
                         if anchor.hasText {
-                            if let end = anchor.legacyEnd {
+                            if let end = anchor.automaticEnd {
                                 let x = (spacing.rhythmicPositionsByTick[end.note.tick] ?? spacing.position(at: Double(end.note.tick))) + end.right
                                 extensionLine(anchor, end: end.note, point: .init(x: x, staffBlend: anchor.blend,
                                     y: end.dimensions.height - anchor.baseline + 0.12))
@@ -517,7 +526,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
     func extentSteps(staffLayout: ScoreStaffLayout) -> [(tick: Int, staffNumber: Int, step: Int)] {
         func steps(tick: Int, staff: Int, point: GrandStaffLinePoint, low: Double, high: Double)
             -> [(Int, Int, Int)] {
-            let dim = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: staff, atTick: tick))
+            let dim = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
             let baseline = dim.height - point.y
             return dim.staffSteps(lower: baseline + low, upper: baseline + high).map { (tick, staff, $0) }
         }

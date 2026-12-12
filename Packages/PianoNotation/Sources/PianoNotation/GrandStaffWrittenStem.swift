@@ -1,3 +1,5 @@
+import MusicCore
+
 /// Resolved engraving attributes of the visible source note owning a shared stem.
 /// Coordinates remain in global staff spaces until viewport projection.
 struct GrandStaffWrittenStem: Equatable, Sendable {
@@ -7,9 +9,9 @@ struct GrandStaffWrittenStem: Equatable, Sendable {
     let staffNumber: Int
     let noteheadLeft: Double
 
-    init?(attributes: [String: String], staffNumber: Int, noteheadLeft: Double, noteARGB: UInt32? = nil) {
+    init?(attributes: ScoreWrittenStyle, staffNumber: Int, noteheadLeft: Double, noteARGB: UInt32? = nil) {
         let position = GrandStaffWrittenPosition(attributes)
-        let argb = GrandStaffWrittenColor.argb(attributes["color"]) ?? noteARGB
+        let argb = attributes.color ?? noteARGB
         guard position != nil || argb != nil else { return nil }
         self.position = position
         self.argb = argb

@@ -8,9 +8,9 @@ import Testing
 @Test
 func measuredAndUnmeasuredSingleTremolosKeepWrittenIdentityWithoutChangingPlayback() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/single-tremolo-notation.musicxml"), encoding: .utf8)
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let hidden = xml.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">")
-    let control = try MusicXMLParser().parse(data: Data(hidden.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(hidden.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let controlExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: control)
     #expect(source.notes.count == 21 && expanded.notes.count == 42)
@@ -20,7 +20,7 @@ func measuredAndUnmeasuredSingleTremolosKeepWrittenIdentityWithoutChangingPlayba
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     let marks = projection.sourceNotes.flatMap(\.performanceNotations).filter { $0.kind == .tremolo }
     #expect(marks.count == 21)
     #expect(Set(marks.compactMap(\.sourceID)).count == 21)
@@ -41,7 +41,7 @@ func measuredAndUnmeasuredSingleTremolosKeepWrittenIdentityWithoutChangingPlayba
     let beamedIDs = Set(layout.beams.flatMap(\.chordIDs))
     #expect(layout.chords.filter { beamedIDs.contains($0.id) && !$0.singleTremolos.isEmpty }.count == 16)
     #expect(prepared.tremoloHeadroomStaffSpaces > 6)
-    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
+    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
     let hiddenLayout = service.makeLayout(projection: controlProjection, viewportWidthStaffSpaces: 10_000, scrollTick: 0)
     #expect(hiddenLayout.chords.flatMap(\.singleTremolos).isEmpty)
 }

@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -36,9 +35,9 @@ func articulationSourceIdentityVisibilityAndShapeSurviveImportAndRepeat(variant:
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     try #require(score.notes.count == 2)
     let note = score.notes[0]
@@ -46,14 +45,14 @@ func articulationSourceIdentityVisibilityAndShapeSurviveImportAndRepeat(variant:
     try #require(signs.count == 7)
     #expect(signs.map(\.rawElementToken) == ["accent", "accent", "strong-accent", "detached-legato", "soft-accent", "other-articulation", "accent"])
     #expect(signs.compactMap(\.writtenArticulation) == [.accent, .accent, .strongAccentDown, .detachedLegato, .softAccent, .accent])
-    #expect(signs[0].attributes == ["placement": "above", "default-x": "4", "color": "#123456"])
-    #expect(signs[1].placementToken == "below")
+    #expect(signs[0].style.sourceAttributes == .init(["placement": "above", "default-x": "4", "color": "#123456"]))
+    #expect(signs[1].style.placement == .below)
     #expect(signs[5].textToken == "future")
     #expect(signs[5].writtenArticulation == nil)
     #expect(signs.dropLast().allSatisfy { $0.isPrintObjectVisible })
     #expect(!signs[6].isPrintObjectVisible)
     #expect(note.articulations == [.accent, .detachedLegato])
-    let pauses = note.performanceNotations.compactMap(\.writtenPauseAppearance)
+    let pauses = note.performanceNotations.compactMap(\.pauseAppearance)
     #expect(pauses.compactMap(\.writtenArticulation) == [.breathTick, .caesuraSingle, .breathSalzedo])
     #expect(pauses.map(\.isPrintObjectVisible) == [true, true, false])
     let ids = signs.compactMap(\.sourceID) + note.performanceNotations.compactMap(\.sourceID)
@@ -61,7 +60,7 @@ func articulationSourceIdentityVisibilityAndShapeSurviveImportAndRepeat(variant:
     #expect(Set(ids).count == ids.count)
     #expect(ids.allSatisfy { $0.sourceNoteID == note.sourceID })
     #expect(score.notes[1].appearance.articulationAppearances.first?.isPrintObjectVisible == false)
-    #expect(score.notes[1].performanceNotations.first?.writtenPauseAppearance?.isPrintObjectVisible == false)
+    #expect(score.notes[1].performanceNotations.first?.pauseAppearance?.isPrintObjectVisible == false)
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.notes.map(\.appearance) == score.notes.map(\.appearance))
     #expect(filtered.notes.map(\.performanceNotations) == score.notes.map(\.performanceNotations))

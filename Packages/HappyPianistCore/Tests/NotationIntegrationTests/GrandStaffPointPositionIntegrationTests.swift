@@ -32,12 +32,12 @@ func writtenPointPositionsRespectNoteAndStaffOriginsAcrossRepeats() throws {
                     <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
                     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
                     """
-                    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+                    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: expanded)
-                    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
                     #expect(projection.fallbacks.isEmpty)
-                    return (plan, service.makeLayout(projection: projection, measureSpans: expanded.measures,
+                    return (plan, service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 2_000, scrollTick: 0))
                 }
                 func marks(_ layout: GrandStaffNotationLayout) -> [GrandStaffNotationMark] {
@@ -115,9 +115,9 @@ func displacedPointInkRemainsVisibleWhenItsOwnerLeavesTheViewport() throws {
                     <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
                     </measure></part></score-partwise>
                     """
-                let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-                let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-                let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures))
+                let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+                let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+                let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
                 let view = GrandStaffNotationPresentationViewModel()
                 func snapshot(tick: Double) -> GrandStaffNotationPresentation {
                     view.makePresentation(size: .init(width: 360, height: 320), lineSpacing: 22,
@@ -147,7 +147,7 @@ func displacedPointInkRemainsVisibleWhenItsOwnerLeavesTheViewport() throws {
 @Test
 func absolutePointPositionsFollowDisplacedChordMembersAndWrittenSizes() throws {
     let metrics = GrandStaffEngravingMetrics()
-    for size in ScoreNoteSize.writtenSizes {
+    for size in [ScoreNoteSize.full, .cue, .graceCue, .large] {
         let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
@@ -155,9 +155,9 @@ func absolutePointPositionsFollowDisplacedChordMembersAndWrittenSizes() throws {
             <note><chord/><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type size="\(size.rawValue)">quarter</type><stem>up</stem><notations><fermata default-x="20" default-y="50"/></notations></note>
             </measure></part></score-partwise>
             """
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-        let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: score.measures,
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
             viewportWidthStaffSpaces: 2_000, scrollTick: 0)
         #expect(layout.items.count == 2 && layout.marks.count == 2)
         #expect(Set(layout.items.map(\.noteheadXOffset)).count == 2)

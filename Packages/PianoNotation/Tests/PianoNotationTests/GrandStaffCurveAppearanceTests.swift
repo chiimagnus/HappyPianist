@@ -5,11 +5,11 @@ import Testing
 
 @Test func curveAppearanceResolvesValidIndependentWrittenProperties() {
     let curve = GrandStaffCurveAppearance(
-        start: ["placement": "above", "orientation": "under", "line-type": "invalid",
-                "color": "#FF102030", "dash-length": "0", "bezier-x": "15"],
-        end: ["placement": "below", "orientation": "over", "line-type": "dashed",
-              "color": "#FF405060", "dash-length": "8", "space-length": "4",
-              "bezier-y": "-12", "default-y": "30", "relative-y": "-5"])
+        start: .init(line: .init(style: .init(color: 0xFF102030, placement: .above), dashLength: 0),
+            isOver: false, controlX: 15),
+        end: .init(line: .init(style: .init(position: .init(defaultY: 30, relativeY: -5),
+            color: 0xFF405060, placement: .below), lineType: .dashed, dashLength: 8, spaceLength: 4),
+            isOver: true, controlY: -12))
     #expect(curve.anchorIsAbove(voice: 2))
     #expect(!curve.curveIsAbove(voice: 2))
     #expect(curve.line.lineType == .dashed)
@@ -19,11 +19,10 @@ import Testing
     #expect(curve.end.controlX == nil && curve.end.controlY == -1.2)
     #expect(curve.end.staffY(automatic: 0) == 6.5)
     for type in ScoreWrittenLineType.allCases {
-        #expect(GrandStaffCurveAppearance(start: ["line-type": type.rawValue], end: [:]).line.lineType == type)
+        #expect(GrandStaffCurveAppearance(start: .init(line: .init(lineType: type)), end: .init()).line.lineType == type)
     }
-    let invalid = GrandStaffCurveAppearance(start: ["color": "#invalid", "bezier-x": "nan",
-        "default-y": "inf", "orientation": "invalid"], end: [:])
-    let plain = GrandStaffCurveAppearance(start: [:], end: [:])
+    let invalid = GrandStaffCurveAppearance(start: .init(line: .init(style: .init(position: .init(defaultY: .infinity))), controlX: .nan), end: .init())
+    let plain = GrandStaffCurveAppearance(start: .init(), end: .init())
     #expect(invalid == plain)
     #expect(plain.anchorIsAbove(voice: 1) && !plain.anchorIsAbove(voice: 2))
 }
@@ -33,8 +32,8 @@ import Testing
     let plain = GrandStaffCurveGeometry(start: start, end: end,
         startControl: nil, endControl: nil, isAbove: true, height: 1.4, spacing: 10)
     let explicit = GrandStaffCurveGeometry(start: start, end: end,
-        startControl: .init(["bezier-x": "20", "bezier-y": "30"]),
-        endControl: .init(["bezier-x": "-25"]), isAbove: true, height: 1.4, spacing: 10)
+        startControl: .init(.init(controlX: 20, controlY: 30)),
+        endControl: .init(.init(controlX: -25)), isAbove: true, height: 1.4, spacing: 10)
     #expect(!plain.usesCubic && explicit.usesCubic)
     #expect(explicit.control1 == CGPoint(x: 40, y: 20))
     #expect(explicit.control2.x == 135 && explicit.control2.y == plain.control2.y)

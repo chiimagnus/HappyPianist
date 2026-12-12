@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 @testable import MusicXML
 import Testing
 
@@ -26,32 +25,32 @@ func writtenPrintDeclarationsKeepDefaultsAndMeasureIdentityThroughRepeatedVisits
     }.joined()
     let root = timewise ? "score-timewise" : "score-partwise"
     let xml = "<\(root) version=\"4.0\">\(defaults)\(header)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let part = try #require(score.partMetadata.first)
     #expect(part.name == "Piano" && part.abbreviation == "Pno.")
     #expect(part.writtenNames.map(\.name) == ["part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"])
     #expect(part.writtenNames[0].attributes["color"] == "#112233")
     #expect(part.writtenNames[1].children.map(\.text) == [" Grand & ", "flat"])
     #expect(part.writtenNames[3].attributes["print-object"] == "no")
-    let raw = try #require(score.writtenDefaults)
+    let raw = try #require(score.sourceDefaults)
     #expect(raw.children.map(\.name) == ["scaling", "page-layout"])
     #expect(raw.children[0].children.map(\.text) == ["7", "40"])
-    #expect(score.writtenMeasureAttributes[score.measures[0].sourceMeasureID]?["implicit"] == "yes")
-    #expect(score.writtenMeasureAttributes[score.measures[1].sourceMeasureID]?["width"] == "400")
-    #expect(score.writtenMeasureAttributes[score.measures[1].sourceMeasureID]?["text"] == "2a")
-    let declaration = try #require(score.writtenAttributes.first { $0.element.name == "print" })
+    #expect(score.sourceMeasureAttributes[score.measures[0].sourceMeasureID]?.sourceValue(for: "implicit") == "yes")
+    #expect(score.sourceMeasureAttributes[score.measures[1].sourceMeasureID]?.sourceValue(for: "width") == "400")
+    #expect(score.sourceMeasureAttributes[score.measures[1].sourceMeasureID]?.sourceValue(for: "text") == "2a")
+    let declaration = try #require(score.writtenAttributes.first { $0.sourceElement?.name == "print" })
     #expect(declaration.sourceMeasureID == score.measures[1].sourceMeasureID && declaration.offsetTicks == 0)
-    #expect(declaration.element.attributes == ["new-system": "yes", "id": "printed-system"])
-    #expect(declaration.element.children.first?.children.first?.text == " A & B ")
+    #expect(declaration.sourceElement?.attributes == ["new-system": "yes", "id": "printed-system"])
+    #expect(declaration.sourceElement?.children.first?.children.first?.text == " A & B ")
     let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(expanded.approximationReason == nil)
     #expect(expanded.score.notes.count == 5)
     #expect(expanded.score.partMetadata == score.partMetadata)
     #expect(score.filtering(toPartIDs: ["P1"]).partMetadata == score.partMetadata)
     #expect(score.filtering(toPartIDs: ["P2"]).partMetadata.isEmpty)
-    #expect(expanded.score.writtenDefaults == score.writtenDefaults)
-    #expect(expanded.score.writtenMeasureAttributes == score.writtenMeasureAttributes)
+    #expect(expanded.score.sourceDefaults == score.sourceDefaults)
+    #expect(expanded.score.sourceMeasureAttributes == score.sourceMeasureAttributes)
     #expect(expanded.score.writtenAttributes == score.writtenAttributes)
-    #expect(score.filtering(toPartIDs: ["P2"]).writtenMeasureAttributes.isEmpty)
-    #expect(score.filtering(toPartIDs: ["P2"]).writtenDefaults == raw)
+    #expect(score.filtering(toPartIDs: ["P2"]).sourceMeasureAttributes.isEmpty)
+    #expect(score.filtering(toPartIDs: ["P2"]).sourceDefaults == raw)
 }

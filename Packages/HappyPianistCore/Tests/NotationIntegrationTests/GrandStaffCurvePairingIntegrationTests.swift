@@ -23,12 +23,12 @@ func writtenCurveContinuationNumberAndEnharmonicIdentitySurviveRepeats() throws 
             <barline location="right"><repeat direction="backward"/></barline>
             </measure></part></score-partwise>
             """
-            let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+            let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
             let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
             let plan = makeTestScorePerformancePlan(from: expanded)
-            let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+            let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
             let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-                measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+                measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
             let endpoints = kind == "tied"
                 ? layout.ties.map { ($0.startOccurrenceID, $0.endOccurrenceID, $0.appearance) }
                 : layout.slurs.map { ($0.startOccurrenceID, $0.endOccurrenceID, $0.appearance) }
@@ -56,8 +56,8 @@ func writtenCurvePairingHonorsIndependentContinuationControlsAndHiddenEndpoints(
             <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>2</staff><notations\(printout)><\(kind) type="continue" number="2" bezier-x="-15" bezier-y="12"\(extra)/></notations></note>
             </measure></part></score-partwise>
             """
-            let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-            let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+            let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+            let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
             let span = try #require(projection.curvePairing.spans.first)
             #expect(span.endpoints.map(\.role) == [.start, .continuation, .stop])
             #expect(span.endpoints.map(\.isVisible) == [true, !hidden, true])
@@ -87,12 +87,12 @@ func writtenLocalTiesNeverAttachToAnotherOccurrence() throws {
     <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
         sourceScore: score, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-        measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(projection.curvePairing.spans.count == 2)
     #expect(projection.curvePairing.occurrences.count == 4)
     #expect(projection.curvePairing.invalidEndpoints.isEmpty)

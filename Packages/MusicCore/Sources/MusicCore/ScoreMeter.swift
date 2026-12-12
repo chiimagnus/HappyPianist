@@ -1,6 +1,9 @@
 import Foundation
 
 public struct ScoreMeter: Equatable, Hashable, Sendable {
+    public enum Symbol: String, Hashable, Sendable { case normal, common, cut, singleNumber, note, dottedNote }
+    public enum Separator: String, Hashable, Sendable { case none, horizontal, diagonal, vertical, adjacent }
+    public enum Relation: String, Hashable, Sendable { case parentheses, bracket, equals, slash, space, hyphen }
     public struct Component: Equatable, Hashable, Sendable {
         public let beatGroups: [Int]
         public let beatType: Int
@@ -21,30 +24,28 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
 
     public struct Interchangeable: Equatable, Hashable, Sendable {
         public let components: [Component]
-        public let symbolToken: String?
-        public let separatorToken: String?
-        public let relationToken: String?
+        public let symbol: Symbol?
+        public let separator: Separator?
+        public let relation: Relation?
 
-        public init(components: [Component], symbolToken: String?, separatorToken: String?, relationToken: String?) {
+        public init(components: [Component], symbol: Symbol?, separator: Separator?, relation: Relation?) {
             self.components = components
-            self.symbolToken = symbolToken
-            self.separatorToken = separatorToken
-            self.relationToken = relationToken
+            self.symbol = symbol
+            self.separator = separator
+            self.relation = relation
         }
     }
 
     public let components: [Component]
-    public let symbolToken: String?
+    public let symbol: Symbol?
     public let isSenzaMisura: Bool
     public let approximation: String?
-    public let separatorToken: String?
-    public let printObjectToken: String?
+    public let separator: Separator?
+    public let isPrintObjectVisible: Bool
     public let senzaMisuraText: String?
     public let interchangeable: Interchangeable?
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
     public let editorial: ScoreEditorial?
-
-    public var isPrintObjectVisible: Bool { printObjectToken != "no" }
 
     public var displayText: String {
         if isSenzaMisura { return "senza misura" }
@@ -59,32 +60,32 @@ public struct ScoreMeter: Equatable, Hashable, Sendable {
         components.first?.beatType ?? 4
     }
 
-    public init(beats: Int, beatType: Int, symbolToken: String? = nil) {
+    public init(beats: Int, beatType: Int, symbol: Symbol? = nil) {
         self.init(components: [.init(beatGroups: [beats], beatType: beatType)],
-                  symbolToken: symbolToken, isSenzaMisura: false, approximation: nil)
+                  symbol: symbol, isSenzaMisura: false, approximation: nil)
     }
 
     public init(
         components: [Component],
-        symbolToken: String?,
+        symbol: Symbol?,
         isSenzaMisura: Bool,
         approximation: String?,
-        separatorToken: String? = nil,
-        printObjectToken: String? = nil,
+        separator: Separator? = nil,
+        isPrintObjectVisible: Bool = true,
         senzaMisuraText: String? = nil,
         interchangeable: Interchangeable? = nil,
-        attributes: [String: String] = [:],
+        style: ScoreWrittenStyle = .init(),
         editorial: ScoreEditorial? = nil
     ) {
         self.components = components
-        self.symbolToken = symbolToken
+        self.symbol = symbol
         self.isSenzaMisura = isSenzaMisura
         self.approximation = approximation
-        self.separatorToken = separatorToken
-        self.printObjectToken = printObjectToken
+        self.separator = separator
+        self.isPrintObjectVisible = isPrintObjectVisible
         self.senzaMisuraText = senzaMisuraText
         self.interchangeable = interchangeable
-        self.attributes = attributes
+        self.style = style
         self.editorial = editorial
     }
 }

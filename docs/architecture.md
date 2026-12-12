@@ -50,6 +50,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 | RealityKitContent | 独立手部素材的原生导入验证 | 仅测试目标依赖，不参与正式欣赏运行时 |
 
 MusicXML、MIDIFile、MusicCore、MIDIIO 四个基础包互不依赖；独立不等于拒绝合理的系统 API 或第三方工具库。
+ScorePerformance 的目标职责包含归档值既有版本的纯一致性校验；未来产品默认不能静默改变历史合同，产品生成策略、通用求解算法与来源/键盘/归档整链认证仍由各自实际所有者负责。
 格式模型忠实表达具体文件，通用模型表达音乐本身；转换及产品策略在上层显式完成，优先复用现有适配入口，不预建 Adapter SPM。
 MusicXML 独立提供已支持的格式声明、缺省与作用域、源端点关联、属性恢复、筛选及反复/导航结构结果。XML 的 number、type、继承及源配对规则只有 SDK 一处实现；MusicCore 接收已解释、已关联的中立事实，不再次解析格式字符串。
 MusicCore 保留中立音高、节奏、跨度与 occurrence 规则，包括精确显示时值推断，不从单 part 自动造双谱表；必要的钢琴显示默认由 ScorePreparation 或 PianoNotation 的实际钢琴布局显式提供。选谱、力度/速度取舍等产品策略由实际产品所有者提供。PianoNotation 消费中立记谱语义与布局约束，保留钢琴排版能力，不解释 XML 属性。必要的 opaque provenance 仅保留真实身份或归档用途，不能驱动音乐或绘制行为。
@@ -100,7 +101,8 @@ HappyPianistAVP/
 移除 HappyPianistCore 与宿主后，MusicXML 仍须独立提供全部既有类型化格式能力；外部消费者不必重解析 XML。ScorePerformance 移除求解器后仍能表达真实计划并完成调度；PianoStage 移除 Recital 业务后仍保有原生钢琴的几何、机构与所属资源生命周期。专业引擎、共享运行时和研究工具按各自职责提供实际能力，不以把算法搬回产品或宿主换取无依赖。
 按[独立能力验收](testing.md#independent-capability-acceptance)核对公开消费者、语义能力与真实接线；编译图、目录归位或产品回归单独通过均不能代替此判据。
 统一音乐事实与演奏数据流详见[目标音乐数据流](data-flow.md#target-music-flow)。
-MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补充审查](../.github/features/piano-notation-engine/audit-p0-package-independence.md)；实施与收紧依赖门禁归[架构计划 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)，不重复开启原记谱 P0。
+MusicXML 在 P1 冻结版本中对 MusicCore 的耦合、整改依据和核销条件见 [P0 补充审查](../.github/features/piano-notation-engine/audit-p0-package-independence.md)；该审查保留历史问题，当前源码边界以下文为准。
+实施与最终验收归[架构计划 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)，不重复开启原记谱 P0。
 
 ## 现有模块与所有权
 
@@ -122,7 +124,10 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 `GrandPiano` 已集中钢琴机构，但几何类型仍与欣赏空间归档同文件，校验也使用欣赏归档错误；独立钢琴职责将在 P3 同步拆开，不能把当前目录共享视为已经完成该边界。
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
-`Packages/MusicXML` 已拆为格式包，当前仍直接依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。MusicXML → MusicCore 是待整改的过渡依赖，不符合上述长期目标；现行 manifest 和公共 API 尚未完成分离。
+`Packages/MusicXML` 的当前 manifest 仅依赖 ZIPFoundation，公开模型与格式实现使用 SDK 自有类型，保留现行支持的格式语义、验证、分谱筛选及结构展开。
+`Practice` 消费类型化结果并映射到 MusicCore，拥有产品的钢琴归并、选择与手别规则。
+P1 冻结版本中的 MusicXML → MusicCore 耦合已移除；P2-T1 已按[本次验收边界](../.github/features/architecture-refactoring/plan-p2.md#p2-t1-acceptance)完成有界核销，原纸面严格 Red、Host 失败及未验设备条件仍保留。
+中立演奏事实、专业引擎与 ScorePreparation 的后续拆分归 P2-T2 至 P2-T4，尚未完成。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。

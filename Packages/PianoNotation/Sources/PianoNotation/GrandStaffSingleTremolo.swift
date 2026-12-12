@@ -5,7 +5,7 @@ import SwiftUI
 /// members share ink but retain every source notation identity.
 struct GrandStaffSingleTremolo: Equatable {
     let symbol: ScoreSingleTremolo
-    let placementToken: String?
+    let placement: ScorePlacement?
     let sourceIDs: [ScoreNotationSourceID]
     let editorial: GrandStaffEditorialStyle
 
@@ -13,15 +13,15 @@ struct GrandStaffSingleTremolo: Equatable {
         guard notation.isPrintObjectVisible, let symbol = notation.writtenSingleTremolo else { return nil }
         if case .measured(strokes: 0) = symbol { return nil }
         self.symbol = symbol
-        placementToken = notation.placementToken
+        placement = notation.style.placement
         sourceIDs = notation.sourceID.map { [$0] } ?? []
         editorial = .init([notation.editorial], metrics: metrics)
     }
 
-    private init(symbol: ScoreSingleTremolo, placementToken: String?, sourceIDs: [ScoreNotationSourceID],
+    private init(symbol: ScoreSingleTremolo, placement: ScorePlacement?, sourceIDs: [ScoreNotationSourceID],
                  editorial: GrandStaffEditorialStyle) {
         self.symbol = symbol
-        self.placementToken = placementToken
+        self.placement = placement
         self.sourceIDs = sourceIDs
         self.editorial = editorial
     }
@@ -30,11 +30,11 @@ struct GrandStaffSingleTremolo: Equatable {
         var result: [Self] = []
         for sign in signs {
             if let index = result.firstIndex(where: {
-                $0.symbol == sign.symbol && $0.placementToken == sign.placementToken && $0.editorial == sign.editorial
+                $0.symbol == sign.symbol && $0.placement == sign.placement && $0.editorial == sign.editorial
             }) {
                 let existing = result[index]
                 let identities = Set(existing.sourceIDs + sign.sourceIDs).sorted { $0.description < $1.description }
-                result[index] = .init(symbol: sign.symbol, placementToken: sign.placementToken,
+                result[index] = .init(symbol: sign.symbol, placement: sign.placement,
                     sourceIDs: identities, editorial: sign.editorial)
             } else {
                 result.append(sign)

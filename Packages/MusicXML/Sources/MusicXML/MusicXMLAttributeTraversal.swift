@@ -1,4 +1,3 @@
-import MusicCore
 
 /// Persistent attributes follow the written position, not the previously played
 /// measure. The performed stream may need to reassert inherited source values
@@ -12,12 +11,12 @@ enum MusicXMLAttributeTraversal {
         outputTick: Int,
         discontinuous: Bool,
         tick: KeyPath<Event, Int>,
-        scope: KeyPath<Event, ScoreEventScope>,
+        scope: KeyPath<Event, MusicXMLScope>,
         staff: (Event) -> Int?,
         persists: (Event) -> Bool = { _ in true },
         restore: ((Event, Int) -> Event)? = nil,
         retime: (Event, Int) -> Event
-    ) {
+    ) throws {
         func snapshot(_ events: [Event], partID: String, at boundary: Int) -> [Int?: Event] {
             var latest: [Int?: Event] = [:]
             for event in events where persists(event) && event[keyPath: scope].partID == partID
@@ -82,6 +81,6 @@ enum MusicXMLAttributeTraversal {
                 }
             }
         }
-        output += local.map { retime($0, outputTick + ($0[keyPath: tick] - sourceTick)) }
+        output += try local.map { retime($0, try MusicXMLTickPosition.retimed($0[keyPath: tick], from: sourceTick, to: outputTick)) }
     }
 }

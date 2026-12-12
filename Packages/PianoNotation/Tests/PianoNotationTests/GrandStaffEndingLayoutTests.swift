@@ -11,28 +11,31 @@ private let endingSpacing = GrandStaffHorizontalSpacingService.Layout(
     barlinePositionsByTick: [0: 0, 400: 40], attributePositionsByTick: [:],
     rhythmicAnchors: (0...4).map { .init(tick: $0 * 100, position: Double($0) * 10 + 1) })
 
-private func endingEndpoint(_ type: String, tick: Int, staff: Int = 1,
-                            text: String = "", attributes: [String: String] = [:]) -> ScoreWrittenEndingEndpoint {
+private func endingEndpoint(_ role: ScoreWrittenEndingEndpoint.Role, tick: Int, staff: Int = 1,
+                            label: String = "1", style: ScoreWrittenStyle = .init(),
+                            isPrinted: Bool = true, systemDisplay: ScoreSystemDisplay? = nil,
+                            endLength: Double? = nil, textX: Double? = nil, textY: Double? = nil) -> ScoreWrittenEndingEndpoint {
     .init(measureOccurrenceID: endingMeasure.occurrenceID,
           barlineOrdinal: tick == 0 ? 0 : 1, elementOrdinal: 0, tick: tick,
-          displayStaff: staff, text: text,
-          attributes: ["type": type, "number": "1"].merging(attributes) { _, new in new })
+          displayStaff: staff, role: role, label: label, style: style, isPrinted: isPrinted,
+          systemDisplay: systemDisplay, endLength: endLength, textX: textX, textY: textY)
 }
 
 private func endingSegments(_ endpoints: [ScoreWrittenEndingEndpoint]) -> [GrandStaffEndingSegment] {
-    GrandStaffEndingLayout.prepare(
-        pairing: .init(source: endpoints, performed: endpoints, measures: [endingMeasure]),
+    precondition(endpoints.count == 2)
+    return GrandStaffEndingLayout.prepare(
+        pairing: .init(performedSpans: [.init(start: endpoints[0], end: endpoints[1])]),
         marks: [], spacing: endingSpacing)
 }
 
 @Test
 func endingLineUsesWrittenBarlineCoordinatesAndClipsOriginalDecorations() throws {
-    let start = endingEndpoint("start", tick: 0, text: "Prima", attributes: [
-        "default-x": "10", "relative-x": "5", "default-y": "40", "relative-y": "5",
-        "end-length": "10", "text-x": "3", "text-y": "-2", "color": "#80FF0000",
-        "font-size": "large", "font-style": "italic"])
-    let stop = endingEndpoint("stop", tick: 400, attributes: [
-        "relative-x": "-2.5", "relative-y": "5", "end-length": "15", "color": "#0000FF"])
+    let start = endingEndpoint(.start, tick: 0, label: "Prima", style: .init(
+        position: .init(defaultX: 10, defaultY: 40, relativeX: 5, relativeY: 5),
+        color: 0x80FF0000, fontSize: .relative(.large), fontStyle: .italic),
+        endLength: 10, textX: 3, textY: -2)
+    let stop = endingEndpoint(.stop, tick: 400, style: .init(
+        position: .init(relativeX: -2.5, relativeY: 5), color: 0xFF0000FF), endLength: 15)
     let segment = try #require(endingSegments([start, stop]).first)
     let body = try #require(segment.body)
     let label = try #require(segment.label)
@@ -65,33 +68,48 @@ func endingLineUsesWrittenBarlineCoordinatesAndClipsOriginalDecorations() throws
 
 @Test
 func endingVisibilityAndSystemRelationAffectOnlyTheirOwnInk() throws {
-    for system in ["none", "only-top", "also-top"] {
-        let start = endingEndpoint("start", tick: 0, staff: 2, attributes: ["system": system])
-        let stop = endingEndpoint("stop", tick: 400, staff: 2)
+    for system: ScoreSystemDisplay? in [nil, .onlyTop, .alsoTop] {
+        let start = endingEndpoint(.start, tick: 0, staff: 2, systemDisplay: system)
+        let stop = endingEndpoint(.stop, tick: 400, staff: 2)
         let segments = endingSegments([start, stop])
-        let expected: [Double] = system == "none" ? [1] : system == "only-top" ? [0] : [0, 1]
+        let expected: [Double] = system == nil ? [1] : system == .onlyTop ? [0] : [0, 1]
         #expect(segments.compactMap { $0.body?.start.staffBlend } == expected)
         #expect(segments.allSatisfy { $0.jogs.count == 2 })
     }
-    for endType in ["stop", "discontinue"] {
-        for startPrinted in ["yes", "no"] {
-            for stopPrinted in ["yes", "no"] {
-                let start = endingEndpoint("start", tick: 0, attributes: ["print-object": startPrinted])
-                let stop = endingEndpoint(endType, tick: 400, attributes: ["print-object": stopPrinted])
+    for endType: ScoreWrittenEndingEndpoint.Role in [.stop, .discontinue] {
+        for startPrinted in [true, false] {
+            for stopPrinted in [true, false] {
+                let start = endingEndpoint(.start, tick: 0, isPrinted: startPrinted)
+                let stop = endingEndpoint(endType, tick: 400, isPrinted: stopPrinted)
                 let segments = endingSegments([start, stop])
-                if startPrinted == "no" {
+                if !startPrinted {
                     #expect(segments.isEmpty)
                 } else {
                     let segment = try #require(segments.first)
                     #expect(segment.body != nil && segment.label != nil)
-                    #expect(segment.jogs.count == (endType == "stop" && stopPrinted == "yes" ? 2 : 1))
+                    #expect(segment.jogs.count == (endType == .stop && stopPrinted ? 2 : 1))
                 }
             }
         }
     }
-    #expect(endingSegments([endingEndpoint("start", tick: 0)]).isEmpty)
     let unknown = endingSegments([
-        endingEndpoint("start", tick: 0, attributes: ["number": " "]),
-        endingEndpoint("discontinue", tick: 400, attributes: ["number": ""])])
+        endingEndpoint(.start, tick: 0, label: ""),
+        endingEndpoint(.discontinue, tick: 400, label: "")])
     #expect(unknown.count == 1 && unknown.first?.label == nil)
+}
+
+@Test func endingLabelDefaultsRespectExplicitFontWeightReset() throws {
+    func label(_ style: ScoreWrittenStyle) throws -> GrandStaffEndingSegment.Label {
+        try #require(endingSegments([
+            endingEndpoint(.start, tick: 0, label: "Prima", style: style),
+            endingEndpoint(.stop, tick: 400)
+        ]).first?.label)
+    }
+    let absent = try label(.init())
+    let bold = try label(.init(fontWeight: .bold))
+    let normal = try label(.init(fontWeight: .normal))
+    let reset = try label(.init(declaredFields: [.fontWeight]))
+    #expect(absent.path == bold.path)
+    #expect(reset.path == normal.path)
+    #expect(reset.path != bold.path)
 }

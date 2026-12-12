@@ -41,7 +41,7 @@ struct GrandStaffNotationViewportLayoutService {
                 clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 if let meter = context?.meters[staff] {
-                    meters[staff] = GrandStaffMeterInk.make(meter, metrics: metrics)?.placed(meter.attributes,
+                    meters[staff] = GrandStaffMeterInk.make(meter, metrics: metrics)?.placed(meter.style,
                         automaticX: 0, scale: 1, dimensions: dimensions)
                 }
             }
@@ -60,7 +60,7 @@ struct GrandStaffNotationViewportLayoutService {
             let meterLeft = meters.values.map { $0.bounds.minX + meterStart }.min() ?? 0
             let connectorLeft = staffState.symbols.compactMap { symbol -> Double? in
                 guard symbol.kind != .none else { return nil }
-                let position = GrandStaffWrittenPosition(symbol.attributes)
+                let position = GrandStaffWrittenPosition(symbol.style)
                 return position?.x(automatic: 0, origin: 0) ?? 0
             }.min() ?? 0
             leading = max(0, -min(clefLeft, keyLeft, meterLeft, connectorLeft))

@@ -12,7 +12,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 1,
@@ -21,8 +21,8 @@ struct MusicXMLVelocityResolverTests {
         let generic = MusicXMLVelocityResolver(dynamicEvents: []).resolution(for: note)
         let explicit = MusicXMLVelocityResolver(dynamicEvents: [MusicXMLDynamicEvent(
             tick: 0,
-            velocity: 80,
-            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil),
+            value: .sound(.init(value: 80.0 * 100 / 90)),
+            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil),
             source: .directionDynamics
         )]).resolution(for: note)
 
@@ -35,14 +35,14 @@ struct MusicXMLVelocityResolverTests {
         let events: [MusicXMLDynamicEvent] = [
             MusicXMLDynamicEvent(
                 tick: 0,
-                velocity: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil),
+                value: .sound(.init(value: 60.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil),
                 source: .directionDynamics
             ),
             MusicXMLDynamicEvent(
                 tick: 0,
-                velocity: 80,
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+                value: .sound(.init(value: 80.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
                 source: .soundDynamicsAttribute
             ),
         ]
@@ -53,7 +53,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 1,
@@ -66,12 +66,12 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 62,
+            writtenPitch: .init(step: "D", octave: 4, alter: 0),
+            performance: .init(dynamics: .init(value: 100.0 * 100 / 90)),
             isRest: false,
             isChord: false,
             staff: 1,
-            voice: 1,
-            dynamicsOverrideVelocity: 100
+            voice: 1
         )
         #expect(resolver.velocity(for: overrideNote) == 100)
 
@@ -80,7 +80,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 64,
+            writtenPitch: .init(step: "E", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 2,
@@ -94,29 +94,29 @@ struct MusicXMLVelocityResolverTests {
         let dynamicEvents: [MusicXMLDynamicEvent] = [
             MusicXMLDynamicEvent(
                 tick: 0,
-                velocity: 60,
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+                value: .sound(.init(value: 60.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
                 source: .directionDynamics
             ),
             MusicXMLDynamicEvent(
                 tick: 480,
-                velocity: 100,
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+                value: .sound(.init(value: 100.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
                 source: .directionDynamics
             ),
         ]
-        let wedgeEvents: [ScoreWedgeEvent] = [
-            ScoreWedgeEvent(
+        let wedgeEvents: [MusicXMLWedgeEvent] = [
+            MusicXMLWedgeEvent(
                 tick: 0,
                 kind: .crescendoStart,
                 numberToken: "1",
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)
             ),
-            ScoreWedgeEvent(
+            MusicXMLWedgeEvent(
                 tick: 480,
                 kind: .stop,
                 numberToken: "1",
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil)
             ),
         ]
 
@@ -132,7 +132,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 240,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 1,
@@ -151,7 +151,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 1,
@@ -165,7 +165,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 62,
+            writtenPitch: .init(step: "D", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: 1,
@@ -179,26 +179,26 @@ struct MusicXMLVelocityResolverTests {
     func velocityUsesLatestTickBeforeScopeAndSourcePrecedenceWithoutArrayOrder() {
         let olderStaffSound = MusicXMLDynamicEvent(
             tick: 0,
-            velocity: 90,
-            scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+            value: .sound(.init(value: 90.0 * 100 / 90)),
+            scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
             source: .soundDynamicsAttribute
         )
         let newerGlobalDirection = MusicXMLDynamicEvent(
             tick: 240,
-            velocity: 70,
-            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil),
+            value: .sound(.init(value: 70.0 * 100 / 90)),
+            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil),
             source: .directionDynamics
         )
         let sameTickStaffDirection = MusicXMLDynamicEvent(
             tick: 240,
-            velocity: 75,
-            scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+            value: .sound(.init(value: 75.0 * 100 / 90)),
+            scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
             source: .directionDynamics
         )
         let sameTickStaffSound = MusicXMLDynamicEvent(
             tick: 240,
-            velocity: 80,
-            scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+            value: .sound(.init(value: 80.0 * 100 / 90)),
+            scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
             source: .soundDynamicsAttribute
         )
         let note = makeNote(tick: 240, staff: 1, voice: 1)
@@ -219,14 +219,14 @@ struct MusicXMLVelocityResolverTests {
         let events = [
             MusicXMLDynamicEvent(
                 tick: 0,
-                velocity: 70,
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil),
+                value: .sound(.init(value: 70.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: nil),
                 source: .directionDynamics
             ),
             MusicXMLDynamicEvent(
                 tick: 0,
-                velocity: 88,
-                scope: ScoreEventScope(partID: "P1", staff: 1, voice: 2),
+                value: .sound(.init(value: 88.0 * 100 / 90)),
+                scope: MusicXMLScope(partID: "P1", staff: 1, voice: 2),
                 source: .directionDynamics
             ),
         ]
@@ -238,12 +238,12 @@ struct MusicXMLVelocityResolverTests {
 
     @Test
     func wedgePairingUsesNumberAndReportsUnclosedEvents() {
-        let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+        let scope = MusicXMLScope(partID: "P1", staff: 1, voice: nil)
         let events = [
-            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            ScoreWedgeEvent(tick: 120, kind: .diminuendoStart, numberToken: "2", scope: scope),
-            ScoreWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
-            ScoreWedgeEvent(tick: 600, kind: .stop, numberToken: "3", scope: scope),
+            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 120, kind: .diminuendoStart, numberToken: "2", scope: scope),
+            MusicXMLWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 600, kind: .stop, numberToken: "3", scope: scope),
         ]
 
         let resolver = MusicXMLVelocityResolver(dynamicEvents: [], wedgeEvents: events, wedgeEnabled: true)
@@ -261,7 +261,7 @@ struct MusicXMLVelocityResolverTests {
             measureNumber: 1,
             tick: tick,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             staff: staff,

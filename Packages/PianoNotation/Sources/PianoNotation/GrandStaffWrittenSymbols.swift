@@ -1,8 +1,8 @@
 import MusicCore
 
 extension ScoreNoteType {
-    func noteheadInk(sourceToken: String?, filled: Bool?, smuflName: String? = nil) -> GrandStaffNoteheadInk? {
-        guard let written = ScoreWrittenNotehead(sourceToken: sourceToken, smuflName: smuflName) else { return nil }
+    func noteheadInk(written: ScoreWrittenNotehead?, filled: Bool?) -> GrandStaffNoteheadInk? {
+        guard let written else { return nil }
         if case let .named(glyph) = written {
             return GrandStaffGlyphToken(rawValue: glyph.rawValue).map(GrandStaffNoteheadInk.glyph)
         }

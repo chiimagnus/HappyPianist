@@ -89,10 +89,10 @@ struct GrandStaffNoteLineLayout {
             }
         }
 
-        var attributes: [String: String] {
+        var appearance: ScoreLineAppearance {
             switch self {
-            case .note(let endpoint, _): endpoint.notation.attributes
-            case .barline(let boundary): boundary.attributes
+            case .note(let endpoint, _): endpoint.notation.lineAppearance
+            case .barline(let boundary): boundary.appearance
             }
         }
 
@@ -103,10 +103,12 @@ struct GrandStaffNoteLineLayout {
             }
         }
 
-        var placement: String? {
+        var style: ScoreWrittenStyle { appearance.style }
+
+        var placement: ScorePlacement? {
             switch self {
-            case .note(let endpoint, _): endpoint.notation.placementToken
-            case .barline(let boundary): boundary.attributes["placement"]
+            case .note(let endpoint, _): endpoint.notation.style.placement
+            case .barline(let boundary): boundary.appearance.style.placement
             }
         }
 
@@ -120,7 +122,7 @@ struct GrandStaffNoteLineLayout {
         }
 
         var text: String? {
-            if case .note(let endpoint, _) = self { return endpoint.notation.textToken }
+            if case .note(let endpoint, _) = self { return endpoint.notation.text }
             return nil
         }
     }
@@ -149,19 +151,19 @@ struct GrandStaffNoteLineLayout {
         func point(
             endpoint: ScoreNoteLinePairing.Endpoint, visit: ScoreNoteLinePairing.Visit,
             kind: ScoreNoteLinePairing.Kind, ordinal: Int, count: Int,
-            inheritedPlacement: String?, waveHalfHeight: Double, explicit: Bool
+            inheritedPlacement: ScorePlacement?, waveHalfHeight: Double, explicit: Bool
         ) -> GrandStaffNoteLineSegment.Point? {
             guard let anchor = anchors[visit.noteID] else { return nil }
             let item = itemsByID[visit.noteID.description]
-            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: anchor.staff, atTick: anchor.tick))
+            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: anchor.staff, atTick: anchor.tick))
             let scale = (item.map { $0.glyphScale(metrics: metrics) } ?? 1) * dimensions.inkScale
             let noteBounds = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             let center = item.map { $0.noteheadXOffset * metrics.noteheadColumnWidth * scale } ?? 0
             let noteLeft = center + noteBounds.minX * scale
             let localExtents = item?.horizontalInkExtents(metrics: metrics) ?? (left: 0, right: 0)
             let extents = (left: localExtents.left * dimensions.inkScale, right: localExtents.right * dimensions.inkScale)
-            let attributes = endpoint.notation.attributes
-            let below = (endpoint.notation.placementToken ?? inheritedPlacement) == "below"
+            let attributes = endpoint.notation.style
+            let below = (endpoint.notation.style.placement ?? inheritedPlacement) == .below
             let noteY = dimensions.height - dimensions.baseline(anchor.staffStep)
             var x = position(at: anchor.tick)
             var y = noteY
@@ -196,12 +198,12 @@ struct GrandStaffNoteLineLayout {
             }
 
             if explicit {
-                if let defaultX = GrandStaffLineStyle.staffSpaces(attributes["default-x"], within: horizontalRange) {
+                if let defaultX = GrandStaffLineStyle.staffSpaces(attributes.position.defaultX, within: horizontalRange) {
                     x = position(at: anchor.tick) + noteLeft + defaultX
                 }
-                x += GrandStaffLineStyle.staffSpaces(attributes["relative-x"], within: horizontalRange) ?? 0
-                y = GrandStaffLineStyle.staffSpaces(attributes["default-y"], within: verticalRange).map { -$0 } ?? y
-                let adjustedY = y - (GrandStaffLineStyle.staffSpaces(attributes["relative-y"], within: verticalRange) ?? 0)
+                x += GrandStaffLineStyle.staffSpaces(attributes.position.relativeX, within: horizontalRange) ?? 0
+                y = GrandStaffLineStyle.staffSpaces(attributes.position.defaultY, within: verticalRange).map { -$0 } ?? y
+                let adjustedY = y - (GrandStaffLineStyle.staffSpaces(attributes.position.relativeY, within: verticalRange) ?? 0)
                 if verticalRange.contains(adjustedY) { y = adjustedY }
             }
             return .init(x: x, staffBlend: anchor.staff >= 2 ? 1 : 0, y: y)
@@ -223,7 +225,7 @@ struct GrandStaffNoteLineLayout {
 
         func label(_ endpoint: WrittenEndpoint, style: GrandStaffEditorialStyle) -> GrandStaffNoteLineSegment.Label? {
             guard let text = endpoint.text, !text.isEmpty else { return nil }
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: endpoint.attributes,
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: endpoint.style,
                 referenceEmStaffSpaces: 0.85, metrics: metrics)
             guard !ink.path.isEmpty else { return nil }
             return .init(text: text, path: Path(ink.path).applying(.init(scaleX: style.scale, y: style.scale)))
@@ -245,33 +247,33 @@ struct GrandStaffNoteLineLayout {
             // An explicitly unknown glyph cannot masquerade as a regular trill.
             // Keep its source fallback, but do not fabricate its line.
             guard span.endpoints.allSatisfy({ $0.notation.hasSupportedNoteLineAppearance }) else { return [] }
-            var inheritedAttributes: [String: String] = [:]
+            var inheritedAppearance: ScoreLineAppearance = .init()
             let editorials = (0..<(endpoints.count - 1)).map { i in
                 GrandStaffEditorialStyle([endpoints[i].editorial, endpoints[i + 1].editorial]
                     + endpoints[..<i].reversed().map(\.editorial), metrics: metrics)
             }
             let styles = (0..<(endpoints.count - 1)).compactMap { i -> (GrandStaffLineStyle, GrandStaffNoteLineSegment.Wave?)? in
                 let start = endpoints[i], end = endpoints[i + 1]
-                inheritedAttributes.merge(start.attributes) { _, new in new }
-                func styleToken(_ name: String) -> String? { inheritedAttributes[name] ?? end.attributes[name] }
-                let type = styleToken("line-type").flatMap(ScoreWrittenLineType.init(rawValue:))
+                inheritedAppearance = inheritedAppearance.merging(start.appearance)
+                let resolved = end.appearance.merging(inheritedAppearance)
+                let type = resolved.lineType
                     ?? (span.kind == .slide ? .solid : .wavy)
                 let appearance = GrandStaffLineStyle(lineType: type,
-                    dashLength: GrandStaffLineStyle.dashLength(styleToken("dash-length")) ?? 0.65,
-                    spaceLength: GrandStaffLineStyle.dashLength(styleToken("space-length")) ?? 0.45,
-                    argb: GrandStaffWrittenColor.argb(styleToken("color")))
+                    dashLength: GrandStaffLineStyle.dashLength(resolved.dashLength) ?? 0.65,
+                    spaceLength: GrandStaffLineStyle.dashLength(resolved.spaceLength) ?? 0.45,
+                    argb: resolved.style.color)
                 let wave: GrandStaffNoteLineSegment.Wave?
                 if type == .wavy {
-                    let explicitName = styleToken("smufl").flatMap(ScoreNoteLineGlyph.init(rawValue:))
+                    let explicitName = resolved.style.smuflName.flatMap(ScoreNoteLineGlyph.init(rawValue:))
                     let tileName = explicitName.map(capTile) ?? (span.kind == .wavyLine ? .wiggleTrill : .wiggleGlissando)
                     guard let tile = lineGlyph(tileName) else { return nil }
-                    let startName = start.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
-                    let endName = end.attributes["smufl"].flatMap(ScoreNoteLineGlyph.init(rawValue:))
+                    let startName = start.style.smuflName.flatMap(ScoreNoteLineGlyph.init(rawValue:))
+                    let endName = end.style.smuflName.flatMap(ScoreNoteLineGlyph.init(rawValue:))
                     wave = .init(tile: tile,
                         leading: startName.flatMap { $0.isCap ? lineGlyph($0) : nil },
                         trailing: i == endpoints.count - 2
                             ? endName.flatMap { $0.isCap || capTile($0) != tileName ? lineGlyph($0) : nil } : nil,
-                        fontScale: metrics.musicFontRatio(styleToken("font-size")) * editorials[i].scale)
+                        fontScale: metrics.musicFontRatio(resolved.style.fontSize) * editorials[i].scale)
                 } else { wave = nil }
                 return (appearance, wave)
             }
@@ -296,15 +298,15 @@ struct GrandStaffNoteLineLayout {
                     case .barline(let boundary):
                         guard let origin = spacing.barlinePositionsByTick[boundary.tick] else { return [] }
                         let staff = boundary.displayStaff ?? inheritedStaff
-                        let below = (endpoint.placement ?? inheritedPlacement) == "below"
+                        let below = (endpoint.placement ?? inheritedPlacement) == .below
                         let clearance = waveHeight + metrics.accidentalNoteheadGap
                         var x = origin
                         var y = below ? max(5.5, 4 + clearance) : min(-1.5, -clearance)
                         if explicit {
-                            x += GrandStaffLineStyle.staffSpaces(endpoint.attributes["default-x"], within: horizontalRange) ?? 0
-                            x += GrandStaffLineStyle.staffSpaces(endpoint.attributes["relative-x"], within: horizontalRange) ?? 0
-                            y = GrandStaffLineStyle.staffSpaces(endpoint.attributes["default-y"], within: verticalRange).map { -$0 } ?? y
-                            let adjustedY = y - (GrandStaffLineStyle.staffSpaces(endpoint.attributes["relative-y"], within: verticalRange) ?? 0)
+                            x += GrandStaffLineStyle.staffSpaces(endpoint.style.position.defaultX, within: horizontalRange) ?? 0
+                            x += GrandStaffLineStyle.staffSpaces(endpoint.style.position.relativeX, within: horizontalRange) ?? 0
+                            y = GrandStaffLineStyle.staffSpaces(endpoint.style.position.defaultY, within: verticalRange).map { -$0 } ?? y
+                            let adjustedY = y - (GrandStaffLineStyle.staffSpaces(endpoint.style.position.relativeY, within: verticalRange) ?? 0)
                             if verticalRange.contains(adjustedY) { y = adjustedY }
                         }
                         inheritedStaff = staff
@@ -326,10 +328,10 @@ struct GrandStaffNoteLineLayout {
             if span.kind == .wavyLine,
                Set(positions.map(\.staffBlend)).count == 1,
                endpoints.allSatisfy({
-                   $0.attributes["default-y"] == nil && $0.attributes["relative-y"] == nil
-                       && ($0.placement ?? first.placement ?? "above") == (first.placement ?? "above")
+                   !$0.style.declaredFields.contains(.defaultY) && !$0.style.declaredFields.contains(.relativeY)
+                       && ($0.placement ?? first.placement ?? .above) == (first.placement ?? .above)
                }) {
-                let below = first.placement == "below"
+                let below = first.placement == .below
                 let y = below ? positions.map(\.y).max() : positions.map(\.y).min()
                 resolvedPoints = positions.map { .init(x: $0.x, staffBlend: $0.staffBlend, y: y ?? $0.y) }
             } else { resolvedPoints = positions }

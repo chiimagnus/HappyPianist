@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -33,18 +32,18 @@ func cueAndExplicitNoteSizesSurviveEveryImportFormatAndRepeat(variant: Int) thro
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     let expectedCue = [true, true, false, true, false]
     let expectedTokens: [String?] = [nil, "full", "cue", nil, "large"]
     #expect(score.notes.map(\.isCue) == expectedCue)
     #expect(score.notes.map(\.isSoundingNote) == expectedCue.map { !$0 })
-    #expect(score.notes.map(\.appearance.noteTypeSizeToken) == expectedTokens)
-    #expect(score.notes.map(\.midiNote) == [60, 62, 64, 65, 67])
-    #expect(score.notes.map { $0.appearance.effectiveSize(isGrace: $0.isGrace, isCue: $0.isCue) } ==
-        [.cue, .full, .cue, .graceCue, .large])
+    #expect(score.notes.map { $0.appearance.noteTypeSize?.rawValue ?? $0.appearance.unsupportedNoteTypeSizeToken } == expectedTokens)
+    #expect(score.notes.compactMap(\.writtenPitch?.step) == ["C", "D", "E", "F", "G"])
+    #expect(score.notes.map(\.appearance.noteTypeSize) == [nil, .full, .cue, nil, .large])
+    #expect(score.notes.map(\.isGrace) == [false, false, false, true, false])
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.notes == score.notes)
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
@@ -67,8 +66,8 @@ func cueAndExplicitNoteSizesSurviveEveryImportFormatAndRepeat(variant: Int) thro
     <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     #expect(score.notes.map(\.isCue) == [true, false])
-    #expect(score.notes.map(\.appearance.noteTypeSizeToken) == ["unknown", nil])
-    #expect(score.notes.map { $0.appearance.effectiveSize(isGrace: $0.isGrace, isCue: $0.isCue) } == [.cue, .full])
+    #expect(score.notes.map { $0.appearance.noteTypeSize?.rawValue ?? $0.appearance.unsupportedNoteTypeSizeToken } == ["unknown", nil])
+    #expect(score.notes.map(\.appearance.noteTypeSize) == [nil, nil])
 }

@@ -1,25 +1,77 @@
 # MusicXML
 
-Standalone MusicXML/MXL reader for Swift. Dependencies: MusicCore (shared score facts) and ZIPFoundation (MXL container reading, MIT license). There is no HappyPianistCore, Practice, rendering or real-time MIDI dependency.
+An independent typed MusicXML/MXL SDK for Swift. The package depends only on ZIPFoundation for compressed containers; it has no MusicCore, HappyPianistCore, renderer, or product dependency.
+
+## Read a score
 
 ```swift
 import MusicXML
 
-let score = try MusicXMLParser().parse(data: xmlBytes)
+let parser = MusicXMLParser(ticksPerQuarter: 960)
+let score = try parser.parse(fileURL: scoreURL)
+// For XML bytes already in memory: try parser.parse(data: xmlBytes)
+
 let parts = score.partMetadata
 let notes = score.notes
-// Use parse(fileURL:) for .xml, .musicxml and .mxl files.
+let originalFileBytes = score.source?.originalData
 ```
 
-The reader preserves the parsed source part/staff/voice, source identities, measure spans, pitch and written rhythm, supported attributes, direction events, instrument metadata and supported repeat/ending directives. Partwise and timewise documents (UTF-8/UTF-16) and MXL containers are supported; the URL entry point validates the file and archive limits. The caller retains the original bytes for features beyond this reader's parsed subset. This is not a lossless XML document model or a full MusicXML conformance validator; arbitrary valid notation extensions, timing systems and unimplemented elements are not guaranteed to be interpreted. There is no writer yet.
+The resolution is an explicit caller choice. Parsing provides the supported typed format facts: parts and instruments, written pitch and rhythm, notes and notation declarations, editorial scope, meter/key/clef/transpose state, directions, barlines, staff definitions, print and measure layout, and repeat/navigation directives. Unselected parts and non-sounding notes remain available. Parsing does not choose a piano, reduce pitch to MIDI, assign hands, clamp dynamics to a product velocity, or generate a performance plan.
 
-Filtering parts and explicitly expanding supported playback structure are separate operations. Parsing neither chooses a piano nor merges independent instruments, assigns hands or interprets performance. HappyPianist's instrument classification and playback policies live in Practice.
+Partwise and timewise XML, UTF-8/UTF-16 input, and MXL containers use the same typed parser. A file is read once under the input limits. For MXL, `source.originalData` is the original container and `source.scoreXMLData` is the selected XML entry, so a consumer can calculate its own file identity without rereading the file. Timewise input is delivered in partwise semantic order without serializing and parsing another XML document.
 
-The package preserves the existing visionOS 26 deployment declaration. Native tests use visionOS 27.2; the host's offline macOS tool remains a separate consumer.
+## Source facts and current values
+
+Source note, notation, direction, measure and occurrence IDs have distinct types. Source references retain original element paths where an element exists; a virtual timewise part has no invented original element. Original bytes, Unicode, raw duration/divisions/offset values, declaration scope and unsupported attributes remain source information.
+
+`MusicXMLRhythm.duration` retains the original units and active divisions even when a note has an explicit type. `MusicXMLTimeDeclaration` records the SDK cursor's projection. Duration, performance offsets and direction offsets keep their respective rounding rules and arithmetic order. A small raw ratio is not an automatic promise that it can be represented at the chosen integer resolution. Unrepresentable rhythm or arithmetic overflow is reported through the typed failure boundary.
+
+A quantity's `isPresent` means a source declaration exists, including invalid or empty text. A note's `hasExplicitDuration` records whether an explicit duration was obtained by the cursor; grace notes can therefore have a raw declaration without that flag. Explicit programmatic `false` values survive structure expansion.
+
+Public typed constructors also support programmatic scores. Structure operations use the current typed arrays and directives; they do not reread the original bytes to replace caller changes. Opaque source attributes are provenance, not a protocol for consumers to implement format decoding.
+
+Each `MusicXMLFingering` carries its own typed `appearance`, including placement, style and visibility. Programmatic fingerings can retain that complete information without a source ID. Placement is derived from this one appearance value; there is no second appearance dictionary keyed by source identity.
+
+Current attribute state is available through `score.timeSignature(atTick:partID:staffNumber:)`, `keySignature(atTick:partID:staffNumber:)` and `clef(atTick:partID:staffNumber:)`. These queries include restored traversal declarations and return nil when no event applies. Meter and key queries without a staff number consider part-wide declarations; at the same tick, a matching staff declaration takes precedence. Clef queries require a staff number, exclude additional clefs and use the last declaration at an equal tick.
+
+Tuplets expose `resolvedShowNumber`, `resolvedShowType` and `resolvedLineShape` with the [MusicXML defaults](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/tuplet/) actual, none and straight. Optional declarations and unsupported-token diagnostics remain available. The SDK does not choose an omitted bracket.
+
+Notation playback declarations use `playbackRole`, `playbackMatchingNumber`, `playbackPlacement`, `playbackAccidentalAlter` and `playbackTremoloMarks`. They preserve the existing tolerant lexical interpretation independently of strict written appearance and source pairing. `MusicXMLTremolo.strokes` retains the complete parsed integer; `writtenStrokeCount` limits the written subset to 0…8. Playback support, timing and generated notes remain consumer decisions. Programmatic notation construction derives playback facts from its typed arguments; `playbackMatchingNumber` can supply an already-resolved nonnumeric group identity without fabricating a source token.
+
+## Association and traversal
+
+The SDK owns written-source chord and beam association, tie/slur curves, note lines, non-arpeggiates and double tremolos. Direction-line, ending and wedge association also follows actual measure visits. Their typed results can be mapped into another music model without reinterpreting XML attributes.
+
+The source association APIs include `MusicXMLChordAssociation`, `MusicXMLBeamAssociation`, `MusicXMLCurvePairing`, `MusicXMLNoteLinePairing`, `MusicXMLNonArpeggiatePairing` and `MusicXMLDoubleTremoloPairing`. `score.directionLineEndpoints` resolves directions to their actual containing visits. Typed tuplet and lyric declarations are available; relationships whose input is a renderer's final visible note set remain the renderer's responsibility.
+
+```swift
+let expander = MusicXMLStructureExpander()
+if let primaryPartID = score.partMetadata.first?.partID {
+    let result = expander.expandStructureIfPossible(
+        score: score,
+        primaryPartID: primaryPartID,
+        includedPartIDs: Set(score.partMetadata.map(\.partID))
+    )
+    let currentScore = result.score
+    let wasExpanded = result.didExpand
+    let fallbackReason = result.approximationReason
+}
+```
+
+Separate entry points support repeats/endings only and sound jumps only. Unsupported or unsafe expansion returns the complete input score with a reason; it never publishes a partial traversal. `didExpand` distinguishes successful materialization from a no-op or fallback. Effective tempo merging occurs before traversal, while its read-only source declarations retain their original identities and positions.
+
+Staff, print and measure-style resolution is typed. `referenceAttributeVisits()` and `MusicXMLStaffLayoutTimeline.performedSpans(measures:)` associate source declarations with the current visits. Layout callers can supply explicit default staff numbers; the SDK default is one staff. Display-staff remapping and geometry belong to the caller.
+
+## Input boundaries and validation
+
+The default safety policy keeps the existing 64 MiB raw file limit, 32 MiB per archive entry, 128 archive entries, 64 MiB total uncompressed archive size, and compression-ratio limit of 100. The Data entry point also enforces its raw limit. Import-candidate validation remains a distinct boundary from typed parsing.
+
+The package implements the existing supported MusicXML subset. It is not an XSD conformance validator, general XML editor, glyph catalog, or MusicXML writer. The retained original bytes cover source information outside the interpreted subset. Malformed XML, invalid part metadata, written-rhythm failures, cancellation and unsafe input remain explicit errors.
+
+## Build and tests
 
 ```sh
-cd Packages/MusicXML
-xcodebuild test -scheme MusicXML -destination 'platform=visionOS Simulator,id=<visionOS-27.2-device-UUID>,OS=27.2' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+swift build --package-path Packages/MusicXML --target MusicXML
 ```
 
-Tests build their own XML and ZIP inputs. No private library scores are distributed with this package. ZIPFoundation's license is distributed by its source package.
+Native validation targets visionOS 27.2. The package's existing deployment declarations are unchanged; they are not a promise of validation on older native runtimes. Tests construct their own XML and ZIP inputs. No private library scores are distributed with this package. ZIPFoundation's license is supplied by its source package.

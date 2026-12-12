@@ -7,22 +7,20 @@ import Testing
     let source = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
         staff: 1, voice: 1, sourceOrdinal: 0)
     let owner = ScoreNotationSourceID(sourceNoteID: source, sourceOrdinal: 0)
-    func ink(_ kind: ScoreAccidentalKind, size: ScoreNoteSize?, placement: String?,
+    func ink(_ kind: ScoreAccidentalKind, size: ScoreNoteSize?, placement: ScorePlacement?,
              attachment: ScoreAccidentalMarkAttachment, parentheses: Bool = false,
              brackets: Bool = false, visible: Bool = true, ordinal: Int = 1) throws -> GrandStaffAccidentalMarkInk? {
-        var attrs = ["parentheses": parentheses ? "yes" : "no", "bracket": brackets ? "yes" : "no"]
-        attrs["size"] = size?.rawValue
-        let notation = ScorePerformanceNotation(sourceID: .init(sourceNoteID: source, sourceOrdinal: ordinal),
-            kind: .accidentalMark, rawElementToken: "accidental-mark", typeToken: nil, numberToken: nil,
-            placementToken: placement, textToken: kind.rawValue, attributes: attrs,
-            isPrintObjectVisible: visible, accidentalMarkAttachment: attachment)
-        return GrandStaffAccidentalMarkInk(try #require(notation.writtenAccidentalMark), metrics: metrics)
+        let mark = ScoreWrittenAccidentalMark(sourceID: .init(sourceNoteID: source, sourceOrdinal: ordinal),
+            attachment: attachment, accidental: .standard(kind), size: size,
+            parenthesized: parentheses, bracketed: brackets, style: .init(placement: placement),
+            isPrintObjectVisible: visible)
+        return GrandStaffAccidentalMarkInk(mark, metrics: metrics)
     }
     for kind in ScoreAccidentalKind.allCases where kind != .unsupported {
-        for size in [nil] + ScoreNoteSize.writtenSizes.map(Optional.some) {
+        for size in [nil] + [ScoreNoteSize.cue, .grace, .graceCue, .large].map(Optional.some) {
             for (parens, brackets) in [(false, false), (true, false), (false, true), (true, true)] {
                 for attachment in [ScoreAccidentalMarkAttachment.note, .ornament(owner)] {
-                    let mark = try #require(try ink(kind, size: size, placement: "above",
+                    let mark = try #require(try ink(kind, size: size, placement: .above,
                         attachment: attachment, parentheses: parens, brackets: brackets))
                     let token = try #require(kind.glyphToken)
                     let bounds = try #require(metrics.bounds(for: token, enclosures: mark.glyphInk.enclosures))
@@ -32,7 +30,7 @@ import Testing
                     #expect(mark.bounds.width > 0 && mark.bounds.height > 0)
                     #expect(abs(mark.bounds.width - bounds.width * mark.scale) < 1e-9)
                     #expect(abs(mark.bounds.height - bounds.height * mark.scale) < 1e-9)
-                    #expect(try ink(kind, size: size, placement: "above", attachment: attachment,
+                    #expect(try ink(kind, size: size, placement: .above, attachment: attachment,
                         parentheses: parens, brackets: brackets, visible: false) == nil)
                     if attachment == .note {
                         let standalone = try #require(mark.standaloneMark(occurrenceID: "note", index: 0,
@@ -45,11 +43,11 @@ import Testing
             }
         }
     }
-    let first = try #require(try ink(.sharp, size: .large, placement: "above",
+    let first = try #require(try ink(.sharp, size: .large, placement: .above,
         attachment: .ornament(owner), brackets: true, ordinal: 1))
     let second = try #require(try ink(.flat, size: .cue, placement: nil,
         attachment: .ornament(owner), parentheses: true, ordinal: 2))
-    let third = try #require(try ink(.quarterSharp, size: .graceCue, placement: "below",
+    let third = try #require(try ink(.quarterSharp, size: .graceCue, placement: .below,
         attachment: .ornament(owner), ordinal: 3))
     for shape in ScoreOrnamentGlyph.allCases {
         let token = shape.glyphToken

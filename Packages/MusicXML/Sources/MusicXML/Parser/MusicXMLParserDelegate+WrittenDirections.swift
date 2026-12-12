@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 
 extension MusicXMLParserDelegate {
     func beginWrittenDirectionElement(_ name: String, attributes: [String: String]) {
@@ -30,6 +29,7 @@ extension MusicXMLParserDelegate {
         state.nextWrittenDirectionElementOrdinal += 1
         // Wedge and fermata already have their own written fact models.
         guard name != "wedge", name != "fermata" else { return }
+        state.writtenElementRootSourceReference = state.currentSourceReference
         state.writtenElementStack.append(.init(name: name, attributes: attributes))
     }
 
@@ -46,7 +46,7 @@ extension MusicXMLParserDelegate {
             state.pendingWrittenDirectionElements.append((
                 ordinal: state.nextWrittenDirectionElementOrdinal - 1,
                 typeAttributes: state.currentWrittenDirectionTypeAttributes,
-                element: element
+                element: element, sourceReference: state.writtenElementRootSourceReference
             ))
         }
     }
@@ -60,10 +60,11 @@ extension MusicXMLParserDelegate {
         }
         guard let sourceID = state.currentDirectionSourceID else { return }
         let base = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-        let scope = ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff,
+        let scope = MusicXMLScope(partID: state.currentPartID, staff: state.currentDirectionStaff,
                                     voice: state.currentDirectionVoiceToken.flatMap(Int.init))
         let tick = state.directionOffsetResolver.absoluteTick(directionStartTick: base,
             offsetTicks: state.currentDirectionWrittenOffsetTicks)
+        var inheritedStyle: [String: String] = [:]
         for pending in state.pendingWrittenDirectionElements {
             // MusicXML: an explicit default-x supersedes the visual offset.
             let explicitX = pending.element.attributes["default-x"].flatMap(Double.init)
@@ -77,7 +78,11 @@ extension MusicXMLParserDelegate {
                 offsetAttributes: state.currentWrittenDirectionOffsetAttributes,
                 directionAttributes: state.currentWrittenDirectionAttributes,
                 directionTypeAttributes: pending.typeAttributes, element: pending.element,
-                editorial: state.editorial.editorial(for: "direction")))
+                editorial: state.editorial.editorial(for: "direction"),
+                inheritedStyle: inheritedStyle, sourceReference: pending.sourceReference))
+            for (key, value) in pending.element.attributes where MusicXMLDirectionContent.inheritableStyle.contains(key) {
+                inheritedStyle[key] = value
+            }
         }
     }
 }

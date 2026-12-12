@@ -8,13 +8,20 @@ import Testing
 @Test
 func crossStaffChordAndBeamKeepSourceIdentityInsteadOfHandRouting() throws {
     let score = crossStaffNotationScore()
-    let sourceIDs = try score.notes.map { try #require($0.sourceID) }
+    let sourceIDs = try score.notes.map { MusicXMLCoreMapping.noteID(try #require($0.sourceID)) }
     let handAssignments = Dictionary(uniqueKeysWithValues: zip(sourceIDs, score.notes).map { sourceID, note in
         let hand: ScoreHand = note.staff == 1 ? .left : .right
         return (sourceID, ScoreHandAssignment(hand: hand, provenance: .teacher))
     })
-    let projection = ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score, handAssignments: handAssignments),
+    let base = makeTestScorePerformancePlan(from: score, handAssignments: handAssignments)
+    let events = base.noteEvents.sorted { $0.sourceNoteID.sourceOrdinal < $1.sourceNoteID.sourceOrdinal }.map {
+        notationTestEvent($0, midiNote: 60 + $0.sourceNoteID.sourceOrdinal)
+    }
+    let plan = notationTestPlan(base, events: events)
+    #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["G", "E", "F", "A"])
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 61, 62, 63])
+    let projection = try ScoreNotationProjection(
+        plan: plan,
         sourceScore: score
     )
 
@@ -51,11 +58,11 @@ func crossStaffChordAndBeamKeepSourceIdentityInsteadOfHandRouting() throws {
 func repeatedPerformedOccurrencesMapToOneSourceAndClipByOccurrenceTick() throws {
     let score = repeatedNotationScore()
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
     let repeatedEvent = try #require(plan.noteEvents.first { $0.performedNoteID.occurrenceIndex == 1 })
 
     #expect(projection.sourceNotes.count == 2)
-    #expect(Set(projection.sourceNotes.map(\.id)) == Set(score.notes.compactMap(\.sourceID)))
+    #expect(Set(projection.sourceNotes.map(\.id)) == Set(score.notes.compactMap(\.sourceID).map(MusicXMLCoreMapping.noteID)))
     #expect(projection.performedOccurrences.count == 4)
     #expect(Set(projection.performedOccurrences.map(\.id.occurrenceIndex)) == [0, 1])
 
@@ -79,10 +86,10 @@ func repeatedPerformedOccurrencesMapToOneSourceAndClipByOccurrenceTick() throws 
 }
 
 @Test
-func repeatedPerformedScoreKeepsEveryVisibleRestOccurrence() {
+func repeatedPerformedScoreKeepsEveryVisibleRestOccurrence() throws {
     let performedScore = repeatedNotationScore()
-    let sourceScore = MusicXMLScore(notes: Array(performedScore.notes.prefix(2)))
-    let projection = ScoreNotationProjection(
+    let sourceScore = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter,notes: Array(performedScore.notes.prefix(2)))
+    let projection = try ScoreNotationProjection(
         plan: makeTestScorePerformancePlan(from: performedScore),
         sourceScore: sourceScore,
         performedScore: performedScore
@@ -102,15 +109,15 @@ func repeatedPerformedScoreKeepsEveryVisibleRestOccurrence() {
 }
 
 private func crossStaffNotationScore() -> MusicXMLScore {
-    let fixtures: [(tick: Int, staff: Int, isChord: Bool, beam: ScoreBeamValue, pitch: ScoreWrittenPitch)] = [
-        (0, 1, false, .begin, .init(step: "G", octave: 4)),
-        (0, 2, true, .begin, .init(step: "E", octave: 4)),
-        (240, 2, false, .end, .init(step: "F", octave: 4)),
-        (240, 1, true, .end, .init(step: "A", octave: 4)),
+    let fixtures: [(tick: Int, staff: Int, isChord: Bool, beam: MusicXMLBeamValue, pitch: MusicXMLPitch)] = [
+        (0, 1, false, .begin, .init(step: "G", octave: 4, alter: 0)),
+        (0, 2, true, .begin, .init(step: "E", octave: 4, alter: 0)),
+        (240, 2, false, .end, .init(step: "F", octave: 4, alter: 0)),
+        (240, 1, true, .end, .init(step: "A", octave: 4, alter: 0)),
     ]
-    return MusicXMLScore(notes: fixtures.enumerated().map { ordinal, fixture in
+    return MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter,notes: fixtures.enumerated().map { ordinal, fixture in
         MusicXMLNoteEvent(
-            sourceID: ScoreSourceNoteID(
+            sourceID: MusicXMLNoteID(
                 partID: "P1",
                 sourceMeasureIndex: 0,
                 sourceMeasureNumberToken: "1",
@@ -122,9 +129,9 @@ private func crossStaffNotationScore() -> MusicXMLScore {
             measureNumber: 1,
             tick: fixture.tick,
             durationTicks: 240,
+            hasExplicitDuration: true,
             writtenPitch: fixture.pitch,
-            writtenRhythm: .init(noteType: .eighth),
-            midiNote: 60 + ordinal,
+            writtenRhythm: .init(noteType: .eighth, dotCount: 0, duration: .init(units: nil, divisions: .init(unitsPerQuarter: 1))),
             isRest: false,
             isChord: fixture.isChord,
             stem: .down,
@@ -136,7 +143,7 @@ private func crossStaffNotationScore() -> MusicXMLScore {
 }
 
 private func repeatedNotationScore() -> MusicXMLScore {
-    let noteID = ScoreSourceNoteID(
+    let noteID = MusicXMLNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -144,7 +151,7 @@ private func repeatedNotationScore() -> MusicXMLScore {
         voice: 1,
         sourceOrdinal: 0
     )
-    let restID = ScoreSourceNoteID(
+    let restID = MusicXMLNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -152,7 +159,7 @@ private func repeatedNotationScore() -> MusicXMLScore {
         voice: 2,
         sourceOrdinal: 1
     )
-    return MusicXMLScore(notes: [0, 1].flatMap { occurrenceIndex in
+    return MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter,notes: [0, 1].flatMap { occurrenceIndex in
         let tick = occurrenceIndex * 960
         return [
             MusicXMLNoteEvent(
@@ -162,9 +169,9 @@ private func repeatedNotationScore() -> MusicXMLScore {
                 measureNumber: 1,
                 tick: tick,
                 durationTicks: 480,
-                writtenPitch: .init(step: "C", octave: 4),
-                writtenRhythm: .init(noteType: .quarter),
-                midiNote: 60,
+            hasExplicitDuration: true,
+                writtenPitch: .init(step: "C", octave: 4, alter: 0),
+                writtenRhythm: .init(noteType: .quarter, dotCount: 0, duration: .init(units: nil, divisions: .init(unitsPerQuarter: 1))),
                 isRest: false,
                 isChord: false,
                 staff: 1,
@@ -177,8 +184,8 @@ private func repeatedNotationScore() -> MusicXMLScore {
                 measureNumber: 1,
                 tick: tick,
                 durationTicks: 480,
-                writtenRhythm: .init(noteType: .quarter),
-                midiNote: nil,
+            hasExplicitDuration: true,
+                writtenRhythm: .init(noteType: .quarter, dotCount: 0, duration: .init(units: nil, divisions: .init(unitsPerQuarter: 1))),
                 isRest: true,
                 isChord: false,
                 staff: 2,

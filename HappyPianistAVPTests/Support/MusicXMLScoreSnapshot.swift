@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 @testable import MusicXML
-import Practice
+@testable import Practice
 @testable import HappyPianistAVP
 
 struct MusicXMLScoreSnapshot {
@@ -29,7 +29,7 @@ struct MusicXMLScoreSnapshot {
                 value: encoder.encode(event.quarterBPM)
             )
         })
-        lines.append(contentsOf: canonicalLines(score.dynamicEvents, sortKey: { event, fallback in
+        lines.append(contentsOf: canonicalLines(score.dynamicEvents.filter { $0.pianoVelocity != nil }, sortKey: { event, fallback in
             directionSortKey(sourceID: event.sourceID, tick: event.tick, scope: event.scope, fallback: fallback)
         }) { index, event in
             directionLine(
@@ -38,7 +38,7 @@ struct MusicXMLScoreSnapshot {
                 index: index,
                 tick: event.tick,
                 scope: event.scope,
-                value: String(event.velocity)
+                value: event.pianoVelocity.map(String.init) ?? "null"
             )
         })
         lines.append(contentsOf: canonicalLines(score.wedgeEvents, sortKey: { event, fallback in
@@ -86,7 +86,7 @@ struct MusicXMLScoreSnapshot {
             directionSortKey(
                 sourceID: event.sourceID,
                 tick: event.tick,
-                scope: ScoreEventScope(partID: event.partID, staff: nil, voice: nil),
+                scope: MusicXMLScope(partID: event.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, event in
@@ -112,7 +112,7 @@ struct MusicXMLScoreSnapshot {
                 ("sourceIndex", String(index)),
                 ("part", event.scope.partID),
                 ("tick", String(event.tick)),
-                ("value", event.meter.displayText),
+                ("value", MusicXMLCoreMapping.meter(event.meter).displayText),
                 ("symbol", event.meter.symbolToken),
                 ("approximation", event.meter.approximation),
             ])
@@ -133,7 +133,7 @@ struct MusicXMLScoreSnapshot {
         lines.append(contentsOf: canonicalLines(score.repeatDirectives, sortKey: { directive, fallback in
             SnapshotSortKey(
                 tick: directive.measureNumber,
-                scope: ScoreEventScope(partID: directive.partID, staff: nil, voice: nil),
+                scope: MusicXMLScope(partID: directive.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, directive in
@@ -149,7 +149,7 @@ struct MusicXMLScoreSnapshot {
         lines.append(contentsOf: canonicalLines(score.endingDirectives, sortKey: { directive, fallback in
             SnapshotSortKey(
                 tick: directive.measureNumber,
-                scope: ScoreEventScope(partID: directive.partID, staff: nil, voice: nil),
+                scope: MusicXMLScope(partID: directive.partID, staff: nil, voice: nil),
                 fallback: fallback
             )
         }) { index, directive in
@@ -318,7 +318,7 @@ struct MusicXMLScoreSnapshot {
             ("measure", String(note.measureNumber)),
             ("tick", String(note.tick)),
             ("duration", String(note.durationTicks)),
-            ("midi", encoder.encode(note.midiNote)),
+            ("midi", encoder.encode(note.pianoMIDINote)),
             ("rest", encoder.encode(note.isRest)),
             ("chord", encoder.encode(note.isChord)),
             ("grace", encoder.encode(note.isGrace)),
@@ -348,17 +348,17 @@ struct MusicXMLScoreSnapshot {
         directionSortKey(
             sourceID: event.sourceID,
             tick: event.tick,
-            scope: ScoreEventScope(partID: event.partID, staff: nil, voice: nil),
+            scope: MusicXMLScope(partID: event.partID, staff: nil, voice: nil),
             fallback: fallback
         )
     }
 
     private func directionLine(
         kind: String,
-        sourceID: ScoreDirectionSourceID?,
+        sourceID: MusicXMLDirectionID?,
         index: Int,
         tick: Int,
-        scope: ScoreEventScope,
+        scope: MusicXMLScope,
         value: String
     ) -> String {
         encoder.encode(fields: [
@@ -393,15 +393,15 @@ struct MusicXMLScoreSnapshot {
             sourceVoice: note.sourceID?.voice,
             sourceOrdinal: note.sourceID?.sourceOrdinal,
             tick: note.tick,
-            scope: ScoreEventScope(partID: note.partID, staff: note.staff, voice: note.voice),
+            scope: MusicXMLScope(partID: note.partID, staff: note.staff, voice: note.voice),
             fallback: fallback
         )
     }
 
     private func directionSortKey(
-        sourceID: ScoreDirectionSourceID?,
+        sourceID: MusicXMLDirectionID?,
         tick: Int,
-        scope: ScoreEventScope,
+        scope: MusicXMLScope,
         fallback: String
     ) -> SnapshotSortKey {
         SnapshotSortKey(
@@ -414,15 +414,15 @@ struct MusicXMLScoreSnapshot {
         )
     }
 
-    private func sourceMeasureID(_ id: ScoreSourceMeasureID) -> String {
+    private func sourceMeasureID(_ id: MusicXMLMeasureID) -> String {
         "\(id.partID):\(id.sourceMeasureIndex):\(id.sourceNumberToken ?? "null")"
     }
 
-    private func occurrenceID(_ id: ScoreMeasureOccurrenceID) -> String {
+    private func occurrenceID(_ id: MusicXMLMeasureOccurrenceID) -> String {
         "\(sourceMeasureID(id.sourceMeasureID))#\(id.occurrenceIndex)"
     }
 
-    private func measureOrdering(_ lhs: ScoreMeasureSpan, _ rhs: ScoreMeasureSpan) -> Bool {
+    private func measureOrdering(_ lhs: MusicXMLMeasure, _ rhs: MusicXMLMeasure) -> Bool {
         if lhs.partID != rhs.partID { return lhs.partID < rhs.partID }
         if lhs.sourceMeasureIndex != rhs.sourceMeasureIndex {
             return lhs.sourceMeasureIndex < rhs.sourceMeasureIndex
@@ -440,7 +440,7 @@ struct MusicXMLScoreSnapshot {
         var sourceVoice: Int?
         var sourceOrdinal: Int?
         let tick: Int
-        let scope: ScoreEventScope
+        let scope: MusicXMLScope
         let fallback: String
 
         init(
@@ -450,7 +450,7 @@ struct MusicXMLScoreSnapshot {
             sourceVoice: Int? = nil,
             sourceOrdinal: Int? = nil,
             tick: Int,
-            scope: ScoreEventScope,
+            scope: MusicXMLScope,
             fallback: String
         ) {
             self.sourcePartID = sourcePartID

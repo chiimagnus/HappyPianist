@@ -51,7 +51,7 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
         options: .practice
     )
 
-    #expect(prepared.scoreContext.sourceScore.notes.compactMap { $0.writtenRhythm?.noteType } == ScoreNoteType.allCases)
+    #expect(prepared.notationProjection.sourceNotes.compactMap { $0.writtenRhythm?.noteType } == ScoreNoteType.allCases)
     #expect(prepared.scoreContext.sourceScore.notes.first?.durationTicks == 15)
     #expect(prepared.steps.count == ScoreNoteType.allCases.count)
 }
@@ -64,7 +64,7 @@ func preparationAcceptsExactlyRecoverableOmittedType() async throws {
         songID: UUID(), from: url,
         file: ImportedMusicXMLFile(fileName: "Omitted Type", storedURL: url, importedAt: .now), options: .practice)
     #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.noteType == nil)
-    #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.resolvedNoteType == .quarter)
+    #expect(prepared.notationProjection.sourceNotes.first?.writtenRhythm?.resolvedNoteType == .quarter)
     #expect(!prepared.steps.isEmpty)
 }
 
@@ -124,21 +124,20 @@ func preparationRejectsEmptyStepProjection() async throws {
     }
 }
 
-@Test
-func preparationRejectsMissingMeasureStructure() async throws {
-    let url = try writePreparationFixture(named: "missing-measures")
+@Test(arguments: [MusicXMLScoreOrder.written, .performed])
+func preparationRejectsMissingMeasureStructure(order: MusicXMLScoreOrder) async throws {
+    let fixture = preparationFixture
+        .replacing("<measure number=\"1\">", with: "")
+        .replacing("</measure>", with: "")
+    let url = try writePreparationFixture(named: "missing-measures", contents: fixture)
     defer { try? FileManager.default.removeItem(at: url) }
 
-    let service = PracticePreparationService(
-        parser: MissingMeasureParser()
-    )
-
     await #expect(throws: PracticePreparationError.missingMeasureStructure) {
-        _ = try await service.prepare(
+        _ = try await PracticePreparationService().prepare(
             songID: UUID(),
             from: url,
             file: ImportedMusicXMLFile(fileName: "Missing Measures", storedURL: url, importedAt: .now),
-            options: .practice
+            options: .init(scoreOrder: order)
         )
     }
 }
@@ -1432,17 +1431,5 @@ private let fourteenRhythmFixture = """
 private struct EmptyStepBuilder: PracticeStepBuilderProtocol {
     func buildSteps(from _: ScorePerformancePlan) -> PracticeStepBuildResult {
         PracticeStepBuildResult(steps: [], unsupportedNoteCount: 0)
-    }
-}
-
-private struct MissingMeasureParser: MusicXMLParserProtocol {
-    func parse(data: Data) throws -> MusicXMLScore {
-        var score = try MusicXMLParser().parse(data: data)
-        score.measures = []
-        return score
-    }
-
-    func parse(fileURL: URL) throws -> MusicXMLScore {
-        try parse(data: Data(contentsOf: fileURL))
     }
 }

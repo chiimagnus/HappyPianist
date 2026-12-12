@@ -302,8 +302,8 @@ actor RecitalArchiveLoader {
             try layout.validate(pageCount: layout.paperCentersLocal.count)
             let source = prepared.scoreContext.sourceScore
             scorePaper = RecitalScorePaperContent(layout: layout,
-                projection: prepared.writtenNotationProjection(),
-                measureSpans: source.measures.filter { $0.partID == prepared.scoreContext.structuralPartID },
+                projection: try prepared.writtenNotationProjection(),
+                measureSpans: prepared.writtenMeasureSpans,
                 attributeTimeline: prepared.scoreContext.logicalInstrument.attributeTimeline(for: source),
                 title: entry.title, composer: entry.composer)
         } else {

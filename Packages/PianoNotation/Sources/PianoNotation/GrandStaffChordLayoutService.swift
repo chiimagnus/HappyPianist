@@ -14,7 +14,7 @@ struct GrandStaffChordLayoutService {
         let accidentalBounds: GrandStaffGlyphBounds?
         let accidentalStyle: GrandStaffAccidentalStyle
         let dotCount: Int
-        let dotAttributes: [[String: String]]
+        let dotAttributes: [ScoreWrittenStyle]
         let inheritedDotARGB: UInt32?
         let noteSize: ScoreNoteSize
         let musicSize: GrandStaffNoteMusicSize
@@ -34,7 +34,7 @@ struct GrandStaffChordLayoutService {
             accidentalBounds: GrandStaffGlyphBounds? = nil,
             accidentalStyle: GrandStaffAccidentalStyle = .init(),
             dotCount: Int = 0,
-            dotAttributes: [[String: String]] = [],
+            dotAttributes: [ScoreWrittenStyle] = [],
             inheritedDotARGB: UInt32? = nil,
             noteSize: ScoreNoteSize = .full,
             musicSize: GrandStaffNoteMusicSize = .init(),
@@ -275,8 +275,8 @@ struct GrandStaffChordLayoutService {
                 direction: base.direction,
                 isStemVisible: base.isStemVisible,
                 noteheadXOffsets: base.noteheadXOffsets,
-                accidentalLayouts: accidentalLayouts[base.chord.id] ?? [:],
-                dotLayouts: dotLayouts[base.chord.id] ?? [:],
+                accidentalLayouts: accidentalLayouts[base.chord.id] ?? .init(),
+                dotLayouts: dotLayouts[base.chord.id] ?? .init(),
                 stemStartItemID: base.stemStartItemID,
                 stemEndItemID: base.stemEndItemID,
                 stemXOffset: base.stemXOffset,

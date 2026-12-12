@@ -15,28 +15,17 @@ public struct ScoreFermataAppearance: Equatable, Sendable {
         case upright, inverted
     }
 
-    public let shapeToken: String
-    public let attributes: [String: String]
+    public let shape: Shape?
+    public let orientation: Orientation?
+    public let style: ScoreWrittenStyle
     public let isPrintObjectVisible: Bool
 
-    public init(shapeToken: String, attributes: [String: String] = [:], isPrintObjectVisible: Bool = true) {
-        self.shapeToken = shapeToken
-        self.attributes = attributes
+    public init(shape: Shape? = .normal, orientation: Orientation? = .upright,
+                style: ScoreWrittenStyle = .init(), isPrintObjectVisible: Bool = true) {
+        self.shape = shape
+        self.orientation = orientation
+        self.style = style
         self.isPrintObjectVisible = isPrintObjectVisible
-    }
-
-    public var shape: Shape? {
-        let token = shapeToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        return token.isEmpty ? .normal : Shape(rawValue: token)
-    }
-
-    public var orientation: Orientation? {
-        guard let token = attributes["type"] else {
-            // ponytail: 旧导入文件可能含非规范 placement；保留既有显式位置，
-            // 但合法 type 始终优先，未指定 type 和 placement 时按 MusicXML upright。
-            return attributes["placement"] == "below" ? .inverted : .upright
-        }
-        return Orientation(rawValue: token.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     public var isRenderable: Bool { shape != nil && orientation != nil }

@@ -62,7 +62,7 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 
     #expect(score.keySignatureEvents.isEmpty == false)
     #expect(score.timeSignatureEvents.isEmpty == false)
@@ -83,11 +83,7 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
     let pedalTimeline = MusicXMLPedalTimeline(events: score.pedalEvents + wordsSemantics.derivedPedalEvents)
     #expect(pedalTimeline.controllerChanges().map(\.value) == [127, 0])
 
-    let attributeTimeline = ScoreAttributeTimeline(
-        timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: score.keySignatureEvents,
-        clefEvents: score.clefEvents
-    )
+    let attributeTimeline = MusicXMLCoreMapping.attributeTimeline(score)
     #expect(attributeTimeline.timeSignature(atTick: 0)?.beats == 4)
     #expect(attributeTimeline.keySignature(atTick: 0)?.fifths == -3)
     #expect(attributeTimeline.clef(atTick: 0, staffNumber: 1)?.signToken == "G")
@@ -125,7 +121,7 @@ func performancePlanKeepsTempoControllersAndAnnotationsInCanonicalTickDomain() t
       </measure></part>
     </score-partwise>
     """
-    var score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    var score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     for index in score.tempoEvents.indices {
         score.tempoEvents[index].performedOccurrenceIndex = 2
     }
@@ -226,7 +222,7 @@ func fermataAcrossVoicesAndStaffsAddsOneTotalHold() throws {
       </measure></part>
     </score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expressivity = MusicXMLExpressivityOptions(
         fermataEnabled: true,
         arpeggiateEnabled: false,
@@ -246,7 +242,7 @@ func fermataAcrossVoicesAndStaffsAddsOneTotalHold() throws {
         MusicXMLTempoEvent(
             tick: 0,
             quarterBPM: 120,
-            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
     let timeline = AutoplayPerformanceTimeline.build(
@@ -291,7 +287,7 @@ func musicXMLScoreSnapshotCapturesSourceFactsWithoutHeuristics() throws {
       </measure></part>
     </score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let snapshot = MusicXMLScoreSnapshot().encode(score)
     let noteID = try #require(score.notes.first?.sourceID)
     let directionID = try #require(score.dynamicEvents.first?.sourceID)
@@ -328,7 +324,7 @@ func musicXMLScoreSnapshotIsIndependentOfFactArrayOrder() throws {
       </part>
     </score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     var reordered = score
     reordered.notes.reverse()
     reordered.tempoEvents.reverse()
@@ -362,8 +358,8 @@ func parserAssignsStableDirectionIdentityAcrossEventKinds() throws {
     </score-partwise>
     """
 
-    let scoreA = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let scoreB = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let scoreA = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let scoreB = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let sharedID = try #require(scoreA.dynamicEvents.first?.sourceID)
 
     #expect(scoreA.dynamicEvents.map(\.sourceID) == scoreB.dynamicEvents.map(\.sourceID))
@@ -386,7 +382,7 @@ func pedalChangePreservesBothControllerEdgesUnderOneDirectionSource() throws {
     </score-partwise>
     """
 
-    let events = try MusicXMLParser().parse(data: Data(xml.utf8)).pedalEvents
+    let events = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).pedalEvents
     #expect(events.count == 2)
     #expect(events.compactMap(\.value?.midiValue) == [0, 127])
     #expect(events[0].sourceID != nil)
@@ -395,15 +391,15 @@ func pedalChangePreservesBothControllerEdgesUnderOneDirectionSource() throws {
 
 @Test
 func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
-    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: 1, voice: nil)
     let resolver = MusicXMLVelocityResolver(
         dynamicEvents: [
-            MusicXMLDynamicEvent(tick: 0, velocity: 60, scope: scope, source: .directionDynamics),
-            MusicXMLDynamicEvent(tick: 960, velocity: 100, scope: scope, source: .directionDynamics),
+            MusicXMLDynamicEvent(tick: 0, value: .sound(.init(value: 60.0 * 100 / 90)), scope: scope, source: .directionDynamics),
+            MusicXMLDynamicEvent(tick: 960, value: .sound(.init(value: 100.0 * 100 / 90)), scope: scope, source: .directionDynamics),
         ],
         wedgeEvents: [
-            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            ScoreWedgeEvent(tick: 960, kind: .stop, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 960, kind: .stop, numberToken: "1", scope: scope),
         ],
         wedgeEnabled: true
     )
@@ -412,7 +408,7 @@ func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
         measureNumber: 2,
         tick: 480,
         durationTicks: 480,
-        midiNote: 60,
+        writtenPitch: .init(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         staff: 1,
@@ -432,19 +428,19 @@ func dynamicCurvePreservesBaseAndAppliesAccentAfterInterpolation() {
 
 @Test
 func dynamicCurveKeepsNestedNumbersIndependentAndDiagnosesMissingTargets() {
-    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: 1, voice: nil)
     let resolver = MusicXMLVelocityResolver(
         dynamicEvents: [
-            MusicXMLDynamicEvent(tick: 0, velocity: 60, scope: scope, source: .directionDynamics),
-            MusicXMLDynamicEvent(tick: 480, velocity: 90, scope: scope, source: .directionDynamics),
+            MusicXMLDynamicEvent(tick: 0, value: .sound(.init(value: 60.0 * 100 / 90)), scope: scope, source: .directionDynamics),
+            MusicXMLDynamicEvent(tick: 480, value: .sound(.init(value: 90.0 * 100 / 90)), scope: scope, source: .directionDynamics),
         ],
         wedgeEvents: [
-            ScoreWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
-            ScoreWedgeEvent(tick: 0, kind: .diminuendoStart, numberToken: "2", scope: scope),
-            ScoreWedgeEvent(tick: 0, kind: .stop, numberToken: "2", scope: scope),
-            ScoreWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
-            ScoreWedgeEvent(tick: 720, kind: .crescendoStart, numberToken: "3", scope: scope),
-            ScoreWedgeEvent(tick: 960, kind: .stop, numberToken: "3", scope: scope),
+            MusicXMLWedgeEvent(tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 0, kind: .diminuendoStart, numberToken: "2", scope: scope),
+            MusicXMLWedgeEvent(tick: 0, kind: .stop, numberToken: "2", scope: scope),
+            MusicXMLWedgeEvent(tick: 480, kind: .stop, numberToken: "1", scope: scope),
+            MusicXMLWedgeEvent(tick: 720, kind: .crescendoStart, numberToken: "3", scope: scope),
+            MusicXMLWedgeEvent(tick: 960, kind: .stop, numberToken: "3", scope: scope),
         ],
         wedgeEnabled: true
     )
@@ -464,7 +460,7 @@ func velocityResolutionClampsAfterKeepingUnclampedArticulationResult() {
         measureNumber: 1,
         tick: 0,
         durationTicks: 480,
-        midiNote: 60,
+        writtenPitch: .init(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         staff: 1,
@@ -509,7 +505,7 @@ func ornamentSchedulerGeneratesOnlyFromExplicitPerformanceFacts() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let schedule = ScoreTimingScheduleBuilder().build(
         notes: score.notes,
         performanceTimingEnabled: true
@@ -537,7 +533,7 @@ func ornamentSchedulerGeneratesOnlyFromExplicitPerformanceFacts() throws {
 @Test
 func expressivePianoFixtureLocksSourceNotationTimingAndProvenance() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "expressive-piano-semantics")
-    let score = try MusicXMLParser().parse(fileURL: fixture.url)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let schedule = ScoreTimingScheduleBuilder().build(
         notes: score.notes,
         performanceTimingEnabled: true,

@@ -20,8 +20,18 @@ let note = ScoreNotationProjection.SourceNote(
 let score = ScoreNotationProjection(sourceNotes: [note])
 ```
 
-Written wedges use `ScoreWedgeEvent`, including independent written/playback ticks and endpoint identity. `ScoreWedgePairing` resolves source spans using document order, number and scope, and exposes unmatched or ambiguous endpoints. In partially damaged document groups it preserves provable complete associations instead of discarding the group or inventing ambiguous spans; it does not interpret velocity. A format adapter expanding repeats or jumps supplies score-local `performedSpanGroup` associations, so consumers never reconnect unrelated endpoints by number alone. Supply them through `ScoreNotationProjection.WedgeEndpoint` for static or performed notation.
+Format adapters supply typed written facts and already associated spans.
+`ScoreCurvePairing`, `ScoreNoteLinePairing` and `ScoreDoubleTremoloPairing` bind source spans to the supplied note occurrences; `ScoreBeamOccurrences` maps beam members to those occurrences.
+Direction lines, endings and wedges arrive with their measure-visit associations resolved.
+MusicCore does not interpret format-specific endpoint numbers, declaration attributes, or structure directives.
 
-Source and occurrence identities must be unique within a projection. A static projection uses each source note once with no performance-event IDs; the caller may supply an explicit occurrence mapping when one exists.
+`ScoreNoteAppearance` and `ScoreFingeringAppearance` carry runtime display facts separately from the existing encoded pitch and fingering values.
+Each `ScoreWrittenFingering` binds a fingering to its appearance in source order, including programmatic values without a source ID; only its `ScoreFingering` value belongs to the persisted performance contract.
+Declared fingering placement keeps its grouping identity, while `resolvedPlacement` supplies the effective display direction. Adapters resolve source spelling; MusicCore defaults only from an already known typed placement.
+Preserved source text is opaque provenance; it does not select rendering behavior.
+Staff mappings are explicit, and instrument-specific defaults belong to the consumer.
+
+Source-note and note-occurrence identities must be unique within a projection. A static projection uses each source note once with no performance-event IDs; the caller may supply an explicit occurrence mapping when one exists.
+Static barline visits include both associated and unresolved written facts. An explicit visit collection, including an empty one, is used as supplied; unresolved visit order and duplicates remain available for diagnostics.
 
 The package uses the repository's existing visionOS deployment declaration; native acceptance is on visionOS 27.2. The existing offline macOS export tool is tested separately. Public distribution and additional platform support are not claimed.

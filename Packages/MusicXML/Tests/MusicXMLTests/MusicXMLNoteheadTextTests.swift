@@ -1,6 +1,5 @@
 import Foundation
-import MusicCore
-import MusicXML
+@testable import MusicXML
 import Testing
 import ZIPFoundation
 
@@ -42,22 +41,22 @@ func noteheadTextPreservesOrderedWrittenRunsAcrossImportAndRepeats(variant: Int)
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: folder, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: folder, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
-    let control = try MusicXMLParser().parse(data: Data(document(body.replacingOccurrences(of: text, with: "")).utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(document(body.replacingOccurrences(of: text, with: "")).utf8))
     #expect(score.notes.count == 2)
     #expect(score.notes.first?.appearance != control.notes.first?.appearance)
-    let expected: [ScoreNoteheadTextRun] = [
-        .init(kind: .displayText, text: "D", attributes: ["font-family": "Helvetica", "font-size": "9", "font-weight": "bold", "color": "#112233"]),
-        .init(kind: .accidentalText, text: "sharp", attributes: ["smufl": "accidentalSharp", "color": "#FF0000"]),
-        .init(kind: .displayText, text: "  4 ", attributes: ["xml:space": "preserve", "font-style": "italic"])
+    let expected: [MusicXMLNoteheadTextRun] = [
+        .init(kind: .displayText, text: "D", style: .init(attributes: ["font-family": "Helvetica", "font-size": "9", "font-weight": "bold", "color": "#112233"])),
+        .init(kind: .accidentalText, text: "sharp", style: .init(attributes: ["smufl": "accidentalSharp", "color": "#FF0000"]), accidental: .init(token: "sharp", attributes: ["smufl": "accidentalSharp", "color": "#FF0000"])),
+        .init(kind: .displayText, text: "  4 ", style: .init(attributes: ["xml:space": "preserve", "font-style": "italic"]))
     ]
     #expect(score.notes.first?.appearance.noteheadTextRuns == expected)
     #expect(control.notes.allSatisfy { $0.appearance.noteheadTextRuns.isEmpty })
     #expect(score.notes.last?.appearance == control.notes.last?.appearance)
-    #expect(score.notes.map(\.midiNote) == control.notes.map(\.midiNote))
+    #expect(score.notes.map(\.writtenPitch) == control.notes.map(\.writtenPitch))
     #expect(score.notes.map(\.durationTicks) == control.notes.map(\.durationTicks))
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.notes.map(\.appearance) == score.notes.map(\.appearance))

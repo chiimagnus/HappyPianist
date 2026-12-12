@@ -37,12 +37,12 @@ func clefInkSharesTheWrittenPitchAnchorAndConventionalKeyPitchClasses(sign: Stri
     #expect(steps.count == 2 && steps[0] < steps[1])
 }
 
-@Test(arguments: ["G", "F", "C"], ScoreNoteSize.writtenSizes)
-func additionalClefInkUsesSymbolSizeAndIgnoresDeclaredLine(sign: String, size: ScoreNoteSize) throws {
+@Test(arguments: ["G", "F", "C"], [ScoreNoteSize.cue, .grace, .graceCue, .large])
+func additionalClefInkUsesTypedSymbolSizeAndDefaultAnchor(sign: String, size: ScoreNoteSize) throws {
     try PianoNotationFont.register()
     let expectedScale = GrandStaffEngravingMetrics().glyphScale(size: size)
-    let clef = ScoreClef(signToken: sign, line: 1, octaveChange: 0, numberToken: nil,
-        attributes: ["additional": "yes", "size": size.rawValue])
+    let clef = ScoreClef(signToken: sign, line: nil, octaveChange: 0, numberToken: nil,
+        style: .init(symbolSize: size), isAdditional: true)
     let run = try #require(GrandStaffClefInk.Placement(clef, x: -1))
     #expect(run.staffStep == (GrandStaffClefPlacement.defaultLine(signToken: sign) - 1) * 2)
     #expect(run.scale == expectedScale)
@@ -50,12 +50,12 @@ func additionalClefInkUsesSymbolSizeAndIgnoresDeclaredLine(sign: String, size: S
     #expect(run.minX < run.maxX && !run.ink.path.isEmpty)
     for line in 1...5 {
         let variant = ScoreClef(signToken: sign, line: line, octaveChange: 0, numberToken: nil,
-            attributes: clef.attributes)
+            style: clef.style, isAdditional: true)
         let placed = try #require(GrandStaffClefInk.Placement(variant, x: -1))
-        #expect(placed.staffStep == run.staffStep && placed.ink == run.ink && placed.scale == run.scale)
+        #expect(placed.staffStep == (line - 1) * 2 && placed.ink == run.ink && placed.scale == run.scale)
     }
     let hidden = ScoreClef(signToken: sign, line: 1, octaveChange: nil, numberToken: nil,
-        attributes: ["additional": "yes", "size": size.rawValue, "print-object": "no"])
+        style: .init(symbolSize: size), isAdditional: true, isPrintObjectVisible: false)
     #expect(GrandStaffClefInk.Placement(hidden, x: -1) == nil)
 }
 
@@ -65,13 +65,14 @@ func headerAndInlineClefInkShareWrittenSizeColorAndMeasuredBounds(sign: String, 
     let line = GrandStaffClefPlacement.defaultLine(signToken: sign)
     let base = ScoreClef(signToken: sign, line: line, octaveChange: 1, numberToken: nil)
     let baseline = try #require(GrandStaffClefInk.Placement(base, x: -1))
-    let sizes: [(String, Double)] = [("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85),
-        ("medium", 1), ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73), ("18", 2)]
-    let colors: [(String, UInt32)] = [("#FF0000", 0xffff0000), ("#800000FF", 0x800000ff), ("#00FF0000", 0x00ff0000)]
+    let sizes: [(ScoreFontSize, Double)] = [(.relative(.xxSmall), 0.6), (.relative(.xSmall), 0.75),
+        (.relative(.small), 0.85), (.relative(.medium), 1), (.relative(.large), 1.2),
+        (.relative(.xLarge), 1.44), (.relative(.xxLarge), 1.73), (.points(18), 2)]
+    let colors: [UInt32] = [0xffff0000, 0x800000ff, 0x00ff0000]
     for (size, ratio) in sizes {
-        for (color, argb) in colors {
+        for argb in colors {
             let written = ScoreClef(signToken: sign, line: line, octaveChange: 1, numberToken: nil,
-                attributes: ["font-size": size, "color": color])
+                style: .init(color: argb, fontSize: size))
             let inline = try #require(GrandStaffClefInk.Placement(written, x: -1))
             let header = try #require(GrandStaffClefInk.Placement(written, x: 0.6, headerStaff: staff))
             #expect(inline.ink == baseline.ink && header.ink == baseline.ink)
@@ -99,30 +100,30 @@ func headerAndInlineClefInkShareWrittenSizeColorAndMeasuredBounds(sign: String, 
 func clefPositionPreservesPitchAnchorButMovesMeasuredInk(sign: String, auxiliary: Bool) throws {
     try PianoNotationFont.register()
     let line = GrandStaffClefPlacement.defaultLine(signToken: sign)
-    let attributes = auxiliary ? ["additional": "yes", "size": "cue"] : [:]
-    func clef(_ extra: [String: String]) -> ScoreClef {
+    let attributes = ScoreWrittenStyle(symbolSize: auxiliary ? .cue : nil)
+    func clef(_ extra: ScoreWrittenStyle) -> ScoreClef {
         .init(signToken: sign, line: line, octaveChange: 0, numberToken: nil,
-            attributes: attributes.merging(extra) { _, new in new })
+            style: attributes.merging(extra), isAdditional: auxiliary)
     }
     for staff in [1, 2] {
         for header in [false, true] where !header || !auxiliary {
             let start = header ? 0.6 : -1.0
-            let base = try #require(GrandStaffClefInk.Placement(clef([:]), x: start,
+            let base = try #require(GrandStaffClefInk.Placement(clef(.init()), x: start,
                 headerStaff: header ? staff : nil))
             let relative = try #require(GrandStaffClefInk.Placement(
-                clef(["relative-x": "37.5", "relative-y": "35", "font-size": "18"]), x: start,
+                clef(.init(position: .init(relativeX: 37.5, relativeY: 35), fontSize: .points(18))), x: start,
                 headerStaff: header ? staff : nil))
             #expect(abs(relative.x - start - 3.75) < 1e-9)
             #expect(relative.staffStep == base.staffStep)
             #expect(relative.staffSteps == relative.ink.staffSteps(anchor: base.staffStep + 7, scale: relative.scale))
             let absolute = try #require(GrandStaffClefInk.Placement(
-                clef(["default-x": "25", "relative-x": "-5", "default-y": "-15", "relative-y": "5"]), x: start,
+                clef(.init(position: .init(defaultX: 25, defaultY: -15, relativeX: -5, relativeY: 5))), x: start,
                 headerStaff: header ? staff : nil))
             #expect(abs(absolute.x - 2) < 1e-9)
             #expect(absolute.staffStep == base.staffStep)
             #expect(absolute.staffSteps == absolute.ink.staffSteps(anchor: 6, scale: absolute.scale))
             let invalid = try #require(GrandStaffClefInk.Placement(
-                clef(["default-x": "NaN", "relative-y": "Infinity"]), x: start,
+                clef(.init(position: .init(defaultX: .nan, relativeY: .infinity))), x: start,
                 headerStaff: header ? staff : nil))
             #expect(invalid.x == base.x && invalid.staffSteps == base.staffSteps)
         }
@@ -133,7 +134,7 @@ func clefPositionPreservesPitchAnchorButMovesMeasuredInk(sign: String, auxiliary
 func wideWrittenClefDoesNotUseNominalHeaderWidth(staff: Int) throws {
     try PianoNotationFont.register()
     let clef = ScoreClef(signToken: "G", line: 2, octaveChange: 1, numberToken: nil,
-        attributes: ["font-size": "72"])
+        style: .init(fontSize: .points(72)))
     let context = GrandStaffNotationContext(trebleClef: staff == 1 ? clef : nil,
         bassClef: staff == 2 ? clef : nil,
         keySignatures: [1: .init(fifths: 7), 2: .init(fifths: -7)],
@@ -155,12 +156,25 @@ func supplementalClefNumeralsHonorWrittenTextFontWithoutChangingPitch(sign: Stri
     let token = try #require(GrandStaffClefPlacement.glyphToken(signToken: sign, octaveChange: 3))
     let ordinary = GrandStaffClefInk.make(glyph: token.glyph, signToken: sign, octaveChange: 3)
     let styled = GrandStaffClefInk.make(glyph: token.glyph, signToken: sign, octaveChange: 3,
-        attributes: ["font-family": "sans-serif", "font-style": "italic", "font-weight": "bold"])
+        attributes: .init(fontFamilies: ["sans-serif"], fontStyle: .italic, fontWeight: .bold))
     #expect(ordinary != styled)
     #expect(!styled.path.isEmpty)
     let base = try #require(GrandStaffClefInk.Placement(.init(signToken: sign, line: 3, octaveChange: 3, numberToken: nil), x: -1))
     let written = try #require(GrandStaffClefInk.Placement(.init(signToken: sign, line: 3, octaveChange: 3, numberToken: nil,
-        attributes: ["font-family": "sans-serif", "font-style": "italic", "font-weight": "bold"]), x: -1))
+        style: .init(fontFamilies: ["sans-serif"], fontStyle: .italic, fontWeight: .bold)), x: -1))
     #expect(written.staffStep == base.staffStep && written.glyph == base.glyph)
     #expect(written.ink == styled)
+}
+
+@Test func explicitUnsupportedClefSizeSuppressesInheritedEditorialScale() throws {
+    let editorial = ScoreEditorial(level: .init(text: "cue", display: .init(size: .cue)))
+    let absent = ScoreClef(signToken: "G", line: nil, octaveChange: 0, numberToken: nil,
+        isAdditional: true, editorial: editorial)
+    let explicit = ScoreClef(signToken: "G", line: nil, octaveChange: 0, numberToken: nil,
+        style: .init(declaredFields: [.symbolSize]), isAdditional: true, editorial: editorial)
+    let absentInk = try #require(GrandStaffClefInk.Placement(absent, x: 0))
+    let explicitInk = try #require(GrandStaffClefInk.Placement(explicit, x: 0))
+    #expect(absentInk.scale == GrandStaffEngravingMetrics().noteSizeRatio(.cue))
+    #expect(explicitInk.scale == 1)
+    #expect(absentInk.staffStep == explicitInk.staffStep)
 }

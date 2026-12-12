@@ -54,24 +54,32 @@ F-03/F-04 对应文本已修正并由主代理审阅：P2-T4 先迁 RecitalAsset
 
 [[tasks]]
 id = "P2-T1"
-title = "彻底解除 MusicXML 与 MusicCore 的格式耦合"
+title = "交付完整独立的类型化 MusicXML SDK"
 status = "in_progress"
 plan = "plan-p2.md#p2-t1"
 commit = ""
 note = """
-P2-T1 继续 in_progress，交付目标为保全完整既有类型化 MusicXML SDK 职责；消除 MusicCore 依赖只是结果。旧将 SDK 降为 raw \
-tree/token/event、把格式语义移入产品的执行方向已暂停，以现行计划及职责纠偏要求实施。
-已完成历史、SDK 能力与原断言、逐符号职责、Core/记谱边界审查及 typed 设计独立复审。F08 限定旧 App 完整导入/删除基线已获根审 Go，14 项为证据检查而非 14 个 \
-XCTest；旧 guard 的 44 份 fixture、248 条真实观察与原 SDK 独立编译 Red 已冻结，见 \
-research/p2-boundary-correction/guard-baseline/RESULTS.md。
-正式 plan-p2 T1 已采纳该报告 §10：保持产品 profile/options 条件，同次受限读取及完整 typed parse 后、选部/展开前检查全源已识别 tie/tied 的 \
-time-only presence；删除第二 parser。7 条误拒改可 prepare、25 条仍失败但错误域/优先级/诊断变化为独立纠偏预期，仍待新实现实测；预取消与统一 \
-invalidMXLArchive 的产品诊断变化已明确，不冒称全面等价或更准确。
-纠偏生产实现正在按 SDK/Core/mapper 所有权并行推进；新实现验证、独立 public 消费者完整能力 Green、原断言归属、43 条双层 oracle、依赖反例、\
-完整容量和真实产品验收均未完成。
-保留 5 阶段 14 任务、原标题、P1 已有 Go 与全部历史失败。旧 248 原件、旧入口 43 条 oracle（32+5+3+3）及暂停新入口 3 条 Red 保持；43 条比较仅批准 \
-hasExplicitDuration false 来源保真差异，须有正确断言和真实映射验证，其余字段不放宽，不改变 plan/export wire 或 SHA。La candeur \
-held-out、R1 T22 与记谱第 83 批继续暂停。\
+纠偏已通过有界验收，等待本次原子提交后绑定实际 SHA；T2 仍 pending。格式解析、类型化文档、源关联和结构语义由独立 MusicXML SDK 提供，Core 只持中立事实，\
+产品仅映射与编排；没有兼容转发或第二 parser。
+
+SDK 全量框架结果为 213 定义通过，普通 import 独立消费者 72 定义／101 参数通过；SDK 个别控制台 marker 缺失仍按原审计保留，不宣称逐条 completion 全可见。\
+43 旧 oracle 只保留已批准的两处 duration 来源修复；50 映射定义、93 份完整投影字节及五曲 plan／wire 保真通过。staff-details 作用域纠错、\
+输入限额／取消、248 旧 guard 中 7／25 纠偏范围各按现有独立证据核销，不混为全面等价。最终依赖闭包 10 packages／30 targets 通过；36 原正反例按未变源码身份复用。
+
+Notation 正式 202 仍为 201 pass／1 fail／2 issues。P1 相同 medium 输入自身出现两类原图，当前异常 baseline 精确命中其一，六个同参 \
+sample 全等，故有界接受本次迁移非回归；原失败原图缺失与 renderer 内部根因未知保留，不修改断言或 golden。Native Host 原 450 pass／2 fail／7 \
+skip 和 DalSegno 定向修复分开记；F08/F10 仅按版本影响复用，不冒称最新 binary GUI、实体头显或听评已验。
+
+首次投影的剩余历史差距、最后一轮 lifetime peak 上升及单次观察限制均保留；重复映射和两 mapper 窄优化已验，不以完整 prepare 更快自动豁免阶段成本，\
+也不将未实现优化候选扩成新前置。原测量、失败、SDK/public 隔离和清理回执均保留。
+
+综合结论与各证据入口：research/p2-boundary-correction/blind-final-review-01.md 第十节。
+原断言归属：research/p2-boundary-correction/sdk-tests/semantic-ledger.md。
+Export \
+当前入口：research/p2-boundary-correction/integration/final-regression/appearance-version/verification.json。
+现行成本：research/p2-boundary-correction/integration/capacity/mapping/projection-reuse-01/RESULTS.md。
+原 Notation 回执：research/p2-boundary-correction/notation-integration/checkpoint.md。
+R1 T22、La candeur held-out 和记谱第 83 批继续暂停；本项不代表 P2 阶段或整个 Feature 完成。\
 """
 
 [[tasks]]

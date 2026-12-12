@@ -7,7 +7,7 @@ import Testing
 
 @Test
 func ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     let metrics = GrandStaffEngravingMetrics()
@@ -25,8 +25,8 @@ func ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats() throws {
                 let score = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: score)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
-                let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures))
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
+                let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
                 let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 240, scrollTick: 0)
                 return (layout, prepared, plan)
             }
@@ -85,7 +85,7 @@ func ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats() throws {
 @Test
 func displacedOrdinaryAccidentalRemainsInViewportWhenOwnerIsOutside() throws {
     let service = GrandStaffNotationLayoutService()
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     for staff in [1, 2] {
         let xml = """
         <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
@@ -95,8 +95,8 @@ func displacedOrdinaryAccidentalRemainsInViewportWhenOwnerIsOutside() throws {
         </measure></part></score-partwise>
         """
         let score = try parser.parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-        let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         let view = GrandStaffNotationPresentationViewModel()
         func snapshot(tick: Double) -> GrandStaffNotationPresentation {
             view.makePresentation(size: .init(width: 360, height: 320), lineSpacing: 22,

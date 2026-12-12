@@ -18,10 +18,14 @@ import Testing
                             writtenPitch: .init(step: "C", octave: index == 0 ? 4 : 3), writtenRhythm: .init(noteType: type),
                             staff: index == 0 ? 1 : staff, stem: stem,
                             performanceNotations: [.init(sourceID: .init(sourceNoteID: id, sourceOrdinal: 0), kind: .tremolo,
-                                rawElementToken: "tremolo", typeToken: index == 0 ? "start" : "stop", numberToken: nil,
-                                placementToken: stem == .down ? "below" : "above", textToken: String(count), attributes: [:])])
+                                lineAppearance: .init(style: .init(placement: stem == .down ? .below : .above)),
+                                isDoubleTremoloEndpoint: true, writtenTremoloStrokeCount: count)])
                     }
-                    let projection = ScoreNotationProjection(sourceNotes: notes)
+                    let span = ScoreDoubleTremoloPairing.Span(startChordID: notes[0].id, stopChordID: notes[1].id,
+                        startTick: 0, stopTick: 960, strokes: count,
+                        startEndpoints: [.init(sourceNoteID: notes[0].id, notation: notes[0].performanceNotations[0])],
+                        stopEndpoints: [.init(sourceNoteID: notes[1].id, notation: notes[1].performanceNotations[0])])
+                    let projection = ScoreNotationProjection(sourceNotes: notes, doubleTremoloSpans: [span])
                     let prepared = service.prepare(input: .init(projection: projection, measureSpans: []))
                     let full = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 100, scrollTick: 480)
                     #expect(full.doubleTremolos.count == (count == 0 ? 0 : 1))

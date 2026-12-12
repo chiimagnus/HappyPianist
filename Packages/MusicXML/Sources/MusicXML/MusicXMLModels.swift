@@ -1,40 +1,139 @@
 import Foundation
-import MusicCore
 
 public struct MusicXMLScore: Equatable, Sendable {
+    public var ticksPerQuarter: Int
+    public var timeDeclarations: [MusicXMLTimeDeclaration]
+    public var source: MusicXMLSource?
     public var scoreVersion: String?
     public var workTitle: String?
     public var movementTitle: String?
-    public var composers: [String] = []
-    public var partMetadata: [MusicXMLPartMetadata] = []
+    public var composers: [String]
+    public var partMetadata: [MusicXMLPartMetadata]
     public var notes: [MusicXMLNoteEvent]
-    public var tempoEvents: [MusicXMLTempoEvent] = []
-    public var soundDirectives: [MusicXMLSoundDirective] = []
-    public var pedalEvents: [MusicXMLPedalEvent] = []
-    public var dynamicEvents: [MusicXMLDynamicEvent] = []
-    public var wedgeEvents: [ScoreWedgeEvent] = []
-    public var fermataEvents: [MusicXMLFermataEvent] = []
-    public var timeSignatureEvents: [ScoreTimeSignatureEvent] = []
-    public var keySignatureEvents: [ScoreKeySignatureEvent] = []
-    public var clefEvents: [ScoreClefEvent] = []
-    public var transposeEvents: [MusicXMLTransposeEvent] = []
-    public var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
-    public var wordsEvents: [MusicXMLWordsEvent] = []
-    public var writtenDirections: [MusicXMLWrittenDirection] = []
-    public var writtenBarlines: [MusicXMLWrittenBarline] = []
-    public var writtenAttributes: [MusicXMLWrittenAttribute] = []
-    public var writtenDefaults: MusicXMLWrittenElement?
-    public var writtenMeasureAttributes: [ScoreSourceMeasureID: [String: String]] = [:]
-    public var measures: [ScoreMeasureSpan] = []
-    public var repeatDirectives: [MusicXMLRepeatDirective] = []
-    public var endingDirectives: [MusicXMLEndingDirective] = []
-    public var editorialRecords: [MusicXMLEditorialRecord] = []
-    public var referenceAttributes: [MusicXMLReferenceAttributes] = []
-    public var referenceWedgeEvents: [ScoreWedgeEvent] = []
-    public var referenceFermataEvents: [MusicXMLFermataEvent] = []
+    public var tempoEvents: [MusicXMLTempoEvent]
+    public var soundDirectives: [MusicXMLSoundDirective]
+    public var pedalEvents: [MusicXMLPedalEvent]
+    public var dynamicEvents: [MusicXMLDynamicEvent]
+    public var wedgeEvents: [MusicXMLWedgeEvent]
+    public var fermataEvents: [MusicXMLFermataEvent]
+    public var timeSignatureEvents: [MusicXMLTimeSignatureEvent]
+    public var keySignatureEvents: [MusicXMLKeySignatureEvent]
+    public var clefEvents: [MusicXMLClefEvent]
+    public var transposeEvents: [MusicXMLTransposeEvent]
+    public var octaveShiftEvents: [MusicXMLOctaveShiftEvent]
+    public var wordsEvents: [MusicXMLWordsEvent]
+    public var writtenDirections: [MusicXMLWrittenDirection]
+    public var writtenBarlines: [MusicXMLWrittenBarline]
+    public var writtenAttributes: [MusicXMLWrittenAttribute]
+    public var layoutDefaults: MusicXMLLayoutDefaults
+    public var measureLayouts: [MusicXMLMeasureID:MusicXMLMeasureLayout]
+    public var partNames: [MusicXMLPartNames]
+    public var sourceDefaults: MusicXMLWrittenElement?
+    public var sourceMeasureAttributes: [MusicXMLMeasureID:MusicXMLOpaqueAttributes]
+    public var measures: [MusicXMLMeasure]
+    public var repeatDirectives: [MusicXMLRepeatDirective]
+    public var endingDirectives: [MusicXMLEndingDirective]
+    public var editorialRecords: [MusicXMLEditorialRecord]
+    public var referenceAttributes: [MusicXMLReferenceAttributes]
+    public var referenceWedgeEvents: [MusicXMLWedgeEvent]
+    public var referenceFermataEvents: [MusicXMLFermataEvent]
 
-    public var writtenWedgeEvents: [ScoreWedgeEvent] { wedgeEvents + referenceWedgeEvents }
+    public init(
+        ticksPerQuarter: Int,
+        timeDeclarations: [MusicXMLTimeDeclaration] = [],
+        source: MusicXMLSource? = nil,
+        scoreVersion: String? = nil,
+        workTitle: String? = nil,
+        movementTitle: String? = nil,
+        composers: [String] = [],
+        partMetadata: [MusicXMLPartMetadata] = [],
+        notes: [MusicXMLNoteEvent] = [],
+        tempoEvents: [MusicXMLTempoEvent] = [],
+        soundDirectives: [MusicXMLSoundDirective] = [],
+        pedalEvents: [MusicXMLPedalEvent] = [],
+        dynamicEvents: [MusicXMLDynamicEvent] = [],
+        wedgeEvents: [MusicXMLWedgeEvent] = [],
+        fermataEvents: [MusicXMLFermataEvent] = [],
+        timeSignatureEvents: [MusicXMLTimeSignatureEvent] = [],
+        keySignatureEvents: [MusicXMLKeySignatureEvent] = [],
+        clefEvents: [MusicXMLClefEvent] = [],
+        transposeEvents: [MusicXMLTransposeEvent] = [],
+        octaveShiftEvents: [MusicXMLOctaveShiftEvent] = [],
+        wordsEvents: [MusicXMLWordsEvent] = [],
+        writtenDirections: [MusicXMLWrittenDirection] = [],
+        writtenBarlines: [MusicXMLWrittenBarline] = [],
+        writtenAttributes: [MusicXMLWrittenAttribute] = [],
+        layoutDefaults: MusicXMLLayoutDefaults = .init(),
+        measureLayouts: [MusicXMLMeasureID:MusicXMLMeasureLayout] = [:],
+        partNames: [MusicXMLPartNames] = [],
+        sourceDefaults: MusicXMLWrittenElement? = nil,
+        sourceMeasureAttributes: [MusicXMLMeasureID:MusicXMLOpaqueAttributes] = [:],
+        measures: [MusicXMLMeasure] = [],
+        repeatDirectives: [MusicXMLRepeatDirective] = [],
+        endingDirectives: [MusicXMLEndingDirective] = [],
+        editorialRecords: [MusicXMLEditorialRecord] = [],
+        referenceAttributes: [MusicXMLReferenceAttributes] = [],
+        referenceWedgeEvents: [MusicXMLWedgeEvent] = [],
+        referenceFermataEvents: [MusicXMLFermataEvent] = []
+    ) {
+        self.ticksPerQuarter = ticksPerQuarter
+        self.timeDeclarations = timeDeclarations
+        self.source = source
+        self.scoreVersion = scoreVersion
+        self.workTitle = workTitle
+        self.movementTitle = movementTitle
+        self.composers = composers
+        self.partMetadata = partMetadata
+        self.notes = notes
+        self.tempoEvents = tempoEvents
+        self.soundDirectives = soundDirectives
+        self.pedalEvents = pedalEvents
+        self.dynamicEvents = dynamicEvents
+        self.wedgeEvents = wedgeEvents
+        self.fermataEvents = fermataEvents
+        self.timeSignatureEvents = timeSignatureEvents
+        self.keySignatureEvents = keySignatureEvents
+        self.clefEvents = clefEvents
+        self.transposeEvents = transposeEvents
+        self.octaveShiftEvents = octaveShiftEvents
+        self.wordsEvents = wordsEvents
+        self.writtenDirections = writtenDirections
+        self.writtenBarlines = writtenBarlines
+        self.writtenAttributes = writtenAttributes
+        self.layoutDefaults = layoutDefaults
+        self.measureLayouts = measureLayouts
+        self.partNames = partNames
+        self.sourceDefaults = sourceDefaults
+        self.sourceMeasureAttributes = sourceMeasureAttributes
+        self.measures = measures
+        self.repeatDirectives = repeatDirectives
+        self.endingDirectives = endingDirectives
+        self.editorialRecords = editorialRecords
+        self.referenceAttributes = referenceAttributes
+        self.referenceWedgeEvents = referenceWedgeEvents
+        self.referenceFermataEvents = referenceFermataEvents
+    }
+    public var writtenWedgeEvents: [MusicXMLWedgeEvent] { wedgeEvents + referenceWedgeEvents }
     public var writtenFermataEvents: [MusicXMLFermataEvent] { fermataEvents + referenceFermataEvents }
+    public var prints: [MusicXMLPrintInstruction] {
+        writtenAttributes.compactMap { if case let .print(value) = $0.content { return value }; return nil }
+    }
+    public var measureStyleDeclarations: [MusicXMLMeasureStyleDeclaration] {
+        writtenAttributes.compactMap {
+            guard case let .measureStyle(content) = $0.content else { return nil }
+            return .init(sourceMeasureID: $0.sourceMeasureID, sourceOrdinal: $0.sourceOrdinal,
+                offsetTicks: $0.offsetTicks, declaredStaffCount: $0.declaredStaffCount, content: content)
+        }
+    }
+    public func resolvedPrintLayout(primaryPartID: String? = nil) -> MusicXMLPrintLayout {
+        .resolve(defaults: layoutDefaults, partNames: partNames, measures: measures,
+                 measureLayouts: measureLayouts, prints: prints, primaryPartID: primaryPartID)
+    }
+    public func resolvedMeasureStyles(performedMeasures: [MusicXMLMeasure]) -> [MusicXMLMeasureStyleSpan] {
+        MusicXMLMeasureStyleSpan.resolve(sourceMeasures: measures, performedMeasures: performedMeasures,
+            noteScopes: notes.map { .init(partID: $0.partID, staff: $0.staff, voice: $0.voice) },
+            clefScopes: clefEvents.map(\.scope), declarations: measureStyleDeclarations)
+    }
 }
 
 public enum MusicXMLDynamicEventSource: Equatable, Sendable {
@@ -43,25 +142,25 @@ public enum MusicXMLDynamicEventSource: Equatable, Sendable {
 }
 
 public struct MusicXMLDynamicEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let tick: Int
-    public let velocity: UInt8
-    public let scope: ScoreEventScope
+    public let value: MusicXMLDynamicValue
+    public let scope: MusicXMLScope
     public let source: MusicXMLDynamicEventSource
     public let markToken: String?
     public let placementToken: String?
 
     public init(
-        sourceID: ScoreDirectionSourceID? = nil,
+        sourceID: MusicXMLDirectionID? = nil,
         performedOccurrenceIndex: Int = 0,
         tick: Int,
-        velocity: UInt8,
-        scope: ScoreEventScope,
+        value: MusicXMLDynamicValue,
+        scope: MusicXMLScope,
         source: MusicXMLDynamicEventSource,
         markToken: String? = nil,
         placementToken: String? = nil
@@ -69,7 +168,7 @@ public struct MusicXMLDynamicEvent: Equatable, Sendable {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
         self.tick = tick
-        self.velocity = velocity
+        self.value = value
         self.scope = scope
         self.source = source
         self.markToken = markToken
@@ -83,32 +182,45 @@ public enum MusicXMLFermataEventSource: Equatable, Sendable {
 }
 
 public struct MusicXMLFermataEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let tick: Int
-    public let scope: ScoreEventScope
+    public let scope: MusicXMLScope
     public let source: MusicXMLFermataEventSource
     public let placementToken: String?
-    public let sourceNoteID: ScoreSourceNoteID?
+    public let sourceNoteID: MusicXMLNoteID?
     public let sourceElementOrdinal: Int
-    public let appearance: ScoreFermataAppearance?
-    public internal(set) var editorial: ScoreEditorial?
+    public let appearance: MusicXMLFermataAppearance?
+    public internal(set) var editorial: MusicXMLEditorial?
+
+    /// Placement and local glyph orientation are separate written facts.
+    public var resolvedPlacement: MusicXMLPlacement? {
+        if let appearance, let orientation = appearance.orientation {
+            if !appearance.hasExplicitOrientation, sourceNoteID == nil, placementToken == "below" {
+                return .below
+            }
+            return orientation == .upright ? .above : .below
+        }
+        return placementToken.flatMap {
+            MusicXMLPlacement(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+    }
 
     public init(
-        sourceID: ScoreDirectionSourceID? = nil,
+        sourceID: MusicXMLDirectionID? = nil,
         performedOccurrenceIndex: Int = 0,
         tick: Int,
-        scope: ScoreEventScope,
+        scope: MusicXMLScope,
         source: MusicXMLFermataEventSource,
         placementToken: String? = nil,
-        sourceNoteID: ScoreSourceNoteID? = nil,
+        sourceNoteID: MusicXMLNoteID? = nil,
         sourceElementOrdinal: Int = 0,
-        appearance: ScoreFermataAppearance? = nil,
-        editorial: ScoreEditorial? = nil
+        appearance: MusicXMLFermataAppearance? = nil,
+        editorial: MusicXMLEditorial? = nil
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
@@ -124,23 +236,23 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
 }
 
 public struct MusicXMLWordsEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let tick: Int
     public let text: String
-    public let scope: ScoreEventScope
+    public let scope: MusicXMLScope
     public let placementToken: String?
 
     public init(
-        sourceID: ScoreDirectionSourceID? = nil,
+        sourceID: MusicXMLDirectionID? = nil,
         performedOccurrenceIndex: Int = 0,
         tick: Int,
         text: String,
-        scope: ScoreEventScope,
+        scope: MusicXMLScope,
         placementToken: String? = nil
     ) {
         self.sourceID = sourceID
@@ -152,16 +264,42 @@ public struct MusicXMLWordsEvent: Equatable, Sendable {
     }
 }
 
+public enum MusicXMLTempoSource: Int, Equatable, Sendable { case metronome = 0, sound = 1 }
+
+/// Original declarations contributing to one effective tempo. Traversal never retimes these source facts.
+public struct MusicXMLTempoDeclaration: Equatable, Sendable {
+    public let sourceID: MusicXMLDirectionID?
+    public let source: MusicXMLTempoSource
+    public let tick: Int
+    public let quarterBPM: Double
+    public let scope: MusicXMLScope
+    public let placementToken: String?
+    public let notationBeatUnitToken: String?
+    public let notationBeatUnitDotCount: Int
+    public let notationPerMinute: Double?
+    public init(sourceID: MusicXMLDirectionID? = nil, source: MusicXMLTempoSource,
+                tick: Int, quarterBPM: Double, scope: MusicXMLScope,
+                placementToken: String? = nil, notationBeatUnitToken: String? = nil,
+                notationBeatUnitDotCount: Int = 0, notationPerMinute: Double? = nil) {
+        self.sourceID = sourceID; self.source = source; self.tick = tick
+        self.quarterBPM = quarterBPM; self.scope = scope; self.placementToken = placementToken
+        self.notationBeatUnitToken = notationBeatUnitToken
+        self.notationBeatUnitDotCount = notationBeatUnitDotCount; self.notationPerMinute = notationPerMinute
+    }
+}
+
 public struct MusicXMLTempoEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public let source: MusicXMLTempoSource
+    public let sourceDeclarations: [MusicXMLTempoDeclaration]
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let tick: Int
     public let quarterBPM: Double
-    public let scope: ScoreEventScope
+    public let scope: MusicXMLScope
     public let placementToken: String?
     public let notationBeatUnitToken: String?
     public let notationBeatUnitDotCount: Int
@@ -172,15 +310,17 @@ public struct MusicXMLTempoEvent: Equatable, Sendable {
     }
 
     public init(
-        sourceID: ScoreDirectionSourceID? = nil,
+        sourceID: MusicXMLDirectionID? = nil,
         performedOccurrenceIndex: Int = 0,
         tick: Int,
         quarterBPM: Double,
-        scope: ScoreEventScope,
+        scope: MusicXMLScope,
         placementToken: String? = nil,
         notationBeatUnitToken: String? = nil,
         notationBeatUnitDotCount: Int = 0,
-        notationPerMinute: Double? = nil
+        notationPerMinute: Double? = nil,
+        source: MusicXMLTempoSource = .sound,
+        sourceDeclarations: [MusicXMLTempoDeclaration] = []
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
@@ -191,14 +331,16 @@ public struct MusicXMLTempoEvent: Equatable, Sendable {
         self.notationBeatUnitToken = notationBeatUnitToken
         self.notationBeatUnitDotCount = max(0, notationBeatUnitDotCount)
         self.notationPerMinute = notationPerMinute
+        self.source = source
+        self.sourceDeclarations = sourceDeclarations
     }
 }
 
 public struct MusicXMLSoundDirective: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let partID: String
@@ -212,6 +354,17 @@ public struct MusicXMLSoundDirective: Equatable, Sendable {
     public let timeOnlyPasses: [Int]?
     public var fineToken: String? = nil
     public var forwardRepeatToken: String? = nil
+    public init(sourceID: MusicXMLDirectionID? = nil, performedOccurrenceIndex: Int = 0,
+                partID: String, measureNumber: Int, tick: Int, segno: String? = nil,
+                coda: String? = nil, tocoda: String? = nil, dalsegno: String? = nil,
+                dacapo: String? = nil, timeOnlyPasses: [Int]? = nil,
+                fineToken: String? = nil, forwardRepeatToken: String? = nil) {
+        self.sourceID = sourceID; self.performedOccurrenceIndex = performedOccurrenceIndex
+        self.partID = partID; self.measureNumber = measureNumber; self.tick = tick
+        self.segno = segno; self.coda = coda; self.tocoda = tocoda; self.dalsegno = dalsegno
+        self.dacapo = dacapo; self.timeOnlyPasses = timeOnlyPasses
+        self.fineToken = fineToken; self.forwardRepeatToken = forwardRepeatToken
+    }
 }
 
 public enum MusicXMLPedalEventKind: String, Equatable, Sendable {
@@ -222,10 +375,10 @@ public enum MusicXMLPedalEventKind: String, Equatable, Sendable {
 }
 
 public struct MusicXMLPedalEvent: Equatable, Sendable {
-    public var sourceID: ScoreDirectionSourceID?
+    public var sourceID: MusicXMLDirectionID?
     public var performedOccurrenceIndex: Int = 0
-    public var performedID: ScoreDirectionOccurrenceID? {
-        sourceID.map { ScoreDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLDirectionOccurrenceID? {
+        sourceID.map { MusicXMLDirectionOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
     public let partID: String
@@ -239,7 +392,7 @@ public struct MusicXMLPedalEvent: Equatable, Sendable {
     public let placementToken: String?
 
     public init(
-        sourceID: ScoreDirectionSourceID? = nil,
+        sourceID: MusicXMLDirectionID? = nil,
         performedOccurrenceIndex: Int = 0,
         partID: String,
         measureNumber: Int,
@@ -303,29 +456,35 @@ public struct MusicXMLEndingDirective: Equatable, Sendable {
     public let measureNumber: Int
     public let number: String
     public let type: MusicXMLEndingType
+    public init(partID: String, measureNumber: Int, number: String, type: MusicXMLEndingType) {
+        self.partID = partID; self.measureNumber = measureNumber; self.number = number; self.type = type
+    }
 }
 
 public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
-    public var id: ScoreNoteOccurrenceID? {
+    public var id: MusicXMLNoteOccurrenceID? {
         performedID
     }
 
-    public var performedID: ScoreNoteOccurrenceID? {
-        sourceID.map { ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
+    public var performedID: MusicXMLNoteOccurrenceID? {
+        sourceID.map { MusicXMLNoteOccurrenceID(sourceID: $0, occurrenceIndex: performedOccurrenceIndex) }
     }
 
-    public let sourceID: ScoreSourceNoteID?
+    public let sourceID: MusicXMLNoteID?
     public let performedOccurrenceIndex: Int
     public let partID: String
     public let measureNumber: Int
     public let tick: Int
     public let durationTicks: Int
+    /// Whether the cursor obtained an explicit duration before grace-note duration becomes zero.
+    /// Raw declaration presence is separately available as writtenRhythm.duration.isPresent.
     public let hasExplicitDuration: Bool
-    public let writtenPitch: ScoreWrittenPitch?
-    public let writtenRhythm: ScoreWrittenRhythm?
+    public let writtenPitch: MusicXMLPitch?
+    public let writtenRhythm: MusicXMLRhythm?
     public let noteheadToken: String?
-    public let appearance: ScoreNoteAppearance
-    public let midiNote: Int?
+    public let appearance: MusicXMLNoteAppearance
+    public let sourceReference: MusicXMLSourceReference?
+    public let performance: MusicXMLNotePerformance
     public let isRest: Bool
     public let isMeasureRest: Bool
     public let isPrintObjectVisible: Bool
@@ -333,68 +492,65 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let isGrace: Bool
     public let isCue: Bool
     public internal(set) var staffTypeToken: String?
-    public let graceSlash: Bool
-    public let graceStealTimePrevious: Double?
-    public let graceStealTimeFollowing: Double?
-    public let graceMakeTimeTicks: Int?
-    public let ties: [ScoreTie]
-    public let slurs: [ScoreSlur]
-    public let tuplets: [ScoreTuplet]
-    public let stem: ScoreStem
-    public let beams: [ScoreBeam]
+    public var graceSlash: Bool { performance.grace?.slash ?? false }
+    public let ties: [MusicXMLTie]
+    public let slurs: [MusicXMLSlur]
+    public let tuplets: [MusicXMLTuplet]
+    public let stem: MusicXMLStem
+    public let beams: [MusicXMLBeam]
     public let staff: Int?
     public let voice: Int?
     public let voiceToken: String?
-    public let attackTicks: Int?
-    public let releaseTicks: Int?
-    public let dynamicsOverrideVelocity: UInt8?
-    public let articulations: Set<ScoreArticulation>
-    public let arpeggiates: [ScoreArpeggiate]
-    public let performanceNotations: [ScorePerformanceNotation]
-    public let fingerings: [ScoreFingering]
+    public var attackTicks: Int? { performance.attack?.ticks }
+    public var releaseTicks: Int? { performance.release?.ticks }
+    public let articulations: Set<MusicXMLArticulation>
+    public let arpeggiates: [MusicXMLArpeggiate]
+    public let performanceNotations: [MusicXMLPerformanceNotation]
+    public let fingerings: [MusicXMLFingering]
 
     /// Cue notes and alternate-staff copies are written, but never produce sound.
     public var isSoundingNote: Bool {
         !isRest && !isCue && staffTypeToken != "alternate" && appearance.editorial?.isReference != true
     }
 
-    public var soundingTies: [ScoreTie] {
+    public var soundingTies: [MusicXMLTie] {
         ties.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
     }
-    public var soundingSlurs: [ScoreSlur] {
+    public var soundingSlurs: [MusicXMLSlur] {
         slurs.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
     }
-    public var soundingArpeggiates: [ScoreArpeggiate] {
+    public var soundingArpeggiates: [MusicXMLArpeggiate] {
         arpeggiates.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
     }
-    public var soundingPerformanceNotations: [ScorePerformanceNotation] {
+    public var soundingPerformanceNotations: [MusicXMLPerformanceNotation] {
         performanceNotations.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
     }
-    public var soundingFingerings: [ScoreFingering] {
+    public var soundingFingerings: [MusicXMLFingering] {
         fingerings.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
     }
 
     public var startsTie: Bool {
-        soundingTies.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "start" }
+        soundingTies.contains { $0.playbackRole == .start }
     }
 
     public var stopsTie: Bool {
-        soundingTies.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "stop" }
+        soundingTies.contains { $0.playbackRole == .stop }
     }
 
     public init(
-        sourceID: ScoreSourceNoteID? = nil,
+        sourceID: MusicXMLNoteID? = nil,
         performedOccurrenceIndex: Int = 0,
         partID: String,
         measureNumber: Int,
         tick: Int,
         durationTicks: Int,
-        hasExplicitDuration: Bool = true,
-        writtenPitch: ScoreWrittenPitch? = nil,
-        writtenRhythm: ScoreWrittenRhythm? = nil,
+        hasExplicitDuration: Bool? = nil,
+        writtenPitch: MusicXMLPitch? = nil,
+        writtenRhythm: MusicXMLRhythm? = nil,
         noteheadToken: String? = nil,
-        appearance: ScoreNoteAppearance = .init(),
-        midiNote: Int?,
+        appearance: MusicXMLNoteAppearance = .init(),
+        sourceReference: MusicXMLSourceReference? = nil,
+        performance: MusicXMLNotePerformance = .init(),
         isRest: Bool,
         isMeasureRest: Bool = false,
         isPrintObjectVisible: Bool = true,
@@ -402,25 +558,18 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         isGrace: Bool = false,
         isCue: Bool = false,
         staffTypeToken: String? = nil,
-        graceSlash: Bool = false,
-        graceStealTimePrevious: Double? = nil,
-        graceStealTimeFollowing: Double? = nil,
-        graceMakeTimeTicks: Int? = nil,
-        ties: [ScoreTie] = [],
-        slurs: [ScoreSlur] = [],
-        tuplets: [ScoreTuplet] = [],
-        stem: ScoreStem = .unspecified,
-        beams: [ScoreBeam] = [],
+        ties: [MusicXMLTie] = [],
+        slurs: [MusicXMLSlur] = [],
+        tuplets: [MusicXMLTuplet] = [],
+        stem: MusicXMLStem = .unspecified,
+        beams: [MusicXMLBeam] = [],
         staff: Int?,
         voice: Int?,
         voiceToken: String? = nil,
-        attackTicks: Int? = nil,
-        releaseTicks: Int? = nil,
-        dynamicsOverrideVelocity: UInt8? = nil,
-        articulations: Set<ScoreArticulation> = [],
-        arpeggiates: [ScoreArpeggiate] = [],
-        performanceNotations: [ScorePerformanceNotation] = [],
-        fingerings: [ScoreFingering] = []
+        articulations: Set<MusicXMLArticulation> = [],
+        arpeggiates: [MusicXMLArpeggiate] = [],
+        performanceNotations: [MusicXMLPerformanceNotation] = [],
+        fingerings: [MusicXMLFingering] = []
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = max(0, performedOccurrenceIndex)
@@ -428,12 +577,13 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.measureNumber = measureNumber
         self.tick = tick
         self.durationTicks = durationTicks
-        self.hasExplicitDuration = hasExplicitDuration
+        self.hasExplicitDuration = hasExplicitDuration ?? writtenRhythm.map { $0.duration.units != nil } ?? true
         self.writtenPitch = writtenPitch
         self.writtenRhythm = writtenRhythm
         self.noteheadToken = noteheadToken
         self.appearance = appearance
-        self.midiNote = midiNote
+        self.sourceReference = sourceReference
+        self.performance = performance
         self.isRest = isRest
         self.isMeasureRest = isMeasureRest
         self.isPrintObjectVisible = isPrintObjectVisible
@@ -441,10 +591,6 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.isGrace = isGrace
         self.isCue = isCue
         self.staffTypeToken = staffTypeToken
-        self.graceSlash = graceSlash
-        self.graceStealTimePrevious = graceStealTimePrevious
-        self.graceStealTimeFollowing = graceStealTimeFollowing
-        self.graceMakeTimeTicks = graceMakeTimeTicks.map { max(0, $0) }
         self.ties = ties
         self.slurs = slurs
         self.tuplets = tuplets
@@ -453,9 +599,6 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.staff = staff
         self.voice = voice
         self.voiceToken = voiceToken
-        self.attackTicks = attackTicks
-        self.releaseTicks = releaseTicks
-        self.dynamicsOverrideVelocity = dynamicsOverrideVelocity
         self.articulations = articulations
         self.arpeggiates = arpeggiates
         self.performanceNotations = performanceNotations

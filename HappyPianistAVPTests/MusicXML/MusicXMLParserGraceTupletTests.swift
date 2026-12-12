@@ -1,3 +1,4 @@
+import MusicCore
 import Foundation
 @testable import MusicXML
 @testable import Practice
@@ -31,7 +32,7 @@ struct MusicXMLParserGraceTupletTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 2)
         #expect(score.notes[0].isGrace == true)
         #expect(score.notes[0].durationTicks == 0)
@@ -79,7 +80,7 @@ struct MusicXMLParserGraceTupletTests {
         """
 
         #expect(throws: MusicXMLParserError.invalidWrittenRhythm(.missingDuration)) {
-            try MusicXMLParser().parse(data: Data(xml.utf8))
+            try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         }
     }
 
@@ -106,7 +107,7 @@ struct MusicXMLParserGraceTupletTests {
         """
 
         #expect(throws: MusicXMLParserError.invalidWrittenRhythm(.missingDuration)) {
-            try MusicXMLParser().parse(data: Data(xml.utf8))
+            try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         }
     }
 }

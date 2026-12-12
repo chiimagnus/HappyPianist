@@ -16,18 +16,18 @@ public struct ScoreBarlineLineContinuation: Equatable, Sendable {
     public let elementOrdinal: Int
     public let tick: Int
     public let displayStaff: Int?
-    public let attributes: [String: String]
+    public let appearance: ScoreLineAppearance
     public let editorial: ScoreEditorial?
 
     public init(measureOccurrenceID: ScoreMeasureOccurrenceID, barlineOrdinal: Int,
                 elementOrdinal: Int, tick: Int, displayStaff: Int?,
-                attributes: [String: String], editorial: ScoreEditorial? = nil) {
+                appearance: ScoreLineAppearance, editorial: ScoreEditorial? = nil) {
         self.measureOccurrenceID = measureOccurrenceID
         self.barlineOrdinal = barlineOrdinal
         self.elementOrdinal = elementOrdinal
         self.tick = tick
         self.displayStaff = displayStaff
-        self.attributes = attributes
+        self.appearance = appearance
         self.editorial = editorial
     }
 
@@ -40,13 +40,4 @@ public struct ScoreBarlineLineContinuation: Equatable, Sendable {
         .init(sourceID: sourceID, measureOccurrenceID: measureOccurrenceID)
     }
 
-    public var number: Int? {
-        guard let value = Int(attributes["number"] ?? "1"), (1...16).contains(value) else { return nil }
-        return value
-    }
-
-    public var isValid: Bool {
-        attributes["type"] == "continue" && number != nil
-            && (attributes["smufl"].map { ScoreNoteLineGlyph(rawValue: $0) != nil } ?? true)
-    }
 }

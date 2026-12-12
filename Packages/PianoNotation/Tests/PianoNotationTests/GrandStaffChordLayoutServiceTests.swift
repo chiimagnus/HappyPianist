@@ -120,7 +120,7 @@ struct GrandStaffChordLayoutServiceTests {
     func writtenAccidentalsReserveTheirMeasuredGeometryBeforeAutomaticColumns() throws {
         let metrics = GrandStaffEngravingMetrics()
         let bounds = try #require(metrics.bounds(for: .accidentalSharp))
-        let style = GrandStaffAccidentalStyle(attributes: ["size": "large", "font-size": "18", "default-x": "-10", "default-y": "-20"])
+        let style = GrandStaffAccidentalStyle(attributes: .init(position: .init(defaultX: -10, defaultY: -20), fontSize: .points(18), symbolSize: .large))
         let fixed = GrandStaffChordLayoutService.Note(id: "fixed", staffNumber: 1, staffStep: 3,
             voice: 1, sourceStem: .up, accidentalBounds: bounds, accidentalStyle: style, noteSize: .cue)
         let automatic = GrandStaffChordLayoutService.Note(id: "auto", staffNumber: 1, staffStep: 4,

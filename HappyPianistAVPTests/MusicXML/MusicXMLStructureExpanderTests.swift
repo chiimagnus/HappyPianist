@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+@testable import Practice
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -49,10 +50,10 @@ func structureExpanderExpandsRepeatWithEndingsAndTempoEvents() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
 
-    let midiNotes = expanded.notes.compactMap(\.midiNote)
+    let midiNotes = expanded.notes.compactMap(\.pianoMIDINote)
     #expect(midiNotes == [60, 64, 60, 62])
 
     let tempoTicks = expanded.tempoEvents.map(\.tick)
@@ -100,7 +101,7 @@ func structureExpanderFiltersTimeOnlyPedalEventsByPass() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
 
     #expect(expanded.pedalEvents.count == 1)
@@ -134,10 +135,10 @@ func structureExpanderHandlesImplicitStartAndMultipleSequentialRepeats() throws 
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
 
-    #expect(expanded.notes.compactMap(\.midiNote) == [60, 62, 60, 62, 64, 65, 64, 65])
+    #expect(expanded.notes.compactMap(\.pianoMIDINote) == [60, 62, 60, 62, 64, 65, 64, 65])
     #expect(expanded.notes.map(\.performedOccurrenceIndex) == Array(0 ... 7))
     #expect(Set(expanded.notes.compactMap(\.performedID)).count == 8)
 }
@@ -169,12 +170,12 @@ func structureExpanderHonorsRepeatTimesAndNestedRepeats() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     #expect(score.repeatDirectives.compactMap(\.times) == [3])
 
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(result.approximationReason == nil)
-    #expect(result.score.notes.compactMap(\.midiNote) == [
+    #expect(result.score.notes.compactMap(\.pianoMIDINote) == [
         60, 62, 64, 62, 64, 62, 64, 65,
         60, 62, 64, 62, 64, 62, 64, 65,
     ])
@@ -217,11 +218,11 @@ func structureExpanderSelectsCommaSeparatedAndThirdEndingsByRepeatPass() throws 
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
 
     #expect(result.approximationReason == nil)
-    #expect(result.score.notes.compactMap(\.midiNote) == [60, 62, 60, 62, 60, 64, 65])
+    #expect(result.score.notes.compactMap(\.pianoMIDINote) == [60, 62, 60, 62, 60, 64, 65])
     #expect(result.score.pedalEvents.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 5])
 }
 
@@ -241,7 +242,7 @@ func structureExpanderReportsMalformedEndingInsteadOfSilentlyIgnoringIt() throws
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
 
     #expect(result.approximationReason == "structure-expansion-invalid-repeat-ending")
@@ -282,10 +283,10 @@ func structureExpanderExpandsDalSegnoJumpOnce() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: score).score
 
-    let midiNotes = expanded.notes.compactMap(\.midiNote)
+    let midiNotes = expanded.notes.compactMap(\.pianoMIDINote)
     #expect(midiNotes == [60, 60, 62, 60, 60, 62])
 }
 
@@ -323,10 +324,10 @@ func structureExpanderAssociatesBarlineSoundDirectiveWithPreviousMeasure() throw
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: score).score
 
-    let midiNotes = expanded.notes.compactMap(\.midiNote)
+    let midiNotes = expanded.notes.compactMap(\.pianoMIDINote)
     #expect(midiNotes == [60, 62, 60, 62, 64])
 }
 
@@ -334,19 +335,18 @@ func structureExpanderAssociatesBarlineSoundDirectiveWithPreviousMeasure() throw
 @MainActor
 func structureExpanderFallsBackWhenJumpLimitsAreHit() {
     let score = MusicXMLScore(
+        ticksPerQuarter: ScoreTimebase.ticksPerQuarter,
         notes: [
             MusicXMLNoteEvent(
                 partID: "P1",
                 measureNumber: 1,
                 tick: 0,
                 durationTicks: 480,
-                midiNote: 60,
+                writtenPitch: .init(step: "C", octave: 4, alter: 0),
                 isRest: false,
                 isChord: false,
                 staff: 1,
-                voice: 1,
-                attackTicks: nil,
-                releaseTicks: nil
+                voice: 1
             ),
         ],
         tempoEvents: [],
@@ -364,7 +364,7 @@ func structureExpanderFallsBackWhenJumpLimitsAreHit() {
             ),
         ],
         measures: [
-            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            MusicXMLMeasure(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
         ],
         repeatDirectives: [],
         endingDirectives: []
@@ -381,14 +381,15 @@ func structureExpanderFallsBackWhenJumpLimitsAreHit() {
 
 @Test
 func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
-    let scope = ScoreEventScope(partID: "P1", staff: 1, voice: 1)
-    let directionID = ScoreDirectionSourceID(
+    let scope = MusicXMLScope(partID: "P1", staff: 1, voice: 1)
+    let directionID = MusicXMLDirectionID(
         partID: "P1",
         sourceMeasureIndex: 1,
         sourceMeasureNumberToken: "1",
         sourceOrdinal: 0
     )
     let score = MusicXMLScore(
+        ticksPerQuarter: ScoreTimebase.ticksPerQuarter,
         partMetadata: [MusicXMLPartMetadata(partID: "P1", name: "Piano")],
         notes: [
             MusicXMLNoteEvent(
@@ -396,15 +397,18 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
                 measureNumber: 1,
                 tick: 0,
                 durationTicks: 480,
-                midiNote: 60,
+                writtenPitch: .init(step: "C", octave: 4, alter: 0),
+                performance: .init(
+                    attack: .init(quantity: .init(units: -10, divisions: .init(unitsPerQuarter: ScoreTimebase.ticksPerQuarter)), ticks: -10),
+                    release: .init(quantity: .init(units: 20, divisions: .init(unitsPerQuarter: ScoreTimebase.ticksPerQuarter)), ticks: 20),
+                    dynamics: .init(value: 88.0 * 100 / 90),
+                    grace: .init(slash: true, stealTimePrevious: .init(value: 0.2), stealTimeFollowing: .init(value: 0.3),
+                                 makeTime: .init(quantity: .init(units: 90, divisions: .init(unitsPerQuarter: ScoreTimebase.ticksPerQuarter)), ticks: 90))
+                ),
                 isRest: false,
                 isPrintObjectVisible: false,
                 isChord: false,
                 isGrace: true,
-                graceSlash: true,
-                graceStealTimePrevious: 0.2,
-                graceStealTimeFollowing: 0.3,
-                graceMakeTimeTicks: 90,
                 ties: [.init(
                     sourceID: nil,
                     sourceElement: .notation,
@@ -423,19 +427,16 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
                 beams: [.init(numberToken: "2", value: .backwardHook, repeaterToken: nil, fanToken: nil)],
                 staff: 1,
                 voice: 1,
-                attackTicks: -10,
-                releaseTicks: 20,
-                dynamicsOverrideVelocity: 88,
                 articulations: [.staccato],
-                arpeggiates: [ScoreArpeggiate(attributes: ["number": "1", "direction": "up"])],
-                fingerings: [ScoreFingering(text: "3", provenance: .score)]
+                arpeggiates: [MusicXMLArpeggiate(attributes: ["number": "1", "direction": "up"])],
+                fingerings: [MusicXMLFingering(text: "3")]
             ),
             MusicXMLNoteEvent(
                 partID: "P1",
                 measureNumber: 2,
                 tick: 480,
                 durationTicks: 480,
-                midiNote: 62,
+                writtenPitch: .init(step: "D", octave: 4, alter: 0),
                 isRest: false,
                 isChord: false,
                 staff: 1,
@@ -443,12 +444,12 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
             ),
         ],
         tempoEvents: [MusicXMLTempoEvent(sourceID: directionID, tick: 0, quarterBPM: 100, scope: scope)],
-        dynamicEvents: [MusicXMLDynamicEvent(sourceID: directionID, tick: 0, velocity: 70, scope: scope, source: .directionDynamics)],
-        wedgeEvents: [ScoreWedgeEvent(sourceID: directionID, tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope)],
+        dynamicEvents: [MusicXMLDynamicEvent(sourceID: directionID, tick: 0, value: .sound(.init(value: 70.0 * 100 / 90)), scope: scope, source: .directionDynamics)],
+        wedgeEvents: [MusicXMLWedgeEvent(sourceID: directionID, tick: 0, kind: .crescendoStart, numberToken: "1", scope: scope)],
         fermataEvents: [MusicXMLFermataEvent(sourceID: directionID, tick: 0, scope: scope, source: .directionType)],
-        timeSignatureEvents: [ScoreTimeSignatureEvent(tick: 0, beats: 4, beatType: 4, scope: scope)],
-        keySignatureEvents: [ScoreKeySignatureEvent(tick: 0, fifths: 1, modeToken: "major", scope: scope)],
-        clefEvents: [ScoreClefEvent(
+        timeSignatureEvents: [MusicXMLTimeSignatureEvent(tick: 0, meter: .init(components: [.init(beatGroups: [4], beatType: 4)]), scope: scope)],
+        keySignatureEvents: [MusicXMLKeySignatureEvent(tick: 0, signature: .init(content: .traditional(fifths: 1, modeToken: "major")), scope: scope)],
+        clefEvents: [MusicXMLClefEvent(
             tick: 0,
             signToken: "G",
             line: 2,
@@ -464,8 +465,8 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
         )],
         wordsEvents: [MusicXMLWordsEvent(sourceID: directionID, tick: 0, text: "Allegro", scope: scope)],
         measures: [
-            ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
-            ScoreMeasureSpan(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
+            MusicXMLMeasure(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1, sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 480),
+            MusicXMLMeasure(partID: "P1", measureNumber: 2, sourceMeasureIndex: 2, sourceMeasureNumberToken: "2", occurrenceIndex: 1, startTick: 480, endTick: 960),
         ],
         repeatDirectives: [
             MusicXMLRepeatDirective(partID: "P1", measureNumber: 1, direction: .forward),
@@ -478,9 +479,9 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
     let preserved = expanded.notes.first
     #expect(preserved?.isGrace == true)
     #expect(preserved?.graceSlash == true)
-    #expect(preserved?.graceStealTimePrevious == 0.2)
-    #expect(preserved?.graceStealTimeFollowing == 0.3)
-    #expect(preserved?.graceMakeTimeTicks == 90)
+    #expect(preserved?.pianoGraceStealPrevious == 0.2)
+    #expect(preserved?.pianoGraceStealFollowing == 0.3)
+    #expect(preserved?.pianoGraceMakeTimeTicks == 90)
     #expect(preserved?.isPrintObjectVisible == false)
     #expect(preserved?.ties.first?.typeToken == "start")
     #expect(preserved?.slurs.first?.numberToken == "2")
@@ -489,9 +490,9 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
     #expect(preserved?.beams.first?.value == .backwardHook)
     #expect(preserved?.attackTicks == -10)
     #expect(preserved?.releaseTicks == 20)
-    #expect(preserved?.dynamicsOverrideVelocity == 88)
+    #expect(preserved?.pianoDynamicsVelocity == 88)
     #expect(preserved?.articulations == [.staccato])
-    #expect(preserved?.arpeggiates == [ScoreArpeggiate(attributes: ["number": "1", "direction": "up"])])
+    #expect(preserved?.arpeggiates == [MusicXMLArpeggiate(attributes: ["number": "1", "direction": "up"])])
     #expect(preserved?.fingerings.map(\.text) == ["3"])
     #expect(expanded.dynamicEvents.isEmpty == false)
     #expect(expanded.wedgeEvents.isEmpty == false)

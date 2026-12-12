@@ -101,18 +101,3 @@ public enum ScoreNoteLineGlyph: String, CaseIterable, Equatable, Sendable {
         }
     }
 }
-
-extension ScorePerformanceNotation {
-    /// Unknown names and illegal line types remain diagnosable without
-    /// pretending to have rendered a different explicit glyph.
-    public var hasSupportedNoteLineAppearance: Bool {
-        guard noteLineKind != nil else { return false }
-        if let token = attributes["line-type"], ScoreWrittenLineType(rawValue: token) == nil {
-            return false
-        }
-        if let name = attributes["smufl"], ScoreNoteLineGlyph(rawValue: name) == nil {
-            return false
-        }
-        return true
-    }
-}

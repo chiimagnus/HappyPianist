@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -37,26 +36,30 @@ func ornamentSourceIdentityVisibilityAndShapeSurviveImportAndRepeat(variant: Int
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     try #require(score.notes.count == 2)
     let signs = score.notes[0].performanceNotations
     try #require(signs.count == 13)
-    #expect(signs.prefix(8).compactMap { $0.writtenOrnament?.shape } == [
-        .glyph(.trill), .glyph(.mordent), .glyph(.invertedMordent), .glyph(.turn), .glyph(.invertedTurn),
-        .glyph(.slashedTurn), .glyph(.verticalTurn), .glyph(.invertedVerticalTurn)
+    #expect(signs.prefix(8).compactMap(\.ornament) == [
+        .trill, .mordent(isInverted: false, isLong: false, approach: nil, departure: nil),
+        .mordent(isInverted: true, isLong: false, approach: nil, departure: nil),
+        .turn(isInverted: false, isSlashed: false, isDelayed: false),
+        .turn(isInverted: true, isSlashed: false, isDelayed: false),
+        .turn(isInverted: false, isSlashed: true, isDelayed: false),
+        .verticalTurn(isInverted: false), .verticalTurn(isInverted: true)
     ])
-    #expect(signs[8].writtenOrnament?.shape == .glyph(.trill))
+    #expect(signs[8].ornament == .trill)
     #expect(signs[8].isPrintObjectVisible == false)
     #expect(signs.prefix(8).allSatisfy { $0.isPrintObjectVisible })
-    #expect(signs[9].writtenOrnament?.shape == .glyph(.precompTrillWithMordent))
-    #expect(signs[10].writtenOrnament?.shape == .compoundMordent(isInverted: false, isLong: false, approach: .above, departure: nil))
-    #expect(signs[11].writtenOrnament == .init(shape: .glyph(.turn), timing: .delayed))
-    #expect(signs[12].writtenOrnament?.shape == .invertedSlashedTurn)
+    #expect(signs[9].ornament == .mordent(isInverted: false, isLong: true, approach: nil, departure: nil))
+    #expect(signs[10].ornament == .mordent(isInverted: false, isLong: false, approach: .above, departure: nil))
+    #expect(signs[11].ornament == .turn(isInverted: false, isSlashed: false, isDelayed: true))
+    #expect(signs[12].ornament == .turn(isInverted: true, isSlashed: true, isDelayed: false))
     #expect(signs.suffix(3).allSatisfy { $0.isPrintObjectVisible })
-    #expect(signs[0].attributes == ["placement": "above", "default-x": "4", "color": "#123456"])
+    #expect(signs[0].sourceAttributes == .init(["placement": "above", "default-x": "4", "color": "#123456"]))
     #expect(signs[1].placementToken == "below")
     #expect(signs.compactMap(\.sourceID).count == 13)
     #expect(Set(signs.compactMap(\.sourceID)).count == 13)

@@ -27,8 +27,8 @@ private func verifyExtendedHeads(_ cases: [HeadCase]) throws {
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
     <part id="P1">\(measures)</part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<notehead[^>]*>[^<]*</notehead>", with: "", options: .regularExpression).utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(of: "<notehead[^>]*>[^<]*</notehead>", with: "", options: .regularExpression).utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let expandedControl = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: control)
     let plan = makeTestScorePerformancePlan(from: expanded)
@@ -36,8 +36,8 @@ private func verifyExtendedHeads(_ cases: [HeadCase]) throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 100_000, scrollTick: 0)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 100_000, scrollTick: 0)
     let expected = cases.map(\.expectedGlyph)
     #expect(expanded.notes.count == 2 * cases.count)
     #expect(layout.items.map { $0.noteheadGlyphToken?.rawValue } == expected + expected)

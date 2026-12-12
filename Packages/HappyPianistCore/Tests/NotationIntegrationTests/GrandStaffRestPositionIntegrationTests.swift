@@ -24,16 +24,16 @@ func allRestDisplayOctavesAndStepsUseTheActiveClefInsteadOfSoundingPitch() throw
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
     <part id="P1">\(measures)</part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
     let service = GrandStaffNotationLayoutService()
-    let layout = service.makeLayout(projection: projection, measureSpans: score.measures, viewportWidthStaffSpaces: 10_000)
+    let layout = service.makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 10_000)
     let expected = clefs.flatMap { clef in positions.map { $0.2 - clef.3 } }
     #expect(layout.rests.count == 210)
     #expect(layout.rests.map(\.staffStep) == expected)
     #expect(layout.rests.map(\.staffNumber) == clefs.flatMap { clef in Array(repeating: clef.2, count: 70) })
-    #expect(projection.sourceNotes.map(\.appearance.restDisplayPosition) == score.notes.map(\.appearance.restDisplayPosition))
+    #expect(projection.sourceNotes.map(\.appearance.restDisplayPosition) == score.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance).restDisplayPosition })
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.isEmpty)
     #expect(plan.noteEvents.isEmpty)
@@ -50,11 +50,11 @@ func restPositionAndAttachedFermataFollowWholeMeasureCenterAndRepeatIdentity() t
     <note><rest measure="yes"><display-step>A</display-step><display-octave>5</display-octave></rest><duration>4</duration><voice>1</voice><notations><fermata type="upright">square</fermata></notations></note>
     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures,
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 240, scrollTick: 0)
     let signs = layout.marks.filter { $0.kind == .fermata }
     #expect(layout.rests.count == 2 && signs.count == 2)
@@ -67,10 +67,10 @@ func restPositionAndAttachedFermataFollowWholeMeasureCenterAndRepeatIdentity() t
     #expect(layout.rests.first?.xPosition ?? 0 > 0.5)
     #expect(plan.noteEvents.isEmpty)
     let malformed = xml.replacingOccurrences(of: "<display-octave>5</display-octave>", with: "<display-octave>100</display-octave>")
-    let invalid = try MusicXMLParser().parse(data: Data(malformed.utf8))
-    let invalidProjection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid)
+    let invalid = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(malformed.utf8))
+    let invalidProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid)
     #expect(invalidProjection.fallbacks.map(\.reason) == [.invalidRestDisplayPosition])
-    let invalidLayout = GrandStaffNotationLayoutService().makeLayout(projection: invalidProjection, measureSpans: invalid.measures)
+    let invalidLayout = GrandStaffNotationLayoutService().makeLayout(projection: invalidProjection, measureSpans: invalid.measures.map(MusicXMLCoreMapping.measure))
     #expect(invalidLayout.rests.first?.staffStep == 6)
     #expect(invalidLayout.rests.first?.glyphToken == .restWhole)
 }

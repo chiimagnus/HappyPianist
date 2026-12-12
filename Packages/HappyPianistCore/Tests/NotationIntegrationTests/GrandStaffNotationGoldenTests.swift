@@ -8,7 +8,7 @@ import Testing
 
 @Test
 func notationFidelitySourceFactsMatchGolden() throws {
-    try assertNotationGolden("source-facts", actual: sourceFactsSnapshot(notationFidelityModel().projection))
+    try assertNotationGolden("source-facts", actual: sourceFactsSnapshot(notationFidelityModel()))
 }
 
 @Test
@@ -27,24 +27,25 @@ func notationFidelityLayoutMatchesGolden() throws {
 }
 
 private struct NotationFidelityModel {
+    let source: MusicXMLScore
     let projection: ScoreNotationProjection
     let layout: GrandStaffNotationLayout
 }
 
 private func notationFidelityModel() throws -> NotationFidelityModel {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelityPiano.musicxml"))
-    let projection = ScoreNotationProjection(
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelityPiano.musicxml"))
+    let projection = try ScoreNotationProjection(
         plan: makeTestScorePerformancePlan(from: score),
         sourceScore: score
     )
     let endTick = score.measures.map(\.endTick).max() ?? 0
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
-        measureSpans: score.measures,
+        measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 240,
         scrollTick: Double(endTick) / 2
     )
-    return NotationFidelityModel(projection: projection, layout: layout)
+    return NotationFidelityModel(source: score, projection: projection, layout: layout)
 }
 
 private func assertNotationGolden(_ name: String, actual: String) throws {
@@ -56,8 +57,19 @@ private func assertNotationGolden(_ name: String, actual: String) throws {
     #expect(terminatedActual == expected)
 }
 
-private func sourceFactsSnapshot(_ projection: ScoreNotationProjection) -> String {
-    projection.sourceNotes.map { note in
+private func sourceFactsSnapshot(_ model: NotationFidelityModel) throws -> String {
+    let projection = model.projection
+    let nativeByID = Dictionary(uniqueKeysWithValues: try model.source.notes.map { note in
+        (MusicXMLCoreMapping.noteID(try #require(note.sourceID)), note)
+    })
+    let beams = MusicXMLBeamAssociation(notes: model.source.notes)
+    #expect(projection.curvePairing.spans == MusicXMLCurvePairing(notes: model.source.notes).spans.map(MusicXMLCoreMapping.curveSpan))
+    return try projection.sourceNotes.map { note in
+        let native = try #require(nativeByID[note.id])
+        let nativeID = try #require(native.sourceID)
+        #expect(note.beams == (beams.membersByNoteID[nativeID] ?? []).map(MusicXMLCoreMapping.beam))
+        #expect(note.tuplets == native.tuplets.map(MusicXMLCoreMapping.tuplet))
+        #expect(note.fingerings == native.fingerings.map(MusicXMLCoreMapping.writtenFingering))
         let pitch = note.writtenPitch.map {
             "\($0.step)\($0.octave):alter=\(fixed($0.alter)):acc=\($0.accidentalToken ?? "-")"
         } ?? "rest"
@@ -67,16 +79,16 @@ private func sourceFactsSnapshot(_ projection: ScoreNotationProjection) -> Strin
             } ?? "-"
             return "\($0.noteType?.rawValue ?? "-"):dots=\($0.dotCount):ratio=\(ratio)"
         } ?? "-"
-        let beams = note.beams.map {
+        let beams = native.beams.map {
             "\($0.numberToken ?? "1"):\(String(describing: $0.value))"
         }.joined(separator: ",")
-        let ties = note.ties.map {
+        let ties = native.ties.map {
             "\($0.sourceElement.rawValue):\($0.typeToken ?? "-")"
         }.sorted().joined(separator: ",")
-        let slurs = note.slurs.compactMap(\.typeToken).sorted().joined(separator: ",")
-        let tuplets = note.tuplets.compactMap(\.typeToken).sorted().joined(separator: ",")
+        let slurs = native.slurs.compactMap(\.typeToken).sorted().joined(separator: ",")
+        let tuplets = native.tuplets.compactMap(\.typeToken).sorted().joined(separator: ",")
         let articulations = note.articulations.map(\.rawValue).sorted().joined(separator: ",")
-        let fingers = note.fingerings.map(\.text).joined(separator: ",")
+        let fingers = note.fingerings.map(\.fingering.text).joined(separator: ",")
         return [
             note.id.description,
             "tick=\(note.writtenOnTick)",

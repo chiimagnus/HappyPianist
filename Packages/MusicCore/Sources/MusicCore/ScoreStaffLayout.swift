@@ -2,41 +2,43 @@
 /// The source format retains original declarations; these spans describe their
 /// meaning over the displayed score's actual timeline.
 public struct ScoreStaffLayout: Equatable, Sendable {
+    public struct Line: Equatable, Sendable {
+        public let appearance: ScoreLineAppearance
+        public let isVisible: Bool
+        public init(appearance: ScoreLineAppearance = .init(), isVisible: Bool = true) {
+            self.appearance = appearance
+            self.isVisible = isVisible
+        }
+    }
+
     public struct Definition: Equatable, Sendable {
+        public enum Kind: String, Equatable, Sendable { case regular, cue, ossia, editorial, alternate }
         public var isPresent: Bool
         public var isVisible: Bool
         public var reservesSpace: Bool
         public var lineCount: Int
-        public var lineAttributes: [Int: [String: String]]
-        public var typeToken: String?
+        public var lineStyles: [Int: Line]
+        public var kind: Kind?
         public var staffSizePercent: Double?
         public var notationSizePercent: Double?
 
         public init(isPresent: Bool = true, isVisible: Bool = true,
                     reservesSpace: Bool = true, lineCount: Int = 5,
-                    lineAttributes: [Int: [String: String]] = [:],
-                    typeToken: String? = nil, staffSizePercent: Double? = nil,
+                    lineStyles: [Int: Line] = [:],
+                    kind: Kind? = nil, staffSizePercent: Double? = nil,
                     notationSizePercent: Double? = nil) {
             self.isPresent = isPresent
             self.isVisible = isVisible
             self.reservesSpace = reservesSpace
             self.lineCount = lineCount
-            self.lineAttributes = lineAttributes
-            self.typeToken = typeToken
+            self.lineStyles = lineStyles
+            self.kind = kind
             self.staffSizePercent = staffSizePercent
             self.notationSizePercent = notationSizePercent
         }
 
         public var printsStaff: Bool { isPresent && isVisible }
         public var occupiesSpace: Bool { isPresent && (isVisible || reservesSpace) }
-        public var staffScale: Double {
-            if let staffSizePercent { return staffSizePercent / 100 }
-            switch typeToken {
-            case "cue", "ossia", "editorial": return 0.7
-            default: return 1
-            }
-        }
-        public var notationScale: Double { notationSizePercent.map { $0 / 100 } ?? staffScale }
     }
 
     public struct StaffSpan: Equatable, Sendable {
@@ -61,16 +63,15 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         public let kind: Kind
         public let topStaff: Int
         public let bottomStaff: Int
-        public let attributes: [String: String]
+        public let style: ScoreWrittenStyle
 
-        public init(kind: Kind, topStaff: Int, bottomStaff: Int, attributes: [String: String] = [:]) {
+        public init(kind: Kind, topStaff: Int, bottomStaff: Int, style: ScoreWrittenStyle = .init()) {
             self.kind = kind
             self.topStaff = topStaff
             self.bottomStaff = bottomStaff
-            self.attributes = attributes
+            self.style = style
         }
 
-        public static let grandStaff = Self(kind: .brace, topStaff: 1, bottomStaff: 2)
     }
 
     public struct GroupSpan: Equatable, Sendable {
@@ -100,17 +101,17 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         }
     }
 
-    public func definition(staffNumber: Int, atTick tick: Int) -> Definition {
-        guard let spans = staves[staffNumber], !spans.isEmpty else { return .init() }
+    public func definition(staffNumber: Int, atTick tick: Int) -> Definition? {
+        guard let spans = staves[staffNumber], !spans.isEmpty else { return nil }
         var lower = 0, upper = spans.count
         while lower < upper {
             let middle = lower + (upper - lower) / 2
             if spans[middle].startTick <= tick { lower = middle + 1 } else { upper = middle }
         }
-        guard lower > 0 else { return .init() }
+        guard lower > 0 else { return nil }
         let span = spans[lower - 1]
         return tick < span.endTick || (lower == spans.count && tick == span.endTick)
-            ? span.definition : .init()
+            ? span.definition : nil
     }
 
     public func symbols(atTick tick: Int) -> [GroupSymbol] {
@@ -119,6 +120,6 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         if tick == groupSpans.map(\.endTick).max() {
             return groupSpans.filter { $0.endTick == tick }.map(\.symbol)
         }
-        return [.grandStaff]
+        return []
     }
 }

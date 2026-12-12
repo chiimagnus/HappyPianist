@@ -11,7 +11,7 @@ func writtenTieAndSlurAppearanceSurvivesSourceProjectionAndRepeat() throws {
         for kind in ["tied", "slur"] {
             func snapshot(start: String = "", stop: String = "", hideStart: Bool = false,
                           hideStop: Bool = false) throws
-                -> (ScoreNotationProjection, ScorePerformancePlan, GrandStaffNotationLayout) {
+                -> (ScoreNotationProjection, ScorePerformancePlan, GrandStaffNotationLayout, MusicXMLScore) {
                 let octave = staff == 1 ? 5 : 3
                 let a = hideStart ? #" print-object="no""# : ""
                 let b = hideStop ? #" print-object="no""# : ""
@@ -26,13 +26,13 @@ func writtenTieAndSlurAppearanceSurvivesSourceProjectionAndRepeat() throws {
                 <note><pitch><step>\(step)</step><octave>\(octave)</octave></pitch><duration>1</duration>\(tieStop)<voice>1</voice><type>quarter</type><staff>\(staff)</staff><notations\(b)><\(kind) type="stop"\(stop)/></notations></note>
                 <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
                 """
-                let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+                let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                 let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: expanded)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
                 let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-                    measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-                return (projection, plan, layout)
+                    measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+                return (projection, plan, layout, source)
             }
             let plain = try snapshot()
             let styled = try snapshot(start: ##" color="#FF0000" line-type="dashed" dash-length="8" space-length="4" orientation="under" default-x="4" relative-y="-8" bezier-x="15" bezier-y="-20" id="curve-start""##,
@@ -42,13 +42,15 @@ func writtenTieAndSlurAppearanceSurvivesSourceProjectionAndRepeat() throws {
                 #expect(plain.2.ties.count == 2)
                 #expect(styled.2.ties.count == plain.2.ties.count)
                 #expect(styled.2.ties.map(\.id) == plain.2.ties.map(\.id))
-                #expect(styled.0.sourceNotes.flatMap(\.ties) != plain.0.sourceNotes.flatMap(\.ties))
+                #expect(styled.3.notes.flatMap(\.ties) != plain.3.notes.flatMap(\.ties))
+                #expect(styled.0.curvePairing.spans != plain.0.curvePairing.spans)
                 #expect(styled.2.ties != plain.2.ties)
             } else {
                 #expect(plain.2.slurs.count == 2)
                 #expect(styled.2.slurs.count == plain.2.slurs.count)
                 #expect(styled.2.slurs.map(\.id) == plain.2.slurs.map(\.id))
-                #expect(styled.0.sourceNotes.flatMap(\.slurs) != plain.0.sourceNotes.flatMap(\.slurs))
+                #expect(styled.3.notes.flatMap(\.slurs) != plain.3.notes.flatMap(\.slurs))
+                #expect(styled.0.curvePairing.spans != plain.0.curvePairing.spans)
                 #expect(styled.2.slurs != plain.2.slurs)
             }
             let appearances = kind == "tied" ? styled.2.ties.map(\.appearance) : styled.2.slurs.map(\.appearance)
@@ -65,11 +67,12 @@ func writtenTieAndSlurAppearanceSurvivesSourceProjectionAndRepeat() throws {
                 #expect(appearance.end.controlX == -1.5 && appearance.end.controlY == 2)
             }
             let raw = kind == "tied"
-                ? styled.0.sourceNotes.flatMap(\.ties).filter { $0.sourceElement == .notation }.map(\.attributes)
-                : styled.0.sourceNotes.flatMap(\.slurs).map(\.attributes)
+                ? styled.3.notes.flatMap(\.ties).filter { $0.sourceElement == .notation }.map(\.sourceAttributes)
+                : styled.3.notes.flatMap(\.slurs).map(\.sourceAttributes)
             #expect(raw.count == 2)
-            #expect(Set(raw.compactMap { $0["id"] }) == ["curve-start", "curve-end"])
-            #expect(raw.first?["bezier-y"] == "-20")
+            #expect(Set(raw.compactMap { $0.sourceValue(for: "id") }) == ["curve-start", "curve-end"])
+            #expect(raw.first?.sourceValue(for: "bezier-y") == "-20")
+            #expect(styled.0.curvePairing.spans == MusicXMLCurvePairing(notes: styled.3.notes).spans.map(MusicXMLCoreMapping.curveSpan))
             for (a, b) in [(true, false), (false, true), (true, true)] {
                 let hidden = try snapshot(hideStart: a, hideStop: b)
                 #expect(hidden.1.noteEvents == plain.1.noteEvents)

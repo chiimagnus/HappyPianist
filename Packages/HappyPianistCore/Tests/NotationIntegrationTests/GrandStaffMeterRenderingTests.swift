@@ -18,20 +18,20 @@ func writtenMeterSymbolChangesBothHeaderAndInlineInk(symbol: String, beats: Int,
         <measure number="2"><attributes><time symbol="\(token)"><beats>\(beats)</beats><beat-type>\(beatType)</beat-type></time></attributes>\(note)</measure>
         <measure number="3">\(note)</measure></part></score-partwise>
         """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let written = try score(symbol)
     let normal = try score("normal")
     let tick = ScoreTimebase.ticksPerQuarter
-    let writtenTimeline = ScoreAttributeTimeline(timeSignatureEvents: written.timeSignatureEvents,
-        keySignatureEvents: written.keySignatureEvents, clefEvents: written.clefEvents)
-    let normalTimeline = ScoreAttributeTimeline(timeSignatureEvents: normal.timeSignatureEvents,
-        keySignatureEvents: normal.keySignatureEvents, clefEvents: normal.clefEvents)
-    #expect(writtenTimeline.meter(atTick: tick)?.symbolToken == symbol)
+    let writtenTimeline = MusicXMLCoreMapping.attributeTimeline(written)
+    let normalTimeline = MusicXMLCoreMapping.attributeTimeline(normal)
+    let nativeMeter = try #require(written.timeSignature(atTick: tick)?.meter)
+    #expect(nativeMeter.symbolToken == symbol)
+    #expect(writtenTimeline.meter(atTick: tick) == MusicXMLCoreMapping.meter(nativeMeter))
     #expect(writtenTimeline.meter(atTick: tick)?.components == normalTimeline.meter(atTick: tick)?.components)
     let plan = makeTestScorePerformancePlan(from: normal)
-    let writtenProjection = ScoreNotationProjection(plan: plan, sourceScore: written)
-    let normalProjection = ScoreNotationProjection(plan: plan, sourceScore: normal)
+    let writtenProjection = try ScoreNotationProjection(plan: plan, sourceScore: written)
+    let normalProjection = try ScoreNotationProjection(plan: plan, sourceScore: normal)
     #expect(writtenProjection.performedOccurrences == normalProjection.performedOccurrences)
     let model = GrandStaffNotationPresentationViewModel()
     let writtenContext = GrandStaffNotationContext(attributeTimeline: writtenTimeline, atTick: tick)
@@ -41,7 +41,7 @@ func writtenMeterSymbolChangesBothHeaderAndInlineInk(symbol: String, beats: Int,
         for theme in [ColorScheme.light, .dark] {
             func ink(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> String {
                 let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
-                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: normal.measures,
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: normal.measures.map(MusicXMLCoreMapping.measure),
                     context: context, focusedHand: nil, scrollTick: Double(tick))
                 return try notationRasterInk(presentation, colorScheme: theme).hash
             }
@@ -72,28 +72,30 @@ func additiveCompositeAndStaffSpecificMetersKeepTheirMeasuredInkAndScope() throw
         <measure number="1"><attributes><divisions>4</divisions>\(normal)<staves>2</staves></attributes>\(note)</measure>
         <measure number="2"><attributes>\(time)</attributes>\(note)</measure><measure number="3">\(note)</measure></part></score-partwise>
         """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let scores = try [normal, additive, composite, normal + lower].map(score)
     let plan = makeTestScorePerformancePlan(from: scores[0])
-    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    let projections = try scores.map { try ScoreNotationProjection(plan: plan, sourceScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
-        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     #expect(contexts[1].meters[1]?.components == [.init(beatGroups: [3, 2], beatType: 8)])
     #expect(contexts[2].meters[1]?.components == [.init(beatGroups: [3], beatType: 8), .init(beatGroups: [2], beatType: 8)])
     #expect(contexts[3].meters[1]?.displayText == "5/8")
-    #expect(contexts[3].meters[2]?.symbolToken == "cut")
+    let lowerMeter = try #require(scores[3].timeSignature(atTick: q, partID: "P1", staffNumber: 2)?.meter)
+    #expect(lowerMeter.symbolToken == "cut")
+    #expect(contexts[3].meters[2] == MusicXMLCoreMapping.meter(lowerMeter))
+    #expect(contexts[3].meters[2]?.symbol == .cut)
     #expect(projections[3].attributeChanges.first { $0.staff == 1 && $0.tick == q }?.meter?.displayText == "5/8")
-    #expect(projections[3].attributeChanges.first { $0.staff == 2 && $0.tick == q }?.meter?.symbolToken == "cut")
+    #expect(projections[3].attributeChanges.first { $0.staff == 2 && $0.tick == q }?.meter?.symbol == .cut)
     let model = GrandStaffNotationPresentationViewModel()
     let initialContext = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
     for width in [480, 800, 1600] {
         for theme in [ColorScheme.light, .dark] {
             func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> String {
                 let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
-                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures.map(MusicXMLCoreMapping.measure),
                     context: context, focusedHand: nil, scrollTick: Double(q))
                 return try notationRasterInk(presentation, colorScheme: theme).hash
             }
@@ -131,19 +133,23 @@ func hiddenUnmeasuredAndInterchangeableMetersPreserveRhythmAndWrittenInk() throw
         <measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>\(note)</measure>
         <measure number="2"><attributes>\(time)</attributes>\(note)</measure><measure number="3">\(note)</measure></part></score-partwise>
         """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let scores = try variants.map { try score($0.1) }
     let plan = makeTestScorePerformancePlan(from: scores[0])
-    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    let projections = try scores.map { try ScoreNotationProjection(plan: plan, sourceScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
-        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     let noMeter = GrandStaffNotationContext(attributeTimeline: ScoreAttributeTimeline(
-        timeSignatureEvents: [], keySignatureEvents: scores[0].keySignatureEvents,
-        clefEvents: scores[0].clefEvents), atTick: q)
+        timeSignatureEvents: [], keySignatureEvents: scores[0].keySignatureEvents.map(MusicXMLCoreMapping.keySignatureEvent),
+        clefEvents: scores[0].clefEvents.map(MusicXMLCoreMapping.clefEvent),
+        displayStaffScopes: timelines[0].displayStaffScopes), atTick: q)
     let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
+    #expect(noMeter.trebleClef == initial.trebleClef)
+    #expect(noMeter.bassClef == initial.bassClef)
+    #expect(noMeter.keySignatures == initial.keySignatures)
+    #expect(noMeter.meters.isEmpty)
     #expect(contexts[2].meters[1]?.totalBeats == 3)
     #expect(contexts[3].meters[1]?.isSenzaMisura == true)
     for index in variants.indices where variants[index].0.hasPrefix("relation-") {
@@ -155,7 +161,7 @@ func hiddenUnmeasuredAndInterchangeableMetersPreserveRhythmAndWrittenInk() throw
         for theme in [ColorScheme.light, .dark] {
             func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> String {
                 let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
-                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures.map(MusicXMLCoreMapping.measure),
                     context: context, focusedHand: nil, scrollTick: Double(q))
                 return try notationRasterInk(presentation, colorScheme: theme).hash
             }
@@ -189,7 +195,7 @@ func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() th
         <measure number="2"><attributes><time \(attributes)>\(body)</time></attributes>\(note)</measure>
         <measure number="3">\(note)</measure></part></score-partwise>
         """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let variants = [
         ("", fraction + alternate),
@@ -205,11 +211,10 @@ func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() th
     ]
     let scores = try variants.map { try score($0.0, $0.1) }
     let plan = makeTestScorePerformancePlan(from: scores[0])
-    let projections = scores.map { ScoreNotationProjection(plan: plan, sourceScore: $0) }
+    let projections = try scores.map { try ScoreNotationProjection(plan: plan, sourceScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
     let tick = ScoreTimebase.ticksPerQuarter
-    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
-        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: tick) }
     let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
     let model = GrandStaffNotationPresentationViewModel()
@@ -217,7 +222,7 @@ func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() th
         for theme in [ColorScheme.light, .dark] {
             func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
                 let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
-                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures.map(MusicXMLCoreMapping.measure),
                     context: context, focusedHand: nil, scrollTick: Double(tick))
                 return try notationRasterInk(presentation, colorScheme: theme)
             }
@@ -257,15 +262,14 @@ func writtenMeterCoordinatesAndAlignmentReachBothNativeRenderingPaths() throws {
         <measure number="2"><attributes><time color="#FF0000" \(style)><senza-misura>libero</senza-misura></time></attributes>\(note)</measure>
         <measure number="3">\(note)</measure></part></score-partwise>
         """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let scores = try attributes.map(score)
     let plans = scores.map { makeTestScorePerformancePlan(from: $0) }
     #expect(plans.allSatisfy { $0.noteEvents == plans[0].noteEvents })
-    let projections = zip(plans, scores).map { ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
+    let projections = try zip(plans, scores).map { try ScoreNotationProjection(plan: $0.0, sourceScore: $0.1) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { ScoreAttributeTimeline(timeSignatureEvents: $0.timeSignatureEvents,
-        keySignatureEvents: $0.keySignatureEvents, clefEvents: $0.clefEvents) }
+    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
     let model = GrandStaffNotationPresentationViewModel()
@@ -273,7 +277,7 @@ func writtenMeterCoordinatesAndAlignmentReachBothNativeRenderingPaths() throws {
         for theme in [ColorScheme.light, .dark] {
             func render(_ projection: ScoreNotationProjection, _ context: GrandStaffNotationContext) throws -> NotationRasterInk {
                 let presentation = model.makePresentation(size: CGSize(width: width, height: 320),
-                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures,
+                    lineSpacing: 14, projection: projection, overlay: .empty, measureSpans: scores[0].measures.map(MusicXMLCoreMapping.measure),
                     context: context, focusedHand: nil, scrollTick: Double(q))
                 return try notationRasterInk(presentation, colorScheme: theme)
             }
@@ -304,17 +308,15 @@ func displacedMeterInkRemainsVisibleAtViewportEdgesAndReservesItsWrittenExtent(s
         return "<measure number=\"\(index)\">\(attributes)\(note)</measure>"
     }.joined()
     let xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(measures)</part></score-partwise>"
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
     let tick = 7 * q
     let size = CGSize(width: 480, height: 320)
     let capacity = GrandStaffNotationViewportLayoutService().horizontalStaffSpaceCapacity(size: size, lineSpacing: 14)
-    let context = GrandStaffNotationContext(attributeTimeline: ScoreAttributeTimeline(
-        timeSignatureEvents: score.timeSignatureEvents, keySignatureEvents: score.keySignatureEvents,
-        clefEvents: score.clefEvents), atTick: 0)
+    let context = GrandStaffNotationContext(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score), atTick: 0)
     let found = stride(from: 0, through: 15 * q, by: q / 16).first { scroll in
         let layout = service.makeLayout(prepared: prepared, context: context,
             viewportWidthStaffSpaces: capacity, scrollTick: Double(scroll))

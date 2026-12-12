@@ -25,7 +25,7 @@ struct MusicXMLParserPerformanceTimingTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         #expect(score.notes.first?.attackTicks == ScoreTimebase.ticksPerQuarter / 2)
         #expect(score.notes.first?.releaseTicks == ScoreTimebase.ticksPerQuarter / 2)
@@ -64,6 +64,6 @@ func directionOffsetCanMovePlaybackFactIntoPreviousMeasure() throws {
     </score-partwise>
     """
 
-    let event = try #require(MusicXMLParser().parse(data: Data(xml.utf8)).wordsEvents.first)
+    let event = try #require(MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).wordsEvents.first)
     #expect(event.tick == 0)
 }

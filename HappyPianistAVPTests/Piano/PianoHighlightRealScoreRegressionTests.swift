@@ -9,7 +9,7 @@ import Testing
 func despacitoFixtureBuildsGuidesWithGapAndRetrigger() throws {
     let fixtureURL = testFixtureURL("DESPACITOHighlightRegression.musicxml")
 
-    let score = try MusicXMLParser().parse(fileURL: fixtureURL)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixtureURL)
     let expressivity = MusicXMLExpressivityOptions()
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
     let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)

@@ -19,18 +19,57 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
     <note><pitch><step>G</step><octave>4</octave></pitch><duration>16</duration><type>whole</type><staff>1</staff></note>
     </measure></part></score-partwise>
     """
-    func result(_ middle: String, _ right: String) throws -> (MusicXMLScore, GrandStaffNotationLayout) {
+    func result(_ middle: String, _ right: String) throws ->
+        (MusicXMLScore, GrandStaffNotationLayout, [ScoreNotationProjection.SourceNote], [ScorePerformanceNoteEvent]) {
         let xml = template.replacingOccurrences(of: "MIDDLE", with: middle).replacingOccurrences(of: "RIGHT", with: right)
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let plan = makeTestScorePerformancePlan(from: score)
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
         return (score, GrandStaffNotationLayoutService().makeLayout(projection: projection,
-            measureSpans: score.measures, viewportWidthStaffSpaces: 200, scrollTick: 0))
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 200, scrollTick: 0),
+            projection.sourceNotes, plan.noteEvents)
     }
     let plain = try result("", "")
     let middle = try result("<barline location=\"middle\"><bar-style color=\"#FF0000\">dashed</bar-style></barline>", "")
     let double = try result("", "<barline location=\"right\"><bar-style>light-light</bar-style></barline>")
     let hidden = try result("", "<barline location=\"right\"><bar-style>none</bar-style></barline>")
-    #expect(middle.0.notes == plain.0.notes)
+    let plainPaths = [[1, 0, 1], [1, 0, 2], [1, 1, 0]]
+    let middlePaths = [[1, 0, 1], [1, 0, 3], [1, 1, 0]]
+    let plainReferences = plainPaths.map { Optional(MusicXMLSourceReference(originalElementPath: $0, partwiseElementPath: $0)) }
+    let middleReferences = middlePaths.map { Optional(MusicXMLSourceReference(originalElementPath: $0, partwiseElementPath: $0)) }
+    let plainDurationReferences = plainPaths.map { Optional(MusicXMLSourceReference(originalElementPath: $0 + [1], partwiseElementPath: $0 + [1])) }
+    let middleDurationReferences = middlePaths.map { Optional(MusicXMLSourceReference(originalElementPath: $0 + [1], partwiseElementPath: $0 + [1])) }
+    let second = try #require(plain.0.notes.dropFirst().first)
+    let rhythm = try #require(second.writtenRhythm)
+    // The inserted middle barline changes only the second note's XML addresses.
+    // Keep every SDK value in the full expected note, including source precision.
+    var expectedMiddleNotes = plain.0.notes
+    expectedMiddleNotes[1] = MusicXMLNoteEvent(
+        sourceID: second.sourceID, performedOccurrenceIndex: second.performedOccurrenceIndex,
+        partID: second.partID, measureNumber: second.measureNumber, tick: second.tick,
+        durationTicks: second.durationTicks, hasExplicitDuration: second.hasExplicitDuration,
+        writtenPitch: second.writtenPitch,
+        writtenRhythm: .init(noteType: rhythm.noteType, noteTypeToken: rhythm.noteTypeToken,
+            dotCount: rhythm.dotCount, timeModification: rhythm.timeModification,
+            duration: .init(units: rhythm.duration.units, divisions: rhythm.duration.divisions,
+                lexicalValue: rhythm.duration.lexicalValue, sourceReference: middleDurationReferences[1])),
+        noteheadToken: second.noteheadToken, appearance: second.appearance,
+        sourceReference: middleReferences[1], performance: second.performance,
+        isRest: second.isRest, isMeasureRest: second.isMeasureRest,
+        isPrintObjectVisible: second.isPrintObjectVisible, isChord: second.isChord,
+        isGrace: second.isGrace, isCue: second.isCue, staffTypeToken: second.staffTypeToken,
+        ties: second.ties, slurs: second.slurs, tuplets: second.tuplets, stem: second.stem,
+        beams: second.beams, staff: second.staff, voice: second.voice, voiceToken: second.voiceToken,
+        articulations: second.articulations, arpeggiates: second.arpeggiates,
+        performanceNotations: second.performanceNotations, fingerings: second.fingerings
+    )
+    #expect(plain.0.notes.map(\.sourceReference) == plainReferences)
+    #expect(plain.0.notes.map { $0.writtenRhythm?.duration.sourceReference } == plainDurationReferences)
+    #expect(middle.0.notes == expectedMiddleNotes)
+    #expect(middle.0.notes.map(\.sourceReference) == middleReferences)
+    #expect(middle.0.notes.map { $0.writtenRhythm?.duration.sourceReference } == middleDurationReferences)
+    #expect(middle.2 == plain.2)
+    #expect(middle.3 == plain.3)
     #expect(double.0.notes == plain.0.notes)
     #expect(hidden.0.notes == plain.0.notes)
     #expect(middle.0.measures.first?.endTick == 4*q)
@@ -50,9 +89,19 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
     for style in ScoreWrittenBarline.Style.allCases {
         for location in ["middle", "right"] {
             let xml = "<barline location=\"\(location)\"><bar-style color=\"#80FF0000\">\(style.rawValue)</bar-style></barline>"
-            let (score, layout) = try result(location == "middle" ? xml : "", location == "right" ? xml : "")
+            let (score, layout, sourceNotes, events) = try result(location == "middle" ? xml : "", location == "right" ? xml : "")
             let tick = location == "middle" ? 2*q : 4*q
-            #expect(score.notes == plain.0.notes)
+            if location == "middle" {
+                #expect(score.notes == expectedMiddleNotes)
+                #expect(score.notes.map(\.sourceReference) == middleReferences)
+                #expect(score.notes.map { $0.writtenRhythm?.duration.sourceReference } == middleDurationReferences)
+            } else {
+                #expect(score.notes == plain.0.notes)
+                #expect(score.notes.map(\.sourceReference) == plainReferences)
+                #expect(score.notes.map { $0.writtenRhythm?.duration.sourceReference } == plainDurationReferences)
+            }
+            #expect(sourceNotes == plain.2)
+            #expect(events == plain.3)
             #expect(score.measures == plain.0.measures)
             let bars = layout.barlines.filter { $0.tick == tick }
             if style == .none {
@@ -85,9 +134,9 @@ func hiddenEndingDoesNotCreateVisibleMarksOrRemovePlaybackFacts() throws {
     </part></score-partwise>
     """
     func result(_ visibility: String) throws -> (MusicXMLScore, ScoreNotationProjection) {
-        let source = try MusicXMLParser().parse(data: Data(template.replacingOccurrences(of: "VISIBLE", with: visibility).utf8))
+        let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(template.replacingOccurrences(of: "VISIBLE", with: visibility).utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
-        return (expanded, ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
+        return (expanded, try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
             sourceScore: source, performedScore: expanded))
     }
     let visible = try result("yes")

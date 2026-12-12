@@ -31,4 +31,9 @@ public struct MusicXMLOrderSelection: Codable, Equatable, Sendable {
 public struct MusicXMLStructureExpansionResult: Equatable, Sendable {
     public let score: MusicXMLScore
     public let approximationReason: String?
+    public let didExpand: Bool
+
+    init(score: MusicXMLScore, approximationReason: String?, didExpand: Bool = false) {
+        self.score = score; self.approximationReason = approximationReason; self.didExpand = didExpand
+    }
 }

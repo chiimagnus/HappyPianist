@@ -1,3 +1,4 @@
+import MusicCore
 import Foundation
 @testable import MusicXML
 @testable import HappyPianistAVP
@@ -24,7 +25,7 @@ struct MusicXMLParserScoreVersionTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.scoreVersion == "3.1")
     }
 
@@ -48,7 +49,7 @@ struct MusicXMLParserScoreVersionTests {
         </score-timewise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.scoreVersion == "4.0")
     }
 }

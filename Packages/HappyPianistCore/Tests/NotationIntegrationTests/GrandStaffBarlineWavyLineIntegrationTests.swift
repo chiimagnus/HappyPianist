@@ -34,7 +34,7 @@ func writtenBarlineContinuesWavyLineWithItsOwnInkAcrossRepeatVisits() throws {
               </part>
             </score-partwise>
             """
-        return try MusicXMLParser().parse(data: Data(xml.utf8))
+        return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     }
     let written = try score(true)
     let plain = try score(false)
@@ -49,12 +49,12 @@ func writtenBarlineContinuesWavyLineWithItsOwnInkAcrossRepeatVisits() throws {
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
     let service = GrandStaffNotationLayoutService()
     func prepared(_ source: MusicXMLScore, _ performed: MusicXMLScore,
-                  _ plan: ScorePerformancePlan) -> GrandStaffNotationLayoutService.Prepared {
-        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
-        return service.prepare(input: .init(projection: projection, measureSpans: performed.measures))
+                  _ plan: ScorePerformancePlan) throws -> GrandStaffNotationLayoutService.Prepared {
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+        return service.prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
     }
-    let actual = prepared(written, expanded, plan)
-    let omitted = prepared(plain, baseline, controlPlan)
+    let actual = try prepared(written, expanded, plan)
+    let omitted = try prepared(plain, baseline, controlPlan)
     #expect(actual.noteLines.map(\.startTick) == [0, 2*q, 8*q, 10*q])
     #expect(actual.noteLines.map(\.endTick) == [2*q, 6*q, 10*q, 14*q])
     #expect(actual.noteLines.map(\.appearance.argb) == [0xFFFF0000, 0xFF0000FF, 0xFFFF0000, 0xFF0000FF])
@@ -69,11 +69,14 @@ func writtenBarlineContinuesWavyLineWithItsOwnInkAcrossRepeatVisits() throws {
         let boundary = try #require(occurrence.barlineVisits.first)
         #expect(boundary.sourceID == sourceBoundary.sourceID)
         let writtenBoundary = try #require(expanded.writtenBarlines.first {
-            $0.measureOccurrenceID == boundary.measureOccurrenceID
+            MusicXMLCoreMapping.measureOccurrence($0.measureOccurrenceID) == boundary.measureOccurrenceID
                 && $0.sourceOrdinal == boundary.barlineOrdinal
         })
         #expect(writtenBoundary.tick == boundary.tick)
-        #expect(writtenBoundary.element.children[boundary.elementOrdinal].attributes == boundary.attributes)
+        let native = try #require(writtenBoundary.lineContinuations.first { $0.elementOrdinal == boundary.elementOrdinal })
+        let raw = try #require(writtenBoundary.sourceElement)
+        #expect(MusicXMLOpaqueAttributes(raw.children[boundary.elementOrdinal].attributes) == native.content.style.style.sourceAttributes)
+        #expect(boundary == MusicXMLCoreMapping.barlineContinuation(native, displayStaff: boundary.displayStaff))
         let before = try #require(actual.noteLines.first { $0.endIdentity == .barline(boundary.occurrenceID) })
         let after = try #require(actual.noteLines.first { $0.startIdentity == .barline(boundary.occurrenceID) })
         #expect(before.end == after.start && after.start.y == -3.5)

@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import MusicCore
 
 /// The package owns the exact SMuFL face used by its renderer.
 public enum PianoNotationFont {
@@ -10,13 +11,10 @@ public enum PianoNotationFont {
         let usesFallback: Bool
     }
 
-    static func resolve(_ attributes: [String: String]) -> Resolution {
-        let names = attributes["font-family"]?.split(separator: ",").map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).lowercased()
-        } ?? []
+    static func resolve(_ attributes: ScoreWrittenStyle) -> Resolution {
+        let names = (attributes.fontFamilies ?? []).map { $0.lowercased() }
         let compatible = names.isEmpty || names.contains(postScriptName.lowercased())
-        let fallback = !compatible || attributes["font-style"] == "italic" || attributes["font-weight"] == "bold"
+        let fallback = !compatible || attributes.fontStyle == .italic || attributes.fontWeight == .bold
         return .init(postScriptName: postScriptName, usesFallback: fallback)
     }
     static var resourceURL: URL? { Bundle.module.url(forResource: postScriptName, withExtension: "otf") }

@@ -20,21 +20,20 @@ private func wedgeEndpoint(
 ) -> ScoreNotationProjection.WedgeEndpoint {
     .init(source: .init(
         sourceID: .init(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1", sourceOrdinal: ordinal),
-        tick: tick, writtenTick: writtenTick, kind: kind, numberToken: "1",
+        tick: tick, writtenTick: writtenTick, kind: kind,
         scope: .init(partID: "P1", staff: staff, voice: 1), appearance: appearance
-    ))
+    ), staff: staff)
 }
 
 @Test func wedgeGeometryPreservesOpeningContinuationAndCrossStaffPlacement() throws {
     let start = wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0,
-        appearance: .init(placementToken: "above", nienteToken: "yes", lineTypeToken: "dashed",
-                          defaultYToken: "18", relativeYToken: "-2"))
+        appearance: .init(line: .init(style: .init(position: .init(defaultY: 18, relativeY: -2), placement: .above), lineType: .dashed), niente: true))
     let middle = wedgeEndpoint(.continue, tick: 100, staff: 2, ordinal: 1,
-        appearance: .init(spreadToken: "8", lineTypeToken: "dotted"))
+        appearance: .init(line: .init(lineType: .dotted), spread: 8))
     let end = wedgeEndpoint(.stop, tick: 400, staff: 2, ordinal: 2,
-        appearance: .init(spreadToken: "20"))
+        appearance: .init(spread: 20))
     let segments = GrandStaffWedgeLayout.prepare(
-        endpoints: [start, middle, end], measures: [], spacing: wedgeSpacing
+        endpoints: [start, middle, end], pairing: .init(spans: [.init(startIndex: 0, continuationIndices: [1], stopIndex: 2)]), measures: [], spacing: wedgeSpacing
     )
     try #require(segments.count == 2)
     #expect(segments[0].startID == start.source.endpointID)
@@ -57,10 +56,10 @@ private func wedgeEndpoint(
 @Test(arguments: [4.0, 10.0, 20.0, 80.0])
 func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
     let endpoints = [
-        wedgeEndpoint(.diminuendoStart, tick: 0, ordinal: 0, appearance: .init(spreadToken: "20")),
-        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(nienteToken: "yes"))
+        wedgeEndpoint(.diminuendoStart, tick: 0, ordinal: 0, appearance: .init(spread: 20)),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(niente: true))
     ]
-    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [], spacing: wedgeSpacing)
     let clipped = try #require(GrandStaffWedgeLayout.visible(
         segments, spacing: wedgeSpacing, scrollPosition: 20, viewportWidth: width, activeTickRange: nil
     ).first)
@@ -75,13 +74,13 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
 
 @Test func wedgeUsesWrittenOffsetAndExplicitMeasurePositionRatherThanPlaybackTick() throws {
     let source = wedgeEndpoint(.crescendoStart, tick: 200, writtenTick: 50, ordinal: 0,
-        appearance: .init(defaultXToken: "20", relativeXToken: "5"))
+        appearance: .init(line: .init(style: .init(position: .init(defaultX: 20, relativeX: 5)))))
     let end = wedgeEndpoint(.stop, tick: 100, writtenTick: 300, ordinal: 1,
-        appearance: .init(relativeXToken: "-5"))
+        appearance: .init(line: .init(style: .init(position: .init(relativeX: -5)))))
     let measure = ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 400)
     let segment = try #require(GrandStaffWedgeLayout.prepare(
-        endpoints: [source, end], measures: [measure], spacing: wedgeSpacing
+        endpoints: [source, end], pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [measure], spacing: wedgeSpacing
     ).first)
     #expect(segment.startTick == 50 && segment.endTick == 300)
     #expect(segment.start.x == 2.5 && segment.end.x == 29.5)
@@ -96,11 +95,11 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
 @Test func wedgeViewportIncludesExplicitVerticalExtents() throws {
     let endpoints = [
         wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0,
-            appearance: .init(defaultYToken: "120")),
+            appearance: .init(line: .init(style: .init(position: .init(defaultY: 120))))),
         wedgeEndpoint(.stop, tick: 200, ordinal: 1,
-            appearance: .init(spreadToken: "40", defaultYToken: "120"))
+            appearance: .init(line: .init(style: .init(position: .init(defaultY: 120))), spread: 40))
     ]
-    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [], spacing: wedgeSpacing)
     let layout = GrandStaffNotationViewportLayoutService().makeLayout(
         size: CGSize(width: 800, height: 320), items: [], wedges: segments,
         context: nil
@@ -110,38 +109,25 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
     #expect(upperY + layout.canvasYOffset >= 0)
 }
 
-@Test(arguments: ["", " ", "NaN", "inf", "-inf", "1e2", "0x1p2", "1,2", "1.2.3", "--1"])
-func wedgeRejectsNonDecimalGeometryTokens(_ token: String) {
-    #expect(GrandStaffLineStyle.staffSpaces(token) == nil)
-}
-
-@Test(arguments: ["0", "+0", "-0", ".5", "5.", "+2.5", "-3.5", "  12.5  "])
-func wedgeAcceptsSchemaDecimalGeometryTokens(_ token: String) {
-    let number = Double(token.trimmingCharacters(in: .whitespacesAndNewlines))
-    #expect(GrandStaffLineStyle.staffSpaces(token) == number.map { $0 / 10 })
-}
-
-@Test(arguments: ["-1", "NaN", "1e308", "9999999999999999999999999999999999999999999999999999"])
-func malformedOrUnrenderableSpreadUsesTheDefaultOpening(_ value: String) throws {
+@Test(arguments: [-1.0, .nan, 1e308, 1e48])
+func unrenderableSpreadUsesTheDefaultOpening(_ value: Double) throws {
     let endpoints = [
         wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0),
-        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(spreadToken: value))
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(spread: value))
     ]
-    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing).first)
+    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [], spacing: wedgeSpacing).first)
     #expect(segment.end.spread == 1.5)
-    #expect(endpoints[1].source.appearance.spreadToken == value)
 }
 
-@Test(arguments: ["1e308", "9999999999999999999999999999999999999999999999999999", "-9999999999999999999999999999999999999999999999999999"])
-func unrenderableExplicitWedgePositionsDoNotExpandTheCanvasOrLoseTheSpan(_ value: String) throws {
+@Test(arguments: [1e308, 1e48, -1e48])
+func unrenderableExplicitWedgePositionsDoNotExpandTheCanvasOrLoseTheSpan(_ value: Double) throws {
     let endpoints = [
-        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(defaultXToken: value, defaultYToken: value,
-            relativeXToken: value, relativeYToken: value)),
-        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(relativeYToken: value))
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(line: .init(style: .init(position: .init(defaultX: value, defaultY: value, relativeX: value, relativeY: value))))),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(line: .init(style: .init(position: .init(relativeY: value)))))
     ]
     let measure = ScoreMeasureSpan(partID: "P1", measureNumber: 1, sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 400)
-    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [measure], spacing: wedgeSpacing)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [measure], spacing: wedgeSpacing)
     let segment = try #require(segments.first)
     #expect(segment.start.x == 0)
     #expect(segment.end.x == 40)
@@ -155,11 +141,11 @@ func unrenderableExplicitWedgePositionsDoNotExpandTheCanvasOrLoseTheSpan(_ value
 @Test
 func reversedExplicitWedgePositionsFallBackToRhythmicAnchorsRatherThanDroppingInk() throws {
     let endpoints = [
-        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(relativeXToken: "450")),
-        wedgeEndpoint(.continue, tick: 100, ordinal: 1, appearance: .init(spreadToken: "10", relativeXToken: "-30")),
-        wedgeEndpoint(.stop, tick: 400, ordinal: 2, appearance: .init(relativeXToken: "-100"))
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(line: .init(style: .init(position: .init(relativeX: 450))))),
+        wedgeEndpoint(.continue, tick: 100, ordinal: 1, appearance: .init(line: .init(style: .init(position: .init(relativeX: -30))), spread: 10)),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 2, appearance: .init(line: .init(style: .init(position: .init(relativeX: -100)))))
     ]
-    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, continuationIndices: [1], stopIndex: 2)]), measures: [], spacing: wedgeSpacing)
     try #require(segments.count == 2)
     #expect(segments.map(\.start.x) == [0, 10])
     #expect(segments.map(\.end.x) == [10, 40])
@@ -169,10 +155,10 @@ func reversedExplicitWedgePositionsFallBackToRhythmicAnchorsRatherThanDroppingIn
 @Test
 func wedgeZeroSpreadAndExplicitSameTickLengthRemainRepresentable() throws {
     let endpoints = [
-        wedgeEndpoint(.crescendoStart, tick: 100, ordinal: 0, appearance: .init(nienteToken: " yes ", relativeXToken: "-10")),
-        wedgeEndpoint(.stop, tick: 100, ordinal: 1, appearance: .init(spreadToken: "0", relativeXToken: "10"))
+        wedgeEndpoint(.crescendoStart, tick: 100, ordinal: 0, appearance: .init(line: .init(style: .init(position: .init(relativeX: -10))), niente: true)),
+        wedgeEndpoint(.stop, tick: 100, ordinal: 1, appearance: .init(line: .init(style: .init(position: .init(relativeX: 10))), spread: 0))
     ]
-    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing).first)
+    let segment = try #require(GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [], spacing: wedgeSpacing).first)
     #expect(segment.start.x == 9)
     #expect(segment.end.x == 11)
     #expect(segment.end.spread == 0)
@@ -181,12 +167,12 @@ func wedgeZeroSpreadAndExplicitSameTickLengthRemainRepresentable() throws {
 
 @Test(arguments: [8.0, 14.0, 22.0], [false, true])
 func wedgeVerticalDisplayLimitKeepsExtremeValidGeometryFinite(lineSpacing: Double, above: Bool) throws {
-    let y = above ? "640" : "-640"
+    let y = above ? 640.0 : -640.0
     let endpoints = [
-        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(defaultYToken: y)),
-        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(spreadToken: "640", defaultYToken: y))
+        wedgeEndpoint(.crescendoStart, tick: 0, ordinal: 0, appearance: .init(line: .init(style: .init(position: .init(defaultY: y))))),
+        wedgeEndpoint(.stop, tick: 400, ordinal: 1, appearance: .init(line: .init(style: .init(position: .init(defaultY: y))), spread: 640))
     ]
-    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, measures: [], spacing: wedgeSpacing)
+    let segments = GrandStaffWedgeLayout.prepare(endpoints: endpoints, pairing: .init(spans: [.init(startIndex: 0, stopIndex: 1)]), measures: [], spacing: wedgeSpacing)
     let segment = try #require(segments.first)
     #expect(segment.start.y == (above ? -64 : 64))
     #expect(segment.end.spread == 64)
