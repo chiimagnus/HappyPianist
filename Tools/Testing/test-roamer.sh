@@ -13,7 +13,7 @@ case "$mode" in
     viewpoints) methods=(testRecitalViewpoints) ;;
     recording) methods=(testRecitalRecording) ;;
     spatial) methods=(testRecitalSpatial) ;;
-    notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback testPracticeNotationCapture) ;;
+    notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback testLibraryOffersRecitalWithoutPracticeEntryPoints) ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/../.." && pwd)"

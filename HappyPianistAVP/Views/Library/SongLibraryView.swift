@@ -6,19 +6,13 @@ import SwiftUI
 struct SongLibraryView: View {
     @Bindable var viewModel: SongLibraryViewModel
     @Bindable var diagnosticsViewModel: DiagnosticsViewModel
-    let isPracticeSetupReady: Bool
     let recitalSession: RecitalSession
-    let onChoosePiano: @MainActor () -> Void
-    let onStartPractice: @MainActor (UUID) -> Void
     let onStartRecital: @MainActor () -> Void
 
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
     @State private var isSongPickerPresented = false
     @State private var diagnosticsPresentation: DiagnosticsPresentation?
-    @State private var pendingPracticeReset: SongPracticeLibraryUnavailable?
-    @State private var isPracticeProgressPresented = false
-    @State private var libraryViewHeight = LibraryWindowLayout.idealHeight
 
     var body: some View {
         let entries = viewModel.entries
@@ -27,8 +21,6 @@ struct SongLibraryView: View {
         let selectedPresentation = selectedEntry.map { SongLibraryTrackPresentation(entry: $0) }
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button("选择钢琴", systemImage: "pianokeys", action: onChoosePiano)
-
                 Spacer()
 
                 Button("曲谱", systemImage: "music.note.list") {
@@ -90,20 +82,13 @@ struct SongLibraryView: View {
                         }
                         Button("取消", role: .cancel) {}
                     } message: { entry in
-                        Text("将删除“\(entry.displayName)”及其练习记录。")
+                        Text("将删除“\(entry.displayName)”。")
                     }
                 }
 
                 Button("导入曲谱", systemImage: "plus", action: viewModel.didTapImportMusicXML)
                     .disabled(viewModel.importState.isActive)
                     .accessibilityIdentifier("library.import")
-
-                Toggle(isOn: $isPracticeProgressPresented) {
-                    Label("练习记录", systemImage: "chart.bar")
-                }
-                .toggleStyle(.button)
-                .disabled(viewModel.practiceSnapshotState == nil)
-                .accessibilityIdentifier("library.practiceProgress")
 
                 DiagnosticsMenu(viewModel: diagnosticsViewModel, presentation: $diagnosticsPresentation)
             }
@@ -172,20 +157,8 @@ struct SongLibraryView: View {
                     .accessibilityHint("欣赏当前选中的曲目")
                     .accessibilityIdentifier("library.recital")
 
-                    Button {
-                        viewModel.startPractice(entryID: selectedEntry.id, perform: onStartPractice)
-                    } label: {
-                        Label("开始练习", systemImage: "music.note")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(viewModel.importState.isActive || !isPracticeSetupReady)
-                    .accessibilityIdentifier("library.practice")
                 }
             }
-        }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-            libraryViewHeight = height
         }
         .safeAreaInset(edge: .top) {
             if viewModel.importState.isActive {
@@ -212,40 +185,6 @@ struct SongLibraryView: View {
                 )
                 .padding(.horizontal)
             }
-        }
-        .ornament(
-            visibility: isPracticeProgressPresented && viewModel.practiceSnapshotState != nil ? .visible : .hidden,
-            attachmentAnchor: .scene(.trailing),
-            contentAlignment: .leading
-        ) {
-            if isPracticeProgressPresented, let state = viewModel.practiceSnapshotState {
-                LibraryPracticeProgressOrnamentView(
-                    state: state,
-                    height: libraryViewHeight,
-                    onRetry: viewModel.retrySelectedPracticeSnapshot,
-                    onRequestReset: { pendingPracticeReset = $0 }
-                )
-                .glassBackgroundEffect()
-                .accessibilityIdentifier("library.practiceProgressPanel")
-            }
-        }
-        .alert(
-            "备份并重置练习记录？",
-            isPresented: Binding(
-                get: { pendingPracticeReset != nil },
-                set: { if !$0 { pendingPracticeReset = nil } }
-            ),
-            presenting: pendingPracticeReset
-        ) { unavailable in
-            Button("备份并重置", role: .destructive) {
-                Task { @MainActor in
-                    guard viewModel.practiceSnapshotState == .unavailable(unavailable) else { return }
-                    await viewModel.recoverCorruptedSelectedPracticeHistory()
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: { _ in
-            Text("仅在记录已确认损坏时使用。原文件会先备份，再创建空记录。")
         }
         .task {
             await viewModel.loadLibrary()
@@ -321,7 +260,6 @@ struct SongLibraryView: View {
         viewModel.isMusicXMLImporterPresented ||
         pendingDeletion != nil ||
         pendingImport != nil ||
-        pendingPracticeReset != nil ||
         viewModel.errorMessage != nil ||
         diagnosticsPresentation != nil ||
         diagnosticsViewModel.errorMessage != nil
@@ -417,10 +355,7 @@ private struct LibraryImportStatusView: View {
     SongLibraryView(
         viewModel: graph.songLibraryViewModel,
         diagnosticsViewModel: graph.diagnosticsViewModel,
-        isPracticeSetupReady: true,
         recitalSession: graph.recitalSession,
-        onChoosePiano: {},
-        onStartPractice: { _ in },
         onStartRecital: {}
     )
 }
@@ -435,7 +370,7 @@ struct SongLibraryImportConflictPresentation {
         case .indexedTarget:
             actionTitle = "替换现有曲谱"
             actionRole = .destructive
-            message = "将替换现有曲谱文件并保留曲目名称、练习历史和曲库位置。"
+            message = "将替换现有曲谱文件并保留曲目名称和曲库位置。"
         case .indexedMissingTarget:
             actionTitle = "修复缺失曲谱"
             actionRole = nil

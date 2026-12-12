@@ -233,23 +233,6 @@ final class RecitalUITests: XCTestCase {
         add(attachment)
     }
 
-    /// Exercise the real Practice window using its existing debug capture route.
-    /// The UUID matches the actual decomposed Unicode path in the Simulator bundle.
-    @MainActor
-    func testPracticeNotationCapture() throws {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "--ui-capture", "practice", "--song-id", "f0f0d65a-4120-59e3-bd9c-1a803e273857"]
-        app.launch()
-        let autoplay = element(app, "自动播放")
-        XCTAssertTrue(autoplay.waitForExistence(timeout: 90), "The real Practice session must be ready")
-        XCTAssertTrue(element(app, "正在准备练习…").waitForNonExistence(timeout: 30))
-        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
-            try capture("Practice notation", with: session)
-        }
-    }
-
     @MainActor
     func testRecitalViewpoints() throws {
         let app = launch()
@@ -570,26 +553,12 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testPracticeProgressIsHiddenUntilRequested() {
+    func testLibraryOffersRecitalWithoutPracticeEntryPoints() {
         let app = launch()
-        let toggle = element(app, "library.practiceProgress")
-        let panel = element(app, "library.practiceProgressPanel")
-        ready(toggle)
-        XCTAssertFalse(panel.exists)
-        XCTAssertEqual(element(app, "library.practice").label, "开始练习")
-        XCTAssertEqual(element(app, "library.recital").label, "欣赏")
-
-        tap(toggle)
-        XCTAssertTrue(panel.waitForExistence(timeout: 30))
-        tap(toggle)
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 30))
-
-        tap(toggle)
-        XCTAssertTrue(panel.waitForExistence(timeout: 30))
-        app.terminate()
-        app.launch()
-        ready(toggle)
-        XCTAssertFalse(panel.exists)
+        ready(element(app, "library.recital"))
+        XCTAssertFalse(element(app, "library.practice").exists)
+        XCTAssertFalse(element(app, "library.practiceProgress").exists)
+        XCTAssertFalse(element(app, "library.practiceProgressPanel").exists)
     }
 
     @MainActor

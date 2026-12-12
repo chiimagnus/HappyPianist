@@ -836,7 +836,7 @@ func parserSnapshotSupportUsesStableFieldOrdering() throws {
     let score = try MusicXMLParser().parse(data: Data(xml.utf8))
     let note = try #require(score.notes.first)
     let snapshot = PianoPerformanceSnapshotEncoder().encode(lines: [
-        testSnapshotLine([
+        PianoPerformanceSnapshotEncoder().encode(fields: [
             ("part", note.partID),
             ("tick", String(note.tick)),
             ("midi", note.midiNote.map(String.init)),

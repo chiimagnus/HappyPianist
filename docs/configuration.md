@@ -52,14 +52,11 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   四首本地研究曲目的授权尚未核实；仅 Debug 复制四份 MusicXML 到构建产物的 `SeedScores/`，保持已保存曲目身份；Release 不包含它们。
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
-- 部分本地 SoundFont 与 CoreML 模型不随源码分发。
+- 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
-- `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部素材和练习提示)使用。修改绑定时同步更新生成源、两份资产与测试参考姿态。
+- `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。修改绑定时同步更新生成源、两份资产与测试参考姿态。
 - `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；App 不再声明 `UIAppFonts` 或保留重复字体。
 - MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
-- 麦克风、Bluetooth MIDI、手部追踪和网络 AI 的 Local Network / Bonjour 按模式申请。
-  虚拟练习仅启动手部追踪，不扫描桌面。实琴校准使用 WorldTrackingProvider 和手部追踪；
-  实琴练习用世界锚点重定位，蓝牙 MIDI 练习不请求手部追踪。世界锚点不需要平面检测权限。
 
 ## R1 欣赏资源
 
@@ -173,19 +170,10 @@ Rain 原生转换由 `Tools/Performer/native/export_rain_preview.py` 执行，�
 实时及离线共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量）；普通演奏不再整体衰减，用户音量仍由原有设置控制。欣赏按需生成临时 48 kHz 立体声 CAF，离线图不切入实时硬件模式；仅实际播放时创建输出图，播放、暂停、跳转和结束使用实际样本位置，不随曲谱预存整曲音频。
 YDP 不具有完整 Salamander 的独立琴弦共鸣、松键与踏板噪声采样；标准延音踏板及动态表现仍须实际验证。
 
-## 可选 AI 服务
-
-原生 App 的启动和普通练习不依赖电脑端音乐模型。
-如使用已有局域网 AI 陪伴，按[后端运行说明](../python_backend/README.md)安装和启动服务。
-后端身份、网络协议和决策规则由 [AI 陪伴](ai-companion-requirements.md) 统一说明。
-只在需要并明确选择对应网络服务时连接；局域网服务不应暴露到公网。
-
 ## 常见问题
 
 | 现象 | 先检查 |
 | --- | --- |
 | Simulator 不可用 | `make destinations`、SIMULATOR_ID 与 Xcode SDK。 |
 | 测试超时 | result bundle、Simulator 诊断和测试生命周期；不要移除 timeout 掩盖卡死。 |
-| 手部或虚拟琴不可用 | 沉浸空间、provider 状态、权限及设备能力。 |
 | 音频或模型资源缺失 | Xcode 资源引用、本地 SoundFont/模型是否存在。 |
-| 找不到 AI 后端 | 用户选择、同一局域网、Bonjour、服务端口与防火墙。 |

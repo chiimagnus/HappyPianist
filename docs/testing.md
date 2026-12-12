@@ -21,7 +21,6 @@
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`Tools/Testing/test-roamer.sh`） |
 | Vision Pro | `make build:device`、`make test:device DEVICE_ID=<udid>` |
 | R1 离线工具与资产检查 | [演奏导出](../Tools/PerformanceExport/README.md)、[钢琴资产](../Resources/Piano/README.md)、[人物制作](../Tools/Performer/README.md) |
-| 可选后端 | [Python 后端说明](../python_backend/README.md)中的服务、自检与研究验证入口 |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
 各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、Practice 与记谱之间的真实交接。
@@ -136,19 +135,11 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 测试沿真实曲库入口执行，使用稳定 Accessibility Identifier 和系统点击，不设固定屏幕坐标、不注入虚假的演出状态。
 内置共同基准为 Gymnopédie n° 1，无需手动复制音频（见[资源配置](configuration.md#r1-欣赏资源)）。另准备至少一首标题不同、相邻可见且没有匹配演出归档的合法本地曲谱，用于无归档与切曲交接测试；私有曲谱不提交到 Git。删除确认用例还需在测试专用设备导入至少一首合法 MusicXML（可使用现有 `HappyPianistTestFixtures` 中的曲谱），仅验证取消，不删除实际数据。
 曲谱身份、归档数据、88 键实际材质与连续动作、布局组合仍在 Host／package tests 验证；
-欣赏 XCUITest 覆盖曲库诊断菜单、日志概况与取消清除、删除确认及取消后舞台恢复、三维预览入口、练习记录面板默认隐藏与展开／收起／重启恢复、上一首／下一首选曲及边界、删除的黑胶与音频入口及冗余控件不可见、连续进出、快速关闭再进入、重启、尺寸、播放／暂停／继续、进度推进、乐谱、琴键提示、自然结束／重播，以及关闭后返回曲库换曲。
+欣赏 XCUITest 覆盖曲库诊断菜单、日志概况与取消清除、删除确认及取消后舞台恢复、三维预览入口、退役入口不可见、上一首／下一首选曲及边界、删除的黑胶与音频入口及冗余控件不可见、连续进出、快速关闭再进入、重启、尺寸、播放／暂停／继续、进度推进、乐谱、琴键提示、自然结束／重播，以及关闭后返回曲库换曲。
 舞台生命周期专项 `RecitalStageHandoffTests` 使用实际打包钢琴、人物、两首音乐归档和已有本地研究动作（若存在），核对实体对象身份、谱纸保留、琴键和人物静止状态恢复、旧窗口回调隔离以及最终释放；与 Roamer 实际窗口切换及默认／真实尺寸下 Ornament 可操作性检查分开验收。
 主面板直接提供原生 SwiftUI 控件，尺寸切换后确认实际比例。进度测试核对实际时钟和进度值；visionOS 当前 Slider 的 XCUIAutomation adjust 接口返回无效端点，直接拖动须另用 Roamer 在实际 Simulator 验证。
 测试区分音频与乐谱预览和完整人物演出，音频通过不证明手指动作已经通过。
 实际三维渲染、真实世界米制尺寸、完整演奏和真机仍须独立验收。
-
-### 练习钢琴
-
-- 从曲库选虚拟琴开始练习：直接打开三角琴，确认无需桌面检测且能看见曲谱和控制栏；取消、拒绝手部授权、关闭琴窗或退出空间后可重试，不残留旧琴。
-- 在真机上双手按住黑白键，移动、旋转 Volume 后松手或让手离开追踪范围。确认无持续音或重复音，再在新位置重弹、关窗重开，核对键位与判定。示范演奏不能成为用户输入。
-- 在 Debug 的「即兴对弹」选本机决策和本地规则生成，注入跨键盘短句。确认伴奏有声、同一架琴随回放按键，停止后复位，练习进度不被代弹。快速滑奏只监听是正常行为。
-- 切换生成或决策后端时，状态要立即对应当前选择。另测 CoreML：模型可用不代表每段回应都合格。生成失败或质量门拒绝时应提示原因，保持静默，不代切规则后端。
-- 另验实琴的 A0、C8 视觉校准和重定位、蓝牙 MIDI 的连接与断线恢复。模拟器的矩阵、双手输入和事件测试不代替真机米制对齐或实体琴。
 
 ## 最大可行覆盖
 
@@ -225,7 +216,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 | `viewpoints`（默认） | Gymnopédie n° 1 的 100% 舞台、全身／双手／俯视／踏板截图、相机恢复及原生播放控制。 |
 | `recording` | 四个视角各录制 12 秒，实际音源对齐后共同覆盖曲目 16–24 秒。 |
 | `spatial` | 从实际画面定位并拖动进度条，独立核对 XCTest 时钟与 AX，采集舞台／钢琴 Scene，恢复相机后通过 AX Press 播放，再由 XCTest 暂停和退出。 |
-| `notation` | 真实曲库打开参考欣赏谱面、播放跟随及关闭；既有 debug capture route 打开同一曲目的实际练习窗口并截图，不替代钢琴设置或实体输入验收。 |
+| `notation` | 真实曲库打开参考欣赏谱面、播放跟随及关闭；验证曲库只提供当前欣赏入口。 |
 
 ### 取景与证据
 
@@ -257,11 +248,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
   typed failure、source/performed identity、measure spans 与各投影一致性。
 - 播放、range/loop/seek、手别、速度、暂停与中断；实际时钟、琴键、高亮、指法和动作一致，
   MIDI/音频 reset、无残留发声。
-- 观测 capability、unknown/insufficient、alignment、assessment、单一 coaching action 与复测；
-  recording、checkpoint、flush/finalize、保存失败与隐私。
-- 3D 资产加载、实体尺度与坐标、空间手势、provider 拒绝与恢复、进入/退出及资源释放。
-- 修改既有 AI 路径时，验证取消、乱序、代次、播放边界、协议、所选模型身份与失败不回退；
-  具体网络与模型研究契约见[AI 陪伴](ai-companion-requirements.md)。
+- 3D 资产加载、实体尺度与坐标、空间手势、进入/退出及资源释放。
 
 ### 原生 R1 欣赏
 
@@ -322,8 +309,7 @@ T18–T20 的历史装配、音乐及回放证据不能代替当前 Rain 的动�
 安装 IK 时，默认 FK 属性不能作为最终骨态；使用完整实际骨态，或先在新实体中验证 FK 回放再采样。
 Rain 的固定原材料指腹与语义骨骼映射已通过同版原生小扰动核对；CPU 位置、实际 Float 写出后的表面后验与真实 GPU／连续演出分别验收。映射成立不能代替触键成功。
 
-`RecitalSpaceOwnershipTests` 与现有 Practice 测试覆盖打开失败／取消、关闭过程重入、
-等待中的打开、旧入口回调、窗口重开及 R1／练习所有权切换，断言实际关闭次数和新会话资源仍有效。
+`RecitalStageHandoffTests` 验证欣赏舞台交接、旧入口回调及资源释放。
 必须另外验证真实空间已打开时切曲：旧模型消失、加载完成后新模型出现并跟随新音频位置，不能只测旧 runtime 停止。
 
 默认 Rain 的真实模型装配、尺度、静态回放与资源释放由舞台配置和 `RecitalFoundationTests` 核对。独立合同的纯值校验、接触求解和通用形态采样回归保留。
@@ -487,10 +473,9 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 恢复时先通过新版专项，再以原 Attempt 79 重放 Record 80；不能将旧版反例或静态审查视作根修有效的证据。
 完整 0–4.17 秒首段、首音、松键、连续路径和正式演出交互仍待真实验收。
 
-### 手部素材和练习提示
+### 手部建模素材
 
 - `bothPackagedHandRigsMatchTheAuthoredSkeletonContract` 直接导入左右手 USD，核对 21 个关节的顺序、绑定姿态和朝向。这只证明建模素材契约，不证明演奏中指腹正确触键。
-- 旧版已打开演示手时升级：不显示独立双手或旧设置；和弦各键的提示不能消失。自动播放、跳转和停止时，核对琴键跟随当前乐句，不残留上一次的按键。
 
 ## 证据分层
 
@@ -499,30 +484,26 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 | 单元/组件测试 | 规则、模型、输入输出、事务、渲染约束 | 完整平台生命周期与真实设备 |
 | Simulator 集成 | target、场景生命周期、权限模拟、资源契约、用户路径 | 真机追踪、延迟、音画同步、舒适度 |
 | 离线模型与资产检查 | 模型几何、资源身份与显示诊断 | 原生 RealityKit、真实曲谱、手部与音频 |
-| Vision Pro 真机 | 真实输入输出、空间尺度、遮挡、稳定性、帧时间、延迟与恢复 | 专家审美及学习效果 |
-| 钢琴家盲评/教师研究 | 表演质量、评估一致性、指导前后改善与迁移 | 软件正确性 |
+| Vision Pro 真机 | 真实输入输出、空间尺度、遮挡、稳定性、帧时间、延迟与恢复 | 专家审美 |
+| 钢琴家盲评 | 表演质量 | 软件正确性 |
 
 真机按设备、OS、route、score revision、calibration 记录 p50/p95/p99 latency/jitter、
 miss/false-positive/stuck-note、断连/中断/route change 恢复，以及实际空间操作与音画同步。
 无可靠同步、tracking 或 onset 的样本标 insufficient，不计为 miss。
 只保留授权的聚合证据，不导出原始 MIDI、音频、手部帧、序列号或绝对路径。
 
-专家评价在收样前冻结 rubric、随机化 sample；教师标注至少两名独立盲标；
-coaching 研究冻结目标、before、action、完成条件、对照和练习剂量，并报告迁移与副作用。
+专家评价在收样前冻结 rubric、随机化 sample。
 具体专业能力 Gate 见[质量边界](piano-performance-quality.md)。
 
 ## 已有证据及缺口
 
-- 2026-09-30：visionOS 27.0 Apple Vision Pro Simulator 1033 项测试，1022 通过、11 失败；
-  失败集中在手部/rig、local sampler 与示范手；Companion 相关测试无失败。
-- 2026-10-05：同版本 Simulator 记录 1033/1033 通过，包括示范手约束、transport restart 与虚拟琴空间手势。
-  这是历史记录，不能当作当前 HEAD 的新一轮测试。
+- 2026-12-12 · 退役旧练习与 AI 产品：visionOS 27.2 Debug arm64 的 App/Host/UI 测试目标 build-for-testing 与 macOS arm64 Debug 构建通过；实际 SPM 依赖检查通过。共享核心已完成的 Swift Testing 运行报告 388 项，其中人物接触求解 `storedCorrectedPathsRespectNewSurfaceDependencies(.unknown)` 一项出现两条失败断言；清理前 `5f652026` 的独立源码副本复现相同失败，未更改求解器或其断言。其余耗时回归未完成；当前无可用 27.2 模拟器设备，未执行原生 UI 和真机验收。本记录不是完整 R1 交付证据。
+- 旧产品历史验证保留在[归档分支](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)，不计作当前 R1 的验收。
 - 2026-12-05：源提交 `b39c0ea7`，Xcode 27.2，visionOS 27.0 Simulator 独立 package scheme 测试通过；
   xcresult 总计 238 项通过、0 失败、0 跳过（含参数化测试的 244 次运行）。同日浏览器原型 17 项测试、类型检查及构建通过；
   构建提示部分 JavaScript chunk 体积较大；这些结果不等于完成浏览器视觉或性能验收。
-- AI 服务、语义质量和流式生成实验：见 [AI 陪伴](ai-companion-requirements.md)。
 - 专业语料的 `ProfessionalCorpus/manifest.json` 包含四项缺少合法样本的 blocked 记录；
-  真机、钢琴家盲评、教师标注和 coaching 研究的证据状态见[质量边界](piano-performance-quality.md)。
+  真机与钢琴家盲评的证据状态见[质量边界](piano-performance-quality.md)。
   私有资源缺失或跳过的测试不能计为资源集成通过。
 
 每次验证记录 commit、SDK/OS/设备、命令及退出状态、适用条件与覆盖、

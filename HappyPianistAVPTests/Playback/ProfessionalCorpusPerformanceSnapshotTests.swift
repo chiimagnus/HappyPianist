@@ -14,7 +14,7 @@ func professionalCorpusTimelinesPreserveReviewedPerformanceContracts() throws {
 }
 
 @Test
-func professionalCorpusHighRiskFixturesShareAppAndCoreMIDIEventStreams() async throws {
+func professionalCorpusHighRiskFixturesCloseEveryScheduledNote() async throws {
     let fixtures = try PianoPerformanceCorpusFixtureLoader().load().filter(isHighRiskFixture)
     guard fixtures.isEmpty == false else {
         throw CorpusPerformanceSnapshotError.violation(
@@ -61,22 +61,8 @@ func professionalCorpusHighRiskFixturesShareAppAndCoreMIDIEventStreams() async t
             startTick: range.tickRange.lowerBound,
             endTick: range.tickRange.upperBound
         )
-        let coreMIDISequence = try sequenceBuilder.buildSequence(from: schedule)
-        let appSequence = try await PlaybackSequenceBuilder().buildPerformanceSequence(
-            timeline: timeline,
-            tempoMap: performance.tempoMap,
-            startTick: range.tickRange.lowerBound,
-            endTick: range.tickRange.upperBound,
-            leadInSeconds: 0
-        )
-        let snapshot = PerformanceEventSnapshot()
-        try requireSameEventStream(
-            expected: snapshot.encode(coreMIDISequence.events),
-            actual: snapshot.encode(appSequence.events),
-            fixture: fixture,
-            path: "app/CoreMIDI"
-        )
-        try assertLoopClosesEveryScheduledNote(coreMIDISequence.events, fixture: fixture)
+        let sequence = try sequenceBuilder.buildSequence(from: schedule)
+        try assertLoopClosesEveryScheduledNote(sequence.events, fixture: fixture)
     }
 }
 

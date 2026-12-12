@@ -43,7 +43,7 @@ note = ""
 
 [[tasks]]
 id = "P2-T4"
-title = "将书写准备、演奏解释和练习准备分开"
+title = "收敛曲谱准备并退役旧 Practice 模块"
 status = "pending"
 plan = "plan-p2.md#p2-t4"
 commit = ""
@@ -51,7 +51,7 @@ note = ""
 
 [[tasks]]
 id = "P3-T1"
-title = "让钢琴与人物、欣赏与练习独立装配"
+title = "让钢琴与人物、欣赏独立装配"
 status = "pending"
 plan = "plan-p3.md#p3-t1"
 commit = ""
