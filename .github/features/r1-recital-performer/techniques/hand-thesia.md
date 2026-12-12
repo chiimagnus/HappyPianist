@@ -42,7 +42,8 @@ HappyPianist 适配器不再经过 MIDI 量化，直接投影冻结的演奏计�
 这只是原算法指尖几何采样，不代表真实 Rain 蒙皮、原生琴键回程或连续接触通过；原生 attackStart/releaseEnd 机械边界尚未进入该求解器。
 不注册为正式或原生研究播放轨迹，仍需实际 Rain 绑定及接触验证。
 
-本机证据：`research/2026-12-12/hand-thesia-fixed-satie/`，包括固定输入 JSON、原始轨迹、逐音一致性和指尖命中报告。
+曲目动作真源：`Resources/Music/satie-gymnopedie-1/motions/hand-thesia-fixed/landmarks.json`（仓库根目录相对路径）。这是尚未重定向的完整双手轨迹，不是可注册的 Rain `motion.json`。
+本机研究证据：`research/2026-12-12/hand-thesia-fixed-satie/`，保留固定输入与逐音一致性、指尖命中报告；原始轨迹按报告 SHA-256 引用曲目目录中的唯一文件，不重复存储。
 轨迹 SHA-256：`7f874a817d856e11ccf90e5bffcf004ec9a0863caed034602ddcf44904c73cf4`。
 原项目 59 项测试、HappyPianist 适配器 7 项测试通过。
 
