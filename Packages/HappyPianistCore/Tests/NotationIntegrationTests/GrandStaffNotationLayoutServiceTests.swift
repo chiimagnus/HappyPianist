@@ -673,18 +673,6 @@ func supportedMicrotoneAndUnsupportedMarksKeepRhythmsWithoutChangingPerformanceF
     #expect(layout.items.filter(\.isHighlighted).map(\.occurrenceID) == [activeEvent.performedNoteID.description])
     #expect(plan.noteEvents == originalEvents)
 
-    let samples = PianoPerformanceNotationFallbackDiagnosticSample.aggregated(from: projection.fallbacks)
-    let diagnosticText = samples.map(\.diagnosticEvent).map {
-        "\($0.summary);\($0.reason);\($0.persistence)"
-    }.joined(separator: "|")
-    #expect(samples.count == 3)
-    #expect(samples.allSatisfy { $0.count == 1 })
-    #expect(!diagnosticText.contains("kind=accidental"))
-    #expect(diagnosticText.contains("SECRET-P1") == false)
-    #expect(diagnosticText.contains("quarter-sharp") == false)
-    #expect(diagnosticText.contains("feathered") == false)
-    #expect(diagnosticText.contains("sideways") == false)
-    #expect(samples.allSatisfy { $0.diagnosticEvent.persistence == .systemOnly })
 }
 
 @Test
@@ -739,8 +727,6 @@ func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotatio
     #expect(item.xPosition.isFinite)
     #expect(plan.noteEvents == originalEvents)
 
-    let samples = PianoPerformanceNotationFallbackDiagnosticSample.aggregated(from: projection.fallbacks)
-    #expect(Set(samples.compactMap(\.sourceKindToken)) == ["glissando"])
 }
 
 @Test

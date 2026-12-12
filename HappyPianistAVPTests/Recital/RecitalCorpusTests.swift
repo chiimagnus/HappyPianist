@@ -1,5 +1,4 @@
 import AVFAudio
-import Diagnostics
 import Foundation
 import Library
 import MusicCore
@@ -36,7 +35,7 @@ struct RecitalCorpusTests {
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let resources = try #require(Bundle.main.resourceURL)
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(diagnosticsReporter: InMemoryDiagnosticsReporter()))
+            preparation: PracticePreparationService())
         let catalog = try await loader.catalog()
         #expect(Set(catalog.map(\.id)) == Set(Self.pieces.map(\.id)))
         let entry = try #require(catalog.first { $0.id == expected.id })

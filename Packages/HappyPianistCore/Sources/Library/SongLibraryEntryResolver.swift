@@ -1,33 +1,26 @@
 import Foundation
-import Diagnostics
 import Practice
 
 public struct ResolvedSongLibraryEntry: Equatable, Sendable {
     public let entry: SongLibraryEntry
     public let scoreURL: URL
-    public let diagnosticFileReference: DiagnosticFileReference?
 
     public init(
         entry: SongLibraryEntry,
-        scoreURL: URL,
-        diagnosticFileReference: DiagnosticFileReference?
+        scoreURL: URL
     ) {
         self.entry = entry
         self.scoreURL = scoreURL
-        self.diagnosticFileReference = diagnosticFileReference
     }
 }
 
 public struct SongLibraryEntryResolutionError: Error, Equatable, Sendable {
     public let preparationError: PracticePreparationError
-    public let diagnosticFileReference: DiagnosticFileReference?
 
     public init(
-        preparationError: PracticePreparationError,
-        diagnosticFileReference: DiagnosticFileReference?
+        preparationError: PracticePreparationError
     ) {
         self.preparationError = preparationError
-        self.diagnosticFileReference = diagnosticFileReference
     }
 }
 
@@ -55,25 +48,21 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
 
     public func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
         if let entry = bundledProvider.bundledEntries().first(where: { $0.id == songID }) {
-            let fileReference = diagnosticReference(entry: entry, location: "Bundle")
             guard let scoreURL = bundledProvider.musicXMLURL(fileName: entry.musicXMLFileName) else {
                 return .failure(SongLibraryEntryResolutionError(
-                    preparationError: .scoreFileNotFound,
-                    diagnosticFileReference: fileReference
+                    preparationError: .scoreFileNotFound
                 ))
             }
             do {
                 try validateBundledScore(at: scoreURL)
             } catch {
                 return .failure(SongLibraryEntryResolutionError(
-                    preparationError: (error as? PracticePreparationError) ?? mapFileAccessError(error),
-                    diagnosticFileReference: fileReference
+                    preparationError: (error as? PracticePreparationError) ?? mapFileAccessError(error)
                 ))
             }
             return .success(ResolvedSongLibraryEntry(
                 entry: entry,
-                scoreURL: scoreURL,
-                diagnosticFileReference: fileReference
+                scoreURL: scoreURL
             ))
         }
 
@@ -84,29 +73,24 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
             return .failure(SongLibraryEntryResolutionError(
                 preparationError: .scoreFileUnreadable(
                     reason: PracticePreparationErrorDetails.safeErrorSummary(error)
-                ),
-                diagnosticFileReference: nil
+                )
             ))
         }
         guard let entry = index.entries.first(where: { $0.id == songID }) else {
             return .failure(SongLibraryEntryResolutionError(
-                preparationError: .scoreFileNotFound,
-                diagnosticFileReference: nil
+                preparationError: .scoreFileNotFound
             ))
         }
 
-        let fileReference = diagnosticReference(entry: entry, location: "SongLibrary/scores")
         do {
             let scoreURL = try await fileStore.scoreFileURL(fileName: entry.musicXMLFileName)
             return .success(ResolvedSongLibraryEntry(
                 entry: entry,
-                scoreURL: scoreURL,
-                diagnosticFileReference: fileReference
+                scoreURL: scoreURL
             ))
         } catch {
             return .failure(SongLibraryEntryResolutionError(
-                preparationError: mapFileAccessError(error),
-                diagnosticFileReference: fileReference
+                preparationError: mapFileAccessError(error)
             ))
         }
     }
@@ -134,14 +118,4 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
         )
     }
 
-    private func diagnosticReference(
-        entry: SongLibraryEntry,
-        location: String
-    ) -> DiagnosticFileReference? {
-        let fileName = URL(fileURLWithPath: entry.musicXMLFileName).lastPathComponent
-        return DiagnosticFileReference(
-            fileName: fileName,
-            relativePath: "\(location)/\(fileName)"
-        )
-    }
 }

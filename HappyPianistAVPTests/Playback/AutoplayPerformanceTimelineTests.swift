@@ -2,7 +2,6 @@ import Foundation
 import MusicCore
 @testable import MusicXML
 @testable import Practice
-import Diagnostics
 @testable import HappyPianistAVP
 import Testing
 
@@ -530,29 +529,17 @@ func autoplayTimelineClosesHeldAndRangeNotesAfterSamePitchRetrigger() throws {
 }
 
 @Test
-func transportDiagnosticsContainOnlyAggregateTimelineMetrics() async throws {
+func transportPreservesRangeStartAndReductionMetrics() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(notes: [
         TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 1440),
         TestScorePerformanceNote(midiNote: 60, onTick: 720, offTick: 1200),
     ])
     let timeline = makeTimeline(plan: plan, activeRange: activeRange)
-    let reporter = InMemoryDiagnosticsReporter()
-
-    timeline.recordTransportDiagnostics(using: reporter, stage: "test.timeline")
-    for _ in 0 ..< 100 {
-        if await reporter.events.count == 1 { break }
-        await Task.yield()
-    }
-    let events = await reporter.events
-    let reasonsByStage = Dictionary(uniqueKeysWithValues: events.map { ($0.stage, $0.reason) })
-
-    #expect(events.allSatisfy { $0.persistence == .systemOnly })
-    #expect(reasonsByStage["test.timeline"] ==
-        "retriggered=1; staleOffPrevented=1; orphanOff=0; heldReconstructed=1; sustainedReconstructed=0")
-    #expect(events.allSatisfy { event in
-        plan.noteEvents.allSatisfy { event.reason.contains($0.id.description) == false }
-    })
+    #expect(timeline.transportMetrics.retriggeredEventCount == 1)
+    #expect(timeline.transportMetrics.preventedStaleOffCount == 1)
+    #expect(timeline.transportMetrics.orphanOffCount == 0)
+    #expect(timeline.rangeStartApproximations.count == 1)
 }
 
 @Test

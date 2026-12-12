@@ -4,7 +4,7 @@
 
 ## 方案
 
-现有 `PracticePreparationService.prepare` 接收 `ImportedMusicXMLFile`、读取原始字节计算 revision，按 XML/MXL 解析，规范化、选择钢琴 part、展开反复、推导力度/速度/踏板/奏法，然后生成 `ScorePerformancePlan`、steps、notation 和 measure spans。现有 MIDI 模块提供设备事件，`PracticeSequencerSequenceBuilder.buildSequence` 能用 AudioToolbox 生成 SMF，但它不是 MIDI 文件解析/记谱器。
+现有 `PracticePreparationService.prepare` 接收 `ImportedMusicXMLFile`、读取原始字节计算 revision，按 XML/MXL 解析，规范化、选择钢琴 part、展开反复、推导力度/速度/踏板/奏法，然后生成 `ScorePerformancePlan`、steps、notation 和 measure spans。独立 MIDIIO 不参与欣赏或文件导入，`PracticeSequencerSequenceBuilder.buildSequence` 能用 AudioToolbox 生成 SMF，但它不是 MIDI 文件解析/记谱器。
 
 MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
@@ -19,7 +19,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 <a id="p3-t1"></a>
 ### P3-T1 选择准确、可维护的 MIDI 解析与推断路线
 
-- **位置**：`Packages/MIDIFile/Sources/MIDIFile/`、`Packages/MIDIIO/Sources/MIDIIO/`、`Sources/Practice/PracticePreparationService.swift`、`ScorePerformancePlan.swift`、`ScoreNotationProjection.swift`、`Packages/MusicXML/Sources/MusicXML/` 和实际 `Package.swift` 依赖图。
+- **位置**：`Packages/MIDIFile/Sources/MIDIFile/`、`Sources/Practice/PracticePreparationService.swift`、`ScorePerformancePlan.swift`、`ScoreNotationProjection.swift`、`Packages/MusicXML/Sources/MusicXML/` 和实际 `Package.swift` 依赖图。
 - 核对 Apple Docs 与 visionOS 27.2 SDK，使用可控 SMF 样本验证 AudioToolbox MusicSequence、AVFoundation 等候选 API 是否完整保留原始时基、事件顺序、meta、tempo/meter/key、track/channel、重复音及控制器；不能因能播文件就认定能用于无损解析。与成熟 SMF 解析器及 MIDI-to-score 算法对照，核对许可、编译、错误边界、时间精度、离线性能和原生集成成本。
 - 明确记谱推断消费 MIDIFile 原始事件与 MusicCore 共同事实，输出可审查的书写谱面；不依赖 PianoNotation 的绘制、不在 reader 内置钢琴推断。将记谱推断作为单一职责模块 MusicTranscription（名称暂定），独立测试与调用；依赖限于必要的 MIDIFile 原始事件和 MusicCore 共同音乐事实，不调用产品会话、物理手部规划、MusicXML writer 或渲染器。按真实实现与独立复用价值决定独立 package 或明确 target，P0 不拆空包。
 - 冻结已知 MusicXML→MIDI 的配对集（明确导出工具和设置，不以现有固定 60 BPM 播放序列导出作为全部标准样本）、人工钢琴录制、AI/DAW MIDI、公开许可样本与原创边界夹具。对比从 MIDI 推断的记谱与配对原谱，记录等价写法与不可逆信息，不将原谱无法辨识的属性列为算法失败。
@@ -60,13 +60,13 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 <a id="p3-t5"></a>
 ### P3-T5 接入唯一演奏计划与记谱出口
 
-- **位置**：`PracticePreparationService.prepare`、`PracticeModels.swift` 的 `PreparedPractice` / `PreparedPracticeScoreContext`、`ScorePerformancePlanBuilder` / `ScorePerformancePlan`、`ScoreNotationProjection`、`PracticeStepBuilder`、`PianoHighlightGuideBuilderService`、`MusicXMLHandRouter` / `ScoreHandAssignment`、`PianoFingeringPlanner` / `PianoPerformancePlanPreparation`、autoplay / key contact timeline、`PlaybackSequenceBuilder`。
+- **位置**：`PracticePreparationService.prepare`、`PracticeModels.swift` 的 `PreparedPractice` / `PreparedPracticeScoreContext`、`ScorePerformancePlanBuilder` / `ScorePerformancePlan`、`ScoreNotationProjection`、`PracticeStepBuilder`、`PianoHighlightGuideBuilderService`、`MusicXMLHandRouter` / `ScoreHandAssignment`、`PianoFingeringPlanner` / `PianoPerformancePlanPreparation`、autoplay / key contact timeline、`PracticeSequencerSequenceBuilder` 的实际迁移位置。
 - 仅为格式差异抽出已有准备出口；MusicXML 保持书写→解释的链，MIDI 从实际 note-on/off、速度与控制器构造同一演奏计划，明确 `writtenOnTick/OffTick` 与 `performedOnTick/OffTick` 的映射及精度，不重复套用 MusicXML 默认动态/奏法/释奏/反复。单一来源身份包含原始 bytes、确定性的推断/修订版本及配置；已有 XML 身份与可恢复归档不因纯记谱修复随意变化。
-- 产品侧复用既有手别与联合指法规划及来源证据，在真实物理键和演奏时序上给出实际手别/指法建议，显式来源优先，不将 Staff 当作 Hand；建议未经动作验证不得宣称可执行。保证一个 plan 生成同一 steps、notation、guide、tempo/controller、音频与琴键事实；若 R1 物理规划不能满足 MIDI 原时序则记录冲突并拒绝该演出候选，不从原始 MIDI 删除音或改时序。需要改变演奏时必须产生明确的新演奏版本。对推断不可靠的曲目，仅开放经验证的产品能力，不能将推断小节或手指作为未确认的教学真值。
+- 产品侧复用既有手别与联合指法规划及来源证据，在真实物理键和演奏时序上给出实际手别/指法建议，显式来源优先，不将 Staff 当作 Hand；建议未经动作验证不得宣称可执行。保证一个 plan 生成同一 steps、notation、guide、tempo/controller、音频与琴键事实；若 R1 物理规划不能满足 MIDI 原时序则记录冲突并拒绝该演出候选，不从原始 MIDI 删除音或改时序。需要改变演奏时必须产生明确的新演奏版本。对推断不可靠的曲目，仅开放经验证的产品能力，不将推断小节或指法冒称原作者的书写事实。
 - **验证**：同一 MIDI 输入与不同显示量化设置对照，实际 note-on/off、力度、controller、tempo、播放时刻、音符身份一致；written segments 与 performed events 关联完整，steps、guide 与 notation 活动 occurrence 同步，暂停/seek/范围恢复与踏板状态正确。按已确认手别、未知手别、交叉手、跨谱表、显式指法、手别冲突与物理不可行输入验证产品侧建议、来源和拒绝条件；对 MusicXML 既有 plan/physical ownership/recital archive 精确回归；相关 consumer 全部复用共同出口，不保留平行正式播放或记谱路径。
 
 ## 阶段验收
 
 - P3-T1 建立的真实、配对和极端样本全部运行；支持格式、参数、边界、缺失元数据、歧义及无效输入全部执行，组合按 P1 原则扩展。语义正确性、推断质量、演奏无损与性能分别报告，记录实际数值、误差分布、失败原因和算法/配置版本。
-- 先分别执行 MIDIFile、MusicTranscription、MusicCore 的独立测试（不引入渲染或产品运行时）、受影响 MusicXML/PianoNotation 与 Practice/设备集成测试，再按 [docs/testing.md](../../../docs/testing.md) 的真实 visionOS 27.2 package/App 测试入口运行；核对时间、事件、来源和实际 audio/guide 输出，不把 MIDI 可播放当作记谱通过。
+- 先分别执行 MIDIFile、MusicTranscription、MusicCore 的独立测试（不引入渲染或产品运行时）、受影响 MusicXML/PianoNotation 与 演奏准备及欣赏集成测试，再按 [docs/testing.md](../../../docs/testing.md) 的真实 visionOS 27.2 package/App 测试入口运行；核对时间、事件、来源和实际 audio/guide 输出，不把 MIDI 可播放当作记谱通过。
 - 不变更持久化、曲库 UI 或正式欣赏归档入口，直到 P4 事务接入；同步 `docs/data-flow.md` 的实现事实，不提前宣称产品已支持 MIDI。保留适用缺口、替代证据与解阻条件；涉及演奏身份的契约变更在 P4 与存储、归档一并验证。

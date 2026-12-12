@@ -15,7 +15,7 @@ let bytes = try MIDIFileEncoder().encode(
 )
 ```
 
-The caller supplies each track's chronological MIDI 1.0 channel messages and a constant tempo. Beats are quarter-note beats, not seconds. The encoder does not interpret score timing, choose channels, quantize controllers or sort events at equal times. Currently it supports the channel-event output path used by reference playback and Take export; a general SMF reader, multiple tempos, arbitrary metadata and lossless round trips are not yet implemented.
+The caller supplies each track's chronological MIDI 1.0 channel messages and a constant tempo. Beats are quarter-note beats, not seconds. The encoder does not interpret score timing, choose channels, quantize controllers or sort events at equal times. Currently it supports the channel-event output path used by recital audio preparation; a general SMF reader, multiple tempos, arbitrary metadata and lossless round trips are not yet implemented.
 
 The package retains the repository's existing visionOS deployment declaration; native acceptance uses visionOS 27.2.
 

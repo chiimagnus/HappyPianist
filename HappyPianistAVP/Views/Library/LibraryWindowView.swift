@@ -1,4 +1,3 @@
-import Diagnostics
 import Library
 import MusicXML
 import SwiftUI
@@ -7,14 +6,12 @@ import UniformTypeIdentifiers
 struct LibraryWindowRootView: View {
     @Environment(\.openWindow) private var openWindow
     @State var songLibraryViewModel: SongLibraryViewModel
-    @State var diagnosticsViewModel: DiagnosticsViewModel
     let recitalSession: RecitalSession
 
     var body: some View {
         @Bindable var songLibraryViewModel = songLibraryViewModel
         SongLibraryView(
             viewModel: songLibraryViewModel,
-            diagnosticsViewModel: diagnosticsViewModel,
             recitalSession: recitalSession,
             onStartRecital: {
                 guard let entry = songLibraryViewModel.entries.first(where: {
@@ -45,7 +42,6 @@ struct LibraryWindowRootView: View {
     let graph = LiveAppGraph.make()
     LibraryWindowRootView(
         songLibraryViewModel: graph.songLibraryViewModel,
-        diagnosticsViewModel: graph.diagnosticsViewModel,
         recitalSession: graph.recitalSession
     )
 }

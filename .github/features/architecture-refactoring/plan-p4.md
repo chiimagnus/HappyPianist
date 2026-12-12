@@ -11,7 +11,7 @@ AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只�
 ### P4-T1 · 统一欣赏所需的音频资源所有权
 
 承接原 R1 T6 的音频治理。以 `Shared/Audio/`、`RecitalAudioPlayer` 及两端装配核对 AVAudioSession/engine 创建、激活、路由、中断及关闭的真实所有权。不新增旧业务接口。
-复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出释放输出图，恢复从最后呈现样本继续。保留真实持音、踏板、音源与诊断；不靠重试、固定延时或无条件重启掩盖问题。
+复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出释放输出图，恢复从最后呈现样本继续。保留真实持音、踏板、音源、错误反馈与必要研发测量；不靠重试、固定延时或无条件重启掩盖问题。
 
 验收：稳定可复现问题 Red→Green；播放、快速切换/重开、取消、中断、路由变化、前后台、复位、失败恢复及长时播放。主机与 Simulator 双路播放、HAL/RPC、起声/尾音、持音、实际同步及获授权真机分别取证；无法复现或归因的系统破音如实记录。R1 保留完整演出的专业听评及音画验收。
 
@@ -25,7 +25,6 @@ AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只�
 | App | `Views/HappyPianistAVPApp.swift`、`ViewModels/LiveAppGraph.swift`、`Models/WindowID.swift` | Scene、装配与确有跨功能的状态；不改业务状态机 |
 | Library | 四类目录中的 Library，含 `SongLibraryViewModel`、`LibraryWindowView`、`LibraryStagePreview`、曲目展示 | 曲库入口、呈现与必要业务接合集中；数据事务仍归共享 Library |
 | Recital | `Views/Recital/*`、`ViewModels/Recital/RecitalSession+Library.swift` | AVP 专有 Volume、窗口交接及曲库接入；P3 已抽出的研究/共享实现不搬回宿主 |
-| Diagnostics | `DiagnosticsMenu`、`DiagnosticsArchiveDocument` 等宿主入口 | 诊断核心继续归现有 package |
 
 Mac 的 `HappyPianistMacApp.swift` 归 App，`MacRecitalView.swift` 与 `RecitalCamera.swift` 归 Recital；若实际只有少量文件，允许根目录平铺，不为了对称创建空结构。
 

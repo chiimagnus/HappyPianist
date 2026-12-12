@@ -97,6 +97,8 @@ P0-T1 的实际文件归属、迁移边界与重构前验收记录见 [baseline.
 <a id="p0-t6"></a>
 ### P0-T6 收敛实时 MIDI 设备通信与产品诊断职责
 
+本节保留已完成阶段的历史方案。2026-12-12 独立应用诊断模块及实时设备业务已经退役，MIDIIO 仅作为独立包保留，不再接入当前 App；后续不得为兑现历史方案恢复已退役的诊断 owner。
+
 - **位置**：`Sources/MIDI/CoreMIDIInputEventSourceService.swift`、`CoreMIDIOutputService.swift`、`CoreMIDIUtilities.swift`、`MIDI1InputEvent.swift`、`MIDI2InputEvent.swift`、`MIDIHostTimeConverter.swift`、`PerformanceSourceTimestamp.swift`、`PianoOutputMetrics.swift`、`DiagnosticsReporting+OutputMetrics.swift`，及 `CoreMIDIPracticePlaybackService`、AVP 的 MIDI connection/recording、`LiveAppGraph`、现有 MIDITests。
 - 现有输入/输出 service 直接接收 `DiagnosticsReporting`，输出指标也引用产品诊断。把设备生命周期、原生消息、端点、时间戳及通用错误/必要度量与产品记录策略明确分开；通过真实装配点复用现有诊断 owner，保持完整可观察性。不为了独立化新增第二套诊断、重试、设备监听、调度器或重复事件模型。
 - 先以实际依赖图和设备测试确认独立 MIDIIO package 的收益与可行性：若脱离产品后仍有完整的设备枚举/连接、MIDI 1/2 输入输出和资源释放 API，则抽为独立包；否则保留清晰的现有 MIDI target，记录具体未能独立的依赖及后续边界。无论采用哪种结构，都不得让实时模块依赖 SMF 文件解析、乐谱或练习业务。迁移所有实际消费者和相关测试，删除无用/错位实现；不得改变真实设备状态或后台行为。

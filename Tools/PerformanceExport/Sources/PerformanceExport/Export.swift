@@ -4,7 +4,6 @@ import Darwin
 import CryptoKit
 import MusicXML
 import Practice
-import Diagnostics
 
 let exportRepositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -30,18 +29,11 @@ func prepareExportSource(at input: URL, interpretationProfileID: String? = nil,
     if requireMechanicalSourceSupport || interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id {
         try SourceCandidate.validateSourceTimingSupport(at: input)
     }
-    return try await PracticePreparationService(diagnosticsReporter: ExportDiagnostics()).prepare(
+    return try await PracticePreparationService().prepare(
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
         from: input, file: ImportedMusicXMLFile(fileName: input.lastPathComponent, storedURL: input,
             importedAt: Date(timeIntervalSince1970: 0)),
         options: options)
-}
-
-private struct ExportDiagnostics: DiagnosticsReporting {
-    func recordSystem(_ event: DiagnosticEvent) {}
-    func record(_ event: DiagnosticEvent) async -> DiagnosticRecordResult {
-        DiagnosticRecordResult(persistedForExport: false)
-    }
 }
 
 /// Logical notation facts are retained once; schema 2 notes are physical key strokes.

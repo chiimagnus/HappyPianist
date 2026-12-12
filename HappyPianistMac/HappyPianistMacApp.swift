@@ -1,4 +1,3 @@
-import Diagnostics
 import MusicXML
 import Practice
 import RealityKit
@@ -12,15 +11,14 @@ struct HappyPianistMacApp: App {
     init() {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
-        let diagnostics = AppDiagnosticsReporter(exportStore: FileDiagnosticsStore())
         let preparation = PracticePreparationService(
-            diagnosticsReporter: diagnostics, parser: MusicXMLParser(), stepBuilder: PracticeStepBuilder()
+            parser: MusicXMLParser(), stepBuilder: PracticeStepBuilder()
         )
         loader = RecitalArchiveLoader(
             rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
             preparation: preparation, stageConfigurationURL: RecitalStageResources.bundledConfigurationURL
         )
-        session = RecitalSession(loader: loader, diagnostics: diagnostics)
+        session = RecitalSession(loader: loader)
     }
 
     var body: some SwiftUI.Scene {

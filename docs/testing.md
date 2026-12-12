@@ -1,7 +1,7 @@
 # 验证与测试
 
 测试以实际用户需求、失效不变量与最终可观察结果为准。
-构建、自动化、模拟器、真机、音乐听评和教学研究证明不同的事实，不能相互替代。
+构建、自动化、模拟器、真机、音乐听评和动作研究证明不同的事实，不能相互替代。
 
 当前原生验收范围仅为 visionOS 27.2（Xcode 27.2）。
 旧系统的向后兼容性不在本阶段测试范围，不下载、安装或启动旧版 runtime，不把旧版未测列为验收阻塞或补测事项。
@@ -40,8 +40,7 @@ App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独
 `notationTieAndSlurUseWrittenCurveInk()` 核对两谱表、两种曲线、三视口与明暗主题24组504次实际绘制，包括四类线型、虚线间距、独立端点、曲线方向、控制点、颜色、透明度、隐藏及非法值回退；PianoNotation 核对贝塞尔及波形几何，Core 核对源属性、反复身份及演奏不变性。
 
 `notationCurvePairingPreservesContinuedAndLocalInk()` 核对两谱表、三视口及明暗主题的12组132次绘制；MusicCore 核对编号1–16、等音、跨谱表、重复编号、含歧义及反复截断，Core 核对续接控制点、隐藏与单音延音线的出现身份。
-共享核心只声明 visionOS 部署目标；直接运行 `swift test --package-path Packages/HappyPianistCore` 会选择 macOS 宿主，
-当前会因系统 API availability 编译失败。不要为了测试方便擅自增加 macOS 支持。
+共享核心同时声明 visionOS 与 macOS 部署目标；可在 Mac 上运行 `swift test --package-path Packages/HappyPianistCore` 验证共享逻辑。宿主测试不替代 visionOS 原生验收，也不代表新增产品平台。
 
 按[配置](configuration.md#原生-app)核对设备 UDID 与实际 runtime。
 在仓库根执行以下命令，只选择 `-showdestinations` 列出的 visionOS 27.2 Simulator：
@@ -56,7 +55,7 @@ xcodebuild test -scheme HappyPianistCore-Package \
   -maximum-test-execution-time-allowance 300 CODE_SIGNING_ALLOWED=NO
 ```
 
-测试入口、timeout、日志和资源配置以 Makefile、Package.swift、package.json 和 Xcode scheme 为准。
+测试入口、timeout、日志和资源配置以 Makefile、Package.swift 和 Xcode scheme 为准。
 `make test:simulator` 限制 Simulator boot（180 秒）、destination 查找（60 秒）及整次 action（默认 900 秒）；
 `make test:device` 使用相同 destination 查找和单测试 timeout（默认 120 秒、最大 300 秒）。
 独立 UI scheme 默认单测试 300 秒、整次 action 1800 秒，以覆盖约 204 秒的完整基准曲目播放及连续真实窗口交互。
@@ -135,7 +134,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 测试沿真实曲库入口执行，使用稳定 Accessibility Identifier 和系统点击，不设固定屏幕坐标、不注入虚假的演出状态。
 内置共同基准为 Gymnopédie n° 1，无需手动复制音频（见[资源配置](configuration.md#r1-欣赏资源)）。另准备至少一首标题不同、相邻可见且没有匹配演出归档的合法本地曲谱，用于无归档与切曲交接测试；私有曲谱不提交到 Git。删除确认用例还需在测试专用设备导入至少一首合法 MusicXML（可使用现有 `HappyPianistTestFixtures` 中的曲谱），仅验证取消，不删除实际数据。
 曲谱身份、归档数据、88 键实际材质与连续动作、布局组合仍在 Host／package tests 验证；
-欣赏 XCUITest 覆盖曲库诊断菜单、日志概况与取消清除、删除确认及取消后舞台恢复、三维预览入口、退役入口不可见、上一首／下一首选曲及边界、删除的黑胶与音频入口及冗余控件不可见、连续进出、快速关闭再进入、重启、尺寸、播放／暂停／继续、进度推进、乐谱、琴键提示、自然结束／重播，以及关闭后返回曲库换曲。
+欣赏 XCUITest 覆盖已退役诊断菜单不可见、删除确认及取消后舞台恢复、三维预览入口、退役入口不可见、上一首／下一首选曲及边界、删除的黑胶与音频入口及冗余控件不可见、连续进出、快速关闭再进入、重启、尺寸、播放／暂停／继续、进度推进、乐谱、琴键提示、自然结束／重播，以及关闭后返回曲库换曲。
 舞台生命周期专项 `RecitalStageHandoffTests` 使用实际打包钢琴、人物、两首音乐归档和已有本地研究动作（若存在），核对实体对象身份、谱纸保留、琴键和人物静止状态恢复、旧窗口回调隔离以及最终释放；与 Roamer 实际窗口切换及默认／真实尺寸下 Ornament 可操作性检查分开验收。
 主面板直接提供原生 SwiftUI 控件，尺寸切换后确认实际比例。进度测试核对实际时钟和进度值；visionOS 当前 Slider 的 XCUIAutomation adjust 接口返回无效端点，直接拖动须另用 Roamer 在实际 Simulator 验证。
 测试区分音频与乐谱预览和完整人物演出，音频通过不证明手指动作已经通过。
@@ -151,7 +150,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests \
 
 | 维度 | 适用条件示例 |
 | --- | --- |
-| 环境与配置 | 当前 visionOS 27.2、SDK、Simulator/真机、权限拒绝/撤销、设置与输出设备、局域网。 |
+| 环境与配置 | 当前 visionOS 27.2、SDK、Simulator/真机、权限拒绝/撤销、设置与输出设备。 |
 | 数据与规模 | 合法/损坏/缺失/冲突谱面、特殊文件名、复调、密集和弦、长曲、资源缺失。 |
 | 状态与恢复 | 首次与已有数据、保存失败、暂停/seek/结束、断线/重连、取消/重试、前后台。 |
 | 时序与空间 | 并发、乱序、切换曲目、手部丢失、实际帧时间、坐标、遮挡、资源释放。 |
@@ -246,8 +245,8 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 
 - 曲谱导入事务、冲突与恢复，MusicXML parser 到 PreparedPractice、14 种标准 written note type、
   typed failure、source/performed identity、measure spans 与各投影一致性。
-- 播放、range/loop/seek、手别、速度、暂停与中断；实际时钟、琴键、高亮、指法和动作一致，
-  MIDI/音频 reset、无残留发声。
+- 欣赏播放、研究片段范围、定位、暂停、重播与中断；实际时钟、琴键、高亮、指法和动作一致，
+  音频资源释放、无残留发声。
 - 3D 资产加载、实体尺度与坐标、空间手势、进入/退出及资源释放。
 
 ### 原生 R1 欣赏
@@ -487,9 +486,8 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 | Vision Pro 真机 | 真实输入输出、空间尺度、遮挡、稳定性、帧时间、延迟与恢复 | 专家审美 |
 | 钢琴家盲评 | 表演质量 | 软件正确性 |
 
-真机按设备、OS、route、score revision、calibration 记录 p50/p95/p99 latency/jitter、
-miss/false-positive/stuck-note、断连/中断/route change 恢复，以及实际空间操作与音画同步。
-无可靠同步、tracking 或 onset 的样本标 insufficient，不计为 miss。
+真机按设备、OS、音频路由、曲谱与物理标定版本记录帧时间、音画时差、音频中断／路由变化恢复、真实空间操作及资源释放。
+无可靠同步或实际 onset 的样本须标明证据不足。
 只保留授权的聚合证据，不导出原始 MIDI、音频、手部帧、序列号或绝对路径。
 
 专家评价在收样前冻结 rubric、随机化 sample。
@@ -499,6 +497,7 @@ miss/false-positive/stuck-note、断连/中断/route change 恢复，以及实�
 
 - 2026-12-12 · 退役旧练习与 AI 产品：visionOS 27.2 Debug arm64 的 App/Host/UI 测试目标 build-for-testing 与 macOS arm64 Debug 构建通过；实际 SPM 依赖检查通过。共享核心已完成的 Swift Testing 运行报告 388 项，其中人物接触求解 `storedCorrectedPathsRespectNewSurfaceDependencies(.unknown)` 一项出现两条失败断言；清理前 `5f652026` 的独立源码副本复现相同失败，未更改求解器或其断言。其余耗时回归未完成；当前无可用 27.2 模拟器设备，未执行原生 UI 和真机验收。本记录不是完整 R1 交付证据。
 - 2026-12-12 · 退役收尾：移除旧交互 transport、游标、练习区间存档和曲库休眠服务包装；保留演奏事件、节拍、区间、手别和引导调度。visionOS 27.2 Debug arm64 build-for-testing、macOS arm64 Debug 构建、离线演奏导出工具构建通过；共享核心定向测试 111 项及依赖检查器 28 项均通过，实际 SPM 检查覆盖 10 个 package／32 个 target。专用 visionOS 27.2 模拟器首次运行 4 个 UI 测试，曲库无练习入口、连续打开／关闭／重开通过，另两项因旧版固定时长断言失败；核对当前曲目归档时长及原生音频尾音规则后修正断言，播放／暂停／恢复、播放中谱面跟随／关闭重测 2 项均通过。定向 Host Tests 6 项通过，覆盖真实曲谱音符与引导同步、事件时间调度、播放契约及聚合诊断、曲库选择持久化。未更改曲目、音频或动作数据。完整共享核心／记谱回归和真机验收仍未完成，既有接触求解失败不计作退役修复。
+- 2026-12-12 · 应用诊断模块退役：删除 Diagnostics／DiagnosticsTests target、双端 App 日志采集与导出入口、离线导出工具及曲库事务的诊断依赖；独立错误处理、事务恢复和研究度量保留。macOS 27.3 宿主 Swift Testing 定向测试 95 项通过（含本地采样器 7 组控制器参数化测试）；visionOS 27.2 arm64 Simulator Host Tests 4 项、UI Tests 2 项均通过，无失败或跳过。验证曲库正常呈现且无诊断／练习入口、恢复阻塞事实与事务隐私、实际播放序列及区间归约。Xcode 27.2 双端 Debug 构建、离线演奏导出工具构建及 29 项依赖检查器测试通过；真实 SPM 图覆盖 10 个 package／30 个 target。保留历史日志与研究证据，不新增兼容层。本轮未执行完整记谱／动作回归与真机测试，既有接触求解失败仍未修复。
 - 旧产品历史验证保留在[归档分支](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)，不计作当前 R1 的验收。
 - 2026-12-05：源提交 `b39c0ea7`，Xcode 27.2，visionOS 27.0 Simulator 独立 package scheme 测试通过；
   xcresult 总计 238 项通过、0 失败、0 跳过（含参数化测试的 244 次运行）。同日浏览器原型 17 项测试、类型检查及构建通过；

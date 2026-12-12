@@ -1,5 +1,4 @@
 import Foundation
-import Diagnostics
 import Practice
 @testable import Library
 import Testing
@@ -24,11 +23,9 @@ func entryResolverResolvesBundledEntryByIDWithSafeReference() async throws {
 
     #expect(resolved.entry == bundled)
     #expect(resolved.scoreURL == scoreURL)
-    #expect(resolved.diagnosticFileReference?.relativePath == "Bundle/\(scoreURL.lastPathComponent)")
 
     let resolvedUser = try (await resolver.resolve(songID: user.id)).get()
     #expect(resolvedUser.entry == user)
-    #expect(resolvedUser.diagnosticFileReference?.relativePath == "SongLibrary/scores/user.musicxml")
 }
 
 @Test
@@ -73,7 +70,6 @@ func entryResolverReadsLatestUserEntryWithoutCaching() async throws {
     #expect(first.entry == firstEntry)
     #expect(second.entry == secondEntry)
     #expect(second.scoreURL.lastPathComponent == secondFileName)
-    #expect(second.diagnosticFileReference?.relativePath == "SongLibrary/scores/second.musicxml")
 }
 
 @Test
@@ -87,7 +83,6 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
     )
     let missingEntryError = resolutionError(await emptyResolver.resolve(songID: missingID))
     #expect(missingEntryError?.preparationError == .scoreFileNotFound)
-    #expect(missingEntryError?.diagnosticFileReference == nil)
 
     let bundled = resolverEntry(name: "Missing", fileName: "missing.musicxml", isBundled: true)
     let bundledResolver = SongLibraryEntryResolver(
@@ -97,7 +92,6 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
     )
     let missingFileError = resolutionError(await bundledResolver.resolve(songID: bundled.id))
     #expect(missingFileError?.preparationError == .scoreFileNotFound)
-    #expect(missingFileError?.diagnosticFileReference?.relativePath == "Bundle/missing.musicxml")
 
     let user = resolverEntry(name: "Missing User", fileName: "missing-user.musicxml")
     await indexStore.replace(entries: [user])
@@ -108,10 +102,6 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
     )
     let missingUserFileError = resolutionError(await userResolver.resolve(songID: user.id))
     #expect(missingUserFileError?.preparationError == .scoreFileNotFound)
-    #expect(
-        missingUserFileError?.diagnosticFileReference?.relativePath ==
-            "SongLibrary/scores/missing-user.musicxml"
-    )
 }
 
 @Test
@@ -131,7 +121,6 @@ func entryResolverRejectsBundledNonRegularResource() async throws {
         Issue.record("Expected a non-regular bundled resource to be rejected")
         return
     }
-    #expect(error?.diagnosticFileReference?.relativePath == "Bundle/directory.musicxml")
 }
 
 @Test
@@ -149,7 +138,6 @@ func entryResolverRejectsUnsafeUserFileNameWithoutLeakingPath() async {
         Issue.record("Expected unreadable score error")
         return
     }
-    #expect(error?.diagnosticFileReference?.relativePath == "SongLibrary/scores/private.musicxml")
     #expect(String(describing: error?.preparationError).contains("../private.musicxml") == false)
 }
 

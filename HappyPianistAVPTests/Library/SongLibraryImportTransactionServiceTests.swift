@@ -1,5 +1,4 @@
 import Foundation
-import Diagnostics
 @testable import Library
 import Testing
 
@@ -87,8 +86,7 @@ private struct TransactionRecoveryFixture {
             paths: SongLibraryPaths(
                 fileManager: TransactionRecoveryDocumentsFileManager(documentsURL: documentsURL)
             ),
-            fileManager: TransactionRecoveryDocumentsFileManager(documentsURL: documentsURL),
-            diagnostics: TransactionRecoveryDiagnosticsReporter()
+            fileManager: TransactionRecoveryDocumentsFileManager(documentsURL: documentsURL)
         )
     }
 
@@ -112,11 +110,5 @@ private final class TransactionRecoveryDocumentsFileManager: FileManager {
         directory == .documentDirectory
             ? [documentsURL]
             : super.urls(for: directory, in: domainMask)
-    }
-}
-
-private actor TransactionRecoveryDiagnosticsReporter: DiagnosticsReporting {
-    func record(_: DiagnosticEvent) -> DiagnosticRecordResult {
-        DiagnosticRecordResult(persistedForExport: false)
     }
 }

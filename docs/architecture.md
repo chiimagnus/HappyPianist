@@ -17,7 +17,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 共享原生运行时    Shared：PianoStage · Recital · Audio
                         │ 按需消费
 产品业务          HappyPianistCore：ScorePreparation · Library
-                 Diagnostics · RecitalAssets
+                 RecitalAssets
                         │ 按需组合
 专业能力          PianoNotation · ScorePerformance · PianoPerformance
                  MusicTranscription（后续）
@@ -43,7 +43,7 @@ HappyPianist 是由独立音乐基础设施、专业引擎和产品业务组合�
 | MusicTranscription（规划） | 从演奏事件推断可审查的乐谱，保留来源与不确定性 | 必要的 MIDIFile、MusicCore；不依赖绘制、文件写出或产品会话 |
 | ScorePerformance（规划 target） | 中立演奏计划、物理击键事实、已选规划结果、时间与事件调度 | MusicCore 等必要中立值；不依赖具体格式、求解器、练习会话或平台宿主 |
 | PianoPerformance（规划 target） | 与具体角色资产解耦的钢琴手别、指法、接触及连续动作规划能力 | ScorePerformance、必要 MusicCore 与数值依赖；不依赖产品会话、文件格式或渲染宿主 |
-| HappyPianistCore | ScorePreparation 组合格式适配、选谱、书写与演奏准备；Library、Diagnostics 负责各自业务；RecitalAssets 承载共享的资产配置合同 | 按实际 target 职责使用基础包和专业能力，不反向依赖宿主 |
+| HappyPianistCore | ScorePreparation 组合格式适配、选谱、书写与演奏准备；Library 负责曲库业务；RecitalAssets 承载共享的资产配置合同 | 按实际 target 职责使用基础包和专业能力，不反向依赖宿主 |
 | Shared | 双端复用钢琴组件、原生舞台与演奏回放、采样及音频资源协调 | 消费准备结果、专业能力与平台原生 API；不依赖任一 App 宿主，不承担研究生成 |
 | HappyPianistAVP | App 装配、空间交互与平台资源生命周期 | 按需消费业务、记谱与共享原生运行时；不重新实现领域规则 |
 | HappyPianistMac | Mac 窗口、相机与研发入口 | 按需消费共享原生运行时，不依赖 AVP 宿主 |
@@ -67,8 +67,7 @@ MusicXML 的长期通用格式支持目标与当前钢琴记谱 Feature 的验�
 HappyPianistAVP/
 ├── App/             # Scene、装配与跨功能状态
 ├── Library/         # 曲库窗口及曲目操作
-├── Recital/         # AVP 欣赏 Volume 与窗口交接
-└── Diagnostics/     # 诊断的宿主入口
+└── Recital/         # AVP 欣赏 Volume 与窗口交接
 ```
 
 `HappyPianistMac` 使用同一原则：少量 App 装配和 Recital 平台代码可平铺或按实际功能归位，不为与 AVP 对称创建目录。两端共享能力仍归 Shared/独立 package；独立动作研究归实际研究 target。禁止将本来应共享的算法复制进功能目录，禁止将功能内重新划为四类横向树；真正的模块独立性由 target、公开接口和依赖门禁证明，不由文件夹层级证明。
@@ -113,7 +112,7 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释与物理规划；Diagnostics 仍拥有记录与持久化。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释与物理规划。独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 
@@ -121,7 +120,7 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 
 曲库保留平面 Window，中央由 `LibraryStagePreview` 的 RealityView 呈现静态三维人物和钢琴。
 `LiveAppGraph` 为已有 `RecitalArchiveLoader` 注入一个舞台配置入口。加载者只解析一次不可变的包内配置及资产，`RecitalSession` 通过 `RecitalSpatialRuntime` 只加载一次当前实际钢琴、人物和照明。曲库与欣赏各有系统窗口和 RealityView，但交接同一组实体，不因曲目或动作版本变化重建舞台。
-预览随窗口布局等比适配，独立于所选曲目，只呈现静止舞台，不准备音频或启动逐帧动作；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突与错误、诊断概况／导出／清除及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产；切往欣赏时转交，离开曲库且不进入欣赏时释放。
+预览随窗口布局等比适配，独立于所选曲目，只呈现静止舞台，不准备音频或启动逐帧动作；曲库根视图由实际呈现状态统一决定三维舞台可见性：曲谱选择 Popover、文件导入、曲目删除确认、导入冲突及错误提示出现时隐藏实体，全部关闭后恢复同一舞台；不重复加载资产；切往欣赏时转交，离开曲库且不进入欣赏时释放。
 曲目由原生曲谱选择 Popover 或上一首／下一首按钮选择，显式导入 MusicXML；删除非内置曲目须确认。
 底部在所选曲目旁提供「欣赏」，直接打开唯一原生 Recital Volume。
 通过同一个曲库解析器取得实际谱面，以 SHA-256 匹配演出归档；无匹配归档则仅呈现明确标注的静态人物和钢琴。

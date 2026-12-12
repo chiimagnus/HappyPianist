@@ -1,6 +1,6 @@
 # PianoNotation
 
-Native SwiftUI piano notation engine. It consumes MusicCore's written score, measure spans and optional playback occurrence overlays; it has no dependency on MusicXML, MIDIFile, MIDIIO, Practice, or the HappyPianist app. Layout and rendering share the existing grand-staff geometry. The app remains responsible for score selection, playback and practice state.
+Native SwiftUI piano notation engine. It consumes MusicCore's written score, measure spans and optional playback occurrence overlays; it has no dependency on MusicXML, MIDIFile, MIDIIO, Practice, or the HappyPianist app. Layout and rendering share the existing grand-staff geometry. The app remains responsible for score selection and playback state.
 
 ```swift
 import MusicCore
@@ -34,4 +34,4 @@ xcodebuild test -scheme PianoNotation -destination 'platform=visionOS Simulator,
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
 ```
 
-Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance, including clipped hairpins with preserved opening, explicit placement, niente and line styles. Real MusicXML-to-notation and practice/playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.
+Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance, including clipped hairpins with preserved opening, explicit placement, niente and line styles. Real MusicXML-to-notation and score preparation and playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.

@@ -35,11 +35,10 @@ class Fixture:
                      zip_dependency=True)
         self.package("PianoNotation", ["../MusicCore"], [target("PianoNotation", [product("MusicCore")])])
         self.package(
-            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../MIDIFile", "../MIDIIO", "../PianoNotation"],
+            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../MIDIFile", "../PianoNotation"],
             [
-                target("Practice", [product("MusicCore"), product("MusicXML"), product("MIDIFile"),
-                                    product("MIDIIO")]),
-                target("Diagnostics"), target("Library", ['"Practice"']),
+                target("Practice", [product("MusicCore"), product("MusicXML"), product("MIDIFile")]),
+                target("Library", ['"Practice"']),
                 target("CPianoContactQP"), target("HappyPianistTestFixtures"),
                 target("NotationIntegrationTests", [product("PianoNotation"), '"HappyPianistTestFixtures"'], True),
             ],
@@ -254,6 +253,10 @@ import Practice
         self.f.add_package_edge("MIDIFile", "../MIDIIO")
         self.reject("package boundary: midifile -> midiio")
 
+    def test_retired_midi_device_dependency(self):
+        self.f.add_package_edge("HappyPianistCore", "../MIDIIO")
+        self.reject("package boundary: happypianistcore -> midiio")
+
     def test_target_cycle(self):
         self.f.package("MusicCore", [], [target("MusicCore", ['"Aux"']), target("Aux", ['"MusicCore"'])])
         self.reject("target cycle:")
@@ -261,14 +264,14 @@ import Practice
     def test_transitive_notation_edge(self):
         self.f.package("HappyPianistCore", ["../PianoNotation"], [
             target("Practice", ['"Helper"']), target("Helper", [product("PianoNotation")]),
-            target("Diagnostics"), target("Library"), target("HappyPianistTestFixtures"),
+            target("Library"), target("HappyPianistTestFixtures"),
         ])
         self.reject("notation dependency is test-only:")
 
     def test_transitive_fixture_leak(self):
         self.f.package("HappyPianistCore", [], [
             target("Practice", ['"Helper"']), target("Helper", ['"HappyPianistTestFixtures"']),
-            target("Diagnostics"), target("Library"), target("HappyPianistTestFixtures"),
+            target("Library"), target("HappyPianistTestFixtures"),
         ])
         self.reject("production reaches test-only target:")
 

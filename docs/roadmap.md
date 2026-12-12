@@ -3,7 +3,7 @@
 HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
 当前目标是让虚拟演奏者能够正确、自然、有表现力地弹钢琴。
 
-当前执行优先级：先完成[面向 R1 的独立架构重构](../.github/features/architecture-refactoring/idea.md)，人物演奏及专业记谱研发暂停，待架构验收后经用户授权恢复。旧练习、录制、评价与 AI 陪伴已退出当前产品，历史成果归档于 [独立远端分支](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)（`2fc815f7`）；未来 R2/R3 以成熟演奏能力为基础重新决定方案，不以旧实现为前置条件。
+当前执行优先级：先完成[面向 R1 的独立架构重构](../.github/features/architecture-refactoring/idea.md)，人物演奏及专业记谱研发暂停，待架构验收后经用户授权恢复。旧练习、录制、评价与 AI 陪伴已退出当前产品，历史成果归档于 [独立远端分支](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)（`2fc815f7`）；独立应用诊断与日志导出也已退役，不作为后续架构模块。未来 R2/R3 以成熟演奏能力为基础重新决定方案，不以旧实现为前置条件。
 
 ## R1 · 欣赏（产品主线）
 

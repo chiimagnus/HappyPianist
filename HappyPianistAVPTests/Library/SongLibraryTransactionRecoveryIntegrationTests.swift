@@ -1,13 +1,11 @@
 import CryptoKit
-import Diagnostics
 import Foundation
 @testable import Library
 import Testing
 
 @Test
 func recoveryProcessesOwnedOperationsInOrderThenBlocksTamperedFactsIdempotently() async throws {
-    let diagnostics = RecordingTransactionDiagnosticsReporter()
-    let fixture = try ImportTransactionFixture(diagnostics: diagnostics)
+    let fixture = try ImportTransactionFixture()
     defer { fixture.remove() }
     try fixture.paths.ensureDirectoriesExist()
     let ownedID = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
@@ -51,7 +49,7 @@ func recoveryProcessesOwnedOperationsInOrderThenBlocksTamperedFactsIdempotently(
         )
     )
 
-    guard case .blocked = await fixture.service.recoverPendingTransactions() else {
+    guard case let .blocked(blocked) = await fixture.service.recoverPendingTransactions() else {
         Issue.record("Expected tampered operation to block recovery")
         return
     }
@@ -62,38 +60,19 @@ func recoveryProcessesOwnedOperationsInOrderThenBlocksTamperedFactsIdempotently(
         ) == false
     )
     #expect(try Data(contentsOf: target) == external)
+    #expect(blocked.operationID == tamperedID)
+    #expect(blocked.message.contains("事务文件或索引事实不一致"))
 
     guard case .blocked = await fixture.service.recoverPendingTransactions() else {
         Issue.record("Expected repeated recovery to remain blocked")
         return
     }
     #expect(try Data(contentsOf: target) == external)
-    let recoveryEvent = await diagnostics.events.first {
-        $0.code == .libraryImportRecoveryAction && $0.operationID == tamperedID
-    }
-    #expect(recoveryEvent?.operationID == tamperedID)
-    #expect(recoveryEvent?.safeFileName == "tampered.musicxml")
-    #expect(recoveryEvent?.transactionKind == SongLibraryImportOperationKind.newImport.rawValue)
-    #expect(recoveryEvent?.transactionPhase == SongLibraryImportJournalPhase.targetInstalled.rawValue)
-    #expect(recoveryEvent?.reason.contains("action=block") == true)
 }
 
 @Test
-func transactionJournalAndDiagnosticsArchiveExcludeSourcePathsAndScoreContent() async throws {
-    let exportRoot = FileManager.default.temporaryDirectory.appending(
-        path: "SongLibraryTransactionPrivacy-\(UUID().uuidString)",
-        directoryHint: .isDirectory
-    )
-    defer { try? FileManager.default.removeItem(at: exportRoot) }
-    let exportStore = FileDiagnosticsStore(
-        paths: DiagnosticsPaths(rootDirectoryURL: exportRoot)
-    )
-    let systemSink = RecordingDiagnosticsSink()
-    let reporter = AppDiagnosticsReporter(
-        systemSink: systemSink,
-        exportStore: exportStore
-    )
-    let fixture = try ImportTransactionFixture(diagnostics: reporter)
+func transactionJournalExcludesSourcePathsAndScoreContent() async throws {
+    let fixture = try ImportTransactionFixture()
     defer { fixture.remove() }
     try fixture.paths.ensureDirectoriesExist()
     let first = transactionEntry(name: "private.musicxml")
@@ -119,25 +98,10 @@ func transactionJournalAndDiagnosticsArchiveExcludeSourcePathsAndScoreContent() 
     #expect(journalText.contains(fixture.documentsURL.path(percentEncoded: false)) == false)
     #expect(journalText.contains(fixture.externalURL.path(percentEncoded: false)) == false)
     #expect(journalText.contains("SECRET-NOTES") == false)
-    let stageEvents = systemSink.events.filter { $0.code == .libraryImportStage }
-    #expect(stageEvents.contains { $0.stage == "stageImport.access" && $0.reason == "accessAcquired=false" })
-    #expect(stageEvents.contains { $0.stage == "stageImport.result" && $0.reason == "staged" })
-    #expect(stageEvents.allSatisfy { $0.operationID == descriptor.id })
-    #expect(stageEvents.allSatisfy { $0.safeFileName == "private.musicxml" })
-    #expect(stageEvents.allSatisfy { event in
-        let text = event.textRepresentation
-        return text.contains("SECRET-NOTES") == false
-            && text.contains(fixture.documentsURL.path(percentEncoded: false)) == false
-            && text.contains(fixture.externalURL.path(percentEncoded: false)) == false
-            && text.contains("sha256") == false
-    })
-
     guard case .blocked = await fixture.service.process(operationID: descriptor.id) else {
         Issue.record("Expected ambiguous import to block")
         return
     }
-    let exported = try await exportStore.loadEventsForExport(referenceDate: .now)
-    #expect(exported.isEmpty)
 }
 
 @Test
@@ -249,28 +213,6 @@ func recoveryBlocksNewImportWhenAnotherSongOwnsTheTargetFileName() async throws 
     }
     #expect(try await fixture.indexStore.load().entries == [existing])
     #expect(try Data(contentsOf: fixture.paths.scoreFileURL(safeFileName: safeFileName)) == targetData)
-}
-
-private final class RecordingDiagnosticsSink: SystemDiagnosticsSinkProtocol, @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [DiagnosticEvent] = []
-
-    var events: [DiagnosticEvent] {
-        lock.withLock { storage }
-    }
-
-    func record(_ event: DiagnosticEvent) {
-        lock.withLock { storage.append(event) }
-    }
-}
-
-private actor RecordingTransactionDiagnosticsReporter: DiagnosticsReporting {
-    private(set) var events: [DiagnosticEvent] = []
-
-    func record(_ event: DiagnosticEvent) -> DiagnosticRecordResult {
-        events.append(event)
-        return DiagnosticRecordResult(persistedForExport: false)
-    }
 }
 
 private func transactionEntry(name: String) -> SongLibraryEntry {
