@@ -60,13 +60,18 @@ plan = "plan-p2.md#p2-t1"
 commit = ""
 note = """
 P2-T1 继续 in_progress，交付目标为保全完整既有类型化 MusicXML SDK 职责；消除 MusicCore 依赖只是结果。旧将 SDK 降为 raw \
-tree/token/event、把格式语义移入产品的执行方向已暂停，以当前职责纠偏要求为准。
-已完成历史、SDK 能力与断言、旧迁移职责、Core/记谱消费边界四项只读审查及契约纠偏。隔离 SDK 原构建与普通 import 公开消费者编译已取得缺失 MusicCore 的真实 Red，\
-消费者尚未运行；F08 正在补齐。纠偏生产实现、独立 public 消费者能力 Green、断言归属、双层 oracle、纠偏后的依赖门禁及完整性能/产品验收均未完成。
-保留 5 阶段 14 任务、P1 已有 Go 与全部历史失败。旧入口 43 条冻结 oracle（32+5+3+3）保留原件，暂停新入口 3 条 Red 另计；SDK 来源及访问须保持 \
-hasExplicitDuration 原值，本轮 43 条旧 oracle 比较仅批准这一字段差异，须新增正确断言和真实映射验证，其余旧字段不放宽；新读取/限额约束另列真实新旧验证，\
-不自动扩为已批准差异，不改变 plan/export wire 或 SHA。La candeur held-out、R1 T22 与记谱第 83 批继续暂停。
-\
+tree/token/event、把格式语义移入产品的执行方向已暂停，以现行计划及职责纠偏要求实施。
+已完成历史、SDK 能力与原断言、逐符号职责、Core/记谱边界审查及 typed 设计独立复审。F08 限定旧 App 完整导入/删除基线已获根审 Go，14 项为证据检查而非 14 个 \
+XCTest；旧 guard 的 44 份 fixture、248 条真实观察与原 SDK 独立编译 Red 已冻结，见 \
+research/p2-boundary-correction/guard-baseline/RESULTS.md。
+正式 plan-p2 T1 已采纳该报告 §10：保持产品 profile/options 条件，同次受限读取及完整 typed parse 后、选部/展开前检查全源已识别 tie/tied 的 \
+time-only presence；删除第二 parser。7 条误拒改可 prepare、25 条仍失败但错误域/优先级/诊断变化为独立纠偏预期，仍待新实现实测；预取消与统一 \
+invalidMXLArchive 的产品诊断变化已明确，不冒称全面等价或更准确。
+纠偏生产实现正在按 SDK/Core/mapper 所有权并行推进；新实现验证、独立 public 消费者完整能力 Green、原断言归属、43 条双层 oracle、依赖反例、\
+完整容量和真实产品验收均未完成。
+保留 5 阶段 14 任务、原标题、P1 已有 Go 与全部历史失败。旧 248 原件、旧入口 43 条 oracle（32+5+3+3）及暂停新入口 3 条 Red 保持；43 条比较仅批准 \
+hasExplicitDuration false 来源保真差异，须有正确断言和真实映射验证，其余字段不放宽，不改变 plan/export wire 或 SHA。La candeur \
+held-out、R1 T22 与记谱第 83 批继续暂停。\
 """
 
 [[tasks]]
