@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import Practice
 import RealityKit
 import simd
@@ -8,6 +9,7 @@ struct RecitalPianoMotion: Sendable {
         let midi: Int
         let start: Double
         let strike: Double
+        let leftHand: Bool
         let release: Double
         let end: Double
     }
@@ -25,7 +27,8 @@ struct RecitalPianoMotion: Sendable {
                   release >= note.time, end > release else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
-            return Stroke(midi: note.midi, start: start, strike: note.time, release: release, end: end)
+            return Stroke(midi: note.midi, start: start, strike: note.time,
+                          leftHand: note.performanceHandAssignment.hand == .left, release: release, end: end)
         }
         for midi in 21...108 {
             let ordered = strokes.filter { $0.midi == midi }.sorted { $0.strike < $1.strike }
@@ -98,6 +101,8 @@ final class RecitalSpatialRuntime {
     private var programID: UUID?
     private weak var session: RecitalSession?
     private var motion: RecitalPianoMotion?
+    private weak var piano: Entity?
+    private var noteBeams: RecitalNoteBeams?
     private let geometry: RecitalPianoGeometry
     private var keys: [(Entity, RecitalPianoGeometry.Key)] = []
     private var dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)] = []
@@ -176,6 +181,7 @@ final class RecitalSpatialRuntime {
         }
         performer.stopAllAnimations(recursive: true)
         self.performer = performer
+        self.piano = piano
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
         presentation = try RecitalVolumePresentation(root: root)
@@ -245,6 +251,8 @@ final class RecitalSpatialRuntime {
         programID = nil
         performerPose = nil
         motion = nil
+        noteBeams?.root.removeFromParent()
+        noteBeams = nil
         applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
         presentation?.apply(activeKeys: [])
     }
@@ -321,6 +329,21 @@ final class RecitalSpatialRuntime {
         }
         #endif
         applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
+        updateNoteBeams(at: seconds)
+    }
+
+    func updateNoteBeams(at seconds: Double) {
+        guard session?.noteBeamsEnabled == true, let motion, let program, let piano else {
+            noteBeams?.root.removeFromParent()
+            noteBeams = nil
+            return
+        }
+        if noteBeams == nil {
+            let beams = RecitalNoteBeams(keys: keys)
+            piano.addChild(beams.root)
+            noteBeams = beams
+        }
+        noteBeams?.apply(motion.strokes, at: seconds, until: program.researchPlaybackRange?.upperBound ?? program.duration)
     }
 
     private func applyMechanics(depths: [Float], sustain: Float) {

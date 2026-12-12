@@ -7,6 +7,9 @@ import Practice
 @MainActor
 @Observable
 final class RecitalSession {
+    private static let noteBeamsKey = "recital.noteBeamsEnabled"
+    @ObservationIgnored private let defaults: UserDefaults
+    private(set) var noteBeamsEnabled: Bool
     private(set) var selectedID: String?
     private(set) var program: LoadedRecital?
     private(set) var isLoading = false
@@ -42,10 +45,19 @@ final class RecitalSession {
     @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
     @ObservationIgnored private var stageOwner: UUID?
 
-    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, initiallyMuted: Bool = false) {
+    init(loader: RecitalArchiveLoader, diagnostics: any DiagnosticsReporting, initiallyMuted: Bool = false,
+         defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
         self.loader = loader
         self.diagnostics = diagnostics
         self.initiallyMuted = initiallyMuted
+    }
+
+    func setNoteBeamsEnabled(_ enabled: Bool) {
+        noteBeamsEnabled = enabled
+        defaults.set(enabled, forKey: Self.noteBeamsKey)
+        sharedStage?.updateNoteBeams(at: positionSeconds)
     }
 
     var canPlay: Bool { program != nil && !isBusy }

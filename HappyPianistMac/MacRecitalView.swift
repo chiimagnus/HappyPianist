@@ -20,7 +20,7 @@ struct MacRecitalView: View {
                            center: .center, startRadius: 0, endRadius: 760)
                 .ignoresSafeArea()
             if let stage {
-                RecitalCamera(root: stage.root, angle: angle)
+                RecitalCamera(root: stage.root, angle: angle, noteBeamsEnabled: session.noteBeamsEnabled)
                     .ignoresSafeArea()
             }
             if let error = session.errorMessage ?? session.spatialError {
@@ -121,6 +121,13 @@ struct MacRecitalView: View {
                 Spacer(minLength: 0)
                 if let program = session.program {
                     motionSelector(program)
+                    Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
+                        get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
+                    ))
+                    .toggleStyle(.button)
+                    .labelStyle(.iconOnly)
+                    .help("音符光柱")
+                    .accessibilityIdentifier("recital.noteBeams")
                     Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
                         .labelStyle(.iconOnly)
                         .popover(isPresented: $showsScore) {
