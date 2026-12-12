@@ -45,15 +45,30 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
-2026-12-12 当前恢复点：T22仍in_progress；唯一活跃053bfd07-af35-44eb-b389-2fcda9fe31dc，
-phase=t22-pair-reference-anchor-red-v1：原Core c07+新Red Tests3ec9，预期9定义/12实例，其中5行为失败；尚无终态，编译失败不算Red。
-identity SHA1fa308c3265026f0e0f89280698d9bc3fae9815e70be2cee34ecbae0c790ef02，\
-1157输入仅PairSupportTests较前一性能回放变化。
-phase-{run-identity,invocation,command}.json及phase.terminal.json为恢复入口；同27.2设备/优化/锁版/300s专项门/3600s外层。
-Green e2a312/840ad仅在主树与CRH pair-reference-anchor-candidate中冻结，未进source；Red确认为行为失败后再Green。
-两版新测试体相同，只为旧/新relative枚举解构作3→5参数机械调整；不改solver、参数域、预算、Native完整几何终门。
-专项通过后仍须原Attempt79同seed真实Record80回归；旧trial Core支持坐标未保存，不能由Native crossing或空行推称新行已阻止失败方向；\
-不另跑旧row-audit，不先fresh full或提交pair源码。
+2026-12-12 用户要求暂停研发；T22仍in_progress，未核销，不启动新的实验或构建。
+本轮已验性能优化70c299aeea5b7d923853486e7567b3e257cbdee6，实际旧版反例5/12行为失败、7/12通过；新版Green尚未启动，未验收、未提交到生产实现。
+候选已完整归档到research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/（manifest及candidate.diff、\
+两份green、originals与运行脚本）；归档清单SHA01154d829bc2e734ed80a82c2e771bcb4d0b5398088b72ae756d06a4ffdf1162；\
+主树仅该两份源码恢复HEAD，未触碰并行改动。冻结source仍保留e2a312/840ad候选，可直接接续，不重复Red或已验性能实验。
+原专用设备A3B1AB66在Red后被移除，日志记录03:17:42–45Z RemoveProvisionedDeviceAction成功，操作者不明；\
+同版27.2/24N5114a替代专用设备5D6A2E04-624E-48F4-B6BF-E7A35911309E已创建、启动成功，随后按暂停要求关闭。\
+恢复证据在pair-reference-anchor/device-recovery/；pause-receipt.json \
+SHA34720d98385706766a4bd5306126eaa46eff9e7c84be358a827dc9488d6daa94。
+暂停时没有本任务活跃的构建/测试命令。CRH冻结目录与原检查点保留。恢复第一步：核对用户授权、工作树、现有回执与冻结输入；启动已建同版专用设备（若仍存在），将测试脚本的旧UDID改为实际设备，\
+记录差异；先跑原9定义/12实例Green，再以原Attempt79→Record80单格回放核验实际改善，不先fresh full、不预先提交未验候选。
+林离新增参考p76 28–36秒、64个8fps连续样点的观察、\
+局部PTS和源身份已归档research/2026-12-12/olivia-reference-review/preparation-followup-p76/，只作多指准备与腕掌协调的定性参考；\
+无持键/3D/接触证据、未改变现行算法。
+
+前一053bfd07（t22-pair-reference-anchor-red-v1）actual rc65 @2026-12-12T03:14:17.734723Z；\
+编译成功且真实执行9定义/12实例，7实例通过、5行为失败，0skip。
+nativeReference…172行1例和recorded…223行参数0/1/2/3各1例均为缺行断言；0DOF、其余材料/导数/旧移动回归通过；不是编译失败、运行超时或XFAIL。
+source-after SHA82c6bca92cc46fe65db3ea675ff23e1f562d47958620088e3d096cf569a9a659，1157启动/结束输入全同；\
+root与独审已确认Red。
+归档pair-reference-anchor/red/receipt.json \
+SHA025adf2582ca657bb60464945ac0ffbbb3f3ac19e524315de54779caddc900fa（1679文件8,647,675bytes）。
+旧原69/16 trial Core支持坐标未保存，不能由Native crossing/空行推称新行已阻止方向；只有后续same-seed真实回放可验效果。
+性能存储替换已原子提交70c299aeea5b7d923853486e7567b3e257cbdee6；仅两性能文件+docs/testing+Todo，24项外部WIP前后全同，未包含pair。
 
 前一1fb9f3c5（t22-skin-storage-record92-v1）actual rc0，1pass/0fail/0skip，2026-12-12T03:00:07.056701Z结束；\
 1157启动/结束SHA一致。
