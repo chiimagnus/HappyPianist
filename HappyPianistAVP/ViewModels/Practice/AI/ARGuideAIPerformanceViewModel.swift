@@ -175,46 +175,34 @@ final class ARGuideAIPerformanceViewModel {
                 reason: "simulator debug action"
             )
 
-            let baseUptime = ProcessInfo.processInfo.systemUptime
-            let baseDate = Date.now
-            let source = MIDIInputSource(
-                identifier: .unidentified,
-                endpointName: "DEBUG"
-            )
+            let events = Self.debugImprovPhrase(endingAt: ProcessInfo.processInfo.systemUptime)
+            for event in events {
+                recordMIDI1EventForPhraseRecordingIfNeeded(event)
+            }
+        }
 
-            // A cross-keyboard gesture for testing continuous duet reactions without hand tracking.
-            let notes: [(note: Int, velocity: Int, at: TimeInterval)] = [
-                (33, 92, 0.00),
-                (45, 90, 0.06),
-                (57, 88, 0.12),
-                (69, 90, 0.18),
-                (81, 92, 0.24),
-            ]
-
-            for item in notes {
-                recordMIDI1EventForPhraseRecordingIfNeeded(
-                    MIDI1InputEvent(
-                        kind: .noteOn(note: item.note, velocity: item.velocity),
-                        channel: 1,
-                        group: 0,
-                        source: source,
-                        receivedAt: baseDate,
-                        receivedAtUptimeSeconds: baseUptime + item.at
-                    )
+        static func debugImprovPhrase(endingAt uptime: TimeInterval) -> [MIDI1InputEvent] {
+            let source = MIDIInputSource(identifier: .unidentified, endpointName: "DEBUG")
+            let now = Date.now
+            func event(_ kind: MIDI1InputEvent.Kind, offset: TimeInterval) -> MIDI1InputEvent {
+                MIDI1InputEvent(
+                    kind: kind,
+                    channel: 1,
+                    group: 0,
+                    source: source,
+                    receivedAt: now.addingTimeInterval(offset),
+                    receivedAtUptimeSeconds: uptime + offset
                 )
             }
 
-            for item in notes {
-                recordMIDI1EventForPhraseRecordingIfNeeded(
-                    MIDI1InputEvent(
-                        kind: .noteOff(note: item.note, velocity: 0),
-                        channel: 1,
-                        group: 0,
-                        source: source,
-                        receivedAt: baseDate,
-                        receivedAtUptimeSeconds: baseUptime + 0.38 + item.at
-                    )
-                )
+            // End a measured phrase now. A rapid glissando asks the real companion to listen, not play.
+            let notes = [33, 45, 57, 69, 81]
+            return notes.enumerated().flatMap { index, note in
+                let release = Double(index - (notes.count - 1)) * 0.5
+                return [
+                    event(.noteOn(note: note, velocity: 90), offset: release - 0.38),
+                    event(.noteOff(note: note, velocity: 0), offset: release),
+                ]
             }
         }
     #endif

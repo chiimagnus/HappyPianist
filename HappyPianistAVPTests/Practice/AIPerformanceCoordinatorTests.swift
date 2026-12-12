@@ -312,6 +312,47 @@ private let latencyGateSchedule = [
     PracticeSequencerMIDIEvent(timeSeconds: 0.65, kind: .noteOff(midi: 76)),
 ]
 
+#if DEBUG
+    @Test
+    @MainActor
+    func simulatorPhraseReachesThePianoThroughTheRealTurnTakingPolicy() async {
+        let playback = FakeSequencerPlaybackService()
+        let factory = DuetAIPlaybackServiceFactory(
+            makeLocalSamplerPlaybackService: { playback },
+            makeExternalMIDIPlaybackService: { _ in playback }
+        )
+        let service = AIPerformanceService(
+            nowUptimeSeconds: { 10 },
+            discoveryOrchestrator: FakeDiscoveryOrchestrator(service: FakeBackendDiscoveryService()),
+            backendRegistry: ImprovBackendRegistry(backends: [
+                FakeScheduleBackend(kind: .localRule, schedule: latencyGateSchedule),
+            ]),
+            selectedBackendKind: { .localRule },
+            aiPlaybackServiceFactory: { factory },
+            companionDecisionBackendRegistry: ruleBasedCompanionDecisionTestRegistry(),
+            selectedCompanionDecisionBackendKind: { .ruleBased },
+            onStateChanged: { _ in }
+        )
+        let session = FakePracticeSession()
+        service.updatePracticeSession(session)
+        service.setEnabled(true)
+        defer { service.setEnabled(false) }
+        let phrase = ARGuideAIPerformanceViewModel.debugImprovPhrase(endingAt: 10)
+        #expect(phrase.last?.receivedAtUptimeSeconds == 10)
+        for event in phrase {
+            service.recordMIDI1EventForPhraseRecordingIfNeeded(event)
+        }
+        await TestAsyncWait.until("Simulator phrase gets a reply") {
+            await MainActor.run { playback.playCallCount > 0 }
+        }
+        playback.currentSecondsValue = 0.1
+        await TestAsyncWait.until("Sampler reply, not injected input, drives the keyboard") {
+            await MainActor.run { service.pianoOutput.notes == [72] }
+        }
+        withExtendedLifetime(session) {}
+    }
+#endif
+
 @Test
 @MainActor
 func enableDisableAreIdempotent() async {
