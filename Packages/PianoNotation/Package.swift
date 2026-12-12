@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "PianoNotation",
-    platforms: [.visionOS(.v26)],
+    platforms: [.visionOS(.v26), .macOS(.v15)],
     products: [.library(name: "PianoNotation", targets: ["PianoNotation"])],
     dependencies: [.package(path: "../MusicCore")],
     targets: [
