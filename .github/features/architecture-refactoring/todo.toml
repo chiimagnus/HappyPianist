@@ -1,21 +1,36 @@
 version = 1
-current_task_id = ""
+current_task_id = "P1-T1"
 
 [[tasks]]
 id = "P1-T1"
 title = "冻结现有功能行为与两条暂停研发现场"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t1"
 commit = ""
-note = ""
+note = """
+暂停现场身份已冻结，见 research/p1-freeze/verification.md、receipt.json 和 recovery-map.json。候选13/13、\
+Red归档1679/1679、记谱82批13候选及83批4归档SHA吻合；旧外盘目录缺失，1151/1157输入可精确恢复，剩余6项为无当前消费者的退役资产，缺口如实保留。
+双端 Debug/Release 构建、独立包与离线五曲已有真实回执；资源清单 ad56e946 与 FullModel 夹具 bf2969e6 已独立修复提交。当前 Core 完整600定义仍为 \
+Red：剩余4处失配已证为有效RGB差异、非padding，隔离小样继续查首次栅格与几何，不以定向通过抵销完整Red。
+Host 标准 Golden 待同二进制复核；琶音144条旧 x>0 前提已由源码和Git历史定位：renderer 固定 x=0 来自0352eb91d，旧断言来自8ee6a45b6，\
+尚未修复及再验证。Host/独立Corpus、原生UI/Roamer、可行实际音频条件、最终覆盖核销与独立阶段审计仍待闭合。
+最新回执见 research/p1-baseline/baseline.md、research/p1-offline/verification.md、\
+research/p1-fullmodel-fixture/README.md 和 audit-p1.md；P1-T1 保持进行中，阶段 No-Go，不核销P1、不进入P2。\
+"""
 
 [[tasks]]
 id = "P1-T2"
 title = "建立全仓职责与依赖门禁基线"
-status = "pending"
+status = "completed"
 plan = "plan-p1.md#p1-t2"
-commit = ""
-note = ""
+commit = "fc30597a9207aad3e998feb65cf3795f53bf7053"
+note = """
+职责、实际编译边、真实消费者与 P2–P4 最小切割已独立审查通过；当前为 10 packages/30 targets，既有依赖门禁及 29 项正反例通过。证据见 \
+research/p1-boundaries/README.md、compile-graph.json 与 audit-p1.md。
+F-03/F-04 对应文本已修正并由主代理审阅：P2-T4 先迁 RecitalAssets 合同，P3-T1 接续原生装配；切曲及窗口交接复用舞台，真正关闭最终释放。当前耦合与未来目标分述，\
+文档链接、空白检查及 Todo 验证通过。
+P1-T1 尚未完成，audit-p1.md 仍为阶段 No-Go 草稿；本任务完成不代表阶段 Go。\
+"""
 
 [[tasks]]
 id = "P2-T1"
