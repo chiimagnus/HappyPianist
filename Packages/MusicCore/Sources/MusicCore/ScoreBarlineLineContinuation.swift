@@ -17,16 +17,18 @@ public struct ScoreBarlineLineContinuation: Equatable, Sendable {
     public let tick: Int
     public let displayStaff: Int?
     public let attributes: [String: String]
+    public let editorial: ScoreEditorial?
 
     public init(measureOccurrenceID: ScoreMeasureOccurrenceID, barlineOrdinal: Int,
                 elementOrdinal: Int, tick: Int, displayStaff: Int?,
-                attributes: [String: String]) {
+                attributes: [String: String], editorial: ScoreEditorial? = nil) {
         self.measureOccurrenceID = measureOccurrenceID
         self.barlineOrdinal = barlineOrdinal
         self.elementOrdinal = elementOrdinal
         self.tick = tick
         self.displayStaff = displayStaff
         self.attributes = attributes
+        self.editorial = editorial
     }
 
     public var sourceID: SourceID {

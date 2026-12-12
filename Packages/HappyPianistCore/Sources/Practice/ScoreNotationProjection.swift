@@ -28,7 +28,7 @@ extension ScoreNotationProjection {
         )
         let canonicalSources = Self.canonicalSources(from: sourceScore.notes)
         let beamFactsBySourceID = Self.beamFactsBySourceID(from: canonicalSources)
-        let fallbacks = Self.fallbacks(from: canonicalSources) + sourceScore.fermataEvents.compactMap { event in
+        let fallbacks = Self.fallbacks(from: canonicalSources) + sourceScore.writtenFermataEvents.compactMap { event in
             guard let sourceID = event.sourceNoteID,
                   let appearance = event.appearance,
                   !appearance.isRenderable else { return nil }
@@ -51,7 +51,8 @@ extension ScoreNotationProjection {
             timeline: performedAttributeTimeline,
             after: canonicalSources.map(\.note.tick).min() ?? 0,
             grandStaffRoles: grandStaffRoles
-        )
+        ) + Self.referenceAttributeChanges(from: performedScore, timeline: performedAttributeTimeline,
+            grandStaffRoles: grandStaffRoles)
         let sourceNotes = canonicalSources.map { canonical in
             let note = canonical.note
             let sourceID = canonical.sourceID
@@ -155,7 +156,7 @@ extension ScoreNotationProjection {
             sourceNotes: sourceNotes,
             performedOccurrences: performedOccurrences,
             marks: marks,
-            wedgeEndpoints: performedScore.wedgeEvents.map { endpoint in
+            wedgeEndpoints: performedScore.writtenWedgeEvents.map { endpoint in
                 WedgeEndpoint(
                     source: endpoint,
                     staff: Self.displayStaff(
@@ -204,7 +205,7 @@ extension ScoreNotationProjection {
         }
         marks.append(contentsOf: WrittenPointDirectionProjection.marks(
             from: score.writtenDirections, directionLines: directionLines, displayStaff: projectedStaff))
-        marks.append(contentsOf: score.fermataEvents.enumerated().map { index, event in
+        marks.append(contentsOf: score.writtenFermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
                 ScoreNoteOccurrenceID(sourceID: $0, occurrenceIndex: event.performedOccurrenceIndex)
             }
@@ -222,7 +223,15 @@ extension ScoreNotationProjection {
                 text: nil,
                 placementToken: event.placementToken,
                 fermataAppearance: event.appearance,
-                attachedNoteID: attachedNoteID
+                attachedNoteID: attachedNoteID,
+                writtenPoint: event.editorial.flatMap { editorial in
+                    let owner: ScoreWrittenPointMark.Owner?
+                    if let attachedNoteID { owner = .note(attachedNoteID) }
+                    else { owner = event.performedID.map(ScoreWrittenPointMark.Owner.direction) }
+                    return owner.map { .init(owner: $0, sourceElementOrdinal: event.sourceElementOrdinal,
+                        horizontalOriginTick: event.tick, attributes: event.appearance?.attributes ?? [:],
+                        runs: [.fermata], editorial: editorial) }
+                }
             )
         })
         marks.append(contentsOf: WrittenBarlineProjection.marks(from: score.writtenBarlines,
@@ -335,6 +344,49 @@ extension ScoreNotationProjection {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
             return $0.staff < $1.staff
         }
+    }
+
+    /// Reference declarations are engraved at every written visit, not inserted
+    /// into the effective attribute timeline or restored at a repeat jump.
+    private static func referenceAttributeChanges(
+        from score: MusicXMLScore, timeline: ScoreAttributeTimeline,
+        grandStaffRoles: [String: MusicXMLGrandStaffPartRole]
+    ) -> [AttributeChange] {
+        let visits = Dictionary(grouping: score.measures, by: \.sourceMeasureID)
+        var changes: [AttributeChange] = []
+        for group in score.referenceAttributes {
+            let part = group.sourceMeasureID.partID
+            let defaultStaves: [Int] = grandStaffRoles[part] == nil ? [1, 2] : [1]
+            func sourceStaff(_ event: ScoreClefEvent) -> Int {
+                event.scope.staff ?? event.numberToken.flatMap { Int($0) } ?? 1
+            }
+            var staves = Set(group.clefs.map(sourceStaff))
+            for event in group.keys {
+                staves.formUnion(event.scope.staff.map { [$0] } ?? defaultStaves)
+            }
+            for event in group.meters {
+                staves.formUnion(event.scope.staff.map { [$0] } ?? defaultStaves)
+            }
+            for visit in visits[group.sourceMeasureID] ?? [] {
+                for staff in staves.sorted() {
+                    let tick = visit.startTick + group.offsetTicks
+                    let display: Int = displayStaff(sourceStaff: staff, partID: part, grandStaffRoles: grandStaffRoles)
+                    let clefs = group.clefs.filter { sourceStaff($0) == staff }
+                    let primary = clefs.last { !$0.clef.isAdditional }?.clef
+                    let additional = clefs.filter { $0.clef.isAdditional }.map(\.clef)
+                    let preceding = timeline.clef(atTick: tick, partID: part, staffNumber: staff)?.clef
+                    let key = group.keys.last { $0.scope.staff == staff } ?? group.keys.last { $0.scope.staff == nil }
+                    let meter = group.meters.last { $0.scope.staff == staff } ?? group.meters.last { $0.scope.staff == nil }
+                    changes.append(AttributeChange(
+                        id: "reference-attribute-\(visit.id)-\(group.sourceOrdinal)-\(display)",
+                        tick: tick, staff: display, clef: primary,
+                        additionalClefs: additional, precedingClef: preceding,
+                        keySignature: key?.signature, previousKeySignature: nil,
+                        keyCancellation: key?.cancellation, meter: meter?.meter, editorial: group.editorial))
+                }
+            }
+        }
+        return changes.sorted { $0.tick == $1.tick ? $0.id < $1.id : $0.tick < $1.tick }
     }
 
     private static func displayStaff(

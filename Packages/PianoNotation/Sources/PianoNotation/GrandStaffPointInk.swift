@@ -92,6 +92,12 @@ struct GrandStaffPointInk: Equatable {
             path.addPath(ink)
             components.append((ink, defaultARGB))
         }
+        let editorialInk = metrics.editorialEnclosurePath(bounds: path.boundingBoxOfPath, editorial: source.editorial)
+        if !editorialInk.isEmpty {
+            path.addPath(editorialInk.cgPath)
+            components.append((editorialInk.cgPath, defaultARGB))
+        }
+        let editorialScale = metrics.editorialScale(source.editorial)
         let box = path.boundingBoxOfPath
         let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
         let x: Double = switch horizontal {
@@ -107,7 +113,8 @@ struct GrandStaffPointInk: Equatable {
         case "middle": box.midY
         default: pedal ? 0 : box.midY
         }
-        var transform = CGAffineTransform(translationX: -x, y: -y)
+        var transform = CGAffineTransform(a: editorialScale, b: 0, c: 0, d: editorialScale,
+            tx: -x * editorialScale, ty: -y * editorialScale)
         if let rotation, (-180...180).contains(rotation) {
             transform = transform.concatenating(.init(rotationAngle: -rotation * .pi / 180))
         }

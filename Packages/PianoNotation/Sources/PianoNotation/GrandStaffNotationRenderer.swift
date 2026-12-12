@@ -179,8 +179,6 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let spacing = layout.lineSpacing
-        let lineWidth = strokeWidth(engravingMetrics.hairpinThickness, layout: layout)
-        let radius = spacing * 0.35
 
         func point(_ endpoint: GrandStaffWedgeSegment.Point, side: Double) -> CGPoint {
             layout.staffLinePoint(x: endpoint.x, staffBlend: endpoint.staffBlend,
@@ -188,6 +186,8 @@ struct GrandStaffNotationRenderer {
         }
 
         for wedge in wedges {
+            let lineWidth = strokeWidth(engravingMetrics.hairpinThickness * wedge.editorialScale, layout: layout)
+            let radius = spacing * 0.35 * wedge.editorialScale
             let color = writtenColor(wedge.appearance.argb)
             let type = wedge.appearance.lineType
             let dashLength = CGFloat(wedge.appearance.dashLength) * spacing
@@ -233,6 +233,11 @@ struct GrandStaffNotationRenderer {
                     lineWidth: lineWidth, lineCap: type == .dotted ? .round : .butt,
                     dash: dash, dashPhase: phase
                 ))
+            }
+            for (endpoint, enclosure) in [(wedge.start, wedge.leadingEnclosure), (wedge.end, wedge.trailingEnclosure)] where !enclosure.isEmpty {
+                let anchor = point(endpoint, side: 0)
+                context.fill(enclosure.applying(.init(a: spacing, b: 0, c: 0, d: -spacing, tx: anchor.x, ty: anchor.y)),
+                    with: .color(color))
             }
             for endpoint in [wedge.startNiente ? wedge.start : nil, wedge.endNiente ? wedge.end : nil].compactMap({ $0 }) {
                 let center = point(endpoint, side: 0)
@@ -396,6 +401,10 @@ struct GrandStaffNotationRenderer {
                     path.move(to: p(-halfWidth, 0))
                     path.addLine(to: p(0, height))
                     path.addLine(to: p(halfWidth, 0))
+                case let .editorial(enclosure):
+                    context.fill(enclosure.applying(.init(a: unit, b: 0, c: 0, d: -unit, tx: anchor.x, ty: anchor.y)),
+                        with: .color(writtenColor(decoration.argb)))
+                    continue
                 }
                 context.stroke(path, with: .color(writtenColor(decoration.argb)),
                     style: .init(lineWidth: width, lineCap: .butt, lineJoin: .round))
@@ -582,6 +591,14 @@ struct GrandStaffNotationRenderer {
             let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: x, ty: y)
             context.fill(glyph.outline.applying(transform), with: .color(writtenColor(run.argb)))
         }
+        let enclosure = run.enclosurePath(scale: scale)
+        if !enclosure.isEmpty {
+            let unit = layout.globalUnit
+            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                tx: originX + run.x * unit,
+                ty: layout.yPosition(staffStep: 0, staffNumber: staffNumber) - run.verticalOffset * unit)
+            context.fill(enclosure.applying(transform), with: .color(writtenColor(run.argb)))
+        }
     }
 
     private func drawTimeSignature(
@@ -739,6 +756,10 @@ struct GrandStaffNotationRenderer {
                 y: staffBottom + baseline * layout.lineSpacing)
             if case let .ornament(ornament) = mark.kind {
                 drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                    if !ornament.enclosure.isEmpty {
+                        let transform = CGAffineTransform(a: layout.lineSpacing, b: 0, c: 0, d: -layout.lineSpacing, tx: point.x, ty: point.y)
+                        layer.fill(ornament.enclosure.applying(transform), with: .color(color.opacity(opacity)))
+                    }
                     for glyph in ornament.glyphs {
                         let center = CGPoint(x: point.x + glyph.x * layout.lineSpacing, y: point.y)
                         var glyphContext = layer
@@ -776,6 +797,13 @@ struct GrandStaffNotationRenderer {
                 glyphContext.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * point.y))
             }
             drawWrittenMarkInk(mark.writtenARGB, in: glyphContext) { layer, color, opacity in
+                let enclosures = GrandStaffGlyphEnclosure.editorial(mark.articulationAppearance?.editorial)
+                if !enclosures.isEmpty {
+                    drawEnclosedGlyph(token, enclosures: enclosures, baselineAt: point,
+                        scale: mark.ordinaryPointScale(metrics: engravingMetrics), color: color,
+                        opacity: opacity, in: layer, layout: layout)
+                    return
+                }
                 drawGlyph(
                     token,
                     baselineAt: point,
@@ -878,6 +906,7 @@ struct GrandStaffNotationRenderer {
             guard !staves.isEmpty else { continue }
             let layout = layout.scoped(atTick: barline.tick, staffNumber: staves[0])
             let appearance = barline.appearance
+            let editorialScale = appearance.editorialScale
             func top(_ staff: Int) -> CGFloat {
                 staff == 1 ? layout.trebleTopLineY : layout.bassTopLineY
             }
@@ -888,7 +917,7 @@ struct GrandStaffNotationRenderer {
             for layer in appearance.layers {
                 let color = layer.argb.map { writtenColor($0) } ?? Color.primary.opacity(0.25)
                 for stroke in layer.ink.strokes {
-                    let center = alignedToPixel(x + (layer.offset + stroke.offset) * unit)
+                    let center = alignedToPixel(x + (layer.offset + stroke.offset) * unit * editorialScale)
                     let ranges: [(CGFloat, CGFloat)]
                     switch stroke.range {
                     case .full:
@@ -902,7 +931,7 @@ struct GrandStaffNotationRenderer {
                     case .short:
                         ranges = staves.map { (top($0) + unit, top($0) + unit * 3) }
                     }
-                    let width = strokeWidth(stroke.width, layout: layout)
+                    let width = strokeWidth(stroke.width * editorialScale, layout: layout)
                     let dash: [CGFloat] = switch stroke.type {
                     case .dashed: [unit * 0.75, unit * 0.45]
                     case .dotted: [width, max(width, unit * 0.45)]
@@ -910,8 +939,9 @@ struct GrandStaffNotationRenderer {
                     }
                     var path = Path()
                     for (first, last) in ranges {
-                        path.move(to: .init(x: center, y: alignedToPixel(first)))
-                        path.addLine(to: .init(x: center, y: alignedToPixel(last)))
+                        let middle = (first + last) / 2
+                        path.move(to: .init(x: center, y: alignedToPixel(middle + (first - middle) * editorialScale)))
+                        path.addLine(to: .init(x: center, y: alignedToPixel(middle + (last - middle) * editorialScale)))
                     }
                     context.stroke(path, with: .color(color), style: .init(
                         lineWidth: width, lineCap: stroke.type == .dotted ? .round : .butt,
@@ -919,13 +949,14 @@ struct GrandStaffNotationRenderer {
                 }
             }
             for wing in appearance.wings {
-                let center = alignedToPixel(x + wing.offset * unit)
-                let width = strokeWidth(wing.width, layout: layout)
-                let dx = wing.side * GrandStaffBarlineAppearance.Wing.reach * unit
-                let rise = GrandStaffBarlineAppearance.Wing.rise * unit
+                let center = alignedToPixel(x + wing.offset * unit * editorialScale)
+                let width = strokeWidth(wing.width * editorialScale, layout: layout)
+                let dx = wing.side * GrandStaffBarlineAppearance.Wing.reach * unit * editorialScale
+                let rise = GrandStaffBarlineAppearance.Wing.rise * unit * editorialScale
                 let color = wing.argb.map { writtenColor($0) } ?? Color.primary.opacity(0.25)
                 for (boundary, sign) in [(top(staves[0]), -1.0), (bottom(staves[staves.count - 1]), 1.0)] {
-                    let y = alignedToPixel(boundary)
+                    let centerY = (top(staves[0]) + bottom(staves[staves.count - 1])) / 2
+                    let y = alignedToPixel(centerY + (boundary - centerY) * editorialScale)
                     let tip = CGPoint(x: center + dx, y: y + sign * rise)
                     var path = Path()
                     if wing.curved {
@@ -952,10 +983,18 @@ struct GrandStaffNotationRenderer {
                     for step in [center - 1, center + 1] {
                         drawGlyph(.repeatDot,
                             baselineAt: CGPoint(x: x + direction * dotOffset,
-                                y: layout.yPosition(staffStep: step, staffNumber: staff)),
+                                y: layout.yPosition(staffStep: center, staffNumber: staff)
+                                    + (layout.yPosition(staffStep: step, staffNumber: staff) - layout.yPosition(staffStep: center, staffNumber: staff)) * editorialScale),
                             centeredOnAdvance: true, scale: 0.9 * appearance.repeatDotFontRatio, color: .primary,
                             opacity: 0.6, in: context, layout: layout)
                     }
+                }
+            }
+            if !appearance.enclosure.isEmpty {
+                for staff in staves {
+                    let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                        tx: x, ty: (top(staff) + bottom(staff)) / 2)
+                    context.fill(appearance.enclosure.applying(transform), with: .color(.primary))
                 }
             }
         }
@@ -1321,13 +1360,12 @@ struct GrandStaffNotationRenderer {
                     context.stroke(path, with: .color(writtenColor(stemlet.written?.argb).opacity(0.45)),
                         style: StrokeStyle(lineWidth: strokeWidth(engravingMetrics.stemThickness, layout: layout), lineCap: .round))
                 }
-                drawGlyph(
-                    token,
+                drawEnclosedGlyph(
+                    token, enclosures: rest.enclosures,
                     baselineAt: CGPoint(
                         x: x,
                         y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
                     ),
-                    centeredOnAdvance: true,
                     scale: scale,
                     color: writtenColor(rest.argb, highlight: rest.isHighlighted ? color : nil),
                     opacity: rest.isHighlighted ? 1 : 0.55,

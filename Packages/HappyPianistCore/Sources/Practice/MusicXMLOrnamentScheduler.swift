@@ -21,7 +21,7 @@ public struct MusicXMLOrnamentScheduler {
         var resolutions: [ScorePerformanceNotationResolution] = []
 
         for noteIndex in notes.indices where !notes[noteIndex].isCue {
-            for notation in notes[noteIndex].performanceNotations {
+            for notation in notes[noteIndex].soundingPerformanceNotations {
                 switch notation.kind {
                 case .trillMark, .mordent, .invertedMordent, .turn, .invertedTurn:
                     let result = scheduleSingleNoteOrnament(
@@ -295,7 +295,7 @@ private extension MusicXMLOrnamentScheduler {
             return lhs < rhs
         }
         for noteIndex in ordered where !notes[noteIndex].isCue {
-            for notation in notes[noteIndex].performanceNotations where notation.kind == .tremolo {
+            for notation in notes[noteIndex].soundingPerformanceNotations where notation.kind == .tremolo {
                 let type = normalized(notation.typeToken) ?? "single"
                 let lane = lane(for: notes[noteIndex])
                 switch type {
@@ -434,7 +434,7 @@ private extension MusicXMLOrnamentScheduler {
             return lhs < rhs
         }
         for noteIndex in ordered where !notes[noteIndex].isCue {
-            for notation in notes[noteIndex].performanceNotations where notation.kind == .glissando {
+            for notation in notes[noteIndex].soundingPerformanceNotations where notation.kind == .glissando {
                 let key = PairKey(
                     lane: lane(for: notes[noteIndex]),
                     numberToken: normalized(notation.numberToken) ?? "1"
@@ -594,7 +594,7 @@ private extension MusicXMLOrnamentScheduler {
         guard let writtenPitch = note.writtenPitch else {
             return .unsupported("ornament-written-pitch-unavailable")
         }
-        let accidentalMarks = note.performanceNotations.filter {
+        let accidentalMarks = note.soundingPerformanceNotations.filter {
             $0.kind == .accidentalMark && $0.accidentalMarkAttachment != .note
         }
         let expectedPlacement = direction == .upper ? "above" : "below"

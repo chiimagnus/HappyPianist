@@ -1,9 +1,17 @@
 import Foundation
+import MusicCore
+import SwiftUI
 
 enum GrandStaffGlyphEnclosure: Equatable, Sendable {
     case noteheadParentheses
     case accidentalParentheses
     case accidentalBrackets
+
+    static func editorial(_ editorial: ScoreEditorial?) -> [Self] {
+        let attributes = editorial?.displayAttributes ?? [:]
+        return (attributes["parentheses"] == "yes" ? [.accidentalParentheses] : [])
+            + (attributes["bracket"] == "yes" ? [.accidentalBrackets] : [])
+    }
 
     var pair: (GrandStaffGlyphToken, GrandStaffGlyphToken) {
         switch self {
@@ -27,6 +35,35 @@ struct GrandStaffEnclosedGlyph: Equatable, Sendable {
 }
 
 extension GrandStaffEngravingMetrics {
+    func editorialScale(_ editorial: ScoreEditorial?) -> Double {
+        guard let size = ScoreNoteSize(writtenToken: editorial?.displayAttributes["size"] ?? "") else { return 1 }
+        return noteSizeRatio(size)
+    }
+
+    /// Use the same canonical glyph bounds and actual outlines for all
+    /// editorial enclosures. The result participates in layout and drawing.
+    enum EditorialEnclosureSide { case left, right }
+
+    func editorialEnclosurePath(bounds: CGRect, editorial: ScoreEditorial?,
+                                side: EditorialEnclosureSide? = nil) -> Path {
+        guard !bounds.isNull, !bounds.isEmpty else { return Path() }
+        let enclosures = GrandStaffGlyphEnclosure.editorial(editorial)
+        guard !enclosures.isEmpty else { return Path() }
+        let glyph = enclosing(.init(minX: bounds.minX, minY: bounds.minY,
+            maxX: bounds.maxX, maxY: bounds.maxY), with: enclosures)
+        var path = Path()
+        for (index, component) in glyph.components.enumerated() {
+            if let side, (index.isMultiple(of: 2) ? EditorialEnclosureSide.left : .right) != side { continue }
+            let ink = GrandStaffWrittenTextInk.measure(component.token.glyph, attributes: [:],
+                musicFont: true, referenceEmStaffSpaces: 4)
+            let offset = ink.advance / 2
+            let transform = CGAffineTransform(a: component.scale, b: 0, c: 0, d: component.scale,
+                tx: component.x - offset * component.scale, ty: component.y)
+            path.addPath(Path(ink.path), transform: transform)
+        }
+        return path
+    }
+
     func bounds(for token: GrandStaffGlyphToken, enclosures: [GrandStaffGlyphEnclosure]) -> GrandStaffGlyphBounds? {
         enclosures.isEmpty ? bounds(for: token) : enclosedGlyph(token, enclosures: enclosures)?.bounds
     }

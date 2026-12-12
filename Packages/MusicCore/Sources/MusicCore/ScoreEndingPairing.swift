@@ -20,10 +20,11 @@ public struct ScoreWrittenEndingEndpoint: Equatable, Sendable {
     public let displayStaff: Int
     public let text: String
     public let attributes: [String: String]
+    public let editorial: ScoreEditorial?
 
     public init(measureOccurrenceID: ScoreMeasureOccurrenceID, barlineOrdinal: Int,
                 elementOrdinal: Int, tick: Int, displayStaff: Int, text: String,
-                attributes: [String: String]) {
+                attributes: [String: String], editorial: ScoreEditorial? = nil) {
         self.measureOccurrenceID = measureOccurrenceID
         self.barlineOrdinal = barlineOrdinal
         self.elementOrdinal = elementOrdinal
@@ -31,6 +32,7 @@ public struct ScoreWrittenEndingEndpoint: Equatable, Sendable {
         self.displayStaff = displayStaff
         self.text = text
         self.attributes = attributes
+        self.editorial = editorial
     }
 
     public var sourceKey: SourceKey {
@@ -85,6 +87,7 @@ public struct ScoreEndingPairing: Equatable, Sendable {
     private struct NumberKey: Hashable {
         let part: String
         let numbers: [String]
+        let reference: Bool
     }
 
     public init(source: [ScoreWrittenEndingEndpoint] = [],
@@ -106,7 +109,8 @@ public struct ScoreEndingPairing: Equatable, Sendable {
             source[$0].role != nil && source[$0].numbers != nil && keys[source[$0].sourceKey]?.count == 1
         }
         let groups = Dictionary(grouping: valid) {
-            NumberKey(part: source[$0].sourceKey.measure.partID, numbers: source[$0].numbers ?? [])
+            NumberKey(part: source[$0].sourceKey.measure.partID, numbers: source[$0].numbers ?? [],
+                      reference: source[$0].editorial?.isReference == true)
         }
         var pairs: [[Int]] = []
         for group in groups.values {

@@ -215,8 +215,11 @@ struct GrandStaffMeterInk {
             }
         }
         guard !path.isEmpty else { return nil }
-        var transform = CGAffineTransform(scaleX: scale, y: scale)
+        let editorialInk = metrics.editorialEnclosurePath(bounds: path.boundingBoxOfPath, editorial: meter.editorial)
+        if !editorialInk.isEmpty { path.addPath(editorialInk.cgPath) }
+        let finalScale = scale * metrics.editorialScale(meter.editorial)
+        var transform = CGAffineTransform(scaleX: finalScale, y: finalScale)
         guard let scaled = path.copy(using: &transform) else { return nil }
-        return .init(path: scaled, width: scaled.boundingBoxOfPath.width, baselineY: baselineY * scale)
+        return .init(path: scaled, width: scaled.boundingBoxOfPath.width, baselineY: baselineY * finalScale)
     }
 }

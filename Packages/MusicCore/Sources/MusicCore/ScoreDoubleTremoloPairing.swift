@@ -5,6 +5,7 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
         public let sourceNoteID: ScoreSourceNoteID
         public let notation: ScorePerformanceNotation
         public let isVisible: Bool
+        public let isEditorialReference: Bool
     }
 
     public struct Span: Equatable, Sendable {
@@ -50,6 +51,7 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
         func count(for type: String) -> Int? {
             guard !endpoints.isEmpty, !root.isRest, root.writtenPitch != nil,
                   endpoints.allSatisfy({ $0.notation.typeToken == type }),
+                  Set(endpoints.map(\.isEditorialReference)).count == 1,
                   let count = endpoints.first?.notation.writtenTremoloStrokeCount,
                   endpoints.allSatisfy({ $0.notation.writtenTremoloStrokeCount == count }) else { return nil }
             return count
@@ -80,7 +82,8 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
         for note in relevant {
             let endpoints = note.performanceNotations.filter(\.isDoubleTremoloEndpoint).map {
                 Endpoint(sourceNoteID: note.id, notation: $0,
-                    isVisible: note.isPrintObjectVisible && $0.isPrintObjectVisible)
+                    isVisible: note.isPrintObjectVisible && $0.isPrintObjectVisible,
+                    isEditorialReference: note.appearance.isReferenceNotation($0.sourceID?.sourceOrdinal))
             }
             guard let root = roots[note.chordID], !note.isRest, note.writtenPitch != nil else {
                 invalid += endpoints
@@ -103,7 +106,9 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
                 if index + 1 < chords.count, let count = start.count(for: "start") {
                     let stop = chords[index + 1]
                     let gap = stop.root.writtenOnTick - start.root.writtenOnTick
-                    if stop.count(for: "stop") == count, gap > 0, gap == start.root.writtenDurationTicks {
+                    if stop.count(for: "stop") == count,
+                       start.endpoints.first?.isEditorialReference == stop.endpoints.first?.isEditorialReference,
+                       gap > 0, gap == start.root.writtenDurationTicks {
                         sourceSpans.append(.init(startChordID: start.root.id, stopChordID: stop.root.id,
                             startTick: start.root.writtenOnTick, stopTick: stop.root.writtenOnTick,
                             strokes: count, startEndpoints: start.endpoints, stopEndpoints: stop.endpoints))

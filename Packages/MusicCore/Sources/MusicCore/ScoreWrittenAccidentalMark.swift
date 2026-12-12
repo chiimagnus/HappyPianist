@@ -34,11 +34,12 @@ extension ScorePerformanceNotation {
               [nil, "yes", "no"].contains(attributes["bracket"]) else { return nil }
         guard let accidental = ScoreWrittenAccidental(sourceToken: textToken, alter: 0,
             smuflName: attributes["smufl"]) else { return nil }
-        let size = attributes["size"].flatMap(ScoreNoteSize.init(rawValue:))
+        let size = (attributes["size"] ?? editorial?.displayAttributes["size"]).flatMap(ScoreNoteSize.init(writtenToken:))
         guard attributes["size"] == nil || size != nil else { return nil }
         return .init(sourceID: sourceID, attachment: attachment, accidental: accidental,
-            placementToken: placementToken, size: size, parenthesized: attributes["parentheses"] == "yes",
-            bracketed: attributes["bracket"] == "yes", attributes: attributes,
+            placementToken: placementToken, size: size,
+            parenthesized: (attributes["parentheses"] ?? editorial?.displayAttributes["parentheses"]) == "yes",
+            bracketed: (attributes["bracket"] ?? editorial?.displayAttributes["bracket"]) == "yes", attributes: attributes,
             isPrintObjectVisible: isPrintObjectVisible)
     }
 }

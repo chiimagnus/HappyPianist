@@ -103,6 +103,13 @@ enum GrandStaffEndingLayout {
             attributes["font-weight"] = attributes["font-weight"] ?? "bold"
             let textInk = GrandStaffWrittenTextInk.measure(start.label, attributes: attributes,
                                                           referenceEmStaffSpaces: 0.92, metrics: metrics)
+            let editorialScale = metrics.editorialScale(start.editorial)
+            var labelPath = Path(textInk.path)
+            if !labelPath.isEmpty {
+                let enclosure = metrics.editorialEnclosurePath(bounds: labelPath.boundingRect, editorial: start.editorial)
+                if !enclosure.isEmpty { labelPath.addPath(enclosure) }
+                labelPath = labelPath.applying(.init(scaleX: editorialScale, y: editorialScale))
+            }
             let textX = GrandStaffLineStyle.staffSpaces(start.attributes["text-x"], within: -256...256) ?? 0.35
             let textY = GrandStaffLineStyle.staffSpaces(start.attributes["text-y"], within: -64...64) ?? -0.85
 
@@ -114,14 +121,14 @@ enum GrandStaffEndingLayout {
                 let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX, staffBlend: blend, y: y2)
                 guard a.x <= b.x else { return nil }
                 let body = GrandStaffLineBody(start: a, end: b, phase: 0)
-                var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: jogLength(start), argb: color)]
+                var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: jogLength(start) * editorialScale, argb: color)]
                 if end.isPrinted, end.role == .stop {
-                    jogs.append(.init(anchor: b, length: jogLength(end), argb: endColor))
+                    jogs.append(.init(anchor: b, length: jogLength(end) * metrics.editorialScale(end.editorial), argb: endColor))
                 }
-                let label: GrandStaffEndingSegment.Label? = textInk.path.isEmpty ? nil : .init(
+                let label: GrandStaffEndingSegment.Label? = labelPath.isEmpty ? nil : .init(
                     anchor: .init(x: a.x + textX, staffBlend: blend, y: a.y - textY),
-                    path: Path(textInk.path), argb: color)
-                return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth("ending", fallback: 0.10))
+                    path: labelPath, argb: color)
+                return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth("ending", fallback: 0.10) * editorialScale)
             }
         }
     }

@@ -29,7 +29,11 @@ extension MusicXMLScore {
             writtenMeasureAttributes: writtenMeasureAttributes.filter { partIDs.contains($0.key.partID) },
             measures: measures.filter { partIDs.contains($0.partID) },
             repeatDirectives: repeatDirectives.filter { partIDs.contains($0.partID) },
-            endingDirectives: endingDirectives.filter { partIDs.contains($0.partID) }
+            endingDirectives: endingDirectives.filter { partIDs.contains($0.partID) },
+            editorialRecords: editorialRecords.filter { $0.sourceMeasureID.map { partIDs.contains($0.partID) } ?? true },
+            referenceAttributes: referenceAttributes.filter { partIDs.contains($0.sourceMeasureID.partID) },
+            referenceWedgeEvents: referenceWedgeEvents.filter { partIDs.contains($0.scope.partID) },
+            referenceFermataEvents: referenceFermataEvents.filter { partIDs.contains($0.scope.partID) }
         )
     }
 }

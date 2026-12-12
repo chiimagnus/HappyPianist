@@ -218,6 +218,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let previousKeySignature: ScoreKeySignature?
         public let keyCancellation: ScoreKeyCancellation?
         public let meter: ScoreMeter?
+        public let editorial: ScoreEditorial?
         public var meterText: String? { meter?.displayText }
 
         public init(
@@ -230,8 +231,10 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             keySignature: ScoreKeySignature?,
             previousKeySignature: ScoreKeySignature?,
             keyCancellation: ScoreKeyCancellation? = nil,
-            meter: ScoreMeter?
+            meter: ScoreMeter?,
+            editorial: ScoreEditorial? = nil
         ) {
+            self.editorial = editorial
             self.id = id
             self.tick = tick
             self.staff = staff

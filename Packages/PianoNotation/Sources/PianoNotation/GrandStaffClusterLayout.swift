@@ -79,7 +79,7 @@ enum GrandStaffClusterLayout {
 
     private static func compatible(_ lhs: GrandStaffNotationItem, _ rhs: GrandStaffNotationItem) -> Bool {
         guard lhs.voice == rhs.voice && lhs.noteSize == rhs.noteSize && lhs.musicSize.headOverride == rhs.musicSize.headOverride &&
-              lhs.noteheadARGB == rhs.noteheadARGB && lhs.noteheadParenthesized == rhs.noteheadParenthesized &&
+              lhs.noteheadARGB == rhs.noteheadARGB && lhs.noteheadEnclosures == rhs.noteheadEnclosures &&
               lhs.noteType == rhs.noteType && lhs.durationTicks == rhs.durationTicks &&
               lhs.dotCount == rhs.dotCount && lhs.isGrace == rhs.isGrace else { return false }
         if case let .namedCluster(left, _)? = lhs.noteheadInk,

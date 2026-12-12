@@ -23,15 +23,17 @@ public struct ScoreArticulationAppearance: Equatable, Sendable {
     public let attributes: [String: String]
     public let textToken: String?
     public let isPrintObjectVisible: Bool
+    public let editorial: ScoreEditorial?
 
     public init(sourceID: ScoreNotationSourceID? = nil, rawElementToken: String,
                 attributes: [String: String] = [:], textToken: String? = nil,
-                isPrintObjectVisible: Bool = true) {
+                isPrintObjectVisible: Bool = true, editorial: ScoreEditorial? = nil) {
         self.sourceID = sourceID
         self.rawElementToken = rawElementToken
         self.attributes = attributes
         self.textToken = textToken
         self.isPrintObjectVisible = isPrintObjectVisible
+        self.editorial = editorial
     }
 
     /// Programmatic score construction may supply an articulation without an XML element.
@@ -89,6 +91,6 @@ extension ScorePerformanceNotation {
         if let placementToken { sourceAttributes["placement"] = placementToken }
         return .init(sourceID: sourceID, rawElementToken: rawElementToken,
                      attributes: sourceAttributes, textToken: textToken,
-                     isPrintObjectVisible: isPrintObjectVisible)
+                     isPrintObjectVisible: isPrintObjectVisible, editorial: editorial)
     }
 }

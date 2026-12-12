@@ -54,7 +54,8 @@ struct MusicXMLNavigationPlan {
         }
 
         if includeJumps {
-            for bar in score.writtenBarlines where bar.sourceMeasureID.partID == partID {
+            for bar in score.writtenBarlines where bar.sourceMeasureID.partID == partID
+                && bar.editorial?.isReference != true {
                 if let name = bar.element.attributes["segno"],
                    bar.element.children.contains(where: { $0.name == "segno" }) {
                     segnos[name, default: []].insert(bar.tick)

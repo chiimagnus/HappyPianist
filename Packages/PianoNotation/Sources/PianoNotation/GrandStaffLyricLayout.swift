@@ -321,6 +321,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
     private static func textRuns(_ lyric: ScoreWrittenLyric, verse: ScoreWrittenLyric.Verse,
                                  scale: Double, metrics: GrandStaffEngravingMetrics) -> ([Run], CGRect) {
         let em = 0.92
+        let scale = scale * metrics.editorialScale(lyric.editorial)
         var pen = 0.0
         var runs: [Run] = []
         var bounds = CGRect.null
@@ -346,6 +347,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             pen += ink.advance * scale
         }
         guard !bounds.isNull else { return ([], .zero) }
+        let enclosure = metrics.editorialEnclosurePath(bounds: bounds, editorial: lyric.editorial)
+        if !enclosure.isEmpty {
+            bounds = bounds.union(enclosure.boundingRect)
+            runs.append(.init(path: enclosure, argb: GrandStaffWrittenColor.argb(lyric.attributes["color"])))
+        }
         let offset: Double = switch lyric.attributes["justify"] {
         case "left": -bounds.minX
         case "right": -bounds.maxX

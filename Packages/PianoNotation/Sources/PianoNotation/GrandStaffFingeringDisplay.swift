@@ -16,7 +16,8 @@ struct GrandStaffFingeringDisplay: Equatable {
     var placementToken: String? { fingerings[0].placementToken }
 
     func writtenPoint(owner: ScoreNoteOccurrenceID, tick: Int, ordinal: Int,
-                      appearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]) -> ScoreWrittenPointMark {
+                      appearances: [ScoreFingeringSourceID: ScoreFingeringAppearance],
+                      editorialByOrdinal: [Int: ScoreEditorial] = [:]) -> ScoreWrittenPointMark {
         let attributes = fingerings.first?.sourceID.flatMap { appearances[$0]?.attributes } ?? [:]
         let placement = attributes.filter { ["default-x", "default-y", "relative-x", "relative-y"].contains($0.key) }
         let runs: [ScoreWrittenPointMark.Run] = fingerings.enumerated().map { index, fingering in
@@ -32,15 +33,17 @@ struct GrandStaffFingeringDisplay: Equatable {
             })
         }
         return .init(owner: .note(owner), sourceElementOrdinal: ordinal,
-            horizontalOriginTick: tick, attributes: placement, runs: runs)
+            horizontalOriginTick: tick, attributes: placement, runs: runs,
+            editorial: fingerings.first?.sourceID.flatMap { editorialByOrdinal[$0.sourceOrdinal] })
     }
 
-    static func clusters(_ fingerings: [ScoreFingering]) -> [Self] {
+    static func clusters(_ fingerings: [ScoreFingering], editorialByOrdinal: [Int: ScoreEditorial] = [:]) -> [Self] {
         var groups: [[ScoreFingering]] = []
         for fingering in fingerings {
             guard !fingering.text.isEmpty else { continue }
             if let previous = groups.last?.last,
                previous.placementToken == fingering.placementToken,
+               previous.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }) == fingering.sourceID.flatMap({ editorialByOrdinal[$0.sourceOrdinal] }),
                (previous.alternate == .enabled) == (fingering.alternate == .enabled),
                (fingering.substitution == .enabled || (previous.substitution == .enabled && groups.last?.count == 1)) {
                 groups[groups.count - 1].append(fingering)

@@ -30,8 +30,16 @@ struct GrandStaffClefInk: Equatable, Sendable {
             self.source = source
             self.dimensions = dimensions
             self.glyph = glyph
-            ink = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
+            let baseInk = GrandStaffClefInk.make(glyph: glyph.glyph, signToken: source.signToken,
                 octaveChange: source.octaveChange, attributes: source.attributes, metrics: metrics)
+            let enclosure = metrics.editorialEnclosurePath(bounds: baseInk.bounds, editorial: source.editorial)
+            if enclosure.isEmpty {
+                ink = baseInk
+            } else {
+                var path = baseInk.path
+                path.addPath(enclosure)
+                ink = .init(path: path, advance: max(baseInk.advance, path.boundingRect.maxX))
+            }
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             // MusicXML ignores line for additional clefs; use the normal glyph anchor.
             let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
@@ -39,7 +47,9 @@ struct GrandStaffClefInk: Equatable, Sendable {
             let baseScale = headerStaff != nil ? 1 : source.isAdditional
                 ? metrics.noteSizeRatio(ScoreNoteSize(writtenToken: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
-            scale = baseScale * metrics.musicFontRatio(source.attributes["font-size"]) * dimensions.inkScale
+            let editorialScale = source.isAdditional && source.attributes["size"] != nil
+                ? 1 : metrics.editorialScale(source.editorial)
+            scale = baseScale * editorialScale * metrics.musicFontRatio(source.attributes["font-size"]) * dimensions.inkScale
             let written = GrandStaffWrittenPosition(source.attributes)
             let automaticX = beforeBarline ? x - max(ink.advance, ink.bounds.maxX) * scale : x
             self.x = written?.x(automatic: automaticX, origin: beforeBarline ? automaticX : 0) ?? automaticX

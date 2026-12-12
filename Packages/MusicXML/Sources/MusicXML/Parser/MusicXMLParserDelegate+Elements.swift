@@ -77,6 +77,7 @@ extension MusicXMLParserDelegate {
             state.currentDirectionSourceOrdinal = 0
             state.currentBarlineSourceOrdinal = 0
             state.currentWrittenAttributeOrdinal = 0
+            state.attributeGroupOrdinal = 0
             state.currentDirectionSourceID = nil
             state.currentSoundSourceID = nil
             state.currentMeasureStartTick = state.partTick[state.currentPartID] ?? 0
@@ -84,6 +85,8 @@ extension MusicXMLParserDelegate {
             state.partLastNonChordStartTick[state.currentPartID] = nil
         case "attributes":
             state.isInAttributes = true
+            state.attributeGroupStart = (state.timeSignatureEvents.count, state.keySignatureEvents.count,
+                state.clefEvents.count, state.transposeEvents.count, state.writtenAttributes.count)
         case "time":
             if state.isInAttributes {
                 state.isInTime = true
@@ -247,6 +250,7 @@ extension MusicXMLParserDelegate {
             state.noteDynamicsOverrideVelocity = parseMusicXMLDynamicsVelocity(attributeDict["dynamics"])
             state.isInNoteArticulations = false
             state.noteArticulations = []
+            state.noteNotationEditorial = [:]
             state.noteArticulationAppearances = []
             state.noteFermatas = []
             state.currentFermataAttributes = nil
@@ -365,9 +369,10 @@ extension MusicXMLParserDelegate {
                     state.noteArticulationAppearances.append(.init(rawElementToken: rawName,
                         attributes: attributeDict,
                         isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
-                        textToken: nil))
+                        textToken: nil, editorial: state.editorial.editorial(for: "notations")))
                 }
-                if let articulation = ScoreArticulation(rawValue: rawName) {
+                if let articulation = ScoreArticulation(rawValue: rawName),
+                   state.editorial.editorial(for: "notations")?.isReference != true {
                     state.noteArticulations.insert(articulation)
                 }
             }
@@ -490,10 +495,12 @@ extension MusicXMLParserDelegate {
             let signature: ScoreKeySignature?
             if let fifths = state.keyFifths {
                 signature = .init(fifths: fifths, modeToken: state.keyModeToken,
-                    attributes: state.keyAttributes, octaves: octaves)
+                    attributes: state.keyAttributes, octaves: octaves,
+                    editorial: state.editorial.editorial(for: "attributes"))
             } else if !state.sawKeyFifths && (state.keyAlteration == nil || !state.keyAlterations.isEmpty) {
                 // The schema permits a non-traditional key with zero alterations.
-                signature = .init(alterations: state.keyAlterations, attributes: state.keyAttributes, octaves: octaves)
+                signature = .init(alterations: state.keyAlterations, attributes: state.keyAttributes, octaves: octaves,
+                    editorial: state.editorial.editorial(for: "attributes"))
             } else {
                 signature = nil
             }
@@ -559,7 +566,8 @@ extension MusicXMLParserDelegate {
                         octaveChange: state.clefOctaveChange,
                         numberToken: numberToken?.isEmpty == true ? nil : numberToken,
                         scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil),
-                        attributes: state.clefAttributes
+                        attributes: state.clefAttributes,
+                        editorial: state.editorial.editorial(for: "attributes")
                     )
                 )
             }
@@ -614,7 +622,7 @@ extension MusicXMLParserDelegate {
                         (state.noteIsPrintObjectVisible && state.noteNotationsVisible)
                 )
                 if state.isInNote {
-                    state.noteFermatas.append(appearance)
+                    state.noteFermatas.append((appearance, state.editorial.editorial(for: "notations")))
                 } else if state.isInDirection {
                     recordDirectionFermataEvent(appearance: appearance)
                 }
@@ -806,6 +814,7 @@ extension MusicXMLParserDelegate {
             state.isInNoteOrnaments = false
             state.currentPerformanceNotationIndexByElement = [:]
         case "attributes":
+            finalizeEditorialAttributes()
             state.isInAttributes = false
             state.isInTime = false
             state.isInKey = false
@@ -814,6 +823,7 @@ extension MusicXMLParserDelegate {
         case "direction":
             finalizeWedgeEvents()
             finalizeWrittenDirections()
+            finalizeEditorialDirection()
             state.pendingWedgeAttributes = []
             state.currentDirectionVoiceToken = nil
             state.currentDirectionWrittenOffsetTicks = 0

@@ -80,7 +80,8 @@ extension MusicXMLParserDelegate {
             textToken: nil,
             attributes: attributes,
             isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
-            accidentalAttachment: attachment
+            accidentalAttachment: attachment,
+            editorial: state.editorial.editorial(for: "notations")
         )
         state.notePerformanceNotations.append(pending)
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
@@ -148,7 +149,11 @@ extension MusicXMLParserDelegate {
 
     private func nextNoteNotationSourceOrdinal() -> Int {
         defer { state.nextNoteNotationSourceOrdinal += 1 }
-        return state.nextNoteNotationSourceOrdinal
+        let ordinal = state.nextNoteNotationSourceOrdinal
+        if let editorial = state.editorial.editorial(for: "notations") {
+            state.noteNotationEditorial[ordinal] = editorial
+        }
+        return ordinal
     }
 
     func recordArpeggiate(attributes: [String: String]) {
@@ -329,6 +334,7 @@ extension MusicXMLParserDelegate {
         let performanceNotations = state.notePerformanceNotations.map { pending in
             let ordinal = pending.sourceOrdinal ?? nextWrittenNotationOrdinal
             if pending.sourceOrdinal == nil { nextWrittenNotationOrdinal += 1 }
+            if let editorial = pending.editorial { state.noteNotationEditorial[ordinal] = editorial }
             let attachment: ScoreAccidentalMarkAttachment? = switch pending.accidentalAttachment {
             case .note: .note
             case let .ornament(owner): .ornament(owner.map(notationSourceID))
@@ -344,7 +350,7 @@ extension MusicXMLParserDelegate {
                 textToken: pending.textToken,
                 attributes: pending.attributes,
                 isPrintObjectVisible: pending.isPrintObjectVisible,
-                accidentalMarkAttachment: attachment
+                accidentalMarkAttachment: attachment, editorial: pending.editorial
             )
         }
         let fingerings = state.noteFingerings.compactMap { pending -> ScoreFingering? in
@@ -363,6 +369,7 @@ extension MusicXMLParserDelegate {
             )
         }
 
+        let noteEditorial = state.editorial.editorial(for: "note")
         state.notes.append(
             MusicXMLNoteEvent(
                 sourceID: sourceID,
@@ -397,12 +404,17 @@ extension MusicXMLParserDelegate {
                         ScoreArticulationAppearance(
                             sourceID: notationSourceID(state.nextNoteNotationSourceOrdinal + index),
                             rawElementToken: pending.rawElementToken, attributes: pending.attributes,
-                            textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible)
+                            textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible, editorial: pending.editorial)
                     },
                     noteAttributes: state.noteAttributes,
                     dotAttributes: state.noteDotAttributes,
                     stemAttributes: state.noteStemAttributes,
-                    lyrics: state.noteLyrics
+                    lyrics: state.noteLyrics,
+                    editorial: noteEditorial,
+                    notationEditorial: state.noteNotationEditorial.merging(
+                        Dictionary(uniqueKeysWithValues: state.noteArticulationAppearances.enumerated().compactMap { index, pending in
+                            pending.editorial.map { (state.nextNoteNotationSourceOrdinal + index, $0) }
+                        })) { current, _ in current }
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,
@@ -426,7 +438,7 @@ extension MusicXMLParserDelegate {
                 attackTicks: state.noteAttackTicks,
                 releaseTicks: state.noteReleaseTicks,
                 dynamicsOverrideVelocity: state.noteDynamicsOverrideVelocity,
-                articulations: state.noteArticulations,
+                articulations: noteEditorial?.isReference == true ? [] : state.noteArticulations,
                 arpeggiates: state.noteArpeggiates.map {
                     ScoreArpeggiate(sourceID: notationSourceID($0.sourceOrdinal), attributes: $0.attributes,
                                     isPrintObjectVisible: $0.isPrintObjectVisible)
@@ -436,7 +448,8 @@ extension MusicXMLParserDelegate {
             )
         )
 
-        for (ordinal, appearance) in state.noteFermatas.enumerated() {
+        for (ordinal, pending) in state.noteFermatas.enumerated() {
+            let appearance = pending.appearance
             state.fermataEvents.append(
                 MusicXMLFermataEvent(
                     tick: startTick,
@@ -449,7 +462,8 @@ extension MusicXMLParserDelegate {
                     placementToken: appearance.attributes["placement"],
                     sourceNoteID: sourceID,
                     sourceElementOrdinal: ordinal,
-                    appearance: appearance
+                    appearance: appearance,
+                    editorial: noteEditorial?.isReference == true ? noteEditorial : pending.editorial
                 )
             )
         }

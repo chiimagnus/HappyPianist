@@ -21,6 +21,8 @@ public struct ScoreCurvePairing: Equatable, Sendable {
         public let isGrace: Bool
         public let attributes: [String: String]
         public let isVisible: Bool
+        public let editorial: ScoreEditorial?
+        public let isEditorialReference: Bool
 
         public var role: Role? {
             attributes["type"].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -54,6 +56,7 @@ public struct ScoreCurvePairing: Equatable, Sendable {
         let kind: Kind
         let partID: String
         let pitch: Double?
+        let reference: Bool
     }
 
     public let spans: [Span]
@@ -82,7 +85,9 @@ public struct ScoreCurvePairing: Equatable, Sendable {
                 let endpoint = Endpoint(kind: kind, sourceNoteID: note.id,
                     sourceID: sourceID, ordinal: sourceID?.sourceOrdinal ?? ordinal,
                     tick: note.writtenOnTick, isGrace: note.isGrace, attributes: attributes,
-                    isVisible: note.isPrintObjectVisible && visible)
+                    isVisible: note.isPrintObjectVisible && visible,
+                    editorial: sourceID.flatMap { note.appearance.notationEditorial[$0.sourceOrdinal] } ?? note.appearance.editorial,
+                    isEditorialReference: note.appearance.isReferenceNotation(sourceID?.sourceOrdinal))
                 let index = endpoints.count
                 endpoints.append(endpoint)
                 guard let role = endpoint.role, sourceID?.sourceNoteID == nil || sourceID?.sourceNoteID == note.id
@@ -97,7 +102,7 @@ public struct ScoreCurvePairing: Equatable, Sendable {
                     resolved.append([index])
                     consumed.insert(index)
                 } else {
-                    groups[.init(kind: kind, partID: note.id.partID, pitch: writtenPitch),
+                    groups[.init(kind: kind, partID: note.id.partID, pitch: writtenPitch, reference: endpoint.isEditorialReference),
                         default: []].append(index)
                 }
             }

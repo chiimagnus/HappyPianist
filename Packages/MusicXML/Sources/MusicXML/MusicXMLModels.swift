@@ -28,6 +28,13 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var measures: [ScoreMeasureSpan] = []
     public var repeatDirectives: [MusicXMLRepeatDirective] = []
     public var endingDirectives: [MusicXMLEndingDirective] = []
+    public var editorialRecords: [MusicXMLEditorialRecord] = []
+    public var referenceAttributes: [MusicXMLReferenceAttributes] = []
+    public var referenceWedgeEvents: [ScoreWedgeEvent] = []
+    public var referenceFermataEvents: [MusicXMLFermataEvent] = []
+
+    public var writtenWedgeEvents: [ScoreWedgeEvent] { wedgeEvents + referenceWedgeEvents }
+    public var writtenFermataEvents: [MusicXMLFermataEvent] { fermataEvents + referenceFermataEvents }
 }
 
 public enum MusicXMLDynamicEventSource: Equatable, Sendable {
@@ -89,6 +96,7 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
     public let sourceNoteID: ScoreSourceNoteID?
     public let sourceElementOrdinal: Int
     public let appearance: ScoreFermataAppearance?
+    public internal(set) var editorial: ScoreEditorial?
 
     public init(
         sourceID: ScoreDirectionSourceID? = nil,
@@ -99,7 +107,8 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
         placementToken: String? = nil,
         sourceNoteID: ScoreSourceNoteID? = nil,
         sourceElementOrdinal: Int = 0,
-        appearance: ScoreFermataAppearance? = nil
+        appearance: ScoreFermataAppearance? = nil,
+        editorial: ScoreEditorial? = nil
     ) {
         self.sourceID = sourceID
         self.performedOccurrenceIndex = performedOccurrenceIndex
@@ -110,6 +119,7 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
         self.sourceNoteID = sourceNoteID
         self.sourceElementOrdinal = sourceElementOrdinal
         self.appearance = appearance
+        self.editorial = editorial
     }
 }
 
@@ -344,14 +354,32 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     public let fingerings: [ScoreFingering]
 
     /// Cue notes and alternate-staff copies are written, but never produce sound.
-    public var isSoundingNote: Bool { !isRest && !isCue && staffTypeToken != "alternate" }
+    public var isSoundingNote: Bool {
+        !isRest && !isCue && staffTypeToken != "alternate" && appearance.editorial?.isReference != true
+    }
+
+    public var soundingTies: [ScoreTie] {
+        ties.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
+    }
+    public var soundingSlurs: [ScoreSlur] {
+        slurs.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
+    }
+    public var soundingArpeggiates: [ScoreArpeggiate] {
+        arpeggiates.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
+    }
+    public var soundingPerformanceNotations: [ScorePerformanceNotation] {
+        performanceNotations.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
+    }
+    public var soundingFingerings: [ScoreFingering] {
+        fingerings.filter { !appearance.isReferenceNotation($0.sourceID?.sourceOrdinal) }
+    }
 
     public var startsTie: Bool {
-        ties.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "start" }
+        soundingTies.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "start" }
     }
 
     public var stopsTie: Bool {
-        ties.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "stop" }
+        soundingTies.contains { $0.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "stop" }
     }
 
     public init(

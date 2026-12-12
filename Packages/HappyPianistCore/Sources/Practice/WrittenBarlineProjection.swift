@@ -18,7 +18,7 @@ enum WrittenBarlineProjection {
                 locationToken: event.locationToken, styleToken: style?.text,
                 colorToken: style?.attributes["color"],
                 repeatDirection: repeatElement?.attributes["direction"].flatMap(ScoreWrittenBarline.RepeatDirection.init(rawValue:)),
-                repeatWingToken: repeatElement?.attributes["winged"]
+                repeatWingToken: repeatElement?.attributes["winged"], editorial: event.editorial
             )
         }
     }
@@ -31,7 +31,7 @@ enum WrittenBarlineProjection {
                 return .init(measureOccurrenceID: event.measureOccurrenceID,
                     barlineOrdinal: event.sourceOrdinal, elementOrdinal: index,
                     tick: event.tick, displayStaff: displayStaff(event.sourceMeasureID.partID),
-                    attributes: child.attributes)
+                    attributes: child.attributes, editorial: event.editorial)
             }
         }
     }
@@ -40,7 +40,7 @@ enum WrittenBarlineProjection {
                                        child: MusicXMLWrittenElement, displayStaff: (String) -> Int?) -> ScoreWrittenEndingEndpoint {
         .init(measureOccurrenceID: event.measureOccurrenceID, barlineOrdinal: event.sourceOrdinal,
               elementOrdinal: index, tick: event.tick, displayStaff: displayStaff(event.sourceMeasureID.partID) ?? 1,
-              text: child.text, attributes: child.attributes)
+              text: child.text, attributes: child.attributes, editorial: event.editorial)
     }
 
     static func endingPairing(source: MusicXMLScore, performed: MusicXMLScore,
@@ -93,7 +93,7 @@ enum WrittenBarlineProjection {
                                 kind: .symbol, text: name, placementToken: "above",
                                 writtenPoint: .init(owner: .barline(measure: event.measureOccurrenceID, ordinal: event.sourceOrdinal),
                                     sourceElementOrdinal: index, horizontalOriginTick: event.tick,
-                                    attributes: child.attributes, runs: [.symbol(name)]))
+                                    attributes: child.attributes, runs: [.symbol(name)], editorial: event.editorial))
                 case "fermata":
                     let appearance = ScoreFermataAppearance(shapeToken: child.text, attributes: child.attributes)
                     guard appearance.isRenderable, let orientation = appearance.orientation else { return nil }
@@ -104,7 +104,7 @@ enum WrittenBarlineProjection {
                                 fermataAppearance: appearance,
                                 writtenPoint: .init(owner: .barline(measure: event.measureOccurrenceID, ordinal: event.sourceOrdinal),
                                     sourceElementOrdinal: index, horizontalOriginTick: event.tick,
-                                    attributes: child.attributes, runs: [.fermata]))
+                                    attributes: child.attributes, runs: [.fermata], editorial: event.editorial))
                 default:
                     return nil
                 }

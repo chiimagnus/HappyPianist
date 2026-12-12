@@ -154,6 +154,13 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let nonArpeggiates: [ScoreNonArpeggiate]
     public let articulationAppearances: [ScoreArticulationAppearance]
     public let fingeringAppearances: [ScoreFingeringSourceID: ScoreFingeringAppearance]
+    public let editorial: ScoreEditorial?
+    public let notationEditorial: [Int: ScoreEditorial]
+
+    public func isReferenceNotation(_ ordinal: Int?) -> Bool {
+        editorial?.isReference == true
+            || ordinal.flatMap { notationEditorial[$0] }?.isReference == true
+    }
 
     public init(
         noteheadAttributes: [String: String] = [:],
@@ -167,7 +174,9 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         noteAttributes: [String: String] = [:],
         dotAttributes: [[String: String]] = [],
         stemAttributes: [String: String] = [:],
-        lyrics: [ScoreWrittenLyric] = []
+        lyrics: [ScoreWrittenLyric] = [],
+        editorial: ScoreEditorial? = nil,
+        notationEditorial: [Int: ScoreEditorial] = [:]
     ) {
         self.noteAttributes = noteAttributes
         self.dotAttributes = dotAttributes
@@ -181,6 +190,8 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         self.nonArpeggiates = nonArpeggiates
         self.fingeringAppearances = fingeringAppearances
         self.articulationAppearances = articulationAppearances
+        self.editorial = editorial
+        self.notationEditorial = notationEditorial
     }
 
     /// Component visibility inherits the body's visibility only when undeclared.
@@ -212,6 +223,9 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         if let token = noteTypeSizeToken, let size = ScoreNoteSize(writtenToken: token) {
             return size == .cue && isGrace ? .grace : size
         }
+        if let token = editorial?.displayAttributes["size"], let size = ScoreNoteSize(writtenToken: token) {
+            return size == .cue && isGrace ? .grace : size
+        }
         if isGrace && isCue { return .graceCue }
         if isGrace { return .grace }
         return isCue ? .cue : .full
@@ -225,7 +239,10 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         }
     }
 
-    public var noteheadParenthesized: Bool { noteheadAttributes["parentheses"] == "yes" }
+    public var noteheadParenthesized: Bool {
+        (noteheadAttributes["parentheses"] ?? editorial?.displayAttributes["parentheses"]) == "yes"
+    }
+    public var noteheadBracketed: Bool { editorial?.displayAttributes["bracket"] == "yes" }
     public var accidentalParenthesized: Bool { accidentalAttributes["parentheses"] == "yes" }
     public var accidentalBracketed: Bool { accidentalAttributes["bracket"] == "yes" }
     public var noteheadSMuFLName: String? { noteheadAttributes["smufl"] }

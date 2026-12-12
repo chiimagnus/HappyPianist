@@ -434,7 +434,7 @@ private extension ScoreTimingScheduleBuilder {
             guard note.isSoundingNote,
                   note.isGrace == false,
                   let midiNote = note.midiNote,
-                  let arpeggiate = note.arpeggiates.last
+                  let arpeggiate = note.soundingArpeggiates.last
             else {
                 continue
             }
@@ -442,7 +442,7 @@ private extension ScoreTimingScheduleBuilder {
             // Overlapping declarations are retained in written facts. A sounding note
             // has one onset; retain the existing last declaration policy and diagnose
             // conflicting groups rather than delaying the same note twice.
-            if Set(note.arpeggiates.map(\.normalizedNumberToken)).count > 1 {
+            if Set(note.soundingArpeggiates.map(\.normalizedNumberToken)).count > 1 {
                 entries[index].appendProvenance(.approximation(reason: "arpeggio-multiple-groups-last-declaration"))
             }
             let key = ArpeggioGroupKey(
@@ -568,7 +568,7 @@ private extension ScoreTimingScheduleBuilder {
             var activeByNumber: [String: ActiveSlur] = [:]
 
             for (position, noteIndex) in ordered.enumerated() {
-                for slur in notes[noteIndex].slurs {
+                for slur in notes[noteIndex].soundingSlurs {
                     let numberToken = normalizedNumberToken(slur.numberToken)
                     let key = SlurKey(lane: lane, numberToken: numberToken)
                     switch slur.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -684,7 +684,7 @@ private extension ScoreTimingScheduleBuilder {
         var caesuraByTick: [Int: ScoreTimingDirective] = [:]
 
         for index in notes.indices where notes[index].isSoundingNote && !notes[index].isGrace {
-            for notation in notes[index].performanceNotations {
+            for notation in notes[index].soundingPerformanceNotations {
                 let provenance = ScoreTimingProvenance.performanceNotation(
                     kind: notation.kind,
                     sourceID: notation.sourceID,

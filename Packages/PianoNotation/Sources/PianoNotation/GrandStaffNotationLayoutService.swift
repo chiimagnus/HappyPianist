@@ -65,6 +65,7 @@ struct GrandStaffNotationLayoutService {
         let hasInline: Bool
         let leftExtent: Double
         let rightExtent: Double
+        var inlineOffset: Double = 0
     }
 
     private struct ChordKey: Hashable {
@@ -138,6 +139,7 @@ struct GrandStaffNotationLayoutService {
         let partID: String
         let voice: Int
         let numberToken: String
+        let reference: Bool
     }
 
     fileprivate struct SpannerEndpoint {
@@ -436,6 +438,7 @@ struct GrandStaffNotationLayoutService {
                 noteType: note.noteType,
                 noteheadInk: note.noteheadInk,
                 noteheadParenthesized: note.measureStyle == nil && note.appearance.noteheadParenthesized,
+                noteheadBracketed: note.measureStyle == nil && note.appearance.noteheadBracketed,
                 noteheadARGB: GrandStaffWrittenColor.argb(note.measureStyle?.attributes["color"])
                     ?? GrandStaffWrittenColor.argb(note.appearance.noteheadAttributes["color"])
                     ?? GrandStaffWrittenColor.argb(note.appearance.noteAttributes["color"]),
@@ -523,7 +526,8 @@ struct GrandStaffNotationLayoutService {
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
             let musicSize = metrics.explicitMusicSizeRatio(source.appearance.noteAttributes["font-size"])
             let scale = metrics.glyphScale(size: noteSize, musicSizeRatio: musicSize)
-            let bounds = metrics.bounds(for: GrandStaffNotationRest.anchorGlyphToken(noteType: noteType, staffStep: restStaffStep))
+            let enclosures = GrandStaffGlyphEnclosure.editorial(source.appearance.editorial)
+            let bounds = metrics.bounds(for: GrandStaffNotationRest.anchorGlyphToken(noteType: noteType, staffStep: restStaffStep), enclosures: enclosures)
                 ?? metrics.noteheadViewportBounds
             let noteARGB = GrandStaffWrittenColor.argb(source.appearance.noteAttributes["color"])
             let dots = GrandStaffAugmentationDot.layout(
@@ -571,6 +575,7 @@ struct GrandStaffNotationLayoutService {
                 staffStep: restStaffStep,
                 noteSize: noteSize,
                 musicSizeRatio: musicSize,
+                enclosures: enclosures,
                 isBodyVisible: source.isPrintObjectVisible,
                 stemlets: stemlets,
                 argb: source.isPrintObjectVisible ? noteARGB : nil
@@ -611,7 +616,7 @@ struct GrandStaffNotationLayoutService {
         })
         var barlinesByTick = GrandStaffBarlineLayout.prepare(
             implicitTicks: makeBarlineTicks(measureSpans: measureSpans).union(structuralMarkTicks),
-            written: input.projection.writtenBarlines, marks: sourceMarks, metrics: metrics)
+            written: input.projection.writtenBarlines, marks: sourceMarks, metrics: metrics, staffLayout: staffLayout)
         // A multimeasure rest owns the internal barlines only on its own staff.
         // Explicit structural boundaries still belong to their source declarations.
         let protectedTicks = structuralMarkTicks.union(input.projection.writtenBarlines.compactMap {
@@ -621,13 +626,13 @@ struct GrandStaffNotationLayoutService {
             let remaining = (barlinesByTick[tick] ?? []).flatMap { boundary -> [GrandStaffBarlineLayout.Boundary] in
                 let staves = boundary.staffNumber.map { [$0] } ?? [1, 2]
                 return staves.filter { !hiddenStaves.contains($0) }.map {
-                    .init(staffNumber: $0, appearance: boundary.appearance)
+                    .init(staffNumber: $0, appearance: boundary.appearance, xOffset: boundary.xOffset)
                 }
             }
             barlinesByTick[tick] = remaining.isEmpty ? nil : remaining
         }
         var barlineExtents = barlinesByTick.mapValues { boundaries in
-            max(0.12, boundaries.map { $0.appearance.horizontalExtent }.max() ?? 0)
+            max(0.12, boundaries.map { $0.appearance.horizontalExtent + abs($0.xOffset) }.max() ?? 0)
         }
         let pointMetrics = metrics
         for mark in rawMarks where mark.pointInk?.source.owner.isBarline == true {
@@ -635,8 +640,28 @@ struct GrandStaffNotationLayoutService {
             barlineExtents[mark.tick] = max(barlineExtents[mark.tick] ?? 0, max(extents.left, extents.right))
         }
         barlineExtents.merge(Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max)
-        let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
+        var measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
             measureStartTicks: Set(measureSpans.map(\.startTick)), staffLayout: staffLayout)
+        // The effective attribute group and original reference groups may
+        // share a tick and staff. Their inline ink must occupy distinct columns.
+        let byTick = Dictionary(grouping: measuredAttributes.indices.filter { measuredAttributes[$0].hasInline },
+            by: { measuredAttributes[$0].source.tick })
+        for indices in byTick.values {
+            let byStaff = Dictionary(grouping: indices, by: { measuredAttributes[$0].source.staff })
+            for local in byStaff.values {
+                guard local.count > 1, local.contains(where: { measuredAttributes[$0].source.editorial?.isReference == true }) else { continue }
+                var right: Double?
+                for index in local.sorted(by: {
+                    let lhs = measuredAttributes[$0].source.editorial?.isReference == true
+                    let rhs = measuredAttributes[$1].source.editorial?.isReference == true
+                    return lhs == rhs ? $0 < $1 : !lhs
+                }) {
+                    let offset = right.map { $0 + 0.3 + measuredAttributes[index].leftExtent } ?? 0
+                    measuredAttributes[index].inlineOffset = offset
+                    right = offset + measuredAttributes[index].rightExtent
+                }
+            }
+        }
         let attributeGroups = Dictionary(grouping: measuredAttributes.filter(\.hasInline), by: { $0.source.tick })
         var barlineLeftExtents = barlineExtents
         var barlineRightExtents = barlineExtents
@@ -673,7 +698,7 @@ struct GrandStaffNotationLayoutService {
             barlineExtentsByTick: barlineRightExtents,
             barlineLeftExtentsByTick: barlineLeftExtents,
             attributeLeftExtentsByTick: attributeGroups.mapValues { $0.map(\.leftExtent).max() ?? 1.1 },
-            attributeRightExtentsByTick: attributeGroups.mapValues { $0.map(\.rightExtent).max() ?? 1.1 }
+            attributeRightExtentsByTick: attributeGroups.mapValues { $0.map { $0.rightExtent + $0.inlineOffset }.max() ?? 1.1 }
         )
         let spacing = if input.usesWrittenPrintLayout {
             naturalSpacing.applyingWrittenMeasures(writtenMeasureSpacings(input))
@@ -753,7 +778,7 @@ struct GrandStaffNotationLayoutService {
             spacing: spacing,
             spanners: spanners,
             wedges: GrandStaffWedgeLayout.prepare(
-                endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing, staffLayout: staffLayout
+                endpoints: input.projection.wedgeEndpoints, measures: measureSpans, spacing: spacing, staffLayout: staffLayout, metrics: metrics
             ),
             noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
                 anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing, staffLayout: staffLayout, metrics: metrics),
@@ -985,6 +1010,7 @@ struct GrandStaffNotationLayoutService {
                 staffStep: rest.staffStep,
                 noteSize: rest.noteSize,
                 musicSizeRatio: rest.musicSizeRatio,
+                enclosures: rest.enclosures,
                 isBodyVisible: rest.isBodyVisible,
                 stemlets: rest.stemlets,
                 argb: rest.argb
@@ -1012,15 +1038,15 @@ struct GrandStaffNotationLayoutService {
         }.filter { $0.xPosition >= -visibleOverscan && $0.xPosition <= 1 + visibleOverscan }
         let positionedBarlines = prepared.barlinesByTick.keys.sorted().flatMap { tick -> [GrandStaffNotationBarline] in
             guard let position = spacing.barlinePositionsByTick[tick] else { return [] }
-            let xPosition = normalized(position)
-            return (prepared.barlinesByTick[tick] ?? []).compactMap { boundary in
+            return (prepared.barlinesByTick[tick] ?? []).enumerated().compactMap { index, boundary in
+                let xPosition = normalized(position + boundary.xOffset)
                 let appearance = boundary.appearance
                 let extent = appearance.horizontalExtent / safeViewportWidth
                 guard appearance.isVisible,
                       xPosition + extent >= -visibleOverscan,
                       xPosition - extent <= 1 + visibleOverscan else { return nil }
                 let id = boundary.staffNumber.map { "barline-\(tick)-\($0)" } ?? "barline-\(tick)"
-                return .init(id: id, tick: tick, xPosition: xPosition,
+                return .init(id: boundary.xOffset == 0 ? id : "\(id)-editorial-\(index)", tick: tick, xPosition: xPosition,
                              staffNumber: boundary.staffNumber, appearance: appearance)
             }
         }
@@ -1075,7 +1101,8 @@ struct GrandStaffNotationLayoutService {
             let change = measured.source
             let barlinePosition = spacing.barlinePositionsByTick[change.tick]
             guard let position = spacing.attributePositionsByTick[change.tick] ?? barlinePosition else { return nil }
-            let xPosition = normalized(position)
+            let inlinePosition = position + measured.inlineOffset
+            let xPosition = normalized(inlinePosition)
             let barlineX = barlinePosition.map(normalized)
             func visible(origin: Double, left: Double, right: Double) -> Bool {
                 origin + right / safeViewportWidth >= -visibleOverscan
@@ -1094,7 +1121,7 @@ struct GrandStaffNotationLayoutService {
                 return barlineX.map { visible(origin: $0, left: bounds.lowerBound, right: bounds.upperBound) }
             } ?? false
             let precedingClefs = barlinePosition.map { barline in
-                measured.clefsBeforeBarline.map { $0.translatedX(by: barline - position) }
+                measured.clefsBeforeBarline.map { $0.translatedX(by: barline - inlinePosition) }
             } ?? []
             let clefs = precedingClefs + measured.clefPlacements
             let clefVisible = clefs.contains {
@@ -1364,7 +1391,8 @@ struct GrandStaffNotationLayoutService {
                 kind: kind,
                 partID: occurrence.performedID.sourceID.partID,
                 voice: occurrence.voice,
-                numberToken: normalizedNumber
+                numberToken: normalizedNumber,
+                reference: occurrence.source.appearance.isReferenceNotation(sourceID?.sourceOrdinal)
             ),
             numberToken: numberToken,
             placementToken: placementToken,
@@ -1670,7 +1698,7 @@ struct GrandStaffNotationLayoutService {
                 let position = GrandStaffWrittenPosition(notation.attributes)
                 guard let ink = GrandStaffOrnamentInk(ornament, accidentals: attached, metrics: metrics,
                     argb: GrandStaffWrittenColor.argb(notation.attributes["color"]), writtenPosition: position,
-                    fontSizeRatio: metrics.musicFontRatio(notation.attributes["font-size"])) else { continue }
+                    fontSizeRatio: metrics.musicFontRatio(notation.attributes["font-size"]), editorial: notation.editorial) else { continue }
                 let kind = GrandStaffNotationMark.Kind.ornament(ink)
                 // A delayed turn belongs to this written note but is engraved in its time interval.
                 let displayTick = tick + (ornament.timing == .delayed && position?.defaultX == nil ? max(0, durationTicks) / 2 : 0)
@@ -1698,11 +1726,12 @@ struct GrandStaffNotationLayoutService {
                     marks.append(mark)
                 }
             }
-            for (index, display) in GrandStaffFingeringDisplay.clusters(item.fingerings).enumerated() {
-                guard let occurrence = fingeringSources[item.occurrenceID] else { continue }
+            guard let occurrence = fingeringSources[item.occurrenceID] else { continue }
+            let editorialByOrdinal = occurrence.source.appearance.notationEditorial
+            for (index, display) in GrandStaffFingeringDisplay.clusters(item.fingerings, editorialByOrdinal: editorialByOrdinal).enumerated() {
                 let written = display.writtenPoint(owner: occurrence.performedID, tick: item.tick,
                     ordinal: display.fingerings.first?.sourceID?.sourceOrdinal ?? index,
-                    appearances: occurrence.source.appearance.fingeringAppearances)
+                    appearances: occurrence.source.appearance.fingeringAppearances, editorialByOrdinal: editorialByOrdinal)
                 guard let ink = GrandStaffPointInk.make(source: written, kind: .fingering, metrics: metrics) else { continue }
                 let placement = resolvedMarkPlacement(
                     sourceToken: display.placementToken,
@@ -1862,6 +1891,7 @@ struct GrandStaffNotationLayoutService {
             let tick: Int
             let occurrenceIndex: Int
             let number: String
+            let reference: Bool
         }
         struct Member {
             let item: GrandStaffNotationItem
@@ -1875,7 +1905,8 @@ struct GrandStaffNotationLayoutService {
                 && (fact.directionToken == nil || fact.direction != nil) {
                 let key = Key(part: occurrence.source.id.partID, measure: occurrence.source.id.sourceMeasureIndex,
                     sourceTick: occurrence.source.writtenOnTick, tick: occurrence.tick,
-                    occurrenceIndex: occurrence.performedID.occurrenceIndex, number: fact.normalizedNumberToken)
+                    occurrenceIndex: occurrence.performedID.occurrenceIndex, number: fact.normalizedNumberToken,
+                    reference: occurrence.source.appearance.isReferenceNotation(fact.sourceID?.sourceOrdinal))
                 groups[key, default: []].append(Member(item: item, fact: fact))
             }
         }
@@ -1906,7 +1937,8 @@ struct GrandStaffNotationLayoutService {
             if $0.key.measure != $1.key.measure { return $0.key.measure < $1.key.measure }
             if $0.key.sourceTick != $1.key.sourceTick { return $0.key.sourceTick < $1.key.sourceTick }
             if $0.key.occurrenceIndex != $1.key.occurrenceIndex { return $0.key.occurrenceIndex < $1.key.occurrenceIndex }
-            return $0.key.number < $1.key.number
+            if $0.key.number != $1.key.number { return $0.key.number < $1.key.number }
+            return !$0.key.reference && $1.key.reference
         }
         var rightEdgesByTick = Dictionary(grouping: items, by: \.tick).mapValues { members in
             -(members.map { $0.horizontalInkExtents(metrics: metrics).left }.max() ?? 0) - 0.35
@@ -1943,7 +1975,7 @@ struct GrandStaffNotationLayoutService {
                 argb: members.lazy.compactMap { GrandStaffWrittenColor.argb($0.fact.attributes["color"]) }.first)
             rightEdgesByTick[key.tick] = min(rightEdgesByTick[key.tick] ?? 0, ink.horizontalBounds.lowerBound - 0.25)
             return GrandStaffNotationMark(
-                id: "arpeggio-\(key.part):\(key.measure):\(key.sourceTick):\(key.occurrenceIndex):\(key.tick):\(key.number)",
+                id: "arpeggio-\(key.part):\(key.measure):\(key.sourceTick):\(key.occurrenceIndex):\(key.tick):\(key.number)" + (key.reference ? ":reference" : ""),
                 tick: key.tick, xPosition: 0, staffNumber: top.item.staffNumber, voice: top.item.voice,
                 kind: .arpeggio(token), text: nil, placement: .left, collisionLevel: 0,
                 minimumStaffStep: bottom.item.staffStep, maximumStaffStep: top.item.staffStep,
@@ -2061,7 +2093,7 @@ struct GrandStaffNotationLayoutService {
             let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: change.staff, atTick: change.tick))
             let boundaryExtent = measureStartTicks.contains(change.tick) ? barlineExtents[change.tick] : nil
             func isBeforeBarline(_ clef: ScoreClef) -> Bool {
-                boundaryExtent != nil && clef.attributes["after-barline"] != "yes"
+                change.editorial?.isReference != true && boundaryExtent != nil && clef.attributes["after-barline"] != "yes"
             }
             let primary = change.clef.flatMap {
                 isBeforeBarline($0) ? nil : GrandStaffClefInk.Placement($0, x: -1, dimensions: dimensions, metrics: metrics)
@@ -2274,6 +2306,7 @@ struct GrandStaffNotationLayoutService {
             noteType: item.noteType,
             noteheadInk: item.noteheadInk,
             noteheadParenthesized: item.noteheadParenthesized,
+            noteheadBracketed: item.noteheadBracketed,
             noteheadARGB: item.noteheadARGB,
             chordID: item.chordID,
             noteheadXOffset: item.noteheadXOffset,
@@ -2576,6 +2609,7 @@ struct GrandStaffNotationLayoutService {
                     noteType: item.noteType,
                     noteheadInk: bodyVisible ? item.noteheadInk : nil,
                     noteheadParenthesized: bodyVisible && item.noteheadParenthesized,
+                    noteheadBracketed: bodyVisible && item.noteheadBracketed,
                     noteheadARGB: bodyVisible ? item.noteheadARGB : nil,
                     chordID: bodyVisible ? candidate.id : nil,
                     noteheadXOffset: chordLayout.noteheadXOffsets[item.occurrenceID] ?? 0,
@@ -2623,6 +2657,7 @@ struct GrandStaffNotationLayoutService {
                 noteType: item.noteType,
                 noteheadInk: item.noteheadInk,
                 noteheadParenthesized: item.noteheadParenthesized,
+                noteheadBracketed: item.noteheadBracketed,
                 noteheadARGB: item.noteheadARGB,
                 chordID: item.chordID,
                 noteheadXOffset: item.noteheadXOffset,

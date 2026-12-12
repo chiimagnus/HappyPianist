@@ -40,16 +40,19 @@ public struct ScoreKeySignature: Equatable, Sendable {
     public let content: Content
     public let attributes: [String: String]
     public let octaves: [ScoreKeyOctave]
+    public let editorial: ScoreEditorial?
 
     public init(fifths: Int, modeToken: String? = nil, attributes: [String: String] = [:],
-                octaves: [ScoreKeyOctave] = []) {
+                octaves: [ScoreKeyOctave] = [], editorial: ScoreEditorial? = nil) {
+        self.editorial = editorial
         content = .traditional(fifths: fifths, modeToken: modeToken)
         self.attributes = attributes
         self.octaves = octaves
     }
 
     public init(alterations: [ScoreKeyAlteration], attributes: [String: String] = [:],
-                octaves: [ScoreKeyOctave] = []) {
+                octaves: [ScoreKeyOctave] = [], editorial: ScoreEditorial? = nil) {
+        self.editorial = editorial
         content = .nonTraditional(alterations)
         self.attributes = attributes
         self.octaves = octaves

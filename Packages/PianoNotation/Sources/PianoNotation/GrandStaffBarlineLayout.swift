@@ -1,4 +1,5 @@
 import MusicCore
+import SwiftUI
 
 /// Resolved ink at one written boundary. Spacing and the renderer consume
 /// the same strokes, including independent styles on the two staves.
@@ -30,16 +31,22 @@ struct GrandStaffBarlineAppearance: Equatable, Sendable {
     let backward: Bool
     var wings: [Wing] = []
     var repeatDotFontRatio: Double = 1
+    var editorialScale: Double = 1
+    var enclosure: Path = .init()
 
-    var repeatDotOffset: Double { strokeExtent + 0.35 * repeatDotFontRatio }
+    var repeatDotOffset: Double { strokeExtent * editorialScale + 0.35 * repeatDotFontRatio }
 
     var strokeExtent: Double {
         layers.map { abs($0.offset) + $0.ink.horizontalExtent }.max() ?? 0
     }
 
+    var bodyExtent: Double {
+        max(strokeExtent + (forward || backward ? 0.65 * repeatDotFontRatio / editorialScale : 0),
+            wings.map(\.horizontalExtent).max() ?? 0) * editorialScale
+    }
+
     var horizontalExtent: Double {
-        max(strokeExtent + (forward || backward ? 0.65 * repeatDotFontRatio : 0),
-            wings.map(\.horizontalExtent).max() ?? 0)
+        enclosure.isEmpty ? bodyExtent : max(bodyExtent, abs(enclosure.boundingRect.minX), abs(enclosure.boundingRect.maxX))
     }
 
     var isVisible: Bool { !layers.isEmpty || forward || backward }
@@ -49,13 +56,15 @@ enum GrandStaffBarlineLayout {
     struct Boundary: Equatable, Sendable {
         let staffNumber: Int?
         let appearance: GrandStaffBarlineAppearance
+        var xOffset: Double = 0
     }
 
     static func prepare(
         implicitTicks: Set<Int>,
         written: [ScoreWrittenBarline],
         marks: [ScoreNotationProjection.Mark],
-        metrics: GrandStaffEngravingMetrics = .init()
+        metrics: GrandStaffEngravingMetrics = .init(),
+        staffLayout: ScoreStaffLayout = .init()
     ) -> [Int: [Boundary]] {
         let writtenByTick = Dictionary(grouping: written, by: \.tick)
         let repeats = Dictionary(grouping: marks.filter {
@@ -65,10 +74,9 @@ enum GrandStaffBarlineLayout {
         return Dictionary(uniqueKeysWithValues: ticks.map { tick in
             let declarations = writtenByTick[tick] ?? []
             let repeatMarks = repeats[tick] ?? []
-            func staffAppearance(_ staff: Int) -> GrandStaffBarlineAppearance? {
-                let local = declarations.filter { $0.staff == nil || $0.staff == staff }
-                let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
-                guard implicitTicks.contains(tick) || !local.isEmpty || !localMarks.isEmpty else { return nil }
+            func staffAppearance(local: [ScoreWrittenBarline], localMarks: [ScoreNotationProjection.Mark],
+                                 implicit: Bool) -> GrandStaffBarlineAppearance? {
+                guard implicit || !local.isEmpty || !localMarks.isEmpty else { return nil }
                 let forward = local.contains { $0.repeatDirection == .forward }
                     || localMarks.contains { $0.kind == .repeatForward }
                 let backward = local.contains { $0.repeatDirection == .backward }
@@ -141,13 +149,56 @@ enum GrandStaffBarlineLayout {
                     repeatDotFontRatio: forward || backward ? metrics.musicSizeRatio : 1)
             }
 
-            let upper = staffAppearance(1)
-            let lower = staffAppearance(2)
-            if let upper, upper == lower {
-                return (tick, [Boundary(staffNumber: nil, appearance: upper)])
+            func localBoundaries(_ staff: Int) -> [Boundary] {
+                let local = declarations.filter { $0.staff == nil || $0.staff == staff }
+                let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
+                let styled = local.filter {
+                    $0.editorial?.isReference == true || $0.editorial?.displayAttributes.isEmpty == false
+                }
+                guard !styled.isEmpty else {
+                    return staffAppearance(local: local, localMarks: localMarks,
+                        implicit: implicitTicks.contains(tick)).map { [.init(staffNumber: staff, appearance: $0)] } ?? []
+                }
+                // Each editorial declaration has its own ink. Never join its
+                // repeat strokes or dots with a different effective boundary.
+                let regular = local.filter { !styled.contains($0) }
+                let unmatchedMarks = localMarks.filter { mark in
+                    !styled.contains { source in
+                        (source.repeatDirection == .forward && mark.kind == .repeatForward)
+                            || (source.repeatDirection == .backward && mark.kind == .repeatBackward)
+                    }
+                }
+                var appearances: [GrandStaffBarlineAppearance] = []
+                if let ordinary = staffAppearance(local: regular, localMarks: unmatchedMarks, implicit: false) {
+                    appearances.append(ordinary)
+                }
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: staff, atTick: tick))
+                for source in styled {
+                    guard var ink = staffAppearance(local: [source], localMarks: [], implicit: false) else { continue }
+                    ink.editorialScale = metrics.editorialScale(source.editorial)
+                    ink.repeatDotFontRatio *= ink.editorialScale
+                    let h = max(1, dimensions.height) * ink.editorialScale / 2
+                    let wing = ink.wings.isEmpty ? 0 : GrandStaffBarlineAppearance.Wing.rise * ink.editorialScale
+                    let extent = max(0.1, ink.bodyExtent)
+                    ink.enclosure = metrics.editorialEnclosurePath(
+                        bounds: CGRect(x: -extent, y: -h - wing, width: extent * 2, height: (h + wing) * 2),
+                        editorial: source.editorial)
+                    appearances.append(ink)
+                }
+                var right: Double?
+                return appearances.map { appearance in
+                    let offset = right.map { $0 + 0.4 + appearance.horizontalExtent } ?? 0
+                    right = offset + appearance.horizontalExtent
+                    return .init(staffNumber: staff, appearance: appearance, xOffset: offset)
+                }
             }
-            return (tick, [upper.map { Boundary(staffNumber: 1, appearance: $0) },
-                           lower.map { Boundary(staffNumber: 2, appearance: $0) }].compactMap { $0 })
+            let upper = localBoundaries(1)
+            let lower = localBoundaries(2)
+            if upper.count == 1, lower.count == 1, upper[0].appearance == lower[0].appearance,
+               upper[0].appearance.enclosure.isEmpty, upper[0].appearance.editorialScale == 1 {
+                return (tick, [.init(staffNumber: nil, appearance: upper[0].appearance)])
+            }
+            return (tick, upper + lower)
         })
     }
 }

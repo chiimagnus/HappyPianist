@@ -24,14 +24,16 @@ extension MusicXMLParserDelegate {
             // cursor after a backup and a shorter voice.
             tick = state.partMeasureMaxTick[state.currentPartID] ?? state.currentMeasureStartTick
         }
+        let editorial = state.editorial.editorial(for: "barline")
         state.writtenBarlines.append(.init(
             measureOccurrenceID: .init(sourceMeasureID: sourceMeasureID,
                                        occurrenceIndex: max(0, state.currentMeasureIndex - 1)),
-            sourceOrdinal: state.currentBarlineSourceOrdinal, tick: tick, element: element))
+            sourceOrdinal: state.currentBarlineSourceOrdinal, tick: tick, element: element, editorial: editorial))
         state.currentBarlineSourceOrdinal += 1
 
         // Playback directives are derived from the same written children,
         // without consuming their print attributes or display text.
+        guard editorial?.isReference != true else { return }
         for child in element.children {
             let attributes = child.attributes
             switch child.name {

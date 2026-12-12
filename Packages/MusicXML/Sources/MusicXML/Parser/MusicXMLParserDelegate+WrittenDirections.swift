@@ -76,7 +76,8 @@ extension MusicXMLParserDelegate {
                 offsetToken: state.currentWrittenDirectionOffsetToken,
                 offsetAttributes: state.currentWrittenDirectionOffsetAttributes,
                 directionAttributes: state.currentWrittenDirectionAttributes,
-                directionTypeAttributes: pending.typeAttributes, element: pending.element))
+                directionTypeAttributes: pending.typeAttributes, element: pending.element,
+                editorial: state.editorial.editorial(for: "direction")))
         }
     }
 }

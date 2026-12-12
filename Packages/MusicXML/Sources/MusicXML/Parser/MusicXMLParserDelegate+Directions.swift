@@ -138,7 +138,8 @@ extension MusicXMLParserDelegate {
                     relativeYToken: attributes["relative-y"],
                     colorToken: attributes["color"],
                     sourceElementID: attributes["id"]
-                )
+                ),
+                editorial: state.editorial.editorial(for: "direction")
             ))
         }
     }
@@ -285,7 +286,8 @@ extension MusicXMLParserDelegate {
     /// mapping; visual-only discontinuities have no controller events.
     func finalizeWrittenPedalControllers() {
         let endpoints: [ScoreDirectionLineEndpoint] = state.writtenDirections.compactMap { written in
-            guard written.element.name == "pedal" else { return nil }
+            guard written.element.name == "pedal",
+                  !state.referenceDirectionIDs.contains(written.sourceID) else { return nil }
             let key = ScoreDirectionLineEndpoint.SourceKey(
                 direction: written.sourceID, elementOrdinal: written.sourceElementOrdinal)
             guard let indices = state.writtenPedalEventRanges[key],

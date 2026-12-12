@@ -37,6 +37,7 @@ public struct ScoreNonArpeggiatePairing: Equatable, Sendable {
         let measure: Int
         let tick: Int
         let number: Int
+        let reference: Bool
     }
 
     public let spans: [Span]
@@ -54,7 +55,8 @@ public struct ScoreNonArpeggiatePairing: Equatable, Sendable {
                     continue
                 }
                 let key = Key(partID: note.id.partID, measure: note.id.sourceMeasureIndex,
-                              tick: note.writtenOnTick, number: number)
+                              tick: note.writtenOnTick, number: number,
+                              reference: note.appearance.isReferenceNotation(endpoint.sourceID.sourceOrdinal))
                 groups[key, default: []].append(endpoint)
             }
         }
