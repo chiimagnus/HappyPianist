@@ -157,12 +157,12 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
         plan: makeTestScorePerformancePlan(from: score),
         sourceScore: score
     )
-    #expect(projection.sourceNotes[0].keySignature == .init(fifths: 2, modeToken: "major"))
+    #expect(projection.sourceNotes[0].keySignature == .init(fifths: 2, modeToken: "major", attributes: ["number": "1"]))
     #expect(projection.sourceNotes[0].meter?.displayText == "3+2/8")
     #expect(projection.sourceNotes[0].clef?.signToken == "G")
     #expect(projection.sourceNotes[0].stem == .down)
     #expect(projection.sourceNotes[0].beams[1].value == .forwardHook)
-    #expect(projection.sourceNotes[2].keySignature == .init(fifths: -1, modeToken: "minor"))
+    #expect(projection.sourceNotes[2].keySignature == .init(fifths: -1, modeToken: "minor", attributes: ["number": "1"]))
     #expect(projection.sourceNotes[2].meter?.displayText == "3/4")
     #expect(projection.sourceNotes[2].clef?.signToken == "C")
 }
