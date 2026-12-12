@@ -59,6 +59,9 @@ final class RecitalUITests: XCTestCase {
     }
 
     private let referenceTitle = "Gymnopédie n° 1"
+    // The archived performance lasts 199.6166569 s. The native sampler renders
+    // through one second of silence, with a 30 s tail limit; the UI truncates seconds.
+    private let referenceRenderedDuration = 200 ... 229
 
     @MainActor
     private func tap(_ item: XCUIElement, timeout: TimeInterval = 30) {
@@ -93,7 +96,9 @@ final class RecitalUITests: XCTestCase {
         selectReference(app)
         XCTAssertEqual(openRecital(app), referenceTitle)
         ready(element(app, "recital.playPause"), timeout: 90)
-        XCTAssertEqual(element(app, "recital.duration").label, "3:23")
+        let duration = element(app, "recital.duration").label
+        XCTAssertTrue(referenceRenderedDuration.contains(seconds(from: duration) ?? -1),
+                      "Unexpected rendered duration: \(duration)")
         XCTAssertEqual(element(app, "recital.position").label, "0:00")
         XCTAssertTrue(element(app, "recital.staticPreview").label.contains("人物动作尚未完成"))
         XCTAssertFalse(element(app, "recital.noArchive").exists)
@@ -148,11 +153,16 @@ final class RecitalUITests: XCTestCase {
         assertLabel(button, "暂停")
     }
 
+    private func seconds(from label: String) -> Int? {
+        let parts = label.split(separator: ":")
+        guard parts.count == 2, let minutes = Int(parts[0]), let seconds = Int(parts[1]),
+              minutes >= 0, (0..<60).contains(seconds) else { return nil }
+        return minutes * 60 + seconds
+    }
+
     @MainActor
     private func position(_ app: XCUIApplication) throws -> Int {
-        let parts = element(app, "recital.position").label.split(separator: ":").compactMap { Int($0) }
-        XCTAssertEqual(parts.count, 2)
-        return try XCTUnwrap(parts.first) * 60 + (parts.last ?? 0)
+        try XCTUnwrap(seconds(from: element(app, "recital.position").label))
     }
 
     @MainActor
@@ -345,7 +355,7 @@ final class RecitalUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 15), .completed)
             let positionAfterDrag = try position(app)
             XCTAssertGreaterThan(positionAfterDrag, 5)
-            XCTAssertLessThan(positionAfterDrag, 203)
+            XCTAssertLessThan(positionAfterDrag, try XCTUnwrap(seconds(from: element(app, "recital.duration").label)))
             assertLabel(element(app, "recital.playPause"), "播放")
             let ax = try before.decodeManifest(RoamerObservation.self)
             XCTAssertEqual(ax.pid, session.identity.pid)
@@ -740,7 +750,7 @@ final class RecitalUITests: XCTestCase {
         // Exercise the entire real recording at its normal rate.
         assertLabel(element(app, "recital.playbackStatus"), "演奏结束", timeout: 225)
         assertLabel(element(app, "recital.playPause"), "播放")
-        XCTAssertEqual(try position(app), 203)
+        XCTAssertEqual(try position(app), try XCTUnwrap(seconds(from: element(app, "recital.duration").label)))
         play(app)
         XCTAssertLessThan(try position(app), 12)
         advance(app)

@@ -230,13 +230,13 @@ private struct ExpectedTimelineEvent: Equatable {
     let kind: ExpectedTimelineEventKind
 }
 
-private func makeActiveRange(for performance: CorpusPerformance) throws -> PracticeActiveRange {
+private func makeActiveRange(for performance: CorpusPerformance) throws -> PerformanceRange {
     let fixture = performance.fixture
     guard performance.steps.isEmpty == false else {
         throw CorpusPerformanceSnapshotError.violation(
             fixtureID: fixture.id,
             requirementID: requirementID(for: fixture),
-            detail: "cannot create active range without practice steps"
+            detail: "cannot create active range without score steps"
         )
     }
     let lastTick = [
@@ -264,23 +264,7 @@ private func makeActiveRange(for performance: CorpusPerformance) throws -> Pract
     }
     let firstStep = stepIndices.first ?? max(0, performance.steps.count - 1)
     let pastLastStep = (stepIndices.last ?? firstStep) + 1
-    let span = ScoreMeasureSpan(
-        partID: "P1",
-        measureNumber: 1,
-        sourceMeasureIndex: 0,
-        sourceMeasureNumberToken: "P15",
-        occurrenceIndex: 0,
-        startTick: startTick,
-        endTick: endTick
-    )
-    let passage = try #require(PracticePassage(start: span.occurrenceID, end: span.occurrenceID))
-    return PracticeActiveRange(
-        passage: passage,
-        occurrenceRange: 0 ..< 1,
-        stepRange: firstStep ..< pastLastStep,
-        tickRange: startTick ..< endTick,
-        measureSpans: [span]
-    )
+    return PerformanceRange(stepRange: firstStep ..< pastLastStep, tickRange: startTick ..< endTick)
 }
 
 private func isHighRiskFixture(_ fixture: PianoPerformanceCorpusFixture) -> Bool {

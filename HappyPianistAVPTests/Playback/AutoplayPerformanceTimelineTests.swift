@@ -487,26 +487,6 @@ func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() thro
         .controlChange(controller: 64, value: 127),
         .controlChange(controller: 64, value: 0),
     ])
-
-    let reducer = PerformanceTransportReducer()
-    let start = reducer.transition(
-        from: .idle,
-        at: .start(tick: ScoreTimebase.ticksPerQuarter * 4, activeEventIDs: [heldNote.id, latchedNote.id])
-    )
-    let stop = reducer.transition(from: start.state, at: .stop)
-    let resetCommands = try #require(stop.commands.compactMap { command -> [PerformanceTransportCommand]? in
-        if case let .reset(_, commands, _, _) = command { commands } else { nil }
-    }.first)
-    let sortedIDs = [heldNote.id, latchedNote.id].sorted { $0.description < $1.description }
-    #expect(resetCommands == [
-        .noteOff(eventID: sortedIDs[0]),
-        .noteOff(eventID: sortedIDs[1]),
-        .controlChange(controller: 64, value: 0),
-        .controlChange(controller: 66, value: 0),
-        .controlChange(controller: 67, value: 0),
-        .allNotesOff,
-        .allSoundOff,
-    ])
 }
 
 @Test
@@ -550,7 +530,7 @@ func autoplayTimelineClosesHeldAndRangeNotesAfterSamePitchRetrigger() throws {
 }
 
 @Test
-func transportDiagnosticsContainOnlyAggregateTimelineAndResetMetrics() async throws {
+func transportDiagnosticsContainOnlyAggregateTimelineMetrics() async throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(notes: [
         TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 1440),
@@ -560,18 +540,8 @@ func transportDiagnosticsContainOnlyAggregateTimelineAndResetMetrics() async thr
     let reporter = InMemoryDiagnosticsReporter()
 
     timeline.recordTransportDiagnostics(using: reporter, stage: "test.timeline")
-    let start = PerformanceTransportReducer().transition(
-        from: .idle,
-        at: .start(tick: 480, activeEventIDs: [plan.noteEvents[0].id])
-    )
-    let seek = PerformanceTransportReducer().transition(
-        from: start.state,
-        at: .seek(tick: 720, activeEventIDs: [plan.noteEvents[1].id])
-    )
-    seek.recordResetDiagnostics(using: reporter, stage: "test.reset")
-
     for _ in 0 ..< 100 {
-        if await reporter.events.count == 2 { break }
+        if await reporter.events.count == 1 { break }
         await Task.yield()
     }
     let events = await reporter.events
@@ -580,7 +550,6 @@ func transportDiagnosticsContainOnlyAggregateTimelineAndResetMetrics() async thr
     #expect(events.allSatisfy { $0.persistence == .systemOnly })
     #expect(reasonsByStage["test.timeline"] ==
         "retriggered=1; staleOffPrevented=1; orphanOff=0; heldReconstructed=1; sustainedReconstructed=0")
-    #expect(reasonsByStage["test.reset"] == "reason=seek; activeEventCount=1; commandCount=6")
     #expect(events.allSatisfy { event in
         plan.noteEvents.allSatisfy { event.reason.contains($0.id.description) == false }
     })
@@ -695,46 +664,6 @@ func autoplayTimelinePreservesSameTickControllerSourceOrder() {
     ])
 }
 
-@Test
-@MainActor
-func offMainTimelineBuildMatchesCanonicalSynchronousProjection() async throws {
-    let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
-    let plan = makeTimelinePlan(
-        notes: [
-            TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 720),
-            TestScorePerformanceNote(midiNote: 64, onTick: 480, offTick: 960),
-        ],
-        controllerEvents: [timelineController(sourceID: directionID(ordinal: 20), tick: 0, value: 96)]
-    )
-    let guides = [makeTimelineGuide(id: 1, tick: 480)]
-    let steps = [PracticeStep(
-        tick: 480,
-        notes: [PracticeStepNote(midiNote: 64, staff: 1, handAssignment: .unknown)]
-    )]
-    let tempoMap = MusicXMLTempoMap(tempoEvents: [])
-    let expected = AutoplayPerformanceTimeline.build(
-        plan: plan,
-        guideProjection: guides,
-        stepProjection: steps,
-        tempoMap: tempoMap,
-        practiceHandMode: .both,
-        activeRange: activeRange,
-        transportStartTick: 480
-    )
-
-    let actual = await AutoplayPerformanceTimeline.buildOffMain(
-        plan: plan,
-        guideProjection: guides,
-        stepProjection: steps,
-        tempoMap: tempoMap,
-        practiceHandMode: .both,
-        activeRange: activeRange,
-        transportStartTick: 480
-    )
-
-    #expect(actual == expected)
-}
-
 private func makeTimelinePlan(
     notes: [TestScorePerformanceNote],
     tempoEvents: [ScorePerformanceTempoEvent] = [],
@@ -761,7 +690,7 @@ private func timelineFixturePlan(id: String) throws -> ScorePerformancePlan {
 private func makeTimeline(
     plan: ScorePerformancePlan,
     practiceHandMode: PracticeHandMode = .both,
-    activeRange: PracticeActiveRange? = nil
+    activeRange: PerformanceRange? = nil
 ) -> AutoplayPerformanceTimeline {
     AutoplayPerformanceTimeline.build(
         plan: plan,
@@ -810,22 +739,6 @@ private func timelineController(
     )
 }
 
-private func timelineActiveRange(startTick: Int = 0, endTick: Int = 480) throws -> PracticeActiveRange {
-    let span = ScoreMeasureSpan(
-        partID: "P1",
-        measureNumber: 1,
-        sourceMeasureIndex: 0,
-        sourceMeasureNumberToken: "1",
-        occurrenceIndex: 0,
-        startTick: startTick,
-        endTick: endTick
-    )
-    let passage = try #require(PracticePassage(start: span.occurrenceID, end: span.occurrenceID))
-    return PracticeActiveRange(
-        passage: passage,
-        occurrenceRange: 0 ..< 1,
-        stepRange: 0 ..< 1,
-        tickRange: startTick ..< endTick,
-        measureSpans: [span]
-    )
+private func timelineActiveRange(startTick: Int = 0, endTick: Int = 480) throws -> PerformanceRange {
+    return PerformanceRange(stepRange: 0 ..< 1, tickRange: startTick ..< endTick)
 }

@@ -8,7 +8,7 @@ import Testing
 private let defaultTempoScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
 
 @Test
-func timeCursorAdvancesStepsAndGuidesBySecondsWithoutDuplicates() {
+func timeScheduleKeepsGuideAndNoteTimesAcrossPause() {
     let quarter = ScoreTimebase.ticksPerQuarter
     let tempoMap = MusicXMLTempoMap(
         tempoEvents: [MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: defaultTempoScope)]
@@ -29,7 +29,6 @@ func timeCursorAdvancesStepsAndGuidesBySecondsWithoutDuplicates() {
         tickToSeconds: { tempoMap.timeSeconds(atTick: $0) },
         startTick: 0
     )
-    var cursor = AutoplayTimelineTimeCursor(schedule: schedule)
 
     #expect(schedule.timeSeconds(forEventID: 5) == 1.5)
     #expect(schedule.timeSeconds(atTick: quarter) == 1.5)
@@ -37,10 +36,9 @@ func timeCursorAdvancesStepsAndGuidesBySecondsWithoutDuplicates() {
     #expect(schedule.timeSeconds(forEventID: 3) == 1.5)
     #expect(schedule.timeSeconds(forEventID: 6) == 2.0)
 
-    #expect(cursor.advance(toSeconds: 0) == [.step(index: 0), .guide(index: 0, guideID: 100)])
-    #expect(cursor.advance(toSeconds: 0) == [])
-    #expect(cursor.advance(toSeconds: 0.4) == [])
-
-    #expect(cursor.advance(toSeconds: 1.5) == [.step(index: 1), .guide(index: 1, guideID: 200)])
-    #expect(cursor.advance(toSeconds: 2.0) == [])
+    #expect(schedule.scheduledCursorEvents.map(\.timeSeconds) == [0, 0, 1.5, 1.5])
+    #expect(schedule.scheduledCursorEvents.map(\.event) == [
+        .step(index: 0), .guide(index: 0, guideID: 100),
+        .step(index: 1), .guide(index: 1, guideID: 200),
+    ])
 }

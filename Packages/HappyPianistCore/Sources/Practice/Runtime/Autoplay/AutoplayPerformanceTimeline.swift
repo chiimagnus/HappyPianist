@@ -119,7 +119,7 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         stepProjection: [PracticeStep],
         tempoMap: MusicXMLTempoMap,
         practiceHandMode: PracticeHandMode,
-        activeRange: PracticeActiveRange? = nil,
+        activeRange: PerformanceRange? = nil,
         transportStartTick: Int? = nil
     ) -> AutoplayPerformanceTimeline {
         build(input: makeBuildInput(
@@ -133,42 +133,13 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         ))
     }
 
-    @MainActor
-    public static func buildOffMain(
-        plan: ScorePerformancePlan,
-        guideProjection: [PianoHighlightGuide],
-        stepProjection: [PracticeStep],
-        tempoMap: MusicXMLTempoMap,
-        practiceHandMode: PracticeHandMode,
-        activeRange: PracticeActiveRange? = nil,
-        transportStartTick: Int? = nil
-    ) async -> AutoplayPerformanceTimeline {
-        let input = makeBuildInput(
-            plan: plan,
-            guideProjection: guideProjection,
-            stepProjection: stepProjection,
-            tempoMap: tempoMap,
-            practiceHandMode: practiceHandMode,
-            activeRange: activeRange,
-            transportStartTick: transportStartTick
-        )
-        let task = Task.detached(priority: .userInitiated) {
-            build(input: input)
-        }
-        return await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-    }
-
     private static func makeBuildInput(
         plan: ScorePerformancePlan,
         guideProjection: [PianoHighlightGuide],
         stepProjection: [PracticeStep],
         tempoMap: MusicXMLTempoMap,
         practiceHandMode: PracticeHandMode,
-        activeRange: PracticeActiveRange?,
+        activeRange: PerformanceRange?,
         transportStartTick: Int?
     ) -> BuildInput {
         BuildInput(

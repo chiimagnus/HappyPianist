@@ -2,25 +2,10 @@ import Foundation
 import MusicCore
 import MusicXML
 
-public enum PracticeHandMode: String, CaseIterable, Identifiable, Codable, Sendable {
+public enum PracticeHandMode: Sendable {
     case both
     case right
     case left
-
-    public var id: String {
-        rawValue
-    }
-
-    public var title: String {
-        switch self {
-        case .both:
-            "双手"
-        case .right:
-            "右手"
-        case .left:
-            "左手"
-        }
-    }
 
     public var focusedHand: ScoreHand? {
         switch self {
@@ -36,11 +21,6 @@ public enum PracticeHandMode: String, CaseIterable, Identifiable, Codable, Senda
     public func allows(hand: ScoreHand) -> Bool {
         guard let focusedHand else { return true }
         return hand == focusedHand
-    }
-
-    public static func storageValue(from rawValue: String?) -> PracticeHandMode {
-        guard let rawValue else { return .both }
-        return PracticeHandMode(rawValue: rawValue) ?? .both
     }
 }
 
