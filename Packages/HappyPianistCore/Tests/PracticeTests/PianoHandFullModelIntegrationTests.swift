@@ -4,7 +4,7 @@ import simd
 @testable import Practice
 
 private enum FullModelInteractionMode: String, CaseIterable, Sendable {
-    case merge, sameBlock, unknown
+    case merge, sameBlock, knownDegenerateFace, missingNativeVertices
 }
 
 @Suite(.serialized)
@@ -50,7 +50,13 @@ struct PianoHandFullModelIntegrationTests {
                     .init(id: "independent-curved-block", triangles: 2..<3)],
             keys: [.init(surfaceIndex: 0, contactToKey: matrix_identity_double4x4, originalLocalTriangles: triangles)]) { q in
                 var p = try k.positions(values: q, points: indices.map { points[$0] }).map { SIMD3<Float>($0) }
-                if mode == .unknown && q[0] > 1e-8 { p[1] = p[0]; p[2] = p[0] }
+                if q[0] > 1e-8 {
+                    switch mode {
+                    case .knownDegenerateFace: p[1] = p[0]; p[2] = p[0]
+                    case .missingNativeVertices: p.removeLast()
+                    case .merge, .sameBlock: break
+                    }
+                }
                 return p
             }
         return (k, .init(points: points,
@@ -82,7 +88,14 @@ struct PianoHandFullModelIntegrationTests {
                 "replannedParameters": t.surfaceDirections.map(\.parameterIndices)]
             if let s = t.surfaceReview {
                 d["surface"] = ["clear": s.clear, "pairs": s.pairs.map { ["first": $0.pair.first, "second": $0.pair.second, "kind": $0.kind] as [String: Any] },
-                    "issues": s.issues.map(\.reason), "keyWitnesses": s.keyWitnesses.count,
+                    "issues": s.issues.map(\.reason),
+                    "issueIdentities": s.issues.map { issue in
+                        ["triangle": issue.triangle as Any? ?? NSNull(),
+                         "secondTriangle": issue.secondTriangle as Any? ?? NSNull(),
+                         "vertex": issue.vertex as Any? ?? NSNull(),
+                         "part": issue.part as Any? ?? NSNull(),
+                         "surface": issue.surfaceIndex as Any? ?? NSNull()] as [String: Any]
+                    }, "keyWitnesses": s.keyWitnesses.count,
                     "materialSteps": s.materialStepViolations.map { ["vertex": $0.vertex, "distance": $0.distanceMeters] as [String: Any] }]
             }
             return d
@@ -119,8 +132,26 @@ struct PianoHandFullModelIntegrationTests {
         // The wall intersects the actual material-scaled endpoint so learning is exercised.
         // The unchanged original wall and its crossing path remain covered above.
         let (k, geometry, targets, model) = try make(mode)
-        #expect(try model.review(values: [0, 0, 0, 0, 0]).trace.clear)
-        let result = try S.solve(kinematics: k, initial: [0, 0, 0, 0, 0], contacts: [],
+        let initial = [0.0, 0, 0, 0, 0]
+        let reference = try model.review(values: initial)
+        #expect(reference.trace.clear)
+        let expectedIssue: PianoHandSurfaceConstraints.Issue? = switch mode {
+        case .knownDegenerateFace:
+            .init(surfaceIndex: nil, part: nil, triangle: 0, secondTriangle: nil,
+                  vertex: nil, reason: "degenerateTriangle")
+        case .missingNativeVertices:
+            .init(surfaceIndex: nil, part: nil, triangle: nil, secondTriangle: nil,
+                  vertex: nil, reason: "vertexCountMismatch")
+        case .merge, .sameBlock: nil
+        }
+        if let expectedIssue {
+            let invalid = try model.review(values: [0.01, 0, 0, 0, 0])
+            #expect(!invalid.trace.clear && invalid.trace.skinStatus == "unresolved")
+            #expect(invalid.trace.issues == [expectedIssue])
+            #expect(invalid.trace.vertexCount == (mode == .knownDegenerateFace ? 9 : 8))
+            #expect(invalid.trace.pairs.isEmpty && invalid.trace.keyWitnesses.isEmpty)
+        }
+        let result = try S.solve(kinematics: k, initial: initial, contacts: [],
             clearanceGeometry: geometry, pointTargets: targets, maximumIterations: 1, surfaceConstraints: model)
         try record(result, mode: mode)
         let trials = result.constraintTrials
@@ -130,6 +161,16 @@ struct PianoHandFullModelIntegrationTests {
         #expect(trials.flatMap(\.correctionProposals).count == 2)
         #expect(trials.allSatisfy { !$0.accepted || $0.surfaceReview?.clear == true })
         #expect(result.surfaceReview?.clear == true)
+        #expect(result.iterations <= 1)
+        #expect(result.steps.allSatisfy { $0.surfaceReview?.clear == true && $0.sharedBacktrackingTrials <= 16 })
+        let before = try k.positions(values: initial, points: geometry.points)
+        let after = try k.positions(values: result.values, points: geometry.points)
+        #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= S.maximumMaterialStepMeters })
+        #expect(result.values.indices.allSatisfy {
+            k.rotations[$0].range.contains(result.values[$0]) && abs(result.values[$0]) <= S.maximumAngularStepRadians
+        })
+        #expect(try k.cmcDomainViolations(values: result.values).isEmpty)
+        #expect(try model.review(values: result.values, previous: reference).trace.clear)
 
         let paths = try #require(trials.first { !$0.correctionPaths.isEmpty }).correctionPaths
         #expect(paths.count == 2)
@@ -141,12 +182,35 @@ struct PianoHandFullModelIntegrationTests {
             let certificate = try #require(source.corrections.first { $0.parameterIndices == path.parameterIndices })
             #expect(certificate.sourceTrial < path.sourceTrial)
         }
-        if mode == .unknown {
-            // A deliberately unknown original Float face cannot become an accepted corrected path.
+        if let expectedIssue {
+            let failures = trials.filter { $0.surfaceReview?.issues.isEmpty == false }
+            let firstFailure = try #require(failures.first)
+            #expect(failures.allSatisfy { !$0.accepted && $0.surfaceReview?.issues == [expectedIssue] })
+            #expect(failures.contains { !$0.correctionPaths.isEmpty })
             #expect(trials.count == 16)
-            #expect(result.steps.isEmpty && result.values == [0, 0, 0, 0, 0])
-            #expect(trials.contains { !$0.correctionPaths.isEmpty && $0.surfaceReview?.issues.isEmpty == false })
-            #expect(trials.allSatisfy { !$0.accepted })
+            if mode == .missingNativeVertices {
+                // Missing source-face identity must reject every block, including the independent one.
+                #expect(result.steps.isEmpty && result.values == initial)
+                #expect(trials.allSatisfy { !$0.accepted })
+                return
+            }
+            // The identified degenerate face freezes its block; only the independent path can survive.
+            let kept = try #require(firstFailure.correctionPaths.first { $0.parameterIndices == [3, 4] })
+            let rejectedValues = try #require(firstFailure.evaluatedValues)
+            let accepted = try #require(trials.last)
+            #expect(accepted.accepted && accepted.trial == 16)
+            #expect(trials.dropLast().allSatisfy { !$0.accepted })
+            #expect(accepted.evaluatedValues == result.values)
+            #expect(Array(result.values.prefix(3)) == Array(initial.prefix(3)))
+            #expect(result.values[3] != 0 && result.values[4] != 0)
+            #expect(result.values[3] == rejectedValues[3] && result.values[4] == rejectedValues[4])
+            #expect(accepted.fractions[0] == 0)
+            #expect(accepted.correctionPaths == [kept])
+            #expect(accepted.corrections.map(\.parameterIndices) == [[3, 4]])
+            #expect(result.steps.count == 1)
+            let step = try #require(result.steps.first)
+            #expect(step.correctionPaths == [kept])
+            #expect(step.constraintCorrections.map(\.parameterIndices) == [[3, 4]])
             return
         }
 
@@ -173,14 +237,5 @@ struct PianoHandFullModelIntegrationTests {
         let learnedValues = try #require(learned.evaluatedValues)
         #expect(result.values[3] == learnedValues[3] && result.values[4] == learnedValues[4])
         #expect(result.steps.count == 1)
-        #expect(result.steps.allSatisfy { $0.surfaceReview?.clear == true && $0.sharedBacktrackingTrials <= 16 })
-        let before = try k.positions(values: [0, 0, 0, 0, 0], points: geometry.points)
-        let after = try k.positions(values: result.values, points: geometry.points)
-        #expect(zip(before, after).allSatisfy { simd_distance($0, $1) <= S.maximumMaterialStepMeters })
-        #expect(result.values.indices.allSatisfy {
-            k.rotations[$0].range.contains(result.values[$0]) && abs(result.values[$0]) <= S.maximumAngularStepRadians
-        })
-        #expect(try k.cmcDomainViolations(values: result.values).isEmpty)
-        #expect(try model.review(values: result.values).trace.clear)
     }
 }
