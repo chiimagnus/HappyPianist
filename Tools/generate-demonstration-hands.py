@@ -135,13 +135,12 @@ def make_hand_surface(hand: str, _: tuple[FingerDefinition, ...]) -> bpy.types.O
     for modifier in tuple(surface.modifiers):
         bpy.ops.object.modifier_apply(modifier=modifier.name)
 
-    # Source mesh is Z-long/Y-thick. RealityKit hand space is X-wide/Y-up/-Z-forward,
-    # so author X-wide/Y-forward/Z-up here and let USD perform the standard up-axis conversion.
-    mirror_x = -1 if hand == "right" else 1
-    transform = Matrix.Diagonal((mirror_x * 0.64, 0.64, 0.64, 1)) @ Matrix.Rotation(
-        math.radians(90), 4, "X"
-    )
-    surface.data.transform(transform)
+    # CC0 right hand: fingers -Z, palm +Y, thumb +X. Rotate into the authored
+    # rig (fingers +Y, palm -Z, right thumb -X); only the left hand is reflected.
+    basis = Matrix(((-1 if hand == "right" else 1, 0, 0), (0, 0, -1), (0, -1, 0)))
+    surface.data.transform((basis * 0.64).to_4x4())
+    if basis.determinant() < 0:
+        surface.data.flip_normals()
     surface.data.update()
     for polygon in surface.data.polygons:
         polygon.use_smooth = True
