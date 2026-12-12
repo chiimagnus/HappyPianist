@@ -3,6 +3,9 @@ import Practice
 
 @MainActor
 final class DuetAIPlaybackServiceFactory {
+    /// The sampler reads the channel embedded in the MIDI file; resets must target that same channel.
+    nonisolated static let midiChannel: UInt8 = 1
+
     private let makeLocalSamplerPlaybackService: @MainActor () -> any PracticeSequencerPlaybackServiceProtocol
     private let makeExternalMIDIPlaybackService: @MainActor (Int32) -> any PracticeSequencerPlaybackServiceProtocol
 

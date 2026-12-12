@@ -99,7 +99,7 @@ struct LiveAppGraph {
         let aiPlaybackServiceFactory = DuetAIPlaybackServiceFactory(
             makeLocalSamplerPlaybackService: {
                 AVAudioSequencerPracticePlaybackService(
-                    channel: 1,
+                    channel: DuetAIPlaybackServiceFactory.midiChannel,
                     diagnosticsReporter: diagnosticsReporter
                 )
             },
@@ -107,7 +107,7 @@ struct LiveAppGraph {
                 CoreMIDIPracticePlaybackService(
                     destinationUniqueID: destinationUniqueID,
                     diagnosticsReporter: diagnosticsReporter,
-                    channel: 1
+                    channel: DuetAIPlaybackServiceFactory.midiChannel
                 )
             }
         )

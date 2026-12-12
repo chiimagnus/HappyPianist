@@ -6,6 +6,11 @@ struct PracticePianoOutput: Equatable {
     private(set) var notes = Set<Int>()
     private(set) var sustain = false
 
+    /// Each player releases only its own keys. Never feed the union back to the user input stream.
+    func merging(_ other: Self) -> Self {
+        Self(notes: notes.union(other.notes), sustain: sustain || other.sustain)
+    }
+
     mutating func apply(_ event: PracticeSequencerMIDIEvent.Kind) {
         switch event {
         case let .noteOn(midi, velocity) where velocity > 0: notes.insert(midi)

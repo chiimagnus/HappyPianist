@@ -219,6 +219,7 @@ final class AIPerformanceService {
     private var lastWindowRequestTimestampSeconds: TimeInterval?
 
     private var isGenerating = false
+    private(set) var pianoOutput = PracticePianoOutput()
     private var playbackPhase: DuetAIPlaybackQueue.PlaybackPhase = .idle
     private var userNoteOnSinceAIPlaybackStarted = false
 
@@ -235,6 +236,10 @@ final class AIPerformanceService {
     private lazy var aiPlaybackQueue: DuetAIPlaybackQueue = .init(
         diagnosticsReporter: diagnosticsReporter,
         playbackServiceFactory: aiPlaybackServiceFactory,
+        onPianoChanged: { [weak self] output in
+            guard let self, isEnabled else { return }
+            pianoOutput = output
+        },
         onPlaybackPhaseChanged: { [weak self] phase in
             guard let self, isEnabled else { return }
             playbackPhase = phase
@@ -283,6 +288,7 @@ final class AIPerformanceService {
             let invalidatedPhraseGeneration = invalidateGeneration()
             resetPhraseInput()
 
+            pianoOutput = .init()
             latestSchedule = []
             latestCandidateDiagnostics = nil
             notifyStateChanged()
@@ -308,6 +314,7 @@ final class AIPerformanceService {
             lastKnownBackendKind = nil
 
             playbackPhase = .idle
+            pianoOutput = .init()
             resetPhraseInput()
 
             latestSchedule = []
