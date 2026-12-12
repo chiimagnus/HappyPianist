@@ -103,16 +103,22 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 | 空间呈现 | `GrandPiano` 装配琴键、制音器和踏板；欣赏运行时按实际时钟呈现模型及动作。 |
 
 两个 App target 直接编译 [Shared](../Shared/) 下的同一份源码，不从彼此的目录挑文件，也不另发 Swift 包。
-`Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端共用同一播放时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
+`Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端复用同一时钟实现，每次独立演出仍拥有自己的实际音频样本时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
 [Audio](../Shared/Audio/) 提供钢琴采样图和离线渲染。两端构建共用音乐与舞台装配脚本。
-AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台。AVP 的曲库解析、Volume 与 Mac 的相机各留在宿主内；原生动作生成、手部测量和接触研究不进入 Mac。
+AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台。AVP 的曲库解析、Volume 与 Mac 的相机各留在宿主内。
+共享 `RecitalSession` 当前仍持有曲库请求及窗口返回状态；这些宿主导航职责由 P3 收敛。
+原生动作生成、手部测量和接触研究仍位于 AVP 的 `Services/Recital/`，随 AVP 源码同步组编译，不进入 Mac；当前尚未建立研究与 AVP 正式 target 的编译隔离。
+`GrandPiano` 已集中钢琴机构，但几何类型仍与欣赏空间归档同文件，校验也使用欣赏归档错误；独立钢琴职责将在 P3 同步拆开，不能把当前目录共享视为已经完成该边界。
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
 `Packages/MusicXML` 已拆为格式包，当前仍直接依赖 MusicCore 与 ZIPFoundation，保留源文档的已支持语义、验证、分谱筛选及结构展开，不决定产品的钢琴归并、选择或手别。MusicXML → MusicCore 是待整改的过渡依赖，不符合上述长期目标；现行 manifest 和公共 API 尚未完成分离。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
-`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：Practice 和 Library 消费独立格式包，跨包记谱集成测试消费 PianoNotation。`Practice` 拥有钢琴分类与选择、手别建议、演奏解释与物理规划。独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。
+`Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：`Practice` 拥有钢琴分类与选择、演奏解释、物理事实、数值规划及当前播放投影；跨包记谱集成测试消费 PianoNotation。
+`Library` 的导入事务只调用 MusicXML 文件入口校验，不执行演奏准备或数值规划；它当前仅因曲谱路径解析复用准备错误而导入 Practice，manifest 也仍声明未被 Library 源码使用的 MusicCore。
+P2 将解除这条传递求解依赖：唯一 ScorePreparation 入口准备书写与音乐事实，欣赏归档加载和离线导出的实际装配点再接续专业引擎；该阶段验收须确认静态谱面和曲库不再传递链接接触 QP。
+独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
 
@@ -145,7 +151,7 @@ Volume 在前下沿使用单一原生玻璃 Ornament（`bottomFront`），避免
 正式 Volume 只加载人物、钢琴和必要照明；原房间研究由 Feature 归档保留，不进入原生加载链。
 每个异步加载阶段都检查取消、曲目身份与代次；失败或停止清理当次已加载引用。
 依据实体可见包围盒及 RealityView 局部坐标对人物和钢琴统一等比缩放；普通预览居中，真实大小按上述高度规则放置；舞台保持固定初始朝向，按该朝向的实际包围盒确定尺寸；用户通过真实空间中的头部移动观察，模拟器验收通过 Roamer 改变头部位姿，不再提供 App 内的预设视角。真实大小使用原生动态窗口缩放及物理尺寸补偿，优先保持源资产米制比例；仅使用系统允许的窗口尺寸和已授予的绘制余量，无法容纳完整 1:1 模型时显示实际比例。展示变换只作用于共享舞台根实体，不改变物理求解坐标，也不套用浏览器相机。
-切曲先释放旧实体，加载完成后再接入新实体；退出取消在途请求、移除 System 组件并释放模型和形态引用。
+切曲先清理旧演奏绑定、帧请求和呈现投影，再将新曲目绑定到同一舞台实体；退出且不进行窗口交接时取消在途请求、移除 System 组件并释放模型和形态引用。
 已有实际 Float 层级与 GPU 几何对照，完整双手演出、材质／法线表现、长期资源预算和真机体验仍未验收。
 萨蒂是共同音乐基准，完整人物演出尚未通过最终验收；隔离静态人物、短研究样例或 SDK 动画探针不能作为正式演出。
 
