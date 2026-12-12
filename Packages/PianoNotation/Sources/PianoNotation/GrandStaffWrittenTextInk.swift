@@ -20,7 +20,7 @@ struct GrandStaffWrittenTextInk: Equatable {
         // Shape in one reference em; explicit point/CSS sizes scale the
         // measured ink rather than selecting a second automatic fit.
         let size = 32.0
-        let font = resolvedFont(attributes, size: size, musicFont: musicFont)
+        let font = resolvedFont(attributes, size: size, musicFont: musicFont, metrics: metrics)
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let string = attributes["xml:space"] == "preserve" ? normalized :
@@ -85,7 +85,7 @@ struct GrandStaffWrittenTextInk: Equatable {
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let ratio = musicFont ? GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let ratio = musicFont ? metrics.musicFontRatio(attributes["font-size"])
             : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: referenceEmStaffSpaces)
         // Composite marks apply their own outer scale. Normalize the scalar
         // before creating paths instead of undoing a rounded path transform.
@@ -159,11 +159,11 @@ struct GrandStaffWrittenTextInk: Equatable {
     }
 
     private static func resolvedFont(
-        _ attributes: [String: String], size: Double, musicFont: Bool
+        _ attributes: [String: String], size: Double, musicFont: Bool, metrics: GrandStaffEngravingMetrics
     ) -> CTFont {
         if musicFont {
             try? PianoNotationFont.register()
-            return CTFontCreateWithName(PianoNotationFont.postScriptName as CFString, size, nil)
+            return CTFontCreateWithName(metrics.musicFont(local: attributes).postScriptName as CFString, size, nil)
         }
         let language = attributes["xml:lang"].map { $0 as CFString }
         let system = CTFontCreateUIFontForLanguage(.system, size, language) ??

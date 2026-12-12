@@ -148,8 +148,9 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         func headGeometry(_ note: Note, _ dim: GrandStaffStaffGeometry.Dimensions)
             -> (center: Double, left: Double, right: Double) {
             let item = itemByID[note.id.description]
-            let scale = dim.inkScale * metrics.glyphScale(size: note.source.appearance.effectiveSize(
-                isGrace: note.source.isGrace, isCue: note.source.isCue))
+            let size = note.source.appearance.effectiveSize(isGrace: note.source.isGrace, isCue: note.source.isCue)
+            let typography = GrandStaffNoteMusicSize(note.source.appearance, metrics: metrics)
+            let scale = dim.inkScale * (item?.glyphScale(metrics: metrics) ?? typography.headScale(size: size, metrics: metrics))
             let center = (item?.noteheadXOffset ?? 0) * metrics.noteheadColumnWidth * scale
             let head = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             return (center, center + head.minX * scale, center + head.maxX * scale)
@@ -249,14 +250,14 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         for item in items {
             let dim = dimensions(item.staffNumber, item.tick)
             let y = dim.baseline(item.staffStep)
-            let scale = dim.inkScale * metrics.glyphScale(size: item.noteSize)
+            let scale = dim.inkScale * item.glyphScale(metrics: metrics)
             let head = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             include(staff: item.staffNumber, height: dim.height,
                 low: y + head.minY * scale, high: y + head.maxY * scale)
         }
         for rest in rests where rest.isBodyVisible {
             let dim = dimensions(rest.staffNumber, rest.tick)
-            let scale = dim.inkScale * metrics.glyphScale(size: rest.noteSize)
+            let scale = dim.inkScale * rest.glyphScale(metrics: metrics)
             let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
             let y = dim.baseline(rest.staffStep)
             include(staff: rest.staffNumber, height: dim.height,
@@ -271,7 +272,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 let primary = stem.direction == chord.stem.direction
                 let beamed = primary && beamedChordIDs.contains(chord.id)
                 let length = (primary ? chord.tremoloStemLength(beamed: beamed, metrics: metrics) : metrics.defaultStemLength)
-                    * dim.inkScale * metrics.glyphScale(size: chord.noteSize)
+                    * dim.inkScale * chord.glyphScale(metrics: metrics)
                 let automatic = center + sign * length
                 let tip = stem.written.flatMap { written in
                     written.staffNumber == end.staffNumber || written.position?.defaultY == nil

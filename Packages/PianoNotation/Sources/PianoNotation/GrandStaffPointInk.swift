@@ -49,31 +49,31 @@ struct GrandStaffPointInk: Equatable {
             case let .dynamic(token):
                 guard let glyphs = dynamicGlyphs(token) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyphs.map(\.glyph).joined(),
-                    attributes: attributes, musicFont: true, referenceEmStaffSpaces: 2.7)
+                    attributes: attributes, musicFont: true, referenceEmStaffSpaces: 2.7, metrics: metrics)
             case let .beat(type, dots):
                 let glyphs = type.tupletUnitGlyph.glyph +
                     String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: dots)
                 shaped = GrandStaffWrittenTextInk.measure(glyphs, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: 2.0)
+                    musicFont: true, referenceEmStaffSpaces: 2.0, metrics: metrics)
             case let .symbol(name):
                 guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88)
+                    musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88, metrics: metrics)
             case let .octaveShift(size, direction, continuation):
                 guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: 2.88)
+                    musicFont: true, referenceEmStaffSpaces: 2.88, metrics: metrics)
             case .fermata:
                 guard let appearance = fermataAppearance,
                       let orientation = appearance.orientation,
                       let glyph = appearance.glyphToken(placement: orientation == .upright ? .above : .below) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: 4 * metrics.ordinaryMarkScale)
+                    musicFont: true, referenceEmStaffSpaces: 4 * metrics.ordinaryMarkScale, metrics: metrics)
                 reflected = glyph == .curlewSign && orientation == .inverted
             }
             switch run {
             case .text: break
-            default: sizeRatio = max(sizeRatio, GrandStaffWrittenFontSize.ratio(attributes["font-size"]))
+            default: sizeRatio = max(sizeRatio, metrics.musicFontRatio(attributes["font-size"]))
             }
             var placement = CGAffineTransform(a: 1, b: 0, c: 0,
                 d: reflected ? -1 : 1, tx: pen, ty: 0)

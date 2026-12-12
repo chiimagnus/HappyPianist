@@ -54,7 +54,7 @@ struct GrandStaffMeterInk {
     static func make(_ meter: ScoreMeter, metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
         guard meter.isPrintObjectVisible else { return nil }
         let attributes = meter.attributes
-        let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let scale = metrics.musicFontRatio(attributes["font-size"])
         let textAttributes = attributes.filter { ["font-family", "font-weight", "font-style", "font-size"].contains($0.key) }
         // The outer scale applies to the complete music signature. Word ink
         // is measured in the resolved text size and normalized before that scale.

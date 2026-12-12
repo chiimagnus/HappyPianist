@@ -51,7 +51,7 @@ extension ScoreArticulationAppearance {
               let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
-        let scale = metrics.ordinaryMarkScale * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"])
         guard let clearance = metrics.stemTipClearance(
             inkMinX: ink.minX * scale + horizontalOffset,
             inkMaxX: ink.maxX * scale + horizontalOffset,
@@ -79,7 +79,7 @@ extension ScoreArticulationAppearance {
         let placement = resolvedPlacement(voice: voice)
         let token = shape.glyphToken(placement: placement)
         let bounds = metrics.bounds(for: token)
-        let scale = metrics.ordinaryMarkScale * GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"])
         let offset = shape.isPause
             ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * scale / 2
             : nil

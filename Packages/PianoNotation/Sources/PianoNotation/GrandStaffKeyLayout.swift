@@ -62,12 +62,12 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         static func make(signature: ScoreKeySignature, cancellation: Bool = false,
                          selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement,
                          appearance: [String: String]? = nil,
-                         dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self {
+                         dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+                         metrics: GrandStaffEngravingMetrics = .init()) -> Self {
             let attributes = appearance ?? signature.attributes
-            let fontScale = GrandStaffWrittenFontSize.ratio(attributes["font-size"]) * dimensions.inkScale
+            let fontScale = metrics.musicFontRatio(attributes["font-size"]) * dimensions.inkScale
             let alterations = signature.alterations
             let traditional = signature.fifths != nil
-            let metrics = GrandStaffEngravingMetrics()
             var glyphs: [Glyph] = []
             var cursor = 0.0
             for index in selectedIndices ?? Array(alterations.indices) {
@@ -132,7 +132,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         cancellation: ScoreKeyCancellation?, clef: GrandStaffClefPlacement,
         precedingClef: GrandStaffClefPlacement? = nil, origin: Double,
         barlineExtent: Double?,
-        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+        metrics: GrandStaffEngravingMetrics = .init()
     ) -> Self {
         guard let signature, signature.isPrintObjectVisible else {
             return .init(inline: [], beforeBarline: nil, advance: 0)
@@ -157,7 +158,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             }
             return Run.make(signature: key, cancellation: true, selectedIndices: indices,
                 clef: isBeforeBarline ? precedingClef ?? clef : clef,
-                appearance: signature.attributes, dimensions: dimensions)
+                appearance: signature.attributes, dimensions: dimensions, metrics: metrics)
         }
         var beforeBarline: Run?
         var inline: [Run] = []
@@ -179,7 +180,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         } else if location != "right" {
             append(cancelledRun)
         }
-        append(Run.make(signature: signature, clef: clef, dimensions: dimensions))
+        append(Run.make(signature: signature, clef: clef, dimensions: dimensions, metrics: metrics))
         if location == "right" { append(cancelledRun) }
         let verticalOffset = inline.first?.verticalOffset(for: position) ?? 0
         inline = inline.map { $0.placed(at: $0.x, verticalOffset: verticalOffset) }

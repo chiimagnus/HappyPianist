@@ -17,6 +17,7 @@ struct GrandStaffChordLayoutService {
         let dotAttributes: [[String: String]]
         let inheritedDotARGB: UInt32?
         let noteSize: ScoreNoteSize
+        let musicSize: GrandStaffNoteMusicSize
         let ledgerStaffSteps: [Int]
         let isBodyVisible: Bool
         let dimensions: GrandStaffStaffGeometry.Dimensions
@@ -36,6 +37,7 @@ struct GrandStaffChordLayoutService {
             dotAttributes: [[String: String]] = [],
             inheritedDotARGB: UInt32? = nil,
             noteSize: ScoreNoteSize = .full,
+            musicSize: GrandStaffNoteMusicSize = .init(),
             ledgerStaffSteps: [Int] = [],
             isBodyVisible: Bool = true,
             dimensions: GrandStaffStaffGeometry.Dimensions = .standard
@@ -54,6 +56,7 @@ struct GrandStaffChordLayoutService {
             self.dotAttributes = dotAttributes
             self.inheritedDotARGB = inheritedDotARGB
             self.noteSize = noteSize
+            self.musicSize = musicSize
             self.ledgerStaffSteps = ledgerStaffSteps
             self.isBodyVisible = isBodyVisible
             self.dimensions = dimensions
@@ -87,6 +90,7 @@ struct GrandStaffChordLayoutService {
     struct Layout: Equatable {
         let chordID: String
         let noteSize: ScoreNoteSize
+        let musicSizeRatio: Double?
         let direction: GrandStaffStemDirection
         let isStemVisible: Bool
         let noteheadXOffsets: [String: Double]
@@ -151,6 +155,7 @@ struct GrandStaffChordLayoutService {
     private struct BaseLayout {
         let chord: Chord
         let noteSize: ScoreNoteSize
+        let musicSizeRatio: Double?
         let direction: GrandStaffStemDirection
         let isStemVisible: Bool
         let noteheadXOffsets: [String: Double]
@@ -193,10 +198,13 @@ struct GrandStaffChordLayoutService {
             let bodyNotes = bodyChord?.notes ?? []
             let referenceChord = bodyChord ?? chord
             let direction = resolvedDirection(for: referenceChord, among: chordsByTick[chord.tick] ?? [])
-            let noteSize = referenceChord.notes.map(\.noteSize).max {
-                metrics.glyphScale(size: $0) < metrics.glyphScale(size: $1)
-            } ?? .full
-            let chordScale = metrics.glyphScale(size: noteSize)
+            let reference = referenceChord.notes.max {
+                $0.musicSize.bodyScale(size: $0.noteSize, metrics: metrics)
+                    < $1.musicSize.bodyScale(size: $1.noteSize, metrics: metrics)
+            }
+            let noteSize = reference?.noteSize ?? .full
+            let musicSizeRatio = reference?.musicSize.note
+            let chordScale = metrics.glyphScale(size: noteSize, musicSizeRatio: musicSizeRatio)
             let attachmentOffset = direction == .up ? 0.5 : -0.5
             let displacements = noteheadOffsets(for: bodyNotes, direction: direction, chordScale: chordScale)
             // Convert each note's column units into a common stem attachment.
@@ -214,7 +222,7 @@ struct GrandStaffChordLayoutService {
                 )
             } ?? 0
             let offsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
-                let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
+                let ratio = chordScale / note.musicSize.headScale(size: note.noteSize, metrics: metrics)
                 return (note.id, (internalOffsets[note.id] ?? 0) + collisionShift * ratio)
             })
             let highToLow = referenceChord.notes.sorted(by: isVisuallyHigher)
@@ -227,7 +235,7 @@ struct GrandStaffChordLayoutService {
             if isStemVisible, bodyNotes.contains(where: { $0.sourceStem == .double }) {
                 let opposite: GrandStaffStemDirection = direction == .up ? .down : .up
                 let side: Double = opposite == .up ? 0.5 : -0.5
-                let ratio = metrics.glyphScale(size: end.noteSize) / chordScale
+                let ratio = end.musicSize.headScale(size: end.noteSize, metrics: metrics) / chordScale
                 let x = ((offsets[end.id] ?? 0)
                     - noteheadAttachmentOffset(note: end, direction: opposite, chordScale: chordScale)) * ratio + side
                 oppositeStem = GrandStaffNotationStem(direction: opposite, isVisible: true,
@@ -238,6 +246,7 @@ struct GrandStaffChordLayoutService {
             baseLayouts.append(BaseLayout(
                 chord: chord,
                 noteSize: noteSize,
+                musicSizeRatio: musicSizeRatio,
                 direction: direction,
                 isStemVisible: isStemVisible,
                 noteheadXOffsets: offsets,
@@ -262,6 +271,7 @@ struct GrandStaffChordLayoutService {
             Layout(
                 chordID: base.chord.id,
                 noteSize: base.noteSize,
+                musicSizeRatio: base.musicSizeRatio,
                 direction: base.direction,
                 isStemVisible: base.isStemVisible,
                 noteheadXOffsets: base.noteheadXOffsets,
@@ -331,7 +341,7 @@ struct GrandStaffChordLayoutService {
             }
             let maximumWidth = accidentalPlacements.compactMap { placement in
                 placement.note.accidentalBounds.map {
-                    $0.width * placement.note.accidentalStyle.scale(noteSize: placement.note.noteSize, metrics: metrics)
+                    $0.width * placement.note.accidentalStyle.scale(noteSize: placement.note.noteSize, metrics: metrics, inheritedMusicSize: placement.note.musicSize.note)
                 }
             }.max() ?? 0
             let baseRight = (groupNotes.map(\.rect.minX).min() ?? 0) - metrics.accidentalNoteheadGap
@@ -343,11 +353,13 @@ struct GrandStaffChordLayoutService {
             for placement in fixed + automatic {
                 guard let bounds = placement.note.accidentalBounds else { continue }
                 let style = placement.note.accidentalStyle
-                let scale = style.scale(noteSize: placement.note.noteSize, metrics: metrics)
+                let scale = style.scale(noteSize: placement.note.noteSize, metrics: metrics, inheritedMusicSize: placement.note.musicSize.note)
                 let dimensions = placement.note.dimensions
                 let centerY = dimensions.localY(style.position, automaticStep: placement.note.staffStep)
                 let fixedX = style.position?.defaultX != nil
-                let hasWrittenGeometry = style.position != nil || scale != metrics.glyphScale(size: placement.note.noteSize) || dimensions != .standard
+                let hasWrittenGeometry = style.position != nil || style.musicSizeRatio != nil
+                    || placement.note.musicSize.note != nil || metrics.musicSizeRatio != 1
+                    || scale != metrics.noteSizeRatio(placement.note.noteSize) || dimensions != .standard
                 // At most two candidate columns intersect any already placed rectangle:
                 // their width is bounded by maximumWidth and their stride exceeds it.
                 for column in 0 ... (fixedX ? 0 : placedMarks.count * 2 + 1) {
@@ -393,7 +405,7 @@ struct GrandStaffChordLayoutService {
             var placedDots: [PlacedMark] = []
 
             for placement in dottedNotes {
-                let scale = metrics.glyphScale(size: placement.note.noteSize)
+                let scale = placement.note.musicSize.bodyScale(size: placement.note.noteSize, metrics: metrics)
                 let direction = directionByChordID[placement.chordID] ?? .up
                 let verticalDirection = direction == .up ? 1 : -1
                 let initialStep = placement.note.staffStep.isMultiple(of: 2)
@@ -406,7 +418,8 @@ struct GrandStaffChordLayoutService {
                         count: placement.note.dotCount, attributes: placement.note.dotAttributes,
                         staffStep: placement.note.staffStep, automaticStep: automaticStep,
                         referenceLeft: placement.rect.minX, referenceRight: rightmostNote,
-                        noteScale: scale, metrics: metrics, inheritedARGB: placement.note.inheritedDotARGB,
+                        noteScale: scale, metrics: metrics, inheritedMusicSize: placement.note.musicSize.note,
+                        inheritedARGB: placement.note.inheritedDotARGB,
                         dimensions: placement.note.dimensions
                     )
                     let bounds = dots.compactMap { $0.inkBounds(metrics: metrics) }
@@ -430,9 +443,9 @@ struct GrandStaffChordLayoutService {
     private func ledgerLines(notePlacements: [NotePlacement]) -> [LedgerLine] {
         var segments: [LedgerKey: (xPosition: Double, minX: Double, maxX: Double)] = [:]
         for placement in notePlacements {
-            let bounds = placement.note.noteheadInk?.baseBounds(metrics: metrics,
+            let bounds = placement.note.noteheadInk?.baseBounds(metrics: metrics.withMusicSizeRatio(placement.note.musicSize.headOverride),
                 staffStep: placement.note.staffStep, noteSize: placement.note.noteSize) ?? metrics.noteheadViewportBounds
-            let scale = metrics.glyphScale(size: placement.note.noteSize)
+            let scale = placement.note.musicSize.headScale(size: placement.note.noteSize, metrics: metrics)
             for staffStep in placement.note.ledgerStaffSteps {
                 let key = LedgerKey(
                     tick: placement.tick,
@@ -513,7 +526,8 @@ struct GrandStaffChordLayoutService {
                 return lhs.id < rhs.id
             }
             if ordered.contains(where: { note in
-                if note.dimensions.staffScale != note.dimensions.inkScale { return true }
+                if note.dimensions.staffScale != note.dimensions.inkScale || metrics.musicSizeRatio != 1
+                    || note.musicSize.headOverride != nil { return true }
                 if note.noteheadInk?.measuredBodyBounds != nil { return true }
                 if case .text = note.noteheadInk { return true }
                 return note.noteheadInk?.isCluster == true
@@ -538,7 +552,7 @@ struct GrandStaffChordLayoutService {
 
     private func noteheadAttachmentOffset(note: Note, direction: GrandStaffStemDirection, chordScale: Double) -> Double {
         let sign: Double = direction == .up ? 1 : -1
-        let ratio = chordScale / metrics.glyphScale(size: note.noteSize)
+        let ratio = chordScale / note.musicSize.headScale(size: note.noteSize, metrics: metrics)
         if let bounds = note.noteheadInk?.measuredBodyBounds {
             let edge = direction == .up ? bounds.maxX : bounds.minX
             return sign * 0.5 * ratio - edge / metrics.noteheadColumnWidth
@@ -599,7 +613,7 @@ struct GrandStaffChordLayoutService {
                     let rect = noteheadRect(
                         note: note,
                         xOffset: (internalOffsets[note.id] ?? 0)
-                            + candidate * chordScale / metrics.glyphScale(size: note.noteSize)
+                            + candidate * chordScale / note.musicSize.headScale(size: note.noteSize, metrics: metrics)
                     )
                     return placedNotes.allSatisfy { placed in
                         placed.staffNumber != note.staffNumber || placed.rect.intersects(rect) == false
@@ -613,7 +627,7 @@ struct GrandStaffChordLayoutService {
     }
 
     private func noteheadCenterX(note: Note, xOffset: Double) -> Double {
-        xOffset * metrics.noteheadColumnWidth * metrics.glyphScale(size: note.noteSize)
+        xOffset * metrics.noteheadColumnWidth * note.musicSize.headScale(size: note.noteSize, metrics: metrics)
     }
 
     private func noteheadRect(note: Note, xOffset: Double) -> Rect {
@@ -622,9 +636,9 @@ struct GrandStaffChordLayoutService {
 
     private func noteheadRect(note: Note, centerX: Double) -> Rect {
         // ponytail: unknown glyphs reserve one neutral notehead box; add a real token before changing visible engraving.
-        let bounds = note.noteheadInk?.bounds(metrics: metrics, staffStep: note.staffStep,
+        let bounds = note.noteheadInk?.bounds(metrics: metrics.withMusicSizeRatio(note.musicSize.headOverride), staffStep: note.staffStep,
             noteSize: note.noteSize, enclosures: note.noteheadEnclosures) ?? metrics.noteheadViewportBounds
-        let scale = metrics.glyphScale(size: note.noteSize)
+        let scale = note.musicSize.headScale(size: note.noteSize, metrics: metrics)
         let centerY = note.dimensions.localInk(note.dimensions.baseline(note.staffStep))
         return Rect(
             minX: centerX + bounds.minX * scale,

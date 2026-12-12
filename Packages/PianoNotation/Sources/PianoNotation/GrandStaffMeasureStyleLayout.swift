@@ -126,7 +126,7 @@ enum GrandStaffMeasureStyleLayout {
                     result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff >= 2 ? 2 : 1)
                 }
             case let .measureRepeat(count, slashes):
-                guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.attributes) else { return }
+                guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.attributes, metrics: metrics) else { return }
                 path = numbered(ink, number: count == 1 ? nil : count, attributes: first.attributes, metrics: metrics)
             default: return
             }
@@ -173,7 +173,7 @@ enum GrandStaffMeasureStyleLayout {
                     result.hiddenIDs.formUnion(ordered.dropFirst().map(\.id))
                 }
             case let .beatRepeat(slashes, useDots, rhythm):
-                guard let ink = repeatInk(slashes: slashes, dots: useDots, attributes: span.attributes),
+                guard let ink = repeatInk(slashes: slashes, dots: useDots, attributes: span.attributes, metrics: metrics),
                       let beats = beatPattern(span.meter, explicit: rhythm) else { continue }
                 result.hiddenIDs.formUnion(eligible.map(\.id))
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
@@ -186,9 +186,9 @@ enum GrandStaffMeasureStyleLayout {
                 guard let beats = beatPattern(span.meter, explicit: rhythm) else { continue }
                 result.hiddenIDs.formUnion(eligible.map(\.id))
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
-                    var path = slashInk(type: beat.unit.type, attributes: span.attributes).path
+                    var path = slashInk(type: beat.unit.type, attributes: span.attributes, metrics: metrics).path
                     if useDots && beat.unit.dots > 0 {
-                        let dot = glyph(GrandStaffGlyphToken.augmentationDot.glyph, attributes: span.attributes)
+                        let dot = glyph(GrandStaffGlyphToken.augmentationDot.glyph, attributes: span.attributes, metrics: metrics)
                         var x = path.boundingRect.maxX + 0.35 - dot.boundingRect.minX
                         for _ in 0..<beat.unit.dots {
                             path.addPath(dot, transform: .init(translationX: x, y: 0.5))
@@ -233,14 +233,14 @@ enum GrandStaffMeasureStyleLayout {
         }
     }
 
-    static func slashInk(type: ScoreNoteType, attributes: [String: String]) -> (token: GrandStaffGlyphToken, path: Path) {
+    static func slashInk(type: ScoreNoteType, attributes: [String: String], metrics: GrandStaffEngravingMetrics = .init()) -> (token: GrandStaffGlyphToken, path: Path) {
         let token = type.noteheadInk(sourceToken: "slash", filled: nil)?.glyphToken ?? .noteheadSlashVerticalEnds
-        return (token, centered(glyph(token.glyph, attributes: attributes)))
+        return (token, centered(glyph(token.glyph, attributes: attributes, metrics: metrics)))
     }
 
-    private static func glyph(_ text: String, attributes: [String: String]) -> Path {
+    private static func glyph(_ text: String, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
         Path(GrandStaffWrittenTextInk.measure(text, attributes: attributes,
-            musicFont: true, referenceEmStaffSpaces: 4).path)
+            musicFont: true, referenceEmStaffSpaces: 4, metrics: metrics).path)
     }
 
     private static func centered(_ path: Path) -> Path {
@@ -248,20 +248,20 @@ enum GrandStaffMeasureStyleLayout {
     }
 
     /// SMuFL bar-repeat components (E500–E505) also support custom slash counts.
-    private static func repeatInk(slashes: Int, dots: Bool, attributes: [String: String]) -> Path? {
+    private static func repeatInk(slashes: Int, dots: Bool, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path? {
         guard slashes > 0, slashes <= 1024 else { return nil }
         if dots, let canonical = [1: GrandStaffGlyphToken.repeat1Bar.glyph, 2: GrandStaffGlyphToken.repeat2Bars.glyph, 4: GrandStaffGlyphToken.repeat4Bars.glyph][slashes] {
-            return centered(glyph(canonical, attributes: attributes))
+            return centered(glyph(canonical, attributes: attributes, metrics: metrics))
         }
-        let slash = glyph(GrandStaffGlyphToken.repeatBarSlash.glyph, attributes: attributes)
-        let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let slash = glyph(GrandStaffGlyphToken.repeatBarSlash.glyph, attributes: attributes, metrics: metrics)
+        let scale = metrics.musicFontRatio(attributes["font-size"])
         var path = Path()
         for index in 0..<slashes {
             path.addPath(slash, transform: .init(translationX: Double(index) * 0.92 * scale, y: 0))
         }
         if dots {
-            let upper = glyph(GrandStaffGlyphToken.repeatBarUpperDot.glyph, attributes: attributes)
-            let lower = glyph(GrandStaffGlyphToken.repeatBarLowerDot.glyph, attributes: attributes)
+            let upper = glyph(GrandStaffGlyphToken.repeatBarUpperDot.glyph, attributes: attributes, metrics: metrics)
+            let lower = glyph(GrandStaffGlyphToken.repeatBarLowerDot.glyph, attributes: attributes, metrics: metrics)
             path.addPath(upper, transform: .init(translationX: path.boundingRect.minX - upper.boundingRect.minX, y: 0))
             path.addPath(lower, transform: .init(translationX: path.boundingRect.maxX - lower.boundingRect.maxX, y: 0))
         }
@@ -281,7 +281,7 @@ enum GrandStaffMeasureStyleLayout {
     }
 
     private static func multipleRestInk(count: Int, useSymbols: Bool, attributes: [String: String], metrics: GrandStaffEngravingMetrics) -> Path {
-        let scale = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+        let scale = metrics.musicFontRatio(attributes["font-size"])
         var path = Path()
         if useSymbols {
             var x = 0.0
@@ -289,7 +289,7 @@ enum GrandStaffMeasureStyleLayout {
                 (2, .restDoubleWhole, 0), (1, .restWhole, 1)]
             var remaining = count
             for (value, token, y) in values {
-                let mark = glyph(token.glyph, attributes: attributes)
+                let mark = glyph(token.glyph, attributes: attributes, metrics: metrics)
                 for _ in 0..<(remaining / value) {
                     path.addPath(mark, transform: .init(translationX: x - mark.boundingRect.minX, y: y))
                     x += mark.boundingRect.width + 0.65 * scale

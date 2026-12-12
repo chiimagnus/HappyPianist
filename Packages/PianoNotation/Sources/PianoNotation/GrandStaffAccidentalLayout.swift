@@ -4,17 +4,18 @@ import MusicCore
 /// Independent symbol size and written position; never changes the owning pitch.
 struct GrandStaffAccidentalStyle: Equatable {
     let size: ScoreNoteSize?
-    let fontSizeRatio: Double
+    let musicSizeRatio: Double?
     let position: GrandStaffWrittenPosition?
 
-    init(attributes: [String: String] = [:]) {
-        size = attributes["size"].flatMap(ScoreNoteSize.init(rawValue:))
-        fontSizeRatio = GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+    init(attributes: [String: String] = [:], metrics: GrandStaffEngravingMetrics = .init()) {
+        size = attributes["size"].flatMap(ScoreNoteSize.init(writtenToken:))
+        musicSizeRatio = metrics.explicitMusicSizeRatio(attributes["font-size"])
         position = GrandStaffWrittenPosition(attributes)
     }
 
-    func scale(noteSize: ScoreNoteSize, metrics: GrandStaffEngravingMetrics) -> Double {
-        metrics.glyphScale(size: size ?? noteSize) * fontSizeRatio
+    func scale(noteSize: ScoreNoteSize, metrics: GrandStaffEngravingMetrics,
+               inheritedMusicSize: Double? = nil) -> Double {
+        metrics.noteSizeRatio(size ?? noteSize) * (musicSizeRatio ?? inheritedMusicSize ?? metrics.musicSizeRatio)
     }
 }
 
