@@ -131,20 +131,6 @@ public struct PianoFingeringPlanner: Sendable {
         })
     }
 
-    public func planOffMain(
-        contacts: PianoKeyContactTimeline,
-        keyboardLayout: PianoFingeringKeyboardLayout
-    ) async throws -> Plan {
-        try Task.checkCancellation()
-        let task = Task.detached(priority: .userInitiated) { [self, contacts, keyboardLayout] in
-            try plan(contacts: contacts, keyboardLayout: keyboardLayout)
-        }
-        return try await withTaskCancellationHandler(
-            operation: { try await task.value },
-            onCancel: { task.cancel() }
-        )
-    }
-
     private func plan(
         contacts: [ResolvedContact],
         hand: ScoreHand,
