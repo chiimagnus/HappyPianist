@@ -35,4 +35,6 @@ Mac 的 `HappyPianistMacApp.swift` 归 App，`MacRecitalView.swift` 与 `Recital
 
 ## 阶段验收
 
+继续核销[独立能力保全](../../../docs/architecture.md#independent-capability-contract)及其[验收要求](../../../docs/testing.md#independent-capability-acceptance)；本阶段职责分离不以转移或削减既有能力取得无依赖。
+
 按 P1 基线与测试指南核对 R1 完整路径、共享音频、宿主实际编译/安装、移动文件身份及受影响的欣赏回归；逐项解释必要资源根因修复引起的可观察变化，不能靠删除失败断言或降低功能取得绿色。明确无法执行的真实条件及补验。阶段审计 Go 后进入 P5。

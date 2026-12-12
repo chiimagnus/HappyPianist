@@ -12,7 +12,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 - 推断书写事实：小节、音符时值、音高拼写、休止、声部、谱表、必要连线与连音组；注明来源、算法版本、配置及可疑处，可独立修订。
 - 唯一运行事实：由原始演奏及书写映射构造现有 `ScorePerformancePlan`，同一音符可对应多个书写片段。Notation 消费书写与发生映射；声音、琴键、手部消费实际演奏时序，不能用推断后 MusicXML 的默认演奏解释替换原 MIDI。
 
-沿用 P0 已收敛的共同音乐事实与演奏计划边界，优先做薄 MIDI 文件 adapter 与共有准备出口；不在实时设备模块内重新建立文件记谱路径；不预建第二套领域框架，不要求通过生成临时 MusicXML 文件才可播放。MusicXML 专属的连奏、装饰音、力度与反复解释保持原有语义。依据 [MIDI Association 规范入口](https://midi.org/specifications) 中实际适用的 Standard MIDI Files 规范及 [MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/) 建立输入边界；格式支持与 Apple SDK 可用性以实际测试为准。
+沿用 P0 已收敛的共同音乐事实与演奏计划边界，优先做薄 MIDI 文件 adapter 与共有准备出口；不在实时设备模块内重新建立文件记谱路径；不预建第二套领域框架，不要求通过生成临时 MusicXML 文件才可播放。MusicXML 源声明、作用域、源关联与反复结构继续由独立 SDK 提供，产品演奏策略保持既有结果；中立模型从类型化结果构造，不把 MIDI 原始演奏经过 MusicXML 重解释。依据 [MIDI Association 规范入口](https://midi.org/specifications) 中实际适用的 Standard MIDI Files 规范及 [MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/) 建立输入边界；格式支持与 Apple SDK 可用性以实际测试为准。
 
 ## 任务
 
