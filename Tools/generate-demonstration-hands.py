@@ -20,8 +20,11 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 
+import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 
 ASSET_DIRECTORY = os.path.join(
@@ -50,6 +53,7 @@ class FingerDefinition:
     width: float
 
 
+WRIST = (0, -0.045, 0)
 RIGHT_FINGERS = (
     FingerDefinition(
         "thumb",
@@ -114,7 +118,40 @@ def source_blend_path() -> str:
     return blend_path
 
 
-def make_hand_surface(hand: str, _: tuple[FingerDefinition, ...]) -> bpy.types.Object:
+def fit_bind_surface(mesh: bpy.types.Mesh, fingers: tuple[FingerDefinition, ...], hand: str) -> None:
+    # Interior landmarks (mm) in the scaled CC0 right-hand surface, wrist then
+    # thumb through little finger. The source fingers spread and curl at rest.
+    source = np.array([
+        (-2, -45, 4),
+        (-17, 17, -6), (-35, 37, -11), (-46, 54, -14), (-54, 66, -16),
+        (-17, 36, -2), (-22, 65, 1), (-29, 91, 1), (-34, 116, -7),
+        (-5, 39, 0), (-7, 68, 2), (-9, 96, 1), (-11, 125, -8),
+        (8, 37, -2), (7, 65, 0), (9, 94, -1), (8, 118, -12),
+        (17, 31, -6), (19, 57, -5), (28, 82, -7), (32, 101, -12),
+    ]) * 0.001
+    if hand == "left":
+        source[:, 0] *= -1
+    target = np.array([WRIST, *(point for finger in fingers for point in finger.joints)])
+
+    # Interpolate the offsets in the hand plane, not in 3D: opposite sides
+    # of each finger must move together, preserving pad thickness.
+    def basis(points):
+        xy = points[:, :2]
+        distance = np.linalg.norm(xy[:, None] - source[:, :2], axis=2)
+        return np.column_stack((distance, np.ones(len(xy)), xy))
+
+    controls = basis(source)
+    constraints = np.column_stack((controls[:, -3:].T, np.zeros((3, 3))))
+    weights = np.linalg.solve(
+        np.vstack((controls, constraints)),
+        np.vstack((target - source, np.zeros((3, 3)))),
+    )
+    points = np.array([vertex.co[:] for vertex in mesh.vertices])
+    for vertex, offset in zip(mesh.vertices, basis(points) @ weights, strict=True):
+        vertex.co += Vector(offset)
+
+
+def make_hand_surface(hand: str, fingers: tuple[FingerDefinition, ...]) -> bpy.types.Object:
     # Blender Foundation Human Base Meshes v1.0.0, CC0. We retain its animation-ready
     # quad topology, then replace the material and skeleton for this product-specific rig.
     with bpy.data.libraries.load(source_blend_path(), link=False) as (source, target):
@@ -141,6 +178,7 @@ def make_hand_surface(hand: str, _: tuple[FingerDefinition, ...]) -> bpy.types.O
     surface.data.transform((basis * 0.64).to_4x4())
     if basis.determinant() < 0:
         surface.data.flip_normals()
+    fit_bind_surface(surface.data, fingers, hand)
     surface.data.update()
     for polygon in surface.data.polygons:
         polygon.use_smooth = True
@@ -189,7 +227,7 @@ def make_armature(hand: str, fingers: tuple[FingerDefinition, ...]) -> bpy.types
     bpy.ops.object.mode_set(mode="EDIT")
 
     wrist = armature_data.edit_bones.new("wrist")
-    wrist.head = (0, -0.045, 0)
+    wrist.head = WRIST
     wrist.tail = (0, 0, 0)
     wrist.use_deform = True
 
@@ -235,6 +273,40 @@ def validate_rig(surface: bpy.types.Object, armature: bpy.types.Object) -> None:
         )
 
 
+def validate_skin(surface: bpy.types.Object, armature: bpy.types.Object) -> None:
+    mesh = surface.data
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        if not all(edge.is_contiguous for edge in bm.edges) or bm.calc_volume(signed=True) <= 0:
+            raise RuntimeError("Hand must be closed with outward winding")
+        skin = BVHTree.FromBMesh(bm)
+        for bone in armature.data.bones:
+            point, normal, _, _ = skin.find_nearest(bone.head_local)
+            if (bone.head_local - point).dot(normal) >= 0:
+                raise RuntimeError(f"Joint outside bind surface: {bone.name}")
+    finally:
+        bm.free()
+
+    # The pinned CC0 model labels fingernails (10) and each distal phalanx.
+    sets = mesh.attributes[".sculpt_face_set"].data
+
+    def vertices(region: int) -> set[int]:
+        return {v for face in mesh.polygons if sets[face.index].value == region for v in face.vertices}
+
+    nails = vertices(10)
+    for finger, region in zip(RIGHT_FINGERS, (21, 3, 4, 5, 11), strict=True):
+        tip = vertices(region)
+        nail, pad = tip & nails, tip - nails
+        if not nail or not pad or np.mean([mesh.vertices[i].co.z for i in nail]) <= np.mean(
+            [mesh.vertices[i].co.z for i in pad]
+        ):
+            raise RuntimeError(f"Fingernail not on dorsal side: {finger.name}")
+        groups = {surface.vertex_groups[f"{finger.name}_{i}"].index for i in range(4)}
+        if any(sum(g.weight for g in mesh.vertices[v].groups if g.group in groups) <= 0.5 for v in tip):
+            raise RuntimeError(f"Wrong finger controls distal skin: {finger.name}")
+
+
 def export_hand(hand: str, surface: bpy.types.Object, armature: bpy.types.Object) -> str:
     os.makedirs(ASSET_DIRECTORY, exist_ok=True)
     filename = f"PianoDemonstrationHand{hand.title()}.usdc"
@@ -265,6 +337,7 @@ def build_hand(hand: str) -> tuple[bpy.types.Object, bpy.types.Object]:
     armature = make_armature(hand, fingers)
     bind_surface(surface, armature)
     validate_rig(surface, armature)
+    validate_skin(surface, armature)
     export_hand(hand, surface, armature)
     return surface, armature
 
