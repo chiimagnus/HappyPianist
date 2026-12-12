@@ -75,6 +75,7 @@
 				"Services/Recital/RecitalAudioPlayer.swift",
 				"Services/Recital/RecitalCompleteMotion.swift",
 				"Services/Recital/RecitalNativeImportContract.swift",
+				"Services/Recital/RecitalNoteBeams.swift",
 				"Services/Recital/RecitalPerformerPose.swift",
 				"Services/Recital/RecitalResearchMotion.swift",
 				"Services/Recital/RecitalScorePaper.swift",

@@ -98,6 +98,11 @@ struct RecitalPianoGeometry: Codable, Sendable {
         let node: String
         let maxAngle: Float
         let pivot: [Float]
+        let black: Bool
+        let x: Float
+        let width: Float
+        let top: Float
+        let back: Float
     }
     struct Pedal: Codable, Sendable {
         let node: String
@@ -133,7 +138,8 @@ struct RecitalPianoGeometry: Codable, Sendable {
               keys.count == 88, keys.map(\.midi) == Array(21...108),
               Set(keys.map(\.node)).count == 88,
               keys.allSatisfy({ !$0.node.isEmpty && $0.maxAngle.isFinite && $0.maxAngle > 0
-                  && $0.maxAngle < 0.5 && vector($0.pivot) }),
+                  && $0.maxAngle < 0.5 && vector($0.pivot)
+                  && $0.x.isFinite && $0.width.isFinite && $0.width > 0 && $0.top.isFinite && $0.back.isFinite }),
               !sustain.node.isEmpty, sustain.axis == [1, 0, 0], vector(sustain.pivot),
               sustain.maxAngle.isFinite, sustain.maxAngle > 0, sustain.maxAngle < 0.5,
               !dampers.node.isEmpty, dampers.lift.isFinite, dampers.lift > 0, dampers.lift <= 0.02,

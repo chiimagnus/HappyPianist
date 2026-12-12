@@ -106,7 +106,12 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。公开与 Debug 多曲目清单、完整计数及尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
 曲库仅读取 MusicXML，欣赏使用同版原生演奏计划与统一 YDP Grand Piano 音源实时生成声音，归档不再分发 WAV；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
 同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
-以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱和琴键提示。
+以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱、琴键提示和音符光柱。
+
+在 Mac 欣赏控制条或 Vision Pro 琴键提示旁，点波形按钮开关「音符光柱」。两端默认关闭，各自在本机记住选择。
+左手蓝色，右手绿色。光柱提前最多 3.2 秒出现，落到对应琴键时变亮，松键即消失。
+它显示计划中的击键，不代表人物手指已实际接触，也不依赖「琴键提示」开关。
+
 默认舞台选择 `Resources/Performer/Rain/performer.usdz` 和 `Resources/Piano/piano.usdz`，不包含房间。Rain 保留原始尺度和静态坐姿，曲库显示角色署名及许可；钢琴为 CC0 Baby Grand Piano。音乐音源独立复用下述 YDP 资源。
 钢琴 USDZ 不包含曲谱。欣赏从同版 MusicXML 的书写顺序生成原生五线谱开篇，使用 `musicDesk` 标定在谱架创建独立薄纸实体及内存纹理，不写回仓库，也不分发预制 PDF / PNG。通用曲库预览不显示谱纸。当前按谱架容量最多呈现两页，完整专业分页与翻页不在本轮范围。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
 新琴体不继承旧人物／钢琴动态验收证据。

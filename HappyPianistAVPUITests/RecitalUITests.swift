@@ -487,9 +487,11 @@ final class RecitalUITests: XCTestCase {
         XCTAssertFalse(element(app, "recital.playPause").exists, "Must not offer unrelated playback")
         XCTAssertFalse(element(app, "recital.progress").exists)
         XCTAssertFalse(element(app, "recital.score").exists)
-        let hints = element(app, "recital.keyHints")
-        XCTAssertTrue(hints.exists)
-        XCTAssertFalse(hints.isEnabled)
+        for id in ["recital.keyHints", "recital.noteBeams"] {
+            let toggle = element(app, id)
+            XCTAssertTrue(toggle.exists)
+            XCTAssertFalse(toggle.isEnabled)
+        }
         closeRecital(app, title: title)
     }
 
@@ -649,7 +651,7 @@ final class RecitalUITests: XCTestCase {
         let app = launch()
         openReference(app)
         for id in ["recital.playPause", "recital.replay", "recital.progress", "recital.score",
-                   "recital.lifeSize", "recital.keyHints", "recital.close"] {
+                   "recital.lifeSize", "recital.keyHints", "recital.noteBeams", "recital.close"] {
             XCTAssertTrue(element(app, id).exists, "Missing essential control: \(id)")
         }
         for id in ["recital.programme", "recital.about", "recital.stageSettings", "recital.atmosphere",
@@ -697,6 +699,33 @@ final class RecitalUITests: XCTestCase {
         closeRecital(app, title: referenceTitle)
     }
 
+
+    @MainActor
+    func testNoteBeamsPersistAcrossRecitalsIndependentlyOfKeyHints() throws {
+        let app = launch()
+        selectReference(app)
+        let title = openRecital(app)
+        let beams = element(app, "recital.noteBeams")
+        let hints = element(app, "recital.keyHints")
+        ready(beams, timeout: 90)
+        let original = try XCTUnwrap(beams.value as? String)
+        let changed = original == "开启" ? "关闭" : "开启"
+        assertValue(hints, "关闭")
+        tap(beams)
+        assertValue(beams, changed)
+        assertValue(hints, "关闭")
+        tap(hints)
+        assertValue(hints, "开启")
+        assertValue(beams, changed)
+        closeRecital(app, title: title)
+
+        XCTAssertEqual(openRecital(app), title)
+        ready(beams, timeout: 90)
+        assertValue(beams, changed)
+        tap(beams)
+        assertValue(beams, original)
+        closeRecital(app, title: title)
+    }
 
     @MainActor
     func testKeyHintsPreservePlayingAndScale() throws {

@@ -11,6 +11,7 @@ struct RecitalCamera: View {
 
     let root: Entity
     let angle: Angle
+    let noteBeamsEnabled: Bool
     @State private var camera = PerspectiveCamera()
     @State private var zoom = 1.0
     @GestureState private var magnification = 1.0
@@ -48,8 +49,14 @@ struct RecitalCamera: View {
         case .hands, .keys:
             guard let middleC = root.findEntity(named: "key_60") else { return }
             let key = middleC.visualBounds(relativeTo: nil)
-            target = [key.center.x, key.max.y + 0.04, key.center.z]
-            offset = angle == .hands ? [0.7, 0.44, 0.52] : [0, 1.45, 0.12]
+            // A vertical beam seen end-on collapses to a dot. Keep its full run in the overhead view.
+            if angle == .keys && noteBeamsEnabled {
+                target = [key.center.x, key.max.y + 0.06, key.center.z - 0.045]
+                offset = [0, 1.31, 0.39]
+            } else {
+                target = [key.center.x, key.max.y + 0.04, key.center.z]
+                offset = angle == .hands ? [0.7, 0.44, 0.52] : [0, 1.45, 0.12]
+            }
         }
         camera.camera.fieldOfViewInDegrees = 42
         camera.look(at: target, from: target + offset * (max(1, 1.5 / aspect) / zoom), relativeTo: nil)

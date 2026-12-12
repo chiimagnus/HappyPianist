@@ -102,7 +102,7 @@ struct RecitalWindowView: View {
                 }
                 #endif
                 RecitalStageControls(settings: $volumeSettings, placement: renderedPlacement,
-                                     hasProgram: session.program != nil)
+                                     session: session)
                     .disabled(session.spatialState != .open)
                 Button {
                     Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
@@ -287,7 +287,7 @@ private struct RecitalPlaybackStatusView: View {
 private struct RecitalStageControls: View {
     @Binding var settings: RecitalVolumeSettings
     let placement: RecitalVolumeLayout.Placement?
-    let hasProgram: Bool
+    let session: RecitalSession
     @State private var showsHeight = false
 
     var body: some View {
@@ -327,16 +327,26 @@ private struct RecitalStageControls: View {
                     heightControls(height)
                 }
             }
-            Toggle(isOn: $settings.illuminateKeys) {
-                Label("琴键提示", systemImage: "pianokeys").labelStyle(.iconOnly)
-                    .frame(minWidth: 60, minHeight: 60)
+            Group {
+                Toggle(isOn: $settings.illuminateKeys) {
+                    Label("琴键提示", systemImage: "pianokeys").labelStyle(.iconOnly)
+                        .frame(minWidth: 60, minHeight: 60)
+                }
+                .accessibilityIdentifier("recital.keyHints")
+                .accessibilityValue(settings.illuminateKeys ? "开启" : "关闭")
+                Toggle(isOn: Binding(get: { session.noteBeamsEnabled },
+                                     set: { session.setNoteBeamsEnabled($0) })) {
+                    Label("音符光柱", systemImage: "waveform.path").labelStyle(.iconOnly)
+                        .frame(minWidth: 60, minHeight: 60)
+                }
+                .accessibilityIdentifier("recital.noteBeams")
+                .accessibilityValue(session.noteBeamsEnabled ? "开启" : "关闭")
+                .help("音符光柱")
             }
             .toggleStyle(.button)
             .buttonBorderShape(.circle)
             .controlSize(.extraLarge)
-            .accessibilityIdentifier("recital.keyHints")
-            .accessibilityValue(settings.illuminateKeys ? "开启" : "关闭")
-            .disabled(!hasProgram)
+            .disabled(session.program == nil)
         }
     }
 
