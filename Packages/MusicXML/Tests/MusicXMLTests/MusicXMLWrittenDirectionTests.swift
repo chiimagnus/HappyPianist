@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -38,32 +37,33 @@ func writtenDirectionsRetainSourceTreeScopesAndRepeatBoundary(variant: Int) thro
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: folder, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: folder, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     let events = score.writtenDirections
+    let elements = try events.map { try #require($0.sourceElement) }
     try #require(events.count == 6)
-    #expect(events.map(\.element.name) == ["dynamics", "dynamics", "words", "words", "metronome", "words"])
+    #expect(elements.map(\.name) == ["dynamics", "dynamics", "words", "words", "metronome", "words"])
     #expect(events.map(\.sourceElementOrdinal) == [0, 1, 2, 3, 0, 0])
     #expect(events.map(\.tick) == [q/2, q/2, q/2, q, q+q/4, 2*q])
-    #expect(events.allSatisfy { $0.scope == ScoreEventScope(partID: "P1", staff: 2, voice: 3) })
+    #expect(events.allSatisfy { $0.scope == MusicXMLScope(partID: "P1", staff: 2, voice: 3) })
     #expect(events.allSatisfy { $0.sourceID.sourceMeasureNumberToken == "a" && $0.voiceToken == "3" })
     #expect(events.map(\.offsetToken) == ["-2", "-2", "-2", "-2", "1", nil])
-    #expect(events.map { $0.offsetAttributes["sound"] } == ["no", "no", "no", "no", "yes", nil])
+    #expect(events.map { $0.sourceOffsetAttributes.sourceValue(for: "sound") } == ["no", "no", "no", "no", "yes", nil])
     #expect(Set(events.map(\.id)).count == events.count)
-    #expect(events[0].directionAttributes["id"] == "d1")
-    #expect(events[0].element.attributes["id"] == "dyn")
-    #expect(events[0].element.attributes["placement"] == "below")
+    #expect(events[0].sourceDirectionAttributes.sourceValue(for: "id") == "d1")
+    #expect(elements[0].attributes["id"] == "dyn")
+    #expect(elements[0].attributes["placement"] == "below")
     #expect(events[0].placementToken == "above")
-    #expect(events[0].element.children.map(\.name) == ["sfz", "p"])
-    #expect(events[1].element.children.map(\.name) == ["ff"])
-    #expect(events[2].element.text == "dolce")
-    #expect(events[3].element.text == "espressivo")
+    #expect(elements[0].children.map(\.name) == ["sfz", "p"])
+    #expect(elements[1].children.map(\.name) == ["ff"])
+    #expect(elements[2].text == "dolce")
+    #expect(elements[3].text == "espressivo")
     #expect(events[4].isPrintObjectVisible == false)
-    #expect(events[4].element.children.map(\.name) == ["beat-unit", "beat-unit-dot", "per-minute"])
-    #expect(events[4].element.children.last?.text == "60-72")
+    #expect(elements[4].children.map(\.name) == ["beat-unit", "beat-unit-dot", "per-minute"])
+    #expect(elements[4].children.last?.text == "60-72")
     #expect(score.filtering(toPartIDs: []).writtenDirections.isEmpty)
     #expect(score.filtering(toPartIDs: ["P1"]).writtenDirections == events)
 
@@ -73,7 +73,7 @@ func writtenDirectionsRetainSourceTreeScopesAndRepeatBoundary(variant: Int) thro
     for pass in 0...1 {
         let actual = expanded.writtenDirections.filter { $0.performedOccurrenceIndex == pass }
         #expect(actual.map(\.sourceID) == events.map(\.sourceID))
-        #expect(actual.map(\.element) == events.map(\.element))
+        #expect(actual.map(\.sourceElement) == events.map(\.sourceElement))
         #expect(actual.map(\.tick) == events.map { $0.tick + pass * 2*q })
         #expect(actual.allSatisfy { $0.measureStartTick == pass * 2*q })
     }

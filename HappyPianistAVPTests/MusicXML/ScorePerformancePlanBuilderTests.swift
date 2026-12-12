@@ -12,7 +12,7 @@ func timingScheduleRecordsGenericInterpretationProfileForArticulation() {
         measureNumber: 1,
         tick: 0,
         durationTicks: ScoreTimebase.ticksPerQuarter,
-        midiNote: 60,
+        writtenPitch: .init(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         staff: 1,
@@ -33,7 +33,7 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
         measureNumber: 1,
         tick: 0,
         durationTicks: ScoreTimebase.ticksPerQuarter,
-        midiNote: 60,
+        writtenPitch: .init(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         staff: 1,
@@ -56,7 +56,7 @@ func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() {
             measureNumber: 1,
             tick: 0,
             durationTicks: 240,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             slurs: [makeSlur(typeToken: "start", numberToken: "2")],
@@ -68,7 +68,7 @@ func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() {
             measureNumber: 1,
             tick: 480,
             durationTicks: 480,
-            midiNote: 62,
+            writtenPitch: .init(step: "D", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             slurs: [makeSlur(typeToken: "stop", numberToken: "2")],
@@ -94,7 +94,7 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
         measureNumber: 1,
         tick: 0,
         durationTicks: ScoreTimebase.ticksPerQuarter,
-        midiNote: 60,
+        writtenPitch: .init(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         staff: 1,
@@ -127,7 +127,7 @@ func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() {
             measureNumber: 1,
             tick: 0,
             durationTicks: 480,
-            midiNote: 60,
+            writtenPitch: .init(step: "C", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             slurs: [makeSlur(typeToken: "start")],
@@ -140,7 +140,7 @@ func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() {
             measureNumber: 1,
             tick: 480,
             durationTicks: 480,
-            midiNote: 62,
+            writtenPitch: .init(step: "D", octave: 4, alter: 0),
             isRest: false,
             isChord: false,
             slurs: [makeSlur(typeToken: "stop")],
@@ -186,8 +186,8 @@ func performancePlanBuilderMergesTieChainWithoutLosingContributors() throws {
     let event = try #require(plan.noteEvents.first)
 
     #expect(plan.noteEvents.count == 1)
-    #expect(event.sourceNoteID == firstID)
-    #expect(event.contributingSourceNoteIDs == [firstID, secondID])
+    #expect(event.sourceNoteID == MusicXMLCoreMapping.noteID(firstID))
+    #expect(event.contributingSourceNoteIDs == [firstID, secondID].map(MusicXMLCoreMapping.noteID))
     #expect(event.writtenOnTick == 0)
     #expect(event.writtenOffTick == 960)
     #expect(event.performedOffTick == 960)
@@ -198,7 +198,7 @@ func performancePlanBuilderMergesTieChainWithoutLosingContributors() throws {
 func performancePlanBuilderReplacesSourceNoteWithGeneratedEvents() throws {
     let sourceID = makeSourceNoteID(sourceOrdinal: 0, voice: 1)
     let note = makeIdentifiedNote(sourceID: sourceID, occurrenceIndex: 0, tick: 0, voice: 1)
-    let notationID = ScoreNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: 0)
+    let notationID = ScoreNotationSourceID(sourceNoteID: MusicXMLCoreMapping.noteID(sourceID), sourceOrdinal: 0)
     let baseSchedule = ScoreTimingScheduleBuilder().build(notes: [note])
     let schedule = ScoreTimingSchedule(
         entries: baseSchedule.entries,
@@ -302,8 +302,8 @@ private func makePerformancePlan(
     )
 }
 
-private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> ScoreSourceNoteID {
-    ScoreSourceNoteID(
+private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> MusicXMLNoteID {
+    MusicXMLNoteID(
         partID: "P1",
         sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1",
@@ -314,14 +314,14 @@ private func makeSourceNoteID(sourceOrdinal: Int, voice: Int) -> ScoreSourceNote
 }
 
 private func makeIdentifiedNote(
-    sourceID: ScoreSourceNoteID,
+    sourceID: MusicXMLNoteID,
     occurrenceIndex: Int,
     tick: Int,
     voice: Int,
-    articulations: Set<ScoreArticulation> = [],
-    ties: [ScoreTie] = [],
-    slurs: [ScoreSlur] = [],
-    performanceNotations: [ScorePerformanceNotation] = []
+    articulations: Set<MusicXMLArticulation> = [],
+    ties: [MusicXMLTie] = [],
+    slurs: [MusicXMLSlur] = [],
+    performanceNotations: [MusicXMLPerformanceNotation] = []
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
         sourceID: sourceID,
@@ -330,8 +330,7 @@ private func makeIdentifiedNote(
         measureNumber: 1,
         tick: tick,
         durationTicks: 480,
-        writtenPitch: ScoreWrittenPitch(step: "C", octave: 4),
-        midiNote: 60,
+        writtenPitch: MusicXMLPitch(step: "C", octave: 4, alter: 0),
         isRest: false,
         isChord: false,
         ties: ties,
@@ -343,27 +342,27 @@ private func makeIdentifiedNote(
     )
 }
 
-private func makeTie(typeToken: String) -> ScoreTie {
-    ScoreTie(
+private func makeTie(typeToken: String) -> MusicXMLTie {
+    MusicXMLTie(
         sourceID: nil,
         sourceElement: .notation,
         attributes: ["type": typeToken]
     )
 }
 
-private func makeSlur(typeToken: String, numberToken: String? = nil) -> ScoreSlur {
-    ScoreSlur(
+private func makeSlur(typeToken: String, numberToken: String? = nil) -> MusicXMLSlur {
+    MusicXMLSlur(
         sourceID: nil,
         attributes: ["type": typeToken, "number": numberToken].compactMapValues { $0 }
     )
 }
 
 private func makePerformanceNotation(
-    kind: ScorePerformanceNotationKind,
+    kind: MusicXMLPerformanceNotationKind,
     typeToken: String? = nil,
     numberToken: String? = nil
-) -> ScorePerformanceNotation {
-    ScorePerformanceNotation(
+) -> MusicXMLPerformanceNotation {
+    MusicXMLPerformanceNotation(
         sourceID: nil,
         kind: kind,
         rawElementToken: kind.rawValue,

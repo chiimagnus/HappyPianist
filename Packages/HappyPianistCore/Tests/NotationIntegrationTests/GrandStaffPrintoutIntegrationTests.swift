@@ -10,7 +10,7 @@ func printoutControlsSuppressOnlyRequestedComponentsAcrossRepeats() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/printout-notation.musicxml"), encoding: .utf8)
     let controlXML = xml.replacingOccurrences(of: "print-dot=\"no\"", with: "print-dot=\"yes\"")
         .replacingOccurrences(of: "print-leger=\"no\"", with: "print-leger=\"yes\"")
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let source = try parser.parse(data: Data(xml.utf8))
     let control = try parser.parse(data: Data(controlXML.utf8))
     let expander = MusicXMLStructureExpander()
@@ -20,16 +20,16 @@ func printoutControlsSuppressOnlyRequestedComponentsAcrossRepeats() throws {
     let controlPlan = makeTestScorePerformancePlan(from: expandedControl)
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(source.notes.map(\.writtenRhythm) == control.notes.map(\.writtenRhythm))
-    #expect(source.notes.map { $0.appearance.noteAttributes["print-dot"] } == ["no", "no", nil, nil, nil])
-    #expect(source.notes.map { $0.appearance.noteAttributes["print-leger"] } == ["no", nil, nil, "no", "no"])
+    #expect(source.notes.map { $0.appearance.note.sourceAttributes.sourceValue(for: "print-dot") } == ["no", "no", nil, nil, nil])
+    #expect(source.notes.map { $0.appearance.note.sourceAttributes.sourceValue(for: "print-leger") } == ["no", nil, nil, "no", "no"])
     #expect(expanded.notes.map(\.appearance) == source.notes.map(\.appearance) + source.notes.map(\.appearance))
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: expandedControl)
-    #expect(projection.sourceNotes.map(\.appearance) == source.notes.map(\.appearance))
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: expandedControl)
+    #expect(projection.sourceNotes.map(\.appearance) == source.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance) })
     let service = GrandStaffNotationLayoutService()
-    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures,
+    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 240, scrollTick: 0)
-    let positive = service.makeLayout(projection: controlProjection, measureSpans: expandedControl.measures,
+    let positive = service.makeLayout(projection: controlProjection, measureSpans: expandedControl.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 240, scrollTick: 0)
     #expect(layout.items.count == 6 && layout.rests.count == 4)
     #expect(layout.items.map(\.id) == positive.items.map(\.id))
@@ -72,7 +72,7 @@ func independentPrintoutControlsIncludeHiddenBodiesAcrossRepeats() throws {
         </measure></part></score-partwise>
         """
     }
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     for rest in [false, true] {
@@ -88,11 +88,11 @@ func independentPrintoutControlsIncludeHiddenBodiesAcrossRepeats() throws {
                     let expanded = expander.expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: expanded)
                     #expect(plan.noteEvents == referenceEvents)
-                    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
                     let first = try #require(projection.sourceNotes.first)
                     let visits = projection.performedOccurrences.filter { $0.sourceNoteID == first.id }
                     #expect(visits.count == 2)
-                    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures,
+                    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 240, scrollTick: 0)
                     let bodyVisible = body != "no"
                     let dotsVisible = dots.map { $0 == "yes" } ?? bodyVisible
@@ -149,9 +149,9 @@ func visibleChordGeometryIgnoresHiddenBodiesWithExplicitComponents() throws {
             """
         }
         func layout(printComponents: Bool) throws -> GrandStaffNotationLayout {
-            let score = try MusicXMLParser().parse(data: Data(scoreXML(printComponents: printComponents).utf8))
-            let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-            return GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: score.measures,
+            let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(scoreXML(printComponents: printComponents).utf8))
+            let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+            return GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
                 viewportWidthStaffSpaces: 240, scrollTick: 0)
         }
         let control = try layout(printComponents: false)

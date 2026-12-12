@@ -14,149 +14,90 @@ public enum ScoreArpeggiateDirection: String, Codable, Equatable, Hashable, Send
     case down
 }
 
+/// Source-associated arpeggiation group and its written direction.
 public struct ScoreArpeggiate: Equatable, Hashable, Sendable {
     public let sourceID: ScoreNotationSourceID?
-    public let attributes: [String: String]
+    public let groupID: String
+    public let direction: ScoreArpeggiateDirection?
+    public let hasSupportedDirection: Bool
+    public let style: ScoreWrittenStyle
     public let isPrintObjectVisible: Bool
 
-    public var numberToken: String? { normalizedToken("number") }
-    public var directionToken: String? { normalizedToken("direction") }
-
-    public var normalizedNumberToken: String {
-        let token = numberToken ?? "1"
-        return Int(token).map(String.init) ?? token
-    }
-
-    public var direction: ScoreArpeggiateDirection? {
-        directionToken.flatMap { ScoreArpeggiateDirection(rawValue: $0.lowercased()) }
-    }
-
-    public init(
-        sourceID: ScoreNotationSourceID? = nil,
-        attributes: [String: String],
-        isPrintObjectVisible: Bool = true
-    ) {
-        self.sourceID = sourceID
-        self.attributes = attributes
-        self.isPrintObjectVisible = isPrintObjectVisible
-    }
-
-    private func normalizedToken(_ key: String) -> String? {
-        guard let token = attributes[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty else { return nil }
-        return token
-    }
-}
-
-public enum ScoreTieSourceElement: String, Equatable, Sendable {
-    case sound = "tie"
-    case notation = "tied"
-}
-
-/// The source declaration is authoritative; typed tokens are derived without
-/// discarding notation-only geometry or sound-only attributes.
-public struct ScoreTie: Equatable, Sendable {
-    public let sourceID: ScoreNotationSourceID?
-    public let sourceElement: ScoreTieSourceElement
-    public let attributes: [String: String]
-    public let isPrintObjectVisible: Bool
-
-    public var typeToken: String? { curveToken(attributes["type"]) }
-    public var numberToken: String? { curveToken(attributes["number"]) }
-    public var placementToken: String? { curveToken(attributes["placement"]) }
-
-    public init(sourceID: ScoreNotationSourceID?, sourceElement: ScoreTieSourceElement,
-                attributes: [String: String], isPrintObjectVisible: Bool = true) {
-        self.sourceID = sourceID
-        self.sourceElement = sourceElement
-        self.attributes = attributes
-        self.isPrintObjectVisible = sourceElement == .notation && isPrintObjectVisible
-    }
-}
-
-public struct ScoreSlur: Equatable, Sendable {
-    public let sourceID: ScoreNotationSourceID?
-    public let attributes: [String: String]
-    public let isPrintObjectVisible: Bool
-
-    public var typeToken: String? { curveToken(attributes["type"]) }
-    public var numberToken: String? { curveToken(attributes["number"]) }
-    public var placementToken: String? { curveToken(attributes["placement"]) }
-
-    public init(sourceID: ScoreNotationSourceID?, attributes: [String: String],
+    public init(sourceID: ScoreNotationSourceID? = nil, groupID: String,
+                direction: ScoreArpeggiateDirection? = nil, hasSupportedDirection: Bool = true, style: ScoreWrittenStyle = .init(),
                 isPrintObjectVisible: Bool = true) {
         self.sourceID = sourceID
-        self.attributes = attributes
+        self.groupID = groupID
+        self.direction = direction
+        self.hasSupportedDirection = hasSupportedDirection
+        self.style = style
         self.isPrintObjectVisible = isPrintObjectVisible
     }
 }
 
-private func curveToken(_ raw: String?) -> String? {
-    guard let token = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-          !token.isEmpty else { return nil }
-    return token
-}
-
-/// Explicit graphical tuplet units are independent of the sounding time-modification ratio.
+/// Explicit graphical units may be omitted or explicitly unsupported; neither
+/// case changes the sounding time-modification ratio.
+/// Typed edits update their presence flag; nil removes the current declaration.
+/// Initializer flags or subsequent explicit flag assignments can override inferred presence.
 public struct ScoreTupletPortion: Equatable, Sendable {
-    public var numberToken: String?
-    public var typeToken: String?
-    public var numberAttributes: [String: String]
-    public var typeAttributes: [String: String]
-    public var dotAttributes: [[String: String]]
-    public var dotCount: Int { dotAttributes.count }
+    public var number: Int? { didSet { hasNumber = number != nil } }
+    public var hasNumber: Bool
+    public var noteType: ScoreNoteType? { didSet { hasType = noteType != nil } }
+    public var hasType: Bool
+    public var numberStyle: ScoreWrittenStyle
+    public var typeStyle: ScoreWrittenStyle
+    public var dotStyles: [ScoreWrittenStyle]
+    public var dotCount: Int { dotStyles.count }
 
-    public init(numberToken: String? = nil, typeToken: String? = nil, dotCount: Int = 0,
-                numberAttributes: [String: String] = [:], typeAttributes: [String: String] = [:],
-                dotAttributes: [[String: String]]? = nil) {
-        self.numberToken = numberToken
-        self.typeToken = typeToken
-        self.numberAttributes = numberAttributes
-        self.typeAttributes = typeAttributes
-        self.dotAttributes = dotAttributes ?? Array(repeating: [:], count: max(0, dotCount))
+    public init(number: Int? = nil, hasNumber: Bool? = nil,
+                noteType: ScoreNoteType? = nil, hasType: Bool? = nil, dotCount: Int = 0,
+                numberStyle: ScoreWrittenStyle = .init(), typeStyle: ScoreWrittenStyle = .init(),
+                dotStyles: [ScoreWrittenStyle]? = nil) {
+        self.number = number
+        self.hasNumber = hasNumber ?? (number != nil)
+        self.noteType = noteType
+        self.hasType = hasType ?? (noteType != nil)
+        self.numberStyle = numberStyle
+        self.typeStyle = typeStyle
+        self.dotStyles = dotStyles ?? Array(repeating: .init(), count: max(0, dotCount))
     }
 }
 
-public enum ScoreTupletDisplayMode: String, Equatable, Sendable {
-    case actual
-    case both
-    case none
-}
+public enum ScoreTupletDisplayMode: String, Equatable, Sendable { case actual, both, none }
+public enum ScoreTupletLineShape: String, Equatable, Sendable { case straight, curved }
 
 public struct ScoreTuplet: Equatable, Sendable {
+    public enum Role: Equatable, Sendable { case start, stop, continuation }
+
+    public let groupID: String
+    public let role: Role?
     public let sourceID: ScoreNotationSourceID?
-    public let typeToken: String?
+    /// Opaque declaration label retained for notation diagnostics.
     public let numberToken: String?
-    public let bracketToken: String?
-    public let placementToken: String?
-    public let showNumberToken: String?
-    public let showTypeToken: String?
-    public let lineShapeToken: String?
+    public let bracket: Bool?
+    public let placement: ScorePlacement?
+    public let showNumber: ScoreTupletDisplayMode
+    public let showType: ScoreTupletDisplayMode
+    public let lineShape: ScoreTupletLineShape?
     public let actual: ScoreTupletPortion?
     public let normal: ScoreTupletPortion?
     public let isPrintObjectVisible: Bool
 
-    public init(
-        sourceID: ScoreNotationSourceID?,
-        typeToken: String?,
-        numberToken: String?,
-        bracketToken: String?,
-        placementToken: String?,
-        showNumberToken: String? = nil,
-        showTypeToken: String? = nil,
-        lineShapeToken: String? = nil,
-        actual: ScoreTupletPortion? = nil,
-        normal: ScoreTupletPortion? = nil,
-        isPrintObjectVisible: Bool = true
-    ) {
+    public init(sourceID: ScoreNotationSourceID?, groupID: String, role: Role? = nil,
+                numberToken: String? = nil, bracket: Bool? = nil, placement: ScorePlacement? = nil,
+                showNumber: ScoreTupletDisplayMode = .actual, showType: ScoreTupletDisplayMode = .none,
+                lineShape: ScoreTupletLineShape? = nil,
+                actual: ScoreTupletPortion? = nil, normal: ScoreTupletPortion? = nil,
+                isPrintObjectVisible: Bool = true) {
         self.sourceID = sourceID
-        self.typeToken = typeToken
+        self.groupID = groupID
+        self.role = role
         self.numberToken = numberToken
-        self.bracketToken = bracketToken
-        self.placementToken = placementToken
-        self.showNumberToken = showNumberToken
-        self.showTypeToken = showTypeToken
-        self.lineShapeToken = lineShapeToken
+        self.bracket = bracket
+        self.placement = placement
+        self.showNumber = showNumber
+        self.showType = showType
+        self.lineShape = lineShape
         self.actual = actual
         self.normal = normal
         self.isPrintObjectVisible = isPrintObjectVisible
@@ -171,17 +112,6 @@ public enum ScoreStem: Equatable, Sendable {
     case double
     case unsupported(sourceToken: String)
 
-    public init(sourceToken: String?) {
-        let token = sourceToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        self = switch token {
-        case "": .unspecified
-        case "up": .up
-        case "down": .down
-        case "none": .none
-        case "double": .double
-        default: .unsupported(sourceToken: token)
-        }
-    }
 }
 
 public enum ScoreBeamValue: Equatable, Sendable {
@@ -192,48 +122,12 @@ public enum ScoreBeamValue: Equatable, Sendable {
     case backwardHook
     case unsupported(sourceToken: String)
 
-    public init(sourceToken: String) {
-        let token = sourceToken.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        self = switch token {
-        case "begin": .begin
-        case "continue": .continue
-        case "end": .end
-        case "forward hook": .forwardHook
-        case "backward hook": .backwardHook
-        default: .unsupported(sourceToken: token)
-        }
-    }
 }
 
 public enum ScoreBeamFan: String, CaseIterable, Hashable, Sendable {
     case accel
     case rit
     case none
-}
-
-public struct ScoreBeam: Equatable, Sendable {
-    public let numberToken: String?
-    public let value: ScoreBeamValue
-    public let repeaterToken: String?
-    public let fanToken: String?
-    public let colorToken: String?
-    public let idToken: String?
-
-    public init(
-        numberToken: String?,
-        value: ScoreBeamValue,
-        repeaterToken: String?,
-        fanToken: String?,
-        colorToken: String? = nil,
-        idToken: String? = nil
-    ) {
-        self.numberToken = numberToken
-        self.value = value
-        self.repeaterToken = repeaterToken
-        self.fanToken = fanToken
-        self.colorToken = colorToken
-        self.idToken = idToken
-    }
 }
 
 public enum ScoreNoteType: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
@@ -325,19 +219,21 @@ public struct ScoreWrittenRhythm: Equatable, Sendable {
 public struct ScoreTimeModification: Equatable, Sendable {
     public let actualNotes: Int?
     public let normalNotes: Int?
-    public let normalTypeToken: String?
+    public let normalType: ScoreNoteType?
+    public let hasNormalType: Bool
     public let normalDotCount: Int
 
     public init(
         actualNotes: Int?,
         normalNotes: Int?,
-        normalTypeToken: String? = nil,
+        normalType: ScoreNoteType? = nil,
+        hasNormalType: Bool? = nil,
         normalDotCount: Int = 0
     ) {
         self.actualNotes = actualNotes
         self.normalNotes = normalNotes
-        let trimmedType = normalTypeToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.normalTypeToken = trimmedType?.isEmpty == false ? trimmedType : nil
+        self.normalType = normalType
+        self.hasNormalType = hasNormalType ?? (normalType != nil)
         self.normalDotCount = max(0, normalDotCount)
     }
 }

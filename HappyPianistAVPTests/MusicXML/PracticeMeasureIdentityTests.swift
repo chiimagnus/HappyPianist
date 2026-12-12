@@ -6,7 +6,7 @@ import Testing
 
 @Test
 func parsedMeasuresKeepSourceIndexAndNumberToken() throws {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
 
     #expect(score.measures.map(\.sourceMeasureIndex) == [1, 2, 3])
     #expect(score.measures.map(\.sourceMeasureNumberToken) == ["1A", "2", "2"])
@@ -15,7 +15,7 @@ func parsedMeasuresKeepSourceIndexAndNumberToken() throws {
 
 @Test
 func expandedMeasuresKeepSourceIdentityAcrossOccurrences() throws {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
 
     #expect(expanded.measures.map(\.sourceMeasureIndex) == [1, 2, 1, 3])
@@ -28,8 +28,8 @@ func expandedMeasuresKeepSourceIdentityAcrossOccurrences() throws {
 
 @Test
 func parsedNotesReceiveStableSourceIdentityIndependentOfPerformanceFields() throws {
-    let scoreA = try MusicXMLParser().parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
-    let scoreB = try MusicXMLParser().parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
+    let scoreA = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
+    let scoreB = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
 
     #expect(scoreA.notes.map(\.sourceID) == scoreB.notes.map(\.sourceID))
     #expect(scoreA.notes.allSatisfy { $0.sourceID != nil })
@@ -39,7 +39,7 @@ func parsedNotesReceiveStableSourceIdentityIndependentOfPerformanceFields() thro
 
 @Test
 func expandedNotesKeepTheirSourceIdentityAcrossPerformedOccurrences() throws {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("PracticeMeasureIdentityRepeats.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let repeatedSourceIDs = Dictionary(grouping: expanded.notes.compactMap(\.sourceID), by: { $0 })
 

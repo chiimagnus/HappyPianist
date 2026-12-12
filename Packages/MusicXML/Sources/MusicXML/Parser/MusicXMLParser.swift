@@ -5,6 +5,7 @@ public enum MusicXMLParserError: Error, Equatable, Sendable {
     case parseFailed(line: Int?, column: Int?, reason: String)
     case invalidPartMetadata(reason: String)
     case invalidWrittenRhythm(MusicXMLWrittenRhythmFailure)
+    case invalidTicksPerQuarter(Int)
 }
 
 public protocol MusicXMLParserProtocol: Sendable {
@@ -13,43 +14,43 @@ public protocol MusicXMLParserProtocol: Sendable {
 }
 
 public struct MusicXMLParser: MusicXMLParserProtocol {
+    public let ticksPerQuarter: Int
     private let isCancelled: @Sendable () -> Bool
     private let safetyValidator: MusicXMLImportSafetyValidator
 
     public init(
+        ticksPerQuarter: Int,
         isCancelled: @escaping @Sendable () -> Bool = { withUnsafeCurrentTask { $0?.isCancelled == true } },
         safetyPolicy: MusicXMLImportSafetyPolicy = .init()
     ) {
+        self.ticksPerQuarter = ticksPerQuarter
         self.isCancelled = isCancelled
         safetyValidator = MusicXMLImportSafetyValidator(policy: safetyPolicy)
     }
 
     public func parse(fileURL: URL) throws -> MusicXMLScore {
-        let data: Data = if fileURL.pathExtension.lowercased() == "mxl" {
-            try MXLReader(safetyPolicy: safetyValidator.policy).readScoreXMLData(from: fileURL)
-        } else {
-            try safetyValidator.readRegularFile(at: fileURL)
+        if fileURL.pathExtension.lowercased() == "mxl" {
+            let content = try MXLReader(safetyPolicy: safetyValidator.policy).read(from: fileURL)
+            return try parseXML(content.scoreXMLData, container: .mxl,
+                originalData: content.containerData, rootfilePath: content.rootfilePath)
         }
-        return try parse(data: data)
+        let data = try safetyValidator.readRegularFile(at: fileURL)
+        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil)
     }
 
     public func parse(data: Data) throws -> MusicXMLScore {
         try Task.checkCancellation()
-        let normalizedData = try MusicXMLTimewiseConverter().convertToPartwiseIfNeeded(data: data)
+        try safetyValidator.validateData(data)
+        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil)
+    }
+
+    private func parseXML(_ data: Data, container: MusicXMLSource.Container,
+                          originalData: Data, rootfilePath: String?) throws -> MusicXMLScore {
         try Task.checkCancellation()
-        let delegate = MusicXMLParserDelegate(isCancelled: isCancelled)
-        let parser = XMLParser(data: normalizedData)
-        parser.delegate = delegate
-        guard parser.parse() else {
-            if delegate.wasCancelled {
-                throw CancellationError()
-            }
-            throw MusicXMLParserError.parseFailed(
-                line: parser.lineNumber > 0 ? parser.lineNumber : nil,
-                column: parser.columnNumber > 0 ? parser.columnNumber : nil,
-                reason: parser.parserError.map(MusicXMLImportErrorDetails.safeParserErrorSummary) ?? "XMLParser returned no error details."
-            )
-        }
+        if isCancelled() { throw CancellationError() }
+        guard ticksPerQuarter > 0 else { throw MusicXMLParserError.invalidTicksPerQuarter(ticksPerQuarter) }
+        let delegate = MusicXMLParserDelegate(ticksPerQuarter: ticksPerQuarter, isCancelled: isCancelled)
+        let root = try MusicXMLDocumentReader.parse(data, into: delegate)
         try Task.checkCancellation()
         if let writtenRhythmError = delegate.writtenRhythmError {
             throw writtenRhythmError
@@ -57,15 +58,18 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
         if let metadataError = delegate.metadataError {
             throw metadataError
         }
-        let staffTimeline = MusicXMLStaffLayoutTimeline(measures: delegate.measures,
+        let staffTimeline = try MusicXMLStaffLayoutTimeline(measures: delegate.measures,
             attributes: delegate.writtenAttributes, notes: delegate.notes)
         return MusicXMLScore(
+            ticksPerQuarter: ticksPerQuarter,
+            timeDeclarations: delegate.state.timeDeclarations,
+            source: .init(container: container, originalData: originalData, scoreXMLData: data, root: root, rootfilePath: rootfilePath),
             scoreVersion: delegate.scoreVersion,
             workTitle: delegate.workTitle,
             movementTitle: delegate.movementTitle,
             composers: delegate.composers,
             partMetadata: delegate.partMetadata,
-            notes: staffTimeline.classify(delegate.notes, measures: delegate.measures),
+            notes: try staffTimeline.classify(delegate.notes, measures: delegate.measures),
             tempoEvents: delegate.tempoEvents,
             soundDirectives: delegate.soundDirectives,
             pedalEvents: delegate.pedalEvents,
@@ -81,8 +85,11 @@ public struct MusicXMLParser: MusicXMLParserProtocol {
             writtenDirections: delegate.writtenDirections,
             writtenBarlines: delegate.writtenBarlines,
             writtenAttributes: delegate.writtenAttributes,
-            writtenDefaults: delegate.writtenDefaults,
-            writtenMeasureAttributes: delegate.writtenMeasureAttributes,
+            layoutDefaults: .init(element: delegate.writtenDefaults),
+            measureLayouts: delegate.writtenMeasureAttributes.mapValues(MusicXMLMeasureLayout.init(attributes:)),
+            partNames: delegate.partMetadata.map { .init(partID: $0.partID, elements: $0.writtenNames) },
+            sourceDefaults: delegate.writtenDefaults,
+            sourceMeasureAttributes: delegate.writtenMeasureAttributes.mapValues(MusicXMLOpaqueAttributes.init),
             measures: delegate.measures,
             repeatDirectives: delegate.repeatDirectives,
             endingDirectives: delegate.endingDirectives,

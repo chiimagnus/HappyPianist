@@ -1,6 +1,5 @@
 import Foundation
-import MusicCore
-import MusicXML
+@testable import MusicXML
 import Testing
 import ZIPFoundation
 
@@ -42,28 +41,28 @@ func wedgeSourceRetainsAllEndpointsStylesScopesAndSeparateClocks(variant: Int) t
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: folder, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: folder, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     let events = score.wedgeEvents
     try #require(events.count == 5)
     #expect(events.map(\.kind) == [.crescendoStart, .diminuendoStart, .continue, .stop, .stop])
     #expect(events.map(\.tick) == [q, q, q + q / 4, 2*q, 2*q])
     #expect(events.map(\.writtenTick) == [q / 2, q / 2, q + q / 4, 2*q, 2*q])
-    #expect(events.allSatisfy { $0.scope == ScoreEventScope(partID: "P1", staff: 2, voice: 3) })
+    #expect(events.allSatisfy { $0.scope == MusicXMLScope(partID: "P1", staff: 2, voice: 3) })
     #expect(events.allSatisfy { $0.voiceToken == "3" && $0.sourceID?.sourceMeasureNumberToken == "a" })
     #expect(events.map(\.sourceElementOrdinal) == [0, 1, 0, 0, 1])
     #expect(Set(events.compactMap(\.endpointID)).count == 5)
-    #expect(events[0].appearance == ScoreWedgeAppearance(
+    #expect(events[0].appearance == MusicXMLWedgeAppearance(
         placementToken: "above", spreadToken: "0", nienteToken: "yes",
         lineTypeToken: "dashed", dashLengthToken: "4", spaceLengthToken: "2",
         defaultXToken: "15", defaultYToken: "18", relativeXToken: "3",
         relativeYToken: "-2", colorToken: "#112233", sourceElementID: "w1"
     ))
-    #expect(events[2].appearance.spreadToken == "8")
-    #expect(events[4].appearance.nienteToken == "yes")
+    #expect(events[2].appearance.line.style.sourceAttributes.sourceValue(for: "spread") == "8")
+    #expect(events[4].appearance.line.style.sourceAttributes.sourceValue(for: "niente") == "yes")
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.wedgeEvents == events)
     #expect(score.filtering(toPartIDs: []).wedgeEvents.isEmpty)
@@ -91,7 +90,7 @@ func wedgeSourceRetainsUnsupportedTypeAndLexicalVoiceWithoutInventingMeaning() t
     <note><rest/><duration>1</duration><type>quarter</type></note>
     </measure></part></score-partwise>
     """
-    let events = try MusicXMLParser().parse(data: Data(xml.utf8)).wedgeEvents
+    let events = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8)).wedgeEvents
     try #require(events.count == 2)
     #expect(events[0].kind == .unsupported("future"))
     #expect(events[0].numberToken == "17")
@@ -103,7 +102,7 @@ func wedgeSourceRetainsUnsupportedTypeAndLexicalVoiceWithoutInventingMeaning() t
 
 @Test
 func directionOffsetDoesNotTrapOnUnrepresentableTicks() {
-    let resolver = MusicXMLDirectionOffsetResolver()
+    let resolver = MusicXMLDirectionOffsetResolver(ticksPerQuarter: 3840)
     #expect(resolver.offsetTicks(rawDivisions: Double.greatestFiniteMagnitude, divisions: 1) == nil)
     #expect(resolver.offsetTicks(rawDivisions: -Double.greatestFiniteMagnitude, divisions: 1) == nil)
     #expect(resolver.offsetTicks(rawDivisions: Double(Int.max), divisions: 1) == nil)
@@ -127,9 +126,9 @@ func overlappingNumberReuseSurvivesActualDirectionOffsetsAndRepeatedVisits() thr
     <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let q = ScoreTimebase.ticksPerQuarter
-    let sourcePairs = ScoreWedgePairing(events: source.wedgeEvents)
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    let q = 3840
+    let sourcePairs = MusicXMLWedgePairing(events: source.wedgeEvents)
     #expect(sourcePairs.issues.isEmpty)
     try #require(sourcePairs.spans.count == 2)
     #expect(sourcePairs.spans.map(\.startIndex) == [2, 3])
@@ -137,7 +136,7 @@ func overlappingNumberReuseSurvivesActualDirectionOffsetsAndRepeatedVisits() thr
     #expect(sourcePairs.spans[0].continuationIndices == [1])
 
     let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
-    let pairing = ScoreWedgePairing(events: performed.wedgeEvents)
+    let pairing = MusicXMLWedgePairing(events: performed.wedgeEvents)
     #expect(pairing.issues.isEmpty)
     try #require(pairing.spans.count == 4)
     #expect(pairing.spans.map { performed.wedgeEvents[$0.startIndex].tick } == [0, q, 4*q, 5*q])
@@ -163,16 +162,16 @@ func dalSegnoDoesNotPairAnAbandonedStartWithAnUnrelatedRevisitedStop() throws {
     <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure>
     </part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    #expect(ScoreWedgePairing(events: source.wedgeEvents).spans.count == 2)
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    #expect(MusicXMLWedgePairing(events: source.wedgeEvents).spans.count == 2)
     let expansion = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(expansion.approximationReason == nil)
     let score = expansion.score
-    #expect(score.notes.compactMap(\.midiNote) == [60, 62, 64, 62, 64, 65])
+    #expect(score.notes.compactMap(\.writtenPitch?.step) == ["C", "D", "E", "D", "E", "F"])
     try #require(score.wedgeEvents.count == 6)
-    let pairing = ScoreWedgePairing(events: score.wedgeEvents)
+    let pairing = MusicXMLWedgePairing(events: score.wedgeEvents)
     try #require(pairing.spans.count == 2)
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     #expect(pairing.spans.map { score.wedgeEvents[$0.startIndex].tick } == [0, 4*q])
     #expect(pairing.spans.map { score.wedgeEvents[$0.stopIndex].tick } == [q, 5*q])
     #expect(pairing.issues.map(\.reason.rawValue).sorted() == [
@@ -190,7 +189,7 @@ private func traversalScore(_ measures: [String]) throws -> MusicXMLScore {
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
     <part id="P1">\(body)</part></score-partwise>
     """
-    return try MusicXMLParser().parse(data: Data(xml.utf8))
+    return try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
 }
 
 private let traversalNote = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
@@ -213,10 +212,10 @@ func nestedRepeatsPreserveEachHairpinVisit(outer: Int, inner: Int) throws {
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(result.approximationReason == nil)
     let events = result.score.wedgeEvents
-    let pairing = ScoreWedgePairing(events: events)
+    let pairing = MusicXMLWedgePairing(events: events)
     #expect(pairing.issues.isEmpty)
     try #require(pairing.spans.count == outer * inner)
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     let starts = (0..<outer).flatMap { outerPass in
         (0..<inner).map { (outerPass * (2 * inner + 2) + 1 + 2 * $0) * q }
     }
@@ -244,7 +243,7 @@ func alternateEndingDoesNotReconnectAnUnvisitedStop() throws {
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(result.approximationReason == nil)
     let events = result.score.wedgeEvents
-    let pairing = ScoreWedgePairing(events: events)
+    let pairing = MusicXMLWedgePairing(events: events)
     #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "1", "3"])
     try #require(pairing.spans.count == 2)
     #expect(pairing.spans.map { events[$0.startIndex].sourceID?.sourceMeasureNumberToken } == ["1", "3"])
@@ -264,11 +263,11 @@ func repeatExpansionThenDaCapoKeepsSeparatePerformedAssociations() throws {
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(result.approximationReason == nil)
     let events = result.score.wedgeEvents
-    let pairing = ScoreWedgePairing(events: events)
+    let pairing = MusicXMLWedgePairing(events: events)
     #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "1", "2", "3", "1", "2", "1", "2", "3"])
     #expect(pairing.issues.isEmpty)
     try #require(pairing.spans.count == 4)
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     #expect(pairing.spans.map { events[$0.startIndex].tick } == [0, 2*q, 5*q, 7*q])
     #expect(pairing.spans.map { events[$0.stopIndex].tick } == [2*q, 4*q, 7*q, 9*q])
     #expect(Set(events.compactMap(\.performedSpanGroup)).count == 4)
@@ -282,23 +281,23 @@ func forwardCodaJumpKeepsSameSourceAssociationButOmitsUnvisitedContinuation() th
         traversalWedge("continue") + traversalNote,
         "<direction><direction-type><coda/></direction-type><sound coda=\"C1\"/></direction>" + traversalNote + traversalWedge("stop")
     ])
-    #expect(ScoreWedgePairing(events: score.wedgeEvents).spans.first?.continuationIndices.count == 1)
+    #expect(MusicXMLWedgePairing(events: score.wedgeEvents).spans.first?.continuationIndices.count == 1)
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
     #expect(result.approximationReason == nil)
     let events = result.score.wedgeEvents
-    let pairing = ScoreWedgePairing(events: events)
+    let pairing = MusicXMLWedgePairing(events: events)
     #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "4"])
     #expect(pairing.issues.isEmpty)
     try #require(pairing.spans.count == 1)
     #expect(pairing.spans[0].continuationIndices.isEmpty)
-    #expect(events[pairing.spans[0].stopIndex].tick == 3 * ScoreTimebase.ticksPerQuarter)
+    #expect(events[pairing.spans[0].stopIndex].tick == 3 * 3840)
 }
 
 @Test
 func extremeDirectionOffsetAndRepeatUseTheSameSaturatingMusicalCoordinate() throws {
     // This value is still representable as ticks, but adding a repeated
     // measure's start would exceed Int.max.
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     let target = Double(Int.max).nextDown.nextDown
     let offset = target / Double(q)
     let source = try traversalScore([
@@ -313,7 +312,7 @@ func extremeDirectionOffsetAndRepeatUseTheSameSaturatingMusicalCoordinate() thro
     #expect(expanded.wedgeEvents.count == 4)
     #expect(expanded.wedgeEvents.filter { $0.kind == .stop }.map(\.tick) == [Int.max, Int.max])
     #expect(expanded.wedgeEvents.filter { $0.kind == .stop }.map(\.writtenTick) == [Int.max, Int.max])
-    #expect(ScoreWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
+    #expect(MusicXMLWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
 }
 
 @Test(arguments: [2, 3], [2, 3])
@@ -327,10 +326,10 @@ func hairpinEnclosingInnerRepeatSurvivesInteriorBackwardVisits(outer: Int, inner
     let expansion = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(expansion.approximationReason == nil)
     let events = expansion.score.wedgeEvents
-    let pairing = ScoreWedgePairing(events: events)
+    let pairing = MusicXMLWedgePairing(events: events)
     #expect(pairing.issues.isEmpty)
     try #require(pairing.spans.count == outer)
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     let duration = (2 * inner + 2) * q
     #expect(pairing.spans.map { events[$0.startIndex].tick } == (0..<outer).map { $0 * duration })
     #expect(pairing.spans.map { events[$0.stopIndex].tick } == (1...outer).map { $0 * duration })
@@ -349,7 +348,7 @@ func unsupportedWedgeTypesRetainTheSourceTokenWithoutInventingEndpoints(_ token:
     ])
     let event = try #require(score.wedgeEvents.first)
     #expect(event.kind == .unsupported(token))
-    #expect(ScoreWedgePairing(events: score.wedgeEvents).issues.map(\.reason) == [.unsupportedType])
+    #expect(MusicXMLWedgePairing(events: score.wedgeEvents).issues.map(\.reason) == [.unsupportedType])
 }
 
 @Test
@@ -369,7 +368,7 @@ func malformedAppearanceAttributesRemainSourceFactsDuringFilteringAndExpansion()
     #expect(filtered.wedgeEvents == score.wedgeEvents)
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
     #expect(expanded.wedgeEvents.map(\.appearance) == score.wedgeEvents.map(\.appearance) + score.wedgeEvents.map(\.appearance))
-    #expect(ScoreWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
+    #expect(MusicXMLWedgePairing(events: expanded.wedgeEvents).spans.count == 2)
 }
 
 @Test
@@ -388,14 +387,14 @@ func mixedDamagedCrossStaffNumberReusePreservesEachSourceSpanAfterRepeat() throw
     <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let association = ScoreWedgePairing(events: source.wedgeEvents)
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    let association = MusicXMLWedgePairing(events: source.wedgeEvents)
     #expect(association.spans.map(\.startIndex) == [0, 2])
     #expect(association.spans.map(\.stopIndex) == [1, 3])
     #expect(association.issues.map(\.index) == [4])
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
-    let performed = ScoreWedgePairing(events: expanded.wedgeEvents)
-    let q = ScoreTimebase.ticksPerQuarter
+    let performed = MusicXMLWedgePairing(events: expanded.wedgeEvents)
+    let q = 3840
     #expect(performed.spans.map { expanded.wedgeEvents[$0.startIndex].tick } == [0, q, 4*q, 5*q])
     #expect(performed.spans.map { expanded.wedgeEvents[$0.stopIndex].tick } == [2*q, 3*q, 6*q, 7*q])
     #expect(performed.issues.map(\.index) == [4, 9])
@@ -409,5 +408,5 @@ func absentAndWhitespaceWedgeTypeRemainDistinguishable() throws {
             + traversalWedge(" crescendo ") + traversalNote + traversalWedge(" stop ")
     ])
     #expect(source.wedgeEvents.map(\.kind) == [.unsupported(nil), .crescendoStart, .stop])
-    #expect(ScoreWedgePairing(events: source.wedgeEvents).spans.count == 1)
+    #expect(MusicXMLWedgePairing(events: source.wedgeEvents).spans.count == 1)
 }

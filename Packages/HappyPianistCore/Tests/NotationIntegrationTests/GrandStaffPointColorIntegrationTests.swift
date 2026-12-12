@@ -35,12 +35,12 @@ func writtenPointColorsSurviveRepeatsWithoutChangingPlacementOrPerformance() thr
                     <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
                     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
                     """
-                let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+                let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                 let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: expanded)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
                 #expect(projection.fallbacks.isEmpty)
-                let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures,
+                let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 2_000, scrollTick: 0)
                 let marks = layout.marks.filter { mark in
                     switch mark.kind {

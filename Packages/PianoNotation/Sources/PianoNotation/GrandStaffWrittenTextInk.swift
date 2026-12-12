@@ -11,7 +11,7 @@ struct GrandStaffWrittenTextInk: Equatable {
     let alignmentPoint: CGPoint
 
     static func measure(
-        _ text: String, attributes local: [String: String], musicFont: Bool = false,
+        _ text: String, attributes local: ScoreWrittenStyle, musicFont: Bool = false,
         referenceEmStaffSpaces: Double = 0.72, metrics: GrandStaffEngravingMetrics = .init(),
         normalizedBy outerScale: Double = 1, lyricVerse: ScoreWrittenLyric.Verse? = nil
     ) -> Self {
@@ -23,18 +23,23 @@ struct GrandStaffWrittenTextInk: Equatable {
         let font = resolvedFont(attributes, size: size, musicFont: musicFont, metrics: metrics)
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
-        let string = attributes["xml:space"] == "preserve" ? normalized :
+        let string = attributes.preservesWhitespace == true ? normalized :
             normalized.replacingOccurrences(of: "[\\t ]+", with: " ", options: .regularExpression)
-        let tracking = finiteNumber(attributes["letter-spacing"]) ?? 0
+        let tracking = finiteNumber(attributes.letterSpacing) ?? 0
         var styles: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTKernAttributeName as String): tracking * size
         ]
-        if let language = attributes["xml:lang"] {
+        if let language = attributes.language {
             styles[NSAttributedString.Key(kCTLanguageAttributeName as String)] = language
         }
-        if let direction = attributes["dir"],
-           let value = ["ltr": 0, "rtl": 1, "lro": 2, "rlo": 3][direction] {
+        if let direction = attributes.textDirection {
+            let value: Int = switch direction {
+            case .leftToRight: 0
+            case .rightToLeft: 1
+            case .leftToRightOverride: 2
+            case .rightToLeftOverride: 3
+            }
             styles[NSAttributedString.Key(kCTWritingDirectionAttributeName as String)] = [value]
         }
 
@@ -44,14 +49,14 @@ struct GrandStaffWrittenTextInk: Equatable {
         let widths = lines.map { CTLineGetTypographicBounds($0, nil, nil, nil) }
         let width = widths.max() ?? 0
         let fontHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
-        let lineHeight = fontHeight * (finiteNumber(attributes["line-height"]) ?? 110) / 100
+        let lineHeight = fontHeight * (finiteNumber(attributes.lineHeight) ?? 110) / 100
         let path = CGMutablePath()
         let thickness = max(CTFontGetUnderlineThickness(font), size * 0.025)
         for (index, line) in lines.enumerated() {
             let lineWidth = widths[index]
-            let originX: Double = switch attributes["justify"] {
-            case "center": (width - lineWidth) / 2
-            case "right": width - lineWidth
+            let originX: Double = switch attributes.justification {
+            case .center: (width - lineWidth) / 2
+            case .right: width - lineWidth
             default: 0
             }
             let baseline = -Double(index) * lineHeight
@@ -69,24 +74,24 @@ struct GrandStaffWrittenTextInk: Equatable {
                     }
                 }
             }
-            for (key, y) in [
-                ("underline", CTFontGetUnderlinePosition(font)),
-                ("overline", CTFontGetCapHeight(font)),
-                ("line-through", CTFontGetXHeight(font) / 2)
+            for (count, y) in [
+                (attributes.underline, CTFontGetUnderlinePosition(font)),
+                (attributes.overline, CTFontGetCapHeight(font)),
+                (attributes.lineThrough, CTFontGetXHeight(font) / 2)
             ] {
-                let lines = min(3, max(0, attributes[key].flatMap(Int.init) ?? 0))
+                let lines = min(3, max(0, count ?? 0))
                 for index in 0..<lines {
                     path.addRect(CGRect(x: originX, y: baseline + y - Double(index) * thickness * 2,
                         width: lineWidth, height: thickness))
                 }
             }
         }
-        if let shape = attributes["enclosure"], !path.isEmpty,
+        if let shape = attributes.enclosure, !path.isEmpty,
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let ratio = musicFont ? metrics.musicFontRatio(attributes["font-size"])
-            : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: referenceEmStaffSpaces)
+        let ratio = musicFont ? metrics.musicFontRatio(attributes.fontSize)
+            : metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: referenceEmStaffSpaces)
         // Composite marks apply their own outer scale. Normalize the scalar
         // before creating paths instead of undoing a rounded path transform.
         let unit = referenceEmStaffSpaces / size * (ratio / outerScale)
@@ -97,19 +102,21 @@ struct GrandStaffWrittenTextInk: Equatable {
         let advance = max(width * unit, bounds.maxX)
         // Position and rotation use the same written alignment point.
         // Baseline refers to the last line's baseline, not the ink center.
-        let x: Double = switch attributes["halign"] ?? attributes["justify"] {
-        case "left": bounds.minX
-        case "right": bounds.maxX
+        let horizontal = attributes.horizontalAlignment
+            ?? (attributes.declaredFields.contains(.horizontalAlignment) ? nil : attributes.justification)
+        let x: Double = switch horizontal {
+        case .left: bounds.minX
+        case .right: bounds.maxX
         default: bounds.midX
         }
-        let y: Double = switch attributes["valign"] {
-        case "top": bounds.maxY
-        case "bottom": bounds.minY
-        case "baseline": -Double(lines.count - 1) * lineHeight * unit
+        let y: Double = switch attributes.verticalAlignment {
+        case .top: bounds.maxY
+        case .bottom: bounds.minY
+        case .baseline: -Double(lines.count - 1) * lineHeight * unit
         default: bounds.midY
         }
         let anchor = CGPoint(x: x, y: y)
-        guard let rotation = finiteNumber(attributes["rotation"]), rotation != 0,
+        guard let rotation = finiteNumber(attributes.rotation), rotation != 0,
               (-180...180).contains(rotation) else {
             return .init(path: scaled, advance: advance, alignmentPoint: anchor)
         }
@@ -120,31 +127,41 @@ struct GrandStaffWrittenTextInk: Equatable {
         return .init(path: result, advance: max(advance, result.boundingBoxOfPath.maxX), alignmentPoint: anchor)
     }
 
-    static func enclosurePath(_ shape: String, bounds: CGRect) -> CGPath? {
+    static func enclosurePath(_ shape: ScoreTextEnclosure, bounds: CGRect) -> CGPath? {
         let path = CGMutablePath()
         func centeredRect(width: Double, height: Double) -> CGRect {
             CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
         }
         switch shape {
-        case "rectangle": path.addRect(bounds)
-        case "square":
+        case .rectangle: path.addRect(bounds)
+        case .square:
             let side = max(bounds.width, bounds.height)
             path.addRect(centeredRect(width: side, height: side))
-        case "oval":
+        case .oval:
             path.addEllipse(in: centeredRect(width: bounds.width * sqrt(2), height: bounds.height * sqrt(2)))
-        case "circle":
+        case .circle:
             let diameter = hypot(bounds.width, bounds.height)
             path.addEllipse(in: centeredRect(width: diameter, height: diameter))
-        case "bracket", "inverted-bracket":
-            let openY = shape == "bracket" ? bounds.minY : bounds.maxY
-            let closedY = shape == "bracket" ? bounds.maxY : bounds.minY
+        case .bracket, .invertedBracket:
+            let openY = shape == .bracket ? bounds.minY : bounds.maxY
+            let closedY = shape == .bracket ? bounds.maxY : bounds.minY
             path.move(to: CGPoint(x: bounds.minX, y: openY))
             path.addLine(to: CGPoint(x: bounds.minX, y: closedY))
             path.addLine(to: CGPoint(x: bounds.maxX, y: closedY))
             path.addLine(to: CGPoint(x: bounds.maxX, y: openY))
         default:
-            guard let sides = ["triangle": 3, "diamond": 4, "pentagon": 5, "hexagon": 6,
-                "heptagon": 7, "octagon": 8, "nonagon": 9, "decagon": 10][shape] else { return nil }
+            let sides: Int
+            switch shape {
+            case .triangle: sides = 3
+            case .diamond: sides = 4
+            case .pentagon: sides = 5
+            case .hexagon: sides = 6
+            case .heptagon: sides = 7
+            case .octagon: sides = 8
+            case .nonagon: sides = 9
+            case .decagon: sides = 10
+            default: return nil
+            }
             // Circumscribe the padded text rectangle in normalized coordinates.
             let radius = sqrt(2) / cos(.pi / Double(sides))
             for index in 0..<sides {
@@ -159,17 +176,16 @@ struct GrandStaffWrittenTextInk: Equatable {
     }
 
     private static func resolvedFont(
-        _ attributes: [String: String], size: Double, musicFont: Bool, metrics: GrandStaffEngravingMetrics
+        _ attributes: ScoreWrittenStyle, size: Double, musicFont: Bool, metrics: GrandStaffEngravingMetrics
     ) -> CTFont {
         if musicFont {
             try? PianoNotationFont.register()
             return CTFontCreateWithName(metrics.musicFont(local: attributes).postScriptName as CFString, size, nil)
         }
-        let language = attributes["xml:lang"].map { $0 as CFString }
+        let language = attributes.language.map { $0 as CFString }
         let system = CTFontCreateUIFontForLanguage(.system, size, language) ??
             CTFontCreateWithName("Helvetica" as CFString, size, nil)
-        let families = attributes["font-family"]?.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) } ?? []
+        let families = attributes.fontFamilies ?? []
         var selected = system
         for family in families {
             let name: String = switch family.lowercased() {
@@ -186,14 +202,14 @@ struct GrandStaffWrittenTextInk: Equatable {
             }
         }
         var traits: CTFontSymbolicTraits = []
-        if attributes["font-weight"] == "bold" { traits.insert(.boldTrait) }
-        if attributes["font-style"] == "italic" { traits.insert(.italicTrait) }
+        if attributes.fontWeight == .bold { traits.insert(.boldTrait) }
+        if attributes.fontStyle == .italic { traits.insert(.italicTrait) }
         return traits.isEmpty ? selected :
             CTFontCreateCopyWithSymbolicTraits(selected, size, nil, traits, traits) ?? selected
     }
 
-    static func finiteNumber(_ token: String?) -> Double? {
-        guard let value = token.flatMap(Double.init), value.isFinite else { return nil }
+    static func finiteNumber(_ token: Double?) -> Double? {
+        guard let value = token, value.isFinite else { return nil }
         return value
     }
 

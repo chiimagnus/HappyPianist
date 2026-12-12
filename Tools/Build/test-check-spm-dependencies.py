@@ -31,7 +31,7 @@ class Fixture:
         self.roamer_project = self.root / "HappyPianistRoamerTests.xcodeproj/project.pbxproj"
         for name in ["MusicCore", "MIDIFile", "MIDIIO", "RealityKitContent"]:
             self.package(name, [], [target(name)])
-        self.package("MusicXML", ["../MusicCore"], [target("MusicXML", [product("MusicCore"), product("ZIPFoundation")])],
+        self.package("MusicXML", [], [target("MusicXML", [product("ZIPFoundation")])],
                      zip_dependency=True)
         self.package("PianoNotation", ["../MusicCore"], [target("PianoNotation", [product("MusicCore")])])
         self.package(
@@ -50,7 +50,7 @@ class Fixture:
         self.package("Roamer", [], [target("RoamerAutomation")], path=base / "Roamer")
         self.project(self.app_project, roamer=False)
         self.project(self.roamer_project, roamer=True)
-        self.write(self.packages / "MusicXML/Sources/MusicXML/Test.swift", "import MusicCore\nimport ZIPFoundation\n")
+        self.write(self.packages / "MusicXML/Sources/MusicXML/Test.swift", "import ZIPFoundation\n")
         self.write(self.packages / "HappyPianistCore/Tests/NotationIntegrationTests/Test.swift",
                    "@testable import PianoNotation\nimport HappyPianistTestFixtures\n")
         self.write(self.root / "HappyPianistAVP/Test.swift", "import Practice\nimport PianoNotation\n")
@@ -199,7 +199,6 @@ class DependencyTests(unittest.TestCase):
 
     def test_shared_dependencies_test_only_and_conditional_import(self):
         self.f.write(self.f.packages / "MusicXML/Sources/MusicXML/Test.swift", '''
-import MusicCore
 #if canImport(ZIPFoundation)
 import ZIPFoundation
 #endif
@@ -239,10 +238,12 @@ import Practice
 
     def test_bidirectional_cycle(self):
         self.f.add_package_edge("MusicCore", "../MusicXML")
+        self.f.add_package_edge("MusicXML", "../MusicCore")
         self.reject("musiccore -> musicxml -> musiccore")
 
     def test_multilevel_cycle(self):
         self.f.add_package_edge("MusicCore", "../PianoNotation")
+        self.f.add_package_edge("MusicXML", "../MusicCore")
         self.f.add_package_edge("PianoNotation", "../MusicXML")
         # MusicCore/PianoNotation also form a cycle; remove the direct return edge.
         self.f.replace("PianoNotation", ', .package(path: "../MusicCore")', "")
@@ -280,8 +281,72 @@ import Practice
         self.reject("undeclared import MusicXML")
 
     def test_reexport(self):
-        self.f.write(self.f.packages / "MusicXML/Sources/MusicXML/Test.swift", "@_exported\nimport MusicCore\n")
-        self.reject("re-exported dependency MusicCore")
+        self.f.write(self.f.packages / "MusicXML/Sources/MusicXML/Test.swift", "@_exported\nimport ZIPFoundation\n")
+        self.reject("re-exported dependency ZIPFoundation")
+
+    def test_musicxml_core_dependency_is_forbidden(self):
+        self.f.add_package_edge("MusicXML", "../MusicCore")
+        self.reject("package boundary: musicxml -> musiccore")
+
+    def test_musicxml_core_test_dependency_is_forbidden(self):
+        self.f.package("MusicXML", ["../MusicCore"], [
+            target("MusicXML", [product("ZIPFoundation")]),
+            target("MusicXMLTests", [product("MusicCore"), '"MusicXML"'], True),
+        ], zip_dependency=True)
+        self.reject("package boundary: musicxml -> musiccore")
+
+    def test_musicxml_core_imports_and_public_surface_are_forbidden(self):
+        variants = [
+            "import MusicCore\n",
+            "public import MusicCore\n",
+            "import struct MusicCore.ScoreWrittenPitch\n",
+            "@_exported import MusicCore\n",
+            "import MusicCore\npublic typealias Pitch = ScoreWrittenPitch\n",
+            "#if canImport(MusicCore)\nimport MusicCore\n#endif\n",
+        ]
+        for source in variants:
+            with self.subTest(source=source):
+                self.f.write(self.f.packages / "MusicXML/Sources/MusicXML/Test.swift", source)
+                self.reject("undeclared import MusicCore")
+
+    def add_core_zip_declaration(self):
+        self.f.replace("HappyPianistCore", "dependencies: [",
+                       'dependencies: [.package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"), ')
+
+    def test_musicxml_container_fixtures_can_use_test_only_zip(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", "], targets: [",
+                       '], targets: [.testTarget(name: "PracticeTests", dependencies: ["Practice", '
+                       + product("ZIPFoundation") + ']), ')
+        self.f.write(self.f.packages / "HappyPianistCore/Tests/PracticeTests/Test.swift",
+                     "import Practice\nimport ZIPFoundation\n")
+        self.accept()
+
+    def test_archive_dependency_does_not_spread_to_other_tests(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", "], targets: [",
+                       '], targets: [.testTarget(name: "LibraryTests", dependencies: ["Library", '
+                       + product("ZIPFoundation") + ']), ')
+        self.f.write(self.f.packages / "HappyPianistCore/Tests/LibraryTests/Test.swift",
+                     "import Library\nimport ZIPFoundation\n")
+        self.reject("archive dependency is test-only: happypianistcore/LibraryTests -> zipfoundation/ZIPFoundation")
+
+    def test_product_cannot_add_direct_archive_dependency_beside_musicxml(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", '.target(name: "Practice", dependencies: [',
+                       '.target(name: "Practice", dependencies: [' + product("ZIPFoundation") + ', ')
+        self.reject("archive dependency is test-only: happypianistcore/Practice -> zipfoundation/ZIPFoundation")
+
+    def test_product_cannot_hide_archive_dependency_in_local_helper(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", "], targets: [",
+                       '], targets: [.target(name: "ArchiveHelper", dependencies: ['
+                       + product("ZIPFoundation") + ']), ')
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/ArchiveHelper/Test.swift",
+                     "import ZIPFoundation\n")
+        self.f.replace("HappyPianistCore", '.target(name: "Practice", dependencies: [',
+                       '.target(name: "Practice", dependencies: ["ArchiveHelper", ')
+        self.reject("archive dependency is test-only: happypianistcore/ArchiveHelper -> zipfoundation/ZIPFoundation")
 
     def test_conditional_forbidden_import(self):
         self.f.write(self.f.packages / "MusicCore/Sources/MusicCore/Test.swift",
@@ -298,7 +363,7 @@ import Practice
         self.reject("undeclared import RoamerAutomation")
 
     def test_wrong_product(self):
-        self.f.replace("MusicXML", product("MusicCore"), product("Missing", "MusicCore"))
+        self.f.replace("MusicXML", product("ZIPFoundation"), product("Missing", "ZIPFoundation"))
         self.reject("unresolved or ambiguous product")
 
     def test_unused_roamer_reference_in_app_project(self):
@@ -322,18 +387,18 @@ import Practice
         self.reject("framework/product references differ")
 
     def test_wrong_package_path(self):
-        self.f.replace("MusicXML", '../MusicCore', '../../NotPresent/MusicCore')
+        self.f.replace("PianoNotation", '../MusicCore', '../../NotPresent/MusicCore')
         self.reject("missing manifest at")
 
     def test_equivalent_path(self):
-        self.f.replace("MusicXML", '../MusicCore', '../MusicCore/../MusicCore')
+        self.f.replace("PianoNotation", '../MusicCore', '../MusicCore/../MusicCore')
         self.accept()
 
     def test_duplicate_identity(self):
         original = self.f.manifests["MusicCore"]
         other = self.f.root / "Other/MusicCore/Package.swift"
         self.f.write(other, original.read_text())
-        self.f.replace("MusicXML", '../MusicCore', '../../Other/MusicCore')
+        self.f.replace("PianoNotation", '../MusicCore', '../../Other/MusicCore')
         self.reject("duplicate package identity musiccore")
 
     def test_manifest_parse_error(self):

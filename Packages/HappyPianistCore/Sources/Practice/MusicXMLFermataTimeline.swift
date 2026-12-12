@@ -28,7 +28,7 @@ public struct MusicXMLFermataTimeline: Equatable, Sendable {
         let groups = Dictionary(grouping: soundingFermatas) {
             EventKey(tick: $0.tick, performedOccurrenceIndex: $0.performedOccurrenceIndex)
         }
-        holds = groups.compactMap { key, events in
+        holds = groups.compactMap { key, events -> Hold? in
             let matchingNotes = notes.filter { note in
                 note.isSoundingNote
                     && note.tick == key.tick
@@ -55,8 +55,8 @@ public struct MusicXMLFermataTimeline: Equatable, Sendable {
                 tick: key.tick,
                 performedOccurrenceIndex: key.performedOccurrenceIndex,
                 extraTicks: interpretationProfile.fermataExtraTicks(forBaseDurationTicks: baseDuration),
-                sourceDirectionID: sourceDirectionID,
-                contributingPerformedNoteIDs: performedNoteIDs,
+                sourceDirectionID: sourceDirectionID.map(MusicXMLCoreMapping.directionID),
+                contributingPerformedNoteIDs: performedNoteIDs.map(MusicXMLCoreMapping.noteOccurrence),
                 provenanceSourceIdentities: provenanceSourceIdentities
             )
         }.sorted { lhs, rhs in

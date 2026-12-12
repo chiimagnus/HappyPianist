@@ -12,13 +12,13 @@ func traditionalKeyLayoutKeepsExplicitCancellationOrderAndBounds(fifths: Int) {
     let previous = ScoreKeySignature(fifths: 3)
     let cancelled = fifths < 0 ? 2 : -2
     let left = GrandStaffKeyLayout.make(signature: signature, previous: previous,
-        cancellation: .init(fifths: cancelled, locationToken: "left"), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
+        cancellation: .init(fifths: cancelled, location: .before), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
     let right = GrandStaffKeyLayout.make(signature: signature, previous: previous,
-        cancellation: .init(fifths: cancelled, locationToken: "right"), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
+        cancellation: .init(fifths: cancelled, location: .after), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
     let before = GrandStaffKeyLayout.make(signature: signature, previous: previous,
-        cancellation: .init(fifths: cancelled, locationToken: "before-barline"), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
+        cancellation: .init(fifths: cancelled, location: .beforeBarline), clef: treblePlacement, origin: -1, barlineExtent: 0.6)
     let midMeasure = GrandStaffKeyLayout.make(signature: signature, previous: previous,
-        cancellation: .init(fifths: cancelled, locationToken: "before-barline"), clef: treblePlacement, origin: -1, barlineExtent: nil)
+        cancellation: .init(fifths: cancelled, location: .beforeBarline), clef: treblePlacement, origin: -1, barlineExtent: nil)
     #expect(left.inline.first?.cancellation == true)
     #expect(right.inline.last?.cancellation == true)
     #expect(left.inline.count == (fifths == 0 ? 1 : 2))
@@ -33,8 +33,8 @@ func traditionalKeyLayoutKeepsExplicitCancellationOrderAndBounds(fifths: Int) {
     #expect(zero.inline.allSatisfy { !$0.cancellation })
     #expect(zero.inline.count == (fifths == 0 ? 0 : 1))
     #expect(zero.advance.isFinite)
-    let hidden = GrandStaffKeyLayout.make(signature: .init(fifths: fifths, attributes: ["print-object": "no"]),
-        previous: previous, cancellation: .init(fifths: cancelled, locationToken: "before-barline"),
+    let hidden = GrandStaffKeyLayout.make(signature: .init(fifths: fifths, isPrintObjectVisible: false),
+        previous: previous, cancellation: .init(fifths: cancelled, location: .beforeBarline),
         clef: treblePlacement, origin: -1, barlineExtent: 0.6)
     #expect(hidden.inline.isEmpty && hidden.beforeBarline == nil && hidden.advance == 0)
 }
@@ -42,12 +42,12 @@ func traditionalKeyLayoutKeepsExplicitCancellationOrderAndBounds(fifths: Int) {
 @Test(arguments: [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7])
 func traditionalKeyCancelsOnlyAccidentalsThatCeaseToApply(old: Int) {
     for new in -7...7 {
-        for location in ["left", "right", "before-barline"] {
+        for location: ScoreKeyCancellation.Location in [.before, .after, .beforeBarline] {
             let sameDirection = old * new > 0
             let common = sameDirection ? min(abs(old), abs(new)) : 0
             let expectedCount = abs(old) - common
             let layout = GrandStaffKeyLayout.make(signature: .init(fifths: new),
-                previous: .init(fifths: old), cancellation: .init(fifths: old, locationToken: location),
+                previous: .init(fifths: old), cancellation: .init(fifths: old, location: location),
                 clef: treblePlacement, origin: -1, barlineExtent: 0.6)
             let cancellation = layout.beforeBarline ?? layout.inline.first(where: \.cancellation)
             #expect(abs((cancellation?.width ?? 0) - Double(expectedCount) * 0.78) < 1e-8,
@@ -60,7 +60,7 @@ func traditionalKeyCancelsOnlyAccidentalsThatCeaseToApply(old: Int) {
                 let lower = old > 0 ? [6, 3, 7, 4, 1, 5, 2] : [2, 5, 1, 4, 0, 3, -1]
                 #expect(cancellation.staffSteps == Array(upper[common..<abs(old)]))
                 let bass = GrandStaffKeyLayout.make(signature: .init(fifths: new),
-                    previous: .init(fifths: old), cancellation: .init(fifths: old, locationToken: location),
+                    previous: .init(fifths: old), cancellation: .init(fifths: old, location: location),
                     clef: bassPlacement, origin: -1, barlineExtent: 0.6)
                 let bassCancellation = bass.beforeBarline ?? bass.inline.first(where: \.cancellation)
                 #expect(bassCancellation?.staffSteps == Array(lower[common..<abs(old)]))
@@ -135,18 +135,18 @@ func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: Stri
     }
 }
 
-@Test(arguments: ["left", "right", "before-barline"])
-func numberedCancellationOctavesOverrideInheritedOctavesWithoutReindexing(location: String) throws {
+@Test(arguments: [ScoreKeyCancellation.Location.before, .after, .beforeBarline])
+func numberedCancellationOctavesOverrideInheritedOctavesWithoutReindexing(location: ScoreKeyCancellation.Location) throws {
     let prior = ScoreKeySignature(fifths: 3, octaves: [
         .init(number: 2, octave: 4), .init(number: 3, octave: 6)
     ])
     let new = ScoreKeySignature(fifths: 1, octaves: [.init(number: 1, octave: 4)])
     let layout = GrandStaffKeyLayout.make(signature: new, previous: prior,
-        cancellation: .init(fifths: 3, locationToken: location, octaves: [.init(number: 3, octave: 4, cancelToken: "yes")]),
+        cancellation: .init(fifths: 3, location: location, octaves: [.init(number: 3, octave: 4)]),
         clef: treblePlacement, precedingClef: bassPlacement, origin: -1, barlineExtent: 0.6)
     let cancellation = try #require(layout.beforeBarline ?? layout.inline.first(where: \.cancellation))
     #expect(cancellation.glyphs.map(\.sourceIndex) == [1, 2])
-    #expect(cancellation.staffSteps == (location == "before-barline" ? [10, 14] : [-2, 2]))
+    #expect(cancellation.staffSteps == (location == .beforeBarline ? [10, 14] : [-2, 2]))
     #expect(layout.inline.first { !$0.cancellation }?.staffSteps == [1])
     let implicit = GrandStaffKeyLayout.make(signature: .init(fifths: 0), previous: prior,
         cancellation: nil, clef: treblePlacement, origin: -1, barlineExtent: nil)
@@ -190,8 +190,9 @@ func nonTraditionalKeysUseTheSharedAccidentalCatalogAndMeasuredMixedGlyphWidths(
     try PianoNotationFont.register()
     let kinds = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }
     let alterations = kinds.map {
-        ScoreKeyAlteration(step: "F", alter: 1, accidentalToken: $0.rawValue)
-    } + [.init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "accSagittal5CommaUp")]
+        ScoreKeyAlteration(step: "F", alter: 1, accidentalToken: $0.rawValue, accidental: .symbol(.standard($0)))
+    } + [.init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "accSagittal5CommaUp",
+        accidental: .symbol(.named(try #require(ScoreNamedAccidentalGlyph(name: "accSagittal5CommaUp")))))]
     let run = GrandStaffKeyLayout.Run.make(signature: .init(alterations: alterations), clef: treblePlacement)
     #expect(run.glyphs.count == alterations.count)
     #expect(run.glyphs.map(\.sourceIndex) == Array(alterations.indices))
@@ -205,7 +206,7 @@ func nonTraditionalKeysUseTheSharedAccidentalCatalogAndMeasuredMixedGlyphWidths(
     }
 
     let mixed = ScoreKeySignature(alterations: [
-        .init(step: "F", alter: 1), .init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "not-a-smufl-glyph"),
+        .init(step: "F", alter: 1), .init(step: "C", alter: 0.5, accidentalToken: "other", smuflName: "not-a-smufl-glyph", accidental: .unsupported),
         .init(step: "B", alter: -1), .init(step: "D", alter: 2)
     ], octaves: [.init(number: 3, octave: 6)])
     let visible = GrandStaffKeyLayout.Run.make(signature: mixed, clef: treblePlacement)
@@ -224,21 +225,21 @@ func nonTraditionalKeysUseTheSharedAccidentalCatalogAndMeasuredMixedGlyphWidths(
 
 @Test(arguments: [false, true])
 func writtenKeyStylesKeepMusicalCoordinatesAndMeasureScaledInk(mixed: Bool) throws {
-    func signature(_ attributes: [String: String]) -> ScoreKeySignature {
+    func signature(_ attributes: ScoreWrittenStyle) -> ScoreKeySignature {
         mixed
             ? .init(alterations: [.init(step: "F", alter: 1), .init(step: "B", alter: -1),
-                    .init(step: "C", alter: 0.5)], attributes: attributes)
-            : .init(fifths: 3, attributes: attributes)
+                    .init(step: "C", alter: 0.5)], style: attributes)
+            : .init(fifths: 3, style: attributes)
     }
-    let sizes: [(String?, Double)] = [(nil, 1), ("4.5", 0.5), ("18", 2),
-        ("xx-small", 0.6), ("x-small", 0.75), ("small", 0.85), ("medium", 1),
-        ("large", 1.2), ("x-large", 1.44), ("xx-large", 1.73),
-        ("-1", 1), ("0", 1), ("NaN", 1), ("invalid", 1)]
+    let sizes: [(ScoreFontSize?, Double)] = [(nil, 1), (.points(4.5), 0.5), (.points(18), 2),
+        (.relative(.xxSmall), 0.6), (.relative(.xSmall), 0.75), (.relative(.small), 0.85), (.relative(.medium), 1),
+        (.relative(.large), 1.2), (.relative(.xLarge), 1.44), (.relative(.xxLarge), 1.73),
+        (.points(-1), 1), (.points(0), 1), (.points(.nan), 1), (nil, 1)]
     for staff in [1, 2] {
         let clef = staff == 1 ? treblePlacement : bassPlacement
-        let plain = GrandStaffKeyLayout.Run.make(signature: signature([:]), clef: clef)
+        let plain = GrandStaffKeyLayout.Run.make(signature: signature(.init()), clef: clef)
         for (token, expected) in sizes {
-            let attributes = token.map { ["font-size": $0, "color": "#800000FF"] } ?? ["color": "#800000FF"]
+            let attributes = ScoreWrittenStyle(color: 0x800000FF, fontSize: token)
             let run = GrandStaffKeyLayout.Run.make(signature: signature(attributes), clef: clef)
             #expect(abs(run.fontScale - expected) < 1e-8)
             #expect(run.argb == 0x800000FF)
@@ -248,26 +249,25 @@ func writtenKeyStylesKeepMusicalCoordinatesAndMeasureScaledInk(mixed: Bool) thro
             if expected < 1 { #expect(run.width < plain.width) }
             if expected == 1 { #expect(run.width == plain.width) }
         }
-        for color in ["#FF0000", "#800000FF", "#00FF0000", "invalid"] {
-            let expected: UInt32? = ["#FF0000": 0xffff0000, "#800000FF": 0x800000ff, "#00FF0000": 0x00ff0000][color]
-            let run = GrandStaffKeyLayout.Run.make(signature: signature(["color": color]), clef: clef)
+        for expected: UInt32? in [0xffff0000, 0x800000ff, 0x00ff0000, nil] {
+            let run = GrandStaffKeyLayout.Run.make(signature: signature(.init(color: expected)), clef: clef)
             #expect(run.argb == expected)
         }
-        let relative = signature(["relative-x": "20", "relative-y": "15"])
+        let relative = signature(.init(position: .init(relativeX: 20, relativeY: 15)))
         let positioned = GrandStaffNotationContext(keySignatures: [staff: relative]).keyRun(staffNumber: staff)
         let header = try #require(positioned)
         #expect(header.x == 2)
         #expect(header.verticalOffset == 1.5)
         #expect(header.staffSteps == plain.staffSteps)
-        let absolute = signature(["default-x": "20", "relative-x": "10", "default-y": "20", "relative-y": "-10"])
-        let equivalent = signature(["default-x": "30", "default-y": "10"])
+        let absolute = signature(.init(position: .init(defaultX: 20, defaultY: 20, relativeX: 10, relativeY: -10)))
+        let equivalent = signature(.init(position: .init(defaultX: 30, defaultY: 10)))
         let absoluteRun = try #require(GrandStaffNotationContext(keySignatures: [staff: absolute]).keyRun(staffNumber: staff))
         let equivalentRun = try #require(GrandStaffNotationContext(keySignatures: [staff: equivalent]).keyRun(staffNumber: staff))
         #expect(absoluteRun == equivalentRun)
         #expect(absoluteRun.x == 3)
         let first = try #require(absoluteRun.staffSteps.first)
         #expect(Double(first) / 2 + absoluteRun.verticalOffset == 5)
-        let plainInline = GrandStaffKeyLayout.make(signature: signature([:]), previous: nil,
+        let plainInline = GrandStaffKeyLayout.make(signature: signature(.init()), previous: nil,
             cancellation: nil, clef: clef, origin: -1, barlineExtent: 0.6)
         let movedInline = GrandStaffKeyLayout.make(signature: relative, previous: nil,
             cancellation: nil, clef: clef, origin: -1, barlineExtent: 0.6)
@@ -277,13 +277,13 @@ func writtenKeyStylesKeepMusicalCoordinatesAndMeasureScaledInk(mixed: Bool) thro
     }
 }
 
-@Test(arguments: ["left", "right", "before-barline"])
-func keyCancellationUsesTheCurrentDeclarationStyleWithoutReplayingOldPosition(location: String) throws {
-    let previous = ScoreKeySignature(fifths: 3, attributes: ["color": "#0000FF", "font-size": "4.5", "relative-y": "-20"],
+@Test(arguments: [ScoreKeyCancellation.Location.before, .after, .beforeBarline])
+func keyCancellationUsesTheCurrentDeclarationStyleWithoutReplayingOldPosition(location: ScoreKeyCancellation.Location) throws {
+    let previous = ScoreKeySignature(fifths: 3, style: .init(position: .init(relativeY: -20), color: 0xFF0000FF, fontSize: .points(4.5)),
         octaves: [.init(number: 2, octave: 4)])
-    let current = ScoreKeySignature(fifths: -2, attributes: ["color": "#FF0000", "font-size": "18", "relative-y": "10"])
+    let current = ScoreKeySignature(fifths: -2, style: .init(position: .init(relativeY: 10), color: 0xFFFF0000, fontSize: .points(18)))
     let change = GrandStaffKeyLayout.make(signature: current, previous: previous,
-        cancellation: .init(fifths: 3, locationToken: location), clef: treblePlacement,
+        cancellation: .init(fifths: 3, location: location), clef: treblePlacement,
         precedingClef: bassPlacement, origin: -1, barlineExtent: 0.6)
     let runs = change.inline + [change.beforeBarline].compactMap { $0 }
     #expect(runs.count == 2)
@@ -295,8 +295,8 @@ func keyCancellationUsesTheCurrentDeclarationStyleWithoutReplayingOldPosition(lo
     }
     let cancellation = try #require(runs.first { $0.cancellation })
     #expect(cancellation.glyphs.map(\.sourceIndex) == [0, 1, 2])
-    #expect(cancellation.staffSteps[1] == (location == "before-barline" ? 10 : -2))
-    if location == "before-barline" {
+    #expect(cancellation.staffSteps[1] == (location == .beforeBarline ? 10 : -2))
+    if location == .beforeBarline {
         #expect(abs(cancellation.x + cancellation.width + 0.9) < 1e-8)
     }
 }

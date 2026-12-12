@@ -17,7 +17,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
 
     private struct Label {
         let staffStep: Int
-        let runs: [(path: Path, anchor: CGPoint, attributes: [String: String])]
+        let runs: [(path: Path, anchor: CGPoint, style: ScoreWrittenStyle)]
         let extent: CGRect
         let horizontal: CGRect
         let referenceHeight: Double
@@ -94,18 +94,19 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 let path = run.path.applying(place)
                 let anchor = run.anchor.applying(place)
                 let box = path.cgPath.boundingBoxOfPath
-                func offset(_ key: String) -> Double? {
-                    GrandStaffWrittenTextInk.finiteNumber(run.attributes[key]).map { $0 / (10 * glyphScale) }
+                func offset(_ value: Double?) -> Double? {
+                    GrandStaffWrittenTextInk.finiteNumber(value).map { $0 / (10 * glyphScale) }
                 }
-                let horizontal = run.attributes["halign"] ?? run.attributes["justify"]
-                let vertical = run.attributes["valign"]
-                let x = offset("default-x").map { noteLeft + $0 }
-                    ?? (horizontal == nil ? anchor.x : box.midX)
-                let y = offset("default-y").map { staffTop + $0 }
-                    ?? (vertical == nil ? anchor.y : box.midY)
-                let translation = CGAffineTransform(translationX: x - anchor.x + (offset("relative-x") ?? 0),
-                    y: y - anchor.y + (offset("relative-y") ?? 0))
-                return Run(path: path.applying(translation), argb: GrandStaffWrittenColor.argb(run.attributes["color"]))
+                let horizontal = run.style.declaredFields.contains(.horizontalAlignment)
+                    || run.style.declaredFields.contains(.justification)
+                let vertical = run.style.declaredFields.contains(.verticalAlignment)
+                let x = offset(run.style.position.defaultX).map { noteLeft + $0 }
+                    ?? (horizontal ? box.midX : anchor.x)
+                let y = offset(run.style.position.defaultY).map { staffTop + $0 }
+                    ?? (vertical ? box.midY : anchor.y)
+                let translation = CGAffineTransform(translationX: x - anchor.x + (offset(run.style.position.relativeX) ?? 0),
+                    y: y - anchor.y + (offset(run.style.position.relativeY) ?? 0))
+                return Run(path: path.applying(translation), argb: run.style.color)
             }
         }
         let path = Path(body)
@@ -121,7 +122,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
     }
 
     private static func measureLabel(_ member: Member, metrics: GrandStaffEngravingMetrics) -> Label? {
-        var measured: [(path: Path, anchor: CGPoint, attributes: [String: String])] = []
+        var measured: [(path: Path, anchor: CGPoint, style: ScoreWrittenStyle)] = []
         var cursor = 0.0
         var extent = CGRect.null
         var referenceMinY = Double.infinity
@@ -138,7 +139,7 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 text = glyph
                 music = true
             }
-            let attributes = music ? run.attributes : metrics.wordAttributes(run.attributes)
+            let attributes = music ? run.style : metrics.wordAttributes(run.style)
             // The head supplies the outer music-font scale. Keep run sizing local
             // so an inherited accidental glyph is not enlarged a second time.
             let outer = music ? metrics.musicSizeRatio : 1
@@ -148,11 +149,11 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 let bounds = path.boundingBoxOfPath
                 extent = extent.union(bounds)
-                let ratio = music ? metrics.musicFontRatio(attributes["font-size"]) / outer
-                    : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: 0.72)
+                let ratio = music ? metrics.musicFontRatio(attributes.fontSize) / outer
+                    : metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: 0.72)
                 referenceMinY = min(referenceMinY, bounds.minY / ratio)
                 referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)
-                measured.append((Path(path), ink.alignmentPoint.applying(transform), run.attributes))
+                measured.append((Path(path), ink.alignmentPoint.applying(transform), run.style))
             }
             cursor += ink.advance
         }

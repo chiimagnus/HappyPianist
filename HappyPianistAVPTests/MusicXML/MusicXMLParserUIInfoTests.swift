@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+@testable import Practice
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -29,7 +30,7 @@ struct MusicXMLParserUIInfoTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         #expect(score.notes.first?.fingerings.map(\.text) == ["3"])
     }
@@ -60,10 +61,10 @@ struct MusicXMLParserUIInfoTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.timeSignatureEvents.count == 1)
-        #expect(score.timeSignatureEvents.first?.beats == 3)
-        #expect(score.timeSignatureEvents.first?.beatType == 4)
+        #expect(score.timeSignatureEvents.first.map(MusicXMLCoreMapping.timeSignature)?.beats == 3)
+        #expect(score.timeSignatureEvents.first.map(MusicXMLCoreMapping.timeSignature)?.beatType == 4)
         #expect(score.keySignatureEvents.count == 1)
         #expect(score.keySignatureEvents.first?.fifths == -1)
         #expect(score.keySignatureEvents.first?.modeToken == "minor")

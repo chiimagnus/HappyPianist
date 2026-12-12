@@ -6,7 +6,7 @@ public struct MusicXMLHandRoutingResult: Equatable {
     public let assignmentsBySourceNoteID: [ScoreSourceNoteID: ScoreHandAssignment]
 
     public func assignment(for note: MusicXMLNoteEvent) -> ScoreHandAssignment {
-        guard let sourceID = note.sourceID else { return .unknown }
+        guard let sourceID = note.sourceID.map(MusicXMLCoreMapping.noteID) else { return .unknown }
         return assignmentsBySourceNoteID[sourceID] ?? .unknown
     }
 }
@@ -20,7 +20,7 @@ public struct MusicXMLHandRouter {
 
     public func assignments(for score: MusicXMLScore, instruments: [MusicXMLLogicalInstrument] = []) -> MusicXMLHandRoutingResult {
         let pitchedNotes = score.notes.filter { note in
-            note.isSoundingNote && note.midiNote != nil
+            note.isSoundingNote && note.pianoMIDINote != nil
         }
         guard pitchedNotes.isEmpty == false else {
             return MusicXMLHandRoutingResult(assignmentsBySourceNoteID: [:])
@@ -30,16 +30,11 @@ public struct MusicXMLHandRouter {
         assignments.reserveCapacity(pitchedNotes.count)
         for note in pitchedNotes {
             let explicit = note.soundingFingerings.filter { $0.hand == .left || $0.hand == .right }
-            guard let sourceID = note.sourceID, let first = explicit.first,
+            guard let sourceID = note.sourceID.map(MusicXMLCoreMapping.noteID), let first = explicit.first,
                   Set(explicit.map(\.hand)).count == 1
             else { continue }
-            let provenance: ScoreHandAssignmentProvenance = switch first.provenance {
-            case .score: .score
-            case .teacher: .teacher
-            case .user: .user
-            }
             assignments[sourceID] = ScoreHandAssignment(
-                hand: first.hand == .left ? .left : .right, provenance: provenance
+                hand: first.hand == .left ? .left : .right, provenance: .score
             )
         }
 
@@ -51,7 +46,7 @@ public struct MusicXMLHandRouter {
         // ponytail: 上下 part 只提供默认手别；保留原始 staff，不覆盖明确或互相冲突的指法手别。
         let handsByPartID = splitPianoHands(in: instruments)
         for note in pitchedNotes {
-            guard let sourceID = note.sourceID,
+            guard let sourceID = note.sourceID.map(MusicXMLCoreMapping.noteID),
                   let hand = handsByPartID[note.partID],
                   hasExplicitFingeringHand(note) == false
             else { continue }
@@ -59,7 +54,7 @@ public struct MusicXMLHandRouter {
         }
 
         let remainingNotes = pitchedNotes.filter { handsByPartID[$0.partID] == nil }
-        let uniquePitches = Array(Set(remainingNotes.compactMap(\.midiNote))).sorted()
+        let uniquePitches = Array(Set(remainingNotes.compactMap(\.pianoMIDINote))).sorted()
         guard let lowest = uniquePitches.first,
               let highest = uniquePitches.last,
               highest - lowest >= minimumRegisterSpan,
@@ -70,7 +65,7 @@ public struct MusicXMLHandRouter {
         }
 
         for note in remainingNotes {
-            guard let sourceID = note.sourceID, let midiNote = note.midiNote,
+            guard let sourceID = note.sourceID.map(MusicXMLCoreMapping.noteID), let midiNote = note.pianoMIDINote,
                   hasExplicitFingeringHand(note) == false
             else { continue }
             // ponytail: keep the score's central pitches unknown until explicit fingering evidence exists.

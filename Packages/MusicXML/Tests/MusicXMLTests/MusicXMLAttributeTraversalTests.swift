@@ -1,6 +1,5 @@
 import Foundation
-import MusicCore
-import MusicXML
+@testable import MusicXML
 import Testing
 
 @Test(arguments: ["repeat", "dal-segno", "coda"])
@@ -40,29 +39,27 @@ func performedAttributeStateFollowsTheOriginalMeasureAtDiscontinuousVisits(route
     }
     let body = measures.enumerated().map { "<measure number=\"\($0.offset + 1)\">\($0.element)</measure>" }.joined()
     let xml = "<score-partwise version=\"4.0\"><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\">\(body)</part></score-partwise>"
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     let performed = result.score
     let expected = route == "coda" ? [1, 3, 4] : [1, 2, 3, 2, 3, 4]
     #expect(performed.measures.map(\.sourceMeasureIndex) == expected)
-    let sourceTimeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
-        keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
-        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let sourceTimeline = source
+    let timeline = performed
     for visit in performed.measures {
         let original = try #require(source.measures.first { $0.sourceMeasureID == visit.sourceMeasureID })
         for staff in [1, 2] {
             let originalKey = sourceTimeline.keySignature(atTick: original.startTick, partID: "P1", staffNumber: staff)
             let actualKey = timeline.keySignature(atTick: visit.startTick, partID: "P1", staffNumber: staff)
-            #expect(originalKey?.fifths == actualKey?.fifths)
-            #expect(sourceTimeline.meter(atTick: original.startTick, partID: "P1", staffNumber: staff)
-                == timeline.meter(atTick: visit.startTick, partID: "P1", staffNumber: staff))
+            #expect(originalKey?.signature.fifths == actualKey?.signature.fifths)
+            #expect(sourceTimeline.timeSignature(atTick: original.startTick, partID: "P1", staffNumber: staff)?.meter
+                == timeline.timeSignature(atTick: visit.startTick, partID: "P1", staffNumber: staff)?.meter)
             #expect(sourceTimeline.clef(atTick: original.startTick, partID: "P1", staffNumber: staff)?.signToken
                 == timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: staff)?.signToken)
         }
-        #expect(sourceTimeline.keySignature(atTick: original.startTick, partID: "P1")?.fifths
-            == timeline.keySignature(atTick: visit.startTick, partID: "P1")?.fifths)
+        #expect(sourceTimeline.keySignature(atTick: original.startTick, partID: "P1")?.signature.fifths
+            == timeline.keySignature(atTick: visit.startTick, partID: "P1")?.signature.fifths)
         #expect(source.transposeEvents.last { $0.tick <= original.startTick }?.chromatic
             == performed.transposeEvents.last { $0.tick <= visit.startTick }?.chromatic)
     }
@@ -96,7 +93,7 @@ func attributeRestorationDoesNotDuplicateExplicitOrUnchangedStates(scenario: Str
         <measure number="3">\(change)\(note)<barline><repeat direction="backward"/></barline></measure>
         </part></score-partwise>
         """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     let performed = result.score
@@ -104,13 +101,12 @@ func attributeRestorationDoesNotDuplicateExplicitOrUnchangedStates(scenario: Str
     let tick = destination.startTick
     let keys = performed.keySignatureEvents.filter { $0.tick == tick }
     let clefs = performed.clefEvents.filter { $0.tick == tick }
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
-        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let timeline = performed
     #expect(keys.count == (scenario == "explicit" || scenario == "stale-local" ? 1 : 0))
     #expect(clefs.count == (scenario == "explicit" || scenario == "staff-only" ? 1 : 0))
     #expect(performed.timeSignatureEvents.filter { $0.tick == tick }.isEmpty)
     for staff in [1, 2] {
-        #expect(timeline.keySignature(atTick: tick, partID: "P1", staffNumber: staff)?.fifths == (scenario == "explicit" ? -1 : 2))
+        #expect(timeline.keySignature(atTick: tick, partID: "P1", staffNumber: staff)?.signature.fifths == (scenario == "explicit" ? -1 : 2))
     }
     #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 1)?.signToken == (scenario == "explicit" ? "F" : "G"))
     #expect(timeline.clef(atTick: tick, partID: "P1", staffNumber: 2)?.signToken == "F")
@@ -132,21 +128,20 @@ func hiddenClefAppearanceRemainsWrittenThroughDiscontinuousVisits(format: String
     }.joined()
     let rootBody = format == "score-partwise" ? "<part id=\"P1\">\(body)</part>" : body
     let xml = "<\(format) version=\"4.0\">\(partList)\(rootBody)</\(format)>"
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     #expect(result.score.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
     let upper = try #require(source.clefEvents.last?.clef)
-    #expect(upper.attributes == ["print-object": "no", "color": "#00FF00",
+    #expect(upper.style.sourceAttributes.values == ["print-object": "no", "color": "#00FF00",
         "relative-y": "7", "id": "upper-hidden"])
     #expect(upper.signToken == "F" && upper.line == 4 && upper.octaveChange == 3)
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: result.score.timeSignatureEvents,
-        keySignatureEvents: result.score.keySignatureEvents, clefEvents: result.score.clefEvents)
+    let timeline = result.score
     for visit in result.score.measures {
         let current = try #require(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 1))
         let lower = try #require(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 2))
         #expect(current.clef.isPrintObjectVisible == (visit.sourceMeasureIndex < 3))
-        #expect(lower.clef.attributes["id"] == "lower-hidden" && !lower.clef.isPrintObjectVisible)
+        #expect(lower.clef.style.sourceAttributes.values["id"] == "lower-hidden" && !lower.clef.isPrintObjectVisible)
         if visit.sourceMeasureIndex >= 3 { #expect(current.clef == upper) }
     }
 }
@@ -167,19 +162,18 @@ func meterAppearancePreservesIndependentAlternateAndRepeatRestoration() throws {
         <measure number="4"><attributes><time number="1"><senza-misura/></time><time number="2" symbol="common"><senza-misura>X</senza-misura></time></attributes>\(note)</measure>
         </part></score-partwise>
         """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let events = source.timeSignatureEvents
     #expect(events.count == 4)
     let meter = try #require(events.first?.meter)
     #expect(meter.components == [.init(beatGroups: [3], beatType: 4)])
-    #expect(meter.totalBeats == 3 && meter.primaryBeatType == 4)
     #expect(meter.separatorToken == "horizontal" && meter.printObjectToken == "yes")
     let alternate = try #require(meter.interchangeable)
     #expect(alternate.components == [.init(beatGroups: [6], beatType: 8)])
     #expect(alternate.symbolToken == "dotted-note" && alternate.separatorToken == "vertical")
     #expect(alternate.relationToken == "equals")
     #expect(events[1].meter.printObjectToken == "no" && !events[1].meter.isPrintObjectVisible)
-    #expect(events[1].meter.totalBeats == 2 && events[1].meter.interchangeable == nil)
+    #expect(events[1].meter.components == [.init(beatGroups: [2], beatType: 4)] && events[1].meter.interchangeable == nil)
     #expect(events[2].scope.staff == 1 && events[2].meter.isSenzaMisura && events[2].meter.senzaMisuraText == "")
     #expect(events[3].scope.staff == 2 && events[3].meter.isSenzaMisura && events[3].meter.senzaMisuraText == "X")
     #expect(events[3].meter.symbolToken == "common" && events[3].meter.interchangeable == nil)
@@ -187,10 +181,9 @@ func meterAppearancePreservesIndependentAlternateAndRepeatRestoration() throws {
     #expect(expansion.approximationReason == nil)
     #expect(expansion.score.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
     let restored = try #require(expansion.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expansion.score.timeSignatureEvents,
-        keySignatureEvents: [], clefEvents: [])
-    #expect(timeline.meter(atTick: restored.startTick, staffNumber: 1) == meter)
-    #expect(timeline.meter(atTick: restored.startTick, staffNumber: 2) == meter)
+    let timeline = expansion.score
+    #expect(timeline.timeSignature(atTick: restored.startTick, staffNumber: 1)?.meter == meter)
+    #expect(timeline.timeSignature(atTick: restored.startTick, staffNumber: 2)?.meter == meter)
 }
 
 @Test
@@ -211,21 +204,20 @@ func meterWrittenAttributesRemainOriginalAcrossStaffScopeAndRepeatRestoration() 
         <measure number="4"><attributes><time number="1" id="free-meter" font-weight="bold"><senza-misura>libero</senza-misura></time></attributes>\(note)</measure>
         </part></score-partwise>
         """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     #expect(source.timeSignatureEvents.count == 4)
     let original = try #require(source.timeSignatureEvents.first { $0.scope.staff == 2 })
-    #expect(original.meter.attributes == attributes)
-    #expect(original.meter.totalBeats == 3)
-    #expect(source.timeSignatureEvents.last?.meter.attributes == ["number": "1", "id": "free-meter", "font-weight": "bold"])
+    #expect(original.meter.style.sourceAttributes.values == attributes)
+    #expect(original.meter.components == [.init(beatGroups: [3], beatType: 4)])
+    #expect(source.timeSignatureEvents.last?.meter.style.sourceAttributes.values == ["number": "1", "id": "free-meter", "font-weight": "bold"])
     #expect(source.timeSignatureEvents.last?.meter.senzaMisuraText == "libero")
     let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(expanded.approximationReason == nil)
     let visit = try #require(expanded.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.score.timeSignatureEvents,
-        keySignatureEvents: [], clefEvents: [])
-    #expect(timeline.meter(atTick: visit.startTick, staffNumber: 1)?.totalBeats == 4)
-    #expect(timeline.meter(atTick: visit.startTick, staffNumber: 2) == original.meter)
-    #expect(source.timeSignatureEvents[1].meter.attributes == attributes)
+    let timeline = expanded.score
+    #expect(timeline.timeSignature(atTick: visit.startTick, staffNumber: 1)?.meter.components == [.init(beatGroups: [4], beatType: 4)])
+    #expect(timeline.timeSignature(atTick: visit.startTick, staffNumber: 2)?.meter == original.meter)
+    #expect(source.timeSignatureEvents[1].meter.style.sourceAttributes.values == attributes)
 }
 
 @Test
@@ -244,9 +236,9 @@ func keyDeclarationPreservesSourceAttributesAndOnlyReplaysExplicitCancellation()
     <measure number="5">\(note)</measure>
     </part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     let written = try #require(source.keySignatureEvents.first { $0.scope.staff == 2 })
-    #expect(written.signature.attributes == attributes)
+    #expect(written.signature.style.sourceAttributes.values == attributes)
     #expect(written.signature.modeToken == "dorian")
     #expect(written.signature.fifths == -3)
     #expect(!written.signature.isPrintObjectVisible)
@@ -290,10 +282,10 @@ func keyOctavesRetainOrderAndLegalBoundariesWithoutLeakingBetweenDeclarations(fi
     <measure number="3"><attributes><key><fifths>2</fifths></key></attributes>\(note)</measure>
     </part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     #expect(score.keySignatureEvents.count == 3)
     #expect(score.keySignatureEvents[0].signature.octaves == (0...9).map {
-        ScoreKeyOctave(number: $0 % 7 + 1, octave: $0)
+        MusicXMLKeyOctave(number: $0 % 7 + 1, octave: $0)
     })
     #expect(score.keySignatureEvents[0].cancellation == nil)
     #expect(score.keySignatureEvents[1].signature.octaves.isEmpty)
@@ -305,7 +297,7 @@ func keyOctavesRetainOrderAndLegalBoundariesWithoutLeakingBetweenDeclarations(fi
 
 @Test
 func mixedKeyDeclarationsRetainOrderGlyphOverridesOctavesAndExplicitEmptyReset() throws {
-    let tokens = ScoreAccidentalKind.allCases.filter { $0 != .unsupported }.map(\.rawValue) + ["other"]
+    let tokens = MusicXMLAccidentalKind.allCases.map(\.rawValue) + ["other"]
     let note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>"
     let variants = tokens.enumerated().map { index, token in
         let smufl = token == "other" ? " smufl=\"accidentalQuarterToneSharpStein\"" : ""
@@ -324,12 +316,12 @@ func mixedKeyDeclarationsRetainOrderGlyphOverridesOctavesAndExplicitEmptyReset()
     <measure number="\(tokens.count + 3)"><attributes><key><fifths>-2</fifths></key></attributes>\(note)</measure>
     </part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
     #expect(score.keySignatureEvents.count == tokens.count + 3)
     for (token, event) in zip(tokens, score.keySignatureEvents.dropFirst()) {
-        #expect(event.fifths == nil)
+        #expect(event.signature.fifths == nil)
         #expect(event.signature.content == .nonTraditional([
-            .init(step: "B", alter: -1, accidentalToken: token == "other" ? "flat" : token),
+            .init(step: "B", alter: -1, accidentalToken: token == "other" ? "flat" : token, smuflName: nil),
             .init(step: "C", alter: 0.5, accidentalToken: token,
                 smuflName: token == "other" ? "accidentalQuarterToneSharpStein" : nil),
             .init(step: "F", alter: 2)
@@ -367,20 +359,19 @@ func additionalClefsFollowWrittenVisitsWithoutInheritedRestoration(format: Strin
     }.joined()
     let rootBody = format == "score-partwise" ? "<part id=\"P1\">\(body)</part>" : body
     let xml = "<\(format) version=\"4.0\">\(partList)\(rootBody)</\(format)>"
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    #expect(source.clefEvents.filter { $0.clef.isAdditional }.compactMap { $0.clef.attributes["id"] }
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    #expect(source.clefEvents.filter { $0.clef.isAdditional }.compactMap { $0.clef.style.sourceAttributes.values["id"] }
         == ["initial-cue", "upper-cue", "hidden-cue"])
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     let performed = result.score
     #expect(performed.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
-        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let timeline = performed
     for visit in performed.measures {
         let current = try #require(timeline.clef(atTick: visit.startTick, partID: "P1", staffNumber: 1))
         #expect(current.signToken == (visit.sourceMeasureIndex >= 3 ? "F" : "G"))
         let local = performed.clefEvents.filter { $0.tick == visit.startTick && $0.clef.isAdditional }
-        let ids = local.compactMap { $0.clef.attributes["id"] }
+        let ids = local.compactMap { $0.clef.style.sourceAttributes.values["id"] }
         let expected = visit.sourceMeasureIndex == 1 ? ["initial-cue"]
             : visit.sourceMeasureIndex == 3 ? ["upper-cue", "hidden-cue"] : []
         #expect(ids == expected)

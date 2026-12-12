@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 import ZIPFoundation
@@ -37,9 +36,9 @@ func fermataAppearanceRetainsEveryWrittenSignAcrossFormatAndRepeat(variant: Int)
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        score = try MusicXMLParser().parse(fileURL: url)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     } else {
-        score = try MusicXMLParser().parse(data: data)
+        score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
     }
     let signs = score.fermataEvents
     try #require(signs.count == 5)
@@ -48,12 +47,12 @@ func fermataAppearanceRetainsEveryWrittenSignAcrossFormatAndRepeat(variant: Int)
     #expect(signs.map { $0.appearance?.isPrintObjectVisible } == [true, true, false, false, true])
     #expect(signs.map(\.sourceElementOrdinal) == [0, 1, 2, 0, 0])
     #expect(signs.map(\.sourceNoteID) == [score.notes[0].sourceID, score.notes[0].sourceID, score.notes[0].sourceID, score.notes[1].sourceID, score.notes[2].sourceID])
-    #expect(signs[0].appearance?.attributes == ["type": "inverted", "color": "#112233", "default-y": "-30", "id": "f1"])
+    #expect(signs[0].appearance?.style.sourceAttributes == .init(["type": "inverted", "color": "#112233", "default-y": "-30", "id": "f1"]))
     let filtered = score.filtering(toPartIDs: ["P1"])
     #expect(filtered.fermataEvents == signs)
     #expect(score.filtering(toPartIDs: []).fermataEvents.isEmpty)
     let repeated = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: filtered)
-    let q = ScoreTimebase.ticksPerQuarter
+    let q = 3840
     #expect(repeated.fermataEvents.map(\.appearance) == signs.map(\.appearance) + signs.map(\.appearance))
     #expect(repeated.fermataEvents.map(\.sourceNoteID) == signs.map(\.sourceNoteID) + signs.map(\.sourceNoteID))
     #expect(repeated.fermataEvents.map(\.tick) == [0, 0, 0, q, 2*q, 3*q, 3*q, 3*q, 4*q, 5*q])
@@ -70,11 +69,11 @@ func legacyDirectionFermataPreservesAppearanceThroughScopeAndOffset() throws {
     <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type><staff>2</staff></note>
     </measure></part></score-partwise>
     """
-    let signs = try MusicXMLParser().parse(data: Data(xml.utf8)).fermataEvents
+    let signs = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8)).fermataEvents
     try #require(signs.count == 2)
     #expect(signs.map(\.source) == [.directionType, .directionType])
     #expect(signs.map(\.sourceElementOrdinal) == [0, 1])
-    #expect(signs.map(\.tick) == [ScoreTimebase.ticksPerQuarter / 2, ScoreTimebase.ticksPerQuarter / 2])
+    #expect(signs.map(\.tick) == [3840 / 2, 3840 / 2])
     #expect(signs.map(\.scope.staff) == [2, 2])
     #expect(signs.map { $0.appearance?.shape } == [.square, .doubleSquare])
     #expect(signs.map { $0.appearance?.orientation } == [.inverted, .upright])

@@ -37,15 +37,27 @@ public struct MXLReader {
         safetyValidator = MusicXMLImportSafetyValidator(policy: safetyPolicy)
     }
 
+    public struct Content: Equatable, Sendable {
+        public let containerData: Data
+        public let scoreXMLData: Data
+        public let rootfilePath: String
+    }
+
     public func readScoreXMLData(from mxlFileURL: URL) throws -> Data {
+        try read(from: mxlFileURL).scoreXMLData
+    }
+
+    /// Container identity and score bytes come from one bounded file read.
+    public func read(from mxlFileURL: URL) throws -> Content {
+        let containerData: Data
         do {
-            try safetyValidator.validateRegularFile(at: mxlFileURL)
+            containerData = try safetyValidator.readRegularFile(at: mxlFileURL)
         } catch let rejection as MusicXMLImportSafetyRejection {
             throw MXLReaderError.rejectedBySafetyPolicy(rejection)
         }
         let archive: Archive
         do {
-            archive = try Archive(url: mxlFileURL, accessMode: .read)
+            archive = try Archive(data: containerData, accessMode: .read)
         } catch {
             throw MXLReaderError.invalidArchive
         }
@@ -60,8 +72,8 @@ public struct MXLReader {
             throw MXLReaderError.missingContainerXML
         }
 
-        let containerData = try extractSafely(entry: containerEntry, from: archive)
-        let rootfileFullPath = try parseRootfileFullPath(fromContainerXML: containerData)
+        let manifestData = try extractSafely(entry: containerEntry, from: archive)
+        let rootfileFullPath = try parseRootfileFullPath(fromContainerXML: manifestData)
 
         let normalizedRootfilePath: String
         do {
@@ -73,7 +85,9 @@ public struct MXLReader {
             throw MXLReaderError.missingScoreXML(path: rootfileFullPath)
         }
 
-        return try extractSafely(entry: scoreEntry, from: archive)
+        return Content(containerData: containerData,
+            scoreXMLData: try extractSafely(entry: scoreEntry, from: archive),
+            rootfilePath: normalizedRootfilePath)
     }
 
     private func extractSafely(entry: Entry, from archive: Archive) throws -> Data {
@@ -85,7 +99,8 @@ public struct MXLReader {
         var data = Data()
         do {
             _ = try archive.extract(entry) { chunk in
-                guard Int64(data.count + chunk.count) <= safetyValidator.policy.maximumEntryUncompressedBytes else {
+                try Task.checkCancellation()
+                guard Int64(chunk.count) <= safetyValidator.policy.maximumEntryUncompressedBytes - Int64(data.count) else {
                     throw MusicXMLImportSafetyRejection.archiveEntryIsTooLarge
                 }
                 data.append(chunk)

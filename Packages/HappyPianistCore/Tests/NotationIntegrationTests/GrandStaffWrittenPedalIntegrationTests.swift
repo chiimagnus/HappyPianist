@@ -19,7 +19,7 @@ func writtenSostenutoSurvivesIntoIndependentPerformanceControllerEvents() throws
     <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
     let q = ScoreTimebase.ticksPerQuarter
     let damper = plan.controllerEvents.filter { $0.controllerNumber == 64 }
@@ -28,5 +28,5 @@ func writtenSostenutoSurvivesIntoIndependentPerformanceControllerEvents() throws
     #expect(damper.map(\.value) == [127, 0])
     #expect(sostenuto.map(\.tick) == [0, q, q, 2*q])
     #expect(sostenuto.map(\.value) == [127, 0, 127, 0])
-    #expect(sostenuto.map(\.sourceDirectionID) == score.pedalEvents.filter { $0.controller == .sostenuto }.map(\.sourceID))
+    #expect(sostenuto.map(\.sourceDirectionID) == score.pedalEvents.filter { $0.controller == .sostenuto }.map { $0.sourceID.map(MusicXMLCoreMapping.directionID) })
 }

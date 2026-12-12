@@ -1,4 +1,3 @@
-import MusicCore
 
 extension MusicXMLParserDelegate {
     /// Attribute blocks precede the next rhythmic event. Move reference
@@ -9,7 +8,7 @@ extension MusicXMLParserDelegate {
         guard let editorial = state.editorial.editorial(for: "attributes"),
               editorial.isReference else { return }
         let start = state.attributeGroupStart
-        let measure = ScoreSourceMeasureID(partID: state.currentPartID,
+        let measure = MusicXMLMeasureID(partID: state.currentPartID,
             sourceMeasureIndex: state.currentMeasureIndex,
             sourceNumberToken: state.currentMeasureNumberToken)
         let offset = (state.partTick[state.currentPartID] ?? state.currentMeasureStartTick)
@@ -43,7 +42,7 @@ extension MusicXMLParserDelegate {
     func excludeEditorialReferenceDirections() {
         let ids = state.referenceDirectionIDs
         guard !ids.isEmpty else { return }
-        func reference(_ id: ScoreDirectionSourceID?) -> Bool {
+        func reference(_ id: MusicXMLDirectionID?) -> Bool {
             id.map(ids.contains) == true
         }
         for part in Array(state.rawTempoEventsByPart.keys) {

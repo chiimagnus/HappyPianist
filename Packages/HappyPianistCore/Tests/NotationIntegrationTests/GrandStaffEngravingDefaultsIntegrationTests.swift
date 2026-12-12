@@ -28,6 +28,18 @@ private enum EngravingDefaultCase: String, CaseIterable, Sendable {
         }
     }
 
+    var lineRole: ScoreEngravingDefaults.LineRole? {
+        switch self {
+        case .staff: .staff; case .stem: .stem; case .beam: .beam; case .leger: .ledger
+        case .lightBarline: .lightBarline; case .heavyBarline: .heavyBarline
+        case .bracket: .bracket; case .dashes: .dashes; case .enclosure: .enclosure; case .ending: .ending
+        case .octaveShift: .octaveShift; case .pedal: .pedal
+        case .slurMiddle: .slurMiddle; case .slurTip: .slurTip; case .tieMiddle: .tieMiddle; case .tieTip: .tieTip
+        case .tupletBracket: .tupletBracket; case .wedge: .wedge
+        default: nil
+        }
+    }
+
     var lineType: String {
         switch self {
         case .lightBarline: "light barline"
@@ -87,27 +99,26 @@ private func engravingDefaultsXML(_ declaration: String, timewise: Bool) -> Stri
 private func scoreWideEngravingDefaultsReachNativeInkWithoutChangingPerformance(
     variant: EngravingDefaultCase, timewise: Bool
 ) async throws {
-    func snapshot(_ declaration: String) async throws -> (ScorePerformancePlan, NotationRasterInk, [Data], GrandStaffNotationPresentation) {
-        let source = try MusicXMLParser().parse(data: Data(engravingDefaultsXML(declaration, timewise: timewise).utf8))
+    func snapshot(_ declaration: String) async throws -> (ScorePerformancePlan, NotationRasterInk, [Data], GrandStaffNotationPresentation, MusicXMLScore) {
+        let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(engravingDefaultsXML(declaration, timewise: timewise).utf8))
         let plan = makeTestScorePerformancePlan(from: source)
-        let projection = ScoreNotationProjection(plan: plan, sourceScore: source)
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source)
         let service = GrandStaffNotationLayoutService()
-        let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures))
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
-            keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+        let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure)))
+        let timeline = MusicXMLCoreMapping.attributeTimeline(source)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1800, height: 900), lineSpacing: 16,
             prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
         let raster = try notationRasterInk(presentation)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-            measureSpans: source.measures, attributeTimeline: timeline, title: "Appearance",
+            measureSpans: source.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Appearance",
             composer: "", size: .init(width: 1100, height: 1500), maximumPages: 1)
         let paper = try pages.map { image in
             try #require(image.dataProvider?.data) as Data
         }
         #expect(presentation.viewportLayout.engravingMetrics.defaults == projection.printLayout.engraving)
-        return (plan, raster, paper, presentation)
+        return (plan, raster, paper, presentation, source)
     }
     let plain = try await snapshot("")
     let styled = try await snapshot(variant.declaration)
@@ -118,6 +129,7 @@ private func scoreWideEngravingDefaultsReachNativeInkWithoutChangingPerformance(
     #expect(plain.2 != styled.2, "Paper notation must consume the same defaults")
     let metrics = styled.3.viewportLayout.engravingMetrics
     let notation = styled.3.notationLayout
+    let nativeWordFont = styled.4.resolvedPrintLayout(primaryPartID: "P1").defaults.engraving.wordFont
     switch variant {
     case .cueSize, .graceSize, .graceCueSize, .largeSize:
         let (size, ratio): (ScoreNoteSize, Double) = switch variant {
@@ -140,14 +152,17 @@ private func scoreWideEngravingDefaultsReachNativeInkWithoutChangingPerformance(
         #expect(metrics.glyph(for: .fClef) == .fClefFrench)
         #expect(styled.3.viewportLayout.header.clefs[2]?.glyph == .fClefFrench)
     case .wordFontSize:
-        #expect(metrics.wordAttributes([:])["font-size"] == "18")
-        #expect(metrics.wordAttributes(["font-size": "9"])["font-size"] == "9")
+        #expect(nativeWordFont.sourceAttributes.sourceValue(for: "font-size") == "18")
+        #expect(metrics.wordAttributes(.init()) == MusicXMLCoreMapping.style(nativeWordFont))
+        #expect(metrics.wordAttributes(.init(fontSize: .points(9))).fontSize == .points(9))
     case .wordFontStyle:
-        #expect(metrics.wordAttributes([:]) == ["font-family": "Menlo", "font-style": "italic", "font-weight": "bold"])
-        #expect(metrics.wordAttributes(["font-style": "normal"])["font-style"] == "normal")
+        #expect(nativeWordFont.sourceAttributes == MusicXMLOpaqueAttributes(["font-family": "Menlo", "font-style": "italic", "font-weight": "bold"]))
+        #expect(metrics.wordAttributes(.init()) == MusicXMLCoreMapping.style(nativeWordFont))
+        #expect(metrics.wordAttributes(.init(fontStyle: .normal)).fontStyle == .normal)
     default:
-        #expect(metrics.defaults.lineWidths[variant.lineType] == 0.8)
-        #expect(metrics.lineWidth(variant.lineType, fallback: 0.1) == 0.8)
+        let role = try #require(variant.lineRole)
+        #expect(metrics.defaults.lineWidths[role] == 0.8)
+        #expect(metrics.lineWidth(role, fallback: 0.1) == 0.8)
         switch variant {
         case .staff: #expect(metrics.staffLineThickness == 0.8)
         case .stem: #expect(metrics.stemThickness == 0.8)
@@ -237,7 +252,7 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
     variant: OctaveAppearanceCase, timewise: Bool
 ) async throws {
     let sources = try [false, true].map {
-        try MusicXMLParser().parse(data: Data(variant.xml(styled: $0, timewise: timewise).utf8))
+        try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(variant.xml(styled: $0, timewise: timewise).utf8))
     }
     var plans: [ScorePerformancePlan] = []
     var literalPaths: [GrandStaffPointInk] = []
@@ -247,12 +262,18 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
         plans.append(plan)
-        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
         #expect(projection.directionLinePairing.sourceSpans.count == 1)
         #expect(projection.directionLinePairing.performedSpans.count == 2)
         let metrics = GrandStaffEngravingMetrics(defaults: projection.printLayout.engraving)
+        func marks(_ id: String) -> [ScoreNotationProjection.Mark] {
+            let nativeIDs = Set(expanded.writtenDirections.filter {
+                $0.content.style.sourceAttributes.sourceValue(for: "id") == id
+            }.map(\.id))
+            return projection.marks.filter { nativeIDs.contains($0.id) }
+        }
         func ink(_ id: String) throws -> [GrandStaffPointInk] {
-            try projection.marks.compactMap(\.writtenPoint).filter { $0.attributes["id"] == id }.map {
+            try marks(id).compactMap(\.writtenPoint).map {
                 try #require(GrandStaffPointInk.make(source: $0, kind: .symbol, metrics: metrics))
             }
         }
@@ -266,16 +287,16 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
                 let reference = ScoreWrittenPointMark(owner: point.source.owner,
                     sourceElementOrdinal: point.source.sourceElementOrdinal,
                     horizontalOriginTick: point.source.horizontalOriginTick,
-                    attributes: point.source.attributes, runs: [.symbol(expected)])
+                    style: point.source.style, runs: [.symbol(expected)])
                 let expectedInk = try #require(GrandStaffPointInk.make(source: reference, kind: .symbol))
                 #expect(point.path == expectedInk.path)
             }
         }
         literalPaths.append(try #require(literals.first))
-        let continuationMarks = projection.marks.filter { $0.writtenPoint?.attributes["id"] == "octave-continuation" }
+        let continuationMarks = marks("octave-continuation")
         #expect(continuationMarks.count == 2)
-        #expect(continuationMarks.allSatisfy { $0.placementToken == (variant.direction == "up" ? "below" : "above") })
-        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: expanded.measures))
+        #expect(continuationMarks.allSatisfy { $0.placement == (variant.direction == "up" ? .below : .above) })
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
         let lines = prepared.directionLines.filter { $0.startEndpoint.family == .octaveShift }
         #expect(lines.count == 4)
         for index in stride(from: 0, to: lines.count - 1, by: 2) {
@@ -285,19 +306,17 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
                 #expect(following.start.x - preceding.end.x >= continuation.bounds.width + 0.49)
             }
         }
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: expanded.timeSignatureEvents,
-            keySignatureEvents: expanded.keySignatureEvents, clefEvents: expanded.clefEvents)
+        let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1800, height: 900), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil,
             scrollTick: Double(ScoreTimebase.ticksPerQuarter * 2))
         rasterHashes.append(try notationRasterInk(presentation).hash)
         let writtenPlan = makeTestScorePerformancePlan(from: source)
-        let writtenProjection = ScoreNotationProjection(plan: writtenPlan, sourceScore: source)
-        let writtenTimeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
-            keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+        let writtenProjection = try ScoreNotationProjection(plan: writtenPlan, sourceScore: source)
+        let writtenTimeline = MusicXMLCoreMapping.attributeTimeline(source)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: writtenProjection,
-            measureSpans: source.measures, attributeTimeline: writtenTimeline, title: "Octaves",
+            measureSpans: source.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: writtenTimeline, title: "Octaves",
             composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)
         paperData.append(try pages.map { try #require($0.dataProvider?.data) as Data })
     }
@@ -328,10 +347,9 @@ func clefDefaultsPreserveWrittenOctaveAndRejectUnrelatedAlternates(timewise: Boo
         let xml = engravingDefaultsXML(declaration, timewise: timewise).replacingOccurrences(
             of: "<clef number=\"2\"><sign>F</sign><line>4</line></clef>",
             with: "<clef number=\"2\"><sign>\(variant.sign)</sign><line>\(variant.line)</line><clef-octave-change>\(variant.shift)</clef-octave-change></clef>")
-        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: source.timeSignatureEvents,
-            keySignatureEvents: source.keySignatureEvents, clefEvents: source.clefEvents)
+        let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+        let timeline = MusicXMLCoreMapping.attributeTimeline(source)
         let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
         let metrics = GrandStaffEngravingMetrics(defaults: projection.printLayout.engraving)
         let clef = try #require(context.headerClef(staffNumber: 2, metrics: metrics))

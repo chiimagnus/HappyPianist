@@ -42,11 +42,12 @@ public struct ScorePerformancePlanBuilder {
             guard memberPartIDs.contains(note.partID), note.isSoundingNote else { continue }
             guard note.isGrace == false || expressivity.graceEnabled else { continue }
             guard replacedNoteIndices.contains(noteIndex) == false else { continue }
-            guard let midiNote = note.midiNote else {
+            guard let midiNote = note.pianoMIDINote else {
                 approximations.append(unsupportedNote(note, reason: "pitched-note-missing-midi"))
                 continue
             }
-            guard let sourceNoteID = note.sourceID, let performedNoteID = note.performedID else {
+            guard let sourceNoteID = note.sourceID.map(MusicXMLCoreMapping.noteID),
+                  let performedNoteID = note.performedID.map(MusicXMLCoreMapping.noteOccurrence) else {
                 approximations.append(unsupportedNote(note, reason: "pitched-note-missing-source-identity"))
                 continue
             }
@@ -181,7 +182,7 @@ private extension ScorePerformancePlanBuilder {
         tempoMap: MusicXMLTempoMap, controllers: [ScorePerformanceControllerEvent],
         pauseTicks: Set<Int>, profile: MusicXMLInterpretationProfile
     ) -> ScorePhysicalKeyPlan {
-        let sourceIndexByID = Dictionary(grouping: notes.indices, by: { notes[$0].performedID })
+        let sourceIndexByID = Dictionary(grouping: notes.indices, by: { notes[$0].performedID.map(MusicXMLCoreMapping.noteOccurrence) })
             .compactMapValues { $0.count == 1 ? $0[0] : nil }
         let sourceIndices = events.map { event in
             event.contributingPerformedNoteIDs.compactMap { sourceIndexByID[$0] }
@@ -193,14 +194,14 @@ private extension ScorePerformancePlanBuilder {
         let resolvedHands = events.map { ScorePhysicalKeyPlan.resolvedHandAssignment(for: $0) }
         func sourceHandsAgree(_ indices: [Int], with hand: ScoreHand) -> Bool {
             let incompatible = indices.contains { sourceIndex in
-                guard let id = notes[sourceIndex].sourceID, let assignment = handAssignments[id],
+                guard let id = notes[sourceIndex].sourceID.map(MusicXMLCoreMapping.noteID), let assignment = handAssignments[id],
                       assignment.hand != .unknown,
                       [ScoreHandAssignmentProvenance.score, .user, .teacher].contains(assignment.provenance)
                 else { return false }
                 return assignment.hand != hand
             }
             return !incompatible && ScorePhysicalKeyPlan.fingeringsAreCompatible(
-                indices.flatMap { notes[$0].soundingFingerings }, with: hand)
+                indices.flatMap { notes[$0].soundingFingerings.map(MusicXMLCoreMapping.fingering) }, with: hand)
         }
         func ordinarySource(_ index: Int, permitsRelease: Bool) -> Bool {
             let note = notes[index]
@@ -237,7 +238,7 @@ private extension ScorePerformancePlanBuilder {
             }
             // The logical event retains only its first tie segment's fingering facts.
             // An extra continuation constraint must not be silently dropped or invented in the physical table.
-            if Set(sources.flatMap { notes[$0].soundingFingerings }) != Set(events[index].fingerings) {
+            if Set(sources.flatMap { notes[$0].soundingFingerings.map(MusicXMLCoreMapping.fingering) }) != Set(events[index].fingerings) {
                 reject("physical-key-continuation-fingering-unrepresented", index)
             }
             if sources.contains(where: {
@@ -412,7 +413,7 @@ private extension ScorePerformancePlanBuilder {
         approximations: inout [ScorePerformanceApproximation]
     ) {
         guard let preferredGap = profile.repeatedKeyRearmSeconds else { return }
-        let sourceIndexByIdentity = Dictionary(grouping: notes.indices, by: { notes[$0].performedID })
+        let sourceIndexByIdentity = Dictionary(grouping: notes.indices, by: { notes[$0].performedID.map(MusicXMLCoreMapping.noteOccurrence) })
             .compactMapValues { indices in indices.count == 1 ? indices[0] : nil }
         var eligible: [ScoreNoteOccurrenceID: TieCategory] = [:]
         for (identity, index) in sourceIndexByIdentity {
@@ -524,13 +525,13 @@ private extension ScorePerformancePlanBuilder {
             writtenOffTick: timing.writtenOffTick,
             performedOnTick: timing.performedOnTick,
             performedOffTick: timing.performedOffTick,
-            writtenPitch: note.writtenPitch,
+            writtenPitch: note.writtenPitch.map(MusicXMLCoreMapping.pitch),
             midiNote: midiNote,
             velocityResolution: velocityResolution(velocityResolver.resolution(for: note)),
             staff: note.staff ?? 1,
             voice: note.voice ?? 1,
             handAssignment: handAssignments[sourceNoteID] ?? .unknown,
-            fingerings: note.soundingFingerings,
+            fingerings: note.soundingFingerings.map(MusicXMLCoreMapping.fingering),
             timingProvenance: timing.provenance.map(provenance)
         )
     }
@@ -560,8 +561,8 @@ private extension ScorePerformancePlanBuilder {
                 notes.indices.contains($0) && memberPartIDs.contains(notes[$0].partID)
             }
             guard let primaryIndex = validIndices.first,
-                  let primarySourceID = notes[primaryIndex].sourceID,
-                  let primaryPerformedID = notes[primaryIndex].performedID
+                  let primarySourceID = notes[primaryIndex].sourceID.map(MusicXMLCoreMapping.noteID),
+                  let primaryPerformedID = notes[primaryIndex].performedID.map(MusicXMLCoreMapping.noteOccurrence)
             else {
                 approximations.append(ScorePerformanceApproximation(
                     scope: .note,
@@ -570,8 +571,8 @@ private extension ScorePerformancePlanBuilder {
                 ))
                 continue
             }
-            let sourceNoteIDs = validIndices.compactMap { notes[$0].sourceID }
-            let performedNoteIDs = validIndices.compactMap { notes[$0].performedID }
+            let sourceNoteIDs = validIndices.compactMap { notes[$0].sourceID.map(MusicXMLCoreMapping.noteID) }
+            let performedNoteIDs = validIndices.compactMap { notes[$0].performedID.map(MusicXMLCoreMapping.noteOccurrence) }
             let timings = validIndices.compactMap { timingByNoteIndex[$0] }
             let generatedOrdinal = nextOrdinalByPerformedNoteID[primaryPerformedID, default: 0]
             nextOrdinalByPerformedNoteID[primaryPerformedID] = generatedOrdinal + 1
@@ -592,13 +593,13 @@ private extension ScorePerformancePlanBuilder {
                     ?? (primaryNote.tick + max(0, primaryNote.durationTicks)),
                 performedOnTick: generated.onTick,
                 performedOffTick: max(generated.onTick, generated.offTick),
-                writtenPitch: primaryNote.writtenPitch,
+                writtenPitch: primaryNote.writtenPitch.map(MusicXMLCoreMapping.pitch),
                 midiNote: generated.midiNote,
                 velocityResolution: velocityResolution(velocityResolver.resolution(for: primaryNote)),
                 staff: primaryNote.staff ?? 1,
                 voice: primaryNote.voice ?? 1,
                 handAssignment: handAssignments[primarySourceID] ?? .unknown,
-                fingerings: primaryNote.soundingFingerings,
+                fingerings: primaryNote.soundingFingerings.map(MusicXMLCoreMapping.fingering),
                 timingProvenance: [ScorePerformanceProvenance(
                     kind: .performanceNotation,
                     sourceIdentity: generated.sourceNotationID?.description,
@@ -692,18 +693,29 @@ private extension ScorePerformancePlanBuilder {
         notes: [MusicXMLNoteEvent],
         noteEvents: [ScorePerformanceNoteEvent]
     ) -> [ScorePerformanceAnnotation] {
-        notes.flatMap { note -> [ScorePerformanceAnnotation] in
-            guard let performedID = note.performedID,
-                  let event = noteEvents.first(where: { $0.contributingPerformedNoteIDs.contains(performedID) })
-            else {
+        var firstEventIndexByPerformedID: [ScoreNoteOccurrenceID: Int]?
+        return notes.flatMap { note -> [ScorePerformanceAnnotation] in
+            let breathMarks = note.soundingPerformanceNotations.filter { $0.kind == .breathMark }
+            guard !breathMarks.isEmpty,
+                  let performedID = note.performedID.map(MusicXMLCoreMapping.noteOccurrence) else {
                 return []
             }
-            return note.soundingPerformanceNotations.compactMap { notation in
-                guard notation.kind == .breathMark else { return nil }
-                return ScorePerformanceAnnotation(
+            if firstEventIndexByPerformedID == nil {
+                var indices: [ScoreNoteOccurrenceID: Int] = [:]
+                for eventIndex in noteEvents.indices {
+                    for id in noteEvents[eventIndex].contributingPerformedNoteIDs where indices[id] == nil {
+                        indices[id] = eventIndex
+                    }
+                }
+                firstEventIndexByPerformedID = indices
+            }
+            guard let eventIndex = firstEventIndexByPerformedID?[performedID] else { return [] }
+            let tick = noteEvents[eventIndex].performedOffTick
+            return breathMarks.map { notation in
+                ScorePerformanceAnnotation(
                     sourceDirectionID: nil,
                     performedOccurrenceIndex: note.performedOccurrenceIndex,
-                    tick: event.performedOffTick,
+                    tick: tick,
                     durationTicks: nil,
                     kind: .phrase,
                     text: notation.textToken,

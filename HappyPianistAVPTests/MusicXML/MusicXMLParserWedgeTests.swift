@@ -33,7 +33,7 @@ struct MusicXMLParserWedgeTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.wedgeEvents.count == 2)
         let first = score.wedgeEvents[0]
         let second = score.wedgeEvents[1]
@@ -56,5 +56,5 @@ func directionOffsetMovesWedge() throws {
       <direction><direction-type><wedge type="crescendo"/></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).wedgeEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).wedgeEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

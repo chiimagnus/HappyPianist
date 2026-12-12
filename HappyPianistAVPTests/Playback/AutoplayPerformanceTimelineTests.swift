@@ -596,7 +596,7 @@ func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
         MusicXMLTempoEvent(
             tick: 0,
             quarterBPM: 120,
-            scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
 
@@ -667,7 +667,7 @@ private func makeTimelinePlan(
 
 private func timelineFixturePlan(id: String) throws -> ScorePerformancePlan {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: id)
-    let score = try MusicXMLParser().parse(fileURL: fixture.url)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     return makeTestScorePerformancePlan(
         from: score,
         expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions

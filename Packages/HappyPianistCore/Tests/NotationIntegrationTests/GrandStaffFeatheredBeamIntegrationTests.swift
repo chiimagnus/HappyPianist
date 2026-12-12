@@ -9,21 +9,28 @@ import Testing
 func writtenBeamFanChangesGeometryWithoutChangingPerformance() throws {
     let url = testFixtureURL("NotationFidelity/ReferenceScores/feathered-beam-notation.musicxml")
     let xml = try String(contentsOf: url, encoding: .utf8)
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(
         of: " fan=\"[^\"]+\"", with: "", options: .regularExpression).utf8))
     let sourceExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let controlExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: control)
     let sourcePlan = makeTestScorePerformancePlan(from: sourceExpanded)
     let controlPlan = makeTestScorePerformancePlan(from: controlExpanded)
     #expect(sourcePlan.noteEvents == controlPlan.noteEvents)
-    let sourceProjection = ScoreNotationProjection(plan: sourcePlan, sourceScore: source, performedScore: sourceExpanded)
-    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
-    #expect(sourceProjection.sourceNotes.flatMap(\.beams).compactMap(\.fanToken).count == 8)
+    let sourceProjection = try ScoreNotationProjection(plan: sourcePlan, sourceScore: source, performedScore: sourceExpanded)
+    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
+    #expect(source.notes.flatMap(\.beams).compactMap(\.fanToken).count == 8)
+    let sourceBeams = MusicXMLBeamAssociation(notes: source.notes)
+    for note in source.notes {
+        let nativeID = try #require(note.sourceID)
+        let projected = try #require(sourceProjection.sourceNotes.first { $0.id == MusicXMLCoreMapping.noteID(nativeID) })
+        #expect(projected.beams == (sourceBeams.membersByNoteID[nativeID] ?? []).map(MusicXMLCoreMapping.beam))
+    }
+    #expect(sourceProjection.sourceNotes.flatMap(\.beams).compactMap(\.fan).count == 8)
     let service = GrandStaffNotationLayoutService()
-    let sourceLayout = service.makeLayout(projection: sourceProjection, measureSpans: sourceExpanded.measures,
+    let sourceLayout = service.makeLayout(projection: sourceProjection, measureSpans: sourceExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-    let controlLayout = service.makeLayout(projection: controlProjection, measureSpans: controlExpanded.measures,
+    let controlLayout = service.makeLayout(projection: controlProjection, measureSpans: controlExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(sourceLayout.beams.count == 12)
     #expect(sourceLayout.beams.allSatisfy { $0.chordIDs.count == 8 && $0.segments.count == 3 })
@@ -59,7 +66,7 @@ func writtenBeamFanChangesGeometryWithoutChangingPerformance() throws {
         default: Issue.record("Unexpected group")
         }
         let centerTick = try #require(chordsByID[beam.chordIDs[4]]?.tick)
-        let clipped = service.makeLayout(projection: sourceProjection, measureSpans: sourceExpanded.measures,
+        let clipped = service.makeLayout(projection: sourceProjection, measureSpans: sourceExpanded.measures.map(MusicXMLCoreMapping.measure),
             viewportWidthStaffSpaces: 10, scrollTick: Double(centerTick))
         let clippedBeam = try #require(clipped.beams.first { $0.id == beam.id })
         #expect(clippedBeam.chordIDs.count < beam.chordIDs.count)
@@ -81,13 +88,20 @@ func explicitBeamGroupsDoNotMixGraceCueAndSoundingTracks() throws {
     <note><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>16th</type><beam number="1">end</beam><beam number="2">end</beam></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-    for level in ["1", "2"] {
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let beamAssociation = MusicXMLBeamAssociation(notes: score.notes)
+    for note in score.notes {
+        let nativeID = try #require(note.sourceID)
+        let projected = try #require(projection.sourceNotes.first { $0.id == MusicXMLCoreMapping.noteID(nativeID) })
+        #expect(note.beams.map(\.numberToken) == ["1", "2"])
+        #expect(projected.beams == (beamAssociation.membersByNoteID[nativeID] ?? []).map(MusicXMLCoreMapping.beam))
+    }
+    for level in [1, 2] {
         let notes = projection.sourceNotes
-        let sounding = Set(notes.filter { !$0.isGrace && !$0.isCue }.flatMap(\.beams).filter { $0.numberToken == level }.map(\.groupID))
-        let grace = Set(notes.filter(\.isGrace).flatMap(\.beams).filter { $0.numberToken == level }.map(\.groupID))
-        let cue = Set(notes.filter(\.isCue).flatMap(\.beams).filter { $0.numberToken == level }.map(\.groupID))
+        let sounding = Set(notes.filter { !$0.isGrace && !$0.isCue }.flatMap(\.beams).filter { $0.level == level }.map(\.groupID))
+        let grace = Set(notes.filter(\.isGrace).flatMap(\.beams).filter { $0.level == level }.map(\.groupID))
+        let cue = Set(notes.filter(\.isCue).flatMap(\.beams).filter { $0.level == level }.map(\.groupID))
         #expect(sounding.count == 1 && grace.count == 1 && cue.count == 1)
         #expect(sounding.isDisjoint(with: grace) && sounding.isDisjoint(with: cue) && grace.isDisjoint(with: cue))
     }
@@ -103,11 +117,18 @@ func invalidAndConflictingFanDeclarationsAreTraceable() throws {
     <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>16th</type><beam number="1" fan="accel">end</beam><beam number="2">end</beam></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
     #expect(projection.fallbacks.filter { $0.reason == .conflictingBeamFan }.count == 1)
     #expect(projection.fallbacks.filter { $0.reason == .unsupportedBeamFan }.count == 2)
-    #expect(projection.sourceNotes.flatMap(\.beams).compactMap(\.fanToken).count == 4)
+    #expect(score.notes.flatMap(\.beams).compactMap(\.fanToken).count == 4)
+    let beamAssociation = MusicXMLBeamAssociation(notes: score.notes)
+    for note in score.notes {
+        let nativeID = try #require(note.sourceID)
+        let projected = try #require(projection.sourceNotes.first { $0.id == MusicXMLCoreMapping.noteID(nativeID) })
+        #expect(projected.beams == (beamAssociation.membersByNoteID[nativeID] ?? []).map(MusicXMLCoreMapping.beam))
+    }
+    #expect(projection.sourceNotes.flatMap(\.beams).compactMap(\.fan) == [.accel, .rit, .accel])
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 100)
     #expect(layout.beams.count == 1)
     #expect(layout.beams.allSatisfy { $0.fanSpacingByChordID.isEmpty })

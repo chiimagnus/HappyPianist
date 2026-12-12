@@ -248,7 +248,7 @@ struct GrandStaffNotationTie: Equatable, Identifiable {
     let voice: Int
     let numberToken: String?
     let appearance: GrandStaffCurveAppearance
-    var placementToken: String? { appearance.placementToken }
+    var placement: ScorePlacement? { appearance.placement }
     let startOccurrenceID: String?
     let endOccurrenceID: String?
     let startXPosition: Double
@@ -263,7 +263,7 @@ struct GrandStaffNotationSlur: Equatable, Identifiable {
     let voice: Int
     let numberToken: String?
     let appearance: GrandStaffCurveAppearance
-    var placementToken: String? { appearance.placementToken }
+    var placement: ScorePlacement? { appearance.placement }
     let startOccurrenceID: String?
     let endOccurrenceID: String?
     let startXPosition: Double
@@ -279,8 +279,8 @@ struct GrandStaffNotationTuplet: Equatable, Identifiable {
     let numberToken: String?
     let display: GrandStaffTupletDisplay
     var displayNumber: Int? { display.actual.number }
-    let bracketToken: String?
-    let placementToken: String?
+    let bracket: Bool?
+    let placement: ScorePlacement?
     let startOccurrenceID: String?
     let endOccurrenceID: String?
     let startXPosition: Double
@@ -333,10 +333,10 @@ enum GrandStaffNotationPlacement: Equatable {
     case below
     case left
 
-    static func vertical(sourceToken: String?, voice: Int) -> Self {
-        switch sourceToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "above": .above
-        case "below": .below
+    static func vertical(placement: ScorePlacement?, voice: Int) -> Self {
+        switch placement {
+        case .above: .above
+        case .below: .below
         default: voice.isMultiple(of: 2) ? .below : .above
         }
     }
@@ -512,7 +512,7 @@ public struct GrandStaffNotationContext: Equatable {
             line: written?.line, staffNumber: staffNumber, octaveChange: written?.octaveChange, lineCount: dimensions.lineCount)
         let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions, metrics: metrics)
         guard !run.glyphs.isEmpty else { return nil }
-        let position = GrandStaffWrittenPosition(key.attributes)
+        let position = GrandStaffWrittenPosition(key.style)
         return run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,
             verticalOffset: run.verticalOffset(for: position))
     }
@@ -551,7 +551,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let staffStep: Int
     let displayedAccidental: GrandStaffAccidental?
     let isHighlighted: Bool
-    let fingerings: [ScoreFingering]
+    let fingerings: [ScoreWrittenFingering]
     let noteType: ScoreNoteType
     var noteheadInk: GrandStaffNoteheadInk?
     var noteheadParenthesized: Bool = false

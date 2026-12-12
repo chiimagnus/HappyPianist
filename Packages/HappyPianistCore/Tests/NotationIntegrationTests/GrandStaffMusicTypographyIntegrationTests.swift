@@ -111,18 +111,17 @@ private struct MusicTypographySnapshot {
     let paper: [Data]
 
     init(_ fixture: MusicTypographyFixture, timewise: Bool) async throws {
-        let score = try MusicXMLParser().parse(data: Data(fixture.xml(timewise: timewise).utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(fixture.xml(timewise: timewise).utf8))
         performance = makeTestScorePerformancePlan(from: score)
-        let projection = ScoreNotationProjection(plan: performance, sourceScore: score)
-        let timeline = ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-            keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents)
-        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures))
+        let projection = try ScoreNotationProjection(plan: performance, sourceScore: score)
+        let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 2400, height: 1200), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
         raster = try notationRasterInk(presentation)
         paper = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-            measureSpans: score.measures, attributeTimeline: timeline, title: "Music typography",
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Music typography",
             composer: "", size: .init(width: 1200, height: 1500), maximumPages: 1).map {
                 try #require($0.dataProvider?.data) as Data
             }

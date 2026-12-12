@@ -8,16 +8,16 @@ import Testing
 @Test
 func explicitBeamsSurviveMeasureVisitsAndHiddenFanDeclarations() throws {
     let url = testFixtureURL("NotationFidelity/ReferenceScores/cross-measure-beam-notation.musicxml")
-    let source = try MusicXMLParser().parse(data: Data(contentsOf: url))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(contentsOf: url))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     #expect(source.notes.count == 8)
     #expect(expanded.notes.count == 16)
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.filter { !$0.isPrintObjectVisible }.count == 1)
     #expect(Set(projection.sourceNotes.flatMap(\.beams).map(\.groupID)).count == 2)
     #expect(Set(projection.performedOccurrences.map(\.id.occurrenceIndex)).count == 4)
     let service = GrandStaffNotationLayoutService()
-    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures,
+    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(layout.items.count == 14)
     #expect(layout.beams.count == 2)
@@ -38,7 +38,7 @@ func explicitBeamsSurviveMeasureVisitsAndHiddenFanDeclarations() throws {
         #expect(zip(factors, factors.dropFirst()).allSatisfy { $0.0 < $0.1 })
     }
     let staticProjection = ScoreNotationProjection(sourceNotes: projection.sourceNotes)
-    let staticLayout = service.makeLayout(projection: staticProjection, measureSpans: source.measures,
+    let staticLayout = service.makeLayout(projection: staticProjection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(staticLayout.beams.count == 1)
     #expect(staticLayout.beams.first?.chordIDs.count == 7)

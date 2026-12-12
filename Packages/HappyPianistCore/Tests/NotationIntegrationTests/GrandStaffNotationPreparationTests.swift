@@ -1,3 +1,4 @@
+import MusicCore
 import Foundation
 @testable import MusicXML
 @testable import PianoNotation
@@ -14,15 +15,18 @@ struct GrandStaffNotationPreparationTests {
         let model = GrandStaffNotationPresentationViewModel()
         let owner = GrandStaffNotationPreparation()
         let gate = NotationPreparationGate()
+        let (entered, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let loading = Task {
+            defer { signal.finish() }
             await owner.load(input: first) { input in
                 let value = try await model.prepareOffMain(input: input)
-                await gate.wait()
+                await gate.wait(entered: signal)
                 return value
             }
         }
         defer { loading.cancel(); gate.release(); owner.clear() }
-        try await waitForPreparationGate(gate)
+        var entry = entered.makeAsyncIterator()
+        guard let _ = await entry.next() else { throw NotationPreparationFailure.gateNotReached }
         #expect(owner.prepared == nil)
         var expected: GrandStaffNotationLayoutService.Input?
         switch action {
@@ -93,21 +97,50 @@ struct GrandStaffNotationPreparationTests {
         owner.clear()
         #expect(owner.prepared == nil)
     }
+
+    @Test(arguments: ["failure", "cancel"])
+    func p2BoundaryPreparationGateFinishesWhenLoadingEndsBeforeEntry(_ exit: String) async throws {
+        let input = try preparationInput("NotationFidelityPiano.musicxml")
+        let owner = GrandStaffNotationPreparation()
+        let gate = NotationPreparationGate()
+        let (entered, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let loading = Task {
+            defer { signal.finish() }
+            await owner.load(input: input) { _ in
+                await gate.recordPreparationAttempt()
+                throw NotationPreparationFailure.expected
+            }
+        }
+        if exit == "cancel" { loading.cancel() }
+        defer { loading.cancel(); gate.release(); owner.clear() }
+        var entry = entered.makeAsyncIterator()
+        if let _ = await entry.next() { Issue.record("Failed or initially cancelled loading reached the release gate") }
+        await loading.value
+        #expect(gate.preparationAttempted == (exit == "failure"))
+        #expect(gate.continuation == nil)
+        #expect(owner.prepared == nil)
+    }
 }
 
 private enum NotationPreparationFailure: Error {
     case expected
-    case gateTimeout
+    case gateNotReached
 }
 
 @MainActor
 private final class NotationPreparationGate {
     private(set) var continuation: CheckedContinuation<Void, Never>?
+    private(set) var preparationAttempted = false
     private var isOpen = false
 
-    func wait() async {
+    func recordPreparationAttempt() { preparationAttempted = true }
+
+    func wait(entered signal: AsyncStream<Void>.Continuation) async {
         guard !isOpen else { return }
-        await withCheckedContinuation { continuation = $0 }
+        await withCheckedContinuation {
+            continuation = $0
+            signal.yield(())
+        }
     }
 
     func release() {
@@ -118,17 +151,8 @@ private final class NotationPreparationGate {
     }
 }
 
-@MainActor
-private func waitForPreparationGate(_ gate: NotationPreparationGate) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while gate.continuation == nil {
-        guard ContinuousClock.now < deadline else { throw NotationPreparationFailure.gateTimeout }
-        try await Task.sleep(for: .milliseconds(5))
-    }
-}
-
 private func preparationInput(_ name: String) throws -> GrandStaffNotationLayoutService.Input {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL(name))
-    return .init(projection: .init(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
-        measureSpans: score.measures)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL(name))
+    return try .init(projection: .init(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+        measureSpans: score.measures.map(MusicXMLCoreMapping.measure))
 }

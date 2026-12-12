@@ -15,8 +15,8 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
         .init(keySignatures: [1: .init(fifths: -7), 2: .init(fifths: -7)], meters: [1: .init(beats: 16, beatType: 16), 2: .init(beats: 16, beatType: 16)]),
         .init(trebleClef: .init(signToken: "C", line: 3, octaveChange: nil, numberToken: nil),
             bassClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: nil),
-            keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbolToken: nil, isSenzaMisura: false, approximation: nil)]),
-        .init(keySignatures: [1: .init(fifths: -2), 2: .init(fifths: -2)], meters: [1: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbolToken: nil, isSenzaMisura: true, approximation: nil)])
+            keySignatures: [1: .init(fifths: 0), 2: .init(fifths: 0)], meters: [1: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbol: nil, isSenzaMisura: false, approximation: nil), 2: .init(components: [.init(beatGroups: [3, 2], beatType: 8)], symbol: nil, isSenzaMisura: false, approximation: nil)]),
+        .init(keySignatures: [1: .init(fifths: -2), 2: .init(fifths: -2)], meters: [1: .init(components: [], symbol: nil, isSenzaMisura: true, approximation: nil), 2: .init(components: [], symbol: nil, isSenzaMisura: true, approximation: nil)])
     ]
     for (index, context) in contexts.enumerated() {
         for largeType in [false, true] {
@@ -95,16 +95,16 @@ private func headerPresentation(
                 referenceRight: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.maxX,
                 noteScale: 1, metrics: GrandStaffEngravingMetrics()),
             isMeasureRest: false, isHighlighted: true, staffStep: 4, noteSize: .full)] : [],
-        ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, appearance: .init(start: ["placement": "above"], end: [:]),
+        ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, appearance: .init(start: .init(line: .init(style: .init(placement: .above))), end: .init()),
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
             continuesFromPrevious: false, continuesToNext: false)] : [],
-        slurs: all ? [.init(id: "slur", staffNumber: 1, voice: 1, numberToken: "1", appearance: .init(start: ["placement": "below"], end: [:]),
+        slurs: all ? [.init(id: "slur", staffNumber: 1, voice: 1, numberToken: "1", appearance: .init(start: .init(line: .init(style: .init(placement: .below))), end: .init()),
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,
             continuesFromPrevious: false, continuesToNext: false)] : [],
         tuplets: all ? [.init(id: "tuplet", staffNumber: 1, voice: 1, numberToken: "1",
-            display: .init(tuplet: .init(sourceID: nil, typeToken: "start", numberToken: "1", bracketToken: "yes",
-                placementToken: "above", actual: .init(numberToken: "3")), rhythm: nil),
-            bracketToken: "yes", placementToken: "above", startOccurrenceID: "before", endOccurrenceID: "upper",
+            display: .init(tuplet: .init(sourceID: nil, groupID: "1", role: .start, numberToken: "1",
+                bracket: true, placement: .above, actual: .init(number: 3)), rhythm: nil),
+            bracket: true, placement: .above, startOccurrenceID: "before", endOccurrenceID: "upper",
             startXPosition: -0.18, endXPosition: 0.5, continuesFromPrevious: false, continuesToNext: false,
             nestingLevel: 0)] : [],
         barlines: all ? [.init(id: "barline", tick: 0, xPosition: 0, staffNumber: nil,
@@ -123,7 +123,7 @@ private func headerPresentation(
                 cancellation: .init(fifths: 7), clef: .init(signToken: "C", line: 3, staffNumber: 1),
                 origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil),
             barlineXPosition: nil, meter: .init(beats: 12, beatType: 8),
-            meterInk: GrandStaffMeterInk.make(.init(beats: 12, beatType: 8))?.placed([:],
+            meterInk: GrandStaffMeterInk.make(.init(beats: 12, beatType: 8))?.placed(.init(),
                 automaticX: GrandStaffMeterInk.inlineStart(clef: "C") + GrandStaffKeyLayout.make(
                     signature: .init(fifths: -7), previous: .init(fifths: 7), cancellation: .init(fifths: 7),
                     clef: .init(signToken: "C", line: 3, staffNumber: 1), origin: GrandStaffMeterInk.inlineStart(clef: "C"), barlineExtent: nil).advance,
@@ -219,29 +219,31 @@ func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
     }
     let model = GrandStaffNotationPresentationViewModel()
     let scope = ScoreEventScope(partID: "P1", staff: 1, voice: 1)
-    func presentation(style: String?, niente: Bool = false, color: String? = nil,
-                      dashLength: String = "5", spaceLength: String = "5") -> GrandStaffNotationPresentation {
-        let endpoints: [ScoreNotationProjection.WedgeEndpoint] = if let style {
+    func presentation(style: ScoreWrittenLineType?, hasWedge: Bool = true, niente: Bool = false, color: UInt32? = nil,
+                      dashLength: Double? = 5, spaceLength: Double? = 5) -> GrandStaffNotationPresentation {
+        let endpoints: [ScoreNotationProjection.WedgeEndpoint] = if hasWedge {
             [
-                .init(source: .init(tick: quarter, kind: .crescendoStart, numberToken: "1", scope: scope,
-                    appearance: .init(placementToken: "above", nienteToken: niente ? "yes" : nil,
-                                      lineTypeToken: style, dashLengthToken: dashLength, spaceLengthToken: spaceLength, colorToken: color))),
-                .init(source: .init(tick: 6 * quarter, kind: .stop, numberToken: "1", scope: scope,
-                    appearance: .init(spreadToken: "20")))
+                .init(source: .init(tick: quarter, kind: .crescendoStart, scope: scope,
+                    appearance: .init(line: .init(style: .init(color: color, placement: .above),
+                        lineType: style, dashLength: dashLength, spaceLength: spaceLength), niente: niente ? true : nil)), staff: 1),
+                .init(source: .init(tick: 6 * quarter, kind: .stop, scope: scope,
+                    appearance: .init(spread: 20)), staff: 1)
             ]
         } else { [] }
         return model.makePresentation(size: CGSize(width: 800, height: 320), lineSpacing: 14,
-            projection: ScoreNotationProjection(sourceNotes: notes, wedgeEndpoints: endpoints), overlay: .empty,
+            projection: ScoreNotationProjection(sourceNotes: notes, wedgeEndpoints: endpoints,
+                wedgePairing: .init(spans: hasWedge ? [.init(startIndex: 0, stopIndex: 1)] : [])), overlay: .empty,
             measureSpans: [], context: nil, focusedHand: nil, scrollTick: Double(3 * quarter))
     }
 
-    let control = presentation(style: nil)
+    let control = presentation(style: nil, hasWedge: false)
     let blank = try headerPixels(control, largeType: false, opaque: true)
     var rendered: [[UInt8]] = [blank]
-    for (style, niente, color) in [
-        ("solid", false, nil as String?), ("dashed", false, nil), ("dotted", false, nil),
-        ("wavy", false, nil), ("solid", true, nil), ("solid", false, "#FF0000")
-    ] {
+    let appearances: [(ScoreWrittenLineType, Bool, UInt32?)] = [
+        (.solid, false, nil), (.dashed, false, nil), (.dotted, false, nil),
+        (.wavy, false, nil), (.solid, true, nil), (.solid, false, 0xFFFF0000)
+    ]
+    for (style, niente, color) in appearances {
         let candidate = presentation(style: style, niente: niente, color: color)
         #expect(candidate.notationLayout.items == control.notationLayout.items)
         #expect(candidate.notationLayout.wedges.count == 1)
@@ -251,34 +253,26 @@ func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
         #expect(!rendered.contains(ink))
         rendered.append(ink)
         let otherLengths = presentation(style: style, niente: niente, color: color,
-                                        dashLength: "12", spaceLength: "16")
+                                        dashLength: 12, spaceLength: 16)
         let otherInk = try headerPixels(otherLengths, largeType: false, opaque: true)
         // MusicXML dashed-formatting applies only to the dashed line type.
-        #expect((ink != otherInk) == (style == "dashed"))
+        #expect((ink != otherInk) == (style == .dashed))
     }
 
     let solid = rendered[1]
     let defaultDashed = try headerPixels(
-        presentation(style: "dashed", dashLength: "6.5", spaceLength: "4.5"),
+        presentation(style: .dashed, dashLength: 6.5, spaceLength: 4.5),
         largeType: false, opaque: true
     )
-    for invalid in ["", "broken", "DASHED", "solid dashed"] {
-        #expect(try headerPixels(presentation(style: invalid), largeType: false, opaque: true) == solid)
-    }
-    for invalid in ["", "#GGGGGG", "#+12345", "#1234567", "#123", "#abcdef"] {
-        #expect(try headerPixels(presentation(style: "solid", color: invalid), largeType: false, opaque: true) == solid)
-    }
-    for invalid in ["", "-1", "0", "NaN", "1e308", "0x1p2", String(repeating: "9", count: 310)] {
+    #expect(try headerPixels(presentation(style: nil), largeType: false, opaque: true) == solid)
+    #expect(try headerPixels(presentation(style: .solid, color: nil), largeType: false, opaque: true) == solid)
+    for invalid: Double? in [nil, -1, 0, .nan, 1e308, .infinity] {
         #expect(try headerPixels(
-            presentation(style: "dashed", dashLength: invalid, spaceLength: invalid),
+            presentation(style: .dashed, dashLength: invalid, spaceLength: invalid),
             largeType: false, opaque: true
         ) == defaultDashed)
     }
-    #expect(try headerPixels(
-        presentation(style: "  dashed  ", dashLength: " 6.5 ", spaceLength: " 4.5 "),
-        largeType: false, opaque: true
-    ) == defaultDashed)
-    #expect(try headerPixels(presentation(style: "solid", color: "#00FF0000"), largeType: false, opaque: true) == blank)
-    #expect(try headerPixels(presentation(style: "solid", color: " #FFFF0000 "), largeType: false, opaque: true) == rendered[6])
-    #expect(try headerPixels(presentation(style: "solid", color: "#40FF0000"), largeType: false, opaque: true) != rendered[6])
+    #expect(try headerPixels(presentation(style: .solid, color: 0x00FF0000), largeType: false, opaque: true) == blank)
+    #expect(try headerPixels(presentation(style: .solid, color: 0xFFFF0000), largeType: false, opaque: true) == rendered[6])
+    #expect(try headerPixels(presentation(style: .solid, color: 0x40FF0000), largeType: false, opaque: true) != rendered[6])
 }

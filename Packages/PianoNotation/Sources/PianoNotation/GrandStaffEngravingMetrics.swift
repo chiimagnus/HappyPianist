@@ -26,8 +26,8 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     /// A source family preference cannot select an unverified text or music face.
     var musicFontUsesFallback: Bool { musicFontResolution.usesFallback }
 
-    func musicFont(local: [String: String] = [:]) -> PianoNotationFont.Resolution {
-        local.isEmpty ? musicFontResolution : PianoNotationFont.resolve(defaults.musicFont.merging(local) { _, explicit in explicit })
+    func musicFont(local: ScoreWrittenStyle = .init()) -> PianoNotationFont.Resolution {
+        local.isEmpty ? musicFontResolution : PianoNotationFont.resolve(defaults.musicFont.merging(local))
     }
 
     init(defaults: ScoreEngravingDefaults = .init(), millimeters: Double? = nil, tenths: Double? = nil) {
@@ -40,7 +40,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
             physicalStaffSpacePoints = nil
         }
         musicSizeRatio = 1
-        musicSizeRatio = explicitMusicSizeRatio(defaults.musicFont["font-size"]) ?? 1
+        musicSizeRatio = explicitMusicSizeRatio(defaults.musicFont.fontSize) ?? 1
     }
 
     init(printLayout: ScorePrintLayout) {
@@ -49,8 +49,8 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
 
     /// Numeric written text sizes are points in the source score, not screen pixels.
     /// With no physical scale, the role's reference em is the automatic medium size.
-    func wordFontRatio(_ token: String?, referenceEmStaffSpaces: Double) -> Double {
-        if let points = physicalStaffSpacePoints, let token, let size = Double(token),
+    func wordFontRatio(_ token: ScoreFontSize?, referenceEmStaffSpaces: Double) -> Double {
+        if let points = physicalStaffSpacePoints, case let .points(size) = token,
            size.isFinite, size > 0, referenceEmStaffSpaces > 0 {
             let ratio = size / points / referenceEmStaffSpaces
             if ratio.isFinite, ratio > 0 { return ratio }
@@ -60,8 +60,8 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
 
     /// A full SMuFL em is four staff spaces. CSS sizes select a ratio to
     /// that automatic em; a numeric value denotes points in the written score.
-    func explicitMusicSizeRatio(_ token: String?) -> Double? {
-        if let points = physicalStaffSpacePoints, let token, let size = Double(token),
+    func explicitMusicSizeRatio(_ token: ScoreFontSize?) -> Double? {
+        if let points = physicalStaffSpacePoints, case let .points(size) = token,
            size.isFinite, size > 0 {
             let ratio = size / points / smuflEmSize
             return ratio.isFinite && ratio > 0 ? ratio : nil
@@ -69,7 +69,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
         return GrandStaffWrittenFontSize.explicitRatio(token)
     }
 
-    func musicFontRatio(_ token: String?, inherited: Double? = nil) -> Double {
+    func musicFontRatio(_ token: ScoreFontSize?, inherited: Double? = nil) -> Double {
         explicitMusicSizeRatio(token) ?? inherited ?? musicSizeRatio
     }
 
@@ -80,15 +80,15 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
         return resolved
     }
 
-    func lineWidth(_ type: String, fallback: Double) -> Double {
+    func lineWidth(_ type: ScoreEngravingDefaults.LineRole, fallback: Double) -> Double {
         guard let value = defaults.lineWidths[type], value.isFinite, value > 0 else { return fallback }
         return value
     }
 
-    func wordAttributes(_ local: [String: String]) -> [String: String] {
-        defaults.wordFont.merging(local) { _, explicit in explicit }
+    func wordAttributes(_ local: ScoreWrittenStyle) -> ScoreWrittenStyle {
+        defaults.wordFont.merging(local)
     }
-    func lyricAttributes(_ verse: ScoreWrittenLyric.Verse, local: [String: String]) -> [String: String] {
+    func lyricAttributes(_ verse: ScoreWrittenLyric.Verse, local: ScoreWrittenStyle) -> ScoreWrittenStyle {
         let matching = defaults.lyricStyles.enumerated().filter { _, style in
             (style.verse.number == nil || style.verse.number == verse.number)
                 && (style.verse.name == nil || style.verse.name == verse.name)
@@ -99,24 +99,23 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
             let x = specificity(a.element), y = specificity(b.element)
             return x == y ? a.offset < b.offset : x < y
         }
-        return matching.reduce(into: [:]) { $0.merge($1.element.attributes) { _, newer in newer } }
-            .merging(local) { _, explicit in explicit }
+        return matching.reduce(ScoreWrittenStyle()) { $0.merging($1.element.style) }.merging(local)
     }
 
     // All values are expressed in staff spaces; the viewport applies the display scale once.
     let smuflEmSize = 4.0
-    var staffLineThickness: Double { lineWidth("staff", fallback: 0.13) }
-    var stemThickness: Double { lineWidth("stem", fallback: 0.12) }
+    var staffLineThickness: Double { lineWidth(.staff, fallback: 0.13) }
+    var stemThickness: Double { lineWidth(.stem, fallback: 0.12) }
     let ordinaryMarkScale = 0.72
     let markNoteGap = 1.15
     let markCollisionStride = 1.35
     let articulationStemClearance = 0.20
-    var hairpinThickness: Double { lineWidth("wedge", fallback: 0.16) }
-    var beamThickness: Double { lineWidth("beam", fallback: 0.50) }
+    var hairpinThickness: Double { lineWidth(.wedge, fallback: 0.16) }
+    var beamThickness: Double { lineWidth(.beam, fallback: 0.50) }
     var beamSpacing: Double {
-        beamThickness + (defaults.distances["beam"].flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0.25)
+        beamThickness + (defaults.distances[.beam].flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0.25)
     }
-    var ledgerLineThickness: Double { lineWidth("leger", fallback: 0.16) }
+    var ledgerLineThickness: Double { lineWidth(.ledger, fallback: 0.16) }
     let ledgerLineExtension = 0.40
     let defaultStemLength = 3.50
     let restStemletLength = 0.75
@@ -147,7 +146,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
         case .graceCue: 0.50
         case .large: 1.25
         }
-        guard size != .full, let value = defaults.noteSizes[size.rawValue], value.isFinite, value > 0 else { return fallback }
+        guard size != .full, let value = defaults.noteSizes[size], value.isFinite, value > 0 else { return fallback }
         return value
     }
 
@@ -185,21 +184,21 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
 
     /// Defaults apply to the written element's role, never to an explicitly
     /// named symbol. F/C variants keep the octave numeral as separate ink.
-    static func clefAlternatives(for token: GrandStaffGlyphToken) -> (family: String, glyphs: [GrandStaffGlyphToken])? {
+    static func clefAlternatives(for token: GrandStaffGlyphToken) -> (family: ScoreEngravingDefaults.GlyphRole, glyphs: [GrandStaffGlyphToken])? {
         switch token {
         case .fClef, .fClef15mb, .fClef8vb, .fClef8va, .fClef15ma:
-            ("f-clef", [.fClef, .fClefFrench, .fClef19thCentury, .fClefSmall])
+            (.fClef, [.fClef, .fClefFrench, .fClef19thCentury, .fClefSmall])
         case .cClef, .cClef8vb:
-            ("c-clef", [.cClef, .cClefSquare, .cClefFrench, .cClefSmall, .cClefFrench20C])
+            (.cClef, [.cClef, .cClefSquare, .cClefFrench, .cClefSmall, .cClefFrench20C])
         case .gClef8vb:
-            ("g-clef-ottava-bassa", [.gClef8vb, .gClef8vbOld, .gClef8vbCClef])
+            (.gClefOctaveBelow, [.gClef8vb, .gClef8vbOld, .gClef8vbCClef])
         default: nil
         }
     }
 
     func glyph(for token: GrandStaffGlyphToken) -> GrandStaffGlyphToken {
         if token == .restQuarter {
-            return selectedGlyph(family: "quarter-rest", alternatives: [.restQuarter, .restQuarterOld, .restQuarterZ],
+            return selectedGlyph(family: .quarterRest, alternatives: [.restQuarter, .restQuarterOld, .restQuarterZ],
                                  fallback: token)
         }
         guard let family = Self.clefAlternatives(for: token) else { return token }
@@ -227,12 +226,13 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
                 .ventiquattresimaBassaMb, .ventiquattresimaBassa, .ventiquattresima]; neutral = .ventiduesima
         default: return nil
         }
-        let family = "octave-shift-\(continuation ? "continue" : direction.rawValue)-\(size)"
+        let family: ScoreEngravingDefaults.GlyphRole = continuation ? .octaveContinuation(size: size)
+            : .octave(size: size, direction: direction)
         return selectedGlyph(family: family, alternatives: alternatives,
                              fallback: continuation ? neutral : alternatives[0])
     }
 
-    private func selectedGlyph(family: String, alternatives: [GrandStaffGlyphToken],
+    private func selectedGlyph(family: ScoreEngravingDefaults.GlyphRole, alternatives: [GrandStaffGlyphToken],
                                fallback: GrandStaffGlyphToken) -> GrandStaffGlyphToken {
         guard let name = defaults.glyphs[family], let alternate = GrandStaffGlyphToken(rawValue: name),
               alternatives.contains(alternate) else { return fallback }
@@ -241,7 +241,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
 
     private static let alternateRestBounds: [GrandStaffGlyphToken: GrandStaffGlyphBounds] = {
         Dictionary(uniqueKeysWithValues: [GrandStaffGlyphToken.restQuarterOld, .restQuarterZ].compactMap { token in
-            let ink = GrandStaffWrittenTextInk.measure(token.glyph, attributes: [:], musicFont: true, referenceEmStaffSpaces: 4)
+            let ink = GrandStaffWrittenTextInk.measure(token.glyph, attributes: .init(), musicFont: true, referenceEmStaffSpaces: 4)
             guard !ink.path.isEmpty else { return nil }
             let box = ink.path.boundingBoxOfPath
             return (token, .init(minX: box.minX - ink.advance / 2, minY: box.minY,

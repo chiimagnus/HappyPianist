@@ -16,9 +16,8 @@ func beamOccurrenceAssociationsFollowActualSourceRuns() throws {
         ScoreNotationProjection.SourceNote(id: id, chordID: id, writtenOnTick: index * 960,
             writtenDurationTicks: 960, writtenPitch: .init(step: "C", octave: 4),
             writtenRhythm: .init(noteType: .sixteenth), beams: [
-                .init(groupID: group, sourceOrdinal: 0, numberToken: "1",
-                    value: index == 0 ? .begin : index == 3 ? .end : .continue,
-                    repeaterToken: nil, fanToken: nil)
+                .init(groupID: group, sourceOrdinal: 0, level: 1,
+                    value: index == 0 ? .begin : index == 3 ? .end : .continue, fan: nil)
             ])
     }
     let cases: [(sources: [Int], visits: [Int], ticks: [Int], runs: [Int])] = [
@@ -66,8 +65,8 @@ func simultaneousChordMembersShareOneBeamOccurrence() throws {
         ScoreNotationProjection.SourceNote(id: entry.0, chordID: entry.1, writtenOnTick: entry.2,
             writtenDurationTicks: 960, writtenPitch: .init(step: "C", octave: 4),
             writtenRhythm: .init(noteType: .sixteenth), beams: [
-                .init(groupID: group, sourceOrdinal: 0, numberToken: "1",
-                    value: entry.3, repeaterToken: nil, fanToken: nil)
+                .init(groupID: group, sourceOrdinal: 0, level: 1,
+                    value: entry.3, fan: nil)
             ])
     }
     let projection = ScoreNotationProjection(sourceNotes: notes)

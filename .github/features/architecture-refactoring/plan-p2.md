@@ -23,20 +23,26 @@ P1 冻结版本的 `Packages/MusicXML/Package.swift` 的正式与测试 target �
 
 逐项审查 `MusicXMLModels`、`MusicXMLParserDelegate*`、`MusicXMLWritten*`、editorial、属性遍历、谱表时间线、结构展开和相关测试：按字段、函数与规则划界，优先直接改造现有解析器及必要类型，不另建完整 DOM、事件回放器、第二语义解析器或全量镜像模型。确有保真需要的原始信息留在格式模型；中立模型只映射消费者所需的音乐事实。`MusicCore/ScoreWrittenOrnament.swift`、`ScoreArticulationAppearance`、`ScoreFermataAppearance`、`ScoreNoteLinePairing`、`ScoreEndingPairing` 等也须逐项分辨格式 token 解释和中立语义；格式专属判断在格式边界完成，共用记谱规则、SMuFL 与来源证据不机械迁移或删减。现存 `WrittenMeasureStyle/StaffLayout/PrintLayout/PointDirection/DirectionLine/BarlineProjection`、`ScoreNotationProjection` 源 beam 分组和 `ScoreTimingScheduleBuilder.applySlurs` 中的格式解释也须归位，不能仅按先前迁出的 25 文件定范围。
 
-- 消除两次读取/解析：`PracticePreparationService.prepare` 先直接 `Data(contentsOf:)` 再经 `MusicXMLParser.parse(fileURL:)` 读取 MXL；普通 XML 的 Data 入口又绕开文件 URL 的大小校验。统一经 MusicXML 的合法输入读取、容器解包与类型化解析入口，以同一次受限读取的原始文件字节计算 revision/SHA（MXL 是原容器字节，不是解包后 XML），所有后续语义消费同一输入身份；不为 SHA 另读源文件。独立 Data 入口也须满足适用的实际输入限制。
+- 消除两次读取/解析：`PracticePreparationService.prepare` 先直接 `Data(contentsOf:)` 再经 `MusicXMLParser.parse(fileURL:)` 读取 MXL；普通 XML 的 Data 入口又绕开文件 URL 的大小校验。统一经 MusicXML 的合法输入读取、容器解包与类型化解析入口，以同一次受限读取的原始文件字节计算 revision/SHA（MXL 是原容器字节，不是解包后 XML），所有后续语义消费同一输入身份；不为 SHA 另读源文件。独立 Data 入口先检查 Task 取消，再验证原始 Data 的适用限额；旧直接 Data 调用超过原始大小限额仍成功的行为改为 `sourceFileTooLarge`，作为本任务已设计的独立安全边界变化核销，不并入下述 7/25 条 Export 预期或 43 条 oracle 的 duration 许可。
 - Export 保持现有 profile/options 判定及 nil、generic、R1、`requireMechanicalSourceSupport` 条件；invalid profile 仍先于读取、取消与格式诊断。SDK 同次受限读取并完成全部 typed parse 后，在任何选部或展开之前，由产品检查全源所有 SDK 已识别音符的 tie/tied `time-only` 声明存在性；空字符串、空白或无效值均为 present，不能被值解析失败抹成 absent，也不能限于可播放、已映射音高或选后 notes。default-namespace 自定义 URI 和 timewise 直属 note/tied 已被旧 SDK 识别，仍受此资格限制；不得另按 URI、XSD 父级或严格层级筛掉它们。未识别为音符声明的同名 unknown 不充当产品资格；保留既有 prefix/timewise 支持范围，不借此扩大 XSD 或全部 namespace 支持。
-- 同任务删除 `Tools/PerformanceExport/SourceCandidate.validateSourceTimingSupport` 的 `UnsupportedTieGuard` 与第二 XMLParser，并由真实 prepare 的已解析入口复用同一完整 typed 结果及原输入字节；不增 partial document、early-stop、replay 或兼容路径。格式失败沿 SDK 与现有 Preparation 错误 owner，保持 SDK 原有取消/语法、首个 rhythm、最后 metadata 的错误顺序；产品资格仅检查成功解析的完整文档。`PracticePreparationService.validateWrittenRhythm` 与 `MusicXMLParserDelegate+Notes` 的重复条件按事实所有者收敛：格式合法性在解析端判定一次，产品无法解释的独立语义约束留实际消费者。导入前检查和真正读取/解包时的检查不是同一信任边界，保留文件、压缩、路径和用户数据保护，不重复校验已验证且未改变的同一值。
+- 同任务删除 `Tools/PerformanceExport/SourceCandidate.validateSourceTimingSupport` 的 `UnsupportedTieGuard` 与第二 XMLParser，并由真实 prepare 的已解析入口复用同一完整 typed 结果及原输入字节；不增 partial document、early-stop、replay 或兼容路径。格式失败沿 SDK 与现有 Preparation 错误 owner。文件入口先检查常规文件身份与原始大小并成功打开文件，随后在受限读取前及过程中检查 Task 取消，发生在归档解析之前；因此已取消的常规损坏 MXL 可先抛 `CancellationError`，不为重现旧归档错误继续读取。该 SDK 直接入口变化独立记录新旧回执；已进入 XML 解析后的取消/语法、首个 rhythm、最后 metadata 口径保持，产品资格仅检查成功解析的完整文档。`PracticePreparationService.validateWrittenRhythm` 与 `MusicXMLParserDelegate+Notes` 的重复条件按事实所有者收敛：格式合法性在解析端判定一次，产品无法解释的独立语义约束留实际消费者。导入前检查和真正读取/解包时的检查不是同一信任边界，保留文件、压缩、路径和用户数据保护，不重复校验已验证且未改变的同一值。
 - 旧 `HappyPianistAVPTests/Support/KnownDeviationManifestTests.swift` 与 `PianoPerformanceKnownDeviations.json` 仅维护历史 planned/路径存在性，54 条记录中有 40 次失效路径引用（30 个不同路径）。本任务立即移除这一失效专用清单和测试入口，保留原始历史以及所有仍适用的真实行为测试；不重新搭建覆盖状态表，不删除 `PianoPerformanceFixtureManifest` 等仍有实际消费者的夹具。
 
 同任务逐字段清理 Core/记谱的 XML 与产品泄漏：`ScoreAttributeTimeline` 的 number/default/scope 和单 part 双谱默认、`ScoreMeter` 的 token 判读、`ScoreNotationProjection.init` 隐式源配对、`ScoreStaffLayout` grandStaff fallback，以及 PianoNotation 的 tuplet、accidental、clef、beam 与曲线/位置/线型/字体度量/歌词/方向/发夹/调拍号/指法/renderer 样式入口。`ScoreDocumentSpanMatching` 的唯一源关联内核及格式关系归 SDK；PianoNotation 保留布局、嵌套、裁切、墨迹和真正钢琴显示默认，Core 不推定产品为钢琴双谱。Curve、NoteLine、DoubleTremolo 的已关联 source-span→中立 note occurrence 绑定及 BeamOccurrences 唯一留 Core，SDK 不计算同义最终绑定；DirectionLine、Ending、Wedge 的 measure continuity/格式 traversal 留 SDK。NoteLine 原 attributes 相等判断改为 typed 关系或稳定关联身份；保留 Core 无 plan 的静态 occurrence，不按“performed”名称误判为实际演奏时间算法。
+
+依赖实际显示集合的关系留唯一记谱布局位置：SDK 提供 tuplet 的 typed role、规范化 group/number、display 与来源，Notation 在既有 hidden IDs、printsStaff、repeat ink 等真实布局过滤后执行原 stack、嵌套与孤立端点处理；不在 SDK 或 mapper 预配对后裁剪，也不复制几何过滤。歌词的 declared verse、ordinal 默认 verse、syllabic 与 automatic/显式 extension 由 SDK 解释；别名唯一性仍按当前 notes、映射后的 display staff 与 voice 在 Notation 决定，自动延伸终点保留实际 anchor、可见性、墨迹、尺寸与结构连续性判断。两处只消费 typed 值，不重读 XML token，不引入候选图或跨层回调。同 part/tick 的 sound/metronome 优先级、书写 last 声明及来源/staff/placement 归属仅依赖格式声明，原 parse→merge→structure 顺序仍由 SDK 唯一保持；产品不为保留全部原始声明而重建这段格式合并。真正 part 选择、profile 与演奏速度策略继续由产品负责。
 
 必要 opaque provenance 只用于真实身份/归档，不驱动音乐/绘制；不复制 Core 改前缀，不新增共享底层包规避零 MusicCore 依赖。新 typed accidental/fingering 外观由 SDK→mapper 进入既有非 Codable 的 `ScoreNoteAppearance`/`ScoreFingeringAppearance`；保留 `ScoreWrittenPitch`/`ScoreFingering` 既有 wire 及值相等契约。仅从 CodingKeys 排除新字段仍可能改变合成 Equatable，必须核对现有重新 prepare 源曲谱后的 `prepared.performancePlan == decoded plan`；不在 Core decoder 解释 opaque token 补齐外观，不以填空或放宽比较绕过。本轮未批准 plan/export wire 或 SHA 变更，43 条 oracle 的单字段来源修复不提供此授权。
 
 源数量与派生投影分开：保留全部既有 duration/divisions、backup/forward、offset、attack/release 等原 token、精确值、单位和显式/缺省状态。产品显式选择并传入解析分辨率（当前可请求 3840），SDK 不引用 Core 时基；SDK 唯一的 note/backup/forward/offset 状态机执行格式时间投影并保留原 units/divisions。保留 duration 逐事件 rounded、direction offset `.toNearestOrAwayFromZero`、attack/release 整数截断三种原量化口径；mapper 不再维护游标或执行第二遍量化。保留不可变来源、MXL 身份与不经重序列化的 timewise 视图；整树、冗余索引及公开 replay 按真实消费者收敛，不要求永久保留，也不以其代替类型化能力。原字节/容器/source 身份比较与类型化文档、筛选及结构结果的语义比较分别定义；同源但 typed 字段、part 选择、visit/time 或剩余结构指令状态不同的结果，不能只因 sourceXML/container 相同而判为语义相等。筛选与结构处理必须使用传入的 typed 值，不能重读来源覆盖受支持的程序化修改；复用现有比较/断言入口，不另建 Equatable 层或版本框架。
 
+结构输出的表示边界保持明确：SDK 在同 tick 保留当前结构物化产生的稳定访问/输入顺序，不复制 MIDI 换算，也不按来源路径或 part-list 增加重排。只有真正成功物化（`didExpand`）后的产品序列执行原最终 tick/MIDI tie-break；written、no-plan 与任何原样 fallback 不排序，不能从 requested/applied performed 或 approximation reason 猜测已展开。旧 oracle 原件和 golden 不改：SDK 断言访问时间、访问/part 顺序及 typed 事实，映射层对旧 schema 的字段、顺序与 Double bits 保持原期望；新增同 tick 跨音高、rest、未知/未映射 pitch 和原样 fallback 组合，验证这一排序只在正确边界发生。
+
 纠偏保留已证精度、身份和正确分离成果，不全盘回滚、不保留兼容双轨。冻结记录中旧结构物化未传 `hasExplicitDuration`，使源 false 落成默认 true；本任务明确修复此来源丢失，SDK 的源音符及每次访问必须保持原值。在本轮 43 条旧 oracle 比较中，该字段是唯一已批准的差异，不为旧输出保留兼容错误；新增独立来源不变断言及映射比较，其余旧字段不放宽，不把静态调用者分析写成 Green。同次受限读取、Data 入口限额等本任务新增约束须单列真实新旧验证，尤其核对限额、tie/tied time-only 资格与取消/语法/节奏/metadata 错误的组合优先级；不能把未知差异自动纳入已批准的来源修复。
 
-Export 删除旁路另采用[旧 guard 基线报告 §10](research/p2-boundary-correction/guard-baseline/RESULTS.md)的独立纠偏预期：旧 248 条观察中，7 条 mechanical prepare 的误拒改为可 prepare；25 条继续失败，但错误域、优先级或诊断改变。具体 ID 集合只由该报告持有，旧 248 原件和 43 oracle 均不改；这些预期由旧证据推导，仍须新实现逐项实测，不宣称与旧 early-abort 全面等价。机械/R1 的预取消改由 Preparation 入口优先 `checkCancellation`；归档安全错误统一映射 `invalidMXLArchive`，会减少旧 CLI 的 entry-count/ratio 细分诊断，本任务接受该产品诊断变化，SDK 的完整 typed 原因仍保留，所有安全拒绝不得放行。此项独立决策不扩大 43 oracle 的 `hasExplicitDuration` 单字段差异，也不授权 plan/export wire 或 SHA 改变。
+`staff-details` 未指定 `number` 时按 [MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/staff-details/) 只作用于 staff 1，不能随已物化谱表或调用者默认谱表集合扩大作用域；present-invalid 编号不视为省略。`staves=0` 时保存该声明且 `isPresent=false`，恢复谱表数后继承，与显式 `number=1` 一致；这两项格式纠错由 SDK 唯一负责，单列于 43 条旧 oracle 的 duration 来源许可之外。用 partwise/timewise、空/有音符的下谱、显式 staff 2 与未编号声明交替、跨小节/offset/反复恢复、非法与极大谱表数、实际 alternate 分类及同源 typed 修改核验；原 SDK 测试和普通公开消费者同时保留，旧实现真实 Red 与修后 Green 见[作用域纠错证据](research/p2-boundary-correction/sdk-tests/staff-scope-01/README.md)。
+
+Export 删除旁路另采用[旧 guard 基线报告 §10](research/p2-boundary-correction/guard-baseline/RESULTS.md)的独立纠偏预期：旧 248 条观察中，7 条 mechanical prepare 的误拒改为可 prepare；25 条继续失败，但错误域、优先级或诊断改变。具体 ID 集合只由该报告持有，旧 248 原件和 43 oracle 均不改；这些预期由旧证据推导，仍须新实现逐项实测，不宣称与旧 early-abort 全面等价。机械/R1 的预取消改由 Preparation 入口优先 `checkCancellation`；归档安全错误统一映射 `invalidMXLArchive`，会减少旧 CLI 的 entry-count/ratio 细分诊断，本任务接受该产品诊断变化，SDK 的完整 typed 原因仍保留，所有安全拒绝不得放行。目录输入仍由 Preparation 归类为 `scoreFileUnreadable`，原因如实保留 SDK 的 `sourceIsNotRegularFile` 安全错误摘要；generic 目录原先的 Cocoa 原因变化另列核销，机械目录使用同一真实原因，不伪造旧 `NSError`。此项独立决策不扩大 43 oracle 的 `hasExplicitDuration` 单字段差异，也不授权 plan/export wire 或 SHA 改变。
 
 在本任务内完成消费者、独立测试、旧 API、失效 import 和 manifest 边的替换与删除，不保留兼容转发。
 P1 已实现的源属性、演奏行为、书写墨迹与身份保留，不能以完成全 MusicXML 规范或新增记谱语义作为本任务前提；不要覆盖尚未实现的第 83 批。若本任务首先改变真实曲库文件校验或导入事务所依赖的契约，须在改变前补齐 [P1 用户导入/删除基线](plan-p1.md#p1-t1)，而非机械等待 T4。原已冻结输入和测试期望不因新的 API 形状重新定义；保真修正有独立证据并保持实际产品语义。La candeur held-out、R1 T22 与记谱第 83 批继续暂停，不覆写原 Red、候选或历史状态。
@@ -51,6 +57,23 @@ P1 已实现的源属性、演奏行为、书写墨迹与身份保留，不能�
 
 逐符号职责与原断言依据见本 Feature 的 [职责清单](research/p2-boundary-correction/responsibility-inventory.md)、[SDK 能力审查](research/p2-boundary-correction/sdk-capability-review.md)及 [Core 边界审查](research/p2-boundary-correction/musiccore-review.md)；它们是冻结审查证据，不替代上述现行契约与真实验收。
 
+<a id="p2-t1-acceptance"></a>
+#### 本次验收决定与后续复用
+
+独立 SDK 的能力核销使用普通 `import MusicXML` 的真实外部消费者；同源不同 typed 值、三种结构模式、原样 fallback 和来源精度均保留独立断言。
+SDK 公开能力与产品映射、完整 prepare 和原生表现分别验收，不能以某一层的通过替代另一层。职责及原断言证据仍使用上文入口，最终交叉结论见[独立终审](research/p2-boundary-correction/blind-final-review-01.md)。
+
+纸面严格相等的既有失败不改为通过：正式 202 定义仍为 201 pass／1 fail／2 issues。
+冻结 P1 对相同 medium 输入本已产生两类完整原图；当前异常 baseline 精确命中其中一类，同参数的六个 sample 全部逐字一致，支持本次迁移的有界非回归判断。
+原正式失败未保存的两份原图不能由后续实验回填，renderer 内部非确定性的具体根因仍未知；保留原断言、golden、退出状态及[记谱证据](research/p2-boundary-correction/notation-integration/checkpoint.md)，不加预热、容差或重试。后续若改字体、几何或映射，按实际影响补验，P5 最终整合验收仍须执行。
+
+性能按[完整成本证据](research/p2-boundary-correction/integration/capacity/mapping/projection-reuse-01/RESULTS.md)有界核销：重复投影和两处 mapper 取值已清理，固定 fresh 对照保持整个 projection、plan 与 wire 等价。
+首投影仍高于旧 P1 历史样本，最后一轮 lifetime peak 也有上升；跨窗口／构建后端的差额不作精确因果归因，单次观察不承诺稳定收益，完整 prepare 更快不自动豁免阶段成本。
+独立审查未发现可达功能、限额或复杂度合同的违约，未实施的 SDK canonical 优化候选不因此扩成新验收前置。
+
+已验原生导入／删除与非零定位、播放／暂停／恢复证据仅按源码影响和事实等价复用，不冒称最新 binary 已重新完成 GUI；Host 原失败与跳过项继续保留。
+PCM、模拟器与静态身份验证不代替实体头显、物理听评或另一音路；本次未修改这些资源行为，R1 T22、La candeur held-out 和记谱第 83 批继续暂停。
+
 <a id="p2-t2"></a>
 ### P2-T2 · 建立唯一中立演奏计划与调度
 
@@ -58,6 +81,8 @@ P1 已实现的源属性、演奏行为、书写墨迹与身份保留，不能�
 
 将格式中立的 `ScorePerformancePlan`、物理 stroke/owner、音乐解释结果、机械事件/gate、规划配置/结果中需要随归档保存的值与时间换算、事件排序/区间状态及序列构造归 ScorePerformance；已有通用事实继续归 MusicCore。拆出实际可持久化参数和值的唯一类型所有者，让引擎消费它们而不是让计划依赖求解器嵌套类型。MusicXML 先独立提供类型化结构访问和源指示；上层把已解析结果与产品选定的 order/profile 映射为中立值（T4 再迁入 ScorePreparation），不重做格式导航、源作用域或端点关联；ScorePerformance 的计划、输入和结果类型只表达中立事实及已确定的调度决策，不能因保存规划结果而拥有求解算法、格式专有解释、产品策略或活跃播放时钟；归档确需的来源与 profile 身份用中立标识表达，不丢失可追溯性；已选结果必须有明确单位、身份及失败语义，不以空值或假结果消除求解依赖。保持现行编码字段、ID、SHA、数值与失败口径，不复制同义模型或另起时基。
 MusicXML 的 tempo/sound/metronome 声明、单位、offset 与作用域由 SDK 解析，最终速度选择和解释策略留实际产品所有者。只消费中立 tempo/时间事件的积分与换算才归 ScorePerformance，不按文件名整搬或复制格式规则。把 `MusicXMLTempoMap` 中满足这一条件的通用演奏时间算法、`AutoplayTimelineTimeSchedule`、`PerformanceRangeStateResolver`、`PerformanceTransportReducer`、`PerformanceRange`、`PracticeSequencerSequenceBuilder` 的实际共用部分收敛为唯一事实调度；MIDI 文件编码留实际输出适配入口，消费 ScorePerformance 和 MIDIFile，不让中立事实依赖具体文件格式。`PianoKeyContactTimeline` 中可独立表达的已调度接触事实与练习 guide/step 映射分开；保留演奏、谱面或求解确有需要的时间范围及手别，高亮为呈现投影，删除仅服务旧业务的 steps/guides。按现有调用链把通用调度与当前实际消费者的错误反馈/必要测量分开，不恢复已退役的诊断模块。保留既有排序、重复同音 rearm、踏板恢复、pause/fermata、tempo ramp、range start、取消以及 source ID。这里的调度是计划时间到确定事件的纯转换，不持有播放器、系统时钟或当前播放进度；P3/P4 负责实际运行时钟与设备生命周期。若本任务首次实际修改定位入口或时钟绑定，先满足 [P1 对真实非零 seek 的迁移前门禁](plan-p1.md#p1-t1)。不要将不同用户会话的独立实际时钟强行合并。
+
+schema 3、physical ownership v6 与 planning v2 是已有受测的值合同，纯一致性校验随值归 ScorePerformance，不因 `r1` 命名整段退回产品或删除。`sourceHandAssignment` 是物理生成时记录的已解析来源偏好，原逻辑 note 另留原谱手别；规划可改变 heuristic 最终手别。保留 helper 优先级、既有 v2 的 algorithm/timing/motion 接受规则、physical issues 的早返回/排序及坏 physical 不回退；未来产品默认不得静默改变历史合同。profile 选择、时值策略及 rearm/fermata 生成仍归产品，通用 timing/planner 参数能力和算法不受 v2 归档接受域限制。值校验不重算 gate 秒或 configSHA，也不认证实际键盘，不能替代 Archive 整链校验。验收补来源手别分支及篡改、planned/unplanned/config/gate/provenance 组合的精确 reason/顺序和独立消费者拒绝坏计划，见[职责与验收细化](research/p2-score-facts/README.md)第 2、6、8 节；现有有效输入基线不替代这些反例。
 
 `AutoplayPerformanceTimeline.EventKind.advanceStep/advanceGuide`、`PianoKeyContactTimeline` 的 guideID/stepIndex 以及 `LoadedRecital.notationTick` 对 `schedule.scheduledCursorEvents` 的 `.guide` 筛选是实际耦合点。由同一已调度时间线直接导出实际演奏游标和 score tick，谱面呈现消费该游标，保留 pause/tempo/range 边界及高亮，不构造假 step/guide、不另建时钟或重算演奏。删除练习专用 step 索引、推进状态及只为退役行为存在的计数；真正可独立使用的手别、范围、复奏与通用重触键规则保留。规范物理演奏计划不经旧 transport 逻辑二次改写，泛用音乐事件的既有必要规则仍需测试。`Tools/PerformanceExport` 的规划来源校验/文件路径在本任务发生迁移时同步更新，不等待 T3/T4。
 

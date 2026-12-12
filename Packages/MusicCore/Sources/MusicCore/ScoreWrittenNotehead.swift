@@ -168,7 +168,7 @@ public enum ScoreWrittenNotehead: Equatable, Sendable {
     case named(ScoreNamedNoteheadGlyph)
     case namedCluster(ScoreNamedClusterGlyph)
 
-    public init?(sourceToken: String?, smuflName: String? = nil) {
+    public init?(shape: ScoreNoteheadShape?, smuflName: String? = nil) {
         if let smuflName {
             if let glyph = ScoreNamedNoteheadGlyph(rawValue: smuflName) {
                 self = .named(glyph)
@@ -178,7 +178,7 @@ public enum ScoreWrittenNotehead: Equatable, Sendable {
                 return nil
             }
         } else {
-            guard let shape = ScoreNoteheadShape(sourceToken: sourceToken) else { return nil }
+            guard let shape else { return nil }
             self = .shape(shape)
         }
     }

@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 
@@ -15,7 +14,7 @@ private func navigationSound(_ attributes: String) -> String {
 
 private func navigationScore(_ measures: [String]) throws -> MusicXMLScore {
     let body = measures.enumerated().map { "<measure number=\"\($0.offset + 1)\">\($0.element)</measure>" }.joined()
-    return try MusicXMLParser().parse(data: Data("""
+    return try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data("""
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
     <part id="P1">\(body)</part></score-partwise>
     """.utf8))
@@ -37,13 +36,13 @@ func navigationTargetsAtLeftAndRightBarlinesUseTheActualMusicalBoundary(segnoRig
     #expect(result.approximationReason == nil)
     let score = result.score
     #expect(score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "3", "2", "5"])
-    #expect(score.notes.compactMap(\.midiNote) == [60, 62, 64, 62, 67])
-    #expect(score.notes.map(\.tick) == (0..<5).map { $0 * ScoreTimebase.ticksPerQuarter })
+    #expect(score.notes.compactMap(\.writtenPitch?.step) == ["C", "D", "E", "D", "G"])
+    #expect(score.notes.map(\.tick) == (0..<5).map { $0 * 3840 })
     #expect(Set(score.writtenBarlines.map(\.id)).count == score.writtenBarlines.count)
     for event in score.writtenBarlines {
         #expect(score.measures.contains { $0.occurrenceID == event.measureOccurrenceID })
         #expect(source.writtenBarlines.contains { $0.sourceMeasureID == event.sourceMeasureID
-            && $0.sourceOrdinal == event.sourceOrdinal && $0.element == event.element })
+            && $0.sourceOrdinal == event.sourceOrdinal && $0.sourceElement == event.sourceElement })
     }
 }
 
@@ -76,8 +75,8 @@ func explicitTimeOnlyAndImpliedForwardRepeatShareTheSourceTraversal() throws {
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
     #expect(result.score.measures.map(\.sourceMeasureNumberToken) == ["1", "2", "3", "2", "3", "1", "2", "3", "4"])
-    #expect(result.score.writtenBarlines.filter { $0.element.children.contains { $0.name == "repeat" } }.count == 3)
-    #expect(result.score.writtenBarlines.filter { $0.element.children.contains { $0.name == "segno" } }.count == 2)
+    #expect(result.score.writtenBarlines.filter { $0.sourceElement?.children.contains { $0.name == "repeat" } == true }.count == 3)
+    #expect(result.score.writtenBarlines.filter { $0.sourceElement?.children.contains { $0.name == "segno" } == true }.count == 2)
 }
 
 @Test
@@ -89,7 +88,7 @@ func sourceJumpAtMeasureStartDoesNotPlayTheMeasureBeforeJumping() throws {
     ])
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
-    #expect(result.score.notes.compactMap(\.midiNote) == [60, 60, 62, 64])
+    #expect(result.score.notes.compactMap(\.writtenPitch?.step) == ["C", "C", "D", "E"])
 }
 
 @Test
@@ -145,6 +144,6 @@ func playbackOnlyNamedNavigationDoesNotInventWrittenSymbols() throws {
     ])
     let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(result.approximationReason == nil)
-    #expect(result.score.notes.compactMap(\.midiNote) == [60, 62, 60, 62, 64])
+    #expect(result.score.notes.compactMap(\.writtenPitch?.step) == ["C", "D", "C", "D", "E"])
     #expect(result.score.writtenBarlines.isEmpty && result.score.writtenDirections.isEmpty)
 }

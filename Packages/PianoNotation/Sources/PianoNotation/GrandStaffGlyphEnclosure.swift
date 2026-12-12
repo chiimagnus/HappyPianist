@@ -8,9 +8,9 @@ enum GrandStaffGlyphEnclosure: Equatable, Sendable {
     case accidentalBrackets
 
     static func editorial(_ editorial: ScoreEditorial?) -> [Self] {
-        let attributes = editorial?.displayAttributes ?? [:]
-        return (attributes["parentheses"] == "yes" ? [.accidentalParentheses] : [])
-            + (attributes["bracket"] == "yes" ? [.accidentalBrackets] : [])
+        let attributes = editorial?.display ?? .init()
+        return (attributes.parenthesized == true ? [.accidentalParentheses] : [])
+            + (attributes.bracketed == true ? [.accidentalBrackets] : [])
     }
 
     var pair: (GrandStaffGlyphToken, GrandStaffGlyphToken) {
@@ -36,7 +36,7 @@ struct GrandStaffEnclosedGlyph: Equatable, Sendable {
 
 extension GrandStaffEngravingMetrics {
     func editorialScale(_ editorial: ScoreEditorial?) -> Double {
-        guard let size = ScoreNoteSize(writtenToken: editorial?.displayAttributes["size"] ?? "") else { return 1 }
+        guard let size = editorial?.display.size else { return 1 }
         return noteSizeRatio(size)
     }
 
@@ -59,7 +59,7 @@ extension GrandStaffEngravingMetrics {
         var path = Path()
         for (index, component) in glyph.components.enumerated() {
             if let side, (index.isMultiple(of: 2) ? EditorialEnclosureSide.left : .right) != side { continue }
-            let ink = GrandStaffWrittenTextInk.measure(component.token.glyph, attributes: [:],
+            let ink = GrandStaffWrittenTextInk.measure(component.token.glyph, attributes: .init(),
                 musicFont: true, referenceEmStaffSpaces: 4)
             let offset = ink.advance / 2
             let transform = CGAffineTransform(a: component.scale, b: 0, c: 0, d: component.scale,
@@ -121,12 +121,12 @@ struct GrandStaffEditorialStyle: Equatable, Sendable {
     init() {}
 
     init(_ declarations: [ScoreEditorial?], metrics: GrandStaffEngravingMetrics) {
-        let attributes = declarations.compactMap { $0?.displayAttributes }
-            .reversed().reduce(into: [String: String]()) { $0.merge($1) { _, current in current } }
-        let size = attributes["size"].flatMap(ScoreNoteSize.init(writtenToken:))
+        let attributes = declarations.compactMap { $0?.display }
+            .reversed().reduce(ScoreEditorial.Display()) { $0.merging($1) }
+        let size = attributes.size
         scale = size.map(metrics.noteSizeRatio) ?? 1
-        enclosures = (attributes["parentheses"] == "yes" ? [.accidentalParentheses] : [])
-            + (attributes["bracket"] == "yes" ? [.accidentalBrackets] : [])
+        enclosures = (attributes.parenthesized == true ? [.accidentalParentheses] : [])
+            + (attributes.bracketed == true ? [.accidentalBrackets] : [])
     }
 
     func enclosure(bounds: CGRect, side: GrandStaffEngravingMetrics.EditorialEnclosureSide? = nil,

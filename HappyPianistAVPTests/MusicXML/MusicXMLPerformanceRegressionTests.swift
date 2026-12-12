@@ -45,7 +45,7 @@ private struct AutoplayRegressionModel {
 private func makeAutoplayRegressionModel() throws -> AutoplayRegressionModel {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "musicxml-autoplay-regression")
 
-    let score = try MusicXMLParser().parse(fileURL: fixture.url)
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let expressivity = MusicXMLRealisticPlaybackDefaults.expressivityOptions
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
     let buildResult = PracticeStepBuilder().buildSteps(from: plan)

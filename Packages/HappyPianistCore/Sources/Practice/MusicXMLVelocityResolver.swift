@@ -4,7 +4,7 @@ import MusicCore
 
 public struct MusicXMLVelocityResolver {
     public let dynamicEvents: [MusicXMLDynamicEvent]
-    public let wedgeEvents: [ScoreWedgeEvent]
+    public let wedgeEvents: [MusicXMLWedgeEvent]
     public let wedgeEnabled: Bool
     public let defaultVelocity: UInt8
     public let dynamicCurves: [MusicXMLDynamicCurve]
@@ -12,16 +12,17 @@ public struct MusicXMLVelocityResolver {
 
     public init(
         dynamicEvents: [MusicXMLDynamicEvent],
-        wedgeEvents: [ScoreWedgeEvent] = [],
+        wedgeEvents: [MusicXMLWedgeEvent] = [],
         wedgeEnabled: Bool = false,
         defaultVelocity: UInt8 = 96
     ) {
+        let dynamicEvents = dynamicEvents.filter { $0.pianoVelocity != nil }
         self.dynamicEvents = dynamicEvents
         self.wedgeEvents = wedgeEvents
         self.wedgeEnabled = wedgeEnabled
         self.defaultVelocity = defaultVelocity
 
-        let pairing = ScoreWedgePairing(events: wedgeEvents)
+        let pairing = MusicXMLWedgePairing(events: wedgeEvents)
         let curveBuild = Self.buildDynamicCurves(
             spans: pairing.spans,
             wedgeEvents: wedgeEvents,
@@ -30,7 +31,7 @@ public struct MusicXMLVelocityResolver {
         )
         dynamicCurves = curveBuild.curves
         wedgeApproximations = pairing.issues.map {
-            MusicXMLWedgeApproximation(sourceID: wedgeEvents[$0.index].sourceID, reason: $0.reason.rawValue)
+            MusicXMLWedgeApproximation(sourceID: wedgeEvents[$0.index].sourceID.map(MusicXMLCoreMapping.directionID), reason: $0.reason.rawValue)
         } + curveBuild.approximations
     }
 
@@ -44,7 +45,7 @@ public struct MusicXMLVelocityResolver {
         let curveVelocity: Double?
         let usesGenericDynamicBaseline: Bool
 
-        if let override = note.dynamicsOverrideVelocity {
+        if let override = note.pianoDynamicsVelocity {
             baseVelocity = Int(override)
             selectedCurve = nil
             curveVelocity = nil
@@ -56,7 +57,7 @@ public struct MusicXMLVelocityResolver {
                 staff: note.staff,
                 voice: note.voice
             )
-            baseVelocity = Int(dynamicEvent?.velocity ?? defaultVelocity)
+            baseVelocity = Int(dynamicEvent?.pianoVelocity ?? defaultVelocity)
             selectedCurve = wedgeEnabled ? curve(
                 partID: note.partID,
                 tick: note.tick,
@@ -132,8 +133,8 @@ public struct MusicXMLVelocityResolver {
     }
 
     private static func buildDynamicCurves(
-        spans: [ScoreWedgePairing.Span],
-        wedgeEvents: [ScoreWedgeEvent],
+        spans: [MusicXMLWedgePairing.Span],
+        wedgeEvents: [MusicXMLWedgeEvent],
         dynamicEvents: [MusicXMLDynamicEvent],
         defaultVelocity: UInt8
     ) -> (curves: [MusicXMLDynamicCurve], approximations: [MusicXMLWedgeApproximation]) {
@@ -145,7 +146,7 @@ public struct MusicXMLVelocityResolver {
             let stop = wedgeEvents[span.stopIndex]
             guard stop.tick > start.tick else {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: start.sourceID,
+                    sourceID: start.sourceID.map(MusicXMLCoreMapping.directionID),
                     reason: "wedge-zero-duration"
                 ))
                 continue
@@ -166,14 +167,14 @@ public struct MusicXMLVelocityResolver {
                 voice: start.scope.voice
             ) else {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: start.sourceID,
+                    sourceID: start.sourceID.map(MusicXMLCoreMapping.directionID),
                     reason: "wedge-missing-target-dynamic"
                 ))
                 continue
             }
 
-            let startVelocity = Int(startEvent?.velocity ?? defaultVelocity)
-            let endVelocity = Int(targetEvent.velocity)
+            let startVelocity = Int(startEvent?.pianoVelocity ?? defaultVelocity)
+            let endVelocity = Int(targetEvent.pianoVelocity ?? defaultVelocity)
             let directionConflicts = switch start.kind {
             case .crescendoStart:
                 endVelocity < startVelocity
@@ -184,7 +185,7 @@ public struct MusicXMLVelocityResolver {
             }
             if directionConflicts {
                 approximations.append(MusicXMLWedgeApproximation(
-                    sourceID: start.sourceID,
+                    sourceID: start.sourceID.map(MusicXMLCoreMapping.directionID),
                     reason: "wedge-direction-conflicts-with-target"
                 ))
             }
@@ -194,13 +195,13 @@ public struct MusicXMLVelocityResolver {
                 endTick: stop.tick,
                 startVelocity: startVelocity,
                 endVelocity: endVelocity,
-                scope: start.scope,
+                scope: MusicXMLCoreMapping.scope(start.scope),
                 numberToken: start.normalizedNumberToken,
-                kind: start.kind,
+                kind: MusicXMLCoreMapping.wedgeKind(start.kind),
                 provenance: .explicitWedge(
-                    startSourceID: start.sourceID,
-                    stopSourceID: stop.sourceID,
-                    targetSourceID: targetEvent.sourceID
+                    startSourceID: start.sourceID.map(MusicXMLCoreMapping.directionID),
+                    stopSourceID: stop.sourceID.map(MusicXMLCoreMapping.directionID),
+                    targetSourceID: targetEvent.sourceID.map(MusicXMLCoreMapping.directionID)
                 )
             ))
         }
@@ -226,7 +227,7 @@ public struct MusicXMLVelocityResolver {
             .filter { event in
                 event.scope.partID == partID
                     && event.tick <= tick
-                    && scope(event.scope, matchesStaff: staff, voice: voice)
+                    && scope(MusicXMLCoreMapping.scope(event.scope), matchesStaff: staff, voice: voice)
             }
             .max(by: { lhs, rhs in
                 compareDynamicEvents(lhs, rhs, staff: staff, voice: voice)
@@ -244,12 +245,12 @@ public struct MusicXMLVelocityResolver {
             .filter { event in
                 event.scope.partID == partID
                     && event.tick >= tick
-                    && scope(event.scope, matchesStaff: staff, voice: voice)
+                    && scope(MusicXMLCoreMapping.scope(event.scope), matchesStaff: staff, voice: voice)
             }
             .min(by: { lhs, rhs in
                 if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
-                let lhsSpecificity = scopeSpecificity(lhs.scope, staff: staff, voice: voice)
-                let rhsSpecificity = scopeSpecificity(rhs.scope, staff: staff, voice: voice)
+                let lhsSpecificity = scopeSpecificity(MusicXMLCoreMapping.scope(lhs.scope), staff: staff, voice: voice)
+                let rhsSpecificity = scopeSpecificity(MusicXMLCoreMapping.scope(rhs.scope), staff: staff, voice: voice)
                 if lhsSpecificity != rhsSpecificity { return lhsSpecificity > rhsSpecificity }
                 let lhsSource = sourcePrecedence(lhs.source)
                 let rhsSource = sourcePrecedence(rhs.source)
@@ -257,7 +258,7 @@ public struct MusicXMLVelocityResolver {
                 let lhsIdentity = lhs.sourceID?.description ?? ""
                 let rhsIdentity = rhs.sourceID?.description ?? ""
                 if lhsIdentity != rhsIdentity { return lhsIdentity < rhsIdentity }
-                return lhs.velocity > rhs.velocity
+                return (lhs.pianoVelocity ?? 0) > (rhs.pianoVelocity ?? 0)
             })
     }
 
@@ -268,8 +269,8 @@ public struct MusicXMLVelocityResolver {
         voice: Int?
     ) -> Bool {
         if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
-        let lhsSpecificity = scopeSpecificity(lhs.scope, staff: staff, voice: voice)
-        let rhsSpecificity = scopeSpecificity(rhs.scope, staff: staff, voice: voice)
+        let lhsSpecificity = scopeSpecificity(MusicXMLCoreMapping.scope(lhs.scope), staff: staff, voice: voice)
+        let rhsSpecificity = scopeSpecificity(MusicXMLCoreMapping.scope(rhs.scope), staff: staff, voice: voice)
         if lhsSpecificity != rhsSpecificity { return lhsSpecificity < rhsSpecificity }
         let lhsSource = sourcePrecedence(lhs.source)
         let rhsSource = sourcePrecedence(rhs.source)
@@ -277,7 +278,7 @@ public struct MusicXMLVelocityResolver {
         let lhsIdentity = lhs.sourceID?.description ?? ""
         let rhsIdentity = rhs.sourceID?.description ?? ""
         if lhsIdentity != rhsIdentity { return lhsIdentity < rhsIdentity }
-        return lhs.velocity < rhs.velocity
+        return (lhs.pianoVelocity ?? 0) < (rhs.pianoVelocity ?? 0)
     }
 
     private static func scope(_ scope: ScoreEventScope, matchesStaff staff: Int?, voice: Int?) -> Bool {

@@ -7,10 +7,10 @@ import Testing
 
 @Test
 func graceSlashRetainsSourceAndOnlyAttachesToVisibleGraceStemsAcrossRepeats() throws {
-    let score = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/grace-notation.musicxml"))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/grace-notation.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
     #expect(projection.sourceNotes.map(\.graceSlash) == score.notes.map(\.graceSlash))
     let sourceByID = Dictionary(uniqueKeysWithValues: try score.notes.map { note in
         (try #require(note.sourceID), note)
@@ -23,7 +23,7 @@ func graceSlashRetainsSourceAndOnlyAttachesToVisibleGraceStemsAcrossRepeats() th
         #expect(Set(visits.compactMap(\.performedID)).count == 2)
         #expect(visits.allSatisfy { $0.graceSlash == original.graceSlash })
     }
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures,
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     let sourceByOccurrence = Dictionary(uniqueKeysWithValues: expanded.notes.compactMap { note in
         note.performedID.map { ($0.description, note) }

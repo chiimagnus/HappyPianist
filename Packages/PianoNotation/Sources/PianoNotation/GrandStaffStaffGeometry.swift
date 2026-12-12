@@ -19,9 +19,9 @@ struct GrandStaffStaffGeometry: Equatable {
         }
 
         init(_ layout: ScoreStaffLayout, at tick: Int) {
-            self.init(upper: layout.definition(staffNumber: 1, atTick: tick),
-                      lower: layout.definition(staffNumber: 2, atTick: tick),
-                      symbols: layout.symbols(atTick: tick))
+            self.init(upper: layout.pianoDefinition(staffNumber: 1, atTick: tick),
+                      lower: layout.pianoDefinition(staffNumber: 2, atTick: tick),
+                      symbols: layout.symbols(atTick: tick).isEmpty ? [.grandStaff] : layout.symbols(atTick: tick))
         }
 
         func definition(_ staff: Int) -> ScoreStaffLayout.Definition { staff >= 2 ? lower : upper }
@@ -169,5 +169,28 @@ struct GrandStaffStaffGeometry: Equatable {
                         + layout.groupSpans.flatMap { [$0.startTick, $0.endTick] })
         return ticks.filter { range?.contains($0) ?? true }.map { State(layout, at: $0) }
             + [State(layout, at: range?.lowerBound ?? ticks.min() ?? 0)]
+    }
+}
+
+/// Piano engraving owns the two-staff and contextual size defaults.
+extension ScoreStaffLayout.GroupSymbol {
+    static let grandStaff = Self(kind: .brace, topStaff: 1, bottomStaff: 2)
+}
+
+extension ScoreStaffLayout.Definition {
+    var staffScale: Double {
+        if let staffSizePercent { return staffSizePercent / 100 }
+        switch kind {
+        case .cue, .ossia, .editorial: return 0.7
+        default: return 1
+        }
+    }
+    var notationScale: Double { notationSizePercent.map { $0 / 100 } ?? staffScale }
+}
+
+/// Empty neutral layouts use the piano's ordinary five-line display.
+extension ScoreStaffLayout {
+    func pianoDefinition(staffNumber: Int, atTick tick: Int) -> Definition {
+        definition(staffNumber: staffNumber, atTick: tick) ?? .init()
     }
 }

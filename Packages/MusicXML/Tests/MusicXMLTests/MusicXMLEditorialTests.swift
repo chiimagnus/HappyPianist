@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 
@@ -71,7 +70,7 @@ private enum EditorialControl: String, CaseIterable, Sendable {
 
 @Test(arguments: EditorialControl.allCases, [false, true])
 private func editorialReferenceDoesNotBecomeActiveMusic(control: EditorialControl, timewise: Bool) throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: 3840)
     let normal = try parser.parse(data: Data(control.source(reference: "no", timewise: timewise).utf8))
     let omitted = try parser.parse(data: Data(control.source(reference: nil, timewise: timewise).utf8))
     let reference = try parser.parse(data: Data(control.source(reference: "yes", timewise: timewise).utf8))
@@ -86,37 +85,35 @@ private func editorialReferenceDoesNotBecomeActiveMusic(control: EditorialContro
     #expect(normal.editorialRecords.allSatisfy { !$0.editorial.isReference })
     #expect(omitted.editorialRecords.allSatisfy { !$0.editorial.isReference })
     #expect(reference.editorialRecords.allSatisfy {
-        $0.editorial.footnote?.attributes["color"] == "#224466" &&
-        $0.editorial.footnote?.attributes["xml:lang"] == "en" &&
-        $0.editorial.level?.attributes["size"] == "cue"
+        $0.editorial.footnote?.sourceAttributes.sourceValue(for: "color") == "#224466" &&
+        $0.editorial.footnote?.sourceAttributes.sourceValue(for: "xml:lang") == "en" &&
+        $0.editorial.level?.sourceAttributes.sourceValue(for: "size") == "cue"
     })
     #expect(Set(reference.editorialRecords.map(\.childIndices)).count == reference.editorialRecords.count)
     #expect(reference.filtering(toPartIDs: ["P1"]).editorialRecords == reference.editorialRecords)
     #expect(reference.filtering(toPartIDs: []).editorialRecords.allSatisfy { $0.sourceMeasureID == nil })
     switch control {
     case .attributes:
-        let ordinary = ScoreAttributeTimeline(timeSignatureEvents: normal.timeSignatureEvents,
-            keySignatureEvents: normal.keySignatureEvents, clefEvents: normal.clefEvents)
-        let writtenReference = ScoreAttributeTimeline(timeSignatureEvents: reference.timeSignatureEvents,
-            keySignatureEvents: reference.keySignatureEvents, clefEvents: reference.clefEvents)
+        let ordinary = normal
+        let writtenReference = reference
         let tick = try #require(reference.notes.last?.tick)
-        #expect(ordinary.keySignature(atTick: tick, partID: "P1", staffNumber: 1)?.fifths == 3)
-        #expect(writtenReference.keySignature(atTick: tick, partID: "P1", staffNumber: 1)?.fifths == 0)
+        #expect(ordinary.keySignature(atTick: tick, partID: "P1", staffNumber: 1)?.signature.fifths == 3)
+        #expect(writtenReference.keySignature(atTick: tick, partID: "P1", staffNumber: 1)?.signature.fifths == 0)
         #expect(writtenReference.clef(atTick: tick, partID: "P1", staffNumber: 1)?.signToken == "G")
-        #expect(writtenReference.meter(atTick: tick, partID: "P1", staffNumber: 1)
-            == writtenReference.meter(atTick: 0, partID: "P1", staffNumber: 1))
+        #expect(writtenReference.timeSignature(atTick: tick, partID: "P1", staffNumber: 1)?.meter
+            == writtenReference.timeSignature(atTick: 0, partID: "P1", staffNumber: 1)?.meter)
         #expect(reference.transposeEvents.isEmpty)
         let written = try #require(reference.referenceAttributes.first)
         #expect(reference.referenceAttributes.count == 1)
-        #expect(written.keys.first?.fifths == 3 && written.clefs.first?.signToken == "C")
-        #expect(written.meters.first?.beats == 2 && written.transposes.first?.chromatic == 2)
+        #expect(written.keys.first?.signature.fifths == 3 && written.clefs.first?.signToken == "C")
+        #expect(written.meters.first?.meter.components == [.init(beatGroups: [2], beatType: 8)] && written.transposes.first?.chromatic == 2)
         #expect(written.sourceMeasureID.sourceMeasureIndex == 2)
     case .note:
         #expect(normal.notes.allSatisfy { $0.isSoundingNote })
         #expect(reference.notes.map(\.isSoundingNote) == [true, false, true])
         #expect(reference.notes[1].appearance.editorial?.level?.text == "Original note")
         #expect(reference.notes[1].appearance.noteheadParenthesized)
-        #expect(reference.notes[1].appearance.effectiveSize(isGrace: false, isCue: false) == .cue)
+        #expect(reference.notes[1].appearance.editorial?.size == .cue)
         #expect(!reference.notes[1].isCue)
     case .notations:
         #expect(!normal.fermataEvents.isEmpty)
@@ -132,7 +129,7 @@ private func editorialReferenceDoesNotBecomeActiveMusic(control: EditorialContro
         #expect(reference.octaveShiftEvents.isEmpty)
         #expect(reference.wedgeEvents.isEmpty && reference.writtenWedgeEvents.count == 2)
         #expect(reference.soundDirectives.isEmpty)
-        #expect(reference.writtenDirections.map { $0.element.name } == normal.writtenDirections.map { $0.element.name })
+        #expect(reference.writtenDirections.map { $0.sourceElement?.name } == normal.writtenDirections.map { $0.sourceElement?.name })
     case .barlines:
         let ordinary = MusicXMLStructureExpander().expandStructureIfPossible(score: normal)
         let writtenReference = MusicXMLStructureExpander().expandStructureIfPossible(score: reference)
@@ -140,7 +137,7 @@ private func editorialReferenceDoesNotBecomeActiveMusic(control: EditorialContro
         #expect(writtenReference.score.measures.map(\.sourceMeasureIndex) == [1, 2, 3])
         #expect(reference.writtenBarlines.count == 2)
         #expect(reference.writtenBarlines.allSatisfy { barline in
-            barline.element.children.contains { $0.name == "level" && $0.attributes["reference"] == "yes" }
+            barline.sourceElement?.children.contains { $0.name == "level" && $0.attributes["reference"] == "yes" } == true
         })
     case .metadata:
         #expect(reference.notes.allSatisfy { $0.isSoundingNote })
@@ -177,7 +174,7 @@ private func editorialRangeFixture(timewise: Bool) -> String {
 
 @Test(arguments: [false, true])
 private func editorialLevelRangesAreScopedAndPreserveTheirEndpoints(timewise: Bool) throws {
-    let score = try MusicXMLParser().parse(data: Data(editorialRangeFixture(timewise: timewise).utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(editorialRangeFixture(timewise: timewise).utf8))
     let upper = score.notes.filter { $0.partID == "P1" }
     let lower = score.notes.filter { $0.partID == "P2" }
     #expect(upper.count == 7 && lower.count == 7)
@@ -185,7 +182,7 @@ private func editorialLevelRangesAreScopedAndPreserveTheirEndpoints(timewise: Bo
     #expect(lower.allSatisfy { $0.isSoundingNote && $0.appearance.editorial == nil })
     #expect(upper.map { $0.appearance.noteheadParenthesized } == [true, true, true, true, false, false, false])
     #expect(upper.map { $0.appearance.noteheadBracketed } == [false, true, true, true, true, true, false])
-    #expect(upper.map { $0.appearance.editorial?.level?.attributes["type"] } == ["start", "start", nil, "stop", nil, "stop", nil])
+    #expect(upper.map { $0.appearance.editorial?.level?.sourceAttributes.sourceValue(for: "type") } == ["start", "start", nil, "stop", nil, "stop", nil])
     #expect(upper[3].appearance.editorial?.inheritedLevels.map(\.text) == ["A", "B"])
     #expect(score.editorialRecords.count == 6)
     #expect(score.filtering(toPartIDs: ["P2"]).editorialRecords.isEmpty)

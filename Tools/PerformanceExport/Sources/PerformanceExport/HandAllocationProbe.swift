@@ -84,13 +84,15 @@ enum PerformancePreparation {
         let report: Report
         let nativeContacts: [String: PianoKeyContactTimeline.Contact]
         let layout: PianoFingeringKeyboardLayout
+        let sourceBytes: Data
         var valid: Bool { report.status != "blocked" }
     }
 
-    static func prepare(sourceURL: URL, sourceBytes: Data, inputBytes: Data,
+    static func prepare(sourceURL: URL, inputBytes: Data,
                         keyboardBytes: Data, policy: String,
                         initializeReleases: Bool = false,
-                        initializeMechanicalGates: Bool = false) async throws -> Result {
+                        initializeMechanicalGates: Bool = false,
+                        preparedSource: PreparedPractice? = nil) async throws -> Result {
         guard [nativePolicy, widePolicy].contains(policy) else { throw failure("Unsupported hand policy: \(policy)") }
         let layout = try exportKeyboardLayout(from: keyboardBytes)
         let original = try JSONDecoder().decode(ExportPiece.self, from: inputBytes)
@@ -115,10 +117,20 @@ enum PerformancePreparation {
             }
             planning = nil
         }
-        let prepared = try await prepareExportSource(at: sourceURL, interpretationProfileID: original.source.interpretationProfile,
-            requireMechanicalSourceSupport: original.performanceSchemaVersion == 2 || initializeMechanicalGates
-                || original.notes.contains(where: \.hasExplicitMechanicalGates),
-            pianoPerformancePlanning: planning)
+        try Task.checkCancellation()
+        let prepared: PreparedPractice
+        if let preparedSource {
+            prepared = preparedSource
+        } else {
+            prepared = try await prepareExportSource(at: sourceURL,
+                interpretationProfileID: original.source.interpretationProfile,
+                requireMechanicalSourceSupport: original.performanceSchemaVersion == 2 || initializeMechanicalGates
+                    || original.notes.contains(where: \.hasExplicitMechanicalGates),
+                pianoPerformancePlanning: planning)
+        }
+        guard let sourceBytes = prepared.scoreContext.sourceScore.source?.originalData else {
+            throw failure("Prepared source does not retain its original MusicXML input identity")
+        }
         let plan = prepared.performancePlan
         try validatePerformanceSchema(original, plan: plan)
         let canonical = original.performanceSchemaVersion == 2
@@ -403,7 +415,8 @@ enum PerformancePreparation {
             limitation: initializeReleases
                 ? "Source onsets and pedal sound-off are unchanged. Physical releases use a provisional key-distance budget; wrist position/rotation and all actual-surface movement remain unmeasured. Fresh native contact and full motion validation are required."
                 : "No source note or sound timing changed. Previous wrist metadata is invalid. Scalar span and discrete occupancy do not validate skin, travel, attack/release movement or the full body.")
-        return .init(piece: candidate, plan: plan, report: report, nativeContacts: nativeContacts, layout: layout)
+        return .init(piece: candidate, plan: plan, report: report, nativeContacts: nativeContacts,
+            layout: layout, sourceBytes: sourceBytes)
     }
 
     private static func clearTransferMetadata(_ notes: inout [ExportNote]) {
@@ -754,12 +767,14 @@ enum HandAllocationProbe {
         guard [outputURL, reportURL].allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) }) else {
             throw PerformancePreparation.failure("Use new candidate/report paths; existing experiment evidence is not overwritten")
         }
-        try validateMusicXMLImportCandidate(at: sourceURL)
-        let snapshots = try Dictionary(uniqueKeysWithValues: urls.prefix(3).map { ($0, try Data(contentsOf: $0)) })
+        var snapshots = try Dictionary(uniqueKeysWithValues: [inputURL, keyboardURL].map {
+            ($0, try Data(contentsOf: $0))
+        })
         let prepared = try await PerformancePreparation.prepare(sourceURL: sourceURL,
-            sourceBytes: snapshots[sourceURL]!, inputBytes: snapshots[inputURL]!,
-            keyboardBytes: snapshots[keyboardURL]!, policy: policy, initializeReleases: initializeReleases,
+            inputBytes: snapshots[inputURL]!, keyboardBytes: snapshots[keyboardURL]!,
+            policy: policy, initializeReleases: initializeReleases,
             initializeMechanicalGates: initializeMechanicalGates)
+        snapshots[sourceURL] = prepared.sourceBytes
         guard try snapshots.allSatisfy({ try Data(contentsOf: $0.key) == $0.value }) else {
             throw PerformancePreparation.failure("An input changed during preparation; no candidate was written")
         }

@@ -29,10 +29,10 @@ func writtenPointDirectionsPreserveIndependentOrderOffsetAndVisibility() throws 
     <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     let q = ScoreTimebase.ticksPerQuarter
     let marks = projection.marks.filter { $0.kind != .repeatForward && $0.kind != .repeatBackward }
     #expect(Set(marks.map(\.id)).count == marks.count)
@@ -41,7 +41,7 @@ func writtenPointDirectionsPreserveIndependentOrderOffsetAndVisibility() throws 
         let dynamics = local.filter { $0.kind == .dynamic }
         #expect(dynamics.map(\.text) == ["sfzp", "ff"])
         #expect(dynamics.allSatisfy { $0.tick == offset + q + q/2 && $0.staff == 2 && $0.voice == 2 })
-        #expect(dynamics.allSatisfy { $0.placementToken == "below" })
+        #expect(dynamics.allSatisfy { $0.placement == .below })
         let words = local.filter { $0.text == "dolce" || $0.text == "espressivo" }
         #expect(words.first { $0.text == "dolce" }?.tick == offset + q + q/2)
         #expect(words.first { $0.text == "espressivo" }?.tick == offset + q)
@@ -55,7 +55,7 @@ func writtenPointDirectionsPreserveIndependentOrderOffsetAndVisibility() throws 
     #expect(expanded.pedalEvents.contains { $0.tick == 2*q && $0.value == .on })
     #expect(expanded.dynamicEvents.contains { $0.tick == q && $0.markToken == "p" })
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-        measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(layout.marks.contains { $0.text == "(♪. = 60-72)" })
     #expect(layout.marks.contains { $0.text == "sfzp" })
     // Measured same-direction ink must be ordered in a single visual lane,

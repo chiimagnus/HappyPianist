@@ -1,3 +1,4 @@
+import MusicCore
 @testable import Practice
 import Foundation
 @testable import MusicXML
@@ -147,7 +148,7 @@ func parserReadsContinuousSoundPedalFacts() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     #expect(score.pedalEvents.map(\.controller) == [.damper, .sostenuto, .soft])
     #expect(score.pedalEvents.compactMap(\.value?.midiValue) == [54, 127, 32])
     #expect(score.pedalEvents.map(\.sourceID).allSatisfy { $0 != nil })

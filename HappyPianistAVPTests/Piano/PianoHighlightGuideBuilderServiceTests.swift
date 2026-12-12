@@ -6,10 +6,10 @@ import Testing
 
 @Test
 func highlightGuideBuilderEmitsReleaseGapAndRetriggerForRepeatedNote() {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 2, midi: 60),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0)),
         makeRest(tick: 2, duration: 2),
-        makeNote(tick: 4, duration: 2, midi: 60),
+        makeNote(tick: 4, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0)),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
@@ -25,9 +25,9 @@ func highlightGuideBuilderEmitsReleaseGapAndRetriggerForRepeatedNote() {
 
 @Test
 func highlightGuideBuilderUsesPlanTieOccurrenceWithoutRetriggeringContinuation() throws {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 2, midi: 60, ties: [makeTie("start")]),
-        makeNote(tick: 2, duration: 2, midi: 60, ties: [makeTie("stop")]),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), ties: [makeTie("start")]),
+        makeNote(tick: 2, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), ties: [makeTie("stop")]),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
@@ -42,10 +42,10 @@ func highlightGuideBuilderUsesPlanTieOccurrenceWithoutRetriggeringContinuation()
 
 @Test
 func highlightGuideBuilderGroupsPlanChordInSingleTriggerGuide() {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 2, midi: 60),
-        makeNote(tick: 0, duration: 2, midi: 64, isChord: true),
-        makeNote(tick: 0, duration: 2, midi: 67, isChord: true),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0)),
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "E", octave: 4, alter: 0), isChord: true),
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "G", octave: 4, alter: 0), isChord: true),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
@@ -59,12 +59,12 @@ func highlightGuideBuilderGroupsPlanChordInSingleTriggerGuide() {
 
 @Test
 func highlightGuideBuilderPreservesSamePitchOccurrencesAndHands() throws {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 2, midi: 60, staff: 1, voice: 1),
-        makeNote(tick: 0, duration: 2, midi: 60, isChord: true, staff: 2, voice: 2),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), staff: 1, voice: 1),
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), isChord: true, staff: 2, voice: 2),
     ])
-    let rightID = try #require(score.notes[0].sourceID)
-    let leftID = try #require(score.notes[1].sourceID)
+    let rightID = try #require(score.notes[0].sourceID.map(MusicXMLCoreMapping.noteID))
+    let leftID = try #require(score.notes[1].sourceID.map(MusicXMLCoreMapping.noteID))
     let plan = makeTestScorePerformancePlan(from: score, handAssignments: [
         rightID: ScoreHandAssignment(hand: .right, provenance: .score),
         leftID: ScoreHandAssignment(hand: .left, provenance: .score),
@@ -82,9 +82,9 @@ func highlightGuideBuilderPreservesSamePitchOccurrencesAndHands() throws {
 
 @Test
 func highlightGuideBuilderKeepsPhysicalKeyLitUntilLastSamePitchVoiceReleases() throws {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 2, midi: 60, staff: 1, voice: 1),
-        makeNote(tick: 0, duration: 3, midi: 60, isChord: true, staff: 1, voice: 2),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), staff: 1, voice: 1),
+        makeNote(tick: 0, duration: 3, pitch: .init(step: "C", octave: 4, alter: 0), isChord: true, staff: 1, voice: 2),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
@@ -104,8 +104,8 @@ func highlightGuideBuilderKeepsPhysicalKeyLitUntilLastSamePitchVoiceReleases() t
 
 @Test
 func highlightGuideBuilderUsesPlanArticulatedOffTick() throws {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 480, midi: 60, articulations: [.staccato]),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), articulations: [.staccato]),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
@@ -119,8 +119,8 @@ func highlightGuideBuilderUsesPlanArticulatedOffTick() throws {
 
 @Test
 func highlightGuideBuilderUsesPlanPerformanceTiming() throws {
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 480, midi: 60, attackTicks: 12, releaseTicks: 8),
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), attackTicks: 12, releaseTicks: 8),
     ])
     let plan = makeTestScorePerformancePlan(from: score, performanceTimingEnabled: true)
 
@@ -137,15 +137,15 @@ func highlightGuideBuilderUsesPlanPerformanceTiming() throws {
 func highlightGuideBuilderUsesPlanGraceSchedule() throws {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.graceEnabled = true
-    let score = MusicXMLScore(notes: [
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(
             tick: 480,
             duration: 0,
-            midi: 62,
+            pitch: .init(step: "D", octave: 4, alter: 0),
             isGrace: true,
             graceStealTimeFollowing: 0.25
         ),
-        makeNote(tick: 480, duration: 480, midi: 60),
+        makeNote(tick: 480, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0)),
     ])
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
 
@@ -162,10 +162,10 @@ func highlightGuideBuilderUsesPlanGraceSchedule() throws {
 func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.arpeggiateEnabled = true
-    let arpeggiate = ScoreArpeggiate(attributes: [:])
-    let score = MusicXMLScore(notes: [
-        makeNote(tick: 0, duration: 480, midi: 60, arpeggiate: arpeggiate),
-        makeNote(tick: 0, duration: 480, midi: 64, isChord: true, arpeggiate: arpeggiate),
+    let arpeggiate = MusicXMLArpeggiate(attributes: [:])
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
+        makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), arpeggiate: arpeggiate),
+        makeNote(tick: 0, duration: 480, pitch: .init(step: "E", octave: 4, alter: 0), isChord: true, arpeggiate: arpeggiate),
     ])
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
 
@@ -179,9 +179,9 @@ func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
 private func makeNote(
     tick: Int,
     duration: Int,
-    midi: Int,
+    pitch: MusicXMLPitch,
     isChord: Bool = false,
-    ties: [ScoreTie] = [],
+    ties: [MusicXMLTie] = [],
     staff: Int = 1,
     voice: Int = 1,
     isGrace: Bool = false,
@@ -190,41 +190,45 @@ private func makeNote(
     graceStealTimeFollowing: Double? = nil,
     attackTicks: Int? = nil,
     releaseTicks: Int? = nil,
-    articulations: Set<ScoreArticulation> = [],
-    arpeggiate: ScoreArpeggiate? = nil
+    articulations: Set<MusicXMLArticulation> = [],
+    arpeggiate: MusicXMLArpeggiate? = nil
 ) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: ScoreSourceNoteID(
+        sourceID: MusicXMLNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
             staff: staff,
             voice: voice,
-            sourceOrdinal: tick * 1_000_000 + midi * 1000 + staff * 100 + voice
+            sourceOrdinal: tick * 1_000_000 + MusicXMLPianoValues.midiNote(pitch)! * 1000 + staff * 100 + voice
         ),
         partID: "P1",
         measureNumber: 1,
         tick: tick,
         durationTicks: duration,
-        midiNote: midi,
+        writtenPitch: pitch,
+        performance: .init(
+            attack: attackTicks.map { .init(quantity: .init(units: Double($0), divisions: .init(unitsPerQuarter: ScoreTimebase.ticksPerQuarter)), ticks: $0) },
+            release: releaseTicks.map { .init(quantity: .init(units: Double($0), divisions: .init(unitsPerQuarter: ScoreTimebase.ticksPerQuarter)), ticks: $0) },
+            grace: isGrace ? .init(
+                slash: graceSlash,
+                stealTimePrevious: graceStealTimePrevious.map { .init(value: $0) },
+                stealTimeFollowing: graceStealTimeFollowing.map { .init(value: $0) }
+            ) : nil
+        ),
         isRest: false,
         isChord: isChord,
         isGrace: isGrace,
-        graceSlash: graceSlash,
-        graceStealTimePrevious: graceStealTimePrevious,
-        graceStealTimeFollowing: graceStealTimeFollowing,
         ties: ties,
         staff: staff,
         voice: voice,
-        attackTicks: attackTicks,
-        releaseTicks: releaseTicks,
         articulations: articulations,
         arpeggiates: arpeggiate.map { [$0] } ?? []
     )
 }
 
-private func makeTie(_ typeToken: String) -> ScoreTie {
-    ScoreTie(
+private func makeTie(_ typeToken: String) -> MusicXMLTie {
+    MusicXMLTie(
         sourceID: nil,
         sourceElement: .notation,
         attributes: ["type": typeToken]
@@ -237,7 +241,6 @@ private func makeRest(tick: Int, duration: Int) -> MusicXMLNoteEvent {
         measureNumber: 1,
         tick: tick,
         durationTicks: duration,
-        midiNote: nil,
         isRest: true,
         isChord: false,
         staff: 1,

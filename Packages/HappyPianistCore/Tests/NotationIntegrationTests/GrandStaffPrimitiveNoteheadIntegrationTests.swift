@@ -19,8 +19,8 @@ func writtenRectanglesAndClustersAreNotUnsupportedGlyphs() throws {
       <barline location="right"><repeat direction="backward"/></barline>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<notehead>rectangle</notehead>", with: "").replacingOccurrences(of: "<notehead>cluster</notehead>", with: "").utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(of: "<notehead>rectangle</notehead>", with: "").replacingOccurrences(of: "<notehead>cluster</notehead>", with: "").utf8))
     let expander = MusicXMLStructureExpander()
     let expanded = expander.expandRepeatAndEndingIfPossible(score: source)
     let expandedControl = expander.expandRepeatAndEndingIfPossible(score: control)
@@ -29,10 +29,10 @@ func writtenRectanglesAndClustersAreNotUnsupportedGlyphs() throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.map(\.noteheadToken) == ["rectangle", "cluster", "cluster", "cluster"])
     #expect(projection.fallbacks.isEmpty)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 1000)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(layout.items.count == 8)
     #expect(layout.chords.count == 4)
     #expect(layout.chords.allSatisfy { $0.stem.isVisible })
@@ -76,9 +76,9 @@ func clusterGroupingRespectsWrittenStaffChordAndAppearance() throws {
       <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type><notehead>cluster</notehead><staff>1</staff></note>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures, viewportWidthStaffSpaces: 1000)
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.count == 7)
     #expect(layout.items.filter { $0.noteheadGlyphToken == .noteheadHalf }.count == 1)

@@ -1,6 +1,4 @@
-/// A single ordered written text or accidental inside a notehead.
-/// Preserve the original character data and formatting attributes; neither
-/// changes the sounding pitch or the performed rhythm.
+/// Ordered written text or a resolved accidental inside a notehead.
 public struct ScoreNoteheadTextRun: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
         case displayText = "display-text"
@@ -9,16 +7,14 @@ public struct ScoreNoteheadTextRun: Equatable, Sendable {
 
     public let kind: Kind
     public let text: String
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
+    public let writtenAccidental: ScoreWrittenAccidental?
 
-    public var writtenAccidental: ScoreWrittenAccidental? {
-        guard kind == .accidentalText else { return nil }
-        return ScoreWrittenAccidental(sourceToken: text, alter: 0, smuflName: attributes["smufl"])
-    }
-
-    public init(kind: Kind, text: String, attributes: [String: String] = [:]) {
+    public init(kind: Kind, text: String, style: ScoreWrittenStyle = .init(),
+                writtenAccidental: ScoreWrittenAccidental? = nil) {
         self.kind = kind
         self.text = text
-        self.attributes = attributes
+        self.style = style
+        self.writtenAccidental = writtenAccidental
     }
 }

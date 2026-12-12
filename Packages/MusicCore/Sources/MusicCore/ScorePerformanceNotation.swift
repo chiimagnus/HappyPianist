@@ -29,46 +29,51 @@ public struct ScoreNotationSourceID: Codable, Equatable, Hashable, CustomStringC
     }
 }
 
+/// Resolved written notation and its source identity. Performance policies read
+/// their source declarations upstream; this value supplies notation consumers.
 public struct ScorePerformanceNotation: Equatable, Sendable {
     public let sourceID: ScoreNotationSourceID?
     public let kind: ScorePerformanceNotationKind
-    public let rawElementToken: String
-    public let typeToken: String?
-    public let numberToken: String?
-    public let placementToken: String?
-    public let textToken: String?
-    public let attributes: [String: String]
+    public let diagnosticKindToken: String
+    public let text: String?
+    public var style: ScoreWrittenStyle { lineAppearance.style }
+    public let lineAppearance: ScoreLineAppearance
     public let isPrintObjectVisible: Bool
-    public let accidentalMarkAttachment: ScoreAccidentalMarkAttachment?
     public let editorial: ScoreEditorial?
+    public let noteLineKind: ScoreNoteLinePairing.Kind?
+    public let hasSupportedNoteLineAppearance: Bool
+    public let writtenOrnament: ScoreWrittenOrnament?
+    public let writtenSingleTremolo: ScoreSingleTremolo?
+    public let isDoubleTremoloEndpoint: Bool
+    public let writtenTremoloStrokeCount: Int?
+    public let writtenAccidentalMark: ScoreWrittenAccidentalMark?
+    public let writtenPauseAppearance: ScoreArticulationAppearance?
 
-    public var diagnosticKindToken: String {
-        kind == .other ? rawElementToken : kind.rawValue
-    }
-
-    public init(
-        sourceID: ScoreNotationSourceID?,
-        kind: ScorePerformanceNotationKind,
-        rawElementToken: String,
-        typeToken: String?,
-        numberToken: String?,
-        placementToken: String?,
-        textToken: String?,
-        attributes: [String: String],
-        isPrintObjectVisible: Bool = true,
-        accidentalMarkAttachment: ScoreAccidentalMarkAttachment? = nil,
-        editorial: ScoreEditorial? = nil
-    ) {
+    public init(sourceID: ScoreNotationSourceID?, kind: ScorePerformanceNotationKind,
+                diagnosticKindToken: String? = nil, text: String? = nil,
+                lineAppearance: ScoreLineAppearance = .init(),
+                isPrintObjectVisible: Bool = true, editorial: ScoreEditorial? = nil,
+                noteLineKind: ScoreNoteLinePairing.Kind? = nil,
+                hasSupportedNoteLineAppearance: Bool = true,
+                writtenOrnament: ScoreWrittenOrnament? = nil,
+                writtenSingleTremolo: ScoreSingleTremolo? = nil,
+                isDoubleTremoloEndpoint: Bool = false, writtenTremoloStrokeCount: Int? = nil,
+                writtenAccidentalMark: ScoreWrittenAccidentalMark? = nil,
+                writtenPauseAppearance: ScoreArticulationAppearance? = nil) {
         self.sourceID = sourceID
         self.kind = kind
-        self.rawElementToken = rawElementToken
-        self.typeToken = typeToken
-        self.numberToken = numberToken
-        self.placementToken = placementToken
-        self.textToken = textToken
-        self.attributes = attributes
+        self.diagnosticKindToken = diagnosticKindToken ?? kind.rawValue
+        self.text = text
+        self.lineAppearance = lineAppearance
         self.isPrintObjectVisible = isPrintObjectVisible
-        self.accidentalMarkAttachment = accidentalMarkAttachment
         self.editorial = editorial
+        self.noteLineKind = noteLineKind
+        self.hasSupportedNoteLineAppearance = hasSupportedNoteLineAppearance
+        self.writtenOrnament = writtenOrnament
+        self.writtenSingleTremolo = writtenSingleTremolo
+        self.isDoubleTremoloEndpoint = isDoubleTremoloEndpoint
+        self.writtenTremoloStrokeCount = writtenTremoloStrokeCount
+        self.writtenAccidentalMark = writtenAccidentalMark
+        self.writtenPauseAppearance = writtenPauseAppearance
     }
 }

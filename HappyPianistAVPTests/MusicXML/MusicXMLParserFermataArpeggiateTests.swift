@@ -32,7 +32,7 @@ struct MusicXMLParserFermataArpeggiateTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
         let note = try #require(score.notes.first)
         #expect(note.arpeggiates.count == 1)
@@ -70,7 +70,7 @@ struct MusicXMLParserFermataArpeggiateTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.fermataEvents.count == 1)
         let fermata = try #require(score.fermataEvents.first)
         #expect(fermata.source == .directionType)
@@ -80,8 +80,8 @@ struct MusicXMLParserFermataArpeggiateTests {
     @Test
     func timingScheduleMergesSameNumberAcrossLogicalPianoStaves() {
         let notes = [
-            makeArpeggioNote(partID: "RH", staff: 1, midi: 60, number: "7", direction: "down"),
-            makeArpeggioNote(partID: "LH", staff: 2, midi: 72, number: "7", direction: "down"),
+            makeArpeggioNote(partID: "RH", staff: 1, pitch: .init(step: "C", octave: 4, alter: 0), number: "7", direction: "down"),
+            makeArpeggioNote(partID: "LH", staff: 2, pitch: .init(step: "C", octave: 5, alter: 0), number: "7", direction: "down"),
         ]
         let instrument = MusicXMLLogicalInstrument(
             id: "piano:LH+RH",
@@ -104,15 +104,15 @@ struct MusicXMLParserFermataArpeggiateTests {
     @Test
     func timingScheduleKeepsDifferentNumbersAndUnmarkedNeighborsSeparate() {
         let notes = [
-            makeArpeggioNote(partID: "P1", staff: 1, midi: 60, number: "1", direction: "up"),
-            makeArpeggioNote(partID: "P1", staff: 1, midi: 67, number: "1", direction: "up"),
-            makeArpeggioNote(partID: "P1", staff: 1, midi: 72, number: "2", direction: "up"),
+            makeArpeggioNote(partID: "P1", staff: 1, pitch: .init(step: "C", octave: 4, alter: 0), number: "1", direction: "up"),
+            makeArpeggioNote(partID: "P1", staff: 1, pitch: .init(step: "G", octave: 4, alter: 0), number: "1", direction: "up"),
+            makeArpeggioNote(partID: "P1", staff: 1, pitch: .init(step: "C", octave: 5, alter: 0), number: "2", direction: "up"),
             MusicXMLNoteEvent(
                 partID: "P1",
                 measureNumber: 1,
                 tick: 0,
                 durationTicks: ScoreTimebase.ticksPerQuarter,
-                midiNote: 64,
+                writtenPitch: .init(step: "E", octave: 4, alter: 0),
                 isRest: false,
                 isChord: true,
                 staff: 1,
@@ -131,7 +131,7 @@ struct MusicXMLParserFermataArpeggiateTests {
     private func makeArpeggioNote(
         partID: String,
         staff: Int,
-        midi: Int,
+        pitch: MusicXMLPitch,
         number: String,
         direction: String
     ) -> MusicXMLNoteEvent {
@@ -140,12 +140,12 @@ struct MusicXMLParserFermataArpeggiateTests {
             measureNumber: 1,
             tick: 0,
             durationTicks: ScoreTimebase.ticksPerQuarter,
-            midiNote: midi,
+            writtenPitch: pitch,
             isRest: false,
-            isChord: midi != 60,
+            isChord: MusicXMLPianoValues.midiNote(pitch) != 60,
             staff: staff,
             voice: 1,
-            arpeggiates: [ScoreArpeggiate(attributes: ["number": number, "direction": direction])]
+            arpeggiates: [MusicXMLArpeggiate(attributes: ["number": number, "direction": direction])]
         )
     }
 }
@@ -159,5 +159,5 @@ func directionOffsetMovesDirectionFermata() throws {
       <direction><direction-type><fermata/></direction-type><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    #expect(try MusicXMLParser().parse(data: Data(xml.utf8)).fermataEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
+    #expect(try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).fermataEvents.first?.tick == ScoreTimebase.ticksPerQuarter / 2)
 }

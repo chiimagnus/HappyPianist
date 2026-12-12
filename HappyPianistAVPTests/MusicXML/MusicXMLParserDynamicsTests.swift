@@ -1,5 +1,6 @@
 import Foundation
 import MusicCore
+@testable import Practice
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -31,11 +32,11 @@ struct MusicXMLParserDynamicsTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.dynamicEvents.count == 1)
         let event = try #require(score.dynamicEvents.first)
         #expect(event.tick == 0)
-        #expect(event.velocity == 75)
+        #expect(event.pianoVelocity == 75)
         #expect(event.scope.partID == "P1")
         #expect(event.scope.staff == nil)
         #expect(event.source == .directionDynamics)
@@ -61,11 +62,11 @@ struct MusicXMLParserDynamicsTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.dynamicEvents.count == 1)
         let event = try #require(score.dynamicEvents.first)
         #expect(event.tick == 0)
-        #expect(event.velocity == 58)
+        #expect(event.pianoVelocity == 58)
         #expect(event.scope.partID == "P1")
         #expect(event.scope.staff == 2)
         #expect(event.source == .soundDynamicsAttribute)
@@ -92,9 +93,9 @@ struct MusicXMLParserDynamicsTests {
         </score-partwise>
         """
 
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         #expect(score.notes.count == 1)
-        #expect(score.notes.first?.dynamicsOverrideVelocity == 90)
+        #expect(score.notes.first?.pianoDynamicsVelocity == 90)
     }
 }
 
@@ -112,10 +113,10 @@ func parserUsesMusicXMLDynamicsPercentageForDecimalAndBoundaryValues() throws {
     </score-partwise>
     """
 
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 
-    #expect(score.dynamicEvents.first?.velocity == 65)
-    #expect(score.notes.map(\.dynamicsOverrideVelocity) == [127, 0, nil])
+    #expect(score.dynamicEvents.first?.pianoVelocity == 65)
+    #expect(score.notes.map(\.pianoDynamicsVelocity) == [127, 0, nil])
 }
 
 @Test
@@ -127,6 +128,6 @@ func directionOffsetMovesDynamicsAndSoundDynamicsExactlyOnce() throws {
       <direction><direction-type><dynamics><mf/></dynamics></direction-type><sound dynamics="100"/><offset sound="yes">-1</offset></direction>
     </measure></part></score-partwise>
     """
-    let events = try MusicXMLParser().parse(data: Data(xml.utf8)).dynamicEvents
+    let events = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8)).dynamicEvents
     #expect(events.map(\.tick) == [ScoreTimebase.ticksPerQuarter / 2, ScoreTimebase.ticksPerQuarter / 2])
 }

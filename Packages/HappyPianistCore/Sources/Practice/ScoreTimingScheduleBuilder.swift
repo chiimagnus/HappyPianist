@@ -112,7 +112,7 @@ private extension ScoreTimingScheduleBuilder {
         let noteIndex: Int
         let midiNote: Int
         let durationTicks: Int
-        let arpeggiate: ScoreArpeggiate
+        let arpeggiate: MusicXMLArpeggiate
     }
 
     struct MutableEntry {
@@ -140,8 +140,8 @@ private extension ScoreTimingScheduleBuilder {
             let usesPerformanceOffsets = onsetOffsetTicks != 0 || releaseOffsetTicks != 0 || hasExplicitRelease
 
             self.noteIndex = noteIndex
-            sourceNoteID = note.sourceID
-            performedNoteID = note.performedID
+            sourceNoteID = note.sourceID.map(MusicXMLCoreMapping.noteID)
+            performedNoteID = note.performedID.map(MusicXMLCoreMapping.noteOccurrence)
             self.writtenOnTick = writtenOnTick
             self.writtenOffTick = writtenOffTick
             self.hasExplicitRelease = hasExplicitRelease
@@ -252,7 +252,7 @@ private extension ScoreTimingScheduleBuilder {
         entries: inout [MutableEntry]
     ) {
         let makeTimeGroups = groups.compactMap { group -> MakeTimeGroup? in
-            let explicitDurations = group.noteIndices.compactMap { notes[$0].graceMakeTimeTicks }.filter { $0 > 0 }
+            let explicitDurations = group.noteIndices.compactMap { notes[$0].pianoGraceMakeTimeTicks }.filter { $0 > 0 }
             guard explicitDurations.isEmpty == false else { return nil }
 
             let requestedDuration: Int = if explicitDurations.count == group.noteIndices.count {
@@ -311,10 +311,10 @@ private extension ScoreTimingScheduleBuilder {
         entries: inout [MutableEntry]
     ) {
         for group in groups {
-            let hasMakeTime = group.noteIndices.contains { notes[$0].graceMakeTimeTicks != nil }
+            let hasMakeTime = group.noteIndices.contains { notes[$0].pianoGraceMakeTimeTicks != nil }
             if hasMakeTime {
                 let hasStealTime = group.noteIndices.contains {
-                    notes[$0].graceStealTimePrevious != nil || notes[$0].graceStealTimeFollowing != nil
+                    notes[$0].pianoGraceStealPrevious != nil || notes[$0].pianoGraceStealFollowing != nil
                 }
                 if hasStealTime {
                     for index in group.noteIndices {
@@ -324,8 +324,8 @@ private extension ScoreTimingScheduleBuilder {
                 continue
             }
 
-            let previousFraction = group.noteIndices.compactMap { notes[$0].graceStealTimePrevious }.first
-            var followingFraction = group.noteIndices.compactMap { notes[$0].graceStealTimeFollowing }.first
+            let previousFraction = group.noteIndices.compactMap { notes[$0].pianoGraceStealPrevious }.first
+            var followingFraction = group.noteIndices.compactMap { notes[$0].pianoGraceStealFollowing }.first
             var usedDefaultFollowing = false
             if previousFraction == nil, followingFraction == nil {
                 followingFraction = 0.25
@@ -433,7 +433,7 @@ private extension ScoreTimingScheduleBuilder {
             let note = notes[index]
             guard note.isSoundingNote,
                   note.isGrace == false,
-                  let midiNote = note.midiNote,
+                  let midiNote = note.pianoMIDINote,
                   let arpeggiate = note.soundingArpeggiates.last
             else {
                 continue
@@ -469,7 +469,7 @@ private extension ScoreTimingScheduleBuilder {
             let direction = explicitDirections.sorted { $0.rawValue < $1.rawValue }.first ?? .up
             let provenance = ScoreTimingProvenance.arpeggio(
                 numberToken: key.numberToken,
-                direction: direction
+                direction: direction == .up ? .up : .down
             )
 
             if explicitDirections.count > 1 {
@@ -531,8 +531,9 @@ private extension ScoreTimingScheduleBuilder {
         entries: inout [MutableEntry]
     ) {
         for index in notes.indices where !notes[index].isCue && !notes[index].isGrace {
-            guard profile.hasDurationRule(for: notes[index].articulations) else { continue }
-            let multiplier = profile.durationMultiplier(for: notes[index].articulations)
+            let articulations = Set(notes[index].articulations.map(MusicXMLCoreMapping.articulation))
+            guard profile.hasDurationRule(for: articulations) else { continue }
+            let multiplier = profile.durationMultiplier(for: articulations)
             let rawDuration = max(0, entries[index].performedOffTick - entries[index].performedOnTick)
             guard rawDuration > 0 else { continue }
             let adjustedDuration = min(
@@ -569,10 +570,10 @@ private extension ScoreTimingScheduleBuilder {
 
             for (position, noteIndex) in ordered.enumerated() {
                 for slur in notes[noteIndex].soundingSlurs {
-                    let numberToken = normalizedNumberToken(slur.numberToken)
+                    let numberToken = slur.matchingNumber
                     let key = SlurKey(lane: lane, numberToken: numberToken)
-                    switch slur.typeToken?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-                    case "start":
+                    switch slur.playbackRole {
+                    case .start:
                         if let existing = activeByNumber[numberToken] {
                             markApproximation(
                                 "slur-restarted-before-stop-\(key.numberToken)",
@@ -582,15 +583,15 @@ private extension ScoreTimingScheduleBuilder {
                         }
                         activeByNumber[numberToken] = ActiveSlur(
                             startPosition: position,
-                            sourceID: slur.sourceID
+                            sourceID: slur.sourceID.map(MusicXMLCoreMapping.notationID)
                         )
-                    case "continue":
+                    case .continuation:
                         if activeByNumber[numberToken] == nil {
                             entries[noteIndex].appendProvenance(
                                 .approximation(reason: "slur-continue-without-start-\(key.numberToken)")
                             )
                         }
-                    case "stop":
+                    case .stop:
                         guard let active = activeByNumber.removeValue(forKey: numberToken) else {
                             entries[noteIndex].appendProvenance(
                                 .approximation(reason: "slur-stop-without-start-\(key.numberToken)")
@@ -599,7 +600,7 @@ private extension ScoreTimingScheduleBuilder {
                         }
                         connectSlur(
                             noteIndices: Array(ordered[active.startPosition ... position]),
-                            sourceID: active.sourceID ?? slur.sourceID,
+                            sourceID: active.sourceID ?? slur.sourceID.map(MusicXMLCoreMapping.notationID),
                             profile: profile,
                             notes: notes,
                             entries: &entries
@@ -651,7 +652,7 @@ private extension ScoreTimingScheduleBuilder {
                 )
                 continue
             }
-            let shortArticulations: Set<ScoreArticulation> = [
+            let shortArticulations: Set<MusicXMLArticulation> = [
                 .staccatissimo, .staccato, .detachedLegato, .marcato,
             ]
             if notes[noteIndex].articulations.isDisjoint(with: shortArticulations) == false {
@@ -686,8 +687,8 @@ private extension ScoreTimingScheduleBuilder {
         for index in notes.indices where notes[index].isSoundingNote && !notes[index].isGrace {
             for notation in notes[index].soundingPerformanceNotations {
                 let provenance = ScoreTimingProvenance.performanceNotation(
-                    kind: notation.kind,
-                    sourceID: notation.sourceID,
+                    kind: MusicXMLCoreMapping.notationKind(notation.kind),
+                    sourceID: notation.sourceID.map(MusicXMLCoreMapping.notationID),
                     profileID: profile.id
                 )
                 switch notation.kind {
@@ -712,7 +713,7 @@ private extension ScoreTimingScheduleBuilder {
                         kind: .caesuraPause,
                         tick: tick,
                         durationTicks: max(1, profile.caesuraPauseTicks),
-                        sourceNotationID: notation.sourceID,
+                        sourceNotationID: notation.sourceID.map(MusicXMLCoreMapping.notationID),
                         interpretationProfileID: profile.id
                     )
                     if caesuraByTick[tick] == nil {
@@ -729,13 +730,6 @@ private extension ScoreTimingScheduleBuilder {
             if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
             return lhs.kind.rawValue < rhs.kind.rawValue
         }
-    }
-
-    func normalizedNumberToken(_ token: String?) -> String {
-        guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), token.isEmpty == false else {
-            return "1"
-        }
-        return token
     }
 
     func previousRegularNoteIndices(

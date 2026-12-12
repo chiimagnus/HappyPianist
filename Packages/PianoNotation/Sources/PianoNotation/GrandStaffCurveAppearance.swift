@@ -11,10 +11,10 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
         let controlX: Double?
         let controlY: Double?
 
-        init(_ attributes: [String: String]) {
-            position = GrandStaffWrittenPosition(attributes)
-            controlX = GrandStaffLineStyle.staffSpaces(attributes["bezier-x"], within: -256...256)
-            controlY = GrandStaffLineStyle.staffSpaces(attributes["bezier-y"], within: -64...64)
+        init(_ appearance: ScoreCurveAppearance) {
+            position = GrandStaffWrittenPosition(appearance.line.style)
+            controlX = GrandStaffLineStyle.staffSpaces(appearance.controlX, within: -256...256)
+            controlY = GrandStaffLineStyle.staffSpaces(appearance.controlY, within: -64...64)
         }
 
         var hasControl: Bool { controlX != nil || controlY != nil }
@@ -29,14 +29,14 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
 
     let start: Endpoint
     let end: Endpoint
-    let placementToken: String?
+    let placement: ScorePlacement?
     let isOver: Bool?
     let line: GrandStaffLineStyle
     let editorialScale: Double
     let leadingEnclosure: Path
     let trailingEnclosure: Path
 
-    init(start: [String: String], end: [String: String], inherited: [[String: String]] = [],
+    init(start: ScoreCurveAppearance, end: ScoreCurveAppearance, inherited: [ScoreCurveAppearance] = [],
          editorial: GrandStaffEditorialStyle = .init(), leadingEnclosure: Path = Path(),
          trailingEnclosure: Path = Path()) {
         self.editorialScale = editorial.scale
@@ -45,30 +45,18 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
         self.start = Endpoint(start)
         self.end = Endpoint(end)
         let declarations = [start, end] + inherited
-        func first<T>(_ key: String, _ transform: (String?) -> T?) -> T? {
-            declarations.compactMap { transform($0[key]) }.first
-        }
-        placementToken = first("placement") {
-            let token = GrandStaffLineStyle.token($0)
-            return token == "above" || token == "below" ? token : nil
-        }
-        isOver = first("orientation") {
-            switch GrandStaffLineStyle.token($0) {
-            case "over": true
-            case "under": false
-            default: nil
-            }
-        }
+        placement = declarations.compactMap { $0.line.style.placement }.first
+        isOver = declarations.compactMap(\.isOver).first
         line = GrandStaffLineStyle(
-            lineType: first("line-type") { GrandStaffLineStyle.token($0).flatMap(ScoreWrittenLineType.init(rawValue:)) } ?? .solid,
-            dashLength: first("dash-length", GrandStaffLineStyle.dashLength) ?? 0.65,
-            spaceLength: first("space-length", GrandStaffLineStyle.dashLength) ?? 0.45,
-            argb: first("color", GrandStaffWrittenColor.argb)
+            lineType: declarations.compactMap { $0.line.lineType }.first ?? .solid,
+            dashLength: declarations.compactMap { GrandStaffLineStyle.dashLength($0.line.dashLength) }.first ?? 0.65,
+            spaceLength: declarations.compactMap { GrandStaffLineStyle.dashLength($0.line.spaceLength) }.first ?? 0.45,
+            argb: declarations.compactMap { $0.line.style.color }.first
         )
     }
 
     func anchorIsAbove(voice: Int) -> Bool {
-        if let placementToken { return placementToken == "above" }
+        if let placement { return placement == .above }
         return isOver ?? !voice.isMultiple(of: 2)
     }
 

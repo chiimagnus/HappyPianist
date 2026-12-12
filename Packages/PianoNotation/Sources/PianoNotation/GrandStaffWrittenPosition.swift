@@ -1,4 +1,6 @@
-/// MusicXML position values use global tenths, independent of glyph size.
+import MusicCore
+
+/// Written position values use global tenths, independent of glyph size.
 /// Both coordinates are positive right/up; callers supply the owning origin.
 struct GrandStaffWrittenPosition: Equatable, Sendable {
     let defaultX: Double?
@@ -6,11 +8,11 @@ struct GrandStaffWrittenPosition: Equatable, Sendable {
     let relativeX: Double?
     let relativeY: Double?
 
-    init?(_ attributes: [String: String]) {
-        defaultX = GrandStaffLineStyle.staffSpaces(attributes["default-x"], within: -256...256)
-        relativeX = GrandStaffLineStyle.staffSpaces(attributes["relative-x"], within: -256...256)
-        defaultY = GrandStaffLineStyle.staffSpaces(attributes["default-y"], within: -64...64)
-        relativeY = GrandStaffLineStyle.staffSpaces(attributes["relative-y"], within: -64...64)
+    init?(_ attributes: ScoreWrittenStyle) {
+        defaultX = GrandStaffLineStyle.staffSpaces(attributes.position.defaultX, within: -256...256)
+        relativeX = GrandStaffLineStyle.staffSpaces(attributes.position.relativeX, within: -256...256)
+        defaultY = GrandStaffLineStyle.staffSpaces(attributes.position.defaultY, within: -64...64)
+        relativeY = GrandStaffLineStyle.staffSpaces(attributes.position.relativeY, within: -64...64)
         guard defaultX != nil || defaultY != nil || relativeX != nil || relativeY != nil else { return nil }
     }
 

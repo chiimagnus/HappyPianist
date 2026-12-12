@@ -34,8 +34,8 @@ public struct MusicXMLOrnamentScheduler {
                     generatedNotes.append(contentsOf: result.generatedNotes)
                     resolutions.append(result.resolution)
                 case .tremolo:
-                    let type = normalized(notation.typeToken) ?? "single"
-                    if type == "single" || type == "unmeasured" {
+                    let type = notation.playbackRole
+                    if type == .single || type == .unmeasured {
                         let result = scheduleSingleNoteTremolo(
                             notation: notation,
                             noteIndex: noteIndex,
@@ -94,7 +94,7 @@ private extension MusicXMLOrnamentScheduler {
 
     struct PendingNotation {
         let noteIndex: Int
-        let notation: ScorePerformanceNotation
+        let notation: MusicXMLPerformanceNotation
     }
 
     enum PitchResolution {
@@ -118,7 +118,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func scheduleSingleNoteOrnament(
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         noteIndex: Int,
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
@@ -126,7 +126,7 @@ private extension MusicXMLOrnamentScheduler {
     ) -> SingleResult {
         let note = notes[noteIndex]
         let entry = timingEntries[noteIndex]
-        guard let mainPitch = note.midiNote else {
+        guard let mainPitch = note.pianoMIDINote else {
             return unsupported(
                 notation: notation,
                 noteIndices: [noteIndex],
@@ -219,13 +219,13 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func scheduleSingleNoteTremolo(
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         noteIndex: Int,
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
         profile: MusicXMLInterpretationProfile
     ) -> SingleResult {
-        guard let pitch = notes[noteIndex].midiNote else {
+        guard let pitch = notes[noteIndex].pianoMIDINote else {
             return unsupported(
                 notation: notation,
                 noteIndices: [noteIndex],
@@ -235,12 +235,12 @@ private extension MusicXMLOrnamentScheduler {
         }
         let entry = timingEntries[noteIndex]
         let duration = entry.performedOffTick - entry.performedOnTick
-        let type = normalized(notation.typeToken) ?? "single"
+        let type = notation.playbackRole
         let subdivision: Int
-        if type == "unmeasured" {
+        if type == .unmeasured {
             subdivision = max(1, profile.unmeasuredTremoloSubdivisionTicks)
         } else {
-            guard let marks = tremoloMarks(notation), (1 ... 8).contains(marks) else {
+            guard let marks = notation.playbackTremoloMarks, (1 ... 8).contains(marks) else {
                 return unsupported(
                     notation: notation,
                     noteIndices: [noteIndex],
@@ -296,10 +296,10 @@ private extension MusicXMLOrnamentScheduler {
         }
         for noteIndex in ordered where !notes[noteIndex].isCue {
             for notation in notes[noteIndex].soundingPerformanceNotations where notation.kind == .tremolo {
-                let type = normalized(notation.typeToken) ?? "single"
+                let type = notation.playbackRole
                 let lane = lane(for: notes[noteIndex])
                 switch type {
-                case "start":
+                case .start:
                     if let previous = activeByLane.updateValue(
                         PendingNotation(noteIndex: noteIndex, notation: notation),
                         forKey: lane
@@ -311,7 +311,7 @@ private extension MusicXMLOrnamentScheduler {
                             profile: profile
                         ))
                     }
-                case "stop":
+                case .stop:
                     guard let start = activeByLane.removeValue(forKey: lane) else {
                         resolutions.append(unsupportedResolution(
                             notation: notation,
@@ -355,8 +355,8 @@ private extension MusicXMLOrnamentScheduler {
         profile: MusicXMLInterpretationProfile
     ) -> BatchResult {
         let indices = [start.noteIndex, stop.noteIndex].sorted()
-        guard let firstPitch = notes[start.noteIndex].midiNote,
-              let secondPitch = notes[stop.noteIndex].midiNote
+        guard let firstPitch = notes[start.noteIndex].pianoMIDINote,
+              let secondPitch = notes[stop.noteIndex].pianoMIDINote
         else {
             return unsupportedPair(
                 start: start,
@@ -365,7 +365,7 @@ private extension MusicXMLOrnamentScheduler {
                 profile: profile
             )
         }
-        guard let marks = tremoloMarks(start.notation) ?? tremoloMarks(stop.notation),
+        guard let marks = start.notation.playbackTremoloMarks ?? stop.notation.playbackTremoloMarks,
               (1 ... 8).contains(marks)
         else {
             return unsupportedPair(
@@ -437,10 +437,10 @@ private extension MusicXMLOrnamentScheduler {
             for notation in notes[noteIndex].soundingPerformanceNotations where notation.kind == .glissando {
                 let key = PairKey(
                     lane: lane(for: notes[noteIndex]),
-                    numberToken: normalized(notation.numberToken) ?? "1"
+                    numberToken: notation.playbackMatchingNumber
                 )
-                switch normalized(notation.typeToken) {
-                case "start":
+                switch notation.playbackRole {
+                case .start:
                     if let previous = activeByKey.updateValue(
                         PendingNotation(noteIndex: noteIndex, notation: notation),
                         forKey: key
@@ -452,7 +452,7 @@ private extension MusicXMLOrnamentScheduler {
                             profile: profile
                         ))
                     }
-                case "stop":
+                case .stop:
                     guard let start = activeByKey.removeValue(forKey: key) else {
                         resolutions.append(unsupportedResolution(
                             notation: notation,
@@ -501,8 +501,8 @@ private extension MusicXMLOrnamentScheduler {
         profile: MusicXMLInterpretationProfile
     ) -> BatchResult {
         let indices = [start.noteIndex, stop.noteIndex].sorted()
-        guard let startPitch = notes[start.noteIndex].midiNote,
-              let stopPitch = notes[stop.noteIndex].midiNote
+        guard let startPitch = notes[start.noteIndex].pianoMIDINote,
+              let stopPitch = notes[stop.noteIndex].pianoMIDINote
         else {
             return unsupportedPair(
                 start: start,
@@ -597,9 +597,9 @@ private extension MusicXMLOrnamentScheduler {
         let accidentalMarks = note.soundingPerformanceNotations.filter {
             $0.kind == .accidentalMark && $0.accidentalMarkAttachment != .note
         }
-        let expectedPlacement = direction == .upper ? "above" : "below"
-        let selected: ScorePerformanceNotation? = if let placed = accidentalMarks.first(where: {
-            normalized($0.placementToken) == expectedPlacement
+        let expectedPlacement: MusicXMLPlacement = direction == .upper ? .above : .below
+        let selected: MusicXMLPerformanceNotation? = if let placed = accidentalMarks.first(where: {
+            $0.playbackPlacement == expectedPlacement
         }) {
             placed
         } else if requiresPlacement == false, accidentalMarks.count == 1 {
@@ -610,10 +610,10 @@ private extension MusicXMLOrnamentScheduler {
         guard let selected else {
             return .unsupported("ornament-accidental-unavailable")
         }
-        guard let alter = accidentalAlter(selected.textToken) else {
+        guard let alter = selected.playbackAccidentalAlter else {
             return .unsupported("ornament-accidental-unsupported")
         }
-        guard let neighbor = neighboringPitch(writtenPitch, direction: direction, alter: alter) else {
+        guard let neighbor = neighboringPitch(MusicXMLCoreMapping.pitch(writtenPitch), direction: direction, alter: alter) else {
             return .unsupported("ornament-auxiliary-pitch-out-of-range")
         }
         return .pitch(neighbor)
@@ -641,26 +641,10 @@ private extension MusicXMLOrnamentScheduler {
         return (0 ... 127).contains(midi) ? midi : nil
     }
 
-    func accidentalAlter(_ token: String?) -> Int? {
-        switch normalized(token) {
-        case "natural": 0
-        case "sharp": 1
-        case "flat": -1
-        case "double-sharp", "sharp-sharp": 2
-        case "double-flat", "flat-flat": -2
-        default: nil
-        }
-    }
-
-    func tremoloMarks(_ notation: ScorePerformanceNotation) -> Int? {
-        guard let token = normalized(notation.textToken), let marks = Int(token) else { return nil }
-        return marks
-    }
-
     func generatedEvents(
         pitches: [Int],
         sourceNoteIndices: [Int],
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         purpose: ScoreGeneratedNotePurpose,
         onTick: Int,
         offTick: Int,
@@ -670,8 +654,8 @@ private extension MusicXMLOrnamentScheduler {
         return zip(pitches, intervals).enumerated().map { ordinal, pair in
             ScoreGeneratedNoteEvent(
                 sourceNoteIndices: sourceNoteIndices.sorted(),
-                sourceNotationID: notation.sourceID,
-                notationKind: notation.kind,
+                sourceNotationID: notation.sourceID.map(MusicXMLCoreMapping.notationID),
+                notationKind: MusicXMLCoreMapping.notationKind(notation.kind),
                 purpose: purpose,
                 ordinal: ordinal,
                 midiNote: pair.0,
@@ -697,14 +681,14 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func generatedResolution(
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         noteIndices: [Int],
         replaces: [Int],
         profile: MusicXMLInterpretationProfile
     ) -> ScorePerformanceNotationResolution {
         ScorePerformanceNotationResolution(
-            sourceNotationID: notation.sourceID,
-            notationKind: notation.kind,
+            sourceNotationID: notation.sourceID.map(MusicXMLCoreMapping.notationID),
+            notationKind: MusicXMLCoreMapping.notationKind(notation.kind),
             sourceNoteIndices: noteIndices.sorted(),
             replacesSourceNoteIndices: replaces.sorted(),
             status: .generated,
@@ -713,7 +697,7 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func unsupported(
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         noteIndices: [Int],
         reason: String,
         profile: MusicXMLInterpretationProfile
@@ -750,14 +734,14 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func unsupportedResolution(
-        notation: ScorePerformanceNotation,
+        notation: MusicXMLPerformanceNotation,
         noteIndices: [Int],
         reason: String,
         profile: MusicXMLInterpretationProfile
     ) -> ScorePerformanceNotationResolution {
         ScorePerformanceNotationResolution(
-            sourceNotationID: notation.sourceID,
-            notationKind: notation.kind,
+            sourceNotationID: notation.sourceID.map(MusicXMLCoreMapping.notationID),
+            notationKind: MusicXMLCoreMapping.notationKind(notation.kind),
             sourceNoteIndices: noteIndices.sorted(),
             replacesSourceNoteIndices: [],
             status: .unsupported(reason: reason),
@@ -767,11 +751,6 @@ private extension MusicXMLOrnamentScheduler {
 
     func lane(for note: MusicXMLNoteEvent) -> Lane {
         Lane(partID: note.partID, staff: note.staff ?? 1, voice: note.voice ?? 1)
-    }
-
-    func normalized(_ token: String?) -> String? {
-        let value = token?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        return value.isEmpty ? nil : value
     }
 
     func generatedNoteOrder(_ lhs: ScoreGeneratedNoteEvent, _ rhs: ScoreGeneratedNoteEvent) -> Bool {

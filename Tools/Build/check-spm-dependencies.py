@@ -9,17 +9,16 @@ import subprocess
 import sys
 
 
-# P0 ownership contract. Package declarations include test-only edges;
+# Current ownership contract. Package declarations include test-only edges;
 # target reachability below prevents these edges from entering production.
 PACKAGE_EDGES = {
     "musiccore": set(),
-    # Transitional P0 edge; remove musiccore when the independence audit is implemented.
-    "musicxml": {"musiccore", "zipfoundation"},
+    "musicxml": {"zipfoundation"},
     "midifile": set(),
     "midiio": set(),
     "pianonotation": {"musiccore"},
     "happypianistcore": {
-        "musiccore", "musicxml", "midifile", "pianonotation"
+        "musiccore", "musicxml", "midifile", "pianonotation", "zipfoundation"
     },
     "realitykitcontent": set(),
     "performanceexport": {"happypianistcore", "musiccore", "musicxml"},
@@ -279,6 +278,11 @@ class Graph:
         graph = {key: target.edges for key, target in self.targets.items()}
         check_cycles(graph, "target")
         for start, target in self.targets.items():
+            if target.package == "happypianistcore":
+                for edge in sorted(target.edges):
+                    if self.targets[edge].package == "zipfoundation":
+                        require(target.test_only and target.module == "PracticeTests",
+                                f"archive dependency is test-only: {start} -> {edge}")
             if target.test_only or target.package == "roamer":
                 continue
             seen = set()
@@ -494,8 +498,6 @@ def check(root):
     for project in projects:
         project.link_targets({p.path.resolve(): p for p in projects})
     graph.check()
-    if "musiccore" in graph.package_edges["musicxml"]:
-        print("Transitional dependency: MusicXML -> MusicCore (P0 independence audit remains open)")
     print(f"SPM dependency check passed: {len(graph.package_edges)} packages, {len(graph.targets)} targets")
     return graph
 

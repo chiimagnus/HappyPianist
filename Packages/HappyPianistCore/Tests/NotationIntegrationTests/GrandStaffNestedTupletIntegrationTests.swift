@@ -7,14 +7,14 @@ import Testing
 
 @Test
 func nestedTupletHierarchyIsIndependentOfViewportAndSourceNumber() throws {
-    let source = try MusicXMLParser().parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/nested-tuplet-notation.musicxml"))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/nested-tuplet-notation.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     #expect(source.notes.count == 27)
     #expect(expanded.notes.count == 54)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
     let full = service.makeLayout(prepared: prepared,
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(full.tuplets.count == 16)
@@ -25,7 +25,7 @@ func nestedTupletHierarchyIsIndependentOfViewportAndSourceNumber() throws {
     let inner = full.tuplets.filter { $0.numberToken == "2" || $0.numberToken == "4" }
     #expect(inner.count == 12)
     #expect(inner.allSatisfy { $0.nestingLevel == 0 && $0.display.actual.number == 3 })
-    #expect(inner.filter { $0.placementToken == "below" }.count == 4)
+    #expect(inner.filter { $0.placement == .below }.count == 4)
     let levels = Dictionary(uniqueKeysWithValues: full.tuplets.map { ($0.id, $0.nestingLevel) })
     var clippedOnBothSides = false
     var observed = Set<String>()
@@ -42,7 +42,7 @@ func nestedTupletHierarchyIsIndependentOfViewportAndSourceNumber() throws {
     }
     #expect(clippedOnBothSides)
     #expect(observed == Set(levels.keys))
-    let control = try MusicXMLParser().parse(data: Data(String(contentsOf: testFixtureURL(
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(String(contentsOf: testFixtureURL(
         "NotationFidelity/ReferenceScores/nested-tuplet-notation.musicxml"), encoding: .utf8)
         .replacingOccurrences(of: "<tuplet\\s[^>]*?/>|<tuplet\\s[^>]*>[\\s\\S]*?</tuplet>", with: "", options: .regularExpression).utf8))
     #expect(control.notes.count == source.notes.count)

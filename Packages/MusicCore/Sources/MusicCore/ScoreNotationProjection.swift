@@ -89,30 +89,27 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public struct BeamFact: Equatable, Sendable {
         public let groupID: BeamGroupID
         public let sourceOrdinal: Int
-        public let numberToken: String?
+        public let level: Int?
         public let value: ScoreBeamValue
-        public let repeaterToken: String?
-        public let fanToken: String?
-        public let colorToken: String?
+        public let fan: ScoreBeamFan?
+        public let color: UInt32?
         public let idToken: String?
 
         public init(
             groupID: BeamGroupID,
             sourceOrdinal: Int,
-            numberToken: String?,
+            level: Int?,
             value: ScoreBeamValue,
-            repeaterToken: String?,
-            fanToken: String?,
-            colorToken: String? = nil,
+            fan: ScoreBeamFan? = nil,
+            color: UInt32? = nil,
             idToken: String? = nil
         ) {
             self.groupID = groupID
             self.sourceOrdinal = sourceOrdinal
-            self.numberToken = numberToken
+            self.level = level
             self.value = value
-            self.repeaterToken = repeaterToken
-            self.fanToken = fanToken
-            self.colorToken = colorToken
+            self.fan = fan
+            self.color = color
             self.idToken = idToken
         }
     }
@@ -177,7 +174,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let voice: Int?
         public let kind: Kind
         public let text: String?
-        public let placementToken: String?
+        public let placement: ScorePlacement?
         public let fermataAppearance: ScoreFermataAppearance?
         public let attachedNoteID: ScoreNoteOccurrenceID?
         public let writtenPoint: ScoreWrittenPointMark?
@@ -189,7 +186,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             voice: Int?,
             kind: Kind,
             text: String?,
-            placementToken: String?,
+            placement: ScorePlacement?,
             fermataAppearance: ScoreFermataAppearance? = nil,
             attachedNoteID: ScoreNoteOccurrenceID? = nil,
             writtenPoint: ScoreWrittenPointMark? = nil
@@ -200,7 +197,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.voice = voice
             self.kind = kind
             self.text = text
-            self.placementToken = placementToken
+            self.placement = placement
             self.fermataAppearance = fermataAppearance
             self.attachedNoteID = attachedNoteID
             self.writtenPoint = writtenPoint
@@ -266,15 +263,13 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let isGrace: Bool
         public let isCue: Bool
         public let graceSlash: Bool
-        public let ties: [ScoreTie]
-        public let slurs: [ScoreSlur]
-        public let tuplets: [ScoreTuplet]
         public let stem: ScoreStem
         public let beams: [BeamFact]
         public let articulations: Set<ScoreArticulation>
+        public let tuplets: [ScoreTuplet]
         public let arpeggiates: [ScoreArpeggiate]
         public let performanceNotations: [ScorePerformanceNotation]
-        public let fingerings: [ScoreFingering]
+        public let fingerings: [ScoreWrittenFingering]
         public let keySignature: ScoreKeySignature?
         public let meter: ScoreMeter?
         public let clef: ScoreClef?
@@ -306,15 +301,13 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             isGrace: Bool = false,
             isCue: Bool = false,
             graceSlash: Bool = false,
-            ties: [ScoreTie] = [],
-            slurs: [ScoreSlur] = [],
-            tuplets: [ScoreTuplet] = [],
             stem: ScoreStem = .unspecified,
             beams: [BeamFact] = [],
             articulations: Set<ScoreArticulation> = [],
+            tuplets: [ScoreTuplet] = [],
             arpeggiates: [ScoreArpeggiate] = [],
             performanceNotations: [ScorePerformanceNotation] = [],
-            fingerings: [ScoreFingering] = [],
+            fingerings: [ScoreWrittenFingering] = [],
             keySignature: ScoreKeySignature? = nil,
             meter: ScoreMeter? = nil,
             clef: ScoreClef? = nil,
@@ -338,12 +331,10 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.isGrace = isGrace
             self.isCue = isCue
             self.graceSlash = graceSlash
-            self.ties = ties
-            self.slurs = slurs
-            self.tuplets = tuplets
             self.stem = stem
             self.beams = beams
             self.articulations = articulations
+            self.tuplets = tuplets
             self.arpeggiates = arpeggiates
             self.performanceNotations = performanceNotations
             self.fingerings = fingerings
@@ -395,9 +386,9 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let source: ScoreWedgeEvent
         public let staff: Int
 
-        public init(source: ScoreWedgeEvent, staff: Int? = nil) {
+        public init(source: ScoreWedgeEvent, staff: Int) {
             self.source = source
-            self.staff = staff ?? source.scope.staff ?? 1
+            self.staff = staff
         }
     }
 
@@ -405,6 +396,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public let performedOccurrences: [PerformedOccurrence]
     public let marks: [Mark]
     public let wedgeEndpoints: [WedgeEndpoint]
+    public let wedgePairing: ScoreWedgePairing
     public let directionLinePairing: ScoreDirectionLinePairing
     public let writtenBarlines: [ScoreWrittenBarline]
     public let endingPairing: ScoreEndingPairing
@@ -435,13 +427,21 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         performedOccurrences: [PerformedOccurrence]? = nil,
         marks: [Mark] = [],
         wedgeEndpoints: [WedgeEndpoint] = [],
-        directionLinePairing: ScoreDirectionLinePairing = .init(source: [], performed: [], measures: []),
+        wedgePairing: ScoreWedgePairing = .init(),
+        nonArpeggiatePairing: ScoreNonArpeggiatePairing = .init(),
+        curveSpans: [ScoreCurvePairing.Span] = [],
+        invalidCurveEndpoints: [ScoreCurvePairing.Endpoint] = [],
+        doubleTremoloSpans: [ScoreDoubleTremoloPairing.Span] = [],
+        invalidDoubleTremoloEndpoints: [ScoreDoubleTremoloPairing.Endpoint] = [],
+        noteLineSpans: [ScoreNoteLinePairing.Span] = [],
+        invalidNoteLineEndpoints: [ScoreNoteLinePairing.Endpoint] = [],
+        unresolvedBarlineContinuations: [ScoreBarlineLineContinuation] = [],
+        directionLinePairing: ScoreDirectionLinePairing = .init(),
         writtenBarlines: [ScoreWrittenBarline] = [],
         endingPairing: ScoreEndingPairing = .init(),
         measureStyleSpans: [ScoreMeasureStyleSpan] = [],
         staffLayout: ScoreStaffLayout = .init(),
         printLayout: ScorePrintLayout = .init(),
-        sourceBarlineContinuations: [ScoreBarlineLineContinuation] = [],
         performedBarlineContinuations: [ScoreBarlineLineContinuation]? = nil,
         attributeChanges: [AttributeChange] = [],
         fallbacks: [Fallback] = []
@@ -460,6 +460,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             performedOccurrences: self.performedOccurrences)
         self.marks = marks
         self.wedgeEndpoints = wedgeEndpoints
+        self.wedgePairing = wedgePairing
         self.directionLinePairing = directionLinePairing
         self.writtenBarlines = writtenBarlines
         self.endingPairing = endingPairing
@@ -467,15 +468,20 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         self.staffLayout = staffLayout
         self.printLayout = printLayout
         self.attributeChanges = attributeChanges
-        let pairing = ScoreNonArpeggiatePairing(sourceNotes: sourceNotes)
+        let pairing = nonArpeggiatePairing
         self.nonArpeggiatePairing = pairing
-        let tremolos = ScoreDoubleTremoloPairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        let tremolos = ScoreDoubleTremoloPairing(sourceSpans: doubleTremoloSpans,
+            invalidEndpoints: invalidDoubleTremoloEndpoints, sourceNotes: sourceNotes,
+            performedOccurrences: self.performedOccurrences)
         self.doubleTremoloPairing = tremolos
-        let noteLines = ScoreNoteLinePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences,
-            sourceBarlineContinuations: sourceBarlineContinuations,
-            performedBarlineContinuations: performedBarlineContinuations ?? sourceBarlineContinuations)
+        let noteLines = ScoreNoteLinePairing(sourceSpans: noteLineSpans,
+            invalidEndpoints: invalidNoteLineEndpoints, unresolvedBarlineContinuations: unresolvedBarlineContinuations,
+            performedOccurrences: self.performedOccurrences,
+            performedBarlineContinuations: performedBarlineContinuations
+                ?? (noteLineSpans.flatMap(\.barlineContinuations) + unresolvedBarlineContinuations))
         self.noteLinePairing = noteLines
-        let curves = ScoreCurvePairing(sourceNotes: sourceNotes, performedOccurrences: self.performedOccurrences)
+        let curves = ScoreCurvePairing(sourceSpans: curveSpans, invalidEndpoints: invalidCurveEndpoints,
+            performedOccurrences: self.performedOccurrences)
         self.curvePairing = curves
         let unresolvedRhythms = sourceNotes.compactMap { note -> Fallback? in
             guard !note.isMeasureRest, note.writtenRhythm?.resolvedNoteType == nil else { return nil }

@@ -5,7 +5,7 @@ import MusicCore
 @testable import HappyPianistAVP
 import Testing
 
-private let defaultTempoScope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+private let defaultTempoScope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
 
 @Test
 func timeScheduleKeepsGuideAndNoteTimesAcrossPause() {

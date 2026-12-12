@@ -1,29 +1,65 @@
 import MusicCore
 import Testing
 
-private func doubleNote(_ ordinal: Int, tick: Int, role: String? = nil, count: String = "2",
-                        staff: Int = 1, voice: Int = 1, part: String = "P1", measure: Int = 0,
-                        visible: Bool = true, rest: Bool = false, chord: ScoreSourceNoteID? = nil,
-                        grace: Bool = false, cue: Bool = false) -> ScoreNotationProjection.SourceNote {
-    let id = ScoreSourceNoteID(partID: part, sourceMeasureIndex: measure, sourceMeasureNumberToken: String(measure + 1),
-        staff: staff, voice: voice, sourceOrdinal: ordinal)
-    let marks: [ScorePerformanceNotation] = role.map { role in
-        [.init(sourceID: .init(sourceNoteID: id, sourceOrdinal: 0), kind: .tremolo,
-            rawElementToken: "tremolo", typeToken: role, numberToken: nil, placementToken: nil,
-            textToken: count, attributes: [:], isPrintObjectVisible: visible)]
-    } ?? []
+private func doubleNote(_ ordinal: Int, tick: Int, staff: Int = 1, measure: Int = 0,
+                        count: Int = 2, visible: Bool = true, chord: ScoreSourceNoteID? = nil) -> ScoreNotationProjection.SourceNote {
+    let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: measure, sourceMeasureNumberToken: String(measure + 1),
+        staff: staff, voice: 1, sourceOrdinal: ordinal)
+    let notation = ScorePerformanceNotation(sourceID: .init(sourceNoteID: id, sourceOrdinal: 0),
+        kind: .tremolo, isPrintObjectVisible: visible, isDoubleTremoloEndpoint: true, writtenTremoloStrokeCount: count)
     return .init(id: id, chordID: chord ?? id, writtenOnTick: tick, writtenDurationTicks: 960,
-        writtenPitch: rest ? nil : .init(step: "C", octave: 4), writtenRhythm: .init(noteType: .half),
-        isRest: rest, staff: staff, voice: voice, isGrace: grace, isCue: cue, performanceNotations: marks)
+        writtenPitch: .init(step: "C", octave: 4), writtenRhythm: .init(noteType: .half),
+        staff: staff, voice: 1, performanceNotations: [notation])
 }
 
-@Test func doubleTremoloSourcePairingKeepsAllCountsAndVisibility() throws {
+@Test func doubleTremoloOccurrencePairingRejectsTruncationAndAmbiguousVisits() throws {
+    let start = doubleNote(0, tick: 0, staff: 2)
+    let stop = doubleNote(0, tick: 960, measure: 1)
+    let span = ScoreDoubleTremoloPairing.Span(startChordID: start.id, stopChordID: stop.id,
+        startTick: 0, stopTick: 960, strokes: 2,
+        startEndpoints: [.init(sourceNoteID: start.id, notation: start.performanceNotations[0])],
+        stopEndpoints: [.init(sourceNoteID: stop.id, notation: stop.performanceNotations[0])])
+    func visit(_ note: ScoreNotationProjection.SourceNote, index: Int, tick: Int) -> ScoreNotationProjection.PerformedOccurrence {
+        .init(id: .init(sourceID: note.id, occurrenceIndex: index), sourceNoteID: note.id,
+            performanceEventIDs: [], writtenOnTick: tick, handAssignment: .unknown)
+    }
+    let first = visit(start, index: 0, tick: 0)
+    let second = visit(stop, index: 1, tick: 960)
+    let orphan = visit(start, index: 2, tick: 1920)
+    let third = visit(start, index: 3, tick: 3840)
+    let fourth = visit(stop, index: 4, tick: 4800)
+    let late = visit(stop, index: 5, tick: 7680)
+    let pairing = ScoreNotationProjection(sourceNotes: [stop, start], performedOccurrences: [late, fourth, orphan, second, first, third], doubleTremoloSpans: [span]).doubleTremoloPairing
+    #expect(pairing.spans.count == 1 && pairing.occurrences.count == 2)
+    #expect(pairing.occurrences.map(\.startChordID) == [first.id, third.id])
+    #expect(pairing.occurrences.map(\.stopChordID) == [second.id, fourth.id])
+    #expect(Set(pairing.unpairedChordOccurrences) == [orphan.id, late.id])
+    let duplicate = visit(stop, index: 6, tick: 960)
+    let ambiguous = ScoreNotationProjection(sourceNotes: [start, stop], performedOccurrences: [first, second, duplicate], doubleTremoloSpans: [span]).doubleTremoloPairing
+    #expect(ambiguous.occurrences.isEmpty)
+    #expect(Set(ambiguous.unpairedChordOccurrences) == [first.id, second.id, duplicate.id])
+}
+
+private func boundDoubleSpan(_ start: ScoreNotationProjection.SourceNote,
+                             _ stop: ScoreNotationProjection.SourceNote, count: Int = 2,
+                             startMembers: [ScoreNotationProjection.SourceNote] = []) -> ScoreDoubleTremoloPairing.Span {
+    func endpoint(_ note: ScoreNotationProjection.SourceNote) -> ScoreDoubleTremoloPairing.Endpoint {
+        .init(sourceNoteID: note.id, notation: note.performanceNotations[0],
+            isVisible: note.performanceNotations[0].isPrintObjectVisible)
+    }
+    return .init(startChordID: start.chordID, stopChordID: stop.chordID,
+        startTick: start.writtenOnTick, stopTick: stop.writtenOnTick, strokes: count,
+        startEndpoints: ([start] + startMembers).map(endpoint), stopEndpoints: [endpoint(stop)])
+}
+
+@Test func associatedDoubleTremoloSpansKeepAllCountsVisibilityAndStaticOccurrences() throws {
     for count in 0...8 {
         for startVisible in [true, false] {
             for stopVisible in [true, false] {
-                let start = doubleNote(0, tick: 0, role: "start", count: String(count), staff: 2, visible: startVisible)
-                let stop = doubleNote(0, tick: 960, role: "stop", count: String(count), measure: 1, visible: stopVisible)
-                let projection = ScoreNotationProjection(sourceNotes: [stop, start])
+                let start = doubleNote(0, tick: 0, staff: 2, count: count, visible: startVisible)
+                let stop = doubleNote(0, tick: 960, measure: 1, count: count, visible: stopVisible)
+                let projection = ScoreNotationProjection(sourceNotes: [stop, start],
+                    doubleTremoloSpans: [boundDoubleSpan(start, stop, count: count)])
                 let pairing = projection.doubleTremoloPairing
                 let span = try #require(pairing.spans.first)
                 #expect(pairing.spans.count == 1 && pairing.occurrences.count == 1)
@@ -36,65 +72,35 @@ private func doubleNote(_ ordinal: Int, tick: Int, role: String? = nil, count: S
     }
 }
 
-@Test func doubleTremoloRejectsInvalidAndConflictingEndpointsWithoutConsumingValidNeighbors() throws {
-    let start = doubleNote(0, tick: 0, role: "start")
-    let stop = doubleNote(1, tick: 960, role: "stop")
-    let ordinary = doubleNote(1, tick: 960)
-    let cases = [
-        [start], [stop],
-        [start, doubleNote(1, tick: 960, role: "stop", count: "3")],
-        [start, doubleNote(1, tick: 960, role: "stop", count: "-1")],
-        [doubleNote(0, tick: 0, role: "start", count: "9"), stop],
-        [doubleNote(0, tick: 0, role: "start", count: "x"), stop],
-        [start, doubleNote(2, tick: 1920, role: "stop")],
-        [start, ordinary, doubleNote(2, tick: 1920, role: "stop")],
-        [start, doubleNote(1, tick: 960, role: "stop", rest: true)],
-        [doubleNote(0, tick: 0, role: "start", rest: true), stop],
-        [start, doubleNote(1, tick: 960, role: "stop", voice: 2)],
-        [start, doubleNote(1, tick: 960, role: "stop", part: "P2")],
-        [start, doubleNote(1, tick: 960, role: "stop", grace: true)],
-        [start, doubleNote(1, tick: 960, role: "stop", cue: true)],
-        [start, doubleNote(2, tick: 0, role: "start", count: "3", chord: start.id), stop],
-        [start, doubleNote(2, tick: 0, role: "stop", chord: start.id), stop]
-    ]
-    for invalid in cases {
-        let validStart = doubleNote(10, tick: 3840, role: "start")
-        let validStop = doubleNote(11, tick: 4800, role: "stop")
-        let projection = ScoreNotationProjection(sourceNotes: invalid + [validStart, validStop])
+@Test func alreadyBoundChordMembersKeepOneDoubleTremoloOccurrenceInOriginalInputOrder() {
+    let start = doubleNote(0, tick: 0)
+    let stop = doubleNote(1, tick: 960)
+    let member = doubleNote(2, tick: 0, staff: 2, chord: start.id)
+    let projection = ScoreNotationProjection(sourceNotes: [start, stop, member],
+        doubleTremoloSpans: [boundDoubleSpan(start, stop, startMembers: [member])])
+    #expect(projection.doubleTremoloPairing.spans.count == 1)
+    #expect(projection.doubleTremoloPairing.spans.first?.startEndpoints.count == 2)
+    #expect(projection.doubleTremoloPairing.occurrences.count == 1)
+    #expect(projection.doubleTremoloPairing.occurrences.first?.startChordID
+        == .init(sourceID: start.id, occurrenceIndex: 0))
+}
+
+@Test func rejectedDoubleTremoloFactsPreserveFallbackIDsBesideValidAssociatedNeighbors() {
+    for invalidCount in 1...3 {
+        let invalid = (0..<invalidCount).map { doubleNote($0, tick: $0 * 960) }
+        let validStart = doubleNote(10, tick: 3840)
+        let validStop = doubleNote(11, tick: 4800)
+        let rejected = invalid.map {
+            ScoreDoubleTremoloPairing.Endpoint(sourceNoteID: $0.id, notation: $0.performanceNotations[0])
+        }
+        let projection = ScoreNotationProjection(sourceNotes: invalid + [validStart, validStop],
+            doubleTremoloSpans: [boundDoubleSpan(validStart, validStop)], invalidDoubleTremoloEndpoints: rejected)
         let pairing = projection.doubleTremoloPairing
         #expect(pairing.spans.count == 1)
         #expect(pairing.spans.first?.startChordID == validStart.id)
         let invalidIDs = Set(invalid.flatMap(\.performanceNotations).compactMap(\.sourceID))
         #expect(Set(pairing.invalidEndpoints.compactMap { $0.notation.sourceID }) == invalidIDs)
-        #expect(Set(projection.fallbacks.filter { $0.reason == .invalidDoubleTremoloEndpoint }.compactMap(\.sourceNotationID)) == invalidIDs)
+        #expect(Set(projection.fallbacks.filter { $0.reason == .invalidDoubleTremoloEndpoint }
+            .compactMap(\.sourceNotationID)) == invalidIDs)
     }
-    let member = doubleNote(2, tick: 0, role: "start", staff: 2, chord: start.id)
-    let projection = ScoreNotationProjection(sourceNotes: [start, stop, member])
-    #expect(projection.doubleTremoloPairing.spans.count == 1)
-    #expect(projection.doubleTremoloPairing.spans.first?.startEndpoints.count == 2)
-    #expect(projection.doubleTremoloPairing.occurrences.count == 1)
-}
-
-@Test func doubleTremoloOccurrencePairingRejectsTruncationAndAmbiguousVisits() throws {
-    let start = doubleNote(0, tick: 0, role: "start", staff: 2)
-    let stop = doubleNote(0, tick: 960, role: "stop", measure: 1)
-    func visit(_ note: ScoreNotationProjection.SourceNote, index: Int, tick: Int) -> ScoreNotationProjection.PerformedOccurrence {
-        .init(id: .init(sourceID: note.id, occurrenceIndex: index), sourceNoteID: note.id,
-            performanceEventIDs: [], writtenOnTick: tick, handAssignment: .unknown)
-    }
-    let first = visit(start, index: 0, tick: 0)
-    let second = visit(stop, index: 1, tick: 960)
-    let orphan = visit(start, index: 2, tick: 1920)
-    let third = visit(start, index: 3, tick: 3840)
-    let fourth = visit(stop, index: 4, tick: 4800)
-    let late = visit(stop, index: 5, tick: 7680)
-    let pairing = ScoreNotationProjection(sourceNotes: [stop, start], performedOccurrences: [late, fourth, orphan, second, first, third]).doubleTremoloPairing
-    #expect(pairing.spans.count == 1 && pairing.occurrences.count == 2)
-    #expect(pairing.occurrences.map(\.startChordID) == [first.id, third.id])
-    #expect(pairing.occurrences.map(\.stopChordID) == [second.id, fourth.id])
-    #expect(Set(pairing.unpairedChordOccurrences) == [orphan.id, late.id])
-    let duplicate = visit(stop, index: 6, tick: 960)
-    let ambiguous = ScoreNotationProjection(sourceNotes: [start, stop], performedOccurrences: [first, second, duplicate]).doubleTremoloPairing
-    #expect(ambiguous.occurrences.isEmpty)
-    #expect(Set(ambiguous.unpairedChordOccurrences) == [first.id, second.id, duplicate.id])
 }

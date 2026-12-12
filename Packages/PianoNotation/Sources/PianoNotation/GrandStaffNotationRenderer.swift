@@ -438,24 +438,25 @@ struct GrandStaffNotationRenderer {
                 guard end > start else { return }
                 for staff in [frame.upper, frame.lower] where staff.definition.printsStaff && staff.lineCount > 0 {
                     for index in 0..<staff.lineCount {
-                        let attributes = staff.definition.lineAttributes[index + 1] ?? [:]
-                        guard attributes["print-object"] != "no" else { continue }
+                        let line = staff.definition.lineStyles[index + 1] ?? .init()
+                        guard line.isVisible else { continue }
+                        let attributes = line.appearance
                         let y = alignedToPixel(staff.y(Double(index * 2)))
                         let unit = geometry.unit
-                        let widthSpaces = GrandStaffLineStyle.staffSpaces(attributes["width"], within: 0...64)
+                        let widthSpaces = GrandStaffLineStyle.staffSpaces(attributes.width, within: 0...64)
                         guard widthSpaces != 0 else { continue }
                         let width = max(0.5 / displayScale,
                             widthSpaces.map { $0 * unit } ?? engravingMetrics.staffLineThickness * staff.spacing)
-                        let type = attributes["line-type"] ?? "solid"
+                        let type = attributes.lineType ?? .solid
                         let dash: [CGFloat] = switch type {
-                        case "dashed": [unit * 0.75, unit * 0.45]
-                        case "dotted": [width, unit * 0.45]
+                        case .dashed: [unit * 0.75, unit * 0.45]
+                        case .dotted: [width, unit * 0.45]
                         default: []
                         }
-                        let color = GrandStaffWrittenColor.argb(attributes["color"]).map { writtenColor($0) }
+                        let color = attributes.style.color.map { writtenColor($0) }
                             ?? Color.primary.opacity(0.22)
                         var path = Path()
-                        if type == "wavy" {
+                        if type == .wavy {
                             let wavelength = unit * 0.75
                             let samples = max(1, Int(ceil((end - start) / wavelength * 8)))
                             for i in 0...samples {
@@ -469,7 +470,7 @@ struct GrandStaffNotationRenderer {
                             path.addLine(to: .init(x: end, y: y))
                         }
                         context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width,
-                            lineCap: type == "dotted" ? .round : .butt, dash: dash, dashPhase: phase))
+                            lineCap: type == .dotted ? .round : .butt, dash: dash, dashPhase: phase))
                     }
                 }
             }
@@ -519,20 +520,20 @@ struct GrandStaffNotationRenderer {
                 }
                 guard let first = visible.first, let last = visible.last, first != last else { continue }
                 let unit = frame.unit
-                let position = GrandStaffWrittenPosition(symbol.attributes)
+                let position = GrandStaffWrittenPosition(symbol.style)
                 let x = layout.contextMinX + (position?.x(automatic: 0, origin: 0) ?? 0) * unit
                 let dy = -(position?.y(automatic: 0, origin: 0) ?? 0) * unit
                 let top = frame.staff(first).top + dy
                 let bottom = frame.staff(last).bottom + dy
                 let span = bottom - top
-                let argb = GrandStaffWrittenColor.argb(symbol.attributes["color"])
+                let argb = symbol.style.color
                 let color = argb.map { writtenColor($0) } ?? Color.primary
                 if symbol.kind == .brace {
                     drawGlyph(.brace, baselineAt: CGPoint(x: x, y: bottom),
                         centeredOnAdvance: false, scale: Double(span / unit) / 3.988,
                         color: color, opacity: argb == nil ? 0.7 : 1, in: context, layout: layout)
                 } else {
-                    let thickness = unit * engravingMetrics.lineWidth("bracket", fallback: symbol.kind == .line ? 0.12 : 0.22)
+                    let thickness = unit * engravingMetrics.lineWidth(.bracket, fallback: symbol.kind == .line ? 0.12 : 0.22)
                     let hook = symbol.kind == .square ? unit * 0.55 : unit * 0.72
                     var path = Path()
                     path.move(to: .init(x: x, y: top))
@@ -1076,7 +1077,7 @@ struct GrandStaffNotationRenderer {
                 voice: tie.voice,
                 appearance: tie.appearance,
                 height: 0.65,
-                widthFamily: "tie",
+                widthFamily: .tie,
                 leadingContinuation: tie.continuesFromPrevious, trailingContinuation: tie.continuesToNext,
                 localTie: tie.startOccurrenceID != nil && tie.startOccurrenceID == tie.endOccurrenceID,
                 itemsByID: itemsByID,
@@ -1094,7 +1095,7 @@ struct GrandStaffNotationRenderer {
                 voice: slur.voice,
                 appearance: slur.appearance,
                 height: 1.4,
-                widthFamily: "slur",
+                widthFamily: .slur,
                 leadingContinuation: slur.continuesFromPrevious, trailingContinuation: slur.continuesToNext,
                 itemsByID: itemsByID,
                 in: context,
@@ -1112,7 +1113,7 @@ struct GrandStaffNotationRenderer {
         voice: Int,
         appearance: GrandStaffCurveAppearance,
         height: CGFloat,
-        widthFamily: String,
+        widthFamily: ScoreCurvePairing.Kind,
         leadingContinuation: Bool, trailingContinuation: Bool,
         localTie: Bool = false,
         itemsByID: [String: GrandStaffNotationItem],
@@ -1186,7 +1187,8 @@ struct GrandStaffNotationRenderer {
         } else {
             path.addQuadCurve(to: end, control: curve.quadraticControl)
         }
-        let middleKey = widthFamily + " middle", tipKey = widthFamily + " tip"
+        let middleKey: ScoreEngravingDefaults.LineRole = widthFamily == .tie ? .tieMiddle : .slurMiddle
+        let tipKey: ScoreEngravingDefaults.LineRole = widthFamily == .tie ? .tieTip : .slurTip
         let middle = engravingMetrics.lineWidth(middleKey, fallback: 0.10) * appearance.editorialScale
         let tip = engravingMetrics.lineWidth(tipKey, fallback: 0.10) * appearance.editorialScale
         if engravingMetrics.defaults.lineWidths[middleKey] != nil || engravingMetrics.defaults.lineWidths[tipKey] != nil {
@@ -1244,7 +1246,7 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for tuplet in tuplets {
-            let isAbove = resolvedIsAbove(placementToken: tuplet.placementToken, voice: tuplet.voice)
+            let isAbove = resolvedIsAbove(placement: tuplet.placement, voice: tuplet.voice)
             let start = curveEndpoint(
                 occurrenceID: tuplet.startOccurrenceID,
                 xPosition: tuplet.startXPosition,
@@ -1269,7 +1271,7 @@ struct GrandStaffNotationRenderer {
             let labelSize = label.map { CGSize(width: $0.bounds.width * layout.lineSpacing,
                 height: $0.bounds.height * layout.lineSpacing) } ?? .zero
             let desiredGap = label == nil ? 0 : labelSize.width / 2 + layout.lineSpacing * 0.25
-            let hasBracket = tuplet.bracketToken?.lowercased() != "no"
+            let hasBracket = tuplet.bracket != false
             // If the label cannot leave a legible arm at both ends, keep the full
             // bracket and place the label outside it instead of collapsing it.
             let outsideBracket = hasBracket && label != nil
@@ -1286,7 +1288,7 @@ struct GrandStaffNotationRenderer {
                 let right = CGPoint(x: end.x, y: outwardY)
                 let leftGap = CGPoint(x: centerX - numberGap, y: outwardY)
                 let rightGap = CGPoint(x: centerX + numberGap, y: outwardY)
-                if tuplet.display.lineShapeToken == "curved" {
+                if tuplet.display.lineShape == .curved {
                     bracket.move(to: CGPoint(x: left.x, y: left.y + (tuplet.continuesFromPrevious ? 0 : hook)))
                     bracket.addQuadCurve(to: leftGap, control: CGPoint(x: (left.x + leftGap.x) / 2, y: outwardY))
                     bracket.move(to: rightGap)
@@ -1309,7 +1311,7 @@ struct GrandStaffNotationRenderer {
                 context.stroke(
                     bracket,
                     with: .color(Color.primary.opacity(0.42)),
-                    style: .init(lineWidth: strokeWidth(engravingMetrics.lineWidth("tuplet bracket", fallback: 0.10)
+                    style: .init(lineWidth: strokeWidth(engravingMetrics.lineWidth(.tupletBracket, fallback: 0.10)
                         * tuplet.display.editorial.scale, layout: layout))
                 )
                 for (point, enclosure, continuation) in [(left, tuplet.display.leadingEnclosure, tuplet.continuesFromPrevious),
@@ -1333,8 +1335,8 @@ struct GrandStaffNotationRenderer {
         }
     }
 
-    private func resolvedIsAbove(placementToken: String?, voice: Int) -> Bool {
-        GrandStaffNotationPlacement.vertical(sourceToken: placementToken, voice: voice) == .above
+    private func resolvedIsAbove(placement: ScorePlacement?, voice: Int) -> Bool {
+        GrandStaffNotationPlacement.vertical(placement: placement, voice: voice) == .above
     }
 
     private func drawLedgerLines(
@@ -1823,7 +1825,7 @@ struct GrandStaffNotationRenderer {
         let ys = items.map { layout.yPosition(staffStep: $0.staffStep, staffNumber: $0.staffNumber) }
         for side in [GrandStaffNotationPlacement.above, .below] {
             let signs = chord.singleTremolos.filter {
-                GrandStaffNotationPlacement.vertical(sourceToken: $0.placementToken, voice: first.voice) == side
+                GrandStaffNotationPlacement.vertical(placement: $0.placement, voice: first.voice) == side
             }
             let ink = GrandStaffSingleTremoloEngraving(signs: signs, metrics: engravingMetrics)
             guard !ink.glyphs.isEmpty, let edge = side == .above ? ys.min() : ys.max() else { continue }

@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 
 public struct MusicXMLStructureExpander {
     private let maxOutputMeasures: Int
@@ -91,12 +90,17 @@ public struct MusicXMLStructureExpander {
                 reason: expansion.approximationReason ?? "structure-expansion-invalid-repeat-ending")
         }
 
-        return MusicXMLStructureExpansionResult(
-            score: materializeExpandedScore(original: score, primaryPartID: primaryPartID,
-                primaryMeasures: primaryMeasures, sequence: sequence,
-                includeSoundDirectives: !navigation.hasInstructions, includedPartIDs: includedPartIDs),
-            approximationReason: nil
-        )
+        do {
+            return MusicXMLStructureExpansionResult(
+                score: try materializeExpandedScore(original: score, primaryPartID: primaryPartID,
+                    primaryMeasures: primaryMeasures, sequence: sequence,
+                    includeSoundDirectives: !navigation.hasInstructions, includedPartIDs: includedPartIDs),
+                approximationReason: nil, didExpand: true
+            )
+        } catch {
+            return repeatExpansionFallback(score: score,
+                reason: "structure-expansion-invalid-measure-position")
+        }
     }
 
     private struct MeasureVisit {
@@ -333,28 +337,28 @@ public struct MusicXMLStructureExpander {
     private func materializeExpandedScore(
         original: MusicXMLScore,
         primaryPartID: String,
-        primaryMeasures: [ScoreMeasureSpan],
+        primaryMeasures: [MusicXMLMeasure],
         sequence: [MeasureVisit],
         includeSoundDirectives: Bool,
         includedPartIDs: Set<String>?
-    ) -> MusicXMLScore {
+    ) throws -> MusicXMLScore {
         let selectedPartIDs = includedPartIDs ?? [primaryPartID]
         var outputNotes: [MusicXMLNoteEvent] = []
         var outputTempoEvents: [MusicXMLTempoEvent] = []
         var outputSoundDirectives: [MusicXMLSoundDirective] = []
         var outputPedalEvents: [MusicXMLPedalEvent] = []
         var outputDynamicEvents: [MusicXMLDynamicEvent] = []
-        var outputWedgeEvents: [ScoreWedgeEvent] = []
+        var outputWedgeEvents: [MusicXMLWedgeEvent] = []
         var outputFermataEvents: [MusicXMLFermataEvent] = []
-        var outputTimeSignatureEvents: [ScoreTimeSignatureEvent] = []
-        var outputKeySignatureEvents: [ScoreKeySignatureEvent] = []
-        var outputClefEvents: [ScoreClefEvent] = []
+        var outputTimeSignatureEvents: [MusicXMLTimeSignatureEvent] = []
+        var outputKeySignatureEvents: [MusicXMLKeySignatureEvent] = []
+        var outputClefEvents: [MusicXMLClefEvent] = []
         var outputTransposeEvents: [MusicXMLTransposeEvent] = []
         var outputOctaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
         var outputWordsEvents: [MusicXMLWordsEvent] = []
         var outputWrittenDirections: [MusicXMLWrittenDirection] = []
         var outputWrittenBarlines: [MusicXMLWrittenBarline] = []
-        var outputMeasures: [ScoreMeasureSpan] = []
+        var outputMeasures: [MusicXMLMeasure] = []
 
         outputNotes.reserveCapacity(original.notes.count)
         outputTempoEvents.reserveCapacity(original.tempoEvents.count)
@@ -381,7 +385,7 @@ public struct MusicXMLStructureExpander {
         let sourceMeasuresByID = Dictionary(grouping: original.measures, by: \.sourceMeasureID)
         let writtenBarlinesByMeasure = Dictionary(grouping: original.writtenBarlines, by: \.measureOccurrenceID)
         let writtenDirectionsByMeasure = Dictionary(grouping: original.writtenDirections) { event in
-            ScoreSourceMeasureID(partID: event.sourceID.partID,
+            MusicXMLMeasureID(partID: event.sourceID.partID,
                 sourceMeasureIndex: event.sourceID.sourceMeasureIndex,
                 sourceNumberToken: event.sourceID.sourceMeasureNumberToken)
         }
@@ -391,7 +395,7 @@ public struct MusicXMLStructureExpander {
         let writtenWedges = original.writtenWedgeEvents
         let wedgeInputMeasureStarts = writtenWedges.map { event -> Int in
             guard let id = event.sourceID,
-                  let candidates = sourceMeasuresByID[ScoreSourceMeasureID(
+                  let candidates = sourceMeasuresByID[MusicXMLMeasureID(
                     partID: id.partID,
                     sourceMeasureIndex: id.sourceMeasureIndex,
                     sourceNumberToken: id.sourceMeasureNumberToken
@@ -405,10 +409,10 @@ public struct MusicXMLStructureExpander {
         // Establish source associations before visiting measures. An interior
         // repeat may revisit continuations without revisiting either boundary.
         // A jump across a boundary must start a different association.
-        let directionOffsetResolver = MusicXMLDirectionOffsetResolver()
+        let directionOffsetResolver = MusicXMLDirectionOffsetResolver(ticksPerQuarter: original.ticksPerQuarter)
         var wedgeSourceGroups = Array(writtenWedges.indices)
         var wedgeBoundaryMeasures: [Int: ClosedRange<Int>] = [:]
-        for wedge in ScoreWedgePairing(events: writtenWedges).spans {
+        for wedge in MusicXMLWedgePairing(events: writtenWedges).spans {
             let first = wedgeInputMeasureStarts[wedge.startIndex]
             let last = wedgeInputMeasureStarts[wedge.stopIndex]
             wedgeBoundaryMeasures[wedge.startIndex] = min(first, last)...max(first, last)
@@ -420,9 +424,36 @@ public struct MusicXMLStructureExpander {
         var nextWedgeGroup = 0
         var previousVisitIndex: Int?
 
+        let notePositions = original.notes.indices.compactMap { inputIndex -> (tick: Int, inputIndex: Int)? in
+            guard selectedPartIDs.contains(original.notes[inputIndex].partID) else { return nil }
+            return (original.notes[inputIndex].tick, inputIndex)
+        }.sorted {
+            $0.tick == $1.tick ? $0.inputIndex < $1.inputIndex : $0.tick < $1.tick
+        }
+        func notePositionLowerBound(_ tick: Int) -> Int {
+            var lower = 0
+            var upper = notePositions.count
+            while lower < upper {
+                let middle = lower + (upper - lower) / 2
+                if notePositions[middle].tick < tick {
+                    lower = middle + 1
+                } else {
+                    upper = middle
+                }
+            }
+            return lower
+        }
+        func noteIndices(from startTick: Int, to endTick: Int) -> [Int] {
+            guard startTick < endTick else { return [] }
+            let lower = notePositionLowerBound(startTick)
+            let upper = notePositionLowerBound(endTick)
+            // Typed edits can move notes between measures; retain the input order within each visit.
+            return notePositions[lower..<upper].map(\.inputIndex).sorted()
+        }
+
         var outputTick = 0
         var outputMeasureNumber = 1
-        var passBySourceMeasureID: [ScoreSourceMeasureID: Int] = [:]
+        var passBySourceMeasureID: [MusicXMLMeasureID: Int] = [:]
 
         for (occurrenceIndex, visit) in sequence.enumerated() {
             let index = visit.index
@@ -438,18 +469,17 @@ public struct MusicXMLStructureExpander {
             }
             let discontinuous = previousVisitIndex.map { index != $0 + 1 } ?? (index != 0)
             previousVisitIndex = index
-            let duration = max(0, span.endTick - span.startTick)
+            let duration = max(0, try MusicXMLTickPosition.difference(span.endTick, span.startTick))
+            let nextOutputTick = try MusicXMLTickPosition.adding(outputTick, duration)
             let currentMeasureStartTick = outputTick
             let sourceMeasureID = span.sourceMeasureID
             let sourceOccurrencePass = (passBySourceMeasureID[sourceMeasureID] ?? 0) + 1
             passBySourceMeasureID[sourceMeasureID] = sourceOccurrencePass
             let pass = visit.repeatPass ?? sourceOccurrencePass
 
-            let notesInMeasure = original.notes.filter { note in
-                selectedPartIDs.contains(note.partID) && note.tick >= span.startTick && note.tick < span.endTick
-            }
-            for note in notesInMeasure {
-                let shiftedTick = currentMeasureStartTick + (note.tick - span.startTick)
+            for noteIndex in noteIndices(from: span.startTick, to: span.endTick) {
+                let note = original.notes[noteIndex]
+                let shiftedTick = try MusicXMLTickPosition.retimed(note.tick, from: span.startTick, to: currentMeasureStartTick)
                 outputNotes.append(
                     MusicXMLNoteEvent(
                         sourceID: note.sourceID,
@@ -458,11 +488,13 @@ public struct MusicXMLStructureExpander {
                         measureNumber: outputMeasureNumber,
                         tick: shiftedTick,
                         durationTicks: note.durationTicks,
+                        hasExplicitDuration: note.hasExplicitDuration,
                         writtenPitch: note.writtenPitch,
                         writtenRhythm: note.writtenRhythm,
                         noteheadToken: note.noteheadToken,
                         appearance: note.appearance,
-                        midiNote: note.midiNote,
+                        sourceReference: note.sourceReference,
+                        performance: note.performance,
                         isRest: note.isRest,
                         isMeasureRest: note.isMeasureRest,
                         isPrintObjectVisible: note.isPrintObjectVisible,
@@ -470,10 +502,6 @@ public struct MusicXMLStructureExpander {
                         isGrace: note.isGrace,
                         isCue: note.isCue,
                         staffTypeToken: note.staffTypeToken,
-                        graceSlash: note.graceSlash,
-                        graceStealTimePrevious: note.graceStealTimePrevious,
-                        graceStealTimeFollowing: note.graceStealTimeFollowing,
-                        graceMakeTimeTicks: note.graceMakeTimeTicks,
                         ties: note.ties,
                         slurs: note.slurs,
                         tuplets: note.tuplets,
@@ -482,9 +510,6 @@ public struct MusicXMLStructureExpander {
                         staff: note.staff,
                         voice: note.voice,
                         voiceToken: note.voiceToken,
-                        attackTicks: note.attackTicks,
-                        releaseTicks: note.releaseTicks,
-                        dynamicsOverrideVelocity: note.dynamicsOverrideVelocity,
                         articulations: note.articulations,
                         arpeggiates: note.arpeggiates,
                         performanceNotations: note.performanceNotations,
@@ -499,13 +524,14 @@ public struct MusicXMLStructureExpander {
                 outputTempoEvents.append(MusicXMLTempoEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
                     quarterBPM: event.quarterBPM,
                     scope: shiftedScope(event.scope),
                     placementToken: event.placementToken,
                     notationBeatUnitToken: event.notationBeatUnitToken,
                     notationBeatUnitDotCount: event.notationBeatUnitDotCount,
-                    notationPerMinute: event.notationPerMinute
+                    notationPerMinute: event.notationPerMinute,
+                    source: event.source, sourceDeclarations: event.sourceDeclarations
                 ))
             }
 
@@ -520,7 +546,7 @@ public struct MusicXMLStructureExpander {
                     var copied = event
                     copied.performedOccurrenceIndex = occurrenceIndex
                     copied.measureNumber = outputMeasureNumber
-                    copied.tick = currentMeasureStartTick + (event.tick - span.startTick)
+                    copied.tick = try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick)
                     outputSoundDirectives.append(copied)
                 }
             }
@@ -537,7 +563,7 @@ public struct MusicXMLStructureExpander {
                     performedOccurrenceIndex: occurrenceIndex,
                     partID: event.partID,
                     measureNumber: outputMeasureNumber,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
                     kind: event.kind,
                     controller: event.controller,
                     value: event.value,
@@ -553,8 +579,8 @@ public struct MusicXMLStructureExpander {
                 outputDynamicEvents.append(MusicXMLDynamicEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
-                    velocity: event.velocity,
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
+                    value: event.value,
                     scope: shiftedScope(event.scope),
                     source: event.source,
                     markToken: event.markToken,
@@ -575,16 +601,16 @@ public struct MusicXMLStructureExpander {
                     nextWedgeGroup += 1
                     wedgeGroupsInTraversal[sourceGroup] = performedGroup
                 }
-                outputWedgeEvents.append(ScoreWedgeEvent(
+                outputWedgeEvents.append(MusicXMLWedgeEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
                     sourceElementOrdinal: event.sourceElementOrdinal,
                     performedSpanGroup: performedGroup,
                     tick: directionOffsetResolver.absoluteTick(
-                        directionStartTick: currentMeasureStartTick, offsetTicks: event.tick - span.startTick
+                        directionStartTick: currentMeasureStartTick, offsetTicks: try MusicXMLTickPosition.difference(event.tick, span.startTick)
                     ),
                     writtenTick: directionOffsetResolver.absoluteTick(
-                        directionStartTick: currentMeasureStartTick, offsetTicks: event.writtenTick - span.startTick
+                        directionStartTick: currentMeasureStartTick, offsetTicks: try MusicXMLTickPosition.difference(event.writtenTick, span.startTick)
                     ),
                     kind: event.kind,
                     numberToken: event.numberToken,
@@ -599,7 +625,7 @@ public struct MusicXMLStructureExpander {
                 outputFermataEvents.append(MusicXMLFermataEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
                     scope: shiftedScope(event.scope),
                     source: event.source,
                     placementToken: event.placementToken,
@@ -608,28 +634,28 @@ public struct MusicXMLStructureExpander {
                     appearance: event.appearance, editorial: event.editorial
                 ))
             }
-            let sourceRange = span.startTick..<span.endTick
-            MusicXMLAttributeTraversal.append(source: original.timeSignatureEvents,
+            let sourceRange = span.startTick..<max(span.startTick, span.endTick)
+            try MusicXMLAttributeTraversal.append(source: original.timeSignatureEvents,
                 output: &outputTimeSignatureEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
                 tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
-                    ScoreTimeSignatureEvent(tick: $1, meter: $0.meter, scope: $0.scope)
+                    MusicXMLTimeSignatureEvent(tick: $1, meter: $0.meter, scope: $0.scope)
                 }
-            MusicXMLAttributeTraversal.append(source: original.keySignatureEvents,
+            try MusicXMLAttributeTraversal.append(source: original.keySignatureEvents,
                 output: &outputKeySignatureEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
                 tick: \.tick, scope: \.scope, staff: { $0.scope.staff },
                 restore: { .init(tick: $1, signature: $0.signature, scope: $0.scope) }) {
-                    ScoreKeySignatureEvent(tick: $1, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope)
+                    MusicXMLKeySignatureEvent(tick: $1, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope)
                 }
-            MusicXMLAttributeTraversal.append(source: original.clefEvents,
+            try MusicXMLAttributeTraversal.append(source: original.clefEvents,
                 output: &outputClefEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
-                tick: \.tick, scope: \.scope, staff: { $0.scope.staff ?? $0.numberToken.flatMap(Int.init) ?? 1 },
+                tick: \.tick, scope: \.scope, staff: { $0.scope.staff ?? $0.clef.staffNumber },
                 persists: { !$0.clef.isAdditional }) {
-                    ScoreClefEvent(tick: $1, clef: $0.clef, scope: $0.scope)
+                    MusicXMLClefEvent(tick: $1, clef: $0.clef, scope: $0.scope)
                 }
-            MusicXMLAttributeTraversal.append(source: original.transposeEvents,
+            try MusicXMLAttributeTraversal.append(source: original.transposeEvents,
                 output: &outputTransposeEvents, partIDs: orderedSelectedPartIDs,
                 sourceRange: sourceRange, outputTick: currentMeasureStartTick, discontinuous: discontinuous,
                 tick: \.tick, scope: \.scope, staff: { $0.scope.staff }) {
@@ -642,7 +668,7 @@ public struct MusicXMLStructureExpander {
                 outputOctaveShiftEvents.append(MusicXMLOctaveShiftEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
                     kind: event.kind,
                     size: event.size,
                     numberToken: event.numberToken,
@@ -655,7 +681,7 @@ public struct MusicXMLStructureExpander {
                 outputWordsEvents.append(MusicXMLWordsEvent(
                     sourceID: event.sourceID,
                     performedOccurrenceIndex: occurrenceIndex,
-                    tick: currentMeasureStartTick + (event.tick - span.startTick),
+                    tick: try MusicXMLTickPosition.retimed(event.tick, from: span.startTick, to: currentMeasureStartTick),
                     text: event.text,
                     scope: shiftedScope(event.scope),
                     placementToken: event.placementToken
@@ -677,40 +703,38 @@ public struct MusicXMLStructureExpander {
                     shifted.measureStartTick = currentMeasureStartTick
                     shifted.tick = directionOffsetResolver.absoluteTick(
                         directionStartTick: currentMeasureStartTick,
-                        offsetTicks: event.tick - event.measureStartTick)
+                        offsetTicks: try MusicXMLTickPosition.difference(event.tick, event.measureStartTick))
                     outputWrittenDirections.append(shifted)
                 }
                 for event in writtenBarlinesByMeasure[sourceSpan.occurrenceID] ?? [] {
                     var shifted = event
                     shifted.measureOccurrenceID = .init(sourceMeasureID: event.sourceMeasureID,
                                                         occurrenceIndex: occurrenceIndex)
-                    switch event.locationToken {
-                    case "left": shifted.tick = currentMeasureStartTick
-                    case "middle": shifted.tick = currentMeasureStartTick + (event.tick - sourceSpan.startTick)
-                    default: shifted.tick = currentMeasureStartTick + duration
+                    switch event.content.location {
+                    case .left: shifted.tick = currentMeasureStartTick
+                    case .middle: shifted.tick = try MusicXMLTickPosition.retimed(event.tick, from: sourceSpan.startTick, to: currentMeasureStartTick)
+                    default: shifted.tick = nextOutputTick
                     }
                     outputWrittenBarlines.append(shifted)
                 }
-                outputMeasures.append(ScoreMeasureSpan(
+                outputMeasures.append(MusicXMLMeasure(
                     partID: partID,
                     measureNumber: outputMeasureNumber,
                     sourceMeasureIndex: sourceSpan.sourceMeasureIndex,
                     sourceMeasureNumberToken: sourceSpan.sourceMeasureNumberToken,
                     occurrenceIndex: occurrenceIndex,
                     startTick: currentMeasureStartTick,
-                    endTick: currentMeasureStartTick + duration,
-                    repeatPass: pass
+                    endTick: nextOutputTick,
+                    repeatPass: pass,
+                    sourceReference: sourceSpan.sourceReference
                 ))
             }
 
-            outputTick += duration
+            outputTick = nextOutputTick
             outputMeasureNumber += 1
         }
 
-        outputNotes.sort { lhs, rhs in
-            if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
-            return (lhs.midiNote ?? -1) < (rhs.midiNote ?? -1)
-        }
+        outputNotes.sort { $0.tick < $1.tick }
         outputTempoEvents.sort { $0.tick < $1.tick }
         outputSoundDirectives.sort { $0.tick < $1.tick }
         outputPedalEvents.sort { lhs, rhs in
@@ -731,6 +755,9 @@ public struct MusicXMLStructureExpander {
         outputWordsEvents.sort { $0.tick < $1.tick }
 
         return MusicXMLScore(
+            ticksPerQuarter: original.ticksPerQuarter,
+            timeDeclarations: original.timeDeclarations.filter { selectedPartIDs.contains($0.partID) },
+            source: original.source,
             scoreVersion: original.scoreVersion,
             workTitle: original.workTitle,
             movementTitle: original.movementTitle,
@@ -752,8 +779,11 @@ public struct MusicXMLStructureExpander {
             writtenDirections: outputWrittenDirections,
             writtenBarlines: outputWrittenBarlines,
             writtenAttributes: original.writtenAttributes.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
-            writtenDefaults: original.writtenDefaults,
-            writtenMeasureAttributes: original.writtenMeasureAttributes.filter { selectedPartIDs.contains($0.key.partID) },
+            layoutDefaults: original.layoutDefaults,
+            measureLayouts: original.measureLayouts.filter { selectedPartIDs.contains($0.key.partID) },
+            partNames: original.partNames.filter { selectedPartIDs.contains($0.partID) },
+            sourceDefaults: original.sourceDefaults,
+            sourceMeasureAttributes: original.sourceMeasureAttributes.filter { selectedPartIDs.contains($0.key.partID) },
             measures: outputMeasures,
             repeatDirectives: [],
             endingDirectives: [],
@@ -777,9 +807,9 @@ public struct MusicXMLStructureExpander {
 
     private func sourceMeasureSpan(
         for partID: String,
-        matching primarySpan: ScoreMeasureSpan,
-        in measures: [ScoreMeasureSpan]
-    ) -> ScoreMeasureSpan? {
+        matching primarySpan: MusicXMLMeasure,
+        in measures: [MusicXMLMeasure]
+    ) -> MusicXMLMeasure? {
         if partID == primarySpan.partID { return primarySpan }
         let partMeasures = measures.filter { $0.partID == partID }
         return partMeasures.first {
@@ -792,7 +822,7 @@ public struct MusicXMLStructureExpander {
             ?? partMeasures.first { $0.measureNumber == primarySpan.measureNumber }
     }
 
-    private func shiftedScope(_ scope: ScoreEventScope) -> ScoreEventScope {
+    private func shiftedScope(_ scope: MusicXMLScope) -> MusicXMLScope {
         scope
     }
 }

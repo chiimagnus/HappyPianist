@@ -74,6 +74,8 @@ xcodebuild test -scheme HappyPianistCore-Package \
 ```
 
 测试入口、timeout、日志和资源配置以 Makefile、Package.swift 和 Xcode scheme 为准。
+macOS MCP 的 `run_command(background=true).timeoutMs` 限制整个进程寿命，应覆盖内部测试总预算及回执收尾；
+短时轮询使用 `wait_command.timeoutMs`，不要缩短 `run_command` 的执行期限。
 `make test:simulator` 限制 Simulator boot（180 秒）、destination 查找（60 秒）及整次 action（默认 900 秒）；
 `make test:device` 使用相同 destination 查找和单测试 timeout（默认 120 秒、最大 300 秒）。
 独立 UI scheme 默认单测试 300 秒、整次 action 1800 秒，以覆盖约 204 秒的完整基准曲目播放及连续真实窗口交互。
@@ -105,7 +107,8 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 `make check:dependencies` 使用 Python 标准库、SwiftPM manifest 的结构化输出及实际 Xcode 工程引用检查包级、target 级依赖和仓库内模块的源码 import，并核对两个 App 都编译全部 `Shared/` 源码且不引用对方的 Swift 文件。
 检查不构建、不启动模拟器、不下载依赖。因包含 Roamer 测试工程，需按现有配置将 Roamer 置于同级目录。ZIPFoundation 是已审核的外部依赖边界，实际版本解析与 SDK/Swift 语言检查仍由构建工具负责。
 
-模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。当前 MusicXML → MusicCore 是明确记录的过渡边，不代表[长期目标架构](architecture.md#target-package-boundaries)已完成。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
+模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。MusicXML 及其独立测试的依赖闭包仅含本 SDK、ZIPFoundation 和必要系统库，门禁不再允许 MusicXML → MusicCore 过渡边。
+独立 SDK 测试和普通公开消费者须同时保全既有类型化格式语义，按[独立能力验收](#independent-capability-acceptance)核对；依赖图通过不能代替实际能力验证。新增依赖或独立性迁移须同步维护此检查及隔离夹具，不绕过门禁。
 
 书写点方向专项由 `notationWrittenDirectionsRenderMeasuredSourceInkNotPlaybackEvents()` 验证 26 种标准力度、14 种节拍单位及两谱表、三视口、明暗主题的复合控制；MusicXML 核对八种导入组合、源顺序、书写／演奏位置及反复身份，Core 核对点方向与演奏事件隔离、父级 placement 和同方向实际墨迹间距。PianoNotation 独立验证字形边界及内容排列。
 

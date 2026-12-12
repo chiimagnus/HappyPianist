@@ -8,8 +8,8 @@ import Testing
 @Test
 func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/note-line-notation.musicxml"), encoding: .utf8)
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let hidden = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">").utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let hidden = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">").utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let hiddenExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: hidden)
     let lines = source.notes.flatMap(\.performanceNotations).filter { ["glissando", "slide", "wavy-line"].contains($0.rawElementToken) }
@@ -21,14 +21,14 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.isEmpty)
     let pairing = projection.noteLinePairing
     #expect(pairing.spans.count == 4)
     #expect(pairing.occurrences.count == 8)
     #expect(pairing.invalidEndpoints.isEmpty && pairing.unpairedVisits.isEmpty)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
     let drawn = prepared.noteLines
     #expect(drawn.count == 12)
     #expect(drawn.filter { $0.kind == .glissando }.count == 4)
@@ -56,8 +56,8 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
             $0.start.x >= 0 && $0.end.x <= 1 + 1e-9 && $0.phase >= 0 && $0.sourceWidth >= $0.end.x - $0.start.x
         })
     }
-    let hiddenProjection = ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     #expect(hiddenProjection.noteLinePairing.spans.count == 4)
     #expect(service.prepare(input: .init(projection: hiddenProjection,
-        measureSpans: hiddenExpanded.measures)).noteLines.isEmpty)
+        measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure))).noteLines.isEmpty)
 }

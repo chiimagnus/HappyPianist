@@ -1,31 +1,12 @@
 import Foundation
-import MusicCore
 
 extension MusicXMLParserDelegate {
-    func parseGraceStealFraction(_ rawValue: String?) -> Double? {
-        guard let rawValue = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-              rawValue.isEmpty == false,
-              let value = Double(rawValue),
-              value.isFinite
-        else {
-            return nil
-        }
-
-        let normalized: Double = if value > 1 {
-            value / 100.0
-        } else {
-            value
-        }
-
-        let clamped = min(1, max(0, normalized))
-        return clamped == 0 ? nil : clamped
-    }
-
-    func parseGraceMakeTimeTicks(_ rawValue: String?) -> Int? {
-        guard let ticks = parseNotePerformanceOffsetTicks(rawValue), ticks > 0 else {
-            return nil
-        }
-        return ticks
+    func notePerformanceQuantity(_ rawValue: String?) -> MusicXMLProjectedDecimal? {
+        guard let rawValue else { return nil }
+        let scalar = MusicXMLScalar(rawValue)
+        return .init(quantity: .init(units: scalar.value, divisions: currentDivisions,
+            lexicalValue: rawValue, sourceReference: state.currentSourceReference),
+            ticks: parseNotePerformanceOffsetTicks(rawValue))
     }
 
     func parseNotePerformanceOffsetTicks(_ rawValue: String?) -> Int? {
@@ -43,7 +24,10 @@ extension MusicXMLParserDelegate {
         guard divisions > 0 else { return nil }
 
         let ticksPerDivision = Double(state.normalizedTicksPerQuarter) / divisions
-        let offsetTicks = Int(offsetInDivisions * ticksPerDivision)
+        guard let offsetTicks = Int(exactly: (offsetInDivisions * ticksPerDivision).rounded(.towardZero)) else {
+            recordWrittenRhythmError(.invalidDuration)
+            return nil
+        }
         // A written zero is an explicit performance instruction, distinct from no attribute.
         return offsetTicks
     }
@@ -52,7 +36,7 @@ extension MusicXMLParserDelegate {
         guard state.isInNote else { return }
         let rawElementToken = elementName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard rawElementToken.isEmpty == false else { return }
-        let kind = ScorePerformanceNotationKind(rawValue: rawElementToken) ?? .other
+        let kind = MusicXMLPerformanceNotationKind(rawValue: rawElementToken) ?? .other
         let parent = state.elementPath.dropLast().last
         let attachment: MusicXMLParserDelegateState.PendingAccidentalAttachment?
         if kind == .accidentalMark {
@@ -87,7 +71,7 @@ extension MusicXMLParserDelegate {
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
     }
 
-    func recordTie(sourceElement: ScoreTieSourceElement, attributes: [String: String]) {
+    func recordTie(sourceElement: MusicXMLTieSourceElement, attributes: [String: String]) {
         guard state.isInNote else { return }
         state.noteTies.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
@@ -126,13 +110,13 @@ extension MusicXMLParserDelegate {
               state.elementPath.count >= 3 else { return }
         let path = Array(state.elementPath.suffix(3))
         guard path[0] == "tuplet", path[2] == elementName else { return }
-        let keyPath: WritableKeyPath<MusicXMLParserDelegateState.PendingTuplet, ScoreTupletPortion?>
+        let keyPath: WritableKeyPath<MusicXMLParserDelegateState.PendingTuplet, MusicXMLTupletPortion?>
         switch path[1] {
         case "tuplet-actual": keyPath = \.actual
         case "tuplet-normal": keyPath = \.normal
         default: return
         }
-        var portion = state.noteTuplets[index][keyPath: keyPath] ?? ScoreTupletPortion()
+        var portion = state.noteTuplets[index][keyPath: keyPath] ?? MusicXMLTupletPortion()
         switch elementName {
         case "tuplet-number":
             if let text { portion.numberToken = text }
@@ -176,11 +160,10 @@ extension MusicXMLParserDelegate {
         guard state.isInNote, state.isInTechnical else { return }
         state.noteFingerings.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
-            substitution: ScoreFingeringOption(sourceToken: attributes["substitution"]),
-            alternate: ScoreFingeringOption(sourceToken: attributes["alternate"]),
-            placementToken: normalizedNotationToken(attributes["placement"]),
-            hand: ScoreFingeringHand(sourceToken: attributes["hand"]),
-            appearance: ScoreFingeringAppearance(attributes: attributes,
+            substitution: MusicXMLFingeringOption(sourceToken: attributes["substitution"]),
+            alternate: MusicXMLFingeringOption(sourceToken: attributes["alternate"]),
+            hand: MusicXMLFingeringHand(sourceToken: attributes["hand"]),
+            appearance: MusicXMLFingeringAppearance(attributes: attributes,
                 isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible),
             text: nil
         ))
@@ -220,9 +203,9 @@ extension MusicXMLParserDelegate {
     }
 
     func finalizeNote() {
-        let noteType: ScoreNoteType?
+        let noteType: MusicXMLNoteType?
         if let typeToken = state.noteType {
-            guard let parsedType = ScoreNoteType(rawValue: typeToken.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            guard let parsedType = MusicXMLNoteType(rawValue: typeToken.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 recordWrittenRhythmError(.unsupportedType)
                 return
             }
@@ -247,19 +230,18 @@ extension MusicXMLParserDelegate {
         }
 
         let timeModification = timeModification()
-        let writtenRhythm: ScoreWrittenRhythm? = if state.noteIsMeasureRest && noteType == nil
-            && state.noteDotAttributes.count == 0 && timeModification == nil {
-            nil
-        } else {
-            ScoreWrittenRhythm(
-                noteType: noteType,
-                dotCount: state.noteDotAttributes.count,
-                timeModification: timeModification,
-                omittedTypeDuration: noteType == nil && !state.noteIsGrace ? state.noteDurationUnits.map {
-                    .init(units: $0, unitsPerQuarter: max(1, state.partDivisions[state.currentPartID] ?? 1))
-                } : nil
+        let writtenRhythm = MusicXMLRhythm(
+            noteType: noteType,
+            noteTypeToken: state.noteTypeToken,
+            dotCount: state.noteDotAttributes.count,
+            timeModification: timeModification,
+            duration: MusicXMLIntegerQuantity(
+                units: state.noteDurationUnits,
+                divisions: state.noteDurationDivisions ?? currentDivisions,
+                lexicalValue: state.noteDurationToken,
+                sourceReference: state.noteDurationReference
             )
-        }
+        )
 
         let currentTick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
         let startTick: Int
@@ -270,24 +252,26 @@ extension MusicXMLParserDelegate {
         } else {
             startTick = currentTick
             state.partLastNonChordStartTick[state.currentPartID] = startTick
-            state.partTick[state.currentPartID] = currentTick + duration
+            guard let nextTick = checkedTickSum(currentTick, duration) else { return }
+            state.partTick[state.currentPartID] = nextTick
         }
 
-        let writtenPitch: ScoreWrittenPitch? = if state.noteIsRest {
+        guard let noteEndTick = checkedTickSum(startTick, duration) else { return }
+        let writtenPitch: MusicXMLPitch? = if state.noteIsRest {
             nil
         } else if let step = state.noteStep, let octave = state.noteOctave {
-            ScoreWrittenPitch(
+            MusicXMLPitch(
                 step: step,
                 octave: octave,
                 alter: state.noteAlter ?? 0,
+                alterToken: state.noteAlterToken,
                 accidentalToken: state.noteAccidentalToken
             )
         } else {
             nil
         }
-        let midiNote = writtenPitch.flatMap(Self.makeMIDINote)
 
-        let sourceID = ScoreSourceNoteID(
+        let sourceID = MusicXMLNoteID(
             partID: state.currentPartID,
             sourceMeasureIndex: state.currentMeasureIndex,
             sourceMeasureNumberToken: state.currentMeasureNumberToken,
@@ -297,11 +281,11 @@ extension MusicXMLParserDelegate {
         )
         state.currentSourceNoteOrdinal += 1
 
-        func notationSourceID(_ ordinal: Int) -> ScoreNotationSourceID {
-            ScoreNotationSourceID(sourceNoteID: sourceID, sourceOrdinal: ordinal)
+        func notationSourceID(_ ordinal: Int) -> MusicXMLNotationID {
+            MusicXMLNotationID(sourceNoteID: sourceID, sourceOrdinal: ordinal)
         }
         let ties = state.noteTies.map { pending in
-            ScoreTie(
+            MusicXMLTie(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 sourceElement: pending.sourceElement,
                 attributes: pending.attributes,
@@ -309,14 +293,14 @@ extension MusicXMLParserDelegate {
             )
         }
         let slurs = state.noteSlurs.map { pending in
-            ScoreSlur(
+            MusicXMLSlur(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 attributes: pending.attributes,
                 isPrintObjectVisible: pending.isPrintObjectVisible
             )
         }
         let tuplets = state.noteTuplets.map { pending in
-            ScoreTuplet(
+            MusicXMLTuplet(
                 sourceID: notationSourceID(pending.sourceOrdinal),
                 typeToken: pending.typeToken,
                 numberToken: pending.numberToken,
@@ -335,12 +319,12 @@ extension MusicXMLParserDelegate {
             let ordinal = pending.sourceOrdinal ?? nextWrittenNotationOrdinal
             if pending.sourceOrdinal == nil { nextWrittenNotationOrdinal += 1 }
             if let editorial = pending.editorial { state.noteNotationEditorial[ordinal] = editorial }
-            let attachment: ScoreAccidentalMarkAttachment? = switch pending.accidentalAttachment {
+            let attachment: MusicXMLAccidentalMarkAttachment? = switch pending.accidentalAttachment {
             case .note: .note
             case let .ornament(owner): .ornament(owner.map(notationSourceID))
             case nil: nil
             }
-            return ScorePerformanceNotation(
+            return MusicXMLPerformanceNotation(
                 sourceID: notationSourceID(ordinal),
                 kind: pending.kind,
                 rawElementToken: pending.rawElementToken,
@@ -353,19 +337,18 @@ extension MusicXMLParserDelegate {
                 accidentalMarkAttachment: attachment, editorial: pending.editorial
             )
         }
-        let fingerings = state.noteFingerings.compactMap { pending -> ScoreFingering? in
+        let fingerings = state.noteFingerings.compactMap { pending -> MusicXMLFingering? in
             guard let text = pending.text else { return nil }
-            return ScoreFingering(
-                sourceID: ScoreFingeringSourceID(
+            return MusicXMLFingering(
+                sourceID: MusicXMLFingeringID(
                     sourceNoteID: sourceID,
                     sourceOrdinal: pending.sourceOrdinal
                 ),
                 text: text,
                 substitution: pending.substitution,
                 alternate: pending.alternate,
-                placementToken: pending.placementToken,
                 hand: pending.hand,
-                provenance: .score
+                appearance: pending.appearance
             )
         }
 
@@ -386,22 +369,17 @@ extension MusicXMLParserDelegate {
                     noteheadTextRuns: state.noteheadTextRuns,
                     accidentalAttributes: state.accidentalAttributes,
                     restDisplayPosition: state.restDisplayStepToken != nil || state.restDisplayOctaveToken != nil
-                        ? ScoreRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)
+                        ? MusicXMLRestDisplayPosition(stepToken: state.restDisplayStepToken, octaveToken: state.restDisplayOctaveToken)
                         : nil,
                     noteTypeSizeToken: state.noteTypeSizeToken,
                     nonArpeggiates: state.noteNonArpeggiates.map {
-                        ScoreNonArpeggiate(sourceID: notationSourceID($0.sourceOrdinal),
+                        MusicXMLNonArpeggiate(sourceID: notationSourceID($0.sourceOrdinal),
                             attributes: $0.attributes, isPrintObjectVisible: $0.isPrintObjectVisible)
                     },
-                    fingeringAppearances: Dictionary(uniqueKeysWithValues: state.noteFingerings.compactMap { pending in
-                        guard pending.text != nil else { return nil }
-                        return (ScoreFingeringSourceID(sourceNoteID: sourceID, sourceOrdinal: pending.sourceOrdinal),
-                                pending.appearance)
-                    }),
                     // Written-only declarations use the remaining note-local ordinals,
                     // preserving the established identities of performance notations.
                     articulationAppearances: state.noteArticulationAppearances.enumerated().map { index, pending in
-                        ScoreArticulationAppearance(
+                        MusicXMLArticulationAppearance(
                             sourceID: notationSourceID(state.nextNoteNotationSourceOrdinal + index),
                             rawElementToken: pending.rawElementToken, attributes: pending.attributes,
                             textToken: pending.textToken, isPrintObjectVisible: pending.isPrintObjectVisible, editorial: pending.editorial)
@@ -414,19 +392,19 @@ extension MusicXMLParserDelegate {
                     notationEditorial: state.noteNotationEditorial.merging(
                         Dictionary(uniqueKeysWithValues: state.noteArticulationAppearances.enumerated().compactMap { index, pending in
                             pending.editorial.map { (state.nextNoteNotationSourceOrdinal + index, $0) }
-                        })) { current, _ in current }
+                        })) { current, _ in current },
+                    noteheadToken: state.noteNoteheadToken,
+                    accidentalToken: state.noteAccidentalToken,
+                    hasAccidental: state.noteHasAccidental
                 ),
-                midiNote: midiNote,
+                sourceReference: state.noteSourceReference,
+                performance: state.notePerformance,
                 isRest: state.noteIsRest,
                 isMeasureRest: state.noteIsMeasureRest,
                 isPrintObjectVisible: state.noteIsPrintObjectVisible,
                 isChord: state.noteIsChord,
                 isGrace: state.noteIsGrace,
                 isCue: state.noteIsCue,
-                graceSlash: state.noteGraceSlash,
-                graceStealTimePrevious: state.noteGraceStealTimePrevious,
-                graceStealTimeFollowing: state.noteGraceStealTimeFollowing,
-                graceMakeTimeTicks: state.noteGraceMakeTimeTicks,
                 ties: ties,
                 slurs: slurs,
                 tuplets: tuplets,
@@ -435,12 +413,9 @@ extension MusicXMLParserDelegate {
                 staff: state.noteStaff,
                 voice: state.noteVoice,
                 voiceToken: state.noteVoiceToken,
-                attackTicks: state.noteAttackTicks,
-                releaseTicks: state.noteReleaseTicks,
-                dynamicsOverrideVelocity: state.noteDynamicsOverrideVelocity,
                 articulations: noteEditorial?.isReference == true ? [] : state.noteArticulations,
                 arpeggiates: state.noteArpeggiates.map {
-                    ScoreArpeggiate(sourceID: notationSourceID($0.sourceOrdinal), attributes: $0.attributes,
+                    MusicXMLArpeggiate(sourceID: notationSourceID($0.sourceOrdinal), attributes: $0.attributes,
                                     isPrintObjectVisible: $0.isPrintObjectVisible)
                 },
                 performanceNotations: performanceNotations,
@@ -453,7 +428,7 @@ extension MusicXMLParserDelegate {
             state.fermataEvents.append(
                 MusicXMLFermataEvent(
                     tick: startTick,
-                    scope: ScoreEventScope(
+                    scope: MusicXMLScope(
                         partID: state.currentPartID,
                         staff: state.noteStaff,
                         voice: state.noteVoice
@@ -468,7 +443,6 @@ extension MusicXMLParserDelegate {
             )
         }
 
-        let noteEndTick = startTick + duration
         let currentMax = state.partMeasureMaxTick[state.currentPartID] ?? state.currentMeasureStartTick
         state.partMeasureMaxTick[state.currentPartID] = max(
             currentMax,
@@ -477,37 +451,29 @@ extension MusicXMLParserDelegate {
         )
     }
 
-    private func timeModification() -> ScoreTimeModification? {
+    private func timeModification() -> MusicXMLTimeModification? {
         if state.noteTimeModificationActualNotes != nil ||
             state.noteTimeModificationNormalNotes != nil ||
             state.noteTimeModificationNormalType != nil ||
             state.noteTimeModificationNormalDotCount > 0
         {
-            ScoreTimeModification(
+            MusicXMLTimeModification(
                 actualNotes: state.noteTimeModificationActualNotes,
                 normalNotes: state.noteTimeModificationNormalNotes,
                 normalTypeToken: state.noteTimeModificationNormalType,
-                normalDotCount: state.noteTimeModificationNormalDotCount
+                normalDotCount: state.noteTimeModificationNormalDotCount,
+                actualNotesToken: state.noteTimeModificationActualNotesToken,
+                normalNotesToken: state.noteTimeModificationNormalNotesToken
             )
         } else {
             nil
         }
     }
 
-    private func recordWrittenRhythmError(_ failure: MusicXMLWrittenRhythmFailure) {
+    func recordWrittenRhythmError(_ failure: MusicXMLWrittenRhythmFailure) {
         if state.writtenRhythmError == nil {
             state.writtenRhythmError = .invalidWrittenRhythm(failure)
         }
     }
 
-    static func makeMIDINote(_ pitch: ScoreWrittenPitch) -> Int? {
-        let roundedAlter = pitch.alter.rounded()
-        guard abs(pitch.alter - roundedAlter) < 0.000_001 else { return nil }
-        let stepBase: [String: Int] = [
-            "C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11,
-        ]
-        guard let base = stepBase[pitch.step] else { return nil }
-        let value = (pitch.octave + 1) * 12 + base + Int(roundedAlter)
-        return (0 ... 127).contains(value) ? value : nil
-    }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 
@@ -22,16 +21,16 @@ func publicReaderRetainsIndependentInstrumentParts(timewise: Bool) throws {
     let document = timewise
         ? "<score-timewise version=\"4.0\">\(header)<measure number=\"1\"><part id=\"FL\">\(flute)</part><part id=\"VC\">\(cello)</part></measure></score-timewise>"
         : "<score-partwise version=\"4.0\">\(header)<part id=\"FL\"><measure number=\"1\">\(flute)</measure></part><part id=\"VC\"><measure number=\"1\">\(cello)</measure></part></score-partwise>"
-    let score = try MusicXMLParser().parse(data: Data(document.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(document.utf8))
 
     #expect(score.partMetadata.map(\.partID) == ["FL", "VC"])
     #expect(score.partMetadata.compactMap(\.name) == ["Flute", "Cello"])
     #expect(score.notes.map(\.partID) == ["FL", "VC"])
-    #expect(score.notes.compactMap(\.midiNote) == [79, 48])
+    #expect(score.notes.compactMap(\.writtenPitch) == [.init(step: "G", octave: 5, alter: 0), .init(step: "C", octave: 3, alter: 0)])
     #expect(score.notes.compactMap(\.voice) == [1, 2])
     #expect(score.notes.compactMap(\.staff) == [1, 1])
     #expect(Set(score.notes.compactMap(\.sourceID)).count == 2)
-    #expect(score.notes.allSatisfy { $0.durationTicks == ScoreTimebase.ticksPerQuarter })
+    #expect(score.notes.allSatisfy { $0.durationTicks == 3840 })
     let filtered = score.filtering(toPartIDs: ["VC"])
     #expect(filtered.notes == Array(score.notes.suffix(1)))
     #expect(filtered.partMetadata.map(\.partID) == ["VC"])

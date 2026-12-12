@@ -43,9 +43,10 @@ public func validateMusicXMLImportCandidate(
     try validator.validateRegularFile(at: fileURL)
     guard fileURL.pathExtension.localizedLowercase == "mxl" else { return }
 
+    let data = try validator.readRegularFile(at: fileURL)
     let archive: Archive
     do {
-        archive = try Archive(url: fileURL, accessMode: .read)
+        archive = try Archive(data: data, accessMode: .read)
     } catch {
         throw MXLReaderError.invalidArchive
     }
@@ -67,7 +68,24 @@ struct MusicXMLImportSafetyValidator {
 
     func readRegularFile(at url: URL) throws -> Data {
         try validateRegularFile(at: url)
-        return try Data(contentsOf: url)
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while true {
+            try Task.checkCancellation()
+            guard let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
+            guard Int64(chunk.count) <= policy.maximumRawFileBytes - Int64(data.count) else {
+                throw MusicXMLImportSafetyRejection.sourceFileTooLarge
+            }
+            data.append(chunk)
+        }
+        return data
+    }
+
+    func validateData(_ data: Data) throws {
+        guard Int64(data.count) <= policy.maximumRawFileBytes else {
+            throw MusicXMLImportSafetyRejection.sourceFileTooLarge
+        }
     }
 
     func validateRegularFile(at url: URL) throws {
@@ -94,10 +112,11 @@ struct MusicXMLImportSafetyValidator {
             guard uncompressedBytes <= policy.maximumEntryUncompressedBytes else {
                 throw MusicXMLImportSafetyRejection.archiveEntryIsTooLarge
             }
-            totalUncompressedBytes += uncompressedBytes
-            guard totalUncompressedBytes <= policy.maximumTotalUncompressedBytes else {
+            let total = totalUncompressedBytes.addingReportingOverflow(uncompressedBytes)
+            guard !total.overflow, total.partialValue <= policy.maximumTotalUncompressedBytes else {
                 throw MusicXMLImportSafetyRejection.archiveTotalIsTooLarge
             }
+            totalUncompressedBytes = total.partialValue
             let denominator = max(1, compressedBytes)
             guard Double(uncompressedBytes) / Double(denominator) <= policy.maximumCompressionRatio else {
                 throw MusicXMLImportSafetyRejection.archiveCompressionRatioIsTooHigh

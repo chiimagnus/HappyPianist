@@ -40,22 +40,22 @@ func barlineStylesShareStrokeGeometryAndSpacing() {
 @Test
 func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
     let source = ScoreMeasureOccurrenceID(sourceMeasureID: .init(partID: "P1", sourceMeasureIndex: 1), occurrenceIndex: 0)
-    func bar(_ style: String?, staff: Int? = nil, color: String? = nil,
+    func bar(_ style: ScoreWrittenBarline.Style, staff: Int? = nil, color: UInt32? = nil,
              direction: ScoreWrittenBarline.RepeatDirection? = nil) -> ScoreWrittenBarline {
         .init(measureOccurrenceID: source, sourceOrdinal: 0, tick: 100,
-              staff: staff, locationToken: "right", styleToken: style,
-              colorToken: color, repeatDirection: direction)
+              staff: staff, location: .right, style: style,
+              color: color, repeatDirection: direction)
     }
 
     let hiddenUpper = GrandStaffBarlineLayout.prepare(implicitTicks: [100],
-        written: [bar("none", staff: 1)], marks: [])
+        written: [bar(.none, staff: 1)], marks: [])
     let split = try #require(hiddenUpper[100])
     #expect(split.map(\.staffNumber) == [1, 2])
     #expect(!split[0].appearance.isVisible)
     #expect(split[1].appearance.isVisible)
 
     let joined = GrandStaffBarlineLayout.prepare(implicitTicks: [100],
-        written: [bar(nil, direction: .backward), bar(nil, direction: .forward)], marks: [])
+        written: [bar(.lightHeavy, direction: .backward), bar(.heavyLight, direction: .forward)], marks: [])
     let boundary = try #require(joined[100]?.first)
     #expect(joined[100]?.count == 1)
     #expect(boundary.staffNumber == nil)
@@ -64,7 +64,7 @@ func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
     #expect(boundary.appearance.layers.first?.ink.strokes.count == 3)
 
     let conflicting = GrandStaffBarlineLayout.prepare(implicitTicks: [100],
-        written: [bar("light-heavy", color: "#FF0000"), bar("heavy-light", color: "#0000FF")], marks: [])
+        written: [bar(.lightHeavy, color: 0xFFFF0000), bar(.heavyLight, color: 0xFF0000FF)], marks: [])
     let layers = try #require(conflicting[100]?.first?.appearance.layers)
     #expect(layers.map(\.argb) == [0xFFFF0000, 0xFF0000FF])
     #expect(layers[0].offset + layers[0].ink.horizontalExtent < layers[1].offset - layers[1].ink.horizontalExtent)
@@ -73,20 +73,19 @@ func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
 @Test
 func repeatWingsAttachToTheirOwnFullStrokesAndReserveInk() throws {
     let measure = ScoreMeasureOccurrenceID(sourceMeasureID: .init(partID: "P1", sourceMeasureIndex: 1), occurrenceIndex: 0)
-    func bar(_ direction: ScoreWrittenBarline.RepeatDirection?, _ wing: String?,
-             style: String? = nil, staff: Int? = nil, color: String? = nil) -> ScoreWrittenBarline {
+    func bar(_ direction: ScoreWrittenBarline.RepeatDirection?, _ wing: ScoreWrittenBarline.RepeatWing,
+             style: ScoreWrittenBarline.Style, staff: Int? = nil, color: UInt32? = nil) -> ScoreWrittenBarline {
         .init(measureOccurrenceID: measure, sourceOrdinal: 0, tick: 100, staff: staff,
-              locationToken: "right", styleToken: style, colorToken: color,
-              repeatDirection: direction, repeatWingToken: wing)
+              location: .right, style: style, color: color,
+              repeatDirection: direction, repeatWing: wing)
     }
     func appearances(_ bars: [ScoreWrittenBarline]) -> [GrandStaffBarlineAppearance] {
         GrandStaffBarlineLayout.prepare(implicitTicks: [100], written: bars, marks: [])[100, default: []].map(\.appearance)
     }
     for direction in [ScoreWrittenBarline.RepeatDirection.forward, .backward] {
         for wing in ScoreWrittenBarline.RepeatWing.allCases {
-            let fact = bar(direction, wing.rawValue, color: "#FF0000")
+            let fact = bar(direction, wing, style: direction == .forward ? .heavyLight : .lightHeavy, color: 0xFFFF0000)
             #expect(fact.repeatWing == wing)
-            #expect(fact.repeatWingToken == wing.rawValue)
             let appearance = try #require(appearances([fact]).first)
             let expected = wing == .none ? 0 : (wing == .doubleStraight || wing == .doubleCurved ? 2 : 1)
             #expect(appearance.wings.count == expected)
@@ -102,20 +101,17 @@ func repeatWingsAttachToTheirOwnFullStrokesAndReserveInk() throws {
             if expected == 2 { #expect(appearance.wings.map(\.width) == [0.5, 0.16]) }
         }
     }
-    #expect(bar(.forward, nil).repeatWing == .none)
-    #expect(bar(.forward, "unknown").repeatWing == .none)
-    #expect(bar(nil, "curved").repeatWing == .none)
-    #expect(appearances([bar(.backward, "curved", style: "none")]).first?.wings.isEmpty == true)
-    #expect(appearances([bar(.backward, "curved", style: "short")]).first?.wings.isEmpty == true)
-    let joined = try #require(appearances([bar(.backward, "double-curved"), bar(.forward, "straight")]).first)
+    #expect(appearances([bar(.backward, .curved, style: .none)]).first?.wings.isEmpty == true)
+    #expect(appearances([bar(.backward, .curved, style: .short)]).first?.wings.isEmpty == true)
+    let joined = try #require(appearances([bar(.backward, .doubleCurved, style: .lightHeavy), bar(.forward, .straight, style: .heavyLight)]).first)
     #expect(joined.layers.first?.ink == .joinedRepeats())
     #expect(joined.wings.count == 3)
     #expect(joined.wings.filter { $0.direction == .forward }.map(\.offset) == [0])
     #expect(joined.wings.filter { $0.direction == .backward }.map(\.offset) == [0, -0.73])
-    let hiddenAtJoin = appearances([bar(.backward, "none"), bar(.forward, "none"), bar(.forward, "curved", style: "none")])
+    let hiddenAtJoin = appearances([bar(.backward, .none, style: .lightHeavy), bar(.forward, .none, style: .heavyLight), bar(.forward, .curved, style: .none)])
     #expect(hiddenAtJoin.first?.layers.first?.ink == .joinedRepeats())
     #expect(hiddenAtJoin.first?.wings.isEmpty == true)
-    let split = appearances([bar(.forward, "straight", staff: 1), bar(.backward, "curved", staff: 2)])
+    let split = appearances([bar(.forward, .straight, style: .heavyLight, staff: 1), bar(.backward, .curved, style: .lightHeavy, staff: 2)])
     #expect(split.count == 2)
     #expect(split[0].wings.first?.direction == .forward)
     #expect(split[1].wings.first?.direction == .backward)

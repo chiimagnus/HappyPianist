@@ -1,15 +1,15 @@
 import Foundation
-import MusicCore
 
 final class MusicXMLParserDelegate: NSObject {
     typealias TempoSource = MusicXMLParserDelegateState.TempoSource
     typealias RawTempoEvent = MusicXMLParserDelegateState.RawTempoEvent
 
-    var state = MusicXMLParserDelegateState()
+    var state: MusicXMLParserDelegateState
     private let isCancelled: @Sendable () -> Bool
     private(set) var wasCancelled = false
 
-    init(isCancelled: @escaping @Sendable () -> Bool) {
+    init(ticksPerQuarter: Int, isCancelled: @escaping @Sendable () -> Bool) {
+        state = MusicXMLParserDelegateState(ticksPerQuarter: ticksPerQuarter)
         self.isCancelled = isCancelled
         super.init()
     }
@@ -61,7 +61,7 @@ final class MusicXMLParserDelegate: NSObject {
         state.dynamicEvents
     }
 
-    var wedgeEvents: [ScoreWedgeEvent] {
+    var wedgeEvents: [MusicXMLWedgeEvent] {
         state.wedgeEvents
     }
 
@@ -69,15 +69,15 @@ final class MusicXMLParserDelegate: NSObject {
         state.fermataEvents
     }
 
-    var timeSignatureEvents: [ScoreTimeSignatureEvent] {
+    var timeSignatureEvents: [MusicXMLTimeSignatureEvent] {
         state.timeSignatureEvents
     }
 
-    var keySignatureEvents: [ScoreKeySignatureEvent] {
+    var keySignatureEvents: [MusicXMLKeySignatureEvent] {
         state.keySignatureEvents
     }
 
-    var clefEvents: [ScoreClefEvent] {
+    var clefEvents: [MusicXMLClefEvent] {
         state.clefEvents
     }
 
@@ -103,9 +103,9 @@ final class MusicXMLParserDelegate: NSObject {
 
     var writtenAttributes: [MusicXMLWrittenAttribute] { state.writtenAttributes }
     var writtenDefaults: MusicXMLWrittenElement? { state.writtenDefaults }
-    var writtenMeasureAttributes: [ScoreSourceMeasureID: [String: String]] { state.writtenMeasureAttributes }
+    var writtenMeasureAttributes: [MusicXMLMeasureID: [String: String]] { state.writtenMeasureAttributes }
 
-    var measures: [ScoreMeasureSpan] {
+    var measures: [MusicXMLMeasure] {
         state.measures
     }
 

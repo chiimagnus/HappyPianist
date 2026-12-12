@@ -66,7 +66,7 @@ private enum CorpusScoreSnapshotError: Error, LocalizedError {
 }
 
 private func makeSnapshotBaseline(_ fixture: PianoPerformanceCorpusFixture) throws -> FixtureScoreSnapshotBaseline {
-    let parsed = try MusicXMLParser().parse(fileURL: fixture.url)
+    let parsed = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: parsed)
     let includedPartIDs = Set(parsed.notes.map(\.partID))
     let primaryPartID = instruments.first?.memberPartIDs.first
@@ -81,7 +81,7 @@ private func makeSnapshotBaseline(_ fixture: PianoPerformanceCorpusFixture) thro
         from: performedOrder.score,
         performanceTimingEnabled: true
     )
-    let notation = ScoreNotationProjection(plan: plan, sourceScore: parsed, instruments: instruments)
+    let notation = try ScoreNotationProjection(plan: plan, sourceScore: parsed, instruments: instruments)
     let snapshot = MusicXMLScoreSnapshot()
 
     return FixtureScoreSnapshotBaseline(

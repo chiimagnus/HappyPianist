@@ -63,7 +63,7 @@ struct MXLReaderTests {
         let data = try reader.readScoreXMLData(from: mxlURL)
 
         #expect(data == sourceData)
-        let score = try MusicXMLParser().parse(fileURL: mxlURL)
+        let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: mxlURL)
         #expect(score.notes.count == 1)
         #expect(score.workTitle == "Étude <1> & 第1曲")
         #expect(score.composers == ["李 & 王"])

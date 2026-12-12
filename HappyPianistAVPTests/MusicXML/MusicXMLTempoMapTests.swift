@@ -12,7 +12,7 @@ func tempoMapFixedBPMTickToSeconds() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
@@ -30,12 +30,12 @@ func tempoMapIntegratesAcrossTempoChange() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
                 tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
@@ -52,7 +52,7 @@ func tempoMapInsertsTickZeroWhenFirstEventIsLater() {
             MusicXMLTempoEvent(
                 tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ]
     )
@@ -67,12 +67,12 @@ func tempoMapIntegratesAcrossLinearRitardandoRamp() {
             MusicXMLTempoEvent(
                 tick: 0,
                 quarterBPM: 120,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
             MusicXMLTempoEvent(
                 tick: ScoreTimebase.ticksPerQuarter,
                 quarterBPM: 60,
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
             ),
         ],
         tempoRamps: [
@@ -85,7 +85,7 @@ func tempoMapIntegratesAcrossLinearRitardandoRamp() {
 
 @Test
 func tempoMapReportsTickDomainBPMInsideRamp() {
-    let scope = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+    let scope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
     let map = MusicXMLTempoMap(
         tempoEvents: [
             MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: scope),
@@ -97,7 +97,7 @@ func tempoMapReportsTickDomainBPMInsideRamp() {
                 endTick: ScoreTimebase.ticksPerQuarter,
                 startQuarterBPM: 120,
                 endQuarterBPM: 60,
-                scope: scope
+                scope: MusicXMLCoreMapping.scope(scope)
             ),
         ]
     )

@@ -58,17 +58,19 @@ func allCanonicalClusterNamesPreserveWrittenInk() throws {
     <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
     <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>\(notes)</measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let control = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<notehead smufl=\"[^\"]*\">other</notehead>", with: "", options: .regularExpression).utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(of: "<notehead smufl=\"[^\"]*\">other</notehead>", with: "", options: .regularExpression).utf8))
     let plan = makeTestScorePerformancePlan(from: source)
     let controlPlan = makeTestScorePerformancePlan(from: control)
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source)
-    #expect(projection.sourceNotes.compactMap { $0.appearance.noteheadSMuFLName } == names)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source)
+    #expect(source.notes.compactMap { $0.appearance.notehead.sourceAttributes.sourceValue(for: "smufl") } == names)
+    #expect(projection.sourceNotes.map(\.appearance) == source.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance) })
+    #expect(projection.sourceNotes.compactMap { $0.appearance.noteheadStyle.smuflName } == names)
     #expect(projection.fallbacks.isEmpty)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures, viewportWidthStaffSpaces: 1000)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(layout.items.count == names.count)
     for item in layout.items {
         #expect(item.noteheadBounds(metrics: .init()) != nil)
@@ -92,9 +94,9 @@ func namedClusterGroupingRespectsExplicitFamiliesAndFixedIntervals() throws {
     <note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><notehead smufl="noteheadClusterRoundBlack">other</notehead></note>
     </measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures, viewportWidthStaffSpaces: 1000)
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.count == 10)
     let grouped = layout.items.compactMap { item in item.noteheadInk?.clusterSpan.map { (item, $0) } }
@@ -116,12 +118,12 @@ func namedClusterComponentsShareOneMeasuredBodyAcrossRepeats() throws {
     <note><chord/><pitch><step>G</step><octave>5</octave></pitch><duration>2</duration><type>half</type><notehead smufl="noteheadClusterHalfTop">other</notehead></note>
     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.isEmpty)
-    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 1000)
+    let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(layout.items.count == 6)
     let groups = Dictionary(grouping: layout.items.compactMap { item in
         item.noteheadInk?.clusterSpan.map { (item, $0) }

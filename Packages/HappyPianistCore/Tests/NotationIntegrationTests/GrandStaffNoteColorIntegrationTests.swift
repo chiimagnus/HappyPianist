@@ -7,7 +7,7 @@ import Testing
 
 @Test
 func noteColorInheritsIntoWrittenComponentsWithoutChangingPerformance() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     for staff in [1, 2] {
@@ -35,20 +35,19 @@ func noteColorInheritsIntoWrittenComponentsWithoutChangingPerformance() throws {
                 let source = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
-                #expect(source.notes[0].appearance.noteAttributes["color"] == parent)
-                #expect(projection.sourceNotes[0].appearance == source.notes[0].appearance)
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                #expect(source.notes[0].appearance.note.sourceAttributes.sourceValue(for: "color") == parent)
+                #expect(projection.sourceNotes[0].appearance == MusicXMLCoreMapping.noteAppearance(source.notes[0].appearance))
                 #expect(performed.notes.map(\.appearance) == source.notes.map(\.appearance) + source.notes.map(\.appearance))
-                return (service.makeLayout(projection: projection, measureSpans: performed.measures,
+                return (service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 240, scrollTick: 0), plan)
             }
             let (plain, plan) = try snapshot(parent: nil, component: nil)
-            for parent in ["#FF0000", "#8000FF00", "#000000FF"] {
-                for child in [nil, "#0000FF", "#00000000", "#invalid"] as [String?] {
+            for (parent, inherited) in [("#FF0000", UInt32(0xFFFF0000)), ("#8000FF00", 0x8000FF00), ("#000000FF", 0x000000FF)] {
+                for (child, childARGB) in [(nil, nil), ("#0000FF", UInt32(0xFF0000FF)), ("#00000000", 0x00000000), ("#invalid", nil)] as [(String?, UInt32?)] {
                     for explicitStem in [false, true] where child == nil || explicitStem {
                         let (layout, styledPlan) = try snapshot(parent: parent, component: child, explicitStem: explicitStem)
-                        let inherited = GrandStaffWrittenColor.argb(parent)
-                        let expected = GrandStaffWrittenColor.argb(child) ?? inherited
+                        let expected = childARGB ?? inherited
                         #expect(styledPlan.noteEvents == plan.noteEvents)
                         #expect(layout != plain)
                         if isRest {
@@ -91,7 +90,7 @@ func noteColorInheritsIntoWrittenComponentsWithoutChangingPerformance() throws {
 
 @Test
 func noteColorKeepsSharedShaftAndBeamOwnershipIndependent() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let service = GrandStaffNotationLayoutService()
     for staff in [1, 2] {
         for hidden in [false, true] {
@@ -113,11 +112,11 @@ func noteColorKeepsSharedShaftAndBeamOwnershipIndependent() throws {
                 """
                 let score = try parser.parse(data: Data(xml.utf8))
                 let plan = makeTestScorePerformancePlan(from: score)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
-                let layout = service.makeLayout(projection: projection, measureSpans: score.measures,
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+                let layout = service.makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 240, scrollTick: 0)
                 let staticLayout = service.makeLayout(projection: ScoreNotationProjection(sourceNotes: projection.sourceNotes),
-                    measureSpans: score.measures, viewportWidthStaffSpaces: 240, scrollTick: 0)
+                    measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 240, scrollTick: 0)
                 return (layout, staticLayout, plan)
             }
             let (plain, _, plan) = try snapshot(styled: false)

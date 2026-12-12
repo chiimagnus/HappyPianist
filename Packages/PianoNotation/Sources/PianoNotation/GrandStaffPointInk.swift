@@ -17,17 +17,23 @@ struct GrandStaffPointInk: Equatable {
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
                      metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
-        var attributes = source.attributes
-        let enclosure = attributes.removeValue(forKey: "enclosure")
-        let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.removeValue(forKey: "rotation"))
-        let horizontal = attributes.removeValue(forKey: "halign") ?? attributes["justify"]
-        let vertical = attributes.removeValue(forKey: "valign")
+        var attributes = source.style
+        let enclosure = attributes.enclosure
+        let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.rotation)
+        let horizontal = attributes.horizontalAlignment
+            ?? (attributes.declaredFields.contains(.horizontalAlignment) ? nil : attributes.justification)
+        let vertical = attributes.verticalAlignment
+        attributes.enclosure = nil
+        attributes.rotation = nil
+        attributes.horizontalAlignment = nil
+        attributes.verticalAlignment = nil
+        attributes.declaredFields.subtract([.enclosure, .rotation, .horizontalAlignment, .verticalAlignment])
         var sizeRatio = 0.0
         // The native shaper is shared by all written text; the caller owns the
         // font's reference em in staff spaces.
         let path = CGMutablePath()
         var components: [(CGPath, UInt32?)] = []
-        let defaultARGB = GrandStaffWrittenColor.argb(source.attributes["color"])
+        let defaultARGB = source.style.color
         var pen: Double = 0
         let pedal = kind == .pedalStart || kind == .pedalStop || kind == .pedalChange
         for run in source.runs {
@@ -36,14 +42,15 @@ struct GrandStaffPointInk: Equatable {
             var argb = defaultARGB
             switch run {
             case let .text(text, local):
-                var style = metrics.wordAttributes(attributes.merging(local) { _, explicit in explicit })
-                argb = GrandStaffWrittenColor.argb(local["color"]) ?? defaultARGB
+                var style = metrics.wordAttributes(attributes.merging(local))
+                argb = local.color ?? defaultARGB
                 if kind == .dynamic {
-                    style["font-style"] = style["font-style"] ?? "italic"
-                    style["font-weight"] = style["font-weight"] ?? "bold"
+                    let declared = style.declaredFields
+                    if !declared.contains(.fontStyle) { style.fontStyle = .italic }
+                    if !declared.contains(.fontWeight) { style.fontWeight = .bold }
                 }
                 let em = kind == .dynamic ? 1.15 : 0.92
-                sizeRatio = max(sizeRatio, metrics.wordFontRatio(style["font-size"], referenceEmStaffSpaces: em))
+                sizeRatio = max(sizeRatio, metrics.wordFontRatio(style.fontSize, referenceEmStaffSpaces: em))
                 shaped = GrandStaffWrittenTextInk.measure(text, attributes: style,
                     referenceEmStaffSpaces: em, metrics: metrics)
             case let .dynamic(token):
@@ -73,7 +80,7 @@ struct GrandStaffPointInk: Equatable {
             }
             switch run {
             case .text: break
-            default: sizeRatio = max(sizeRatio, metrics.musicFontRatio(attributes["font-size"]))
+            default: sizeRatio = max(sizeRatio, metrics.musicFontRatio(attributes.fontSize))
             }
             var placement = CGAffineTransform(a: 1, b: 0, c: 0,
                 d: reflected ? -1 : 1, tx: pen, ty: 0)
@@ -87,7 +94,7 @@ struct GrandStaffPointInk: Equatable {
         if let enclosure,
            let outline = GrandStaffWrittenTextInk.enclosurePath(enclosure,
                 bounds: path.boundingBoxOfPath.insetBy(dx: -0.18 * sizeRatio, dy: -0.18 * sizeRatio)) {
-            let ink = outline.copy(strokingWithWidth: metrics.lineWidth("enclosure", fallback: 0.065 * sizeRatio),
+            let ink = outline.copy(strokingWithWidth: metrics.lineWidth(.enclosure, fallback: 0.065 * sizeRatio),
                 lineCap: .butt, lineJoin: .round, miterLimit: 2)
             path.addPath(ink)
             components.append((ink, defaultARGB))
@@ -101,16 +108,16 @@ struct GrandStaffPointInk: Equatable {
         let box = path.boundingBoxOfPath
         let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
         let x: Double = switch horizontal {
-        case "left": box.minX
-        case "center": box.midX
-        case "right": box.maxX
+        case .left: box.minX
+        case .center: box.midX
+        case .right: box.maxX
         default: defaultLeading ? box.minX : box.midX
         }
         let y: Double = switch vertical {
-        case "top": box.maxY
-        case "bottom": box.minY
-        case "baseline": 0
-        case "middle": box.midY
+        case .top: box.maxY
+        case .bottom: box.minY
+        case .baseline: 0
+        case .middle: box.midY
         default: pedal ? 0 : box.midY
         }
         var transform = CGAffineTransform(a: editorialScale, b: 0, c: 0, d: editorialScale,

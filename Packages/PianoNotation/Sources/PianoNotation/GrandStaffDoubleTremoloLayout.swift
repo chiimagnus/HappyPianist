@@ -100,11 +100,11 @@ struct GrandStaffDoubleTremoloLayout {
         let itemsByChordID = Dictionary(grouping: items, by: { $0.chordID ?? "" })
         typealias Point = GrandStaffDoubleTremoloSegment.Point
         func endpoint(_ chord: GrandStaffNotationChord, _ items: [GrandStaffNotationItem],
-                      placement: String?, strokes: Int) -> Point? {
+                      placement: ScorePlacement?, strokes: Int) -> Point? {
             guard let first = items.first else { return nil }
             let hasStem = chord.stem.isVisible && chord.noteType.grandStaffHasStem
             let isAbove = hasStem ? chord.stem.direction == .up
-                : GrandStaffNotationPlacement.vertical(sourceToken: placement, voice: first.voice) == .above
+                : GrandStaffNotationPlacement.vertical(placement: placement, voice: first.voice) == .above
             let item: GrandStaffNotationItem
             if hasStem, let stemItem = items.first(where: { $0.occurrenceID == chord.stem.endItemID }) {
                 item = stemItem
@@ -128,9 +128,9 @@ struct GrandStaffDoubleTremoloLayout {
             let stopID = "chord-\(visit.stopChordID.description)"
             guard let first = chordsByID[startID], let last = chordsByID[stopID],
                   let a = itemsByChordID[startID], let b = itemsByChordID[stopID],
-                  let start = endpoint(first, a, placement: visit.span.startEndpoints.first?.notation.placementToken,
+                  let start = endpoint(first, a, placement: visit.span.startEndpoints.first?.notation.style.placement,
                     strokes: visit.span.strokes),
-                  let end = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.placementToken,
+                  let end = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.style.placement,
                     strokes: visit.span.strokes), end.x > start.x else { return nil }
             let style = GrandStaffEditorialStyle((visit.span.startEndpoints + visit.span.stopEndpoints).map { $0.notation.editorial },
                 metrics: metrics)

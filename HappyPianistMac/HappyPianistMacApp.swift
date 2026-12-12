@@ -1,3 +1,4 @@
+import MusicCore
 import MusicXML
 import Practice
 import RealityKit
@@ -12,7 +13,7 @@ struct HappyPianistMacApp: App {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
         let preparation = PracticePreparationService(
-            parser: MusicXMLParser(), stepBuilder: PracticeStepBuilder()
+            parser: MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter), stepBuilder: PracticeStepBuilder()
         )
         loader = RecitalArchiveLoader(
             rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),

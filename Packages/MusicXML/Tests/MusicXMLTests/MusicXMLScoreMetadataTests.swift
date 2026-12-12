@@ -24,7 +24,7 @@ struct MusicXMLScoreMetadataTests {
         #expect(score.movementTitle == "第 1 乐章 <慢板>")
         #expect(score.composers == ["Erik Satie", "李 & 王"])
         #expect(score.notes.count == 1)
-        #expect(score.notes.first?.midiNote == 60)
+        #expect(score.notes.first?.writtenPitch == .init(step: "C", octave: 4, alter: 0))
         #expect(score.wordsEvents.first?.text == "dolce & legato")
     }
 
@@ -44,9 +44,37 @@ struct MusicXMLScoreMetadataTests {
             #expect(score.movementTitle == nil)
             #expect(score.composers.isEmpty)
         }
-        #expect(empty.notes == plain.notes)
+        // The original whole musical-value comparisons also run after Core mapping.
+        // Here each entire SDK value is checked against the same literal music, with
+        // exact source paths for the three extra header elements.
+        func expectedNote(rootIndex: Int) -> MusicXMLNoteEvent {
+            let divisions = MusicXMLDivisions(unitsPerQuarter: 1, lexicalValue: "1",
+                sourceReference: .init(originalElementPath: [rootIndex, 0, 0, 0],
+                    partwiseElementPath: [rootIndex, 0, 0, 0]))
+            return .init(sourceID: .init(partID: "P1", sourceMeasureIndex: 1,
+                sourceMeasureNumberToken: "1", staff: nil, voice: nil, sourceOrdinal: 0),
+                partID: "P1", measureNumber: 1, tick: 0, durationTicks: 3840,
+                hasExplicitDuration: true,
+                writtenPitch: .init(step: "C", octave: 4, alter: 0),
+                writtenRhythm: .init(noteType: .quarter, noteTypeToken: "quarter",
+                    dotCount: 0, duration: .init(units: 1, divisions: divisions, lexicalValue: "1",
+                        sourceReference: .init(originalElementPath: [rootIndex, 0, 3, 1],
+                            partwiseElementPath: [rootIndex, 0, 3, 1]))),
+                sourceReference: .init(originalElementPath: [rootIndex, 0, 3],
+                    partwiseElementPath: [rootIndex, 0, 3]),
+                isRest: false, isChord: false, staff: nil, voice: nil)
+        }
+        func expectedMeasure(rootIndex: Int) -> MusicXMLMeasure {
+            .init(partID: "P1", measureNumber: 1, sourceMeasureIndex: 1,
+                sourceMeasureNumberToken: "1", occurrenceIndex: 0, startTick: 0, endTick: 3840,
+                sourceReference: .init(originalElementPath: timewise ? [rootIndex] : [rootIndex, 0],
+                    partwiseElementPath: [rootIndex, 0]))
+        }
+        #expect(plain.notes == [expectedNote(rootIndex: 1)])
+        #expect(empty.notes == [expectedNote(rootIndex: 4)])
         #expect(empty.wordsEvents == plain.wordsEvents)
-        #expect(empty.measures == plain.measures)
+        #expect(plain.measures == [expectedMeasure(rootIndex: 1)])
+        #expect(empty.measures == [expectedMeasure(rootIndex: 4)])
     }
 
     @Test(arguments: [false, true])
@@ -90,7 +118,7 @@ struct MusicXMLScoreMetadataTests {
                 timewise: timewise, compressed: compressed
             )
             #expect(score.workTitle == title)
-            #expect(score.notes.first?.midiNote == 60)
+            #expect(score.notes.first?.writtenPitch == .init(step: "C", octave: 4, alter: 0))
         }
         for encoding in [String.Encoding.utf8, .utf16] {
             let score = try parse(
@@ -100,7 +128,7 @@ struct MusicXMLScoreMetadataTests {
                 encoding: encoding
             )
             #expect(score.workTitle == "前奏曲")
-            #expect(score.notes.first?.midiNote == 60)
+            #expect(score.notes.first?.writtenPitch == .init(step: "C", octave: 4, alter: 0))
             #expect(score.wordsEvents.first?.text == "dolce & legato")
         }
     }
@@ -108,13 +136,13 @@ struct MusicXMLScoreMetadataTests {
     @Test
     func rootDetectionIgnoresCommentNamesAndStillValidatesTheWholeDocument() throws {
         #expect(throws: MusicXMLTimewiseConverterError.unsupportedRootElement) {
-            try MusicXMLParser().parse(data: Data("<!-- <score-partwise/> --><unrelated/>".utf8))
+            try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data("<!-- <score-partwise/> --><unrelated/>".utf8))
         }
         #expect(throws: MusicXMLParserError.self) {
-            try MusicXMLParser().parse(data: Data("<score-partwise><broken></score-partwise>".utf8))
+            try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data("<score-partwise><broken></score-partwise>".utf8))
         }
         #expect(throws: MusicXMLTimewiseConverterError.invalidXML) {
-            try MusicXMLParser().parse(data: Data())
+            try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data())
         }
     }
 
@@ -144,7 +172,7 @@ struct MusicXMLScoreMetadataTests {
         \(body)</\(root)>
         """
         let data = try #require(xml.data(using: encoding))
-        guard compressed else { return try MusicXMLParser().parse(data: data) }
+        guard compressed else { return try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data) }
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "MusicXMLScoreMetadataTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory.appending(path: "META-INF"), withIntermediateDirectories: true)
@@ -156,6 +184,6 @@ struct MusicXMLScoreMetadataTests {
         let archive = try Archive(url: url, accessMode: .create)
         try archive.addEntry(with: "META-INF/container.xml", relativeTo: directory, compressionMethod: .deflate)
         try archive.addEntry(with: "score.xml", relativeTo: directory, compressionMethod: .deflate)
-        return try MusicXMLParser().parse(fileURL: url)
+        return try MusicXMLParser(ticksPerQuarter: 3840).parse(fileURL: url)
     }
 }

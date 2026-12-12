@@ -4,11 +4,11 @@ import Testing
 
 private func directionInk(_ runs: [ScoreWrittenPointMark.Run],
                           kind: GrandStaffNotationMark.Kind,
-                          attributes: [String: String] = [:]) throws -> GrandStaffPointInk {
+                          attributes: ScoreWrittenStyle = .init()) throws -> GrandStaffPointInk {
     let source = ScoreWrittenPointMark(
         owner: .direction(.init(sourceID: .init(partID: "P1", sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1", sourceOrdinal: 0), occurrenceIndex: 0)),
-        sourceElementOrdinal: 0, horizontalOriginTick: 0, attributes: attributes, runs: runs)
+        sourceElementOrdinal: 0, horizontalOriginTick: 0, style: attributes, runs: runs)
     return try #require(GrandStaffPointInk.make(source: source, kind: kind))
 }
 
@@ -49,15 +49,15 @@ func writtenDirectionInkMeasuresBeatUnitsNavigationAndPedalSigns() throws {
 @Test
 func writtenDirectionInkUsesMeasuredSizeAlignmentEnclosureAndRotation() throws {
     let plain = try directionInk([.text("dolce")], kind: .text)
-    let large = try directionInk([.text("dolce")], kind: .text, attributes: ["font-size": "18"])
+    let large = try directionInk([.text("dolce")], kind: .text, attributes: .init(fontSize: .points(18)))
     #expect(abs(large.bounds.width / plain.bounds.width - 2) < 1e-8)
     #expect(abs(large.bounds.height / plain.bounds.height - 2) < 1e-8)
-    let aligned = try directionInk([.text("dolce")], kind: .text, attributes: ["halign": "right", "valign": "top"])
+    let aligned = try directionInk([.text("dolce")], kind: .text, attributes: .init(horizontalAlignment: .right, verticalAlignment: .top))
     #expect(abs(aligned.bounds.maxX) < 1e-8)
     #expect(abs(aligned.bounds.maxY) < 1e-8)
-    let boxed = try directionInk([.text("dolce")], kind: .rehearsal, attributes: ["enclosure": "rectangle"])
+    let boxed = try directionInk([.text("dolce")], kind: .rehearsal, attributes: .init(enclosure: .rectangle))
     #expect(boxed.bounds.width > plain.bounds.width && boxed.bounds.height > plain.bounds.height)
-    let turned = try directionInk([.text("dolce")], kind: .text, attributes: ["rotation": "90"])
+    let turned = try directionInk([.text("dolce")], kind: .text, attributes: .init(rotation: 90))
     #expect(abs(turned.bounds.width - plain.bounds.height) < 1e-8)
     #expect(abs(turned.bounds.height - plain.bounds.width) < 1e-8)
 }
@@ -70,10 +70,9 @@ func writtenBoundaryFermatasUseAllShapeAndOrientationInk() throws {
     var inks: [GrandStaffPointInk] = []
     for shape in ScoreFermataAppearance.Shape.allCases {
         for orientation in ScoreFermataAppearance.Orientation.allCases {
-            let attributes = ["type": orientation.rawValue]
-            let appearance = ScoreFermataAppearance(shapeToken: shape.rawValue, attributes: attributes)
+            let appearance = ScoreFermataAppearance(shape: shape, orientation: orientation)
             let source = ScoreWrittenPointMark(owner: owner, sourceElementOrdinal: inks.count,
-                horizontalOriginTick: 0, attributes: attributes, runs: [.fermata])
+                horizontalOriginTick: 0, style: .init(), runs: [.fermata])
             let ink = try #require(GrandStaffPointInk.make(source: source, kind: .fermata,
                 fermataAppearance: appearance))
             #expect(ink.bounds.width > 0 && ink.bounds.height > 0)
@@ -86,4 +85,18 @@ func writtenBoundaryFermatasUseAllShapeAndOrientationInk() throws {
         }
     }
     #expect(inks.count == 16)
+}
+
+@Test func dynamicTextDefaultsRespectExplicitTypographyReset() throws {
+    let absent = try directionInk([.text("dolce")], kind: .dynamic)
+    let defaults = try directionInk([.text("dolce")], kind: .dynamic,
+        attributes: .init(fontStyle: .italic, fontWeight: .bold))
+    let normal = try directionInk([.text("dolce")], kind: .dynamic,
+        attributes: .init(fontStyle: .normal, fontWeight: .normal))
+    let reset = try directionInk([.text("dolce", style: .init(declaredFields: [.fontStyle, .fontWeight]))],
+        kind: .dynamic, attributes: .init(fontStyle: .italic, fontWeight: .bold))
+    #expect(absent.path == defaults.path)
+    #expect(reset.path == normal.path)
+    #expect(reset.bounds == normal.bounds)
+    #expect(normal.path != defaults.path)
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Library
+import MusicCore
 import MusicXML
 import Practice
 
@@ -10,7 +11,7 @@ struct LiveAppGraph {
     let songLibraryEntryResolver: any SongLibraryEntryResolving
 
     static func make() -> LiveAppGraph {
-        let parser: MusicXMLParserProtocol = MusicXMLParser()
+        let parser: MusicXMLParserProtocol = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
         let stepBuilder: PracticeStepBuilderProtocol = PracticeStepBuilder()
         let practicePreparationService: PracticePreparationServiceProtocol =
             PracticePreparationService(

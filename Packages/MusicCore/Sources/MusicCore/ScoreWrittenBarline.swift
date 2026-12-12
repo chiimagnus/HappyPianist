@@ -12,6 +12,8 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         case tick, short, none
     }
 
+    public enum Location: String, Sendable { case left, middle, right }
+
     public enum RepeatDirection: String, Sendable {
         case forward, backward
     }
@@ -25,13 +27,15 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
     public let measureOccurrenceID: ScoreMeasureOccurrenceID
     public let sourceOrdinal: Int
     public let tick: Int
-    /// Nil denotes the complete grand staff; a split-staff part specifies its display staff.
+    /// Nil denotes all staves in the displayed part.
     public let staff: Int?
-    public let locationToken: String
-    public let styleToken: String?
-    public let colorToken: String?
+    public let location: Location
+    public let style: Style
+    /// Distinguishes an explicitly declared style from an inferred boundary style.
+    public let hasExplicitStyle: Bool
+    public let color: UInt32?
     public let repeatDirection: RepeatDirection?
-    public let repeatWingToken: String?
+    public let repeatWing: RepeatWing
     public let editorial: ScoreEditorial?
 
     public init(
@@ -39,41 +43,25 @@ public struct ScoreWrittenBarline: Equatable, Sendable {
         sourceOrdinal: Int,
         tick: Int,
         staff: Int?,
-        locationToken: String,
-        styleToken: String?,
-        colorToken: String?,
+        location: Location,
+        style: Style,
+        hasExplicitStyle: Bool = true,
+        color: UInt32?,
         repeatDirection: RepeatDirection?,
-        repeatWingToken: String? = nil,
+        repeatWing: RepeatWing = .none,
         editorial: ScoreEditorial? = nil
     ) {
         self.measureOccurrenceID = measureOccurrenceID
         self.sourceOrdinal = sourceOrdinal
         self.tick = tick
         self.staff = staff
-        self.locationToken = locationToken
-        self.styleToken = styleToken
-        self.colorToken = colorToken
+        self.location = location
+        self.style = style
+        self.hasExplicitStyle = hasExplicitStyle
+        self.color = color
         self.repeatDirection = repeatDirection
-        self.repeatWingToken = repeatWingToken
+        self.repeatWing = repeatWing
         self.editorial = editorial
     }
 
-    public var repeatWing: RepeatWing {
-        guard repeatDirection != nil, let token = repeatWingToken?.trimmingCharacters(in: .whitespacesAndNewlines) else {
-            return .none
-        }
-        return RepeatWing(rawValue: token) ?? .none
-    }
-
-    public var style: Style {
-        if let token = styleToken?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let explicit = Style(rawValue: token) {
-            return explicit
-        }
-        switch repeatDirection {
-        case .forward: return .heavyLight
-        case .backward: return .lightHeavy
-        case nil: return .regular
-        }
-    }
 }

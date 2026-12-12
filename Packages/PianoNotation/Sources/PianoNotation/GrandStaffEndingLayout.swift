@@ -71,14 +71,14 @@ enum GrandStaffEndingLayout {
             spacing.barlinePositionsByTick[tick] ?? spacing.position(at: Double(tick))
         }
         func staffNumbers(_ endpoint: Endpoint) -> [Int] {
-            switch endpoint.attributes["system"] {
-            case "only-top": [1]
-            case "also-top" where endpoint.displayStaff >= 2: [1, endpoint.displayStaff]
+            switch endpoint.systemDisplay {
+            case .onlyTop: [1]
+            case .alsoTop where endpoint.displayStaff >= 2: [1, endpoint.displayStaff]
             default: [endpoint.displayStaff]
             }
         }
         func jogLength(_ endpoint: Endpoint) -> Double {
-            GrandStaffLineStyle.staffSpaces(endpoint.attributes["end-length"], within: 0...64) ?? 0.8
+            GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...64) ?? 0.8
         }
 
         return pairing.performedSpans.flatMap { span -> [GrandStaffEndingSegment] in
@@ -86,21 +86,21 @@ enum GrandStaffEndingLayout {
             // end still terminates the span, but contributes no terminal jog.
             guard span.start.isPrinted else { return [] }
             let start = span.start, end = span.end
-            let startPosition = GrandStaffWrittenPosition(start.attributes)
-            let endPosition = GrandStaffWrittenPosition(end.attributes)
+            let startPosition = GrandStaffWrittenPosition(start.style)
+            let endPosition = GrandStaffWrittenPosition(end.style)
             let startX = position(start.tick), endX = position(end.tick)
             let x1 = startPosition?.x(automatic: startX, origin: startX) ?? startX
             let x2 = endPosition?.x(automatic: endX, origin: endX) ?? endX
-            let color = GrandStaffWrittenColor.argb(start.attributes["color"])
-            let endColor = GrandStaffWrittenColor.argb(end.attributes["color"]) ?? color
+            let color = start.style.color
+            let endColor = end.style.color ?? color
             let collision = max(marksByID[start.markID]?.first?.collisionLevel ?? 0,
                                 marksByID[end.markID]?.first?.collisionLevel ?? 0)
             let automaticY = 4.5 + Double(collision) * 1.35
             let y1 = -(startPosition?.y(automatic: automaticY, origin: 0) ?? automaticY)
             let y2 = -(endPosition?.y(automatic: -y1, origin: 0) ?? -y1)
 
-            var attributes = metrics.wordAttributes(start.attributes)
-            attributes["font-weight"] = attributes["font-weight"] ?? "bold"
+            var attributes = metrics.wordAttributes(start.style)
+            if !attributes.declaredFields.contains(.fontWeight) { attributes.fontWeight = .bold }
             let textInk = GrandStaffWrittenTextInk.measure(start.label, attributes: attributes,
                                                           referenceEmStaffSpaces: 0.92, metrics: metrics)
             let editorialScale = metrics.editorialScale(start.editorial)
@@ -110,8 +110,8 @@ enum GrandStaffEndingLayout {
                 if !enclosure.isEmpty { labelPath.addPath(enclosure) }
                 labelPath = labelPath.applying(.init(scaleX: editorialScale, y: editorialScale))
             }
-            let textX = GrandStaffLineStyle.staffSpaces(start.attributes["text-x"], within: -256...256) ?? 0.35
-            let textY = GrandStaffLineStyle.staffSpaces(start.attributes["text-y"], within: -64...64) ?? -0.85
+            let textX = GrandStaffLineStyle.staffSpaces(start.textX, within: -256...256) ?? 0.35
+            let textY = GrandStaffLineStyle.staffSpaces(start.textY, within: -64...64) ?? -0.85
 
             return staffNumbers(start).compactMap { staff in
                 let blend: Double = staff >= 2 ? 1 : 0
@@ -128,7 +128,7 @@ enum GrandStaffEndingLayout {
                 let label: GrandStaffEndingSegment.Label? = labelPath.isEmpty ? nil : .init(
                     anchor: .init(x: a.x + textX, staffBlend: blend, y: a.y - textY),
                     path: labelPath, argb: color)
-                return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth("ending", fallback: 0.10) * editorialScale)
+                return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth(.ending, fallback: 0.10) * editorialScale)
             }
         }
     }

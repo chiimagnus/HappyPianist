@@ -185,21 +185,19 @@ private enum LyricFamilyFixture: String, CaseIterable, Sendable {
 
 @MainActor
 private func lyricSnapshot(_ xml: String) async throws -> (ScorePerformancePlan, NotationRasterInk, [Data]) {
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let plan = makeTestScorePerformancePlan(from: performed)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
-    let timeline = ScoreAttributeTimeline(timeSignatureEvents: performed.timeSignatureEvents,
-        keySignatureEvents: performed.keySignatureEvents, clefEvents: performed.clefEvents)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
+    let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1800, height: 900), lineSpacing: 16,
-        projection: projection, overlay: .empty, measureSpans: performed.measures,
+        projection: projection, overlay: .empty, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
         context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
-    let sourceProjection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-    let sourceTimeline = ScoreAttributeTimeline(timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: score.keySignatureEvents, clefEvents: score.clefEvents)
+    let sourceProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let sourceTimeline = MusicXMLCoreMapping.attributeTimeline(score)
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: sourceProjection,
-        measureSpans: score.measures, attributeTimeline: sourceTimeline, title: "Lyrics",
+        measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: sourceTimeline, title: "Lyrics",
         composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)
     return (plan, try notationRasterInk(presentation), try pages.map { try #require($0.dataProvider?.data) as Data })
 }
@@ -240,14 +238,14 @@ func lyricTypographyInheritsByVerseAndDoesNotBorrowWordFont(timewise: Bool) asyn
 @MainActor
 @Test(arguments: LyricFamilyFixture.allCases, [false, true])
 private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamilyFixture, timewise: Bool) throws {
-    let score = try MusicXMLParser().parse(data: Data(fixture.xml(visible: true, timewise: timewise).utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(fixture.xml(visible: true, timewise: timewise).utf8))
     let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: performed),
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: performed),
         sourceScore: score, performedScore: performed)
-    let sourceProjection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let sourceProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures))
-    let paper = service.prepare(input: .init(projection: sourceProjection, measureSpans: score.measures,
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
+    let paper = service.prepare(input: .init(projection: sourceProjection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
         usesWrittenPrintLayout: true))
     let lyrics = prepared.lyrics
     let labels = lyrics.labels
@@ -255,6 +253,11 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
     let red: UInt32 = 0xFFFF0000, blue: UInt32 = 0xFF0000FF
     let sourceNotes = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
     let facts = sourceProjection.sourceNotes.flatMap(\.appearance.lyrics)
+    let nativeNotes = Dictionary(uniqueKeysWithValues: try score.notes.map { note in
+        (MusicXMLCoreMapping.noteID(try #require(note.sourceID)), note)
+    })
+    let nativeFacts = score.notes.flatMap(\.appearance.lyrics)
+    #expect(facts == nativeFacts.map(MusicXMLCoreMapping.lyric))
     #expect(!facts.isEmpty)
     for label in labels {
         let note = try #require(sourceNotes[label.owner.sourceID])
@@ -297,8 +300,8 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
     case .elision:
         #expect(labels.count == 2 && connectors.isEmpty)
         #expect(labels.first?.runs.map(\.argb) == [red, blue, red, red])
-        #expect(facts.map { $0.components.map(\.element) }.contains(["humming"]))
-        #expect(facts.map { $0.components.map(\.element) }.contains(["laughing", "end-line", "end-paragraph"]))
+        #expect(nativeFacts.map { $0.components.map(\.kind) }.contains([.unsupported("humming")]))
+        #expect(nativeFacts.map { $0.components.map(\.kind) }.contains([.unsupported("laughing"), .endLine, .endParagraph]))
     case .visibility:
         #expect(labels.count == 2 && connectors.isEmpty)
         #expect(labels.allSatisfy { $0.runs.allSatisfy { $0.argb == red } })
@@ -323,8 +326,8 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
         let lastNote = try #require(projection.sourceNotes.filter { $0.staff == 1 && !$0.isRest }
             .sorted { $0.writtenOnTick < $1.writtenOnTick }.dropFirst(2).first)
         #expect(inferred.endOwner.sourceID == lastNote.id)
-        #expect(sourceNotes[inferred.endOwner.sourceID]?.appearance.lyrics.allSatisfy {
-            $0.attributes["number"] != "1"
+        #expect(nativeNotes[inferred.endOwner.sourceID]?.appearance.lyrics.allSatisfy {
+            $0.style.sourceAttributes.sourceValue(for: "number") != "1"
         } == true)
     case .legacyRest:
         #expect(labels.count == 2 && connectors.isEmpty)
@@ -338,19 +341,21 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
         let pairs = Dictionary(grouping: labels, by: \.tick).sorted { $0.key < $1.key }
         #expect(pairs.map { $0.value.count } == [3, 2, 3, 3])
         #expect(pairs.last?.value.first?.runs.count == 2)
-        #expect(facts.contains { $0.components.contains { $0.element == "elision" && $0.text == " " } })
+        #expect(facts.contains { $0.components.contains { $0.kind == .elision && $0.text == " " } })
         var canonical = Set<String>()
         for label in labels {
             let fact = try #require(sourceNotes[label.owner.sourceID]?.appearance.lyrics[label.ordinal])
-            let elision = try #require(fact.components.first { $0.element == "elision" })
+            let elision = try #require(fact.components.first { $0.kind == .elision })
             guard elision.text.isEmpty else { continue }
-            let name = elision.attributes["smufl"] ?? "lyricsElision"
+            let nativeFact = try #require(nativeNotes[label.owner.sourceID]?.appearance.lyrics[label.ordinal])
+            let nativeElision = try #require(nativeFact.components.first { $0.kind == .elision })
+            let name = nativeElision.style.sourceAttributes.sourceValue(for: "smufl") ?? "lyricsElision"
             let token = try #require(GrandStaffGlyphToken(rawValue: name))
             canonical.insert(name)
             #expect(label.runs.count == 3)
-            let style = prepared.metrics.lyricAttributes(label.verse, local: elision.attributes)
-            let size = prepared.metrics.wordFontRatio(style["font-size"], referenceEmStaffSpaces: 0.92)
-            let expected = GrandStaffWrittenTextInk.measure(token.glyph, attributes: [:], musicFont: true,
+            let style = prepared.metrics.lyricAttributes(label.verse, local: elision.style)
+            let size = prepared.metrics.wordFontRatio(style.fontSize, referenceEmStaffSpaces: 0.92)
+            let expected = GrandStaffWrittenTextInk.measure(token.glyph, attributes: .init(), musicFont: true,
                 referenceEmStaffSpaces: 0.92 * size)
             let actual = label.runs[1].path.boundingRect
             #expect(!expected.path.isEmpty)
@@ -375,10 +380,13 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
         #expect(abs(connector.body.end.y - 6.5) < 0.000001)
         #expect(connector.argb == blue)
         let firstFact = try #require(facts.first)
-        #expect(firstFact.attributes["id"] == "positioned-lyric")
+        let nativeFirst = try #require(nativeFacts.first)
+        #expect(nativeFirst.style.sourceAttributes.sourceValue(for: "id") == "positioned-lyric")
         let text = try #require(firstFact.components.first)
         #expect(text.text == "سلام")
-        #expect(text.attributes["dir"] == "rtl" && text.attributes["xml:lang"] == "ar")
+        let nativeText = try #require(nativeFirst.components.first)
+        #expect(nativeText.style.sourceAttributes.sourceValue(for: "dir") == "rtl" && nativeText.style.sourceAttributes.sourceValue(for: "xml:lang") == "ar")
+        #expect(text.style == MusicXMLCoreMapping.style(nativeText.style))
         let width = 1000.0
         let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: width, scrollTick: 0)
         let positionedLabel = try #require(layout.lyrics.labels.first)
@@ -412,7 +420,7 @@ private func lyricFactsAndPreparedGeometryRemainSourceOwned(fixture: LyricFamily
         #expect(labels.count == 4 && connectors.isEmpty)
     case .orphaned:
         #expect(labels.count == 2 && connectors.isEmpty)
-        #expect(facts.filter { $0.components.contains { $0.element == "extend" } }.count == 3)
+        #expect(facts.filter { $0.components.contains { if case .extend = $0.kind { true } else { false } } }.count == 3)
     case .crossBoundary:
         #expect(labels.count == 3 && connectors.count == 3)
         let boundary = try #require(score.measures.dropFirst().first?.startTick)

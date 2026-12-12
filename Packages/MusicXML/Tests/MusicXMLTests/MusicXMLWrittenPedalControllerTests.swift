@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 import MusicXML
 import Testing
 
@@ -28,14 +27,14 @@ func writtenPedalControllerIdentityIsIndependentOfLineStyle() throws {
       </measure></part>
     </score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let q = ScoreTimebase.ticksPerQuarter
+    let source = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data(xml.utf8))
+    let q = 3840
     let values = source.pedalEvents.filter { $0.value != nil }
     #expect(values.map(\.controller) == [.damper, .sostenuto, .sostenuto, .sostenuto, .sostenuto, .damper])
     #expect(values.map(\.tick) == [0, 0, q, q, 4*q, 4*q])
     #expect(values.compactMap(\.value?.midiValue) == [127, 127, 0, 127, 0, 0])
     #expect(source.pedalEvents.filter { $0.kind == .continue }.count == 1)
-    #expect(source.writtenDirections.filter { $0.element.name == "pedal" }.count == 8)
+    #expect(source.writtenDirections.filter { $0.sourceElement?.name == "pedal" }.count == 8)
     let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let expanded = performed.pedalEvents.filter { $0.value != nil }
     #expect(expanded.count == 2 * values.count)

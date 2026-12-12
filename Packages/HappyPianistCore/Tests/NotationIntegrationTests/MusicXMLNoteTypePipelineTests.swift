@@ -7,18 +7,18 @@ import Testing
 
 @Test
 func everyStandardMusicXMLNoteTypeFlowsFromParserToNotationLayout() throws {
-    let score = try MusicXMLParser().parse(data: Data(standardRhythmMusicXML.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(standardRhythmMusicXML.utf8))
     let expectedTypes = ScoreNoteType.allCases
 
     #expect(expectedTypes.map(\.rawValue) == [
         "1024th", "512th", "256th", "128th", "64th", "32nd", "16th",
         "eighth", "quarter", "half", "whole", "breve", "long", "maxima",
     ])
-    #expect(score.notes.filter { $0.isRest == false }.compactMap { $0.writtenRhythm?.noteType } == expectedTypes)
-    #expect(score.notes.filter(\.isRest).compactMap { $0.writtenRhythm?.noteType } == expectedTypes)
+    #expect(score.notes.filter { $0.isRest == false }.compactMap { MusicXMLCoreMapping.rhythm($0)?.noteType } == expectedTypes)
+    #expect(score.notes.filter(\.isRest).compactMap { MusicXMLCoreMapping.rhythm($0)?.noteType } == expectedTypes)
     #expect(score.notes.first?.durationTicks == 15)
 
-    let projection = ScoreNotationProjection(
+    let projection = try ScoreNotationProjection(
         plan: makeTestScorePerformancePlan(from: score),
         sourceScore: score
     )
@@ -45,16 +45,35 @@ func everyStandardMusicXMLNoteTypeFlowsFromParserToNotationLayout() throws {
 }
 
 @Test
-func oneThousandTwentyFourthNotesUseAllEightFallbackBeamLevels() {
-    let score = MusicXMLScore(notes: [
+func oneThousandTwentyFourthNotesUseAllEightFallbackBeamLevels() throws {
+    let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter,notes: [
         makeOneThousandTwentyFourthNote(ordinal: 0, tick: 0),
         makeOneThousandTwentyFourthNote(ordinal: 1, tick: 15),
     ])
-    let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: ScoreNotationProjection(
-            plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: score
+    let base = makeTestScorePerformancePlan(from: score)
+    // This fixture deliberately keeps written D4 separate from performed MIDI 61.
+    let events = base.noteEvents.enumerated().map { index, event in
+        ScorePerformanceNoteEvent(
+            id: event.id, sourceNoteID: event.sourceNoteID, performedNoteID: event.performedNoteID,
+            contributingSourceNoteIDs: event.contributingSourceNoteIDs,
+            contributingPerformedNoteIDs: event.contributingPerformedNoteIDs, purpose: event.purpose,
+            writtenOnTick: event.writtenOnTick, writtenOffTick: event.writtenOffTick,
+            performedOnTick: event.performedOnTick, performedOffTick: event.performedOffTick,
+            writtenPitch: event.writtenPitch, midiNote: 60 + index,
+            velocityResolution: event.velocityResolution, staff: event.staff, voice: event.voice,
+            handAssignment: event.handAssignment, fingerings: event.fingerings,
+            timingProvenance: event.timingProvenance
         )
+    }
+    let plan = ScorePerformancePlan(
+        id: base.id, sourceScoreIdentity: base.sourceScoreIdentity, order: base.order, resolution: base.resolution,
+        noteEvents: events, tempoEvents: base.tempoEvents, controllerEvents: base.controllerEvents,
+        annotations: base.annotations, approximations: base.approximations, physicalKeyPlan: base.physicalKeyPlan
+    )
+    #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "D"])
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 61])
+    let layout = GrandStaffNotationLayoutService().makeLayout(
+        projection: try ScoreNotationProjection(plan: plan, sourceScore: score)
     )
 
     #expect(Set(layout.beams.flatMap(\.segments).map(\.level)) == Set(1 ... 8))
@@ -62,14 +81,14 @@ func oneThousandTwentyFourthNotesUseAllEightFallbackBeamLevels() {
 
 @Test
 func omittedNoteTypesRetainSourceOmissionAndRecoverExactRhythm() throws {
-    let explicit = try MusicXMLParser().parse(data: Data(standardRhythmMusicXML.utf8))
+    let explicit = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(standardRhythmMusicXML.utf8))
     let omittedXML = standardRhythmMusicXML.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression)
-    let omitted = try MusicXMLParser().parse(data: Data(omittedXML.utf8))
+    let omitted = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(omittedXML.utf8))
     #expect(omitted.notes.count == explicit.notes.count)
     #expect(omitted.notes.allSatisfy { $0.writtenRhythm?.noteType == nil })
     #expect(omitted.notes.map(\.durationTicks) == explicit.notes.map(\.durationTicks))
     let plan = makeTestScorePerformancePlan(from: omitted)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: omitted)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: omitted)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.map(\.noteType) == ScoreNoteType.allCases)
@@ -79,13 +98,13 @@ func omittedNoteTypesRetainSourceOmissionAndRecoverExactRhythm() throws {
 @Test
 func omittedTypesPreserveDotsTupletsCuesAndRepeatedOccurrences() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/omitted-type-notation.musicxml"), encoding: .utf8)
-    let explicit = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let omitted = try MusicXMLParser().parse(data: Data(xml.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression).utf8))
-    #expect(omitted.notes.map { $0.writtenRhythm?.resolvedNoteType } == explicit.notes.map { $0.writtenRhythm?.noteType })
+    let explicit = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let omitted = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.replacingOccurrences(of: "<type>[^<]+</type>", with: "", options: .regularExpression).utf8))
+    #expect(omitted.notes.map { MusicXMLCoreMapping.rhythm($0)?.resolvedNoteType } == explicit.notes.map { MusicXMLCoreMapping.rhythm($0)?.noteType })
     #expect(omitted.notes.map { $0.writtenRhythm?.dotCount } == explicit.notes.map { $0.writtenRhythm?.dotCount })
     #expect(omitted.notes.map { $0.writtenRhythm?.timeModification } == explicit.notes.map { $0.writtenRhythm?.timeModification })
     #expect(omitted.notes[0].durationTicks == 1097)
-    #expect(omitted.notes[0].writtenRhythm?.omittedTypeDuration == .init(units: 16, unitsPerQuarter: 56))
+    #expect(MusicXMLCoreMapping.rhythm(omitted.notes[0])?.omittedTypeDuration == .init(units: 16, unitsPerQuarter: 56))
     let expander = MusicXMLStructureExpander()
     let control = expander.expandRepeatAndEndingIfPossible(score: explicit)
     let expanded = expander.expandRepeatAndEndingIfPossible(score: omitted)
@@ -93,13 +112,13 @@ func omittedTypesPreserveDotsTupletsCuesAndRepeatedOccurrences() throws {
     let plan = makeTestScorePerformancePlan(from: expanded)
     let controlPlan = makeTestScorePerformancePlan(from: control)
     #expect(plan.noteEvents == controlPlan.noteEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: omitted, performedScore: expanded)
-    let controlProjection = ScoreNotationProjection(plan: controlPlan, sourceScore: explicit, performedScore: control)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: omitted, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: explicit, performedScore: control)
     #expect(projection.fallbacks.isEmpty)
     #expect(projection.sourceNotes.allSatisfy { $0.writtenRhythm?.noteType == nil })
     let service = GrandStaffNotationLayoutService()
-    #expect(service.makeLayout(projection: projection, measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-        == service.makeLayout(projection: controlProjection, measureSpans: control.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0))
+    #expect(service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        == service.makeLayout(projection: controlProjection, measureSpans: control.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0))
 }
 
 @Test
@@ -112,11 +131,11 @@ func ambiguousOmittedTypesRemainExplicitlyUnresolved() throws {
     <note><pitch><step>E</step><octave>4</octave></pitch><duration>10000</duration><type>quarter</type></note>
     </measure></part></score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     #expect(score.notes[0].durationTicks == ScoreTimebase.ticksPerQuarter)
-    #expect(score.notes[0].writtenRhythm?.resolvedNoteType == nil)
-    #expect(score.notes[1].writtenRhythm?.resolvedNoteType == nil)
-    let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    #expect(MusicXMLCoreMapping.rhythm(score.notes[0])?.resolvedNoteType == nil)
+    #expect(MusicXMLCoreMapping.rhythm(score.notes[1])?.resolvedNoteType == nil)
+    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
     #expect(projection.fallbacks.map(\.reason) == [.unresolvedNoteType, .unresolvedNoteType])
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
     #expect(layout.items.count == 1)
@@ -136,7 +155,7 @@ func parserRejectsMissingDurationAndUnsupportedWrittenTypes() {
         """
 
         #expect(throws: MusicXMLParserError.invalidWrittenRhythm(expected)) {
-            try MusicXMLParser().parse(data: Data(xml.utf8))
+            try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         }
     }
 }
@@ -163,7 +182,7 @@ private let standardRhythmMusicXML = """
 
 private func makeOneThousandTwentyFourthNote(ordinal: Int, tick: Int) -> MusicXMLNoteEvent {
     MusicXMLNoteEvent(
-        sourceID: ScoreSourceNoteID(
+        sourceID: MusicXMLNoteID(
             partID: "P1",
             sourceMeasureIndex: 0,
             sourceMeasureNumberToken: "1",
@@ -175,9 +194,10 @@ private func makeOneThousandTwentyFourthNote(ordinal: Int, tick: Int) -> MusicXM
         measureNumber: 1,
         tick: tick,
         durationTicks: 15,
-        writtenPitch: .init(step: ordinal == 0 ? "C" : "D", octave: 4),
-        writtenRhythm: .init(noteType: .oneThousandTwentyFourth),
-        midiNote: 60 + ordinal,
+        hasExplicitDuration: true,
+        writtenPitch: .init(step: ordinal == 0 ? "C" : "D", octave: 4, alter: 0),
+        writtenRhythm: .init(noteType: .oneThousandTwentyFourth, dotCount: 0,
+            duration: .init(units: nil, divisions: .init(unitsPerQuarter: 1))),
         isRest: false,
         isChord: false,
         staff: 1,

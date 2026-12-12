@@ -44,7 +44,7 @@ public struct ScoreTimeSignatureEvent: Equatable, Identifiable, Sendable {
             tick: tick,
             meter: ScoreMeter(
                 components: [.init(beatGroups: [beats], beatType: beatType)],
-                symbolToken: nil,
+                symbol: nil,
                 isSenzaMisura: false,
                 approximation: nil
             ),
@@ -87,21 +87,21 @@ public struct ScoreClef: Equatable, Sendable {
     public let line: Int?
     public let octaveChange: Int?
     public let numberToken: String?
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
+    public let isAdditional: Bool
+    public let isPrintObjectVisible: Bool
+    public let isAfterBarline: Bool
     public let editorial: ScoreEditorial?
-
-    public var isAdditional: Bool { attributes["additional"] == "yes" }
-
-    public var isPrintObjectVisible: Bool {
-        attributes["print-object"] != "no" && signToken?.lowercased() != "none"
-    }
 
     public init(
         signToken: String?,
         line: Int?,
         octaveChange: Int?,
         numberToken: String?,
-        attributes: [String: String] = [:],
+        style: ScoreWrittenStyle = .init(),
+        isAdditional: Bool = false,
+        isPrintObjectVisible: Bool = true,
+        isAfterBarline: Bool = false,
         editorial: ScoreEditorial? = nil
     ) {
         self.editorial = editorial
@@ -109,7 +109,10 @@ public struct ScoreClef: Equatable, Sendable {
         self.line = line
         self.octaveChange = octaveChange
         self.numberToken = numberToken
-        self.attributes = attributes
+        self.style = style
+        self.isAdditional = isAdditional
+        self.isPrintObjectVisible = isPrintObjectVisible
+        self.isAfterBarline = isAfterBarline
     }
 }
 
@@ -139,11 +142,15 @@ public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
         octaveChange: Int?,
         numberToken: String?,
         scope: ScoreEventScope,
-        attributes: [String: String] = [:],
+        style: ScoreWrittenStyle = .init(),
+        isAdditional: Bool = false,
+        isPrintObjectVisible: Bool = true,
+        isAfterBarline: Bool = false,
         editorial: ScoreEditorial? = nil
     ) {
         self.init(tick: tick, clef: .init(signToken: signToken, line: line, octaveChange: octaveChange,
-            numberToken: numberToken, attributes: attributes, editorial: editorial), scope: scope)
+            numberToken: numberToken, style: style, isAdditional: isAdditional,
+            isPrintObjectVisible: isPrintObjectVisible, isAfterBarline: isAfterBarline, editorial: editorial), scope: scope)
     }
 }
 

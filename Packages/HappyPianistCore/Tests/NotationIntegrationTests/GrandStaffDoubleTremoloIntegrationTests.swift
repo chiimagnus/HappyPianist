@@ -8,9 +8,9 @@ import Testing
 @Test
 func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/double-tremolo-notation.musicxml"), encoding: .utf8)
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let hiddenXML = xml.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">")
-    let hidden = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+    let hidden = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(hiddenXML.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let hiddenExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: hidden)
     #expect(source.notes.count == 8 && expanded.notes.count == 16)
@@ -19,7 +19,7 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.flatMap(\.performanceNotations).filter { $0.kind == .tremolo }.count == 8)
     #expect(projection.fallbacks.filter { $0.sourceKindToken == "tremolo" }.isEmpty)
     let pairing = projection.doubleTremoloPairing
@@ -29,7 +29,7 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
     #expect(pairing.spans.map(\.strokes) == [2, 3, 2, 1])
     #expect(Set(pairing.spans.flatMap { $0.startEndpoints + $0.stopEndpoints }.compactMap { $0.notation.sourceID }).count == 8)
     let service = GrandStaffNotationLayoutService()
-    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures))
+    let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
     let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(layout.doubleTremolos.count == 8)
     #expect(layout.doubleTremolos.map(\.strokes) == [2, 3, 2, 1, 2, 3, 2, 1])
@@ -50,16 +50,17 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
         #expect(abs(sourceGeometry.startStemExtension - clippedGeometry.startStemExtension) < 1e-8)
         #expect(abs(sourceGeometry.endStemExtension - clippedGeometry.endStemExtension) < 1e-8)
     }
-    let hiddenProjection = ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     #expect(hiddenProjection.doubleTremoloPairing.spans.count == 4)
     #expect(hiddenProjection.doubleTremoloPairing.spans.allSatisfy { !$0.isVisible })
-    let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures,
+    let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(hiddenLayout.doubleTremolos.isEmpty)
     #expect(hiddenLayout.chords.allSatisfy { $0.doubleTremoloStrokes == 0 })
-    let staticProjection = ScoreNotationProjection(sourceNotes: projection.sourceNotes)
+    let staticProjection = ScoreNotationProjection(sourceNotes: projection.sourceNotes,
+        doubleTremoloSpans: pairing.spans, invalidDoubleTremoloEndpoints: pairing.invalidEndpoints)
     #expect(staticProjection.doubleTremoloPairing.occurrences.count == 4)
-    let staticLayout = service.makeLayout(projection: staticProjection, measureSpans: source.measures,
+    let staticLayout = service.makeLayout(projection: staticProjection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(staticLayout.doubleTremolos.count == 4)
 }

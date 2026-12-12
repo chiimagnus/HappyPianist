@@ -7,7 +7,7 @@ import Testing
 
 @Test
 func explicitDoubleStemSurvivesRepeatsWithoutDuplicatingSound() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     for staff in [1, 2] {
@@ -30,8 +30,8 @@ func explicitDoubleStemSurvivesRepeatsWithoutDuplicatingSound() throws {
                     let source = try parser.parse(data: Data(xml.utf8))
                     let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: performed)
-                    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
-                    return (projection, service.makeLayout(projection: projection, measureSpans: performed.measures, viewportWidthStaffSpaces: 240, scrollTick: 0), plan)
+                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                    return (projection, service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 240, scrollTick: 0), plan)
                 }
                 let (projection, double, plan) = try snapshot("double")
                 let (_, up, upPlan) = try snapshot("up")
@@ -72,7 +72,7 @@ func explicitDoubleStemSurvivesRepeatsWithoutDuplicatingSound() throws {
 
 @Test
 func explicitRestStemletChangesWrittenGeometryWithoutChangingSound() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     for staff in [1, 2] {
@@ -93,8 +93,8 @@ func explicitRestStemletChangesWrittenGeometryWithoutChangingSound() throws {
                 let source = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
-                return (service.makeLayout(projection: projection, measureSpans: performed.measures, viewportWidthStaffSpaces: 240, scrollTick: 0), plan)
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                return (service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 240, scrollTick: 0), plan)
             }
             let (plain, plan) = try snapshot("")
             let (stemlet, stemletPlan) = try snapshot("<stem>\(direction)</stem>")

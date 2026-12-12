@@ -7,7 +7,7 @@ import Testing
 
 @Test
 func writtenAugmentationDotsKeepIndependentAppearanceAndGeometryAcrossRepeats() throws {
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     let styles: [[String: String]] = [
@@ -20,7 +20,7 @@ func writtenAugmentationDotsKeepIndependentAppearanceAndGeometryAcrossRepeats() 
     for isRest in [false, true] {
         for step in ["B", "C"] {
             func snapshot(dots: [[String: String]], bodyAttributes: String = "") throws
-                -> (appearance: ScoreNoteAppearance, layout: GrandStaffNotationLayout, plan: ScorePerformancePlan)
+                -> (appearance: MusicXMLNoteAppearance, layout: GrandStaffNotationLayout, plan: ScorePerformancePlan)
             {
                 let octave = step == "B" ? 4 : 5
                 let content = isRest
@@ -44,14 +44,14 @@ func writtenAugmentationDotsKeepIndependentAppearanceAndGeometryAcrossRepeats() 
                 let source = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
                 #expect(source.notes[1].writtenRhythm?.dotCount == 2)
-                #expect(source.notes[1].appearance.dotAttributes == dots)
-                #expect(source.notes[0].appearance.dotAttributes.isEmpty)
-                #expect(source.notes[2].appearance.dotAttributes == [[:], [:]])
+                #expect(source.notes[1].appearance.dots.map(\.sourceAttributes) == dots.map(MusicXMLOpaqueAttributes.init))
+                #expect(source.notes[0].appearance.dots.isEmpty)
+                #expect(source.notes[2].appearance.dots.map(\.sourceAttributes) == [MusicXMLOpaqueAttributes(), MusicXMLOpaqueAttributes()])
                 #expect(performed.notes.map(\.appearance) == source.notes.map(\.appearance) + source.notes.map(\.appearance))
-                #expect(projection.sourceNotes.map(\.appearance) == source.notes.map(\.appearance))
-                let layout = service.makeLayout(projection: projection, measureSpans: performed.measures,
+                #expect(projection.sourceNotes.map(\.appearance) == source.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance) })
+                let layout = service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 240, scrollTick: 0)
                 return (source.notes[1].appearance, layout, plan)
             }

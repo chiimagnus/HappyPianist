@@ -37,7 +37,7 @@ func attributeTimelineResolvesLastEventsAtOrBeforeTick() {
                 line: 2,
                 octaveChange: nil,
                 numberToken: "1",
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: 1, voice: nil)
             ),
             ScoreClefEvent(
                 tick: 0,
@@ -45,7 +45,7 @@ func attributeTimelineResolvesLastEventsAtOrBeforeTick() {
                 line: 4,
                 octaveChange: nil,
                 numberToken: "2",
-                scope: ScoreEventScope(partID: "P1", staff: nil, voice: nil)
+                scope: ScoreEventScope(partID: "P1", staff: 2, voice: nil)
             ),
         ]
     )
@@ -70,13 +70,9 @@ func parserAndAttributeTimelinePreserveAdditiveMeterFacts() throws {
       <part id="P1"><measure number="1"><attributes><divisions>8</divisions><time symbol="normal"><beats>3+2+3</beats><beat-type>8</beat-type></time></attributes></measure></part>
     </score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let event = try #require(score.timeSignatureEvents.first)
-    let timeline = ScoreAttributeTimeline(
-        timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: [],
-        clefEvents: []
-    )
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let event = try #require(score.timeSignatureEvents.first.map(MusicXMLCoreMapping.timeSignature))
+    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
 
     #expect(event.meter.components == [.init(beatGroups: [3, 2, 3], beatType: 8)])
     #expect(event.meter.displayText == "3+2+3/8")
@@ -125,12 +121,8 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
       </part>
     </score-partwise>
     """
-    let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-    let timeline = ScoreAttributeTimeline(
-        timeSignatureEvents: score.timeSignatureEvents,
-        keySignatureEvents: score.keySignatureEvents,
-        clefEvents: score.clefEvents
-    )
+    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
 
     #expect(timeline.keySignature(atTick: 0, partID: "P1", staffNumber: 1)?.fifths == 2)
     #expect(timeline.keySignature(atTick: 0, partID: "P1", staffNumber: 2)?.fifths == -2)
@@ -153,16 +145,18 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
     #expect(score.notes[2].stem == .unspecified)
     #expect(score.notes[2].beams.isEmpty)
 
-    let projection = ScoreNotationProjection(
+    let projection = try ScoreNotationProjection(
         plan: makeTestScorePerformancePlan(from: score),
         sourceScore: score
     )
-    #expect(projection.sourceNotes[0].keySignature == .init(fifths: 2, modeToken: "major", attributes: ["number": "1"]))
+    #expect(projection.sourceNotes[0].keySignature == .init(fifths: 2, modeToken: "major"))
+    #expect(score.keySignatureEvents[0].signature.style.sourceAttributes.sourceValue(for: "number") == "1")
     #expect(projection.sourceNotes[0].meter?.displayText == "3+2/8")
     #expect(projection.sourceNotes[0].clef?.signToken == "G")
     #expect(projection.sourceNotes[0].stem == .down)
     #expect(projection.sourceNotes[0].beams[1].value == .forwardHook)
-    #expect(projection.sourceNotes[2].keySignature == .init(fifths: -1, modeToken: "minor", attributes: ["number": "1"]))
+    #expect(projection.sourceNotes[2].keySignature == .init(fifths: -1, modeToken: "minor"))
+    #expect(score.keySignatureEvents[2].signature.style.sourceAttributes.sourceValue(for: "number") == "1")
     #expect(projection.sourceNotes[2].meter?.displayText == "3/4")
     #expect(projection.sourceNotes[2].clef?.signToken == "C")
 }

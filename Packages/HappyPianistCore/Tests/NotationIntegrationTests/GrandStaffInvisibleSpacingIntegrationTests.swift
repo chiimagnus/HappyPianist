@@ -30,7 +30,7 @@ func invisibleSpacingReservesOnlyTheRequestedRhythmicColumnsAcrossRepeats() thro
         </measure></part></score-partwise>
         """
     }
-    let parser = MusicXMLParser()
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
     let expander = MusicXMLStructureExpander()
     let service = GrandStaffNotationLayoutService()
     for rest in [false, true] {
@@ -45,8 +45,8 @@ func invisibleSpacingReservesOnlyTheRequestedRhythmicColumnsAcrossRepeats() thro
                     let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: performed)
                     #expect(plan.noteEvents == referenceEvents)
-                    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
-                    let layout = service.makeLayout(projection: projection, measureSpans: performed.measures,
+                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                    let layout = service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 240, scrollTick: 0)
                     let first = try #require(projection.sourceNotes.first)
                     let middle = try #require(projection.sourceNotes.dropFirst().first)

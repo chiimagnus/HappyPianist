@@ -17,23 +17,26 @@ func namedAccidentalsReachOrdinaryAndAuxiliaryInk(value: String, name: String) t
     <accidental-mark smufl="\(name)" placement="below" size="cue">\(value)</accidental-mark></notations></note>
     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
     """
-    func prepared(_ xml: String) throws -> (ScorePerformancePlan, ScoreNotationProjection, GrandStaffNotationLayout) {
-        let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    func prepared(_ xml: String) throws -> (ScorePerformancePlan, ScoreNotationProjection, GrandStaffNotationLayout, MusicXMLScore) {
+        let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-        let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures,
+        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
             viewportWidthStaffSpaces: 1000, scrollTick: 0)
-        return (plan, projection, layout)
+        return (plan, projection, layout, source)
     }
-    let (plan, projection, layout) = try prepared(xml)
-    let (controlPlan, _, controlLayout) = try prepared(xml.replacingOccurrences(of: " smufl=\"\(name)\"", with: ""))
+    let (plan, projection, layout, source) = try prepared(xml)
+    let (controlPlan, _, controlLayout, _) = try prepared(xml.replacingOccurrences(of: " smufl=\"\(name)\"", with: ""))
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
     let supported = ScoreNamedAccidentalGlyph(name: name) != nil
     let note = try #require(projection.sourceNotes.first)
-    #expect(note.appearance.accidentalAttributes["smufl"] == name)
+    let nativeNote = try #require(source.notes.first)
+    #expect(nativeNote.appearance.accidental.style.sourceAttributes.sourceValue(for: "smufl") == name)
+    #expect(note.appearance == MusicXMLCoreMapping.noteAppearance(nativeNote.appearance))
+    #expect(note.appearance.accidentalStyle.smuflName == name)
     #expect(note.performanceNotations.filter { $0.kind == .accidentalMark }.count == 2)
     #expect(layout.items.count == 2 && controlLayout.items.count == 2)
     #expect(layout.items.map(\.occurrenceID) == controlLayout.items.map(\.occurrenceID))

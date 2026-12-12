@@ -8,9 +8,9 @@ import Testing
 @Test
 func writtenArticulationsAndPausesSurviveRepeatsPlacementAndHiddenControl() throws {
     let xml = try String(contentsOf: testFixtureURL("NotationFidelity/ReferenceScores/articulation-notation.musicxml"), encoding: .utf8)
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let hiddenXML = xml.replacingOccurrences(of: "<notations>", with: "<notations print-object=\"no\">")
-    let hidden = try MusicXMLParser().parse(data: Data(hiddenXML.utf8))
+    let hidden = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(hiddenXML.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let hiddenExpanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: hidden)
     #expect(source.notes.count == 48 && expanded.notes.count == 96)
@@ -19,12 +19,12 @@ func writtenArticulationsAndPausesSurviveRepeatsPlacementAndHiddenControl() thro
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let hiddenProjection = ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let service = GrandStaffNotationLayoutService()
-    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures,
+    let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 10_000, scrollTick: 0)
-    let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures,
+    let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 10_000, scrollTick: 0)
     func signs(_ layout: GrandStaffNotationLayout) -> [GrandStaffNotationMark] {
         layout.marks.filter { if case .articulation = $0.kind { true } else { false } }

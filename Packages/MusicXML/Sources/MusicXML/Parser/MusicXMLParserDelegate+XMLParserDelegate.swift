@@ -1,5 +1,4 @@
 import Foundation
-import MusicCore
 
 extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenAttributeNames: Set<String> = [
@@ -23,7 +22,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         state.currentElement = elementName
         state.elementText = ""
         let measure = state.elementPath.contains("measure")
-            ? ScoreSourceMeasureID(partID: state.currentPartID,
+            ? MusicXMLMeasureID(partID: state.currentPartID,
                 sourceMeasureIndex: state.currentMeasureIndex,
                 sourceNumberToken: state.currentMeasureNumberToken) : nil
         state.editorial.begin(path: state.elementPath, attributes: attributeDict, measure: measure,
@@ -40,11 +39,13 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             || (elementName == "defaults" && state.elementPath.count == 2)
             || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
                 && state.currentScorePartMetadata != nil) {
+            if state.writtenElementStack.isEmpty { state.writtenElementRootSourceReference = state.currentSourceReference }
             state.writtenElementStack.append(.init(name: elementName, attributes: attributeDict))
             return
         }
         handleStartElement(elementName, attributes: attributeDict)
         if state.isInBarline {
+            if state.writtenElementStack.isEmpty { state.writtenElementRootSourceReference = state.currentSourceReference }
             state.writtenElementStack.append(.init(name: elementName, attributes: attributeDict))
         } else {
             beginWrittenDirectionElement(elementName, attributes: attributeDict)
@@ -88,14 +89,14 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                 state.noteLyrics.append(.init(attributes: element.attributes,
                     components: element.children.map {
                         .init(element: $0.name, text: $0.text, attributes: $0.attributes)
-                    }, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes),
+                    }, ordinal: state.noteLyrics.count, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes),
                     editorial: state.editorial.editorial(for: "lyric")))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
             } else if Self.writtenPartNames.contains(element.name) {
                 state.currentScorePartMetadata?.writtenNames.append(element)
             } else {
-                let measure = ScoreSourceMeasureID(partID: state.currentPartID,
+                let measure = MusicXMLMeasureID(partID: state.currentPartID,
                     sourceMeasureIndex: state.currentMeasureIndex,
                     sourceNumberToken: state.currentMeasureNumberToken)
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
@@ -106,7 +107,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                 state.writtenAttributes.append(.init(sourceMeasureID: measure,
                     sourceOrdinal: state.currentWrittenAttributeOrdinal,
                     offsetTicks: tick - state.currentMeasureStartTick,
-                    declaredStaffCount: state.partStaves[state.currentPartID], element: element))
+                    declaredStaffCount: state.partStaves[state.currentPartID], element: element,
+                    sourceReference: state.writtenElementRootSourceReference))
                 state.currentWrittenAttributeOrdinal += 1
             }
             return

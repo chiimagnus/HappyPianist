@@ -10,7 +10,7 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
     let service = GrandStaffNotationLayoutService()
     for crossStaff in [false, true] {
         for shared in [false, true] {
-            func snapshot(hidden: Bool, style: String, lateDirection: String) throws -> (ScoreNotationProjection, ScorePerformancePlan, GrandStaffNotationLayout) {
+            func snapshot(hidden: Bool, style: String, lateDirection: String) throws -> (MusicXMLScore, ScoreNotationProjection, ScorePerformancePlan, GrandStaffNotationLayout) {
                 let wrapper = hidden ? " print-object=\"no\"" : ""
                 let lowerStaff = crossStaff ? 2 : 1
                 let lowerOctave = crossStaff ? 3 : 4
@@ -26,18 +26,18 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
                 <note><chord/><pitch><step>G</step><octave>\(lowerOctave)</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>\(lowerStaff)</staff><notations\(wrapper)><arpeggiate number="\(lowerNumber)" direction="\(lateDirection)" \(style)/></notations></note>
                 <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
                 """
-                let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+                let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                 let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: expanded)
-                let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-                return (projection, plan, service.makeLayout(projection: projection, measureSpans: expanded.measures,
+                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                return (source, projection, plan, service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 2_000, scrollTick: 0))
             }
             func arpeggios(_ layout: GrandStaffNotationLayout) -> [GrandStaffNotationMark] {
                 layout.marks.filter { if case .arpeggio = $0.kind { true } else { false } }
             }
             for direction in ["up", "down"] {
-                let (source, plan, layout) = try snapshot(hidden: false, style: "", lateDirection: direction)
+                let (_, source, plan, layout) = try snapshot(hidden: false, style: "", lateDirection: direction)
                 let expectedToken: GrandStaffGlyphToken = direction == "up" ? .arpeggiatoUp : .arpeggiatoDown
                 let marks = arpeggios(layout)
                 #expect(marks.count == (shared ? 2 : 4))
@@ -46,10 +46,10 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
                 if shared && crossStaff {
                     #expect(marks.allSatisfy { $0.minimumStaffNumber == 2 && $0.maximumStaffNumber == 1 })
                 }
-                let (_, hiddenPlan, hiddenLayout) = try snapshot(hidden: true, style: "", lateDirection: direction)
+                let (_, _, hiddenPlan, hiddenLayout) = try snapshot(hidden: true, style: "", lateDirection: direction)
                 #expect(arpeggios(hiddenLayout).isEmpty)
                 #expect(hiddenPlan.noteEvents == plan.noteEvents)
-                let (styledSource, styledPlan, styledLayout) = try snapshot(hidden: false,
+                let (styledNative, styledSource, styledPlan, styledLayout) = try snapshot(hidden: false,
                     style: "color=\"#8000FF00\" relative-x=\"-15\" relative-y=\"10\"",
                     lateDirection: direction)
                 #expect(styledSource.sourceNotes != source.sourceNotes)
@@ -71,10 +71,12 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
                     #expect(abs(h.bounds.height - g.bounds.height) < 0.000001)
                 }
                 for note in styledSource.sourceNotes {
-                    for fact in note.arpeggiates {
+                    let native = try #require(styledNative.notes.first { $0.sourceID.map(MusicXMLCoreMapping.noteID) == note.id })
+                    #expect(note.arpeggiates == native.arpeggiates.map(MusicXMLCoreMapping.arpeggiate))
+                    for (fact, written) in zip(note.arpeggiates, native.arpeggiates) {
                         #expect(fact.sourceID?.sourceNoteID == note.id)
-                        #expect(fact.attributes["relative-x"] == "-15")
-                        #expect(fact.attributes["relative-y"] == "10")
+                        #expect(written.sourceAttributes.sourceValue(for: "relative-x") == "-15")
+                        #expect(written.sourceAttributes.sourceValue(for: "relative-y") == "10")
                         #expect(fact.isPrintObjectVisible)
                     }
                 }
@@ -102,24 +104,26 @@ func arpeggiateMultipleDeclarationsPreserveIdentityAndDiagnoseOverlappingPerform
     <note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations><arpeggiate number="1"/><arpeggiate number="2"/></notations></note>
     <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
     """
-    let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+    let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
     let notes = projection.sourceNotes
     #expect(notes.count == 2)
     let first = try #require(notes.first)
     #expect(first.arpeggiates.count == 2)
-    #expect(first.arpeggiates.map(\.normalizedNumberToken) == ["1", "2"])
-    #expect(first.arpeggiates.first?.attributes["number"] == "01")
-    #expect(first.arpeggiates.first?.attributes["id"] == "arp-first")
-    #expect(first.arpeggiates.first?.attributes["unbroken"] == "yes")
-    #expect(first.arpeggiates.last?.attributes["id"] == "arp-second")
+    #expect(first.arpeggiates.map(\.groupID) == ["1", "2"])
+    let nativeFirst = try #require(source.notes.first)
+    #expect(first.arpeggiates == nativeFirst.arpeggiates.map(MusicXMLCoreMapping.arpeggiate))
+    #expect(nativeFirst.arpeggiates.first?.sourceAttributes.sourceValue(for: "number") == "01")
+    #expect(nativeFirst.arpeggiates.first?.sourceAttributes.sourceValue(for: "id") == "arp-first")
+    #expect(nativeFirst.arpeggiates.first?.sourceAttributes.sourceValue(for: "unbroken") == "yes")
+    #expect(nativeFirst.arpeggiates.last?.sourceAttributes.sourceValue(for: "id") == "arp-second")
     let ids = notes.flatMap(\.arpeggiates).compactMap(\.sourceID)
     #expect(ids.count == 4)
     #expect(Set(ids).count == ids.count)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-        measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+        measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     let marks = layout.marks.filter { if case .arpeggio = $0.kind { true } else { false } }
     #expect(marks.count == 4)
     #expect(Set(marks.map(\.id)).count == 4)

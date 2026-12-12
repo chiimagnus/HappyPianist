@@ -21,7 +21,7 @@ func notationContextFollowsPreparedAttributesAtTheirExactBoundary() {
             .init(tick: 0, signToken: "F", line: 4, octaveChange: nil, numberToken: "2", scope: bass),
             .init(tick: 480, signToken: "C", line: 3, octaveChange: nil, numberToken: "1", scope: treble),
             .init(tick: 480, signToken: "G", line: 2, octaveChange: nil, numberToken: "2", scope: bass)
-        ])
+        ], displayStaffScopes: [1: treble, 2: bass])
     for tick in [0, 479, 480, 481] {
         let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
         let changed = tick >= 480
@@ -39,7 +39,8 @@ func notationContextPreservesRawKeyFactsOnBothStaves(fifths: Int) {
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: [], keySignatureEvents: [
         .init(tick: 0, fifths: fifths, modeToken: nil,
               scope: .init(partID: "P1", staff: nil, voice: nil))
-    ], clefEvents: [])
+    ], clefEvents: [], displayStaffScopes: [1: .init(partID: "P1", staff: 1, voice: nil),
+        2: .init(partID: "P1", staff: 2, voice: nil)])
     let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
     #expect(context.keySignatures.compactMapValues(\.fifths) == [1: fifths, 2: fifths])
 }
@@ -60,14 +61,15 @@ func notationContextKeepsMissingAttributesDistinctFromWrittenFacts() {
 func fixedHeaderPreservesIndependentStaffMetersAndTheirSharedRestoration() {
     let shared = ScoreEventScope(partID: "P1", staff: nil, voice: nil)
     let lower = ScoreEventScope(partID: "P1", staff: 2, voice: nil)
-    let common = ScoreMeter(beats: 4, beatType: 4, symbolToken: "common")
-    let cut = ScoreMeter(beats: 2, beatType: 2, symbolToken: "cut")
+    let common = ScoreMeter(beats: 4, beatType: 4, symbol: .common)
+    let cut = ScoreMeter(beats: 2, beatType: 2, symbol: .cut)
     let triple = ScoreMeter(beats: 3, beatType: 4)
     let timeline = ScoreAttributeTimeline(timeSignatureEvents: [
         .init(tick: 0, meter: common, scope: shared),
         .init(tick: 480, meter: cut, scope: lower),
         .init(tick: 960, meter: triple, scope: shared)
-    ], keySignatureEvents: [], clefEvents: [])
+    ], keySignatureEvents: [], clefEvents: [], displayStaffScopes: [
+        1: .init(partID: "P1", staff: 1, voice: nil), 2: lower])
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0).meters == [1: common, 2: common])
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 480).meters == [1: common, 2: cut])
     #expect(GrandStaffNotationContext(attributeTimeline: timeline, atTick: 960).meters == [1: triple, 2: triple])
@@ -84,7 +86,7 @@ func fixedHeaderPreservesIndependentStaffKeysAndTheirSharedRestoration() {
         .init(tick: 960, fifths: -1, modeToken: nil, scope: shared),
         .init(tick: 960, fifths: 0, modeToken: nil, scope: upper),
         .init(tick: 1440, fifths: 3, modeToken: nil, scope: shared)
-    ], clefEvents: [])
+    ], clefEvents: [], displayStaffScopes: [1: upper, 2: lower])
     for (tick, expected) in [(0, [1: 2, 2: 2]), (479, [1: 2, 2: 2]),
         (480, [1: 2, 2: -5]), (959, [1: 2, 2: -5]), (960, [1: 0, 2: -1]),
         (1439, [1: 0, 2: -1]), (1440, [1: 3, 2: 3])] {

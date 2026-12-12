@@ -30,8 +30,8 @@ extension ScoreWrittenArticulation {
 
 extension ScoreArticulationAppearance {
     func resolvedPlacement(voice: Int) -> GrandStaffNotationPlacement {
-        if placementToken == nil, writtenArticulation?.isPause == true { return .above }
-        return .vertical(sourceToken: placementToken, voice: voice)
+        if style.placement == nil, writtenArticulation?.isPause == true { return .above }
+        return .vertical(placement: style.placement, voice: voice)
     }
 
     /// The normal note-centered anchor is retained when the scaled mark clears
@@ -51,7 +51,7 @@ extension ScoreArticulationAppearance {
               let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)), enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"]) * metrics.editorialScale(editorial)
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
         guard let clearance = metrics.stemTipClearance(
             inkMinX: ink.minX * scale + horizontalOffset,
             inkMaxX: ink.maxX * scale + horizontalOffset,
@@ -79,7 +79,7 @@ extension ScoreArticulationAppearance {
         let placement = resolvedPlacement(voice: voice)
         let token = shape.glyphToken(placement: placement)
         let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(attributes["font-size"]) * metrics.editorialScale(editorial)
+        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
         let offset = shape.isPause
             ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * scale / 2
             : nil

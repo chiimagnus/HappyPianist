@@ -515,12 +515,11 @@ public enum ScoreWrittenAccidental: Equatable, Sendable {
     case standard(ScoreAccidentalKind)
     case named(ScoreNamedAccidentalGlyph)
 
-    public init?(sourceToken: String?, alter: Double, smuflName: String?) {
+    public init?(kind: ScoreAccidentalKind, smuflName: String? = nil) {
         if let smuflName {
             guard let glyph = ScoreNamedAccidentalGlyph(name: smuflName) else { return nil }
             self = .named(glyph)
         } else {
-            let kind = ScoreAccidentalKind(sourceToken: sourceToken, alter: alter)
             guard kind != .unsupported else { return nil }
             self = .standard(kind)
         }

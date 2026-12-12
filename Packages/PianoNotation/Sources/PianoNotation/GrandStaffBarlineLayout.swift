@@ -84,12 +84,12 @@ enum GrandStaffBarlineLayout {
 
                 // A left/right declaration that contains only an ending does
                 // not erase the explicit style at the same shared boundary.
-                let explicit = local.filter { $0.styleToken != nil || $0.repeatDirection != nil }
+                let explicit = local.filter { $0.hasExplicitStyle || $0.repeatDirection != nil }
                 var inks: [GrandStaffBarlineAppearance.Layer] = []
                 for source in explicit {
                     let layer = GrandStaffBarlineAppearance.Layer(
                         ink: .init(style: source.style, metrics: metrics),
-                        argb: GrandStaffWrittenColor.argb(source.colorToken), offset: 0)
+                        argb: source.color, offset: 0)
                     if !layer.ink.strokes.isEmpty && !inks.contains(layer) {
                         inks.append(layer)
                     }
@@ -122,7 +122,7 @@ enum GrandStaffBarlineLayout {
                 for source in local {
                     let shape = source.repeatWing
                     guard shape != .none, let direction = source.repeatDirection else { continue }
-                    let argb = GrandStaffWrittenColor.argb(source.colorToken)
+                    let argb = source.color
                     let sourceInk = GrandStaffBarlineInk(style: source.style, metrics: metrics)
                     let merged = source.style == .lightHeavy || source.style == .heavyLight
                     guard let layer = inks.first(where: {
@@ -153,7 +153,7 @@ enum GrandStaffBarlineLayout {
                 let local = declarations.filter { $0.staff == nil || $0.staff == staff }
                 let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
                 let styled = local.filter {
-                    $0.editorial?.isReference == true || $0.editorial?.displayAttributes.isEmpty == false
+                    $0.editorial?.isReference == true || $0.editorial?.display.isEmpty == false
                 }
                 guard !styled.isEmpty else {
                     return staffAppearance(local: local, localMarks: localMarks,
@@ -172,7 +172,7 @@ enum GrandStaffBarlineLayout {
                 if let ordinary = staffAppearance(local: regular, localMarks: unmatchedMarks, implicit: false) {
                     appearances.append(ordinary)
                 }
-                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: staff, atTick: tick))
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
                 for source in styled {
                     guard var ink = staffAppearance(local: [source], localMarks: [], implicit: false) else { continue }
                     ink.editorialScale = metrics.editorialScale(source.editorial)

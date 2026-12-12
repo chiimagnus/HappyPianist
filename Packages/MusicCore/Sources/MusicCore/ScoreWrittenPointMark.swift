@@ -11,12 +11,12 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         }
     }
 
-    public enum OctaveDirection: String, Equatable, Sendable {
+    public enum OctaveDirection: String, Equatable, Hashable, Sendable {
         case up, down
     }
 
     public enum Run: Equatable, Sendable {
-        case text(String, attributes: [String: String] = [:])
+        case text(String, style: ScoreWrittenStyle = .init())
         case dynamic(String)
         case beat(ScoreNoteType, dots: Int)
         case symbol(String)
@@ -28,17 +28,17 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
     public let sourceElementOrdinal: Int
     /// Absolute-x positions are relative to this owner's musical origin.
     public let horizontalOriginTick: Int
-    public let attributes: [String: String]
+    public let style: ScoreWrittenStyle
     public let runs: [Run]
     public let editorial: ScoreEditorial?
 
     public init(owner: Owner, sourceElementOrdinal: Int,
-                horizontalOriginTick: Int, attributes: [String: String], runs: [Run],
+                horizontalOriginTick: Int, style: ScoreWrittenStyle, runs: [Run],
                 editorial: ScoreEditorial? = nil) {
         self.owner = owner
         self.sourceElementOrdinal = sourceElementOrdinal
         self.horizontalOriginTick = horizontalOriginTick
-        self.attributes = attributes
+        self.style = style
         self.runs = runs
         self.editorial = editorial
     }

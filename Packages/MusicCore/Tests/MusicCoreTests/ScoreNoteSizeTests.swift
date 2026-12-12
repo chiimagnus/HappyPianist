@@ -8,18 +8,12 @@ import Testing
     ]
     for (grace, cue, expected) in contexts {
         #expect(ScoreNoteAppearance().effectiveSize(isGrace: grace, isCue: cue) == expected)
-        for size in ScoreNoteSize.writtenSizes {
-            let appearance = ScoreNoteAppearance(noteTypeSizeToken: size.rawValue)
+        for size in [ScoreNoteSize.full, .cue, .graceCue, .large] {
+            let appearance = ScoreNoteAppearance(noteTypeSize: size)
             #expect(appearance.effectiveSize(isGrace: grace, isCue: cue) == (size == .cue && grace ? .grace : size))
         }
-        let unsupported = ScoreNoteAppearance(noteTypeSizeToken: "unknown")
-        #expect(unsupported.noteTypeSizeToken == "unknown")
+        let unsupported = ScoreNoteAppearance(noteTypeSize: nil)
+        #expect(unsupported.noteTypeSize == nil)
         #expect(unsupported.effectiveSize(isGrace: grace, isCue: cue) == expected)
     }
-}
-
-@Test func contextualGraceIsNotAnExplicitMusicXMLSize() {
-    #expect(ScoreNoteSize(writtenToken: "grace") == nil)
-    #expect(ScoreNoteAppearance(noteTypeSizeToken: "grace").effectiveSize(isGrace: false, isCue: false) == .full)
-    #expect(ScoreNoteAppearance(noteTypeSizeToken: "cue").effectiveSize(isGrace: true, isCue: false) == .grace)
 }

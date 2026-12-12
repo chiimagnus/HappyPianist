@@ -20,6 +20,7 @@ func makeTestPreparedPracticeScoreContext(
         ]
     )
     let fallbackScore = MusicXMLScore(
+        ticksPerQuarter: ScoreTimebase.ticksPerQuarter,
         partMetadata: [MusicXMLPartMetadata(partID: "P1", name: "Piano")],
         notes: []
     )

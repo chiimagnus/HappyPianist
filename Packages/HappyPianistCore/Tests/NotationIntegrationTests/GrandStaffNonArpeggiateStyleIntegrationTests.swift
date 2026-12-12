@@ -11,7 +11,7 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
         let lowerStaff = crossStaff ? 2 : 1
         let lowerOctave = crossStaff ? 3 : 4
         func snapshot(top: String, bottom: String, topHidden: Bool = false, bottomHidden: Bool = false)
-            throws -> (ScoreNotationProjection, ScorePerformancePlan, [GrandStaffNotationMark]) {
+            throws -> (ScoreNotationProjection, ScorePerformancePlan, [GrandStaffNotationMark], MusicXMLScore) {
             let a = topHidden ? #" print-object="no""# : ""
             let b = bottomHidden ? #" print-object="no""# : ""
             let xml = """
@@ -23,13 +23,13 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
             <note><pitch><step>C</step><octave>\(lowerOctave)</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>\(lowerStaff)</staff><notations\(b)><non-arpeggiate type="bottom" number="1"\(bottom)/></notations></note>
             <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>
             """
-            let source = try MusicXMLParser().parse(data: Data(xml.utf8))
+            let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
             let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
             let plan = makeTestScorePerformancePlan(from: expanded)
-            let projection = ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+            let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
             let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
-                measureSpans: expanded.measures, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
-            return (projection, plan, layout.marks.filter { $0.kind == .nonArpeggiate })
+                measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
+            return (projection, plan, layout.marks.filter { $0.kind == .nonArpeggiate }, source)
         }
         let plain = try snapshot(top: "", bottom: "")
         #expect(plain.2.count == 2)
@@ -80,7 +80,9 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
         let identified = try snapshot(top: #" id="bracket-top""#, bottom: #" id="bracket-bottom""#)
         #expect(identified.2 == plain.2)
         let endpoints = identified.0.sourceNotes.flatMap(\.appearance.nonArpeggiates)
-        #expect(Set(endpoints.compactMap { $0.attributes["id"] }) == ["bracket-top", "bracket-bottom"])
+        let nativeEndpoints = identified.3.notes.flatMap(\.appearance.nonArpeggiates)
+        #expect(Set(nativeEndpoints.compactMap { $0.sourceAttributes.sourceValue(for: "id") }) == ["bracket-top", "bracket-bottom"])
+        #expect(endpoints == nativeEndpoints.map(MusicXMLCoreMapping.nonArpeggiate))
         for visibility in [(true, false), (false, true), (true, true)] {
             let hidden = try snapshot(top: "", bottom: "", topHidden: visibility.0, bottomHidden: visibility.1)
             #expect(hidden.2.isEmpty)
@@ -103,9 +105,9 @@ func displacedNonArpeggiateBracketRetainsInkOutsideOwnerViewport() throws {
         <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>
         </measure></part></score-partwise>
         """
-        let score = try MusicXMLParser().parse(data: Data(xml.utf8))
-        let projection = ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures))
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         let view = GrandStaffNotationPresentationViewModel()
         func snapshot(tick: Double) -> GrandStaffNotationPresentation {
             view.makePresentation(size: .init(width: 360, height: 320), lineSpacing: 22,

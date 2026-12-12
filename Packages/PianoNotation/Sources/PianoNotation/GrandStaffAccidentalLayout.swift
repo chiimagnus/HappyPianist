@@ -7,9 +7,9 @@ struct GrandStaffAccidentalStyle: Equatable {
     let musicSizeRatio: Double?
     let position: GrandStaffWrittenPosition?
 
-    init(attributes: [String: String] = [:], metrics: GrandStaffEngravingMetrics = .init()) {
-        size = attributes["size"].flatMap(ScoreNoteSize.init(writtenToken:))
-        musicSizeRatio = metrics.explicitMusicSizeRatio(attributes["font-size"])
+    init(attributes: ScoreWrittenStyle = .init(), metrics: GrandStaffEngravingMetrics = .init()) {
+        size = attributes.symbolSize
+        musicSizeRatio = metrics.explicitMusicSizeRatio(attributes.fontSize)
         position = GrandStaffWrittenPosition(attributes)
     }
 

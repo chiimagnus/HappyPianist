@@ -1,91 +1,29 @@
 import Foundation
-import MusicCore
 
 extension MusicXMLParserDelegate {
-    func parseMusicXMLDynamicsVelocity(_ raw: String?) -> UInt8? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              raw.isEmpty == false,
-              let percent = Double(raw),
-              percent.isFinite
-        else {
-            return nil
-        }
-        let velocity = (percent * 90 / 100).rounded(.toNearestOrAwayFromZero)
-        return UInt8(min(127, max(0, Int(velocity))))
-    }
-
-    func velocityForDynamicsMark(_ markElementName: String) -> UInt8? {
-        switch markElementName.lowercased() {
-        case "ppp":
-            30
-        case "pp":
-            40
-        case "p":
-            50
-        case "mp":
-            60
-        case "mf":
-            75
-        case "f":
-            90
-        case "ff":
-            105
-        case "fff":
-            115
-        case "ffff":
-            120
-        default:
-            nil
-        }
-    }
-
-    func recordDynamicEvent(
-        tick: Int,
-        velocity: UInt8,
-        source: MusicXMLDynamicEventSource,
-        staff: Int?,
-        markToken: String? = nil
-    ) {
-        state.dynamicEvents.append(
-            MusicXMLDynamicEvent(
-                sourceID: state.currentSoundSourceID ?? state.currentDirectionSourceID,
-                tick: tick,
-                velocity: velocity,
-                scope: ScoreEventScope(partID: state.currentPartID, staff: staff, voice: nil),
-                source: source,
-                markToken: markToken,
-                placementToken: state.isInDirection ? state.currentDirectionPlacementToken : nil
-            )
-        )
+    func recordDynamicEvent(tick: Int, value: MusicXMLDynamicValue,
+                            source: MusicXMLDynamicEventSource, staff: Int?, markToken: String? = nil) {
+        state.dynamicEvents.append(.init(
+            sourceID: state.currentSoundSourceID ?? state.currentDirectionSourceID,
+            tick: tick, value: value,
+            scope: .init(partID: state.currentPartID, staff: staff, voice: nil),
+            source: source, markToken: markToken,
+            placementToken: state.isInDirection ? state.currentDirectionPlacementToken : nil))
     }
 
     func recordSoundDynamicsAttributeIfPresent(attributes: [String: String]) {
-        guard let velocity = parseMusicXMLDynamicsVelocity(attributes["dynamics"]) else { return }
-
-        let tick: Int = if state.isInDirection {
-            currentDirectionEventTick()
-        } else {
-            state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-        }
-
-        recordDynamicEvent(
-            tick: tick,
-            velocity: velocity,
-            source: .soundDynamicsAttribute,
-            staff: state.isInDirection ? state.currentDirectionStaff : nil
-        )
+        guard let token = attributes["dynamics"] else { return }
+        let tick = state.isInDirection ? currentDirectionEventTick()
+            : state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
+        recordDynamicEvent(tick: tick, value: .sound(.init(token)), source: .soundDynamicsAttribute,
+            staff: state.isInDirection ? state.currentDirectionStaff : nil)
     }
 
     func recordDirectionDynamicsMarkIfPresent(elementName: String) {
-        guard state.isInDirectionTypeDynamics else { return }
-        guard let velocity = velocityForDynamicsMark(elementName) else { return }
-        recordDynamicEvent(
-            tick: currentDirectionEventTick(),
-            velocity: velocity,
-            source: .directionDynamics,
-            staff: state.currentDirectionStaff,
-            markToken: elementName.lowercased()
-        )
+        guard state.isInDirectionTypeDynamics,
+              let mark = MusicXMLDynamicMark(rawValue: elementName.lowercased()) else { return }
+        recordDynamicEvent(tick: currentDirectionEventTick(), value: .mark(mark),
+            source: .directionDynamics, staff: state.currentDirectionStaff, markToken: elementName.lowercased())
     }
 
     func recordWedgeEvent(attributes: [String: String]) {
@@ -98,7 +36,7 @@ extension MusicXMLParserDelegate {
     func finalizeWedgeEvents() {
         guard !state.pendingWedgeAttributes.isEmpty else { return }
         let baseTick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-        let scope = ScoreEventScope(
+        let scope = MusicXMLScope(
             partID: state.currentPartID,
             staff: state.currentDirectionStaff,
             voice: state.currentDirectionVoiceToken.flatMap(Int.init)
@@ -109,14 +47,14 @@ extension MusicXMLParserDelegate {
         )
         for (ordinal, attributes) in state.pendingWedgeAttributes.enumerated() {
             let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let kind: ScoreWedgeKind = switch rawType {
+            let kind: MusicXMLWedgeKind = switch rawType {
             case "crescendo": .crescendoStart
             case "diminuendo": .diminuendoStart
             case "stop": .stop
             case "continue": .continue
             default: .unsupported(rawType)
             }
-            state.wedgeEvents.append(ScoreWedgeEvent(
+            state.wedgeEvents.append(MusicXMLWedgeEvent(
                 sourceID: state.currentDirectionSourceID,
                 sourceElementOrdinal: ordinal,
                 tick: currentDirectionEventTick(),
@@ -125,7 +63,7 @@ extension MusicXMLParserDelegate {
                 numberToken: attributes["number"],
                 scope: scope,
                 voiceToken: state.currentDirectionVoiceToken,
-                appearance: ScoreWedgeAppearance(
+                appearance: MusicXMLWedgeAppearance(
                     placementToken: state.currentDirectionPlacementToken,
                     spreadToken: attributes["spread"],
                     nienteToken: attributes["niente"],
@@ -147,7 +85,7 @@ extension MusicXMLParserDelegate {
     func recordOctaveShiftEvent(attributes: [String: String]) {
         guard state.isInDirection,
               let rawType = attributes["type"]?.lowercased(),
-              let kind = ScoreOctaveShiftKind(rawValue: rawType)
+              let kind = MusicXMLOctaveShiftKind(rawValue: rawType)
         else { return }
         let size = max(1, Int(attributes["size"] ?? "8") ?? 8)
         let numberToken = attributes["number"]?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,7 +96,7 @@ extension MusicXMLParserDelegate {
                 kind: kind,
                 size: size,
                 numberToken: numberToken?.isEmpty == true ? nil : numberToken,
-                scope: ScoreEventScope(
+                scope: MusicXMLScope(
                     partID: state.currentPartID,
                     staff: state.currentDirectionStaff,
                     voice: nil
@@ -167,7 +105,7 @@ extension MusicXMLParserDelegate {
         )
     }
 
-    func recordDirectionFermataEvent(appearance: ScoreFermataAppearance) {
+    func recordDirectionFermataEvent(appearance: MusicXMLFermataAppearance) {
         guard state.isInDirection else { return }
         let ordinal = state.fermataEvents.reversed().prefix {
             $0.source == .directionType && $0.sourceID == state.currentDirectionSourceID
@@ -176,7 +114,7 @@ extension MusicXMLParserDelegate {
             MusicXMLFermataEvent(
                 sourceID: state.currentDirectionSourceID,
                 tick: currentDirectionEventTick(),
-                scope: ScoreEventScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil),
+                scope: MusicXMLScope(partID: state.currentPartID, staff: state.currentDirectionStaff, voice: nil),
                 source: .directionType,
                 placementToken: state.currentDirectionPlacementToken,
                 sourceElementOrdinal: ordinal,
@@ -276,7 +214,7 @@ extension MusicXMLParserDelegate {
             ))
         }
         // The XML start handler runs before the written child ordinal advances.
-        let key = ScoreDirectionLineEndpoint.SourceKey(
+        let key = MusicXMLDirectionLineEndpoint.SourceKey(
             direction: sourceID, elementOrdinal: state.nextWrittenDirectionElementOrdinal)
         state.writtenPedalEventRanges[key] = first..<state.pedalEvents.count
     }
@@ -285,29 +223,27 @@ extension MusicXMLParserDelegate {
     /// boundaries are known. Sound-attribute events are never members of this
     /// mapping; visual-only discontinuities have no controller events.
     func finalizeWrittenPedalControllers() {
-        let endpoints: [ScoreDirectionLineEndpoint] = state.writtenDirections.compactMap { written in
-            guard written.element.name == "pedal",
+        let endpoints: [MusicXMLDirectionLineEndpoint] = state.writtenDirections.compactMap { written in
+            guard let content = written.content.line, content.family == .pedal,
                   !state.referenceDirectionIDs.contains(written.sourceID) else { return nil }
-            let key = ScoreDirectionLineEndpoint.SourceKey(
+            let key = MusicXMLDirectionLineEndpoint.SourceKey(
                 direction: written.sourceID, elementOrdinal: written.sourceElementOrdinal)
             guard let indices = state.writtenPedalEventRanges[key],
                   let index = indices.first else { return nil }
             return .init(
                 occurrenceID: .init(sourceID: written.sourceID, occurrenceIndex: 0),
                 elementOrdinal: written.sourceElementOrdinal,
-                family: .pedal, tick: state.pedalEvents[index].tick,
+                tick: state.pedalEvents[index].tick,
                 measureStartTick: written.measureStartTick,
                 scope: written.scope, voiceToken: written.voiceToken,
-                displayStaff: written.scope.staff ?? 1,
-                placementToken: written.placementToken,
-                attributes: written.element.attributes
+                content: content
             )
         }
-        let pairing = ScoreDirectionLinePairing(source: endpoints, performed: [], measures: [])
+        let pairing = MusicXMLDirectionLinePairing(source: endpoints, performed: [], measures: [])
         for span in pairing.sourceSpans {
             guard let first = span.endpoints.first else { continue }
             let controller: MusicXMLPedalController =
-                first.attributes["type"] == "sostenuto" ? .sostenuto : .damper
+                first.content.pedalAction == .sostenuto ? .sostenuto : .damper
             for endpoint in span.endpoints {
                 guard let indices = state.writtenPedalEventRanges[endpoint.sourceKey] else { continue }
                 for index in indices {
@@ -371,7 +307,7 @@ extension MusicXMLParserDelegate {
             state.dynamicEvents[index] = MusicXMLDynamicEvent(
                 sourceID: event.sourceID,
                 tick: shifted,
-                velocity: event.velocity,
+                value: event.value,
                 scope: event.scope,
                 source: event.source,
                 markToken: event.markToken,
@@ -473,9 +409,9 @@ extension MusicXMLParserDelegate {
         }
     }
 
-    func nextDirectionSourceID() -> ScoreDirectionSourceID {
+    func nextDirectionSourceID() -> MusicXMLDirectionID {
         defer { state.currentDirectionSourceOrdinal += 1 }
-        return ScoreDirectionSourceID(
+        return MusicXMLDirectionID(
             partID: state.currentPartID,
             sourceMeasureIndex: state.currentMeasureIndex,
             sourceMeasureNumberToken: state.currentMeasureNumberToken,
@@ -601,7 +537,16 @@ extension MusicXMLParserDelegate {
             guard rawEvents.isEmpty == false else { continue }
 
             var byTick: [Int: RawTempoEvent] = [:]
+            var declarationsByTick: [Int: [MusicXMLTempoDeclaration]] = [:]
             for event in rawEvents {
+                declarationsByTick[event.tick, default: []].append(.init(
+                    sourceID: event.sourceID, source: event.source, tick: event.tick,
+                    quarterBPM: event.quarterBPM,
+                    scope: .init(partID: event.partID, staff: event.staff, voice: nil),
+                    placementToken: event.placementToken,
+                    notationBeatUnitToken: event.notationBeatUnitToken,
+                    notationBeatUnitDotCount: event.notationBeatUnitDotCount,
+                    notationPerMinute: event.notationPerMinute))
                 if let existing = byTick[event.tick] {
                     let playbackEvent = event.source.rawValue >= existing.source.rawValue ? event : existing
                     let notationEvent = event.notationBeatUnitToken != nil ? event : existing
@@ -629,11 +574,12 @@ extension MusicXMLParserDelegate {
                     sourceID: $0.sourceID,
                     tick: $0.tick,
                     quarterBPM: $0.quarterBPM,
-                    scope: ScoreEventScope(partID: $0.partID, staff: $0.staff, voice: nil),
+                    scope: MusicXMLScope(partID: $0.partID, staff: $0.staff, voice: nil),
                     placementToken: $0.placementToken,
                     notationBeatUnitToken: $0.notationBeatUnitToken,
                     notationBeatUnitDotCount: $0.notationBeatUnitDotCount,
-                    notationPerMinute: $0.notationPerMinute
+                    notationPerMinute: $0.notationPerMinute,
+                    source: $0.source, sourceDeclarations: declarationsByTick[$0.tick] ?? []
                 )
             })
         }

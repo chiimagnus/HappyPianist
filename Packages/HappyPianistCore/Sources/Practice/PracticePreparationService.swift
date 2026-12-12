@@ -68,7 +68,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         stepBuilder: PracticeStepBuilderProtocol? = nil,
         structureExpander: MusicXMLStructureExpander = MusicXMLStructureExpander()
     ) {
-        self.parser = parser ?? MusicXMLParser()
+        self.parser = parser ?? MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
         self.stepBuilder = stepBuilder ?? PracticeStepBuilder()
         self.structureExpander = structureExpander
     }
@@ -79,23 +79,16 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
         file: ImportedMusicXMLFile,
         options: PracticePreparationOptions
     ) async throws -> PreparedPractice {
-        try Task.checkCancellation()
-        let scoreBytes: Data
-        do {
-            scoreBytes = try Data(contentsOf: scoreURL)
-        } catch {
-            throw Self.fileAccessError(from: error)
-        }
-        let revision = SHA256.hash(data: scoreBytes).map(Self.hexByte).joined()
+        let score = try readScore(from: scoreURL)
+        return try await prepare(songID: songID, parsedScore: score, file: file, options: options)
+    }
 
+    /// Reads and completely parses one input through the SDK's input safety boundary.
+    /// Export can inspect typed source eligibility and reuse this exact value.
+    public func readScore(from scoreURL: URL) throws -> MusicXMLScore {
         try Task.checkCancellation()
-        let rawScore: MusicXMLScore
         do {
-            rawScore = if scoreURL.pathExtension.lowercased() == "mxl" {
-                try parser.parse(fileURL: scoreURL)
-            } else {
-                try parser.parse(data: scoreBytes)
-            }
+            return try parser.parse(fileURL: scoreURL)
         } catch let error as MXLReaderError {
             throw Self.mapMXLReaderError(error)
         } catch let error as MusicXMLParserError {
@@ -114,6 +107,9 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 )
             case let .invalidWrittenRhythm(failure):
                 throw PracticePreparationError.invalidWrittenRhythm(failure)
+            case .invalidTicksPerQuarter:
+                throw PracticePreparationError.unexpected(
+                    stage: "musicXMLParsing", reason: PracticePreparationErrorDetails.safeErrorSummary(error))
             }
         } catch MusicXMLTimewiseConverterError.invalidXML {
             throw PracticePreparationError.xmlParseFailed(
@@ -127,12 +123,31 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             )
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as CocoaError {
+            throw Self.fileAccessError(from: error)
+        } catch let error as MusicXMLImportSafetyRejection where error == .sourceIsNotRegularFile {
+            throw Self.fileAccessError(from: error)
         } catch {
             throw PracticePreparationError.unexpected(
                 stage: "musicXMLParsing",
                 reason: PracticePreparationErrorDetails.safeErrorSummary(error)
             )
         }
+    }
+
+    /// The source identity uses the original container bytes retained by this parsed SDK value.
+    public func prepare(
+        songID: UUID,
+        parsedScore rawScore: MusicXMLScore,
+        file: ImportedMusicXMLFile,
+        options: PracticePreparationOptions
+    ) async throws -> PreparedPractice {
+        try Task.checkCancellation()
+        guard let source = rawScore.source else {
+            throw PracticePreparationError.unexpected(stage: "musicXMLSourceIdentity",
+                reason: "A parsed MusicXML source is required for preparation.")
+        }
+        let revision = SHA256.hash(data: source.originalData).map(Self.hexByte).joined()
         try Self.validateWrittenRhythm(in: rawScore)
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: rawScore)
         let selectedInstrument: MusicXMLLogicalInstrument
@@ -169,7 +184,14 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 primaryPartID: structuralPartID,
                 includedPartIDs: Set(selectedInstrument.memberPartIDs)
             )
-            practiceScore = expansion.score
+            var expandedScore = expansion.score
+            if expansion.didExpand {
+                expandedScore.notes.sort { lhs, rhs in
+                    if lhs.tick != rhs.tick { return lhs.tick < rhs.tick }
+                    return (lhs.pianoMIDINote ?? -1) < (rhs.pianoMIDINote ?? -1)
+                }
+            }
+            practiceScore = expandedScore
             orderSelection = MusicXMLOrderSelection(
                 requested: .performed,
                 applied: expansion.approximationReason == nil ? .performed : .written,
@@ -249,14 +271,18 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             performancePlan = try PianoPerformancePlanPreparation.prepare(performancePlan,
                 guides: highlightGuides, steps: buildResult.steps, request: planning)
         }
-        let notationProjection = ScoreNotationProjection(
-            plan: performancePlan,
-            sourceScore: sourceScore,
-            performedScore: practiceScore,
-            instruments: [selectedInstrument]
-        )
+        let notationProjection: ScoreNotationProjection
+        do {
+            notationProjection = try ScoreNotationProjection(
+                plan: performancePlan, sourceScore: sourceScore,
+                performedScore: practiceScore, instruments: [selectedInstrument])
+        } catch let error as MusicXMLPositionError {
+            throw PracticePreparationError.unexpected(stage: "notationProjection",
+                reason: PracticePreparationErrorDetails.safeErrorSummary(error))
+        }
 
         let measureSpans = practiceScore.measures.filter { $0.partID == structuralPartID }
+            .map(MusicXMLCoreMapping.measure)
 
         try Task.checkCancellation()
         guard buildResult.steps.isEmpty == false else {
@@ -296,16 +322,9 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
 
     private static func validateWrittenRhythm(in score: MusicXMLScore) throws {
         for note in score.notes {
-            if note.isMeasureRest == false, note.writtenRhythm?.resolvedNoteType == nil {
+            if note.isMeasureRest == false,
+               MusicXMLCoreMapping.rhythm(note)?.resolvedNoteType == nil {
                 throw PracticePreparationError.invalidWrittenRhythm(.missingType)
-            }
-            if note.isGrace == false {
-                guard note.hasExplicitDuration else {
-                    throw PracticePreparationError.invalidWrittenRhythm(.missingDuration)
-                }
-                guard note.durationTicks > 0 else {
-                    throw PracticePreparationError.invalidWrittenRhythm(.invalidDuration)
-                }
             }
         }
     }

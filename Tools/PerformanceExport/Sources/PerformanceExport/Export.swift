@@ -26,12 +26,14 @@ func prepareExportSource(at input: URL, interpretationProfileID: String? = nil,
             interpretationProfile: .r1PianoReference, pianoPerformancePlanning: pianoPerformancePlanning)
     default: throw PerformancePreparation.failure("Unsupported interpretation profile")
     }
+    let preparation = PracticePreparationService()
+    let score = try await preparation.readScore(from: input)
     if requireMechanicalSourceSupport || interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id {
-        try SourceCandidate.validateSourceTimingSupport(at: input)
+        try SourceCandidate.validateSourceTimingSupport(in: score)
     }
-    return try await PracticePreparationService().prepare(
+    return try await preparation.prepare(
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
-        from: input, file: ImportedMusicXMLFile(fileName: input.lastPathComponent, storedURL: input,
+        parsedScore: score, file: ImportedMusicXMLFile(fileName: input.lastPathComponent, storedURL: input,
             importedAt: Date(timeIntervalSince1970: 0)),
         options: options)
 }
