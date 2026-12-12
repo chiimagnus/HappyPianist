@@ -1,0 +1,37 @@
+# P1 · 冻结行为、明确职责与实际依赖
+
+阶段结果：得到同一版本可复验的行为基线和按真实消费者确定的迁移边界，能够逐任务重构并判断是否退化，而不是在修改后重新定义正确性。
+
+## 方案与依据
+
+起始调查基于 `2fc815f7`。已有 `Shared/Recital` 和 `Shared/Audio`，两个 App 直接编译 Shared，不再从对方宿主目录挑选源码；不重复迁移这部分成果。现有 `Tools/Build/check-spm-dependencies.py` 检查曾通过 10 packages / 32 targets，同时报告 MusicXML → MusicCore 过渡边；无环不代表职责已独立。
+`HappyPianistCore/Sources/Practice` 包含 118 个 Swift 文件约 2.88 万行，兼有格式适配、音乐解释、物理事件、指法、求解器、练习与录制运行期；`RecitalArchiveLoader` 和 `Tools/PerformanceExport` 通过 `PracticePreparationService` 取得 `PreparedPractice`，独立欣赏和导出实际上经过练习业务。
+`RecitalNativeMotionGeneration` 位于 AVP Services；共享钢琴 `GrandPiano` 位于 Shared/Recital/Stage，练习亦使用；音频采样图已共享，但各功能各自配置进程音频会话。
+长期边界沿用 [architecture.md](../../../docs/architecture.md#target-architecture)，按 P2–P4 的真实输入输出收敛 R1 与共用能力的实际 target。宿主四类横向目录在 P4 按功能归位；后置业务只做路径与必要共享依赖迁移，不审计其内部业务设计或扩展功能。
+
+<a id="p1-t1"></a>
+### P1-T1 · 冻结现有功能行为与两条暂停研发现场
+
+从当前 Git HEAD、两个 Feature 的 Todo 与实际回执开始；确认未修改的工作树、活动构建/测试、可用隔离构建位置、27.2 SDK、设备与真实资源，不占用其它工作。
+核对 [R1 暂停候选](../r1-recital-performer/research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/manifest.json) 和记谱第 83 批 [回执](../piano-notation-engine/research/p1-reference/PitchGestures-progress-evidence.json) 的输入、文件、SHA、失败和下一步；不运行其未获授权的研发实验、不覆盖或删除历史原件。
+重构中修改到候选对应源码时记录旧→新符号/target/路径、验证脚本及测试入口，保留原始 diff 与 frozen-source 身份；在 P5 验证候选能在新布局下重新定位，必要时另存未执行的等价迁移 diff，不预先合入未验算法。第 83 批同理，不能把其原 Red 并入正式回归。
+
+复用记谱 P0 的五曲、40 组冻结指纹、萨蒂 24 区间及 P1 第 82 批完整源/语义/墨迹证据；基线若因之后真实功能提交变化，以当前真实版本重新记录差异，不能覆写历史 golden。复用 R1 当前完整归档、455 音萨蒂、四首公开基准与合法 Debug 私谱（仅本机）；冻结逻辑音符、书写 occurrence、物理击键 owner、时序/力度/踏板、指法与规划失败状态、序列 MIDI、派生归档身份、显示与动作采样。量测已有失败及无动作静态回放、Hand-thesia Debug 研究播放和独立求解单元，不要求 T22 短段成功。
+
+依 [测试文档](../../../docs/testing.md) 建立同一版本的 package/Host/原生交互及离线生成基线；完整核对两个 App 的欣赏、曲库与存档读写、音频/舞台生命周期和真实日志；练习三种输入、录制、AI 可用后端仅为受影响的共享依赖、音频交接或路径归位建立行为等价基线，不另开产品质量研发。音频路由/冲突按 P4 所需先测；不能把既有故障归咎新架构，也不能无故将其排除。真机、受限网络或许可不可得则逐项记阻塞及替代证据。
+
+交付：一次冻结输入、环境与可复验回执，必要原始证据放本 Feature research，不复制整个构建缓存或旧 Feature 的证据。确认实际测试执行数、退出码和最终结果。任何基线未建立的必要领域须在其迁移前补齐。
+
+<a id="p1-t2"></a>
+### P1-T2 · 建立全仓职责与依赖门禁基线
+
+使用 CodeGraph 从 `LiveAppGraph`、`SongLibraryViewModel`、`PracticePreparationService`、`RecitalSession`、`MacRecitalView`、`prepareExportSource` 到实际 I/O 与派生结果；核对 `Package.swift`、`HappyPianist.xcodeproj/project.pbxproj`、Roamer 工程、Shared 编译成员、资源 installer、Python/离线工具与测试夹具。
+按源模型、编解码、书写语义、演奏事实、计划生成、求解、平台绑定、呈现、业务会话、平台 I/O、资源与开发工具分类。逐项确定 R1 与共享能力的现有 owner、消费者、跨层依赖、共享状态与真实例外；尤其核对同一文件内混合职责。对宿主所有源码核对功能归位及编译/路径消费者；后置业务仅识别其所需共享依赖和归位目标，不扩大为内部架构审计。将必须拆开的依赖闭环、公开类型、历史行为及不可删除的真实消费者落实到 P2–P4。
+
+沿用 `Tools/Build/check-spm-dependencies.py` 与正反例测试，不另建第二套检查工具。确认现有检查能识别实际 target membership、传递依赖、生产/测试泄漏及明确过渡边；缺口安排随实际迁移收紧，冻结已通过基线。每个新增 target 的存在理由必须是独立职责且有真实调用方或独立使用验收；暂不能证明必要的不建空包。
+
+交付：对照现有架构页修正与源码不符的现状描述；明确 P2–P4 的最小切割单元及依赖顺序，确定可原样迁移的代码、需解耦的类型、仅研究入口与产品路径。不得把模块盘点做成第二份长期架构文档或无期限调查。
+
+## 阶段验收
+
+两条暂停 Feature 的原证据及任务 ID 保持；同版源、环境、回执、测试入口与冻结数据可定位；已识别的环境、配置、异常、边界、实际消费者和不可测项有证据归属。确认后按阶段审计进入 P2。只读冻结和新增可重复验证夹具不等于实际架构已交付。
