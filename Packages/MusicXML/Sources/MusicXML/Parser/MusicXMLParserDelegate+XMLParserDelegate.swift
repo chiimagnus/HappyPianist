@@ -9,7 +9,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenPartNames: Set<String> = [
         "part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"
     ]
-    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print"])
+    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric"])
 
     func parser(
         _ parser: XMLParser,
@@ -28,6 +28,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
+            || (elementName == "lyric" && parent == "note" && state.isInNote)
             || (elementName == "defaults" && state.elementPath.count == 2)
             || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
                 && state.currentScorePartMetadata != nil) {
@@ -66,11 +67,18 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true {
             guard var element = state.writtenElementStack.popLast() else { return }
-            if element.attributes["xml:space"] != "preserve" {
+            let lyricText = state.writtenElementStack.first?.name == "lyric"
+                && (element.name == "text" || element.name == "elision")
+            if !lyricText, element.attributes["xml:space"] != "preserve" {
                 element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             if let index = state.writtenElementStack.indices.last {
                 state.writtenElementStack[index].children.append(element)
+            } else if element.name == "lyric" {
+                state.noteLyrics.append(.init(attributes: element.attributes,
+                    components: element.children.map {
+                        .init(element: $0.name, text: $0.text, attributes: $0.attributes)
+                    }, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes)))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
             } else if Self.writtenPartNames.contains(element.name) {

@@ -134,7 +134,43 @@ struct GrandStaffNotationRenderer {
         drawDirectionLines(presentation.notationLayout.directionLines, in: translatedContext, layout: layout)
         drawEndings(presentation.notationLayout.endings, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
+        drawLyrics(presentation.notationLayout.lyrics, in: translatedContext, layout: layout)
         return CGPoint(x: 0, y: alignedToPixel(layout.canvasYOffset))
+    }
+
+    private func drawLyrics(_ lyrics: GrandStaffLyricLayout, in context: GraphicsContext,
+                            layout: GrandStaffNotationViewportLayoutService.Layout) {
+        let unit = layout.globalUnit
+        func draw(_ path: Path, at point: GrandStaffLinePoint, color: UInt32?) {
+            let anchor = layout.staffLinePoint(x: point.x, staffBlend: point.staffBlend, y: point.y)
+            let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: anchor.x, ty: anchor.y)
+            drawWrittenMarkInk(color, in: context) { layer, foreground, opacity in
+                layer.fill(path.applying(transform), with: .color(foreground.opacity(opacity)))
+            }
+        }
+        for connector in lyrics.connectors {
+            let body = connector.body
+            switch connector.kind {
+            case let .extend(width):
+                var line = Path()
+                line.move(to: layout.staffLinePoint(x: body.start.x, staffBlend: body.start.staffBlend, y: body.start.y))
+                line.addLine(to: layout.staffLinePoint(x: body.end.x, staffBlend: body.end.staffBlend, y: body.end.y))
+                context.stroke(line, with: .color(writtenColor(connector.argb)), lineWidth: strokeWidth(width, layout: layout))
+            case let .hyphens(path, interval, first):
+                let length = body.end.x - body.start.x
+                let radius = path.boundingRect.width / 2
+                var offset = first + max(0, ceil((body.phase - radius - first) / interval)) * interval - body.phase
+                while offset <= length + radius {
+                    let point = body.start.interpolated(to: body.end, fraction: offset / length,
+                        x: body.start.x + offset)
+                    draw(path, at: point, color: connector.argb)
+                    offset += interval
+                }
+            }
+        }
+        for label in lyrics.labels {
+            for run in label.runs { draw(run.path, at: label.point, color: run.argb) }
+        }
     }
 
     private func drawWedges(

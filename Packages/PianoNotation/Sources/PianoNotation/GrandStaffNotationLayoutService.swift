@@ -36,6 +36,8 @@ struct GrandStaffNotationLayoutService {
         let directionLines: [GrandStaffDirectionLineSegment]
         let endings: [GrandStaffEndingSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
+        let lyrics: GrandStaffLyricLayout
+        let lyricExtentSteps: [(tick: Int, staffNumber: Int, step: Int)]
         fileprivate let measureStyleSymbols: [GrandStaffMeasureStyleLayout.Symbol]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
 
@@ -47,7 +49,10 @@ struct GrandStaffNotationLayoutService {
                 $0.kind == .tuplet && ($0.start?.tick ?? Int.min) < range.upperBound
                     && ($0.end?.tick ?? Int.max) >= range.lowerBound
             }.flatMap { [$0.start?.tick, $0.end?.tick].compactMap { $0 } }
-            return Set(tremoloTicks + tupletTicks)
+            let lyricTicks = lyrics.connectors.filter {
+                $0.ticks.lowerBound < range.upperBound && $0.ticks.upperBound >= range.lowerBound
+            }.flatMap { [$0.ticks.lowerBound, $0.ticks.upperBound] }
+            return Set(tremoloTicks + tupletTicks + lyricTicks)
         }
     }
 
@@ -642,6 +647,13 @@ struct GrandStaffNotationLayoutService {
                 barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, clef.maxX + 0.1)
             }
         }
+        let lyricAnchors: [GrandStaffLyricLayout.Anchor] = if occurrences.contains(where: { !$0.source.appearance.lyrics.isEmpty }) {
+            GrandStaffLyricLayout.measure(notes: occurrences.map {
+                .init(id: $0.performedID, tick: $0.tick, staff: $0.staffNumber, voice: $0.voice, source: $0.source)
+            }, items: chordBuild.items, chords: chordBuild.chords, beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)),
+                rests: rests, marks: rawMarks, measures: measureSpans,
+                staffLayout: staffLayout, paper: input.usesWrittenPrintLayout, metrics: metrics)
+        } else { [] }
         let naturalSpacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
@@ -650,7 +662,7 @@ struct GrandStaffNotationLayoutService {
                 ledgerLines: chordBuild.ledgerLines,
                 marks: rawMarks, staffLayout: staffLayout
             ) + invisibleSpacingColumns(occurrences: spacingOccurrences, items: chordBuild.items, rests: rests,
-                staffLayout: staffLayout) + measureStyles.columns,
+                staffLayout: staffLayout) + measureStyles.columns + GrandStaffLyricLayout.columns(lyricAnchors),
             barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: Set(attributeGroups.keys),
             barlineExtentsByTick: barlineRightExtents,
@@ -661,6 +673,8 @@ struct GrandStaffNotationLayoutService {
         let spacing = if input.usesWrittenPrintLayout {
             naturalSpacing.applyingWrittenMeasures(writtenMeasureSpacings(input))
         } else { naturalSpacing }
+        let lyrics = GrandStaffLyricLayout.prepare(lyricAnchors, spacing: spacing, metrics: metrics)
+        let lyricExtents = lyrics.extentSteps(staffLayout: staffLayout)
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = metrics
         let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty || $0.doubleTremoloStrokes > 0 }.map { chord in
@@ -706,7 +720,7 @@ struct GrandStaffNotationLayoutService {
                         return [(rest.tick, rest.staffNumber, Int(ceil(-geometry.end.y * 2))),
                                 (rest.tick, rest.staffNumber, Int(floor(-geometry.end.y * 2)))]
                     }
-                } + explicitCurveExtents + tupletExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
+                } + explicitCurveExtents + tupletExtents + lyricExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
                     let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
                     let keySteps = runs.flatMap { $0.additionalInkStaffSteps(scale: 0.82) }
                     let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(
@@ -743,6 +757,7 @@ struct GrandStaffNotationLayoutService {
                 marks: rawMarks, spacing: spacing, metrics: metrics),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
                 chords: chordBuild.chords, items: bodyItems, spacing: spacing, metrics: metrics),
+            lyrics: lyrics, lyricExtentSteps: lyricExtents,
             measureStyleSymbols: measureStyles.symbols,
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
                 let id = $0.id.description
@@ -1118,7 +1133,9 @@ struct GrandStaffNotationLayoutService {
             staffRegions: GrandStaffStaffGeometry.regions(prepared.input.projection.staffLayout, activeRange: activeTickRange) { tick in
                 normalized(spacing.barlinePositionsByTick[tick] ?? spacing.rhythmicPositionsByTick[tick]
                            ?? spacing.position(at: Double(tick)))
-            }
+            },
+            lyrics: prepared.lyrics.visible(spacing: spacing, scrollPosition: scrollPosition,
+                viewportWidth: safeViewportWidth, activeRange: activeTickRange)
         )
     }
 

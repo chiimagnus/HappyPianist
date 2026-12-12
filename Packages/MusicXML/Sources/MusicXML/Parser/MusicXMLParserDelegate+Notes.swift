@@ -401,7 +401,8 @@ extension MusicXMLParserDelegate {
                     },
                     noteAttributes: state.noteAttributes,
                     dotAttributes: state.noteDotAttributes,
-                    stemAttributes: state.noteStemAttributes
+                    stemAttributes: state.noteStemAttributes,
+                    lyrics: state.noteLyrics
                 ),
                 midiNote: midiNote,
                 isRest: state.noteIsRest,

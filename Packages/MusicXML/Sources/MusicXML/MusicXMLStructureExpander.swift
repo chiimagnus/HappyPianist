@@ -697,7 +697,8 @@ public struct MusicXMLStructureExpander {
                     sourceMeasureNumberToken: sourceSpan.sourceMeasureNumberToken,
                     occurrenceIndex: occurrenceIndex,
                     startTick: currentMeasureStartTick,
-                    endTick: currentMeasureStartTick + duration
+                    endTick: currentMeasureStartTick + duration,
+                    repeatPass: pass
                 ))
             }
 

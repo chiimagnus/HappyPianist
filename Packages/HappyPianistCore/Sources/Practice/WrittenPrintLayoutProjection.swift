@@ -124,7 +124,12 @@ enum WrittenPrintLayoutProjection {
         }
         return .init(lineWidths: widths, noteSizes: sizes, distances: distances, glyphs: glyphs,
                      wordFont: defaults.flatMap { child("word-font", in: $0) }?.attributes ?? [:],
-                     musicFont: defaults.flatMap { child("music-font", in: $0) }?.attributes ?? [:])
+                     musicFont: defaults.flatMap { child("music-font", in: $0) }?.attributes ?? [:],
+                     lyricStyles: (defaults?.children ?? []).compactMap { element in
+                         guard ["lyric-font", "lyric-language"].contains(element.name) else { return nil }
+                         return .init(verse: .init(number: element.attributes["number"], name: element.attributes["name"]),
+                             attributes: element.attributes.filter { !["number", "name"].contains($0.key) })
+                     })
     }
 
     private static func child(_ name: String, in element: MusicXMLWrittenElement) -> MusicXMLWrittenElement? {

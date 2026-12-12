@@ -219,6 +219,7 @@ extension MusicXMLParserDelegate {
             state.noteNoteheadToken = nil
             state.noteheadAttributes = [:]
             state.noteheadTextRuns = []
+            state.noteLyrics = []
             state.noteheadTextRunAttributes = [:]
             state.accidentalAttributes = [:]
             state.noteType = nil

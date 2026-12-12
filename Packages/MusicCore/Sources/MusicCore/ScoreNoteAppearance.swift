@@ -147,6 +147,7 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     public let stemAttributes: [String: String]
     public let noteheadAttributes: [String: String]
     public let noteheadTextRuns: [ScoreNoteheadTextRun]
+    public let lyrics: [ScoreWrittenLyric]
     public let accidentalAttributes: [String: String]
     public let restDisplayPosition: ScoreRestDisplayPosition?
     public let noteTypeSizeToken: String?
@@ -165,13 +166,15 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
         articulationAppearances: [ScoreArticulationAppearance] = [],
         noteAttributes: [String: String] = [:],
         dotAttributes: [[String: String]] = [],
-        stemAttributes: [String: String] = [:]
+        stemAttributes: [String: String] = [:],
+        lyrics: [ScoreWrittenLyric] = []
     ) {
         self.noteAttributes = noteAttributes
         self.dotAttributes = dotAttributes
         self.stemAttributes = stemAttributes
         self.noteheadAttributes = noteheadAttributes
         self.noteheadTextRuns = noteheadTextRuns
+        self.lyrics = lyrics
         self.accidentalAttributes = accidentalAttributes
         self.restDisplayPosition = restDisplayPosition
         self.noteTypeSizeToken = noteTypeSizeToken
@@ -183,6 +186,10 @@ public struct ScoreNoteAppearance: Equatable, Sendable {
     /// Component visibility inherits the body's visibility only when undeclared.
     public func printsDots(isObjectVisible: Bool) -> Bool {
         printsComponent("print-dot", isObjectVisible: isObjectVisible)
+    }
+
+    public func printsLyrics(isObjectVisible: Bool) -> Bool {
+        printsComponent("print-lyric", isObjectVisible: isObjectVisible)
     }
 
     public func printsLedgerLines(isObjectVisible: Bool) -> Bool {

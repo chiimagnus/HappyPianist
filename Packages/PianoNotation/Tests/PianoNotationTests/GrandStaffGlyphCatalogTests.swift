@@ -566,6 +566,12 @@ func glyphCatalogKeepsSupportedSMuFLCodePointsCentralized() {
         "ventiquattresimaAlta=F4C6",
         "ventiquattresimaBassa=F4C7",
         "ventiquattresimaBassaMb=F4C9",
+        "lyricsElisionNarrow=E550",
+        "lyricsElision=E551",
+        "lyricsElisionWide=E552",
+        "lyricsHyphenBaseline=E553",
+        "lyricsHyphenBaselineNonBreaking=E554",
+        "lyricsTextRepeat=E555",
     ])
     #expect(GrandStaffGlyphToken.allCases.allSatisfy { $0.glyph.unicodeScalars.first?.value == $0.smuflCodePoint })
 }
