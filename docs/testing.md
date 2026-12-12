@@ -65,6 +65,11 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 ## R1 原生接触几何
 
+`PianoHandFullModelIntegrationTests` 用合成完整面夹具区分两类拒绝：有原面身份的退化面必须冻结其影响块，只能保留独立块的已校正更新；缺少可核验原面身份的 Native 顶点数量错误必须全局拒绝，保持零步和原值。
+两类夹具先核对实际失败原因及面／顶点身份，再检查真实试探；保留原 16 次共享试探上限、材料位移、关节／CMC 域、校正路径来源及每个接受端点的完整 Native clear 门。
+使用 `swift test --package-path Packages/HappyPianistCore --filter PianoHandFullModelIntegrationTests` 运行；需要逐试探证据时，将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮新建目录，记录失败原因、原面身份、保留路径与最终结果。修改测试后须重新构建，不能用旧 binary 的 `--skip-build` 结果验收新断言。
+这些是求解器契约回归，不替代原生资产、连续路径或 R1 完整演出验收；薄壁两端 clear 而中间穿越的原反例继续保留。
+
 `RecitalPianoContactSurfaceTests` 从实际打包钢琴捕获全部 88 键，在零、半、满键深逐顶点对照实体的原生 Float 变换，核对配置触点、有限边界及完整闭体内外；开口体、无顶平台、独立同高平台、缺失网格和非法键深必须拒绝。
 当前可接触支撑域采用原始有限顶平台三角，保留实际高度与边界。倒角及侧面仍全部参与闭体碰撞；落在平台外的候选只是不属于当前支撑域，不能据此宣称物理不可达。旧的“上半部全部朝上”假设不适用于当前倒角网格。
 
@@ -498,6 +503,7 @@ visionOS 27.2 上的 Roamer 全景、近手及原速短录显示人物和钢琴�
 - 2026-12-12 · 退役旧练习与 AI 产品：visionOS 27.2 Debug arm64 的 App/Host/UI 测试目标 build-for-testing 与 macOS arm64 Debug 构建通过；实际 SPM 依赖检查通过。共享核心已完成的 Swift Testing 运行报告 388 项，其中人物接触求解 `storedCorrectedPathsRespectNewSurfaceDependencies(.unknown)` 一项出现两条失败断言；清理前 `5f652026` 的独立源码副本复现相同失败，未更改求解器或其断言。其余耗时回归未完成；当前无可用 27.2 模拟器设备，未执行原生 UI 和真机验收。本记录不是完整 R1 交付证据。
 - 2026-12-12 · 退役收尾：移除旧交互 transport、游标、练习区间存档和曲库休眠服务包装；保留演奏事件、节拍、区间、手别和引导调度。visionOS 27.2 Debug arm64 build-for-testing、macOS arm64 Debug 构建、离线演奏导出工具构建通过；共享核心定向测试 111 项及依赖检查器 28 项均通过，实际 SPM 检查覆盖 10 个 package／32 个 target。专用 visionOS 27.2 模拟器首次运行 4 个 UI 测试，曲库无练习入口、连续打开／关闭／重开通过，另两项因旧版固定时长断言失败；核对当前曲目归档时长及原生音频尾音规则后修正断言，播放／暂停／恢复、播放中谱面跟随／关闭重测 2 项均通过。定向 Host Tests 6 项通过，覆盖真实曲谱音符与引导同步、事件时间调度、播放契约及聚合诊断、曲库选择持久化。未更改曲目、音频或动作数据。完整共享核心／记谱回归和真机验收仍未完成，既有接触求解失败不计作退役修复。
 - 2026-12-12 · 应用诊断模块退役：删除 Diagnostics／DiagnosticsTests target、双端 App 日志采集与导出入口、离线导出工具及曲库事务的诊断依赖；独立错误处理、事务恢复和研究度量保留。macOS 27.3 宿主 Swift Testing 定向测试 95 项通过（含本地采样器 7 组控制器参数化测试）；visionOS 27.2 arm64 Simulator Host Tests 4 项、UI Tests 2 项均通过，无失败或跳过。验证曲库正常呈现且无诊断／练习入口、恢复阻塞事实与事务隐私、实际播放序列及区间归约。Xcode 27.2 双端 Debug 构建、离线演奏导出工具构建及 29 项依赖检查器测试通过；真实 SPM 图覆盖 10 个 package／30 个 target。保留历史日志与研究证据，不新增兼容层。本轮未执行完整记谱／动作回归与真机测试，既有接触求解失败仍未修复。
+- 2026-12-12 · FullModel 测试前提校正：用原 binary 重现旧 `.unknown` 的两条 Red，并核对实际原面身份与最后一次接受试探；将该场景明确为有身份退化面，另增无原面身份的全局拒绝反例。Xcode 27.2／Swift 6.4.2 的 macOS 27.3 定向测试 2 个定义／5 个实例通过，同一增量构建的完整 PracticeTests 389 个定义通过，均无失败或跳过。三类既有场景的 trace 仅正规化模式名与新增身份诊断字段后，结构、类型及 Double 位模式均无差；生产求解器和阈值未修改。这修正前述旧测试预期，不代表 R1 动作质量缺陷已修复，也未核销完整记谱或原生演出。原 Red、复验及对照见[夹具校正证据](../.github/features/architecture-refactoring/research/p1-fullmodel-fixture/README.md)。
 - 旧产品历史验证保留在[归档分支](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)，不计作当前 R1 的验收。
 - 2026-12-05：源提交 `b39c0ea7`，Xcode 27.2，visionOS 27.0 Simulator 独立 package scheme 测试通过；
   xcresult 总计 238 项通过、0 失败、0 跳过（含参数化测试的 244 次运行）。同日浏览器原型 17 项测试、类型检查及构建通过；
