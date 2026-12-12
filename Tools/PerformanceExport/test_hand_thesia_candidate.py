@@ -1,6 +1,6 @@
 import copy
 import unittest
-from hand_thesia_candidate import compare, validate_motion, validate_source
+from hand_thesia_candidate import compare, fixed_input, measure_landmark_contacts, validate_motion, validate_source
 
 
 def fixture():
@@ -19,7 +19,7 @@ def fixture():
 def candidate():
     return {"notes": [{"pitch": 60, "start": .2, "end": .8, "press": .2,
                        "release": .8, "hand": "L", "finger": 2, "velocity": 64}],
-            "pedals": [[.3, 64, 127]], "fps": 30, "t0": 0, "frames": 31,
+            "pedals": [[.3, 64, 127]], "performanceMode": "fixed", "fps": 30, "t0": 0, "frames": 31,
             "keyboard": {"keys": [{"pitch": i} for i in range(21, 109)]},
             "hands": {"L": {"frames": [[0.] * 81 for _ in range(31)],
                             "arch": [[0.] * 3 for _ in range(31)]}}}
@@ -30,6 +30,34 @@ class CandidateTests(unittest.TestCase):
         validate_source(fixture(), "fixture")
         validate_motion(fixture(), candidate(), 30)
         self.assertTrue(compare(fixture(), candidate())["musicalFactsMatch"])
+
+    def test_exact_times_and_redundant_pedals(self):
+        data = fixture()
+        data["notes"][0].update(time=.23456789, release=.83456789)
+        data["pedals"].insert(0, {"time": 0., "value": 0})
+        projected = fixed_input(data)
+        self.assertEqual(projected["notes"][0]["start"], .23456789)
+        self.assertEqual(projected["notes"][0]["end"], .83456789)
+        self.assertEqual(projected["pedals"], [[0., 64, 0], [.3, 64, 127]])
+        result = candidate()
+        result["notes"][0].update(start=.23456789, press=.23456789, end=.83456789, release=.83456789)
+        result["pedals"] = projected["pedals"]
+        self.assertTrue(compare(data, result)["musicalFactsMatch"])
+        result["notes"][0]["release"] += 1e-8
+        self.assertFalse(compare(data, result)["musicalFactsMatch"])
+
+    def test_contact_uses_real_landmarks_not_declared_events(self):
+        result = candidate()
+        result["keyboard"].update(white_length=.13, travel=.01, black_rise=.013)
+        result["keyboard"]["keys"] = [
+            {"pitch": 60, "black": False, "x0": .5, "x1": .524, "length": .13}]
+        # Finger 2's distal landmark (index 8) is initially outside the key.
+        report = measure_landmark_contacts(fixture(), result)
+        self.assertEqual(report["notesWithNoHit"], 1)
+        for row in result["hands"]["L"]["frames"]:
+            row[24:27] = [.512, .05, -.006]
+        report = measure_landmark_contacts(fixture(), result)
+        self.assertEqual(report["notesWithAllHits"], 1)
 
     def test_changed_facts(self):
         result = candidate()
